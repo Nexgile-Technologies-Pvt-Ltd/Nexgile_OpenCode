@@ -215,8 +215,28 @@ describe('what is no call', () => {
     ['a.ts', "await fetch('https://api.other.test/v2/customers/1')\nawait fetch('https://api.stripe.com/v1/orders/' + id)"],
     ['a.ts', "await fetch(`/customers/${c}/orders/${id}`)"],
     ['README.md', "`fetch('https://api.shop.test/v2/orders/42')`"],
+    // a route in the note of a procedure and in a list of them, the address of a database, a folder of a build
+    ['router.ts', "const cancel = procedure.meta({ openapi: { summary: 'Cancel', method: 'DELETE', path: '/orders/{id}', tags: ['orders'] } }).mutation(run)"],
+    ['routes.ts', "export const search = { ...defaults, meta: { method: 'GET', path: '/orders/search', auth: true } }"],
+    ['environment.ts', "export const env = { ordersUrl: 'postgres://shop:none@localhost:5432/orders/search' }"],
+    ['build.ts', "export default { outputPath: '/orders/search' }"],
   ])('%s: %s', async (path, text) => {
     expect(await callsIn(path, text)).toEqual([])
+  })
+
+  test('a word without a slash is an address only where a request takes it, not where a page or a store is asked for something', async () => {
+    const lines = [
+      "const link = httpLink({ url: '/v2/orders' })",
+      "await expect(canvas.getByTestId('orders')).toHaveValue('')",
+      "read(getKey(store, 'orders'))",
+      "client.get('orders')",
+    ]
+    const found = await callsIn('a.ts', lines.join('\n'))
+    expect([...new Set(found.map(one => one.split(':').at(-1)))]).toEqual(['4', '1'])
+  })
+
+  test('a request that Node.js sends has a method and a path as well, and is one', async () => {
+    expect(await callsIn('a.js', "https.request({ hostname: 'api.shop.test', method: 'DELETE', path: '/v2/orders/' + id }, done).end()")).toEqual(['DELETE /orders/{orderId} address :1'])
   })
 
   test('the description of the API itself is none', async () => {

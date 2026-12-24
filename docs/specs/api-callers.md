@@ -23,7 +23,8 @@ seconds, or a few minutes when the machine has to start first. For each route it
 - A program often calls the API through a function of its own that adds the start of the address: `call("GET", "/orders/" + id)` for
   `/api/2/orders/{id}`. Such a call is found too, and is marked **perhaps this route**. The start that may be left out is `api`, `rest` and the
   version, no other word.
-- Calls in tests are listed apart, and are not counted as callers that a change breaks: they change with their program.
+- Calls in tests, and in the examples of Storybook (`Button.stories.tsx`), are listed apart, and are not counted as callers that a
+  change breaks: they change with their program. A route that a server offers is no call of it.
 - Beside a call stand the **fields** of the API that the code near it names, and the **owners** of the file from the repository's
   `CODEOWNERS` ([code-owners.md](code-owners.md)).
 - What is searched for are the routes of the contract as it is now, and those of what clients have. A caller of a route that the

@@ -22,6 +22,10 @@ describe('isTestPath (RPO-8)', () => {
     'src/RefundSpec.scala',
     'src/Fixtures/refund.php',
     'features/checkout.feature',
+    // what Storybook shows
+    'src/components/Button.stories.tsx',
+    'src/pages/Pay.interaction.stories.ts',
+    'web/.storybook/preview.tsx',
   ])('%s is a test', path => expect(isTestPath(path)).toBe(true))
 
   test.each([
@@ -36,6 +40,8 @@ describe('isTestPath (RPO-8)', () => {
     'src/fixtures.ts',
     'src/feature.ts',
     'src/Audit.java',
+    'src/pages/stories.ts',
+    'src/stories/Story.tsx',
   ])('%s is not', path => expect(isTestPath(path)).toBe(false))
 })
 

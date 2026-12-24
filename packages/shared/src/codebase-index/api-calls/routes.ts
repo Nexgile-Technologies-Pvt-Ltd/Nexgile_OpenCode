@@ -80,6 +80,8 @@ export function addressOf(raw: string, { isPattern = false, isConfigured = false
   // "GET /orders/{id}", as some clients write it
   text = text.replace(/^(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(?=[/\u0000])/, '')
   if (text === '' || /\s/.test(text) || text.length > 1_000) return null
+  // postgres://…/events is no address of an API
+  if (/^(?!(?:https?|wss?|grpcs?):)[a-z][a-z0-9+.-]*:\/\//i.test(text)) return null
   let host: string | null = null
   const absolute = /^(?:[a-z][a-z0-9+.-]*:|\u0000:?)?\/\/([^/]*)(.*)$/i.exec(text)
   let isOpen = false

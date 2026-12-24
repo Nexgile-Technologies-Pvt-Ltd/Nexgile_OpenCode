@@ -32,6 +32,7 @@ const TEST_FOLDERS: ReadonlySet<string> = new Set([
   'integrationtest',
   'integrationtests',
   'cypress',
+  '.storybook',
 ])
 
 const TEST_NAMES: readonly RegExp[] = [
@@ -47,6 +48,8 @@ const TEST_NAMES: readonly RegExp[] = [
   /[a-z0-9]IT\.(?:java|kt|groovy)$/,
   // RefundsSpec.scala; not ProductSpec.java, which can be the product's own
   /[a-z0-9]Spec\.(?:scala|groovy|swift)$/,
+  // examples of a component that Storybook shows and runs as tests: Button.stories.tsx
+  /\.stories\.[a-z0-9]+$/i,
   // what Cucumber and its kin run: checkout.feature
   /\.feature$/i,
 ]

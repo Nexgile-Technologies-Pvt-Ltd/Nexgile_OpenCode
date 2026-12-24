@@ -65,6 +65,13 @@ const NO_CALL =
 /** Members that hold an address of a page, not of an API. */
 const PAGE_KEY = /^(?:to|path|pathname|route|href|pathMatch|redirect\w*|src|matcher|pattern|from|source|destination|component|navigate|link|action|formAction|children|title|label|text|message|description|summary|name|id)$/i
 const ADDRESS_KEY = /ur[il]|endpoint|address|api|resource|template|(?:^|_)path$|Path$|PATH$/i
+/** Members that hold the path of a file or a folder: `mountPath` of a container, `outputPath` of a build. */
+const FILE_KEY = /^(?:mount|sub|host|file|dir|directory|folder|root|work|working|class|output|input|build|dist|bin|log|data)_?path$/i
+/**
+ * What sends a request. Only here can a value without a `/` be the rest of an address, whose start the client has: `http.get(id)`,
+ * and not `getByTestId('title')`, `orders.getRowById(id)` or `getKey(store, 'config')`.
+ */
+const REQUEST = /^(?:(?:get|post|put|patch|delete|del|head|options)(?:Async|Json|JSON|JsonAsync|FromJsonAsync|AsJsonAsync|For(?:Object|Entity))?|(?:\$?fetch|request|exchange|retrieve|execute|send|ajax|call)(?:Async|Json|JSON)?|useFetch|useSWR|useQuery|got|ky|axios|curl|wget|https?|url|uri|URL|URI|open|urlopen|urlretrieve|new[A-Z]\w*Request|newRequest|\w*(?:Request|Fetch))$/
 /** Functions that offer a route. */
 const OFFERS = /(?:^|\.)(?:route|Route|routes|addRoute|add_url_rule|add_route|HandleFunc|Handle|handle|handleFunc|re_path|path|MapGet|MapPost|MapPut|MapDelete|MapPatch|MapMethods|MapGroup|MapControllerRoute|mount|register|register_blueprint|scope|resources?|namespace|use|all|include_router|createRoute|defineRoute)$/
 const SERVER = /^(?:app|router|routes?|server|srv|fastify|hapi|r|mux|e|g|group|grp|bp|blueprint|web|engine|webApp|application|api_router|apiRouter|endpoints|builder)$|(?:Router?|Routes|Blueprint|Server)$/
@@ -133,6 +140,8 @@ interface Around {
   key: string | null
   /** The note (`@GetMapping(…)`, `[HttpGet(…)]`) the value stands in. */
   note: string | null
+  /** Where the object begins and ends whose member the value is. */
+  object: { from: number; to: number } | null
   from: number
   to: number
 }
@@ -299,6 +308,9 @@ export class SourceFile {
     for (let i = type; i < this.tokens.length; i++) {
       const t = this.tokens[i]!
       if ((t.kind !== 'text' && t.kind !== 'name') || (places && !places.has(i))) continue
+      // `mountPath: /config` without quotes: the last part of a path, and no constant called `config`
+      const before = this.tokens[i - 1]
+      if (t.kind === 'name' && isSign(before, '/') && before!.end === t.at) continue
       const alone = client && prefix !== '' && t.kind === 'name' ? this.noteWithoutPath(i) : null
       if (alone) {
         const address = addressOf(prefix)
@@ -382,6 +394,7 @@ export class SourceFile {
     const calls: string[] = []
     let key: string | null = null
     let note: string | null = null
+    let object: Around['object'] = null
     const before = tokens[i - 1]
     if (before?.kind === 'sign' && (before.text === ':' || before.text === '=' || before.text === ':=')) key = this.keyBefore(i - 1)
     let from = i
@@ -418,7 +431,9 @@ export class SourceFile {
           const outer = tokens[j - 1]
           const isObject = outer?.kind === 'sign' ? /^[(,=:[?]$|^(?:\|\||\?\?|&&)$/.test(outer.text) : outer?.kind === 'name' && (/^(?:return|default)$/.test(outer.text) || tokens[j - 2]?.kind === 'name')
           if (!isObject) break
-          to = Math.max(to, closing(tokens, j, STATEMENT_TOKENS))
+          const end = closing(tokens, j, STATEMENT_TOKENS)
+          if (object === null && key !== null && calls.length === 0) object = { from: j, to: end }
+          to = Math.max(to, end)
         }
       } else if (t.text === ';' && depth === 0) break
       from = Math.min(from, j)
@@ -433,7 +448,7 @@ export class SourceFile {
       calls.push((tokens[to] as { text: string }).text)
       to = isSign(tokens[to + 1], '(') ? closing(tokens, to + 1) : to + 1
     }
-    return { calls, key, note, from, to }
+    return { calls, key, note, object, from, to }
   }
 
   /** Whether a statement ends before the token at `i`: it starts a line, and neither it nor what is before it goes on. */
@@ -505,6 +520,8 @@ export class SourceFile {
     const nearest = around.calls[0] ?? ''
     const isOffered = !isDeclared && this.isOffer(address, around)
     if (!isOffered && !isDeclared && (address.isPattern || NO_CALL.test(nearest) || (around.note !== null && !client))) return []
+    if (!isOffered && around.key !== null && FILE_KEY.test(around.key)) return []
+    if (!isOffered && !isDeclared && around.note === null && address.host === null && through === null && !text.includes('/') && !(around.key !== null && ADDRESS_KEY.test(around.key)) && !REQUEST.test(lastPart(nearest))) return []
     const methods = this.methodsOf(around)
     const isCall = isDeclared || methods !== null || around.calls.some(c => CALLS.test(lastPart(c)) || CALLS.test(c.split('.')[0]!))
     if (!isCall && !isOffered) {
@@ -547,8 +564,9 @@ export class SourceFile {
     return routes.isNamedBy(lastPart(this.path.replace(/\.\w+$/, '').replace(/\//g, '.'))) || /@FeignClient\s*\(([^)]*)\)/.exec(this.text)?.[1]?.split(/["']/).some(w => routes.isNamedBy(w)) === true
   }
 
-  private isOffer(address: Address, { calls, note, to, from }: Around): boolean {
+  private isOffer(address: Address, { calls, note, key, object, to, from }: Around): boolean {
     if (note !== null) return ROUTE_NOTES.test(note)
+    if (key === 'path' && object && this.describesRoute(object)) return true
     const nearest = calls[0]
     if (nearest === undefined) return false
     const owner = nearest.split('.')
@@ -560,6 +578,27 @@ export class SourceFile {
     if (this.language === 'Ruby' && this.tokens.slice(from, Math.min(to + 6, this.tokens.length)).some((t, n, all) => t.kind === 'name' && t.text === 'to' && isSign(all[n + 1], ':'))) return true
     // { method: 'GET', path: '/orders', handler }
     return this.tokens.slice(from, to).some((t, n, all) => t.kind === 'name' && /^(?:handler|controller|preHandler)$/.test(t.text) && n > 0 && /^[{,]$/.test(all[n - 1]!.kind === 'sign' ? (all[n - 1] as { text: string }).text : ''))
+  }
+
+  /**
+   * `{ method: 'GET', path: '/orders/{id}', tags: ['orders'] }`: a route in a list of them, or in the note of one. A request
+   * that Node.js sends has the same two members, and a host.
+   */
+  private describesRoute({ from, to }: { from: number; to: number }): boolean {
+    const members = new Set<string>()
+    let depth = 0
+    for (let i = from + 1; i < to; i++) {
+      const t = this.tokens[i]!
+      if (t.kind === 'sign') {
+        if (/^[([{]$/.test(t.text)) depth++
+        else if (/^[)\]}]$/.test(t.text)) depth--
+        else if (depth === 0 && t.text === ':') {
+          const name = this.keyBefore(i)
+          if (name !== null) members.add(name)
+        }
+      }
+    }
+    return members.has('method') && !['host', 'hostname', 'port', 'socketPath', 'protocol', 'agent', 'baseURL', 'baseUrl', 'url', 'body', 'data', 'json'].some(name => members.has(name))
   }
 
   /** `api.get('/orders', (req, res) => …)`, `r.Get("/orders", func(w http.ResponseWriter, …`. */
