@@ -199,7 +199,7 @@ test('pushes to a GitLab repository: what the page says without and with the web
     [specsPaths.settings(team.orgSlug, KEY, 'drift-checks'), main.getByRole('heading').first()],
     [`${home}/automations`, named],
     [`${home}/automations/${automationId}`, page.locator('[data-automation-run]').first()],
-    [specsPaths.spec(team.orgSlug, KEY, slug, 'requirements'), page.locator(`[data-repo-row="${FAKE_GITLAB_PROJECT}"] [data-repo-status]`)],
+    [specsPaths.spec(team.orgSlug, KEY, slug, 'requirements'), page.locator(`[data-repo-row="${FAKE_GITLAB_PROJECT}"] [data-repo-status]`).first()],
   ] as const
   for (const [path, shown] of pages) {
     await openShown(page, team, path, shown)
