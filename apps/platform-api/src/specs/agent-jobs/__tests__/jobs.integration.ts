@@ -38,6 +38,7 @@ import { DEFAULT_REQUIREMENTS_STANDARD } from '@nexgile/spec-model/requirement-i
 import { findTermUses } from '@nexgile/spec-model/terms'
 import { gateBlockReason, lintEarsRequirements, parseRequirementsMd, parseWorkflowState, type SpecAgentJobRequest, type SpecAgentJobResult } from '@nexgile/spec-model'
 import { setDefaultAiConnection, shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
+import { firstTimes, whileDbAway } from '../../../../test/helpers/db-away.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -1502,6 +1503,41 @@ describe("the runner's failures", () => {
     await agentJobWaitsIdle()
     expect(await jobRow(id)).toMatchObject({ status: 'failed', errorCode: 'lost' })
     expect(stopsOf(id)).toHaveLength(1)
+  })
+
+  describe('a database that does not answer for a moment (#1288)', () => {
+    test('the job goes on: its start, its state and its end are asked again, and the answer that was paid for becomes suggestions', async () => {
+      const spec = await newSpec()
+      let answer = (_: Partial<SpecAgentJobResult>): void => {}
+      script = () => new Promise((resolve) => (answer = resolve))
+      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
+      let reads = 0
+      const refused = await whileDbAway(w.t.db, firstTimes(2, 'specs.agent_jobs.running', 'specs.agent_jobs.status', 'specs.agent_jobs.finish'), async () => {
+        expect(await runQueued()).toEqual([null])
+        expect((await jobRow(id))!.status).toBe('running')
+        reads = w.lines.filter((l) => l.includes('specs.agent_job.db_away')).length
+        await tick(150)
+        answer({ reply: DRAFT_REPLY })
+        await agentJobWaitsIdle()
+      })
+      expect(new Set(refused)).toEqual(new Set(['specs.agent_jobs.running', 'specs.agent_jobs.status', 'specs.agent_jobs.finish']))
+      expect(reads).toBeGreaterThan(0)
+      expect(await jobRow(id)).toMatchObject({ status: 'succeeded', errorCode: null, costUsd: 0.0123 })
+      expect((await suggestionsOf(spec.docs.requirements!)).length).toBeGreaterThan(0)
+      expect(stopsOf(id), 'the runner was not told to stop').toHaveLength(0)
+    })
+
+    test('a wait that breaks for another reason ends the job at once, and the runner is told to stop', async () => {
+      const spec = await newSpec()
+      script = () => null
+      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
+      await whileDbAway(w.t.db, (name) => name === 'specs.agent_jobs.status' && new TypeError('a mistake'), async () => {
+        await runQueued()
+        await agentJobWaitsIdle()
+      })
+      expect(await jobRow(id)).toMatchObject({ status: 'failed', errorCode: 'lost', errorDetail: 'wait:TypeError' })
+      expect(stopsOf(id)).toHaveLength(1)
+    })
   })
 })
 

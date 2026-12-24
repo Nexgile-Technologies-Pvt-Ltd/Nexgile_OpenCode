@@ -36,7 +36,7 @@
  *
  * Logs carry ids, codes, counts, durations and cost: never a prompt, an instruction, a document or an answer.
  */
-import { forModel, withoutFiles, type ModelReader, type OrgTx } from '@nexgile/db'
+import { forModel, isDbUnavailable, throughOutage, withoutFiles, type ModelReader, type OrgTx } from '@nexgile/db'
 import { checkoutSubmodules, submodulesNote } from '../../code-index/submodules.ts'
 import type { AgentJobErrorCode, RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
@@ -133,16 +133,25 @@ function track(p: Promise<void>): void {
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 
+/** The agent's answer is paid for: a database that is away for a moment is asked again (`run` may run twice). */
+function asked<T>(env: AgentJobsEnv, job: { id: string; orgId: string }, run: () => Promise<T>): Promise<T> {
+  return throughOutage(run, {
+    onAway: (err) => env.logger.warn('Agent job: the database did not answer; it is asked again', { event: 'specs.agent_job.db_away', job_id: job.id, org_id: job.orgId, reason: err.reason, query: err.queryName }),
+  })
+}
+
 /** Ends `jobId` in its own transaction when it is not final yet; returns the row it ended (for `observeFinished`). */
 async function endJob(env: AgentJobsEnv, orgId: string, jobId: string, f: FinishInput, opts: { onlyIf?: (job: AgentJobRow) => boolean } = {}): Promise<AgentJobRow | null> {
-  const row = await env.db.withOrg(
-    orgId,
-    async (tx) => {
-      const job = await readJob(tx, jobId, { lock: true })
-      if (!job || job.finishedAt || (opts.onlyIf && !opts.onlyIf(job))) return null
-      return finishJob(env, tx, job, f)
-    },
-    { name: 'specs.agent_jobs.finish' },
+  const row = await asked(env, { id: jobId, orgId }, () =>
+    env.db.withOrg(
+      orgId,
+      async (tx) => {
+        const job = await readJob(tx, jobId, { lock: true })
+        if (!job || job.finishedAt || (opts.onlyIf && !opts.onlyIf(job))) return null
+        return finishJob(env, tx, job, f)
+      },
+      { name: 'specs.agent_jobs.finish' },
+    ),
   )
   if (row) observeFinished(env, row)
   return row
@@ -755,18 +764,23 @@ async function callAndWait(env: AgentJobsEnv, ctx: JobContext, p: Prepared, turn
     }
     return unreachable(env, ctx, job, err, detailOf(err))
   }
-  const started = await env.db.withOrg(
-    job.orgId,
-    async (tx) => {
-      const current = await readJob(tx, job.id, { lock: true })
-      if (!current || current.status !== 'dispatched') return null
-      await tx.named('specs.agent_jobs.running')`
-        update agent_jobs set status = 'running', started_at = ${new Date(env.now())}, workspace_id = ${workspaceId}, runner_session_id = ${sessionId.slice(0, 200)},
-          base_commit = coalesce(${baseCommit}, base_commit)
-        where id = ${job.id} and org_id = ${tx.orgId}`
-      return readJob(tx, job.id)
-    },
-    { name: 'specs.agent_jobs.running' },
+  const session = sessionId.slice(0, 200)
+  const started = await asked(env, job, () =>
+    env.db.withOrg(
+      job.orgId,
+      async (tx) => {
+        const current = await readJob(tx, job.id, { lock: true })
+        // written already, by a try whose answer was lost with the connection
+        if (current?.status === 'running' && current.runnerSessionId === session) return current
+        if (!current || current.status !== 'dispatched') return null
+        await tx.named('specs.agent_jobs.running')`
+          update agent_jobs set status = 'running', started_at = ${new Date(env.now())}, workspace_id = ${workspaceId}, runner_session_id = ${session},
+            base_commit = coalesce(${baseCommit}, base_commit)
+          where id = ${job.id} and org_id = ${tx.orgId}`
+        return readJob(tx, job.id)
+      },
+      { name: 'specs.agent_jobs.running' },
+    ),
   )
   if (!started) {
     // Cancelled (or ended by the watchdog) while the runner was being reached: stop the turn it just began.
@@ -780,8 +794,11 @@ async function callAndWait(env: AgentJobsEnv, ctx: JobContext, p: Prepared, turn
   turn.onWait()
   track(
     waitForResult(env, started, runnerWs.id, { it, first, abort }, p.plan)
-      .catch((err) => {
+      .catch(async (err) => {
         env.logger.error('Agent job wait failed', { event: 'specs.agent_job.wait_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
+        // nobody waits for the answer any more: the job says so now, not at the watchdog's time (which ends it when this fails too)
+        await stopRunnerJob(env, started, runnerWs.id)
+        await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'lost', errorDetail: `wait:${detailOf(err)}` }).catch(() => {})
       })
       .finally(() => revokeJobToken(env, job, token)),
   )
@@ -839,7 +856,15 @@ async function waitForResult(env: AgentJobsEnv, job: AgentJobRow, runnerWsId: st
         await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'lost', errorDetail: detailOf(step.e) })
         return
       }
-      const now = await readStatus(env, job)
+      let now: AgentJobRow | null
+      try {
+        now = await readStatus(env, job)
+      } catch (err) {
+        if (!isDbUnavailable(err)) throw err
+        // the agent works on, and its answer must find somebody who waits for it (#1288)
+        env.logger.warn('Agent job: its status could not be read; it is asked again', { event: 'specs.agent_job.db_away', job_id: job.id, org_id: job.orgId, reason: err.reason, query: err.queryName })
+        continue
+      }
       if (!now || now.finishedAt) {
         // cancelled by someone (or ended by the watchdog): the turn stops
         await stopRunnerJob(env, job, runnerWsId)
@@ -881,7 +906,7 @@ async function processResult(env: AgentJobsEnv, job: AgentJobRow, result: SpecAg
     })
     return
   }
-  const current = await readStatus(env, job)
+  const current = await asked(env, job, () => readStatus(env, job))
   if (!current || current.finishedAt) return
   const kind = agentJobKind(job.kind)
   let outcome: AgentJobOutcome

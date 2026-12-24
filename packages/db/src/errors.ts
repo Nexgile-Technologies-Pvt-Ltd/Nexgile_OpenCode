@@ -16,6 +16,16 @@ export class DbUnavailableError extends Error {
   ) {
     super(message, options)
   }
+  /** This process closed its client: no later try can answer. */
+  readonly closed: boolean = false
+}
+
+/** `Db.close()` was called. */
+export class DbClosedError extends DbUnavailableError {
+  override readonly closed = true
+  constructor(queryName: string) {
+    super('connection', 'The database client is closed', queryName)
+  }
 }
 
 /** No free connection within DATABASE_ACQUIRE_TIMEOUT_MS. */

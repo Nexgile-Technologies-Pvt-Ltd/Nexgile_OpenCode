@@ -25,6 +25,7 @@ import { TEST_EXECUTION_DEFAULT_RULES } from '@nexgile/shared/specs/test-executi
 import type { SpecTestExecutionEvidence, SpecTestExecutionRequest } from '@nexgile/shared/specs/test-execution-runner'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
+import { firstTimes, whileDbAway } from '../../../test/helpers/db-away.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../audit/sink.ts'
@@ -1095,6 +1096,32 @@ describe("the runner's failures", () => {
     expect(await runQueued()).toEqual([null])
     expect(await agentRow(agent.id)).toMatchObject({ status: 'failed', errorCode: 'runner_unavailable' })
     expect((await getExec(executions[0]!.id)).result).toBe('untested')
+  })
+
+  test('#1288: a database that does not answer for a moment ends no turn; the result is recorded, its cost once, and the run goes on', async () => {
+    const { run, executions } = await aRun(2)
+    plan = () => ({ before: () => sleep(150).then(() => {}), record: { result: 'pass' }, files: [recording()], finish: { kind: 'done', costUsd: 0.2 } })
+    const agent = await started(P.editor, run.id)
+    const names = ['status', 'cost', 'evidence_open', 'advance'].map((n) => `tests.agent_run.${n}`)
+    const refused = await whileDbAway(w.t.db, firstTimes(2, ...names), async () => {
+      await drive()
+    })
+    expect(new Set(refused)).toEqual(new Set(names))
+    expect(await agentRow(agent.id)).toMatchObject({ status: 'finished', position: 2, costUsd: 0.4 })
+    expect((await Promise.all(executions.map((e) => getExec(e.id)))).map((e) => e.result)).toEqual(['pass', 'pass'])
+    expect(await evidenceOf(executions[0]!.id)).toHaveLength(1)
+  })
+
+  test('#1288: a wait that breaks for another reason ends the run at once', async () => {
+    const { run } = await aRun(1)
+    plan = () => ({ finish: null })
+    const agent = await started(P.editor, run.id)
+    await whileDbAway(w.t.db, (name) => name === 'tests.agent_run.status' && new TypeError('a mistake'), async () => {
+      await runQueued()
+      await settle()
+    })
+    expect(await agentRow(agent.id)).toMatchObject({ status: 'failed', errorCode: 'lost' })
+    expect(callsOf('specs:cancelTestExecution').filter((x) => x.args[1] === agent.id)).toHaveLength(1)
   })
 
   test('the watchdog ends a turn nobody waits for any more (lost); a turn still in time is left alone', async () => {

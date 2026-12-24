@@ -18,7 +18,7 @@
  * Logs carry ids, codes, counts, durations and cost: never a name, an address, a value, a page's words or a token.
  */
 import { createHash } from 'node:crypto'
-import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
+import { createJobQueue, isDbUnavailable, type Db, type OrgTx } from '@nexgile/db'
 import { ATTACHMENT_LIMITS, type ProgramSessionError } from '@nexgile/platform-client'
 import { isHostAllowed } from '@nexgile/shared/sandbox/settings'
 import { buildLostProgramPrompt } from '@nexgile/shared/specs/lost-program-prompt'
@@ -46,10 +46,12 @@ import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/ca
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
 import {
   agentHostPatterns,
+  asked,
   CANCEL_WAIT_MS,
   cancelTurn,
   checkEnvironmentUrl,
   detailOf,
+  logAway,
   releaseAndClose,
   revokeToken,
   RUNNER_FINISHED_PUSH,
@@ -149,16 +151,18 @@ type End = { status: 'done' | 'failed' | 'stopped'; error: ProgramSessionError |
 
 /** Ends the session unless it has ended. What it named and nobody compared yet is marked as not found on a page. */
 async function finish(env: TestAgentEnv, session: Pick<SessionRow, 'id' | 'orgId' | 'projectId' | 'programId'>, end: End, detail?: string): Promise<void> {
-  const ended = await env.db.withOrg(
-    session.orgId,
-    async (tx) => {
-      if (!(await store.findProgram(tx, session.projectId, session.programId, true))) return false
-      await compareIn(tx, session, null)
-      const now = await store.endSession(tx, session.id, end, new Date(env.now()))
-      if (now) await recordEnd(tx, env.tests(), null, session)
-      return now
-    },
-    { name: 'specs.lost_programs.end' },
+  const ended = await asked(env, session, () =>
+    env.db.withOrg(
+      session.orgId,
+      async (tx) => {
+        if (!(await store.findProgram(tx, session.projectId, session.programId, true))) return false
+        await compareIn(tx, session, null)
+        const now = await store.endSession(tx, session.id, end, new Date(env.now()))
+        if (now) await recordEnd(tx, env.tests(), null, session)
+        return now
+      },
+      { name: 'specs.lost_programs.end' },
+    ),
   )
   if (!ended) return
   env.logger.info('Lost program session ended', { event: 'specs.lost_program.session_ended', session_id: session.id, org_id: session.orgId, status: end.status, ...(end.error ? { error_code: end.error } : {}), ...(detail ? { detail } : {}) })
@@ -347,7 +351,12 @@ async function callAndWait(env: TestAgentEnv, ctx: JobContext, turn: Turn, rt: R
   ctx.log.info('Lost program session started', { event: 'specs.lost_program.session_running', session_id: session.id, org_id: session.orgId, attempt: ctx.attempt })
   trackWait(
     waitForResult(env, turn, rt, { it, first, abort })
-      .catch((err) => env.logger.error('Lost program session wait failed', { event: 'specs.lost_program.wait_failed', session_id: session.id, org_id: session.orgId, error: err instanceof Error ? err.name : 'error' }))
+      .catch(async (err) => {
+        env.logger.error('Lost program session wait failed', { event: 'specs.lost_program.wait_failed', session_id: session.id, org_id: session.orgId, error: err instanceof Error ? err.name : 'error' })
+        // nobody waits for the result any more: the session says so now, not at the watchdog's time (which ends it when this fails too)
+        await cancelTurn(env, session, rt)
+        await finish(env, session, { status: 'failed', error: 'lost' }, `wait:${detailOf(err)}`).catch(() => {})
+      })
       .finally(() => revokeToken(env, session, rt.token)),
   )
   return true
@@ -392,7 +401,15 @@ async function waitForResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, sub:
         continue
       }
       if (canceled) continue
-      const row = await env.db.withOrg(session.orgId, (tx) => store.findSession(tx, session.id), { name: 'specs.lost_programs.status' })
+      let row: SessionRow | null
+      try {
+        row = await env.db.withOrg(session.orgId, (tx) => store.findSession(tx, session.id), { name: 'specs.lost_programs.status' })
+      } catch (err) {
+        if (!isDbUnavailable(err)) throw err
+        // the agent works on, and its result must find somebody who waits for it (#1288)
+        logAway(env, session, err)
+        continue
+      }
       let over = row === null || !store.isLive(row)
       if (!over && Date.now() - flagsAt >= flagEvery) {
         flagsAt = Date.now()
@@ -442,14 +459,17 @@ async function processResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, resu
   } catch (err) {
     env.logger.warn('Lost program session: the words of the pages could not be read', { event: 'specs.lost_program.pages_failed', session_id: session.id, org_id: session.orgId, detail: detailOf(err) })
   }
-  await env.db.withOrg(
-    session.orgId,
-    async (tx) => {
-      if (!(await store.findProgram(tx, session.projectId, session.programId, true))) return
-      if (typeof cost === 'number' && Number.isFinite(cost) && cost > 0) await store.addCost(tx, session.id, Math.min(cost, 1_000))
-      await compareIn(tx, session, pages)
-    },
-    { name: 'specs.lost_programs.compare' },
+  await asked(env, session, () =>
+    env.db.withOrg(
+      session.orgId,
+      async (tx) => {
+        if (!(await store.findProgram(tx, session.projectId, session.programId, true))) return
+        // a session is one turn: written twice, its cost counts once
+        if (typeof cost === 'number' && Number.isFinite(cost) && cost > 0) await store.setCost(tx, session.id, session.costUsd + Math.min(cost, 1_000))
+        await compareIn(tx, session, pages)
+      },
+      { name: 'specs.lost_programs.compare' },
+    ),
   )
   const pictures = await storePictures(env, turn, rt, files)
   env.logger.info('Lost program session turn ended', {

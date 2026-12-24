@@ -346,7 +346,7 @@ export const markRunning = (tx: OrgTx, id: string, at: Date) =>
   tx.named('specs.lost_programs.session_running')`update lost_program_sessions set status = 'running', started_at = ${at} where org_id = ${tx.orgId} and id = ${id}`
 export const setSessionWorkspace = (tx: OrgTx, id: string, workspaceId: string) =>
   tx.named('specs.lost_programs.session_workspace')`update lost_program_sessions set workspace_id = ${workspaceId} where org_id = ${tx.orgId} and id = ${id}`
-export const addCost = (tx: OrgTx, id: string, costUsd: number) => tx.named('specs.lost_programs.session_cost')`update lost_program_sessions set cost_usd = cost_usd + ${costUsd} where org_id = ${tx.orgId} and id = ${id}`
+export const setCost = (tx: OrgTx, id: string, costUsd: number) => tx.named('specs.lost_programs.session_cost')`update lost_program_sessions set cost_usd = greatest(cost_usd, ${costUsd}) where org_id = ${tx.orgId} and id = ${id}`
 
 /** Ends a session that has not ended; false when it had. */
 export async function endSession(tx: OrgTx, id: string, end: { status: 'done' | 'failed' | 'stopped'; error: ProgramSessionError | null; by?: string | null }, at: Date): Promise<boolean> {

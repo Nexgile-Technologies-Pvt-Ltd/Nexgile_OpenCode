@@ -32,7 +32,7 @@
  * - AGT-9: in the conversation a new session gets, a message that waits or could not start is left out, and a steer
  *   comes right before the answer that read it.
  */
-import { asReader, forModel, isDbUnavailable, withoutFiles, type ModelReader, type OrgTx } from '@nexgile/db'
+import { asReader, forModel, isDbUnavailable, throughOutage, withoutFiles, type ModelReader, type OrgTx } from '@nexgile/db'
 import { checkoutSubmodules } from '../../code-index/submodules.ts'
 import { AGENT_CHAT_LIMITS, type AgentChatCodeRead, type RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
@@ -123,8 +123,6 @@ import { registerAgentChatQueueJob } from './queue.ts'
 export const AGENT_CHAT_EVENT = 'specs:agentChatEvent'
 /** The holding instance's deadline is the turn's timeout plus this. */
 export const TURN_GRACE_MS = 30_000
-/** How long the end of an answer is tried to be written while the database does not answer. */
-const DB_AWAY_MS = 60_000
 /** An answer that waits longer than this for the project's code says so. */
 export const WAIT_SHOWN_AFTER_MS = 6_000
 /** Documents the prompt names at most (the context document first). */
@@ -1202,17 +1200,8 @@ function endOfError(e: SpecAgentChatEvent): Omit<FinishTurnInput, 'orgId' | 'mes
 }
 
 /** The end of an answer is written once: while the database does not answer, for a minute, it is tried again. */
-async function whenDbAnswers<T>(env: AgentChatEnv, write: () => Promise<T>): Promise<T> {
-  const until = Date.now() + DB_AWAY_MS
-  for (let wait = 250; ; wait = Math.min(wait * 2, 5_000)) {
-    try {
-      return await write()
-    } catch (err) {
-      if (!isDbUnavailable(err) || Date.now() + wait > until) throw err
-      env.logger.warn('Ask the agent: the end of an answer was not written; it is tried again', { event: 'specs.agent_chat.end_not_written', reason: err.reason })
-      await sleep(wait)
-    }
-  }
+function whenDbAnswers<T>(env: AgentChatEnv, write: () => Promise<T>): Promise<T> {
+  return throughOutage(write, { onAway: (err) => env.logger.warn('Ask the agent: the end of an answer was not written; it is tried again', { event: 'specs.agent_chat.end_not_written', reason: err.reason }) })
 }
 
 async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart, self: HeldTurn, sub: Held, cancel: () => Promise<TurnUsage | null>): Promise<void> {

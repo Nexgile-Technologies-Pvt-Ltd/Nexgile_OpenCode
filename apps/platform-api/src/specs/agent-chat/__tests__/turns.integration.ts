@@ -56,6 +56,7 @@ import { AgentChatDeltaEvent, AgentChatDoneEvent, AgentChatQuestions, SentAgentC
 import { AGENT_CHAT_FEATURE_TREE_NOTE, AGENT_CHAT_KEPT_ANSWER_NOTE, AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_RETIRED_NOTE, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE, AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
 import { checkSpecAgentChatRequest, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { forgetRunnerWorkspace } from '../../agent-jobs/runner-workspace.ts'
+import { whileDbAway } from '../../../../test/helpers/db-away.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls, type FakeRunnerHandler } from '../../../../test/helpers/fake-runner-calls.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -64,7 +65,6 @@ import { JobRegistry } from '../../../jobs/registry.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../../modules/oauth/internal-agent.ts'
 import { createOAuthVerifier } from '../../../modules/oauth/verify.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
-import { DbStatementTimeoutError } from '@nexgile/db'
 import { quotaExceeded, WorkspaceUnavailableError } from '../../../modules/runners/errors.ts'
 import { insertItem as insertFeedbackItem, insertTheme, writeItemTriage } from '../../../feedback/store.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
@@ -1784,26 +1784,6 @@ describe('a runner that fails', () => {
   })
 
   describe('a database that does not answer for a moment (#1179)', () => {
-    type WithOrg = typeof w.t.db.withOrg
-    /** While `away()`, the named transactions of a turn end as the data layer ends them when PostgreSQL is too slow. */
-    const withDbAway = async (away: (name: string) => boolean, run: () => Promise<void>) => {
-      const db = w.t.db as { withOrg: WithOrg }
-      const real = db.withOrg
-      const refused: string[] = []
-      db.withOrg = ((orgId: string, fn: never, opts?: { name?: string }) => {
-        const name = opts?.name ?? ''
-        if (!away(name)) return real.call(w.t.db, orgId, fn, opts as never)
-        refused.push(name)
-        return Promise.reject(new DbStatementTimeoutError(name))
-      }) as unknown as WithOrg
-      try {
-        await run()
-      } finally {
-        db.withOrg = real
-      }
-      return refused
-    }
-
     test('the answer goes on: its state is read again, its text is written later, and its end is tried until it is stored', async () => {
       let away = false
       let end = (): void => {}
@@ -1816,7 +1796,7 @@ describe('a runner that fails', () => {
       }
       const chatId = await newChat(P.editor)
       const told = cancels.filter((x) => x === chatId).length
-      const refused = await withDbAway((name) => away && /^specs\.agent_chat\.(status|append|finish)$/.test(name), async () => {
+      const refused = await whileDbAway(w.t.db, (name) => away && /^specs\.agent_chat\.(status|append|finish)$/.test(name), async () => {
         const s = await sent(P.editor, chatId, 'A question while the database is slow.')
         await until(() => message(s.messageId), (m) => m.text === 'Before. ', 5000, 'the first text')
         away = true

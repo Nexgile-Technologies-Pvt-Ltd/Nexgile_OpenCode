@@ -22,6 +22,7 @@ import type { FeatureRuleList, LostProgram, WrittenProgramDocument } from '@nexg
 import { programPictureName } from '@nexgile/shared/specs/program-picture'
 import { SPEC_PROGRAM_PAGES_FILE, specProgramPictureFile, type SpecTestExecutionRequest } from '@nexgile/shared/specs/test-execution-runner'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
+import { firstTimes, whileDbAway } from '../../../../test/helpers/db-away.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { BASE, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { explore, lostInvoices, LOST_INVOICES, readPage, type ExplorerBrowser, type ExplorerTool } from '../../../../../../packages/spec-model/src/__tests__/fixtures/lost-invoices.ts'
@@ -643,6 +644,27 @@ describe('how a session ends', () => {
     }
     expect([tries, ...outcome(await get(main.id, at.programId))]).toEqual([4, 'failed', 'runner_unavailable'])
     expect(await liveTokens()).toBe(0)
+  })
+
+  test('#1288: a database that does not answer for a moment ends no session: what it found is kept, and its cost counts once', async () => {
+    const at = await here()
+    const names = ['status', 'compare', 'end'].map((n) => `specs.lost_programs.${n}`)
+    let program: LostProgram | undefined
+    const refused = await whileDbAway(world.w.t.db, firstTimes(2, ...names), async () => {
+      program = await session(at, { run: async (agent) => {
+        await walk.run(agent)
+        await sleep(150)
+      }, end: { kind: 'done', costUsd: 0.31 } })
+    })
+    expect(new Set(refused)).toEqual(new Set(names))
+    expect([...outcome(program!), program!.session!.costUsd, program!.screens.length]).toEqual(['done', null, 0.31, SCREENS.length])
+  })
+
+  test('#1288: a wait that breaks for another reason ends the session at once', async () => {
+    const at = await here()
+    await whileDbAway(world.w.t.db, (name) => name === 'specs.lost_programs.status' && new TypeError('a mistake'), async () => {
+      expect(outcome(await session(at, { end: null }))).toEqual(['failed', 'lost'])
+    })
   })
 
   test('a session whose wait was lost is ended by the watchdog, and not before its time', async () => {

@@ -67,8 +67,8 @@
  * Logs carry ids, codes, counts, durations and cost: never the notes, the environment's address, a prompt, a comment,
  * a token or the agent's text.
  */
-import type { Db, OrgTx } from '@nexgile/db'
-import { createJobQueue, sqlState } from '@nexgile/db'
+import type { Db, DbUnavailableError, OrgTx } from '@nexgile/db'
+import { createJobQueue, isDbUnavailable, sqlState, throughOutage } from '@nexgile/db'
 import {
   ATTACHMENT_LIMITS,
   attachmentMaxBytes,
@@ -533,15 +533,26 @@ async function endInTx(env: TestAgentEnv, tx: OrgTx, row: AgentRunRow, status: E
   return ended
 }
 
+/** A turn's result is paid for: a database that is away for a moment is asked again (`run` may run twice). */
+export function asked<T>(env: Pick<TestAgentEnv, 'logger'>, row: { id: string; orgId: string }, run: () => Promise<T>): Promise<T> {
+  return throughOutage(run, { onAway: (err) => logAway(env, row, err) })
+}
+
+export function logAway(env: Pick<TestAgentEnv, 'logger'>, row: { id: string; orgId: string }, err: DbUnavailableError): void {
+  env.logger.warn('Test agent: the database did not answer during a turn; it is asked again', { event: 'tests.agent_run.db_away', agent_run_id: row.id, org_id: row.orgId, reason: err.reason, query: err.queryName })
+}
+
 /** Ends the agent run in its own transaction when it has not ended; logs why. */
 async function endRun(env: TestAgentEnv, orgId: string, agentRunId: string, status: EndStatus, errorCode: TestAgentRunError | null, detail?: string): Promise<AgentRunRow | null> {
-  const ended = await env.db.withOrg(
-    orgId,
-    async (tx) => {
-      const row = await readAgentRun(tx, agentRunId, { lock: true })
-      return row ? endInTx(env, tx, row, status, errorCode) : null
-    },
-    { name: 'tests.agent_run.end' },
+  const ended = await asked(env, { id: agentRunId, orgId }, () =>
+    env.db.withOrg(
+      orgId,
+      async (tx) => {
+        const row = await readAgentRun(tx, agentRunId, { lock: true })
+        return row ? endInTx(env, tx, row, status, errorCode) : null
+      },
+      { name: 'tests.agent_run.end' },
+    ),
   )
   if (ended) logEnded(env, ended, detail)
   return ended
@@ -889,8 +900,11 @@ async function callAndWait(env: TestAgentEnv, ctx: JobContext, turn: Turn, rt: R
   rt.onWait()
   trackWait(
     waitForResult(env, turn, rt, { it, first, abort })
-      .catch((err) => {
+      .catch(async (err) => {
         env.logger.error('Agent run wait failed', { event: 'tests.agent_run.wait_failed', agent_run_id: row.id, org_id: row.orgId, error: err instanceof Error ? err.name : 'error' })
+        // nobody waits for the result any more: the run says so now, not at the watchdog's time (which ends it when this fails too)
+        await cancelTurn(env, row, rt)
+        await endRun(env, row.orgId, row.id, 'failed', 'lost', `wait:${detailOf(err)}`).catch(() => {})
       })
       .finally(() => revokeToken(env, row, rt.token)),
   )
@@ -985,7 +999,15 @@ async function waitForResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, sub:
         return
       }
       if (canceled) continue
-      const interrupt = await interruptOf(env, turn, Date.now() - lastFlag >= flagPollMs)
+      let interrupt: Interrupt | undefined
+      try {
+        interrupt = await interruptOf(env, turn, Date.now() - lastFlag >= flagPollMs)
+      } catch (err) {
+        if (!isDbUnavailable(err)) throw err
+        // the agent works on, and its result must find somebody who waits for it (#1288)
+        logAway(env, row, err)
+        continue
+      }
       if (Date.now() - lastFlag >= flagPollMs) lastFlag = Date.now()
       if (interrupt !== undefined) {
         // Stop, the kill switch, or the test run deleted or ended: the turn stops, and its result (canceled) still
@@ -1036,18 +1058,20 @@ const agentActorOf = (turn: Pick<Turn, 'startedBy' | 'row'>): TestsActor => ({ u
 async function recordBlocked(env: TestAgentEnv, turn: Turn, comment: string): Promise<boolean> {
   const { row } = turn
   try {
-    return await env.db.withOrg(
-      row.orgId,
-      async (tx) => {
-        const e = await readExecution(tx, turn.execution.id, { forUpdate: true })
-        if (!e || e.result !== 'untested' || e.runStatus !== 'in_progress') return false
-        if (!(await mayOnTests(tx, turn.startedBy, e.projectId, 'tests.write'))) return false
-        const manage = await mayOnTests(tx, turn.startedBy, e.projectId, 'tests.manage')
-        if (!manage && e.runOwnerId !== turn.startedBy && e.testerId !== null && e.testerId !== turn.startedBy) return false
-        await updateTestExecution(tx, env.tests(), agentActorOf(turn), e.id, { version: e.version, result: 'blocked', comment }, { manage })
-        return true
-      },
-      { userId: turn.startedBy, name: 'tests.agent_run.blocked' },
+    return await asked(env, row, () =>
+      env.db.withOrg(
+        row.orgId,
+        async (tx) => {
+          const e = await readExecution(tx, turn.execution.id, { forUpdate: true })
+          if (!e || e.result !== 'untested' || e.runStatus !== 'in_progress') return false
+          if (!(await mayOnTests(tx, turn.startedBy, e.projectId, 'tests.write'))) return false
+          const manage = await mayOnTests(tx, turn.startedBy, e.projectId, 'tests.manage')
+          if (!manage && e.runOwnerId !== turn.startedBy && e.testerId !== null && e.testerId !== turn.startedBy) return false
+          await updateTestExecution(tx, env.tests(), agentActorOf(turn), e.id, { version: e.version, result: 'blocked', comment }, { manage })
+          return true
+        },
+        { userId: turn.startedBy, name: 'tests.agent_run.blocked' },
+      ),
     )
   } catch (err) {
     env.logger.warn('Agent run: the execution could not be recorded Blocked', { event: 'tests.agent_run.blocked_failed', agent_run_id: row.id, org_id: row.orgId, detail: detailOf(err) })
@@ -1062,14 +1086,18 @@ async function processResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, resu
   const { row } = turn
   const executionId = turn.execution.id
   const cost = usd(result.usage?.costUsd)
-  // the cost first, whatever happened to the agent run meanwhile
-  const now = await env.db.withOrg(
-    row.orgId,
-    async (tx) => {
-      await tx.named('tests.agent_run_cost')`update test_agent_runs set cost_usd = cost_usd + ${cost}, updated_at = now() where org_id = ${tx.orgId} and id = ${row.id}`
-      return readAgentRun(tx, row.id)
-    },
-    { name: 'tests.agent_run.cost' },
+  // the cost first, whatever happened to the agent run meanwhile; one turn runs at a time, so it is added to what the
+  // run had cost when the turn started (written twice, it counts once)
+  const now = await asked(env, row, () =>
+    env.db.withOrg(
+      row.orgId,
+      async (tx) => {
+        await tx.named('tests.agent_run_cost')`
+          update test_agent_runs set cost_usd = greatest(cost_usd, ${row.costUsd + cost}), updated_at = now() where org_id = ${tx.orgId} and id = ${row.id}`
+        return readAgentRun(tx, row.id)
+      },
+      { name: 'tests.agent_run.cost' },
+    ),
   )
   const onIt = now !== null && now.status === 'running' && now.currentExecutionId === executionId
   const recorded = result.recorded || (now?.currentExecutionId === executionId && now.turnRecorded)
@@ -1100,14 +1128,16 @@ async function processResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, resu
   if (failed) {
     await endRun(env, row.orgId, row.id, 'failed', failed.code, failed.detail)
   } else if (onIt) {
-    const ended = await env.db.withOrg(
-      row.orgId,
-      async (tx) => {
-        const current = await readAgentRun(tx, row.id, { lock: true })
-        if (!current || current.status !== 'running' || current.currentExecutionId !== executionId) return null
-        return advanceInTx(env, tx, null, current, current.position)
-      },
-      { name: 'tests.agent_run.advance' },
+    const ended = await asked(env, row, () =>
+      env.db.withOrg(
+        row.orgId,
+        async (tx) => {
+          const current = await readAgentRun(tx, row.id, { lock: true })
+          if (!current || current.status !== 'running' || current.currentExecutionId !== executionId) return null
+          return advanceInTx(env, tx, null, current, current.position)
+        },
+        { name: 'tests.agent_run.advance' },
+      ),
     )
     if (ended) logEnded(env, ended)
     // the session stays for the next execution (its page and sign-ins) unless the agent run ended
@@ -1142,13 +1172,15 @@ async function storeEvidence(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, file
   const wanted = evidenceToStore(files, named)
   if (wanted.length === 0) return out
   // only an execution that has a result now (the agent's, or Blocked) in a run that is not Completed
-  const open = await env.db.withOrg(
-    row.orgId,
-    async (tx) => {
-      const e = await readExecution(tx, executionId)
-      return e !== null && e.result !== 'untested' && e.runStatus !== 'completed' ? await evidenceCountOf(tx, executionId) : null
-    },
-    { name: 'tests.agent_run.evidence_open' },
+  const open = await asked(env, row, () =>
+    env.db.withOrg(
+      row.orgId,
+      async (tx) => {
+        const e = await readExecution(tx, executionId)
+        return e !== null && e.result !== 'untested' && e.runStatus !== 'completed' ? await evidenceCountOf(tx, executionId) : null
+      },
+      { name: 'tests.agent_run.evidence_open' },
+    ),
   )
   if (open === null) return out
   let room = ATTACHMENT_LIMITS.perTestExecution - open

@@ -16,7 +16,7 @@
  */
 import { SQL } from 'bun'
 import { NOTIFY_CHANNEL, SYSTEM_TASKS, type Db, type DbObserver, type FileReader, type ListenOptions, type ModelReader, type OrgTx, type SystemTask, type Tx, type TxOptions } from './db.ts'
-import { DbUnavailableError, mapDbError } from './errors.ts'
+import { DbClosedError, DbUnavailableError, mapDbError } from './errors.ts'
 import { INTERNAL, type DbWithInternals } from './internal.ts'
 import { createListener } from './listen.ts'
 import { PoolGate } from './pool-gate.ts'
@@ -184,7 +184,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
   }
 
   async function run<T>(pool: SQL, gate: PoolGate, name: string, { orgId = '', userId = '', reader = 'nobody', partsOf = '', model = null, leftOut = [], guest, isServiceToken }: RunAs, fn: (raw: SQL) => Promise<T>): Promise<T> {
-    if (closed) throw new DbUnavailableError('connection', 'The database client is closed', name)
+    if (closed) throw new DbClosedError(name)
     if (!QUERY_NAME.test(name)) throw new TypeError(`db: transaction name must match ${QUERY_NAME}`)
     const release = await gate.acquire(name)
     try {
