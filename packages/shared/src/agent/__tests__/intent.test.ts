@@ -28,6 +28,11 @@ const QUESTIONS = [
   'Thanks. What about the Windows build?',
   'Compare these two approaches',
   'Can you see the attached screenshot?',
+  '1) List the alerts of last night. 2) How many had web-01?',
+  '- why does it fail?\n- where are the logs?',
+  'What does clamp(value, 1) return?',
+  'Point me to the file that reads the rules',
+  'Point out the risks of this change',
 ];
 
 const ACTIONS = [
@@ -53,6 +58,14 @@ const ACTIONS = [
   'Can you handle the login bug?',
   'Deploy to staging',
   'Do the migration now',
+  // An order in a list, among questions (#1116)
+  '1) List the alerts of last night. 2) How many had web-01? 3) Close alert 3. Then list them again.',
+  'Which alerts are open?\n- close alert 3',
+  'What is open?\n* [ ] delete the old logs',
+  'what is open? a) explain the oldest (b) close it',
+  '1) list the alerts 2) close alert 3',
+  'Point runbooks to that folder, remove system',
+  'Explain the bug, close alert 3',
 ];
 
 const UNCLEAR = [

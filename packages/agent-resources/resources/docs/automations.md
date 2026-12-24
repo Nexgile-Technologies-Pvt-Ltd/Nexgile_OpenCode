@@ -513,7 +513,8 @@ The `permissionMode` field controls the permission level of sessions created by 
 ```
 
 **Permission modes:**
-- `safe` - Session runs in Explore mode (default)
+- `safe` - Session runs in Plan mode: it only reads, and changes nothing (default)
+- `guarded` - Session runs in Auto mode: it may change files and run commands, and a reviewer blocks unsafe actions (nobody has to be there)
 - `ask` - Session prompts for approval before write operations
 - `allow-all` - Session auto-approves all operations
 

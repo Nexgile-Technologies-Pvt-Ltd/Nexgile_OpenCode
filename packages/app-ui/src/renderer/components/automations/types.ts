@@ -359,7 +359,7 @@ export const PERMISSION_DISPLAY_NAMES: Record<PermissionMode, string> = {
   'safe':      'Plan',
   'ask':       'Manual',
   'accept-edits': 'Edit automatically',
-  // Not selectable for automations (they run unattended); listed for completeness.
+  // Runs unattended: what its reviewer flags is blocked, not asked
   'guarded':   'Auto',
   'allow-all': 'Bypass permissions',
 }

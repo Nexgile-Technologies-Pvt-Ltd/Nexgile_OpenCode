@@ -61,6 +61,8 @@ describe('smart intent detection for a turn', () => {
     }
     // The reminder asks the agent to answer, and promises no permission prompt
     expect(QUESTION_TURN_REMINDER).not.toMatch(/asks? the user for permission/i)
+    // An order that the rules did not see among the questions is carried out all the same (#1116)
+    expect(QUESTION_TURN_REMINDER).toContain('except where a part of the message tells you to')
   })
 
   it('leaves an action request alone', () => {

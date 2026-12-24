@@ -67,6 +67,8 @@ const INFO_VERB_ACTION_FOLLOWERS: Record<string, RegExp> = {
   check: /^check (?:in|out)\b/,
   break: /^break (?:up|down|apart)\b/,
   look: /^look (?:after)\b/,
+  // "point it to that folder" sets something; "point me to the file", "point out the risks" ask
+  point: /^point (?!(?:me|us|out|at)\b)/,
 };
 
 const QUESTION_WORDS = /^(?:what|what's|whats|why|how|how's|hows|where|where's|when|which|who|who's|whose|whom)\b/;
@@ -94,6 +96,11 @@ const ADVERBS = /^(?:please|pls|plz|kindly|just|quickly|also|now|then|first|next
  * add …", "When you're done, run …". The instruction after the comma decides.
  */
 const LEAD_IN = /^(?:in|inside|within|on|at|using|use|with|for|from|via|by|after|before|once|when|whenever|if|under|as|to|in order to|based on|according to|following|per)\b[^,]{0,80},\s*(\S.*)$/;
+
+/** The mark in front of a list's item: "- close it", "4) close it", "(b) close it", "[ ] close it". */
+const LIST_MARK = /^(?:(?:[-*+•–—]|\(?(?:\d{1,3}|[a-z])[.)]|\[[ x]?\])\s+)+/;
+
+const ORDER_AFTER_COMMA = new RegExp(`,\\s+(?=(?:please |just |now |so |also )?(?:${[...ACTION_VERBS].join('|')}) \\w)`);
 
 interface SentenceVerdict {
   intent: MessageIntent | null;
@@ -229,7 +236,8 @@ function classifyClause(raw: string, endsWithQuestionMark: boolean): SentenceVer
 function clauses(sentence: string): string[] {
   const object = '(?:it|this|that|them|the|a|an|my|our|those|these|all|everything)\\b';
   const parts = sentence.split(new RegExp(`\\s*(?::\\s+|;|,? and then |, then | then (?=\\w+ ${object})|,? and (?=(?:please |just |also )?\\w+ ${object})|, (?=(?:please |just |now |so )?\\w+ ${object})|,? also (?=\\w+ ))\\s*`));
-  return parts.map(part => part.trim()).filter(Boolean);
+  // "point it to that folder, remove system": what follows the comma is an order of its own
+  return parts.flatMap(part => part.split(ORDER_AFTER_COMMA)).map(part => part.trim()).filter(Boolean);
 }
 
 /** Read one message. Never throws. */
@@ -239,13 +247,14 @@ export function detectMessageIntent(message: string): IntentDetection {
   if (text.startsWith('/')) return { intent: 'unclear', confidence: 0, signal: 'command' };
 
   // A sentence ends at . ! ? followed by a space, or at a line break: a dot inside a word
-  // ("create qa-report.xlsx with two rows", "edit app.ts") does not end it.
-  const sentences = text.split(/\n+|(?<=[.!?])\s+/).filter(sentence => sentence.trim());
+  // ("create qa-report.xlsx with two rows", "edit app.ts") does not end it. The next item of a
+  // numbered list in one line ("1) list the alerts 2) close alert 3") starts one too.
+  const sentences = text.split(/\n+|(?<=[.!?])\s+|\s+(?=\(?(?:\d{1,3}|[a-z])\)\s)/).filter(sentence => sentence.trim());
   if (sentences.length === 0) sentences.push(text);
   let action: SentenceVerdict | null = null;
   let question: SentenceVerdict | null = null;
   for (const sentence of sentences) {
-    const trimmed = sentence.trim();
+    const trimmed = sentence.trim().replace(LIST_MARK, '');
     const endsWithQuestionMark = /\?\s*$/.test(trimmed);
     const body = trimmed.replace(/[.!?]+$/, '').trim();
     for (const clause of clauses(body)) {
@@ -264,5 +273,8 @@ export function isConfidentQuestion(detection: IntentDetection): boolean {
   return detection.intent === 'question' && detection.confidence >= INTENT_QUESTION_MIN_CONFIDENCE;
 }
 
-/** Shown to the agent with a question turn (as turn context, not stored with the message). */
-export const QUESTION_TURN_REMINDER = '<system-reminder>The user\'s message reads as a question. Answer it directly: read and investigate as much as you need, but do not change files, run commands that change anything, or send anything in this turn. If a change would help, describe it and offer to make it.</system-reminder>';
+/**
+ * Shown to the agent with a question turn (as turn context, not stored with the message). The rules above cannot know
+ * every verb, so an order they did not see is still the person's: the agent is not told to leave it out.
+ */
+export const QUESTION_TURN_REMINDER = '<system-reminder>The user\'s message reads as a question. Answer it directly: read and investigate as much as you need, but do not change files, run commands that change anything, or send anything in this turn, except where a part of the message tells you to: do that part. If any other change would help, describe it and offer to make it.</system-reminder>';
