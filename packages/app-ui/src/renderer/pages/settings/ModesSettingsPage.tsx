@@ -52,6 +52,7 @@ import { SpecWorkflowSettings } from './SpecWorkflowSettings'
 import { useAppShellContext, WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { notifyModesChanged, useCustomModes } from '@/hooks/useCustomModes'
+import { openSettingsFile } from '@/lib/settings-file'
 import { routes } from '@/lib/navigate'
 import { useSharedWorkspace } from '@/host'
 import { cn } from '@/lib/utils'
@@ -124,9 +125,9 @@ interface NewModeForm {
 
 export default function ModesSettingsPage() {
   const { t } = useTranslation()
-  // Mode files open in the user's editor (as before), through the platform's opener
+  // Mode files open in the user's editor on the desktop, in the app's editor in the browser
   const { onOpenFileExternal, onOpenFile } = usePlatform()
-  const openInEditor = onOpenFileExternal ?? onOpenFile
+  const openInEditor = (path: string) => openSettingsFile(path, onOpenFileExternal ?? onOpenFile)
   const { activeWorkspaceId, activeSessionWorkingDirectory, llmConnections, enabledSources } = useAppShellContext()
   const sessionId = useAtomValue(activeSessionIdAtom)
   const sessionMeta = useAtomValue(sessionMetaMapAtom)
@@ -315,7 +316,7 @@ export default function ModesSettingsPage() {
   const openConfig = async (source: CustomModeSource) => {
     try {
       const path = await window.electronAPI.openModesConfig(workspaceId!, workingDirectory, source)
-      openInEditor?.(path)
+      openInEditor(path)
     } catch (error) {
       toast.error(errorText(error))
     }
@@ -325,7 +326,7 @@ export default function ModesSettingsPage() {
   const openRulesFile = async (modeSlug: string | null, scope: CustomModeSource) => {
     try {
       const path = await window.electronAPI.openModeRulesFile(workspaceId!, workingDirectory, modeSlug, scope)
-      openInEditor?.(path)
+      openInEditor(path)
     } catch (error) {
       toast.error(errorText(error))
     }

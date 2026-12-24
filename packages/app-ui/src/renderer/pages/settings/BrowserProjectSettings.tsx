@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useHostCapabilities } from '@/host'
+import { openSettingsFile } from '@/lib/settings-file'
 import type { BrowserProjectFileInfo, BrowserSavedSignIn, ElectronAPI } from '../../../shared/types'
 import { SettingsCard, SettingsCardFooter, SettingsRow, SettingsSection } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
@@ -63,11 +64,16 @@ type ProjectFile = ReturnType<typeof useProjectFile>
 
 type ProjectFileOpener = Pick<ElectronAPI, 'openFile'> & { browserSettings: Pick<ElectronAPI['browserSettings'], 'openProjectFile'> }
 
+const appOpener = (): ProjectFileOpener => ({
+  browserSettings: window.electronAPI.browserSettings,
+  openFile: async path => openSettingsFile(path),
+})
+
 /**
  * "Open file": the desktop opens it in the person's editor; in the browser the runner answers its path and the web
- * app opens it (WEB-09). Answers the path, so the card's details stay as they are.
+ * app's editor opens it (WEB-09). Answers the path, so the card's details stay as they are.
  */
-export async function openBrowserProjectFile(workspaceId: string, api: ProjectFileOpener = window.electronAPI): Promise<string> {
+export async function openBrowserProjectFile(workspaceId: string, api: ProjectFileOpener = appOpener()): Promise<string> {
   const opened = await api.browserSettings.openProjectFile(workspaceId)
   if (typeof opened === 'string') return opened
   await api.openFile(opened.path)

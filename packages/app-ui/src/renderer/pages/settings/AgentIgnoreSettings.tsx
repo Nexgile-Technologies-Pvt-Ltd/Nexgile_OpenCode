@@ -24,6 +24,7 @@ import {
 } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { usePlatform } from '@nexgile/ui'
+import { hostShowsSavedFiles } from '@/host'
 import type { AgentIgnoreSettingsView } from '../../../shared/types'
 
 export function AgentIgnoreSettings() {
@@ -190,9 +191,12 @@ export function AgentIgnoreSettings() {
             className="mt-2 font-mono text-label"
           />
           <div className="mt-2 flex items-center justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => void handleOpenGlobal()}>
-              {t('settings.agentIgnore.openGlobal')}
-            </Button>
+            {/* In the browser the file is the workspace machine's own: it is edited here, no editor opens it */}
+            {hostShowsSavedFiles() && (
+              <Button type="button" variant="ghost" onClick={() => void handleOpenGlobal()}>
+                {t('settings.agentIgnore.openGlobal')}
+              </Button>
+            )}
             <Button type="button" variant="secondary" disabled={!globalDirty || isSaving} onClick={() => void handleSaveGlobal()}>
               {t('settings.agentIgnore.saveGlobal')}
             </Button>

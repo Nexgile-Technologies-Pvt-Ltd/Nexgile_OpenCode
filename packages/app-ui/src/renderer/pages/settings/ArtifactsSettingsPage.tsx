@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { useAtomValue } from 'jotai'
 import { Button } from '@/components/ui/button'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
+import { openSettingsFile } from '@/lib/settings-file'
 import { routes } from '@/lib/navigate'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { usePlatform } from '@nexgile/ui'
@@ -202,7 +203,6 @@ export default function ArtifactsSettingsPage() {
   const { t } = useTranslation()
   const { activeSessionWorkingDirectory } = useAppShellContext()
   const { onOpenFileExternal, onOpenFile } = usePlatform()
-  const openTokensFile = onOpenFileExternal ?? onOpenFile
   const sessionId = useAtomValue(activeSessionIdAtom)
   const sessionMeta = useAtomValue(sessionMetaMapAtom)
   const session = sessionId ? sessionMeta.get(sessionId) : undefined
@@ -292,7 +292,7 @@ export default function ArtifactsSettingsPage() {
               onClick={() => void run('edit', async () => {
                 const result = await window.electronAPI.editDesignSystem(folder)
                 setView(result.view)
-                openTokensFile?.(result.file)
+                openSettingsFile(result.file, onOpenFileExternal ?? onOpenFile)
               })}
             >
               {t('settings.artifacts.designSystem.edit')}
