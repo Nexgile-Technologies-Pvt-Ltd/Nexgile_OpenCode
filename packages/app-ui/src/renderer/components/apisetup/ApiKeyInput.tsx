@@ -206,10 +206,10 @@ const OLLAMA_DEFAULT_MODEL = isTaaEdition ? 'gpt-oss:20b' : 'qwen3-coder'
 /** Above this many presets the provider list gets a "Search providers" field. */
 const PRESET_SEARCH_MIN_COUNT = 8
 
-/** Presets whose label contains the query (case-insensitive); all of them for an empty query. */
-export function filterPresets<T extends { label: string }>(presets: T[], query: string): T[] {
+/** Presets whose label or search words hold the query (case-insensitive); all of them for an empty query. */
+export function filterPresets<T extends { label: string; searchWords?: string }>(presets: T[], query: string): T[] {
   const needle = query.trim().toLowerCase()
-  return searchItems(presets, needle, p => [p.label])
+  return searchItems(presets, needle, p => [p.label, p.searchWords])
 }
 
 const getPresetsForProvider = presetsForProviderType
