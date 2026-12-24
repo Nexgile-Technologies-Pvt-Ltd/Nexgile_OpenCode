@@ -62,18 +62,18 @@ describe('folders beside the workspace', () => {
   it('opens one it was given by its full path, and nothing beside it', async () => {
     const projectRoot = join(dir, 'own')
     const desk = join(dir, 'desk')
-    write(projectRoot, 'app.ts', 'export const a = 1\n')
+    write(projectRoot, 'app.ts', 'export const a = 1\n\n')
     write(desk, 'notes/NOTE.md', 'eu-north is frozen\n')
     write(desk, '.env', 'TOKEN=eu-north\n')
     write(dir, 'desk-private/NOTE.md', 'eu-north, private\n')
     symlinkSync(join(dir, 'desk-private'), join(desk, 'leads-out'))
     const ctx = { projectRoot, isIgnored, alsoIn: [desk] }
     const note = join(desk, 'notes/NOTE.md')
-    expect(verifierRead(ctx, note)).toContain(`${note} lines 1-2 of 2:\n1\teu-north is frozen`)
+    expect(verifierRead(ctx, note)).toContain(`${note} lines 1-1 of 1:\n1\teu-north is frozen`)
     expect(verifierGlob(ctx, `${desk}/**/*.md`)).toBe(`1 file match ${desk}/**/*.md:\n${note}`)
     expect(await verifierGrep(ctx, 'eu-north', desk)).toBe(`1 line match:\n${note}:1: eu-north is frozen`)
-    // Its own files are named as before, and a search without a path stays in them
-    expect(verifierRead(ctx, 'app.ts')).toContain('app.ts lines 1-2 of 2')
+    // Its own files are named as before (an empty last line is a line, the end of one is not), and a search without a path stays in them
+    expect(verifierRead(ctx, 'app.ts')).toBe('app.ts lines 1-2 of 2:\n1\texport const a = 1\n2\t')
     expect(await verifierGrep(ctx, 'eu-north')).toBe('No line matches eu-north.')
     for (const path of [join(desk, '.env'), join(dir, 'desk-private/NOTE.md'), join(desk, '../desk-private/NOTE.md'), join(desk, 'leads-out/NOTE.md')]) {
       expect(verifierRead(ctx, path)).not.toContain('eu-north')

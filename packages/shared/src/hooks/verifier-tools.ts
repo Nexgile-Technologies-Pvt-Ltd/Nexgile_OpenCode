@@ -238,6 +238,8 @@ export function verifierRead(context: VerifierToolContext, path: string, start =
     const text = readFileSync(target.absolute, 'utf8');
     if (text.includes('\0')) return `${path} is not a text file.`;
     const all = text.split(/\r?\n/);
+    // The end of the last line is no line of its own: a file of one line is not said to have two
+    if (all.length > 1 && all.at(-1) === '') all.pop();
     const from = Math.max(1, Math.floor(start) || 1);
     const to = Math.min(all.length, Math.floor(end ?? from + MAX_READ_LINES - 1), from + MAX_READ_LINES - 1);
     const body = all.slice(from - 1, to).map((line, index) => `${from + index}\t${line}`).join('\n');
