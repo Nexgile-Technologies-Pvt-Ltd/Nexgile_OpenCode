@@ -4680,6 +4680,7 @@
   "search.fileCount_other": "{{count}} files",
   "search.include": "Files to include",
   "search.includePlaceholder": "e.g. src, *.ts",
+  "search.largeFiles": "Files over 5 MB are not searched.",
   "search.limitHit": "Showing the first results only: refine the search to see the rest.",
   "search.matchCase": "Match case",
   "search.matchTitle": "Line {{line}}, column {{column}}",

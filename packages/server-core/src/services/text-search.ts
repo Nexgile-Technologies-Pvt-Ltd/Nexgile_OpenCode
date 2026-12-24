@@ -228,6 +228,9 @@ function runRipgrep(
 function ripgrepError(outcome: RunOutcome): string | undefined {
   if (outcome.stopped || outcome.code === 0 || outcome.code === 1) return undefined
   const text = outcome.stderr.trim()
+  // "rg: regex parse error:\n    (?:()\n    ^\nerror: unclosed group": only its last line says what to change
+  const why = /regex parse error/i.test(text) ? /^error: (.+)$/m.exec(text)?.[1] : undefined
+  if (why) return `Not a valid regular expression: ${why}`
   if (!text) return outcome.code == null ? 'ripgrep could not run' : undefined
   // Partial errors (an unreadable file) still exit with 2; only report regex/argument errors.
   if (/regex parse error|error parsing|unrecognized|invalid|not allowed/i.test(text) || outcome.code == null) {

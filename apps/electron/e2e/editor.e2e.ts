@@ -241,6 +241,59 @@ test('unsaved edits survive a change on disk, a dirty tab asks before closing, b
   expect(pageErrors).toEqual([])
 })
 
+test('a file in an older character set keeps it; a character it has not is refused in words, and the notice goes with the save that works', async ({ launch, profile }) => {
+  const { window, pageErrors } = await launch()
+  await setUpFakeModel(window, llm)
+  await startNewSession(window)
+  await sendPrompt(window, 'Hello there')
+  await expect(transcriptMessage(window, 'Noted.')).toBeVisible({ timeout: 60_000 })
+  const [sessionDir] = findSessionDirs(profile.configDir)
+  const german = join(sessionDir!, 'fahrt.properties')
+  writeFileSync(german, Buffer.from('fahrt.preis=5,00 \u0080 f\u00fcr Versp\u00e4tung\n', 'latin1'))
+  // "　ファイル　遅延": its full-width spaces end in 0x40, the space of a mainframe file
+  const japanese = [0x81, 0x40, 0x83, 0x74, 0x83, 0x40, 0x83, 0x43, 0x83, 0x8b, 0x81, 0x40, 0x92, 0x78, 0x89, 0x84, 0x0a]
+  writeFileSync(join(sessionDir!, 'chien.txt'), Buffer.from([...japanese, ...japanese]))
+  const open = async (name: string) => {
+    await window.getByRole('button', { name: 'Session info' }).click()
+    await window.getByText(name, { exact: true }).click()
+    await window.keyboard.press('Escape')
+  }
+
+  await open('chien.txt')
+  await expect.poll(() => editorText(window)).toContain('ファイル　遅延')
+  await expect(window.getByText('Shift JIS', { exact: true })).toBeVisible()
+
+  await open('fahrt.properties')
+  const workbench = window.getByTestId('workbench')
+  await expect.poll(() => editorText(window)).toContain('5,00 € für Verspätung')
+  await workbench.locator('.view-line').first().click()
+  await window.keyboard.press(`${MOD}+End`)
+  await window.keyboard.type('zusatz=Größe✓')
+  await window.keyboard.press(`${MOD}+s`)
+  const refused = window.getByText('Not saved: this file is in Windows-1252, which has no ✓. Take the characters out, or change the file to UTF-8 first.')
+  await expect(refused).toBeVisible()
+  await window.keyboard.press(`${MOD}+s`)
+  await expect(refused).toHaveCount(1)
+  await window.keyboard.press('Backspace')
+  await window.keyboard.press(`${MOD}+s`)
+  await expect(refused).toHaveCount(0)
+  await expect.poll(() => readFileSync(german, 'latin1')).toBe('fahrt.preis=5,00 \u0080 f\u00fcr Versp\u00e4tung\nzusatz=Gr\u00f6\u00dfe')
+
+  // Replace leaves the file alone and says why, in place of asking whether to replace nothing
+  await window.keyboard.press(`${MOD}+Shift+F`)
+  const view = window.getByTestId('search-view')
+  await view.getByTestId('search-query').fill('fahrt.preis')
+  await view.getByRole('button', { name: 'Toggle replace' }).click()
+  await view.getByTestId('search-replacement').fill('preis ✓')
+  await expect(view.getByTestId('search-status')).toHaveText('1 result in 1 file')
+  await view.getByRole('button', { name: 'Replace all' }).click()
+  await expect(window.getByText("A file was left alone: its character set (Windows-1252) doesn't have a character of the replacement.")).toBeVisible()
+  await expect(window.getByRole('dialog', { name: 'Replace in files' })).toHaveCount(0)
+  await view.getByTestId('search-query').fill('no such words')
+  await expect(view.getByTestId('search-status')).toHaveText('No results found.Files over 5 MB are not searched.')
+  expect(pageErrors).toEqual([])
+})
+
 test('with more tabs than fit, the open tab is in view and the buttons beside the tabs keep one line (KR-09 corner cases)', async ({ launch, profile }) => {
   const { window, pageErrors } = await launch()
   await setUpFakeModel(window, llm)

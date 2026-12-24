@@ -66,7 +66,7 @@ describe('searchText', () => {
     const root = folder({ 'a.txt': 'x\n' })
     const result = await search(root, 'foo(', { isRegex: true })
     expect(result.files).toEqual([])
-    expect(result.error).toContain('regex')
+    expect(result.error).toBe('Not a valid regular expression: unclosed group')
   })
 
   it('counts columns in UTF-16 units after multi-byte text and a BOM', async () => {

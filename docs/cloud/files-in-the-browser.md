@@ -35,6 +35,9 @@ Larger files go through the platform's storage instead (below, "Large files").
   larger. Export fewer slides or pages at a time.
 - Anything shown in a frame (a creation, a page, a preview) can be at most 20 MB; a file stops earlier, at the read limit.
 
+- The editor opens a text of up to 5 MB, and its **Search** and **Replace** leave larger files out ("Files over 5 MB are not
+  searched." stands under a search without results). The terminal's `rg` and the agent read them all.
+
 ## Unsaved changes
 
 An edit in the editor stays in the page until **Save** (Ctrl+S): closing the editor or opening another chat keeps it.

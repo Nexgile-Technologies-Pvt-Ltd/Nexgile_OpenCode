@@ -93,7 +93,7 @@ test('finds and replaces text in the session folder', async ({ launch, profile }
   await queryInput.fill('greet(er|s)\\b')
   await expect(status).toHaveText('2 results in 1 file')
   await queryInput.fill('greet(')
-  await expect(status).toContainText('regex parse error')
+  await expect(status).toContainText('Not a valid regular expression: unclosed')
   await regex.click()
   await expect(status).toHaveText('3 results in 3 files')
 

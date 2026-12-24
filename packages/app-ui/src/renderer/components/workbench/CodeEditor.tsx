@@ -110,17 +110,22 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
       }
     }
     const outcome = await fileModels.save(target, { force })
-    if (outcome.status === 'conflict') {
+    // One notice per file: the next try replaces it, and a save that goes through takes it away
+    const id = `workbench-save:${target}`
+    if (outcome.status === 'saved') {
+      toast.dismiss(id)
+    } else if (outcome.status === 'conflict') {
       toast.warning(t('workbench.notSaved'), {
+        id,
         description: t('workbench.saveConflict'),
         action: { label: t('workbench.overwrite'), onClick: () => { void fileModels.save(target, { force: true }) } },
       })
     } else if (outcome.status === 'characters') {
       toast.error(outcome.characters.length > 0
         ? t('workbench.saveCharacters', { charset: outcome.charset, characters: outcome.characters.join(' ') })
-        : t('workbench.brokenCharacters'))
+        : t('workbench.brokenCharacters'), { id })
     } else if (outcome.status === 'error') {
-      toast.error(t('workbench.notSaved'), { description: fileErrorText(t, outcome.message, target) })
+      toast.error(t('workbench.notSaved'), { id, description: fileErrorText(t, outcome.message, target) })
     }
   }, [t])
   const saveRef = React.useRef(save)

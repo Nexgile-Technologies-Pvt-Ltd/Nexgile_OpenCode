@@ -146,6 +146,8 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
   const [include, setInclude] = React.useState('')
   const [exclude, setExclude] = React.useState('')
   const [result, setResult] = React.useState<WorkbenchSearchResult | null>(null)
+  /** The query that `result` answers: until the answer to a changed one is there, nothing is replaced from the old list. */
+  const [answered, setAnswered] = React.useState<WorkbenchSearchQuery | null>(null)
   const [failure, setFailure] = React.useState<string | null>(null)
   const [searching, setSearching] = React.useState(false)
   const [refreshToken, setRefreshToken] = React.useState(0)
@@ -165,6 +167,8 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
     ? { root, ...(multiRoot ? { roots: rootsKey.split('\n') } : {}), query, isRegex, matchCase, wholeWord, include, exclude, ...(replaceOpen ? { replacement } : {}) }
     : null), [root, multiRoot, rootsKey, query, isRegex, matchCase, wholeWord, include, exclude, replaceOpen, replacement])
 
+  const outdated = answered !== baseQuery
+
   // Search as you type (debounced); a newer search cancels the older one on the server.
   const runSearch = React.useCallback(async (q: WorkbenchSearchQuery | null) => {
     const seq = ++searchSeq.current
@@ -179,6 +183,7 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
       const next = await window.electronAPI.workbenchSearchText(q)
       if (seq !== searchSeq.current || next.cancelled) return
       setResult(next)
+      setAnswered(q)
       setFailure(next.error ?? null)
     } catch (error) {
       if (seq !== searchSeq.current) return
@@ -248,14 +253,7 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
         files: t('search.fileCount', { count: outcome.files.length }),
       }))
     }
-    const unsaved = outcome.skipped.filter(s => s.reason === 'unsaved').length
-    const changed = outcome.skipped.filter(s => s.reason === 'changed' || s.reason === 'error').length + (outcome.staleMatches > 0 ? 1 : 0)
-    if (unsaved > 0) toast.warning(t('search.skippedUnsaved', { count: unsaved }))
-    if (changed > 0) toast.warning(t('search.skippedChanged'))
-    const charsets = outcome.skipped.filter(s => s.reason === 'characters')
-    if (charsets.length > 0) {
-      toast.warning(t('search.skippedCharacters', { count: charsets.length, charset: [...new Set(charsets.map(s => s.message))].join(', ') }))
-    }
+    sayLeftAlone(outcome)
     setRefreshToken(n => n + 1)
   }
 
@@ -263,7 +261,7 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
     baseQuery ? { ...baseQuery, replacement, skipPaths, ...extra } : null
 
   const replaceMatch = async (file: WorkbenchSearchFileResult, match: WorkbenchSearchMatch) => {
-    if (busy) return
+    if (busy || outdated) return
     const skip = await unsavedPaths()
     if (skip.includes(file.path)) {
       toast.warning(t('search.skippedUnsaved', { count: 1 }))
@@ -281,9 +279,21 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
     }
   }
 
+  /** What a replace left alone, and why. */
+  const sayLeftAlone = (outcome: WorkbenchReplaceResult) => {
+    const unsaved = outcome.skipped.filter(s => s.reason === 'unsaved').length
+    const changed = outcome.skipped.filter(s => s.reason === 'changed' || s.reason === 'error').length + (outcome.staleMatches > 0 ? 1 : 0)
+    if (unsaved > 0) toast.warning(t('search.skippedUnsaved', { count: unsaved }))
+    if (changed > 0) toast.warning(t('search.skippedChanged'))
+    const charsets = outcome.skipped.filter(s => s.reason === 'characters')
+    if (charsets.length > 0) {
+      toast.warning(t('search.skippedCharacters', { count: charsets.length, charset: [...new Set(charsets.map(s => s.message))].join(', ') }))
+    }
+  }
+
   // Per file and all: preview first (dry run), then confirm.
   const previewReplace = async (scope: PendingReplace['scope'], paths: string[]) => {
-    if (busy || paths.length === 0) return
+    if (busy || outdated || paths.length === 0) return
     const skip = await unsavedPaths()
     const request = replaceRequest({ paths, dryRun: true }, skip)
     if (!request) return
@@ -295,8 +305,10 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
         return
       }
       const unsaved = preview.skipped.filter(s => s.reason === 'unsaved').map(s => s.path)
-      if (preview.totalReplacements === 0 && unsaved.length > 0) {
-        toast.warning(t('search.skippedUnsaved', { count: unsaved.length }))
+      // Nothing to confirm: say why (unsaved, another character set), and search again when the files hold no match any more
+      if (preview.totalReplacements === 0) {
+        sayLeftAlone(preview)
+        if (preview.skipped.length === 0) setRefreshToken(n => n + 1)
         return
       }
       setPending({ scope, paths, preview, unsaved })
@@ -367,7 +379,8 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
             }))
           : ''
   const emptyResults = rows.length === 0 && (!root || (query && result?.totalMatches === 0 && !failure))
-  const limitNote = result?.limitHit === 'timeout' ? t('search.timedOut') : result?.limitHit ? t('search.limitHit') : ''
+  const limitNote = result?.limitHit === 'timeout' ? t('search.timedOut') : result?.limitHit ? t('search.limitHit')
+    : query && result?.totalMatches === 0 && !failure ? t('search.largeFiles') : ''
 
   let rowIndex = -1
   return (
@@ -442,7 +455,7 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
               <IconAction
                 label={t('search.replaceAll')}
                 onClick={() => { void previewReplace('all', (result?.files ?? []).map(f => f.path)) }}
-                disabled={busy || !result || result.totalMatches === 0}
+                disabled={busy || outdated || !result || result.totalMatches === 0}
               >
                 <ReplaceAll className="size-4" />
               </IconAction>
@@ -541,7 +554,7 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
                         aria-hidden="true"
                         title={t('search.replaceInFile')}
                         data-testid="search-replace-file"
-                        disabled={busy}
+                        disabled={busy || outdated}
                         onClick={() => { void previewReplace('file', [file.path]) }}
                         className="ml-0.5 hidden size-6 shrink-0 items-center justify-center rounded-sm text-secondary hover:bg-fill-pressed hover:text-foreground group-hover/row:flex"
                       >
@@ -577,7 +590,7 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
                                 aria-hidden="true"
                                 title={t('search.replaceMatch')}
                                 data-testid="search-replace-match"
-                                disabled={busy}
+                                disabled={busy || outdated}
                                 onClick={() => { void replaceMatch(file, match) }}
                                 className="ml-0.5 hidden size-6 shrink-0 items-center justify-center rounded-sm text-secondary hover:bg-fill-pressed hover:text-foreground group-hover/row:flex"
                               >
