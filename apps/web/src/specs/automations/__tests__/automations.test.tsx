@@ -877,7 +877,7 @@ describe('the run detail', () => {
     const cloud = detail(run({ threadRef: { cloudRunId: RUN } }), automation({ action: { type: 'cloud_task', prompt: 'p', useTriggerWorkItem: true } }), {
       job: null,
       specSlug: null,
-      cloudRun: { status: 'finished', itemKey: 'NEX-12', threadId: 'th1', workspaceId: '00000000-0000-4000-8000-0000000000d1', workspaceName: 'Specs workspace' },
+      cloudRun: { status: 'finished', itemKey: 'NEX-12', threadId: 'th1', workspaceId: '00000000-0000-4000-8000-0000000000d1', workspaceName: 'Specs workspace', runnerProjectId: null },
     })
     expect(cloud).toContain('data-run-thread-link=""')
     expect(cloud).toContain('href="/o/acme-dev/specs/NEX/items/NEX-12"')
@@ -886,7 +886,7 @@ describe('the run detail', () => {
     const failed = detail(run({ status: 'failed', errorCode: 'thread_failed', threadRef: { cloudRunId: RUN } }), automation({ action: { type: 'cloud_task', prompt: 'p', useTriggerWorkItem: false } }), {
       job: null,
       specSlug: null,
-      cloudRun: { status: 'failed', itemKey: null, threadId: 'th1', workspaceId: '00000000-0000-4000-8000-0000000000d1', workspaceName: 'Specs workspace', errorMessage: 'The folder src/<b>pause</b> does not exist.' },
+      cloudRun: { status: 'failed', itemKey: null, threadId: 'th1', workspaceId: '00000000-0000-4000-8000-0000000000d1', workspaceName: 'Specs workspace', runnerProjectId: null, errorMessage: 'The folder src/<b>pause</b> does not exist.' },
     })
     expect(textOf(failed)).toContain('The thread failed.')
     expect(failed).toContain('data-run-field="cloud-report"')
