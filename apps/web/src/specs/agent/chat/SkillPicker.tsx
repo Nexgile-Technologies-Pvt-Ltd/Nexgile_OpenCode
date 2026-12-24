@@ -67,7 +67,9 @@ export function SkillMenuList({
   useEffect(() => {
     if (typeof document !== 'undefined') document.getElementById(`${id}-o${active}`)?.scrollIntoView?.({ block: 'nearest' })
   }, [id, active])
-  const box = 'absolute inset-x-0 bottom-full z-dropdown mb-1 rounded-md border border-border bg-background p-1 shadow-elev-2'
+  // a little wider than the text box: what lies behind it at the edge (New chat) is covered whole, and no strip of two
+  // pixels of it stays that can be pressed by mistake
+  const box = 'absolute -inset-x-1 bottom-full z-dropdown mb-1 rounded-md border border-border bg-background p-1 shadow-elev-2'
   // a press inside never takes the focus from the box (which would close the menu)
   const keepFocus = (e: SyntheticEvent) => e.preventDefault()
   if (status !== null) {

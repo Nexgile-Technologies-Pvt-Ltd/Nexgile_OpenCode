@@ -982,17 +982,18 @@ test.describe('GRN-2: the Questions card with runner containers', () => {
     const card = ana.locator('[data-suggestion-source="agent"]')
     await expect(card).toHaveCount(1)
     await expect(card.locator('[data-source-badge="agent"]')).toBeVisible()
-    await expect(editorContent(ana)).not.toContainText(AUDIT_LINE.trim())
+    // everybody who has the document open sees the suggested words in it, marked as such; the text itself stayed as it was (above)
+    await expect(editorContent(ana).locator('.spec-suggest-part[data-suggest-part="insert"]')).toHaveText(AUDIT_LINE)
     const back = card.locator('[data-suggestion-chat]')
     await expect(back).toHaveAttribute('href', `/o/${team.orgSlug}/specs/${target.project.key}/ask?chat=${mine!.id}`)
     await expectNoSeriousViolations(ana)
     // Accept: only now the document holds the line
     await card.locator('[data-suggestion-accept]').click()
     await untilStored(team, docs[1]!.id, md => md.includes(AUDIT_LINE.trim()), 'the accepted line')
-    // Open the chat: the Agent page with the chat open, and the address without it afterwards
+    // Open the chat: the Agent page with the chat open, which its address goes on naming
     await ana.goto(`/o/${team.orgSlug}/specs/${target.project.key}/ask?chat=${mine!.id}`)
     await expect(ana.locator(`[data-chat-item="${mine!.id}"]`)).toHaveAttribute('aria-current', 'true', { timeout: 30_000 })
-    await expect(ana).not.toHaveURL(/chat=/)
+    await expect(ana).toHaveURL(new RegExp(`/ask\\?chat=${mine!.id}$`))
 
     // Create: the design, its text as suggestions, listed under the answer
     const proposals = chat(ana).locator('[data-chat-message="agent"]').last()
