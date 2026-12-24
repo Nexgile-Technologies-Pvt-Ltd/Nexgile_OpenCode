@@ -175,11 +175,6 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
     buildStart() {
       split = undefined
     },
-    configureServer(server) {
-      // Its folder, not the file alone as Vite does outside its root: git takes the file away and writes it anew, and the
-      // server then served the old strings until its next start
-      server.watcher.add(dirname(localeFile))
-    },
     resolveId(source, importer) {
       if (source === APP_STRINGS_IMPORT) return APP_ID
       if (source === SPECS_STRINGS_IMPORT) return SPECS_ID

@@ -3,7 +3,8 @@
  *
  * - "Add Skill" (and every other "tell the agent" box that starts a chat) opens a new chat with the message sent. It
  *   once went through a `nexgilecode://` link that only the desktop app follows, so the message was lost.
- * - "Open in new window" opens a tab on that page, and a tab opened for a new chat starts one.
+ * - "Open in new window" opens a tab on that page, a settings page as the dialog over the chats, and a tab opened for a
+ *   new chat starts one.
  * - A link in an answer gets a chat ready but never sends its text or gives the chat full rights, and never deletes.
  * - Deleting an AI connection asks first, in the app's own dialog; Cancel keeps it.
  *
@@ -12,7 +13,7 @@
 import { expect, test } from './support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
-import { deleteWorkspaces, createReadyWorkspace } from './support/workspace.ts'
+import { createReadyWorkspace, deleteWorkspaces, settled } from './support/workspace.ts'
 import { holds } from './support/waits.ts'
 
 const SKILL = 'A skill that knows how our base stations are named'
@@ -52,6 +53,9 @@ test.describe('links and questions of the workspace app', () => {
     await openLink('nexgilecode://settings/shortcuts?window=focused')
     const tab = await opened
     expect(routeOf(tab.url())).toBe('settings/shortcuts')
+    // Settings opens over the app: the page once, in its dialog, and an ordinary view behind it
+    await expect(tab.getByRole('dialog', { name: en('sidebar.settings') })).toBeVisible({ timeout: 60_000 })
+    await expect.poll(() => routeOf(tab.url()), { message: 'the view behind the settings' }).toMatch(/^allSessions/)
     await tab.close()
 
     // A link of a page or an answer: the text waits, and the chat keeps the workspace's mode
@@ -95,5 +99,6 @@ test.describe('links and questions of the workspace app', () => {
     await pickDelete(rows.last())
     await question.getByRole('button', { name: en('common.delete'), exact: true }).click()
     await expect(rows).toHaveCount(1)
+    await settled(page)
   })
 })

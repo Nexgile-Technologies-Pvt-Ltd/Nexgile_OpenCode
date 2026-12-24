@@ -309,3 +309,12 @@ export function allowFakeGithubFavicon(consoleGuard: { allow(pattern: RegExp): v
   const favicon = `${new URL(stack.fakeGithub).origin}/favicon.ico`.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
   consoleGuard.allow(new RegExp(`^\\[JavaScript Error: "Content-Security-Policy: .*\\(img-src\\) at ${favicon} because`))
 }
+
+/**
+ * Waits until no call waits for the runner (the development build's call counter), so a page whose workspace goes at
+ * the end of a test leaves no read of Settings > AI to fail with "Connection lost".
+ */
+export async function settled(page: Page): Promise<void> {
+  const waiting = () => page.evaluate(() => ((window as unknown as { __nexgileWebPendingCalls?: () => Array<{ channel: string }> }).__nexgileWebPendingCalls?.() ?? []).map(call => call.channel))
+  await expect.poll(waiting, { timeout: 30_000, message: 'calls still waiting for the runner' }).toEqual([])
+}

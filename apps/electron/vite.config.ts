@@ -5,6 +5,7 @@ import { resolve } from 'path'
 import { productionCsp } from './vite/production-csp'
 import { bundledModules } from './vite-plugins/bundled-modules'
 import { editionViteDefine, resolveBuildEdition } from '../../scripts/build/edition'
+import { watchPackages } from '../../scripts/build/watch-packages'
 
 // DSK-14: the modules and asset files the build bundles (workers too), for THIRD_PARTY_LICENSES.txt
 const bundled = bundledModules({ root: resolve(__dirname, '../..'), outFile: resolve(__dirname, 'dist/meta/renderer.json') })
@@ -26,6 +27,7 @@ export default defineConfig({
     // Production builds drop 'unsafe-eval' and the React DevTools origin from the CSP (issue #9)
     productionCsp(),
     bundled.plugin(),
+    watchPackages(resolve(__dirname, '../..')),
   ],
   worker: {
     plugins: () => [bundled.workerPlugin()],

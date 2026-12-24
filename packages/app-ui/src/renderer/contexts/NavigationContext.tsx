@@ -31,6 +31,7 @@ import {
   useContext,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useMemo,
@@ -52,7 +53,7 @@ import {
 import { linkRoute } from '../../shared/link-route'
 import { routes, type Route, type ViewRoute } from '../../shared/routes'
 import { parsePermissionMode } from '@nexgile/shared/agent/mode-types'
-import { NAVIGATE_EVENT, type NavigateOptions } from '../lib/navigate'
+import { listenForNavigate, type NavigateOptions } from '../lib/navigate'
 import { ARTIFACT_WINDOW, staysInArtifactWindow } from '../lib/artifact-window'
 import { normalizePanelRouteForReconcile } from './navigation-reconcile'
 import { buildSemanticHistoryKey, canRunInitialRestore, shouldFollowNewSession, shouldOpenDefaultRoute } from './navigation-history'
@@ -1208,20 +1209,11 @@ export function NavigationProvider({
   // INTERNAL NAVIGATION EVENT LISTENER
   // =========================================================================
 
-  useEffect(() => {
-    const handleNavigateEvent = (event: Event) => {
-      const customEvent = event as CustomEvent<{ route: Route; newPanel?: boolean; targetLaneId?: 'main' }>
-      if (customEvent.detail?.route) {
-        const { route: r, newPanel, targetLaneId } = customEvent.detail
-        navigate(r, newPanel ? { newPanel, targetLaneId } : undefined)
-      }
-    }
-
-    window.addEventListener(NAVIGATE_EVENT, handleNavigateEvent)
-    return () => {
-      window.removeEventListener(NAVIGATE_EVENT, handleNavigateEvent)
-    }
-  }, [navigate])
+  // Layout effects: they run before the effects of the components below, which may navigate as they mount (a link to a
+  // settings page opens the settings and sends the view behind them elsewhere)
+  const navigateRef = useRef(navigate)
+  useLayoutEffect(() => { navigateRef.current = navigate }, [navigate])
+  useLayoutEffect(() => listenForNavigate(navigateRef), [])
 
   // =========================================================================
   // SIDEBAR HELPERS

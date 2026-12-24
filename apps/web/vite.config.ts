@@ -15,6 +15,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { resolve } from 'node:path'
 import { localeChunk } from '@nexgile/shared/i18n/vite'
 import { editionViteDefine } from '../../scripts/build/edition'
+import { watchPackages } from '../../scripts/build/watch-packages'
 import { webBuildGuards } from './build/guards'
 import { localeSplitChunk, webLocaleSplit } from './build/locale-split'
 import { webSecurity } from './build/csp-plugin'
@@ -37,6 +38,7 @@ export default defineConfig(({ command }): UserConfig => ({
   plugins: [
     // First: it takes en.json from Vite's JSON plugin
     webLocaleSplit(),
+    watchPackages(ROOT),
     react({
       babel: {
         plugins: [

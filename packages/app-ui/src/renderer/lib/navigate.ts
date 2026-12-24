@@ -48,3 +48,26 @@ export function navigate(route: Route, options?: NavigateOptions): void {
   })
   window.dispatchEvent(event)
 }
+
+/**
+ * Answers every `navigate()` with whatever `handler.current` is at that moment.
+ *
+ * The provider's own navigate function changes whenever what it depends on does. Were the listener replaced with it,
+ * a `navigate()` from an effect of the same render would reach nobody: React takes every old listener off before it
+ * runs the first new effect, and a child's effects run before its parent's.
+ *
+ * @returns stops listening
+ */
+export function listenForNavigate(
+  handler: { readonly current: (route: Route, options?: NavigateOptions) => unknown },
+  target: Pick<Window, 'addEventListener' | 'removeEventListener'> = window,
+): () => void {
+  const onNavigate = (event: Event) => {
+    const detail = (event as CustomEvent<{ route?: Route; newPanel?: boolean; targetLaneId?: 'main' } | undefined>).detail
+    if (!detail?.route) return
+    const { route, newPanel, targetLaneId } = detail
+    void handler.current(route, newPanel ? { newPanel, targetLaneId } : undefined)
+  }
+  target.addEventListener(NAVIGATE_EVENT, onNavigate)
+  return () => target.removeEventListener(NAVIGATE_EVENT, onNavigate)
+}

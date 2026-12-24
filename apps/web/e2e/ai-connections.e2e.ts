@@ -55,7 +55,7 @@ import { browserStorageText, en } from './support/session-checks.ts'
 import { grant } from './support/sources.ts'
 import { holds } from './support/waits.ts'
 import { stack } from './support/stack.ts'
-import { addConnectionThroughForm, addModelConnection, asOwner, deleteWorkspaces, runnerCall } from './support/workspace.ts'
+import { addConnectionThroughForm, addModelConnection, asOwner, deleteWorkspaces, runnerCall, settled } from './support/workspace.ts'
 
 const REPO_ROOT = join(import.meta.dirname, '..', '..', '..')
 const PLATFORM_API_LOG = join(REPO_ROOT, 'infra', '.data', 'logs', 'platform-api.log')
@@ -155,15 +155,6 @@ async function personPage(browserContext: () => Promise<BrowserContext>, email: 
   await page.setViewportSize(WIDE)
   await signInAs(page, email, returnTo)
   return { context, page }
-}
-
-/**
- * Waits until no call waits for the runner (the development build's call counter), so a page closed at the end of
- * a test leaves no read of Settings > AI to fail with "Connection lost".
- */
-async function settled(page: Page): Promise<void> {
-  const waiting = () => page.evaluate(() => ((window as unknown as { __nexgileWebPendingCalls?: () => Array<{ channel: string }> }).__nexgileWebPendingCalls?.() ?? []).map(call => call.channel))
-  await expect.poll(waiting, { timeout: 30_000, message: 'calls still waiting for the runner' }).toEqual([])
 }
 
 /** Settings opens as a dialog over the app (a `settings/…` address too). */
