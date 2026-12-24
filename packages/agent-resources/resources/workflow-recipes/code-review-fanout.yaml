@@ -23,11 +23,14 @@ nodes:
       Review the file ${item} for ${params.focus}. Read it before you judge it.
       List concrete findings with line references, most important first.
       If the file has nothing worth changing, reply exactly: No issues found.
+      If you cannot read the file, say only that, with its path.
   - id: findings
     title: Keep files with findings
     kind: aggregate
     aggregate: filter
-    keep: not contains(output, "No issues found")
+    # Only a reply that is nothing but this sentence is dropped: a review that quotes it, or says that
+    # the file could not be read, stays
+    keep: not matches(output, "^[^a-z]*No issues found[^a-z]*$")
     depends_on: [review]
   - id: report
     title: Write the review report
@@ -36,5 +39,5 @@ nodes:
     depends_on: [findings]
     prompt: |
       Merge the per-file reviews above into one review report: a short summary first, then the
-      findings grouped by severity, each with its file and line. If nothing was kept, say that
-      every reviewed file looks fine.
+      findings grouped by severity, each with its file and line. Name the files that could not be
+      read. If nothing was kept, say that every reviewed file looks fine.
