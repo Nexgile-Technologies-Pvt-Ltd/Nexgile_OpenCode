@@ -17,6 +17,7 @@
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { buildSystemOneEndpoint } from './providers.ts';
+import { refusedByNetworkRules } from '../utils/network-refusal.ts';
 import {
   DecisionError,
   DECISION_CHOICE_MAX_OPTIONS,
@@ -379,7 +380,13 @@ export class SystemOneClient {
       return new DecisionError('timeout', `Decision model did not answer within ${deadlineMs} ms`, { cause: error, state });
     }
     const detail = this.scrub(error instanceof Error ? error.message : String(error));
+    if (refusedByNetworkRules(detail)) return this.networkRefusal({ cause: error, state });
     return new DecisionError('unavailable', `Could not reach the decision model: ${detail || 'network error'}`, { cause: error, state });
+  }
+
+  /** The request never left: no key is wrong and the provider was not asked. */
+  private networkRefusal(options: ConstructorParameters<typeof DecisionError>[2]): DecisionError {
+    return new DecisionError('unavailable', `The network rules do not let Nexgile reach ${new URL(this.endpoint).host}. Ask an admin to allow this address.`, options);
   }
 
   private async httpError(response: Response, state: DecisionStateDigest): Promise<DecisionError> {
@@ -388,6 +395,7 @@ export class SystemOneClient {
     // it travels as `detail`, which records drop and agents/users see.
     const detail = await this.readErrorDetail(response);
     const options = { status, state, detail };
+    if (status === 403 && refusedByNetworkRules(detail)) return this.networkRefusal({ status, state });
 
     if (status === 401 || status === 403) {
       return new DecisionError('auth', `Decision provider rejected the API key (HTTP ${status})`, options);

@@ -130,6 +130,14 @@ describe('SystemOneClient.decide', () => {
     }
   });
 
+  it('a refusal of the workspace\'s network does not blame the key (#1113)', async () => {
+    const body = 'Blocked by the Nexgile sandbox network policy: this host is not on the allow-list.\n';
+    for (const answer of [() => new Response(body, { status: 403 }), () => { throw new Error('Proxy refused to open a tunnel: 403 Forbidden'); }]) {
+      const error = await expectDecisionError(client(fetchStub(answer).fetch).decide(REQUEST), 'unavailable');
+      expect(error.toFailure().message).toMatch(/^The network rules do not let Nexgile reach \S+\. Ask an admin to allow this address\.$/);
+    }
+  });
+
   it('never leaks the API key, and keeps provider text (which may echo the state) out of the recorded failure', async () => {
     const { fetch } = fetchStub(() => jsonResponse({ error: { message: `bad key ${API_KEY} for state ${REQUEST.state}` } }, 401));
     const error = await expectDecisionError(client(fetch).decide(REQUEST), 'auth');

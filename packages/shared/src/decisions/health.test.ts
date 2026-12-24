@@ -31,6 +31,17 @@ describe('probeDecisionServer', () => {
     expect(error.message).toContain('503');
   });
 
+  it('a refusal of the workspace\'s network is not the server\'s answer (#1113)', async () => {
+    const refused = await probeDecisionServer('laya', 'http://127.0.0.1:8000', {
+      fetch: stub(() => new Response('Blocked by the Nexgile sandbox network policy: this host is not on the allow-list.\n', { status: 403 })).fetch,
+    });
+    expect(refused).toMatchObject({ reachable: false, blocked: true });
+    const tunnel = await probeDecisionServer('custom', 'https://jev.meridian-rail.test', { fetch: stub(() => { throw new Error('Proxy refused to open a tunnel: 403 Forbidden'); }).fetch });
+    expect(tunnel).toMatchObject({ reachable: false, blocked: true });
+    // The server's own 403 is an answer
+    expect(await probeDecisionServer('custom', 'http://localhost:9000', { fetch: stub(() => new Response('no', { status: 403 })).fetch })).toMatchObject({ reachable: true, status: 403 });
+  });
+
   it('never throws on network errors, timeouts or bad URLs', async () => {
     const down = await probeDecisionServer('laya', 'http://127.0.0.1:1', { fetch: stub(() => { throw new TypeError('fetch failed'); }).fetch });
     expect(down.reachable).toBe(false);

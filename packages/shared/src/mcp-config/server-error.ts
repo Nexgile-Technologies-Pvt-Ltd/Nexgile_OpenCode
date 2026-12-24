@@ -9,6 +9,8 @@
  * `mcpServers.serverError.`) and keeps the original text for the row's Show details toggle.
  */
 
+import { refusedByNetworkRules } from '../utils/network-refusal.ts'
+
 /** i18n key under `mcpServers.serverError.`, with the raw text kept alongside. */
 export interface ServerErrorSummary {
   /** Key of the sentence to show. */
@@ -62,12 +64,7 @@ const PATTERNS: { key: ServerErrorKey; matches: (text: string) => boolean }[] = 
     // A proxy refused to pass the request on (a cloud workspace's network rules, a company's proxy): the server never
     // saw it, so its 403 says nothing about the account.
     key: 'blockedByPolicy',
-    matches: (text) =>
-      text.includes('x-nexgile-egress-reason') ||
-      text.includes('proxy response (403)') ||
-      text.includes('proxy refused to open a tunnel: 403') ||
-      // The answer to a plain http:// request (`sandbox/egress-proxy.ts`)
-      text.includes('blocked by the nexgile sandbox network policy'),
+    matches: refusedByNetworkRules,
   },
   {
     // The sandbox's own words when the server's program is not there (`sandbox/bridge-script.ts`).

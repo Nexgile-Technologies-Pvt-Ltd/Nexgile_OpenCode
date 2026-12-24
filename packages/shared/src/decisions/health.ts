@@ -11,6 +11,7 @@ import { getDecisionLayerSettings } from '../config/storage.ts';
 import { DECISION_PROVIDER_PRESETS } from './providers.ts';
 import type { DecisionLayerSettings } from './settings.ts';
 import type { DecisionProviderId } from './types.ts';
+import { refusedByNetworkRules } from '../utils/network-refusal.ts';
 
 export const DECISION_PROBE_TIMEOUT_MS = 2_000;
 
@@ -19,8 +20,10 @@ export interface DecisionServerProbe {
   baseUrl: string;
   /** The URL that was requested. */
   url: string;
-  /** TCP+HTTP round trip succeeded (any status). */
+  /** The server itself answered (any status). */
   reachable: boolean;
+  /** The network rules of a cloud workspace refused the request: starting the server does not help. */
+  blocked?: boolean;
   status?: number;
   /** Parsed `laya-serve` health body when the server returned one. */
   health?: { status?: string; loaded?: string[]; device?: string };
@@ -51,9 +54,13 @@ export async function probeDecisionServer(
     return { provider, baseUrl, url: baseUrl, reachable: false, message: 'Base URL is not a valid URL', latencyMs: 0 };
   }
 
+  const blocked = { provider, baseUrl, url, reachable: false, blocked: true, message: 'The network rules do not allow this address' };
   try {
     const response = await fetchImpl(url, { method: 'GET', signal: AbortSignal.timeout(options.timeoutMs ?? DECISION_PROBE_TIMEOUT_MS) });
     const latencyMs = Math.round(performance.now() - startedAt);
+    if (response.status === 403 && refusedByNetworkRules(await response.clone().text().catch(() => ''))) {
+      return { ...blocked, latencyMs };
+    }
     const probe: DecisionServerProbe = { provider, baseUrl, url, reachable: true, status: response.status, latencyMs };
     if (response.ok) {
       try {
@@ -76,6 +83,7 @@ export async function probeDecisionServer(
     return probe;
   } catch (error) {
     const latencyMs = Math.round(performance.now() - startedAt);
+    if (error instanceof Error && refusedByNetworkRules(error.message)) return { ...blocked, latencyMs };
     const name = error instanceof Error ? error.name : '';
     const message = name === 'TimeoutError' || name === 'AbortError'
       ? `No answer within ${options.timeoutMs ?? DECISION_PROBE_TIMEOUT_MS} ms`

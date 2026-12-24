@@ -5194,6 +5194,7 @@
   "settings.ai.decisions.keySourceDesc": "Where Jev runs and who bills you. Reuse an existing OpenRouter or Vercel AI Gateway connection, or add a key.",
   "settings.ai.decisions.localProviderDesc": "Runs on this machine. Free, open source (Apache 2.0), nothing leaves your computer.",
   "settings.ai.decisions.localServer": "Local server",
+  "settings.ai.decisions.localServerBlocked": "The network rules of this workspace do not let Nexgile reach {{url}}. Choose another provider.",
   "settings.ai.decisions.localServerDocs": "Setup guide",
   "settings.ai.decisions.localServerInstallHint": "Install and start it with:",
   "settings.ai.decisions.localServerReachable": "Reachable at {{url}}, but it reported no health details.",

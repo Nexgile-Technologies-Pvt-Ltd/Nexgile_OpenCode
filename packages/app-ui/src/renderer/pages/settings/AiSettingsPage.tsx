@@ -1782,7 +1782,7 @@ export default function AiSettingsPage() {
       ? t("settings.ai.decisions.localServerRunning", { url: decisionProbe.baseUrl, models: decisionProbe.health.loaded?.length ? decisionProbe.health.loaded.join(', ') : '—' })
       : decisionProbe?.reachable
         ? t("settings.ai.decisions.localServerReachable", { url: decisionProbe.baseUrl })
-        : t("settings.ai.decisions.localServerUnreachable", { url: decisionProbe?.baseUrl ?? '' })
+        : t(decisionProbe?.blocked ? "settings.ai.decisions.localServerBlocked" : "settings.ai.decisions.localServerUnreachable", { url: decisionProbe?.baseUrl ?? '' })
 
   const handleDecisionKeySourceChange = useCallback((value: string) => {
     setDecisionKeyDraft('')
@@ -2269,7 +2269,7 @@ export default function AiSettingsPage() {
                     {decisionProbing ? t("common.checking") : t("settings.ai.decisions.recheck")}
                   </Button>
                 </SettingsRow>
-                {decisionPreset?.installHint && decisionProbe && !decisionProbe.reachable && (
+                {decisionPreset?.installHint && decisionProbe && !decisionProbe.reachable && !decisionProbe.blocked && (
                   <p className="-mt-1 px-3.5 pb-3 text-label-sm text-tertiary">
                     {t("settings.ai.decisions.localServerInstallHint")}{' '}
                     <code className="select-all font-mono text-mono-ui text-secondary">{decisionPreset.installHint}</code>
