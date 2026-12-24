@@ -53,6 +53,8 @@ describe('session checkpoints', () => {
           await captureCheckpointForToolUse(id, 'Write', { file_path: name, content })
           writeFileSync(join(work, name), content ?? '')
         }
+        // An edit that finds nothing to replace: noted before it runs, then nothing is written
+        if (verb === 'miss' && name) await captureCheckpointForToolUse(id, 'Edit', { file_path: name })
         reply++
         yield { type: 'text_complete', text: `done ${reply}`, turnId: `msg_reply${reply}` }
         yield { type: 'complete' }
@@ -77,6 +79,13 @@ describe('session checkpoints', () => {
     expect(checkpoints[0]!.files).toEqual([])
     expect(checkpoints[1]!.files).toEqual([{ path: file('a.txt'), displayPath: 'a.txt', existed: false }])
     expect(checkpoints.map(c => c.isLatest)).toEqual([false, true])
+  })
+
+  it('offers nothing to revert after an edit that wrote nothing', async () => {
+    const managed = await session('failed-edit')
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    await sm.sendMessage(managed.id, 'miss a.txt')
+    expect((await sm.listSessionCheckpoints(managed.id)).map(c => [c.files.length, c.isLatest])).toEqual([[1, false], [0, true]])
   })
 
   it('reverts the latest turn and keeps the conversation (KR-108)', async () => {

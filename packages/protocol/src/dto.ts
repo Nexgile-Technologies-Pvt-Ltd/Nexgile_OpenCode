@@ -888,6 +888,7 @@ export interface SessionCheckpoint {
   /** The user message that started the turn. */
   messageId: string
   createdAt: number
+  /** The files its edit tools touched; for the latest one only those that differ from before the turn. */
   files: SessionCheckpointFile[]
   /** When the turn's file changes were reverted. */
   revertedAt?: number

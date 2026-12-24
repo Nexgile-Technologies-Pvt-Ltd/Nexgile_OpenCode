@@ -168,12 +168,18 @@ export async function listSessionCheckpoints(this: SessionManager, sessionId: st
   for (const turnId of await checkpointTurnsInOrder(sessionPath, managed.messages)) {
     const manifest = await readCheckpointManifest(sessionPath, turnId)
     if (!manifest) continue
+    const isLatest = turnId === latest?.id
+    // A file is noted before its edit runs, and an edit can fail: the latest turn, the one Revert offers to undo, names
+    // only the files that differ now. ("This turn changed 1 file" stood under an answer that said nothing was written.)
+    const unchanged = new Set(isLatest && manifest.files.length > 0
+      ? (await planCheckpointRestore(sessionPath, [turnId])).filter(p => p.action === 'none').map(p => p.path)
+      : [])
     checkpoints.push({
       messageId: turnId,
       createdAt: manifest.createdAt,
-      files: manifest.files.map(f => toCheckpointFile(managed, f)),
+      files: manifest.files.filter(f => !unchanged.has(f.path)).map(f => toCheckpointFile(managed, f)),
       ...(manifest.revertedAt ? { revertedAt: manifest.revertedAt } : {}),
-      isLatest: turnId === latest?.id,
+      isLatest,
     })
   }
   return checkpoints
