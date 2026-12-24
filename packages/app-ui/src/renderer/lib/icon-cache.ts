@@ -297,11 +297,13 @@ export function getSourceIconSync(workspaceId: string, slug: string): string | n
 /**
  * Load a skill icon into the cache.
  *
- * Resolution priority (mirrors loadSourceIcon):
+ * Resolution priority:
  * 1. Emoji in metadata.icon → Return emoji marker
  * 2. URL in metadata.icon → Return URL directly
- * 3. Known iconPath → Load from file
- * 4. Auto-discover skills/{slug}/icon.{svg,png} → Load from file
+ * 3. iconPath → Load from file
+ *
+ * The server looks for the icon file when it lists the skills, so a skill without an iconPath has none. Looking for it
+ * here again cost two calls for each of the built-in skills, more than a hundred each time a chat was opened.
  *
  * @returns Promise resolving to icon URL, emoji marker, or null
  */
@@ -340,21 +342,6 @@ export async function loadSkillIcon(
         skillIconCache.set(cacheKey, loaded)
         return loaded
       }
-    }
-  }
-
-  // Priority 4: Auto-discover icon files (when no explicit icon configured)
-  if (!iconValue) {
-    const svgIcon = await loadWorkspaceIcon(workspaceId, `skills/${skill.slug}/icon.svg`)
-    if (svgIcon) {
-      skillIconCache.set(cacheKey, svgIcon)
-      return svgIcon
-    }
-
-    const pngIcon = await loadWorkspaceIcon(workspaceId, `skills/${skill.slug}/icon.png`)
-    if (pngIcon) {
-      skillIconCache.set(cacheKey, pngIcon)
-      return pngIcon
     }
   }
 
