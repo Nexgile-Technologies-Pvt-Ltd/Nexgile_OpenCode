@@ -8,7 +8,7 @@ import { RoleHelp } from '../components/RoleSelect'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SpecsHomeView } from '../pages/SpecsHomePage'
 import { SpecList } from '../pages/ProjectHomePage'
-import { addableRoles, canCreateProject, canInviteToOrg, memberControls, orgRoleNote, projectAllows, visibleSettingsTabs } from '../permissions'
+import { addableRoles, canCreateProject, canInviteToOrg, memberControls, onlyViews, orgRoleNote, projectAllows, visibleSettingsTabs } from '../permissions'
 import { ALLOWED, en, listItem, project, ready, render, spec, textOf } from './fixtures'
 import { SETTINGS_TABS_BY_ROLE } from './settings-tabs'
 
@@ -27,6 +27,9 @@ describe('organisation roles', () => {
   test('the members table labels the roles the organisation shapes', () => {
     expect(ORG_ROLES.map(orgRoleNote)).toEqual(['orgOwner', 'orgAdmin', null, 'orgViewer'])
     expect(orgRoleNote(undefined)).toBeNull()
+    // Added as Admin with the view-only role in the organisation: the page says that they only look
+    expect(ORG_ROLES.map(r => onlyViews(r, 'admin'))).toEqual([false, false, false, true])
+    expect(onlyViews('viewer', 'viewer')).toBe(false)
   })
 })
 

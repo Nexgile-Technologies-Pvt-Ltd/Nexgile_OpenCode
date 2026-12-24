@@ -10,7 +10,7 @@
  *   apps, until the person connects them again.
  * Organisation owners never see this page for other people: each person sees only their own grants.
  */
-import { dateTimeFormat } from '../format'
+import { formatDateTime } from '../format'
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OAuthGrantItem, OAuthGrantsList } from '@nexgile/platform-client'
@@ -49,8 +49,8 @@ export default function ConnectedApps() {
     void load()
   }, [load])
 
-  const date = dateTimeFormat(i18n.language || 'en', { dateStyle: 'medium' })
-  const day = (iso: string | null) => (iso ? date.format(new Date(iso)) : t('web.oauth.connectedApps.never'))
+  // With the time: a coding agent that signed in twice on one day is two rows of the same name
+  const moment = (iso: string | null) => (iso ? formatDateTime(iso, { locale: i18n.language || 'en' }) : t('web.oauth.connectedApps.never'))
 
   const drop = (grantId: string) =>
     setState(current => (current.status === 'ready' ? { status: 'ready', list: { ...current.list, grants: current.list.grants.filter(g => g.id !== grantId) } } : current))
@@ -115,7 +115,7 @@ export default function ConnectedApps() {
                       ))}
                     </ul>
                     <p className="text-foreground/65">
-                      {t('web.oauth.connectedApps.dates', { connected: day(grant.createdAt), lastUsed: day(grant.lastUsedAt) })}
+                      {t('web.oauth.connectedApps.dates', { connected: moment(grant.createdAt), lastUsed: moment(grant.lastUsedAt) })}
                     </p>
                     {grant.lastClientInfo?.userAgent && (
                       <p className="break-all text-foreground/65" data-connected-app-agent="">{t('web.oauth.connectedApps.lastSeenAs', { agent: grant.lastClientInfo.userAgent })}</p>

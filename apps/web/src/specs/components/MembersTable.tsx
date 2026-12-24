@@ -31,7 +31,7 @@ import { PassOnDialog } from '../handover/PassOnDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople, matchPeople, personLabel, type OrgPeople } from '../org-people'
 import { orgMembersInvitePath } from '../paths'
-import { addableRoles, canInviteToOrg, memberControls, orgRoleNote, projectAllows, type OrgRoleNote } from '../permissions'
+import { addableRoles, canInviteToOrg, memberControls, onlyViews, orgRoleNote, projectAllows, type OrgRoleNote } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { ROLE_KEYS, ShellLink, SpecsProblemNotice } from './parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from './ProjectSettingsParts'
@@ -97,6 +97,12 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
     if (found.gone) void memberList.refresh()
   }
 
+  /** What happened, and that somebody with the organisation's view-only role still only looks at the project. */
+  function roleNotice(key: string, name: string, member: SpecProjectMember): string {
+    const said = t(key, { name, role: t(ROLE_KEYS[member.role]) })
+    return onlyViews(orgRoles.get(member.userId)?.role, member.role) ? `${said} ${t('specs.members.onlyViews')}` : said
+  }
+
   async function changeRole(member: SpecProjectMember, role: SpecsRole) {
     if (role === member.role || changing) return
     setChanging(member.userId)
@@ -106,7 +112,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
       const updated = await client.call('specs.members.put', { params: { orgId: org.orgId, projectId: project.id, userId: member.userId }, body: { role } })
       memberList.update(items => items.map(m => (m.userId === updated.userId ? updated : m)))
       setRoleChanges(count => count + 1)
-      setNotice(t('specs.members.roleChanged', { name: nameOf(member), role: t(ROLE_KEYS[updated.role]) }))
+      setNotice(roleNotice('specs.members.roleChanged', nameOf(member), updated))
       // The person's own role: the project's `allowed` changes with it
       if (member.userId === userId) onProjectChanged()
     } catch (error) {
@@ -198,7 +204,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
               const added = await client.call('specs.members.put', { params: { orgId: org.orgId, projectId: project.id, userId: person.userId }, body: { role } })
               memberList.update(items => [...items.filter(m => m.userId !== added.userId), added])
               setRoleChanges(count => count + 1)
-              setNotice(t('specs.members.added', { name: personLabel(person, unnamed), role: t(ROLE_KEYS[added.role]) }))
+              setNotice(roleNotice('specs.members.added', personLabel(person, unnamed), added))
               return true
             } catch (error) {
               refused(error)

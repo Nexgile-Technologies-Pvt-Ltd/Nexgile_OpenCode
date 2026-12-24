@@ -134,6 +134,11 @@ export function addableRoles(viewer: ProjectRights): readonly SpecsRole[] {
  */
 export type OrgRoleNote = 'orgOwner' | 'orgAdmin' | 'orgViewer' | null
 
+/** Whether a project role gives more than the organisation's view-only role lets the person use: they only look. */
+export function onlyViews(orgRole: OrgRole | undefined, role: SpecsRole): boolean {
+  return orgRole === 'viewer' && role !== 'viewer'
+}
+
 export function orgRoleNote(orgRole: OrgRole | undefined): OrgRoleNote {
   switch (orgRole) {
     case 'owner':
