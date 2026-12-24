@@ -67,6 +67,7 @@ describe('holdItem', () => {
     expect(title).toBe('Write tests of how src/checkout behaves today: REQ-SHOP-003, REQ-SHOP-004');
     expect(purpose).toContain('Assert what the code does today, also when it looks wrong.');
     expect(purpose).toContain('Do not change the code of the product.');
+    expect(purpose).toContain('- Each test fails only when its own rule changes.');
     expect(purpose).toContain('### REQ-SHOP-003\n\n> An order of 100.00 or more gets 5 percent off.\n\n- The spec changes this rule.\n- Code: `src/checkout/discount.ts` lines 4 to 9 (`discountCents`) in `acme-dev/shop-demo`\n- Values to test: 99.99, 100.00 and 100.01 (`100.00 or more`)');
     expect(purpose).toContain('- The spec does not change this rule: it has to stay as it is.');
     expect(purpose).toContain('9, 10 and 11');

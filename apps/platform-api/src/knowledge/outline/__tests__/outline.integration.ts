@@ -280,6 +280,28 @@ describe('search', () => {
       }
     })
   })
+
+  test('that names no project is one of the chat\'s project in an answer of Ask the agent, and of the organisation alone outside of it', async () => {
+    const of = await add('Returns.md', '# Returns\n\nThe wombatword is 14 days.\n')
+    const names = (r: ToolResult) => (r.structuredContent.hits as Array<{ fileId: string }>).map((h) => h.fileId)
+    const found = await inTurn(P.viewer, (call) => Promise.all([call('search_knowledge', { query: 'wombatword' }), call('search_knowledge', { organisation: c.orgA.slug, query: 'wombatword' }), call('search_knowledge', { query: 'nosuchword' })]))
+    expect(found.out.map(names)).toEqual([[of], [of], []])
+    expect(textOf(found.out[2]!)).toStartWith('No knowledge file matches.')
+    // the person's own app has no project of its own: the answer says how to search one
+    const own = await as(P.viewer, (call) => call('search_knowledge', { organisation: c.orgA.slug, query: 'wombatword' }))
+    expect(names(own)).toEqual([])
+    expect(textOf(own)).toContain('name a project to search its files too')
+    // a chat of somebody who may no longer see the project finds nothing of it
+    const outside = await inTurn(P.owner, async (call) => {
+      await w.t.admin`update spec_projects set archived_at = now() where id = ${project}`
+      try {
+        return await call('search_knowledge', { query: 'wombatword' })
+      } finally {
+        await w.t.admin`update spec_projects set archived_at = null where id = ${project}`
+      }
+    })
+    expect(codeOf(outside.out)).toBe('not_found')
+  })
 })
 
 describe('what an answer read', () => {

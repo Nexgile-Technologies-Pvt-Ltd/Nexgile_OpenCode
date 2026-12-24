@@ -293,7 +293,8 @@ than 3 s).
 ### `search_knowledge`
 
 Read (SAG-02). Searches the knowledge files a team keeps for its agents (handbooks, policies, notes): with `project`
-(key or id), that project's files and its organisation's own; without it, the organisation's own files, in `organisation` or in each organisation of the person. `query` is 1 to 500
+(key or id), that project's files and its organisation's own; without it, the organisation's own files, in `organisation` or in each organisation of the person.
+In an answer of Ask the agent a call without `project` searches the chat's project. `query` is 1 to 500
 characters, read as a web search (every word must match, `"a phrase"`, `or`, `-word`); `limit` is 1 to 20, default 8.
 LNG-1: a question is also searched by what it means, so a hit need not hold its words. `match` says what found it: `words`,
 `meaning` or `both`. One found by meaning may be about something else, so read it before you quote it. A phrase in quotes, an

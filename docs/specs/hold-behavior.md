@@ -36,7 +36,8 @@ already.
   code, and the values to test. The rules that the spec changes come first. An item has at most 20 rules.
 - The items are of the type Test. Their lines are at the start of the spec's `tasks.md`, before its own tasks.
 - The text of an item is made from the rules, without a model. It says: assert what the code does today, also when it looks
-  wrong; do not change the code of the product; name each test after its rule, with the rule's id.
+  wrong; do not change the code of the product; name each test after its rule, with the rule's id;
+  keep the values of a test away from the limits of the other rules, so that it fails only when its own rule changes.
 - The spec's items that **change one of these rules wait** for the item. An item waits when one of its criteria changes a rule
   that is held there, or when the item holds neighbours. While no item of the spec names such a criterion, the items that
   name no criterion wait. Items that come later, from a new plan, wait too.

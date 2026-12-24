@@ -97,6 +97,16 @@ export const componentLine = (c: ComponentEntry): string =>
   `- ${oneLine(c.name)} (${c.type}, ${c.way}, risk ${c.risk}), component ${c.component}: ${c.verdict ?? 'not named'}${c.named.length > 0 ? `, by ${c.named.join(', ')}` : ''}${c.said ? `. Said: ${oneLine(c.said)}` : ''}. ` +
   `${c.uses.length > 0 ? `Uses ${c.uses.join(', ')}${c.usesMore > 0 ? ` and ${c.usesMore} more` : ''}` : 'Uses nothing by name'}${c.calls.length > 0 ? `. Calls API version ${c.calls.map((x) => `${x.version} (${x.state})`).join(', ')}` : ''}. In ${c.files.join(', ')}`
 
+/**
+ * What is left to do after a listing or a search. Without it a model tells the person what the comparison by name found, and nothing of
+ * what the notes say in other words; or it finds that and never keeps it.
+ */
+export function upgradeNextStep(input: Pick<SpecsMcpToolInput<'check_platform_upgrade'>, 'findings' | 'search'>, { notNamed, found }: { notNamed: number; found: number }): string | null {
+  if (input.findings || notNamed === 0) return null
+  if (input.search) return found === 0 ? null : 'Can a change of the notes touch one of these? Keep it with findings and the words of the notes, as maybe when you cannot tell: only then the page has it.'
+  return `The ${notNamed} not named were compared by name alone. Before you answer, read each file of the notes to its end, and for every change in it that names nothing of the code search these components for what it is about (search: one word of it, such as the thing that is counted, shown or stored).`
+}
+
 export const checkPlatformUpgradeTool = defineSpecsTool('check_platform_upgrade', async (deps, input, ctx) => {
   const place = await turnPlace(deps, ctx, 'check_platform_upgrade')
   if (!platformUpgradeToolOn(deps, ctx, place.org.id)) throw new McpToolFailure('feature_disabled', PLATFORM_UPGRADES_OFF, { flag: PLATFORM_UPGRADES_FLAG })
@@ -140,6 +150,7 @@ export const checkPlatformUpgradeTool = defineSpecsTool('check_platform_upgrade'
   const unread = u.repositories.flatMap((r) => (r.note ? [{ repository: r.fullName, why: r.note }] : []))
   const components = page.items.map((o) => componentEntry(o, read.uses.get(o.id) ?? []))
   const { counts } = u
+  const next = upgradeNextStep(input, { notNamed: counts?.notNamed ?? 0, found: page.total })
   const text = [
     ...(recorded === null ? [] : [`Kept ${recorded} finding${recorded === 1 ? '' : 's'}, marked as yours until a person says something of the component.${leftOut.length > 0 ? ` Left out ${leftOut.length}: a person has spoken of them.` : ''}`]),
     counts ? `${counts.touched} touched, ${counts.maybe} maybe, ${counts.nothingToDo} with nothing to do, ${counts.notNamed} not named: ${url}` : `The upgrade is not compared yet: ${url}`,
@@ -149,6 +160,7 @@ export const checkPlatformUpgradeTool = defineSpecsTool('check_platform_upgrade'
     ...components.map((c) => escapeUntrustedData(componentLine(c))),
     '</untrusted_upgrade>',
     ...(page.nextCursor ? [`${page.total} in all; go on with cursor ${page.nextCursor}`] : []),
+    ...(next ? [next] : []),
   ].join('\n')
   return { result: { upgrade: { id: u.id, name: u.name, platform: u.platform, open: u.open }, notes, counts, unread, components, total: page.total, nextCursor: page.nextCursor, recorded, leftOut, url }, text }
 })

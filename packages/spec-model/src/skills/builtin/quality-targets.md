@@ -2,7 +2,7 @@
 name: quality-targets
 description: "Use when the person wants quality targets, non-functional requirements or numbers for speed, load, availability, recovery, security, accessibility or cost, or when a check found a vague word such as fast or secure: asks the catalogue's questions as cards, with the usual values and their sources, or the margin on what was measured of today's system, and suggests the answers as acceptance criteria. Never makes up a number."
 category: requirements
-version: 2
+version: 3
 ---
 
 # Quality targets
@@ -41,7 +41,7 @@ When more questions matter, ask them on the next card after you wrote down the a
 
 Nobody has to guess a number that was measured. Ask about the measured values first, on a card of their own, because the document takes one set of targets at a time. In the text before the card give for each one its average, its worst day with the date, and the period, with a link to the page of measurements (`url`). When `hasMonthEnd` is false, say so: "These 20 days hold no end of a month, when the run usually takes longest", and offer "Measure a whole month first" as an option.
 
-Then ask for the margin only, one question for each measurement: "The nightly run ends at 05:25 on average, and at 06:50 on the worst day, 30 November. How much later may the new one end?" Offer 2 or 3 margins with what they come to ("Not later than today", "At most 30 minutes later"), "Not relevant here" and "Nobody knows yet", and `other: true`. The margin is in minutes for a time of day and in percent for the rest (`marginIn`). Set no `recommended`: how much worse the new system may be is the team's decision.
+Then ask for the margin only, on the card (`ask_questions`), never in the text, one question for each measurement: "The nightly run ends at 05:25 on average, and at 06:50 on the worst day, 30 November. How much later may the new one end?" Offer 2 or 3 margins with what they come to ("Not later than today", "At most 30 minutes later"), "Not relevant here" and "Nobody knows yet", and `other: true`. The margin is in minutes for a time of day and in percent for the rest (`marginIn`). Set no `recommended`: how much worse the new system may be is the team's decision.
 
 When nothing was measured and the documents say that a system runs today, name what is worth measuring (`toMeasure`), and say that the project's page **Measurements** takes the values as a CSV file. Then go on with the questions above.
 

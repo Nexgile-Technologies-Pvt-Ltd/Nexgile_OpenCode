@@ -192,6 +192,8 @@ export function holdItem({ module, spec, rules }: HoldItemOf): HoldItemText {
     '- Do not change the code of the product. If a test cannot be written without that, say so in the pull request instead.',
     '- Name each test after its rule, with the id of the rule in the name, so that a reviewer finds the tests of a rule.',
     '- Test every limit below it, at it and above it.',
+    // a model tested the rounding of a discount at the limit from which it is given: that test broke with the limit
+    '- Each test fails only when its own rule changes. Away from the limits of its own rule it uses values that are far from the limits of the other rules, such as ten times as much.',
   ];
   const describe = (rule: HeldRule) => {
     out.push('', `### ${oneLine(nameOfRule(rule)).replace(/([\\*_[\]<>`#])/g, '\\$1')}`, '', `> ${cut(oneLine(rule.text), RULE_CHARS)}`, '');

@@ -17,6 +17,8 @@
  * the files that count, each with since when and why (`withdrawn`, in the text too).
  * TRC-8: at most two passages of a file are hits. Its first one says how many more match and in which sections (`moreHits`), which
  * the text lists after the hits, so that a rule that is spread over a manual is read everywhere.
+ * In an answer of Ask the agent a call without `project` searches the chat's project too: agents leave it out, and would tell the
+ * person that nothing is written about it.
  * SRC-15: files whose label keeps them from the model that asks are left out, and counted without their names (`keptByLabel`).
  */
 import { KNOWLEDGE_SEARCH_MAX_HITS, type KnowledgeHit } from '@nexgile/platform-client'
@@ -27,8 +29,10 @@ import { originOfHit } from '../../knowledge/origins.ts'
 import { readingNoteTexts } from '../../knowledge/reading-report.ts'
 import { knowledgeRetrieverOf, type KnowledgeRetriever } from '../../knowledge/retrieve.ts'
 import { keptSentence } from '../../knowledge/labels/kept.ts'
+import { agentTurnOf } from '../agent-turn.ts'
 import { noteKept } from '../kept-files.ts'
-import { defineSpecsTool, type McpToolDeps } from './define.ts'
+import type { McpOrganisation } from '../store.ts'
+import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { findOne, findVisibleProject, inOrg, noteScope, organisationsOf, requireScope } from './lookup.ts'
 
 const retrievers = new WeakMap<McpToolDeps['app'], KnowledgeRetriever>()
@@ -57,12 +61,21 @@ function moreText(name: string, { count, sections, sectionsLeftOut = 0 }: MoreHi
   ].join('\n')
 }
 
+/** The project of the chat that asks, when its organisation is one of `orgs`. */
+async function chatProject(deps: McpToolDeps, ctx: McpToolContext, orgs: readonly McpOrganisation[]): Promise<string | undefined> {
+  const turn = agentTurnOf(ctx)
+  const org = turn && orgs.find((o) => o.id === turn.orgId)
+  if (!org) return undefined
+  const rows = await inOrg(deps, ctx, org, 'search_knowledge', (tx) => tx.named('mcp.search_knowledge.chat')<{ projectId: string }>`select project_id as "projectId" from spec_agent_chats where id = ${turn.chatId} and org_id = ${tx.orgId}`)
+  return rows[0]?.projectId
+}
+
 export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (deps, input, ctx) => {
   requireScope(ctx, 'document.read')
   let orgs = await organisationsOf(deps, ctx, input.organisation)
   let projectId: string | undefined
-  if (input.project !== undefined) {
-    const ref = input.project
+  const ref = input.project ?? (await chatProject(deps, ctx, orgs))
+  if (ref !== undefined) {
     const project = await findOne(deps, ctx, orgs, 'search_knowledge', `The project ${ref}`, (tx) => findVisibleProject(deps, tx, ctx.actor, ref))
     orgs = [project.org]
     projectId = project.hit.id
@@ -91,7 +104,7 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
   const kept = hits.slice(0, limit)
   const text =
     kept.length === 0
-      ? 'No knowledge file matches. Try other words, or fewer of them.'
+      ? `No knowledge file ${projectId ? '' : 'of the organisation itself '}matches. Try other words, or fewer of them${projectId ? '' : ', or name a project to search its files too'}.`
       : kept
           .map((h) => `- ${h.trust ? `${knowledgeTrustLabel(h.trust)} ` : ''}**${flat(h.name)}**${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}${h.match === 'meaning' ? ', found by meaning' : ''}): ${flat(h.snippet)}${h.readingNotes ? ` _(Found while this file was read: ${flat(h.readingNotes.join(' '))})_` : ''}${originOfHit(h) ? ` ${knowledgeOriginLine(originOfHit(h))}` : ''}${h.replacedBy || !knowledgeStateLine(h.documentState) ? '' : ` ${knowledgeStateLine(h.documentState)}`}${h.replacedBy ? ` _(An older copy: ${flat(h.replacedBy.name)}, file ${h.replacedBy.id}, counts instead.)_` : ''}`)
           .join('\n') + (kept.some((h) => h.match === 'meaning') ? '\n\nA passage found by meaning may hold none of the words of the query and be about something else: read it with read_knowledge_file before you quote it.' : '')
