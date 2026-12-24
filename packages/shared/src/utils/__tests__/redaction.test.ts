@@ -112,6 +112,13 @@ describe('headers and GitHub tokens (PLT-01)', () => {
     expect(out).toContain('(expires soon)');
   });
 
+  test('the secret half of an AWS key and any other secret key is masked, whatever stands before the name', () => {
+    const value = ['pL8vN2qR5tY7wZ1xC4bM', '6nK9jH3gF0dSaQ2wE4rT'].join('');
+    for (const [name, sep] of [['aws_secret_access_key', ' = '], ['AWS_SECRET_ACCESS_KEY', '='], ['"secretAccessKey"', ': '], ['SECRET_KEY', '=']] as const) {
+      expect(redactSecretsInText(`${name}${sep}${value} next`)).toBe(`${name}${sep}${REDACTED_VALUE} next`);
+    }
+  });
+
   test('short ghs_ look-alikes in ordinary text are left alone', () => {
     expect(redactSecretsInText('the ghs_x flag')).toBe('the ghs_x flag');
   });

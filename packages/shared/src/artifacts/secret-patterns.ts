@@ -16,6 +16,7 @@ export interface ArtifactSecretRule {
 /** How the code scan's credential rules read in a refusal. */
 const CODE_SCAN_LABELS: Readonly<Record<string, string>> = {
   'secret.aws-access-key': 'an AWS access key',
+  'secret.aws-secret-key': 'an AWS secret access key',
   'secret.private-key': 'a private key block',
   'secret.api-token': 'an API token',
 };

@@ -9,7 +9,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { languageFile, ORIENTATION } from './languages.ts'
+import { languageFile, ORIENTATION, readingOrder } from './languages.ts'
 import { HARD_TO_READ_BELOW } from './pages.ts'
 import { tidyText } from './text.ts'
 
@@ -70,7 +70,7 @@ export async function openEngine(languages: readonly string[], dir: string | nul
     core.FS.writeFile(`${code}.traineddata`, languageData(path))
   }
   const api = new core.TessBaseAPI()
-  if (api.Init(null, languages.join('+'), NEURAL_ENGINE) !== 0) throw new Error('the languages could not be loaded')
+  if (api.Init(null, readingOrder(languages).join('+'), NEURAL_ENGINE) !== 0) throw new Error('the languages could not be loaded')
   api.SetPageSegMode(AUTOMATIC_WITH_ORIENTATION)
 
   /** Reads `/input`, held as `exif` says. */

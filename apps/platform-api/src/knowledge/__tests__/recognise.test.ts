@@ -11,7 +11,7 @@ import { residentBytes } from '../converter-process.ts'
 import { ExtractError, ExtractUnavailable, processExtractor } from '../extractor.ts'
 import { DOTS_PER_INCH, dotsPerInchFor, PAGE_MAX_PIXELS } from '../recognise/draw.ts'
 import { exifOrientation } from '../recognise/exif.ts'
-import { languageFile, missingLanguages } from '../recognise/languages.ts'
+import { languageFile, missingLanguages, readingOrder } from '../recognise/languages.ts'
 import { linesOf, PAGE_MAX_CHARS, parsePageNumbers, parsePageResult, type PageResult } from '../recognise/pages.ts'
 import { tidyText } from '../recognise/text.ts'
 import { pdfFile } from './pdf-file.ts'
@@ -85,6 +85,15 @@ describe('languages', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  test('English comes after a language that has letters with marks, and keeps its place beside any other', () => {
+    expect(readingOrder(['eng', 'deu'])).toEqual(['deu', 'eng'])
+    expect(readingOrder(['deu', 'eng'])).toEqual(['deu', 'eng'])
+    expect(readingOrder(['eng', 'fra', 'jpn', 'deu', 'rus'])).toEqual(['fra', 'jpn', 'deu', 'eng', 'rus'])
+    expect(readingOrder(['eng', 'jpn'])).toEqual(['eng', 'jpn'])
+    expect(readingOrder(['eng'])).toEqual(['eng'])
+    expect(readingOrder(['jpn', 'deu'])).toEqual(['jpn', 'deu'])
   })
 })
 
@@ -233,6 +242,11 @@ describe('the engine', () => {
       expect([file, textOf(r)]).toEqual([file, 'Card number'])
     }
     expect(await all(reader.recognise(fixture('diagram.gif'), 'image/gif', [1]))).toEqual([{ page: 1, text: '', confidence: 0 }])
+  }, 60_000)
+
+  test('a German page keeps its umlauts, with English among the languages', async () => {
+    const [r] = await all(reader.recognise(fixture('loan-slip-german.png'), 'image/png', [1]))
+    expect(textOf(r).replace(/\n+/g, '\n')).toBe('Das Gerät ist bis 18 Uhr zurückzubringen.\nDie Kaution beträgt 50 Euro.\nSchäden sind sofort zu melden.')
   }, 60_000)
 
   test('a file that is no PDF, or a type without pages, is refused as a whole; a missing language is not the file\'s fault', async () => {

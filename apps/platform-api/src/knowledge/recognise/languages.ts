@@ -36,3 +36,18 @@ export function languageFile(code: string, dir: string | null): string | null {
 
 /** The languages of a list that have no file. */
 export const missingLanguages = (codes: readonly string[], dir: string | null): string[] => codes.filter((code) => languageFile(code, dir) === null)
+
+/** Languages written in Latin letters with marks that English does not have. */
+const LETTERS_WITH_MARKS = new Set(['cat', 'ces', 'dan', 'deu', 'est', 'fin', 'fra', 'hrv', 'hun', 'isl', 'ita', 'lav', 'lit', 'nld', 'nor', 'pol', 'por', 'ron', 'slk', 'slv', 'spa', 'swe', 'tur', 'vie'])
+
+/**
+ * The order the engine is given the languages in. Of several, the first decides how a letter is read that both could
+ * mean, and English knows none with a mark: before German it read "Schäden" as "Schaden" and "zurück" as "zuriick" on a
+ * clear page. After it an English page is read as well as before.
+ */
+export function readingOrder(codes: readonly string[]): string[] {
+  const last = codes.findLastIndex((code) => LETTERS_WITH_MARKS.has(code))
+  const english = codes.indexOf('eng')
+  if (english < 0 || last < english) return [...codes]
+  return [...codes.slice(0, english), ...codes.slice(english + 1, last + 1), 'eng', ...codes.slice(last + 1)]
+}

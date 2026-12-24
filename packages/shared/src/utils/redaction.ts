@@ -247,7 +247,7 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string]> = [
   [/\b(authorization\s*[:=]\s*)(?:bearer|basic|token)?\s*[^\s,;"']+/gi, `$1${REDACTED_VALUE}`],
   [/\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, `$1${REDACTED_VALUE}`],
   // api_key=..., "token": "...", password: ...
-  [/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret|password|passwd|token)["']?\s*[:=]\s*["']?)[^\s"',;&]+/gi, `$1${REDACTED_VALUE}`],
+  [/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret(?:[_-]?access)?[_-]?key|secret|password|passwd|token)["']?\s*[:=]\s*["']?)[^\s"',;&]+/gi, `$1${REDACTED_VALUE}`],
   // SAS and Oracle's loaders: pw=..., orapw="..."
   [/\b((?:ora)?pw=["']?)[^\s"',;&)]+/gi, `$1${REDACTED_VALUE}`],
   // Well-known token shapes

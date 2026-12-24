@@ -17,6 +17,15 @@ describe('credentialsInText', () => {
     expect(JSON.stringify(found)).not.toContain('h4rdT0guess');
   });
 
+  test('the secret half of an AWS key, by its name; no variable, other length or sample of Amazon', () => {
+    const secret = ['pL8vN2qR5tY7wZ1xC4bM', '6nK9jH3gF0dSaQ2wE4rT'].join('');
+    for (const text of [`aws_secret_access_key = ${secret}`, `AWS_SECRET_ACCESS_KEY=${secret}`, `"awsSecretKey": "${secret}"`]) {
+      expect([text, credentialsInText(text).map(f => f.rule)]).toEqual([text, ['secret.aws-secret-key']]);
+    }
+    const sample = ['wJalrXUtnFEMI/K7MDENG', '/bPxRfiCYEXAMPLEKEY'].join('');
+    for (const text of ['AWS_SECRET_ACCESS_KEY=${{ secrets.AWS_SECRET_ACCESS_KEY }}', 'aws_secret_access_key = from the vault', `aws_secret_access_key = ${sample}`, `aws_secret_access_key = ${secret}9`, `sha1 = ${secret}`]) expect([text, credentialsInText(text)]).toEqual([text, []]);
+  });
+
   test('the kind of a sign-in and a placeholder are not credentials', () => {
     for (const text of ['', 'sign_in: OAuth client credentials', 'sign_in: a key in the setting CARDWAY_KEY', 'sign_in: Bearer token in the header', 'https://user:password@api.test/', 'https://docs.cardway.test/charges']) expect(credentialsInText(text)).toEqual([]);
   });
