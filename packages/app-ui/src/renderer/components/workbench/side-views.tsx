@@ -8,6 +8,7 @@
  */
 
 import * as React from 'react'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { Bug, CircleAlert, Files, Search, type LucideIcon } from 'lucide-react'
 
 export interface SideViewProps {
@@ -38,28 +39,28 @@ export const SIDE_VIEWS: SideViewDefinition[] = [
     labelKey: 'workbench.explorer.title',
     icon: Files,
     actionId: 'view.showExplorer',
-    component: React.lazy(() => import('./explorer/ExplorerView')),
+    component: lazyPart(() => import('./explorer/ExplorerView')),
   },
   {
     id: 'search',
     labelKey: 'search.title',
     icon: Search,
     actionId: 'view.showSearch',
-    component: React.lazy(() => import('./SearchView')),
+    component: lazyPart(() => import('./SearchView')),
   },
   {
     id: 'debug',
     labelKey: 'debug.title',
     icon: Bug,
     actionId: 'view.showDebug',
-    component: React.lazy(() => import('./DebugView')),
+    component: lazyPart(() => import('./DebugView')),
   },
   {
     id: 'problems',
     labelKey: 'problems.title',
     icon: CircleAlert,
     actionId: 'view.showProblems',
-    component: React.lazy(() => import('./ProblemsView')),
+    component: lazyPart(() => import('./ProblemsView')),
   },
 ]
 

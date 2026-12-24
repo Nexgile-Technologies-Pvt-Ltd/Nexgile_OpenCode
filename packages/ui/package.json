@@ -26,6 +26,7 @@
     "./markdown/editor": "./src/components/markdown/TiptapMarkdownEditor.tsx",
     "./markdown/mermaid-inline-svg": "./src/components/markdown/mermaid-inline-svg.ts",
     "./loading-indicator": "./src/components/ui/LoadingIndicator.tsx",
+    "./lazy-part": "./src/components/ui/lazy-part.tsx",
     "./artifacts": "./src/components/artifacts/index.ts",
     "./styles/artifact-theme.css": "./src/styles/artifact-theme.css",
     "./styles/fonts.css": "./src/styles/fonts.css",

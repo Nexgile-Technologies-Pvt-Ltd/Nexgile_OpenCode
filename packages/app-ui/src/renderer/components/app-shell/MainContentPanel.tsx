@@ -16,6 +16,7 @@
  */
 
 import * as React from 'react'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
@@ -62,14 +63,14 @@ import { SendResourceToWorkspaceDialog, type SendResourceType } from './SendReso
 import { sharedProjectId } from '@/lib/project-move'
 
 // The board view, an automation's details and the detail pages below load on demand, outside the startup bundle.
-const KanbanBoardContainer = React.lazy(() => import('./kanban/KanbanBoardContainer').then(m => ({ default: m.KanbanBoardContainer })))
-const AutomationInfoPage = React.lazy(() => import('../automations/AutomationInfoPage').then(m => ({ default: m.AutomationInfoPage })))
-const SkillInfoPage = React.lazy(() => import('@/pages/SkillInfoPage'))
-const HookInfoPage = React.lazy(() => import('@/pages/HookInfoPage'))
-const SpecInfoPage = React.lazy(() => import('@/pages/SpecInfoPage'))
-const SteeringInfoPage = React.lazy(() => import('@/pages/SteeringInfoPage'))
-const ProjectInfoPage = React.lazy(() => import('@/pages/ProjectInfoPage'))
-const ProjectsHome = React.lazy(() => import('@/components/projects/ProjectsHome').then(m => ({ default: m.ProjectsHome })))
+const KanbanBoardContainer = lazyPart(() => import('./kanban/KanbanBoardContainer').then(m => ({ default: m.KanbanBoardContainer })))
+const AutomationInfoPage = lazyPart(() => import('../automations/AutomationInfoPage').then(m => ({ default: m.AutomationInfoPage })))
+const SkillInfoPage = lazyPart(() => import('@/pages/SkillInfoPage'))
+const HookInfoPage = lazyPart(() => import('@/pages/HookInfoPage'))
+const SpecInfoPage = lazyPart(() => import('@/pages/SpecInfoPage'))
+const SteeringInfoPage = lazyPart(() => import('@/pages/SteeringInfoPage'))
+const ProjectInfoPage = lazyPart(() => import('@/pages/ProjectInfoPage'))
+const ProjectsHome = lazyPart(() => import('@/components/projects/ProjectsHome').then(m => ({ default: m.ProjectsHome })))
 const lazyFallback = <div className="flex-1" data-panel-loading="" />
 
 export interface MainContentPanelProps {

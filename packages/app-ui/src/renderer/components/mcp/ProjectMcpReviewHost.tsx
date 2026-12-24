@@ -6,13 +6,14 @@
  */
 
 import * as React from 'react'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { useTranslation } from 'react-i18next'
 import { useSetAtom } from 'jotai'
 import { toast } from 'sonner'
 import { PROJECT_MCP_REVIEW_EVENT, projectMcpReviewsAtom } from '@/atoms/project-mcp'
 import type { ProjectMcpReview } from '../../../shared/types'
 
-const ProjectMcpReviewDialog = React.lazy(() => import('./ProjectMcpReviewDialog'))
+const ProjectMcpReviewDialog = lazyPart(() => import('./ProjectMcpReviewDialog'))
 
 export function ProjectMcpReviewHost({ workspaceId }: { workspaceId: string | null | undefined }) {
   const { t } = useTranslation()

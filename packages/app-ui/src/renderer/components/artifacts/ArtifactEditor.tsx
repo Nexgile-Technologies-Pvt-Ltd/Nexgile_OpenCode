@@ -10,6 +10,7 @@
  * The editor only reports the text; the viewer keeps the draft, saves and handles conflicts.
  */
 import * as React from 'react'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { useTranslation } from 'react-i18next'
 import { preserveUntouchedBlocks, LoadingIndicator } from '@nexgile/ui'
 import type { ArtifactRendererProps } from '@nexgile/ui/artifacts/registry'
@@ -17,9 +18,9 @@ import type { ArtifactConfig, ArtifactVersion } from '@nexgile/core/types'
 import { cn } from '@/lib/utils'
 import { artifactEditorKind, sourceEditorHasPreview } from './artifact-edit-model'
 
-const ArtifactSourceEditor = React.lazy(() => import('./ArtifactSourceEditor'))
+const ArtifactSourceEditor = lazyPart(() => import('./ArtifactSourceEditor'))
 // The rich editor and its stylesheet load when a document is first edited, not with the window (FND-02)
-const TiptapMarkdownEditor = React.lazy(() =>
+const TiptapMarkdownEditor = lazyPart(() =>
   import('@nexgile/ui/markdown/editor').then((m) => ({ default: m.TiptapMarkdownEditor })),
 )
 

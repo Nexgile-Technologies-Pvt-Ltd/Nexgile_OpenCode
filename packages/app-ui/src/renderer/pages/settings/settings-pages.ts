@@ -11,7 +11,8 @@
  * 4. Add icon to SETTINGS_ICONS in components/icons/SettingsIcons.tsx
  */
 
-import { createElement, lazy, Suspense, type ComponentType } from 'react'
+import { createElement, Suspense, type ComponentType } from 'react'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import type { SettingsSubpage } from '../../../shared/settings-registry'
 
 /**
@@ -19,7 +20,7 @@ import type { SettingsSubpage } from '../../../shared/settings-registry'
  * (about 400 KB) stay out of the app's startup code (apps/electron/quality/budgets.json).
  */
 function lazyPage(load: () => Promise<{ default: ComponentType }>): ComponentType {
-  const Page = lazy(load)
+  const Page = lazyPart(load)
   function LazySettingsPage() {
     return createElement(Suspense, { fallback: createElement('div', { className: 'flex-1', 'data-settings-page-loading': '' }) }, createElement(Page))
   }

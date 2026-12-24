@@ -92,6 +92,10 @@ The page reconnects by itself and says what is going on:
   and it goes on as soon as somebody starts the workspace.
 - **Signed out**: if you signed out in another tab, or your session ended, the page goes to sign-in and back here after.
 
+A part of the app that is fetched when you first open it (the editor, the terminal, a PDF, a settings page) may not arrive: the
+connection was away, or Nexgile released a new version since you opened the page. That part then says so where it would stand and
+offers to reload; the rest goes on, so save what you have open first.
+
 If sending is turned off for a while (an operator's switch), a message says so and your text stays in the box.
 
 ## Building a project

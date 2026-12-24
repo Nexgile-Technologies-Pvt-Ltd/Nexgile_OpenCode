@@ -4,10 +4,11 @@
  */
 
 import * as React from 'react'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { useAtom } from 'jotai'
 import { sessionFoldersDialogAtom } from '@/atoms/session-folders'
 
-const SessionFoldersDialog = React.lazy(() => import('./SessionFoldersDialog'))
+const SessionFoldersDialog = lazyPart(() => import('./SessionFoldersDialog'))
 
 export function SessionFoldersDialogHost() {
   const [request, setRequest] = useAtom(sessionFoldersDialogAtom)

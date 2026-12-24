@@ -4,9 +4,10 @@
  */
 
 import * as React from 'react'
+import { lazyPart } from '../ui/lazy-part'
 import type { PDFPreviewOverlayProps } from './PDFPreviewOverlay'
 
-const Overlay = React.lazy(() => import('./PDFPreviewOverlay').then(m => ({ default: m.PDFPreviewOverlay })))
+const Overlay = lazyPart(() => import('./PDFPreviewOverlay').then(m => ({ default: m.PDFPreviewOverlay })))
 
 export function PDFPreviewOverlay(props: PDFPreviewOverlayProps) {
   return (

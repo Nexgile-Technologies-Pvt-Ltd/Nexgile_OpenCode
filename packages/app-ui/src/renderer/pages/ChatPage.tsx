@@ -9,6 +9,7 @@ import { btwPaneSessionsAtom } from '@/atoms/editor-commands'
 import { BtwPane } from '@/components/editor-commands/BtwPane'
 import { EditorCommandHost } from '@/components/editor-commands/EditorCommandHost'
 import * as React from 'react'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { useTranslation } from 'react-i18next'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { AlertCircle, X } from 'lucide-react'
@@ -60,7 +61,7 @@ import { dispatchFocusInputEvent } from '@/components/app-shell/input/focus-inpu
  */
 const CHAT_ROOM_BESIDE_DETAILS = 640
 
-const TerminalDock = React.lazy(() => import('@/components/terminal/TerminalDock').then(m => ({ default: m.TerminalDock })))
+const TerminalDock = lazyPart(() => import('@/components/terminal/TerminalDock').then(m => ({ default: m.TerminalDock })))
 
 export interface ChatPageProps {
   sessionId: string

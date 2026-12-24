@@ -116,6 +116,14 @@ describe('monacoOptionsFor', () => {
     expect(options.editor).toMatchObject({ fontSize: 13, lineNumbers: 'on', minimap: { enabled: true } })
     expect(options.formatOnSave).toBe(false)
   })
+
+  it('does not mark the punctuation of a Chinese text as suspicious, but still marks look-alike letters', () => {
+    const allowed = (monacoOptionsFor({}).editor.unicodeHighlight as { allowedCharacters: Record<string, true> }).allowedCharacters
+    for (const sign of '，：；！？（）') expect(allowed[sign]).toBe(true)
+    expect(allowed['\u0430']).toBeUndefined() // the Cyrillic letter that looks like a Latin "a"
+    // Each call has an object of its own, as with the minimap
+    expect(monacoOptionsFor({}).editor.unicodeHighlight).not.toBe(monacoOptionsFor({}).editor.unicodeHighlight)
+  })
 })
 
 describe('on-save transforms', () => {

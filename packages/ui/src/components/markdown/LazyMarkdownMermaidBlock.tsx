@@ -5,9 +5,10 @@
  */
 
 import * as React from 'react'
+import { lazyPart } from '../ui/lazy-part'
 import type { MarkdownMermaidBlockProps } from './MarkdownMermaidBlock'
 
-const MermaidBlock = React.lazy(() => import('./MarkdownMermaidBlock').then(m => ({ default: m.MarkdownMermaidBlock })))
+const MermaidBlock = lazyPart(() => import('./MarkdownMermaidBlock').then(m => ({ default: m.MarkdownMermaidBlock })))
 
 export function MarkdownMermaidBlock(props: MarkdownMermaidBlockProps) {
   return (

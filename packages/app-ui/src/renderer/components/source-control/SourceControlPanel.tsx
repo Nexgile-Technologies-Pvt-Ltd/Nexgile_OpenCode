@@ -69,6 +69,7 @@ import { cn } from '@/lib/utils'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { isEditorTextFile } from '@/components/workbench/editor-files'
 import { CREATE_BRANCH_VALUE, rankBranchRow } from './branch-match'
+import { commitHintKey } from './commit-hint'
 import { choiceName, repositoryChoices, shownFolder, useSourceControl, type RepositoriesInside } from './use-source-control'
 
 export interface SourceControlPanelProps {
@@ -210,6 +211,9 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
   }
 
   const changeCount = status ? status.staged.length + status.unstaged.length + status.conflicts.length : 0
+  const commitHint = status
+    ? commitHintKey({ staged: status.staged.length, unstaged: status.unstaged.length + status.conflicts.length, message })
+    : null
 
   return (
     <div
@@ -380,6 +384,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
               {busy === 'commit' ? <Spinner className="text-label-sm" /> : <Check />}
               {t('sourceControl.commit')}
             </Button>
+            {commitHint && <p className="text-label-sm text-tertiary">{t(commitHint)}</p>}
           </div>
 
           {/* Changed files */}

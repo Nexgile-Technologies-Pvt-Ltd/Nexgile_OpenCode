@@ -4,9 +4,10 @@
  */
 
 import * as React from 'react'
+import { lazyPart } from '../ui/lazy-part'
 import type { MarkdownPdfBlockProps } from './MarkdownPdfBlock'
 
-const PdfBlock = React.lazy(() => import('./MarkdownPdfBlock').then(m => ({ default: m.MarkdownPdfBlock })))
+const PdfBlock = lazyPart(() => import('./MarkdownPdfBlock').then(m => ({ default: m.MarkdownPdfBlock })))
 
 export function MarkdownPdfBlock(props: MarkdownPdfBlockProps) {
   return (

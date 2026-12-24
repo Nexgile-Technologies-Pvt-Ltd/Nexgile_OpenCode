@@ -7,7 +7,10 @@
  *   view at the top cover the line beneath them (#1161); a long line ends where the overview begins (#1190);
  * - a change saved with Ctrl+S is in the runner's file, every character of it, and Source Control's diff of it has
  *   the file's path in its title from the first slash to the last letter (#1162);
- * - who may only view the workspace reads the file, cannot type into it, and is not offered to replace in files.
+ * - who may only view the workspace reads the file, cannot type into it, and is not offered to replace in files;
+ * - a part of the app whose code does not arrive says so in its own place, and the rest of the window goes on (#1185);
+ * - Source Control says that a change must be staged before a commit, and a picture chosen in Quick Open opens in its
+ *   preview.
  */
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
@@ -35,7 +38,7 @@ test.describe('the editor in the web app', () => {
   test('a long file: the panel ends at the window\'s edge, the bar and the kept lines are readable, and a change is saved as typed', async ({ page, browser, org, fakeGithub, fakeModel, addMember, signInAs }) => {
     test.setTimeout(240_000)
     await page.setViewportSize({ width: 1440, height: 900 })
-    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel }, { files: { 'src/refunds.ts': LONG_FILE } })
+    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel }, { files: { 'src/refunds.ts': LONG_FILE, 'src/refund-logo.png': 'not a real picture' } })
     await page.getByTestId('project-threads-button').click()
     await page.getByTestId('threads-panel-new-chat').click()
     await expect(page.getByRole('button', { name: en('shortcuts.sendMessage') })).toBeVisible()
@@ -91,6 +94,8 @@ test.describe('the editor in the web app', () => {
 
     // The diff of the change: the path's first slash is drawn before its folders, not after the file's name
     await page.getByRole('button', { name: en('sourceControl.title'), exact: true }).click()
+    // Nothing is staged yet: the grey Commit button says what is missing
+    await expect(page.getByText(en('sourceControl.commitNeedsStaged'))).toBeVisible()
     await page.getByRole('button', { name: /^refunds\.ts/ }).click()
     const title = page.locator('diffs-container [data-title]')
     await expect(title).toHaveText(/^\/.*\/src\/refunds\.ts$/)
@@ -132,5 +137,43 @@ test.describe('the editor in the web app', () => {
     } finally {
       await context.close()
     }
+
+    // A picture chosen in Quick Open opens in its preview: the editor could only say that the file is binary
+    await page.keyboard.press('Escape')
+    await expect(title).toBeHidden()
+    await page.keyboard.press('Control+p')
+    await quickOpen.getByRole('combobox').fill('refund-logo.png')
+    await expect(quickOpen.getByRole('option', { name: /refund-logo\.png/ }).first()).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('dialog').getByText('refund-logo.png').first()).toBeVisible()
+    await expect(editor.getByRole('tab', { name: /refund-logo\.png/ })).toHaveCount(0)
+  })
+
+  test('a part of the app whose code does not arrive says so in its place, and the rest goes on (#1185)', async ({ page, org, fakeGithub, fakeModel }) => {
+    test.setTimeout(240_000)
+    await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel }, { files: { 'docs/prices.pdf': 'not a real PDF' } })
+    await page.getByTestId('project-threads-button').click()
+    await page.getByTestId('threads-panel-new-chat').click()
+    const message = page.getByRole('textbox').last()
+    await message.fill('a message that is not sent yet')
+
+    // As after a release: the files that this page still asks for are not there any more
+    await page.route('**/assets/**', route => route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' }))
+    await page.keyboard.press('Control+p')
+    const quickOpen = page.getByRole('dialog', { name: en('shortcuts.action.quickOpen') })
+    await quickOpen.getByRole('combobox').fill('prices.pdf')
+    await expect(quickOpen.getByRole('option', { name: /prices\.pdf/ }).first()).toBeVisible()
+    await page.keyboard.press('Enter')
+    const missing = page.getByRole('dialog', { name: en('crash.partNotLoadedTitle') })
+    await expect(missing.getByRole('button', { name: en('crash.reload') })).toBeVisible()
+    await shot(page, 'part-not-loaded')
+    await missing.getByRole('button', { name: en('common.close') }).click()
+    await expect(missing).toBeHidden()
+
+    // A part inside the page: the editor's pane says it in its own place
+    await page.getByRole('button', { name: en('workbench.toggle') }).click()
+    await expect(page.getByRole('alert').filter({ hasText: en('crash.partNotLoadedTitle') })).toBeVisible()
+    await expect(message, 'what was written is still there').toHaveText('a message that is not sent yet')
+    await shot(page, 'pane-not-loaded')
   })
 })

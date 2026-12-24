@@ -8,6 +8,7 @@
  */
 
 import * as React from 'react'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { toast } from 'sonner'
@@ -39,7 +40,7 @@ import {
 
 export { getWorkbenchPaneWidth }
 
-const Workbench = React.lazy(() => import('./Workbench'))
+const Workbench = lazyPart(() => import('./Workbench'))
 
 /** Load the workspace's workbench layout and save changes back (tabs and width, not file contents). */
 function useWorkbenchPersistence(workspaceId: string | null | undefined) {

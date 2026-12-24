@@ -1,0 +1,64 @@
+/**
+ * `React.lazy` for a part of the app that is fetched when it is first shown (a preview, an editor, a settings page).
+ *
+ * In the browser that can fail while the rest of the app is fine: there is no network for a moment, or a release took
+ * away the file that this page still asks for. With `React.lazy` alone the error goes up to the root of the app, and
+ * the whole window, with the text somebody is writing, is replaced by "Something went wrong". Here only the part is
+ * missing: it says so, offers to reload the page and, over the app (a part with `onClose`), can be closed.
+ */
+import * as React from 'react'
+import * as Dialog from '@radix-ui/react-dialog'
+import { useTranslation } from 'react-i18next'
+import { cn } from '../../lib/utils'
+
+/** Whether code of the app did not arrive: the words of Chromium, Firefox, WebKit and Vite for a failed `import()`. */
+export function isLoadFailure(error: unknown): boolean {
+  return error instanceof Error && /dynamically imported module|Importing a module script failed|Unable to preload CSS/i.test(error.message)
+}
+
+const BUTTON = 'rounded-md px-3 py-1.5 text-label font-medium'
+
+/** What stands in a part's place. It gets the part's own props: with `onClose` it lies over the app as the part would. */
+export function PartNotLoaded({ onClose, isOpen, onReload = () => window.location.reload() }: { onClose?: () => void; isOpen?: boolean; onReload?: () => void }) {
+  const { t } = useTranslation()
+  if (isOpen === false) return null
+  const title = t('crash.partNotLoadedTitle')
+  const hint = t('crash.partNotLoaded')
+  const reload = (
+    <button type="button" onClick={onReload} className={cn(BUTTON, 'bg-accent-solid text-on-accent')}>
+      {t('crash.reload')}
+    </button>
+  )
+  if (!onClose) {
+    return (
+      <div role="alert" className="flex h-full min-h-24 w-full flex-1 flex-col items-center justify-center gap-2 p-4 text-center">
+        <p className="text-label font-medium text-foreground">{title}</p>
+        <p className="text-label-sm text-secondary">{hint}</p>
+        {reload}
+      </div>
+    )
+  }
+  return (
+    <Dialog.Root open onOpenChange={(open) => { if (!open) onClose() }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-modal bg-black/30" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-modal w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-background p-5 text-foreground shadow-modal-small">
+          <Dialog.Title className="text-label font-semibold">{title}</Dialog.Title>
+          <Dialog.Description className="mt-1 text-label-sm text-secondary">{hint}</Dialog.Description>
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" onClick={onClose} className={cn(BUTTON, 'border border-border')}>{t('common.close')}</button>
+            {reload}
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
+export function lazyPart<T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>): React.LazyExoticComponent<T> {
+  return React.lazy(() => load().catch((error: unknown): { default: T } => {
+    // An error of the part's own code is the app's to report
+    if (!isLoadFailure(error)) throw error
+    return { default: PartNotLoaded as unknown as T }
+  }))
+}

@@ -6,6 +6,12 @@
 
 import { settingsForLanguage, type EditorSettingsValues } from './format.ts'
 
+/**
+ * The punctuation of Chinese and Japanese texts that Monaco takes for a disguised ASCII sign: without this, each comma in
+ * a Chinese string has a yellow box. Look-alike letters (a Cyrillic "а" in a name) are still marked.
+ */
+const FULL_WIDTH_PUNCTUATION = '，：；！？（）～＃'
+
 /** The app's own editor defaults (#18), used where a setting isn't set. */
 export const APP_EDITOR_DEFAULTS = {
   fontSize: 13,
@@ -18,6 +24,7 @@ export const APP_EDITOR_DEFAULTS = {
   scrollBeyondLastLine: false,
   renderWhitespace: 'selection',
   smoothScrolling: true,
+  unicodeHighlight: { allowedCharacters: Object.fromEntries([...FULL_WIDTH_PUNCTUATION].map(sign => [sign, true])) },
 } as const
 
 export interface MonacoModelOptions {
@@ -78,6 +85,7 @@ export function monacoOptionsFor(values: EditorSettingsValues, languageId?: stri
   const editor: Record<string, unknown> = {
     ...APP_EDITOR_DEFAULTS,
     minimap: { ...APP_EDITOR_DEFAULTS.minimap },
+    unicodeHighlight: { allowedCharacters: { ...APP_EDITOR_DEFAULTS.unicodeHighlight.allowedCharacters } },
   }
 
   for (const [key, value] of Object.entries(settings)) {

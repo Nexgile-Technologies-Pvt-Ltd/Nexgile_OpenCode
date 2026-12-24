@@ -6,12 +6,8 @@
  */
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isLoadFailure } from '@nexgile/ui/lazy-part'
 import { usePageHeadingFocus } from './page-heading'
-
-/** Whether a page's code did not arrive: the words of Chromium, Firefox and WebKit for a failed `import()`. */
-export function isLoadFailure(error: unknown): boolean {
-  return error instanceof Error && /dynamically imported module|Importing a module script failed|Unable to preload CSS/i.test(error.message)
-}
 
 export function CrashFallback({ onReload = () => window.location.reload(), notLoaded = false }: { onReload?: () => void; notLoaded?: boolean }) {
   const { t } = useTranslation()

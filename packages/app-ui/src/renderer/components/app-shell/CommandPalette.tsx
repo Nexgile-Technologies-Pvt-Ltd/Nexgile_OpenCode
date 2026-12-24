@@ -28,6 +28,8 @@ import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
 import { ACTION_LABEL_KEYS, actionCategoryKey } from "@/actions/labels"
 import { openFileInWorkbench } from "@/atoms/workbench"
 import { useWorkbenchRoot } from "@/components/workbench/use-workbench-root"
+import { opensInPreview } from "@/components/workbench/explorer/explorer-tree"
+import { useAppShellContext } from "@/context/AppShellContext"
 import { comparePathMatches, fuzzyMatch, fuzzyMatchPath, highlightRuns, type PathMatch } from "@/lib/fuzzy-match"
 import { requestReveal } from "@/lib/editor-status"
 import { focusEditorWhenReady, getActiveEditor } from "@/lib/workbench-bridge"
@@ -201,6 +203,7 @@ function useFileList(root: string | null, roots: string[]): FilesState | null {
 
 function CommandPaletteBody({ initialQuery, enabled, root, roots, onClose, runAfterClose }: BodyProps) {
   const { t } = useTranslation()
+  const { onOpenFile } = useAppShellContext()
   // Commands of a feature that is turned off are not listed (the Threads commands, THR-01).
   const threadsEnabled = useThreadsEnabled()
   const { execute, getHotkeyKeys } = useActionRegistry()
@@ -298,6 +301,11 @@ function CommandPaletteBody({ initialQuery, enabled, root, roots, onClose, runAf
         const path = files.toPath(row.path)
         const { line, column } = fileQuery
         runAfterClose(() => {
+          // A picture or a PDF has nothing to show in the editor: its preview, as a click in the explorer opens it
+          if (opensInPreview(row.path)) {
+            onOpenFile(path)
+            return
+          }
           openFileInWorkbench(path)
           if (line) requestReveal({ path, line, column: column ?? 1 })
           else focusEditorWhenReady(path)
