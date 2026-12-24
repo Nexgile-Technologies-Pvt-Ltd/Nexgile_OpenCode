@@ -107,6 +107,11 @@ The thread's title is `<KEY>: <title>`. Its task says who asked and from which i
 
 - the item's brief as you would read it (SPC-10's agent brief), and the spec's documents when the spec is not in the
   branch yet, both marked as data, not instructions;
+- the project's own documents the thread would otherwise miss, as data too: each steering, system design and product
+  document that the item or its spec names (by its title, or by its file) or links, then each steering and product
+  document that holds for all work (`inclusion: always`, or no front matter). At most 12 documents of 120,000 characters
+  together; what does not fit is named. None when an export with the project's documents was merged to the branch: the
+  thread reads them there. A document with another `inclusion` that nothing names is not sent;
 - the spec's [API contracts](api-contracts.md) (DSI-1) as files in the thread's checkout,
   `.nexgile/contracts/<spec>/api/<file name>`, as they were when the run started, with the contracts of other specs they
   refer to; git ignores the folder there, so they are never part of the pull request. The thread is told to follow them

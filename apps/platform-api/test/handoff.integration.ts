@@ -481,6 +481,74 @@ describe('the API contracts of the item\'s spec', () => {
   })
 })
 
+describe("the project's own documents", () => {
+  const add = async (kind: string, name: string, title: string, markdown: string) => {
+    const id = Bun.randomUUIDv7()
+    await w.t.admin`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes, design_scope)
+      values (${id}, ${A}, ${projectId}, ${kind}, ${name}, ${title}, ${markdown}, encode(sha256(convert_to(${markdown}, 'UTF8')), 'hex'), ${markdown.length}, ${kind === 'system_design' ? 'service' : null})`
+    return id
+  }
+  const runOf = async (spec = true) => {
+    const { key } = await newItem({ acceptance: ['It works'], spec })
+    const res = await create(P.dana, key)
+    expect(res.status, res.text).toBe(202)
+    await runQueued()
+    const [request] = startsOf(res.body.run.id)
+    await stopActive()
+    return request!.input!
+  }
+
+  test('those the spec names or links and those that hold for all work go with the run; not the others, and none once an export brought them to the branch', async () => {
+    const front = (inclusion: string) => `---\ninclusion: ${inclusion}\n---\n\n`
+    const service = await add('system_design', 'colour-service', 'Colour service', `${front('manual')}The package is org.colours.`)
+    const linked = await add('system_design', 'page-frame', 'Page frame', `${front('manual')}The frame.`)
+    const unrelated = await add('system_design', 'billing-service', 'Billing service', `${front('manual')}Bills.`)
+    const rules = await add('steering', 'java-rules', 'Java rules', `${front('always')}Java 8 only.`)
+    const manual = await add('steering', 'release-rules', 'Release rules', `${front('manual')}Fridays.`)
+    const large = await add('steering', 'all-the-rest', 'All the rest', 'x'.repeat(200_000))
+    const huge = await Promise.all([1, 2, 3].map((n) => add('steering', `manual-${n}`, `Volume number ${n}`, `${front('always')}${'y'.repeat(60_000)}`)))
+    const [requirements] = (await w.t.admin`select id, markdown from spec_documents where spec_id = ${specId} and kind = 'requirements'`) as Array<{ id: string; markdown: string }>
+    await w.t.admin`update spec_documents set markdown = ${`${requirements!.markdown}\nThe names are in the system design "Colour service" (Modules).\n`} where id = ${requirements!.id}`
+    await w.t.admin`insert into spec_document_links (id, org_id, project_id, document_id, position, kind, href, target_document_id) values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${requirements!.id}, 999, 'document', 'x', ${linked})`
+    try {
+      const input = await runOf()
+      const titles = input.projectDocuments!.map((d) => d.title)
+      // the ones the spec names or links first
+      expect(titles.slice(0, 2)).toEqual(['Colour service', 'Page frame'])
+      expect(titles).toContain('Java rules')
+      expect(titles).not.toContain('Billing service')
+      expect(titles).not.toContain('Release rules')
+      expect(titles).toContain('All the rest')
+      // 120,000 characters together: the last volumes are named, not sent
+      expect(input.projectDocumentsLeftOut).toEqual(['Volume number 2', 'Volume number 3'])
+      const task = workItemThreadTask(input)
+      expect(task).toContain('<project_document kind="system design" title="Colour service">')
+      expect(task).toContain('The package is org.colours.')
+      // an item without a spec gets those that hold for all work
+      const without = (await runOf(false)).projectDocuments!.map((d) => d.title)
+      expect(without).toContain('Java rules')
+      expect(without).not.toContain('Colour service')
+
+      const [connection] = (await w.t.admin`select id from spec_project_repositories where project_id = ${projectId} and git_repository_id = ${repoId}`) as Array<{ id: string }>
+      const exported = async (branch: string, withProject: boolean) => {
+        const id = Bun.randomUUIDv7()
+        await w.t.admin`insert into spec_exports (id, org_id, project_id, repository_id, spec_ids, include_project_documents, base_branch, status, step, finished_at) values (${id}, ${A}, ${projectId}, ${connection!.id}, array[${id}::uuid], ${withProject}, ${branch}, 'merged', 'pull_request', now())`
+        return id
+      }
+      const others = [await exported('main', false), await exported('another-branch', true)]
+      expect((await runOf()).projectDocuments!.map((d) => d.title)).toContain('Colour service')
+      others.push(await exported('main', true))
+      const after = await runOf()
+      expect(after.projectDocuments).toBeUndefined()
+      expect(after.projectDocumentsLeftOut).toBeUndefined()
+      await w.t.admin`delete from spec_exports where id = any(${`{${others.join(',')}}`}::uuid[])`
+    } finally {
+      await w.t.admin`update spec_documents set markdown = ${requirements!.markdown} where id = ${requirements!.id}`
+      await w.t.admin`delete from spec_documents where id = any(${`{${[service, linked, unrelated, rules, manual, large, ...huge].join(',')}}`}::uuid[])`
+    }
+  })
+})
+
 describe('options', () => {
   test("the person's workspaces (owner or editor) with the project's repositories, the default one, the budgets, open waits and the active run", async () => {
     const first = await newItem()

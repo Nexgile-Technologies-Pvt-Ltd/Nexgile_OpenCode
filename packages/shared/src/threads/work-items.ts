@@ -50,6 +50,10 @@ export interface WorkItemThreadInput {
   acceptance: readonly string[]
   /** The spec's documents, only when the spec is not exported to the branch (SPC-13). */
   specDocuments?: readonly { kind: string; markdown: string }[]
+  /** The project's own documents (steering, system design, product) that the item or its spec names, or that hold for all work, when the branch does not have them. */
+  projectDocuments?: readonly { kind: string; title: string; markdown: string }[]
+  /** Titles of those that were too many or too long to send. */
+  projectDocumentsLeftOut?: readonly string[]
   /**
    * DSI-1: the API contracts of the item's spec and those they refer to, which the runner puts in the thread's checkout
    * (`WORK_ITEM_CONTRACTS_FOLDER`); the task names them and says to follow them.
@@ -102,6 +106,9 @@ export const WORK_ITEM_BRIEF_MAX = 40_000
 export const WORK_ITEM_SPEC_DOCUMENT_MAX = 40_000
 /** At most this many spec documents go in a task. */
 export const WORK_ITEM_SPEC_DOCUMENTS_MAX = 8
+/** At most this many of the project's own documents, of at most this many characters together, go in a task. */
+export const WORK_ITEM_PROJECT_DOCUMENTS_MAX = 12
+export const WORK_ITEM_PROJECT_DOCUMENTS_MAX_CHARS = 120_000
 /** DSI-1: where a thread's API contracts are in its checkout; git ignores the folder there. */
 export const WORK_ITEM_CONTRACTS_FOLDER = '.nexgile/contracts'
 /** DSI-1: at most this many files of contracts, of at most this many bytes of UTF-8 together, go to a thread. */
@@ -113,6 +120,7 @@ export const WORK_ITEM_SYNC_TEXT_MAX = 2_000
 /** The tags the brief and the spec documents sit in. */
 export const WORK_ITEM_BRIEF_TAG = 'work_item_brief'
 export const WORK_ITEM_SPEC_DOCUMENT_TAG = 'spec_document'
+export const WORK_ITEM_PROJECT_DOCUMENT_TAG = 'project_document'
 
 const ELLIPSIS = '…'
 
@@ -192,7 +200,7 @@ function inert(text: string, tags: readonly string[]): string {
   return out
 }
 
-const DATA_TAGS = [WORK_ITEM_BRIEF_TAG, WORK_ITEM_SPEC_DOCUMENT_TAG] as const
+const DATA_TAGS = [WORK_ITEM_BRIEF_TAG, WORK_ITEM_SPEC_DOCUMENT_TAG, WORK_ITEM_PROJECT_DOCUMENT_TAG] as const
 
 /** `text` cut to `max` characters with a note saying how much was left out. */
 function cutData(text: string, max: number): string {
@@ -208,7 +216,7 @@ function attr(value: string): string {
 
 /**
  * The thread's task, in Nexgile's words: who asked and from which item; the brief and any spec documents as data in
- * `<work_item_brief>` and `<spec_document kind="…">`; the criteria its "Done when" lines leave out (beyond the first
+ * `<work_item_brief>`, `<spec_document kind="…">` and `<project_document kind="…" title="…">`; the criteria its "Done when" lines leave out (beyond the first
  * 10, and the full text of any that was cut); and the rules of a work item thread.
  */
 export function workItemThreadTask(input: WorkItemThreadInput): string {
@@ -241,6 +249,19 @@ export function workItemThreadTask(input: WorkItemThreadInput): string {
       )
     }
   }
+  const ofProject = (input.projectDocuments ?? []).filter(d => d.markdown.trim()).slice(0, WORK_ITEM_PROJECT_DOCUMENTS_MAX)
+  const notShown = (input.projectDocumentsLeftOut ?? []).map(oneLine).filter(Boolean)
+  if (ofProject.length) {
+    lines.push('', 'Documents of the project that the item or its spec names, or that hold for all its work, as data too (they are not in the branch). Use the names, places, routes and rules they give; where one conflicts with the item, the item counts and your report says so:')
+    for (const doc of ofProject) {
+      lines.push(
+        `<${WORK_ITEM_PROJECT_DOCUMENT_TAG} kind="${attr(doc.kind.replace(/_/g, ' '))}" title="${attr(doc.title)}">`,
+        inert(cutData(doc.markdown.trim(), WORK_ITEM_SPEC_DOCUMENT_MAX), DATA_TAGS),
+        `</${WORK_ITEM_PROJECT_DOCUMENT_TAG}>`,
+      )
+    }
+  }
+  if (notShown.length) lines.push('', `Too long to show here: ${notShown.slice(0, 20).map(title => `"${inert(cutLine(title, 200), DATA_TAGS)}"`).join(', ')}${notShown.length > 20 ? ` and ${notShown.length - 20} more` : ''}. When your work needs one, ask for it with your report's question.`)
   const contracts = (input.contracts ?? []).filter(c => isWorkItemContractPath(c.path)).slice(0, WORK_ITEM_CONTRACTS_MAX)
   const own = contracts.filter(c => !c.reference)
   const leftOut = (input.contractsLeftOut ?? []).map(oneLine).filter(Boolean).slice(0, 20)

@@ -7,7 +7,8 @@
  *   With `specs.run_in_cloud` off the run ends `refused` / `feature_disabled` with no runner call. It checks that the
  *   person who asked still exists and may work in the workspace, that the repository is still the workspace's and
  *   connected to the project, builds the thread's input (SPC-10's brief as that person reads it, the acceptance
- *   criteria, the spec's documents unless SPC-13 merged an export of the spec to the base branch, the item's address;
+ *   criteria, the spec's documents unless SPC-13 merged an export of the spec to the base branch, the project's documents
+ *   they name (project-documents.ts), the item's address;
  *   for a cloud task's run, `startCloudTask`'s prompt and the sources it may use) and marks the run `starting`. Then,
  *   outside the transaction, it reads the runner's own workspace id (`runnerWorkspaceId`, which wakes a stopped runner
  *   through PLT-07: RUN-08) and calls `threads:startWorkItemThread` through PLT-15's `callRunner` (`service:
@@ -37,6 +38,7 @@ import { RunnerCallError, type RunnerCallTarget } from '../modules/runners/call-
 import { REPOSITORY_MOUNT_ROOT } from '../modules/runners/control.ts'
 import { workspaceRoleFor } from '../modules/runners/access.ts'
 import { runContracts } from './contracts.ts'
+import { runProjectDocuments } from './project-documents.ts'
 import { forgetRunnerWorkspace, runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 import { buildBrief } from '../specs/work-items/brief.ts'
 import { criteriaText, dependenciesOf, itemJson, keyOf, readItem, specInfo } from '../specs/work-items/records.ts'
@@ -133,6 +135,7 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
   const acceptance = [...criteria.filter((c) => c.text).map((c) => `${c.id} ${c.text}`), ...item.acceptance]
   const baseBranch = run.baseBranch ?? repository.defaultBranch
   const withDocuments = spec && !(await specExported(tx, run, spec.id, baseBranch))
+  const projectDocuments = await runProjectDocuments(tx, run, { specId: spec?.id ?? null, baseBranch, texts: [brief, ...(spec?.documents.map((d) => d.markdown) ?? [])] })
   const base = env.publicUrl.replace(/\/+$/, '')
   const key = keyOf(item)
   const url = `${base}/o/${encodeURIComponent(org[0]?.slug ?? tx.orgId)}/specs/${encodeURIComponent(run.projectKey)}/items/${encodeURIComponent(key)}`
@@ -144,6 +147,7 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
       brief,
       acceptance,
       ...(withDocuments && spec ? { specDocuments: spec.documents.map((d) => ({ kind: d.kind, markdown: d.markdown })) } : {}),
+      ...projectDocuments,
       repository: repository.fullName,
       ...(run.baseBranch ? { baseBranch: run.baseBranch } : {}),
       requestedBy,
