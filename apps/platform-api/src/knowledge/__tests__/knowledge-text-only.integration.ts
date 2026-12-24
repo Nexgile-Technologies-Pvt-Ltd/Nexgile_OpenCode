@@ -134,7 +134,7 @@ const versions = async (sourceId: string) => [
     select f.name, f.status, f.failed_reason as failed, v.version, v.object_id is not null as stored, v.original_ref as ref, v.text_bytes::int as text, v.size_bytes::int as size,
       (select md5(string_agg(c.text, '|' order by c.ordinal)) from knowledge_chunks c where c.file_id = v.file_id and c.version = v.version) as chunks
     from knowledge_files f join knowledge_versions v on v.file_id = f.id left join knowledge_files e on e.id = f.attached_to
-    where (f.source_id = ${sourceId} or e.source_id = ${sourceId}) and f.status <> 'deleted' order by f.name, v.version`) as VersionRow[]),
+    where (f.source_id = ${sourceId} or e.source_id = ${sourceId}) and f.status <> 'deleted' order by f.name collate "C", v.version`) as VersionRow[]),
 ]
 const search = async (q: string, who = P.viewer) => ((await app.call(who, 'GET', `/api/v1/orgs/${A}/spec-projects/${project}/knowledge/search?q=${encodeURIComponent(q)}`)).body.hits as Array<{ name: string; sourceUrl?: string }>)
 const fileUrl = (id: string, more = '') => `/api/v1/orgs/${A}/knowledge/${id}${more}`
