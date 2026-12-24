@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getSessionPath, saveSession } from '../../../shared/src/sessions/storage.ts'
 import { captureCheckpointForToolUse, checkpointsSettled, listCheckpointTurnIds } from '@nexgile/shared/checkpoints'
-import { SessionManager, createManagedSession } from './SessionManager.ts'
+import { SessionManager, createManagedSession, hasConversationStarted } from './SessionManager.ts'
 import { getClaudeTurnAnchor } from './session-manager/turn-anchors.ts'
 
 describe('session checkpoints', () => {
@@ -220,6 +220,22 @@ describe('session checkpoints', () => {
     // Nothing left: the next prompt starts a fresh backend session.
     expect(managed.branchContextStrategy).toBeUndefined()
     expect(managed.branchFromSdkSessionId).toBeUndefined()
+  })
+
+  // Read from its file with a count, then emptied: the old count made it "Failed to load conversation" after a reload (#1112)
+  it('counts the messages that are left, so a chat restored to its first message is empty and not one that failed to load', async () => {
+    const managed = await session('restore-count')
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    await sm.sendMessage(managed.id, 'write a.txt two')
+    managed.messageCount = managed.messages.length
+    const counts = async () => [sm.getSessions('ws-test')[0]?.messageCount, (await sm.getSession(managed.id))?.messageCount]
+    expect(await counts()).toEqual([4, 4])
+
+    await sm.restoreCheckpoint(managed.id, userIds(managed)[1]!)
+    expect(await counts()).toEqual([2, 2])
+    await sm.restoreCheckpoint(managed.id, userIds(managed)[0]!)
+    expect(await counts()).toEqual([0, 0])
+    expect(hasConversationStarted(managed)).toBe(false)
   })
 
   // Edit, as in Claude: back to before the message, then the edited words in its place

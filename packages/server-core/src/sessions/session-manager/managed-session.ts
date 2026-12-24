@@ -463,10 +463,19 @@ export function isAttendedSession(managed: ManagedSession): boolean {
  * (Claude pins it per SDK session), so per-session settings that shape it,
  * like coding mode, can only change before this.
  */
-export function hasConversationStarted(managed: Pick<ManagedSession, 'sdkSessionId' | 'messageCount' | 'messages'>): boolean {
+export function hasConversationStarted(managed: Pick<ManagedSession, 'sdkSessionId' | 'messageCount' | 'messages' | 'messagesLoaded'>): boolean {
   return !!managed.sdkSessionId
-    || (managed.messageCount ?? 0) > 0
+    || (messageCountOf(managed) ?? 0) > 0
     || managed.messages.some(m => m.role === 'user')
+}
+
+/**
+ * How many messages the chat has now. The count of the JSONL header is only of the time before the messages are
+ * loaded: a restore to an earlier message takes some away after that, and a chat without messages whose count says
+ * there are some reads as one that failed to load.
+ */
+function messageCountOf(managed: Pick<ManagedSession, 'messageCount' | 'messages' | 'messagesLoaded'>): number | undefined {
+  return managed.messagesLoaded ? managed.messages.length : managed.messageCount
 }
 
 /**
@@ -572,7 +581,7 @@ export function managedToSession(m: ManagedSession, overrides?: Partial<Session>
     preview: m.preview,
     lastMessageRole: m.lastMessageRole,
     tokenUsage: tokenUsageNow(m),
-    messageCount: m.messageCount,
+    messageCount: messageCountOf(m),
     lastFinalMessageId: m.lastFinalMessageId,
     // Runtime-only fields
     workspaceId: m.workspace.id,
