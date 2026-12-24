@@ -1,4 +1,4 @@
-import { useContext, useMemo, useRef, useState } from "react"
+import { useContext, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
 import { ArrowRight, Check, ChevronDown, ExternalLink, Github, Key, Monitor, Search, SlidersHorizontal } from "lucide-react"
@@ -15,7 +15,7 @@ import type { TFunction } from "i18next"
 import { useProviderHost, useWorkspaceAccessOrOwner } from "@/host"
 import { ApiKeyInput, type ApiKeyStatus, type ApiKeySubmitData } from "../apisetup"
 import { filterPresets } from "../apisetup/ApiKeyInput"
-import { availabilityFor, useCloudProviderPolicy } from "../apisetup/cloud-setup"
+import { availabilityFor, cannotAddConnectionKey, useCloudProviderPolicy } from "../apisetup/cloud-setup"
 import { DesktopOnlyGroup, type DesktopOnlyItem } from "../apisetup/DesktopOnlyGroup"
 import type { CredentialStatus } from "./CredentialsStep"
 import { BackButton, ContinueButton, StepFormLayout, StepLayoutInlineContext } from "./primitives"
@@ -130,8 +130,9 @@ interface ProviderSelectStepProps {
  *
  * On the desktop there is no "Set up later": the app needs a connection to work. In the cloud (WEB-06) the first open
  * of a workspace offers "Skip for now" (the composer then says a connection is needed), the list holds what a hosted
- * runner can use with the rest under "Only in the desktop app", and a member who is not the owner sees why they cannot
- * add one.
+ * runner can use with the rest under "Only in the desktop app", and who cannot add one sees why: a member who is not the
+ * owner, and everybody while the organisation allows only its shared connections. Their screen goes on by itself once
+ * there is a connection.
  */
 export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredential, status, errorMessage, onSkip }: ProviderSelectStepProps) {
   const { t } = useTranslation()
@@ -147,9 +148,18 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
   // In the cloud (WEB-06) the list holds what a hosted runner can use; the rest is in "Only in the desktop app"
   const providerHost = useProviderHost()
   const policy = useCloudProviderPolicy(providerHost)
-  // Only the workspace's owner adds connections (D11): others see why, and may go on to the workspace
+  // Only the workspace's owner adds connections (D11), and only while the organisation allows it (WEB-17): others see
+  // why, and may go on to the workspace
   const access = useWorkspaceAccessOrOwner()
-  const readOnly = providerHost === 'cloud' && access !== 'owner'
+  const refusalKey = cannotAddConnectionKey(providerHost, access, policy)
+  const readOnly = refusalKey !== null
+  useEffect(() => {
+    if (!readOnly || !onSkip) return
+    // The owner or an admin added one meanwhile: there is nothing left to wait for on this screen
+    return window.electronAPI.onLlmConnectionsChanged(() => {
+      void window.electronAPI.listLlmConnectionsWithStatus().then((list) => { if (list.length > 0) onSkip() }).catch(() => {})
+    })
+  }, [readOnly, onSkip])
   const webOnboarding = providerHost === 'cloud' && !inline && !readOnly
 
   const { entries, desktopOnly } = useMemo(() => providerList(t, providerHost, policy.enabledSignIns), [t, providerHost, policy.enabledSignIns])
@@ -207,7 +217,7 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
 
   const content = (
     readOnly ? (
-      <p role="note" className="rounded-lg bg-sunken p-3 text-label text-secondary" data-testid="ai-owner-manages">{t("cloud.ai.ownerManages")}</p>
+      <p role="note" className="rounded-lg bg-sunken p-3 text-label text-secondary" data-testid="ai-owner-manages">{t(refusalKey)}</p>
     ) : (
       <div className="space-y-6">
         {/* API Provider: one searchable list of every way to connect, grouped */}

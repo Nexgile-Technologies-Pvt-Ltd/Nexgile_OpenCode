@@ -27,6 +27,8 @@
  *   key is nowhere (the page, the browser's storage, the logs); a second workspace of the same person lists no
  *   connection and has no key, and there the Claude Agent SDK backend, on a connection to the desktop suite's fake
  *   Anthropic server (saved with `LLM_Connection:save`), answers a chat;
+ * - an organisation that allows only its shared connections: the owner of a workspace without one reads on the first
+ *   screen and at the message box to ask an admin, and the first screen goes on once an admin shares one;
  * - an editor and a viewer: on a workspace with no connection, the owner's note and Continue to the workspace; on
  *   Settings > AI, the list read only with `cloud.ai.ownerManages` (an editor keeps Validate Connection), and a
  *   change sent anyway (an editor's save, connection test aimed at a capture server, masked key read; a viewer's
@@ -851,6 +853,35 @@ test.describe('AI connections in the cloud (WEB-06)', () => {
       await fetch(`${stack.fakeLlm}/_dev/upstreams/${claudeModel}`, { method: 'DELETE' }).catch(() => {})
       await anthropic.close()
     }
+  })
+
+  test('while the organisation allows only its shared connections: the workspace\'s owner is sent to an admin on the first screen and at the message box, and the first screen goes on once an admin shares one', async ({ page, org, fakeModel }) => {
+    test.setTimeout(300_000)
+    await asOwner(org, client => client.call('ai.policy.put', { params: { orgId: org.id }, body: { expectedVersion: 0, allowedModels: null, allowedMcpServers: null, defaultPermissionMode: null, allowWorkspaceConnections: false, defaultConnectionSlug: null } }))
+    const workspace = await createWorkspace(org, installed)
+    await page.goto(workspaceAddress(org, workspace))
+    await trustAndMount(page)
+    const note = page.getByTestId('ai-owner-manages')
+    await expect(note).toHaveText(en('cloud.ai.orgPolicy.workspaceConnectionsOff'), { timeout: 60_000 })
+    await expect(page.getByTestId('api-provider')).toHaveCount(0)
+    await axeAtBothWidths(page)
+    await page.getByRole('button', { name: en('cloud.ai.continueWithout') }).click()
+    const notice = page.getByTestId('no-connection-notice')
+    await expect(notice).toContainText(en('cloud.ai.noConnection.sharedOnly'), { timeout: 60_000 })
+    await axeAtBothWidths(page)
+
+    // In another browser the first screen comes once more: when an admin shares one, nothing is left to wait for there
+    await page.evaluate(() => localStorage.clear())
+    await page.reload()
+    await expect(note).toBeVisible({ timeout: 60_000 })
+    await asOwner(org, client => client.call('ai.connections.create', {
+      params: { orgId: org.id },
+      body: { slug: 'acme-shared', name: 'Acme shared', presetId: 'custom', providerType: 'pi_compat', baseUrl: fakeModel.baseUrl, models: [fakeModel.model], apiKey: newKey(), workspaceScope: 'all' },
+    }))
+    await expect(page.getByRole('button', { name: en('sidebar.settings'), exact: true })).toBeVisible({ timeout: 90_000 })
+    await expect(note).toHaveCount(0)
+    await expect(notice).toHaveCount(0)
+    await expect(page.getByRole('button', { name: fakeModel.model })).toBeVisible({ timeout: 30_000 })
   })
 
   test('an editor and a viewer: the owner\'s note on a workspace with no connection; Settings > AI read only; a change sent anyway is refused in the owner\'s words, reaches no model and adds no connection', async ({ page, browser, org, fakeModel, addMember, scriptedModel }) => {

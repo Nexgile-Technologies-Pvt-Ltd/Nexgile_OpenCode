@@ -1917,6 +1917,8 @@
   "cloud.ai.noConnection.action": "Settings > AI Provider",
   "cloud.ai.noConnection.member": "This workspace has no AI connection yet. Ask the workspace's owner to add one.",
   "cloud.ai.noConnection.owner": "This workspace has no AI connection yet. Add one to start a chat.",
+  "cloud.ai.noConnection.sharedOnly": "This workspace has no AI connection yet. Your organisation only allows its shared ones: ask an organisation admin to share one.",
+  "cloud.ai.noConnection.sharedOnly_personalSpace": "This workspace has no AI connection yet. Your personal space only allows its shared ones: add one in your personal space's settings, under AI.",
   "cloud.ai.notInEdition": "Not available in this edition.",
   "cloud.ai.orgConnection": "Organisation",
   "cloud.ai.orgConnection_personalSpace": "Personal space",

@@ -212,6 +212,21 @@ export function isOrgManagedConnection(slug: string, host: ProviderHostKind, pol
   return host === 'cloud' && (policy.orgConnectionSlugs.includes(slug) || isOrgConnectionSlug(slug))
 }
 
+/**
+ * Why nobody in front of this screen can add a connection to the workspace, as the text's key, or null when they can.
+ * An organisation that keeps connections to its own (WEB-17) comes first: then the workspace's owner cannot add one
+ * either, so nobody is sent to them. Always null on the desktop.
+ */
+export function cannotAddConnectionKey(
+  host: ProviderHostKind,
+  access: 'owner' | 'editor' | 'viewer',
+  policy: Pick<CloudProviderPolicy, 'allowWorkspaceConnections'>,
+): 'cloud.ai.orgPolicy.workspaceConnectionsOff' | 'cloud.ai.ownerManages' | null {
+  if (host !== 'cloud') return null
+  if (!policy.allowWorkspaceConnections) return 'cloud.ai.orgPolicy.workspaceConnectionsOff'
+  return access === 'owner' ? null : 'cloud.ai.ownerManages'
+}
+
 interface PolicyApi {
   isChannelAvailable?: (channel: string) => boolean
   getCloudProviderPolicy?: () => Promise<unknown>

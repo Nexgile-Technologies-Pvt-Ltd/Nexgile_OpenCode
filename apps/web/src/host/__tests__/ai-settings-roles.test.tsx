@@ -28,7 +28,7 @@ import { hostRoleAllows, installAppHost, resetAppHostForTests } from '@/host'
 import { createConsoleLogger } from '@/host/console'
 import { createTestHost } from '@/host/test'
 import { ApiKeyInput, type ApiKeyInputProps } from '@/components/apisetup/ApiKeyInput'
-import { availabilityFor, CLOUD_FORM_LIMITS, resetCloudProviderPolicyForTests } from '@/components/apisetup/cloud-setup'
+import { availabilityFor, cannotAddConnectionKey, CLOUD_FORM_LIMITS, resetCloudProviderPolicyForTests } from '@/components/apisetup/cloud-setup'
 import { ProviderSelectStep } from '@/components/onboarding/ProviderSelectStep'
 import { AI_SETTINGS_CHANNELS, aiSettingsControls, connectionRowActions, hasAnyAction, type ConnectionRowActions } from '@/pages/settings/ai-settings-roles'
 import { ConnectionRow } from '@/pages/settings/AiSettingsPage'
@@ -295,6 +295,21 @@ describe('the provider list in the cloud', () => {
       expect(html, access).not.toContain('data-testid="api-provider"')
       expect(html, access).not.toContain('data-testid="desktop-only-group"')
     }
+  })
+
+  test('while the organisation allows only its shared connections, everybody is sent to an admin, the workspace\'s owner too', () => {
+    for (const access of ['owner', 'editor', 'viewer'] as const) {
+      install({ cloud: true, access })
+      resetCloudProviderPolicyForTests({ enabledSignIns: [], allowWorkspaceConnections: false, orgConnectionSlugs: [] })
+      const html = providerStep(() => {})
+      expect(html, access).toContain(text('cloud.ai.orgPolicy.workspaceConnectionsOff'))
+      expect(html, access).toContain(text('cloud.ai.continueWithout'))
+      expect(html, access).not.toContain(text('cloud.ai.ownerManages'))
+      expect(html, access).not.toContain('data-testid="api-provider"')
+    }
+    // The desktop asks no organisation, whatever was read before
+    expect(cannotAddConnectionKey('desktop', 'owner', { allowWorkspaceConnections: false })).toBeNull()
+    expect(cannotAddConnectionKey('cloud', 'owner', { allowWorkspaceConnections: true })).toBeNull()
   })
 
   test('on the desktop: no group, no skip, no note', () => {
