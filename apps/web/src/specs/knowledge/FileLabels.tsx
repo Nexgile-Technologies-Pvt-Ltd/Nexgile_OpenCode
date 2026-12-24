@@ -18,7 +18,7 @@ const LINK = 'rounded-sm underline underline-offset-2 disabled:opacity-60 focus-
 export type LabelGiven = 'done' | { problem: string } | { takes: number }
 
 export interface FileLabelsProps {
-  file: Pick<KnowledgeFile, 'name' | 'labels' | 'refused'>
+  file: Pick<KnowledgeFile, 'name' | 'labels'> & Partial<Pick<KnowledgeFile, 'refused'>>
   busy: boolean
   locale: string
   /** Reads the labels to choose from; the words why that failed. With `onSet` absent for people who may not change files, and while labels are switched off. */
