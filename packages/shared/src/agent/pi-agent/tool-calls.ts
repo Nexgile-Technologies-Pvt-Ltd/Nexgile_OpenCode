@@ -30,6 +30,7 @@ import { runComputerUseTool } from '../../computer-use/tool.ts'
 import { runDevServerTool } from '../../dev-servers/tool.ts'
 import { mapBrowserToolErrorCode } from './helpers.ts'
 import type { PiAgent } from '../pi-agent.ts'
+import { AbortReason } from '../backend/types.ts'
 import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../tool-script/names.ts'
 import { TASK_COMPLETED_ACK } from '../../modes/completion/index.ts'
 import { mcpResultImagesFor } from '../../mcp/mcp-pool.ts'
@@ -67,6 +68,14 @@ export async function handlePreToolUseRequest(
   const turnSignal = this.turnAbort.signal;
   const debugSessionId = this.config.session?.id || this._sessionId;
   this.debug(`PreToolUse request from subprocess: ${toolName} (${requestId}, sessionId=${debugSessionId})`);
+
+  // A call that comes after the app took the turn over (made beside the plan or the sign-in, in the same reply):
+  // nothing runs that nobody sees any more, and the turn ends in the subprocess too
+  if (waitsForPerson(this)) {
+    this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: 'Not run: the turn has ended, and the app waits for the person now.' });
+    this.send({ type: 'abort' });
+    return;
+  }
 
   // Capture metadata BEFORE centralized checks strip it out.
   // This bridge is deterministic and avoids relying solely on side-channel store lookups.
@@ -464,6 +473,16 @@ export function endsTurn(toolName: string, result: { content: string; isError: b
 }
 
 /**
+ * Whether the app took this turn over for a person: a submitted plan waits for its approval, a source for its sign-in
+ * (`interruptForHandoff`). The chat has stopped listening then. Pi's own loop knew nothing of it and went on: after a
+ * sign-in card DeepSeek asked "tell me when you are done", which held the chat after the sign-in had long succeeded,
+ * and a command or an edit would have run unseen.
+ */
+export function waitsForPerson(agent: Pick<PiAgent, 'abortReason'>): boolean {
+  return agent.abortReason === AbortReason.PlanSubmitted || agent.abortReason === AbortReason.AuthRequest;
+}
+
+/**
  * Handle a tool_execute_request from the subprocess.
  * Routes proxy tool calls (MCP, API, session) to the appropriate handler.
  *
@@ -497,7 +516,7 @@ export async function handleToolExecuteRequest(
     this.send({
       type: 'tool_execute_response',
       requestId: request.requestId,
-      result: endsTurn(request.toolName, result) ? { ...result, terminate: true } : result,
+      result: endsTurn(request.toolName, result) || waitsForPerson(this) ? { ...result, terminate: true } : result,
     });
   } catch (error) {
     this.send({

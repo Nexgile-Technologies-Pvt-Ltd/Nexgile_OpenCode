@@ -124,7 +124,8 @@ export function forceAbort(this: PiAgent, reason: AbortReason): void {
   // Clear bridge cache for aborted turn.
   this.preToolMetadataByCallId.clear();
 
-  // For PlanSubmitted and AuthRequest, just interrupt the turn
+  // For PlanSubmitted and AuthRequest, just interrupt the turn: the result of the tool that asked
+  // ends it in the subprocess too (`waitsForPerson` in tool-calls.ts), and stays in its history
   if (reason === AbortReason.PlanSubmitted || reason === AbortReason.AuthRequest) {
     return;
   }
