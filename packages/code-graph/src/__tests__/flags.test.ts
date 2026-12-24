@@ -146,6 +146,89 @@ const THINGS: Record<string, string> = {
 `,
 }
 
+/** What a program was started with is no feature flag, and what answers all flags of a customer is asked for the customer. */
+const ARGUMENTS: Record<string, string> = {
+  'go/billing/config.go': `package billing
+
+import "flag"
+
+const caFlag = "ca_file"
+
+func (c *Config) update() {
+	if v, set := getFlagValue("remote_address"); set {
+		c.Address = v
+	}
+	if v, set := getFlagValue(caFlag); set {
+		c.CA = v
+	}
+	if v, set := getBoolFlagValue("insecure_mode"); set {
+		c.Insecure = v
+	}
+}
+
+// getFlagValue answers an argument of the program
+func getFlagValue(name string) (string, bool) {
+	found, isSet := "", false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == name {
+			found, isSet = f.Value.String(), true
+		}
+	})
+	return found, isSet
+}
+
+func GetFlagValue(name string) string {
+	v, _ := getFlagValue(name)
+	return v
+}
+
+func getBoolFlagValue(name string) (bool, bool) {
+	if v, isSet := getFlagValue(name); isSet {
+		return v == "true", true
+	}
+	return false, false
+}
+`,
+  'go/cli/main.go': `package cli
+
+func Run(cmd *cobra.Command) {
+	viper.BindPFlag("log_level", cmd.PersistentFlags().Lookup("log_level"))
+	if cmd.Flags().Lookup("dry_run").Changed {
+		return
+	}
+	billing.GetFlagValue("from_outside")
+}
+`,
+  // the same name in another package, which asks the flag tool
+  'go/shop/flags.go': `package shop
+
+func getFlagValue(name string) bool {
+	return client.BoolVariation(name)
+}
+
+func Fee() int {
+	if getFlagValue("free_delivery") {
+		return 0
+	}
+	return 3
+}
+`,
+  'rust/main.rs': `fn main() {
+    let matches = cli().get_matches();
+    if matches.get_flag("verbose-output") {
+        println!("more");
+    }
+}
+`,
+  'web/page.ts': `import { getEnabledFeatures, isFeatureEnabled } from './features'
+
+export async function page(request: Request) {
+  const all = await getEnabledFeatures(request, 'acme-corporation')
+  return isFeatureEnabled('night-mode') ? all : []
+}
+`,
+}
+
 describe.skipIf(!hasNode)('where the code reads feature flags', () => {
   let dir: string
   const reads = async (name: string, names: readonly string[], more: object = {}) => JSON.parse((await ask(join(dir, `${name}-store`), join(dir, name), [['flags', { names, ...more }]]))[0]!) as FlagReads
@@ -154,7 +237,7 @@ describe.skipIf(!hasNode)('where the code reads feature flags', () => {
 
   beforeAll(() => {
     dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-flags-')))
-    for (const [name, system] of [['shop', FLAGS_SHOP], ['other', OTHER], ['things', THINGS], ['setup', SETUP]] as const) {
+    for (const [name, system] of [['shop', FLAGS_SHOP], ['other', OTHER], ['things', THINGS], ['setup', SETUP], ['arguments', ARGUMENTS]] as const) {
       for (const [path, text] of Object.entries(system)) {
         mkdirSync(dirname(join(dir, name, path)), { recursive: true })
         writeFileSync(join(dir, name, path), text)
@@ -228,6 +311,12 @@ describe.skipIf(!hasNode)('where the code reads feature flags', () => {
     const answer = await reads('things', ['new-pricing'])
     expect(answer.unknown).toEqual([{ name: 'night-mode', reads: 1, at: [{ name: 'night', file: 'java/Meter.java', line: 11 }] }])
     expect(answer.unknownTotal).toBe(1)
+  }, 60_000)
+
+  it('the arguments of a program, and whose flags a function lists, are no flags', async () => {
+    const answer = await reads('arguments', ['new-pricing'])
+    expect(answer.unknown.map(u => `${u.name} ${u.at[0]!.file}:${u.at[0]!.line}`).sort()).toEqual(['free_delivery go/shop/flags.go:8', 'night-mode web/page.ts:5'])
+    expect(answer.unresolved).toEqual([])
   }, 60_000)
 
   it('a name put together from parts may be one of the list: it is said of the flag, and counted as no read', async () => {

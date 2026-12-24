@@ -59,10 +59,13 @@ export async function sameSinceOf(tx: OrgTx, tableId: string, was: TableContent 
 
 export type FlagNow = Pick<FeatureFlag, 'name' | 'states' | 'livePath' | 'sameSince'>
 
-/** Since when a flag has one state everywhere, when that was so for more than 90 days on the day of the export. */
+/**
+ * Since when a flag has one state everywhere, when that was so for more than 90 days on the day of the export. One that is
+ * on for a part of the customers, or by a rule, still chooses between two ways: it does its work, however long that is so.
+ */
 function sameSince(states: readonly FeatureFlagState[], takenOn: string): string | null {
   const [first] = states
-  if (!first || first.state === 'unknown' || first.state === 'rule' || states.some((s) => s.state !== first.state || s.percent !== first.percent)) return null
+  if (!first || first.state === 'unknown' || first.state === 'rule' || first.state === 'share' || states.some((s) => s.state !== first.state)) return null
   // each since the earlier of its two days: the state was seen in every export from the one on, and the file says the other
   const since = states.map((s) => (s.since !== null && s.since < s.seenSince ? s.since : s.seenSince)).reduce((a, b) => (a > b ? a : b))
   return Date.parse(takenOn) - Date.parse(since) > SAME_FOR_DAYS * DAY_MS ? since : null

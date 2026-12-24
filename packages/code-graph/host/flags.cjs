@@ -135,14 +135,24 @@ const DECLARED = /(?:^|[^\w$.])([\p{L}_$][\w$]{1,99})\s*(?::\s*[\w$<>.|[\] ]{1,6
 const lastOf = callee => callee.replace(/\(\)/g, '').split(/\?\.|\.|::|->/).pop()
 const ownerOf = callee => callee.slice(0, callee.length - lastOf(callee).length)
 
+/** More than one flag. */
+const LISTS = /^(?:flags|features|featureflags|toggles|treatments|experiments|variations|gates|rollouts)$/
+/** The arguments that a program was started with: `args.get_flag("verbose")`, and in Go `flag.Lookup("v")` or `cmd.Flags().Lookup("v")`. */
+const ARGUMENTS = new Set(['arg', 'args', 'argv', 'argument', 'arguments', 'matches', 'argparse', 'commandline', 'cmdline'])
+const isArguments = (owner, extension) =>
+  wordsOf(owner).some(word => ARGUMENTS.has(word)) || (extension === 'go' && /^p?flags?\.$|(?:^|\.)(?:[A-Z]\w*)?Flags\(\)\.$/.test(owner))
+/** Go: a function that looks into the arguments of the program itself, by its package `flag`. */
+const LOOKS_INTO_ARGUMENTS = /(?<![\w.])p?flag\.(?:Visit|VisitAll|Lookup|CommandLine)\b/
+
 /** Whether a function that is called like this asks for a flag, whatever it is asked for. */
 function asksByName(callee, extension) {
   const last = lastOf(callee)
   const owner = ownerOf(callee)
   const words = wordsOf(last)
   if (words.length === 0 || NEVER.has(words.join('')) || CHANGES.has(words[0])) return false
-  // the package of Go that reads a program's arguments
-  if (extension === 'go' && /^p?flags?\.$/.test(owner)) return false
+  if (isArguments(owner, extension)) return false
+  // `getEnabledFeatures(request, 'acme')` answers all of them: what it is given is whose they are, and no name of one
+  if (words[0] === 'get' && LISTS.test(words.at(-1))) return false
   if (COMMON.has(words.join(''))) return isAbout(owner) && !(HOLDS.has(words.join('')) && isMarks(owner))
   return words.length > 1 && words.some(word => ABOUT.has(word)) && words.every(word => ABOUT.has(word) || ASKS.has(word))
 }
@@ -286,6 +296,19 @@ function flagsOf(entry, view, args) {
     asked.set(callee, (asked.get(callee) ?? new Set()).add(flag))
   }
 
+  const functionsOf = db.prepare("SELECT name, start_line AS start, end_line AS end FROM nodes WHERE file_path = ? AND kind IN ('function', 'method')")
+  /** Go: functions called like `getFlagValue` that look into the arguments of the program, and those beside them that ask one of these. Name → folders. */
+  const argumentReaders = new Map()
+  const findArgumentReaders = (file, lines) => {
+    const own = functionsOf.all(file).filter(one => isMarks(one.name)).map(one => ({ name: one.name, body: lines.slice(one.start, one.end).join('\n') }))
+    const found = new Set()
+    for (let before = -1; before !== found.size;) {
+      before = found.size
+      for (const { name, body } of own) if (LOOKS_INTO_ARGUMENTS.test(body) || [...found].some(other => new RegExp(`(?<![\\w.])${other}\\(`).test(body))) found.add(name)
+    }
+    for (const name of found) argumentReaders.set(name, (argumentReaders.get(name) ?? new Set()).add(path.posix.dirname(file)))
+  }
+
   // ---------------------------------------------------------------------------------------------------------------
   // The names of the list, and the constants
 
@@ -313,6 +336,7 @@ function flagsOf(entry, view, args) {
     const holds = spoken || /[A-Z][A-Z0-9_]{2,}\s*(?::[^=\n]{1,60})?=\s*["'`]/.test(text)
     if (!holds) continue
     const lines = withoutComments(text, extension)
+    if (extension === 'go' && LOOKS_INTO_ARGUMENTS.test(text)) findArgumentReaders(file, lines)
     lines.forEach((line, index) => {
       if (line.trim() === '') return
       const at = index + 1
@@ -381,7 +405,15 @@ function flagsOf(entry, view, args) {
     readers.set(key, new Set([...(readers.get(key) ?? []), ...flags]))
   }
   for (const [key, flags] of readers) if (CHANGES.has(wordsOf(lastOf(key))[0]) || (!isAbout(key) && !/enabled/i.test(key) && flags.size < 2)) readers.delete(key)
-  const isReader = (callee, extension) => readers.has(readerKey(callee)) || asksByName(callee, extension)
+  /** Go: whether the function that is meant here only answers an argument of the program: one of its own package, or of the package that is named. */
+  const isArgumentOf = (callee, file) => {
+    const all = argumentReaders.get(lastOf(callee))
+    if (!all) return false
+    const owner = /([\w$]+)\.$/.exec(ownerOf(callee))?.[1]
+    return owner === undefined ? all.has(path.posix.dirname(file)) : [...all].some(folder => path.posix.basename(folder) === owner)
+  }
+  const asks = (callee, extension, file) => asksByName(callee, extension) && !(extension === 'go' && isArgumentOf(callee, file))
+  const isReader = (callee, extension, file) => readers.has(readerKey(callee)) || asks(callee, extension, file)
   const askers = new Set(readers.keys())
 
   /** What a constant holds at this place: one of its own file first, else the only one of that name. */
@@ -433,7 +465,7 @@ function flagsOf(entry, view, args) {
       if (test) return
       for (const found of [...line.matchAll(CALL), ...(RUBY.has(extension) ? line.matchAll(BARE_CALL) : [])]) {
         const callee = found[1]
-        if (onlyHanding ? !(handingNames.has(lastOf(callee)) || (handing.has(lastOf(callee)) && handingCalls.has(`${file}\0${at}`))) : !isReader(callee, extension)) continue
+        if (onlyHanding ? !(handingNames.has(lastOf(callee)) || (handing.has(lastOf(callee)) && handingCalls.has(`${file}\0${at}`))) : !isReader(callee, extension, file)) continue
         const rest = [line.slice(found.index + found[0].length), ...lines.slice(at, at + 6)].join('\n').slice(0, 1_000)
         const read = found[0].endsWith('(') ? argumentsAt(rest, 0) : argumentsAt(`${rest.split('\n')[0].replace(/\s(?:\?|if|unless|do|then|and|or|&&|\|\|)\s.*$/, '')})`, 0)
         if (!read || read.parts.length === 0) continue
@@ -448,7 +480,7 @@ function flagsOf(entry, view, args) {
           if (known.has(value) || written.get(value)) return
           if (!/^[\p{L}\p{N}][\p{L}\p{N}_.\-:/]{1,199}$/u.test(value)) return
           const key = readerKey(callee)
-          if (!asksByName(callee, extension)) others.set(key, (others.get(key) ?? new Set()).add(value))
+          if (!asks(callee, extension, file)) others.set(key, (others.get(key) ?? new Set()).add(value))
           const held = unknown.get(value) ?? new Map()
           held.set(`${file}\0${at}`, { file, line: at })
           unknown.set(value, held)

@@ -75,7 +75,8 @@ The page of a list has a sentence for each flag, its states, and the rules that 
 **Since** is the day that the file gives. Without one, the page says since which import every one says the same.
 
 Four views: **All**, **Changed by the last import**, **Not known for customers**, and **Same everywhere for more than 90 days**. A
-flag in the last one perhaps does its work no more. Look at it before you remove it.
+flag in the last one is on or off everywhere, and perhaps does its work no more. Look at it before you remove it. One that is on for a
+part of the customers, or by a rule, still chooses and does not stand there.
 
 The rules of a flag are those of the project's feature documents that have its name in their words, or that rest on its
 state as a source. One under **Not live** is marked.
@@ -107,7 +108,9 @@ agent may not see.
 
 A flag that the list does not have is only named when the code asks for it as it asks for flags. A function that is asked for hosts,
 users and passwords too (`findValue('MAIL_HOST')`) says of no name that it is a flag, and neither does a record whose marks are
-called flags (`record.flags.includes('duplicate')`).
+called flags (`record.flags.includes('duplicate')`). What a program was started with is no feature flag either (`args.get_flag("verbose")`,
+Go's package `flag` and the functions that look into it), nor is what a function gets that answers all flags of somebody
+(`getEnabledFeatures(request, 'acme')`).
 
 ## What the agent does with it
 

@@ -133,7 +133,8 @@ describe('what a list says', () => {
     expect((await flagsOf(table.id, '?view=same')).items.map((f) => [f.name, f.sameSince])).toEqual([['new-pricing', '2026-03-03'], ['summer-sale', '2025-09-30']])
 
     // without days, what is known is since when each export says the same
-    const plain = 'flag,env,state\na,production,on\na,test,on\nb,production,on\nb,test,off\nc,production,?\nc,test,?\n'
+    // a part of the customers and a rule still choose: d and e are no flags that did their work
+    const plain = 'flag,env,state\na,production,on\na,test,on\nb,production,on\nb,test,off\nc,production,?\nc,test,?\nd,production,20 %\nd,test,20 %\ne,production,rule\ne,test,rule\n'
     const { table: bare } = await createFlags(plain, { takenOn: day(-91) })
     expect((await flagsOf(bare.id)).counts.same).toBe(0)
     await importedFlags(bare.id, plain, 1, { takenOn: day(-1) })
