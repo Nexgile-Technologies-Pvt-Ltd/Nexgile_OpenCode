@@ -9264,7 +9264,7 @@
   "specs.approvals.errors.stepNotOpen": "It isn't your step's turn. This phase waits for {{waitingFor}}.",
   "specs.approvals.errors.stepNotOpenAny": "It isn't your step's turn yet. An earlier step has to approve first.",
   "specs.approvals.finish.busy": "Finishing…",
-  "specs.approvals.finish.description": "{{file}} has {{done}} approvals, which is what it needs now ({{required}}). Finishing approves it: the document becomes read-only until someone reopens it.",
+  "specs.approvals.finish.description": "{{file}} has as many approvals as it needs now (given: {{done}}, needed: {{required}}). Finishing approves it: the document becomes read-only until someone reopens it.",
   "specs.approvals.finish.title": "Finish approval of {{file}}",
   "specs.approvals.history.alsoReopened": "Also reopened: {{files}}",
   "specs.approvals.history.approved": "{{actor}} approved {{file}}",

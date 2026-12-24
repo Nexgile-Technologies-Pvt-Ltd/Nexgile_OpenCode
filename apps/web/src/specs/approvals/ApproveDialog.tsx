@@ -42,7 +42,7 @@ import { TopicsApproveNotice } from '../topics/TopicsApproveNotice'
 import { useFlag } from '../../shell/flags'
 import { leaveToSignIn, signingBody } from '../signatures/model'
 import { MeaningField, meaningFor } from '../signatures/SignatureFields'
-import { APPROVAL_CODE_KEYS, approvalProblem, approveRevision, completesPhase, nameOf, REHEARSAL_MISSING_KEYS, restsOnLines, stepsToApprove, unwritten, type ApprovalProblem, type StepView } from './model'
+import { APPROVAL_CODE_KEYS, approvalProblem, approveRevision, completesPhase, nameOf, REHEARSAL_MISSING_KEYS, restsOnLines, standingRefusal, stepsToApprove, unwritten, waitingOf, type ApprovalProblem, type StepView } from './model'
 
 export interface ApprovalCallTarget {
   client: SpecsClient
@@ -151,7 +151,11 @@ export function ApproveDialog({ target, at, step, policy, rehearsal, points, ass
   const [calling, setBusy] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const busy = calling || leaving
-  const [problem, setProblem] = useState<ApprovalProblem | null>(null)
+  const waiting = waitingOf(step, points?.count ?? null, assumptions?.count ?? null)
+  // a refusal, and what stood in the way when it was given
+  const [refusal, setProblem] = useState<ApprovalProblem | null>(null)
+  const [refusedAt, setRefusedAt] = useState(waiting)
+  const problem = standingRefusal(refusal, refusedAt, waiting)
   const running = useRef(false)
   const open = useOpen()
   const tooLong = note.length > APPROVAL_LIMITS.noteChars
@@ -180,6 +184,7 @@ export function ApproveDialog({ target, at, step, policy, rehearsal, points, ass
     running.current = true
     setBusy(true)
     setProblem(null)
+    setRefusedAt(waiting)
     try {
       const trimmed = note.trim()
       const params = { orgId: target.orgId, specId: target.specId, phase: step.phase }

@@ -11,7 +11,7 @@ import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { ApprovalsSettingsView, templateProblem } from '../ApprovalsSettings'
 import { ApproveSummary } from '../ApproveDialog'
 import { ChangesList } from '../ChangesSinceApproval'
-import { completesPhase, stepsOf, stepsToApprove, stepWords, type NameWords } from '../model'
+import { approvalProblem, completesPhase, standingRefusal, stepsOf, stepsToApprove, stepWords, waitingOf, type NameWords } from '../model'
 import { draftOf, shortOf, type PolicyCandidate } from '../policy-draft'
 import { PolicyFields, type PolicyFieldsProps } from '../PolicyFields'
 import { WorkflowBar } from '../WorkflowBar'
@@ -220,6 +220,24 @@ describe('an approved phase', () => {
     expect(words([approval(1), approval(2, { step: business }), sam])).toBe('Approved by Lena Legal, Sam Safe on 2026-12-02')
     expect(words([approval(1), approval(2, { step: business, standingInFor: { userId: SUE, displayName: 'Sue Security' } })])).toBe('Approved by Lena Legal, Lena Legal for Sue Security on 2026-12-02')
     expect(words([approval(1, { userId: null, displayName: null }), approval(2, { userId: null, displayName: null })])).toBe('Approved by Someone, Someone on 2026-12-02')
+  })
+})
+
+describe('a refusal in the Approve dialog', () => {
+  const now = (openComments: number, points: number | null = null) => waitingOf({ pendingSuggestions: 0, openComments }, points, null)
+  const refused = (code: string) => approvalProblem({ status: 409, code })
+
+  test('about comments or points goes when their number changes, and stays while it does not', () => {
+    const comments = refused('open_comments')
+    expect(standingRefusal(comments, now(1), now(1))).toBe(comments)
+    expect(standingRefusal(comments, now(1), now(0))).toBeNull()
+    expect(standingRefusal(refused('open_points'), now(0, 2), now(0, 1))).toBeNull()
+  })
+
+  test('about anything else stays', () => {
+    const stale = refused('stale_revision')
+    expect(standingRefusal(stale, now(1), now(0))).toBe(stale)
+    expect(standingRefusal(null, now(1), now(0))).toBeNull()
   })
 })
 

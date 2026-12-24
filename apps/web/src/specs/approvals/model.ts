@@ -433,6 +433,19 @@ export interface ApprovalProblem extends SpecsProblem {
   signature?: true
 }
 
+/** What stands in the way of an approval and can go while the Approve dialog is open, as one value that changes with it. */
+export function waitingOf(step: Pick<StepView, 'pendingSuggestions' | 'openComments'>, points: number | null, assumptions: number | null): string {
+  return [step.pendingSuggestions, step.openComments, points ?? 0, assumptions ?? 0].join('/')
+}
+
+/** The refusals that `waitingOf` answers: the lines of the dialog say what is left of them. */
+const WAITING_KEYS: ReadonlySet<string> = new Set(['pendingSuggestions', 'openComments', 'openPoints', 'assumptions'].map((name) => `specs.approvals.errors.${name}`))
+
+/** The refusal to show: one about suggestions, comments or points goes once their number has changed since. */
+export function standingRefusal(problem: ApprovalProblem | null, refusedAt: string, now: string): ApprovalProblem | null {
+  return problem && WAITING_KEYS.has(problem.key) && refusedAt !== now ? null : problem
+}
+
 /** The sentence of a failed approval call: SPC-07's codes, then the Specs pages' own (`specsProblem`). */
 export function approvalProblem(error: unknown): ApprovalProblem {
   const code = codeOf(error)

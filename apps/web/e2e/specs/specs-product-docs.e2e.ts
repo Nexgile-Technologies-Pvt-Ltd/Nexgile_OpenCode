@@ -122,7 +122,7 @@ test('the Front matter tab: File match keeps unknown keys and comments; Auto nee
 
   // With the keyboard alone: whoever comes into the document stands in its text, not in the front matter
   await page.reload()
-  await expect(editorContent(page)).toBeVisible()
+  await expect(editorContent(page)).toHaveAttribute('contenteditable', 'true')
   await editorContent(page).focus()
   await page.keyboard.type('Typed first. ')
   await page.keyboard.press('ControlOrMeta+End')
