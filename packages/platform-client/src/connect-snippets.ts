@@ -111,7 +111,7 @@ const EXPORT_TOKEN = 'specs.connectAgent.steps.exportToken'
 const TEST_PROMPT = 'specs.connectAgent.steps.testPrompt'
 
 const SETUPS: Record<CodingClient, ClientSetup> = {
-  // Verified with 2.1.341, both forms (connect-snippets.verified.json). Claude Code signs in as its client ID metadata
+  // Verified with 2.1.358, both forms (connect-snippets.verified.json). Claude Code signs in as its client ID metadata
   // document; `claude mcp login <name>` signs in without starting a session.
   'claude-code': {
     displayName: 'Claude Code',

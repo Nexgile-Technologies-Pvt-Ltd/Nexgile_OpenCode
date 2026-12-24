@@ -1386,6 +1386,8 @@ export class ProjectCoordinator {
       /** The work item it works on; absent for a cloud task (then `cloudTask`). */
       workItem?: NonNullable<ThreadRecord['workItem']>
       cloudTask?: NonNullable<ThreadRecord['cloudTask']>
+      /** The branch the run asked to start from (default: the project's Base branch). */
+      baseBranch?: string
       /** It opens no pull request. */
       noPullRequest?: boolean
       /** The only sources its session may use. */
@@ -1430,6 +1432,7 @@ export class ProjectCoordinator {
       /** HND-02: the work item it works on, or the cloud task's run; no pull request; its sources. */
       workItem?: ThreadRecord['workItem']
       cloudTask?: ThreadRecord['cloudTask']
+      baseBranch?: string
       noPullRequest?: boolean
       sources?: readonly string[]
     },
@@ -1487,6 +1490,7 @@ export class ProjectCoordinator {
       ...(fields.askedBy ? { askedBy: fields.askedBy } : {}),
       ...(fields.workItem ? { workItem: fields.workItem } : {}),
       ...(fields.cloudTask ? { cloudTask: fields.cloudTask } : {}),
+      ...(fields.baseBranch ? { baseBranch: fields.baseBranch } : {}),
       ...(fields.noPullRequest ? { noPullRequest: true as const } : {}),
       ...(fields.sources ? { sources: [...fields.sources] } : {}),
     }

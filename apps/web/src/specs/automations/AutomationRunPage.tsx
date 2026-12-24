@@ -39,7 +39,7 @@ export function jobDocumentHref(orgSlug: string, projectKey: string, job: Pick<A
 export interface RunWork {
   job: Pick<AgentJob, 'status' | 'target'> | null
   specSlug: string | null
-  cloudRun: Pick<CloudRun, 'status' | 'itemKey' | 'threadId' | 'workspaceId' | 'workspaceName'> | null
+  cloudRun: (Pick<CloudRun, 'status' | 'itemKey' | 'threadId' | 'workspaceId' | 'workspaceName'> & Partial<Pick<CloudRun, 'errorMessage'>>) | null
 }
 
 export interface RunDetailViewProps {
@@ -152,6 +152,12 @@ export function RunDetailView({ orgSlug, projectKey, programme = false, run, aut
                 </ShellLink>
               )}
             </span>
+          </Line>
+        )}
+        {/* the thread's own words: why it failed, or the answer of one that opened no pull request */}
+        {work.cloudRun?.errorMessage && (
+          <Line label={t('specs.automations.run.cloudReport')} field="cloud-report">
+            <span className="whitespace-pre-line">{work.cloudRun.errorMessage}</span>
           </Line>
         )}
         {automation.action.type === 'webhook' && run.webhookStatus !== null && (

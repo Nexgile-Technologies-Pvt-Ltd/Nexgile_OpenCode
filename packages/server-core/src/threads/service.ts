@@ -1555,6 +1555,7 @@ export class ThreadsService {
     const workItem = input && item ? { id: text(item.id), key: text(item.key), url: text(item.url), runId: text(item.runId) } : undefined
     const runId = workItem?.runId ?? text(task?.runId)
     const repositoryName = text(input?.repository ?? task?.repository)
+    const baseBranch = text(input?.baseBranch ?? task?.baseBranch)
     const noPullRequest = request.openPullRequest === false
 
     // The same run again (a retry after a lost answer): its first thread, wherever it is
@@ -1568,7 +1569,7 @@ export class ThreadsService {
       const same = threads.find(th => threadCloudRunId(th) === runId)
       if (same) {
         this.host.log?.info(`[threads] ${project.config.slug}: run ${runId} already has thread ${same.id}`)
-        return { ok: true, projectId: project.config.id, threadId: same.id, ...(same.branch ? { branch: same.branch } : {}) }
+        return { ok: true, projectId: project.config.id, threadId: same.id, ...(same.branch && same.mode !== 'chat' ? { branch: same.branch } : {}) }
       }
     }
 
@@ -1621,6 +1622,7 @@ export class ThreadsService {
       const common = {
         ...(budget !== undefined ? { budgetUsd: budget } : {}),
         ...(request.mode === 'chat' ? { mode: 'chat' as const } : {}),
+        ...(baseBranch ? { baseBranch } : {}),
         ...(noPullRequest ? { noPullRequest: true } : {}),
         ...(sources !== undefined ? { sources: [...new Set(sources.map(text))] } : {}),
       }
@@ -1655,7 +1657,7 @@ export class ThreadsService {
     await Promise.race([this.runner.schedule(workspaceId, config.id), new Promise<void>(resolve => { timer = setTimeout(resolve, WORK_ITEM_BRANCH_WAIT_MS) })])
     clearTimeout(timer)
     const now = readThreadsIndex(root, config.slug).threads.find(th => th.id === started.threadId)
-    return { ok: true, projectId: config.id, threadId: started.threadId, ...(now?.branch ? { branch: now.branch } : {}) }
+    return { ok: true, projectId: config.id, threadId: started.threadId, ...(now?.branch && now.mode !== 'chat' ? { branch: now.branch } : {}) }
   }
 
   /**

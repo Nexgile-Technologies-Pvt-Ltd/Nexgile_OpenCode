@@ -271,13 +271,13 @@ export class ThreadWorktrees {
    * repository: the thread then works in the same subfolder of its worktree. `base`: the branch to
    * start from (default: the repository's default branch, `resolveBase`).
    */
-  async prepare(request: { projectId: string; threadId: string; title: string; folder: string; baseBranch?: string | null; after?: readonly string[]; base?: string }): Promise<ThreadWorkplace> {
+  async prepare(request: { projectId: string; threadId: string; title: string; folder: string; baseBranch?: string | null; baseOfRun?: boolean; after?: readonly string[]; base?: string }): Promise<ThreadWorkplace> {
     const repoRoot = await this.repoRootOf(request.folder)
     if (!repoRoot) return { kind: 'folder', folder: request.folder }
     const worktree = join(this.base, threadWorktreeName(basename(repoRoot), request.threadId))
     if (existsSync(worktree)) throw new Error(`${worktree} already exists`)
     // THR-11: a chat moved to a thread starts from exactly the branch the person is on (`base`).
-    const base = request.base ?? (request.baseBranch ? await this.namedBase(repoRoot, request.baseBranch) : await resolveBase(repoRoot))
+    const base = request.base ?? (request.baseBranch ? await this.namedBase(repoRoot, request.baseBranch, request.baseOfRun) : await resolveBase(repoRoot))
     // THR-10: the branches of the threads it waited for, each checked to be there.
     const after = [...new Set(request.after ?? [])]
     for (const name of after) {
@@ -315,17 +315,19 @@ export class ThreadWorktrees {
   /**
    * THR-05: the project's **Base branch**, by name: `origin/<name>` when the remote has it
    * (fetched first, best effort), else the local branch. Throws when the repository has neither.
+   * `ofRun`: the branch was chosen for one cloud run (HND-02), not in the project's settings.
    */
-  async namedBase(repoRoot: string, name: string): Promise<string> {
+  async namedBase(repoRoot: string, name: string, ofRun = false): Promise<string> {
+    const change = ofRun ? 'start the run again with another base branch' : 'change it in Workstream settings > Environment > Folders'
     const branch = name.trim().replace(/^origin\//, '')
     const valid = await git(repoRoot, ['check-ref-format', '--branch', branch])
-    if (!branch || branch.startsWith('-') || !valid.ok) throw new Error(`"${name}" is not a branch name: change the base branch in Workstream settings > Environment > Folders`)
+    if (!branch || branch.startsWith('-') || !valid.ok) throw new Error(`The base branch "${name}" is not a branch name: ${change}`)
     await git(repoRoot, ['fetch', '--quiet', 'origin', branch], { timeoutMs: FETCH_TIMEOUT_MS })
     for (const ref of [`origin/${branch}`, branch]) {
       const found = await git(repoRoot, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
       if (found.ok && found.stdout.trim()) return ref
     }
-    throw new Error(`The base branch "${branch}" is not in ${repoRoot}, locally or on origin: change it in Workstream settings > Environment > Folders`)
+    throw new Error(`The base branch "${branch}" is not in ${repoRoot}, locally or on origin: ${change}`)
   }
 
   /** THR-05: what the **Base branch** picker offers: the default branch threads start from, and every local and `origin` branch by name. */

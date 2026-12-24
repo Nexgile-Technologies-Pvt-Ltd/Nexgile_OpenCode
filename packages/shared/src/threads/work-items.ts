@@ -477,7 +477,7 @@ export function threadCloudRunId(thread: Pick<ThreadRecord, 'workItem' | 'cloudT
 
 /** The event a cloud run's thread (a work item's or a cloud task's) gives now, or null for any other thread. */
 export function workItemThreadChange(
-  thread: Pick<ThreadRecord, 'id' | 'workItem' | 'cloudTask' | 'pr' | 'branch' | 'lastReport' | 'stopped' | 'budget' | 'resolvedAt' | 'needsYou' | 'running' | 'sessionId' | 'setup' | 'waitFailed' | 'folderRequest'>,
+  thread: Pick<ThreadRecord, 'id' | 'mode' | 'workItem' | 'cloudTask' | 'pr' | 'branch' | 'lastReport' | 'stopped' | 'budget' | 'resolvedAt' | 'needsYou' | 'running' | 'sessionId' | 'setup' | 'waitFailed' | 'folderRequest'>,
   at: Date,
 ): WorkItemThreadChange | null {
   const runId = threadCloudRunId(thread)
@@ -489,7 +489,8 @@ export function workItemThreadChange(
     threadId: thread.id,
     state,
     ...(thread.pr ? { pr: { url: thread.pr.url, number: thread.pr.number, state: thread.pr.state } } : {}),
-    ...(thread.branch ? { branch: thread.branch } : {}),
+    // A run that only reads has a branch for its checkout alone: nothing is ever on it
+    ...(thread.branch && thread.mode !== 'chat' ? { branch: thread.branch } : {}),
     // Model text: secrets masked before it leaves the runner (the platform stores the event)
     ...(summary ? { summary: workItemSyncText(summary) } : {}),
     ...(thread.stopped && state === 'stopped' ? { stopReason: thread.stopped.reason } : {}),

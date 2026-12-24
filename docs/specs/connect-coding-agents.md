@@ -49,7 +49,7 @@ client itself; the web app then shows "Verified with …" for 90 days.
 
 ### Claude Code
 
-Required. Verified with Claude Code 2.1.341 in both forms (see [Verified setups](#verified-setups)). Claude Code
+Required. Verified with Claude Code 2.1.358 in both forms (see [Verified setups](#verified-setups)). Claude Code
 signs in as its own client ID metadata document, so the consent page names it "Claude Code". `--scope user` makes the
 server available in every repository. `claude mcp login nexgile-specs` signs in without starting a session; over SSH,
 add `--no-browser`: it prints the address to open, then asks for the address the browser ends on. The token form's
@@ -550,6 +550,7 @@ suggest_spec_change, never by editing the spec files in the repository.
 | 403 `legal_not_accepted` | Accept the current terms in the web app, then try again. |
 | 503 `mcp_disabled` | The operator turned the endpoint off for now ([kill-switches.md](../runbooks/kill-switches.md)). |
 | 429 | A limit was reached, such as 60 changes an hour per sign-in ([mcp.md](mcp.md#limits)). Wait for `Retry-After`. |
+| Claude Code says "this isn't an interactive terminal" at `claude mcp login … --no-browser` | It asks for the address the browser ends on, so it needs a terminal of its own: run it in one (over SSH, `ssh -t`), not from a script. |
 | The agent lists no items | `list_work_items` lists the items assigned to you by default. Assign the item to yourself, or ask the agent for unassigned items or a project's items. |
 
 ## Security
@@ -578,6 +579,8 @@ JSON file and to this table.
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Claude Code | 2.1.341 | Ubuntu 24.04 (x86-64) | 2026-12-10 | OAuth | pass | pass | pass | pass | via Claude Code | dev6 (coding agent) | Local stack (bun run cloud:dev), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat through ANTHROPIC_BASE_URL. Signed in with claude mcp login nexgile-specs --no-browser, as its client ID metadata document; the consent page named "Claude Code", and so does the history. 15 tools listed. |
 | Claude Code | 2.1.341 | Ubuntu 24.04 (x86-64) | 2026-12-10 | API token | pass | pass | pass | pass | via Claude Code | dev6 (coding agent) | Local stack (bun run cloud:dev), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat. A personal token named "Claude Code", which the history shows. The .mcp.json server was approved by trusting the folder, with enableAllProjectMcpServers in .claude/settings.local.json. 15 tools listed. |
+| Claude Code | 2.1.358 | Ubuntu 24.04 (x86-64) | 2026-12-24 | OAuth | pass | pass | pass | pass | via Claude Code | dev200 (coding agent) | Local stack (bun run oss:harness up), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat through ANTHROPIC_BASE_URL. Signed in with claude mcp login nexgile-specs --no-browser in a terminal; the consent page and the history name it "Claude Code". 52 tools listed. Asked to set an item to Done, it was answered needs_person. |
+| Claude Code | 2.1.358 | Ubuntu 24.04 (x86-64) | 2026-12-24 | API token | pass | pass | pass | pass | via Coral agent (the token's name) | dev200 (coding agent) | Local stack (bun run oss:harness up), http://localhost:5180/mcp, as editor@acme.test. Model: DeepSeek deepseek-chat. The server came from .mcp.json with --mcp-config; the history shows the name of the token. It also did a whole item with the nexgile-work-item skill (plan, checklist, change, review log, commits, comment), with an allow list of tools. |
 | OpenAI Codex CLI | 0.175.0 | Ubuntu 24.04 (x86-64) | 2026-12-10 | OAuth | pass | pass | pass | pass | via Codex | dev6 (coding agent) | Local stack (bun run cloud:dev), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat as a provider with wire_api "responses". Signed in with codex mcp login nexgile-specs, as its client ID metadata document; the consent page and the history name it "Codex". |
 | OpenAI Codex CLI | 0.175.0 | Ubuntu 24.04 (x86-64) | 2026-12-10 | API token | pass | pass | pass | pass | via Codex CLI | dev6 (coding agent) | Local stack (bun run cloud:dev), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat. A personal token named "Codex CLI", which the history shows; bearer_token_env_var read NEXGILE_TOKEN when codex started. |
 | Cursor | — | — | 2026-12-10 | OAuth | not tried | not tried | not tried | not tried | | dev6 (coding agent) | not tried: no Cursor account; moved to #580 with the recording. The snippets are checked against Cursor's documented format in test/connect-snippets.format.test.ts. |

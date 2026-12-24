@@ -140,6 +140,11 @@ describe('the page', () => {
     expect(textOf(used)).toMatch(/Last connected: Claude Code, 1 minute ago\./)
     expect(textOf(view({ grants: [] }))).toContain('Claude Code has not connected yet.')
     expect(view({ grants: null })).toContain('data-connect-agent-last="unknown"')
+    // a token leaves no sign-in: the token form sends the person to the list of tokens instead of "has not connected yet"
+    const token = view({ client: 'claude-code', wantsToken: true, grants: [] })
+    expect(token).toContain('data-connect-agent-last="token"')
+    expect(textOf(token)).not.toContain('has not connected yet')
+    expect(textOf(token)).toContain('The day your token was last used is in its row of the list. API tokens')
   })
 
   test('the limits: an agent cannot mark an item Done', () => {

@@ -221,6 +221,12 @@ describe('state, status and reasons', () => {
     expect(words(runReasonWords(run({ status: 'canceled', errorCode: 'org_paused', threadRef: chat })))).toContain('paused')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'turn_failed', threadRef: { cloudRunId: chat.agentChatId } })))).toBe('The cloud task failed.')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'timeout' })))).toBe('Failed (timeout).')
+    // a cloud task's own codes, in the words of its panel on a work item; without a cloud task they mean nothing
+    const cloud = { cloudRunId: chat.agentChatId }
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'thread_failed', threadRef: cloud })))).toBe('The thread failed.')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'folder_not_trusted', threadRef: cloud })))).toContain('not trusted in the workspace yet')
+    expect(words(runReasonWords(run({ status: 'canceled', errorCode: 'stopped_by_person', threadRef: cloud })))).toBe('Stopped by a person.')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'thread_failed' })))).toBe('Failed (thread_failed).')
     const job = chat.agentChatId
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'timeout', agentJobId: job })))).toBe('The agent took too long and was stopped. No changes were suggested.')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'no_verdict', agentJobId: job })))).toContain('held no verdict')
@@ -859,6 +865,16 @@ describe('the run detail', () => {
     })
     expect(cloud).toContain('data-run-thread-link=""')
     expect(cloud).toContain('href="/o/acme-dev/specs/NEX/items/NEX-12"')
+    expect(cloud).not.toContain('data-run-field="cloud-report"')
+    // what its agent reported, as text
+    const failed = detail(run({ status: 'failed', errorCode: 'thread_failed', threadRef: { cloudRunId: RUN } }), automation({ action: { type: 'cloud_task', prompt: 'p', useTriggerWorkItem: false } }), {
+      job: null,
+      specSlug: null,
+      cloudRun: { status: 'failed', itemKey: null, threadId: 'th1', workspaceId: '00000000-0000-4000-8000-0000000000d1', workspaceName: 'Specs workspace', errorMessage: 'The folder src/<b>pause</b> does not exist.' },
+    })
+    expect(textOf(failed)).toContain('The thread failed.')
+    expect(failed).toContain('data-run-field="cloud-report"')
+    expect(failed).toContain('The folder src/&lt;b&gt;pause&lt;/b&gt; does not exist.')
     const hook = detail(run({ status: 'failed', errorCode: 'webhook_rejected', webhookStatus: 403 }), automation({ action: { type: 'webhook', url: 'https://hooks.example.com/secret-path?token=abc', method: 'POST', headers: {}, bodyTemplate: '{}' } }))
     expect(textOf(hook)).toContain('The endpoint answered 403.')
     expect(textOf(hook)).toContain('The endpoint refused the webhook (403).')

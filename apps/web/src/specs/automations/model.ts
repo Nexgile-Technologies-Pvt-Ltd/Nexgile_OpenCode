@@ -42,6 +42,8 @@ import {
   RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS,
   AGENT_JOB_ERRORS,
   type AgentJobErrorCode,
+  CLOUD_RUN_ERRORS,
+  type CloudRunErrorCode,
   SecretRef,
   jobFieldsMissing,
   webhookHostNotAllowed,
@@ -572,6 +574,8 @@ export function runReasonWords(run: Pick<AutomationRun, 'status' | 'skippedReaso
   if (isAgentJobRun(run) && code !== 'feature_disabled' && Object.hasOwn(AGENT_JOB_ERRORS, code)) return { key: AGENT_JOB_ERRORS[code as AgentJobErrorCode] }
   if (Object.hasOwn(RUN_ERROR_KEYS, code)) return { key: RUN_ERROR_KEYS[code as keyof typeof RUN_ERROR_KEYS] }
   if (Object.hasOwn(WORK_ERROR_KEYS, code)) return { key: WORK_ERROR_KEYS[code]! }
+  // a cloud task's own codes (HND-02's), in the words its panel on a work item uses
+  if (typeof run.threadRef?.cloudRunId === 'string' && Object.hasOwn(CLOUD_RUN_ERRORS, code)) return { key: CLOUD_RUN_ERRORS[code as CloudRunErrorCode] }
   // a cost or quota refusal keeps its limit key as the code (`specs.agent.daily_cost`)
   return { key: 'specs.automations.runErrors.other', values: { code } }
 }

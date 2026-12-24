@@ -171,8 +171,14 @@ export function ConnectAgentView({ orgSlug, search, mcpUrl, today, now, client, 
           {snippet.proposed && <> {t('specs.connectAgent.proposed')}</>}{' '}
           <a href={snippet.docsUrl} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2">{t('specs.connectAgent.docsLink', { client: snippet.displayName })}</a>
         </p>
-        <p className="text-label-sm" data-connect-agent-last={grant ? 'yes' : grants ? 'never' : 'unknown'}>
-          {grant ? (
+        <p className="text-label-sm" data-connect-agent-last={auth === 'token' ? 'token' : grant ? 'yes' : grants ? 'never' : 'unknown'}>
+          {auth === 'token' ? (
+            // The grants are browser sign-ins: a client that uses a token has none, and "has not connected yet" would be wrong.
+            <>
+              {t('specs.connectAgent.tokenLastUsed')}{' '}
+              <ShellLink href={API_TOKENS_PAGE} className="underline underline-offset-2">{t('specs.connectAgent.apiTokensLink')}</ShellLink>
+            </>
+          ) : grant ? (
             <>
               {t('specs.connectAgent.lastConnected', { app: grant.client.name, when: formatRelative(grant.lastUsedAt ?? grant.createdAt, now, { locale: i18n.language || undefined }) })}{' '}
               <ShellLink href={CONNECTED_APPS_PAGE} className="underline underline-offset-2">{t('specs.connectAgent.connectedAppsLink')}</ShellLink>

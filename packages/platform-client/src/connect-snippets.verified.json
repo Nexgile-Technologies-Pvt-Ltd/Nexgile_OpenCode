@@ -32,6 +32,38 @@
     "notes": "Local stack (bun run cloud:dev), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat. A personal token named \"Claude Code\", which the history shows. The .mcp.json server was approved by trusting the folder, with enableAllProjectMcpServers in .claude/settings.local.json. 15 tools listed."
   },
   {
+    "client": "claude-code",
+    "version": "2.1.358",
+    "os": "Ubuntu 24.04 (x86-64)",
+    "date": "2026-12-24",
+    "signIn": "oauth",
+    "steps": {
+      "signIn": "pass",
+      "toolsListed": "pass",
+      "listWorkItems": "pass",
+      "updateStatus": "pass"
+    },
+    "historyShows": "via Claude Code",
+    "checkedBy": "dev200 (coding agent)",
+    "notes": "Local stack (bun run oss:harness up), http://localhost:5180/mcp, as editor@acme.test; the browser step was played by a script. Model: DeepSeek deepseek-chat through ANTHROPIC_BASE_URL. Signed in with claude mcp login nexgile-specs --no-browser in a terminal; the consent page and the history name it \"Claude Code\". 52 tools listed. Asked to set an item to Done, it was answered needs_person."
+  },
+  {
+    "client": "claude-code",
+    "version": "2.1.358",
+    "os": "Ubuntu 24.04 (x86-64)",
+    "date": "2026-12-24",
+    "signIn": "token",
+    "steps": {
+      "signIn": "pass",
+      "toolsListed": "pass",
+      "listWorkItems": "pass",
+      "updateStatus": "pass"
+    },
+    "historyShows": "via Coral agent (the token's name)",
+    "checkedBy": "dev200 (coding agent)",
+    "notes": "Local stack (bun run oss:harness up), http://localhost:5180/mcp, as editor@acme.test. Model: DeepSeek deepseek-chat. The server came from .mcp.json with --mcp-config; the history shows the name of the token. It also did a whole item with the nexgile-work-item skill (plan, checklist, change, review log, commits, comment), with an allow list of tools."
+  },
+  {
     "client": "codex-cli",
     "version": "0.175.0",
     "os": "Ubuntu 24.04 (x86-64)",

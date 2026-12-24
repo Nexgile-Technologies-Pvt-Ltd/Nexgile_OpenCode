@@ -620,6 +620,11 @@ export const threadRecordSchema = z.object({
    */
   cloudTask: z.object({ runId: nonEmpty }).optional().catch(undefined),
   /**
+   * HND-02: the branch its cloud run asked to start from (**Base branch** of Run in cloud). Absent: the project's
+   * Base branch, else the repository's default branch.
+   */
+  baseBranch: nonEmpty.optional().catch(undefined),
+  /**
    * HND-02: this thread opens no pull request (a cloud run with "Open a pull request when done" off): its task says so
    * and its first message leaves the landing rules out, whatever the project's "Threads open pull requests on GitHub".
    */

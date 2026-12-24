@@ -1722,7 +1722,7 @@ export class ThreadRunner {
 
   /**
    * THR-05: where a thread works: its worktree (made now, after Max Worktrees made room for it),
-   * or the folder itself (a Chat thread, `folder` isolation, or a folder outside git). Null: it
+   * or the folder itself (a Chat thread that is no cloud run, `folder` isolation, or a folder outside git). Null: it
    * cannot start now (no room for a worktree, or its setup command runs or failed).
    */
   private async workplace(workspaceId: string, project: LoadedProject, thread: ThreadRecord, folder: string): Promise<
@@ -1769,7 +1769,7 @@ export class ThreadRunner {
             const other = all.find(t => t.id === id)
             return other?.branch ? [other.branch] : []
           })
-          made = await this.worktrees.prepare({ projectId: config.id, threadId: thread.id, title: thread.title, folder, baseBranch: projectThreadSettings(config).baseBranch, ...(after.length ? { after } : {}) })
+          made = await this.worktrees.prepare({ projectId: config.id, threadId: thread.id, title: thread.title, folder, baseBranch: thread.baseBranch ?? projectThreadSettings(config).baseBranch, baseOfRun: !!thread.baseBranch, ...(after.length ? { after } : {}) })
         }
       } catch (error) {
         return { kind: 'failed', detail: error instanceof Error ? error.message : String(error) }
@@ -1799,7 +1799,8 @@ export class ThreadRunner {
     if (reposFailed) return { kind: 'failed', detail: reposFailed }
     current = readThreadsIndex(root, config.slug).threads.find(t => t.id === thread.id) ?? current
     if (!current.worktree || !current.branch || !current.base) return { kind: 'failed', detail: 'Its worktree could not be made' }
-    const setupCommand = config.environment?.setupCommand?.trim()
+    // A thread that only reads needs nothing installed.
+    const setupCommand = threadModeSlug(current.mode) === 'chat' ? undefined : config.environment?.setupCommand?.trim()
     if (setupCommand && (!current.setup || current.setup.state === 'running')) {
       this.startSetup(workspaceId, project, current, setupCommand, true)
       return { kind: 'wait' }

@@ -133,10 +133,12 @@ export function outputTail(text: string, max = THREAD_SETUP_OUTPUT_MAX): string 
 
 /**
  * Whether a thread works in a worktree of its own: its isolation says so and it may change code.
- * A Chat thread answers and changes no file, so it reads the folder itself.
+ * A Chat thread answers and changes no file, so it reads the folder itself. A cloud run (HND-02) that only reads is
+ * the exception: nobody updates the folder of a cloud workspace before a run, and it may hold a person's unfinished
+ * edits, so the run reads its base branch as it is on the remote now.
  */
-export function wantsWorktree(thread: Pick<ThreadRecord, 'isolation' | 'mode'>): boolean {
-  return thread.isolation === 'worktree' && thread.mode !== 'chat'
+export function wantsWorktree(thread: Pick<ThreadRecord, 'isolation' | 'mode' | 'workItem' | 'cloudTask'>): boolean {
+  return thread.isolation === 'worktree' && (thread.mode !== 'chat' || !!thread.workItem || !!thread.cloudTask)
 }
 
 /** When a thread was last active, for Max Worktrees' "idle longest first". */

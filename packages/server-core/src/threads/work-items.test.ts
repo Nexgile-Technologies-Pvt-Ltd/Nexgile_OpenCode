@@ -279,8 +279,73 @@ describe('startWorkItemThread: the thread', () => {
     expect(thread.budget).toMatchObject({ spentUsd: 0 })
     expect(JSON.stringify(thread.budget)).toContain('5')
     expect(thread.mode).toBe('chat')
-    // A Chat thread works in the folder and opens no pull request
+    // It opens no pull request, so it names no branch
     expect(result.branch).toBeUndefined()
+  })
+
+  /** Somebody else pushes a commit to `branch` of the checkout's origin; the checkout itself does not hear of it. */
+  function pushedByOthers(branch: string, files: Record<string, string>): string {
+    const other = join(dir, `other-${branch.replace(/\W/g, '-')}`)
+    git(dir, ['clone', '-q', `${folder}-origin.git`, other])
+    git(other, ['config', 'user.email', 'other@example.com'])
+    git(other, ['config', 'user.name', 'Other'])
+    if (branch !== 'main') git(other, ['checkout', '-qb', branch])
+    for (const [path, text] of Object.entries(files)) writeFileSync(join(other, path), text)
+    git(other, ['add', '.'])
+    git(other, ['commit', '-qm', `work on ${branch}`])
+    git(other, ['push', '-q', 'origin', branch])
+    return git(other, ['rev-parse', 'HEAD'])
+  }
+
+  it('a read-only run reads the default branch as it is on the remote, not the old checkout with a person\'s edits', async () => {
+    const newest = pushedByOthers('main', { 'pause.ts': 'export const days = 180\n' })
+    writeFileSync(join(folder, 'app.ts'), 'export const a = "half done"\n')
+    const result = await start({ mode: 'chat' })
+    if (!result.ok) throw new Error(result.code)
+    const thread = allThreads()[0]!
+    expect(thread.worktree).toBeDefined()
+    expect(git(thread.worktree!, ['rev-parse', 'HEAD'])).toBe(newest)
+    expect(readFileSync(join(thread.worktree!, 'pause.ts'), 'utf8')).toContain('180')
+    expect(readFileSync(join(thread.worktree!, 'app.ts'), 'utf8')).toBe('export const a = 1\n')
+    expect(sessions.created.find(c => c.id === thread.sessionId)!.workingDirectory).toBe(thread.worktree!)
+    // the person's edits stay where they are
+    expect(readFileSync(join(folder, 'app.ts'), 'utf8')).toContain('half done')
+    // and the platform hears of no branch
+    service.workItemEvents?.changed('ws', result.projectId)
+    expect(emitted.length).toBeGreaterThan(0)
+    expect(emitted.every(e => e.branch === undefined)).toBe(true)
+  })
+
+  it('a read-only run waits for no setup command: it runs nothing', async () => {
+    const mine = createProject(root, { name: 'Shop', workingDirectory: folder })
+    updateProject(root, mine.slug, { environment: { setupCommand: 'exit 3' } })
+    const result = await start({ mode: 'chat' })
+    if (!result.ok) throw new Error(result.code)
+    expect(allThreads()[0]!.setup).toBeUndefined()
+    expect(allThreads()[0]!.sessionId).toBeDefined()
+  })
+
+  it('starts from the base branch the run names, over the project\'s own, and its pull request goes into it', async () => {
+    const release = pushedByOthers('release/1.2', { 'release.txt': '1.2\n' })
+    const mine = createProject(root, { name: 'Shop', workingDirectory: folder })
+    updateProject(root, mine.slug, { threadSettings: { baseBranch: 'main' } })
+    const result = await start({ input: input({ baseBranch: 'release/1.2' }) })
+    if (!result.ok) throw new Error(result.code)
+    const thread = allThreads()[0]!
+    expect(thread.base).toBe('origin/release/1.2')
+    expect(git(thread.worktree!, ['rev-parse', 'HEAD'])).toBe(release)
+    // another run without one starts from the project's
+    const plain = await start({ input: input({ item: { ...ITEM, id: 'item_2', key: 'NEX-9', runId: 'run_plain' } }) })
+    if (!plain.ok) throw new Error(plain.code)
+    expect(allThreads().find(th => th.id === plain.threadId)!.base).toBe('origin/main')
+  })
+
+  it('a base branch that is not in the repository fails the thread with what to do', async () => {
+    const result = await start({ input: input({ baseBranch: 'release/9' }) })
+    if (!result.ok) throw new Error(result.code)
+    const said = JSON.stringify(allThreads()[0])
+    expect(said).toContain('The base branch \\"release/9\\" is not in')
+    expect(said).toContain('start the run again with another base branch')
   })
 })
 

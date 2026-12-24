@@ -29,9 +29,9 @@ back from **Create a workspace** uses it).
 |---|---|
 | Repository | One of the repositories connected to the project. A project without one shows **Connect a repository** (Project settings → Repositories). |
 | Workspace | Your workspaces (you are their owner or an editor) that hold the repository. The first choice is where you ran last, else the one you used last. A stopped workspace starts for the run. None of them holds it: **Create a workspace** opens the new workspace page with the repository chosen; the new workspace's page then starts it and asks you to trust the repository, and comes back to this dialog with the new workspace chosen. |
-| Base branch | The branch the thread starts from and its pull request goes into. Empty: the repository's default branch. |
+| Base branch | The branch the thread starts from, as it is on the Git host now, and its pull request goes into. Empty: the base branch of the workspace's project, else the repository's default branch. A branch the repository does not have fails the run and says so. |
 | Budget (USD) | The thread stops when it has spent this much ("Stopped at its budget."). The default is `HND_CLOUD_RUN_DEFAULT_BUDGET_USD` (5 USD), at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (50 USD). |
-| Mode | **Code**: the thread changes files, runs commands and commits. **Read only**: it reads the code and answers, and changes nothing (the thread's `chat` mode). |
+| Mode | **Code**: the thread changes files, runs commands and commits. **Read only**: it reads the code and answers, and changes nothing (the thread's `chat` mode). It reads the base branch too, in a checkout of its own, not the workspace's checkout, which may be old or hold unfinished edits. |
 | Open a pull request when done | On by default. Off: the thread commits on its branch and opens none; its task says so. |
 
 Choosing **Run in cloud** answers at once with the run **Queued**; the panel below shows it from then on. When the
