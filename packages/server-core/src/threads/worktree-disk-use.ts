@@ -29,28 +29,30 @@ export function threadWorktreePaths(threads: ReadonlyArray<Record<string, unknow
   return [...paths]
 }
 
-/** The size of everything under `path`, links counted as links. */
+/** How many files are looked at at once: one after the other, eleven worktrees of 25,000 files took 13 s, now 2. */
+const AT_ONCE = 64
+
+/**
+ * What a file takes on disk: its blocks, as the button says and as `du` counts, so many small files are not
+ * made less than they are. Windows has no blocks: the length there.
+ */
+const onDisk = (info: { size: number; blocks?: number }): number => (info.blocks ? info.blocks * 512 : info.size)
+
+/** What everything under `path` takes on disk, links counted as links. */
 async function sizeOf(path: string): Promise<number> {
   let total = 0
-  const stack = [path]
-  while (stack.length > 0) {
-    const current = stack.pop()!
-    let info
+  const waiting = [path]
+  const look = async (current: string): Promise<void> => {
     try {
-      info = await lstat(current)
+      const info = await lstat(current)
+      total += onDisk(info)
+      if (!info.isDirectory()) return
+      for (const name of await readdir(current)) waiting.push(join(current, name))
     } catch {
-      continue
+      // Gone meanwhile, or not readable: it is left out
     }
-    total += info.size
-    if (!info.isDirectory()) continue
-    let names: string[]
-    try {
-      names = await readdir(current)
-    } catch {
-      continue
-    }
-    for (const name of names) stack.push(join(current, name))
   }
+  while (waiting.length > 0) await Promise.all(waiting.splice(-AT_ONCE).map(look))
   return total
 }
 
