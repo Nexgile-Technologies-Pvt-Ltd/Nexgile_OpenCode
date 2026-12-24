@@ -388,7 +388,8 @@ export function exportJson(e: ExportRow, repository: string): SpecExport {
     files: e.files,
     findings: e.findings,
     error: e.error,
-    errorDetails: e.errorDetails,
+    // a merged export keeps what a reviewer changed there, for the spec's status only
+    errorDetails: e.error === null ? null : e.errorDetails,
     createdBy: e.createdBy,
     createdAt: e.createdAt.toISOString(),
     updatedAt: e.updatedAt.toISOString(),

@@ -15,7 +15,7 @@
  *
  * RPO-3.3, RPO-4: the same for a pull request that Azure DevOps or Bitbucket says is merged or closed without that.
  */
-import type { Db } from '@nexgile/db'
+import { createJobQueue, type Db } from '@nexgile/db'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import { HOST_PULL_REQUEST_EVENTS, hostPullRequestOf, saysPullRequests } from '../../modules/git/host-pull-requests.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -23,6 +23,8 @@ import { mergedAs } from './gitlab-host-client.ts'
 import { exportedText, exportsOfPullRequest, putSyncState, updateExport } from './store.ts'
 
 export const REPO_SYNC_SUBSCRIBER = 'specs.repo-sync'
+/** Looks at what a merge brought in: reviewers change files on the export's branch too (jobs.ts). */
+export const MERGED_JOB = 'specs.repo_sync.merged'
 
 export interface RepoSyncWebhookOptions {
   bus: GitEventBus
@@ -105,6 +107,10 @@ export async function closeExports(
         }
       }
       for (const ex of exports) await updateExport(tx, ex.id, { status: pr.merged ? 'merged' : 'closed' })
+      if (states > 0) {
+        const payload = { orgId: e.orgId, exportIds: exports.map((ex) => ex.id), commitSha: pr.mergeCommitSha }
+        await createJobQueue(o.db).enqueue({ kind: MERGED_JOB, orgId: e.orgId, payload, dedupeKey: `${MERGED_JOB}:${exports[0]!.id}` }, tx)
+      }
       o.logger.info(pr.merged ? 'An export pull request was merged' : 'An export pull request was closed', {
         event: pr.merged ? 'specs.repo.export_merged' : 'specs.repo.export_closed',
         org_id: e.orgId,

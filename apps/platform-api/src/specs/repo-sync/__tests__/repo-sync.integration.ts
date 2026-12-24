@@ -36,7 +36,7 @@ import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, put
 import { EXPORT_JOB } from '../export.ts'
 import { registerRepoSyncJobs } from '../jobs.ts'
 import { exportEnv } from '../routes.ts'
-import { registerRepoSyncPullRequests } from '../webhook.ts'
+import { MERGED_JOB, registerRepoSyncPullRequests } from '../webhook.ts'
 
 setDefaultTimeout(60_000)
 
@@ -311,6 +311,7 @@ describe('export, merge and import through the fake GitHub', () => {
     expect(gh.state.pull(REPO, e.pullRequest!.number)!.mergeCommitSha).toBe(merge)
     expect(fileAt('main', '.nexgile/specs/demo/design.md').stdout).toContain('remember-me')
     expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+    expect(await run(MERGED_JOB)).toEqual([null])
     const status = await repoStatus()
     expect(status.lastExport).toMatchObject({ id: e.id, status: 'merged' })
     expect(status.sync).toMatchObject({ ref: 'main', commitSha: merge })
@@ -333,6 +334,29 @@ describe('export, merge and import through the fake GitHub', () => {
     const status = await repoStatus()
     expect(status.sync).toMatchObject({ ref: 'main', commitSha: shaOf('main') })
     expect([status.changedHere, status.changedThere, status.pendingImport]).toEqual([0, [], null])
+  })
+
+  test('what a reviewer changed in the pull request before its merge is named as changed there, until it is imported', async () => {
+    w.clock.now += 1_000
+    await edit('design', `${await markdownOf('design')}\nWith a hint for passkeys.\n`)
+    const e = await exportNow()
+    const reviewed = `${await markdownOf('tasks')}- [ ] 9. Added by the reviewer\n`
+    await personCommits(e.branch!, { '.nexgile/specs/demo/tasks.md': reviewed }, 'Review: one more task')
+    expect((await fetch(`${gh.apiUrl}/_dev/pulls/${REPO}/${e.pullRequest!.number}/merge`, { method: 'POST' })).status).toBe(200)
+    expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+    expect(await run(MERGED_JOB)).toEqual([null])
+    const merge = shaOf('main')!
+    const status = await repoStatus()
+    expect(status.sync).toMatchObject({ ref: 'main', commitSha: merge })
+    expect(status.lastExport).toMatchObject({ id: e.id, status: 'merged', error: null, errorDetails: null })
+    expect([status.changedHere, status.changedThere, status.pendingImport]).toEqual([0, ['.nexgile/specs/demo/tasks.md'], null])
+
+    w.clock.now = Date.now() + 1_000
+    const plan = await preview({ paths: ['.nexgile/specs/demo'] })
+    expect(byPath(plan)).toMatchObject({ 'demo/design.md': 'unchanged', 'demo/tasks.md': 'fast_forward' })
+    expect((await apply(plan.id)).status).toBe('applied')
+    expect(await markdownOf('tasks')).toBe(reviewed)
+    expect((await repoStatus()).changedThere).toEqual([])
   })
 
   test('an import that leaves out an approved document does not say in sync: the file is named until the two sides agree again', async () => {

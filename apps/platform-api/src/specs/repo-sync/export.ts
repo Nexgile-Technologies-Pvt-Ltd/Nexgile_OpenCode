@@ -390,7 +390,7 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
 }
 
 /** The folders an export writes under (the GitLab client lists just these): the roots, the skills' folder (SSK-1) and the features' (DOC-1.3). */
-const rootsOfRepo = (repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>) => [repo.specsRoot, repo.steeringRoot, SKILLS_ROOT, FEATURES_ROOT]
+export const rootsOfRepo = (repo: Pick<ConnectedRepository, 'specsRoot' | 'steeringRoot'>) => [repo.specsRoot, repo.steeringRoot, SKILLS_ROOT, FEATURES_ROOT]
 
 /** The calls whose 404 is about the repository itself: a branch or a file has calls of its own. */
 const REPOSITORY_READS = new Set(['repositories.get', 'repos.get', 'projects.get'])

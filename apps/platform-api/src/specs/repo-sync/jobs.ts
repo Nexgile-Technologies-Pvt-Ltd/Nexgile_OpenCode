@@ -11,13 +11,16 @@
  *   merges: merged, the export's files become sync states as the `Merge Request Hook` would make them; closed, the
  *   exports are `closed`. An organisation with the kill switch off, or a pull request its host cannot be asked about now,
  *   is left for the next day.
+ * - `specs.repo_sync.merged` (once for each merge) reads the export's files at the merge commit. A reviewer may have changed
+ *   some of them on its branch: their paths are kept with the export, and the spec's page says that the repository changed
+ *   them, where it would only have said "In sync".
  */
 import { ApiError } from '../../http/errors.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { REPO_SYNC_LIMITS } from '@nexgile/platform-client'
-import { EXPORT_JOB, EXPORT_MAX_ATTEMPTS, failExport, repoRefOf, runExport, type ExportEnv } from './export.ts'
-import { abandonStaleExports, connectedRepository, getExport, openHostExports, staleExportTargets } from './store.ts'
-import { closeExports } from './webhook.ts'
+import { EXPORT_JOB, EXPORT_MAX_ATTEMPTS, failExport, repoRefOf, rootsOfRepo, runExport, type ExportEnv } from './export.ts'
+import { abandonStaleExports, connectedRepository, getExport, openHostExports, staleExportTargets, syncStates, updateExport } from './store.ts'
+import { closeExports, MERGED_JOB } from './webhook.ts'
 
 export const SWEEP_JOB = 'specs.repo_sync.sweep'
 export const SWEEP_EVERY_SECONDS = 3600
@@ -61,6 +64,14 @@ export function registerRepoSyncJobs(registry: JobRegistry, deps: RepoSyncJobDep
       }
     },
   })
+  registry.register(MERGED_JOB, {
+    samplePayload: { orgId: '00000000-0000-4000-8000-000000000001', exportIds: ['00000000-0000-4000-8000-000000000002'], commitSha: '0'.repeat(40) },
+    maxAttempts: 5,
+    async handler(payload) {
+      const orgId = String(payload.orgId)
+      if (deps.enabled(orgId)) await lookAtMerge(deps.env(), orgId, (payload.exportIds as string[]).map(String), String(payload.commitSha))
+    },
+  })
   registry.register(FOLLOW_JOB, {
     samplePayload: {},
     schedule: { everySeconds: FOLLOW_EVERY_SECONDS },
@@ -71,6 +82,45 @@ export function registerRepoSyncJobs(registry: JobRegistry, deps: RepoSyncJobDep
       ctx.log.info('The open export pull requests of connected hosts were read', { event: 'specs.repo.export_followed', ...followed })
     },
   })
+}
+
+/** What the paths of one export may take of `error_details` (64 KB as jsonb). */
+const MERGED_PATHS_BYTES = 48 * 1024
+
+/** Keeps with each export of a merged pull request the paths of its files that are another text, or gone, at the merge commit. */
+export async function lookAtMerge(env: Pick<ExportEnv, 'db' | 'host'>, orgId: string, exportIds: readonly string[], commitSha: string): Promise<string[]> {
+  const read = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const exports = (await Promise.all(exportIds.map((id) => getExport(tx, id)))).filter((ex) => ex?.status === 'merged').map((ex) => ex!)
+      if (exports.length === 0) return null
+      const repo = await connectedRepository(tx, exports[0]!.projectId, exports[0]!.repositoryId)
+      return { exports, repo, states: [...(await syncStates(tx, repo.id)).values()].filter((s) => s.baseCommitSha === commitSha) }
+    },
+    { name: 'specs.repo_sync.merged.read' },
+  )
+  // nothing rests on the merge any more, such as after an import, or the repository is no longer connected
+  if (!read || read.repo.removed || read.states.length === 0) return []
+  const host = env.host(orgId, read.repo)
+  const ref = repoRefOf(orgId, read.repo)
+  const commit = await host.getCommit(ref, commitSha)
+  if (!commit) return []
+  const there = new Map((await host.readTree(ref, commit.treeSha, rootsOfRepo(read.repo))).map((f) => [f.path, f.sha]))
+  const changed = new Set(read.states.filter((s) => there.get(s.path) !== s.baseBlobSha).map((s) => s.path))
+  if (changed.size === 0) return []
+  await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      for (const ex of read.exports) {
+        let bytes = 0
+        const files = ex.files.filter((f) => changed.has(f.path) && (bytes += Buffer.byteLength(f.path) + 100) <= MERGED_PATHS_BYTES)
+        // the exported blob too: an import of this very commit brings the sides together without a newer commit
+        if (files.length > 0) await updateExport(tx, ex.id, { errorDetails: { commitSha, changed: files.map((f) => ({ path: f.path, blobSha: f.blobSha })) } })
+      }
+    },
+    { name: 'specs.repo_sync.merged.write' },
+  )
+  return [...changed].sort()
 }
 
 /** The daily follow-up (see the file comment): how many merge requests were read, merged, closed and left unread. */

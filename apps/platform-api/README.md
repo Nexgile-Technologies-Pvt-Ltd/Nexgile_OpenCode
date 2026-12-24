@@ -3527,7 +3527,8 @@ repository layout, and imports them back (SPC-13). Migration `0055_specs_repo_sy
   and the hourly `specs.repo_sync.sweep`, which finds exports left running through `Db.system('retention.sweep')` and
   abandons them in their organisation; RUN-19's daily `specs.repo_sync.follow` reads the merge request of each open
   GitLab export (`openHostExports`, `Db.system('git.sync')`, at most 500) and closes the exports as the webhook
-  would, for connections without a webhook.
+  would, for connections without a webhook. `specs.repo_sync.merged`, once for each merge, reads the exported files at the
+  merge commit and keeps with the export those that a reviewer changed on its branch, for the spec's status.
 - **Plan** (`plan.ts`, pure): one file against the document and the sync base (`spec_sync_states.base_markdown`):
   `unchanged`, `fast_forward` (only the repository changed), `tasks_status_only` (`tasks.md` whose repository side
   changed only check marks and `_Branch:_` lines: `specTaskStatusEdits` writes those states over our text, parents

@@ -10,7 +10,8 @@
  * - `changedThere`: the spec's paths that the newest import preview (still waiting) found changed in the repository,
  *   or that the newest export refused with `repository_changed`, whichever is newer and newer than the last sync; after
  *   an applied import, the documents it left out, whose text in the repository is another one than here. `sync` is then
- *   where those stand, not the commit of that import.
+ *   where those stand, not the commit of that import. After a merge, the files that a reviewer changed on the export's
+ *   branch (`specs.repo_sync.merged`, jobs.ts), until an import or another merge brings the two sides together.
  */
 import type { OrgTx } from '@nexgile/db'
 import { REPO_SYNC_LIMITS, type GitProvider, type SpecExportStatus, type SpecRepoStatus, type SpecRepoStatusList } from '@nexgile/platform-client'
@@ -37,8 +38,8 @@ export async function specRepoStatus(tx: OrgTx, specId: string): Promise<SpecRep
   const docs = await tx.named('specs.repo_sync.status.documents')<{ id: string }>`
     select id from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and deleted_at is null`
   // the text is compared here, so neither side's text leaves the database
-  const states = await tx.named('specs.repo_sync.status.states')<{ repositoryId: string; documentId: string; same: boolean; commitSha: string; at: Date }>`
-    select s.repository_id as "repositoryId", s.document_id as "documentId", (s.base_markdown = d.markdown) as same, s.base_commit_sha as "commitSha", s.updated_at as at
+  const states = await tx.named('specs.repo_sync.status.states')<{ repositoryId: string; documentId: string; path: string; blobSha: string; same: boolean; commitSha: string; at: Date }>`
+    select s.repository_id as "repositoryId", s.document_id as "documentId", s.path, s.base_blob_sha as "blobSha", (s.base_markdown = d.markdown) as same, s.base_commit_sha as "commitSha", s.updated_at as at
     from spec_sync_states s join spec_documents d on d.org_id = s.org_id and d.id = s.document_id
     where s.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.deleted_at is null`
 
@@ -59,8 +60,8 @@ export async function specRepoStatus(tx: OrgTx, specId: string): Promise<SpecRep
     from spec_exports
     where org_id = ${tx.orgId} and project_id = ${spec.projectId} and ${specId}::uuid = any(spec_ids)
     order by repository_id, created_at desc, id desc`
-  const merged = await tx.named('specs.repo_sync.status.merged')<{ repositoryId: string; baseBranch: string }>`
-    select distinct on (repository_id) repository_id as "repositoryId", base_branch as "baseBranch"
+  const merged = await tx.named('specs.repo_sync.status.merged')<{ repositoryId: string; baseBranch: string; changed: unknown; commitSha: string | null }>`
+    select distinct on (repository_id) repository_id as "repositoryId", base_branch as "baseBranch", error_details -> 'changed' as changed, error_details ->> 'commitSha' as "commitSha"
     from spec_exports
     where org_id = ${tx.orgId} and project_id = ${spec.projectId} and status = 'merged' and ${specId}::uuid = any(spec_ids)
     order by repository_id, updated_at desc, id desc`
@@ -101,6 +102,12 @@ export async function specRepoStatus(tx: OrgTx, specId: string): Promise<SpecRep
     if (exp && exp.error === 'repository_changed' && exp.at.getTime() > Math.max(syncedAt, changedAt) && Array.isArray(exp.paths)) {
       changedThere = exp.paths.filter((p): p is string => typeof p === 'string' && p.startsWith(prefix))
     }
+    // what a reviewer changed on the export's branch before it was merged, until an import or another merge brings it here
+    const merge = merged.find((m) => m.repositoryId === repo.id)
+    if (changedThere.length === 0 && merge && Array.isArray(merge.changed)) {
+      const files = merge.changed as Array<{ path: string; blobSha: string }>
+      changedThere = files.filter((f) => mine.some((s) => s.path === f.path && s.blobSha === f.blobSha && s.commitSha === merge.commitSha)).map((f) => f.path)
+    }
     return {
       repositoryId: repo.id,
       repository: repo.fullName,
@@ -119,7 +126,7 @@ export async function specRepoStatus(tx: OrgTx, specId: string): Promise<SpecRep
             baseBranch: exp.baseBranch,
             pullRequest: exp.prNumber !== null && exp.prUrl !== null ? { number: exp.prNumber, url: exp.prUrl } : null,
             error: exp.error,
-            errorDetails: exp.errorDetails,
+            errorDetails: exp.error === null ? null : exp.errorDetails,
             at: exp.at.toISOString(),
           }
         : null,
