@@ -1,12 +1,13 @@
 /**
  * DOC-2.2: the feature tree in the left rail of a feature's page and a spec's page: the same tree, views, filter,
  * unread marks and moves as the Features page (`FeatureTree`), without file names and times, with the page's own
- * feature or spec marked (`aria-current="page"`) and scrolled into view. Beside the page from 1280 px wide; narrower, a
- * **Features** disclosure above the page, closed until opened. A project without features shows none of it.
+ * feature or spec marked (`aria-current="page"`) and scrolled into view. Beside the page where 1280 px are left for the
+ * two, without the open agent drawer; narrower, a **Features** disclosure above the page, closed until opened. A project without features shows none of it.
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
+import { useAgentDrawer, type AgentDrawerState } from '../agent/chat/drawer-state'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useMoveQuestion } from '../areas/PartReaders'
 import { mayChangeFeatures } from '../permissions'
@@ -15,8 +16,8 @@ import { FeatureTree, FeatureTreeControls } from './FeatureTree'
 import { titleMatches, type FeatureView } from './tree-model'
 import { useFeatureTree } from './useFeatureTree'
 
-/** Where the rail stands beside the page. */
-export const NAVIGATOR_WIDE_QUERY = '(min-width: 1280px)'
+/** Where the rail stands beside the page: an open agent drawer takes its width away first, so that the text keeps room. */
+export const navigatorWideQuery = (drawer: Pick<AgentDrawerState, 'project' | 'open' | 'width'>): string => `(min-width: ${1280 + (drawer.project && drawer.open ? drawer.width : 0)}px)`
 
 export interface FeatureNavigatorProps {
   client: SpecsClient
@@ -28,15 +29,13 @@ export interface FeatureNavigatorProps {
 }
 
 function useWide(): boolean {
-  const [wide, setWide] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(NAVIGATOR_WIDE_QUERY).matches)
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-    const query = window.matchMedia(NAVIGATOR_WIDE_QUERY)
-    const change = () => setWide(query.matches)
-    query.addEventListener('change', change)
-    return () => query.removeEventListener('change', change)
-  }, [])
-  return wide
+  const query = navigatorWideQuery(useAgentDrawer())
+  const watch = useCallback((changed: () => void) => {
+    const list = window.matchMedia(query)
+    list.addEventListener('change', changed)
+    return () => list.removeEventListener('change', changed)
+  }, [query])
+  return useSyncExternalStore(watch, () => window.matchMedia(query).matches, () => false)
 }
 
 /** The page with the navigator beside it, or above it in a disclosure. */
@@ -81,9 +80,9 @@ export function WithFeatureNavigator({ client, orgId, orgSlug, project, currentF
   )
   // the page's own part never moves in the DOM (its editor would start again): only the rail appears and goes
   return (
-    <div className="flex flex-col gap-4 xl:flex-row xl:items-start" data-with-feature-navigator={nodes.length + retired.length === 0 ? 'none' : wide ? 'rail' : 'disclosure'}>
+    <div className={`flex gap-4 ${wide ? 'items-start' : 'flex-col'}`} data-with-feature-navigator={nodes.length + retired.length === 0 ? 'none' : wide ? 'rail' : 'disclosure'}>
       {nodes.length + retired.length > 0 && (
-        <nav aria-label={t('specs.features.navigator.label')} className="w-full shrink-0 xl:sticky xl:top-4 xl:w-64">
+        <nav aria-label={t('specs.features.navigator.label')} className={`shrink-0 ${wide ? 'sticky top-4 w-64' : 'w-full'}`}>
           {wide ? (
             <>
               <h2 className="mb-2 text-label-sm font-semibold">{t('specs.features.navigator.title')}</h2>

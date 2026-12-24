@@ -236,6 +236,17 @@ export interface SmartPasteOptions {
   readClipboardText?: () => Promise<string>
   /** How long to wait for the browser's own paste after Ctrl+Shift+V before reading the clipboard (ms). */
   fallbackDelayMs?: number
+  /** Pasted Markdown had pictures (`![…](address)`), which only their addresses came with: they are not in what was pasted. */
+  onPicturesLeftOut?: () => void
+}
+
+/** How many pictures a slice holds. */
+function picturesIn(slice: Slice): number {
+  let count = 0
+  slice.content.descendants(node => {
+    if (node.type.name === N.image) count += 1
+  })
+  return count
 }
 
 /** The plugin; see the file's comment. */
@@ -299,11 +310,13 @@ export function smartPastePlugin(options: SmartPasteOptions = {}): Plugin {
         if (!clipboard) return false
         let slice = smartPasteSlice({ types: Array.from(clipboard.types ?? []), getData: type => clipboard.getData(type) }, view.state.schema)
         if (!slice) return false
+        const pictures = picturesIn(slice)
         // the page's own transforms of a paste (images taken out) apply as to any paste
         view.someProp('transformPasted', f => {
           slice = f(slice!, view, false)
         })
         view.dispatch(pasteTransaction(view.state, slice).scrollIntoView().setMeta('paste', true))
+        if (picturesIn(slice) < pictures) options.onPicturesLeftOut?.()
         return true
       },
     },

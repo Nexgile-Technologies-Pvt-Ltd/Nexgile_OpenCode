@@ -298,8 +298,8 @@ The Features tab and the left side of a feature's or a spec's page show the same
   Right opens a closed feature and then goes to its first row, Left closes an open one and then goes to its parent,
   and Enter opens the feature or spec. A screen reader announces each row's level and position ("level 2, 1 of 3").
 - **Beside a feature or a spec.** From 1280 pixels wide, the tree stands on the left of a feature's page and of a
-  spec's page, with that feature or spec marked. Narrower, it is a **Features** section above the page, closed until
-  you open it. A project without features shows neither.
+  spec's page, with that feature or spec marked. Narrower, and while the agent's drawer takes the room, it is a **Features**
+  section above the page, closed until you open it. A project without features shows neither.
 
 ## Renaming and deleting
 

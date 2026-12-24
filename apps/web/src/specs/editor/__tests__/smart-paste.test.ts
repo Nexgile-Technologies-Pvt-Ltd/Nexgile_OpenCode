@@ -8,6 +8,7 @@ import { N, parseSpecMarkdown, serializeSpecDoc, specSchema } from '@nexgile/spe
 import { Fragment, Slice } from '@tiptap/pm/model'
 import { EditorState, TextSelection, type Plugin, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
+import { withoutImages } from '../extensions'
 import { codeFromClipboard, codeOfHtml, fenceLanguage, looksLikeMarkdown, markdownSlice, pasteTransaction, smartPastePlugin, smartPasteSlice, type ClipboardLike } from '../smart-paste'
 
 const schema = specSchema('design')
@@ -213,6 +214,22 @@ describe('the plugin', () => {
     expect(propsOf(plugin).handlePaste(view as unknown as EditorView, pasteEvent({ 'text/plain': '- a\n- b' }))).toBe(true)
     expect(dispatched).toHaveLength(1)
     expect(serializeSpecDoc(view.state.doc)).toBe('- a\n- b\n')
+  })
+
+  test('pictures of pasted Markdown, of which only the addresses came, are said to be left out', () => {
+    let said = 0
+    const plugin = smartPastePlugin({ onPicturesLeftOut: () => (said += 1) })
+    const paste = (text: string) => {
+      const { view } = fakeView(stateOf('\n', 1))
+      // the page's own transform of a paste takes the pictures out
+      view.someProp = ((_name: string, use: (transform: (slice: Slice) => Slice) => void) => use(slice => new Slice(withoutImages(slice.content), slice.openStart, slice.openEnd))) as typeof view.someProp
+      propsOf(plugin).handlePaste(view as unknown as EditorView, pasteEvent({ 'text/plain': text }))
+      return serializeSpecDoc(view.state.doc)
+    }
+    expect(paste('**Before** ![a plan](https://pictures.test/plan.png) after')).toBe('**Before**  after\n')
+    expect(said).toBe(1)
+    paste('**Before** and after')
+    expect(said).toBe(1)
   })
 
   test('a smart paste is no `uiEvent: paste`, so TipTap’s paste rules do not read an escaped `\\*\\*` as bold', () => {

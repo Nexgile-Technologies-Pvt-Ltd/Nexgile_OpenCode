@@ -466,7 +466,7 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         // after the guard: a paste too large is refused before any image of it is uploaded
         ...(setup.attachments ? [imageUploadsPlugin({ ...setup.attachments, t: setup.t, ...(setup.attachments.onMessage ? { onMessage: setup.attachments.onMessage } : {}) })] : []),
         // EDT-5: Markdown and code pasted from an editor, and Ctrl+Shift+V; after the guard and the image uploads
-        smartPastePlugin(),
+        smartPastePlugin({ onPicturesLeftOut: () => setup.onRefused?.('picturesLeftOut') }),
         editableMirrorPlugin(),
         ownBlockCaretPlugin(),
         new Plugin({ props: { domParser: new LineBreaksAsText(this.editor.schema) } }),
