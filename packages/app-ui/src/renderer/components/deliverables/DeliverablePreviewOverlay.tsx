@@ -2,6 +2,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, BookmarkPlus, FileSpreadsheet, FileText, FolderOpen, Globe, Presentation } from 'lucide-react'
 import { toast } from 'sonner'
+import { showFileLabel } from '@/lib/file-place'
 import {
   ContentFrame,
   PreviewOverlay,
@@ -401,7 +402,7 @@ function OfficeDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'offi
           {onReveal && (
             <Button type="button" variant="secondary" size="md" onClick={() => onReveal(filePath)} data-testid="deliverable-reveal">
               <FolderOpen className="size-3.5" />
-              {t('deliverables.reveal')}
+              {showFileLabel(t)}
             </Button>
           )}
           <OpenOutsideButton filePath={filePath} onOpenExternal={onOpenExternal} testId="deliverable-open-external" />

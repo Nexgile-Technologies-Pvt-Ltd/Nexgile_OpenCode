@@ -226,7 +226,7 @@ function EditorGroupView({ group, isActive, canSplit }: GroupViewProps) {
         </div>
         <div className="flex-1" />
         {activeTab && (
-          <div className="flex shrink-0 items-center gap-0.5 px-1">
+          <div className="flex shrink-0 items-center gap-0.5 whitespace-nowrap px-1">
             {activeIsMarkdown && activeTab.path && (
               <button
                 type="button"

@@ -97,6 +97,21 @@ test('KR-12 / KR-21: lists changes, stages, writes an AI commit message, commits
   // A row opens the file's diff
   await changes.getByRole('listitem', { name: 'README.md' }).getByRole('button', { name: 'README.md', exact: true }).click()
   await expect(window.getByText('Usage: run it.').first()).toBeVisible()
+  // Its header shows the path as it is written: the first "/" stays in front, the name's last letter at the end
+  const header = window.locator('[data-diffs-header] [data-title]').first()
+  await expect(header).toHaveText(/README\.md$/)
+  const order = await header.evaluate((title) => {
+    const text = [...title.childNodes].find(node => node.nodeType === Node.TEXT_NODE)!
+    const left = (at: number) => {
+      const range = document.createRange()
+      range.setStart(text, at)
+      range.setEnd(text, at + 1)
+      return range.getBoundingClientRect().left
+    }
+    return { first: left(0), second: left(1), last: left(text.textContent!.length - 1) }
+  })
+  expect(order.first).toBeLessThan(order.second)
+  expect(order.second).toBeLessThan(order.last)
   await window.keyboard.press('Escape')
   await expect(window.getByText('Usage: run it.')).toHaveCount(0)
 

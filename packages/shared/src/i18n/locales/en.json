@@ -2406,7 +2406,6 @@
   "deliverables.openNamed": "Open {{name}}",
   "deliverables.readFailed": "Read Failed",
   "deliverables.rendered": "Preview",
-  "deliverables.reveal": "Reveal",
   "deliverables.saveAsArtifact": "Save as creation",
   "deliverables.saveFailed": "Couldn't save as a creation",
   "deliverables.savedAsArtifact": "Saved as a creation",

@@ -240,3 +240,33 @@ test('unsaved edits survive a change on disk, a dirty tab asks before closing, b
   await expect(window.getByText("This file is binary and can't be shown in the editor.")).toBeVisible()
   expect(pageErrors).toEqual([])
 })
+
+test('with more tabs than fit, the open tab is in view and the buttons beside the tabs keep one line (KR-09 corner cases)', async ({ launch, profile }) => {
+  const { window, pageErrors } = await launch()
+  await setUpFakeModel(window, llm)
+  await startNewSession(window)
+  await sendPrompt(window, 'Hello there')
+  await expect(transcriptMessage(window, 'Noted.')).toBeVisible({ timeout: 60_000 })
+
+  const [sessionDir] = findSessionDirs(profile.configDir)
+  const names = ['a-file-with-a-rather-long-name.ts', 'b-file-with-a-rather-long-name.ts', 'c-file-with-a-rather-long-name.ts', 'd-file-with-a-rather-long-name.ts']
+  for (const name of names) writeFileSync(join(sessionDir!, name), SAMPLE)
+
+  const workbench = window.getByTestId('workbench')
+  for (const name of names) {
+    await window.getByRole('button', { name: 'Session info' }).click()
+    await window.getByText(name, { exact: true }).last().click()
+    await window.keyboard.press('Escape')
+    // The strip does not hold all four: each newly opened one is scrolled into it
+    await expect(workbench.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
+    await expect(workbench.getByRole('tab', { name })).toBeInViewport({ ratio: 0.99 })
+  }
+
+  const closeOthers = await workbench.getByRole('button', { name: 'Close other tabs' }).evaluate((button) => {
+    const range = document.createRange()
+    range.selectNodeContents(button)
+    return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size
+  })
+  expect(closeOthers, 'lines of the "Close others" button').toBe(1)
+  expect(pageErrors).toEqual([])
+})
