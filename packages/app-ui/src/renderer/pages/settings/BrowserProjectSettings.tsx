@@ -302,6 +302,8 @@ export function BrowserTestAccountsSection({ project }: { project: ProjectFile }
                     label={`${t(`settings.browser.testAccounts.field.${field.field}`)} · ${t('settings.browser.testAccounts.fillNameHint')}: ${field.fillName}`}
                     description={refused ? t('cloud.browser.testAccountKeyRefused', { detail, suggestion: cloudSecretKeyFor(detail) })
                       : inWorkspace && field.source === 'secret' ? t('cloud.browser.testAccountSecret', { detail })
+                      : inWorkspace && field.source === 'env' ? t('cloud.browser.testAccountEnv', { detail })
+                      : inWorkspace && (field.source === 'op' || field.source === 'vault') ? t('cloud.browser.testAccountNotInCloud', { detail })
                         : t(`settings.browser.testAccounts.source.${field.source}`, { detail })}
                   >
                     {field.source === 'secret' && !refused && (

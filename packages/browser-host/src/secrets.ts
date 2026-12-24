@@ -10,8 +10,9 @@
  *   locked nothing is read and the agent is told "the workspace's secrets are locked". In a test run's session of a
  *   project's agent workspace (#793) they come from the project's settings instead: the values the platform sent with
  *   the turn (`TypedSecretsProject.project.secrets`), never the store.
- * - What the runner never does for a project file: read its own environment variables (an `env:` ref
- *   reads the project's `.env.local` and `.env` only, since the runner's environment holds its own
+ * - An `env:` ref reads the workspace's secrets, which are the variables its terminal and the agent's commands have,
+ *   then the project's `.env.local` and `.env`.
+ * - What the runner never does for a project file: read its own environment variables (they hold its own
  *   credentials), or run `op` or a vault command (those would run in the runner's process, outside the
  *   sandbox for commands).
  * - Every value typed this way is remembered in one list for the runner's workspace (the desktop keeps
@@ -31,6 +32,7 @@ import {
   type TypedSecretsProject,
   type TypedText,
 } from '@nexgile/server-core/browser/typed-secrets'
+import { getExtraCommandEnv } from '@nexgile/shared/agent/extra-env'
 import { getBrowserSecret } from '@nexgile/shared/config/browser-credentials'
 import { parseDotEnv, resolveFillValue, totpCode, type BrowserFillTarget, type ResolveFillContext } from '@nexgile/shared/config/browser-test-accounts'
 import { getCredentialManager } from '@nexgile/shared/credentials'
@@ -69,7 +71,7 @@ export const notInCloudError = (name: string, kind: 'op' | 'vault'): string =>
   `${name} comes from ${kind === 'op' ? 'a 1Password reference (op:)' : 'a vault command'}, which the cloud browser never runs. ${NOTHING_TYPED} Save its value as a test account (secret:<key>) in Settings > Browser instead.`
 
 export const projectEnvMissingError = (name: string, variable: string): string =>
-  `${name} has no value: add ${variable} to the project's .env file (the cloud browser does not read the runner's own environment variables). ${NOTHING_TYPED}`
+  `${name} has no value: save it as a secret named ${variable} for this workspace or its organisation, or add ${variable} to the project's .env file. ${NOTHING_TYPED}`
 
 /** How a typing by name ended (`runner_browser_secret_types_total{result}`, `browser.secret_typed`). */
 export type SecretTypeResult = 'typed' | TypedSecretRefusal
@@ -86,6 +88,8 @@ export interface SecretTypedEvent {
 
 export interface TestAccountsOptions {
   store?: BrowserSecretStore
+  /** The workspace's secrets by variable name (default: what its commands get). */
+  workspaceSecrets?: () => Readonly<Record<string, string>>
   metrics?: BrowserMetrics
   /** Each typing by name (`browser.secret_typed`). */
   onTyped?: (event: SecretTypedEvent) => void
@@ -180,7 +184,9 @@ export class TestAccounts {
         return target.field === 'authenticator' ? totpCode(value) : value
       }
       case 'env': {
-        const value = projectEnvValue(context.folder, ref.name)
+        // #793: a test run of the project's agent workspace has the project's settings and files, not a workspace's secrets
+        const secrets = project?.project ? {} : (this.options.workspaceSecrets ?? getExtraCommandEnv)()
+        const value = (Object.hasOwn(secrets, ref.name) ? secrets[ref.name] : undefined) || projectEnvValue(context.folder, ref.name)
         if (!value) throw new TypedSecretError(projectEnvMissingError(target.name, ref.name), 'no_value', target)
         return target.field === 'authenticator' ? totpCode(value) : value
       }

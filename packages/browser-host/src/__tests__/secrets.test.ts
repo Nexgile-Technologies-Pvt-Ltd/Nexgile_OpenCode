@@ -167,7 +167,18 @@ describe('typing a test account by name', () => {
     expect(existsSync(MARKER)).toBe(false)
   })
 
-  it('env: reads the project\'s .env files only, never the runner\'s own environment', async () => {
+  it('env: reads the workspace\'s secrets before the project\'s .env files, except in a test run of a project', async () => {
+    const { project, folder } = setup()
+    writeFileSync(join(folder, '.env'), 'STAGING_OPS_PASSWORD=from-dot-env\n')
+    const accounts = new TestAccounts({ store: { get: async () => null, locked: async () => false }, workspaceSecrets: () => ({ STAGING_OPS_PASSWORD: 'workspace-secret-value' }) })
+    expect((await accounts.resolve('b1', project, 'STAGING_OPS_PASSWORD', `${STAGING}/`)).text).toBe('workspace-secret-value')
+    expect(accounts.redact('typed workspace-secret-value')).toBe('typed [STAGING_OPS_PASSWORD]')
+    expect((await refusal(accounts.resolve('b1', project, 'STAGING_OPS_PASSWORD', 'https://evil.example.org/'))).reason).toBe('wrong_environment')
+    const run = { ...project, project: { secrets: new Map<string, string>() } }
+    expect((await accounts.resolve('b1', run, 'STAGING_OPS_PASSWORD', `${STAGING}/`)).text).toBe('from-dot-env')
+  })
+
+  it('env: without such a secret reads the project\'s .env files, never the runner\'s own environment', async () => {
     const { accounts, project, folder } = setup()
     process.env.STAGING_OPS_PASSWORD = 'runner-environment-value'
     try {
