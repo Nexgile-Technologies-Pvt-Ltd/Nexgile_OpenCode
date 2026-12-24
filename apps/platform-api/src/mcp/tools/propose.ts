@@ -126,7 +126,7 @@ import { hasLetterOrDigit, liveSpecSlugWithTitle } from '../../specs/store.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
 import { claimDocument, proposedAgain } from '../../specs/recovery/work-store.ts'
 import { extractSourceOf, linkedTitles, plannedTitles, planTitleKey, titleKey } from '../../specs/work-items/extract.ts'
-import { ticketsAt, type LinkedTicket } from '../../trackers/groups.ts'
+import { chatImports, ticketsAt, ticketsNamed, type LinkedTicket } from '../../trackers/groups.ts'
 import { itemByRef, phaseByRef, planItems, projectPhases } from '../../specs/work-items/planning.ts'
 import { isProtectedDocument } from '../../specs/writing-rules.ts'
 import { mayOnTests } from '../../testing/authz.ts'
@@ -563,6 +563,19 @@ export function ticketTwice(items: ReadonlyArray<{ link?: { url: string } | unde
   return there.length > 0 ? `${there.join(', ')}: a work item links this ticket already. Leave ${there.length === 1 ? 'it' : 'them'} out and propose the rest.` : null
 }
 
+/**
+ * What is wrong with items of an import that name a copied ticket and do not link it; null: nothing. Without the link the item
+ * neither follows its ticket nor counts as imported, so the next import would make it again.
+ */
+async function ticketsWithoutLink(tx: OrgTx, place: TurnPlace, items: ReadonlyArray<{ title: string; purpose?: string; outOfScope?: string; link?: { url: string } }>): Promise<string | null> {
+  if (items.every((item) => item.link)) return null
+  if (!(await chatImports(tx, place.projectId, place.turn.chatId))) return null
+  const named = await ticketsNamed(tx, place.projectId, items.map((item) => (item.link ? '' : [item.title, item.purpose, item.outOfScope].join('\n'))))
+  if (named.size === 0) return null
+  const which = [...named].map(([n, ticket]) => `items[${n}]: { "url": "${ticket.url}", "title": "${ticket.key}" }`)
+  return `${named.size === 1 ? 'An item names a copied ticket and does' : `${named.size} items name copied tickets and do`} not link ${named.size === 1 ? 'it' : 'them'}. Without its link a work item does not follow its ticket, and the next import makes it again. Nothing was proposed: propose all again with these as \`link\`. ${which.join('; ')}. When an item is not made from the ticket it names, leave the ticket's key out of its text.`
+}
+
 export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async (deps, input, ctx) => {
   const place = await turnPlace(deps, ctx, 'propose_work_items')
   // WI-1's kill switch stops extraction (items with a source) only: items proposed without one still go
@@ -608,6 +621,8 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
     const tickets = await ticketsAt(tx, place.projectId, items.flatMap((item) => (item.link ? [item.link.url] : [])))
     const twice = ticketTwice(items, tickets)
     if (twice) throw new McpToolFailure('invalid_input', twice)
+    const unlinked = await ticketsWithoutLink(tx, place, items)
+    if (unlinked) throw new McpToolFailure('invalid_input', unlinked)
     // WI-1: no two items of one proposal with one title
     const seen = new Map<string, number>()
     for (const [n, item] of items.entries()) {

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'bun:test';
 import { findPersonalData, scanPersonalData } from '../find.ts';
 import type { PersonalDataKind } from '../kinds.ts';
+import { maskPersonalData } from '../mask.ts';
 
 /** What the finder takes out of `text`, as `kind: value`. */
 const found = (text: string) => scanPersonalData(text).places.map(p => `${p.kind}: ${text.slice(p.start, p.end)}`);
@@ -128,5 +129,23 @@ describe('personal data in running text', () => {
     const [finding] = findPersonalData(Array.from({ length: 50 }, (_, i) => `a.nyberg${i}@web-post.net`).join('\n'));
     expect(finding!.count).toBe(50);
     expect(finding!.lines).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+  });
+});
+
+// Found in #1122: of an address in a ticket that became Markdown only the part after the last backslash was found, and hidden
+describe('in Markdown, where a backslash stands before a sign', () => {
+  it('a value is found whole, with its backslashes, and nothing beside it', () => {
+    expect(found('Ask anna\\_maria\\_lee@posteo-mail.de, not Bob\\!')).toEqual(['email: anna\\_maria\\_lee@posteo-mail.de']);
+    expect(found('1\\. Call \\+49 30 1234 5678\\, today\n2\\. Pay to DE59\\-6474\\-3673\\-4820\\-9907\\-88')).toEqual(['phone: \\+49 30 1234 5678', 'iban: DE59\\-6474\\-3673\\-4820\\-9907\\-88']);
+  });
+
+  it('what is hidden leaves no part of it behind, in a table too', () => {
+    expect(maskPersonalData('Ask anna\\_lee@posteo-mail.de today').text).toBe('Ask [email address hidden] today');
+    const table = '| Team | Email |\n| --- | --- |\n| A\\_1 | anna\\_lee@posteo-mail.de |\n| B | b\\_x@posteo-mail.de |\n';
+    expect(maskPersonalData(table).text).not.toMatch(/anna|posteo|b\\_x/);
+  });
+
+  it('signs without a value stay nothing', () => {
+    for (const text of ['a \\* b \\_ c', 'C:\\_temp\\@home', '\\\\server\\share', 'user\\@example.com']) expect(found(text)).toEqual([]);
   });
 });

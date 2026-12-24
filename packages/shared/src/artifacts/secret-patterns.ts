@@ -5,6 +5,7 @@
  */
 
 import { CREDENTIAL_CODE_RULES } from '../security-scan/credential-rules.ts';
+import { withoutEscapes } from '../utils/markdown-escapes.ts';
 
 /** A credential shape: its id (for logs), what it is (for people and agents), and how it looks. */
 export interface ArtifactSecretRule {
@@ -72,7 +73,8 @@ const NO_VALUE = /^(?:[<{[$%]|https?:|change-?me|example|your[-_]|xxx)|[>}\])]$|
 
 /** The lines (from 1) that say a password or a key next to its name. */
 export function namedPasswordLines(lines: readonly string[]): number[] {
-  return lines.flatMap((line, i) => {
+  return lines.flatMap((written, i) => {
+    const line = withoutEscapes(written);
     const value = line.length > 300 ? undefined : NAMED_PASSWORD_LINE.exec(line)?.[1];
     return value !== undefined && !NO_VALUE.test(value) && !PLACEHOLDER_PASSWORD.test(value) ? [i + 1] : [];
   });
@@ -84,8 +86,17 @@ function lineAt(text: string, index: number): number {
   return line;
 }
 
-/** Each rule that matches, once, at its first line (from 1): the text as it is, not what its `data:` URIs hold. */
+/**
+ * Each rule that matches, once, at its first line (from 1): the text as it is, not what its `data:` URIs hold. It is looked at
+ * as Markdown is read too: made Markdown, `ghp_…` of a ticket or a Word file is `ghp\_…`.
+ */
 export function credentialsInText(text: string): Array<{ rule: string; label: string; line: number }> {
+  const found = credentialsAsWritten(text);
+  const read = withoutEscapes(text);
+  return read === text ? found : [...found, ...credentialsAsWritten(read).filter(more => !found.some(f => f.rule === more.rule))];
+}
+
+function credentialsAsWritten(text: string): Array<{ rule: string; label: string; line: number }> {
   const found: Array<{ rule: string; label: string; line: number }> = [];
   for (const rule of ARTIFACT_SECRET_RULES) {
     const match = rule.pattern.exec(text);
@@ -141,6 +152,13 @@ function startOfKey(lines: readonly string[], end: number): number | null {
  * text (a file can be read page by page) covers the lines before its END line.
  */
 export function credentialLines(text: string): CredentialLines[] {
+  const found = linesAsWritten(text);
+  const read = withoutEscapes(text);
+  if (read !== text) for (const more of linesAsWritten(read)) if (!found.some(f => f.rule === more.rule && f.from <= more.from && more.to <= f.to)) found.push(more);
+  return found.sort((a, b) => a.from - b.from || a.to - b.to);
+}
+
+function linesAsWritten(text: string): CredentialLines[] {
   const starts = [0];
   for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
   const lineOf = (index: number): number => {
@@ -172,7 +190,7 @@ export function credentialLines(text: string): CredentialLines[] {
     }
   }
   for (const match of text.matchAll(URL_USERINFO)) if (!PLACEHOLDER_PASSWORD.test(match[1] ?? '')) add(URL_CREDENTIAL.id, match);
-  return found.sort((a, b) => a.from - b.from || a.to - b.to);
+  return found;
 }
 
 /** A run of letters and digits as long as a key's. */

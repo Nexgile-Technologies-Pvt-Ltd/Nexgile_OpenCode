@@ -1,7 +1,7 @@
 /** The credential shapes on their own (`secret-patterns.ts`), as a browser runs them. */
 import { describe, expect, test } from 'bun:test';
 import { fileURLToPath } from 'node:url';
-import { credentialsInSheet, credentialsInText, holdsMixedRun } from '../secret-patterns.ts';
+import { credentialLines, credentialsInSheet, credentialsInText, holdsMixedRun, namedPasswordLines } from '../secret-patterns.ts';
 import { findSecretsInContent } from '../secret-check.ts';
 
 // made up, and put together here so that no scan of this file takes one for a key
@@ -43,6 +43,21 @@ describe('credentialsInText', () => {
   test('says of a text what the check of a document says', () => {
     const text = `a\n${GITHUB}\n${AWS}`;
     expect(credentialsInText(text).map(f => ({ ...f, place: { in: 'content' } }))).toEqual(findSecretsInContent(text) as never);
+  });
+
+  // Found in #1122: the text of a ticket became `ghp\_…` as Markdown, and was copied with its token
+  test('a key is found in Markdown too, where a backslash stands before its signs, on the same line', () => {
+    const escaped = (text: string) => text.replace(/[_*+-]/g, '\\$&');
+    const secret = ['pL8vN2qR5tY7wZ1xC4bM', '6nK9jH3gF0dSaQ2wE4rT'].join('');
+    for (const [value, rule] of [[GITHUB, 'secret.api-token'], [`aws_secret_access_key = ${secret}`, 'secret.aws-secret-key'], ['postgres://shop_app:h4rd_T0guess@db.internal/x', 'secret.url-credentials']] as const) {
+      const text = `a \\* b\n\n${escaped(value)}\n${AWS}`;
+      expect(text).toContain('\\_');
+      expect(credentialsInText(text).map(f => [f.rule, f.line]).sort()).toEqual([[rule, 3], ['secret.aws-access-key', 4]].sort());
+      expect(credentialLines(text)).toEqual([{ rule, from: 3, to: 3 }, { rule: 'secret.aws-access-key', from: 4, to: 4 }]);
+    }
+    expect(namedPasswordLines(['a', `DB\\_API\\_KEY: ${PASSWORD}`])).toEqual([2]);
+    // each once, also when both readings show it
+    expect(credentialLines(`\\_ ${AWS}`)).toHaveLength(1);
   });
 
   test('SCP-13: a long run of letters and digits that take turns, as a key of no known shape has; no word, number, id or path', () => {

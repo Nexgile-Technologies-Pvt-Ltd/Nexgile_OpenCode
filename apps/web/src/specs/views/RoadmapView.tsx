@@ -760,8 +760,13 @@ const ScrolledBars = memo(function ScrolledBars({ region, measure, initialRect, 
       })
     }
     el.addEventListener('scroll', onScroll, { passive: true })
+    // the part on screen grows without a scroll too: with the lanes that come after the first read, a new phase, a larger
+    // window. Its lower lanes would show no bars until somebody scrolled
+    const resized = new ResizeObserver(onScroll)
+    resized.observe(el)
     read()
     return () => {
+      resized.disconnect()
       el.removeEventListener('scroll', onScroll)
       cancelAnimationFrame(frame)
     }

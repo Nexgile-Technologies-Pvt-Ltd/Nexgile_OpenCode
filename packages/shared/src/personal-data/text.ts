@@ -42,6 +42,7 @@ import {
   swissIdValid,
 } from './checks.ts';
 import type { PersonalDataKind } from './kinds.ts';
+import { readWithoutEscapes } from '../utils/markdown-escapes.ts';
 
 /** One finding in a text, by its characters: `text.slice(start, end)` is the value. */
 export interface TextHit {
@@ -337,8 +338,14 @@ const RANK: Readonly<Record<PersonalDataKind, number>> = {
   email: 0, iban: 1, national_id: 2, card: 3, birth_date: 4, phone: 5, ip_address: 6, person_name: 7, address: 8,
 };
 
-/** Every finding in `text`, in its order, without overlaps. */
+/** Every finding in `text`, in its order, without overlaps. Markdown's backslashes before signs are read over: `anna\_lee@…` is one address. */
 export function findInText(text: string): TextHit[] {
+  if (!text.includes('\\')) return hitsIn(text);
+  const { read, placeOf } = readWithoutEscapes(text);
+  return hitsIn(read).map(hit => ({ ...hit, ...placeOf(hit.start, hit.end) }));
+}
+
+function hitsIn(text: string): TextHit[] {
   const found: TextHit[] = [];
   findEmails(text, found);
   if (/\d/.test(text)) {

@@ -18,6 +18,9 @@ import { count, noNumbers, outcomeOf, typeOf, type MappedTicket, type Outcome, t
 /** The group of the tickets that are in no epic, or have no component. No key and no usual name looks like it. */
 export const UNGROUPED = '(none)'
 
+/** The built-in skill that makes features and work items of tickets (`spec_documents.skill_source`). */
+const IMPORT_SKILL = 'builtin/import-from-jira'
+
 /** Tickets that are alike, as the database counts them. */
 export interface TicketCount extends MappedTicket {
   /** Null: in none. */
@@ -240,6 +243,39 @@ export async function ticketsAt(tx: OrgTx, projectId: string, urls: readonly str
     }
   }
   return out
+}
+
+/** What may be the key of a ticket in a text: `SHOP-12` of Jira, `#12` of Azure DevOps. */
+const TICKET_KEY = /(?<![\p{L}\p{N}_/-])(?:[A-Za-z][A-Za-z0-9_]*-|#)\d{1,15}(?![\p{L}\p{N}_])/gu
+
+/**
+ * The copied tickets that these texts name, by the place of the text: the first of each, with its address. For work items of an
+ * import that say where they come from without the link that the next import finds them by. A project may have the same key as
+ * one of Jira, so the caller must know that an import wrote the texts.
+ */
+export async function ticketsNamed(tx: OrgTx, projectId: string, texts: readonly string[]): Promise<Map<number, { key: string; url: string }>> {
+  const named = texts.map((text) => (text.match(TICKET_KEY) ?? []).map((key) => key.toUpperCase()))
+  const out = new Map<number, { key: string; url: string }>()
+  if (named.every((keys) => keys.length === 0)) return out
+  const rows = await tx.named('trackers.tickets_named')<{ key: string; address: string }>`
+    select i.key, t.address from tracker_projects t join tracker_items i on i.org_id = t.org_id and i.tracker_id = t.id and i.state = 'here'
+    where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.state <> 'removing'
+      and upper(i.key) in (select value from jsonb_array_elements_text(${JSON.stringify([...new Set(named.flat())].slice(0, 200))}::text::jsonb))`
+  const known = new Map(rows.map((r) => [r.key.toUpperCase(), { key: r.key, url: ticketAddress(r.address, r.key) }]))
+  for (const [n, keys] of named.entries()) {
+    const key = keys.find((k) => known.has(k))
+    if (key) out.set(n, known.get(key)!)
+  }
+  return out
+}
+
+/** Whether a question or an answer of the chat used the skill that imports tickets. */
+export async function chatImports(tx: OrgTx, projectId: string, chatId: string): Promise<boolean> {
+  const rows = await tx.named('trackers.chat_imports')`
+    select 1 from spec_agent_chat_messages m join spec_documents d on d.org_id = m.org_id and (d.id = any(m.skill_ids) or m.skill_reads ? d.id::text)
+    where m.org_id = ${tx.orgId} and m.chat_id = ${chatId} and d.project_id = ${projectId} and d.kind = 'skill' and d.skill_source = ${IMPORT_SKILL}
+    limit 1`
+  return rows.length > 0
 }
 
 /** Holds the imports of a project until the transaction ends, so that two Creates of the same tickets apply one after the other. */

@@ -98,7 +98,10 @@ export const WEBHOOK_PROBLEM_KEYS: Readonly<Record<TrackerWebhookProblem, string
 /** How the webhook is doing, the problem first. */
 export const webhookKey = (webhook: Pick<TrackerWebhook, 'problem' | 'heardAt'>): string => (webhook.problem ? WEBHOOK_PROBLEM_KEYS[webhook.problem] : webhook.heardAt ? 'specs.trackers.sync.webhook.heard' : 'specs.trackers.sync.webhook.silent')
 
-/** What a Jira administrator chooses in the form of a webhook. */
+/** What saving the choices does: nothing yet while the project is off. */
+export const savedKey = (view: Pick<TrackerSync, 'on'>): string => (view.on ? 'specs.trackers.sync.saved' : 'specs.trackers.sync.savedOff')
+
+/** What a Jira administrator chooses in the form of a webhook, of an issue and of a comment. */
 export const WEBHOOK_EVENT_KEYS = ['specs.trackers.sync.webhook.event.created', 'specs.trackers.sync.webhook.event.updated', 'specs.trackers.sync.webhook.event.deleted'] as const
 /** In Azure DevOps there is a subscription for each; these are the names of its own form (`trackers/azure/webhooks.ts` makes the same ones). */
 export const AZURE_EVENT_KEYS = ['specs.trackers.sync.webhook.event.azureCreated', 'specs.trackers.sync.webhook.event.azureUpdated', 'specs.trackers.sync.webhook.event.azureDeleted', 'specs.trackers.sync.webhook.event.azureRestored', 'specs.trackers.sync.webhook.event.azureCommented'] as const

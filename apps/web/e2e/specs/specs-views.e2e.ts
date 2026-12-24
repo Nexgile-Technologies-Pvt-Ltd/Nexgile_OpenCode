@@ -1055,6 +1055,20 @@ async function shownKeys(page: Page): Promise<string[]> {
   return rows(page).evaluateAll((els) => els.map((el) => el.getAttribute('data-work-item-row') ?? ''))
 }
 
+// Found in #1122: the chart is read as soon as it is there, before its lanes are; the bars of the lanes that came later were
+// not drawn until somebody scrolled the chart
+test('Roadmap: the bars of the lowest lane are there without a scroll', async ({ browser, page, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Roadmap lanes', key: 'RL' })
+  const client = clientOf(team)
+  for (const name of ['Plan', 'Build', 'Try', 'Launch', 'Look back']) await client.call('specs.phases.create', { params: { orgId: team.orgId, projectId: project.id }, body: { name } })
+  await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'In no phase', status: 'ready', startDate: today(), dueDate: plusDays(today(), 4) } })
+  await page.setViewportSize(WIDE)
+  await open(page, roadmapPath(team, 'RL'), page.locator('[data-roadmap-lane]').nth(5))
+  await expect(bar(page, 'RL-1')).toBeVisible()
+  await expect(bar(page, 'RL-1')).toBeInViewport()
+})
+
 test('Roadmap filters stay above the timeline and inside the page beside the Agent drawer', async ({ browser, page, specsTeam }) => {
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Roadmap filters', key: 'RF' })

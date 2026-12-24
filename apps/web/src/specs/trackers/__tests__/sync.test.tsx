@@ -10,7 +10,7 @@ import { KNOWLEDGE_CONNECTION_PROBLEMS, PlatformApiError, TRACKER_WEBHOOK_PROBLE
 import { en, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
 import { FIELD_KEYS } from '../../items/model'
 import { PEOPLE_STEP, SyncForm, type SyncFormProps } from '../SyncForm'
-import { bodyOf, differs, draftOf, labelsProblem, nobodyYet, sameNames, sendingProblem, syncAsked, syncPath, syncProblem, WEBHOOK_PROBLEM_KEYS } from '../sync-model'
+import { bodyOf, differs, draftOf, labelsProblem, nobodyYet, sameNames, savedKey, sendingProblem, syncAsked, syncPath, syncProblem, WEBHOOK_PROBLEM_KEYS } from '../sync-model'
 import { changeWords, ROWS, SyncSending, type SyncSendingProps } from '../SyncSending'
 import { SyncWebhook, type SyncWebhookProps } from '../SyncWebhook'
 
@@ -283,6 +283,11 @@ describe('JSY-4: a project of Azure DevOps', () => {
   })
 })
 
+test('saving while it is off does not say that the work items follow', () => {
+  expect(savedKey({ on: true })).toBe('specs.trackers.sync.saved')
+  expect(savedKey({ on: false })).toBe('specs.trackers.sync.savedOff')
+})
+
 describe('the webhook', () => {
   test('without one it says that nothing is lost; Cloud offers to make it, Data Center only by hand', () => {
     expect(webhook()).toContain('data-sync-webhook="none"')
@@ -293,7 +298,7 @@ describe('the webhook', () => {
 
   test('the address, the secret, the filter and the events stand there once, and never without the secret', () => {
     const html = webhook({ webhook: hook() }, { secret: 'made-up-secret' })
-    expect([...html.matchAll(/data-told="(\w+)"/g)].map((match) => match[1])).toEqual(['url', 'secret', 'jql', 'events'])
+    expect([...html.matchAll(/data-told="(\w+)"/g)].map((match) => match[1])).toEqual(['url', 'secret', 'jql', 'events', 'comments'])
     expect(textOf(html)).toContain('made-up-secret')
     expect(textOf(html)).toContain('project = "SHOP"')
     expect(actions(html)).toEqual(['nexgile', 'person', 'remove'])

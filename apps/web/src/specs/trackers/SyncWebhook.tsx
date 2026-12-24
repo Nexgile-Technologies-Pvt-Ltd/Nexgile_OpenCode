@@ -61,6 +61,7 @@ export function SyncWebhook({ view, secret, busy, locale, now, onMake, onRemove 
                 <ToldValue name="secret" label={t('specs.trackers.sync.webhook.secret')} value={secret} copy />
                 <ToldValue name="jql" label={t('specs.trackers.sync.webhook.jql')} value={`project = "${view.tracker.key}"`} copy />
                 <ToldValue name="events" label={t('specs.trackers.sync.webhook.events')} value={WEBHOOK_EVENT_KEYS.map((key) => t(key)).join(', ')} />
+                <ToldValue name="comments" label={t('specs.trackers.sync.webhook.eventsComment')} value={WEBHOOK_EVENT_KEYS.map((key) => t(key)).join(', ')} />
               </>
             )}
           </ToldValues>

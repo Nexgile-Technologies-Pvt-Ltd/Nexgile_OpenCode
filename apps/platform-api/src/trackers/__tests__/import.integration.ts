@@ -242,6 +242,28 @@ describe('importing', () => {
     expect(((await w.t.admin`select title from work_items order by number`) as Array<{ title: string }>).map((r) => r.title)).toEqual(['Pay by card', 'Crash on refund'])
   })
 
+  // Found in #1122: the agent said that it had linked the items to their tickets, and two of them had no link
+  test('items of an import that name their ticket without linking it are refused with the links they need; outside an import they are not', async () => {
+    const s = await shop()
+    const turn = await turnOf(P.editor)
+    const items = (await all(turn, { group: s.epic, show: 'open' })).map(asItem)
+    const bare = items.map(({ link: _, ...rest }) => rest)
+    const skill = ((await w.t.admin`select id from spec_documents where project_id = ${project} and skill_source = 'builtin/import-from-jira'`) as Array<{ id: string }>)[0]!.id
+    const imports = async (on: boolean) => w.t.admin`update spec_agent_chat_messages set skill_ids = ${on ? `{${skill}}` : '{}'}::uuid[], skill_reads = skill_reads - ${skill}::text where id = ${turn.messageId}`
+    await imports(true)
+    const [code, said] = refusal(await turn.call('propose_work_items', { items: bare, summary: 'Payments' }))!
+    expect(code).toBe('invalid_input')
+    expect(said).toContain('2 items name copied tickets and do not link them.')
+    expect(said).toContain(`items[0]: { "url": "${items[0]!.link.url}", "title": "${s.card}" }; items[1]: { "url": "${items[1]!.link.url}", "title": "${s.crash}" }`)
+    expect(refusal(await turn.call('propose_work_items', { items: [items[0], bare[1]], summary: 'Payments' }))![1]).toContain('An item names a copied ticket and does not link it.')
+    // a work item of an import that comes from no ticket, and one whose key only looks like a ticket's
+    expect(refusal(await turn.call('propose_work_items', { items: [{ title: 'Tell the team' }, { title: `Not a ticket: X${s.card}, ${s.card}0, SHOP-999` }], summary: 'By hand' }))).toBeNull()
+    expect(refusal(await turn.call('propose_work_items', { items, summary: 'Payments' }))).toBeNull()
+    // elsewhere such a key can be the one of a work item of this project
+    await imports(false)
+    expect(refusal(await turn.call('propose_work_items', { items: bare, summary: 'Payments' }))).toBeNull()
+  })
+
   test('two answers propose the same tickets: whoever presses Create second makes none again, also at the same moment', async () => {
     const s = await shop()
     const [one, two] = [await turnOf(P.editor), await turnOf(P.admin)]

@@ -26,7 +26,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { TRACKERS_REFRESH_MS, TRACKERS_WORKING_MS } from './model'
 import { Section } from './parts'
 import { SyncForm } from './SyncForm'
-import { bodyOf, differs, draftOf, labelsProblem, syncProblem, type Member, type SyncDraft } from './sync-model'
+import { bodyOf, differs, draftOf, labelsProblem, savedKey, syncProblem, type Member, type SyncDraft } from './sync-model'
 import { StartSendingDialog, SyncSending } from './SyncSending'
 import { SyncWebhook } from './SyncWebhook'
 import { useTrackerWords } from './words'
@@ -158,7 +158,7 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
     const { sync } = await client.call('specs.trackerSync.update', { params: { orgId, trackerId }, body })
     show(sync, true)
   }
-  const save = () => run('save', async () => (await update(bodyOf(draft!, view!)), t('specs.trackers.sync.saved')))
+  const save = () => run('save', async () => (await update(bodyOf(draft!, view!)), t(savedKey(view!))))
   const turnOn = () => run('on', async () => (await update({ ...bodyOf(draft!, view!), on: true }), t('specs.trackers.sync.turnedOn')))
   const turnOff = () => run('off', async () => (await update({ on: false }), t('specs.trackers.sync.turnedOff')))
   const make = (by: 'person' | 'nexgile') =>

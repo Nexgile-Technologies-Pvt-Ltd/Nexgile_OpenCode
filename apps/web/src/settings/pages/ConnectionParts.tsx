@@ -550,7 +550,7 @@ export function KindChoice({ kind, busy, relays, chats, onPick }: { kind: Knowle
 export function NameField(props: FormFieldsProps) {
   const { t } = useTranslation()
   const field = useLine(props)
-  return field('name', t('web.settings.connections.form.name'), { hint: t('web.settings.connections.form.nameHint'), maxLength: KNOWLEDGE_CONNECTION_LIMITS.nameChars })
+  return field('name', t('web.settings.connections.form.name'), { hint: t(isTrackerKind(props.form.kind) ? 'web.settings.connections.form.nameHintTickets' : 'web.settings.connections.form.nameHint'), maxLength: KNOWLEDGE_CONNECTION_LIMITS.nameChars })
 }
 
 /** Where the system is, and for SharePoint and Teams the app in it; nothing for Google Drive, Notion, Figma and Slack, which have one address, and for a relay, which knows its own. In Azure DevOps the app is one of the ways to sign in, so it stands with them (`CredentialFields`). */

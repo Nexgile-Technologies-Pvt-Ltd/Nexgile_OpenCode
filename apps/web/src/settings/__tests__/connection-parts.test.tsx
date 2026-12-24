@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import { KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
 import { CONNECTION_GUIDES } from '../../guides/guides'
-import { render, textOf } from '../../specs/__tests__/fixtures'
+import { en, render, textOf } from '../../specs/__tests__/fixtures'
 import { emptyForm, type ConnectionForm } from '../pages/connection-model'
 import { AddressFields, ConnectionCard, CopiesQuestion, CredentialFields, excessOf, ExcessQuestion, KindChoice, NameField, PlacesField, RightsExplained, SlackAppText, TeamsAppParts, type ConnectionCardProps, type FormFieldsProps } from '../pages/ConnectionParts'
 import { PairingCode } from '../pages/ConnectionPairDialog'
@@ -380,6 +380,11 @@ describe('the form', () => {
   const props = (over: Partial<ConnectionForm>, more: Partial<FormFieldsProps> = {}): FormFieldsProps => ({ id: 'f', form: { ...emptyForm(), ...over }, problems: {}, busy: false, onChange: nothing, onLeave: nothing, ...more })
   const all = (p: FormFieldsProps) => render(<><NameField {...p} /><AddressFields {...p} /><CredentialFields {...p} /><PlacesField {...p} /></>)
   const fields = (html: string) => [...html.matchAll(/data-connection-field="(\w+)"/g)].map(([, field]) => field)
+
+  test('the name of a connection to tickets does not speak of files, of which none come from it', () => {
+    for (const kind of ['jira_cloud', 'jira_datacenter', 'azure_devops'] as const) expect(textOf(render(<NameField {...props({ kind })} />))).toContain(en('web.settings.connections.form.nameHintTickets'))
+    expect(textOf(render(<NameField {...props({ kind: 'confluence_cloud' })} />))).toContain(en('web.settings.connections.form.nameHint'))
+  })
 
   test('asks for what the kind needs, and for a certificate not when it ends', () => {
     expect(fields(all(props({})))).toEqual(['name', 'tenant', 'clientId', 'secret', 'ends', 'places'])
