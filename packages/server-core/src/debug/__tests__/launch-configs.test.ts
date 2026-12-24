@@ -46,6 +46,21 @@ describe('launch.json', () => {
     expect((await readLaunchConfigs(dir)).error).toContain('launch.json')
   })
 
+  it('names the configurations it cannot start, such as those of a Java program', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'launch-skipped-'))
+    mkdirSync(join(dir, '.vscode'))
+    writeFileSync(join(dir, '.vscode', 'launch.json'), JSON.stringify({ configurations: [
+      { type: 'node', request: 'launch', name: '分摊', program: '工具/计算.js' },
+      { type: 'java', request: 'launch', name: 'MallPortal', mainClass: 'com.macro.mall.portal.MallPortalApplication' },
+      { type: 'node', request: 'attach', name: 'Attach', port: 9229 },
+      { type: 'java', request: 'launch' },
+      null,
+    ] }))
+    const found = await readLaunchConfigs(dir)
+    expect(found.configs.map(c => c.name)).toEqual(['分摊'])
+    expect(found.skipped).toEqual(['MallPortal', 'Attach'])
+  })
+
   it('reads ${env:NAME} from the environment it is given (the runner: without its own variables), not the process\'s', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'kr13-launch-env-'))
     mkdirSync(join(dir, '.vscode'))

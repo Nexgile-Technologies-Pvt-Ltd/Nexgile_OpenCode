@@ -13,6 +13,7 @@ import * as storage from '@/lib/local-storage'
 import { resolveFileVariables, runCurrentFileConfig } from '@nexgile/shared/protocol'
 import type {
   DebugLaunchConfig,
+  DebugLaunchConfigsResult,
   DebugOutputCategory,
   DebugSessionState,
   DebugSourceBreakpoint,
@@ -95,11 +96,11 @@ class DebugStore {
   // ─── View and launch configurations ─────────────────────────────
 
   /** `.vscode/launch.json` configurations by folder */
-  private readonly launchConfigs = new Map<string, { configs: DebugLaunchConfig[]; error?: string }>()
+  private readonly launchConfigs = new Map<string, DebugLaunchConfigsResult>()
   /** Name of the chosen launch.json configuration; null = run the current file */
   selectedConfig: string | null = null
 
-  getLaunchConfigs(root: string | null): { configs: DebugLaunchConfig[]; error?: string } {
+  getLaunchConfigs(root: string | null): DebugLaunchConfigsResult {
     return (root && this.launchConfigs.get(root)) || { configs: [] }
   }
 

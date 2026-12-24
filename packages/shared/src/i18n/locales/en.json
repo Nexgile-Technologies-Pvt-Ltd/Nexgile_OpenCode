@@ -2415,6 +2415,7 @@
   "debug.restart": "Restart",
   "debug.runCurrentFile": "Run current file",
   "debug.runCurrentFileNamed": "Run current file ({{name}})",
+  "debug.skippedConfigs": "Not listed: {{names}}. Only JavaScript, TypeScript and Python programs can be started here.",
   "debug.start": "Start Debugging",
   "debug.status.ended": "Debug session ended",
   "debug.status.exited": "Program exited with code {{code}}",

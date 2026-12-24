@@ -442,7 +442,7 @@ export default function DebugView({ root, sessionId }: DebugViewProps) {
   const active = status === 'starting' || status === 'running' || status === 'stopped'
   const stopped = status === 'stopped'
   const selectedFrame = store.getSelectedFrame(debugKey)
-  const { configs, error: configError } = store.getLaunchConfigs(root)
+  const { configs, skipped, error: configError } = store.getLaunchConfigs(root)
   const selected = store.selectedConfig && configs.some(c => c.name === store.selectedConfig) ? store.selectedConfig : CURRENT_FILE
   const target = store.resolveLaunch(root, activeFile)
   const stopSerial = store.getStopSerial(debugKey)
@@ -483,6 +483,7 @@ export default function DebugView({ root, sessionId }: DebugViewProps) {
           {configs.map(config => <option key={config.name} value={config.name}>{config.name}</option>)}
         </select>
         {configError && <p className="text-label-sm text-warning">{configError}</p>}
+        {skipped && <p className="text-label-sm text-tertiary">{t('debug.skippedConfigs', { names: skipped.join(', ') })}</p>}
         {!active && (
           <Button
             size="sm"

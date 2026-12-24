@@ -111,6 +111,8 @@ export interface DebugBreakpointResult {
 /** Launch configurations found for a folder (`.vscode/launch.json`) */
 export interface DebugLaunchConfigsResult {
   configs: DebugLaunchConfig[]
+  /** Names of launch.json's configurations that this debugger cannot start: another language, or an attach */
+  skipped?: string[]
   /** launch.json exists but could not be read */
   error?: string
 }

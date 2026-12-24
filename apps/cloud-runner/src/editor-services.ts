@@ -596,7 +596,8 @@ export function createRunnerEditorServices(options: RunnerEditorServicesOptions)
     const filled = found.filter(each => each.configs.length > 0)
     const configs = filled.flatMap(each => (filled.length > 1 ? each.configs.map(config => ({ ...config, name: `${config.name} (${each.name})` })) : each.configs))
     const failed = found.find(each => each.error)
-    return { configs, ...(failed ? { error: `${failed.name}: ${failed.error}` } : {}) }
+    const skipped = found.flatMap(each => each.skipped ?? [])
+    return { configs, ...(skipped.length > 0 ? { skipped } : {}), ...(failed ? { error: `${failed.name}: ${failed.error}` } : {}) }
   }
 
   return {

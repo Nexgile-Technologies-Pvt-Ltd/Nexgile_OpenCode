@@ -110,6 +110,14 @@ export function parseLaunchConfigs(json: unknown, root: string, env: NodeJS.Proc
   return configs
 }
 
+/** The names of launch.json's other configurations: those of another language, and those that attach to a program that runs. */
+export function skippedLaunchConfigs(json: unknown): string[] {
+  const configurations = (json as { configurations?: unknown } | null)?.configurations
+  if (!Array.isArray(configurations)) return []
+  return configurations.flatMap((raw: { name?: unknown } | null) =>
+    typeof raw?.name === 'string' && raw.name && parseLaunchConfigs({ configurations: [raw] }, '/').length === 0 ? [raw.name] : [])
+}
+
 /**
  * The launch configurations of a folder; none when it has no `.vscode/launch.json`. `${env:NAME}` reads `env`: the
  * cloud runner passes the commands' environment (RUN-13), so a repository's launch.json can never read the runner's own
@@ -123,7 +131,9 @@ export async function readLaunchConfigs(root: string, env: NodeJS.ProcessEnv = p
     return { configs: [] }
   }
   try {
-    return { configs: parseLaunchConfigs(JSON.parse(stripJsonComments(text)), root, env) }
+    const json: unknown = JSON.parse(stripJsonComments(text))
+    const skipped = skippedLaunchConfigs(json)
+    return { configs: parseLaunchConfigs(json, root, env), ...(skipped.length > 0 ? { skipped } : {}) }
   } catch (error) {
     return { configs: [], error: `.vscode/launch.json could not be read: ${error instanceof Error ? error.message : String(error)}` }
   }
