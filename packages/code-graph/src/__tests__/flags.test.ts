@@ -199,6 +199,18 @@ func Run(cmd *cobra.Command) {
 	billing.GetFlagValue("from_outside")
 }
 `,
+  // options with the name of their part before them
+  'go/tracker/tracker.go': `package tracker
+
+func (c *Config) RegisterFlags(prefix string, f *flag.FlagSet) {
+	f.BoolVar(&c.Enabled, prefix+"tracker.enable", false, "Turns the tracker on")
+	f.BoolVar(&c.Sync, prefix+"."+"tracker.sync-now", false, "Reads all at the start")
+	f.StringVar(&c.Store, "store.tracker."+c.name, "", "")
+	f.StringVar(&c.Kind, prefix+"kind", "", "one word says nothing")
+	// f.BoolVar(&c.Old, prefix+"tracker.old", false, "")
+	f.StringVar(&c.Whole, "tracker.whole", "", "nothing is put before it")
+}
+`,
   // the same name in another package, which asks the flag tool
   'go/shop/flags.go': `package shop
 
@@ -412,6 +424,14 @@ describe.skipIf(!hasNode)('where the code reads feature flags', () => {
   it('a name put together from parts may be one of the list: it is said of the flag, and counted as no read', async () => {
     const answer = await reads('shop', ['pricing-de', 'pricing-fr', 'sale-de'])
     expect(answer.flags.map(f => [f.name, f.reads, f.perhaps])).toEqual([['pricing-de', 0, 1], ['pricing-fr', 0, 1], ['sale-de', 0, 0]])
+  }, 60_000)
+
+  it('two or more words of a name that are put together with something else may be it, wherever they stand', async () => {
+    const answer = await reads('arguments', ['shop.tracker.enable', 'shop.tracker.sync-now', 'store.tracker.first', 'shop.kind', 'shop.tracker.old', 'shop.tracker.whole', 'shop.tracker.enable-all'])
+    expect(answer.flags.map(f => [f.name, f.reads, f.perhaps])).toEqual([
+      ['shop.tracker.enable', 0, 1], ['shop.tracker.sync-now', 0, 1], ['store.tracker.first', 0, 1],
+      ['shop.kind', 0, 0], ['shop.tracker.old', 0, 0], ['shop.tracker.whole', 0, 0], ['shop.tracker.enable-all', 0, 0],
+    ])
   }, 60_000)
 
   it('hidden files are not there, and what was not looked through is said', async () => {

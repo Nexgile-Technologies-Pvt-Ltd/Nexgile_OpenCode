@@ -234,6 +234,22 @@ function patternOf(expression) {
   out = out.replace(/…+/g, GAP)
   return out.includes(GAP) ? out : null
 }
+/** Beside a string: it is put together with something else. */
+const JOINED_BEFORE = /(?:\+|\.\.|&|\|\|)\s*$/
+const JOINED_AFTER = /^\s*(?:\+|\.\.|&|\|\|)/
+const SEPARATORS = /^[.\-_:/]+|[.\-_:/]+$/g
+/** The certain ends of a name that code may put together: at least two of its words, and not all: `ha-tracker.enable` of `distributor.ha-tracker.enable`. */
+function endsOf(name) {
+  const tails = []
+  const heads = []
+  for (const found of name.matchAll(/[.\-_:/]+/g)) {
+    const tail = name.slice(found.index + found[0].length)
+    const head = name.slice(0, found.index)
+    if (wordsOf(tail).length > 1) tails.push(tail)
+    if (wordsOf(head).length > 1) heads.push(head)
+  }
+  return { tails, heads }
+}
 const fits = pattern => {
   const parts = pattern.split(GAP)
   // a name of which nothing is certain fits every flag, and says nothing of one
@@ -282,6 +298,30 @@ function flagsOf(entry, view, args) {
   /** flag → its places in code, by `file:line`. */
   const places = new Map(names.map(name => [name, new Map()]))
   const elsewhere = new Map()
+  /** The ends of a name, and the places where code puts one of them together with something else: `prefix + "ha-tracker.enable"`. */
+  const tails = new Map()
+  const heads = new Map()
+  for (const name of names) {
+    const ends = endsOf(name)
+    for (const tail of ends.tails) tails.set(tail, [...(tails.get(tail) ?? []), name])
+    for (const head of ends.heads) heads.set(head, [...(heads.get(head) ?? []), name])
+  }
+  const joined = new Map()
+  const findJoined = (file, text, extension) => {
+    let lines = null
+    for (const found of text.matchAll(QUOTED)) {
+      const end = found[2].replace(SEPARATORS, '')
+      const after = found.index + found[0].length
+      const flags = [
+        ...(tails.has(end) && JOINED_BEFORE.test(text.slice(Math.max(0, found.index - 20), found.index)) ? tails.get(end) : []),
+        ...(heads.has(end) && JOINED_AFTER.test(text.slice(after, after + 20)) ? heads.get(end) : []),
+      ]
+      if (flags.length === 0) continue
+      lines ??= withoutComments(text, extension)
+      const line = text.slice(0, found.index).split('\n').length
+      if (lines[line - 1].includes(found[0])) for (const flag of flags) joined.set(flag, (joined.get(flag) ?? new Set()).add(`${file}\0${line}`))
+    }
+  }
   /** The constants that hold one word: name → { value, file, member } of each. */
   const constants = new Map()
   let constantsHeld = 0
@@ -338,6 +378,7 @@ function flagsOf(entry, view, args) {
       continue
     }
     codeFiles.push(file)
+    if (tails.size + heads.size > 0 && !isTest(file)) findJoined(file, text, extension)
     const ruby = RUBY.has(extension)
     let named = false
     for (const found of text.matchAll(QUOTED)) if (known.has(found[2])) { named = true; break }
@@ -602,7 +643,7 @@ function flagsOf(entry, view, args) {
   const inOrder = list => list.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line))
   const nameAt = ({ file, line }) => short(functionAt.get(file, line, line)?.name ?? path.posix.basename(file))
   const said = place => ({ name: nameAt(place), file: place.file, line: place.line })
-  const patterns = unresolved.flatMap(one => (one.pattern === null ? [] : [fits(one.pattern)]))
+  const patterns = unresolved.flatMap(one => (one.pattern === null ? [] : [{ fits: fits(one.pattern), place: `${one.file}\0${one.line}` }]))
   const strangers = [...unknown].sort((a, b) => b[1].size - a[1].size || (a[0] < b[0] ? -1 : 1))
   // `flags.BetaSearch.Value(ctx)` asks a flag that the list does not have, and that is said already
   const strange = new Set(strangers.map(([name]) => wordsOf(name).join('')))
@@ -618,7 +659,7 @@ function flagsOf(entry, view, args) {
         at: reads.slice(0, MAX_AT).map(place => ({ ...said(place), through: place.through === null ? null : short(place.through) })),
         tests: all.length - reads.length,
         elsewhere: elsewhere.has(name) ? said(elsewhere.get(name)) : null,
-        perhaps: patterns.filter(test => test(name)).length,
+        perhaps: new Set([...patterns.filter(one => one.fits(name)).map(one => one.place), ...(joined.get(name) ?? [])]).size,
       }
     }),
     unknown: strangers.slice(0, MAX_REPORTED).map(([name, held]) => ({ name: short(name), reads: held.size, at: inOrder([...held.values()]).slice(0, MAX_UNKNOWN_AT).map(said) })),

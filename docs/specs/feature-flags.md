@@ -97,7 +97,7 @@ Below the flags stands **Where the code reads them**, for one repository at a ti
 
 | Part | What it names |
 | --- | --- |
-| **Read nowhere** | flags of the list that no code of this repository reads. It says when only a test reads one, and when a file that is no code has its name |
+| **Read nowhere** | flags of the list that no code of this repository reads. It says when only a test reads one, when a file that is no code has its name, and when the code puts two or more words of its name together with something else (`prefix + "tracker.enable"`): that may be this flag |
 | **Read, but the state is not known** | flags that the code asks for and the list does not have, or whose state for customers nobody knows |
 | **Names that are put together** | `'pricing-' + country`: which flags these are cannot be read from the code. The fixed parts are shown, nothing is guessed |
 | **Show where … flags are read** | every flag with its places. A flag that is read through a function or a constant of yours says so |

@@ -222,7 +222,7 @@ export interface FlagReads {
     tests: number
     /** Where a constant or a file that is no code has the name. */
     elsewhere: FlagPlace | null
-    /** Reads with a name put together from parts that this one fits. */
+    /** Places with a name put together from parts that this one fits, or with two or more words of its end or its start: `prefix + "ha-tracker.enable"`. */
     perhaps: number
   }>
   /** Names that the code asks for in the same way and the list does not have, at most 100. */
