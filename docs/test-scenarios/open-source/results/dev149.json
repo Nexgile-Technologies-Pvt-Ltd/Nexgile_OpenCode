@@ -434,6 +434,133 @@
       "checked": "The agent read a signature table: three of four rows right, a day that can be two days left empty, a future version and an order in the text ignored. Corrected, discarded, taken over by hand, from SharePoint and from a table with eight rows; proofs cannot be deleted. An entry written by hand no longer says as written in the document.",
       "commit": "8b4f1b50a",
       "at": "2026-12-24T17:16:51.479Z"
+    },
+    "specs/getting-started": {
+      "outcome": "pass",
+      "checked": "Followed the page from an empty project to approved tasks on the real screens as Owner and Editor; what Admin, Commenter, Viewer and guest see is what the page says and no more.",
+      "at": "2026-12-24T20:37:23.716Z"
+    },
+    "specs/editing": {
+      "outcome": "fixed",
+      "checked": "Two and three people wrote in one document at once, with 望遠鏡, <b>, emoji, tables, pasted Word and web pages, chips, highlights and mentions. Repaired: typing below a table added a column to it, Ctrl+End went above a last table, letters typed fast after @ stayed in the text.",
+      "commit": "bed599ca8",
+      "at": "2026-12-24T20:37:24.802Z"
+    },
+    "specs/attachments": {
+      "outcome": "pass",
+      "checked": "Pictures, a film, a PDF and an HTML page added by button and paste and shown in the document, an empty file, a too large one and one with a secret in it, and what a Commenter, a Viewer and somebody of another project get.",
+      "at": "2026-12-24T20:37:25.902Z"
+    },
+    "specs/comments": {
+      "outcome": "pass",
+      "checked": "Threads on words and lines, replies, mentions, resolve and open again, words that were edited away, two people at once, and what a Commenter and a Viewer may do.",
+      "at": "2026-12-24T20:37:26.969Z"
+    },
+    "specs/suggestions": {
+      "outcome": "fixed",
+      "checked": "Wrote, accepted and rejected suggestions as Editor, Commenter and agent, singly and all at once, over changed words and by two people at once. A section of several lines after a heading went into the heading: repaired, it becomes blocks below it.",
+      "commit": "83a92c9c3",
+      "at": "2026-12-24T20:37:28.140Z"
+    },
+    "specs/versions": {
+      "outcome": "pass",
+      "checked": "Named versions, compared versions, restored one, read the history as each role, downloaded one with the question about restricted sources, deleted a spec, found it among the deleted ones and restored it.",
+      "at": "2026-12-24T20:37:29.108Z"
+    },
+    "specs/templates": {
+      "outcome": "pass",
+      "checked": "Changed the templates of the project and the organisation and made specs from them, with $1 and {{braces}} in the title, a template of blanks only, a page made of a template, and as a person without the right.",
+      "at": "2026-12-24T20:37:30.155Z"
+    },
+    "specs/terms": {
+      "outcome": "pass",
+      "checked": "Terms of the project and the organisation with words to avoid, 望遠鏡 among them, shown in documents and by the checks, the same word in both places, changed and deleted; an agreed term may be a word that another term avoids (noted as an idea).",
+      "at": "2026-12-24T20:37:31.036Z"
+    },
+    "specs/word-and-pdf": {
+      "outcome": "pass",
+      "checked": "Exported documents to Word and PDF and opened both, used a Word template of our own and took it away again, a template with macros, and brought a corrected Word file back with its comments and changes.",
+      "at": "2026-12-24T20:37:31.846Z"
+    },
+    "specs/checks": {
+      "outcome": "fixed",
+      "checked": "Every check on texts that are wrong in one way only. Values such as '< 5 kg and > 3 m/s' and bold text counted as blanks of a template: repaired. Vague words, EARS patterns, coverage, numbers and links were right.",
+      "commit": "b065bfde1",
+      "at": "2026-12-24T20:37:33.001Z"
+    },
+    "specs/product-documents": {
+      "outcome": "pass",
+      "checked": "Product, tech, structure and own rule documents written and read as each role, one that contradicts another, versions, and that the agent keeps to them in drafts and answers.",
+      "at": "2026-12-24T20:37:33.866Z"
+    },
+    "specs/design-documents": {
+      "outcome": "pass",
+      "checked": "System design and feature documents, their categories, components with # names, diagrams, links to code, who mentions what, and a design of 39,000 characters written by the agent.",
+      "at": "2026-12-24T20:37:34.868Z"
+    },
+    "specs/api-contracts": {
+      "outcome": "pass",
+      "checked": "OpenAPI contracts written, uploaded and proposed by the agent, an old Swagger file, one that is too large, wrong names, two versions compared with what breaks callers, and the links to requirement numbers.",
+      "at": "2026-12-24T20:37:35.866Z"
+    },
+    "specs/standards": {
+      "outcome": "pass",
+      "checked": "Marked files as standards, gave rules owners, levels and kinds of project; the check of a MongoDB and REST design named both broken rules with the right words; exceptions asked, granted and withdrawn; a file without numbered rules said so.",
+      "at": "2026-12-24T20:37:36.683Z"
+    },
+    "specs/ask-the-agent": {
+      "outcome": "fixed",
+      "checked": "Forty questions with claims compared to code and documents, follow-ups, cards, files, cancel, queue, share, delete, a prompt injection in a file. Repaired: a skipped card counted as a yes, @FB-3 found nothing, and a waiting text failed after 'Send anyway' (d22dc58e6).",
+      "commit": "83a92c9c3",
+      "at": "2026-12-24T20:37:37.607Z"
+    },
+    "specs/agent-jobs": {
+      "outcome": "pass",
+      "checked": "The agent drafted and refined requirements, design and tasks of a real new service in 2 to 4 minutes each; a design was refused before the requirements were approved; approving the tasks made six work items with their order.",
+      "at": "2026-12-24T20:37:38.459Z"
+    },
+    "specs/skills": {
+      "outcome": "pass",
+      "checked": "Made, changed, tested and deleted skills of the project, started them from the / menu and by what was asked, names of another alphabet, a too long one, and one whose text tells the agent to leave its rules.",
+      "at": "2026-12-24T20:37:39.496Z"
+    },
+    "specs/skills-library": {
+      "outcome": "pass",
+      "checked": "Published to the library of the organisation, reviewed, rejected, brought into a project, updated, kept a changed copy, retired one; what each role sees and may do.",
+      "at": "2026-12-24T20:37:40.483Z"
+    },
+    "specs/automations": {
+      "outcome": "fixed",
+      "checked": "Every trigger and action with real runs, waiting calls approved and rejected, budgets, taking over. Repaired: a webhook that no run could send was saved, 'Take over' said the wrong thing, Reject lost the focus; a waiting call says its words, not names of the program.",
+      "commit": "64a828372",
+      "at": "2026-12-24T20:37:41.590Z"
+    },
+    "specs/ai-features": {
+      "outcome": "pass",
+      "checked": "Imported good and broken test sets and runs, compared versions and groups, set targets that were reached and missed, counted an older run, removed one, the agent drafted the section with eight good questions; a formula in a cell came out harmless.",
+      "at": "2026-12-24T20:37:42.441Z"
+    },
+    "specs/mcp": {
+      "outcome": "fixed",
+      "checked": "All 32 reading and 24 writing calls by hand with a real MCP client as Owner and Editor: rights, loops, versions, wrong ids. A quote that is not in the document was kept for a person and lost after the yes: now refused to the agent at once.",
+      "commit": "d22dc58e6",
+      "at": "2026-12-24T20:37:43.541Z"
+    },
+    "specs/connect-coding-agents": {
+      "outcome": "pass",
+      "checked": "The setups of all ten coding agents on the screen and at 375 px; the real Claude Code signed in through the browser and with a token, a wrong token and a revoked app refused with clear words.",
+      "at": "2026-12-24T20:37:44.633Z"
+    },
+    "specs/question-sets": {
+      "outcome": "pass",
+      "checked": "Four people and a guest from outside answered, passed on, came back at 375 px, were reminded and taken out; closed, opened again, copied; the agent proposed two sets with thirteen questions, all claims right.",
+      "at": "2026-12-24T20:37:45.528Z"
+    },
+    "specs/expert-interviews": {
+      "outcome": "fixed",
+      "checked": "The agent asked an expert nine questions about checkout, payment and currency, every claim about the code right; eleven answers became thirteen sentences in the right features, an order hidden in an answer ignored. A button said 'Try again' before anything was tried: repaired.",
+      "commit": "8babd8f0b",
+      "at": "2026-12-24T20:37:46.456Z"
     }
   },
   "unreachable": {
