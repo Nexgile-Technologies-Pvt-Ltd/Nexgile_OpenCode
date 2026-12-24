@@ -245,6 +245,14 @@ const ERROR_DEFINITIONS: Record<ErrorCode, Omit<AgentError, 'code' | 'originalEr
     actions: [],
     canRetry: false,
   },
+  // The same end, but because the request left the answer no room: asking to go on would end the same way.
+  // Set by the Pi event adapter, with the two numbers as the original error; parseError never produces it.
+  context_full: {
+    title: 'The model has no room left to answer',
+    message: "The chat and the agent's instructions fill the model's context window. Check the context window in the model's settings, choose a model with a larger one, or start a new chat.",
+    actions: [],
+    canRetry: false,
+  },
   queued_message_replay_failed: {
     title: 'Queued message could not be sent',
     message: 'A message you sent while the agent was running could not be re-sent automatically. Tap retry to send it now.',
@@ -643,6 +651,7 @@ const SHARED_CONNECTION_MESSAGES: Partial<Record<ErrorCode, string>> = {
   billing_error: 'The account behind this AI connection has a billing issue.',
   data_policy_error: "The data policy of this AI connection's account does not allow this model.",
   invalid_model: 'The provider does not know this model.',
+  context_full: "The chat and the agent's instructions fill the context window that this AI connection gives the model.",
 };
 
 /**
@@ -656,7 +665,7 @@ export function sharedConnectionError(error: AgentError): AgentError {
   // The cloud's key proxy names its own reason (RUN-23), which says more than the code does
   const reason = keyProxyRefusalReason(error.originalError ?? '') ?? problem;
   // The connection's other models still answer
-  const instead = error.code === 'invalid_model' ? 'choose another model' : 'choose a model of another connection';
+  const instead = error.code === 'invalid_model' || error.code === 'context_full' ? 'choose another model' : 'choose a model of another connection';
   return {
     ...error,
     message: `${reason} Your organisation shares this connection: ask an organisation admin to repair it in the organisation's AI settings, or ${instead}.`,

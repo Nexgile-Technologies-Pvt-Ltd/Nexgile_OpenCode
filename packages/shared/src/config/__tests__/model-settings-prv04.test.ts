@@ -95,7 +95,7 @@ describe('PRV-04 Model Settings form', () => {
     expect(profileModelSettingsFromForm({ ...base, rateLimitSeconds: '-1' }, undefined)).toEqual({ ok: false, error: { field: 'rateLimitSeconds', needs: 'number' } })
     expect(profileModelSettingsFromForm({ ...base, consecutiveMistakeLimit: '1.5' }, undefined)).toEqual({ ok: false, error: { field: 'consecutiveMistakeLimit', needs: 'whole' } })
     expect(profileModelSettingsFromForm({ ...base, useCustomTemperature: true, temperature: '3' }, undefined)).toEqual({ ok: false, error: { field: 'temperature', needs: 'number' } })
-    expect(profileModelSettingsFromForm({ ...base, contextWindow: '0' }, undefined)).toEqual({ ok: false, error: { field: 'contextWindow', needs: 'wholeAboveZero' } })
+    expect(profileModelSettingsFromForm({ ...base, contextWindow: '0' }, undefined)).toEqual({ ok: false, error: { field: 'contextWindow', needs: 'tokens', min: 4096, max: 100_000_000 } })
     expect(profileModelSettingsFromForm({ ...base, outputPrice: 'abc' }, undefined)).toEqual({ ok: false, error: { field: 'outputPrice', needs: 'number' } })
   })
 })

@@ -77,7 +77,7 @@ const FIELD_LABEL_KEYS: Record<keyof ProfileModelSettingsForm, string> = {
 const INVALID_NUMBER_KEYS: Record<ProfileFormNumberKind, string> = {
   number: "settings.ai.profiles.modelSettings.invalidNumber",
   whole: "settings.ai.profiles.modelSettings.invalidWholeNumber",
-  wholeAboveZero: "settings.ai.profiles.modelSettings.invalidWholeNumberAboveZero",
+  tokens: "settings.ai.profiles.modelSettings.invalidTokens",
 }
 
 function NumberField({ id, label, value, onChange, placeholder, step }: {
@@ -180,7 +180,8 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
     if (!profile) return
     const result = profileModelSettingsFromForm(form, profile.modelSettings?.reasoningEffort)
     if (!result.ok) {
-      setError(t(INVALID_NUMBER_KEYS[result.error.needs], { field: t(FIELD_LABEL_KEYS[result.error.field]) }))
+      const { field, ...range } = result.error
+      setError(t(INVALID_NUMBER_KEYS[range.needs], { ...range, field: t(FIELD_LABEL_KEYS[field]) }))
       return
     }
     setSaving(true)

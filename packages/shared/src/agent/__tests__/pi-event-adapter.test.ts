@@ -95,6 +95,19 @@ describe('PiEventAdapter', () => {
         expect(end().map(e => e.type)).toEqual(['complete']);
       });
 
+      it('an answer that ended because the request fills the context window names the window, not the length of the answer', () => {
+        const window = (contextWindow: number) => collect(adapter.adaptEvent({ type: 'context_usage', contextUsage: { tokens: 900, contextWindow } } as any));
+        // A model of an own server whose window was typed too small: the request takes 900 tokens and the margin 4,096
+        for (const [size, code] of [[5_000, 'context_full'], [6_019, 'context_full'], [6_020, 'output_limit'], [131_072, 'output_limit']] as const) {
+          adapter.startTurn();
+          window(size);
+          message('length', [], 1);
+          const [error] = end() as any[];
+          expect({ size, code: error.error.code }).toEqual({ size, code });
+          if (code === 'context_full') expect(error.error).toMatchObject({ title: 'The model has no room left to answer', canRetry: false, originalError: `The request took 900 tokens of a context window of ${size}.` });
+        }
+      });
+
       it('a turn with a tool call, text or a Stop is not empty; the next turn starts fresh', () => {
         adapter.startTurn();
         collect(adapter.adaptEvent({ type: 'tool_execution_start', toolCallId: 'c1', toolName: 'Read', args: { path: '/a' } } as any));

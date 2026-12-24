@@ -703,6 +703,7 @@ export type ErrorCode =
   | 'provider_error'         // AI provider experiencing issues (overloaded, unavailable)
   | 'empty_response'         // The model ended the turn with no text and no tool call (ART-62)
   | 'output_limit'           // The model reached the longest answer it may give before it was finished
+  | 'context_full'           // The request fills the model's context window: no room is left for an answer
   | 'queued_message_replay_failed'  // A message queued during an active turn could not be auto-replayed (#616)
   | 'sdk_binary_missing'     // SDK subprocess binary not present on disk (incomplete bundle)
   | 'sdk_cwd_missing'        // SDK subprocess cwd not present on disk (stale cross-machine import)

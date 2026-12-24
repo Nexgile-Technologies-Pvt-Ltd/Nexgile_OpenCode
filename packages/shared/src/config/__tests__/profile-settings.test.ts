@@ -43,10 +43,13 @@ describe('PRV-03 profile model settings', () => {
     }
     expect(refused({ rateLimitSeconds: '-5' })).toEqual({ field: 'rateLimitSeconds', needs: 'number' })
     expect(refused({ consecutiveMistakeLimit: '1.5' })).toEqual({ field: 'consecutiveMistakeLimit', needs: 'whole' })
-    // 0 tokens is no size: "0 or more" would send the person round in a circle
-    expect(refused({ contextWindow: '0' })).toEqual({ field: 'contextWindow', needs: 'wholeAboveZero' })
-    expect(refused({ maxTokens: '0' })).toEqual({ field: 'maxTokens', needs: 'wholeAboveZero' })
-    expect(refused({ rateLimitSeconds: '0', consecutiveMistakeLimit: '0', inputPrice: '0', maxTokens: '1' })).toBeNull()
+    // The words name the smallest and the largest size: "0 or more" would send the person round in a circle.
+    // With a window of 12 tokens the agent's instructions leave room for one token, and every answer is cut off.
+    const window = { field: 'contextWindow', needs: 'tokens', min: 4_096, max: 100_000_000 } as const
+    const answer = { field: 'maxTokens', needs: 'tokens', min: 256, max: 100_000_000 } as const
+    for (const size of ['0', '12', '4095', '4096.5', '100000001']) expect(refused({ contextWindow: size })).toEqual(window)
+    for (const size of ['0', '1', '255', '999999999999']) expect(refused({ maxTokens: size })).toEqual(answer)
+    expect(refused({ rateLimitSeconds: '0', consecutiveMistakeLimit: '0', inputPrice: '0', maxTokens: '256', contextWindow: '4096' })).toBeNull()
   })
 
   it('drops invalid values and returns undefined when nothing is left', () => {

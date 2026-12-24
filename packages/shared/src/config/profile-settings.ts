@@ -256,11 +256,23 @@ export interface ProfileModelSettingsForm {
   cacheWritesPrice: string;
 }
 
-/** What a number field takes: a number or a whole number of 0 or more, or a whole number above 0. */
-export type ProfileFormNumberKind = 'number' | 'whole' | 'wholeAboveZero';
+/**
+ * The sizes a model's own numbers may have, the same as for an organisation's shared connections
+ * (AI_MODEL_CONTEXT_MIN and its neighbours in packages/platform-client/src/schemas/ai-settings.ts).
+ * An agent's instructions alone fill a smaller context window: the model would answer with one token.
+ */
+export const PROFILE_CONTEXT_WINDOW_MIN = 4_096;
+export const PROFILE_MAX_TOKENS_MIN = 256;
+export const PROFILE_TOKENS_MAX = 100_000_000;
+
+/** What a number field takes: a number or a whole number of 0 or more, or a whole number of tokens within `min` and `max`. */
+export type ProfileFormNumberKind = 'number' | 'whole' | 'tokens';
 
 /** Form field whose value is not a usable number, and what it takes. */
-export type ProfileModelSettingsFormError = { field: keyof ProfileModelSettingsForm; needs: ProfileFormNumberKind };
+export type ProfileModelSettingsFormError = { field: keyof ProfileModelSettingsForm } & (
+  | { needs: 'number' | 'whole' }
+  | { needs: 'tokens'; min: number; max: number }
+);
 
 function formText(value: number | undefined): string {
   return value === undefined ? '' : String(value);
@@ -287,14 +299,13 @@ export function profileModelSettingsForm(settings: ProfileModelSettings | undefi
   };
 }
 
-/** Empty text = unset; anything else must be a number of this kind, and at most `max`. */
-function parseFormNumber(text: string, needs: ProfileFormNumberKind, max = Infinity): number | undefined | null {
+/** Empty text = unset; anything else must be a number of this kind, from `min` to `max`. */
+function parseFormNumber(text: string, needs: ProfileFormNumberKind, min = 0, max = Infinity): number | undefined | null {
   const trimmed = text.trim();
   if (!trimmed) return undefined;
   const value = Number(trimmed);
-  if (!Number.isFinite(value) || value < 0 || value > max) return null;
+  if (!Number.isFinite(value) || value < min || value > max) return null;
   if (needs !== 'number' && !Number.isInteger(value)) return null;
-  if (needs === 'wholeAboveZero' && value === 0) return null;
   return value;
 }
 
@@ -307,21 +318,21 @@ export function profileModelSettingsFromForm(
   form: ProfileModelSettingsForm,
   reasoningEffort: ThinkingLevel | undefined,
 ): { ok: true; settings: ProfileModelSettings | undefined } | { ok: false; error: ProfileModelSettingsFormError } {
-  const fields: Array<{ field: keyof ProfileModelSettingsForm; needs: ProfileFormNumberKind; text: string; max?: number }> = [
+  const fields: Array<{ field: keyof ProfileModelSettingsForm; needs: ProfileFormNumberKind; text: string; min?: number; max?: number }> = [
     { field: 'temperature', needs: 'number', text: form.useCustomTemperature ? form.temperature || '0' : '', max: PROFILE_TEMPERATURE_MAX },
     { field: 'rateLimitSeconds', needs: 'number', text: form.rateLimitSeconds },
     { field: 'consecutiveMistakeLimit', needs: 'whole', text: form.consecutiveMistakeLimit },
-    { field: 'maxTokens', needs: 'wholeAboveZero', text: form.maxTokens },
-    { field: 'contextWindow', needs: 'wholeAboveZero', text: form.contextWindow },
+    { field: 'maxTokens', needs: 'tokens', text: form.maxTokens, min: PROFILE_MAX_TOKENS_MIN, max: PROFILE_TOKENS_MAX },
+    { field: 'contextWindow', needs: 'tokens', text: form.contextWindow, min: PROFILE_CONTEXT_WINDOW_MIN, max: PROFILE_TOKENS_MAX },
     { field: 'inputPrice', needs: 'number', text: form.inputPrice },
     { field: 'outputPrice', needs: 'number', text: form.outputPrice },
     { field: 'cacheReadsPrice', needs: 'number', text: form.cacheReadsPrice },
     { field: 'cacheWritesPrice', needs: 'number', text: form.cacheWritesPrice },
   ];
   const value: Partial<Record<keyof ProfileModelSettingsForm, number>> = {};
-  for (const { field, needs, text, max } of fields) {
-    const number = parseFormNumber(text, needs, max);
-    if (number === null) return { ok: false, error: { field, needs } };
+  for (const { field, needs, text, min, max } of fields) {
+    const number = parseFormNumber(text, needs, min, max);
+    if (number === null) return { ok: false, error: needs === 'tokens' ? { field, needs, min: min ?? 0, max: max ?? PROFILE_TOKENS_MAX } : { field, needs } };
     value[field] = number;
   }
   const raw = {

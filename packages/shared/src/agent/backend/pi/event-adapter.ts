@@ -24,7 +24,7 @@ import { BaseEventAdapter } from '../base-event-adapter.ts';
 import { PI_TOOL_NAME_MAP } from './constants.ts';
 import { checklistInputAsTodoWrite } from '../../core/todo-checklist.ts';
 import { METADATA_FIELD_NAMES, toolMetadataStore } from '../../../interceptor-common.ts';
-import { createAgentError, parseError } from '../../errors.ts';
+import { createAgentError, parseError, type AgentError } from '../../errors.ts';
 
 /** Events that show the person something: a turn with none of them ended empty (ART-62). */
 const SHOWN_EVENT_TYPES: ReadonlySet<string> = new Set(['text_delta', 'text_complete', 'tool_start', 'tool_result', 'error', 'typed_error', 'info', 'status'])
@@ -56,6 +56,11 @@ const RETRY_START_FALLBACK_TIMEOUT_MS = 5_000;
  *  `auto_retry_start.delayMs` before we stop waiting for the retried run's
  *  `agent_start` and surface the parked error instead. */
 const RETRY_RUN_GRACE_MS = 15_000;
+
+/** What the engine keeps free of the context window for a request counted higher (CONTEXT_SAFETY_TOKENS in pi-ai). */
+const CONTEXT_MARGIN_TOKENS = 4_096;
+/** Less room than this is no room for an answer: thinking alone needs more. */
+const LEAST_ANSWER_TOKENS = 1_024;
 
 /** Retryable provider errors that the shared `parseError` cannot classify are
  *  split into provider-side incidents (surfaced as `service_error`) and
@@ -116,6 +121,8 @@ export class PiEventAdapter extends BaseEventAdapter {
   private turnAborted = false;
   /** The turn's last assistant message ended at the output limit: what it says (nothing, when thinking used it up) is not whole. */
   private turnCutOff = false;
+  /** The context window the engine works with, which a custom endpoint's model may set itself. */
+  private engineContextWindow: number | undefined;
 
   // Sub-turnId isolation for tool calls within a single Pi turn
   private subTurnCounter: number = 0;
@@ -147,8 +154,23 @@ export class PiEventAdapter extends BaseEventAdapter {
     };
   }
 
+  /**
+   * Why the last answer was cut off. The engine gives an answer what the request leaves of the context
+   * window, less a margin, and at least one token: with no room to speak of, the window is the reason,
+   * not the length of the answer.
+   */
+  private cutOffError(): AgentError {
+    const window = this.engineContextWindow ?? this.contextWindow;
+    const asked = this.lastUsage ? this.lastUsage.input + (this.lastUsage.cacheRead || 0) + (this.lastUsage.cacheWrite || 0) : 0;
+    if (window && asked + CONTEXT_MARGIN_TOKENS + LEAST_ANSWER_TOKENS > window) {
+      return createAgentError('context_full', `The request took ${asked} tokens of a context window of ${window}.`);
+    }
+    return createAgentError('output_limit', `The model stopped after ${this.turnOutputTokens} output tokens.`);
+  }
+
   /** Normalize raw subprocess metadata at the host boundary (also used by manual RPC). */
   *adaptContextUsage(payload: PiContextUsagePayload, afterCompaction = false, estimatedTokensAfter?: number): Generator<CraftAgentEvent> {
+    if (payload.contextUsage?.contextWindow) this.engineContextWindow = payload.contextUsage.contextWindow;
     const snapshot = contextFromPi(payload.contextUsage, payload.compactionSettings, estimatedTokensAfter)
       ?? (afterCompaction ? contextAfterCompaction(estimatedTokensAfter, this.contextUsage) : undefined);
     if (snapshot) {
@@ -527,7 +549,7 @@ export class PiEventAdapter extends BaseEventAdapter {
         // The last answer is cut off, however much came before it: never a silent finished turn
         if (this.turnCutOff && !this.turnAborted) {
           this.log.warn('Turn ended at the output limit', { turnIndex: this.turnIndex, outputTokens: this.turnOutputTokens });
-          yield { type: 'typed_error', error: createAgentError('output_limit', `The model stopped after ${this.turnOutputTokens} output tokens.`) };
+          yield { type: 'typed_error', error: this.cutOffError() };
         } else if (!this.turnShowedSomething && !this.turnAborted) {
           // Nothing to show for the whole turn: say so, with Retry (ART-62)
           this.log.warn('Turn ended with no text and no tool call', { turnIndex: this.turnIndex, outputTokens: this.turnOutputTokens });
