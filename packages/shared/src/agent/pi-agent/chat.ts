@@ -45,6 +45,7 @@ export async function* chatImpl(
 ): AsyncGenerator<AgentEvent> {
   let message = messageParam;
   const compactMatch = message.trim().match(/^\/compact(?:\s+([\s\S]+))?$/i);
+  if (this.inFormerFolder()) await this.leaveFormerFolder();
   const compactEpoch = this.compactionEpoch;
   // Reset state for new turn
   this._isProcessing = true;

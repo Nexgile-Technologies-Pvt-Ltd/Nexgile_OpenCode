@@ -82,7 +82,7 @@ async function waitFor(what: () => boolean, label: string): Promise<void> {
   throw new Error(`timed out waiting for ${label}; output:\n${output.slice(-3000)}`);
 }
 
-async function startServer(): Promise<void> {
+async function startServer(folder = scratchDir): Promise<void> {
   child = spawn(process.execPath, [serverPath], {
     cwd: scratchDir,
     env: { PATH: process.env.PATH, HOME: scratchDir, TMPDIR: scratchDir, USERPROFILE: scratchDir, TEMP: scratchDir, TMP: scratchDir, SYSTEMROOT: process.env.SYSTEMROOT },
@@ -93,12 +93,12 @@ async function startServer(): Promise<void> {
   send({
     type: 'init',
     apiKey: '',
-    cwd: scratchDir,
+    cwd: folder,
     thinkingLevel: 'off',
     workspaceRootPath: scratchDir,
     sessionId: 'session-start-test',
     sessionPath: join(scratchDir, 'session'),
-    workingDirectory: scratchDir,
+    workingDirectory: folder,
     plansFolderPath: join(scratchDir, 'plans'),
     providerType: 'pi_compat',
     authType: 'api_key_with_endpoint',
@@ -163,4 +163,19 @@ it('tools and a model that arrive while the session starts apply to the prompt b
   await waitFor(() => ended() === 2, 'the second turn to end');
   expect(requests[1]!.messages.filter(m => m.role !== 'system' && m.role !== 'developer').map(m => m.role)).toEqual(['user', 'assistant', 'user']);
   expect(toolNames(requests[1]!)).toEqual([FIRST_TOOL]);
+}, WAIT_MS * 3);
+
+it('a chat whose folder was changed goes on with its history, in the new folder', async () => {
+  await startServer();
+  send({ type: 'prompt', id: 'turn-1', message: 'Hello', systemPrompt: SYSTEM_PROMPT });
+  await waitFor(() => ended() === 1, 'the turn to end');
+  child!.kill();
+  output = '';
+
+  const otherFolder = join(scratchDir, 'worktree');
+  mkdirSync(otherFolder);
+  await startServer(otherFolder);
+  send({ type: 'prompt', id: 'turn-2', message: 'And again', systemPrompt: SYSTEM_PROMPT });
+  await waitFor(() => ended() === 1, 'the second turn to end');
+  expect(requests[1]!.messages.filter(m => m.role !== 'system' && m.role !== 'developer').map(m => m.role)).toEqual(['user', 'assistant', 'user']);
 }, WAIT_MS * 3);

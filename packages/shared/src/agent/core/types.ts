@@ -102,6 +102,8 @@ export interface PromptBuilderConfig {
   isHeadless?: boolean;
   /** Agent profile; `coding` trims the per-message context (see PromptBuilder) */
   agentProfile?: import('@nexgile/session-tools-core').AgentProfile;
+  /** Bash runs in the session's folder also after a change of it (Pi); absent: it stays in `sdkCwd` (Claude) */
+  bashFollowsFolder?: boolean;
   /** Optional pre-resolved project snapshot for prompt injection (lets tests pin a value) */
   project?: import('../../projects/types.ts').ProjectPromptContext;
 }

@@ -485,6 +485,7 @@ export abstract class BaseAgent implements AgentBackend {
       systemPromptPreset: config.systemPromptPreset,
       isHeadless: config.isHeadless,
       agentProfile: config.agentProfile,
+      bashFollowsFolder: config.provider === 'pi',
     });
     this.promptBuilder.setCustomAgentContextProvider(() => this.getCustomAgentContext());
     this.promptBuilder.setCurrentModeProvider(() => {

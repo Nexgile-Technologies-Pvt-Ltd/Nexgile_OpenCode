@@ -118,6 +118,8 @@ export class PiAgent extends BaseAgent {
 
   subprocessReady: Promise<void> | null = null;
 
+  /** The folder the subprocess was started in */
+  subprocessCwd: string | null = null;
   /** The start of the subprocess under way, which every caller of ensureSubprocess waits for */
   subprocessStarting: Promise<void> | null = null;
 
@@ -729,6 +731,15 @@ export class PiAgent extends BaseAgent {
   async reconnect(): Promise<void> {
     this.killSubprocess();
     this.debug('PiAgent reconnected (subprocess will be respawned on next chat)');
+  }
+
+  /** Whether the subprocess was started in a folder that is not the chat's any more */
+  inFormerFolder(): boolean {
+    return this.subprocess !== null && this.subprocessCwd !== null && this.subprocessCwd !== this.resolvedCwd();
+  }
+
+  leaveFormerFolder(): Promise<void> {
+    return control.leaveFormerFolder.call(this)
   }
 
   killSubprocessGracefully(timeoutMs = 2_000): Promise<void> {

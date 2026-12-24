@@ -136,6 +136,7 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
 
   const nodePath = runtime.paths?.node || process.execPath;
   const cwd = this.resolvedCwd();
+  this.subprocessCwd = cwd;
 
   this.debug(`Spawning Pi subprocess: ${nodePath} ${piServerPath}`);
   this.resetSubprocessErrorDedup();

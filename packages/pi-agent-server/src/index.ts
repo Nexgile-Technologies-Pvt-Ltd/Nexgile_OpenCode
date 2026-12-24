@@ -852,7 +852,12 @@ async function createMainSession(): Promise<AgentSession> {
 
       sessionOptions.sessionManager = forkedSessionManager;
     } else {
-      sessionOptions.sessionManager = PiSessionManager.continueRecent(cwd, sessionDir);
+      // The chat's own file, whichever folder it was written in: continueRecent passes over the file of another
+      // folder, so a chat whose folder was changed went on without its history.
+      const ownFile = findMostRecentSessionFile(sessionDir);
+      sessionOptions.sessionManager = ownFile
+        ? PiSessionManager.open(ownFile, sessionDir, cwd)
+        : PiSessionManager.create(cwd, sessionDir);
     }
 
   }

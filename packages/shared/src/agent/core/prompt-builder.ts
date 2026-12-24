@@ -262,7 +262,7 @@ export class PromptBuilder {
     return getWorkingDirectoryContext(
       effectiveWorkingDir,
       isSessionRoot,
-      this.config.session?.sdkCwd,
+      this.config.bashFollowsFolder ? undefined : this.config.session?.sdkCwd,
       this.config.session?.additionalDirectories,
     );
   }

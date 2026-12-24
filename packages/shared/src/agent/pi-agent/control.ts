@@ -265,6 +265,16 @@ export async function killSubprocessGracefully(this: PiAgent, timeoutMs = 2_000)
   }
 }
 
+/**
+ * The subprocess's tools and its sandbox work in the folder it was started in. When the chat's folder was changed since
+ * (Work in Folder, a chat moved to a thread's worktree or back), end it before the next turn: the turn starts one in the
+ * new folder, which goes on with the conversation. Called while no turn runs, so its exit is nobody's error.
+ */
+export async function leaveFormerFolder(this: PiAgent): Promise<void> {
+  this.debug(`Working directory changed from ${this.subprocessCwd}: the next turn starts a new Pi subprocess`);
+  await this.killSubprocessGracefully();
+}
+
 export function killSubprocess(this: PiAgent): void {
   this.cancelPendingCompactions();
   this.rejectAllPendingEphemeral(new Error('Pi subprocess stopped'));
