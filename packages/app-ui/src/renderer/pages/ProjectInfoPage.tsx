@@ -56,6 +56,7 @@ import {
 import { ProjectUsageSection } from '@/components/projects/ProjectUsage'
 import { useProjectActions } from '@/components/projects/ProjectActions'
 import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
+import { projectPageSessions } from '@/components/projects/project-sessions'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { ProjectWorkspace } from '@/components/projects/workspace/ProjectWorkspace'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
@@ -153,16 +154,10 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   }, [workspaceId, loadProject])
 
 
-  const projectSessions = useMemo(() => {
-    if (!project) return []
-    const result: { id: string; name: string }[] = []
-    for (const meta of sessionMetaMap.values()) {
-      if ((meta as { projectId?: string }).projectId === project.config.id) {
-        result.push({ id: meta.id, name: meta.name ?? meta.id })
-      }
-    }
-    return result
-  }, [project, sessionMetaMap])
+  const projectSessions = useMemo(
+    () => (project ? projectPageSessions(sessionMetaMap.values(), project.config.id) : []),
+    [project, sessionMetaMap],
+  )
 
   const handleStartSession = useCallback(async () => {
     if (!workspaceId || !project) return
