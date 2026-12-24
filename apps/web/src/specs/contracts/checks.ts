@@ -115,7 +115,7 @@ export function startContractChecks(editor: ChecksEditor, target: ContractTarget
       others = []
       // too much to read, or too long: said in the list, as the server says it; the file may be right
       if (error instanceof TooManyReferences || (error instanceof ContractWorkFailed && error.reason === 'timeout')) {
-        show([contractNotChecked(target.name)], 0, doc)
+        show([contractNotChecked(target.name, error instanceof TooManyReferences ? 'files' : 'time')], 0, doc)
         return
       }
       editor.view.dispatch(clearCheckMarks(editor.state.tr))

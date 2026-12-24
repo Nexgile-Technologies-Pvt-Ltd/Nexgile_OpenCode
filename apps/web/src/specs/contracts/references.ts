@@ -20,8 +20,8 @@ export class TooManyReferences extends Error {
 }
 
 export interface ContractLibrary {
-  /** The texts of those of `paths` the project has. */
-  read(paths: readonly string[]): Promise<Array<[path: string, text: string]>>
+  /** The texts of those of `paths` the project has; it throws {@link TooManyReferences} when they are more than `most`. */
+  read(paths: readonly string[], most?: number): Promise<Array<[path: string, text: string]>>
   /** The list is read again at the next question (someone added, renamed or changed a contract). */
   forget(): void
 }
@@ -45,12 +45,13 @@ export function createContractLibrary(api: SpecsClient, orgId: string, projectId
   }
 
   return {
-    async read(paths) {
+    async read(paths, most = MAX_REACHED_FILES) {
       const known = await list()
       const found = paths.flatMap((path) => {
         const contract = known.get(path)
         return contract ? [{ path, ...contract }] : []
       })
+      if (found.length > most) throw new TooManyReferences()
       return Promise.all(
         found.map(async ({ path, id, revision }): Promise<[string, string]> => {
           const kept = texts.get(id)
@@ -86,9 +87,9 @@ export async function runWithReferences<T extends Extract<ContractTask, { task: 
     if (result === undefined) return undefined
     const wanted = (result as { missing: string[] }).missing.filter((path) => !asked.has(path))
     if (wanted.length === 0) return { result, others }
-    if (asked.size + wanted.length > MAX_REACHED_FILES) throw new TooManyReferences()
     for (const path of wanted) asked.add(path)
-    const read = await library.read(wanted)
+    // those the project does not have do not count: the check names them, however many there are
+    const read = await library.read(wanted, MAX_REACHED_FILES - others.length)
     if (read.length === 0) return { result, others }
     others = [...others, ...read]
     if (others.reduce((sum, [, text]) => sum + text.length, 0) > MAX_REACHED_CHARS) throw new TooManyReferences()

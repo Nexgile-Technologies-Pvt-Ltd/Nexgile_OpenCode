@@ -92,6 +92,40 @@ describe('the reading view', () => {
     expect(routeOf(API, 'GET /health')).toContain('It runs')
   })
 
+  test('what the file says about a route is Markdown: lists, code and links are drawn, and nothing of it is cut away', () => {
+    const file = `openapi: 3.1.0
+info: { title: Things, version: "1", description: "See [the guide](https://docs.example.test/guide)." }
+paths:
+  /things:
+    get:
+      parameters:
+        - name: fields
+          in: query
+          schema: { type: string }
+          description: |-
+            Fields to return.
+
+            #### Selectable fields
+
+            * \`thingId\`
+            * \`attributes\`
+
+            ${'More words about it. '.repeat(120)}The last word.
+      responses:
+        "200":
+          description: "A list, _sorted_ by **id**. [Run](javascript:alert(1))"
+`
+    const outline = reading(ready(file))
+    expect(outline).toContain('href="https://docs.example.test/guide"')
+    const html = render(<ContractRouteBody details={runContractTask({ task: 'route', route: 'GET /things', ...texts(file) }) as ContractRouteDetails} />)
+    expect(html).toContain('role="heading"')
+    expect(html.match(/<li>/g)).toHaveLength(2)
+    expect(textOf(html)).toContain('The last word.')
+    expect(textOf(html)).not.toMatch(/####|\*|`/)
+    expect(html).toContain('<strong>id</strong>')
+    expect(html).not.toContain('javascript:')
+  })
+
   test('events: channels it sends on', () => {
     const html = reading(ready(EVENTS))
     expect(html).toContain('data-contract-reading="asyncapi"')

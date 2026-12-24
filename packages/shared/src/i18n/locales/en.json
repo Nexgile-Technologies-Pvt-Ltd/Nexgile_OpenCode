@@ -12246,6 +12246,7 @@
   "specs.contracts.problems.CONTRACT_SYNTAX": "This is not valid YAML or JSON: {{reason}}",
   "specs.contracts.problems.CONTRACT_TOO_COMPLEX": "The file is too large to read: with every alias written out it has more than {{max}} values.",
   "specs.contracts.problems.CONTRACT_TOO_DEEP": "The file has more than {{max}} levels of nesting.",
+  "specs.contracts.problems.CONTRACT_TOO_MANY_FILES": "This API contract was not checked: it reaches more than 50 other contracts, or 20 MB of them. Put what it needs into one file.",
   "specs.contracts.problems.CONTRACT_TYPE": "This must be: {{type}}.",
   "specs.contracts.problems.CONTRACT_UNKNOWN": "\"{{name}}\" is not known here.",
   "specs.contracts.problems.CONTRACT_VALUE": "\"{{value}}\" is not one of: {{allowed}}.",

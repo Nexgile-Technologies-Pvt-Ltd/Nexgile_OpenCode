@@ -53,7 +53,7 @@ export async function contractFindingsOf(env: ContractChecksEnv, tx: OrgTx, spec
       if (err instanceof ChecksStopped) env.stopped.inc()
       if (err instanceof ChecksStopped || (err instanceof ChecksUnavailable && err.reason === 'failed')) work.notChecked.set(own, env.now() + NOT_CHECKED_MS)
       env.logger.warn('An API contract was not checked', { event: err instanceof ChecksStopped ? 'specs.contracts.stopped' : 'specs.contracts.unavailable', document_id: contract.id, size_bytes: contract.bytes, reason: err instanceof Error ? err.name : 'Error' })
-      return { findings: [contractNotChecked(contract.name)], omitted: 0 }
+      return { findings: [contractNotChecked(contract.name, err instanceof TooManyReferences ? 'files' : 'time')], omitted: 0 }
     }
     if ((work.notChecked.get(own) ?? 0) > env.now()) {
       runs.push(Promise.resolve({ findings: [contractNotChecked(contract.name)], omitted: 0 }))

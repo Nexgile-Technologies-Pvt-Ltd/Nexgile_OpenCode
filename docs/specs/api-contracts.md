@@ -33,6 +33,7 @@ spec `checkout` has the address `…/specs/<KEY>/s/checkout/contract/<id>`.
 - **Source**: the text with line numbers. Mistakes are underlined and listed under **Checks**, each at its line.
 - **Read**: the routes (or the messages it sends and receives) by group. A route opens to its inputs, its body, its
   answers with every field, and an example. Where the file has no example, one is made from the types and marked as such.
+  Descriptions are Markdown, as in the standards: lists, code and links are drawn, pictures and HTML are not.
   Each route names the requirements it is for, and leads to its line in the text.
 - **Changes**: what is different from another text of it, [below](#what-breaks-a-client).
 - **Callers**: who calls each route, in code and from outside, and which routes nobody called for a while
@@ -68,7 +69,7 @@ References lead inside the file or to another contract of the project, by its pa
 
 A file cannot hang the check. A structure deeper than 200 levels is refused, and so is one that would have more than 500,000
 values with every alias written out. References that lead in a circle are read once, and a contract that reaches more than 50 other
-files, or 20 MB of them, is not checked. The check runs outside the page and outside the service's main thread, and is
+contracts of the project, or 20 MB of them, is not checked, and the tab says so. The check runs outside the page and outside the service's main thread, and is
 stopped when it takes too long: the tab then says that the contract was not checked.
 
 ## What breaks a client

@@ -78,6 +78,14 @@ test('a task runs again with what it missed; a file the project lacks is asked f
   expect(done!.others.map(([path]) => path)).toEqual(['orders/api/a.yaml', 'stock/api/b.yaml'])
 })
 
+test('references to files the project does not have do not count: the check names them', async () => {
+  const files = Array.from({ length: MAX_REACHED_FILES }, (_, i) => stored(`f${i}`))
+  const { api } = project(files)
+  const none = Array.from({ length: 80 }, (_, i) => `orders/api/paths/p${i}.yaml`)
+  const { client } = clientOf((have) => [...none, ...files.map((_, i) => `orders/api/f${i}.yaml`).filter((path) => !have.includes(path))])
+  expect((await runWithReferences(client, createContractLibrary(api, 'o', 'p'), TASK))!.others).toHaveLength(MAX_REACHED_FILES)
+})
+
 test('a task a newer one took the place of ends it', async () => {
   const { api } = project([])
   const client = { run: async () => undefined, dispose() {} } as unknown as ContractClient

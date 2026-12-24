@@ -19,7 +19,9 @@ export const MAX_SCHEMA_ROWS = 300;
 export const MAX_SCHEMA_DEPTH = 8;
 /** The characters of an example, and of a description. */
 export const MAX_EXAMPLE_CHARS = 8000;
-const MAX_TEXT_CHARS = 2000;
+const MAX_TEXT_CHARS = 8000;
+/** The description of one field: a body can hold {@link MAX_SCHEMA_ROWS} of them. */
+const MAX_FIELD_TEXT_CHARS = 2000;
 
 export interface ContractRouteSummary {
   /** `GET /orders/{id}`, `sends orders.created`: unique in the file. */
@@ -243,7 +245,7 @@ function schemaRows(parts: SchemaParts, resolver: ContractResolver): { rows: Sch
     }
     const shape = shapeOf(at, resolver);
     const again = shape.holder !== null && above.has(shape.holder);
-    rows.push({ depth, name, type: typeText(shape, resolver), required, schema: schemaName(at), description: cut(shape.description, 500), limits: limitsOf(shape), ...(again ? { again: true } : {}) });
+    rows.push({ depth, name, type: typeText(shape, resolver), required, schema: schemaName(at), description: cut(shape.description, MAX_FIELD_TEXT_CHARS), limits: limitsOf(shape), ...(again ? { again: true } : {}) });
     if (again || shape.broken !== null) return;
     if (depth >= MAX_SCHEMA_DEPTH) {
       if (shape.fields.size > 0 || shape.items || shape.variants) left = true;
@@ -366,7 +368,7 @@ function inputOf(where: string, name: string, value: JsonObject, path: string, r
   const content = objectOf(Object.values(objectOf(field(value, 'content')) ?? {})[0]);
   const schema = field(value, 'schema') ?? field(content, 'schema');
   const shape = schema === undefined ? null : shapeOf([{ schema, path }], resolver);
-  return { in: where, name, required, type: shape ? typeText(shape, resolver) : 'any', limits: shape ? limitsOf(shape) : null, description: cut(textOf(field(value, 'description')) ?? shape?.description ?? null, 500) };
+  return { in: where, name, required, type: shape ? typeText(shape, resolver) : 'any', limits: shape ? limitsOf(shape) : null, description: cut(textOf(field(value, 'description')) ?? shape?.description ?? null) };
 }
 
 function headersOf(holder: { value: JsonObject; path: string }, resolver: ContractResolver): ContractInput[] {

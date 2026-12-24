@@ -78,8 +78,9 @@ export async function withReferences(work: ContractWork, start: ContractFile, fi
       }
     }
     if (next.length === 0) break
-    if (asked.size > MAX_REACHED_FILES + 1) throw new TooManyReferences()
+    // those the project does not have are not read: the check names them, however many there are
     level = await files.find(next)
+    if (reached.length + level.length > MAX_REACHED_FILES) throw new TooManyReferences()
     for (const file of level) bytes += file.bytes
     if (bytes > MAX_REACHED_BYTES) throw new TooManyReferences()
     reached.push(...level)

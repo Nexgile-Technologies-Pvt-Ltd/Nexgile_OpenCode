@@ -8,6 +8,8 @@ import type { ContractProblem } from './source.ts';
 
 /** The code of the finding that says a contract's checks were stopped for taking too long. */
 export const CONTRACT_NOT_CHECKED = 'CONTRACT_NOT_CHECKED';
+/** The code of the finding that says a contract was not checked because it reaches too many other contracts. */
+export const CONTRACT_TOO_MANY_FILES = 'CONTRACT_TOO_MANY_FILES';
 
 /** The web app's words of a problem (`specs.contracts.problems.*`): its code, with one of its own where a code has two sentences. */
 function wordsOf({ code, values }: ContractProblem): string {
@@ -34,16 +36,17 @@ export function contractFindings(name: string, problems: readonly ContractProble
   }));
 }
 
-/** The finding of a contract whose checks were stopped or failed: nothing is said about the file itself. */
-export function contractNotChecked(name: string): SpecCheckFinding {
+/** The finding of a contract whose checks were stopped or failed, or that reaches more files than are read (`why`): nothing is said about the file itself. */
+export function contractNotChecked(name: string, why: 'time' | 'files' = 'time'): SpecCheckFinding {
+  const code = why === 'files' ? CONTRACT_TOO_MANY_FILES : CONTRACT_NOT_CHECKED;
   return {
-    code: CONTRACT_NOT_CHECKED,
+    code,
     source: 'contract',
     severity: 'warning',
     file: 'contract',
     document: name,
     line: 1,
-    message: 'This contract was not checked: checking it took too long.',
-    messageKey: `specs.contracts.problems.${CONTRACT_NOT_CHECKED}`,
+    message: why === 'files' ? 'This contract was not checked: with the contracts it refers to, it is too much to read at once.' : 'This contract was not checked: checking it took too long.',
+    messageKey: `specs.contracts.problems.${code}`,
   };
 }

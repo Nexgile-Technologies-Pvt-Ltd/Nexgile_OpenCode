@@ -8,7 +8,7 @@ import type { GitHostClient, GitTreeEntry } from '../repo-sync/git-host.ts'
 import { refusalOf, repoRefOf } from '../repo-sync/export.ts'
 import { isConnectedHost } from '../repo-sync/host-error-types.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
-import type { ContractFile, ContractFiles } from './texts.ts'
+import { MAX_REACHED_FILES, TooManyReferences, type ContractFile, type ContractFiles } from './texts.ts'
 
 export type RepositoryHost = (orgId: string, repo: ConnectedRepository) => GitHostClient
 
@@ -53,6 +53,8 @@ export async function repositoryContract(host: RepositoryHost, orgId: string, re
     // GitHub gives the whole tree in one answer; GitLab and Azure DevOps are asked for the folders of the files only
     const folders = [...new Set(paths.map(folderOf))].filter((folder) => !listed.has(folder))
     if (!head || folders.length === 0 || (!isConnectedHost(repo.provider) && listed.size > 0)) return
+    // a folder is a call to them, whether the files are there or not
+    if (isConnectedHost(repo.provider) && folders.length > MAX_REACHED_FILES) throw new TooManyReferences()
     const tree = await guarded(() => client.readTreeListing(ref, head.treeSha, folders))
     for (const folder of folders) listed.add(folder)
     for (const entry of tree.entries) entries.set(entry.path, entry)

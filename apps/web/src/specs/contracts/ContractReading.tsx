@@ -11,9 +11,10 @@ import type { Editor } from '@tiptap/core'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import type { ContractBody, ContractInput, ContractOutline, ContractRouteDetails, ContractRouteSummary, SchemaRow } from '@nexgile/spec-model/contracts/view'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { filterRoutes, groupRoutes, rowPrefixes } from './model'
-import { runWithReferences, type ContractLibrary } from './references'
+import { runWithReferences, TooManyReferences, type ContractLibrary } from './references'
 import { settledText } from './text'
 import type { ContractClient, ContractTexts } from './worker-client'
 
@@ -27,6 +28,8 @@ export type OutlineState =
   | { status: 'ready'; outline: ContractOutline; texts: ContractTexts }
   /** The text cannot be read as a contract (its errors are in the Checks tab). */
   | { status: 'unreadable' }
+  /** It refers to more contracts than are read together. */
+  | { status: 'tooMany' }
   | { status: 'failed' }
 
 export interface ReadingTarget {
@@ -55,8 +58,8 @@ export function useContractOutline(editor: Editor | null, target: ReadingTarget,
         const done = await runWithReferences(client, library, { task: 'outline', path, text, others: [] }, `outline:${documentId}`)
         if (!done || stopped || turn !== mine) return
         setState(done.result.outline ? { status: 'ready', outline: done.result.outline, texts: { path, text, others: done.others } } : { status: 'unreadable' })
-      } catch {
-        if (!stopped && turn === mine) setState({ status: 'failed' })
+      } catch (error) {
+        if (!stopped && turn === mine) setState({ status: error instanceof TooManyReferences ? 'tooMany' : 'failed' })
       }
     }
     const later = () => {
@@ -94,6 +97,7 @@ export function ContractReading({ state, client, requirementsHref, onRetry, onSh
   const { t } = useTranslation()
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.contracts.read.loading')} />
   if (state.status === 'unreadable') return <Notice tone="info">{t('specs.contracts.read.unreadable')}</Notice>
+  if (state.status === 'tooMany') return <Notice tone="info">{t('specs.contracts.errors.tooManyReferences')}</Notice>
   if (state.status === 'failed')
     return (
       <div className="flex flex-col items-start gap-2" data-contract-read-failed="">
@@ -129,7 +133,7 @@ function Routes({ outline, texts, client, requirementsHref, onShowLine }: Omit<C
           {t(events ? 'specs.contracts.read.asyncapi' : 'specs.contracts.read.openapi', { version: outline.formatVersion })}
           {outline.version && <> · {t('specs.contracts.read.version', { version: outline.version })}</>}
         </p>
-        {outline.description && <p className="max-w-prose whitespace-pre-line break-words text-label-sm">{outline.description}</p>}
+        <Description text={outline.description} />
         {outline.servers.length > 0 && (
           <p className="break-words text-label-sm text-foreground/70">
             {t('specs.contracts.read.servers')} <span className="font-mono">{outline.servers.join(', ')}</span>
@@ -275,7 +279,7 @@ export function ContractRouteBody({ details }: { details: ContractRouteDetails }
   const events = details.method === 'SEND' || details.method === 'RECEIVE'
   return (
     <div className="flex flex-col gap-4" data-contract-route-details={details.id}>
-      {details.description && <p className="max-w-prose whitespace-pre-line break-words text-label-sm">{details.description}</p>}
+      <Description text={details.description} />
       {details.access.length > 0 && (
         <p className="break-words text-label-sm">
           <span className="font-medium">{t('specs.contracts.read.access')}</span> {details.access.join(', ')}
@@ -288,7 +292,7 @@ export function ContractRouteBody({ details }: { details: ContractRouteDetails }
           {details.body && (
             <div className="flex flex-col gap-2">
               <p className="text-label-sm font-medium">{t(details.body.required ? 'specs.contracts.read.bodyRequired' : 'specs.contracts.read.body')}</p>
-              {details.body.description && <p className="max-w-prose whitespace-pre-line break-words text-label-sm">{details.body.description}</p>}
+              <Description text={details.body.description} />
               {details.body.content.map((content, i) => <Content key={`${i}:${content.type}`} content={content} />)}
             </div>
           )}
@@ -298,15 +302,25 @@ export function ContractRouteBody({ details }: { details: ContractRouteDetails }
         {details.outputs.length === 0 && <p className="text-label-sm text-foreground/70">{t(events ? 'specs.contracts.read.noMessages' : 'specs.contracts.read.noOutputs')}</p>}
         {details.outputs.map((output, i) => (
           <div key={`${i}:${output.name}`} className="flex flex-col gap-2 border-l-2 border-border pl-3" data-contract-output={output.name}>
-            <p className="break-words text-label-sm">
-              <span className="font-mono font-medium">{output.name}</span>
-              {output.description && <> · {output.description}</>}
-            </p>
+            <div className="flex flex-col gap-0.5">
+              <p className="break-words font-mono text-label-sm font-medium">{output.name}</p>
+              <Description text={output.description} />
+            </div>
             {output.headers.length > 0 && <Inputs inputs={output.headers} />}
             {output.content.map((content, j) => <Content key={`${j}:${content.type}`} content={content} />)}
           </div>
         ))}
       </Part>
+    </div>
+  )
+}
+
+/** The words of the file about one of its parts: Markdown, as both standards say. Drawn as a comment is: no HTML, no pictures, and only links that are safe to open. */
+function Description({ text, className = 'max-w-prose' }: { text: string | null; className?: string }) {
+  if (!text) return null
+  return (
+    <div className={className} data-contract-description="">
+      <CommentMarkdown body={text} mentionLabel={(name) => name} />
     </div>
   )
 }
@@ -343,7 +357,7 @@ function Inputs({ inputs }: { inputs: readonly ContractInput[] }) {
           <span className="break-all font-mono font-medium">{input.name}</span>
           {input.in && <span className="text-foreground/70">{PLACES.has(input.in) ? t(`specs.contracts.read.in.${input.in}`) : input.in}</span>}
           <Facts type={input.type} required={input.required} limits={input.limits} />
-          {input.description && <span className="w-full break-words pl-4">{input.description}</span>}
+          <Description text={input.description} className="w-full pl-4" />
         </li>
       ))}
     </ul>
@@ -383,7 +397,7 @@ function SchemaRows({ rows }: { rows: readonly SchemaRow[] }) {
           )}
           <Facts type={row.schema ? `${row.schema} (${row.type})` : row.type} required={row.required} limits={row.limits} />
           {row.again && <span className="text-foreground/70">{t('specs.contracts.read.again')}</span>}
-          {row.description && <span className="w-full break-words">{row.description}</span>}
+          <Description text={row.description} className="w-full" />
         </li>
       ))}
     </ul>
