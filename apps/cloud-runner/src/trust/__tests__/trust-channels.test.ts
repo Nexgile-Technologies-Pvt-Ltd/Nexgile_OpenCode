@@ -15,7 +15,7 @@ import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
 import { createChannelGuard } from '../../channel-guard.ts'
 import { setLogWriters } from '../../log.ts'
 import { registerTrustHandlers, setTrustService, trustOverrides } from '../channels.ts'
-import { REFUSED_PATH, TrustService } from '../service.ts'
+import { REFUSED_PATH, REFUSED_WORKSPACE_ROOT, TrustService } from '../service.ts'
 import { clonedCheckout, git, restoreTrustedFolders, saveTrustedFolders, untrustAllIn } from './fixtures.ts'
 
 const posix = process.platform !== 'win32'
@@ -65,6 +65,7 @@ function guardedServer() {
   // Core's own handlers, as server-core registers them: never called in the cloud
   server.handle(RPC_CHANNELS.trust.ADD, () => { coreCalls.push('add'); return { success: true, folders: [] } })
   server.handle(RPC_CHANNELS.trust.REMOVE, () => { coreCalls.push('remove'); return { success: true, folders: [] } })
+  server.handle(RPC_CHANNELS.trust.REFUSAL, () => { coreCalls.push('refusal'); return null })
   registerTrustHandlers(server)
   expect(guard.unusedOverrides()).toEqual([])
   return raw
@@ -161,5 +162,29 @@ describe.skipIf(!posix)('trust channels', () => {
       expect((error as Error).message).toBe(REFUSED_PATH)
     }
     expect(isFolderTrusted('/data')).toBe(false)
+  })
+
+  it('says why a folder can never be trusted, so that the app offers no button for it (#1112)', async () => {
+    const app = clonedCheckout(base, 'why', join(base, 'workspace', 'acme', 'why'), { 'README.md': '# why\n' })
+    mkdirSync(join(base, 'workspace', 'e2e'), { recursive: true })
+    setTrustService(new TrustService({
+      configDir: join(base, 'config'),
+      workspaceRoot: join(base, 'workspace'),
+      checkouts: () => [{ nameWithOwner: 'acme/why', path: app.checkout, defaultBranch: 'main' }],
+      emit: () => {},
+      statusChanged: () => {},
+    }))
+    const raw = guardedServer()
+    for (const role of ['viewer', 'editor', 'owner'] as const) {
+      const why = (path: string) => raw.call(RPC_CHANNELS.trust.REFUSAL, ctx(person(role)), path)
+      expect(await why(app.checkout)).toBeNull()
+      expect(await why(join(base, 'workspace', 'e2e'))).toBe(REFUSED_PATH)
+      expect(await why(join(app.checkout, '..', 'why'))).toBeNull()
+      expect(await why(`${app.checkout}/../../e2e`)).toBe(REFUSED_PATH)
+      expect(await why(join(base, 'workspace'))).toBe(REFUSED_WORKSPACE_ROOT)
+    }
+    setTrustService(null)
+    expect(await guardedServer().call(RPC_CHANNELS.trust.REFUSAL, ctx(person('owner')), app.checkout)).toBe(REFUSED_PATH)
+    expect(coreCalls).toEqual([])
   })
 })

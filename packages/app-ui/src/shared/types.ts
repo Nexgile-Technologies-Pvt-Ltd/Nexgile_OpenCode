@@ -754,6 +754,8 @@ export interface ElectronAPI {
   addTrustedFolder(path: string): Promise<{ success: boolean; error?: string; folders?: Array<{ path: string; addedAt: string }> }>
   removeTrustedFolder(path: string): Promise<{ success: boolean; error?: string; folders?: Array<{ path: string; addedAt: string }> }>
   isFolderTrusted(path: string): Promise<boolean>
+  /** Why this folder can never be trusted (in the cloud: only a connected repository can), or null when it can be */
+  getTrustRefusal(path: string): Promise<string | null>
   /** A folder was trusted, or is no longer, here or on another member's page */
   onTrustChanged(callback: () => void): () => void
   /** Workspace permission preset (issue #13), or null for none */

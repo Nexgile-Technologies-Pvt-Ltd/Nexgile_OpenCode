@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ShieldAlert } from 'lucide-react'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { useRoleAllows } from '@/host'
+import { useTrustRefusal } from '@/hooks/useTrustRefusal'
 import { ComposerNotice } from './ComposerNotice'
 
 export interface FolderTrustBannerProps {
@@ -24,9 +25,15 @@ export interface FolderTrustBannerProps {
  * skills, context files, agents, steering and hooks from it are off, and shell commands ask
  * first, also in Guarded and Execute mode. The project chat shows it too, with its own words
  * (threads run only in a trusted folder). In a cloud workspace only its owner may trust a
- * folder: the others read who can instead of getting an action that is refused.
+ * folder: the others read who can instead of getting an action that is refused. A folder nobody
+ * can trust there (one that is no connected repository) says so, to everyone, without a button.
  */
-export function FolderTrustBanner({ folder, onTrust, message, busy, className, ...rest }: FolderTrustBannerProps) {
+export function FolderTrustBanner(props: FolderTrustBannerProps) {
+  return <FolderTrustNotice {...props} refusal={useTrustRefusal(props.folder)} />
+}
+
+/** The notice, once it is known whether the folder can be trusted at all (`refusal`: why not). */
+export function FolderTrustNotice({ folder, onTrust, message, busy, className, refusal, ...rest }: FolderTrustBannerProps & { refusal: string | null }) {
   const { t } = useTranslation()
   const name = folderName(folder)
   const mayTrust = useRoleAllows(RPC_CHANNELS.trust.ADD)
@@ -34,14 +41,14 @@ export function FolderTrustBanner({ folder, onTrust, message, busy, className, .
     <ComposerNotice
       icon={<ShieldAlert />}
       actionLabel={t('chat.folderTrust.action')}
-      onAction={mayTrust ? onTrust : undefined}
+      onAction={mayTrust && !refusal ? onTrust : undefined}
       actionDisabled={busy}
       title={folder}
       className={className}
       data-testid={rest['data-testid'] ?? 'folder-trust-banner'}
     >
       {message ?? t('chat.folderTrust.title', { folder: name })}
-      {!mayTrust && ` ${t('chat.folderTrust.ownerOnly')}`}
+      {refusal ? ` ${refusal}` : !mayTrust && ` ${t('chat.folderTrust.ownerOnly')}`}
     </ComposerNotice>
   )
 }

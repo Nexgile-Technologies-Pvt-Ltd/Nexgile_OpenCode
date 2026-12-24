@@ -389,6 +389,8 @@ export const RPC_CHANNELS = {
     ADD: 'trust:add',
     REMOVE: 'trust:remove',
     CHECK: 'trust:check',
+    /** Why this folder can never be trusted here, or null when its owner may trust it */
+    REFUSAL: 'trust:refusal',
     /** Push: a folder was trusted, or is no longer; ask again (no payload) */
     CHANGED: 'trust:changed',
   },

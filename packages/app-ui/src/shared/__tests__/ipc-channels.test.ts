@@ -899,6 +899,7 @@ const EXPECTED_CHANNELS: string[] = [
   'trust:changed',
   'trust:check',
   'trust:list',
+  'trust:refusal',
   'trust:remove',
   'update:available',
   'update:check',

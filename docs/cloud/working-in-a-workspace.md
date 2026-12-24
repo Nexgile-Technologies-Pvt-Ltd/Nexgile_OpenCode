@@ -188,7 +188,8 @@ only view this workspace, so that change was not made.", and what you typed stay
 let you make changes.
 
 Only the owner may trust a folder. Everyone else reads above the message box that it is not trusted yet and that the
-owner can trust it.
+owner can trust it. Only a connected repository can be trusted: a folder you or the agent made beside the repositories stays
+untrusted, and the line above the message box says so.
 
 ## Links to a screen
 

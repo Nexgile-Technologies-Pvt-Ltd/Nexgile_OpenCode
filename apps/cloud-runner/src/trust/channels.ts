@@ -5,7 +5,8 @@
  * - `cloud-workspace:untrust-repository` (editor): `(path) => TrustSummary`;
  * - overrides of core's `trust:add` and `trust:remove` (owner): the same checks, record and events as the two above,
  *   with the HEAD checked out now for `trust:add` (the Settings screen shows no summary), answering core's
- *   `{ success, folders }`. `trust:list` and `trust:check` stay core's (viewer).
+ *   `{ success, folders }`; and of `trust:refusal` (viewer): why a folder can never be trusted here, so that the app
+ *   offers no button for it. `trust:list` and `trust:check` stay core's (viewer).
  *
  * Until the runner has its trust service (dev mode without a platform has no connected repository), every path is
  * refused with `NOT_OFFERED_IN_CLOUD`.
@@ -56,5 +57,6 @@ export function trustOverrides(): Record<string, ChannelOverride> {
       await current().untrust(principalOf(ctx), path)
       return { success: true, folders: listTrustedFolders() }
     },
+    [RPC_CHANNELS.trust.REFUSAL]: () => async (_ctx, path: unknown) => service ? service.refusal(path) : REFUSED_PATH,
   }
 }
