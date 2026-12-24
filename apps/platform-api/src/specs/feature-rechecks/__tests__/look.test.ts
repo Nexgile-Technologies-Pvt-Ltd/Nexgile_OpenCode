@@ -11,8 +11,9 @@ const tree = (files: Files) => new Map<string, TreeFile>(Object.entries(files).m
 const NAMED = new Map<string, string>()
 
 /** Compares; answers also which files were read. */
-async function compare(code: Partial<FeatureCode> & { targets: Set<string> }, before: Files, now: Files, o: { renames?: Map<string, string>; lines?: Files; lost?: boolean; room?: number } = {}) {
+async function compare(code: Partial<FeatureCode> & { targets: Set<string> }, before: Files, now: Files, o: { renames?: Map<string, string>; lines?: Files; lost?: boolean; room?: number; unknown?: string[] } = {}) {
   const [a, b] = [tree(before), tree(now)]
+  for (const path of o.unknown ?? []) a.set(path, { ...a.get(path)!, sha: '' })
   const trees: TwoTrees = { before: a, now: b, moved: new Map([...changesOfTrees(a, b).moved, ...(o.renames ?? NAMED)]), isCode: () => true }
   const read: string[] = []
   const room = { files: o.room ?? 1_000 }
@@ -32,6 +33,16 @@ describe('compareFeature', () => {
     expect(await compare(targets('src'), { 'src/a.ts': LIMIT }, { 'src/a.ts': LIMIT, 'x.ts': GIFT })).toMatchObject({ got: { verdict: 'unchanged', files: 1 }, read: [], left: 1_000 })
     expect(await compare(targets('src'), { 'src/a.ts': LIMIT }, { 'lib/a.ts': LIMIT })).toMatchObject({ got: { verdict: 'moved', moved: 1, changed: 0 }, read: [] })
     expect((await compare(targets('src'), {}, { 'x.ts': GIFT })).got).toMatchObject({ verdict: 'unknown', reason: 'no_code' })
+  })
+
+  // GitLab does not name the content of the files of a push, so the list of that commit does not either
+  test('a file whose earlier content the list does not know is read, and is unchanged when its lines are the same', async () => {
+    const before = { 'src/a.ts': LIMIT, 'src/b.ts': GIFT }
+    expect(await compare(targets('src'), before, before, { unknown: ['src/a.ts'] })).toMatchObject({ got: { verdict: 'unchanged', moved: 0, changed: 0, pairs: [] }, read: ['src/a.ts'] })
+    expect((await compare(targets('src'), before, { ...before, 'src/a.ts': LIMIT.replace('  return', '\treturn') }, { unknown: ['src/a.ts'] })).got.verdict).toBe('moved')
+    expect((await compare(targets('src'), before, { 'src/a.ts': LIMIT, 'lib/b.ts': GIFT }, { unknown: ['src/a.ts'] })).got).toMatchObject({ verdict: 'moved', moved: 1 })
+    // it is no changed file that the agent gets to read
+    expect((await compare(targets('src'), before, { ...before, 'src/b.ts': GIFT.replace('16', '19') }, { unknown: ['src/a.ts'] })).got).toMatchObject({ verdict: 'changed', changed: 1, pairs: [{ path: 'src/b.ts', previousPath: 'src/b.ts' }] })
   })
 
   test('a change, code that is gone, and lost evidence', async () => {

@@ -125,6 +125,9 @@ export type Compared = { files: number; moved: number; changed: number; gone: nu
   | { verdict: 'unknown'; reason: 'no_code' | 'too_many_files' | 'not_yet' }
 )
 
+/** A file at the same place with the same lines. */
+const isSameFile = (p: FilePair) => p.path !== null && p.path === p.previousPath && p.before !== null && p.after !== null && p.before.join('\n') === p.after.join('\n')
+
 /** Compares a feature's files; `evidenceIn`: the lines that were read for its rules, by the file they are in now; `read` reads files at the two commits. */
 export async function compareFeature(code: FeatureCode, trees: TwoTrees, evidenceIn: (path: string) => readonly string[], lostSince: boolean, room: Room, read: (pairs: readonly PairToRead[]) => Promise<FilePair[]>): Promise<Compared> {
   const files = filesOfFeature(code, trees)
@@ -136,9 +139,14 @@ export async function compareFeature(code: FeatureCode, trees: TwoTrees, evidenc
   if (files.pairs.length > RECHECK_LIMITS.filesPerFeature) return files.now.length === 0 ? { ...out, verdict: 'gone' } : { ...out, verdict: 'unknown', reason: 'too_many_files' }
   if (files.pairs.length > room.files) return { ...out, verdict: 'unknown', reason: 'not_yet' }
   room.files -= files.pairs.length
-  const both = await read(files.pairs)
+  const all = await read(files.pairs)
+  // a list made from a push does not know the content of the files of that push: they were read, and nothing is new in them
+  const same = new Set(all.filter(isSameFile).map((p) => p.path))
+  const pairs = files.pairs.filter((p) => p.path === null || !same.has(p.path))
+  if (pairs.length === 0 && !lostSince) return { ...out, pairs, verdict: files.moved > 0 ? 'moved' : 'unchanged' }
+  const both = all.filter((p) => !isSameFile(p))
   // lines of the feature that went into a file of others: the rest of that file stays theirs
-  const unsure = new Set(files.pairs.flatMap((p) => (p.unsure ? [p.path] : [])))
+  const unsure = new Set(pairs.flatMap((p) => (p.unsure ? [p.path] : [])))
   const isForeign = (p: FilePair) => {
     if (p.path === null || p.before === null || !unsure.has(p.path)) return false
     const old = codeSigns(p.before.join('\n'))
@@ -148,7 +156,7 @@ export async function compareFeature(code: FeatureCode, trees: TwoTrees, evidenc
   const own = both.filter((p) => !foreign.includes(p))
   const named = ({ path, previousPath }: PairToRead): PairToRead => ({ path, previousPath })
   out.others = foreign.map(named)
-  out.pairs = files.pairs.filter((p) => !foreign.some((f) => f.path === p.path)).map(named)
+  out.pairs = pairs.filter((p) => !foreign.some((f) => f.path === p.path)).map(named)
   let differences: Differences = differencesOf(own, foreign)
   if (mayHaveMoved(differences)) {
     const more = otherPairs(files.pairs, trees, Math.min(RECHECK_LIMITS.otherFiles, room.files))
