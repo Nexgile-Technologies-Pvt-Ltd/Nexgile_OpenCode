@@ -51,6 +51,7 @@ import { settingsProblem, type SettingsProblem } from './settings-errors'
 import { DescribePicturesPanel } from './DescribePicturesPanel'
 import { SpecsWebSearchPanel } from './SpecsWebSearchPanel'
 import {
+  connectionChoiceName,
   aiPageControls,
   aiProblem,
   atConnectionLimit,
@@ -550,7 +551,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
           >
             <option value="">{t('web.settings.ai.none')}</option>
             {form.defaultConnectionSlug && !slugs.includes(form.defaultConnectionSlug) && <option value={form.defaultConnectionSlug}>{form.defaultConnectionSlug}</option>}
-            {connections.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+            {connections.map(c => <option key={c.slug} value={c.slug}>{connectionChoiceName(c, connections)}</option>)}
           </select>
           <p id={`${id}-default-hint`} className="text-label-sm text-tertiary">{t('web.settings.ai.defaultConnectionHint')}</p>
           {fieldProblem('defaultConnectionSlug') && <p id={`${id}-default-error`} className="text-label-sm text-destructive">{fieldProblem('defaultConnectionSlug')}</p>}

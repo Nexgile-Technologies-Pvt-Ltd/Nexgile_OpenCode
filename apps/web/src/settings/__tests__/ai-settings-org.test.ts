@@ -30,6 +30,7 @@ import {
   apiKeyProblem,
   atConnectionLimit,
   baseUrlKeysOf,
+  connectionChoiceName,
   connectionFormOf,
   connectionProblems,
   createBody,
@@ -496,5 +497,12 @@ describe('the last error a workspace reported (WEB-17)', () => {
     expect(AiConnectionSchema.parse(stored()).lastError).toBeNull()
     expect(AiConnectionSchema.parse(stored({ lastError: LAST })).lastError).toEqual(LAST)
     expect(AiConnectionSchema.safeParse(stored({ lastError: { ...LAST, message: 'Incorrect API key provided' } as never })).success).toBe(false)
+  })
+})
+
+describe('choosing the default connection', () => {
+  test('two connections of one name are told apart; a name of its own stays as it is', () => {
+    const all = [{ slug: 'model', name: 'Test model' }, { slug: 'model-2', name: 'Test model' }, { slug: 'other', name: 'Other' }]
+    expect(all.map(connection => connectionChoiceName(connection, all))).toEqual(['Test model (org-model)', 'Test model (org-model-2)', 'Other'])
   })
 })

@@ -384,6 +384,12 @@ export function workspaceSlugOf(slug: string): string {
   return `${ORG_CONNECTION_SLUG_PREFIX}${slug}`
 }
 
+/** A connection's name in a list to choose from. Two may have one name: those also say their name in the workspaces. */
+export function connectionChoiceName(connection: Pick<AiConnection, 'slug' | 'name'>, connections: readonly Pick<AiConnection, 'slug' | 'name'>[]): string {
+  const shared = connections.some(other => other.slug !== connection.slug && other.name === connection.name)
+  return shared ? `${connection.name} (${workspaceSlugOf(connection.slug)})` : connection.name
+}
+
 /** The body of Add connection. */
 export function createBody(form: ConnectionForm, taken: readonly string[]): CreateAiConnectionBody {
   const models = linesOf(form.models)
