@@ -92,6 +92,14 @@ describe('cloud-workspace:check-egress', () => {
     expect(checkEgress(gatewayAllowList({ NEXGILE_ENV: 'production', NEXGILE_EGRESS_ALLOWED_DOMAINS: 'host.docker.internal:4130' }), { hosts: ['host.docker.internal:4130'] }).refused).toEqual(['host.docker.internal:4130'])
     expect(checkEgress(gatewayAllowList({ NEXGILE_ENV: 'development', NEXGILE_EGRESS_ALLOWED_DOMAINS: 'host.docker.internal:4130' }), { hosts: ['host.docker.internal:4130'] }).allowed).toEqual(['host.docker.internal:4130'])
   })
+
+  it('knows that the local stack lets its fake OAuth MCP server through once an organisation allows the stack\'s host', () => {
+    const hosts = ['host.docker.internal:4130', 'host.docker.internal:4101']
+    const answer = (environment: string, list: string) => checkEgress(gatewayAllowList({ NEXGILE_ENV: environment, NEXGILE_EGRESS_ALLOWED_DOMAINS: list }), { hosts }).allowed
+    expect(answer('development', 'mcp.acme.example,host.docker.internal')).toEqual(['host.docker.internal:4130'])
+    expect(answer('development', 'mcp.acme.example')).toEqual([])
+    expect(answer('production', 'mcp.acme.example')).toEqual([])
+  })
 })
 
 describe('cloud-workspace:list-sources', () => {

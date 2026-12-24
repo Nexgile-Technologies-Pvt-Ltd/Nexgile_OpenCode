@@ -45,6 +45,9 @@ export const DEV_HOST = 'host.docker.internal'
  * LLM (4120) and WEB-16's fake OAuth MCP server (4130). A constant, not configuration.
  */
 export const DEV_HOST_PORTS: readonly number[] = [4100, 4101, 4110, 4111, 4112, 4120, 4130]
+/** WEB-16's fake OAuth MCP server among them. */
+export const DEV_OAUTH_MCP_PORT = 4130
+export const DEV_OAUTH_MCP_HOST = `${DEV_HOST}:${DEV_OAUTH_MCP_PORT}`
 
 export const ENVIRONMENTS = ['development', 'test', 'staging', 'production'] as const
 export type EgressEnvironment = (typeof ENVIRONMENTS)[number]
