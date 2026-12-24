@@ -46,6 +46,31 @@ describe('mergeSubtaskRows', () => {
     expect(rows[0]).toMatchObject({ sessionId: 'new-run', runState: 'done' })
   })
 
+  it('a step the last run has not come to is pending, though an earlier run did it (#1252)', () => {
+    const nodes: SpecNodeSummary[] = ['plan', 'approve', 'implement'].map(id => ({ id, title: id }))
+    const rows = mergeSubtaskRows(
+      nodes,
+      [
+        child({ id: 'plan-1', taskNodeId: 'plan', taskRunId: 'run-1', runState: 'done', createdAt: 1 }),
+        child({ id: 'implement-1', taskNodeId: 'implement', taskRunId: 'run-1', runState: 'done', createdAt: 2 }),
+        child({ id: 'plan-2', taskNodeId: 'plan', taskRunId: 'run-2', runState: 'done', createdAt: 3 }),
+      ],
+      'm'
+    )
+    expect(rows.map(r => [r.id, r.runState])).toEqual([['plan-2', 'done'], ['node:approve', 'pending'], ['node:implement', 'pending']])
+  })
+
+  it('a finished task leaves out the steps that needed no chat; one that never ran keeps its steps (#1252)', () => {
+    const nodes: SpecNodeSummary[] = ['review', 'filter', 'report'].map(id => ({ id, title: id }))
+    const ran = [
+      child({ id: 'r', taskNodeId: 'review', taskRunId: 'run-1', runState: 'done', createdAt: 1 }),
+      child({ id: 's', taskNodeId: 'report', taskRunId: 'run-1', runState: 'done', createdAt: 2 }),
+    ]
+    expect(mergeSubtaskRows(nodes, ran, 'm', true).map(r => r.id)).toEqual(['r', 's'])
+    expect(mergeSubtaskRows(nodes, ran, 'm', false).map(r => r.id)).toEqual(['r', 'node:filter', 's'])
+    expect(mergeSubtaskRows(nodes, [], 'm', true)).toHaveLength(3)
+  })
+
   it('an adopted quick-add node binds back to its original session via the qa- id', () => {
     const sessionId = '260703-agile-moor'
     const nodes: SpecNodeSummary[] = [{ id: quickAddNodeId(sessionId), title: 'Task 2' }]
