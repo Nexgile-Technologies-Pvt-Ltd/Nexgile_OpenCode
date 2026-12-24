@@ -7,6 +7,7 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PAST_VERSION_LIMITS, type PastVersionRowProblem, type PastVersionTable, type PastVersionTableRow, type SpecProjectDetail } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
@@ -135,7 +136,7 @@ export function TableDialog({ client, orgId, projectId, onClose }: { client: Pas
       description={
         <>
           <p>{t('specs.pastVersions.table.about')}</p>
-          <p>{t('specs.pastVersions.table.columns', { rows: PAST_VERSION_LIMITS.tableRows })}</p>
+          <p>{t('specs.pastVersions.table.columns', { rows: formatNumber(PAST_VERSION_LIMITS.tableRows) })}</p>
         </>
       }
       wide="lg"
