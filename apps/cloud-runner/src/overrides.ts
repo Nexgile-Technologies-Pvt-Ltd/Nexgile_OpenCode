@@ -15,6 +15,7 @@
  *   accept only paths whose real path is inside the workspace's folders (`getWorkbenchAllowedDirs`: its
  *   root, working folder and its sessions' folders) or the temporary folder, then call core's handler,
  *   which applies its own checks too. A refused path throws "Access denied" like core's own check does.
+ *   The folder picker (`folderPickerOverride`) also shows the way down to those folders.
  *
  * The composer's `#url` (`chatContext:resolve` with `provider: 'url'`) is resolved by the runner and
  * fetches public addresses only (`url-guard.ts`).
@@ -44,7 +45,7 @@
  */
 import { tmpdir, homedir } from 'node:os'
 import { realpath } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, normalize } from 'node:path'
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path'
 import type { HandlerDeps } from '@nexgile/server-core/handlers'
 import { getWorkbenchAllowedDirs } from '@nexgile/server-core/handlers/rpc/workbench'
 import { WORKSPACE_UPLOADS_DIR } from '@nexgile/server-core/handlers/rpc/files-upload'
@@ -52,7 +53,7 @@ import type { RequestContext } from '@nexgile/server-core/transport'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { parseTaskYaml } from '@nexgile/shared/tasks'
-import { CodedError, RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { CodedError, RPC_CHANNELS, type DirectoryListingResult } from '@nexgile/shared/protocol'
 import type { ChannelOverride } from './channel-guard.ts'
 import { isInside } from './config.ts'
 import { DISK_FULL_CHANNELS, diskFullOverride } from './disk-watch.ts'
@@ -171,7 +172,6 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.shell.OPEN_FILE]: firstArg,
   [RPC_CHANNELS.shell.SHOW_IN_FOLDER]: firstArg,
   [RPC_CHANNELS.fs.SEARCH]: firstArg,
-  [RPC_CHANNELS.fs.LIST_DIRECTORY]: firstArg,
   [RPC_CHANNELS.workbench.READ_TEXT_FILE]: firstArg,
   [RPC_CHANNELS.workbench.WRITE_TEXT_FILE]: firstArg,
   [RPC_CHANNELS.workbench.LIST_FILES]: firstArg,
@@ -336,6 +336,58 @@ export function watchedPathsOverride(deps: HandlerDeps): ChannelOverride {
 }
 
 /**
+ * The folder picker. `~` is where it starts when the form names no folder yet: the checkouts folder, not the runner's
+ * own home folder. A folder above the workspace's folders lists only the way to them, so the picker's path leads back
+ * up and into another repository; what else is there stays unsaid.
+ */
+export function folderPickerOverride(deps: HandlerDeps, workspaceRoot: string | null): ChannelOverride {
+  return core => async (ctx, dirPath: unknown, ...rest: unknown[]) => {
+    const asked = dirPath === '~' && workspaceRoot ? workspaceRoot : dirPath
+    const allowed = getWorkbenchAllowedDirs(deps, ctx.workspaceId)
+    if (await insideWorkspaceFolders([asked], allowed)) return core(ctx, asked, ...rest)
+    // The app's own folder of the workspace (its chats, sources and settings) is no folder to work in
+    const own = ctx.workspaceId ? getWorkspaceByNameOrId(ctx.workspaceId)?.rootPath : undefined
+    const folders = own ? allowed.filter(dir => !isInside(dir, own)) : allowed
+    const way = workspaceRoot && typeof asked === 'string' ? await wayToFolders(asked, workspaceRoot, folders) : null
+    if (!way) {
+      pathRefused(ctx, RPC_CHANNELS.fs.LIST_DIRECTORY)
+      throw new Error(OUTSIDE_WORKSPACE_REFUSED)
+    }
+    return way
+  }
+}
+
+/** The folders of `asked` that lead to one of `folders` below `workspaceRoot`; null when none does. */
+async function wayToFolders(asked: string, workspaceRoot: string, folders: string[]): Promise<DirectoryListingResult | null> {
+  if (!isAbsolute(asked)) return null
+  const currentPath = resolve(asked)
+  const names = new Set<string>()
+  for (const dir of folders.map(folder => resolve(folder))) {
+    if (dir === currentPath || !isInside(dir, workspaceRoot) || !isInside(dir, currentPath)) continue
+    // A repository whose checkout failed has no folder to go to
+    if (await realOrNull(dir)) names.add(relative(currentPath, dir).split(sep)[0]!)
+  }
+  if (names.size === 0) return null
+  const entries = [...names]
+    .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+    .map(name => ({ name, path: join(currentPath, name), isSymlink: false }))
+  const breadcrumbs: DirectoryListingResult['breadcrumbs'] = []
+  for (let path = currentPath; ; path = dirname(path)) {
+    breadcrumbs.unshift({ name: basename(path) || path, path })
+    if (dirname(path) === path) break
+  }
+  return {
+    currentPath,
+    parentPath: dirname(currentPath) === currentPath ? null : dirname(currentPath),
+    breadcrumbs,
+    platform: process.platform as DirectoryListingResult['platform'],
+    truncated: false,
+    totalEntries: entries.length,
+    entries,
+  }
+}
+
+/**
  * WEB-09: the channels that make a settings file and answer its path for the app's editor, each with the scopes a
  * runner opens: the workspace's and a folder's (`project`), never the person's own (`user`, `global`).
  */
@@ -479,6 +531,7 @@ export function runnerOverrides(
   const out: Record<string, ChannelOverride> = { [RPC_CHANNELS.file.READ_USER_ATTACHMENT]: readUserAttachmentOverride() }
   for (const [channel, pathsOf] of Object.entries(CONFINED_PATH_CHANNELS)) out[channel] = confinedPathOverride(channel, deps, pathsOf)
   for (const channel of WATCHED_PATH_CHANNELS) out[channel] = watchedPathsOverride(deps)
+  out[RPC_CHANNELS.fs.LIST_DIRECTORY] = folderPickerOverride(deps, options.workspaceRoot ?? null)
   for (const [channel, foldersOf] of Object.entries(WORKING_FOLDER_CHANNELS)) {
     const working = workingFolderOverride(channel, options.workspaceRoot ?? null, foldersOf)
     const confined = out[channel]

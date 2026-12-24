@@ -103,6 +103,14 @@ export function createBlocker(draft: ProjectDraft, check: ProjectFolderCheck | n
   return null
 }
 
+/**
+ * The folder in which the GitHub CLI is checked: none while the form's folder was found unusable. That folder says so
+ * itself, and `gh` must not be blamed for the same path.
+ */
+export function githubCheckFolder(folder: string, check: ProjectFolderCheck | null, checkedPath: string | null): string {
+  return check && checkedPath === folder && !check.readable ? '' : folder
+}
+
 /** Whether the form's "Threads open pull requests on GitHub" is ticked (it starts ticked). */
 export function wantsPullRequests(draft: Pick<ProjectDraft, 'threadsOpenPullRequests'>): boolean {
   return draft.threadsOpenPullRequests !== false

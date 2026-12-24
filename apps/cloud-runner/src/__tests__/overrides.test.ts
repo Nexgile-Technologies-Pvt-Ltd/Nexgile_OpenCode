@@ -7,15 +7,15 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { HandlerDeps } from '@nexgile/server-core/handlers'
 import type { HandlerFn, RequestContext } from '@nexgile/server-core/transport'
-import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { RPC_CHANNELS, type DirectoryListingResult } from '@nexgile/shared/protocol'
 import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
 import { setLogWriters } from '../log.ts'
 import { DISK_FULL_CHANNELS } from '../disk-watch.ts'
 import { providerOverrides } from '../providers/channels.ts'
-import { CONFIG_FILE_CHANNELS, CONFIG_FILE_REFUSED, CONFINED_PATH_CHANNELS, configFileOverride, confinedPathOverride, insideWorkspaceFolders, OUTSIDE_WORKSPACE_REFUSED, readUserAttachmentOverride, resetFolderOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER, WATCHED_PATH_CHANNELS, watchedPathsOverride, WORKING_FOLDER_CHANNELS, WORKING_FOLDER_REFUSED, workingFolderOverride } from '../overrides.ts'
+import { CONFIG_FILE_CHANNELS, CONFIG_FILE_REFUSED, CONFINED_PATH_CHANNELS, configFileOverride, confinedPathOverride, folderPickerOverride, insideWorkspaceFolders, OUTSIDE_WORKSPACE_REFUSED, readUserAttachmentOverride, resetFolderOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER, WATCHED_PATH_CHANNELS, watchedPathsOverride, WORKING_FOLDER_CHANNELS, WORKING_FOLDER_REFUSED, workingFolderOverride } from '../overrides.ts'
 
 let lines: string[] = []
 let restoreLog: () => void
@@ -267,6 +267,53 @@ describe.skipIf(!posix)('what a page watches', () => {
   })
 })
 
+describe.skipIf(!posix)('the folder picker', () => {
+  const root = join(base, 'workspace')
+  const failed = join(root, 'team', 'checkout-failed')
+  const deps = {
+    sessionManager: { getSessions: () => [repo, join(root, 'team', 'old system'), failed].map(workingDirectory => ({ workingDirectory, additionalDirectories: [], sessionFolderPath: undefined })) },
+  } as unknown as HandlerDeps
+  beforeAll(() => mkdirSync(join(root, 'team', 'old system', 'src'), { recursive: true }))
+  const picker = () => {
+    const { core, calls } = recorder()
+    const list = folderPickerOverride(deps, root)(core)
+    return { calls, list: (path: unknown) => list(ctx('ws-unknown-to-config'), path) as Promise<DirectoryListingResult> }
+  }
+
+  it('starts at the repositories of the workspace, not in the home folder of the runner', async () => {
+    const { list, calls } = picker()
+    const start = await list('~')
+    expect(start.currentPath).toBe(root)
+    expect(start.entries).toEqual([
+      { name: 'repo', path: repo, isSymlink: false },
+      { name: 'team', path: join(root, 'team'), isSymlink: false },
+    ])
+    expect(calls).toHaveLength(0)
+    await expect(list(home)).rejects.toThrow(OUTSIDE_WORKSPACE_REFUSED)
+  })
+
+  it('leads from one repository up and into another, and names nothing else on the way', async () => {
+    const { list, calls } = picker()
+    await list(join(repo, 'docs'))
+    expect(calls).toEqual([[join(repo, 'docs')]])
+    const above = await list(base)
+    expect(above.entries.map(entry => entry.name)).toEqual(['workspace'])
+    expect(above.breadcrumbs.at(-1)).toEqual({ name: basename(base), path: base })
+    // The repository whose checkout failed has no folder
+    expect((await list(join(root, 'team'))).entries.map(entry => entry.name)).toEqual(['old system'])
+    const top = await list('/')
+    expect(top.parentPath).toBeNull()
+    expect(top.breadcrumbs).toEqual([{ name: '/', path: '/' }])
+    expect(top.entries).toHaveLength(1)
+  })
+
+  it('refuses every other folder, one beside a repository too', async () => {
+    const { list, calls } = picker()
+    for (const path of [config, join(root, 'team', 'other'), 'relative', 42]) await expect(list(path)).rejects.toThrow(OUTSIDE_WORKSPACE_REFUSED)
+    expect(calls).toHaveLength(0)
+  })
+})
+
 describe('runnerOverrides', () => {
   const deps = { sessionManager: { getSessions: () => [] } } as unknown as HandlerDeps
 
@@ -275,6 +322,8 @@ describe('runnerOverrides', () => {
       RPC_CHANNELS.file.READ_USER_ATTACHMENT,
       ...Object.keys(CONFINED_PATH_CHANNELS),
       ...WATCHED_PATH_CHANNELS,
+      // The folder picker's own way to the workspace's folders
+      RPC_CHANNELS.fs.LIST_DIRECTORY,
       ...DISK_FULL_CHANNELS,
       RPC_CHANNELS.sessions.CANCEL,
       RPC_CHANNELS.sessions.DELETE,

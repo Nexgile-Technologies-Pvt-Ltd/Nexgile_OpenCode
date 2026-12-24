@@ -59,6 +59,7 @@ import {
   addDraftFiles,
   buildCreateProjectInput,
   createBlocker,
+  githubCheckFolder,
   emptyProjectDraft,
   fileBaseName,
   folderBaseName,
@@ -194,6 +195,7 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
   }, [workspaceId])
 
   const checkGh = threadsEnabled && wantsPullRequests(draft)
+  const ghFolder = githubCheckFolder(folder, check, checkedPath)
 
   // Check gh while pull requests are ticked: when the form opens, and in the folder once it is set.
   React.useEffect(() => {
@@ -203,9 +205,9 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
       setGhChecking(false)
       return
     }
-    const timer = setTimeout(() => { void runGhCheck(folder) }, FOLDER_CHECK_DEBOUNCE_MS)
+    const timer = setTimeout(() => { void runGhCheck(ghFolder) }, FOLDER_CHECK_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [open, step, checkGh, folder, runGhCheck])
+  }, [open, step, checkGh, ghFolder, runGhCheck])
 
   // Check the folder whenever it changes (debounced while typing a path).
   React.useEffect(() => {
@@ -449,7 +451,7 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
                 gh={checkGh ? { check: ghCheck, checking: ghChecking } : null}
                 onCheckAgain={() => {
                   if (folder) void runCheck(folder)
-                  if (checkGh) void runGhCheck(folder)
+                  if (checkGh) void runGhCheck(ghFolder)
                 }}
               />
             )}
@@ -715,7 +717,7 @@ function BeforeYouStart({
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               <span className="min-w-0">
                 {problemText(problem)}
-                {problem.detail && <span className="block truncate font-mono text-tertiary" title={problem.detail}>{problem.detail}</span>}
+                {problem.detail && <span className="block break-words font-mono text-tertiary">{problem.detail}</span>}
               </span>
             </li>
           ))}
@@ -744,7 +746,7 @@ function BeforeYouStart({
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               <span className="min-w-0">
                 {t(`newProject.problem.${gh.check.problem ?? 'gh-error'}`)}
-                {gh.check.detail && <span className="block truncate font-mono text-tertiary" title={gh.check.detail}>{gh.check.detail}</span>}
+                {gh.check.detail && <span className="block break-words font-mono text-tertiary">{gh.check.detail}</span>}
               </span>
             </div>
           )}

@@ -9,6 +9,7 @@ import {
   createBlocker,
   emptyProjectDraft,
   folderBaseName,
+  githubCheckFolder,
   importCandidates,
   isDraftWorthKeeping,
   parseProjectDraft,
@@ -19,6 +20,16 @@ import {
 const draft = (patch: Partial<ProjectDraft>): ProjectDraft => ({ ...emptyProjectDraft('scratch'), ...patch })
 const passed = (path: string): ProjectFolderCheck => ({ path, readable: true, isGitRepository: false, problems: [], checkedAt: 1 })
 const failed = (path: string): ProjectFolderCheck => ({ path, readable: false, isGitRepository: false, problems: [{ code: 'missing' }], checkedAt: 1 })
+
+describe('githubCheckFolder', () => {
+  it('checks gh in the folder, and without it once that folder was found unusable', () => {
+    expect(githubCheckFolder('/work/app', null, null)).toBe('/work/app')
+    expect(githubCheckFolder('/work/app', passed('/work/app'), '/work/app')).toBe('/work/app')
+    expect(githubCheckFolder('/work/app', failed('/work/app'), '/work/app')).toBe('')
+    // The answer was for the path typed before
+    expect(githubCheckFolder('/work/app2', failed('/work/app'), '/work/app')).toBe('/work/app2')
+  })
+})
 
 describe('createBlocker', () => {
   it('needs a name', () => {
