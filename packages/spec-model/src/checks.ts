@@ -474,7 +474,9 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
 
   // DSI-7: what is still open about a feature that uses AI
   if (requirements !== undefined && options.aiTestSets) {
-    for (const f of aiFindings(requirements, options.aiTestSets, { language: options.language, parsed })) {
+    // the names of what is open are those the document uses, also where the project writes in another language
+    const language = languages.find((l) => l.file === 'requirements')?.language ?? options.language;
+    for (const f of aiFindings(requirements, options.aiTestSets, { language, parsed })) {
       findings.push({ code: f.code, source: 'ai', severity: f.severity, file: 'requirements', line: f.line, message: f.message, messageKey: `specs.ai.checks.${f.key}`, values: f.values, ...(f.criterionId ? { criterionId: f.criterionId } : {}), ...(f.code === 'SPEC_AI_NO_TARGET' ? { qualityTopic: 'ai_answers' as const } : {}) });
     }
   }

@@ -331,4 +331,10 @@ describe('the checks', () => {
     expect(of({ tested: [], aiTestSets: [SET] })).toMatchObject([{ code: 'SPEC_AI_NO_TEST_SET', source: 'ai', severity: 'error', file: 'requirements', messageKey: 'specs.ai.checks.noTestSet', criterionId: '1.1' }]);
     expect(runSpecChecks([{ kind: 'requirements', markdown: '# X\n\n## Requirements\n' }], { aiTestSets: [] }).findings.filter((f) => f.source === 'ai')).toEqual([]);
   });
+
+  test("name what is open in the document's language, not in the project's", () => {
+    const parts = (markdown: string, language?: 'en' | 'de') => runSpecChecks([{ kind: 'requirements', markdown }], { aiTestSets: [SET], language }).findings.find((f) => f.code === 'SPEC_AI_PARTS_OPEN')?.values?.['parts'];
+    expect(parts(assistant({ leave: ['Languages', 'Model'] }), 'de')).toBe('Languages, Model');
+    expect(parts(`---\nlanguage: de\n---\n${assistant({ leave: ['Languages'] })}`, 'en')).toBe('Sprachen');
+  });
 });
