@@ -24,7 +24,7 @@
 /* Shared components own responsive layout. The web host alone follows the
  * visible viewport (keyboard resize/pan), via viewport.ts. Dynamic viewport units
  * are the pre-bootstrap/no-VisualViewport fallback, not the keyboard solution. */
-html, body, #root {
+html, body {
   overflow: hidden;
 }
 
@@ -59,6 +59,9 @@ html {
   left: var(--webui-viewport-left, 0px);
   width: var(--webui-viewport-width, calc(100vw / var(--webui-css-zoom)));
   height: var(--webui-viewport-height, calc(100dvh / var(--webui-css-zoom)));
+  /* `clip`, not `hidden`: focusing a field far down a page would scroll a hidden overflow, the header with it, and
+   * nobody could scroll it back. */
+  overflow: clip;
   box-sizing: border-box;
   /* Insets are physical viewport CSS pixels, like VisualViewport dimensions.
    * Convert once for the zoomed root; descendants already sit inside this box. */
