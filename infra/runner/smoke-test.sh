@@ -218,6 +218,8 @@ tool_ok socat "socat -V | grep -m1 'socat version'"
 tool_ok uv "uv --version" "uv 0.10.6"
 tool_ok tini "tini --version"
 tool_ok vim "vim --version"
+# A download's name with letters outside ASCII, and Java sources, need a UTF-8 locale
+tool_ok "UTF-8 locale" "locale charmap" "UTF-8"
 tool_ok bun "bun --version" "1.4.4"
 # What building a project needs: Python under its usual name, a C and a C++ compiler, npm (fetched by Bun at its first
 # use), and the PATH a command's bash gets, whose file the runner's user must be able to read

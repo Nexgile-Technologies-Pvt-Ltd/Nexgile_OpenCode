@@ -31,3 +31,16 @@ describe('the programs of Pi’s tools', () => {
     })
   }
 })
+
+/**
+ * Everything the runner starts (the agent's commands, dev servers, its browser) works in UTF-8 (#1113): in the C locale the
+ * runner's Chromium named the download "Verspätung.csv" just "download", and Java 8 to 17 took sources for ASCII.
+ */
+describe("the image's locale", () => {
+  test('is a UTF-8 one that Debian has without the locales package', () => {
+    const dockerfile = read('infra/Dockerfile.runner')
+    const runtime = dockerfile.slice(dockerfile.lastIndexOf('\nFROM '))
+    expect(runtime).toMatch(/^ENV LANG=C\.UTF-8 /m)
+    expect(read('infra/runner/smoke-test.sh')).toContain('locale charmap')
+  })
+})

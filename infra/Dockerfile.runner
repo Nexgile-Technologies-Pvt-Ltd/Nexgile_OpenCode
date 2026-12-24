@@ -385,7 +385,11 @@ RUN set -eu; \
 # the shim cannot be written there. Bun looks up a synchronous spawn's command in the PATH the process started with,
 # so the folder must be on it from the start (the runner checks it and stops otherwise). Every command's sandbox
 # hides /run/nexgile and drops the folder from PATH.
-ENV NEXGILE_RUNNER_MODE=platform \
+#
+# LANG: everything the runner starts reads and writes UTF-8. Without a locale Chromium names a download that has a letter
+# outside ASCII "download", and Java before 18 compiles and prints sources as ASCII (the agent's Maven builds).
+ENV LANG=C.UTF-8 \
+    NEXGILE_RUNNER_MODE=platform \
     NEXGILE_SANDBOX_REQUIRED=1 \
     NEXGILE_RPC_HOST=0.0.0.0 \
     NEXGILE_RPC_PORT=9100 \
