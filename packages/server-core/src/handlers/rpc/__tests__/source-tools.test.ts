@@ -7,13 +7,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
+import { ensureDefaultPermissions, permissionsConfigCache, shouldAllowToolInMode } from '@nexgile/shared/agent'
 import { loadStoredConfig, saveConfig } from '@nexgile/shared/config/storage'
 import { NO_SIGN_IN_FOUND } from '@nexgile/shared/mcp-config/server-error'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { setBundledAssetsRoot } from '@nexgile/shared/utils'
 import { getSourceCredentialManager, loadSource, saveSourceConfig, type FolderSourceConfig } from '@nexgile/shared/sources'
 import { registerSourcesHandlers } from '../sources'
 
-type ToolsAnswer = { success: boolean; error?: string; tools?: Array<{ name: string }> }
+type ToolsAnswer = { success: boolean; error?: string; tools?: Array<{ name: string; allowed?: boolean }> }
 
 const WORKSPACE = 'ws-source-tools'
 const NEEDS_SIGN_IN = 'Source requires authentication'
@@ -26,6 +29,7 @@ let broken = false
 /** Whether the server publishes where one signs in to it, and the headers of the last request to its MCP address. */
 let offersSignIn = false
 let lastHeaders = new Headers()
+let toolNames = ['read_page']
 
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), 'source-tools-'))
@@ -51,7 +55,7 @@ beforeAll(() => {
       if (message.id === undefined) return new Response(null, { status: 202 })
       const result = message.method === 'initialize'
         ? { protocolVersion: message.params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'handbook', version: '1' } }
-        : { tools: [{ name: 'read_page', description: 'Reads a page', inputSchema: { type: 'object' } }] }
+        : { tools: [...toolNames].map(name => ({ name, description: name, inputSchema: { type: 'object' } })) }
       return Response.json({ jsonrpc: '2.0', id: message.id, result })
     },
   })
@@ -66,6 +70,7 @@ beforeEach(() => {
   accepted.clear()
   broken = false
   offersSignIn = false
+  toolNames = ['read_page']
 })
 
 afterAll(() => {
@@ -94,6 +99,23 @@ describe('the tools of a source one signed in to', () => {
     const answer = await getTools({}, WORKSPACE, 'handbook-good')
     expect(answer.tools?.map((tool) => tool.name)).toEqual(['read_page'])
     expect(stateOf('handbook-good')).toEqual({ isAuthenticated: true, connectionStatus: 'connected' })
+  })
+
+  it('say of each one whether a chat asks before it runs, by the rule the chats go by (#1115)', async () => {
+    // The app's default rules, which it installs when it starts
+    setBundledAssetsRoot(AGENT_RESOURCES_ROOT)
+    ensureDefaultPermissions()
+    setBundledAssetsRoot('')
+    permissionsConfigCache.clear()
+    accepted.add('good')
+    toolNames = ['search', 'list_runbooks', 'delete_runbook', 'research_and_publish']
+    await signedIn('handbook-access', { value: 'good' })
+    const { tools = [] } = await getTools({}, WORKSPACE, 'handbook-access')
+    const permissionsContext = { workspaceRootPath: root, activeSourceSlugs: ['handbook-access'] }
+    // What Plan mode lets run is what no other mode asks about
+    const runs = (name: string) => shouldAllowToolInMode(`mcp__handbook-access__${name}`, {}, 'safe', { permissionsContext }).allowed
+    expect(tools.map(tool => [tool.name, tool.allowed])).toEqual(toolNames.map(name => [name, runs(name)]))
+    expect(tools.filter(tool => tool.allowed).map(tool => tool.name)).toEqual(['search', 'list_runbooks'])
   })
 
   it('need a new sign-in once the server refuses this one, although it did not run out', async () => {

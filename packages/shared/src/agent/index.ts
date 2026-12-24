@@ -98,6 +98,7 @@ export {
   cleanupModeState,
   // Tool blocking (centralized)
   shouldAllowToolInMode,
+  isReadOnlyMcpToolWithConfig,
   blockWithReason,
   // Session state (lightweight per-message injection)
   getSessionState,

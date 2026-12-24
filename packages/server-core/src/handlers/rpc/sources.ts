@@ -264,13 +264,14 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
         activeSourceSlugs: [sourceSlug],
       })
 
-      const { evaluatePermissionRules, describePermissionRule, loadRawSourcePermissions } = await import('@nexgile/shared/agent')
+      const { evaluatePermissionRules, describePermissionRule, isReadOnlyMcpToolWithConfig, loadRawSourcePermissions } = await import('@nexgile/shared/agent')
       const ownRules = (loadRawSourcePermissions(workspace.rootPath, sourceSlug)?.rules ?? [])
         .filter(rule => rule.capability === 'mcp' && (!rule.source || rule.source === sourceSlug))
       const toolsWithPermission = tools.map(tool => {
-        const allowed = mergedConfig.readOnlyMcpPatterns.some((pattern: RegExp) => pattern.test(tool.name))
+        const fullName = `mcp__${sourceSlug}__${tool.name}`
+        const allowed = isReadOnlyMcpToolWithConfig(fullName, mergedConfig)
         const own = ownRules.filter(rule => rule.match === tool.name).pop()
-        const decision = evaluatePermissionRules(`mcp__${sourceSlug}__${tool.name}`, {}, mergedConfig.rules, { workingDirectory: workspace.rootPath, workspaceRootPath: workspace.rootPath })
+        const decision = evaluatePermissionRules(fullName, {}, mergedConfig.rules, { workingDirectory: workspace.rootPath, workspaceRootPath: workspace.rootPath })
         const decidedByOther = decision && !(own && decision.rule.rule.match === own.match && decision.rule.origin === 'source')
         return {
           name: tool.name,

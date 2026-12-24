@@ -1744,9 +1744,10 @@ export function getPathHint(targetPath: string, plansFolderPath: string, dataFol
 }
 
 /**
- * Check if an MCP tool is read-only using the given config
+ * Whether an MCP tool only reads, by its whole name (`mcp__<source>__<tool>`): it runs without a question in every mode.
+ * A source's page says so beside the tool.
  */
-function isReadOnlyMcpToolWithConfig(toolName: string, config: ToolCheckConfig): boolean {
+export function isReadOnlyMcpToolWithConfig(toolName: string, config: Pick<ToolCheckConfig, 'readOnlyMcpPatterns' | 'readOnlyMcpVerbs'>): boolean {
   return isReadOnlyMcpToolName(toolName, config.readOnlyMcpVerbs ?? [])
     || config.readOnlyMcpPatterns.some(pattern => pattern.test(toolName));
 }
