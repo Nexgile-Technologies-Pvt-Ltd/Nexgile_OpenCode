@@ -120,7 +120,7 @@ then Down shows them again without searching.
 
 **The page** (`SearchPage.tsx`) is `/o/:orgSlug/specs/search?q=<words>`. It shows the results in five groups,
 Documents, Comments, Work items, Test cases and Open points, each in the order the search ranked them, 50 at a time
-("Show more results") up to the API's ten pages. The address keeps the whole query, filters included, so a search can be shared. Typing replaces
+("Show more results") up to the API's ten pages. With filters and no word it says that a word is missing. The address keeps the whole query, filters included, so a search can be shared. Typing replaces
 the address rather than adding to the history, so Back leaves the page. Back and Forward between two searches of the
 page show each one again.
 

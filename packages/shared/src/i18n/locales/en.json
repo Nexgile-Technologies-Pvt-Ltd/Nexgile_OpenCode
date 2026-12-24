@@ -23894,6 +23894,7 @@
   "specs.search.kinds.openPoint": "Open point",
   "specs.search.kinds.testCase": "Test case",
   "specs.search.kinds.workItem": "Work item",
+  "specs.search.onlyFilters": "Add a word to search for. Filters only narrow what the words find.",
   "specs.search.page.empty": "Type words to search the documents, comments and work items you can see in Specs.",
   "specs.search.page.help": "Put a phrase in \"quotes\", write or between words for either, and -word to leave a word out. Filters:",
   "specs.search.page.label": "Words to search for",

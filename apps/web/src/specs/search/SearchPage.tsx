@@ -25,7 +25,7 @@ import { cellWords, placeName } from '../places/model'
 import { PlaceOptions } from '../places/parts'
 import { useVersionTimes } from '../versions/parts'
 import { openSearchResult } from './jump'
-import { FILTER_CHIPS, FILTER_SYNTAX, GROUP_KEYS, groupResults, PAGE_RESULTS, queryFilters, resultPlace, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from './model'
+import { FILTER_CHIPS, FILTER_SYNTAX, GROUP_KEYS, groupResults, hasOnlyFilters, PAGE_RESULTS, queryFilters, resultPlace, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from './model'
 import { Snippet } from './Snippet'
 import { usePlaceChoice, type PlaceChoice } from './usePlaceChoice'
 import { useSpecsSearch, type SpecsSearchState } from './useSpecsSearch'
@@ -220,7 +220,7 @@ export function SearchPageView({ orgSlug, value, state, onChange, onOpen, onMore
           </span>
         )}
         <p role="status" className="max-w-2xl text-label font-medium wrap-anywhere text-muted-foreground" data-search-count={done ? count : undefined}>
-          {query === '' ? t('specs.search.page.empty') : done ? (count === 0 ? t('specs.search.page.none', { query }) : state.nextCursor ? t('specs.search.page.resultsMore', { count }) : t('specs.search.page.results', { count })) : ''}
+          {query === '' ? t('specs.search.page.empty') : done ? (count === 0 ? (hasOnlyFilters(query) ? t('specs.search.onlyFilters') : t('specs.search.page.none', { query })) : state.nextCursor ? t('specs.search.page.resultsMore', { count }) : t('specs.search.page.results', { count })) : ''}
         </p>
       </div>
       {loading && <SkeletonRows rows={3} label={t('specs.search.box.searching')} />}

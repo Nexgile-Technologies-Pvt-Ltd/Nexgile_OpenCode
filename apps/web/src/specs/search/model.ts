@@ -83,6 +83,9 @@ export function searchableQuery(raw: string): string {
   return points.length > QUERY_MAX_CHARS ? points.slice(0, QUERY_MAX_CHARS).join('').trim() : trimmed
 }
 
+/** Whether a query holds filters and no word: such a search finds nothing, whatever there is. */
+export const hasOnlyFilters = (query: string): boolean => query.trim() !== '' && parseSpecsSearchQuery(query).text === ''
+
 /** The sentence of a failed search. */
 export function searchProblem(error: unknown): SpecsProblem {
   if (statusOf(error) === 503 && reasonOf(error) === 'search_timeout') return { key: 'specs.search.errors.timeout', retryable: true }

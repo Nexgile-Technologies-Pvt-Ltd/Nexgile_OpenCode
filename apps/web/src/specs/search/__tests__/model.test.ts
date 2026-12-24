@@ -4,7 +4,7 @@
  * filters; the query is cut at the API's 200 characters; results group by kind in their ranked order.
  */
 import { describe, expect, test } from 'bun:test'
-import { FILTER_CHIPS, FILTER_SYNTAX, groupResults, queryFilters, queryWords, resultPlace, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from '../model'
+import { FILTER_CHIPS, FILTER_SYNTAX, groupResults, hasOnlyFilters, queryFilters, queryWords, resultPlace, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from '../model'
 import { commentResult, documentResult, itemResult, testCaseResult } from './fixtures'
 
 describe('filter words', () => {
@@ -66,6 +66,11 @@ describe('the query', () => {
     expect(searchableQuery('   ')).toBe('')
     const emoji = '🔒'.repeat(250)
     expect([...searchableQuery(emoji)]).toHaveLength(200)
+  })
+
+  test('filters alone are told apart from words that find nothing', () => {
+    for (const q of ['is:open', ' in:docs  assignee:me ']) expect(hasOnlyFilters(q)).toBe(true)
+    for (const q of ['', ' ', 'lockout', 'is:open lockout', '"is:open"', 'is:maybe']) expect(hasOnlyFilters(q)).toBe(false)
   })
 })
 

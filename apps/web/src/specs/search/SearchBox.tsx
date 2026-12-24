@@ -20,7 +20,7 @@ import { KeyBadge } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { searchPath } from '../paths'
 import { openSearchResult } from './jump'
-import { BOX_RESULTS, fromFirstMark, isSearchShortcut, KIND_KEYS, resultPlace, searchableQuery, searchShortcutLabel } from './model'
+import { BOX_RESULTS, fromFirstMark, hasOnlyFilters, isSearchShortcut, KIND_KEYS, resultPlace, searchableQuery, searchShortcutLabel } from './model'
 import { Snippet } from './Snippet'
 import { useSpecsSearch, type SpecsSearchState } from './useSpecsSearch'
 
@@ -114,7 +114,7 @@ export function SearchBoxView({ value, open, active, state, mac, inputRef, onCha
         {shown && state.status === 'loading' && results.length === 0 && <p className="px-2 py-1.5 text-label-sm text-foreground/70">{t('specs.search.box.searching')}</p>}
         {shown && state.status === 'done' && results.length === 0 && (
           <p className="px-2 py-1.5 text-label-sm text-foreground/70" data-search-none="">
-            {t('specs.search.box.none')}
+            {t(hasOnlyFilters(query) ? 'specs.search.onlyFilters' : 'specs.search.box.none')}
           </p>
         )}
         <ul id={listId} role="listbox" aria-label={t('specs.search.box.results')} className="flex flex-col">
