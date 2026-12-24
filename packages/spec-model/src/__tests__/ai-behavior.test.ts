@@ -129,6 +129,20 @@ describe('the section', () => {
     });
   });
 
+  test('a line that somebody typed over whole is read without its bold name, and all in bold', () => {
+    const said = aiBehaviorOf(
+      ['## AI behaviour', '', '- Inputs: the figures of one run, at most 40 rows', '- **Must never: name a colleague**', '- **Task:** Explains a run.', '  Model: this line is part of the task', '', 'Languages : English', 'Other: nothing the section knows'].join('\n'),
+    )!;
+    expect(Object.fromEntries(Object.entries(said.parts).map(([k, v]) => [k, v.text]))).toEqual({
+      inputs: 'the figures of one run, at most 40 rows',
+      never: 'name a colleague',
+      task: 'Explains a run. Model: this line is part of the task',
+      languages: 'English Other: nothing the section knows',
+    });
+    // a hint typed without its bold is still a hint
+    expect(aiBehaviorOf('## AI behaviour\n\n- Inputs: TBD\n')!.parts.inputs?.text).toBe('');
+  });
+
   test('a part named twice counts once, and a document without the section has none', () => {
     expect(aiBehaviorOf('## AI behaviour\n\n- **Task:** one\n- **Task:** two\n  more')!.parts.task!.text).toBe('one');
     expect(aiBehaviorOf('# X\n\n## Behaviour\n\n- **Task:** an AI')).toBeNull();

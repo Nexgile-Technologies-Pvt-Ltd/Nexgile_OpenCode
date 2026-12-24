@@ -137,6 +137,10 @@ const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const ITEM = /^\s{0,3}(?:[-*+]\s+)?(?:\*\*|__)(.+?)(?:\*\*|__)\s*:?\s*(.*)$/u;
 const TOP_ITEM = /^\s{0,3}(?:[-*+]|\d+[.)])\s+/;
+/** A line that is bold from its first word to its last. */
+const ALL_BOLD = /^(\s{0,3}(?:(?:[-*+]|\d+[.)])\s+)?)(\*\*|__)(?!\s)(.+)\2\s*$/u;
+/** A name before a colon, without bold: what stays when somebody types over the whole line of the template. */
+const PLAIN_ITEM = /^\s{0,3}(?:(?:[-*+]|\d+[.)])\s+)?([^:*_]{2,60}?)\s*:\s*(.*)$/u;
 
 /** The words of a line: without the signs that Markdown writes before one. */
 const plain = (text: string) => text.replace(/\\([!-/:-@[-`{-~])/g, '$1').trim();
@@ -185,7 +189,11 @@ export function aiBehaviorOf(markdown: string): AiBehavior | null {
       continue;
     }
     if (!out) continue;
-    const item = ITEM.exec(line);
+    const bold = ITEM.exec(line);
+    // a line of its own only: inside the text of a part, "Model: ..." is a sentence like any other
+    const starts = TOP_ITEM.test(line) || !lines[i - 1]?.trim() || HEADING.test(lines[i - 1]!);
+    const typed = starts && !(bold && PART_OF.has(keyOf(bold[1]!))) ? PLAIN_ITEM.exec(line.replace(ALL_BOLD, '$1$3')) : null;
+    const item = typed && PART_OF.has(keyOf(typed[1]!)) ? typed : bold;
     const part = item && PART_OF.get(keyOf(item[1]!));
     if (part) {
       // named twice: the first one counts
