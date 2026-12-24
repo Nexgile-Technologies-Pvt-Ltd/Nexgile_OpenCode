@@ -40,6 +40,7 @@ import {
   type SessionStatus,
 } from '@nexgile/shared/sessions'
 import { loadWorkspaceSources, loadAllSources, getSourcesBySlugs, isSourceUsable, loadSourceConfig } from '@nexgile/shared/sources'
+import { isSourceForProject } from '@nexgile/shared/mcp-config'
 import { isProjectMcpApproved } from '@nexgile/shared/mcp-config/project-files'
 import { skillMcpRefusal } from '@nexgile/shared/skills/skill-mcp'
 import { isMcpServersEnabled, MCP_SERVERS_DISABLED_MESSAGE } from '@nexgile/shared/mcp-config/servers-enabled'
@@ -88,7 +89,7 @@ import { releaseBrowserOwnershipOnForcedStop } from '@nexgile/server-core/domain
 import { resizeImageForAPI } from '@nexgile/server-core/services'
 import { _platform, sessionLog, buildBackendHostRuntimeContext } from './runtime'
 import { AGENT_FLAGS, DEFAULT_TOKEN_USAGE } from './constants'
-import { buildServersFromSources, sourcesForSession } from './source-servers'
+import { buildServersFromSources, sessionProjectRoot, sourcesForSession } from './source-servers'
 import { type AgentInstance, type ManagedSession, isAttendedSession, resolveSupportsBranching } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 import { sourcesOnForSession, isSourceOnForSession, skillCheckForSession, skillRefusalForSession } from './project-tools'
@@ -177,9 +178,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     const enabledSlugs = managed.enabledSourceSlugs || []
     // Project tools (PRJ-08): the agent is told only of sources the project has on
     const allSources = sourcesOnForSession(managed, loadAllSources(managed.workspace.rootPath))
-    const enabledSources = sourcesForSession(managed, allSources.filter(s =>
-      enabledSlugs.includes(s.config.slug) && isSourceUsable(s)
-    ))
+    const enabledSources = sourcesForSession(managed, allSources.filter(s => enabledSlugs.includes(s.config.slug))).filter(isSourceUsable)
 
     // Build server configs for enabled sources
     const { mcpServers, apiServers } = await buildServersFromSources(enabledSources, sessionPath, managed.tokenRefreshManager)
@@ -202,8 +201,11 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // Enable MCP Servers off (MCP-04): a call that reaches the pool anyway is refused
       if (sourceConfig?.type === 'mcp' && !isMcpServersEnabled()) return MCP_SERVERS_DISABLED_MESSAGE
       const projectMcp = sourceConfig?.projectMcp
-      if (!projectMcp || isProjectMcpApproved(projectMcp.projectRoot)) return null
-      return `The MCP servers of ${projectMcp.projectRoot} are not approved (${projectMcp.file} changed, or approval was withdrawn). Review them in Sources to use "${projectMcp.name}" again.`
+      if (!projectMcp) return null
+      // In a worktree the session runs what the worktree declares
+      const folder = isSourceForProject(sourceConfig!, sessionProjectRoot(managed)) ? sessionProjectRoot(managed) : projectMcp.projectRoot
+      if (isProjectMcpApproved(folder)) return null
+      return `The MCP servers of ${folder} are not approved (${projectMcp.file} changed, or approval was withdrawn). Review them in Sources to use "${projectMcp.name}" again.`
     }
 
     // Backends that run as external subprocesses need an HTTP pool server
@@ -1901,9 +1903,9 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       }
 
       // Load the source to check if it exists and is ready
-      const sources = getSourcesBySlugs(workspaceRootPath, [sourceSlug])
+      const sources = sourcesForSession(managed, getSourcesBySlugs(workspaceRootPath, [sourceSlug]))
       if (sources.length === 0) {
-        sessionLog.warn(`Source ${sourceSlug} not found in workspace`)
+        sessionLog.warn(`Source ${sourceSlug} not found for this session's folder`)
         return false
       }
 

@@ -66,6 +66,12 @@ async function adopt(workspaceRootPath: string, slug: string, url: string): Prom
   }
 }
 
+/** Whether both are the same server with the same way to sign in, so that one sign-in is good for both. */
+export function sharesSignIn(before: McpSourceConfig | undefined, next: McpSourceConfig | undefined): boolean {
+  if (!before || !next || remoteUrl(before) !== remoteUrl(next)) return false;
+  return next.authType === before.authType || (next.authType === undefined && before.authType === 'oauth');
+}
+
 /**
  * What a source keeps of its sign-in when its file is read again. The same server with the same way to sign in keeps
  * everything, with the way that was found when the file does not say one. Another address under the same name is
@@ -79,8 +85,7 @@ export function keepSignIn(
   if (!current?.mcp || !built.mcp) return {};
   const before = current.mcp.authType;
   const declared = built.mcp.authType;
-  const sameServer = remoteUrl(current.mcp) === remoteUrl(built.mcp);
-  if (sameServer && (declared === before || (declared === undefined && before === 'oauth'))) {
+  if (sharesSignIn(current.mcp, built.mcp)) {
     return declared === before ? {} : { mcp: { ...built.mcp, authType: before } };
   }
   if (before === 'oauth' || before === 'bearer') deleteCredentialBestEffort(workspaceRootPath, current);

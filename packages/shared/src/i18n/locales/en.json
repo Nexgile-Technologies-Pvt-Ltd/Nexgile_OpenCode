@@ -4493,6 +4493,7 @@
   "projectUsage.noModel": "Model not recorded",
   "projectUsage.noPrice": "No price",
   "projectUsage.notBrokenDown": "{{cost}} of it was spent in chats before they joined this workstream, or before usage was recorded by model and day. It is counted in the total and by session only.",
+  "projectUsage.notKnown": "Cost not known",
   "projectUsage.nothing": "Nothing spent yet.",
   "projectUsage.reached": "The limit is reached. No new turn or scheduled task runs in this workstream until you raise or remove the {{limit}} limit.",
   "projectUsage.refused": "The workstream \"{{name}}\" has reached its {{limit}} cost limit ({{spent}} spent), so no new turn or scheduled task runs in it. Raise or remove the limit in the workstream's Settings → Usage to go on.",

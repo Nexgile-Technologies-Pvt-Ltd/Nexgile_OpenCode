@@ -25,7 +25,7 @@ import type { McpCatalogEntry, McpEntryInput, McpInstallScope } from '../catalog
 import type { PluginMcpServerEntry } from '../plugins/types.ts'
 import type { FolderSourceConfig } from '../sources/types.ts'
 import { addServerToMcpConfig, getUserMcpConfigPath, readMcpConfig, readRawServerEntry, removeServerFromMcpConfig } from './index.ts'
-import { carryProjectMcpApproval, getProjectMcpConfigPath, readProjectMcpState } from './project-files.ts'
+import { carryProjectMcpApproval, getProjectMcpConfigPath, mainCheckoutFolder, readProjectMcpState } from './project-files.ts'
 
 export type { McpInstallScope }
 
@@ -154,7 +154,14 @@ export async function marketplaceSecretsFor(
 ): Promise<McpServerSecrets | null> {
   const file = mcpFileOfSource(config, configDir)
   if (!file) return null
-  const install = readMarketplaceInstalls(configDir).find(i => samePath(i.configPath, file.path) && i.serverName === file.name)
+  const installs = readMarketplaceInstalls(configDir).filter(i => i.serverName === file.name)
+  const at = (path: string) => installs.find(i => samePath(i.configPath, path))
+  let install = at(file.path)
+  if (!install && installs.length > 0 && config.projectMcp) {
+    // A thread's worktree: the server was installed into the repository's main checkout
+    const main = mainCheckoutFolder(config.projectMcp.projectRoot)
+    if (main) install = at(join(main, ...config.projectMcp.file.split('/')))
+  }
   if (!install || install.secretNames.length === 0) return null
   return readMcpServerSecrets(store, install.id)
 }

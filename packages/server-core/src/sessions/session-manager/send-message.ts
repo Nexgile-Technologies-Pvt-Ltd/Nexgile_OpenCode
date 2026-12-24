@@ -716,7 +716,7 @@ export async function sendAdmittedMessage(
         const skipped: string[] = []
         // Not sources switched off for the session's project (PRJ-08)
         const candidateSlugs = sourceSlugsOnForSession(managed, Array.from(requiredSources))
-        const loadedSources = getSourcesBySlugs(workspaceRoot, candidateSlugs)
+        const loadedSources = sourcesForSession(managed, getSourcesBySlugs(workspaceRoot, candidateSlugs))
         const usableSources = new Set(
           loadedSources
             .filter(isSourceUsable)

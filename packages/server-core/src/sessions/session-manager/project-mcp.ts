@@ -8,13 +8,16 @@
  * (a clone, a pull, a checkout).
  */
 
-import { unwatchFile, watchFile } from 'node:fs'
+import { existsSync, unwatchFile, watchFile } from 'node:fs'
 import { join } from 'node:path'
 import {
   PROJECT_MCP_FILES,
   approveProjectMcp,
   keepProjectMcpDisabled,
   listProjectMcpSources,
+  mainCheckoutFolder,
+  projectSourcesOf,
+  pruneProjectMcpSources,
   readProjectMcpState,
   syncProjectMcpSources,
   type ProjectMcpState,
@@ -23,6 +26,8 @@ import { normalizeFolderPath } from '@nexgile/shared/config'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
+import { loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
+import { setProjectToolSwitch } from '@nexgile/shared/projects/tools'
 import { sessionLog } from './runtime'
 import { sessionProjectRoot } from './source-servers'
 import type { SessionManager } from '../SessionManager'
@@ -68,6 +73,10 @@ export function watchProjectMcp(this: SessionManager, workspaceId: string, works
   const map = watched(this)
   const key = keyOf(workspaceRootPath, projectRoot)
   if (!map.has(key)) {
+    forgetGoneFolders.call(this, workspaceId, workspaceRootPath)
+    // A worktree uses the sources of its repository's main checkout, so a change there counts too
+    const main = mainCheckoutFolder(projectRoot)
+    if (main && existsSync(main)) watchProjectMcp.call(this, workspaceId, workspaceRootPath, main)
     const entry: WatchedRoot = {
       workspaceId,
       workspaceRootPath,
@@ -89,6 +98,45 @@ export function watchProjectMcp(this: SessionManager, workspaceId: string, works
   return syncProjectMcpNow.call(this, workspaceId, workspaceRootPath, projectRoot)
 }
 
+/** Folders that are gone (a resolved thread's worktree): no longer watched, and the sources only they declared go. */
+function forgetGoneFolders(this: SessionManager, workspaceId: string, workspaceRootPath: string): void {
+  for (const [key, entry] of watched(this)) {
+    if (entry.workspaceRootPath !== workspaceRootPath || existsSync(entry.projectRoot)) continue
+    stopWatching(entry)
+    watched(this).delete(key)
+  }
+  const { removed, replaced } = pruneProjectMcpSources(workspaceRootPath)
+  if (removed.length === 0) return
+  goOnWithReplaced.call(this, workspaceRootPath, replaced)
+  sessionLog.info(`Project MCP sources of removed worktrees gone: ${removed.join(', ')}`)
+  this.broadcastSourcesChanged(workspaceId, loadWorkspaceSources(workspaceRootPath))
+}
+
+/** Chats and workstream switches (Tools) that name a removed source go on with the one that replaced it. */
+function goOnWithReplaced(this: SessionManager, workspaceRootPath: string, replaced: Record<string, string>): void {
+  if (Object.keys(replaced).length === 0) return
+  for (const managed of this.sessions.values()) {
+    if (managed.workspace.rootPath !== workspaceRootPath || !managed.enabledSourceSlugs?.some(slug => replaced[slug])) continue
+    managed.enabledSourceSlugs = [...new Set(managed.enabledSourceSlugs.map(slug => replaced[slug] ?? slug))]
+    this.persistSession(managed)
+    this.sendEvent({ type: 'sources_changed', sessionId: managed.id, enabledSourceSlugs: managed.enabledSourceSlugs }, managed.workspace.id)
+  }
+  for (const { config } of loadWorkspaceProjects(workspaceRootPath)) {
+    const switches = config.tools?.sources?.switches
+    if (!switches) continue
+    let tools = config.tools
+    for (const [slug, by] of Object.entries(replaced)) {
+      if (slug in switches && !(by in switches)) tools = setProjectToolSwitch(tools, 'sources', by, switches[slug]!)
+    }
+    if (tools !== config.tools) updateProject(workspaceRootPath, config.slug, { tools })
+  }
+}
+
+function stopWatching(entry: WatchedRoot): void {
+  if (entry.timer) clearTimeout(entry.timer)
+  for (const file of entry.files) unwatchFile(file, entry.listener)
+}
+
 /** The session's folder, watched; its approved project sources join a new session's sources. */
 export function watchSessionProjectMcp(this: SessionManager, managed: { id: string; workspace: { id: string; rootPath: string }; workingDirectory?: string; enabledSourceSlugs?: string[] }, options: { enableApproved?: boolean } = {}): void {
   try {
@@ -104,10 +152,7 @@ export function watchSessionProjectMcp(this: SessionManager, managed: { id: stri
 }
 
 function projectSourceSlugs(workspaceRootPath: string, projectRoot: string, enabledOnly: boolean): string[] {
-  const root = normalizeFolderPath(projectRoot)
-  return listProjectMcpSources(workspaceRootPath)
-    .filter(c => normalizeFolderPath(c.projectMcp!.projectRoot) === root && (!enabledOnly || c.enabled))
-    .map(c => c.slug)
+  return projectSourcesOf(workspaceRootPath, projectRoot).filter(c => !enabledOnly || c.enabled).map(c => c.slug)
 }
 
 function syncProjectMcpNow(this: SessionManager, workspaceId: string, workspaceRootPath: string, projectRoot: string): ProjectMcpState {
@@ -118,6 +163,7 @@ function syncProjectMcpNow(this: SessionManager, workspaceId: string, workspaceR
   // A folder first seen without any project servers is not news.
   const statusChanged = entry ? entry.lastStatus !== status && !(entry.lastStatus === '' && result.state.status === 'none') : result.state.status !== 'none'
   if (entry) entry.lastStatus = status
+  goOnWithReplaced.call(this, workspaceRootPath, result.replaced)
   if (result.changed) {
     sessionLog.info(`Project MCP sources synced for ${result.state.projectRoot}: +${result.created.length} ~${result.updated.length} -${result.removed.length} (${result.state.status})`)
     this.broadcastSourcesChanged(workspaceId, loadWorkspaceSources(workspaceRootPath))
@@ -174,9 +220,6 @@ export async function decideProjectMcp(this: SessionManager, workspaceId: string
 }
 
 export function stopProjectMcpWatchers(this: SessionManager): void {
-  for (const entry of watched(this).values()) {
-    if (entry.timer) clearTimeout(entry.timer)
-    for (const file of entry.files) unwatchFile(file, entry.listener)
-  }
+  for (const entry of watched(this).values()) stopWatching(entry)
   watched(this).clear()
 }

@@ -174,7 +174,9 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
           ) : usage ? (
             <>
               <div className="text-title tabular-nums text-foreground" data-testid="project-usage-spent">
-                {usage.limitUsd !== undefined
+                {usage.spentUsd === 0 && unpriced.length > 0
+                  ? t('projectUsage.notKnown')
+                  : usage.limitUsd !== undefined
                   ? t('projectUsage.spentOfLimit', { cost: usd(usage.spentUsd), limit: usd(usage.limitUsd) })
                   : usd(usage.spentUsd)}
               </div>

@@ -21,7 +21,7 @@ import {
   type McpInstallPreview,
   type McpInstallResult,
   getProjectMcpConfigPath,
-  listProjectMcpSources,
+  projectSourcesOf,
   type ProjectMcpState,
 } from '@nexgile/shared/mcp-config'
 import type { ProjectMcpReview, ProjectMcpReviewServer } from '@nexgile/shared/mcp-config/types'
@@ -55,7 +55,7 @@ export const HANDLED_CHANNELS = [
 
 /** A folder's state as the review dialog shows it: what each server runs or connects to, never secret values. */
 export function toProjectMcpReview(state: ProjectMcpState, workspaceRootPath: string): ProjectMcpReview {
-  const sources = listProjectMcpSources(workspaceRootPath)
+  const sources = projectSourcesOf(workspaceRootPath, state.projectRoot)
   return {
     projectRoot: state.projectRoot,
     status: state.status,
@@ -63,7 +63,7 @@ export function toProjectMcpReview(state: ProjectMcpState, workspaceRootPath: st
     editablePath: getProjectMcpConfigPath(state.projectRoot),
     errors: state.files.flatMap(f => f.errors.map(e => `${f.path}: ${e}`)),
     servers: state.servers.map((s): ProjectMcpReviewServer => {
-      const sourceSlug = sources.find(c => c.projectMcp!.name === s.name && c.projectMcp!.projectRoot === state.projectRoot)?.slug
+      const sourceSlug = sources.find(c => c.projectMcp!.name === s.name)?.slug
       const variables = [...new Set(findMcpEnvReferences(s.entry, []).map(ref => ref.variable))]
       return {
         name: s.name,

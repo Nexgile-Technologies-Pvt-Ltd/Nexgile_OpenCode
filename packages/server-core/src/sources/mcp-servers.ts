@@ -27,7 +27,7 @@ import {
   setServerDisabledInMcpConfig,
   syncMcpJsonSources,
   syncProjectMcpSources,
-  isSourceForProject,
+  projectSourceFor,
   readMcpConfig,
   readRawServerEntry,
   updateServerEntryInMcpConfig,
@@ -252,7 +252,8 @@ export class McpServersService {
   list(workspaceRootPath: string, projectRoot: string): McpServersView {
     const mcpOn = isMcpServersEnabled()
     const sources = loadWorkspaceSources(workspaceRootPath)
-      .filter(s => s.config.type === 'mcp' && isSourceForProject(s, projectRoot))
+      .map(s => (s.config.type === 'mcp' ? projectSourceFor(s, projectRoot) : null))
+      .filter(s => s !== null)
     const servers = sources.map(source => this.row(source, mcpOn))
     servers.sort((a, b) => a.name.localeCompare(b.name))
     const files = [

@@ -12,15 +12,15 @@
  * declare (a hash of the parsed servers), so a pulled change asks again, while the user's own
  * edits in the app keep it (`carryProjectMcpApproval`). It is shared by the worktrees of one
  * repository while their files are identical (the key is the git common dir). Keep disabled is
- * remembered for that folder. `alwaysAllow` lists in the files do nothing until approved.
+ * remembered for that folder, and for the worktrees made from it. `alwaysAllow` lists in the files do nothing until approved.
  *
  * Approvals live in `<config>/mcp-project-approvals.json`, outside every repository. This module
  * has no source imports, so `sources/storage.ts` can gate on it.
  */
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { resolveConfigDir } from '../config/paths.ts'
 import { normalizeFolderPath, isPathInside } from '../config/trusted-folders.ts'
 import { parseMcpConfig, type McpJsonServer } from './parse.ts'
@@ -232,6 +232,34 @@ export function projectMcpApprovalKey(projectRootInput: string): string {
   return `git:${repo.commonDir}#${inside}`
 }
 
+/** The same folder in the repository's main checkout, when `projectRoot` is in a worktree made with `git worktree add`. */
+export function mainCheckoutFolder(projectRootInput: string): string | null {
+  const projectRoot = normalizeFolderPath(projectRootInput)
+  const repo = findRepository(projectRoot)
+  if (!repo || basename(repo.commonDir) !== '.git') return null
+  const main = dirname(repo.commonDir)
+  return main === normalizeFolderPath(repo.repoRoot) ? null : join(main, relative(repo.repoRoot, projectRoot))
+}
+
+/**
+ * The folders that share an approval key: the one in the main checkout first, then the same folder in each of the
+ * repository's worktrees. Only those that are there. None for a folder outside a repository.
+ */
+export function foldersOfApprovalKey(key: string): string[] {
+  const parts = /^git:(.*)#([^#]*)$/s.exec(key)
+  if (!parts || basename(parts[1]!) !== '.git') return []
+  const [, commonDir, inside] = parts as unknown as [string, string, string]
+  const tops = [dirname(commonDir)]
+  try {
+    for (const name of readdirSync(join(commonDir, 'worktrees'))) {
+      try {
+        tops.push(dirname(resolve(join(commonDir, 'worktrees', name), readFileSync(join(commonDir, 'worktrees', name, 'gitdir'), 'utf-8').trim())))
+      } catch { /* half removed */ }
+    }
+  } catch { /* no worktrees */ }
+  return tops.map(top => join(top, inside)).filter(folder => existsSync(folder)).map(normalizeFolderPath)
+}
+
 function folderKey(projectRoot: string): string {
   const path = normalizeFolderPath(projectRoot)
   return process.platform === 'win32' || process.platform === 'darwin' ? path.toLowerCase() : path
@@ -242,7 +270,10 @@ function statusFor(projectRoot: string, serverCount: number, hash: string): Proj
   const data = readApprovals()
   if (data.disabled[folderKey(projectRoot)]) return 'disabled'
   const approved = data.approved[projectMcpApprovalKey(projectRoot)] ?? []
-  return approved.some(a => a.hash === hash) ? 'approved' : 'pending'
+  if (approved.some(a => a.hash === hash)) return 'approved'
+  // A worktree of a folder whose servers were kept disabled does not ask again
+  const main = mainCheckoutFolder(projectRoot)
+  return main && data.disabled[folderKey(main)] ? 'disabled' : 'pending'
 }
 
 /** True when the folder's servers may run: approved for exactly what the files declare now. */

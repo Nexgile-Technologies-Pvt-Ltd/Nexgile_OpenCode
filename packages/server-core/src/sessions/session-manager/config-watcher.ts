@@ -422,9 +422,7 @@ export async function reloadSessionSources(this: SessionManager, managed: Manage
 
   // Rebuild MCP and API servers for session's enabled sources
   const enabledSlugs = managed.enabledSourceSlugs || []
-  const enabledSources = sourcesForSession(managed, allSources.filter(s =>
-    enabledSlugs.includes(s.config.slug) && isSourceUsable(s)
-  ))
+  const enabledSources = sourcesForSession(managed, allSources.filter(s => enabledSlugs.includes(s.config.slug))).filter(isSourceUsable)
   // Pass session path so large API responses can be saved to session folder
   const sessionPath = getSessionStoragePath(workspaceRootPath, managed.id)
   const { mcpServers, apiServers } = await buildServersFromSources(enabledSources, sessionPath, managed.tokenRefreshManager, managed.agent?.getSummarizeCallback())

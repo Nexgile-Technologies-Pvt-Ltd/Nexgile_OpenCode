@@ -41,6 +41,11 @@ server answers 401 and publishes where to sign in, the source shows **Sign in** 
 beforehand. A server that refuses and publishes no sign-in wants a key: add it under `headers`. A sign-in belongs to the
 server's address: another address under the same name, or a source that was deleted, starts without one.
 
+A repository has one source for each server its files declare, however many worktrees its threads work in. What you do to
+it (switching it off, in Sources or in a workstream's Tools, a tool's permission, the sign-in) holds in every thread; the
+server runs in the thread's worktree, as the file there declares it, and a file whose contents nobody approved yet asks
+first (`packages/shared/src/mcp-config/project.ts`).
+
 If your browser blocks the popup, the page shows **Continue sign-in** instead: it opens the provider's page in a new
 tab, and the source connects the same way (the tab then says you can close it). **Start over** replaces a sign-in
 whose window you closed or lost. A provider that shows a code instead of sending you back takes the code pasted on the

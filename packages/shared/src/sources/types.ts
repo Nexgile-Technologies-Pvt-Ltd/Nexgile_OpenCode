@@ -486,6 +486,10 @@ export interface ProjectMcpSourceInfo {
   readOnly: boolean;
   /** The server's name in the file. */
   name: string;
+  /** The repository's approval key (see `projectMcpApprovalKey`): its worktrees share this source. */
+  repository?: string;
+  /** `projectRoot` is in a worktree, so the source goes when that folder does. */
+  worktree?: true;
   disabled?: boolean;
   /** Tools the file marks `alwaysAllow`; applied as Always allow only after approval. */
   alwaysAllow?: string[];
