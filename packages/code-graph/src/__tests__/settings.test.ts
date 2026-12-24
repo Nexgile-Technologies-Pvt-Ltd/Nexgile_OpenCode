@@ -33,6 +33,31 @@ END app_api;
 `,
 }
 
+/** What programs ask the database about itself, in the ways of Db2 and Oracle; and a table of the company that is called like one. */
+const OF_THE_DATABASE: Record<string, string> = {
+  'cobol/PRIME.cbl': [
+    '       IDENTIFICATION DIVISION.', '       PROGRAM-ID. PRIME.', '       DATA DIVISION.', '       WORKING-STORAGE SECTION.', '       01 WS-ONE PIC 9.', '       PROCEDURE DIVISION.', '       PRIMING-QUERY.',
+    '           EXEC SQL', '             SELECT 1 INTO :WS-ONE FROM SYSIBM.SYSDUMMY1', '           END-EXEC.', '           GOBACK.', '',
+  ].join('\n'),
+  'db/users.sql': 'CREATE TABLE sysusers (\n  code VARCHAR2(10),\n  value VARCHAR2(20)\n);\n',
+  'db/api.pkb': `CREATE OR REPLACE PACKAGE BODY api AS
+  FUNCTION today RETURN DATE IS
+    v DATE;
+    n NUMBER;
+  BEGIN
+    SELECT SYSDATE INTO v FROM dual;
+    SELECT COUNT(*) INTO n FROM user_tab_columns WHERE table_name = 'T_FEES';
+    SELECT COUNT(*) INTO n FROM information_schema.columns;
+    SELECT value INTO n FROM v$parameter WHERE name = 'processes';
+    SELECT value INTO n FROM sysusers WHERE code = 'A';
+    SELECT fee INTO n FROM user_fees;
+    RETURN v;
+  END;
+END api;
+/
+`,
+}
+
 describe.skipIf(!hasNode)('tables that look like settings', () => {
   let dir: string
   const settings = async (name: string, hidden: number[] = []) => JSON.parse((await ask(join(dir, `${name}-store`), join(dir, name), [['settings', { hidden }]]))[0]!) as SettingTables
@@ -40,7 +65,7 @@ describe.skipIf(!hasNode)('tables that look like settings', () => {
 
   beforeAll(() => {
     dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-settings-')))
-    for (const [name, system] of [['shop', SHOP_SYSTEM], ['other', OTHER]] as const) {
+    for (const [name, system] of [['shop', SHOP_SYSTEM], ['other', OTHER], ['database', OF_THE_DATABASE]] as const) {
       for (const [path, text] of Object.entries(system)) {
         mkdirSync(dirname(join(dir, name, path)), { recursive: true })
         writeFileSync(join(dir, name, path), text)
@@ -86,5 +111,11 @@ describe.skipIf(!hasNode)('tables that look like settings', () => {
     const noTables = await settings('shop', await at('shop', 'db/tables.sql'))
     expect(noTables.candidates.every(c => c.file === null && c.columns.length === 0)).toBe(true)
     expect((await settings('other', await at('other', 'cobol/LIMCHK.cbl'))).candidates.map(c => c.name)).toEqual(['app_parameters'])
+  }, 60_000)
+
+  it('none of the database itself: its dummy table and its catalogue', async () => {
+    const { candidates, tables } = await settings('database')
+    expect(candidates.map(c => c.name).sort()).toEqual(['USER_FEES', 'sysusers'])
+    expect(tables).toBe(2)
   }, 60_000)
 })

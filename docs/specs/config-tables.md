@@ -32,7 +32,7 @@ listed when
 - or no code here reads it, and both its name and its columns are those of settings.
 
 A table with a column that says whose a row is (`CUSTOMER_ID`, `ORDER_NO`), a log and an archive are not listed: they hold
-data. The list is a help and not a check. You can import any small table, also one that is not in it.
+data. Nor is what belongs to the database itself, such as `SYSIBM.SYSDUMMY1` or its catalogue. The list is a help and not a check. You can import any small table, also one that is not in it.
 
 Each entry says why it is there, where the code makes and reads the table, and has a query to copy. Columns whose names
 sound like a person's data or like a password are not in the query; the line under it names them.

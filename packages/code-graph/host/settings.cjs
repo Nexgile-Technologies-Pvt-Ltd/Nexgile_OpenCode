@@ -5,7 +5,8 @@
  * A table is one when code reads it and none writes it, or when its name (`T_LIMITS`, `tax_rates`) or its columns (a key
  * and a value; a limit or a rate with the day from which it holds) say so. What a script of the database writes outside of
  * any routine is what the table was filled with, not code that writes it. Tables of what the business does are left out:
- * those with a column for whose they are (`customer_id`), and logs, archives and the like.
+ * those with a column for whose they are (`customer_id`), and logs, archives and the like. What belongs to the database
+ * itself, such as Db2's `SYSIBM.SYSDUMMY1` and its catalogue, is nobody's table.
  *
  * Names, files and lines only, never source. `hidden` are positions in the graph's list of files, as in `uses.cjs`.
  */
@@ -32,6 +33,10 @@ const FROM = has('valid_from|valid_to|valid_until|effective_from|effective_date|
 /** Whose the row is: a table of the business. */
 const OWNER = has('(?:customer|client|user|account|employee|order|invoice|member|patient|payment|person|contract|session|kunden?|benutzer|konto|auftrags?|rechnungs?|mitarbeiter|vertrags?)_?(?:id|no|nr|num|number|nummer|key|uuid)')
 const NOT_SETTINGS = has('logs?|audit|history|hist|archive[ds]?|archiv|journal|events?|queues?|staging|stg|tmp|temp|backup|bak|import|export|historie|protokoll')
+/** The schemas and the views in which a database describes itself, and its table of one row without content (`plain` names). */
+const OF_DATABASE = /^(?:sys|sysibm|sysibmadm|syscat|sysstat|sysproc|qsys2?|information_schema|pg_catalog|performance_schema|mysql|dbc|msdb)\./
+const DATABASE_TABLE = /^(?:dual|sysdummy[0-9a-z]?|sys(?:objects|columns|indexes|tables|types|users|comments)|g?v_?\$\w+|pg_(?:class|attribute|namespace|type|proc|index|constraint|roles|settings|tables|views|stat\w*)|(?:all|user|dba)_(?:tables|tab_columns|tab_cols|tab_privs|objects|constraints|cons_columns|indexes|ind_columns|sequences|views|source|errors|triggers|synonyms|users|procedures|arguments|segments|tablespaces|jobs|scheduler_jobs|dependencies|part_tables|tab_partitions))$/
+const isOfDatabase = name => OF_DATABASE.test(name) || DATABASE_TABLE.test(name.split('.').pop())
 
 function settingsOf(entry, view, args) {
   const { graph, db, seen, said } = reader(entry, view, args.hidden)
@@ -57,6 +62,8 @@ function settingsOf(entry, view, args) {
   for (const link of byId.size > 0 ? graph.getIncomingEdgesTo([...byId.keys()], ['reads', 'writes']) : []) byId.get(link.target).links.push(link)
   // Tables of the database that no file here declares
   for (const ref of db.prepare("SELECT from_node_id AS source, reference_kind AS kind, reference_name AS name, line FROM unresolved_refs WHERE status = 'failed' AND reference_kind IN ('reads', 'writes') ORDER BY file_path, line LIMIT 50000").all()) {
+    // one that a script here makes is the company's own, whatever its name is
+    if (isOfDatabase(plain(ref.name)) && !tables.has(plain(ref.name).split('.').pop())) continue
     tableOf(ref.name)?.links.push(ref)
   }
 
