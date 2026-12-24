@@ -1,8 +1,8 @@
 /**
  * Compare two texts of one document (SPC-06 step 3, `specs.versions.compare`): split both into top-level blocks with
- * SPC-15's `splitSpecBlocks`, pair equal blocks by their exact text (Myers' shortest edit script over the blocks), and
- * run the line diff (`diffLines` of `@nexgile/shared/artifacts/version-diff`) only inside each run of blocks that
- * differ. So the line diff's `LCS_MAX_CELLS` applies to one changed region, never to the whole document, and two edits
+ * SPC-15's `splitSpecBlocks`, pair equal blocks by their text without the line breaks after it (Myers' shortest edit
+ * script over the blocks), and run the line diff (`diffLines` of `@nexgile/shared/artifacts/version-diff`) only inside
+ * each run of blocks that differ. So the line diff's `LCS_MAX_CELLS` applies to one changed region, never to the whole document, and two edits
  * far apart are two hunks.
  *
  * Pure. Line numbers are those of the whole texts (1-based), as the side-by-side view shows them.
@@ -177,7 +177,14 @@ export function blockScript(a: readonly string[], b: readonly string[], maxEdits
   return ops
 }
 
-/** The hunks and stats of `from` → `to` for a document of `kind`. */
+/** A block without the line breaks after it: the last block of a text has fewer of them than the same block with others below it. */
+function blockWords(block: string): string {
+  let end = block.length
+  while (end > 0 && block.charCodeAt(end - 1) === 10) end--
+  return block.slice(0, end)
+}
+
+/** The hunks and stats of `from` → `to` for a document of `kind`. Blank lines more or fewer between two blocks are no change. */
 export function compareMarkdown(from: string, to: string, kind: SpecDocumentKind): CompareResult {
   const a = from === '' ? [] : splitSpecBlocks(from, kind)
   const b = to === '' ? [] : splitSpecBlocks(to, kind)
@@ -200,7 +207,7 @@ export function compareMarkdown(from: string, to: string, kind: SpecDocumentKind
   let open: { a0: number; a1: number; b0: number; b1: number } | null = null
   let ai = 0
   let bi = 0
-  for (const op of blockScript(a, b)) {
+  for (const op of blockScript(a.map(blockWords), b.map(blockWords))) {
     if (op.kind === 'same') {
       if (open) regions.push(open)
       open = null

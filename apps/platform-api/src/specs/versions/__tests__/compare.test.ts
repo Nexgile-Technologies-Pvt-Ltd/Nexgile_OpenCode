@@ -75,16 +75,24 @@ describe('compareMarkdown', () => {
     const out = compareMarkdown(from, to, 'design')
     expect(out.hunks.map((h) => [h.from.startLine, h.from.lineCount, h.to.startLine, h.to.lineCount])).toEqual([
       [3, 0, 3, 2],
-      [5, 1, 7, 3],
+      [6, 0, 9, 1],
     ])
+    // the block before the new one is the same as before, though it was the last one
+    expect(out.hunks[1]!.from.blocks).toEqual([])
+    expect(out.hunks[1]!.to.blocks).toEqual(['Appended.'])
+    expect(out.stats).toEqual({ addedLines: 3, removedLines: 0, changedLines: 0, changedBlocks: 2 })
     expect(out.hunks[0]!.lines.filter((l) => l.kind !== 'same').map((l) => [l.kind, l.text, l.newNo])).toEqual([
       ['added', 'New first.', 3],
       ['added', '', 4],
     ])
     expect(out.fromLines).toBe(5)
     expect(out.toLines).toBe(9)
-    // backwards: 'Last.' and 'Last.\n\n' are different blocks (a block holds the gap after it)
-    expect(compareMarkdown(to, from, 'design').hunks.map((h) => h.from.blocks.length + h.to.blocks.length)).toEqual([1, 3])
+    expect(compareMarkdown(to, from, 'design').hunks.map((h) => [h.from.blocks, h.to.blocks])).toEqual([
+      [['New first.\n\n'], []],
+      [['Appended.'], []],
+    ])
+    // more or fewer blank lines between two blocks, and a line break at the end, are no change
+    expect(compareMarkdown('One.\n\nTwo.', 'One.\n\n\n\nTwo.\n', 'design').hunks).toEqual([])
   })
 
   test('a repeated block moved: removed where it was, added where it went', () => {
