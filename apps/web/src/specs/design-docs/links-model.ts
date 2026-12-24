@@ -7,10 +7,17 @@
  * repository), the link starts with `/`, which the service and GitHub read from the repository root.
  */
 import { buildDesignTemplate } from '@nexgile/spec-model/flows'
-import { isSafeHref } from '@nexgile/spec-editor'
+import { isSafeHref, kindIsSource } from '@nexgile/spec-editor'
 import type { DesignScopeName, DocumentLink, DocumentLinkCounts, DocumentLinkKind, DocumentLinkList, DocumentRelease } from '@nexgile/platform-client'
 import type { DesignBlockErrorCode, DesignBlockKind } from '@nexgile/spec-model/design-blocks'
 import { hostNameKey } from '../../shell/git-host-name'
+import type { SpecDocumentContext } from '../editor/registries'
+
+/** An API contract (DSI-1) is source text: it holds no Markdown links to list or to insert (others can link to it). */
+export const holdsLinks = (ctx: Pick<SpecDocumentContext, 'kind'>): boolean => !kindIsSource(ctx.kind)
+
+/** Where the toolbar and a selection offer a link: in Editing only, since a suggestion holds words and a link in one is refused. */
+export const canInsertLinks = (ctx: Pick<SpecDocumentContext, 'kind' | 'mode' | 'editor'>): boolean => holdsLinks(ctx) && ctx.mode === 'editing' && Boolean(ctx.editor?.isEditable)
 
 /** The name of each design scope, and the line that explains it in the New design document dialog. */
 export const SCOPE_KEYS: Record<DesignScopeName, string> = {

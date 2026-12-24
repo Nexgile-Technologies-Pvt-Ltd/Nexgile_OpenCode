@@ -374,6 +374,12 @@ describe('installSuggestRemote', () => {
     view.state = view.state.apply(view.state.tr.setSelection(TextSelection.create(doc, 3)))
     expect(key('Enter')).toBe(true)
     expect(refused).toEqual(['drop', 'formatting', 'structure'])
+    // a block that a command puts in is refused aloud too, words are not (the browser's own typing is drafted)
+    view.dispatch(view.state.tr.insert(doc.content.size, schema.nodes[N.paragraph]!.create(null, schema.text('new'))))
+    expect(refused).toEqual(['drop', 'formatting', 'structure', 'structure'])
+    view.dispatch(view.state.tr.insertText('word', p))
+    expect(refused).toHaveLength(4)
+    expect(view.state.doc.eq(doc)).toBe(true)
   })
 
   test('nothing is drafted in a code block, or over one: the server would refuse it, and Retry with it', () => {

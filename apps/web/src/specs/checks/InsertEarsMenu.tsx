@@ -21,6 +21,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from '../../settings/components/DialogSections'
 import type { SpecDocumentContext } from '../editor/registries'
 import { revealRange } from '../editor/reveal'
+import { isSuggesting } from '../suggestions/suggest-remote'
 import { isStableRequirementId } from '@nexgile/spec-model/requirement-ids'
 import { criteriaPlaceAt, criterionItemText, earsCriterionText, insertEarsCriterion, type CriteriaPlace, type EarsFields } from './ears-insert'
 import { languageOfDocument } from './requirement-insert'
@@ -66,9 +67,9 @@ function useOpenMenu(documentId: string): OpenMenu | null {
   return current?.documentId === documentId ? current : null
 }
 
-/** Whether the action shows: a requirements document someone can change. */
+/** Whether the action shows: a requirements document someone is editing. A suggestion holds text, not a new item of a list. */
 export function insertEarsVisible(ctx: Pick<SpecDocumentContext, 'kind' | 'mode' | 'editor'>): boolean {
-  return ctx.kind === 'requirements' && ctx.mode !== 'viewing' && Boolean(ctx.editor?.isEditable)
+  return ctx.kind === 'requirements' && ctx.mode === 'editing' && Boolean(ctx.editor?.isEditable)
 }
 
 export const insertEarsSlashKey = new PluginKey('specInsertEarsSlash')
@@ -79,7 +80,7 @@ export function insertEarsSlashPlugin(documentId: string, onOpen: (place: Criter
     key: insertEarsSlashKey,
     props: {
       handleTextInput(view, from, to, text) {
-        if (text !== '/' || from !== to || !view.editable) return false
+        if (text !== '/' || from !== to || !view.editable || isSuggesting(view.state)) return false
         const $from = view.state.doc.resolve(from)
         if (!$from.parent.isTextblock || $from.parent.content.size !== 0) return false
         const place = criteriaPlaceAt(view.state, from)

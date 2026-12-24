@@ -24,6 +24,7 @@ import { platform } from '../../shell/platform'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { HOST_ACCESS_REASONS } from '../../shell/git-host-name'
+import { isSuggesting } from '../suggestions/suggest-remote'
 import { linkText, relativeLink } from './links-model'
 import { addAffectsLink } from './feature-design'
 import { linksView } from './links-store'
@@ -92,7 +93,8 @@ export function linkPickerKeysPlugin(documentId: string, onOpen: () => void = ()
     key: linkPickerKeysKey,
     props: {
       handleKeyDown(view, event) {
-        if (!view.editable || !event.altKey || !(event.ctrlKey || event.metaKey) || event.shiftKey) return false
+        // a suggestion holds words: a link cannot be suggested, so nothing is asked that would be refused
+        if (!view.editable || isSuggesting(view.state) || !event.altKey || !(event.ctrlKey || event.metaKey) || event.shiftKey) return false
         if (event.code !== 'KeyK' && event.key.toLowerCase() !== 'k') return false
         onOpen()
         return true

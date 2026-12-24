@@ -321,6 +321,16 @@ function decorationsOf(state: EditorState, t: Translate, act: { retry(key: strin
   return DecorationSet.create(state.doc, decos)
 }
 
+/** Whether a slice puts in a block or a leaf, not only words. */
+function holdsMoreThanText(slice: Slice): boolean {
+  let found = false
+  slice.content.descendants((node) => {
+    if (!node.isText) found = true
+    return !found
+  })
+  return found
+}
+
 /** Whether the range is in text that a suggestion can change: a code block takes no marks, and the server refuses it. */
 function takesSuggestions({ doc }: EditorState, from: number, to: number): boolean {
   const mark = doc.type.schema.marks[N.suggestionInsert]!
@@ -502,6 +512,8 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     filterTransaction(tr: Transaction) {
       if (!tr.docChanged || tr.getMeta(ySyncPluginKey) !== undefined) return true
       if (tr.steps.some((s) => !(s instanceof ReplaceStep))) options.onRefused('formatting')
+      // blocks a command puts in (a table, a list item) say so instead of doing nothing
+      else if (tr.steps.some((s) => s instanceof ReplaceStep && holdsMoreThanText(s.slice))) options.onRefused('structure')
       return false
     },
     props: {

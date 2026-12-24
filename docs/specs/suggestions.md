@@ -14,7 +14,8 @@ its API are the "Suggestions" section of [`apps/platform-api/README.md`](../../a
   Screen readers read each piece as "Suggested insertion by <name>" or "Suggested deletion by <name>".
 - If you may edit the document, keystrokes in one place within 30 seconds are one suggestion, and deleting text you
   suggested yourself removes it instead of striking it through. Enter inside a paragraph suggests a line break.
-- Formatting (bold, headings, lists), moving blocks and code blocks cannot be suggested: the page says so. Switch to
+- Formatting (bold, headings, lists), moving blocks and code blocks cannot be suggested: the page says so, and what puts in
+  a link, a table, a picture or an EARS criterion is offered in Editing only. Switch to
   Editing to change those, or replace the text. Who may only suggest says it in a comment.
 - People who may only suggest (Commenters, and everyone on an approved document) see their change as a draft first,
   marked "Sending…", until the server has added it to the document; a draft the server refused stays visible with
@@ -53,7 +54,8 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
   answers." with **Open the comment**, which opens the thread in the Comments tab. Accepting it resolves that comment
   with a note naming the change; rejecting it leaves the comment open.
 - Choosing a suggestion's text selects it in the document and scrolls to it.
-- **Accept** makes the change part of the document; **Reject** removes it. Both are for project Editors and above. When an
+- **Accept** makes the change part of the document; **Reject** removes it. Both are for project Editors and above; on an
+  approved document only for people who may [reopen it](approvals.md), and the panel says so to everybody else who could decide. When an
   accepted suggestion deletes all the text of a list item, a paragraph or a heading, the item, paragraph or heading goes too.
 - Filter by **Author** and **Source**, then **Accept all from…** or **Reject all from…** decides every suggestion
   the filters show at once (at most 500), after you confirm. Without a filter they decide all of the document's

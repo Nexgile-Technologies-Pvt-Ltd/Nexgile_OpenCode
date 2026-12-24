@@ -5,7 +5,7 @@
  * the Links tab, "Linked from" and the Design page.
  */
 import { describe, expect, test } from 'bun:test'
-import { EditorState } from '@tiptap/pm/state'
+import { EditorState, Plugin } from '@tiptap/pm/state'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { N, parseSpecMarkdown, serializeSpecDoc, specSchema, type SpecDocumentKind } from '@nexgile/spec-editor'
@@ -13,6 +13,10 @@ import { PlatformApiError, type DocumentLink, type LinkCheckState } from '@nexgi
 import { i18n, render } from '../../__tests__/fixtures'
 import { LinkPickerDialog, linkPickerKeysPlugin, searchErrorKey } from '../CodeLinkPicker'
 import { DesignLists } from '../DesignPage'
+import { canInsertLinks } from '../links-model'
+import { insertEarsVisible } from '../../checks/InsertEarsMenu'
+import type { SpecDocumentContext } from '../../editor/registries'
+import { suggestWriterKey } from '../../suggestions/suggest-plugin'
 import { linkRanges, linkStatusKey, linkStatusPlugin } from '../LinkStatusDecorations'
 import { LinkAddress } from '../LinksPanel'
 import { checkSentence, CODE_OF_TODAY, linkBadge, linkMarkdown, opensAsLink, relativeLink } from '../links-model'
@@ -37,10 +41,11 @@ describe('relative links', () => {
 })
 
 describe('Ctrl+Alt+K', () => {
-  const press = (init: Partial<KeyboardEvent>, editable = true) => {
+  const stateWith = (...plugins: Plugin[]) => EditorState.create({ doc: docOf('# Requirements\n', 'requirements'), plugins })
+  const press = (init: Partial<KeyboardEvent>, editable = true, state = stateWith()) => {
     let opened = 0
     const plugin = linkPickerKeysPlugin('doc-1', () => opened++)
-    const handled = plugin.props.handleKeyDown!.call(plugin, { editable } as never, { key: 'k', code: 'KeyK', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...init } as KeyboardEvent)
+    const handled = plugin.props.handleKeyDown!.call(plugin, { editable, state } as never, { key: 'k', code: 'KeyK', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...init } as KeyboardEvent)
     return { handled, opened }
   }
   test('Ctrl+Alt+K and Cmd+Option+K open the picker (Option changes the key on a Mac: the code is read)', () => {
@@ -49,6 +54,14 @@ describe('Ctrl+Alt+K', () => {
     expect(press({ ctrlKey: true })).toEqual({ handled: false, opened: 0 })
     expect(press({ ctrlKey: true, altKey: true, shiftKey: true })).toEqual({ handled: false, opened: 0 })
     expect(press({ ctrlKey: true, altKey: true }, false)).toEqual({ handled: false, opened: 0 })
+  })
+  test('nothing asks for a link in Suggesting, where a link is refused', () => {
+    expect(press({ ctrlKey: true, altKey: true }, true, stateWith(new Plugin({ key: suggestWriterKey })))).toEqual({ handled: false, opened: 0 })
+    const at = (mode: string) => ({ kind: 'requirements', mode, editor: { isEditable: true } }) as unknown as SpecDocumentContext
+    expect(canInsertLinks(at('editing'))).toBe(true)
+    expect(canInsertLinks(at('suggesting'))).toBe(false)
+    expect(insertEarsVisible(at('editing'))).toBe(true)
+    expect(insertEarsVisible(at('suggesting'))).toBe(false)
   })
 })
 
