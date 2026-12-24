@@ -736,6 +736,7 @@ export const StartAttemptsSchema = z.object({
     effort: z.enum(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']).nullable().optional().describe('Reasoning effort for this attempt. null: the project\'s setting.'),
   })).min(2).max(4).nullable().optional().describe('2 to 4 attempts, in the order the card lists them. Not with card_id.'),
   mode: z.string().nullable().optional().describe('The mode the attempts run in. Absent: code.'),
+  budget: z.union([z.number(), z.string()]).nullable().optional().describe('The budget of each attempt in USD, only when the person gave one ("$5" or 5): at it, an attempt stops and asks the person to approve more. Not with card_id.'),
   message_id: z.string().nullable().optional().describe('Without card_id: the person\'s message it answers (entry="…"). With card_id: the person\'s message that said go.'),
 });
 

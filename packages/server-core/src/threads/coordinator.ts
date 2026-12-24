@@ -1738,7 +1738,7 @@ export class ProjectCoordinator {
     const total = attemptsTotal(card.attempts)
     return {
       cardId: card.id,
-      message: `Attempts card ${card.id} posted for "${card.title}". Nothing starts until the person taps Start on it, or tells you to go. In your reply, say what each attempt runs on and its expected cost${total !== undefined ? ` (about $${total.toFixed(2)} in all)` : ''}:\n${lines.join('\n')}`,
+      message: `Attempts card ${card.id} posted for "${card.title}". Nothing starts until the person taps Start on it, or tells you to go.${card.budgetUsd ? ` Each attempt stops at its budget of ${usd(card.budgetUsd)}.` : ''} In your reply, say what each attempt runs on and its expected cost${total !== undefined ? ` (about $${total.toFixed(2)} in all)` : ''}:\n${lines.join('\n')}`,
     }
   }
 
@@ -1753,6 +1753,7 @@ export class ProjectCoordinator {
     const mode = input.mode?.trim() && input.mode.trim() !== 'code' ? input.mode.trim() : undefined
     if (mode && threadModeSlug(mode) !== mode) throw new Error(`There is no mode "${mode}" a thread can run in`)
     if (mode === 'chat') throw new Error('Attempts change files, each in a worktree of its own: a chat thread changes none')
+    const budget = budgetField(input.budget)
     const raw = config.workingDirectory?.trim()
     if (!raw) throw new Error('Attempts need a git folder, so that each works in a worktree of its own, and this workstream has no folder. Add one in Workstream settings > Environment.')
     const folder = expandPath(raw)
@@ -1789,6 +1790,7 @@ export class ProjectCoordinator {
       folder,
       ...(mode ? { mode } : {}),
       attempts,
+      ...budget,
       basis: samples.basis,
       ...(replyTo ? { replyTo } : {}),
     }) as AttemptsCard
@@ -1817,6 +1819,7 @@ export class ProjectCoordinator {
         title,
         task: `${card.task}\n\n${attemptTaskNote(attempt.index, of)}`,
         ...(card.mode ? { mode: card.mode } : {}),
+        ...(card.budgetUsd ? { budgetUsd: card.budgetUsd } : {}),
         isolation: 'worktree',
         profile: { ...(attempt.connection ? { connection: attempt.connection } : {}), ...(attempt.effort ? { effort: attempt.effort } : {}) },
         attempt: { group: card.id, index: attempt.index, of },

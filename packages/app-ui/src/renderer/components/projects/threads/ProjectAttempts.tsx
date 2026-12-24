@@ -21,6 +21,7 @@ import { Info_Badge } from '@/components/info'
 import { Button } from '@/components/ui/button'
 import { formatUsd } from '@nexgile/shared/projects/usage'
 import { attemptRunsOn, attemptThreads, attemptsTotal, sideBySideCandidates, type AttemptsCard, type SideBySideColumn } from '@nexgile/shared/threads/attempts'
+import { usd } from '@nexgile/shared/threads/waits'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '@/components/ui/styled-dropdown'
 import { cardOutcome, type CardAction, type CardDecision } from '@nexgile/shared/threads/cards'
 import { THREAD_STATE_LABEL_KEYS, threadState, type ThreadState } from '@nexgile/shared/threads/state'
@@ -117,6 +118,7 @@ export function AttemptsCardView({ card, decisions, threads, onAction, onOpen, o
           t(BASIS_KEYS[card.basis.kind], { count: card.basis.count }),
         ].filter(Boolean).join(' ')}
       </p>
+      {card.budgetUsd ? <p className="text-label-sm text-tertiary" data-testid="attempts-budget">{t('threads.attempts.budget', { budget: usd(card.budgetUsd) })}</p> : null}
       {!begun ? (
         <div className="flex justify-end">
           <Button size="sm" disabled={busy} onClick={() => void start()} data-testid="attempts-start">

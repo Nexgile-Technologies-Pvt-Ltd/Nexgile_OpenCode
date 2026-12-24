@@ -29232,6 +29232,7 @@
   "threads.attempts.basis.threads_one": "Estimated from this workstream's last thread.",
   "threads.attempts.basis.threads_other": "Estimated from this workstream's last {{count}} threads.",
   "threads.attempts.basis.typical": "Estimated for a typical thread: there are no past chats to go by yet.",
+  "threads.attempts.budget": "Budget of each attempt: {{budget}}",
   "threads.attempts.compare": "Compare side by side",
   "threads.attempts.cost": "about ${{usd}}",
   "threads.attempts.costUnknown": "cost not known",

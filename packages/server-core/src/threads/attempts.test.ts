@@ -235,6 +235,24 @@ describe('the attempts card (THR-17)', () => {
     expect(threadsOf(project.slug).map(t => t.attempt?.index)).toEqual([1, 2, 3])
   })
 
+  it('each attempt has the budget the person gave, and one that is no amount is refused', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    let refused = ''
+    sessions.script = async (tools) => {
+      await tools.startAttempts!({ title: 'Theme', task: 'Add a theme', attempts: [{}, {}], budget: 'a little' }).catch((e: Error) => { refused = e.message })
+      return (await tools.startAttempts!({ title: 'Theme', task: 'Add a theme', attempts: [{}, {}], budget: '$0.05' })).message
+    }
+    coordinator.postMessage('ws', project.slug, 'Two attempts, at most 5 cents each')
+    await coordinator.idle('ws', project.id)
+    expect(refused).toContain('A budget is an amount in USD')
+    const chat = readProjectChat(root, project.slug)
+    const card = chat.find(e => e.kind === 'attempts_card')!
+    expect(card).toMatchObject({ budgetUsd: 0.05 })
+    expect(chat.find(e => e.kind === 'coordinator_message')).toMatchObject({ text: expect.stringContaining('stops at its budget of $0.05') })
+    coordinator.cardAction('ws', project.slug, card.id, { action: 'start_attempts' })
+    expect(readThreadsIndex(root, project.slug).threads.map(t => t.budget?.usd)).toEqual([0.05, 0.05])
+  })
+
   it('refuses a project whose folder is not in git, and a chat mode', async () => {
     const plain = join(dir, 'plain')
     mkdirSync(plain)

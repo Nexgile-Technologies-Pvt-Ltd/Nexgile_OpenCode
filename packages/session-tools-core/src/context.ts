@@ -1275,6 +1275,8 @@ export interface StartAttemptsToolInput {
   task?: string | null;
   attempts?: Array<{ profile?: string | null; effort?: string | null }> | null;
   mode?: string | null;
+  /** The budget of each attempt in USD, when the person gave one ("$5" or 5). */
+  budget?: number | string | null;
   /** Without card_id: the person's message it answers. With card_id: the person's message that said go. */
   message_id?: string | null;
 }

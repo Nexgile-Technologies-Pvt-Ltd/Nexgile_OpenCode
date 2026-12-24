@@ -991,6 +991,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     folder: nonEmpty,
     mode: nonEmpty.optional(),
     attempts: z.array(plannedAttemptSchema).min(THREADS_MIN_ATTEMPTS).max(THREADS_MAX_ATTEMPTS),
+    /** The budget of each attempt in USD, when the person gave one. */
+    budgetUsd: z.number().positive().optional(),
     basis: attemptsCostBasisSchema,
     replyTo: nonEmpty.optional(),
   }),
