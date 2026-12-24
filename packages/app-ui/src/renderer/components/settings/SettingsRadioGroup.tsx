@@ -270,13 +270,9 @@ export function SettingsRadioOption({
       <RadioIndicator selected={isSelected} />
 
       {/* Label */}
-      <div className="flex-1 min-w-0 flex items-center">
-        <span className="text-label">{label}</span>
-        {description && (
-          <span className="text-label text-tertiary ml-1.5">
-            · {description}
-          </span>
-        )}
+      <div className="min-w-0 flex-1">
+        <div className="text-label">{label}</div>
+        {description && <div className="mt-0.5 text-label-sm text-tertiary">{description}</div>}
       </div>
     </button>
   )

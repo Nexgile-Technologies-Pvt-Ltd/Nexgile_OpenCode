@@ -28,6 +28,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { SettingsMenuSelect, SettingsRadioGroup, SettingsRadioOption } from '@/components/settings'
+import { filesAreHere } from '@/lib/file-place'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useThreadsSettings } from '@/hooks/useThreadsSettings'
 import { cn } from '@/lib/utils'
@@ -486,14 +487,17 @@ export function ProjectThreadGeneralSettings({ workspaceId, project }: { workspa
       </Group>
       <Group title={t('projectSettings.presentation.workflow')} testId="project-settings-workflow">
         <LandingSetting landing={settings.landing} landingPrompt={settings.landingPrompt} onSave={save} />
-        <SwitchRow
-          label={t('projectSettings.keepAwake.label')}
-          hint={keepAwakeUnavailable ? t('projectSettings.keepAwake.unavailable') : t('projectSettings.keepAwake.hint')}
-          checked={settings.keepAwake && !keepAwakeUnavailable}
-          disabled={keepAwakeUnavailable}
-          onChange={(keepAwake) => { void save({ keepAwake }) }}
-          testId="project-settings-keep-awake"
-        />
+        {/* A cloud workspace never stops for being idle while a thread works, whatever is chosen here */}
+        {filesAreHere() && (
+          <SwitchRow
+            label={t('projectSettings.keepAwake.label')}
+            hint={keepAwakeUnavailable ? t('projectSettings.keepAwake.unavailable') : t('projectSettings.keepAwake.hint')}
+            checked={settings.keepAwake && !keepAwakeUnavailable}
+            disabled={keepAwakeUnavailable}
+            onChange={(keepAwake) => { void save({ keepAwake }) }}
+            testId="project-settings-keep-awake"
+          />
+        )}
         <SwitchRow
           label={t('projectSettings.autoResolve.label')}
           hint={t('projectSettings.autoResolve.hint')}

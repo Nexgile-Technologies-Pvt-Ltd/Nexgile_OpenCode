@@ -157,7 +157,7 @@ export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
       <li className="ml-4 space-y-1.5 rounded-md px-3 py-2 text-label inset-ring inset-ring-border" data-chat-kind="pr-card" data-thread-id={entry.threadId} data-pr-number={entry.number} data-pr-repo={entry.repo} data-pr-state={repoPr?.state}>
         <div className="flex min-w-0 items-center gap-2">
           <GitPullRequest className="size-4 shrink-0 text-secondary" aria-hidden="true" />
-          <span className="font-medium">{t(threadPrLabelKeys(entry.url).title, { pr: entry.number })}</span>
+          <span className="shrink-0 font-medium">{t(threadPrLabelKeys(entry.url).title, { pr: entry.number })}</span>
           {repoPr?.title && <span className="min-w-0 truncate text-secondary">{repoPr.title}</span>}
         </div>
         <div className="truncate text-label-sm text-tertiary">{t('threads.pr.inRepo', { repo: repoPr?.repo || entry.repo })}</div>
@@ -171,7 +171,7 @@ export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
     <li className="ml-4 space-y-1.5 rounded-md px-3 py-2 text-label inset-ring inset-ring-border" data-chat-kind="pr-card" data-thread-id={entry.threadId} data-pr-number={entry.number} data-pr-state={pr?.state}>
       <div className="flex min-w-0 items-center gap-2">
         <GitPullRequest className="size-4 shrink-0 text-secondary" aria-hidden="true" />
-        <span className="font-medium">{t(threadPrLabelKeys(entry.url).title, { pr: entry.number })}</span>
+        <span className="shrink-0 font-medium">{t(threadPrLabelKeys(entry.url).title, { pr: entry.number })}</span>
         {pr?.title && <span className="min-w-0 truncate text-secondary">{pr.title}</span>}
       </div>
       {/* THR-13: a thread across several repositories names each PR's repository. */}

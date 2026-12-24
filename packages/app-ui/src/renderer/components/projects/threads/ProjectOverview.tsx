@@ -670,7 +670,8 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
             data-testid="overview-row-menu"
           />
         </DropdownMenuTrigger>
-        <StyledDropdownMenuContent align="end">
+        {/* Rename and Snooze until open a field in the row: the closing menu leaves the keyboard to it, not to its own button */}
+        <StyledDropdownMenuContent align="end" onCloseAutoFocus={(e) => { if (renaming || snoozeUntil !== null) e.preventDefault() }}>
           <StyledDropdownMenuItem onClick={onOpen} data-testid="overview-menu-open">
             <ExternalLink className="h-3.5 w-3.5" />
             <span className="flex-1">{t('threads.overview.menu.open')}</span>
@@ -778,17 +779,23 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
   )
 }
 
+/** A field that a menu's item opened has the keyboard, with its text selected. */
+function useFieldFromMenu() {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    // Once the click's own events are over: the menu, which holds the keyboard while it is open, has let go of it then
+    const timer = setTimeout(() => { ref.current?.focus(); ref.current?.select() }, 0)
+    return () => clearTimeout(timer)
+  }, [])
+  return ref
+}
+
 /** **Rename…**: the title as a text field. Enter saves, Escape leaves it as it was. */
 function RenameField({ title, onSave, onCancel }: { title: string; onSave: (title: string) => Promise<void>; onCancel: () => void }) {
   const { t } = useTranslation()
   const [value, setValue] = useState(title)
   const [invalid, setInvalid] = useState(false)
-  const ref = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    // After the menu closes and gives focus back, so the field keeps it.
-    const timer = setTimeout(() => { ref.current?.focus(); ref.current?.select() }, 0)
-    return () => clearTimeout(timer)
-  }, [])
+  const ref = useFieldFromMenu()
   const save = () => {
     const valid = validThreadTitle(value)
     if (!valid) {
@@ -828,6 +835,7 @@ function SnoozeUntilField({ title, value, onChange, onSave, onCancel }: {
   onCancel: () => void
 }) {
   const { t } = useTranslation()
+  const ref = useFieldFromMenu()
   const [error, setError] = useState(false)
   const save = () => {
     const iso = fromLocalInputValue(value)
@@ -840,6 +848,7 @@ function SnoozeUntilField({ title, value, onChange, onSave, onCancel }: {
   return (
     <form className="flex flex-wrap items-center gap-2 pt-1" onSubmit={(e) => { e.preventDefault(); save() }} data-testid="overview-snooze-form">
       <Input
+        ref={ref}
         type="datetime-local"
         value={value}
         onChange={(e) => { onChange(e.target.value); setError(false) }}
