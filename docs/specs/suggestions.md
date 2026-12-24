@@ -51,7 +51,8 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
   answers." with **Open the comment**, which opens the thread in the Comments tab. Accepting it resolves that comment
   with a note naming the change; rejecting it leaves the comment open.
 - Choosing a suggestion's text selects it in the document and scrolls to it.
-- **Accept** makes the change part of the document; **Reject** removes it. Both are for project Editors and above.
+- **Accept** makes the change part of the document; **Reject** removes it. Both are for project Editors and above. When an
+  accepted suggestion deletes all the text of a list item, a paragraph or a heading, the item, paragraph or heading goes too.
 - Filter by **Author** and **Source**, then **Accept all from…** or **Reject all from…** decides every suggestion
   the filters show at once (at most 500), after you confirm. Without a filter they decide all of the document's
   pending suggestions.

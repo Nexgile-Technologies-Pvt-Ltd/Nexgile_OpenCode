@@ -150,6 +150,68 @@ describe('a pending suggestion is not in the Markdown', () => {
   })
 })
 
+describe('an accepted deletion of all the text of a line', () => {
+  const DOC = `# Requirements Document
+
+## Requirements
+
+### Requirement 1: Pay
+
+**User Story:** As a buyer, I want to pay.
+
+#### Acceptance Criteria
+
+1. WHEN a THE SYSTEM SHALL b
+2. WHEN c THE SYSTEM SHALL d
+   - under it
+3. WHEN e THE SYSTEM SHALL f
+
+> A note.
+
+| Amount | Day |
+| --- | --- |
+| 14 | Monday |
+`
+  /** Deletes each passage as a suggestion of its own and accepts it; answers the Markdown. */
+  const without = (exacts: string[]) => {
+    const doc = A.fromMarkdown(DOC, 'design')
+    for (const [i, exact] of exacts.entries()) {
+      const found = A.findQuote(doc, 'design', { exact, prefix: '', suffix: '' })
+      A.edit(doc, 'design', (tr) => proposeSuggestion(tr, { id: `s${i}`, kind: 'delete', from: found.from!, to: found.to! }), 'test')
+    }
+    expect(A.toMarkdown(doc, 'design')).toBe(DOC)
+    for (const i of exacts.keys()) A.edit(doc, 'design', (tr) => decideSuggestion(tr, `s${i}`, 'accept'), 'test')
+    return A.toMarkdown(doc, 'design')
+  }
+
+  it('takes the list item, the paragraph, the heading and the quote with it', () => {
+    expect(without(['WHEN e THE SYSTEM SHALL f'])).toBe(DOC.replace('3. WHEN e THE SYSTEM SHALL f\n', ''))
+    expect(without(['User Story: As a buyer, I want to pay.'])).toBe(DOC.replace('**User Story:** As a buyer, I want to pay.\n\n', ''))
+    expect(without(['Acceptance Criteria'])).toBe(DOC.replace('#### Acceptance Criteria\n\n', ''))
+    expect(without(['A note.'])).toBe(DOC.replace('> A note.\n\n', ''))
+    expect(without(['under it'])).toBe(DOC.replace('   - under it\n', ''))
+  })
+
+  it('takes the whole list when its last item goes', () => {
+    const left = without(['WHEN a THE SYSTEM SHALL b', 'under it', 'WHEN c THE SYSTEM SHALL d', 'WHEN e THE SYSTEM SHALL f'])
+    expect(left).toBe(DOC.replace(/1\. WHEN[\s\S]*SHALL f\n\n/, ''))
+  })
+
+  it('leaves what cannot go: a cell of a table, and an item with a list under it', () => {
+    expect(without(['14'])).toMatch(/\|\s*\| Monday \|/)
+    expect(without(['WHEN c THE SYSTEM SHALL d'])).toContain('- under it')
+  })
+
+  it('leaves a line of which some text stays, and rejecting keeps it all', () => {
+    expect(without(['WHEN e '])).toContain('3. THE SYSTEM SHALL f')
+    const doc = A.fromMarkdown(DOC, 'design')
+    const found = A.findQuote(doc, 'design', { exact: 'WHEN e THE SYSTEM SHALL f', prefix: '', suffix: '' })
+    A.edit(doc, 'design', (tr) => proposeSuggestion(tr, { id: 'r', kind: 'replace', from: found.from!, to: found.to!, text: 'WHEN g THE SYSTEM SHALL h' }), 'test')
+    A.edit(doc, 'design', (tr) => decideSuggestion(tr, 'r', 'reject'), 'test')
+    expect(A.toMarkdown(doc, 'design')).toBe(DOC)
+  })
+})
+
 describe('the marks in the CRDT', () => {
   it('survive the round trip to another document (a reload, a reconnect)', () => {
     const doc = A.fromMarkdown(REQUIREMENTS, KIND)

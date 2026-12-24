@@ -202,8 +202,9 @@ export function suggestionIdsAt(doc: ProseMirrorNode, pos: number): string[] {
 
 /**
  * Accepts or rejects suggestion `id` in `tr`: accepting keeps its inserted text without the mark and deletes the
- * text it proposed to delete; rejecting deletes the inserted text and keeps the other without the mark. False when
- * none of its marks is in the document (the suggestion is outdated).
+ * text it proposed to delete; rejecting deletes the inserted text and keeps the other without the mark. A paragraph, a
+ * heading or a list item whose whole text an accepted suggestion deletes goes with it, so no empty item or heading
+ * stays behind. False when none of its marks is in the document (the suggestion is outdated).
  */
 export function decideSuggestion(tr: Transaction, id: string, decision: SuggestionDecision): boolean {
   const s = suggestionsIn(tr.doc, id).get(id)
@@ -217,8 +218,30 @@ export function decideSuggestion(tr: Transaction, id: string, decision: Suggesti
     if (p.block) tr.setNodeAttribute(p.from, 'suggestion', null)
   }
   // A whole block that goes takes its marked text with it; inline parts go as before.
-  for (const p of s.parts.filter((x) => x.kind !== keep).sort((x, y) => y.from - x.from)) tr.delete(p.from, p.to)
+  const going = s.parts.filter((x) => x.kind !== keep)
+  const lines = decision === 'accept' ? [...new Set(going.filter((p) => !p.block).map((p) => tr.doc.resolve(p.from).before()))] : []
+  const before = tr.steps.length
+  for (const p of going.sort((x, y) => y.from - x.from)) tr.delete(p.from, p.to)
+  const moved = tr.mapping.slice(before)
+  for (const at of lines.map((pos) => moved.map(pos)).sort((x, y) => y - x)) deleteEmptyLine(tr, at)
   return true
+}
+
+/** What goes when the only thing it holds goes. A table's cell is not one: its row needs it. */
+const GOES_WHEN_EMPTY: ReadonlySet<string> = new Set([N.blockquote, N.bulletList, N.orderedList, N.listItem, N.specTaskList, N.specTaskItem])
+
+/** Deletes the paragraph or heading at `at` when it holds nothing, with the list item, list and quote that then hold nothing. */
+function deleteEmptyLine(tr: Transaction, at: number): void {
+  const line = tr.doc.nodeAt(at)
+  if (!line || line.content.size > 0 || (line.type.name !== N.paragraph && line.type.name !== N.heading)) return
+  const $at = tr.doc.resolve(at)
+  let depth = $at.depth
+  while (depth > 0 && $at.node(depth).childCount === 1 && GOES_WHEN_EMPTY.has($at.node(depth).type.name)) depth--
+  const index = $at.index(depth)
+  // an item whose sub-list stays keeps its empty line, and so does a cell
+  if (!$at.node(depth).canReplace(index, index + 1)) return
+  const from = depth === $at.depth ? at : $at.before(depth + 1)
+  tr.delete(from, from + $at.node(depth).child(index).nodeSize)
 }
 
 /**

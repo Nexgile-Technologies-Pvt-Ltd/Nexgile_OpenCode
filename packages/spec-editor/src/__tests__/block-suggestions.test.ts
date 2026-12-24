@@ -259,7 +259,7 @@ describe('where a whole-block suggestion can go', () => {
     proposeSuggestion(tr, { id: 'inline', kind: 'delete', from: at, to: at + 'Sign in.'.length })
     expect(suggestionsIn(tr.doc).get('inline')!.parts.some((p) => p.block)).toBe(false)
     decideSuggestion(tr, 'inline', 'accept')
-    // the emptied paragraph stays an (unwritten) empty paragraph, as before
-    expect(tr.doc.childCount).toBe(2)
+    // the emptied paragraph goes with its text (#1121): an empty list item or heading would be written to the Markdown
+    expect(tr.doc.childCount).toBe(1)
   })
 })
