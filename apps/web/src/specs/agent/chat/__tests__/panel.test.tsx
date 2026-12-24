@@ -161,7 +161,7 @@ describe('an answer that ended', () => {
     expect(html.match(/data-proposal-item="\d"/g)).toEqual(['data-proposal-item="0"', 'data-proposal-item="1"', 'data-proposal-item="2"'])
     // an item with a description opens it; an item with only a title is just its title
     expect(html.match(/<details>/g)).toHaveLength(2)
-    expect(html).toContain('<summary class="cursor-pointer break-words">Show the cart summary</summary>')
+    expect(html).toContain('<summary class="min-h-6 cursor-pointer py-0.5 break-words">Show the cart summary</summary>')
     expect(html).toContain('data-proposal-item-purpose=""')
     expect(html).toContain('data-proposal-item-out-of-scope=""')
     expect(html.match(/data-proposal-item-acceptance=""/g)).toHaveLength(2)

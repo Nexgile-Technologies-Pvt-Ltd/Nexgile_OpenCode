@@ -376,7 +376,7 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
           <li key={i} className="min-w-0 break-words" data-proposal-item={i}>
             {described ? (
               <details>
-                <summary className="cursor-pointer break-words">
+                <summary className="min-h-6 cursor-pointer py-0.5 break-words">
                   {item.title}
                   {assignee}
                   {status}
@@ -438,7 +438,7 @@ function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, 
       {proposal.cases.map((c, i) => (
         <li key={i} className="min-w-0" data-proposal-case={i}>
           <details>
-            <summary className="cursor-pointer break-words">
+            <summary className="min-h-6 cursor-pointer py-0.5 break-words">
               <span className="font-medium">{c.title}</span>{' '}
               <span className="text-foreground/70" data-proposal-case-criteria="">
                 {c.criteria.length > 0
