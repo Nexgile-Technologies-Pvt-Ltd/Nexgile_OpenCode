@@ -11,6 +11,7 @@ import type { RpcServer, HandlerFn, RequestContext } from '@nexgile/server-core/
 import type { HandlerDeps } from '../handler-deps'
 import { registerThreadsHandlers } from './threads'
 import { registerProjectsHandlers } from './projects'
+import { registerSourcesHandlers } from './sources'
 import { getThreadsService, resetThreadsServiceForTests, threadsServiceStarted } from '../../threads/service'
 import { readProjectChat, readThreadsIndex } from '@nexgile/shared/threads'
 import type { SessionCompletionEvent } from '../../sessions/SessionManager'
@@ -66,6 +67,7 @@ function harness(sessionManager: HandlerDeps['sessionManager'] = {} as HandlerDe
   } as HandlerDeps
   registerThreadsHandlers(server, deps)
   registerProjectsHandlers(server, deps)
+  registerSourcesHandlers(server, deps)
   const ctx: RequestContext = { clientId: 'c1', workspaceId: WORKSPACE_ID, webContentsId: 1 }
   const call = (channel: string, ...args: unknown[]) => {
     const handler = handlers.get(channel)
@@ -136,6 +138,22 @@ describe('project settings for threads (THR-21)', () => {
     const config = loadProject(root, project.slug)!.config
     expect(config.name).toBe('Shop 2')
     expect(config.threadSettings).toBeUndefined()
+  })
+
+  // A Queued thread waits for the cost limit and for the project's (trusted) folder. Each used to be
+  // changed without anybody looking again: the thread stayed Queued until the page was next opened.
+  it('starts what waited once the cost limit or the folder changes, and for no other change', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const { call } = harness()
+    const scheduled: string[] = []
+    getThreadsService().runner.schedule = async (_workspaceId, projectId) => { scheduled.push(projectId) }
+    await call(RPC_CHANNELS.projects.UPDATE, WORKSPACE_ID, project.slug, { name: 'Shop 2' })
+    expect(scheduled).toEqual([])
+    await call(RPC_CHANNELS.projects.UPDATE, WORKSPACE_ID, project.slug, { costLimitUsd: null })
+    await call(RPC_CHANNELS.projects.UPDATE, WORKSPACE_ID, project.slug, { workingDirectory: repo })
+    expect(scheduled).toEqual([project.id, project.id])
+    await call(RPC_CHANNELS.trust.ADD, repo)
+    expect(scheduled).toEqual([project.id, project.id, project.id])
   })
 
   it("says whether keep awake works here and the folder's kind", async () => {

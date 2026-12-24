@@ -351,6 +351,9 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
       const folders = addTrustedFolder(path)
       log.info(`Trusted folder added: ${path}`)
       pushTyped(server, RPC_CHANNELS.trust.CHANGED, { to: 'all' })
+      // The Queued threads of its projects waited for this
+      const { scheduleThreadsInFolder } = await import('./threads')
+      void scheduleThreadsInFolder(path).catch(error => log.warn('Could not start the threads that waited for the folder:', error))
       return { success: true, folders }
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : String(error) }

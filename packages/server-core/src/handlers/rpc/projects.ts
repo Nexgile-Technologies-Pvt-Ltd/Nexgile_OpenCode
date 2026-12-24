@@ -285,6 +285,16 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     const { environment: _environment, threadSettings: _threadSettings, ...rest } = patch ?? {}
     const updated = updateProject(workspace.rootPath, projectSlug, rest)
     await broadcastChanged(workspaceId, workspace.rootPath)
+    // Queued threads wait for the cost limit (THR-24) and for a folder: once either is changed, they start if they
+    // can now, not when the page is next opened.
+    if ('costLimitUsd' in rest || 'workingDirectory' in rest) {
+      try {
+        const { getThreadsService } = await import('../../threads/service')
+        void getThreadsService().runner.schedule(workspace.id, updated.id)
+      } catch {
+        // A host that runs no threads has nothing to start.
+      }
+    }
     return updated
   })
 
