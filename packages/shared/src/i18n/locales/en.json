@@ -28244,7 +28244,7 @@
   "specs.versions.compare.where": "Line {{from}} before, line {{to}} after",
   "specs.versions.dismiss": "Dismiss",
   "specs.versions.errors.differentDocuments": "These two versions belong to different documents, so they can't be compared.",
-  "specs.versions.errors.documentLocked": "This document is approved, so it can't be restored. Unlock it first.",
+  "specs.versions.errors.documentLocked": "This document is approved, so it can't be restored. Reopen it first.",
   "specs.versions.errors.nameTaken": "Another version of this document already has this name. Choose another name.",
   "specs.versions.errors.restoreMismatch": "The restore didn't give back the exact text of that version, so it was undone. Nothing changed. Tell us so we can fix it.",
   "specs.versions.errors.staleRevision": "The document changed since you opened it. Look at the latest text, then restore again.",

@@ -4,7 +4,7 @@
  * marked by more than colour: a `+` or `-` gutter and the words "Added" and "Removed" read out. Next change and
  * Previous change move the focus to a change (keyboard and pointer); the stats line sums it up.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { VersionCompare, VersionCompareHunk } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -12,7 +12,7 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { gutterOf, hunkRows, markedBlocks, statsLine, stepChange, type CompareMode } from './compare-model'
 import { useVersionTimes } from './parts'
 import { KIND_KEYS } from './history-model'
-import { setVersionView, versionProblem, type VersionsClient } from './store'
+import { historyStoreFor, setVersionView, versionProblem, type VersionsClient } from './store'
 
 export interface CompareViewProps {
   client: VersionsClient
@@ -28,18 +28,26 @@ export function CompareView({ client, orgId, documentId, from, to, initialMode }
   const { t } = useTranslation()
   const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; compare: VersionCompare } | { status: 'error'; error: unknown }>({ status: 'loading' })
   const [round, setRound] = useState(0)
+  // The current text goes on changing, and what was typed a moment ago is in it a few seconds later: a compare with it is
+  // read again with each revision the history hears of, in place of what shows
+  const history = historyStoreFor(client, orgId, documentId)
+  const revision = useSyncExternalStore(history.subscribe, history.snapshot, history.snapshot).currentRevision
+  const textNow = to === 'current' || from === 'current' ? revision : null
+  const asked = useRef('')
 
   useEffect(() => {
     let live = true
-    setState({ status: 'loading' })
+    const question = JSON.stringify([orgId, documentId, from, to, round])
+    if (asked.current !== question) setState({ status: 'loading' })
+    asked.current = question
     client.call('specs.versions.compare', { params: { orgId, documentId }, query: { from, to } }).then(
       (compare) => live && setState({ status: 'ready', compare }),
-      (error) => live && setState({ status: 'error', error }),
+      (error) => live && setState((shown) => (shown.status === 'ready' ? shown : { status: 'error', error })),
     )
     return () => {
       live = false
     }
-  }, [client, orgId, documentId, from, to, round])
+  }, [client, orgId, documentId, from, to, round, textNow])
 
   const back = () => setVersionView(documentId, { kind: 'live' })
   if (state.status === 'loading') return <SkeletonRows rows={8} label={t('specs.versions.compare.loading')} />
@@ -70,10 +78,11 @@ export function CompareBody({ compare, onBack, initialMode = 'rendered', names, 
   const { t } = useTranslation()
   const { dateTime } = useVersionTimes()
   const [mode, setMode] = useState<CompareMode>(initialMode)
-  const [current, setCurrent] = useState(-1)
+  const [chosen, setCurrent] = useState(-1)
   const hunks = useRef<Array<HTMLElement | null>>([])
   const stats = statsLine(compare)
   const count = compare.hunks.length
+  const current = chosen < count ? chosen : -1
 
   const sideName = (side: VersionCompare['from'] | undefined) =>
     !side || side.versionId === null ? t('specs.versions.compare.current') : (side.name ?? t('specs.versions.untitled', { kind: t(KIND_KEYS[side.kind ?? 'auto']), time: side.createdAt ? dateTime(side.createdAt) : '' }))

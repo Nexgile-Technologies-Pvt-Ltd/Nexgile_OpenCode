@@ -145,12 +145,12 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
       {ctx.kind !== 'knowledge' && <PastVersions ctx={ctx} client={deps.client} />}
       <div className="flex flex-col gap-1 border-t border-border pt-2 text-label-sm">
         {rights.restore && ctx.specId && (
-          <button type="button" className="text-left underline underline-offset-2" onClick={() => setDialog({ kind: 'specRestore' })} data-spec-restore-open="">
+          <button type="button" className="min-h-6 text-left underline underline-offset-2" onClick={() => setDialog({ kind: 'specRestore' })} data-spec-restore-open="">
             {t('specs.versions.panel.specRestore')}
           </button>
         )}
         {where && (
-          <ShellLink href={projectHistoryPath(where.orgSlug, where.key, ctx.documentId)} className="underline underline-offset-2" data-project-history-link="">
+          <ShellLink href={projectHistoryPath(where.orgSlug, where.key, ctx.documentId)} className="inline-flex min-h-6 items-center underline underline-offset-2" data-project-history-link="">
             {t('specs.project.historyLink')}
           </ShellLink>
         )}

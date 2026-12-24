@@ -119,6 +119,10 @@ test('name a version, compare it after another person changes the text, open and
   await expect(compare.locator('[data-compare-position]')).toHaveText(en('specs.versions.compare.position', { n: 1, count: 1 }))
   await compare.locator('[data-compare-mode-option="lines"]').click()
   await expect(compare.locator('[data-compare-lines] [data-compare-row="changed"]')).toHaveCount(1)
+  // still open, it takes up what the Editor types next
+  await editor.keyboard.type(' Later too.')
+  await expect(compare.locator('[data-compare-lines]')).toContainText(`refuse it${ADDED} Later too.`, { timeout: 20_000 })
+  await expect(compare.locator('[data-compare-position]')).toHaveText(en('specs.versions.compare.position', { n: 1, count: 1 }))
   await expectNoSeriousViolations(owner, { include: '[data-version-compare-view]' })
   await owner.screenshot({ path: test.info().outputPath('versions-compare.png') })
   await compare.locator('[data-version-back]').click()
