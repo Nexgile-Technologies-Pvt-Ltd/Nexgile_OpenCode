@@ -269,6 +269,26 @@ describe('folder confinement (CW-41)', () => {
     expect(getFolderScopeViolation('Bash', { command: `mv "${join(outside, 'a.txt')}" ./` }, ctx)).toMatchObject({ access: 'write' });
   });
 
+  // Seen in a workspace: a thread that downloaded with its company's certificate was asked to allow a write to it
+  it('counts the files curl and wget only read as read, and what they write as written', () => {
+    const ctx = { workingDirectory: project, workspaceRootPath };
+    const outside = resolve(systemOutside);
+    const pem = join(outside, 'company.pem');
+    const url = 'https://repo.example.test/a.jar';
+    const see = (command: string) => getFolderScopeViolation('Bash', { command }, ctx);
+    for (const command of [
+      `curl -s --cacert "${pem}" ${url}`, `curl -sS -E "${pem}" --key "${pem}" ${url} -o a.jar`, `curl -sT "${pem}" ${url}`,
+      `wget --ca-certificate "${pem}" ${url}`, `wget -qi "${pem}"`,
+    ]) expect({ command, asked: see(command) }).toEqual({ command, asked: null });
+    // A file of the person's own is still asked for, as one that is read
+    expect(see(`curl -T "${join(homeOutside, 'secret.txt')}" ${url}`)).toMatchObject({ access: 'read', folder: homeOutside });
+    // What they write, and a config file, which can name files to write
+    for (const command of [
+      `curl --cacert "${pem}" -o "${join(outside, 'a.jar')}" ${url}`, `curl -sD "${join(outside, 'h.txt')}" ${url}`, `curl -c "${pem}" ${url}`,
+      `curl -oT "${pem}"`, `curl -K "${pem}"`, `wget -O "${join(outside, 'a.jar')}" ${url}`, `wget -P "${outside}" ${url}`,
+    ]) expect({ command, asked: see(command)?.access }).toEqual({ command, asked: 'write' });
+  });
+
   // Code Architect's instructions copy the shipped Mermaid runtime into the project; in a dev or
   // per-user install it lies in the home folder, and the copy asked "Writes outside the connected folders"
   it('lets a mode copy the files the app ships for it, and nothing beside them', () => {

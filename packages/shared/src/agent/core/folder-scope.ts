@@ -227,6 +227,7 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
     const readOnly = (READ_ONLY_COMMANDS.has(name) && !(name === 'find' && argv.some(a => a === '-delete' || a === '-exec')))
       || ((name === 'sed' || name === 'gsed') && getDangerousSedReason(argv) === null);
     const copyTarget = name === 'cp' ? copyDestination(argv.slice(1)) : undefined;
+    const readByOption = name === 'curl' || name === 'wget' ? filesDownloaderReads(name, argv.slice(1)) : undefined;
     for (const [index, word] of argv.slice(1).entries()) {
       // Only words that look like paths: `src/a.ts`, `~/x`, `/etc/hosts`, `../y`
       const candidate = word.startsWith('of=') || word.startsWith('if=') ? word.slice(3)
@@ -236,11 +237,41 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
       if (/^(?:\\.)+$/.test(candidate)) continue;
       const abs = shellWordToPath(candidate, base, platform);
       // `cp` reads what it copies and writes only its destination
-      const access: ScopeAccess = readOnly || (copyTarget !== undefined && index !== copyTarget) ? 'read' : 'write';
+      const access: ScopeAccess = readOnly || (copyTarget !== undefined && index !== copyTarget) || readByOption?.has(index)
+        ? 'read' : 'write';
       if (abs) found.push({ path: abs, access });
     }
   }
   return found;
+}
+
+/**
+ * Options of curl and wget whose file is only read: certificates, keys, cookies, what is uploaded.
+ * A config file (`-K`, `--config`) is left out: it can name files to write.
+ */
+const DOWNLOADER_READ_OPTIONS = {
+  curl: new Set(['--cacert', '--capath', '--cert', '--key', '--pubkey', '--crlfile', '--netrc-file', '--upload-file', '--cookie',
+    '--etag-compare', '--proxy-cacert', '--proxy-capath', '--proxy-cert', '--proxy-key', '--proxy-crlfile']),
+  wget: new Set(['--ca-certificate', '--ca-directory', '--certificate', '--private-key', '--crl-file', '--post-file', '--body-file',
+    '--input-file', '--load-cookies']),
+};
+
+/** The same as one letter, alone or after letters that take no value (`-sT file`; in `-oT` the T is `-o`'s file) */
+const DOWNLOADER_READ_LETTERS = {
+  curl: /^-[0-46aBfgGiIjJklLMnNOpqRsSvVZ#:]*[bET]$/,
+  wget: /^-[bcdEFHkKLmNpqrSvx]*i$/,
+};
+
+/**
+ * Which arguments of a curl or wget line are files it only reads. `curl --cacert /etc/ssl/company.pem
+ * https://…` asked as "Writes outside the connected folders (/etc/ssl/company.pem)" (cloud test, 24 Dec).
+ */
+function filesDownloaderReads(name: 'curl' | 'wget', args: string[]): Set<number> {
+  const read = new Set<number>();
+  for (let i = 0; i + 1 < args.length; i++) {
+    if (DOWNLOADER_READ_OPTIONS[name].has(args[i]!) || DOWNLOADER_READ_LETTERS[name].test(args[i]!)) read.add(++i);
+  }
+  return read;
 }
 
 /**
