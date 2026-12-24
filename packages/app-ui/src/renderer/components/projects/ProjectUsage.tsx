@@ -21,6 +21,7 @@ import {
   PROJECT_COST_LIMIT_MAX_USD,
   costLimitProblem,
   hasNoPrice,
+  parseTypedDollars,
   type ProjectUsageRow,
   type ProjectUsageSummary,
 } from '@nexgile/shared/projects/usage'
@@ -41,12 +42,6 @@ interface ProjectUsageSectionProps {
 function cleanError(err: unknown): string {
   const message = err instanceof Error ? err.message : String(err)
   return message.replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '')
-}
-
-/** Dollars typed in the field ("25", "$25.50", "1,000") → a number, or NaN. */
-function parseDollars(text: string): number {
-  const cleaned = text.trim().replace(/^\$/, '').replace(/,/g, '')
-  return cleaned ? Number(cleaned) : NaN
 }
 
 export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectionProps) {
@@ -87,7 +82,7 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
     return () => window.removeEventListener('focus', onFocus)
   }, [load])
 
-  const typed = parseDollars(limitText)
+  const typed = parseTypedDollars(limitText)
   const problem = limitText.trim() ? costLimitProblem(typed) : null
   const changed = limitText.trim() ? typed !== savedLimit : savedLimit !== undefined
   const problemText = problem === 'too-high'
@@ -188,6 +183,11 @@ export function ProjectUsageSection({ workspaceId, project }: ProjectUsageSectio
               {unpriced.length > 0 && (
                 <div className="text-label-sm text-tertiary" data-testid="project-usage-unpriced">
                   {t('projectUsage.unpriced', { models: unpriced.join(', ') })}
+                </div>
+              )}
+              {usage.goneUsd >= 0.005 && (
+                <div className="text-label-sm text-tertiary" data-testid="project-usage-gone">
+                  {t('projectUsage.gone', { cost: usd(usage.goneUsd) })}
                 </div>
               )}
               {usage.notBrokenDownUsd > 0 && (

@@ -72,6 +72,27 @@ describe('cost limit', () => {
   })
 })
 
+describe('a chat that is deleted or moved out of the workstream (#1268)', () => {
+  it('leaves what it spent in the total, and the cost limit goes on refusing', async () => {
+    const project = createProject(workspace.rootPath, { name: 'Launch' })
+    const usage = (costUsd: number) => ({ costUsd, outputTokens: 10 }) as never
+    const kept = session({ id: 'kept', name: 'Kept', projectId: project.id, tokenUsage: usage(0.05) })
+    const deleted = session({ id: 'deleted', name: 'Deleted', projectId: project.id, tokenUsage: usage(0.02) })
+    const moved = session({ id: 'moved', name: 'Moved', projectId: project.id, tokenUsage: usage(0.02) })
+    for (const s of [kept, deleted, moved]) await recordProjectTurnUsage(s, { costUsd: 0, outputTokens: 0 }, { inputTokens: 100, outputTokens: 10 })
+    updateProject(workspace.rootPath, project.slug, { costLimitUsd: 0.08 })
+    expect(await costLimitRefusal([kept, deleted, moved], workspace, project.id)).toContain('$0.08 cost limit ($0.09 spent)')
+
+    // One chat is deleted, one thread moves back to the person's folder (it is no session of the workstream any more).
+    const now = [kept, { ...moved, projectId: undefined } as ManagedSession]
+    const summary = await getProjectUsageSummary(now, workspace, project.slug)
+    expect(summary!.spentUsd).toBeCloseTo(0.09, 10)
+    expect(summary!.goneUsd).toBeCloseTo(0.04, 10)
+    expect(summary!.reached).toBe(true)
+    expect(await costLimitRefusal(now, workspace, project.id)).toContain('$0.08 cost limit ($0.09 spent)')
+  })
+})
+
 describe('the ledger', () => {
   it('records what each finished turn added, with the model the turn went to', async () => {
     const project = createProject(workspace.rootPath, { name: 'Launch' })

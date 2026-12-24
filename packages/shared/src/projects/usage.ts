@@ -58,8 +58,10 @@ export interface ProjectUsageRow {
 }
 
 export interface ProjectUsageSummary {
-  /** The project's spend: the sum of its sessions' cost. */
+  /** The project's spend: the sum of its sessions' cost, and what sessions that are gone spent (`goneUsd`). */
   spentUsd: number
+  /** The part of the spend of sessions that were deleted or moved out of the project; only the ledger knows it. */
+  goneUsd: number
   /** The limit, when one is set. */
   limitUsd?: number
   /** Spend reaches the limit: new turns and scheduled runs are refused. */
@@ -101,6 +103,18 @@ export function costLimitProblem(value: unknown): 'not-a-number' | 'not-positive
   return null
 }
 
+/**
+ * Dollars typed in the limit's field ("25", "$25.50", "1,000") as a number, or NaN. A comma counts only between
+ * groups of three digits: "12,50" is how much of Europe writes twelve and a half, and read as 1250 it would set a
+ * limit a hundred times the one meant.
+ */
+export function parseTypedDollars(text: string): number {
+  const cleaned = text.trim().replace(/^\$\s*/, '')
+  if (!cleaned) return NaN
+  if (cleaned.includes(',') && !/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(cleaned)) return NaN
+  return Number(cleaned.replace(/,/g, ''))
+}
+
 /** Throws when a cost limit cannot be saved (the storage layer's check). */
 export function assertValidCostLimit(value: unknown): void {
   const problem = costLimitProblem(value)
@@ -139,6 +153,20 @@ export function hasNoPrice(row: { costUsd: number; inputTokens: number; outputTo
   return row.costUsd === 0 && usedTokens(row)
 }
 
+/**
+ * What sessions that are no longer the project's spent, from the ledger: a deleted chat, a thread that moved back
+ * to the person's folder. What is spent stays spent, or deleting a chat would free a cost limit that was reached.
+ */
+function goneSessionsUsd(sessions: readonly ProjectUsageSession[], records: readonly ProjectUsageRecord[]): number {
+  const present = new Set(sessions.map(s => s.id))
+  return records.reduce((sum, r) => (present.has(r.sessionId) ? sum : sum + (Number.isFinite(r.costUsd) ? r.costUsd : 0)), 0)
+}
+
+/** The project's spend, as the Usage section shows it and as the cost limit is compared with it. */
+export function projectSpentUsd(sessions: readonly ProjectUsageSession[], records: readonly ProjectUsageRecord[]): number {
+  return sessions.reduce((sum, s) => sum + (Number.isFinite(s.costUsd) ? s.costUsd : 0), 0) + goneSessionsUsd(sessions, records)
+}
+
 /** The Usage section's numbers, from the project's sessions and its ledger. */
 export function summarizeProjectUsage(input: {
   sessions: readonly ProjectUsageSession[]
@@ -147,7 +175,8 @@ export function summarizeProjectUsage(input: {
 }): ProjectUsageSummary {
   const { sessions, records } = input
   const limitUsd = typeof input.limitUsd === 'number' && input.limitUsd > 0 ? input.limitUsd : undefined
-  const spentUsd = sessions.reduce((sum, s) => sum + (Number.isFinite(s.costUsd) ? s.costUsd : 0), 0)
+  const goneUsd = goneSessionsUsd(sessions, records)
+  const spentUsd = projectSpentUsd(sessions, records)
 
   // Tokens per session from the ledger (sessions themselves keep output tokens only).
   const ledgerBySession = new Map<string, ProjectUsageRow>()
@@ -185,6 +214,7 @@ export function summarizeProjectUsage(input: {
   const byCost = (a: ProjectUsageRow, b: ProjectUsageRow) => b.costUsd - a.costUsd
   return {
     spentUsd,
+    goneUsd,
     ...(limitUsd !== undefined ? { limitUsd } : {}),
     reached: isCostLimitReached(spentUsd, limitUsd),
     inputTokens,

@@ -169,9 +169,11 @@ export {
   usageDay,
   isCostLimitReached,
   costLimitProblem,
+  parseTypedDollars,
   assertValidCostLimit,
   formatUsd,
   costLimitRefusal,
+  projectSpentUsd,
   summarizeProjectUsage,
 } from './usage.ts';
 export type { ProjectUsageRecord, ProjectUsageSession, ProjectUsageRow, ProjectUsageSummary } from './usage.ts';

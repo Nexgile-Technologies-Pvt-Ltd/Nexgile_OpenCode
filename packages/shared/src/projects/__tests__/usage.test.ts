@@ -13,6 +13,8 @@ import {
   formatUsd,
   hasNoPrice,
   isCostLimitReached,
+  parseTypedDollars,
+  projectSpentUsd,
   summarizeProjectUsage,
   usageDay,
   type ProjectUsageRecord,
@@ -99,6 +101,37 @@ describe('summarizeProjectUsage', () => {
     expect(summary.reached).toBe(false)
   })
 
+  it('keeps what a chat spent after the chat is deleted or moved out of the workstream (#1268)', () => {
+    const records = [
+      record({ sessionId: 's1', sessionName: 'Draft', costUsd: 0.05 }),
+      record({ sessionId: 'gone', sessionName: 'Deleted chat', costUsd: 0.02 }),
+      record({ sessionId: 'moved', sessionName: 'Thread moved to my folder', costUsd: 0.01, ts: day1 }),
+    ]
+    const before = summarizeProjectUsage({
+      sessions: [{ id: 's1', costUsd: 0.05, outputTokens: 0 }, { id: 'gone', costUsd: 0.02, outputTokens: 0 }, { id: 'moved', costUsd: 0.01, outputTokens: 0 }],
+      records,
+      limitUsd: 0.08,
+    })
+    expect(before.spentUsd).toBeCloseTo(0.08, 10)
+    expect(before.goneUsd).toBe(0)
+    expect(before.reached).toBe(true)
+
+    // The two chats are no longer the workstream's: what they spent is still spent, and the limit still holds.
+    const after = summarizeProjectUsage({ sessions: [{ id: 's1', costUsd: 0.05, outputTokens: 0 }], records, limitUsd: 0.08 })
+    expect(after.spentUsd).toBeCloseTo(0.08, 10)
+    expect(after.goneUsd).toBeCloseTo(0.03, 10)
+    expect(after.reached).toBe(true)
+    expect(after.bySession.map(r => r.key)).toEqual(['s1'])
+    expect(after.byModel.reduce((sum, r) => sum + r.costUsd, 0)).toBeCloseTo(after.spentUsd, 10)
+    expect(after.notBrokenDownUsd).toBe(0)
+    expect(projectSpentUsd([{ id: 's1', costUsd: 0.05, outputTokens: 0 }], records)).toBeCloseTo(0.08, 10)
+    // A chat from before the ledger still counts with what it shows, beside the ones that are gone.
+    const mixed = summarizeProjectUsage({ sessions: [{ id: 'old', costUsd: 1, outputTokens: 0 }], records })
+    expect(mixed.spentUsd).toBeCloseTo(1.08, 10)
+    expect(mixed.goneUsd).toBeCloseTo(0.08, 10)
+    expect(mixed.notBrokenDownUsd).toBeCloseTo(1, 10)
+  })
+
   it('reaches the limit once the spend is at or over it', () => {
     const sessions = [{ id: 's1', costUsd: 2, outputTokens: 0 }]
     expect(summarizeProjectUsage({ sessions, records: [], limitUsd: 2 }).reached).toBe(true)
@@ -168,6 +201,16 @@ describe('the cost limit setting', () => {
     updateProject(root, project.slug, { costLimitUsd: null })
     const config = JSON.parse(readFileSync(join(getProjectPath(root, project.slug), 'config.json'), 'utf-8'))
     expect('costLimitUsd' in config).toBe(false)
+  })
+
+  it('reads typed dollars, and takes a comma only between groups of three digits', () => {
+    expect(parseTypedDollars('25')).toBe(25)
+    expect(parseTypedDollars(' $25.50 ')).toBe(25.5)
+    expect(parseTypedDollars('1,000')).toBe(1000)
+    expect(parseTypedDollars('1,250,000.75')).toBe(1250000.75)
+    // "12,50" is twelve and a half in much of Europe: never 1250
+    for (const text of ['12,50', '0,13', '1,00', '1,2345', ',5', '1,000,00', '', '   ', 'abc']) expect(Number.isNaN(parseTypedDollars(text))).toBe(true)
+    expect(costLimitProblem(parseTypedDollars('12,50'))).toBe('not-a-number')
   })
 
   it('says why a turn or a scheduled run is refused, and how to go on', () => {

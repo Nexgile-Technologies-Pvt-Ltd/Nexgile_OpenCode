@@ -3,7 +3,8 @@
  * rules live in `@nexgile/shared/projects` (`usage.ts`); this file gives them the sessions.
  *
  * - The spend is the sum of the cost of the project's sessions in memory (archived ones
- *   included), the same `tokenUsage.costUsd` each session shows.
+ *   included), the same `tokenUsage.costUsd` each session shows, and what the ledger holds for
+ *   sessions that are gone (deleted, or moved out of the project): what is spent stays spent.
  * - Each finished turn of a session in a project is written to the project's ledger, for the
  *   Usage section's "by model" and "by day".
  * - `costLimitRefusal` is asked before a turn starts and before a scheduled task runs.
@@ -62,11 +63,14 @@ export async function costLimitRefusal(
   projectId: string | undefined,
 ): Promise<string | null> {
   if (!projectId) return null
-  const { loadProjectById, isCostLimitReached, formatUsd, costLimitRefusal: english } = await import('@nexgile/shared/projects')
+  const { loadProjectById, getProjectPath, readProjectUsageRecords, projectSpentUsd, isCostLimitReached, formatUsd, costLimitRefusal: english } =
+    await import('@nexgile/shared/projects')
   const project = loadProjectById(workspace.rootPath, projectId)
   const limit = project?.config.costLimitUsd
   if (!project || typeof limit !== 'number') return null
-  const spent = projectUsageSessions(sessions, workspace.id, projectId).reduce((sum, s) => sum + s.costUsd, 0)
+  // The same amount the Usage section shows: a deleted chat or a thread that moved out still counts (the ledger)
+  const records = readProjectUsageRecords(getProjectPath(workspace.rootPath, project.config.slug))
+  const spent = projectSpentUsd(projectUsageSessions(sessions, workspace.id, projectId), records)
   if (!isCostLimitReached(spent, limit)) return null
   return translated('projectUsage.refused', english(project.config.name, spent, limit), {
     name: project.config.name,
