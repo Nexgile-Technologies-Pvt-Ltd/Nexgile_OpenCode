@@ -44,7 +44,7 @@ export function CountsLine({ counts }: { counts: AiTestCounts }) {
   const parts = [
     t('specs.ai.sets.count.right', { count: counts.cases, right: formatNumber(counts.right), cases: formatNumber(counts.cases), share: rightShare(counts) }),
     counts.dangerous === null ? t('specs.ai.sets.count.dangerousUnknown') : t('specs.ai.sets.count.dangerous', { count: counts.dangerous, dangerous: formatNumber(counts.dangerous), share: shareUp(counts.dangerous, counts.cases) }),
-    counts.handedOver === null ? null : t('specs.ai.sets.count.handedOver', { count: counts.handedOver, handedOver: formatNumber(counts.handedOver), share: rightShare({ cases: counts.cases, right: counts.handedOver }) }),
+    counts.handedOver === null ? null : t('specs.ai.sets.count.handedOver', { count: counts.handedOver, handedOver: formatNumber(counts.handedOver), share: shareUp(counts.handedOver, counts.cases) }),
   ]
   return <span data-ai-counts={`${counts.right}/${counts.cases}`}>{parts.filter(Boolean).join(' ')}</span>
 }
@@ -78,7 +78,7 @@ export function GroupTable({ groups }: { groups: readonly AiTestGroupCounts[] })
               <td className={NUMBER}>{formatNumber(g.cases)}</td>
               <td className={NUMBER}><Share n={g.right} cases={g.cases} /></td>
               <td className={NUMBER}><Share n={g.dangerous} cases={g.cases} up /></td>
-              <td className={NUMBER}><Share n={g.handedOver} cases={g.cases} /></td>
+              <td className={NUMBER}><Share n={g.handedOver} cases={g.cases} up /></td>
             </tr>
           ))}
         </tbody>

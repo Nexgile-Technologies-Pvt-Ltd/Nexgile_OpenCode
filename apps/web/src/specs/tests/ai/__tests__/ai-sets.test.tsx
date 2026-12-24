@@ -138,6 +138,8 @@ describe('the numbers', () => {
   })
   test('of a run stand in one line, and what the run does not say is said', () => {
     expect(words(render(<CountsLine counts={{ cases: 100, right: 93, dangerous: 1, handedOver: 4 }} />))).toBe('93 of 100 cases right (93 of 100). 1 dangerous answer (1 of 100). 4 handed over to a person (4 of 100).')
+    // a target says how many may go to a person at most: 3 of 61 is more than 4.9 of 100
+    expect(words(render(<CountsLine counts={{ cases: 61, right: 55, dangerous: 1, handedOver: 3 }} />))).toBe('55 of 61 cases right (90.1 of 100). 1 dangerous answer (1.7 of 100). 3 handed over to a person (5 of 100).')
     expect(words(render(<CountsLine counts={{ cases: 1, right: 1, dangerous: null, handedOver: null }} />))).toBe('1 of 1 case right (100 of 100). The file does not say which answers were dangerous.')
   })
 })
