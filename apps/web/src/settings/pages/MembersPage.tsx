@@ -67,7 +67,7 @@ const ROLE_TONES: Record<OrgRole, string> = {
 // Keep native table navigation and stack each row's controls below the identity on small screens.
 const TABLE_LAYOUT = [
   '[&_thead]:bg-sunken [&_th]:py-2.5 [&_tbody_tr:hover]:bg-fill-hover lg:[&_td]:py-3',
-  'max-lg:[&_thead]:sr-only max-lg:[&_tbody_tr]:grid max-lg:[&_tbody_tr]:grid-cols-[minmax(0,1fr)_auto]',
+  'max-lg:[&_thead]:sr-only max-lg:[&_tbody_tr]:grid max-lg:[&_tbody_tr]:grid-cols-[auto_minmax(0,1fr)]',
   'max-lg:[&_tbody_tr]:items-center max-lg:[&_tbody_tr]:p-3 max-lg:[&_td]:px-0 max-lg:[&_td]:py-1',
   'max-lg:[&_td:first-child]:col-span-full max-lg:[&_td:first-child]:pb-2',
 ].join(' ')

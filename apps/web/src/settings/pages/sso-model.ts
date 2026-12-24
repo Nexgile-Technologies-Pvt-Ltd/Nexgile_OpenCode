@@ -91,7 +91,18 @@ export function ssoProblem(error: unknown): SettingsProblem {
     if (reason && Object.hasOwn(SSO_CONFLICT_KEYS, reason)) return { key: SSO_CONFLICT_KEYS[reason]! }
   }
   if (code === 'quota_exceeded') return { key: 'web.sso.planNeeded', usageLink: true }
-  return settingsProblem(error)
+  const problem = settingsProblem(error)
+  // What the server refused has a name: the owner reads which value it was and what it has to be
+  const field = problem.fields?.find(name => name === 'oidcIssuer' || name.startsWith('saml'))
+  if (field === 'oidcIssuer') return { ...problem, key: 'web.sso.providers.refused.issuer' }
+  if (field) return { ...problem, key: 'web.sso.providers.refused.metadata' }
+  return problem
+}
+
+/** Why a test could not begin: the server asks the issuer first, and names it when it does not answer as a provider. */
+export function testStartProblem(error: unknown): SettingsProblem {
+  const problem = ssoProblem(error)
+  return problem.key === 'web.sso.providers.refused.issuer' ? { ...problem, key: testFailureKey('provider_unavailable') } : problem
 }
 
 /** A domain's state as the page names it. */

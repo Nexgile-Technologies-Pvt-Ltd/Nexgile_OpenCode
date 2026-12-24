@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { buildStackEnv, parseEnvFile, resolveReferences, syncEnvLocal } from '../env.ts'
+import { buildStackEnv, keepRepoRoot, loadStackEnv, parseEnvFile, resolveReferences, syncEnvLocal } from '../env.ts'
 import { stackPaths } from '../paths.ts'
 import { STACK_PORTS } from '../ports.ts'
 
@@ -164,5 +164,26 @@ describe('the run\'s environment', () => {
   it('parses quotes, export prefixes, CRLF and comments', () => {
     const entries = parseEnvFile('# c\r\nexport A="quoted value"\r\nB=\'single\'\r\nC = spaced \r\n# @generated\r\nD=\r\nnot a line\r\n')
     expect(entries.map(e => [e.key, e.value, e.generated])).toEqual([['A', 'quoted value', false], ['B', 'single', false], ['C', 'spaced', false], ['D', '', true]])
+  })
+
+  it('names this checkout in .env.local, so a script that Bun starts with that file alone finds the files it names', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'nexgile-env-root-'))
+    try {
+      const examplePath = join(dir, 'example')
+      const localPath = join(dir, 'local')
+      writeFileSync(examplePath, 'KEY_FILE=${NEXGILE_REPO_ROOT}/key.pem\nOWN=1\n')
+      const read = () => Bun.spawnSync([process.execPath, `--env-file=${localPath}`, '-e', 'console.log(process.env.KEY_FILE, process.env.OWN)'], { cwd: dir, env: { PATH: process.env.PATH } }).stdout.toString().trim()
+      expect(loadStackEnv(examplePath, localPath, '/first folder', {}).env).toEqual({ KEY_FILE: '/first folder/key.pem', OWN: '1' })
+      expect(read()).toBe('/first folder/key.pem 1')
+      // The checkout was moved, and the developer changed a value of their own
+      writeFileSync(localPath, readFileSync(localPath, 'utf8').replace('OWN=1', 'OWN=2'))
+      keepRepoRoot(localPath, '/second')
+      expect(read()).toBe('/second/key.pem 2')
+      const written = readFileSync(localPath, 'utf8')
+      keepRepoRoot(localPath, '/second')
+      expect(readFileSync(localPath, 'utf8')).toBe(written)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

@@ -18,6 +18,7 @@
 import { EMAIL_SIGN_IN_CODE_LENGTH } from '@nexgile/platform-client'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFragmentLinks } from '../shell/fragment-link'
 import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { useSession } from '../shell/session'
@@ -150,16 +151,21 @@ export function EmailSignIn({ returnTo, primary, hint, onStep, client = platform
   }
 
   // The email's button: `/sign-in#code=<code>`. Read once; the fragment leaves the address bar.
-  useEffect(() => {
-    if (tookHash.current) return
-    tookHash.current = true
+  function takeLink() {
     const fromLink = takeCodeFromHash()
-    if (!fromLink) return
+    if (!fromLink || busy === 'checking') return
     setCode(fromLink)
     show('code')
     void check(fromLink, true)
+  }
+  useEffect(() => {
+    if (tookHash.current) return
+    tookHash.current = true
+    takeLink()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, at the page load that carries the fragment
   }, [])
+  // The email's link pasted into the tab that waits for its code changes only the fragment
+  useFragmentLinks(takeLink)
 
   // Signed in through the email's button in another tab: this one notices when it is looked at again
   useEffect(() => {

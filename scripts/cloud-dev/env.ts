@@ -155,16 +155,32 @@ export function buildStackEnv(input: StackEnvInput): Record<string, string> {
   for (const [key, value] of Object.entries(input.shell)) {
     if (key.startsWith('NEXGILE_DEV_') && value !== undefined) values[key] = value
   }
-  const resolved = resolveReferences(values, { NEXGILE_REPO_ROOT: input.repoRoot })
+  const resolved = resolveReferences(values, { [ROOT_KEY]: input.repoRoot })
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(resolved)) if (value !== '') env[key] = value
   return env
 }
 
+const ROOT_KEY = 'NEXGILE_REPO_ROOT'
+
+/**
+ * Keeps this checkout's folder in `.env.local`. The values that name a file (`${NEXGILE_REPO_ROOT}/infra/.data/…`)
+ * are then right for everyone who reads the file, also for `bun --env-file=infra/.env.local <script>`, which knows
+ * nothing of cloud:dev. It is a fact and no choice, so a checkout that was moved gets its new folder.
+ */
+export function keepRepoRoot(localPath: string, repoRoot: string): void {
+  const text = readFileSync(localPath, 'utf8')
+  const line = `${ROOT_KEY}=${repoRoot}`
+  const at = text.split(/\r?\n/).find(l => KEY_LINE.exec(l)?.[1] === ROOT_KEY)
+  if (at === line) return
+  writeFileSync(localPath, at === undefined ? `# The folder of this checkout, kept by cloud:dev.\n${line}\n\n${text}` : text.replace(at, () => line), { mode: 0o600 })
+}
+
 /** Reads `.env.local` (synced first) and builds the run's environment. */
 export function loadStackEnv(examplePath: string, localPath: string, repoRoot: string, shell: Record<string, string | undefined> = process.env): { env: Record<string, string>; sync: SyncResult } {
   const sync = syncEnvLocal(examplePath, localPath)
-  const file = parseEnvFile(readFileSync(localPath, 'utf8'))
+  keepRepoRoot(localPath, repoRoot)
+  const file = parseEnvFile(readFileSync(localPath, 'utf8')).filter(e => e.key !== ROOT_KEY)
   return { env: buildStackEnv({ file, shell, repoRoot }), sync }
 }
 

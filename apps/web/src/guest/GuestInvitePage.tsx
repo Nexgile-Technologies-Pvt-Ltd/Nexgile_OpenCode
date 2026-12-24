@@ -17,6 +17,7 @@ import { lookupProblem, problemKey, acceptProblem, type InviteProblem } from '..
 import { Notice, PageColumn, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { signInStartUrl } from '../pages/SignInPage'
 import { nameProps } from '../shell/display'
+import { useFragmentLinks } from '../shell/fragment-link'
 import { clearPendingInvitation, isInvitationToken, PENDING_GUEST_INVITATION_KEY, readInvitationToken, savePendingInvitation, tokenFromHash } from '../shell/invite-token'
 import { LoadingScreen } from '../shell/LoadingScreen'
 import { usePageHeadingFocus } from '../shell/page-heading'
@@ -50,7 +51,7 @@ export function guestProblemKey(problem: Problem): string {
 export default function GuestInvitePage() {
   const { t, i18n } = useTranslation()
   const heading = usePageHeadingFocus()
-  const [{ token, back }] = useState(() => takeGuestToken())
+  const [{ token, back }, setTaken] = useState(() => takeGuestToken())
   const { state, session, error, refresh } = useSession()
   const [look, setLook] = useState<Look>({ status: 'loading' })
   const [round, setRound] = useState(0)
@@ -59,6 +60,13 @@ export default function GuestInvitePage() {
   const [leaving, setLeaving] = useState(false)
   const running = useRef(false)
   const wellFormed = token !== null && isInvitationToken(token)
+
+  // Another invitation's link opened in this tab: that one from here on
+  useFragmentLinks(() => {
+    setTaken(takeGuestToken())
+    setRefusal(null)
+    setRound(n => n + 1)
+  })
 
   // Signed out: straight on to the sign-in, with the token kept here
   useEffect(() => {

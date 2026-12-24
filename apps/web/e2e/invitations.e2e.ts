@@ -179,3 +179,19 @@ test('names that look like markup stay text in the switcher, on /welcome and on 
     await platformClient(request).call('orgs.delete', { params: { orgId: created.id }, body: { confirmSlug: created.slug } }).finally(() => request.dispose())
   }
 })
+
+test('a second invitation link opened in the tab that shows the first one is the one that shows', async ({ page, browser, org, signInAs }) => {
+  const forSomebodyElse = await invite(page, org, 'member@acme.test', 'editor')
+  const mine = await invite(page, org, 'viewer@acme.test', 'viewer')
+  const context = await browser.newContext()
+  const invited = await context.newPage()
+  await signInAs(invited, 'viewer@acme.test')
+  await invited.goto(forSomebodyElse.acceptUrl)
+  await expect(invited.getByRole('button', { name: en('web.invite.useAnotherAccount') })).toBeVisible()
+  // The same page with another fragment: the browser loads nothing
+  await invited.goto(mine.acceptUrl)
+  await expect(invited.getByRole('button', { name: en('web.invite.accept') })).toBeVisible()
+  await expect(invited.locator('[data-invitation]')).toContainText(en('web.orgs.role.viewer'))
+  await expect(invited).toHaveURL(`${stack.web}/invite`)
+  await context.close()
+})

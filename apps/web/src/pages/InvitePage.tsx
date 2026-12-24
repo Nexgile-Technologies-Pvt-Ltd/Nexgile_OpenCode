@@ -16,6 +16,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { InvitableRole } from '@nexgile/platform-client'
 import { nameProps } from '../shell/display'
+import { useFragmentLinks } from '../shell/fragment-link'
 import { clearPendingInvitation, isInvitationToken, readInvitationToken, savePendingInvitation } from '../shell/invite-token'
 import { LoadingScreen } from '../shell/LoadingScreen'
 import { useRoleLabel } from '../shell/OrgSwitcher'
@@ -49,7 +50,7 @@ export default function InvitePage() {
   const { t, i18n } = useTranslation()
   const roleLabel = useRoleLabel()
   const heading = usePageHeadingFocus()
-  const [token] = useState(() => readInvitationToken())
+  const [token, setToken] = useState(() => readInvitationToken())
   const { state, session, error, refresh } = useSession()
   const [lookup, setLookup] = useState<LookupState>({ status: 'loading' })
   const [round, setRound] = useState(0)
@@ -58,6 +59,13 @@ export default function InvitePage() {
   const [leaving, setLeaving] = useState(false)
   const accept = useRef(new InvitationAccept(platform)).current
   const wellFormed = !!token && isInvitationToken(token)
+
+  // Another invitation's link opened in this tab: that one from here on
+  useFragmentLinks(() => {
+    setToken(readInvitationToken())
+    setRefusal(null)
+    setRound(n => n + 1)
+  })
 
   // Signed out: keep the token for the round trip through the sign-in
   useEffect(() => {

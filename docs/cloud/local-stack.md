@@ -227,7 +227,10 @@ host service and to `docker compose`. Rules:
   file on the next start.
 - An empty value means the variable is not set.
 - `${NAME}` refers to another variable of the file, so moving a port moves every URL that uses
-  it. `${NEXGILE_REPO_ROOT}` is the absolute path of the repository.
+  it. `${NEXGILE_REPO_ROOT}` is the absolute path of the
+  repository. `cloud:dev` keeps it in `infra/.env.local`, so that a script started with that file
+  alone (`bun --env-file=../../infra/.env.local scripts/plans.ts list` in `apps/platform-api`)
+  finds the files it names.
 - A `NEXGILE_DEV_*` variable set in the shell that runs `cloud:dev` wins over its value in
   `infra/.env.local` for that run: `NEXGILE_DEV_RUNNERS=provider bun run cloud:dev` works without
   editing the file. Other variables of the shell do not override the file.

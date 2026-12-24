@@ -33154,6 +33154,8 @@
   "web.sso.providers.metadataUrl": "Our SAML metadata URL",
   "web.sso.providers.none": "No providers yet.",
   "web.sso.providers.redirectUri": "Redirect URI (paste it into your identity provider)",
+  "web.sso.providers.refused.issuer": "This address can't be used as an issuer. Enter the https address your provider gives you, without a user name or query.",
+  "web.sso.providers.refused.metadata": "This isn't metadata of one identity provider that we can use. It needs an entity ID, a sign-in address for HTTP-Redirect and a signing certificate that hasn't expired.",
   "web.sso.providers.removeDescription": "The provider and its settings are deleted. People who signed in through it are signed out.",
   "web.sso.providers.removeTitle": "Remove {{name}}?",
   "web.sso.providers.state.active": "On",

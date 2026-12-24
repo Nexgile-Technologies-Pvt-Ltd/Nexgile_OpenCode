@@ -298,6 +298,14 @@ test.describe('at 390 px', () => {
     await expect(memberRow(page, editorId)).toContainText('editor@acme.test')
     await expect(membersTable(page).getByRole('columnheader', { name: en('web.settings.members.columnJoined') })).toBeHidden()
     await expectNoSeriousViolations(page)
+    // The row's buttons take their own room: none lies over the role, which could not be read or pressed then
+    const row = memberRow(page, editorId)
+    const role = (await row.locator('[data-member-role]').boundingBox())!
+    for (const button of await row.getByRole('button').all()) {
+      const box = (await button.boundingBox())!
+      const apart = box.x >= role.x + role.width || box.x + box.width <= role.x || box.y >= role.y + role.height || box.y + box.height <= role.y
+      expect(apart, `"${await button.innerText()}" beside the role: ${JSON.stringify({ box, role })}`).toBe(true)
+    }
     await openInvite(page)
     await expectNoSeriousViolations(page)
     await page.keyboard.press('Escape')

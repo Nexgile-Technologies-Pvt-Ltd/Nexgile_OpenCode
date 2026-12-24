@@ -24,6 +24,7 @@ import {
   TEST_FAILURE_REASONS,
   testFailureKey,
   testOutcomeFromQuery,
+  testStartProblem,
 } from '../pages/sso-model'
 
 const keys = en as Record<string, string>
@@ -136,5 +137,18 @@ describe('ssoProblem', () => {
     for (const key of [...Object.values(SSO_CONFLICT_KEYS), ...Object.values(DOMAIN_STATE_KEYS), ...Object.values(PROVIDER_STATE_KEYS), 'web.sso.planNeeded', 'cloud.errors.domainTaken', 'cloud.errors.domainNotAllowed', 'cloud.errors.ssoRequired']) {
       expect(keys[key]).toBeString()
     }
+  })
+})
+
+describe('what the server refused of a provider', () => {
+  const refused = (path: string) => apiError(400, 'validation_failed', [{ path, message: 'no' }])
+
+  test('names the value and what it has to be, and says that an issuer did not answer when a test could not begin', () => {
+    expect(ssoProblem(refused('body.oidcIssuer')).key).toBe('web.sso.providers.refused.issuer')
+    for (const field of ['samlMetadataXml', 'samlSsoUrl', 'samlCertificates']) expect(ssoProblem(refused(`body.${field}`)).key).toBe('web.sso.providers.refused.metadata')
+    expect(testStartProblem(refused('oidcIssuer')).key).toBe('web.sso.testFailed.provider_unavailable')
+    expect(testStartProblem(apiError(409, 'conflict', { reason: 'provider_disabled' })).key).toBe(ssoProblem(apiError(409, 'conflict', { reason: 'provider_disabled' })).key)
+    for (const key of ['web.sso.providers.refused.issuer', 'web.sso.providers.refused.metadata']) expect(keys[key]).toBeTruthy()
+    expect(ssoProblem(refused('body.displayName')).key).toBe('web.settings.invalid')
   })
 })

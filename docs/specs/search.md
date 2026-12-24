@@ -225,7 +225,7 @@ The index can always be rebuilt from its sources. The table starts empty on depl
 bun run --cwd apps/platform-api specs:search:reindex                    # every organisation
 bun run --cwd apps/platform-api specs:search:reindex --project <id>     # one project
 # local stack, from apps/platform-api (the env file names paths under NEXGILE_REPO_ROOT):
-NEXGILE_REPO_ROOT=$PWD/../.. bun --env-file=../../infra/.env.local run specs:search:reindex
+bun --env-file=../../infra/.env.local run specs:search:reindex
 ```
 
 The script uses `DATABASE_URL` from the environment. It indexes every document, comment thread and work item in

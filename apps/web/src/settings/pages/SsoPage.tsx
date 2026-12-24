@@ -38,6 +38,7 @@ import {
   providerActions,
   sessionHours,
   ssoProblem,
+  testStartProblem,
   testFailureKey,
   testOutcomeFromQuery,
   type DraftField,
@@ -155,7 +156,7 @@ function CopyValue({ label, value, name }: { label: string; value: string; name:
 function useWrite() {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
-  const run = async (write: () => Promise<unknown>, after: () => void) => {
+  const run = async (write: () => Promise<unknown>, after: () => void, describe = ssoProblem) => {
     if (busy) return
     setBusy(true)
     setProblem(null)
@@ -163,7 +164,7 @@ function useWrite() {
       await write()
       after()
     } catch (error) {
-      setProblem(ssoProblem(error))
+      setProblem(describe(error))
     } finally {
       setBusy(false)
     }
@@ -306,7 +307,7 @@ function ProviderRow({ provider, otherActive, onChange }: { provider: SsoProvide
     if (action === 'disable' || action === 'remove') return setConfirm(action)
     if (action === 'test') {
       // the provider's sign-in page in this tab; it comes back to this page with the result
-      return void write.run(async () => window.location.assign((await platform.call('sso.providers.test', { params })).url), () => {})
+      return void write.run(async () => window.location.assign((await platform.call('sso.providers.test', { params })).url), () => {}, testStartProblem)
     }
     void write.run(() => platform.call('sso.providers.activate', { params }), onChange)
   }
