@@ -15,7 +15,8 @@
  * - Field picker: a searchable list for a select, a calendar for a date, week or month, time
  *   columns, a calendar and time for date and time, swatches and a hex code for a colour.
  *
- * The page's words are drawn as text, never as markup.
+ * As a browser's own dialog or list does, a card takes the keyboard when it opens and gives it back to the page when it
+ * closes (`page-card-keys.ts`); a date or time stays with its field, where it can be typed. The page's words are drawn as text, never as markup.
  */
 
 import { matchesSearchQuery } from '@nexgile/shared/search'
@@ -24,6 +25,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight, File as FileIcon, FolderUp, Printer, Upload } from 'lucide-react'
 import { hostShowsSavedFiles } from '@/host'
 import { cn } from '@/lib/utils'
+import { cardMayTakeFocus, nextDay, nextMonth, nextOption, optionByLetter } from './page-card-keys'
 import { browseForPage } from './page-file-browse'
 import {
   BROWSER_FILE_CHOOSER_MAX_FILES,
@@ -83,15 +85,33 @@ export interface BrowserPageCardProps {
 const BUTTON = 'flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground disabled:pointer-events-none disabled:text-disabled'
 const PRIMARY = 'state-overlay flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-accent-solid px-3 font-medium text-on-accent disabled:opacity-50'
 
+/** The part of a card that has the keyboard when the card opens. */
+const FIRST = '[data-card-first]'
+
 export function BrowserPageCard(props: BrowserPageCardProps) {
   const { card } = props
   const { t } = useTranslation()
+  const ref = React.useRef<HTMLDivElement>(null)
+  // A dialog that is the agent's to answer takes nothing from the person, and a date or time is typed in its field
+  const takesFocus = card.type === 'dialog' ? props.canAnswer : card.type !== 'field' || card.kind === 'select' || card.kind === 'color'
+  React.useLayoutEffect(() => {
+    const element = ref.current
+    const before = document.activeElement
+    if (!element || !takesFocus || !cardMayTakeFocus(before, element.closest('[data-browser-panel]'))) return
+    const first = element.querySelector<HTMLElement>(FIRST)
+    first?.focus()
+    if (first instanceof HTMLInputElement) first.select()
+    return () => {
+      if (element.contains(document.activeElement) && before instanceof HTMLElement && before.isConnected) before.focus()
+    }
+  }, [card.id, takesFocus])
   const label = card.type === 'dialog' ? t('browser.pageCard.dialogRegion')
     : card.type === 'print' ? t('browser.pageCard.printRegion')
       : card.type === 'file' ? t('browser.pageCard.fileRegion')
         : t('browser.pageCard.fieldRegion')
   return (
     <div
+      ref={ref}
       role="region"
       aria-label={label}
       data-browser-page-card={card.type}
@@ -113,16 +133,8 @@ function DialogCard({ card, canAnswer, onAnswer, onTakeOver }: BrowserPageCardPr
   const { t } = useTranslation()
   const [text, setText] = React.useState(card.defaultValue ?? '')
   const [sent, setSent] = React.useState(false)
-  const inputRef = React.useRef<HTMLInputElement>(null)
-  const okRef = React.useRef<HTMLButtonElement>(null)
   const site = browserPageCardSite(card.origin)
   const leave = card.kind === 'beforeunload'
-
-  // The answer goes to the keyboard as soon as it is the user's to give
-  React.useEffect(() => {
-    if (!canAnswer) return
-    if (card.kind === 'prompt') { inputRef.current?.focus(); inputRef.current?.select() } else okRef.current?.focus()
-  }, [canAnswer, card.kind])
 
   // An answer that went nowhere (the agent answered first) frees the buttons again
   React.useEffect(() => {
@@ -159,7 +171,7 @@ function DialogCard({ card, canAnswer, onAnswer, onTakeOver }: BrowserPageCardPr
       </div>
       {card.kind === 'prompt' && (
         <input
-          ref={inputRef}
+          data-card-first=""
           type="text"
           value={text}
           maxLength={BROWSER_PAGE_PROMPT_CHARS}
@@ -183,7 +195,7 @@ function DialogCard({ card, canAnswer, onAnswer, onTakeOver }: BrowserPageCardPr
             {leave ? t('browser.pageCard.stay') : t('common.cancel')}
           </button>
         )}
-        <button ref={okRef} type="submit" className={PRIMARY} disabled={disabled}>
+        <button data-card-first={card.kind === 'prompt' ? undefined : ''} type="submit" className={PRIMARY} disabled={disabled}>
           {leave ? t('browser.pageCard.leave') : t('browser.pageCard.ok')}
         </button>
       </div>
@@ -196,7 +208,12 @@ function PrintCard({ card, onAnswer }: BrowserPageCardProps & { card: BrowserPag
   const site = browserPageCardSite(card.origin)
   const [saving, setSaving] = React.useState(false)
   return (
-    <div role="dialog" aria-labelledby={`${card.id}-title`} className="flex items-start gap-2.5">
+    <div
+      role="dialog"
+      aria-labelledby={`${card.id}-title`}
+      className="flex items-start gap-2.5"
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); void onAnswer({ type: 'print', id: card.id, action: 'close' }) } }}
+    >
       <Printer className="mt-0.5 size-4 shrink-0 text-secondary" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <div id={`${card.id}-title`} className="font-medium text-foreground">
@@ -209,6 +226,7 @@ function PrintCard({ card, onAnswer }: BrowserPageCardProps & { card: BrowserPag
       </button>
       <button
         type="button"
+        data-card-first=""
         className={PRIMARY}
         disabled={saving}
         onClick={() => {
@@ -234,11 +252,9 @@ function FileChooserCard({ card, projectFolder, onAnswer }: BrowserPageCardProps
   const kind = card.directory ? 'folder' : card.multiple ? 'files' : 'file'
   const [picking, setPicking] = React.useState<'dialog' | null>(null)
   const [listOpen, setListOpen] = React.useState(false)
-  const browseRef = React.useRef<HTMLButtonElement>(null)
   // The browser of a cloud workspace gives a page files, never a folder
   const ownComputer = hostShowsSavedFiles()
   const mayBrowse = ownComputer || !card.directory
-  React.useEffect(() => { browseRef.current?.focus() }, [card.id])
 
   const shown = card.current.slice(0, FILE_CARD_NAMES)
   const more = card.current.length - shown.length
@@ -286,7 +302,7 @@ function FileChooserCard({ card, projectFolder, onAnswer }: BrowserPageCardProps
         />
       )}
       <div className="flex items-center justify-end gap-2 pt-0.5">
-        <button type="button" className={BUTTON} onClick={() => { void onAnswer({ type: 'file', id: card.id, action: 'cancel' }) }}>
+        <button data-card-first={mayBrowse ? undefined : ''} type="button" className={BUTTON} onClick={() => { void onAnswer({ type: 'file', id: card.id, action: 'cancel' }) }}>
           {t('common.cancel')}
         </button>
         {!card.directory && (
@@ -302,7 +318,7 @@ function FileChooserCard({ card, projectFolder, onAnswer }: BrowserPageCardProps
           </button>
         )}
         {mayBrowse && (
-          <button ref={browseRef} type="button" className={PRIMARY} disabled={picking !== null} title={t('browser.pageCard.browseTitle')} onClick={() => { void browse() }}>
+          <button data-card-first="" type="button" className={PRIMARY} disabled={picking !== null} title={t('browser.pageCard.browseTitle')} onClick={() => { void browse() }}>
             {t('browser.pageCard.browse')}
           </button>
         )}
@@ -442,21 +458,43 @@ function SelectPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v
     if (!card.multiple) { onSet(value); return }
     setChosen(prev => prev.includes(value) ? prev.filter(v => v !== value) : [...prev, value])
   }
+  const searchable = options.length > 8
+  const listRef = React.useRef<HTMLUListElement>(null)
+  const enabled = visible.map(option => !option.disabled)
+  // One option takes part in Tab: the field's own, or the first that can be chosen
+  const own = visible.findIndex(option => !option.disabled && (card.multiple ? chosen.includes(option.value) : option.value === card.value))
+  const first = own >= 0 ? own : enabled.indexOf(true)
+  const goTo = (index: number | null) => {
+    if (index !== null) listRef.current?.querySelectorAll<HTMLElement>('[role="option"]')[index]?.focus()
+  }
+  const onListKey = (e: React.KeyboardEvent<HTMLUListElement>) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    const from = Array.from(listRef.current?.querySelectorAll('[role="option"]') ?? []).indexOf(e.target as Element)
+    const to = nextOption(e.key, from, enabled) ?? optionByLetter(e.key, from, visible.map(option => option.label || option.value), enabled)
+    if (to === null && !e.key.startsWith('Arrow')) return
+    e.preventDefault()
+    goTo(to)
+  }
   let lastGroup: string | undefined
   return (
     <>
-      {options.length > 8 && (
+      {searchable && (
         <input
           type="search"
-          autoFocus
+          data-card-first=""
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); goTo(first < 0 ? null : first) }
+            // Enter takes the first match of what was typed
+            else if (e.key === 'Enter' && q && enabled.includes(true)) { e.preventDefault(); choose(visible[enabled.indexOf(true)]!.value) }
+          }}
           placeholder={t('browser.pageCard.searchOptions')}
           aria-label={t('browser.pageCard.searchOptions')}
           className="h-7 rounded border border-subtle bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
         />
       )}
-      <ul role="listbox" aria-multiselectable={card.multiple || undefined} className="max-h-56 overflow-y-auto rounded-md border border-subtle p-1">
+      <ul ref={listRef} role="listbox" aria-multiselectable={card.multiple || undefined} onKeyDown={onListKey} className="max-h-56 overflow-y-auto rounded-md border border-subtle p-1">
         {options.length === 0 && <li className="px-2 py-1 text-secondary">{t('browser.pageCard.noOptions')}</li>}
         {options.length > 0 && visible.length === 0 && <li className="px-2 py-1 text-secondary">{t('browser.pageCard.noMatch', { query })}</li>}
         {visible.map((option, index) => {
@@ -470,10 +508,11 @@ function SelectPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v
                 role="option"
                 aria-selected={selected}
                 aria-disabled={option.disabled || undefined}
-                tabIndex={option.disabled ? -1 : 0}
+                data-card-first={!searchable && index === first ? '' : undefined}
+                tabIndex={index === first ? 0 : -1}
                 onClick={() => { if (!option.disabled) choose(option.value) }}
                 onKeyDown={(e) => { if (!option.disabled && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choose(option.value) } }}
-                className={cn('cursor-default rounded px-2 py-1', option.disabled ? 'text-disabled' : 'text-foreground hover:bg-fill-hover', selected && 'bg-fill-selected', option.group && 'pl-4')}
+                className={cn('cursor-default rounded px-2 py-1 outline-none focus-visible:ring-1 focus-visible:ring-accent-solid', option.disabled ? 'text-disabled' : 'text-foreground hover:bg-fill-hover', selected && 'bg-fill-selected', option.group && 'pl-4')}
               >
                 {option.label || option.value || ' '}
               </li>
@@ -547,6 +586,26 @@ function CalendarPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: 
     onSet(formatDateTime(day, time, false))
   }
 
+  // The day that takes part in Tab: the one the arrow keys went to, else the field's, else today, else the first that
+  // can be chosen of the month shown
+  const gridRef = React.useRef<HTMLTableElement>(null)
+  const [reached, setReached] = React.useState<CivilDate>()
+  const inMonth = grid.filter(date => date.month === shown.month && allowed(date))
+  const first = [reached, withTime ? day : current, now].find(date => date && inMonth.some(at => sameDate(at, date))) ?? inMonth[0]
+  React.useEffect(() => {
+    if (reached) gridRef.current?.querySelector<HTMLElement>(`[data-day="${formatDate(reached)}"]`)?.focus()
+  }, [reached])
+  const onGridKey = (e: React.KeyboardEvent<HTMLTableElement>) => {
+    const from = parseDate((e.target as HTMLElement).dataset.day)
+    if (!from || e.ctrlKey || e.metaKey || e.altKey) return
+    const to = nextDay(e.key, from, allowed)
+    if (!to && !e.key.startsWith('Arrow') && !e.key.startsWith('Page')) return
+    e.preventDefault()
+    if (!to) return
+    setShown({ year: to.year, month: to.month })
+    setReached(to)
+  }
+
   return (
     <>
       <div className="flex items-center gap-1">
@@ -556,7 +615,7 @@ function CalendarPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: 
         <NavButton label={t('browser.pageCard.nextMonth')} onClick={() => setShown(s => addMonths(s, 1))}><ChevronRight className="size-4" /></NavButton>
         <NavButton label={t('browser.pageCard.nextYear')} onClick={() => setShown(s => addMonths(s, 12))}><ChevronRight className="size-3.5" /><ChevronRight className="-ml-2 size-3.5" /></NavButton>
       </div>
-      <table role="grid" className="w-full table-fixed border-collapse text-center" data-calendar="">
+      <table ref={gridRef} role="grid" onKeyDown={onGridKey} className="w-full table-fixed border-collapse text-center" data-calendar="">
         <thead>
           <tr>
             {week && <th className="py-0.5 text-[11px] font-normal text-tertiary">{t('browser.pageCard.weekShort')}</th>}
@@ -583,9 +642,11 @@ function CalendarPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: 
                         aria-selected={selected || undefined}
                         aria-label={week ? t('browser.pageCard.weekOf', { week: isoWeekOf(date).week, date: formatDate(date) }) : formatDate(date)}
                         disabled={!ok}
+                        data-day={formatDate(date)}
+                        tabIndex={sameDate(date, first) ? 0 : -1}
                         onClick={() => pick(date)}
                         className={cn(
-                          'h-7 w-full rounded text-[12px] hover:bg-fill-hover disabled:pointer-events-none disabled:text-disabled',
+                          'h-7 w-full rounded text-[12px] outline-none focus-visible:ring-1 focus-visible:ring-accent-solid hover:bg-fill-hover disabled:pointer-events-none disabled:text-disabled',
                           outside ? 'text-tertiary' : 'text-foreground',
                           sameDate(date, now) && 'font-semibold underline',
                           selected && 'bg-accent-solid text-on-accent hover:bg-accent-solid',
@@ -624,6 +685,23 @@ function MonthPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v:
   const current = parseMonth(card.value)
   const [year, setYear] = React.useState(current?.year ?? parseMonth(card.min)?.year ?? now.year)
   const limits = { min: card.min, max: card.max, step: card.step }
+  const gridRef = React.useRef<HTMLDivElement>(null)
+  const [reached, setReached] = React.useState<YearMonth>()
+  const inYear = Array.from({ length: 12 }, (_, i) => ({ year, month: i + 1 })).filter(at => monthAllowed(at, limits))
+  const first = [reached, current, now].find(at => at && at.year === year && inYear.some(m => m.month === at.month)) ?? inYear[0]
+  React.useEffect(() => {
+    if (reached) gridRef.current?.querySelector<HTMLElement>(`[data-month="${formatMonth(reached)}"]`)?.focus()
+  }, [reached])
+  const onGridKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const from = parseMonth((e.target as HTMLElement).dataset.month)
+    if (!from || e.ctrlKey || e.metaKey || e.altKey) return
+    const to = nextMonth(e.key, from, at => monthAllowed(at, limits))
+    if (!to && !e.key.startsWith('Arrow') && !e.key.startsWith('Page')) return
+    e.preventDefault()
+    if (!to) return
+    setYear(to.year)
+    setReached(to)
+  }
   return (
     <>
       <div className="flex items-center gap-1">
@@ -631,7 +709,7 @@ function MonthPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v:
         <div className="flex-1 text-center font-medium text-foreground" aria-live="polite">{year}</div>
         <NavButton label={t('browser.pageCard.nextYear')} onClick={() => setYear(y => y + 1)}><ChevronRight className="size-4" /></NavButton>
       </div>
-      <div role="grid" className="grid grid-cols-4 gap-1">
+      <div ref={gridRef} role="grid" onKeyDown={onGridKey} className="grid grid-cols-4 gap-1">
         {Array.from({ length: 12 }, (_, i) => {
           const at = { year, month: i + 1 }
           const selected = current?.year === year && current.month === i + 1
@@ -642,8 +720,10 @@ function MonthPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v:
               role="gridcell"
               aria-selected={selected || undefined}
               disabled={!monthAllowed(at, limits)}
+              data-month={formatMonth(at)}
+              tabIndex={first?.month === at.month ? 0 : -1}
               onClick={() => onSet(formatMonth(at))}
-              className={cn('h-8 rounded text-[12px] text-foreground hover:bg-fill-hover disabled:pointer-events-none disabled:text-disabled', selected && 'bg-accent-solid text-on-accent hover:bg-accent-solid')}
+              className={cn('h-8 rounded text-[12px] text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid hover:bg-fill-hover disabled:pointer-events-none disabled:text-disabled', selected && 'bg-accent-solid text-on-accent hover:bg-accent-solid')}
             >
               {names.short(i + 1)}
             </button>
@@ -703,15 +783,25 @@ const SWATCHES = [
   '#000000', '#434343', '#999999', '#cccccc', '#ffffff', '#e53935', '#fb8c00', '#fdd835',
   '#43a047', '#00acc1', '#1e88e5', '#3949ab', '#8e24aa', '#d81b60', '#6d4c41', '#1e90ff',
 ]
+/** As `grid-cols-8` below. */
+const SWATCH_COLUMNS = 8
 
 function ColorPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v: string | string[] | null) => void }) {
   const { t } = useTranslation()
   const [hex, setHex] = React.useState(normalizeColor(card.value) ?? '#000000')
   const valid = normalizeColor(hex)
+  const first = Math.max(0, SWATCHES.indexOf(valid ?? ''))
+  const onSwatchKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const swatches = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]'))
+    const to = nextOption(e.key, swatches.indexOf(e.target as HTMLElement), swatches.map(() => true), SWATCH_COLUMNS)
+    if (to === null && !e.key.startsWith('Arrow')) return
+    e.preventDefault()
+    if (to !== null) swatches[to]?.focus()
+  }
   return (
     <>
-      <div role="listbox" aria-label={t('browser.pageCard.colours')} className="grid grid-cols-8 gap-1">
-        {SWATCHES.map(color => (
+      <div role="listbox" aria-label={t('browser.pageCard.colours')} onKeyDown={onSwatchKey} className="grid grid-cols-8 gap-1">
+        {SWATCHES.map((color, index) => (
           <button
             key={color}
             type="button"
@@ -719,6 +809,8 @@ function ColorPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v:
             aria-selected={valid === color}
             aria-label={color}
             title={color}
+            data-card-first={index === first ? '' : undefined}
+            tabIndex={index === first ? 0 : -1}
             onClick={() => onSet(color)}
             className={cn('h-6 rounded border border-subtle', valid === color && 'ring-2 ring-accent-solid')}
             style={{ backgroundColor: color }}

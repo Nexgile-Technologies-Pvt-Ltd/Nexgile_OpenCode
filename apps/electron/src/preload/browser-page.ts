@@ -202,13 +202,16 @@ function openFieldPicker(el: HTMLInputElement | HTMLSelectElement): boolean {
 }
 
 function goOn(event: Event): void {
-  if (!openPicker || !event.isTrusted || event.target === openPicker.el || !(event.target instanceof Element)) return
+  if (!openPicker || !event.isTrusted || !(event.target instanceof Element)) return
+  // The field itself: only a select in which the keyboard chose; a date typed by hand leaves its calendar open
+  if (event.target === openPicker.el && !(event.type === 'input' && event.target instanceof HTMLSelectElement)) return
   const { id } = openPicker
   openPicker = null
   if (pending.delete(id)) ipcRenderer.sendSync(CHANNELS.FIELD_PICKER, { id, left: true })
 }
 window.addEventListener('mousedown', goOn, true)
 window.addEventListener('focusin', goOn, true)
+window.addEventListener('input', goOn, true)
 
 function fire(el: Element, type: string): void {
   el.dispatchEvent(new Event(type, { bubbles: true }))

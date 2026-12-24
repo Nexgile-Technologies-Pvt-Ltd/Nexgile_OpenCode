@@ -183,8 +183,9 @@ const PAGE_CARDS_GLOBAL = '__nexgilePageCards'
  * `print()` asks for a print card, and a field whose native picker would open asks for a field card
  * (`{ id, origin, label, kind, value, … }`, the preload's descriptor) and keeps the field until the
  * answer sets it with its `input` and `change` events. As a browser's own picker does, the card goes when the
- * person goes on elsewhere in the page (`{ id, left: true }`): it stood there until it was cancelled, and its answer
- * would have gone over what was typed meanwhile.
+ * person goes on elsewhere in the page, or chooses in a select with the keyboard (`{ id, left: true }`): it stood
+ * there with the old value until it was cancelled, and its answer would have gone over what was typed meanwhile. A date
+ * typed by hand leaves its calendar open.
  */
 export const PAGE_CARDS_SCRIPT = String.raw`(() => {
   if (window.top !== window || window.${PAGE_CARDS_GLOBAL}) return
@@ -245,13 +246,15 @@ export const PAGE_CARDS_SCRIPT = String.raw`(() => {
     return true
   }
   const goOn = (event) => {
-    if (!open || !event.isTrusted || event.target === open.el || !(event.target instanceof Element)) return
+    if (!open || !event.isTrusted || !(event.target instanceof Element)) return
+    if (event.target === open.el && !(event.type === 'input' && event.target instanceof HTMLSelectElement)) return
     const id = open.id
     open = null
     if (pending.delete(id)) say('${FIELD_PICKER_BINDING}', { id, left: true })
   }
   window.addEventListener('mousedown', goOn, true)
   window.addEventListener('focusin', goOn, true)
+  window.addEventListener('input', goOn, true)
   window.addEventListener('click', (event) => {
     if (isPickerInput(event.target) && openFieldPicker(event.target)) event.preventDefault()
   }, true)

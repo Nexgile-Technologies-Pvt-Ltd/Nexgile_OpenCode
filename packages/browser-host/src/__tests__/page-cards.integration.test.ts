@@ -221,6 +221,16 @@ describeChromium('page cards and the element picker on Chromium (RUN-14)', () =>
     expect(await manager.evaluate(id, 'document.getElementById("arrival").value')).toBe('2026-12-24')
   }, 30_000)
 
+  test('a value chosen with the keyboard in the page takes the select\'s card away: it stood there with the old mark', async () => {
+    const id = await openCards('chat-select-keys')
+    manager.takeoverPanelAction(id, 'take-over', A)
+    await manager.panelInput(id, click(150, 115), A)
+    expect(await waitFor(() => cardOf('chat-select-keys'))).toMatchObject({ type: 'field', kind: 'select', value: 'red' })
+    for (const key of ['ArrowDown', 'Enter']) await manager.panelInput(id, [{ kind: 'key', action: 'down', key, code: key }, { kind: 'key', action: 'up', key, code: key }], A)
+    await waitFor(async () => (await manager.evaluate(id, 'document.getElementById("colour").value')) === 'blue')
+    await waitFor(async () => (await cardOf('chat-select-keys')) === null)
+  }, 30_000)
+
   test('a prompt answered by the agent without text gets the page\'s default', async () => {
     const id = await openCards('chat-prompt')
     const asking = manager.clickElement(id, await refOf(id, 'Name'))
