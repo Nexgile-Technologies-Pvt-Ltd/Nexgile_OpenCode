@@ -500,6 +500,24 @@ describe("Settings > AI: Nexgile's model", () => {
     expect((await api.call(P.owner, 'PUT', hostedPath(), { enabled: true })).status).toBe(200)
   })
 
+  test('in an organisation that never saved a policy the switch makes the row: a form that read no policy still saves, and after that save one does not', async () => {
+    await resetA()
+    const before = (await api.call(P.admin, 'GET', `/api/v1/orgs/${A}/ai-policy`)).body.policy
+    expect(before.version).toBe(0)
+    // the owner uses the switch on the page that has the policy form too
+    expect((await api.call(P.owner, 'PUT', hostedPath(), { enabled: false })).status).toBe(200)
+    const { version: _v, updatedAt: _u, ...rest } = before
+    const saved = await api.call(P.owner, 'PUT', `/api/v1/orgs/${A}/ai-policy`, { ...rest, expectedVersion: 0, defaultPermissionMode: 'ask' })
+    expect([saved.status, saved.body.policy?.defaultPermissionMode]).toEqual([200, 'ask'])
+    expect((await api.call(P.owner, 'GET', hostedPath())).body.hostedModel.enabled).toBe(false)
+    // another admin's form that read no policy either now meets the one just saved: refused, and nothing changed
+    const late = await api.call(P.admin, 'PUT', `/api/v1/orgs/${A}/ai-policy`, { ...rest, expectedVersion: 0, allowedModels: ['claude-*'] })
+    expect([late.status, late.body.error?.details]).toEqual([409, { reason: 'version_conflict', currentVersion: saved.body.policy.version }])
+    const now = (await api.call(P.admin, 'GET', `/api/v1/orgs/${A}/ai-policy`)).body.policy
+    expect([now.allowedModels, now.defaultPermissionMode, now.version]).toEqual([null, 'ask', saved.body.policy.version])
+    expect((await api.call(P.owner, 'PUT', hostedPath(), { enabled: true })).status).toBe(200)
+  })
+
   test('not offered: without the key, or with the flag off for the organisation, it answers offered: false and the switch 404', async () => {
     const none = await keyless.call(P.owner, 'GET', hostedPath())
     expect(none.body).toEqual({ hostedModel: { offered: false, enabled: false, inUse: false, modelsAllowed: true, canChange: false, provider: 'anthropic', models: [], dailyCostUsd: 0 } })

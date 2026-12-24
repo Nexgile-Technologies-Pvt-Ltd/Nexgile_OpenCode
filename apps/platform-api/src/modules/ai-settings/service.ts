@@ -143,6 +143,14 @@ function policyOf(r: PolicyRow | undefined): AiPolicy {
   }
 }
 
+/**
+ * Whether the stored policy holds nothing: no row, or a row with every policy as it is before the first save. The
+ * switch of Nexgile's model makes such a row in an organisation that never saved a policy (ACC-5, `putHostedModel`).
+ */
+function holdsNoPolicy(p: AiPolicy): boolean {
+  return p.allowedModels === null && p.allowedMcpServers === null && p.defaultPermissionMode === null && p.allowWorkspaceConnections && p.defaultConnectionSlug === null
+}
+
 function versionConflict(currentVersion: number): ApiError {
   return new ApiError('conflict', 'Someone else changed these settings; nothing was changed.', { details: { reason: 'version_conflict', currentVersion } })
 }
@@ -361,7 +369,10 @@ export class AiSettingsService {
   async putPolicy(tx: OrgTx, actor: AiSettingsActor, body: PutAiPolicyBody): Promise<AiPolicy> {
     await this.lock(tx)
     const current = await this.getPolicy(tx)
-    if (current.version !== body.expectedVersion) throw versionConflict(current.version)
+    // A form that read no policy (version 0) overwrites nobody's change while the stored one holds nothing, whatever
+    // its version: the row the switch of Nexgile's model made must not refuse the organisation's first policy
+    const readNothingAndNothingIsThere = body.expectedVersion === 0 && holdsNoPolicy(current)
+    if (current.version !== body.expectedVersion && !readNothingAndNothingIsThere) throw versionConflict(current.version)
     if (body.defaultConnectionSlug !== null) {
       const found = await tx.named('ai_settings.policy_default_exists')`select 1 from org_ai_connections where org_id = ${tx.orgId} and slug = ${body.defaultConnectionSlug}`
       if (found.length === 0) refuseIssues([{ path: 'body.defaultConnectionSlug', message: 'web.settings.ai.defaultConnectionUnknown' }])
@@ -423,8 +434,10 @@ export class AiSettingsService {
 
   /**
    * ACC-5: an owner turns Nexgile's model on or off. 404 while it is not offered (nothing to turn). The policy's own
-   * version stays (an open policy form still saves); the AI settings version rises so the organisation's agent
-   * workspaces drop or take the connection at their next heartbeat. Audited `ai_hosted_model.updated` when it changed.
+   * version stays (an open policy form still saves; in an organisation that never saved a policy this makes its row,
+   * at version 1 with no policy in it, which `putPolicy` takes from a form that read none); the AI settings version
+   * rises so the organisation's agent workspaces drop or take the connection at their next heartbeat. Audited
+   * `ai_hosted_model.updated` when it changed.
    */
   async putHostedModel(tx: OrgTx, actor: AiSettingsActor, enabled: boolean): Promise<AiHostedModel> {
     await this.lock(tx)

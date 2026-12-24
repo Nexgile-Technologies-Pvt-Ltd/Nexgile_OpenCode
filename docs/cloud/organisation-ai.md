@@ -79,7 +79,9 @@ reach a desktop computer. A list given twice keeps one of each entry.
 Every connection and the policy carry a `version`. A change sends the version the page read (`expectedVersion`; 0 for a
 policy never saved); when someone else changed it meanwhile, the answer is 409 `conflict` with
 `details: { reason: 'version_conflict', currentVersion }` and nothing is changed, so nobody overwrites another's
-change without seeing it. Saving the same values again changes nothing and writes no audit row.
+change without seeing it. Saving the same values again changes nothing and writes no audit row. The switch of
+[Nexgile's model](#nexgiles-model) is not a change of the policy: a policy form that was open when an owner used it
+still saves, also the first one of an organisation.
 
 ## The AI page
 

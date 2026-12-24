@@ -67,11 +67,12 @@ so do the schedules of the organisation's automations.
 
 PLT-07 stops a runner that has been idle for the workspace's `idle_stop_minutes` and wakes it at `nextWakeAt`, so a
 task's time normally finds the runner running. A workspace whose wake is due within 2 minutes is not stopped as idle,
-and in the last minute before a task its runner counts as busy, so the idle time never ends just before a task. A scheduled time that passed while the runner was stopped (a failed
-wake, a long outage) is **not run late**, so a runner that was stopped for a day never fires a burst of old runs. Each
-such time is logged by the runner (`schedule.missed`, with the task, the first missed time, the count and `reason:
-stopped`) and counted in `runner_schedule_missed_total`; OPS-04 alerts on it, since it means a wake failed. Once
-tasks (with a date) whose time passed are turned off as on the desktop.
+and in the last minute before a task its runner counts as busy, so the idle time never ends just before a task. A
+scheduled time that passed while the runner was stopped (a failed wake, a long outage) is **not run late**, so a runner
+that was stopped for a day never fires a burst of old runs. Each such time is logged by the runner (`schedule.missed`,
+with the task, the first missed time, the count and `reason: stopped`) and counted in `runner_schedule_missed_total`;
+OPS-04 alerts on it, since it means a wake failed. Once tasks (with a date) whose time passed are turned off as on the
+desktop.
 
 ## When an administrator switches tasks off
 
