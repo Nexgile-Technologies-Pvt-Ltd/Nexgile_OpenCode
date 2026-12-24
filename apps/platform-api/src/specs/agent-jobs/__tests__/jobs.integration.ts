@@ -2181,7 +2181,13 @@ describe('knowledge snippets (SAG-02)', () => {
       const second = await newSpec()
       await draft(second.specId, word)
       expect(await drafted(second.docs.requirements!)).toContain(`14 or 30 days, OP-${point.number}]`)
-      expect([...(await points(second.specId))]).toEqual([])
+      // and concerns that spec too: a question that it leaves open holds its approval back as well
+      expect([...(await points(second.specId))]).toEqual([point])
+      // once somebody decided it, a text that still names it leaves nothing open
+      await w.t.admin`update open_points set state = 'decided', decision = '14 days', decided_at = now() where project_id = ${projectId} and number = ${point.number}`
+      const third = await newSpec()
+      await draft(third.specId, word)
+      expect([...(await points(third.specId))]).toEqual([])
       expect(w.lines.some((l) => l.includes(question) || l.includes(sides[0]!.quote))).toBe(false)
     })
 

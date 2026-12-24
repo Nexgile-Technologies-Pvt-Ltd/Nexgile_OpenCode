@@ -225,6 +225,7 @@ export {
   parseSpecAgentNamedSources,
   parseSpecAgentOpenPoints,
   withOpenPointKeys,
+  openPointNumbersIn,
   SPEC_AGENT_NAMED_SOURCES_LANGUAGE,
   SPEC_AGENT_NAMED_SOURCES_MAX,
   explainSpecAgentDocumentReply,

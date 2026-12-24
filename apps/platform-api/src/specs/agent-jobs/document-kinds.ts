@@ -43,6 +43,7 @@ import {
   parseSpecAgentNamedSources,
   parseSpecAgentOpenPoints,
   withOpenPointKeys,
+  openPointNumbersIn,
   isAmbiguousAnchor,
   resolveSourceAnchor,
   sourceAnchorsOf,
@@ -77,7 +78,7 @@ import { createBlockSuggestion, type SuggestionActor } from '../suggestions.ts'
 import { createThread, type CommentActor } from '../comments.ts'
 import { checkNamedPoint, checkNamedSources, sourcesByPart, type CheckedSource, type RefusedSource } from '../requirement-sources.ts'
 import { proposePoint } from '../open-points/agent.ts'
-import { openPointsOn, SidesRefused } from '../open-points/service.ts'
+import { linkPoint, openPointsOn, SidesRefused } from '../open-points/service.ts'
 import { proposeRuleChanges, rulesForDrafting } from '../feature-rules.ts'
 import { firstFoundForm, quoteForms } from '../../mcp/tools/quote-forms.ts'
 import { placeHunk, planSuggestions, type SelectionQuote, type SuggestionPlan } from './block-diff.ts'
@@ -338,6 +339,7 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
       if (!parsed.ok) return { error: 'no_document', detail: parsed.problem }
       // REG-1: the open points it names get their keys before the text is compared
       const markdown = context.openPoints ? withOpenPointKeys(parsed.markdown, await proposeDraftedPoints(env, job, result.reply, context)) : parsed.markdown
+      if (context.openPoints) await linkNamedPoints(env, job, markdown, context)
       const planned = planSuggestions({ base: context.base, reply: markdown, kind: context.editorKind, ...(context.selection ? { selection: context.selection } : {}) })
       // GRN-6.2: a guess is about text the agent wrote, so only an answer that changed something has any
       const guesses = context.guesses ? parseSpecAgentGuesses(result.reply) : []
@@ -406,6 +408,34 @@ async function proposeDraftedPoints(env: AgentJobsEnv, job: AgentJobRow, reply: 
   }
   env.logger.info('Agent job: open points named', { event: 'specs.agent_job.open_points', job_id: job.id, org_id: job.orgId, named: named.length, ...counts })
   return keys
+}
+
+/**
+ * REG-1: a question that the project has a point about already is named by its key, and is a question of this document as
+ * much as a new one: the point concerns the spec (or the steering document) too, so that it holds an approval back. Only
+ * points that wait for a decision, and only those that the answer names and the document did not.
+ */
+async function linkNamedPoints(env: AgentJobsEnv, job: AgentJobRow, markdown: string, context: DocumentJobContext): Promise<void> {
+  const { openPoints } = env
+  const userId = job.requestedBy
+  if (!openPoints || !userId || !openPointsOn(openPoints, job.orgId, userId)) return
+  const before = new Set(openPointNumbersIn(context.base))
+  const numbers = openPointNumbersIn(markdown).filter((n) => !before.has(n))
+  if (numbers.length === 0) return
+  const waiting = await env.db.withOrg(
+    job.orgId,
+    (tx) => tx.named('specs.agent_jobs.points_named')<{ number: number }>`
+      select number from open_points where org_id = ${tx.orgId} and project_id = ${job.projectId} and state in ('proposed', 'open')
+        and number in (select n::int from jsonb_array_elements_text(${numbers}::jsonb) n) order by number`,
+    { userId, name: 'specs.agent_jobs.points_named' },
+  )
+  for (const { number } of waiting) {
+    try {
+      await linkPoint(openPoints, { userId }, pointActorOf(job, userId), job.orgId, job.projectId, number, job.specId ? { specId: job.specId } : { documentId: context.documentId })
+    } catch (err) {
+      env.logger.warn('Agent job: an open point does not name the document that names it', { event: 'specs.agent_job.open_point_link_failed', job_id: job.id, org_id: job.orgId, error_code: err instanceof ApiError ? err.code : 'error' })
+    }
+  }
 }
 
 /** An assumption of the answer that is a point of the project now, as the source of the places that rest on it. */

@@ -180,7 +180,7 @@ The agent finds contradictions in four places, and proposes a point for each wit
 - **In an import from Jira** ([jira.md](jira.md#the-import)): when a comment says something else than its ticket or than an
   earlier comment, the point has both as its sides, and the text says what the later one says.
 - **In a draft** ([agent-jobs.md](agent-jobs.md)): the document names the question where the answer belongs, and the point
-  concerns the spec. A question whose words are not in its sources is not kept; the text then names it without a number. A question
+  concerns the spec, also a point that was there before and waits for a decision. A question whose words are not in its sources is not kept; the text then names it without a number. A question
   that was decided is not named any more: the agent writes what was decided.
 
 For [a rule that looks wrong](#a-rule-that-looks-wrong) it names the rule and what speaks against it, and leaves the document as it is.

@@ -1146,6 +1146,14 @@ export function withOpenPointKeys(markdown: string, keys: ReadonlyMap<number, st
   });
 }
 
+/** `[open: which limit holds, OP-12]`: a question that a point of the project has. */
+const OPEN_POINT_NAMED = /\[open:[^\][\n]*?,[ \t]*OP-([1-9]\d{0,8})[ \t]*\]/gi;
+
+/** REG-1: the numbers of the points that a text leaves its questions to, each once, in the order of the text. */
+export function openPointNumbersIn(markdown: string): number[] {
+  return [...new Set([...markdown.matchAll(OPEN_POINT_NAMED)].map((m) => Number(m[1])))];
+}
+
 /** The first `max` characters of `s` (code points, so never half of a surrogate pair). */
 function cutChars(s: string, max: number): string {
   const chars = [...s];

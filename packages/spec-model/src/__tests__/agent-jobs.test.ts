@@ -29,6 +29,7 @@ import {
   SPEC_AGENT_ASSUMPTIONS_MAX,
   SPEC_AGENT_OPEN_POINTS_MAX,
   withOpenPointKeys,
+  openPointNumbersIn,
   SPEC_AGENT_NAMED_SOURCES_MAX,
   specAgentCitations,
   SPEC_AGENT_GUESSES_MAX,
@@ -612,6 +613,11 @@ describe('the open points of an answer (REG-1.2)', () => {
     expect(withOpenPointKeys('a [open: who signs, #2] b [Open: which currency , #3 ] c', keys)).toBe('a [open: who signs] b [Open: which currency, OP-4] c');
     // what is no such mark stays as it is
     for (const text of ['[open: which limit holds, OP-7]', 'see #1', '[a link, #1](https://x.test)', '[open: over\ntwo lines, #1]', '[open: 退款期限, #x]']) expect(withOpenPointKeys(text, keys)).toBe(text);
+  });
+
+  it('the points that a text leaves its questions to, each once; a point that it only mentions is none', () => {
+    expect(openPointNumbersIn('a [open: which limit holds, 14 or 30 days, OP-12] b [Open: who signs , OP-4 ] c [open: the same again, OP-12]')).toEqual([12, 4]);
+    expect(openPointNumbersIn('Decided in OP-7, see [OP-8](x). [open: nobody knows] [open: over\ntwo lines, OP-9] [open: new, #1] [open: which one, OP-0]')).toEqual([]);
   });
 
   it('the prompt asks for the block only with openPoints, and names the list tool only with the tools', () => {
