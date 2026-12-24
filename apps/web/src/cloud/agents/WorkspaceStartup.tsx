@@ -23,7 +23,7 @@ import { ProblemNotice } from './AgentsHomePage'
 import { CopyLinkButton } from './CopyLinkButton'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
 import { allReady, needsTrust, WorkspaceStartup as StartupModel, type StartupBreadcrumbs, type StartupRunner, type TrustView } from './startup-phases'
-import { REPOSITORY_STATE_KEYS, repositoryErrorKey, WORKSPACE_STATE_KEYS, workspaceErrorKey } from './state-labels'
+import { REPOSITORY_STATE_KEYS, repositoryErrorKey, shownState, WORKSPACE_STATE_KEYS, workspaceErrorKey } from './state-labels'
 import { workspacesStoreFor, type AgentsClient } from './workspaces-store'
 
 const STARTUP_CARD = 'flex min-w-0 flex-col gap-5 rounded-2xl border border-border bg-raised p-4 shadow-lift-1 sm:gap-6 sm:p-6'
@@ -313,7 +313,7 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
       {snap.platform === 'loading' && !snap.platformProblem && <ProgressStatus label={t('cloud.workspace.startup.loading')} />}
 
       {snap.platform === 'starting' && ws && (
-        <ProgressStatus label={t('cloud.workspace.startup.starting')} detail={t(WORKSPACE_STATE_KEYS[ws.state])}>
+        <ProgressStatus label={t('cloud.workspace.startup.starting')} detail={t(WORKSPACE_STATE_KEYS[shownState(ws)])}>
           <Elapsed since={snap.openedAt} now={now} />
         </ProgressStatus>
       )}

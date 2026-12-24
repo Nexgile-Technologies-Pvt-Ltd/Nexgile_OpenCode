@@ -6,8 +6,8 @@
  * | action | offered for `myAccess` | and when the state is |
  * |---|---|---|
  * | Open | owner, editor, viewer (a viewer's workspace page is read only, WEB-05) | not being deleted |
- * | Start | owner, editor, viewer, manage | stopped or failed |
- * | Stop | owner, editor, manage | on its way to running, or running |
+ * | Start | owner, editor, viewer, manage | stopped or failed, and not asked to run already |
+ * | Stop | owner, editor, manage | asked to run: on its way to running, or running |
  * | Delete | owner, manage | not being deleted |
  *
  * New workspace needs `workspace.create` (organisation owner, admin, editor); installing the GitHub App needs
@@ -34,9 +34,9 @@ export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'des
       case 'open':
         return true
       case 'start':
-        return ws.state === 'stopped' || ws.state === 'failed'
+        return ws.desiredState !== 'running' && (ws.state === 'stopped' || ws.state === 'failed')
       case 'stop':
-        return ws.desiredState === 'running' && (ws.state === 'pending' || ws.state === 'provisioning' || ws.state === 'starting' || ws.state === 'running')
+        return ws.desiredState === 'running'
       case 'delete':
         return true
     }

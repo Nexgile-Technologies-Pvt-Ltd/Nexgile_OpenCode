@@ -2143,7 +2143,7 @@
   "cloud.workspace.delete.confirm": "Delete workspace",
   "cloud.workspace.delete.deletes": "This deletes the workspace's files, chats and any work that was not pushed.",
   "cloud.workspace.delete.deleting": "Deleting…",
-  "cloud.workspace.delete.keeps": "Branches and pull requests already pushed to GitHub stay on GitHub.",
+  "cloud.workspace.delete.keeps": "Branches and pull requests that were already pushed stay in their repositories.",
   "cloud.workspace.delete.mismatch": "The name you typed doesn't match the workspace's name.",
   "cloud.workspace.delete.title": "Delete this workspace?",
   "cloud.workspace.delete.typeName": "To confirm, type the workspace's name:",

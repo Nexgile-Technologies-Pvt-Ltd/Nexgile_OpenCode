@@ -26,8 +26,8 @@ import { activityTime, canCreateWorkspace, newWorkspacePath } from '../../cloud/
 import { agentsProblem } from '../../cloud/agents/agents-errors'
 import { DeleteWorkspaceDialog } from '../../cloud/agents/DeleteWorkspaceDialog'
 import { relativeTime } from '../../cloud/agents/relative-time'
-import { WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from '../../cloud/agents/state-labels'
-import { useWorkspaces } from '../../cloud/agents/workspaces-store'
+import { isPassingState, shownState, WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from '../../cloud/agents/state-labels'
+import { POLL_FAST_MS, useWorkspaces } from '../../cloud/agents/workspaces-store'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -229,6 +229,24 @@ function InteractiveWorkspaces({ onProblem, onOpen }: ListProps) {
   )
 }
 
+/** Reads the workspaces on their way to another state again until they are there: this list, unlike the tab's shared one, is read once. */
+function useFollowPassing(orgId: string, items: readonly Workspace[], changes: RowChanges) {
+  const latest = useRef(changes)
+  latest.current = changes
+  const passing = items.filter(ws => isPassingState(shownState(ws))).map(ws => ws.id).join(',')
+  useEffect(() => {
+    if (passing === '') return
+    const read = (workspaceId: string) => platform.call('workspaces.get', { params: { orgId, workspaceId } }).then(
+      answer => latest.current.put(answer.workspace),
+      (error: unknown) => {
+        if (agentsProblem(error, { onWorkspace: true }).gone) latest.current.drop(workspaceId)
+      },
+    )
+    const timer = setInterval(() => passing.split(',').forEach(id => void read(id)), POLL_FAST_MS)
+    return () => clearInterval(timer)
+  }, [orgId, passing])
+}
+
 /** SAG-01's workspaces of spec projects (owners and admins): Stop and Delete only. */
 function SpecsAgentWorkspaces({ onProblem, onOpen }: ListProps) {
   const { t } = useTranslation()
@@ -240,6 +258,7 @@ function SpecsAgentWorkspaces({ onProblem, onOpen }: ListProps) {
     put: ws => list.update(items => items.map(w => (w.id === ws.id ? ws : w))),
     drop: id => list.update(items => items.filter(w => w.id !== id)),
   }
+  useFollowPassing(org.orgId, snapshot.items, changes)
   return (
     <>
       <p className="mb-4 text-label-sm text-secondary">{t('web.settings.workspaces.specsAgentHelp')}</p>
@@ -260,13 +279,14 @@ function SpecsAgentWorkspaces({ onProblem, onOpen }: ListProps) {
 
 function StateCell({ ws }: { ws: Workspace }) {
   const { t } = useTranslation()
-  const tone = ws.state === 'running' ? 'bg-success-tint text-success' : ws.state === 'failed' ? 'bg-destructive-tint text-destructive' : ws.state === 'stopped' || ws.state === 'deleted' ? 'bg-fill-selected text-secondary' : 'bg-accent-tint text-accent'
-  const reason = ws.state === 'failed' ? workspaceErrorKey(ws.stateReason) : workspaceReasonKey(ws.state, ws.stateReason)
+  const state = shownState(ws)
+  const tone = state === 'running' ? 'bg-success-tint text-success' : state === 'failed' ? 'bg-destructive-tint text-destructive' : state === 'stopped' || state === 'deleted' ? 'bg-fill-selected text-secondary' : 'bg-accent-tint text-accent'
+  const reason = state === 'failed' ? workspaceErrorKey(ws.stateReason) : workspaceReasonKey(state, ws.stateReason)
   return (
     <div className="flex flex-col gap-0.5">
-      <span className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2 py-1 text-caption font-medium ${tone}`} data-state={ws.state}>
+      <span className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2 py-1 text-caption font-medium ${tone}`} data-state={state}>
         <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-        {t(WORKSPACE_STATE_KEYS[ws.state])}
+        {t(WORKSPACE_STATE_KEYS[state])}
       </span>
       {reason && <span className="max-w-40 text-caption text-secondary">{t(reason)}</span>}
     </div>
@@ -419,7 +439,7 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
       columns={columns}
       snapshot={snapshot}
       rowKey={ws => ws.id}
-      rowLabel={ws => `${ws.name}, ${t(WORKSPACE_STATE_KEYS[ws.state])}, ${owner(ws)}`}
+      rowLabel={ws => `${ws.name}, ${t(WORKSPACE_STATE_KEYS[shownState(ws)])}, ${owner(ws)}`}
       emptyText={<ListEmpty icon={FolderGit2} title={emptyText} />}
       onLoadMore={onLoadMore}
       onRetry={onRetry}

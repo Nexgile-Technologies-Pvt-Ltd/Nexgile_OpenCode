@@ -23,7 +23,7 @@ import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { canCreateWorkspace, groupWorkspaces, newWorkspacePath, takeGoneNotice, usagePath, workspaceActions, workspacePath, type WorkspaceAction } from './agents-model'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
 import { relativeTime } from './relative-time'
-import { isPassingState, WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from './state-labels'
+import { isPassingState, shownState, WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from './state-labels'
 import { useWorkspaces, type AgentsClient } from './workspaces-store'
 
 const GROUP_KEYS = {
@@ -89,13 +89,14 @@ export function ProblemNotice({ problem, orgSlug, inline = false }: { problem: A
 
 function StateBadge({ ws }: { ws: Workspace }) {
   const { t } = useTranslation()
-  const reason = ws.state === 'failed' ? workspaceErrorKey(ws.stateReason) : workspaceReasonKey(ws.state, ws.stateReason)
-  const tone = STATE_TONES[ws.state] ?? (isPassingState(ws.state) ? 'bg-accent-tint text-accent' : 'bg-sunken text-muted-foreground')
+  const state = shownState(ws)
+  const reason = state === 'failed' ? workspaceErrorKey(ws.stateReason) : workspaceReasonKey(state, ws.stateReason)
+  const tone = STATE_TONES[state] ?? (isPassingState(state) ? 'bg-accent-tint text-accent' : 'bg-sunken text-muted-foreground')
   return (
     <div className="flex flex-col gap-0.5">
-      <span className={`inline-flex w-fit max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-label-sm font-medium ${tone}`} data-state={ws.state}>
+      <span className={`inline-flex w-fit max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-label-sm font-medium ${tone}`} data-state={state}>
         <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
-        {t(WORKSPACE_STATE_KEYS[ws.state])}
+        {t(WORKSPACE_STATE_KEYS[state])}
       </span>
       {reason && <span className="text-label-sm text-muted-foreground">{t(reason)}</span>}
     </div>

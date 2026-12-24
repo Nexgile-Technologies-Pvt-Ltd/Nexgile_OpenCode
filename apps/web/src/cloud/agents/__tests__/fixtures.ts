@@ -10,14 +10,17 @@ export function testId(): string {
   return `00000000-0000-4000-8000-${next.toString(16).padStart(12, '0')}`
 }
 
+/** What was asked for is what the state is or is becoming, unless the test says otherwise. */
 export function workspace(overrides: Partial<Workspace> = {}): Workspace {
+  const state = overrides.state ?? 'stopped'
+  const atRest = state === 'stopping' || state === 'stopped' || state === 'failed'
   return {
     id: testId(),
     name: 'hello-world',
     kind: 'interactive',
-    state: 'stopped',
+    state,
     stateReason: null,
-    desiredState: 'stopped',
+    desiredState: state === 'deleting' || state === 'deleted' ? 'deleted' : atRest ? 'stopped' : 'running',
     stateChangedAt: '2026-11-30T10:00:00.000Z',
     resourceClass: 'small',
     idleStopMinutes: 30,

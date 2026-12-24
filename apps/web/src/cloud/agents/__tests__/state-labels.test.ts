@@ -13,6 +13,7 @@ import {
   REPOSITORY_ERROR_UNKNOWN_KEY,
   REPOSITORY_STATE_KEYS,
   repositoryErrorKey,
+  shownState,
   SILENT_REASONS,
   WORKSPACE_ERROR_KEYS,
   WORKSPACE_ERROR_UNKNOWN_KEY,
@@ -44,6 +45,19 @@ describe('workspace states', () => {
   test('the passing states are pending, provisioning, starting, stopping and deleting', () => {
     expect([...PASSING_STATES].sort()).toEqual(['deleting', 'pending', 'provisioning', 'starting', 'stopping'])
     expect(WORKSPACE_STATES.filter(isPassingState).sort()).toEqual(['deleting', 'pending', 'provisioning', 'starting', 'stopping'])
+  })
+})
+
+describe('the state shown', () => {
+  test('a workspace just asked to stop, start or go is on its way there, whatever the platform did so far', () => {
+    for (const state of ['pending', 'provisioning', 'starting', 'running'] as const) expect(shownState({ state, desiredState: 'stopped' })).toBe('stopping')
+    for (const state of ['stopped', 'failed'] as const) expect(shownState({ state, desiredState: 'running' })).toBe('starting')
+    for (const state of WORKSPACE_STATES) expect(shownState({ state, desiredState: 'deleted' })).toBe(state === 'deleted' ? 'deleted' : 'deleting')
+  })
+
+  test('otherwise it is the state the platform gives', () => {
+    for (const state of ['pending', 'provisioning', 'starting', 'running', 'stopping'] as const) expect(shownState({ state, desiredState: 'running' })).toBe(state)
+    for (const state of ['stopping', 'stopped', 'failed'] as const) expect(shownState({ state, desiredState: 'stopped' })).toBe(state)
   })
 })
 

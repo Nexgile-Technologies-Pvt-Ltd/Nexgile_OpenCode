@@ -11,7 +11,7 @@
  *
  * Every key is written out here, so the i18n lints see each one (no key is built from a value).
  */
-import { WORKSPACE_FAILURE_REASONS, type WorkspaceFailureReason, type WorkspaceState } from '@nexgile/platform-client'
+import { WORKSPACE_FAILURE_REASONS, type Workspace, type WorkspaceFailureReason, type WorkspaceState } from '@nexgile/platform-client'
 import type { CloudRepositoryErrorCode, CloudRepositoryState } from '@nexgile/shared/protocol'
 
 export const WORKSPACE_STATE_KEYS: Readonly<Record<WorkspaceState, string>> = {
@@ -31,6 +31,16 @@ export const PASSING_STATES: ReadonlySet<WorkspaceState> = new Set<WorkspaceStat
 
 export function isPassingState(state: WorkspaceState): boolean {
   return PASSING_STATES.has(state)
+}
+
+/**
+ * The state to show. An answer to Stop, Start or Delete still has the state from before, with what was asked for in
+ * `desiredState`: until the platform acts, the workspace is on its way there, not as it was.
+ */
+export function shownState(ws: Pick<Workspace, 'state' | 'desiredState'>): WorkspaceState {
+  if (ws.desiredState === 'deleted') return ws.state === 'deleted' ? 'deleted' : 'deleting'
+  if (ws.desiredState === 'running') return ws.state === 'stopped' || ws.state === 'failed' ? 'starting' : ws.state
+  return ws.state === 'pending' || ws.state === 'provisioning' || ws.state === 'starting' || ws.state === 'running' ? 'stopping' : ws.state
 }
 
 export const WORKSPACE_ERROR_KEYS: Readonly<Record<WorkspaceFailureReason, string>> = {

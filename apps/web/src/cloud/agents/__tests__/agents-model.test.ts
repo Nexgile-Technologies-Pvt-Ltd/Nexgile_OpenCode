@@ -62,6 +62,11 @@ describe('workspaceActions', () => {
     expect(actions('owner', 'running', 'stopped')).toEqual(['open', 'delete'])
   })
 
+  test('a stopped or failed workspace someone asked to start shows Stop, no second Start', () => {
+    expect(actions('owner', 'stopped', 'running')).toEqual(['open', 'stop', 'delete'])
+    expect(actions('manage', 'failed', 'running')).toEqual(['stop', 'delete'])
+  })
+
   test('being deleted or deleted: nothing, for everyone', () => {
     for (const access of WORKSPACE_ACCESS_LEVELS) {
       expect(actions(access, 'deleting', 'deleted')).toEqual([])

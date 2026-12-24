@@ -5,7 +5,7 @@
  *
  * Polling (step 2 and "Failure modes"):
  * - every 2 s while any workspace is in a passing state (`pending`, `provisioning`, `starting`, `stopping`,
- *   `deleting`), else every 30 s;
+ *   `deleting`) or was just asked to start or stop (`shownState`), else every 30 s;
  * - after a failed request, again after 2 s; after 3 failures in a row, every 30 s with `retrying` set (the lists
  *   say "Can't reach the server, retrying") until a request succeeds;
  * - never while the tab is hidden: the timer stops and the list is read again when the tab shows;
@@ -17,7 +17,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { PlatformClient, Workspace } from '@nexgile/platform-client'
 import { platform } from '../../shell/platform'
-import { isPassingState } from './state-labels'
+import { isPassingState, shownState } from './state-labels'
 
 export const POLL_FAST_MS = 2_000
 export const POLL_SLOW_MS = 30_000
@@ -162,7 +162,7 @@ export class WorkspacesStore {
   nextDelay(): number {
     if (this.failures >= FAILURES_BEFORE_BACKOFF) return POLL_SLOW_MS
     if (this.failures > 0) return POLL_FAST_MS
-    return this.snapshot.items.some(w => isPassingState(w.state)) ? POLL_FAST_MS : POLL_SLOW_MS
+    return this.snapshot.items.some(w => isPassingState(shownState(w))) ? POLL_FAST_MS : POLL_SLOW_MS
   }
 
   private start(): void {

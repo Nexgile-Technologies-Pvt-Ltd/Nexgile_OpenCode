@@ -89,7 +89,7 @@ function store(answers: Parameters<typeof listClient>[0]) {
 }
 
 function inState(state: WorkspaceState): Workspace {
-  return workspace({ state, desiredState: state === 'stopping' || state === 'stopped' ? 'stopped' : 'running' })
+  return workspace({ state })
 }
 
 describe('reading', () => {
@@ -155,6 +155,21 @@ describe('the interval', () => {
     await timers.advance(1)
     expect(calls).toHaveLength(2)
     off()
+  })
+
+  test('2 s after a running workspace was asked to stop, and after a stopped one was asked to start', async () => {
+    const { s } = store([[inState('running')]])
+    const off = s.subscribe(() => {})
+    await settle()
+    s.upsert(workspace({ state: 'running', desiredState: 'stopped' }))
+    expect(s.nextDelay()).toBe(POLL_FAST_MS)
+    off()
+    const other = store([[inState('running')]])
+    const offOther = other.s.subscribe(() => {})
+    await settle()
+    other.s.upsert(workspace({ state: 'stopped', desiredState: 'running' }))
+    expect(other.s.nextDelay()).toBe(POLL_FAST_MS)
+    offOther()
   })
 
   for (const state of ['pending', 'provisioning', 'starting', 'stopping', 'deleting'] as const) {
