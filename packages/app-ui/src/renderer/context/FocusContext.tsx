@@ -26,7 +26,17 @@ export interface FocusZoneOptions {
   moveFocus?: boolean
 }
 
-const ZONE_ORDER: FocusZoneId[] = ['sidebar', 'navigator', 'chat']
+const ZONE_ORDER: readonly FocusZoneId[] = ['sidebar', 'navigator', 'chat']
+
+/** The zone `step` places on from `from` that is on screen: a view without a list has no navigator to stop at. */
+export function zoneAfter(from: FocusZoneId | null, step: 1 | -1, onScreen: (id: FocusZoneId) => boolean): FocusZoneId | null {
+  const start = from ? ZONE_ORDER.indexOf(from) : step === 1 ? -1 : 0
+  for (let i = 1; i <= ZONE_ORDER.length; i++) {
+    const id = ZONE_ORDER[(start + step * i + ZONE_ORDER.length * i) % ZONE_ORDER.length]!
+    if (onScreen(id)) return id
+  }
+  return null
+}
 
 interface FocusZone {
   id: FocusZoneId
@@ -115,19 +125,23 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
+  /** Registered, and not in a part of the shell that is folded away (`inert`) */
+  const zoneOnScreen = useCallback((id: FocusZoneId) => {
+    const zone = zonesRef.current.get(id)
+    return !!zone && !zone.ref.current?.closest('[inert]')
+  }, [])
+
   const focusNextZone = useCallback(() => {
-    const currentIndex = focusState.zone ? ZONE_ORDER.indexOf(focusState.zone) : -1
-    const nextIndex = (currentIndex + 1) % ZONE_ORDER.length
+    const next = zoneAfter(focusState.zone, 1, zoneOnScreen)
     // Tab navigation is explicit keyboard intent - always move focus
-    focusZone(ZONE_ORDER[nextIndex], { intent: 'keyboard', moveFocus: true })
-  }, [focusState.zone, focusZone])
+    if (next) focusZone(next, { intent: 'keyboard', moveFocus: true })
+  }, [focusState.zone, focusZone, zoneOnScreen])
 
   const focusPreviousZone = useCallback(() => {
-    const currentIndex = focusState.zone ? ZONE_ORDER.indexOf(focusState.zone) : 0
-    const prevIndex = (currentIndex - 1 + ZONE_ORDER.length) % ZONE_ORDER.length
+    const previous = zoneAfter(focusState.zone, -1, zoneOnScreen)
     // Shift+Tab navigation is explicit keyboard intent - always move focus
-    focusZone(ZONE_ORDER[prevIndex], { intent: 'keyboard', moveFocus: true })
-  }, [focusState.zone, focusZone])
+    if (previous) focusZone(previous, { intent: 'keyboard', moveFocus: true })
+  }, [focusState.zone, focusZone, zoneOnScreen])
 
   const isZoneFocused = useCallback((id: FocusZoneId) => {
     return focusState.zone === id

@@ -43,6 +43,19 @@ test.describe('the editor in the web app', () => {
     await page.getByTestId('threads-panel-new-chat').click()
     await expect(page.getByRole('button', { name: en('shortcuts.sendMessage') })).toBeVisible()
 
+    // The list of chats has no width beside a chat of the history: Tab goes from the sidebar to the chat, past its rows
+    await expect.poll(async () => (await page.locator('[data-panel-role="navigator"]').boundingBox())?.width).toBe(0)
+    await page.locator('[data-panel-role="sidebar"]').getByRole('button').last().focus()
+    const panelOfFocus = () => page.evaluate(() => document.activeElement?.closest('[data-panel-role]')?.getAttribute('data-panel-role') ?? null)
+    expect(await panelOfFocus()).toBe('sidebar')
+    const passed: (string | null)[] = []
+    while (passed.at(-1) !== 'content' && passed.length < 20) {
+      await page.keyboard.press('Tab')
+      passed.push(await panelOfFocus())
+    }
+    expect(passed.at(-1), 'Tab reaches the chat').toBe('content')
+    expect(passed, 'Tab stops on nothing that is not to be seen').not.toContain('navigator')
+
     await page.getByRole('button', { name: en('workbench.toggle') }).click()
     const editor = page.getByRole('complementary', { name: en('workbench.title'), exact: true })
     await expect(editor).toBeVisible()
