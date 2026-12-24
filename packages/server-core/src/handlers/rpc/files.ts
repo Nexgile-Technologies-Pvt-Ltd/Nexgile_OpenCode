@@ -13,6 +13,7 @@ import { resizeImageForAPI, inspectImageBuffer, isHeicMime, isHeicBuffer, decode
 import { sanitizeFilename, validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
 import { findFiles } from '../../services/find-files'
 import { officeToMarkdown } from '../../services/office-markdown'
+import { isHostEntry } from '../../services/explorer'
 import { previewOfficeFile, OfficePreviewError } from '../../services/office-preview'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -567,6 +568,7 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
 
     const entries: Array<{ name: string; path: string; isSymlink: boolean }> = []
     for (const entry of raw) {
+      if (isHostEntry(resolved, entry.name)) continue
       const fullPath = join(resolved, entry.name)
       const isSymlink = entry.isSymbolicLink()
 

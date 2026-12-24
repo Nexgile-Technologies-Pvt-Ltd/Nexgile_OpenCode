@@ -31,6 +31,11 @@ export function hideExplorerEntries(folder: string, names: readonly string[]): v
   hostEntries.set(resolve(folder), new Set(names))
 }
 
+/** Whether the host itself keeps this entry in `folder` (a normalized path): no folder to work in, so none to offer. */
+export function isHostEntry(folder: string, name: string): boolean {
+  return hostEntries.get(folder)?.has(name) ?? false
+}
+
 function assertFolder(dir: unknown): asserts dir is string {
   if (typeof dir !== 'string' || !dir || !isAbsolute(dir)) throw new Error('A folder path is required')
 }
