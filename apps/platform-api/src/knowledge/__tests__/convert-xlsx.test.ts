@@ -453,11 +453,11 @@ test('files that are no workbook, or damaged', () => {
 })
 
 test('the converter process no longer loads the xlsx package', () => {
-  const script = `const { convertFile } = await import(${JSON.stringify(INGEST_WORKER_PATH)}); const { markdown } = await convertFile(await Bun.file(process.argv[1]).bytes(), ${JSON.stringify(XLSX)}, '/nowhere'); console.log(JSON.stringify([markdown.length > 0, Object.keys(require.cache).filter((path) => /node_modules.(xlsx|markitdown-js)/.test(path))]))`
+  const script = `const { convertFile } = await import(${JSON.stringify(INGEST_WORKER_PATH)}); const { markdown } = await convertFile(await Bun.file(process.argv[1]).bytes(), ${JSON.stringify(XLSX)}, '/nowhere'); console.log(JSON.stringify([markdown.length > 0, Object.keys(require.cache).filter((path) => /node_modules.xlsx/.test(path))]))`
   const run = (code: string) => Bun.spawnSync([process.execPath, '-e', code, join(import.meta.dir, 'fixtures/excel-blanks.xlsx')], { stderr: 'pipe' })
   expect(run(script).stdout.toString().trim()).toBe('[true,[]]')
   // the check itself sees the package when it is loaded
-  expect(run(script.replace('console.log', "await import('markitdown-js'); console.log")).stdout.toString()).toMatch(/node_modules[\\/]+xlsx/)
+  expect(run(script.replace('console.log', "await import('xlsx'); console.log")).stdout.toString()).toMatch(/node_modules[\\/]+xlsx/)
 })
 
 /** Moves a part's packed and unpacked size in the zip's directory into a ZIP64 extra field. */
