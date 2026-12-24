@@ -52,7 +52,7 @@ Tesseract, as WebAssembly inside the converter's child process, with PDFium draw
 - Handwriting and the cells of scanned tables are not read. The guide names both as limits.
 - The accuracy test (`recognise-accuracy.test.ts`) fails when a clean page has less than 97 % of its characters right, so an update of the packages that reads worse is noticed.
 - The image's smoke test reads a scanned page without a network, so a file left out of the image is noticed.
-- The licences of the libraries compiled into the package (Leptonica, libjpeg, libpng and others) are not in the package: `scripts/licenses/binaries.json` names them, and the exception in `scripts/licenses/policy.json` waits for the owner's approval.
+- The licences of the libraries compiled into the package (Leptonica, libjpeg, libpng and others) are not in the package: `scripts/licenses/binaries.json` names them, and the owner approved the exception in `scripts/licenses/policy.json` on 24 December 2026.
 
 ## Issues this unblocks
 

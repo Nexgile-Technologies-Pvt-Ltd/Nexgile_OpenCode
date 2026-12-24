@@ -56,8 +56,8 @@
     {
       "package": "libraries compiled into tesseract.js-core",
       "licence": "BSD-2-Clause AND IJG AND MIT AND libpng-2.0 AND libtiff AND BSD-3-Clause AND Zlib",
-      "reason": "Leptonica and the picture formats inside Tesseract's WebAssembly build, which reads scanned pages in the cloud images (DRD-5, docs/adr/0022-text-recognition.md). IJG, libpng-2.0 and libtiff are permissive and ask only that their notices stay with the binary, which the list does; they are not in \"allow\" yet.",
-      "approvedBy": ""
+      "reason": "Leptonica and the picture formats inside Tesseract's WebAssembly build, which reads scanned pages in the cloud images (DRD-5, docs/adr/0022-text-recognition.md). IJG, libpng-2.0 and libtiff are permissive and ask only that their notices stay with the binary, which the list does.",
+      "approvedBy": "Aryan (owner), 24 December 2026: https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/878#issuecomment-8018207457"
     },
     {
       "package": "elkjs",
