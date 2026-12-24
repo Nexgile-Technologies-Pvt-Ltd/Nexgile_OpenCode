@@ -169,8 +169,9 @@ export function ProjectsHome() {
       <PanelHeader />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className={cn("mx-auto w-full max-w-[960px] px-8 pt-8", visible.length === 0 ? "flex min-h-full flex-col" : "pb-16")}>
-          <div className="flex items-center gap-3">
-            <h1 className="min-w-0 flex-1 truncate font-serif text-display text-foreground">{t('sidebar.projects')}</h1>
+          {/* Beside an open editor the page can be too narrow for one row: the actions go below the title */}
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="min-w-0 flex-1 basis-40 truncate font-serif text-display text-foreground">{t('sidebar.projects')}</h1>
             <div role="tablist" aria-label={t('projectsPage.viewLabel')} className="flex h-8 shrink-0 items-center gap-0.5 rounded-lg bg-fill-hover p-0.5">
               {(['active', 'archived'] as const).map(key => (
                 <button
