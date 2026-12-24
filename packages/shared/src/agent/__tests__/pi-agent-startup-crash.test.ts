@@ -52,6 +52,31 @@ describe('Pi subprocess crashing at startup', () => {
   })
 })
 
+describe('Pi subprocess ending in the middle of a turn', () => {
+  const ended = (code: number | null, signal: string | null, stderr = '') => {
+    const agent = agentRunning('')
+    const events: { type: string; error?: { title: string; message: string; details?: string[]; canRetry: boolean } }[] = []
+    Object.assign(agent, { _isProcessing: true, getRecentStderr: () => stderr, eventQueue: { enqueue: (event: never) => events.push(event), complete: () => {} } })
+    agent.handleSubprocessExit(code, signal)
+    return events
+  }
+
+  it('killed by the system: says that memory ran out and what helps, not a signal', () => {
+    const [event] = ended(null, 'SIGKILL', 'Killed\n')
+    expect(event).toMatchObject({ type: 'typed_error', error: { title: 'The agent stopped', canRetry: true } })
+    expect(event!.error!.message).toContain('ran out of memory')
+    expect(event!.error!.message).toContain('What it did so far is kept')
+    expect(event!.error!.message).not.toContain('SIGKILL')
+    expect(event!.error!.details).toBeUndefined()
+  })
+
+  it('a crash: names its end and the last error it wrote', () => {
+    const [event] = ended(1, null, 'warn: x\nTypeError: boom\n')
+    expect(event!.error!.message).toContain('(code 1)')
+    expect(event!.error!.details).toEqual(['TypeError: boom'])
+  })
+})
+
 describe('stderrErrorLine', () => {
   it('picks the last line naming an error, not the stack frames', () => {
     expect(stderrErrorLine('warn: x\nTypeError: boom\n    at a (b.js:1:1)\n    at c (d.js:2:2)\n')).toBe('TypeError: boom')

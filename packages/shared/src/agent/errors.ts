@@ -579,6 +579,26 @@ export function createAgentError(
   };
 }
 
+/**
+ * The agent's own process ended in the middle of a turn. Killed from outside (`SIGKILL`) is nearly always the system's
+ * answer to memory that ran out, so it says what helps; any other end shows the last error the process wrote.
+ */
+export function agentProcessEndedError(end: { code: number | null; signal: string | null; lastError?: string; inCloud: boolean }): AgentError {
+  const reason = end.signal ? `signal ${end.signal}` : `code ${end.code}`;
+  const killed = end.signal === 'SIGKILL';
+  const why = !killed
+    ? `Its process ended unexpectedly (${reason}).`
+    : end.inCloud
+      ? 'The system ended its process, most likely because the workspace ran out of memory. Stop an app or a build you do not need, or give the workspace a larger size.'
+      : 'The system ended its process, most likely because this computer ran out of memory. Close programs you do not need.';
+  return {
+    ...createAgentError('unknown_error', `Pi subprocess exited unexpectedly (${reason})`),
+    title: 'The agent stopped',
+    message: `${why} What it did so far is kept: send your message again, or ask it to go on.`,
+    ...(end.lastError && !killed ? { details: [end.lastError] } : {}),
+  };
+}
+
 /** What only the owner of a connection's key can repair, not who chats with it. */
 const SHARED_CONNECTION_MESSAGES: Partial<Record<ErrorCode, string>> = {
   invalid_api_key: 'The provider rejected the API key of this AI connection.',

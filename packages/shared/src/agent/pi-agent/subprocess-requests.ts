@@ -8,6 +8,8 @@
 import type { BackendRuntimeUpdate } from '../backend/types.ts'
 import type { PiCompactResult } from '../backend/pi/protocol.ts'
 import type { PiAgent } from '../pi-agent.ts'
+import { agentProcessEndedError } from '../errors.ts'
+import { isSandboxForced } from '../../sandbox/settings.ts'
 
 /**
  * Handle ensure_session_ready_result from subprocess.
@@ -117,10 +119,9 @@ export function handleSubprocessExit(this: PiAgent, code: number | null, signal:
 
   // If we were processing, emit error + complete
   if (this._isProcessing) {
-    const exitReason = signal ? `signal ${signal}` : `code ${code}`;
     this.eventQueue.enqueue({
-      type: 'error',
-      message: `Pi subprocess exited unexpectedly (${exitReason})`,
+      type: 'typed_error',
+      error: agentProcessEndedError({ code, signal, lastError: stderrErrorLine(this.getRecentStderr()), inCloud: isSandboxForced() }),
     });
     this.eventQueue.complete();
   }
