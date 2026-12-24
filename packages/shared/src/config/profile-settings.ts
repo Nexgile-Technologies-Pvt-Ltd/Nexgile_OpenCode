@@ -256,8 +256,11 @@ export interface ProfileModelSettingsForm {
   cacheWritesPrice: string;
 }
 
-/** Form field whose value is not a usable number. */
-export type ProfileModelSettingsFormError = { field: keyof ProfileModelSettingsForm };
+/** What a number field takes: a number or a whole number of 0 or more, or a whole number above 0. */
+export type ProfileFormNumberKind = 'number' | 'whole' | 'wholeAboveZero';
+
+/** Form field whose value is not a usable number, and what it takes. */
+export type ProfileModelSettingsFormError = { field: keyof ProfileModelSettingsForm; needs: ProfileFormNumberKind };
 
 function formText(value: number | undefined): string {
   return value === undefined ? '' : String(value);
@@ -284,14 +287,14 @@ export function profileModelSettingsForm(settings: ProfileModelSettings | undefi
   };
 }
 
-/** Empty text = unset; anything else must be a number in range. */
-function parseFormNumber(text: string, { integer = false, min = 0, max = Infinity, positive = false } = {}): number | undefined | null {
+/** Empty text = unset; anything else must be a number of this kind, and at most `max`. */
+function parseFormNumber(text: string, needs: ProfileFormNumberKind, max = Infinity): number | undefined | null {
   const trimmed = text.trim();
   if (!trimmed) return undefined;
   const value = Number(trimmed);
-  if (!Number.isFinite(value) || value < min || value > max) return null;
-  if (integer && !Number.isInteger(value)) return null;
-  if (positive && value <= 0) return null;
+  if (!Number.isFinite(value) || value < 0 || value > max) return null;
+  if (needs !== 'number' && !Number.isInteger(value)) return null;
+  if (needs === 'wholeAboveZero' && value === 0) return null;
   return value;
 }
 
@@ -304,20 +307,23 @@ export function profileModelSettingsFromForm(
   form: ProfileModelSettingsForm,
   reasoningEffort: ThinkingLevel | undefined,
 ): { ok: true; settings: ProfileModelSettings | undefined } | { ok: false; error: ProfileModelSettingsFormError } {
-  const numbers: Array<[keyof ProfileModelSettingsForm, number | undefined | null]> = [
-    ['temperature', form.useCustomTemperature ? parseFormNumber(form.temperature || '0', { max: PROFILE_TEMPERATURE_MAX }) : undefined],
-    ['rateLimitSeconds', parseFormNumber(form.rateLimitSeconds)],
-    ['consecutiveMistakeLimit', parseFormNumber(form.consecutiveMistakeLimit, { integer: true })],
-    ['maxTokens', parseFormNumber(form.maxTokens, { integer: true, positive: true })],
-    ['contextWindow', parseFormNumber(form.contextWindow, { integer: true, positive: true })],
-    ['inputPrice', parseFormNumber(form.inputPrice)],
-    ['outputPrice', parseFormNumber(form.outputPrice)],
-    ['cacheReadsPrice', parseFormNumber(form.cacheReadsPrice)],
-    ['cacheWritesPrice', parseFormNumber(form.cacheWritesPrice)],
+  const fields: Array<{ field: keyof ProfileModelSettingsForm; needs: ProfileFormNumberKind; text: string; max?: number }> = [
+    { field: 'temperature', needs: 'number', text: form.useCustomTemperature ? form.temperature || '0' : '', max: PROFILE_TEMPERATURE_MAX },
+    { field: 'rateLimitSeconds', needs: 'number', text: form.rateLimitSeconds },
+    { field: 'consecutiveMistakeLimit', needs: 'whole', text: form.consecutiveMistakeLimit },
+    { field: 'maxTokens', needs: 'wholeAboveZero', text: form.maxTokens },
+    { field: 'contextWindow', needs: 'wholeAboveZero', text: form.contextWindow },
+    { field: 'inputPrice', needs: 'number', text: form.inputPrice },
+    { field: 'outputPrice', needs: 'number', text: form.outputPrice },
+    { field: 'cacheReadsPrice', needs: 'number', text: form.cacheReadsPrice },
+    { field: 'cacheWritesPrice', needs: 'number', text: form.cacheWritesPrice },
   ];
-  const bad = numbers.find(([, value]) => value === null);
-  if (bad) return { ok: false, error: { field: bad[0] } };
-  const value = Object.fromEntries(numbers) as Record<string, number | undefined>;
+  const value: Partial<Record<keyof ProfileModelSettingsForm, number>> = {};
+  for (const { field, needs, text, max } of fields) {
+    const number = parseFormNumber(text, needs, max);
+    if (number === null) return { ok: false, error: { field, needs } };
+    value[field] = number;
+  }
   const raw = {
     reasoningEffort,
     verbosity: form.verbosity || undefined,

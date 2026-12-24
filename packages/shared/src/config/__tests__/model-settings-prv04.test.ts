@@ -92,11 +92,11 @@ describe('PRV-04 Model Settings form', () => {
 
   it('names the first field that is not a usable number', () => {
     const base = profileModelSettingsForm(undefined)
-    expect(profileModelSettingsFromForm({ ...base, rateLimitSeconds: '-1' }, undefined)).toEqual({ ok: false, error: { field: 'rateLimitSeconds' } })
-    expect(profileModelSettingsFromForm({ ...base, consecutiveMistakeLimit: '1.5' }, undefined)).toEqual({ ok: false, error: { field: 'consecutiveMistakeLimit' } })
-    expect(profileModelSettingsFromForm({ ...base, useCustomTemperature: true, temperature: '3' }, undefined)).toEqual({ ok: false, error: { field: 'temperature' } })
-    expect(profileModelSettingsFromForm({ ...base, contextWindow: '0' }, undefined)).toEqual({ ok: false, error: { field: 'contextWindow' } })
-    expect(profileModelSettingsFromForm({ ...base, outputPrice: 'abc' }, undefined)).toEqual({ ok: false, error: { field: 'outputPrice' } })
+    expect(profileModelSettingsFromForm({ ...base, rateLimitSeconds: '-1' }, undefined)).toEqual({ ok: false, error: { field: 'rateLimitSeconds', needs: 'number' } })
+    expect(profileModelSettingsFromForm({ ...base, consecutiveMistakeLimit: '1.5' }, undefined)).toEqual({ ok: false, error: { field: 'consecutiveMistakeLimit', needs: 'whole' } })
+    expect(profileModelSettingsFromForm({ ...base, useCustomTemperature: true, temperature: '3' }, undefined)).toEqual({ ok: false, error: { field: 'temperature', needs: 'number' } })
+    expect(profileModelSettingsFromForm({ ...base, contextWindow: '0' }, undefined)).toEqual({ ok: false, error: { field: 'contextWindow', needs: 'wholeAboveZero' } })
+    expect(profileModelSettingsFromForm({ ...base, outputPrice: 'abc' }, undefined)).toEqual({ ok: false, error: { field: 'outputPrice', needs: 'number' } })
   })
 })
 

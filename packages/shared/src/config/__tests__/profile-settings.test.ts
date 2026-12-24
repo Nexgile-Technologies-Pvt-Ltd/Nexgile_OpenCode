@@ -5,6 +5,8 @@ import {
   canDeleteProfile,
   getProfileReasoningEffort,
   normalizeProfileModelSettings,
+  profileModelSettingsForm,
+  profileModelSettingsFromForm,
   uniqueProfileSlug,
   validateProfileName,
 } from '../profile-settings.ts'
@@ -32,6 +34,19 @@ describe('PRV-03 profile model settings', () => {
       },
     }
     expect(normalizeProfileModelSettings(settings)).toEqual(settings as never)
+  })
+
+  it('says which field of the form holds no usable number, and what that field takes', () => {
+    const refused = (values: Partial<ReturnType<typeof profileModelSettingsForm>>) => {
+      const result = profileModelSettingsFromForm({ ...profileModelSettingsForm(undefined), ...values }, undefined)
+      return result.ok ? null : result.error
+    }
+    expect(refused({ rateLimitSeconds: '-5' })).toEqual({ field: 'rateLimitSeconds', needs: 'number' })
+    expect(refused({ consecutiveMistakeLimit: '1.5' })).toEqual({ field: 'consecutiveMistakeLimit', needs: 'whole' })
+    // 0 tokens is no size: "0 or more" would send the person round in a circle
+    expect(refused({ contextWindow: '0' })).toEqual({ field: 'contextWindow', needs: 'wholeAboveZero' })
+    expect(refused({ maxTokens: '0' })).toEqual({ field: 'maxTokens', needs: 'wholeAboveZero' })
+    expect(refused({ rateLimitSeconds: '0', consecutiveMistakeLimit: '0', inputPrice: '0', maxTokens: '1' })).toBeNull()
   })
 
   it('drops invalid values and returns undefined when nothing is left', () => {

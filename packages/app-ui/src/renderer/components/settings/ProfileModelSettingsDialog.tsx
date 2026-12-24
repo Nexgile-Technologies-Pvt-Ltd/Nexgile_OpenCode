@@ -32,6 +32,7 @@ import {
   PROFILE_VERBOSITY_LEVELS,
   profileModelSettingsForm,
   profileModelSettingsFromForm,
+  type ProfileFormNumberKind,
   type ProfileModelSettings,
   type ProfileModelSettingsForm,
 } from "@config/profile-settings"
@@ -71,6 +72,12 @@ const FIELD_LABEL_KEYS: Record<keyof ProfileModelSettingsForm, string> = {
   outputPrice: "settings.ai.profiles.modelSettings.outputPrice",
   cacheReadsPrice: "settings.ai.profiles.modelSettings.cacheReadsPrice",
   cacheWritesPrice: "settings.ai.profiles.modelSettings.cacheWritesPrice",
+}
+
+const INVALID_NUMBER_KEYS: Record<ProfileFormNumberKind, string> = {
+  number: "settings.ai.profiles.modelSettings.invalidNumber",
+  whole: "settings.ai.profiles.modelSettings.invalidWholeNumber",
+  wholeAboveZero: "settings.ai.profiles.modelSettings.invalidWholeNumberAboveZero",
 }
 
 function NumberField({ id, label, value, onChange, placeholder, step }: {
@@ -173,7 +180,7 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
     if (!profile) return
     const result = profileModelSettingsFromForm(form, profile.modelSettings?.reasoningEffort)
     if (!result.ok) {
-      setError(t("settings.ai.profiles.modelSettings.invalidNumber", { field: t(FIELD_LABEL_KEYS[result.error.field]) }))
+      setError(t(INVALID_NUMBER_KEYS[result.error.needs], { field: t(FIELD_LABEL_KEYS[result.error.field]) }))
       return
     }
     setSaving(true)
@@ -356,11 +363,11 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
               <NumberField id="profile-cache-writes-price" label={t("settings.ai.profiles.modelSettings.cacheWritesPrice")} value={form.cacheWritesPrice} onChange={(v) => set('cacheWritesPrice', v)} step="0.01" />
             </div>
           </section>
-
-          {error && <p role="alert" className="text-label-sm text-destructive">{error}</p>}
         </DialogBody>
 
         <DialogFooter>
+          {/* Beside the buttons: at the end of the form it would be out of sight for the fields above */}
+          {error && <p role="alert" className="min-w-0 flex-1 self-center break-words text-label-sm text-destructive">{error}</p>}
           <Button variant="ghost" onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
           <Button variant="primary" onClick={handleSave} disabled={saving}>{t("common.save")}</Button>
         </DialogFooter>

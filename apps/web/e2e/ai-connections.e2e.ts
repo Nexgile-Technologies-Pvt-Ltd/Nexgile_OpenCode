@@ -514,6 +514,11 @@ test.describe('AI connections in the cloud (WEB-06)', () => {
     await expect(modelSettings).toBeVisible()
     await modelSettings.getByRole('button', { name: en('settings.ai.profiles.modelSettings.refreshModels') }).click()
     await expect(modelSettings.getByText(en('settings.ai.profiles.modelSettings.refreshModelsDone'))).toBeVisible({ timeout: 60_000 })
+    // A refused number is said beside Save, in sight of the field that is wrong
+    await modelSettings.locator('#profile-rate-limit').fill('-5')
+    await modelSettings.getByRole('button', { name: en('common.save'), exact: true }).click()
+    await expect(modelSettings.getByRole('alert')).toBeInViewport({ ratio: 1 })
+    await modelSettings.locator('#profile-rate-limit').fill('')
     await modelSettings.locator('#profile-mistake-limit').fill('7')
     await modelSettings.getByRole('button', { name: en('common.save'), exact: true }).click()
     await expect(modelSettings).toHaveCount(0)
