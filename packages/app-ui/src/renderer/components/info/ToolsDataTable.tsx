@@ -56,7 +56,7 @@ function getColumns(t: TFunction): ColumnDef<ToolRow>[] {
       // push the access column out of view
       cell: ({ row }) => (
         <div className="p-1.5 pl-2.5 min-w-0">
-          <span className="line-clamp-2 break-words text-label text-secondary">{row.original.description}</span>
+          <span className="line-clamp-2 wrap-anywhere text-label text-secondary">{row.original.description}</span>
         </div>
       ),
       meta: { fillWidth: true },

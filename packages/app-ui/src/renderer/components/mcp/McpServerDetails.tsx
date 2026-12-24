@@ -89,7 +89,7 @@ function ToolRow({ tool, readOnly, onToggle, onAlwaysAllow }: {
         </div>
       </div>
       {tool.description && (
-        <p className={cn('mt-1 text-caption text-secondary', on ? 'opacity-80' : 'opacity-40')}>{tool.description}</p>
+        <p className={cn('mt-1 text-caption text-secondary wrap-anywhere', on ? 'opacity-80' : 'opacity-40')}>{tool.description}</p>
       )}
       {on && params.length > 0 && (
         <div className="mt-2 rounded border border-border/60 p-2 text-caption" data-testid="mcp-tool-parameters">
@@ -100,7 +100,7 @@ function ToolRow({ tool, readOnly, onToggle, onAlwaysAllow }: {
                 {name}
                 {required.includes(name) && <span className="text-destructive">*</span>}
               </code>
-              <span className="break-words text-secondary opacity-80">{schema?.description || t('mcpServers.tool.noDescription')}</span>
+              <span className="wrap-anywhere text-secondary opacity-80">{schema?.description || t('mcpServers.tool.noDescription')}</span>
             </div>
           ))}
         </div>
