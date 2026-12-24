@@ -276,7 +276,8 @@ It is an [agent job](agent-jobs.md) and takes up to a few minutes:
 
 1. The project's agent machine finds the commits that changed the lines, however often the file was moved and formatted since
    ([code-history.md](../cloud/code-history.md)). Up to 3 places of code of a rule are followed, and of their commits
-   the 6 newest and the 2 oldest are read.
+   the 6 newest and the 2 oldest are read. Lines that a push changed are looked up as they were when the rule was read,
+   and once the rule has other words, as they are now: the change that led to these words is then among their commits.
 2. The Git host is asked for the pull requests (merge requests) of these commits: title, text and at most 20 comments.
    What a bot wrote is left out, and on GitLab internal notes. On Azure DevOps a pull request is found once it is
    completed, and a person who is named in a text by their id there is left out too.

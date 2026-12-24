@@ -440,6 +440,26 @@ describe('a reason', () => {
 // ── none ────────────────────────────────────────────────────────────────────
 
 describe('no reason', () => {
+  test('lines that a push changed: read as they were for the words they gave the rule, and as they are now once the rule has other words', async () => {
+    const r = await aRule()
+    const now = sha()
+    await w.t.admin`
+      update requirement_source_code set state = 'changed', now_path = 'src/refunds/limit.ts', now_line_from = 7, now_line_to = 8, now_commit_sha = ${now}, now_lines = 'const approvalLimitInEuros = 800', changed_at = now()
+      where source_id in (select id from requirement_sources where document_id = ${r.documentId} and kind = 'code')`
+    await why(r)
+    expect(histories).toMatchObject([{ file: 'src/billing/refund.ts', from: 2, to: 3 }])
+    expect(histories[0]!.commit).not.toBe(now)
+
+    // the code was fixed, and somebody accepted the new words
+    histories.length = 0
+    await write(r.documentId, FEATURE('A refund above 800 euros needs an approval.'))
+    history = () => answered([change(now, { file: 'src/refunds/limit.ts', from: 7, to: 7, message: 'Raise the limit: the auditors allow 800 euros since March.' })])
+    reply = () => said({ answer: 'reason', change: 'C1', reason: 'The auditors allow 800 euros since March.', source: 'S1', quote: 'the auditors allow 800 euros since March' })
+    const got = await why(r)
+    expect(histories).toMatchObject([{ file: 'src/refunds/limit.ts', from: 7, to: 8, commit: now }])
+    expect(got.answer).toMatchObject({ outcome: 'reason', change: { commit: now, file: 'src/refunds/limit.ts' } })
+  })
+
   test('nobody wrote one: the date and the commit, and nothing to keep', async () => {
     const r = await aRule()
     const commit = sha()

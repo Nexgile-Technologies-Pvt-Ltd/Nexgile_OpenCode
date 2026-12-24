@@ -42,21 +42,26 @@ const PIECES_READ = 20
 
 /**
  * The lines of code named for the rule that a connected repository can say something of, those that hold its words now
- * first. Lines that a push changed since are asked about at the commit they were read at. Lines of a platform's export are
- * lines of its words, which no commit changed (DBR-9): they are not among them.
+ * first. Lines that a push changed since are asked about at the commit they were read at, for the words are from them. Once the
+ * rule has other words, they are asked about as they are now, before the lines that stayed: the change that gave the rule
+ * these words is among their changes. Lines of a platform's export are lines of its words, which no commit changed
+ * (DBR-9): they are not among them.
  */
 export async function codeOfRule(tx: OrgTx, rule: Pick<CheckableRule, 'documentId' | 'anchor' | 'textKey'>): Promise<RuleCode[]> {
   if (rule.anchor === null) return []
   const rows = await tx.named('specs.rule_why.code')<Omit<ConnectedRepository, 'owner' | 'name' | 'removed'> & { htmlUrl: string | null; path: string; lineFrom: number; lineTo: number; commit: string; routine: string | null }>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider, r.full_name as "fullName", r.default_branch as "defaultBranch",
-           c.specs_root as "specsRoot", c.steering_root as "steeringRoot", ${repositoryUrlSql(tx)} as "htmlUrl", x.path, x.line_from as "lineFrom", x.line_to as "lineTo", x.commit_sha as commit, x.routine
+           c.specs_root as "specsRoot", c.steering_root as "steeringRoot", ${repositoryUrlSql(tx)} as "htmlUrl", x.routine,
+           case when n.later then x.now_path else x.path end as path, case when n.later then x.now_line_from else x.line_from end as "lineFrom",
+           case when n.later then x.now_line_to else x.line_to end as "lineTo", case when n.later then x.now_commit_sha else x.commit_sha end as commit
     from requirement_sources s
       join requirement_source_code x on x.org_id = s.org_id and x.source_id = s.id
+      cross join lateral (select coalesce(s.wording_key <> ${rule.textKey}, false) and x.state = 'changed' and x.now_commit_sha is not null as later) n
       join spec_project_repositories c on c.org_id = x.org_id and c.id = x.repository_id
       join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
     where s.org_id = ${tx.orgId} and s.document_id = ${rule.documentId} and s.anchor = ${rule.anchor} and s.kind = 'code'
       and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null and x.commit_sha is not null and x.state <> 'wrong' and r.removed_at is null
-    order by coalesce(s.wording_key = ${rule.textKey}, true) desc, x.state = 'checked' desc, s.activated_at desc, s.id
+    order by coalesce(s.wording_key = ${rule.textKey}, true) desc, n.later desc, x.state = 'checked' desc, s.activated_at desc, s.id
     limit ${PIECES_READ}`
   return rows.filter((r) => !isExportedPlace(r.path, r.routine)).map(({ path, lineFrom, lineTo, commit, htmlUrl, routine: _, ...repository }) => ({
     repository: { ...repository, ...ownerAndName(repository.fullName), removed: false },
