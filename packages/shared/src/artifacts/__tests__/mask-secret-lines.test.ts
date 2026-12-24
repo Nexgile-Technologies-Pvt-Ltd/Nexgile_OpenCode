@@ -141,6 +141,12 @@ describe('maskSecretLines', () => {
       j('DB_PASSWORD=', 'w1nter-b3nch'),
       j('  "api_key": "', 'k3y0fTh3B0iler', '",'),
       j('Mot de passe : ', 'Chaudiere-12'),
+      j('password_1 = ', 'Xk1v9Qw3zT1pLm'),
+      j('DB_PASSWORD_PROD=', 'w1nter-b3nch'),
+      j('Password 2: ', 'hunter2-Boiler-998'),
+      j('dbPassword: ', 'w1nter-b3nch'),
+      j('Adminpasswort: ', 'Winter2026bench'),
+      j('spring.datasource.password=', 'w1nter-b3nch'),
     ])('hides "%s"', (line) => {
       const masked = named(line);
       expect(hiddenLines(masked.text)).toEqual([2]);
@@ -162,6 +168,9 @@ describe('maskSecretLines', () => {
       'Secret key: ask Marta',
       'Password rules: ISO27001-A9',
       'Compass word: north-4-east',
+      'password_policy: ISO27001-A9',
+      'DB_PASSWORD_FILE=/run/secrets/db1',
+      'Password 12 of the list is on page 4711a',
     ])('leaves "%s"', (line) => {
       expect(named(line).hidden).toBe(0);
     });
