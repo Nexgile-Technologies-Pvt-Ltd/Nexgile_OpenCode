@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (674 of the app's 897 client methods go to it). Another 70 are answered by the browser tab itself:
+run on the cloud runner (667 of the app's 897 client methods go to it). Another 77 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -45,6 +45,8 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   in the background. Some browsers (Chrome on Android, Safari on iPhone and iPad outside a home-screen app) show none for the
   page; Settings > App says so.
 - **Your colour theme is kept in this browser** and shared between your tabs, not with other people of the workspace.
+- **How you type is yours.** The send key, spell check and automatic capitals (Settings > Input) are kept in this browser too.
+  Next-message suggestions and the agent's reactions are the workspace's: only its owner changes them.
 - **Creations and previews are drawn on a separate site.** Creations, pages, app creations, HTML previews, SVG pictures and
   Office previews are shown from the frames site, which holds no sign-in, so a page can never read your session or call the
   app (see `docs/cloud/security.md`). If that site does not answer within 10 seconds, the app shows "This content could not

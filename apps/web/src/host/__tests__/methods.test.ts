@@ -11,6 +11,7 @@ import { titleWithCount } from '../methods/badge'
 import { COLOR_THEME_KEY, DEFAULT_COLOR_THEME } from '../methods/color-theme'
 import { PRIVACY_POLICY_URL } from '../methods/crash-consent'
 import { DEFAULT_EDITOR_SETTINGS } from '../methods/editor-settings'
+import { INPUT_SETTINGS_KEY } from '../methods/input-settings'
 import { READ_ONLY_KEYBINDINGS } from '../methods/keybindings'
 import { workspacePageUrl } from '../methods/window'
 import { FakePage, setupHost } from './fakes'
@@ -204,6 +205,47 @@ describe('edit commands', () => {
     await api.menuPaste()
     expect(page.commands).toEqual([])
     expect(page.toasts).toEqual([])
+  })
+})
+
+describe('how a person types, per browser (#1230)', () => {
+  test('the defaults until set, then kept in this browser and never sent to the shared workspace', async () => {
+    const { api, page, client } = setupHost()
+    expect([await api.getSendMessageKey(), await api.getSpellCheck(), await api.getAutoCapitalisation()]).toEqual(['enter', false, false])
+    await api.setSendMessageKey('cmd-enter')
+    await api.setSpellCheck(true)
+    await api.setAutoCapitalisation(true)
+    expect(JSON.parse(page.storageArea!.data.get(INPUT_SETTINGS_KEY)!)).toEqual({ autoCapitalisation: true, spellCheck: true, sendMessageKey: 'cmd-enter' })
+    expect([await api.getSendMessageKey(), await api.getSpellCheck(), await api.getAutoCapitalisation()]).toEqual(['cmd-enter', true, true])
+    expect(client.invoked).toEqual([])
+  })
+
+  test('a change reaches this tab and the person\'s other tabs, until they stop listening', async () => {
+    const page = new FakePage()
+    const first = setupHost({ page })
+    const second = setupHost({ page })
+    const here: unknown[] = []
+    const there: unknown[] = []
+    first.api.onInputSettingsChanged(settings => here.push(settings))
+    const off = second.api.onInputSettingsChanged(settings => there.push(settings))
+    await first.api.setSendMessageKey('cmd-enter')
+    const now = { autoCapitalisation: false, spellCheck: false, sendMessageKey: 'cmd-enter' }
+    expect({ here, there }).toEqual({ here: [now], there: [now] })
+    off()
+    await first.api.setSpellCheck(true)
+    expect(there).toHaveLength(1)
+  })
+
+  test('storage refused holds for this page; what another version kept reads as the default', async () => {
+    const page = new FakePage()
+    page.storageArea!.refuse = true
+    const { api } = setupHost({ page })
+    await api.setSendMessageKey('cmd-enter')
+    await api.setSpellCheck(true)
+    expect([await api.getSendMessageKey(), await api.getSpellCheck()]).toEqual(['cmd-enter', true])
+    const other = setupHost()
+    other.page.storageArea!.data.set(INPUT_SETTINGS_KEY, JSON.stringify({ sendMessageKey: 'space', spellCheck: 'yes', autoCapitalisation: true }))
+    expect([await other.api.getSendMessageKey(), await other.api.getSpellCheck(), await other.api.getAutoCapitalisation()]).toEqual(['enter', false, true])
   })
 })
 

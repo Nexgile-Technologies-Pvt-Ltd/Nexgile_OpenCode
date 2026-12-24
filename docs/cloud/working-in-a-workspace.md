@@ -21,7 +21,7 @@ several people share a workspace, and what stays in the desktop app.
 |---|---|
 | **The workspace's runner** (a container in the cloud) | The repositories' checkouts and every file the agents write; chats, the project chat and its coordinator, threads and their worktrees and branches; the Tasks board and its runs; scheduled tasks; source control (commit, push); the AI connection's key; pull request watching. |
 | **Your Git host** (GitHub, GitLab and [the others](git-hosts.md)) | What the agents push: branches and pull requests. They stay there when the workspace is deleted. |
-| **Your browser tab** | Only the screens. It keeps nothing of the work: your colour theme, links, downloads, notifications and copy and paste are the tab's. |
+| **Your browser tab** | Only the screens. It keeps nothing of the work: your colour theme, how you type (send key, spell check, capitals), links, downloads, notifications and copy and paste are the tab's. |
 
 The screens are the desktop app's own: chats (send, stop, permission prompts, plans, the model menu), the project chat
 and its coordinator, threads (their chat, questions, Review changes, Apply to my folder, Resolve, pull request cards),
