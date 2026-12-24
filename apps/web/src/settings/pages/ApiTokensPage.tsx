@@ -27,11 +27,13 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { usePagedList } from '../components/use-paged-list'
+import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { formatDate } from '../format'
 import { settingsPath } from '../registry'
 import { defaultTokenRole, listOrgTokens, personName, revokeOrgToken, serviceTokenProblem, TOKEN_ROLE_KEYS, tokenRolesFor, type ServiceTokenRole, type TokenListKind } from './api-tokens-model'
 
 const TABS: readonly TokenListKind[] = ['service', 'personal']
+const TOKENS_REFRESH_MS = 20_000
 
 const TOKEN_LAYOUT = [
   '[&_thead]:bg-sunken [&_tbody_tr:hover]:bg-fill-hover xl:[&_td]:py-3',
@@ -64,7 +66,7 @@ export default function ApiTokensPage() {
     const next = event.key === 'ArrowRight' ? (index + 1) % TABS.length : event.key === 'ArrowLeft' ? (index + TABS.length - 1) % TABS.length : event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1 : null
     if (next === null) return
     event.preventDefault()
-    setTab(TABS[next]!)
+    openTab(TABS[next]!)
     tabRefs.current[next]?.focus()
   }
 
@@ -119,6 +121,13 @@ export default function ApiTokensPage() {
   ]
 
   const activeList = tab === 'service' ? service : personal
+  // Members make and revoke their tokens on their own pages: a list is read again when its tab opens, and while it is open
+  const readAgain = (kind: TokenListKind) => void (kind === 'service' ? serviceList : personalList).refresh()
+  const openTab = (kind: TokenListKind) => {
+    setTab(kind)
+    readAgain(kind)
+  }
+  usePeriodicRefresh(() => readAgain(tab), TOKENS_REFRESH_MS)
 
   const created = (answer: CreatedToken) => {
     setCreating(false)
@@ -157,7 +166,7 @@ export default function ApiTokensPage() {
                 aria-selected={tab === kind}
                 aria-controls={`${id}-panel-${kind}`}
                 tabIndex={tab === kind ? 0 : -1}
-                onClick={() => setTab(kind)}
+                onClick={() => openTab(kind)}
                 onKeyDown={event => onTabKey(event, index)}
                 data-org-tokens-tab={kind}
                 className={`flex-1 rounded-md px-3 py-1.5 sm:flex-none text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${tab === kind ? 'bg-raised text-accent shadow-lift-1' : 'text-secondary hover:text-foreground'}`}

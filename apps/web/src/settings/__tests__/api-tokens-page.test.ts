@@ -70,6 +70,13 @@ describe('the Role select', () => {
 })
 
 describe('creating a service token', () => {
+  test('what a scope says is true for it too: it has no owner, and the MCP endpoint takes personal tokens only', () => {
+    const descriptions = Object.entries(en as Record<string, string>).filter(([key]) => key.startsWith('web.apiTokens.scopes.'))
+    expect(descriptions.length).toBeGreaterThan(10)
+    const wrong = descriptions.filter(([, text]) => /owner|MCP|install/i.test(text) && !/personal token/i.test(text))
+    expect(wrong).toEqual([])
+  })
+
   test('201: the body holds the role, no Idempotency-Key is sent, and only the answer holds the secret', async () => {
     const secret = `ngs_${'A'.repeat(49)}`
     const { result, requests } = await create({ status: 201, body: { token: secret, apiToken: token() } })

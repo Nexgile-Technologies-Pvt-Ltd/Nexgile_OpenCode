@@ -165,6 +165,18 @@ test('Members\' tokens: the owner\'s personal token is listed with its owner, an
   expect(await readOrgWith(org, secret)).toBe(401)
 })
 
+test('Members\' tokens: a token a member makes while the page is open is there when the tab opens', async ({ page, org }) => {
+  await openPage(page, org)
+  const owner = await signedInRequestContext(org.owner.email)
+  try {
+    await platformClient(owner.request).call('me.apiTokens.create', { params: { orgId: org.id }, body: { name: 'Night job', scopes: ['org:read'], expiresInDays: 30 } })
+  } finally {
+    await owner.request.dispose()
+  }
+  await page.locator('[data-org-tokens-tab="personal"]').click()
+  await expect(tokenRow(page, 'personal', 'Night job')).toHaveCount(1)
+})
+
 test('refusals are worded and keep what was typed: name_taken, the service-token limit (409 and 402), role_above_creator', async ({ page, org, signInAs, consoleGuard }) => {
   // The browser reports the refusals the test causes
   consoleGuard.allow(/status of (402|403|409)/)
