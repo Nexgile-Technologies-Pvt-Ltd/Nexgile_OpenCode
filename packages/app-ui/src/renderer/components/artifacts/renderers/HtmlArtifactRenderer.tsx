@@ -38,7 +38,11 @@ import { declaredCapabilities, injectCapabilityShim } from '@nexgile/shared/arti
 import { withArtifactFramePolicy } from '@nexgile/shared/artifacts/frame-policy'
 import { ArtifactCapabilityQuestion, useArtifactCapabilityHost } from './artifact-capability-host'
 
-const FRAME_CLASS = 'block h-full w-full border-0'
+/**
+ * The frame fills its box by position, not by `h-full`: in a card the box's height comes from a `min-height` alone, which
+ * gives a percentage nothing to count from, and the frame stayed at a browser's own 150 px.
+ */
+const FRAME_CLASS = 'absolute inset-0 block h-full w-full border-0'
 
 /**
  * The page record of an html artifact (same id as its slug), kept current by `pages:changed`. Off
@@ -234,7 +238,7 @@ export function HtmlArtifactRenderer({ workspaceId, artifact, version, content, 
   const frameBox = (children: React.ReactNode, mode: 'live' | 'static') => (
     <div className="flex h-full min-h-[480px] w-full flex-col" data-artifact-html="" data-art-theme={theme} data-mode={mode} data-theme={theme} data-capabilities={declared.join(' ') || undefined}>
       {host.question && <ArtifactCapabilityQuestion name={artifact.name} capability={host.question} onAnswer={host.answer} />}
-      <div ref={frameBoxRef} className="min-h-0 flex-1">
+      <div ref={frameBoxRef} className="relative min-h-0 flex-1">
         {children}
       </div>
     </div>

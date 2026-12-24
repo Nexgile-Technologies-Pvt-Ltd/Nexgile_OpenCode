@@ -10,6 +10,7 @@
  * - A reload and an app restart keep every card.
  * - Deleting the artifact turns both of its cards into "Deleted".
  * - The Markdown export has the cards' titles and the doc's text.
+ * - The preview of a page fills its card: the frame is no shorter than the box that shows it.
  *
  * Set ART21_SHOTS to a folder to keep screenshots.
  */
@@ -22,6 +23,8 @@ import { scanAccessibility, formatViolations } from './support/axe'
 const T = (name: string) => `mcp__session__${name}`
 const PLAN_V1 = '# Launch plan\n\nShip the beta on Friday.\n\n## Steps\n\n1. Freeze the branch.\n2. Tell the design partners.\n'
 const PLAN_V2 = `${PLAN_V1}\n## Risks\n\nThe payment provider may slip.\n`
+/** A page far taller than its card */
+const PAGE = `<!doctype html><html lang="en"><head><title>Launch page</title></head><body><h1>Launch page</h1>${'<p>One more line about the launch.</p>'.repeat(40)}</body></html>`
 
 let llm: FakeLlmServer
 let planId = ''
@@ -32,6 +35,9 @@ function chatTurn(text: string): FakeToolCall[] | undefined {
   }
   if (text.includes('CARD_RISKS')) {
     return [{ name: T('update_artifact'), arguments: { id: planId, base: 1, content: PLAN_V2, changeNote: 'Added risks' } }]
+  }
+  if (text.includes('CARD_PAGE')) {
+    return [{ name: T('create_artifact'), arguments: { type: 'html', name: 'Launch page', description: 'The page of the launch.', icon: 'browser', content: PAGE } }]
   }
   if (text.includes('CARD_TWO')) {
     return [
@@ -203,4 +209,18 @@ test('ART-21: cards for created and updated artifacts, kept across reload and re
   await cardFor(window, planId, 2).scrollIntoViewIfNeeded()
   await shot(window, 'art21-deleted')
   expect(running.pageErrors).toEqual([])
+})
+
+test('the preview of a page fills its card, and no strip of the paper is left under it', async ({ launch }) => {
+  test.setTimeout(180_000)
+  const { window, pageErrors } = await launch()
+  await setUpFakeModel(window, llm)
+  await sendPrompt(window, 'Make a page for the launch CARD_PAGE')
+  const preview = cards(window).first().getByTestId('artifact-card-preview')
+  const frame = preview.locator('iframe')
+  await expect(frame).toBeVisible({ timeout: 90_000 })
+  const box = (await preview.boundingBox())!
+  await expect.poll(async () => (await frame.boundingBox())?.height ?? 0, { message: 'the height of the frame on the screen' }).toBeGreaterThanOrEqual(box.height)
+  await shot(window, 'art21-page-card')
+  expect(pageErrors).toEqual([])
 })
