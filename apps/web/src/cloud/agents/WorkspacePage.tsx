@@ -367,7 +367,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         return (
           <Overlay kind={screen}>
             <div className="max-h-full w-full max-w-3xl overflow-y-auto py-4">
-              <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} workspaceId={workspaceId} onOpen={retry} onRunning={retry} />
+              <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} orgRole={org.role} workspaceId={workspaceId} onOpen={retry} onRunning={retry} />
             </div>
           </Overlay>
         )
@@ -414,7 +414,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
               {t('cloud.workspace.startup.allWorkspaces')}
             </a>
             {disabled && <Notice>{t('web.flags.disabled')}</Notice>}
-            <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={backTo ? goBack : openApp} goesBack={backTo !== null} startProblem={atCapacity ? CAPACITY_PROBLEM : null} seen={workspace} />
+            <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} orgRole={org.role} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={backTo ? goBack : openApp} goesBack={backTo !== null} startProblem={atCapacity ? CAPACITY_PROBLEM : null} seen={workspace} />
           </div>
         )}
       </ShellFrame>

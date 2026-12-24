@@ -16,7 +16,8 @@
  * a repository with more files than there is room for (`truncated`, RPO-6) says "Ready, 42,000 of 90,000 files, chosen by
  * area, …" and lists the folders that come first, or that those nearest the root are indexed.
  */
-import { roleAllows, type CODE_INDEX_ERROR_CODES, type CodeIndexRepository, type OrgRole, type Workspace, type WorkspaceState } from '@nexgile/platform-client'
+import type { CODE_INDEX_ERROR_CODES, CodeIndexRepository, OrgRole, Workspace, WorkspaceState } from '@nexgile/platform-client'
+import { managesWorkspace } from '../../cloud/agents/agents-model'
 
 export interface CodeIndexText {
   key: string
@@ -92,8 +93,7 @@ export function codeIndexLine(repo: CodeIndexRepository, format: { count(n: numb
  * organisation owner or admin keeps when the owner also added them as editor or viewer).
  */
 export function mayRebuild(ws: Pick<Workspace, 'myAccess'>, orgRole: OrgRole | undefined): boolean {
-  if (!ws.myAccess) return false
-  return ws.myAccess === 'owner' || ws.myAccess === 'manage' || (orgRole !== undefined && roleAllows(orgRole, 'workspace.manage'))
+  return managesWorkspace(ws, orgRole)
 }
 
 /** Whether a rebuild can be asked now: only a running workspace's runner rebuilds (409 `workspace_not_running`). */

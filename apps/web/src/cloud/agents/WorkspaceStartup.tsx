@@ -11,19 +11,19 @@
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, FolderGit2, GitFork, LoaderCircle, Power, ShieldCheck } from 'lucide-react'
-import type { Workspace } from '@nexgile/platform-client'
+import type { OrgRole, Workspace } from '@nexgile/platform-client'
 import type { CloudRepositoryStatus, TrustSummary } from '@nexgile/shared/protocol'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { navigateShell } from '../../shell/router'
 import { webCrashReporter } from '../../host/shell-host'
 import { platform as platformClient } from '../../shell/platform'
-import { agentsPath } from './agents-model'
+import { agentsPath, managesWorkspace } from './agents-model'
 import type { AgentsProblem } from './agents-errors'
 import { ProblemNotice } from './ProblemNotice'
 import { CopyLinkButton } from './CopyLinkButton'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
-import { allReady, needsTrust, WorkspaceStartup as StartupModel, type StartupBreadcrumbs, type StartupRunner, type TrustView } from './startup-phases'
+import { allReady, needsTrust, openedAsItIs, rememberOpened, WorkspaceStartup as StartupModel, type StartupBreadcrumbs, type StartupRunner, type TrustView } from './startup-phases'
 import { REPOSITORY_STATE_KEYS, repositoryErrorKey, shownState, WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from './state-labels'
 import { workspacesStoreFor, type AgentsClient } from './workspaces-store'
 
@@ -32,6 +32,8 @@ const STARTUP_CARD = 'flex min-w-0 flex-col gap-5 rounded-2xl border border-bord
 export interface WorkspaceStartupProps {
   orgId: string
   orgSlug: string
+  /** The person's role in the organisation: its owners and admins may delete the workspace too. */
+  orgRole?: OrgRole
   workspaceId: string
   /** WEB-05's runner connection, once open. */
   runner?: StartupRunner | null
@@ -54,6 +56,15 @@ export interface WorkspaceStartupProps {
   crash?: StartupBreadcrumbs
   /** For tests: the clock of the elapsed time. */
   now?: () => number
+}
+
+/** The tab's own storage, or null where the browser refuses it. */
+function tabStorage(): Storage | null {
+  try {
+    return typeof window === 'undefined' ? null : window.sessionStorage
+  } catch {
+    return null
+  }
 }
 
 function elapsedText(ms: number): string {
@@ -201,7 +212,8 @@ function TrustCard({ repo, view, isOwner, onTrust, onRetry }: { repo: CloudRepos
   )
 }
 
-function RepositoryRow({ repo, syncing, onSync }: { repo: CloudRepositoryStatus; syncing: boolean; onSync(): void }) {
+/** One repository's checkout. A viewer cannot ask for it again: the runner takes that from the owner and editors only. */
+export function RepositoryRow({ repo, syncing, mayRetry, onSync }: { repo: CloudRepositoryStatus; syncing: boolean; mayRetry: boolean; onSync(): void }) {
   const { t } = useTranslation()
   return (
     <li className="flex flex-col gap-2 rounded-xl border border-border bg-background px-3 py-3 sm:px-4" data-repository={repo.nameWithOwner} data-state={repo.state}>
@@ -224,7 +236,8 @@ function RepositoryRow({ repo, syncing, onSync }: { repo: CloudRepositoryStatus;
         <div className="flex flex-col items-start gap-2">
           <p className="text-label-sm text-destructive">{t(repositoryErrorKey(repo.error.code))}</p>
           {repo.error.message && <p className="break-all font-mono text-caption text-foreground/70">{repo.error.message}</p>}
-          {repo.state === 'failed' && (
+          {repo.state === 'failed' && !mayRetry && <p className="text-label-sm text-foreground/70">{t('cloud.workspace.startup.retryOthers')}</p>}
+          {repo.state === 'failed' && mayRetry && (
             <SecondaryButton disabled={syncing} onClick={onSync}>{syncing ? t('cloud.workspace.startup.retrying') : t('cloud.common.tryAgain')}</SecondaryButton>
           )}
         </div>
@@ -233,7 +246,7 @@ function RepositoryRow({ repo, syncing, onSync }: { repo: CloudRepositoryStatus;
   )
 }
 
-export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, onOpen, onReady, onRunning, goesBack = false, startProblem = null, seen = null, client = platformClient, crash = webCrashReporter, now = Date.now }: WorkspaceStartupProps) {
+export function WorkspaceStartup({ orgId, orgSlug, orgRole, workspaceId, runner = null, onOpen, onReady, onRunning, goesBack = false, startProblem = null, seen = null, client = platformClient, crash = webCrashReporter, now = Date.now }: WorkspaceStartupProps) {
   const { t } = useTranslation()
   const id = useId()
   const [model] = useState(() => new StartupModel({ client, orgId, workspaceId, now, crash, onWorkspace: ws => workspacesStoreFor(orgId).upsert(ws) }))
@@ -264,10 +277,16 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
     if (running) onRunning?.()
   }, [running, onRunning])
 
-  const ready = allReady(snap.repositories)
+  // With `returnTo` the view waits for the trust the person came for
+  const ready = allReady(snap.repositories) || (!goesBack && openedAsItIs(tabStorage(), workspaceId, snap.repositories))
   useEffect(() => {
     if (ready) onReady?.()
   }, [ready, onReady])
+
+  const openAsItIs = () => {
+    rememberOpened(tabStorage(), workspaceId, snap.repositories)
+    onOpen?.()
+  }
 
   const ws = snap.workspace
   const stoppedReason = ws ? workspaceReasonKey(ws.state, ws.stateReason) : null
@@ -338,7 +357,7 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
           <Notice>{t(workspaceErrorKey(ws.stateReason))}</Notice>
           <div className="flex flex-wrap gap-2">
             <PrimaryButton disabled={snap.acting} onClick={startWorkspace}>{t('cloud.common.tryAgain')}</PrimaryButton>
-            {(ws.myAccess === 'owner' || ws.myAccess === 'manage') && <DangerButton onClick={() => setDeleting(true)}>{t('cloud.agents.action.delete')}</DangerButton>}
+            {managesWorkspace(ws, orgRole) && <DangerButton onClick={() => setDeleting(true)}>{t('cloud.agents.action.delete')}</DangerButton>}
           </div>
         </div>
       )}
@@ -359,7 +378,7 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
           {runner && snap.repositories === null && !snap.runnerProblem && <ProgressStatus label={t('cloud.workspace.startup.readingRepositories')} />}
           {snap.repositories && (
             <ul className="flex flex-col gap-2">
-              {snap.repositories.map(repo => <RepositoryRow key={repo.path} repo={repo} syncing={snap.syncing} onSync={() => void model.syncRepositories()} />)}
+              {snap.repositories.map(repo => <RepositoryRow key={repo.path} repo={repo} syncing={snap.syncing} mayRetry={isOwner || ws?.myAccess === 'editor'} onSync={() => void model.syncRepositories()} />)}
             </ul>
           )}
         </section>
@@ -385,7 +404,7 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
       )}
 
       {snap.platform === 'running' && onOpen && !goesBack && (
-        <PrimaryButton className="self-start" onClick={onOpen}>{t('cloud.workspace.startup.open')}</PrimaryButton>
+        <PrimaryButton className="self-start" onClick={openAsItIs}>{t('cloud.workspace.startup.open')}</PrimaryButton>
       )}
 
       {deleting && ws && (

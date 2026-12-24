@@ -10,7 +10,7 @@ import { PlatformApiError, type Workspace, type WorkspaceState } from '@nexgile/
 import { RPC_CHANNELS, type CloudRepositoryStatus, type CloudWorkspaceStatus, type TrustSummary } from '@nexgile/shared/protocol'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { IDS } from '../../../shell/__tests__/fake-fetch'
-import { allReady, isTrustSummary, isWorkspaceStatus, needsTrust, platformPhaseOf, runnerProblem, STARTUP_POLL_MS, STARTUP_SLOW_MS, WorkspaceStartup, type StartupRunner } from '../startup-phases'
+import { allReady, isTrustSummary, isWorkspaceStatus, needsTrust, openedAsItIs, platformPhaseOf, rememberOpened, runnerProblem, STARTUP_POLL_MS, STARTUP_SLOW_MS, WorkspaceStartup, type StartupRunner } from '../startup-phases'
 import type { AgentsClient } from '../workspaces-store'
 import { workspace } from './fixtures'
 
@@ -436,6 +436,22 @@ describe('trust phase (RUN-05)', () => {
 })
 
 describe('helpers', () => {
+  test('a workspace opened with a failed checkout is not asked about again in this tab, until something about its checkouts changes', () => {
+    const kept = new Map<string, string>()
+    const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) }
+    const t = { by: 'o', at: '2026-11-30T00:00:00.000Z', commitSha: 'x' }
+    const now = [repo('a', 'ready', { trusted: t }), repo('b', 'failed'), repo('c', 'ready')]
+    expect(openedAsItIs(storage, 'ws-1', now)).toBe(false)
+    rememberOpened(storage, 'ws-1', now)
+    expect(openedAsItIs(storage, 'ws-1', [now[2]!, now[1]!, now[0]!])).toBe(true)
+    expect(openedAsItIs(storage, 'ws-2', now)).toBe(false)
+    // The failed one is there now and waits for trust; a trusted one lost it; no answer yet
+    expect(openedAsItIs(storage, 'ws-1', [now[0]!, repo('b', 'ready'), now[2]!])).toBe(false)
+    expect(openedAsItIs(storage, 'ws-1', [repo('a', 'ready'), now[1]!, now[2]!])).toBe(false)
+    expect(openedAsItIs(storage, 'ws-1', null)).toBe(false)
+    expect(openedAsItIs(null, 'ws-1', now)).toBe(false)
+  })
+
   test('allReady needs at least one checkout, every one ready and trusted', () => {
     const t = { by: 'o', at: '2026-11-30T00:00:00.000Z', commitSha: 'x' }
     expect(allReady(null)).toBe(false)

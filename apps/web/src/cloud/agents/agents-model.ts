@@ -11,10 +11,13 @@
  * | Settings | owner, manage | not being deleted |
  * | Delete | owner, manage | not being deleted |
  *
+ * An owner or admin of the organisation keeps what `manage` offers when the workspace's owner adds them as an editor
+ * or a viewer: `myAccess` says the role they were given, and PLT-07 answers both.
+ *
  * New workspace needs `workspace.create` (organisation owner, admin, editor); installing the GitHub App needs
  * `git.installation.manage` (owner, admin).
  */
-import type { OrgRole, Workspace, WorkspaceAccessLevel } from '@nexgile/platform-client'
+import { roleAllows, type OrgRole, type Workspace, type WorkspaceAccessLevel } from '@nexgile/platform-client'
 
 export type WorkspaceAction = 'open' | 'start' | 'stop' | 'settings' | 'delete'
 
@@ -25,9 +28,18 @@ const BY_ACCESS: Readonly<Record<WorkspaceAccessLevel, readonly WorkspaceAction[
   manage: ['start', 'stop', 'settings', 'delete'],
 }
 
+const IN_ORDER: readonly WorkspaceAction[] = ['open', 'start', 'stop', 'settings', 'delete']
+
+/** Whether the person may stop, set and delete the workspace: its owner, and the organisation's owners and admins, added to it or not. */
+export function managesWorkspace(ws: Pick<Workspace, 'myAccess'>, orgRole: OrgRole | undefined): boolean {
+  if (!(ws.myAccess in BY_ACCESS)) return false
+  return ws.myAccess === 'owner' || ws.myAccess === 'manage' || (orgRole !== undefined && roleAllows(orgRole, 'workspace.manage'))
+}
+
 /** The actions the home shows for a workspace, in the order it shows them. */
-export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'desiredState'>): WorkspaceAction[] {
-  const allowed = BY_ACCESS[ws.myAccess] ?? []
+export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'desiredState'>, orgRole?: OrgRole): WorkspaceAction[] {
+  const own = BY_ACCESS[ws.myAccess] ?? []
+  const allowed = IN_ORDER.filter(action => own.includes(action) || (managesWorkspace(ws, orgRole) && BY_ACCESS.manage.includes(action)))
   const gone = ws.state === 'deleting' || ws.state === 'deleted' || ws.desiredState === 'deleted'
   return allowed.filter((action) => {
     if (gone) return false

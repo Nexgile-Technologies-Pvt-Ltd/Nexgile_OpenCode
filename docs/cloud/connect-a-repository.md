@@ -75,7 +75,8 @@ disabled and says so.
 ## Starting, checking out and trusting
 
 While a workspace starts you see its steps: queued, preparing and starting, then "Checking out <account/repository>"
-for each repository, each one ready, failed (with the reason and **Try again**) or disconnected.
+for each repository, each one ready, failed (with the reason and, for the workspace's owner and editors, **Try again**)
+or disconnected.
 
 Then each repository asks to be **trusted**. Trusting lets the workspace load what the repository brings with it:
 context files (`AGENTS.md`, `CLAUDE.md`), skills, agents, steering files and hooks. **Hooks run commands** on the
@@ -87,8 +88,9 @@ Only the workspace's owner can trust its repositories. Editors and viewers see "
 trust", with a button to copy the link to send the owner. A repository that holds links to files outside itself cannot
 be trusted.
 
-You can open the workspace before trusting: threads wait until each repository is trusted. What you do once it is open,
-and what happens when you close the tab or come back later, is in [Working in a workspace](working-in-a-workspace.md).
+You can open the workspace before trusting, or although a checkout failed: threads wait until each repository is trusted.
+A reload of the page then opens the workspace at once, until something about its checkouts changes. What you do once it is
+open, and what happens when you close the tab or come back later, is in [Working in a workspace](working-in-a-workspace.md).
 
 ## Stopping, starting and deleting
 
@@ -100,6 +102,9 @@ On the Agents home:
 | Start (a stopped or failed workspace) | the owner, editors and viewers; owners and admins of the organisation |
 | Stop | the owner and editors; owners and admins of the organisation |
 | Delete | the owner; owners and admins of the organisation |
+
+An owner or admin of the organisation keeps Stop, Settings and Delete when the workspace's owner adds them as an editor or
+a viewer.
 
 A workspace may also stop by itself; its row then says why: after a while without activity, because a limit of the
 plan was reached, because a repository was removed from the App, because its owner left the organisation or changed, or

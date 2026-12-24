@@ -47,6 +47,19 @@ describe('workspaceActions', () => {
     }
   })
 
+  test('an owner or admin of the organisation keeps Stop, Settings and Delete when they are added as an editor or viewer', () => {
+    const viewed = { myAccess: 'viewer' as const, state: 'running' as const, desiredState: 'running' as const }
+    for (const role of ['owner', 'admin'] as const) {
+      expect(workspaceActions(viewed, role)).toEqual(['open', 'stop', 'settings', 'delete'])
+      expect(workspaceActions({ ...viewed, myAccess: 'editor' }, role)).toEqual(['open', 'stop', 'settings', 'delete'])
+      expect(workspaceActions({ ...viewed, state: 'stopped', desiredState: 'stopped' }, role)).toEqual(['open', 'start', 'settings', 'delete'])
+      // One they were not added to: still nothing to open
+      expect(workspaceActions({ ...viewed, myAccess: 'manage' }, role)).toEqual(['stop', 'settings', 'delete'])
+    }
+    expect(workspaceActions(viewed, 'editor')).toEqual(['open'])
+    expect(workspaceActions({ ...viewed, myAccess: 'editor' }, 'viewer')).toEqual(['open', 'stop'])
+  })
+
   test('stopping: no Start and no Stop', () => {
     expect(actions('owner', 'stopping')).toEqual(['open', 'settings', 'delete'])
     expect(actions('editor', 'stopping')).toEqual(['open'])

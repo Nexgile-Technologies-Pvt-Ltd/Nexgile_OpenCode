@@ -62,6 +62,14 @@ describe('row controls', () => {
     expect(workspaceControls(ws({ myAccess: 'viewer' }))).toEqual([])
   })
 
+  test('an organisation owner or admin who was added as an editor or viewer keeps what they had before', () => {
+    for (const myAccess of ['editor', 'viewer'] as const) {
+      expect(workspaceControls(ws({ myAccess }), 'admin')).toEqual(['settings', 'stop', 'delete'])
+      expect(workspaceControls(ws({ myAccess, owner: { userId: id(9), displayName: null, left: true } }), 'owner')).toEqual(['transfer', 'settings', 'stop', 'delete'])
+      expect(workspaceControls(ws({ myAccess }), 'editor')).toEqual([])
+    }
+  })
+
   test('specs agent workspaces: Stop and Delete only, never an access list, secrets or Transfer', () => {
     const agent = ws({ kind: 'specs_agent', myAccess: 'manage', owner: { userId: id(9), displayName: null, left: true } })
     expect(workspaceControls(agent)).toEqual(['settings', 'stop', 'delete'])

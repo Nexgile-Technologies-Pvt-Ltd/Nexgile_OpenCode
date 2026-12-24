@@ -2216,6 +2216,7 @@
   "cloud.workspace.startup.open": "Open the workspace",
   "cloud.workspace.startup.readingRepositories": "Reading the repositories' checkouts…",
   "cloud.workspace.startup.repositories": "Repositories",
+  "cloud.workspace.startup.retryOthers": "The workspace's owner or an editor can try again.",
   "cloud.workspace.startup.retrying": "Trying again…",
   "cloud.workspace.startup.starting": "Starting the workspace",
   "cloud.workspace.startup.step.checkout": "Check out the repositories",

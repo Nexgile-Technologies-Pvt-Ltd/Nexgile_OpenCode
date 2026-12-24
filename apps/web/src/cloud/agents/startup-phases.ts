@@ -110,6 +110,33 @@ export function allReady(repositories: readonly CloudRepositoryStatus[] | null):
   return repositories !== null && repositories.length > 0 && repositories.every(r => r.state === 'ready' && !!r.trusted)
 }
 
+const OPENED_KEY = 'nexgile.web.workspaceOpened:'
+
+/** What is still open about the checkouts: the ones that are not ready and trusted, and how each of them stands. */
+function openQuestions(repositories: readonly CloudRepositoryStatus[]): string {
+  return JSON.stringify(repositories.filter(r => r.state !== 'ready' || !r.trusted).map(r => [r.path, r.state, !!r.trusted]).sort())
+}
+
+/** The person opened the workspace although a checkout failed or waits for trust: a reload of the tab does not ask again. */
+export function rememberOpened(storage: Pick<Storage, 'setItem'> | null, workspaceId: string, repositories: readonly CloudRepositoryStatus[] | null): void {
+  if (!repositories) return
+  try {
+    storage?.setItem(OPENED_KEY + workspaceId, openQuestions(repositories))
+  } catch {
+    // A browser that keeps nothing asks again
+  }
+}
+
+/** Whether the person opened the workspace in this tab with its checkouts exactly as they are now. */
+export function openedAsItIs(storage: Pick<Storage, 'getItem'> | null, workspaceId: string, repositories: readonly CloudRepositoryStatus[] | null): boolean {
+  if (!repositories || repositories.length === 0) return false
+  try {
+    return storage?.getItem(OPENED_KEY + workspaceId) === openQuestions(repositories)
+  } catch {
+    return false
+  }
+}
+
 /** Whether a runner answer is RUN-03's status (it is data from the runner: checked before it is shown). */
 export function isWorkspaceStatus(value: unknown): value is CloudWorkspaceStatus {
   if (!value || typeof value !== 'object') return false

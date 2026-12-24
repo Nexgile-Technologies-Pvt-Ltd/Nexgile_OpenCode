@@ -9,7 +9,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FolderGit2, Plus } from 'lucide-react'
-import type { Workspace } from '@nexgile/platform-client'
+import type { OrgRole, Workspace } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -90,12 +90,13 @@ function StateBadge({ ws }: { ws: Workspace }) {
 interface RowProps {
   ws: Workspace
   orgSlug: string
+  orgRole: OrgRole
   now: number
   busy: boolean
   onAction(ws: Workspace, action: WorkspaceAction): void
 }
 
-function WorkspaceRow({ ws, orgSlug, now, busy, onAction }: RowProps) {
+function WorkspaceRow({ ws, orgSlug, orgRole, now, busy, onAction }: RowProps) {
   const { t, i18n } = useTranslation()
   const nameId = `ws-${ws.id}-name`
   const last = ws.lastActiveAt ? relativeTime(ws.lastActiveAt, now, i18n.language) : null
@@ -134,7 +135,7 @@ function WorkspaceRow({ ws, orgSlug, now, busy, onAction }: RowProps) {
       </td>
       <td className={`${cell} max-md:mt-2 max-md:border-t max-md:border-border max-md:pt-3`}>
         <div className="flex flex-wrap gap-1.5 md:justify-end">
-          {workspaceActions(ws).map(action => {
+          {workspaceActions(ws, orgRole).map(action => {
             const Button = action === 'open' ? PrimaryButton : SecondaryButton
             return (
               <Button
@@ -173,7 +174,7 @@ function WorkspaceTable({ group, title, items, ...rest }: { group: string; title
           </tr>
         </thead>
         <tbody className="max-md:block">
-          {items.map(ws => <WorkspaceRow key={ws.id} ws={ws} busy={rest.busyId === ws.id} orgSlug={rest.orgSlug} now={rest.now} onAction={rest.onAction} />)}
+          {items.map(ws => <WorkspaceRow key={ws.id} ws={ws} busy={rest.busyId === ws.id} orgSlug={rest.orgSlug} orgRole={rest.orgRole} now={rest.now} onAction={rest.onAction} />)}
         </tbody>
       </table>
     </section>
@@ -224,7 +225,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
     }
   }
 
-  const tableProps = { orgSlug: org.slug, now, busyId, onAction: (ws: Workspace, action: WorkspaceAction) => void act(ws, action) }
+  const tableProps = { orgSlug: org.slug, orgRole: org.role, now, busyId, onAction: (ws: Workspace, action: WorkspaceAction) => void act(ws, action) }
 
   return (
     <div className="min-h-full bg-background font-sans text-foreground">

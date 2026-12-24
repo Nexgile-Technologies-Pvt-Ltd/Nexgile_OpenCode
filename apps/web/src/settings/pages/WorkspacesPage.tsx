@@ -426,7 +426,7 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
       className: 'text-right',
       cell: ws => (
         <div className="flex flex-wrap gap-1.5 empty:hidden xl:justify-end min-[90rem]:flex-nowrap min-[90rem]:whitespace-nowrap">
-          {workspaceControls(ws).map(control => (
+          {workspaceControls(ws, org.role).map(control => (
             <SecondaryButton
               key={control}
               className={`min-h-8 !px-2.5 !py-1 !text-label-sm ${control === 'delete' ? '!text-destructive hover:!bg-destructive-tint' : ''}`}
