@@ -57,6 +57,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { navigate, routes } from '@/lib/navigate'
 import { isReadOnlySkill } from '@/lib/read-only-skills'
 import { closeSettings, openFileFromSettings, openReadOnlyFileInWorkbench } from '@/atoms/workbench'
+import { useHostCapabilities } from '@/host'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
 import { LibraryInstallList, libraryOrgId } from './LibraryInstallList'
@@ -366,6 +367,8 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
   const viewLabel = row.source === 'builtin' ? t('settings.skills.builtin.view') : row.source === 'org' ? t('settings.skills.org.view') : t('settings.skills.editSkill')
   const offeredFor = pathsLine(t, row)
   const mcp = mcpLine(t, row)
+  // In the cloud the computer belongs to this one workspace, so there is nothing to choose between
+  const ownComputer = useHostCapabilities().kind === 'web'
   return (
     <li className="flex items-start gap-3 px-3.5 py-2.5" data-skill-row={row.slug} data-skill-state={row.state}>
       <div className="min-w-0 flex-1">
@@ -420,7 +423,7 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
             ))}
           </SelectContent>
         </Select>
-        <Select value={row.scope} onValueChange={(scope) => onChange(row, row.state, scope as SkillOverrideScope)}>
+        {!ownComputer && <Select value={row.scope} onValueChange={(scope) => onChange(row, row.state, scope as SkillOverrideScope)}>
           <SelectTrigger className="h-control-sm w-[130px] text-label-sm" aria-label={t('settings.skills.overrides.scopeLabel', { name: row.slug })} data-skill-scope-select={row.slug}>
             <SelectValue />
           </SelectTrigger>
@@ -428,7 +431,7 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
             <SelectItem value="machine">{t('settings.skills.overrides.scope.machine')}</SelectItem>
             <SelectItem value="workspace">{t('settings.skills.overrides.scope.workspace')}</SelectItem>
           </SelectContent>
-        </Select>
+        </Select>}
         {/* Mode availability (SKL-09): a plugin's skill belongs to its plugin, and a built-in or
             organisation skill is read only */}
         {row.source !== 'plugin' && !readOnly && (
@@ -979,6 +982,7 @@ function ConfirmDialog({ open, onOpenChange, title, description, confirm, destru
 
 export default function SkillsSettingsPage() {
   const { t } = useTranslation()
+  const ownComputer = useHostCapabilities().kind === 'web'
   const [showMarketplace, setShowMarketplace] = useState(false)
   const { activeWorkspaceId, activeSessionWorkingDirectory } = useAppShellContext()
   const policy = useSkillsPolicy(activeWorkspaceId, activeSessionWorkingDirectory)
@@ -1161,7 +1165,7 @@ export default function SkillsSettingsPage() {
               {t('settings.skills.usage.nameOnly.button')}
             </Button>
           </div>
-          <div className="-mt-3 text-label-sm text-tertiary">{t('settings.skills.overrides.help')}</div>
+          <div className="-mt-3 text-label-sm text-tertiary">{t(ownComputer ? 'settings.skills.overrides.helpCloud' : 'settings.skills.overrides.help')}</div>
 
           <SkillList title={t('settings.skills.workspaceSkills')} rows={workspaceRows} emptyText={filter === 'all' ? t('settings.skills.noWorkspaceSkills') : ''} {...rowProps} />
           <SkillList title={t('settings.skills.globalSkills')} rows={globalRows} emptyText={filter === 'all' ? t('settings.skills.noGlobalSkills') : ''} {...rowProps} />

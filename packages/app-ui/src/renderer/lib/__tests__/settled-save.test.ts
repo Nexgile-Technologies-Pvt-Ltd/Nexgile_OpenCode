@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'bun:test'
-import { createSettledSave } from '../settled-save'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { createSettledSave, onPageLeaving } from '../settled-save'
 
 const STEP = 20
 
@@ -60,5 +60,58 @@ describe('saving what somebody types', () => {
     expect(saved).toEqual([])
     save.flush()
     expect(saved).toEqual(['large'])
+  })
+})
+
+describe('onPageLeaving', () => {
+  /** A window as Chromium's: its own listeners run in the order they were added, whatever their options say. */
+  function eventsInOrder() {
+    const listeners = new Map<string, Set<() => void>>()
+    return {
+      addEventListener: (type: string, listener: () => void) => { listeners.set(type, (listeners.get(type) ?? new Set()).add(listener)) },
+      removeEventListener: (type: string, listener: () => void) => { listeners.get(type)?.delete(listener) },
+      fire: (type: string) => { for (const listener of [...(listeners.get(type) ?? [])]) listener() },
+      count: () => [...listeners.values()].reduce((sum, set) => sum + set.size, 0),
+    }
+  }
+
+  const before = { window: globalThis.window, document: globalThis.document }
+  const page = { window: eventsInOrder(), document: { ...eventsInOrder(), visibilityState: 'visible' } }
+  beforeEach(() => { Object.assign(globalThis, page) })
+  afterEach(() => { Object.assign(globalThis, before) })
+
+  test('the field hands its text on before the app saves it, though the app listened first', () => {
+    const saved: string[] = []
+    const appSave = createSettledSave(500)
+    const fieldSync = createSettledSave(300)
+    const stopApp = onPageLeaving(() => appSave.flush())
+    const stopField = onPageLeaving(() => fieldSync.flush(), { first: true })
+    fieldSync.touch(() => appSave.touch(() => saved.push('Which trains')))
+
+    page.window.fire('beforeunload')
+    expect(saved).toEqual(['Which trains'])
+    page.window.fire('pagehide')
+    expect(saved).toEqual(['Which trains'])
+    stopApp()
+    stopField()
+  })
+
+  test('a hidden page saves, one that is shown again does not, and nothing is left behind', () => {
+    let calls = 0
+    const save = () => { calls++ }
+    const stops = [onPageLeaving(save), onPageLeaving(save)]
+    page.document.visibilityState = 'hidden'
+    page.document.fire('visibilitychange')
+    expect(calls).toBe(2)
+    page.document.visibilityState = 'visible'
+    page.document.fire('visibilitychange')
+    expect(calls).toBe(2)
+
+    stops[0]!()
+    stops[0]!()
+    page.window.fire('pagehide')
+    expect(calls).toBe(3)
+    stops[1]!()
+    expect(page.window.count() + page.document.count()).toBe(0)
   })
 })

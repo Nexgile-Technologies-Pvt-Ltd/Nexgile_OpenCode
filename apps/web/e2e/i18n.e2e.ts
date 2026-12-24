@@ -122,6 +122,17 @@ test.describe('the time zone notice', () => {
     await page.evaluate(() => window.localStorage.removeItem('nexgile.web.timezoneNotice.v1'))
     await reloadApp(page)
     await staysHidden(page)
+
+    // Settings > Preferences shows them, and a changed name leaves alone what the page does not show
+    const kept = { includeCoAuthoredBy: false, diffViewer: { diffStyle: 'split' } }
+    await writePreferences(page, { ...await readPreferences(page) as object, ...kept })
+    await page.goto(`${new URL(page.url()).pathname}?route=settings/preferences`)
+    const settings = page.getByRole('dialog', { name: en('sidebar.settings') })
+    const name = settings.getByPlaceholder(en('settings.preferences.namePlaceholder'))
+    await expect(name).toHaveValue('Ada')
+    await name.fill('Ada 🚆')
+    await settings.getByRole('button', { name: en('settings.appearance.title'), exact: true }).click()
+    await expect.poll(() => readPreferences(page)).toMatchObject({ name: 'Ada 🚆', timezone: 'Asia/Kolkata', location: { city: 'Pune' }, ...kept })
   })
 })
 

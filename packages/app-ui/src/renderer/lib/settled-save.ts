@@ -38,19 +38,29 @@ export function createSettledSave(wait: number, maxWait = Number.POSITIVE_INFINI
   }
 }
 
+// One listener for all of them: Chromium calls a window's own listeners in the order they were added, also with `capture`
+const leaving = { first: new Set<() => void>(), then: new Set<() => void>() }
+const pageLeaves = () => { for (const saves of [leaving.first, leaving.then]) for (const save of [...saves]) save() }
+const pageHidden = () => { if (document.visibilityState === 'hidden') pageLeaves() }
+
 /**
- * Calls `save` when the page may go away: hidden, reloaded or closed. With `first`, before the listeners without it, for
- * a field that hands its text to the one that saves it.
+ * Calls `save` when the page may go away: hidden, reloaded or closed. With `first`, before those without it, for a field
+ * that hands its text to the one that saves it.
  */
 export function onPageLeaving(save: () => void, { first = false }: { first?: boolean } = {}): () => void {
-  const hidden = () => { if (document.visibilityState === 'hidden') save() }
-  const options = { capture: first }
-  window.addEventListener('beforeunload', save, options)
-  window.addEventListener('pagehide', save, options)
-  document.addEventListener('visibilitychange', hidden, options)
+  // Its own entry, so that the same function given twice is taken away one at a time
+  const entry = () => save()
+  if (leaving.first.size + leaving.then.size === 0) {
+    window.addEventListener('beforeunload', pageLeaves)
+    window.addEventListener('pagehide', pageLeaves)
+    document.addEventListener('visibilitychange', pageHidden)
+  }
+  const saves = first ? leaving.first : leaving.then
+  saves.add(entry)
   return () => {
-    window.removeEventListener('beforeunload', save, options)
-    window.removeEventListener('pagehide', save, options)
-    document.removeEventListener('visibilitychange', hidden, options)
+    if (!saves.delete(entry) || leaving.first.size + leaving.then.size > 0) return
+    window.removeEventListener('beforeunload', pageLeaves)
+    window.removeEventListener('pagehide', pageLeaves)
+    document.removeEventListener('visibilitychange', pageHidden)
   }
 }

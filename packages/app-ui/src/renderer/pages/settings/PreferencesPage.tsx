@@ -5,15 +5,21 @@
  * Features:
  * - Fixed input fields for known preferences (name, timezone, location, language)
  * - Free-form textarea for notes
- * - Auto-saves on change with debouncing
+ * - Auto-saves on change with debouncing; what else the file holds stays as it is
  */
 
 import * as React from 'react'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
 import { Spinner } from '@nexgile/ui'
+import { Button } from '@/components/ui/button'
+import { openFileInWorkbench } from '@/atoms/workbench'
+import { useRoleAllows } from '@/host'
+import { changedPreferences, emptyPreferencesForm, readPreferencesForm, withPreferencesForm, type PreferencesFormState } from '@/lib/preferences-form'
 import {
   SettingsPage,
   SettingsSection,
@@ -29,159 +35,89 @@ export const meta: DetailsPageMeta = {
   slug: 'preferences',
 }
 
-interface PreferencesFormState {
-  name: string
-  timezone: string
-  city: string
-  country: string
-  notes: string
-}
-
-const emptyFormState: PreferencesFormState = {
-  name: '',
-  timezone: '',
-  city: '',
-  country: '',
-  notes: '',
-}
-
-// Parse JSON to form state
-function parsePreferences(json: string): PreferencesFormState {
-  try {
-    const prefs = JSON.parse(json)
-    return {
-      name: prefs.name || '',
-      timezone: prefs.timezone || '',
-      city: prefs.location?.city || '',
-      country: prefs.location?.country || '',
-      notes: prefs.notes || '',
-    }
-  } catch {
-    return emptyFormState
-  }
-}
-
-// Serialize form state to JSON
-function serializePreferences(state: PreferencesFormState): string {
-  const prefs: Record<string, unknown> = {}
-
-  if (state.name) prefs.name = state.name
-  if (state.timezone) prefs.timezone = state.timezone
-
-  if (state.city || state.country) {
-    const location: Record<string, string> = {}
-    if (state.city) location.city = state.city
-    if (state.country) location.country = state.country
-    prefs.location = location
-  }
-
-  if (state.notes) prefs.notes = state.notes
-  prefs.updatedAt = Date.now()
-
-  return JSON.stringify(prefs, null, 2)
-}
+const SAVE_WAIT_MS = 500
 
 export default function PreferencesPage() {
   const { t } = useTranslation()
-  const [formState, setFormState] = useState<PreferencesFormState>(emptyFormState)
-  const [isLoading, setIsLoading] = useState(true)
+  const [formState, setFormState] = useState<PreferencesFormState>(emptyPreferencesForm)
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [preferencesPath, setPreferencesPath] = useState<string | null>(null)
+  const readOnly = !useRoleAllows(RPC_CHANNELS.preferences.WRITE)
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const isInitialLoadRef = useRef(true)
   const formStateRef = useRef(formState)
-  const lastSavedRef = useRef<string | null>(null)
+  // The page's fields as they are in the file: a save changes only what differs from it
+  const savedRef = useRef(formState)
+  const savingRef = useRef<Promise<void>>(Promise.resolve())
 
-  // Keep formStateRef in sync for use in cleanup
-  useEffect(() => {
-    formStateRef.current = formState
-  }, [formState])
+  const load = useCallback(async () => {
+    setLoadState('loading')
+    try {
+      const { content, path } = await window.electronAPI.readPreferences()
+      setPreferencesPath(path)
+      const stored = readPreferencesForm(content)
+      savedRef.current = stored
+      formStateRef.current = stored
+      setFormState(stored)
+      setLoadState('ready')
+    } catch (error) {
+      console.error('Failed to load stored user preferences:', error)
+      setLoadState('failed')
+    }
+  }, [])
 
-  // Load stored user preferences on mount
   useEffect(() => {
-    const load = async () => {
+    void load()
+  }, [load])
+
+  const save = useCallback(() => {
+    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
+    saveTimeoutRef.current = null
+    // One after the other: each save reads the file that the one before it wrote
+    savingRef.current = savingRef.current.then(async () => {
+      const next = formStateRef.current
+      if (changedPreferences(savedRef.current, next).length === 0) return
       try {
-        const result = await window.electronAPI.readPreferences()
-        const parsed = parsePreferences(result.content)
-        setFormState(parsed)
-        setPreferencesPath(result.path)
-        lastSavedRef.current = serializePreferences(parsed)
-      } catch (err) {
-        console.error('Failed to load stored user preferences:', err)
-        setFormState(emptyFormState)
-      } finally {
-        setIsLoading(false)
-        // Mark initial load as complete after a short delay
-        setTimeout(() => {
-          isInitialLoadRef.current = false
-        }, 100)
+        const { content } = await window.electronAPI.readPreferences()
+        const result = await window.electronAPI.writePreferences(withPreferencesForm(content, savedRef.current, next, Date.now()))
+        if (!result.success) throw new Error(result.error)
+        savedRef.current = next
+      } catch (error) {
+        toast.error(t('settings.preferences.saveFailed'), { description: error instanceof Error ? error.message : String(error) })
       }
-    }
-    load()
-  }, [])
+    })
+  }, [t])
 
-  // Auto-save with debouncing
-  useEffect(() => {
-    // Skip auto-save during initial load
-    if (isInitialLoadRef.current || isLoading) return
+  // Leaving the page saves what was typed last
+  const saveRef = useRef(save)
+  saveRef.current = save
+  useEffect(() => () => saveRef.current(), [])
 
-    // Clear any pending save
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current)
-    }
+  const updateField = useCallback((field: keyof PreferencesFormState, value: string) => {
+    formStateRef.current = { ...formStateRef.current, [field]: value }
+    setFormState(formStateRef.current)
+    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
+    saveTimeoutRef.current = setTimeout(save, SAVE_WAIT_MS)
+  }, [save])
 
-    // Debounce save by 500ms
-    saveTimeoutRef.current = setTimeout(async () => {
-      try {
-        const json = serializePreferences(formState)
-        const result = await window.electronAPI.writePreferences(json)
-        if (result.success) {
-          lastSavedRef.current = json
-        } else {
-          console.error('Failed to save preferences:', result.error)
-        }
-      } catch (err) {
-        console.error('Failed to save preferences:', err)
-      }
-    }, 500)
-
-    return () => {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current)
-      }
-    }
-  }, [formState, isLoading])
-
-  // Force save on unmount if there are unsaved changes
-  useEffect(() => {
-    return () => {
-      // Clear any pending debounced save
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current)
-      }
-
-      // Check if there are unsaved changes and save immediately
-      const currentJson = serializePreferences(formStateRef.current)
-      if (lastSavedRef.current !== currentJson && !isInitialLoadRef.current) {
-        // Fire and forget - we can't await in cleanup
-        window.electronAPI.writePreferences(currentJson).catch((err) => {
-          console.error('Failed to save preferences on unmount:', err)
-        })
-      }
-    }
-  }, [])
-
-  const updateField = useCallback(<K extends keyof PreferencesFormState>(
-    field: K,
-    value: PreferencesFormState[K]
-  ) => {
-    setFormState(prev => ({ ...prev, [field]: value }))
-  }, [])
-
-  if (isLoading) {
+  if (loadState === 'loading') {
     return (
       <div className="h-full flex items-center justify-center">
         <Spinner className="text-lg text-tertiary" />
       </div>
+    )
+  }
+
+  if (loadState === 'failed') {
+    return (
+      <SettingsPage title={t('settings.preferences.title')} description={t('settings.preferences.description')}>
+        <p role="alert" className="text-label text-secondary">{t('settings.preferences.loadFailed')}</p>
+        <div className="flex gap-2">
+          <Button variant="secondary" size="md" onClick={() => { void load() }}>{t('common.retry')}</Button>
+          {preferencesPath && (
+            <Button variant="secondary" size="md" onClick={() => { openFileInWorkbench(preferencesPath) }}>{t('common.editFile')}</Button>
+          )}
+        </div>
+      </SettingsPage>
     )
   }
 
@@ -202,6 +138,7 @@ export default function PreferencesPage() {
             description={t("settings.preferences.nameDesc")}
             value={formState.name}
             onChange={(v) => updateField('name', v)}
+            disabled={readOnly}
             placeholder={t("settings.preferences.namePlaceholder")}
             inCard
           />
@@ -210,6 +147,7 @@ export default function PreferencesPage() {
             description={t("settings.preferences.timezoneDesc")}
             value={formState.timezone}
             onChange={(v) => updateField('timezone', v)}
+            disabled={readOnly}
             placeholder={t("settings.preferences.timezonePlaceholder")}
             inCard
           />
@@ -227,6 +165,7 @@ export default function PreferencesPage() {
             description={t("settings.preferences.cityDesc")}
             value={formState.city}
             onChange={(v) => updateField('city', v)}
+            disabled={readOnly}
             placeholder={t("settings.preferences.cityPlaceholder")}
             inCard
           />
@@ -235,6 +174,7 @@ export default function PreferencesPage() {
             description={t("settings.preferences.countryDesc")}
             value={formState.country}
             onChange={(v) => updateField('country', v)}
+            disabled={readOnly}
             placeholder={t("settings.preferences.countryPlaceholder")}
             inCard
           />
@@ -263,6 +203,7 @@ export default function PreferencesPage() {
           <SettingsTextarea
             value={formState.notes}
             onChange={(v) => updateField('notes', v)}
+            disabled={readOnly}
             placeholder={t("settings.preferences.notesPlaceholder")}
             rows={5}
             inCard

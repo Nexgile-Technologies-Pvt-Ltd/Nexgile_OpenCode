@@ -51,7 +51,8 @@ export function SandboxSettingsSection() {
   }, [])
 
   // The sandbox for agent commands is the computer's (the cloud runner isolates commands itself, WEB-02)
-  const available = useHostCapabilities().isMethodAvailable('getSandboxSettings')
+  const { isMethodAvailable, kind } = useHostCapabilities()
+  const available = isMethodAvailable('getSandboxSettings')
   const readOnly = !useRoleAllows(RPC_CHANNELS.sandbox.SET_SETTINGS)
 
   React.useEffect(() => {
@@ -92,7 +93,7 @@ export function SandboxSettingsSection() {
       : t('settings.sandbox.statusOff')
 
   return (
-    <SettingsSection title={t('settings.sandbox.title')} description={t('settings.sandbox.description')}>
+    <SettingsSection title={t('settings.sandbox.title')} description={t(kind === 'web' ? 'settings.sandbox.descriptionCloud' : 'settings.sandbox.description')}>
       <SettingsCard>
         <SettingsToggle
           label={t('settings.sandbox.enabled')}

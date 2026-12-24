@@ -41,6 +41,8 @@ import {
   isSessionUiPreview,
 } from "@nexgile/ui"
 import type { HtmlPreviewFile } from "@nexgile/ui"
+import { preferencesObject } from "@/lib/preferences-form"
+import { useRoleAllows } from "@/host"
 import { DeliverablePreviewOverlay } from "@/components/deliverables/DeliverablePreviewOverlay"
 import { useFocusZone } from "@/hooks/keyboard"
 import { useTheme } from "@/hooks/useTheme"
@@ -80,7 +82,7 @@ import type { RichTextInputHandle } from "@/components/ui/rich-text-input"
 import { useBackgroundTasks } from "@/hooks/useBackgroundTasks"
 import { OPEN_TASK_OUTPUT_EVENT } from "@/atoms/session-details"
 import type { BackgroundTask } from "@/atoms/sessions"
-import type { BackgroundTaskOutput } from "@nexgile/shared/protocol"
+import { RPC_CHANNELS, type BackgroundTaskOutput } from "@nexgile/shared/protocol"
 import { agentDocument } from "./BackgroundTaskChip"
 import { runCommandMessage } from "@/lib/run-command-message"
 import { useTurnCardExpansion } from "@/hooks/useTurnCardExpansion"
@@ -880,21 +882,17 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   }, [])
 
   // Persist diff viewer settings to preferences when changed
+  const maySavePreferences = useRoleAllows(RPC_CHANNELS.preferences.WRITE)
   const handleDiffViewerSettingsChange = useCallback((settings: DiffViewerSettings) => {
     setDiffViewerSettings(settings)
-    // Read current preferences, merge in new settings, write back
-    window.electronAPI.readPreferences().then(({ content }) => {
-      try {
-        const prefs = JSON.parse(content)
-        prefs.diffViewer = settings
-        prefs.updatedAt = Date.now()
-        window.electronAPI.writePreferences(JSON.stringify(prefs, null, 2))
-      } catch {
-        // If preferences malformed, create fresh with just diffViewer
-        window.electronAPI.writePreferences(JSON.stringify({ diffViewer: settings, updatedAt: Date.now() }, null, 2))
-      }
-    })
-  }, [])
+    // In a shared workspace the kept layout is its owner's; for everybody else it holds until the page closes
+    if (!maySavePreferences) return
+    // Read again: only the layout changes, and a file that does not parse is not written over
+    window.electronAPI.readPreferences()
+      .then(({ content }) => window.electronAPI.writePreferences(
+        JSON.stringify({ ...preferencesObject(content), diffViewer: settings, updatedAt: Date.now() }, null, 2)))
+      .catch(error => console.warn('[ChatDisplay] The diff layout was not kept:', error))
+  }, [maySavePreferences])
 
   // Close overlay handler
   const handleCloseOverlay = useCallback(() => {
