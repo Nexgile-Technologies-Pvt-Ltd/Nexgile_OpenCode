@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useFileThumbnail } from '@/lib/file-thumbnail'
 import { useMarkdownLinks, usePlatform } from '@nexgile/ui'
+import { wasStopped } from '@nexgile/shared/dev-servers/exit-code'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
 import type { ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { useThreadDesktopActions } from './desktop-only'
@@ -117,7 +118,7 @@ export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
             </Button>
             {app && (
               <span className="text-tertiary" data-testid="thread-app-stopped">
-                {app.exitCode !== null ? t('threads.app.exited', { code: app.exitCode }) : t('threads.app.stopped')}
+                {app.exitCode !== null && !wasStopped(app.exitCode) ? t('threads.app.exited', { code: app.exitCode }) : t('threads.app.stopped')}
               </span>
             )}
           </>

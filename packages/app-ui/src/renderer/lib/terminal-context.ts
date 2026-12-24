@@ -6,6 +6,7 @@
  */
 
 import type { TerminalOutput } from '@nexgile/shared/protocol'
+import { exitText } from '@nexgile/shared/dev-servers/exit-code'
 import { newContextItemId, registerContextProvider, type ChatContextItem } from '@/lib/chat-context'
 
 /** Last path segment (either separator) */
@@ -25,7 +26,7 @@ export function terminalContextItem(output: TerminalOutput | null): ChatContextI
     attrs: {
       shell: output.shell,
       cwd: output.cwd,
-      status: output.running ? 'running' : `exited (code ${output.exitCode ?? 'unknown'})`,
+      status: output.running ? 'running' : exitText(output.exitCode),
       lines: String(output.lineCount),
       ...(output.truncated ? { truncated: 'true' } : {}),
     },

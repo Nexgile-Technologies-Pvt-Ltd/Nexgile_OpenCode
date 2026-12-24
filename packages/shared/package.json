@@ -76,6 +76,7 @@
     "./code-history": "./src/code-history/index.ts",
     "./computer-use": "./src/computer-use/index.ts",
     "./dev-servers": "./src/dev-servers/index.ts",
+    "./dev-servers/exit-code": "./src/dev-servers/exit-code.ts",
     "./journeys": "./src/journeys/index.ts",
     "./browser-workflow/types": "./src/browser-workflow/types.ts",
     "./browser-workflow/steps": "./src/browser-workflow/steps.ts",

@@ -49,6 +49,7 @@ import { getEditorSettingsSnapshot, useEditorSettings } from '@/lib/editor-setti
 import { useFeatureOn, useHostCapabilities, useRoleAllows } from '@/host'
 import { isFeatureDisabled } from '@/lib/feature-disabled'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { endText } from './end-text'
 import { createTerminalKeyHandler } from './terminal-keys'
 import { watchTerminalOutput } from './terminal-watch'
 import { noteTerminalSwitchedOff, resumeAfterSwitch, settleTerminalSwitch } from './terminal-switch'
@@ -234,7 +235,7 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
     }
 
     const exitedLine = (code: number | null) =>
-      `\r\n${DIM}[${t('terminal.exited', { code: code ?? '?' })} · ${(isTask ? t('terminal.pressEnterToRerun') : t('terminal.pressEnterToRestart'))}]${RESET}\r\n`
+      `\r\n${DIM}[${endText(t, code)} · ${(isTask ? t('terminal.pressEnterToRerun') : t('terminal.pressEnterToRestart'))}]${RESET}\r\n`
 
     // Opens (or reattaches to) the terminal, and again after a reconnect (terminal-attachment.ts)
     setStatus({ state: 'starting' })
@@ -411,7 +412,7 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
           </span>
         )}
         {status.state === 'exited' && (
-          <span className="min-w-0 truncate text-[12px] text-tertiary">· {t('terminal.exited', { code: status.exitCode ?? '?' })}</span>
+          <span className="min-w-0 truncate text-[12px] text-tertiary">· {endText(t, status.exitCode)}</span>
         )}
         <span className="flex-1" />
         {readOnly && (

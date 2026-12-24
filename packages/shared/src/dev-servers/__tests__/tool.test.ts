@@ -171,7 +171,7 @@ describe('runDevServerTool', () => {
     const servers = [server(), server({ id: 's1:task:2', name: 'Nexgile: api', command: 'api', running: false, exitCode: 0 })]
     const { fns, calls } = fakeFns(servers)
     const stopped = await runDevServerTool({ input: { action: 'stop', id: 's1:task:1' }, fns })
-    expect(stopped.text).toBe('Stopped "Nexgile: npm run dev" (s1:task:1) · exited (code 143).')
+    expect(stopped.text).toBe('Stopped "Nexgile: npm run dev" (s1:task:1).')
     const already = await runDevServerTool({ input: { action: 'stop', command: 'api' }, fns })
     expect(already.text).toContain('is not running')
     expect(calls).toEqual(['stop s1:task:1'])

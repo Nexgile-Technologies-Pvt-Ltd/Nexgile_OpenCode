@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { ExternalLink, KeyRound, Play, Plus, Square, Terminal, Trash2, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 import { useMarkdownLinks } from '@nexgile/ui'
+import { wasStopped } from '@nexgile/shared/dev-servers/exit-code'
 import type { LoadedProject, ProjectRunKind, ProjectRunStatus } from '@nexgile/shared/projects/types'
 import { Info_Section } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
@@ -339,8 +340,8 @@ export function ProjectRunBar({ workspaceId, project }: SectionProps) {
       </span>
     )
   } else if (current) {
-    state = current.exitCode === 0
-      ? <span className="text-secondary">{current.kind === 'setup' ? t('projectRun.setupDone') : t('projectRun.stopped')}</span>
+    state = current.exitCode === 0 || wasStopped(current.exitCode)
+      ? <span className="text-secondary">{current.kind === 'setup' && current.exitCode === 0 ? t('projectRun.setupDone') : t('projectRun.stopped')}</span>
       : <span className="text-destructive">{t('projectRun.exited', { code: current.exitCode ?? '?' })}</span>
   }
 

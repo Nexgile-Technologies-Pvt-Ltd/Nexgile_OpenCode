@@ -13,7 +13,7 @@
  */
 
 import type { TerminalInfo, TerminalKind, TerminalOutput, TerminalSize, TerminalSummary } from '@nexgile/shared/protocol'
-import { devServerName, sameDevServerCommand } from '@nexgile/shared/dev-servers'
+import { devServerName, programExitCode, sameDevServerCommand, STOPPED_EXIT_CODE } from '@nexgile/shared/dev-servers'
 import { TerminalScreen, DEFAULT_CONTEXT_LINES } from './terminal-screen'
 import { buildShellEnv, resolveShell, type ShellCommand } from './shell'
 
@@ -151,6 +151,8 @@ interface ManagedTerminal {
   screen: TerminalScreen
   size: TerminalSize
   running: boolean
+  /** `stop()` was asked for: however the process ends now, it did not finish on its own */
+  stopping: boolean
   exitCode: number | null
   pending: string
   flushTimer: ReturnType<typeof setTimeout> | null
@@ -370,6 +372,7 @@ export class TerminalManager {
     const terminal = this.terminals.get(terminalId)
     if (!terminal) return null
     if (terminal.running) {
+      terminal.stopping = true
       const exited = new Promise<void>(resolve => terminal.exitWaiters.push(resolve))
       this.killTree(terminal)
       try {
@@ -530,6 +533,7 @@ export class TerminalManager {
       screen: new TerminalScreen(spec.size),
       size: spec.size,
       running: true,
+      stopping: false,
       exitCode: null,
       pending: '',
       flushTimer: null,
@@ -549,9 +553,9 @@ export class TerminalManager {
         terminal.flushTimer = setTimeout(() => this.flush(terminal), this.options.flushIntervalMs ?? 8)
       }
     }))
-    terminal.disposables.push(pty.onExit(({ exitCode }) => {
+    terminal.disposables.push(pty.onExit((end) => {
       if (this.terminals.get(terminal.id) !== terminal) return
-      this.markExited(terminal, exitCode)
+      this.markExited(terminal, terminal.stopping ? STOPPED_EXIT_CODE : programExitCode(end))
     }))
 
     this.terminals.set(terminal.id, terminal)

@@ -4,6 +4,7 @@
  * {@link DevServerFns} (the desktop app hosts the processes).
  */
 
+import { exitText, wasStopped } from './exit-code.ts';
 import {
   DEV_SERVER_ACTIONS,
   DEV_SERVER_READ_ONLY_ACTIONS,
@@ -49,7 +50,7 @@ export function devServerStartCommand(input: unknown): string | null {
 }
 
 function status(server: DevServerInfo): string {
-  return server.running ? 'running' : `exited (code ${server.exitCode ?? 'unknown'})`;
+  return server.running ? 'running' : exitText(server.exitCode);
 }
 
 function describe(server: DevServerInfo): string {
@@ -106,7 +107,7 @@ export async function runDevServerTool(options: {
         const head = result.reused
           ? `"${server.name}" is already running (${server.id}, in ${server.cwd}): reused its terminal, nothing new was started.`
           : `Started "${server.name}" (${server.id}) in ${server.cwd}${server.sandboxed ? ' in the session sandbox' : ''}. It runs in a terminal in the session's terminal panel, where the user can watch and stop it.${result.shell ? ` The terminal's shell is ${result.shell}: write dev_server commands in its syntax (it is not the Bash tool's shell).` : ''}`;
-        const state = server.running ? '' : `\nIt has already exited (code ${server.exitCode ?? 'unknown'}).`;
+        const state = server.running ? '' : `\nIt has already ${exitText(server.exitCode)}.`;
         const output = result.output ? `\n\nOutput so far:\n${fence(result.output.text)}` : '';
         return {
           text: `${head}${state}${output}\n\nUse action "output" with id "${server.id}" to check it later and "stop" to end it.${note}`,
@@ -133,7 +134,7 @@ export async function runDevServerTool(options: {
         if (!server) return { text: noMatch(servers, request), isError: true };
         if (!server.running) return { text: `"${server.name}" (${server.id}) is not running (${status(server)}).`, isError: false };
         const stopped = await fns.stop(server.id);
-        return { text: `Stopped "${server.name}" (${server.id})${stopped ? ` · ${status(stopped)}` : ''}.`, isError: false };
+        return { text: `Stopped "${server.name}" (${server.id})${stopped && !wasStopped(stopped.exitCode) ? ` · ${status(stopped)}` : ''}.`, isError: false };
       }
     }
   } catch (error) {

@@ -26,6 +26,7 @@ import {
   TERMINAL_DOCK_MIN_HEIGHT,
 } from '@/atoms/terminal-dock'
 import type { TerminalSummary } from '../../../shared/types'
+import { endText } from './end-text'
 import { TerminalPanel } from './TerminalPanel'
 
 const EMPTY: TerminalSummary[] = []
@@ -189,7 +190,7 @@ export function TerminalDock({ sessionId, onClose, className }: TerminalDockProp
                 <span className="truncate">{tab.label}</span>
                 {tab.task && (
                   <span className="sr-only">
-                    {running ? t('terminal.taskRunning') : t('terminal.exited', { code: tab.task.exitCode ?? '?' })}
+                    {running ? t('terminal.taskRunning') : endText(t, tab.task.exitCode)}
                   </span>
                 )}
               </button>

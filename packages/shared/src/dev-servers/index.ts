@@ -4,3 +4,4 @@
 
 export * from './types.ts';
 export * from './tool.ts';
+export * from './exit-code.ts';

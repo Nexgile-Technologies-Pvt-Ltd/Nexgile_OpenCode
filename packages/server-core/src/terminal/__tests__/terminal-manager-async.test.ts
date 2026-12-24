@@ -14,13 +14,13 @@ class FakePty implements PtyProcess {
   readonly pid = FakePty.nextPid++
   killed = false
   private dataListeners: Array<(data: string) => void> = []
-  private exitListeners: Array<(e: { exitCode: number }) => void> = []
+  private exitListeners: Array<(e: { exitCode: number; signal?: number }) => void> = []
   constructor(readonly file: string, readonly args: string[], readonly options: PtySpawnOptions) {}
   onData(listener: (data: string) => void) {
     this.dataListeners.push(listener)
     return { dispose: () => { this.dataListeners = this.dataListeners.filter(l => l !== listener) } }
   }
-  onExit(listener: (e: { exitCode: number }) => void) {
+  onExit(listener: (e: { exitCode: number; signal?: number }) => void) {
     this.exitListeners.push(listener)
     return { dispose: () => { this.exitListeners = this.exitListeners.filter(l => l !== listener) } }
   }
@@ -28,8 +28,10 @@ class FakePty implements PtyProcess {
   resize() {}
   kill() {
     this.killed = true
-    queueMicrotask(() => { for (const l of this.exitListeners) l({ exitCode: 143 }) })
+    // As node-pty reports a process a signal ended
+    queueMicrotask(() => this.exit({ exitCode: 0, signal: 1 }))
   }
+  exit(end: { exitCode: number; signal?: number }) { for (const l of this.exitListeners) l(end) }
   emit(data: string) { for (const l of this.dataListeners) l(data) }
 }
 
@@ -273,5 +275,31 @@ describe('TerminalManager with an asynchronous resolveShell', () => {
     expect(spawned[0]!.file.length).toBeGreaterThan(0)
     expect(spawned[0]!.options.env.NEXGILE_SESSION_ID).toBe('s1')
     manager.closeAll()
+  })
+})
+
+describe('how a program ended', () => {
+  const start = async () => {
+    const { manager, spawned } = setup(() => SHELL)
+    const { terminalId } = manager.startTask('s1', 'npm run dev', '/data/workspace', { file: '/bin/bash', args: ['-c', 'npm run dev'], env: {}, sandboxed: false })
+    return { manager, pty: spawned[0]!, code: () => manager.list('s1').find(terminal => terminal.terminalId === terminalId)?.exitCode, terminalId }
+  }
+
+  it('one somebody stopped is stopped, not one that ended without an error', async () => {
+    const { manager, code, terminalId } = await start()
+    expect((await manager.stop(terminalId))?.exitCode).toBe(143)
+    expect(code()).toBe(143)
+  })
+
+  it('one killed because the memory ran out has the code a shell gives it', async () => {
+    const { pty, code } = await start()
+    pty.exit({ exitCode: 0, signal: 9 })
+    expect(code()).toBe(137)
+  })
+
+  it('one that ends by itself keeps its own code', async () => {
+    const { pty, code } = await start()
+    pty.exit({ exitCode: 3 })
+    expect(code()).toBe(3)
   })
 })

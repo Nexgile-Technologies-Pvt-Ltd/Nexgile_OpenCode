@@ -29278,6 +29278,7 @@
   "terminal.restart": "Restart terminal",
   "terminal.startFailed": "Couldn't start the terminal: {{error}}",
   "terminal.stop": "Stop",
+  "terminal.stopped": "Stopped",
   "terminal.tabs": "Terminals",
   "terminal.taskRunning": "Running",
   "terminal.title": "Terminal",
