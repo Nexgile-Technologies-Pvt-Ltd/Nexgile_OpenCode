@@ -26,7 +26,7 @@ import { CaseRows } from '../CasesOfSet'
 import { RowProblems } from '../file-parts'
 import { RunPreview } from '../ImportRunDialog'
 import { TestSetPreview } from '../ImportTestSetDialog'
-import { canCompareCases, comparisonOf, EXAMPLES, nameOfFile, rightShare, rowWords, searchOf, setsProblem, shareUp, uncounted, VERDICT_KEYS, viewOf } from '../model'
+import { canCompareCases, comparisonOf, EXAMPLES, importedWords, nameOfFile, rightShare, rowWords, searchOf, setsProblem, shareUp, uncounted, VERDICT_KEYS, viewOf } from '../model'
 import { CountsLine, RunComparison, TargetRows } from '../run-parts'
 
 const noop = () => undefined
@@ -296,6 +296,13 @@ describe('before an import', () => {
     const said = words(render(<RunPreview seen={ran({ problems: [{ row: 3, problem: 'result_unknown' }], problemCount: 1 })} />))
     expect(said).toContain('1 row cannot be read. A run is imported only as a whole')
     expect(said).not.toContain('93 of 100')
+  })
+  test('after it the page says what the run changed, and of an older run that it changed nothing', () => {
+    const missed = target({ verdict: 'missed' })
+    expect(importedWords(ran({ targets: [target({ verdict: 'reached' })] }))).toEqual({ key: 'specs.ai.sets.imported' })
+    expect(importedWords(ran({ targets: [missed, missed] }))).toEqual({ key: 'specs.ai.sets.importedMissed', values: { count: 2 } })
+    expect(importedWords(ran({ isLatest: false, targets: [missed] }))).toEqual({ key: 'specs.ai.sets.importedOlder' })
+    expect(isThere('specs.ai.sets.importedOlder')).toBe(true)
   })
   test('cases without a result, an older run, and no target', () => {
     const said = words(render(<RunPreview seen={ran({ ofCases: 120, isLatest: false, targets: [] })} />))

@@ -2,7 +2,7 @@
  * What the pages of AI test sets say and link to (DSI-7, docs/specs/ai-features.md), without React: shares of 100, the words of
  * a verdict and of a row that cannot be read, the runs that a page shows, and the example files.
  */
-import { AI_TEST_LIMITS, type AiRowProblem, type AiRowProblemKind, type AiTestCounts, type AiTestFileFault, type AiTestResult, type AiTestTarget } from '@nexgile/platform-client'
+import { AI_TEST_LIMITS, type AiRowProblem, type AiRowProblemKind, type AiTestCounts, type AiTestFileFault, type AiTestResult, type AiTestResultImport, type AiTestTarget } from '@nexgile/platform-client'
 import { compareAiRuns, shareOf100, type AiGroupChange, type AiVerdict } from '@nexgile/spec-model/ai-behavior'
 import { formatNumber } from '../../../format'
 import { codeOf, detailNumber, detailsOf, detailString } from '../../../shell/errors'
@@ -14,6 +14,13 @@ const L = AI_TEST_LIMITS
 export interface Words {
   key: string
   values?: Record<string, string | number>
+}
+
+/** What the page says after an import. A run that is older than the last one changes no requirement, whatever it misses. */
+export function importedWords(answer: Pick<AiTestResultImport, 'isLatest' | 'targets'>): Words {
+  if (!answer.isLatest) return { key: 'specs.ai.sets.importedOlder' }
+  const missed = answer.targets.filter((target) => target.verdict === 'missed').length
+  return missed > 0 ? { key: 'specs.ai.sets.importedMissed', values: { count: missed } } : { key: 'specs.ai.sets.imported' }
 }
 
 /** `93.3 of 100`: never rounded in favour of the AI. */

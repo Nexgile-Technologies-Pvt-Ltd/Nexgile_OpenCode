@@ -37,7 +37,7 @@ import { CasesOfSet } from './CasesOfSet'
 import { HINT, LINK } from './file-parts'
 import { ImportRunDialog } from './ImportRunDialog'
 import { Changes, ImportTestSetDialog } from './ImportTestSetDialog'
-import { rightShare, searchOf, setsProblem, shareUp, uncounted, viewOf, type SetView, type Words } from './model'
+import { importedWords, rightShare, searchOf, setsProblem, shareUp, uncounted, viewOf, type SetView, type Words } from './model'
 import { CountsLine, GroupTable, RunComparison, TargetRows } from './run-parts'
 import { AI_FEATURES_FLAG } from './test-sets'
 
@@ -292,8 +292,7 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
           onClose={close}
           onImported={(answer) => {
             close()
-            const missed = answer.targets.filter((target) => target.verdict === 'missed').length
-            say(missed > 0 ? { key: 'specs.ai.sets.importedMissed', values: { count: missed } } : { key: 'specs.ai.sets.imported' })
+            say(importedWords(answer))
             void reload(true).then(() => navigateShell(aiTestSetPath(org.slug, project.key, setId, answer.isLatest || !answer.resultId ? '' : `?run=${answer.resultId}`), { replace: true }))
           }}
         />

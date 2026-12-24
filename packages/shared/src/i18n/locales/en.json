@@ -8718,6 +8718,7 @@
   "specs.ai.sets.importedBy": "Imported on {{date}} by {{name}}.",
   "specs.ai.sets.importedMissed_one": "The run is imported. It misses {{count}} target, and the requirement counts as failed.",
   "specs.ai.sets.importedMissed_other": "The run is imported. It misses {{count}} targets, and their requirements count as failed.",
+  "specs.ai.sets.importedOlder": "The run is imported. There is a later run already: this one is kept to compare, and the targets stay as they are.",
   "specs.ai.sets.importedVersion": "Version {{version}} is imported. Run it, and import what came out.",
   "specs.ai.sets.intro": "Lists of questions with the answers that you expect, for features that use AI. Import a run to see whether the targets are reached, and which groups got better or worse since the one before.",
   "specs.ai.sets.lastRun": "Last run",
