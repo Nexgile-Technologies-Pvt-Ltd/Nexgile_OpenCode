@@ -18,7 +18,7 @@
  *   draft or never read, updated in the last 30 days, on a repository still connected.
  * - **Backfill** (`specs.pr_sync.backfill`): after a repository is connected (`specs.repository.connected`) and on a
  *   re-scan, the 500 most recently updated open pull requests and those merged in the last 30 days; the status rules
- *   run for open ones only.
+ *   run for open ones, and for a merged one only on links that knew it as open or a draft (its webhook never came).
  * - **The PR comment** (`specs.pr_sync.comment`): after a read, and after a person unlinks a pull request, when a
  *   project linked to it has `commentOnPr` on.
  * - **Links made on the item** (`specs.work_item.linked` of origin `manual`, `mcp` or `thread`): a read of that pull

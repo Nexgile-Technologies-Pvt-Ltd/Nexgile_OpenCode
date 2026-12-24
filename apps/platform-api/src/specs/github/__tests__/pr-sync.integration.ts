@@ -912,6 +912,28 @@ describe('the routes', () => {
     for (const k of keys) expect(await prLinks(k)).toHaveLength(1)
   })
 
+  test('AC12: a re-scan finishes the item of a linked pull request whose merge never came; an old merge that is new here moves nothing', async () => {
+    const linked = await newItem(project.nex, 'Merged without a webhook', 'ready')
+    const old = await newItem(project.nex, 'Merged before anybody linked it', 'ready')
+    const number = await open(REPO.alpha, `${linked} linked while it is open`)
+    await deliver()
+    expect((await item(linked)).status).toBe('in_review')
+    hooks.blocked = true
+    try {
+      await dev(REPO.alpha, `/${number}/merge`)
+      await dev(REPO.alpha, `/${await open(REPO.alpha, `${old} never heard of`)}/merge`)
+    } finally {
+      hooks.blocked = false
+    }
+    w.clock.now += 600_001
+    expect((await w.call(P.owner, 'POST', rescanPath(project.nex, await connectionOf(project.nex, repoId.alpha)))).status).toBe(202)
+    expect((await run(BACKFILL_JOB)).filter(Boolean)).toEqual([])
+    expect((await prLinks(linked))[0]!.ref.state).toBe('merged')
+    expect((await item(linked)).status).toBe('done')
+    expect((await prLinks(old))[0]!.ref.state).toBe('merged')
+    expect((await item(old)).status).toBe('ready')
+  })
+
   test("an item's pull requests: the links with GitHub's fields; the history names the pull request", async () => {
     const key = await newItem(project.nex, 'Listed', 'ready')
     const number = await open(REPO.alpha, `${key} listed`, { head: 'listed-branch' })

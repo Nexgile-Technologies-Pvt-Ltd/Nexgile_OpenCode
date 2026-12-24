@@ -14,7 +14,8 @@
  * 3. Each active link of the pull request in those projects gets the pull request's `ref`; a pull request GitHub no
  *    longer returns keeps its state and gets `staleSince`.
  * 4. The status rules (`status-rules.ts`) run for the items whose link is new or whose state changed, with the
- *    project's switches; a change is written with source `github` and the pull request.
+ *    project's switches; a change is written with source `github` and the pull request. A backfill's read of a merged
+ *    pull request runs them only where the link was known as open or a draft (`ApplyOptions.rules`).
  *
  * The organisation comes from the installation (PLT-05 routes each delivery to the organisation that owns it), so a
  * pull request of one organisation's repository never reaches another organisation's items, whatever their keys.
@@ -75,7 +76,11 @@ export interface ApplyResult {
 }
 
 export interface ApplyOptions {
-  /** Run the status rules (backfill runs them for open pull requests only, so old merges do not close items). */
+  /**
+   * Run the status rules for every link that is new or changed. A backfill sets it for open pull requests only, so an
+   * old merge does not close an item: without it, the rules run only for a link that this app knew as open or a
+   * draft, whose merge is news that GitHub's webhook did not bring.
+   */
   rules: boolean
   /** When the read happened (the clock of `staleSince`). */
   at: Date
@@ -103,6 +108,8 @@ export async function connectedProjects(tx: OrgTx, repositoryId: string): Promis
     order by p.key`
   return rows.map((r) => ({ projectId: r.projectId, key: r.key, settings: prSyncSettingsOf(r.settings) }))
 }
+
+const isOpen = (state: PullRequestState | null | undefined): boolean => state === 'open' || state === 'draft'
 
 /** Every link (active or not) of the pull request on items of `projectIds`. */
 async function linksOf(tx: OrgTx, repo: string, number: number, projectIds: readonly string[]): Promise<LinkRow[]> {
@@ -184,6 +191,8 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
   // 3. each active link's ref
   const active = links.filter((l) => l.unlinkedAt === null)
   const changedItems = new Set<string>()
+  /** Items whose link was known as open or a draft and is neither any more. */
+  const endedItems = new Set<string>()
   for (const link of active) {
     const before = link.ref
     const next: Partial<PullRequestRefData> & { repo: string; number: number } = ref ? { ...ref } : { ...before, repo: repo.fullName, staleSince: before.staleSince ?? at }
@@ -192,12 +201,13 @@ export async function applyPullRequest(tx: OrgTx, c: WorkItemsContext, repo: Syn
       update work_item_links set ref = ${JSON.stringify(next)}::text::jsonb where id = ${link.id} and org_id = ${tx.orgId}`
     if (!fresh.has(link.id)) out.refreshed += 1
     if (fresh.has(link.id) || (before.state ?? null) !== (next.state ?? null)) changedItems.add(link.itemId)
+    if (!fresh.has(link.id) && isOpen(before.state) && !isOpen(next.state)) endedItems.add(link.itemId)
     link.ref = next
   }
 
   // 4. the status rules
-  if (opts.rules && node) {
-    for (const itemId of changedItems) {
+  if (node) {
+    for (const itemId of opts.rules ? changedItems : endedItems) {
       const link = active.find((l) => l.itemId === itemId)!
       const project = projects.find((p) => p.projectId === link.projectId)!
       const move = await moveItem(tx, c, itemId, project.settings, pullRequestSourceRef(repo.fullName, number))
