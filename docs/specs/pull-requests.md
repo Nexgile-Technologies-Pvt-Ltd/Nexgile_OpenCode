@@ -8,8 +8,9 @@ When it stops working, the runbook is [docs/runbooks/specs-pr-sync.md](../runboo
 
 It works for repositories that the organisation's GitHub App installation can read (organisation settings, Git) and
 that are connected to the project (project settings, Repositories). Nexgile reads pull requests with the App's
-installation token, never with a person's GitHub sign-in. Merge requests on GitLab are not linked to items yet: the
-settings say so beside a GitLab repository, and offer no re-scan there.
+installation token, never with a person's GitHub sign-in. Merge requests on GitLab and pull requests on Azure DevOps,
+Bitbucket and other Git servers are not linked to items yet: the settings say so beside such a repository, and offer no
+re-scan there.
 
 ## How a pull request links to an item
 

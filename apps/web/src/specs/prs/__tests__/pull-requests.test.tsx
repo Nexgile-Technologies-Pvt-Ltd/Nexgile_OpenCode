@@ -187,6 +187,14 @@ describe('the settings section', () => {
     expect(both.match(/data-pr-rescan=""/g)).toHaveLength(1)
   })
 
+  test('a repository of another host: its requests are called pull requests, as people there do', () => {
+    for (const provider of ['azure_devops', 'bitbucket', 'generic'] as const) {
+      const text = textOf(render(<PullRequestSettingsView settings={{ ...settings({}, []), pullRequests: { lastDeliveryAt: null, repositories: [repo({ fullName: 'fabrikam/web', provider, canComment: false, backfilledAt: null })] } }} canManage canRescan now={now} onToggle={() => {}} onRescan={() => {}} />))
+      expect(text).toContain('fabrikam/web Pull requests of this repository are not linked to items yet')
+      expect(text).not.toContain('Merge requests')
+    }
+  })
+
   test('no repository and no delivery yet', () => {
     const empty = { prSync: { moveItems: true, doneOnMerge: true, commentOnPr: false }, pullRequests: { lastDeliveryAt: null, repositories: [] } }
     const text = textOf(render(<PullRequestSettingsView settings={empty} canManage canRescan now={now} onToggle={() => {}} onRescan={() => {}} />))

@@ -125,7 +125,7 @@ export function PullRequestSettingsView({ settings, canManage, canRescan, now, b
                 return (
                   <li key={r.id} className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg border border-border bg-raised p-3 text-label-sm" data-pr-repository={r.fullName}>
                     <span className="min-w-0 font-mono wrap-anywhere">{r.fullName}</span>
-                    <span className="text-foreground/70" data-pr-repository-not-linked="">{t('specs.prs.settings.notLinked')}</span>
+                    <span className="text-foreground/70" data-pr-repository-not-linked="">{t(r.provider === 'gitlab' ? 'specs.prs.settings.notLinked' : 'specs.prs.settings.notLinkedPulls')}</span>
                   </li>
                 )
               }

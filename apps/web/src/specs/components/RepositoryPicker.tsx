@@ -72,6 +72,14 @@ export function repositoryChoices<R extends Pick<Repository, 'id' | 'host' | 'fu
   return [...byPlace.values()].map(r => ({ ...r, name: hosts.get(r.fullName.toLowerCase())! > 1 ? `${r.fullName} (${r.host})` : r.fullName }))
 }
 
+/** What the search found, as the choice below it offers it: one that the project has already is counted by neither. */
+export function searchFinding<R extends Pick<Repository, 'id' | 'host' | 'fullName' | 'canPush'>>(found: readonly R[], hasMore: boolean, connected: ReadonlySet<string>): { key: string; count: number } {
+  const count = repositoryChoices(found, connected).length
+  if (found.length === 0) return { key: 'specs.project.repositories.searchNone', count }
+  if (count === 0) return { key: hasMore ? 'specs.project.repositories.searchConnectedMore' : 'specs.project.repositories.searchConnected', count }
+  return { key: hasMore ? 'specs.project.repositories.searchMore' : 'specs.project.repositories.searchFound', count }
+}
+
 /** The steering folder as SPC-01 takes it beside this specs folder, or the words of why not. */
 export function steeringRootFault(specsRoot: string, steeringRoot: string): string | null {
   return rootFault(steeringRoot) ?? (steeringInSpecs(specsRoot.trim(), steeringRoot.trim()) ? 'specs.project.repositories.steeringInSpecs' : null)
@@ -365,6 +373,7 @@ export function RepositoryPicker({ org, project, client, repositories, connected
     // the one that was chosen stays when the next search does not find it
     return repositoryChoices(picked && !listed.some(r => r.id === picked.id) ? [picked, ...listed] : listed, connected)
   }, [search.found, repositories, connected, picked])
+  const finding = useMemo(() => search.found && searchFinding(search.found, search.hasMore, connected), [search.found, search.hasMore, connected])
   const [specsRoot, setSpecsRoot] = useState(DEFAULT_SPECS_ROOT)
   const [steeringRoot, setSteeringRoot] = useState(DEFAULT_STEERING_ROOT)
   const [touched, setTouched] = useState(false)
@@ -421,11 +430,7 @@ export function RepositoryPicker({ org, project, client, repositories, connected
             className="h-9 min-w-0 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
           />
           <p id={`${id}-search-state`} role="status" className="text-label-sm text-foreground/70">
-            {search.found === null
-              ? t('specs.project.repositories.truncated')
-              : search.found.length === 0
-                ? t('specs.project.repositories.searchNone')
-                : t(search.hasMore ? 'specs.project.repositories.searchMore' : 'specs.project.repositories.searchFound', { count: search.found.length })}
+            {finding ? t(finding.key, { count: finding.count }) : t('specs.project.repositories.truncated')}
           </p>
           <SpecsProblemNotice problem={search.problem} />
         </div>

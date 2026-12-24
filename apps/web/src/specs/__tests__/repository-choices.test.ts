@@ -1,6 +1,6 @@
 /** Which repositories the Repositories tab of a project offers (SPC-16), and what it calls them. */
 import { describe, expect, test } from 'bun:test'
-import { keptOpenWithoutRow, repositoryChoices } from '../components/RepositoryPicker'
+import { keptOpenWithoutRow, repositoryChoices, searchFinding } from '../components/RepositoryPicker'
 
 const repo = (id: string, fullName: string, host = 'github.com', canPush = true) => ({ id, fullName, host, canPush })
 const offered = (repositories: ReturnType<typeof repo>[], connected: string[] = []) => repositoryChoices(repositories, new Set(connected)).map(r => [r.id, r.name])
@@ -21,6 +21,19 @@ describe('repositoryChoices', () => {
   test('one that the project has is not offered, through another connection neither', () => {
     expect(offered([repo('1', 'shop/web', 'bitbucket.org'), repo('2', 'shop/web', 'bitbucket.org'), repo('3', 'shop/web')], ['1'])).toEqual([['3', 'shop/web']])
   })
+})
+
+test('the search counts what the choice below it offers, not what the project has already', () => {
+  const [mine, sameElsewhere, other] = [repo('1', 'shop/web'), repo('2', 'shop/web'), repo('3', 'shop/api')]
+  const finding = (found: ReturnType<typeof repo>[], hasMore = false) => {
+    const { key, count } = searchFinding(found, hasMore, new Set(['1']))
+    return [key.split('.').pop(), count]
+  }
+  expect(finding([])).toEqual(['searchNone', 0])
+  expect(finding([mine, sameElsewhere, other])).toEqual(['searchFound', 1])
+  expect(finding([mine, sameElsewhere, other], true)).toEqual(['searchMore', 1])
+  expect(finding([mine, sameElsewhere])).toEqual(['searchConnected', 0])
+  expect(finding([mine, sameElsewhere], true)).toEqual(['searchConnectedMore', 0])
 })
 
 test('uploaded code that the agent keeps open is named, as it takes one of the places and has no row in the table', () => {
