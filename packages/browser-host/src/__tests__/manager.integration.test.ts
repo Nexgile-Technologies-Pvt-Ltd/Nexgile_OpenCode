@@ -164,6 +164,7 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
           </script>`)
           case '/tall': return html(`<title>Tall</title><style>body{margin:0}</style><div style="width:1280px;height:10000px;background:linear-gradient(red,blue)">tall</div>`)
           case '/long': return html(`<title>Long</title><div style="height:3000px;background:linear-gradient(red,blue)">tall</div>`)
+          case '/spa': return html(`<title>Records</title><a id="dead" href="http://127.0.0.1:${url.searchParams.get('to')}/late">Late</a><button id="next" onclick="history.pushState(null, '', '/late'); setTimeout(() => { document.title = 'Late registrations' }, 50)">Next</button>`)
           case '/a11y': return html(`<title>A11y</title><main><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><button></button></main>`)
           case '/file-escape': return html(`<title>Escape</title><a id="out" href="file:///etc/hostname">file</a>`)
           default: return new Response('not found', { status: 404 })
@@ -250,6 +251,29 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
       expect(await manager.navigate(id, `${origin}/second`)).toEqual({ url: `${origin}/second`, title: 'Second' })
     }
     manager.destroyForSession('chat-error-page')
+  })
+
+  test('a link to an address that does not answer: the panel keeps that address, stops loading and says it in words', async () => {
+    const closed = await new Promise<number>((resolve) => {
+      const server = createServer()
+      server.listen(0, '127.0.0.1', () => {
+        const port = (server.address() as { port: number }).port
+        server.close(() => resolve(port))
+      })
+    })
+    const id = await manager.createForSessionAsync('chat-dead-link')
+    const shown = () => manager.listInstances().find(info => info.id === id)!
+    await manager.navigate(id, `${origin}/spa?to=${closed}`)
+    await manager.evaluate(id, 'document.getElementById("dead").click()')
+    expect(await waitFor(() => (shown().url === `http://127.0.0.1:${closed}/late` && !shown().isLoading ? shown() : null))).toMatchObject({ url: `http://127.0.0.1:${closed}/late`, isLoading: false })
+    const failed = await manager.navigate(id, `http://127.0.0.1:${closed}/`).then(() => null, (error: Error) => error)
+    expect(failed?.message).toBe(`127.0.0.1:${closed} refused the connection: nothing answers at this address now (net::ERR_CONNECTION_REFUSED).`)
+    // An app that changes its page without a load: the tab takes the new page's name
+    await manager.navigate(id, `${origin}/spa?to=${closed}`)
+    expect(shown().url).toBe(`${origin}/spa?to=${closed}`)
+    await manager.evaluate(id, 'document.getElementById("next").click()')
+    expect(await waitFor(() => (shown().title === 'Late registrations' ? shown().url : null))).toBe(`${origin}/late`)
+    manager.destroyForSession('chat-dead-link')
   })
 
   test('navigate, snapshot and the desktop\'s address rules', async () => {

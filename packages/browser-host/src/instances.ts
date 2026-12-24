@@ -89,6 +89,8 @@ export interface LivePage {
   refusedNavigation?: string
   /** The address whose "Site blocked" page the main frame shows (the site rules refused it). */
   blockedPage?: string
+  /** The address whose load failed, while the page shows Chromium's own error page (`chrome-error:`, which is no address) */
+  failedAddress?: string
   /** Redirects the site rules refused, by address: their page is replaced once it commits. */
   blockedRedirects: Map<string, import('@nexgile/server-core/browser/site-blocked').RefusedDecision>
   /** The element picker running in the page (RUN-14): the member it is for and its world. */

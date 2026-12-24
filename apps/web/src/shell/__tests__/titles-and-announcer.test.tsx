@@ -159,6 +159,31 @@ describe.skipIf(launchProblem !== null)('titles, the announcer and the skip link
     }
   }, 90_000)
 
+  test('a workspace names the tab and is read; back on the page before it, the title is that page\'s again', async () => {
+    const page = await browser!.newPage()
+    try {
+      const agents = `Agents · Acme Dev · ${PRODUCT}`
+      const workspace = '/o/acme-dev/agents/w/00000000-0000-4000-8000-0000000000b1'
+      await page.goto(`${origin}/o/acme-dev/agents`)
+      await page.waitForFunction(title => document.title === title, agents)
+
+      await go(page, workspace)
+      await page.waitForFunction(() => document.title === 'Registry core · Acme Dev')
+      expect(await announced(page)).toBe('Registry core · Acme Dev')
+      await go(page, '/o/acme-dev/agents')
+      await page.waitForFunction(title => document.title === title, agents)
+      expect(await announced(page)).toBe(agents)
+
+      // A page that writes the tab's title itself, as a creation does
+      await go(page, `${workspace}?creation=1`)
+      await page.waitForFunction(() => document.title === 'A picture')
+      await go(page, '/o/acme-dev/agents')
+      await page.waitForFunction(title => document.title === title, agents)
+    } finally {
+      await page.close()
+    }
+  }, 60_000)
+
   // Without the app's styles here: keyboard.e2e.ts checks that the link shows only while it has the focus
   test('the first Tab reaches "Skip to main content", from the focused heading too; Enter moves focus into main and keeps the address', async () => {
     const page = await browser!.newPage()

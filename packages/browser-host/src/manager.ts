@@ -320,9 +320,51 @@ export interface HeadlessBrowserPaneManagerOptions {
 /** How long a failed navigation waits for Chromium's error page to commit. */
 export const ERROR_PAGE_WAIT_MS = 2_000
 
-async function settleOnErrorPage(page: import('playwright-core').Page): Promise<void> {
-  if (page.isClosed() || page.url().startsWith('chrome-error:')) return
-  await page.waitForURL(url => url.protocol === 'chrome-error:', { waitUntil: 'commit', timeout: ERROR_PAGE_WAIT_MS }).catch(() => {})
+/**
+ * Watches for the error page of the navigation about to start: `settled` waits until it is there. Its address is no sign
+ * of that, because the page may show the error page of an earlier navigation.
+ */
+function watchForErrorPage(page: import('playwright-core').Page): { settled: () => Promise<void>; dispose: () => void } {
+  let commit = (): void => {}
+  const committed = new Promise<void>((resolve) => { commit = resolve })
+  const onCommit = (frame: import('playwright-core').Frame): void => {
+    if (frame === page.mainFrame() && frame.url().startsWith('chrome-error:')) commit()
+  }
+  page.on('framenavigated', onCommit)
+  return {
+    settled: async () => {
+      if (page.isClosed()) return
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([committed, new Promise<void>((resolve) => { timer = setTimeout(resolve, ERROR_PAGE_WAIT_MS) })])
+      clearTimeout(timer)
+    },
+    dispose: () => { page.off('framenavigated', onCommit) },
+  }
+}
+
+/** The network errors a person can do something about, in words. */
+const LOAD_ERRORS: ReadonlyArray<readonly [RegExp, (host: string) => string]> = [
+  [/^ERR_NAME_NOT_RESOLVED$/, host => `There is no site at ${host}: the name was not found`],
+  [/^ERR_CONNECTION_REFUSED$/, host => `${host} refused the connection: nothing answers at this address now`],
+  [/^ERR_(?:CONNECTION_)?TIMED_OUT$/, host => `${host} did not answer in time`],
+  [/^ERR_(?:CERT|SSL)_/, host => `${host} has no certificate that this browser trusts, so its page was not opened`],
+]
+
+/**
+ * What a failed load says, to the person at the address bar and to the agent: Playwright's own text names its method and
+ * its call log. The network error's name stays at the end. Null when the message names none.
+ */
+export function loadErrorWords(message: string, url: string): string | null {
+  const code = /net::(ERR_[A-Z0-9_]+)/.exec(message)?.[1]
+  if (!code) return null
+  let host = url
+  try {
+    host = new URL(url).host || url
+  } catch {
+    // Named as it was given
+  }
+  const words = LOAD_ERRORS.find(([error]) => error.test(code))?.[1](host) ?? `${host} could not be opened`
+  return `${words} (net::${code}).`
 }
 
 function originOf(url: string): string {
@@ -940,7 +982,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
   private watchPage(instance: HeadlessInstance, live: LivePage): void {
     const { page } = live
-    const pendingNavigation: { origin: string; startedAt: number } = { origin: '', startedAt: 0 }
+    const pendingNavigation: { origin: string; url: string; startedAt: number } = { origin: '', url: '', startedAt: 0 }
 
     page.on('console', (message) => {
       const text = message.text()
@@ -992,6 +1034,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       }
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
         pendingNavigation.origin = originOf(request.url())
+        pendingNavigation.url = request.url()
         pendingNavigation.startedAt = this.now()
         live.loading = true
         this.scheduleState(instance)
@@ -1036,6 +1079,10 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       scopeLogsToPage(instance, origin, pendingNavigation.origin === origin ? pendingNavigation.startedAt : this.now())
       pendingNavigation.origin = ''
       instance.url = url
+      // A page that could not load: Chromium's error page has no address of its own, and sends no load event
+      const failed = url.startsWith('chrome-error:')
+      live.failedAddress = failed && pendingNavigation.url ? pendingNavigation.url : undefined
+      if (failed) live.loading = false
       this.cards.drop(instance, 'navigated')
       // RUN-18: the page's environment, and whether a sign-in went through
       this.signIns.pageCommitted(instance)
@@ -1045,6 +1092,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       live.lastNetworkActivityAt = this.now()
       this.emitStateChange(instance)
       void this.refreshHistory(instance, live).then(() => { if (instance.live === live) this.emitStateChange(instance) })
+      // An app that changes its page without a load names it a moment later
+      setTimeout(titleChanged, 250)
     })
     const titleChanged = () => {
       void refreshTitle(page).then((title) => {
@@ -1460,7 +1509,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   async park(instance: HeadlessInstance, reason: string): Promise<void> {
     const live = instance.live
     if (!live) return
-    instance.url = live.page.url() || instance.url
+    instance.url = live.failedAddress ?? (live.page.url() || instance.url)
     await this.saveProfile(instance, live)
     // A screencast still lingering for a watcher who left goes with the page (RUN-14)
     this.liveView.instanceGone(instance.id)
@@ -1658,7 +1707,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     return {
       id: instance.id,
       // A page that shows a value typed by name never sends it to a watcher (RUN-18)
-      url: this.accounts.redact(instance.url),
+      url: this.accounts.redact(instance.live?.failedAddress ?? instance.url),
       title: this.accounts.redact(instance.title),
       favicon: null,
       isLoading: !!instance.live?.loading,
@@ -2659,6 +2708,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         return all.length > 0 ? { ...result, notes: all } : result
       }
       let response: import('playwright-core').Response | null = null
+      const errorPage = watchForErrorPage(live.page)
       try {
         response = await withTimeout(live.page.goto(normalized, { waitUntil: 'load', timeout: 0 }), NAVIGATION_TIMEOUT_MS, `Navigation to "${normalized}" timed out after ${NAVIGATION_TIMEOUT_MS / 1000}s`)
       } catch (error) {
@@ -2669,7 +2719,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         }
         // Chromium commits its error page only after goto has failed: wait for it, or the next
         // navigation is "interrupted by another navigation to chrome-error://chromewebdata/"
-        if (/net::ERR_/.test(message) && !/net::ERR_ABORTED/.test(message)) await settleOnErrorPage(live.page)
+        if (/net::ERR_/.test(message) && !/net::ERR_ABORTED/.test(message)) await errorPage.settled()
         // An allowed address that redirected to one the network refuses
         if (live.refusedNavigation) throw new Error(live.refusedNavigation)
         if (/ERR_BLOCKED_BY_CLIENT/.test(message)) {
@@ -2682,7 +2732,11 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
           const upstream = this.gatewaySaid(normalized)
           if (upstream) throw new Error(upstream)
         }
+        const words = loadErrorWords(message, normalized)
+        if (words) throw new Error(words)
         throw error
+      } finally {
+        errorPage.dispose()
       }
       if (live.refusedNavigation) throw new Error(live.refusedNavigation)
       // A plain-HTTP page the gateway refused comes back as its refusal page

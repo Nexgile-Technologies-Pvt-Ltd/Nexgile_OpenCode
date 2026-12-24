@@ -1,15 +1,17 @@
 /**
  * Browser fixture of ../titles-and-announcer.test.tsx (WEB-12): the shell with three still pages in place of pages
  * that call the platform: Agents and New workspace (each with its heading, focused as WEB-01's pages do, and a
- * button; their titles come from the route) and a settings page that sets its own title, as OrgSettingsPage does.
+ * button; their titles come from the route), a settings page that sets its own title, as OrgSettingsPage does, and a
+ * workspace: its name in the title, or, at `?creation=`, a title that the page writes to the tab itself.
  */
+import { useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { initReactI18next } from 'react-i18next'
 import { setupI18n } from '@nexgile/shared/i18n'
 import { usePageHeadingFocus } from '../../page-heading'
 import { ShellApp } from '../../ShellApp'
 import { SHELL_ROUTES, type ShellRouteDefinition } from '../../routes'
-import { useShellTitle } from '../../titles'
+import { useShellTitle, useWholeTitle } from '../../titles'
 
 setupI18n([initReactI18next])
 
@@ -28,9 +30,19 @@ function SettingsStub() {
   return <StillPage heading="Members" />
 }
 
+function WorkspaceStub() {
+  const creation = location.search.startsWith('?creation=')
+  useWholeTitle(creation ? null : 'Registry core · Acme Dev')
+  useEffect(() => {
+    if (creation) document.title = 'A picture'
+  }, [creation])
+  return <StillPage heading="Registry core" />
+}
+
 const routes: ShellRouteDefinition[] = SHELL_ROUTES.map(route => {
   if (route.name === 'agents') return { ...route, page: () => <StillPage heading="Agents" /> }
   if (route.name === 'agentsNew') return { ...route, page: () => <StillPage heading="New workspace" />, flag: undefined }
+  if (route.name === 'workspace') return { ...route, page: WorkspaceStub }
   if (route.name === 'orgSettings') return { ...route, page: SettingsStub }
   return route
 })

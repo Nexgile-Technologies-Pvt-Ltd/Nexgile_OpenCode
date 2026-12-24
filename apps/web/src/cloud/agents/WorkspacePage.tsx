@@ -57,6 +57,7 @@ import type { ShellPageProps } from '../../shell/routes'
 import { sessionStore } from '../../shell/session'
 import { ShellFrame } from '../../shell/ShellFrame'
 import { ShellHeaderEnd } from '../../shell/ShellHeaderEnd'
+import { useWholeTitle } from '../../shell/titles'
 import type { AgentsProblem } from './agents-errors'
 import { agentsGonePath, agentsPath } from './agents-model'
 import { firstScreenRoute, hrefWithRoute, projectsOf } from './first-screen'
@@ -256,10 +257,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
 
   // A creation's tab is named by the creation once it shows
   const namedByCreation = creation && phase === 'app'
-  useEffect(() => {
-    const name = workspace?.name ?? watchSnap.workspace?.name
-    if (name && !namedByCreation) document.title = `${name} · ${org.name}`
-  }, [workspace?.name, watchSnap.workspace?.name, org.name, namedByCreation])
+  const name = workspace?.name ?? watchSnap.workspace?.name
+  useWholeTitle(name && !namedByCreation ? `${name} · ${org.name}` : null)
 
   // 3: the first screen, then the shared app (once the runner answered)
   useEffect(() => {

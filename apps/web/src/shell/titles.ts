@@ -5,8 +5,8 @@
  * Every route has a title. `ROUTE_TITLE_KEYS` gives most of them: `ShellApp` renders `ShellTitle` with the route's
  * key next to the page. A page whose title says more than its route (a settings page, an account tab, the not-found
  * page shown for a missing organisation) calls `useShellTitle` itself, and a page's own title wins over the route's.
- * The workspace page keeps WEB-05's `<workspace> · <organisation>`, to which WEB-02 adds its unread `(N) `, and the
- * legal pages and the guides keep the title of their text: their routes have no key here.
+ * The workspace page keeps WEB-05's `<workspace> · <organisation>` (`useWholeTitle`), to which WEB-02 adds its unread
+ * `(N) `, and the legal pages and the guides keep the title of their text: their routes have no key here.
  *
  * Each new title also goes to the route announcer (`RouteAnnouncer.tsx`), so a screen reader that does not read a
  * focus move still names the new page. The first title of a page load is not announced: the screen reader reads the
@@ -89,7 +89,13 @@ let target: { title: string } | null = typeof document === 'undefined' ? null : 
 
 function apply(): void {
   const top = [...entries].sort((a, b) => a.priority - b.priority || a.id - b.id).at(-1)
-  if (!top || !target || top.title === applied) return
+  if (!top) {
+    // The page that shows now names the tab itself (a guide, a creation): the next title is set and read again, even
+    // when it is the one from before that page
+    if (applied !== null) applied = ''
+    return
+  }
+  if (!target || top.title === applied) return
   const first = applied === null
   applied = top.title
   target.title = top.title
@@ -115,10 +121,14 @@ function remove(id: number): void {
 export function useShellTitle(key: string | null, params?: Record<string, string>, priority: 0 | 1 = 1): void {
   const { t } = useTranslation()
   const org = useOptionalCurrentOrg()
+  useWholeTitle(key ? shellTitle(t(key, params), t('web.shell.productName'), org?.name) : null, priority)
+}
+
+/** Sets the tab's title to `title`, word for word, while the page shows: a workspace's `<workspace> · <organisation>`. */
+export function useWholeTitle(title: string | null, priority: 0 | 1 = 1): void {
   // One id for the life of the component: a changed title keeps its place among the others
   const id = useRef(0)
   if (id.current === 0) id.current = nextId++
-  const title = key ? shellTitle(t(key, params), t('web.shell.productName'), org?.name) : null
   useEffect(() => {
     if (title === null) remove(id.current)
     else put({ id: id.current, priority, title })
