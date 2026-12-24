@@ -135,6 +135,15 @@ table of file types, CIX-4), as if the repository's `nxgraph.json` named them: `
 ending wins. In a Salesforce project (`sfdx-project.json` or `package.xml`) `.tab` stays what it is there, a tab. A graph
 that was built before gets the files with its next update. Of a package that Oracle encoded, the graph knows the name only.
 
+### Packages of the same repository
+
+Code that brings in another package of the repository by its name (`import { total } from '@shop/money'`) is linked to the
+source of what that package publishes. A manifest usually names a built file, which is in no repository. The engine looks for
+its source below `src` with the first build folder left out, or where the package's `tsconfig.json` says. The build of a graph
+has it look further (`host/packages.cjs`): each build folder and kind of module at the start of the path is left out in turn, so
+`./build/dist/common/index.js` is found as `src/index.ts`. A place counts only when the repository has a file there. In a system
+of 2,621 files whose shared package is published like that, this gave 104,438 links where there were 94,125.
+
 ## Where a graph is built, and when
 
 | | Desktop and self-hosted server | Cloud workspace |
@@ -269,5 +278,6 @@ before is put back. `packages/code-graph/src/engine.json` says which version is 
 - **Before it is published**, a change of the engine can be tried from a checkout of its repository
   (`scripts/vendor-code-graph.ts`, at the top).
 
-A version with another `extractionVersion` builds every graph again; the old one is not read. Whoever may publish the
+A version with another `extractionVersion` builds every graph again; the old one is not read. A change of the helper that makes
+other links of the same code raises `LINKS_VERSION` (`src/index.ts`), which does the same. Whoever may publish the
 package decides what the next build ships, so the right to publish it is as strong as the right to push to `main` here.
