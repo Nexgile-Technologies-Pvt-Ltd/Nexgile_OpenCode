@@ -7,17 +7,12 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { OssRepository } from './repositories.ts'
 
-/** Enough history for the pages that read it (history of lines, past versions, drift), and still a fast clone. */
-const HISTORY = 100
-
 export const HOSTS = ['github', 'gitlab', 'azure', 'bitbucket', 'bitbucket-server'] as const
 export type Host = (typeof HOSTS)[number]
 
-const SNAPSHOT_AUTHOR = { GIT_AUTHOR_NAME: 'Upstream snapshot', GIT_AUTHOR_EMAIL: 'snapshot@example.test', GIT_COMMITTER_NAME: 'Upstream snapshot', GIT_COMMITTER_EMAIL: 'snapshot@example.test' }
-
 function git(dir: string, args: string[], more: { secret?: string; ca?: string } = {}): string {
   // No filter of Git LFS and no hook of the machine: the code is stored as it is
-  const run = spawnSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'maintenance.auto=false', ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, ...SNAPSHOT_AUTHOR, GIT_TERMINAL_PROMPT: '0', GIT_LFS_SKIP_SMUDGE: '1', ...(more.ca ? { GIT_SSL_CAINFO: more.ca } : {}) }, maxBuffer: 64 * 1024 * 1024 })
+  const run = spawnSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'maintenance.auto=false', ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_LFS_SKIP_SMUDGE: '1', ...(more.ca ? { GIT_SSL_CAINFO: more.ca } : {}) }, maxBuffer: 64 * 1024 * 1024 })
   if (run.status !== 0) {
     const said = `${run.stderr ?? ''}${run.error?.message ?? ''}`.trim()
     throw new Error(`git ${args.find((a, i) => a !== '-c' && args[i - 1] !== '-c')} failed in ${dir}: ${(more.secret ? said.replaceAll(more.secret, '<token>') : said).slice(0, 600)}`)
@@ -27,19 +22,20 @@ function git(dir: string, args: string[], more: { secret?: string; ca?: string }
 
 export const checkoutDir = (dataDir: string, repository: OssRepository): string => join(dataDir, 'oss', repository.name)
 
-/** The pinned commit with its newest history and files; nothing when it is there already. */
+/**
+ * The pinned commit with its files and its whole history (between 1 and 45 seconds), as a real host has it. A made-up host
+ * must not hold a shortened history: Git asks for one commit after the other when it clones such a repository without its files.
+ */
 export function cloneUpstream(dataDir: string, repository: OssRepository): string {
   const dir = checkoutDir(dataDir, repository)
-  if (existsSync(join(dir, '.git')) && spawnSync('git', ['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd: dir, encoding: 'utf8' }).stdout.trim() === repository.commit) return dir
+  if (existsSync(join(dir, '.git')) && !existsSync(join(dir, '.git', 'shallow')) && spawnSync('git', ['rev-parse', '--verify', '--quiet', 'HEAD'], { cwd: dir, encoding: 'utf8' }).stdout.trim() === repository.commit) return dir
   mkdirSync(dir, { recursive: true })
   git(dir, ['init', '--quiet'])
-  git(dir, ['fetch', '--quiet', '--no-tags', '--depth', String(HISTORY), `https://github.com/${repository.upstream}.git`, repository.commit])
+  const shortened = existsSync(join(dir, '.git', 'shallow')) ? ['--unshallow'] : []
+  git(dir, ['fetch', '--quiet', '--no-tags', ...shortened, `https://github.com/${repository.upstream}.git`, repository.commit])
   git(dir, ['checkout', '--quiet', '--force', repository.commit])
   return dir
 }
-
-/** The files of the checkout as one commit without a parent: a host that takes no shallow push takes this. */
-const snapshotOf = (dir: string, repository: OssRepository): string => git(dir, ['commit-tree', 'HEAD^{tree}', '-m', `${repository.upstream} at ${repository.commit}`])
 
 async function post(url: string, body: string | URLSearchParams, headers: Record<string, string> = {}, init: object = {}): Promise<Response> {
   return fetch(url, { method: 'POST', body, headers, redirect: 'manual', signal: AbortSignal.timeout(30_000), ...init })
@@ -55,7 +51,8 @@ export async function loadIntoGitHub(o: { dataDir: string; repository: OssReposi
   const made = await post(`http://127.0.0.1:${portOf('github')}/new`, new URLSearchParams({ owner: o.account, name: o.repository.name, description: '', visibility: 'private', grant: 'on' }))
   const bare = join(o.dataDir, 'git', o.account, `${o.repository.name}.git`)
   if (!existsSync(bare)) throw new Error(`the fake GitHub made no repository ${o.account}/${o.repository.name} (status ${made.status}): is the App installed on ${o.account}?`)
-  git(bare, ['fetch', '--quiet', '--update-shallow', '--force', dir, 'HEAD:refs/heads/main'])
+  const shortened = existsSync(join(bare, 'shallow')) ? ['--unshallow'] : []
+  git(bare, ['fetch', '--quiet', '--force', ...shortened, dir, 'HEAD:refs/heads/main'])
   return `${o.account}/${o.repository.name}`
 }
 
@@ -72,7 +69,7 @@ export async function loadIntoHost(o: { dataDir: string; repository: OssReposito
     remote.username = user
     remote.password = token
     const host = how.host ? ['-c', `http.extraHeader=x-fake-host: ${how.host}`] : []
-    git(dir, ['-c', 'http.postBuffer=1048576000', '-c', 'push.negotiate=false', ...host, 'push', '--quiet', '--force', remote.toString(), `${snapshotOf(dir, o.repository)}:refs/heads/main`], { secret: token, ca: how.ca })
+    git(dir, ['-c', 'http.postBuffer=1048576000', '-c', 'push.negotiate=false', ...host, 'push', '--quiet', '--force', remote.toString(), 'HEAD:refs/heads/main'], { secret: token, ca: how.ca })
   }
   switch (o.host) {
     case 'bitbucket':

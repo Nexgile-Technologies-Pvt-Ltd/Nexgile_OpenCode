@@ -1245,6 +1245,8 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
 
   // GitLab's answers can take longer than Bun's default 10 s idle timeout in the timeout test
   const server = Bun.serve({
+    // A push of a large repository with its history is one request (Bun's own limit is 128 MB)
+    maxRequestBodySize: 2 * 1024 ** 3,
     port: opts.port ?? 0,
     hostname: '127.0.0.1',
     idleTimeout: 60,

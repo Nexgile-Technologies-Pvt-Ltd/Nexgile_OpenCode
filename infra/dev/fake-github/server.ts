@@ -793,7 +793,9 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
   }
 
   const hostname = opts.hostname ?? '127.0.0.1'
-  const httpServer = Bun.serve({ port: opts.port, hostname, fetch: handle, idleTimeout: 120 })
+  // A push of a large repository with its history is one request (Bun's own limit is 128 MB)
+  const maxRequestBodySize = 2 * 1024 ** 3
+  const httpServer = Bun.serve({ port: opts.port, hostname, maxRequestBodySize, fetch: handle, idleTimeout: 120 })
   let tlsServer: Server<undefined> | undefined
   let caFile: string | undefined
   let tlsError: string | undefined
@@ -801,7 +803,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     const files = ensureTlsCert(join(dataDir, 'fake-github', 'tls'))
     if ('error' in files) tlsError = files.error
     else {
-      tlsServer = Bun.serve({ port: opts.tlsPort, hostname, fetch: handle, idleTimeout: 120, tls: { cert: Bun.file(files.certFile), key: Bun.file(files.keyFile) } })
+      tlsServer = Bun.serve({ port: opts.tlsPort, hostname, maxRequestBodySize, fetch: handle, idleTimeout: 120, tls: { cert: Bun.file(files.certFile), key: Bun.file(files.keyFile) } })
       caFile = files.certFile
     }
   }
