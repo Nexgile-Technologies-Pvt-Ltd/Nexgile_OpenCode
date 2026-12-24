@@ -17,7 +17,7 @@ import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
 import { createChannelGuard } from '../channel-guard.ts'
 import { createFileTransfers, exportFileName, nodeTransferFileSystem, registerFileTransferHandlers, TRANSFERS_RUNNING, TRANSFERS_WAITING, type FileTransferOptions, type TransferFileSystem } from '../file-transfers.ts'
 import { setLogWriters } from '../log.ts'
-import { CONFINED_PATH_CHANNELS, runnerOverrides, UPLOADS_FOLDER } from '../overrides.ts'
+import { CONFINED_PATH_CHANNELS, OUTSIDE_WORKSPACE_REFUSED, runnerOverrides, UPLOADS_FOLDER } from '../overrides.ts'
 
 let lines: string[] = []
 let restoreLog: () => void
@@ -627,7 +627,7 @@ describe.skipIf(!posix)('the channels on the runner\'s guard', () => {
     const raw = fakeServer()
     registerFileTransferHandlers(createChannelGuard(CLOUD_CHANNELS).wrap(raw, runnerOverrides(deps)), deps, transfers())
     writeFileSync(join(elsewhere, 'x.txt'), 'x')
-    expect((await failure(raw.call(RPC_CHANNELS.file.EXPORT_TRANSFER, ctx(person('owner')), WS, { path: join(elsewhere, 'x.txt') }))).message).toContain('Access denied')
+    expect((await failure(raw.call(RPC_CHANNELS.file.EXPORT_TRANSFER, ctx(person('owner')), WS, { path: join(elsewhere, 'x.txt') }))).message).toBe(OUTSIDE_WORKSPACE_REFUSED)
     expect(lines.some(l => l.includes(' rpc.path_refused ') && l.includes(RPC_CHANNELS.file.EXPORT_TRANSFER))).toBe(true)
     expect(fake.calls).toEqual([])
   })
