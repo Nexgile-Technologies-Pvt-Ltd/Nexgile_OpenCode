@@ -13,7 +13,8 @@
  * shows (an id that is not a live spec of this project is left out: it may have been deleted since, and another
  * project's id says nothing about that project). Deleted specs and documents are never in the file. The text is the
  * document's stored Markdown, which holds the accepted text (a pending suggestion's insertion is not in it), as an
- * export writes it.
+ * export writes it. The addresses that only the web app or the repository can follow (an attached picture or file, a
+ * link to another document of the project) are whole addresses in the file (`linksOutside`).
  *
  * Rights: `specs.document.read` on the project (every role), as the project's zip; the route answers 404 for an
  * archived project or one of another organisation. At most 200 specs, 2,000 documents and 50 MB (422
@@ -30,6 +31,7 @@ import type { SpecsChangeActor } from '../store.ts'
 import { translator } from '../doc-files/words.ts'
 import { standingSignatures, withSignatures } from '../signatures/print.ts'
 import { chosenVariant, variantFileName } from '../variants/store.ts'
+import { documentAddress } from '../doc-files/collect.ts'
 import type { ArchiveEnv } from './archive.ts'
 
 /** The file's name for each module after the project's key, and the words of its title. */
@@ -127,9 +129,38 @@ export function combinedParts(tx: OrgTx, projectId: string, module: CombinedDown
   return module === 'requirements' || module === 'specs' ? specParts(tx, projectId, module, specIds) : projectParts(tx, projectId, module)
 }
 
+/**
+ * A document's text with links that lead somewhere from a file on somebody's disk: `[plan](/api/v1/orgs/…/attachments/…)`
+ * and `[Design](../billing/design.md)` have the address of the web app in front, or in their place.
+ */
+export function linksOutside(markdown: string, publicUrl: string, documents: ReadonlyMap<string, string>): string {
+  const base = publicUrl.replace(/\/$/, '')
+  return markdown.replace(/\]\((<?)([^\s()<>]+)(?=[>)\s])/g, (whole, open: string, href: string) => {
+    if (/^\/api\/v1\/orgs\/[0-9a-f-]{36}\/attachments\//i.test(href)) return `](${open}${base}${href}`
+    const to = documents.get(href)
+    return to ? `](${open}${to}` : whole
+  })
+}
+
+/** Where each document's links to other documents of the project lead in the web app, by document and by the link as it is written. */
+async function documentLinks(tx: OrgTx, publicUrl: string, project: { key: string; orgSlug: string }, ids: readonly string[]): Promise<Map<string, Map<string, string>>> {
+  const rows = await tx.named('specs.downloads.combined.links')<{ documentId: string; href: string; id: string; kind: string; name: string | null; specSlug: string | null }>`
+    select l.document_id::text as "documentId", l.href, d.id::text as id, d.kind, d.name, s.slug as "specSlug" from spec_document_links l
+    join spec_documents o on o.org_id = l.org_id and o.id = l.document_id
+    join spec_documents d on d.org_id = l.org_id and d.id = l.target_document_id and d.project_id = o.project_id and d.deleted_at is null
+    left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where l.org_id = ${tx.orgId} and l.document_id = any(${arrayLiteral(ids)}::uuid[]) and l.kind = 'document'`
+  const out = new Map<string, Map<string, string>>()
+  for (const { documentId, href, ...d } of rows) {
+    const to = documentAddress(publicUrl, project, d)
+    if (to !== null) out.set(documentId, (out.get(documentId) ?? new Map<string, string>()).set(href, to))
+  }
+  return out
+}
+
 /** The file of `module`'s documents; 404 for an archived project or one this organisation does not have. */
 export async function buildCombinedDownload(
-  env: Pick<ArchiveEnv, 'db' | 'events'>,
+  env: Pick<ArchiveEnv, 'db' | 'events'> & { publicUrl: string },
   orgId: string,
   actor: SpecsChangeActor,
   projectId: string,
@@ -139,8 +170,9 @@ export async function buildCombinedDownload(
   return env.db.withOrg(
     orgId,
     async (tx) => {
-      const [project] = await tx.named('specs.downloads.combined.project')<{ key: string; name: string }>`
-        select key, name from spec_projects where org_id = ${tx.orgId} and id = ${projectId} and archived_at is null`
+      const [project] = await tx.named('specs.downloads.combined.project')<{ key: string; name: string; orgSlug: string }>`
+        select p.key, p.name, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
+        where p.org_id = ${tx.orgId} and p.id = ${projectId} and p.archived_at is null`
       if (!project) throw new ApiError('not_found')
       const module = query.module
       const variant = query.variant ? await chosenVariant(tx, projectId, query.variant, 'query.variant') : null
@@ -156,8 +188,9 @@ export async function buildCombinedDownload(
       // SGN-11: who signed a text stands below it
       const signatures = await standingSignatures(tx, listed.flatMap((d) => (d.specId === null ? [] : [d.id])))
       const t = translator()
+      const links = await documentLinks(tx, env.publicUrl, project, listed.map((d) => d.id))
       const textOf = (d: CombinedEntry): string => {
-        const markdown = texts.get(d.id) ?? ''
+        const markdown = linksOutside(texts.get(d.id) ?? '', env.publicUrl, links.get(d.id) ?? new Map())
         return withSignatures(markdown, signatures.get(d.id), t, variant && { name: variant.name, markdown: variant.text(markdown, d.kind, { forOthers: true }).markdown })
       }
       const document = (d: CombinedEntry): CombinedDocument => ({ title: combinedTitle(d), kind: d.kind, markdown: textOf(d) })

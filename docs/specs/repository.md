@@ -300,7 +300,9 @@ The file starts with a title (the project's name and the page), the date and how
 **Contents**: a list linking each document's heading (and each spec's). Each document follows with its headings moved
 one level down (two inside a spec), so its `#` title becomes `##`; a document without a `#` title gets one, its name.
 The links are the anchors GitHub, VS Code and most Markdown readers give headings, unique in the file. Front matter
-is left out, and so is every pending suggestion: the file holds the accepted text, as an export does.
+is left out, and so is every pending suggestion: the file holds the accepted text, as an export does. A picture, a file
+and a link to another document have their whole address in the web app, which asks whoever opens it to sign in; for pictures
+inside the file, take **Download as Word or PDF**.
 
 On the Specs page, while a type or phase filter is on, the buttons say "Download the 3 specs shown as one file" and
 the file holds only those specs; they are off while the filter shows none. Specs come most recently changed first,

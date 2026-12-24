@@ -182,6 +182,23 @@ describe('the Design page', () => {
     expect(pending.map((r) => r.id).sort()).toEqual([pendingInsert.id, pendingReplace.id].sort())
   })
 
+  test('a picture and a link to another document have a whole address, so that they lead somewhere from a file on a disk', async () => {
+    const project = await newProject()
+    const picture = `/api/v1/orgs/${A}/attachments/${Bun.randomUUIDv7()}`
+    const id = await designDoc(project.id, 'ledger', 'Ledger', 'overview', `# Ledger\n\n![The plan](${picture})\n\nSee [Payments](payments.md) and [the guide](https://guide.example.test/a).\n`)
+    const other = await designDoc(project.id, 'payments', 'Payments', 'service', '# Payments\n\nCards.\n')
+    await w.t.admin`
+      insert into spec_document_links (id, org_id, project_id, document_id, kind, href, target_path, target_document_id, position)
+      values (${Bun.randomUUIDv7()}, ${A}, ${project.id}, ${id}, 'document', 'payments.md', 'payments.md', ${other}, 0) on conflict do nothing`
+    const res = await download(P.viewer, project.id, 'module=design')
+    expect(res.status).toBe(200)
+    const base = w.deps.config.publicUrl
+    expect(res.text).toContain(`![The plan](${base}${picture})`)
+    expect(res.text).toContain(`[Payments](${base}/o/`)
+    expect(res.text).toContain('[the guide](https://guide.example.test/a)')
+    expect(res.text).not.toMatch(/\]\((?:\/|payments\.md)/)
+  })
+
   test('a project without design documents: the title and its line only', async () => {
     const project = await newProject()
     const res = await download(P.owner, project.id, 'module=design')

@@ -238,7 +238,7 @@ export function repoSyncHandlers(deps: AppDeps): Handlers<R> {
           },
           { userId: actorOf(ctx).userId, name: 'specs.downloads.combined.ask' },
         )
-        const file = await buildCombinedDownload(archiveEnv(deps), params.orgId, actorOf(ctx), params.projectId, wanted)
+        const file = await buildCombinedDownload({ ...archiveEnv(deps), publicUrl: deps.config.publicUrl }, params.orgId, actorOf(ctx), params.projectId, wanted)
         traceProject(ctx, file.projectId)
         attachmentHeaders(ctx.responseHeaders, file.fileName)
         return { body: file.markdown, contentType: SPEC_MARKDOWN_CONTENT_TYPE }
