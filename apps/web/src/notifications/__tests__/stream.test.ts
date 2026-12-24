@@ -190,6 +190,17 @@ describe('one stream a browser', () => {
     }
   })
 
+  test('a page from before a deploy still gets a notification with a field it does not know, without that field', async () => {
+    const one = tab({ locks: null, hub: fakeHub(), timers: fakeTimers() })
+    one.center.start()
+    await settle(20)
+    one.streams[0]!.write(`id: ${itemId(1)}\nevent: notification\ndata: ${JSON.stringify({ ...item(1), colour: 'blue' })}\n\n`)
+    one.streams[0]!.write('event: unread\ndata: {"count":3,"urgent":1}\n\n')
+    await settle(20)
+    expect(one.events.filter(e => e.kind === 'notification')).toEqual([{ kind: 'notification', item: item(1), fresh: true }])
+    expect(one.events.filter(e => e.kind === 'unread')).toEqual([{ kind: 'unread', count: 3 }])
+  })
+
   test('when the leader closes, the next tab opens the stream with the last event id, and a repeated item is not fresh', async () => {
     const { locks } = fakeLocks()
     const shared = { locks, hub: fakeHub(), timers: fakeTimers() }

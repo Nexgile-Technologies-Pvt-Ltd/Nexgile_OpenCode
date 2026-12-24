@@ -17,7 +17,8 @@
  *   attempt (a 409 `idempotency_in_progress` is then waited out too). Timeouts are not retried.
  * - 401 calls `onUnauthorized` (the web app goes to sign-in) and throws `unauthenticated`.
  * - Responses are checked against the route's schema (`validateResponses`, on by default): a mismatch throws
- *   `invalid_response` naming the route.
+ *   `invalid_response` naming the route. A field the schema does not know comes from a newer platform-api and is left
+ *   out (`newer-answers.ts`); `unknownFields: 'refuse'` makes it a mismatch, for the tests of the platform itself.
  * - The client never logs and never puts request bodies in errors.
  * - `download(id, input)` serves the routes that stream a file (`response: { kind: 'stream' }`, PLT-10's
  *   `audit.export`): it resolves with the raw `Response` once a 2xx status arrives, the body unread.
@@ -35,6 +36,7 @@
 import type { z } from 'zod'
 import { isNonJsonResponse, pathParamNames, responseKind, UNSAFE_METHODS, type AnyRouteDef, type RouteTable } from './define.ts'
 import { ApiErrorBodySchema, codeForStatus, isErrorCode, PlatformApiError, type ValidationIssue } from './errors.ts'
+import { parseAnswer } from './newer-answers.ts'
 import type { Routes } from './routes.ts'
 
 /** `Idempotency-Key`: 1 to 255 visible ASCII characters. */
@@ -107,6 +109,8 @@ export interface PlatformClientOptions<T extends RouteTable = Routes> {
   timeoutMs?: number
   /** Check every response against its route schema (default true). */
   validateResponses?: boolean
+  /** What a field that the route schema does not have does to a response: left out (default), or refused as `invalid_response`. */
+  unknownFields?: 'leave_out' | 'refuse'
   /** Called on every 401 (the web app goes to sign-in). */
   onUnauthorized?: () => void
   /** Sent as `X-Nexgile-Client` (printable ASCII, at most 64 characters), for example `web/1.4.0`. */
@@ -282,6 +286,7 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
   const doFetch: (url: string, init: RequestInit) => Promise<Response> = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const validateResponses = options.validateResponses ?? true
+  const refuseUnknown = options.unknownFields === 'refuse'
   const delays = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS
   const base = options.baseUrl.replace(/\/+$/, '')
   if (base !== '') {
@@ -383,7 +388,8 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
       throw new PlatformApiError({ status: res.status, code: 'invalid_response', message: `${route.id}: the response is not JSON`, routeId: route.id })
     }
     if (!validateResponses) return json
-    const result = (route.response as z.ZodType).safeParse(json)
+    const schema = route.response as z.ZodType
+    const result = refuseUnknown ? schema.safeParse(json) : parseAnswer(schema, json)
     if (!result.success) {
       const where = result.error.issues
         .slice(0, 5)

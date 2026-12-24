@@ -263,10 +263,11 @@ describe('Secrets', () => {
     expectCsrf(requests)
   })
 
-  test('an answer that carried a value would not parse: the schema is strict', async () => {
+  test('an answer that carried a value would not give it to the page: the schema has no such field, and it is left out', async () => {
     const { c } = client(() => ({ status: 200, body: { items: [{ ...secret, value: 'leaked' }] } }))
-    const error = await c.call('secrets.org.list', { params: { orgId: IDS.acme } }).catch(e => e)
-    expect(error).toMatchObject({ code: 'invalid_response' })
+    const list = await c.call('secrets.org.list', { params: { orgId: IDS.acme } })
+    expect(list.items).toEqual([secret as never])
+    expect(JSON.stringify(list)).not.toContain('leaked')
   })
 
   test('put and delete carry the CSRF token; a name that is not a secret name is refused before sending', async () => {

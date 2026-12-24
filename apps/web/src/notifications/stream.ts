@@ -19,7 +19,7 @@
  *
  * Breadcrumbs: `notifications_stream_reconnect` with the status only, never ids or titles.
  */
-import { NotificationItem as NotificationItemSchema, NotificationStreamEvents } from '@nexgile/platform-client'
+import { NotificationItem as NotificationItemSchema, NotificationStreamEvents, parseAnswer } from '@nexgile/platform-client'
 import { readSse } from './sse'
 import type { InboxItem } from './inbox-store'
 
@@ -339,12 +339,12 @@ export class NotificationCenter {
       return
     }
     if (name === 'notification') {
-      const parsed = NotificationStreamEvents.notification.safeParse(json)
+      const parsed = parseAnswer(NotificationStreamEvents.notification, json)
       if (!parsed.success) return
       this.lastEventId = id ?? parsed.data.id
       this.relay({ kind: 'notification', item: parsed.data, fresh: this.remember(parsed.data.id) })
     } else if (name === 'unread') {
-      const parsed = NotificationStreamEvents.unread.safeParse(json)
+      const parsed = parseAnswer(NotificationStreamEvents.unread, json)
       if (parsed.success) this.relay({ kind: 'unread', count: parsed.data.count })
     } else if (name === 'resync') {
       this.relay({ kind: 'resync' })

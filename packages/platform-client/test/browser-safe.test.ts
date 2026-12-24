@@ -1066,6 +1066,12 @@
  *
  * PLT-06 (2026-12-24, #1134): the reasons why a GitLab or another Git server was refused, which the dialogs of the Git page put
  * into words, add 418 bytes minified and 69 gzip. The budget of 992 KB minified stays.
+ *
+ * OSS test, dev177 (2026-12-24): an answer of a newer platform-api is read without the fields this client does not know
+ * (newer-answers.ts), so that a deploy does not break the pages and apps that are open: about 0.8 KB minified.
+ *
+ * OSS test, dev177 (2026-12-24): a project's repository cannot be connected with folders that no export may write to
+ * (`rootsApart`, `SpecRepositoryRoot`): 537 bytes minified and 309 gzip. The budget is now 235 KB gzip (234 before).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1081,7 +1087,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 992 * 1024, gzipBytes: 234 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 992 * 1024, gzipBytes: 235 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

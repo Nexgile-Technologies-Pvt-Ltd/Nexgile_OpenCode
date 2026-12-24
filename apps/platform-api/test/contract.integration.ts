@@ -56,8 +56,8 @@ beforeAll(async () => {
   })
   const { publicPort, internalPort } = await p.waitForListening()
   baseUrl = `http://127.0.0.1:${publicPort}`
-  client = createPlatformClient({ baseUrl, auth: { type: 'cookie' }, clientName: 'contract-test/1', retryDelaysMs: [] })
-  internal = createPlatformClient({ baseUrl: `http://127.0.0.1:${internalPort}`, auth: { type: 'cookie' }, clientName: 'contract-test/1', retryDelaysMs: [] })
+  client = createPlatformClient({ baseUrl, auth: { type: 'cookie' }, clientName: 'contract-test/1', unknownFields: 'refuse', retryDelaysMs: [] })
+  internal = createPlatformClient({ baseUrl: `http://127.0.0.1:${internalPort}`, auth: { type: 'cookie' }, clientName: 'contract-test/1', unknownFields: 'refuse', retryDelaysMs: [] })
 })
 afterAll(async () => {
   // the log guard (PLT-09): the process's log lines and this database's jobs and audit rows
@@ -79,7 +79,7 @@ function clientOf(person: SignedIn): PlatformClient {
     headers.set('origin', PUBLIC_URL)
     return fetch(url, { ...init, headers })
   }) as typeof fetch
-  return createPlatformClient({ baseUrl, auth: { type: 'cookie' }, clientName: 'contract-test/1', retryDelaysMs: [], fetch: browserFetch })
+  return createPlatformClient({ baseUrl, auth: { type: 'cookie' }, clientName: 'contract-test/1', unknownFields: 'refuse', retryDelaysMs: [], fetch: browserFetch })
 }
 
 const signedIn = async (name: string) => clientOf(await signIn(baseUrl, `${name}-${Date.now().toString(36)}@acme.test`))
@@ -847,7 +847,8 @@ describe('client against the real server', () => {
         else skipped.push(id)
         continue
       }
-      // The client validates the response against the route schema and throws invalid_response otherwise.
+      // The client validates the response against the route schema and throws invalid_response otherwise, also for a
+      // field the schema does not have (`unknownFields: 'refuse'`; the apps leave such a field out).
       const out = await fixture(client)
       expect(out).toBeDefined()
       answers.push(JSON.stringify(out))

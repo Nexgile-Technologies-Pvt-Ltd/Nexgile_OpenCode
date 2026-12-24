@@ -50,7 +50,10 @@ for await (const member of paginate(client, 'orgs.members.list', { params: { org
   retry; such a request also waits out a 409 `idempotency_in_progress` (its `Retry-After`, at most 5 s).
 - **401** calls `onUnauthorized` (the web app goes to sign-in), then throws `unauthenticated`.
 - **Responses are validated** (`validateResponses`, default true): a body that does not match the route schema throws
-  `invalid_response` naming the route id. `call()` serves JSON routes only.
+  `invalid_response` naming the route id. `call()` serves JSON routes only. A field the schema does not have is left out
+  first (`src/newer-answers.ts`): it comes from a newer platform-api, and the pages and desktop apps of before have to
+  work on after a deploy. `unknownFields: 'refuse'` makes it a mismatch; the contract test uses it, so a field that no
+  schema declares still fails there.
 - `download(id, input)` serves the routes that stream a file (`response: { kind: 'stream' }`, such as
   `audit.export`) and resolves with the raw `Response`, its body unread
   (`const res = await client.download('audit.export', { params: { orgId }, body })`, then `res.body` or

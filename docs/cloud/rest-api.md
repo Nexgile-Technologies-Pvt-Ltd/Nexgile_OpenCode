@@ -92,7 +92,9 @@ A route whose answer holds a secret refuses the header with 400:
 
 ## Versioning and deprecation
 
-- **Additive changes** may ship at any time: new routes, new optional fields, new values a client must tolerate.
+- **Additive changes** may ship at any time: new routes, new optional fields, new values a client must tolerate. The web
+  app and the desktop app leave a field they do not know out (`packages/platform-client/src/newer-answers.ts`), so a page
+  that is open during a deploy works on.
 - **A breaking change** gets a new route id and path (PLT-13); the old route keeps working until its sunset.
 - **A route on its way out** declares `deprecated: { since, sunset, link }`. Every answer of it carries:
   - `Deprecation: @<unix seconds>` (RFC 9745, a Structured Field Date);
