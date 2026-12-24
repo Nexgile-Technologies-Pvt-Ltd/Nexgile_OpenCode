@@ -22716,6 +22716,7 @@
   "specs.repo.import.files": "Files of the import",
   "specs.repo.import.loading": "Loading the import…",
   "specs.repo.import.nothing": "Nothing to import: the repository has no changes for these files.",
+  "specs.repo.import.onlyRefused": "Nothing can be imported now. The list says why for each changed file.",
   "specs.repo.import.preview": "Preview",
   "specs.repo.import.projectButton": "Import from repository",
   "specs.repo.import.readAt": "{{repository}} at {{ref}} ({{sha}})",

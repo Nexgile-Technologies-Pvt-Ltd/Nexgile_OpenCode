@@ -296,6 +296,14 @@ describe('the import plan', () => {
     expect(html).toContain('data-conflict-file=".nexgile/specs/demo/requirements.md"')
   })
 
+  test('nothing to apply: the repository has no changes, or each changed file says why it is left out', () => {
+    const said = (files: SpecImportFile[]) => /data-import-nothing="">([^<]*)</.exec(render(createElement(Plan, { plan: anImport(files), files, choices: {}, onChoice: noop, busy: false, changes: planChangesSomething({ files }) })))?.[1]
+    const same = file({ path: '.nexgile/specs/demo/design.md', status: 'unchanged' })
+    expect(said([same])).toBe('Nothing to import: the repository has no changes for these files.')
+    expect(said([same, file({ status: 'refused', reason: 'document_locked' })])).toBe('Nothing can be imported now. The list says why for each changed file.')
+    expect(said([same, file({ status: 'fast_forward' })])).toBeUndefined()
+  })
+
   test("SSK-1: a skill's refusals say its own size limit and a name a deleted skill still holds; every reason has words", () => {
     const skills = [
       file({ path: '.nexgile/skills/huge/SKILL.md', status: 'refused', reason: 'too_large', spec: null, kind: 'skill' }),

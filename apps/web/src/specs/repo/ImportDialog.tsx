@@ -238,7 +238,7 @@ export function Plan({ plan, files, choices, onChoice, busy, changes }: { plan: 
           <li key={s} data-import-count={s}>{t(IMPORT_STATUS_KEYS[s])}: {counts[s]}</li>
         ))}
       </ul>
-      {!changes && <p className="text-label-sm text-foreground/70" data-import-nothing="">{t('specs.repo.import.nothing')}</p>}
+      {!changes && <p className="text-label-sm text-foreground/70" data-import-nothing="">{t(counts.refused > 0 ? 'specs.repo.import.onlyRefused' : 'specs.repo.import.nothing')}</p>}
       <table className="w-full border-collapse text-label-sm" data-import-files="">
         <caption className="sr-only">{t('specs.repo.import.files')}</caption>
         <thead>
