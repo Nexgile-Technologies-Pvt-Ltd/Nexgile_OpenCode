@@ -164,6 +164,7 @@ const GITLAB_PROBLEMS: Readonly<Record<string, string>> = {
   personal_token: 'web.settings.git.gitlab.problem.personalToken',
   no_project: 'web.settings.git.gitlab.problem.noProject',
   other_target: 'web.settings.git.gitlab.problem.otherTarget',
+  already_connected: 'web.settings.git.gitlab.problem.alreadyConnected',
 }
 const GIT_SERVER_PROBLEMS: Readonly<Record<string, string>> = {
   ...SHARED,
@@ -173,6 +174,7 @@ const GIT_SERVER_PROBLEMS: Readonly<Record<string, string>> = {
   repository_invalid: 'web.settings.git.server.problem.repositoryInvalid',
   repository_unknown: 'web.settings.git.server.problem.repositoryUnknown',
   not_git: 'web.settings.git.server.problem.notGit',
+  already_connected: 'web.settings.git.server.problem.alreadyConnected',
 }
 export const gitLabProblemKey = (reason: string | null): string => problemKeyOf(GITLAB_PROBLEMS, reason)
 export const gitServerProblemKey = (reason: string | null): string => problemKeyOf(GIT_SERVER_PROBLEMS, reason)

@@ -301,6 +301,9 @@ answers 400 `validation_failed` with `details: [{ path, message, reason }]`, `pa
   proves `read_repository` and `write_repository` with Git smart HTTP; the `git.connection.created` audit row records
   which path worked (`validation_path` `self` or `fallback`).
 - Generic: every clone URL as above; the first one refused names its URL.
+- What another connection of the organisation has is refused as `already_connected`: the project or group of a GitLab token on
+  `token`, a clone URL of a generic server on `cloneUrls`. Its new token goes to `git.connections.rotate`. The dialogs for Azure
+  DevOps and Bitbucket say it while the address is typed, and take the connection.
 - A host that does not answer within 10 s: `host did not answer within 10 s` on `baseUrl`. A host answering 5xx:
   `host answered with a server error`; 429: `host asks to slow down`. A redirect is never followed: `host answered with a redirect; give the final URL`.
 

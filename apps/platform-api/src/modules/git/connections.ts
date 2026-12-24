@@ -195,6 +195,7 @@ const HOST_PROBLEMS: Readonly<Record<string, GitHostProblem>> = {
   personal_token: 'personal_token',
   no_project: 'no_project',
   other_target: 'other_target',
+  already_connected: 'already_connected',
   no_username: 'username_missing',
   clone_url_invalid: 'repository_invalid',
   clone_url_not_found: 'repository_unknown',
@@ -448,6 +449,38 @@ export async function createRelayedConnection(deps: GitTokenDeps, caller: Caller
 
 const alreadyConnected = () => new ApiError('conflict', 'This Git server is connected through this relay already.', { details: { reason: 'already_connected' } })
 
+/**
+ * Refuses what another connection of the organisation has: the project or group of a GitLab token, or a repository of
+ * another Git server. The list of repositories would have each of them twice, and the way on is a new token there. The
+ * forms for Azure DevOps and Bitbucket say it while the address is typed; here only the server can tell.
+ */
+async function requireNew(tx: OrgTx, provider: TokenProvider, base: NormalisedBase, checked: Pick<Checked, 'kind' | 'targetId' | 'generic'>, installationId: string): Promise<void> {
+  // two that connect the same at once: the second waits here, and sees the first
+  if (provider === 'gitlab' || provider === 'generic') await tx.named('git_tokens.lock')`select pg_advisory_xact_lock(hashtextextended(${`git_connections:${tx.orgId}`}, 0))`
+  if (provider === 'gitlab' && checked.targetId !== null) {
+    const rows = await tx.named('git_tokens.same_target')`
+      select 1 from git_token_credentials c join git_installations i on i.id = c.installation_id
+      where i.org_id = ${tx.orgId} and i.provider = 'gitlab' and i.removed_at is null and i.id <> ${installationId}
+        and c.base_url = ${base.baseUrl} and i.account_type = ${checked.kind} and c.target_id = ${checked.targetId}`
+    if (rows.length > 0) throw new ConnectionInputError('token', `the ${checked.kind} of this token is connected already`, 'already_connected')
+  }
+  if (provider === 'generic') {
+    const [taken] = await tx.named('git_tokens.same_repository')<{ clone_url: string }>`
+      select r.clone_url from repositories r join git_installations i on i.id = r.installation_id
+      where i.org_id = ${tx.orgId} and i.provider = 'generic' and i.removed_at is null and i.id <> ${installationId} and r.removed_at is null
+        and r.clone_url in (select jsonb_array_elements_text(${JSON.stringify((checked.generic ?? []).map((g) => g.cloneUrl))}::text::jsonb))
+      order by r.clone_url limit 1`
+    if (taken) throw new ConnectionInputError('cloneUrls', 'another connection has this repository already', 'already_connected', taken.clone_url)
+  }
+}
+
+/** After the transaction that `requireNew` ended: its refusal as the form reads it, with an audit row. */
+async function refusedAsKnown(deps: GitTokenDeps, caller: Caller, provider: TokenProvider, host: string, operation: 'create' | 'add_repositories', installationId: string | null, err: unknown): Promise<never> {
+  if (!(err instanceof ConnectionInputError)) throw err
+  await auditRefusal(deps, caller, provider, host, err.reason, operation, installationId)
+  throw inputRefused(err, provider)
+}
+
 /** Whether another connection goes to this server through this relay. */
 async function relayedElsewhere(tx: OrgTx, relay: { connectionId: string; source: string }, installationId: string | null): Promise<boolean> {
   const rows = await tx.named('git_tokens.relayed')`
@@ -486,9 +519,10 @@ async function storeConnection(
   const at = new Date(deps.now())
   const warnings = new Set<ConnectionWarning>()
   if (!checked.canPush) warnings.add('cannot_push')
-  const repositoryIds = await deps.db.withOrg(
+  const stored = deps.db.withOrg(
     caller.orgId,
     async (tx) => {
+      if (!relay) await requireNew(tx, provider, base, checked, installationId)
       // two that connect the same server at once: the second waits here, and sees the first
       if (relay && !(await relayOfConnection(tx, relay.connectionId, { lock: true }))) throw new ApiError('not_found')
       if (relay && (await relayedElsewhere(tx, relay, null))) throw alreadyConnected()
@@ -537,6 +571,7 @@ async function storeConnection(
     },
     { name: 'git_tokens.create', userId: caller.userId },
   )
+  const repositoryIds = await stored.catch((err) => refusedAsKnown(deps, caller, provider, base.host, 'create', null, err))
   deps.logger.info('Git connection validated', { event: 'git_connection_validated', result: 'valid', provider, host: base.host, installation_id: installationId, validation_path: checked.validationPath, repositories: repositoryIds.length })
   return { installationId, repositoryIds, warnings: [...warnings], unfinished: Boolean(checked.bitbucket?.branchesLeft) }
 }
@@ -735,10 +770,11 @@ export async function addRepositories(deps: GitTokenDeps, caller: Caller, instal
   }
   const at = new Date(deps.now())
   const warnings = new Set<ConnectionWarning>()
-  const ids = await deps.db.withOrg(
+  const added = deps.db.withOrg(
     caller.orgId,
     async (tx) => {
       const checked = { generic: probes } as Checked
+      await requireNew(tx, 'generic', base, checked, installationId)
       const before = new Set((await tx.named('git_tokens.live_ids')<{ id: string }>`select id from repositories where installation_id = ${installationId} and removed_at is null`).map((r) => r.id))
       // one that the connection has already is read again, and is no new one
       const repositoryIds = (await storeRepositories(tx, installationId, 'generic', checked, base, at, warnings)).ids.filter((id) => !before.has(id))
@@ -750,6 +786,7 @@ export async function addRepositories(deps: GitTokenDeps, caller: Caller, instal
     },
     { name: 'git_tokens.add' },
   )
+  const ids = await added.catch((err) => refusedAsKnown(deps, caller, 'generic', base.host, 'add_repositories', installationId, err))
   if (probes!.some((p) => !p.probe.canPush)) warnings.add('cannot_push')
   return { installationId, repositoryIds: ids, warnings: [...warnings] }
 }

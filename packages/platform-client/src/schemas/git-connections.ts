@@ -109,6 +109,8 @@ export const GIT_HOST_PROBLEMS = [
   'no_project',
   // a new token for a connection of another project or group
   'other_target',
+  // the project or group of the token, or a repository, that another connection has
+  'already_connected',
   'username_missing',
   // a repository of a server that lists none itself
   'repository_invalid',

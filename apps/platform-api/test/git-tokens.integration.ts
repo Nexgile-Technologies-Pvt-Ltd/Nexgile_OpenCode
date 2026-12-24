@@ -176,6 +176,24 @@ describe('GitLab connections', () => {
     expect(s.metrics.render()).toContain('git_token_validations_total{provider="gitlab",result="valid"} 1')
   })
 
+  test('another token of a project that is connected: 400 naming the token, twice at once too; removed, it can be connected again', async () => {
+    const s = await setup()
+    const { token, projectId } = aProject(s)
+    const other = aProject(s, undefined, { id: projectId }).token
+    const both = await Promise.all([create(s, gitlabBody(token)), create(s, gitlabBody(other))])
+    expect(both.map((r) => r.status).sort()).toEqual([201, 400])
+    const refused = both.find((r) => r.status === 400)!
+    expect(refused.body.error.details).toEqual([{ path: 'token', message: 'the project of this token is connected already', reason: 'already_connected' }])
+    expect(await rows(s)).toEqual({ installations: 1, credentials: 1, repositories: 1 })
+    expect((await audits(s, 'git.connection.validation_failed')).map((a) => a.details.reason)).toEqual(['already_connected'])
+
+    const second = aProject(s, undefined, { id: projectId + 1 })
+    expect((await create(s, gitlabBody(second.token))).status).toBe(201)
+    const id = both.find((r) => r.status === 201)!.body.installation.id as string
+    expect((await call(s, s.admin, 'DELETE', `/api/v1/orgs/${s.org.id}/git/installations/${id}`, { confirm: `acme/app-${projectId}` })).status).toBe(200)
+    expect((await create(s, gitlabBody(other))).status).toBe(201)
+  })
+
   test('a token with only read_repository: 400 validation_failed naming read_api, nothing stored, the refusal audited', async () => {
     const s = await setup()
     const { token } = aProject(s, ['read_repository'])
@@ -432,6 +450,21 @@ describe('generic connections', () => {
     const again = await add(app!)
     expect([again.status, again.body.repositories]).toEqual([201, []])
     expect((await repoList(s)).map((x) => x.fullName)).toEqual(['team/app'])
+  })
+
+  test('a repository that another connection has: 400 naming its address, for a new connection and for one more repository', async () => {
+    const s = await setup()
+    const g = aGenericServer(s)
+    expect((await create(s, genericBody(g, ['https://git.test/team/app.git']))).status).toBe(201)
+    const refused = [{ path: 'cloneUrls', message: 'another connection has this repository already', reason: 'already_connected', url: 'https://git.test/team/app.git' }]
+    expect((await create(s, genericBody(g, ['https://git.test/team/lib.git', 'https://git.test/team/app.git']))).body.error.details).toEqual(refused)
+    const lib = await create(s, genericBody(g, ['https://git.test/team/lib.git']))
+    expect(lib.status).toBe(201)
+    const more = (url: string) => call(s, s.admin, 'POST', connections(s, `/${lib.body.installation.id}/repositories`), { cloneUrls: [url] }, { 'Idempotency-Key': crypto.randomUUID() })
+    expect((await more('https://git.test/team/app.git')).body.error.details).toEqual(refused)
+    // its own repository once more changes nothing
+    expect((await more('https://git.test/team/lib.git')).status).toBe(201)
+    expect((await repoList(s)).map((x) => x.fullName).sort()).toEqual(['team/app', 'team/lib'])
   })
 
   test('more repositories and one less: added after a probe, removed with the hook queued; GitLab connections refuse both', async () => {

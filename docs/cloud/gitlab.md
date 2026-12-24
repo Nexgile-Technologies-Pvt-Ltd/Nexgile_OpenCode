@@ -114,6 +114,7 @@ projects. Nothing is written. Nexgile says the first thing that is missing:
 | GitLab refused the token | Compare it, or make a new one: it may have ended or been revoked |
 | The token lacks a scope | Make a new one with the scopes from above: they cannot be changed later |
 | This is the token of a person | Make one in the settings of the project or the group |
+| The project or group of this token is connected already | Choose **Replace sign-in** at the connection that is there |
 | The token sees no project | The group is empty, or the role is lower than **Reporter** |
 | This address leads into a private network | Connect the server [through a relay](/guides/connect-git-relay) |
 | The server did not answer | Nexgile cannot reach the server: look at the firewall and at the server's certificate |

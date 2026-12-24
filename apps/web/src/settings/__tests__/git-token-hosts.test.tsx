@@ -163,6 +163,6 @@ test('the guides can be shown, and have the names of the buttons, the fields and
   // what the page says is wrong is in the guide in the same words
   const source = (id: keyof typeof NAMES) => readFileSync(join(REPO, GUIDE_FILES[id]), 'utf8')
   const beginning = (key: string) => `| ${en(git(key)).split(/[.,:]/)[0]!} |`
-  for (const key of ['gitlab.problem.notGitLab', 'gitlab.problem.tokenRefused', 'gitlab.problem.scopeMissing', 'gitlab.problem.personalToken', 'gitlab.problem.noProject', 'host.problem.unreachable']) expect(source('connect-gitlab')).toContain(beginning(key))
+  for (const key of ['gitlab.problem.notGitLab', 'gitlab.problem.tokenRefused', 'gitlab.problem.scopeMissing', 'gitlab.problem.personalToken', 'gitlab.problem.noProject', 'gitlab.problem.alreadyConnected', 'host.problem.unreachable']) expect(source('connect-gitlab')).toContain(beginning(key))
   for (const key of ['server.problem.tokenRefused', 'host.problem.redirect', 'host.problem.unreachable']) expect(source('connect-git-server')).toContain(beginning(key))
 })

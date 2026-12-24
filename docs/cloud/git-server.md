@@ -52,6 +52,7 @@ each repository as `git clone` does. Nothing is written. Nexgile says what is mi
 | The server refused the user name or the token | Compare both, and check that the user may read the repository |
 | The server has no repository at this address | Compare the address. Some servers say this also when the user may not see it |
 | No Git repository answers at this address | Copy the HTTPS address from the page of the repository, where it says how to clone it |
+| The address is connected already | Choose **Replace sign-in** at the connection that is there, or leave the repository out |
 | This address leads into a private network | Connect the server [through a relay](/guides/connect-git-relay) |
 | The server sends Nexgile on to another address | Enter the address at which your browser arrives |
 | The server did not answer | Nexgile cannot reach the server: look at the firewall and at the server's certificate |
