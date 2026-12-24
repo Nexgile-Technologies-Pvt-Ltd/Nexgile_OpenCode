@@ -84,6 +84,9 @@ export const KEYS = {
 
   // Crafty: the model menu's last pick (connection, model, thinking level) for the next question
   craftyModelChoice: 'crafty-model-choice',
+
+  // The setup of a cloud workspace without an AI connection was skipped (workspace-scoped via suffix)
+  aiSetupSkipped: 'ai-setup-skipped',
 } as const
 
 export type StorageKey = typeof KEYS[keyof typeof KEYS]

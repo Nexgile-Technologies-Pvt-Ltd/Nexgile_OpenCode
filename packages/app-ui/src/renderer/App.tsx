@@ -117,6 +117,7 @@ import {
   markLiveBackgroundTasksOrphaned,
 } from '@/components/app-shell/background-task-chip-state'
 import { attachmentsNotSentText } from '@/lib/attachments-not-sent'
+import { rememberAiSetupSkipped, stateAtStart } from '@/lib/ai-setup-skip'
 import { filesAreHere, showFileLabel } from '@/lib/file-place'
 import { getFileManagerName } from '@/lib/platform'
 import { rendererLog } from '@/lib/logger'
@@ -134,6 +135,11 @@ import '@/lib/terminal-context'
 import '@/lib/problems-context'
 
 type AppState = 'loading' | 'onboarding' | 'reauth' | 'ready'
+
+/** The workspace of this window, or the only one a cloud workspace's page has. */
+async function readWorkspaceId(): Promise<string | null> {
+  return await window.electronAPI.getWindowWorkspace() ?? (await window.electronAPI.getWorkspaces())[0]?.id ?? null
+}
 
 /** Type for the Jotai store returned by useStore() */
 type JotaiStore = ReturnType<typeof getDefaultStore>
@@ -751,6 +757,13 @@ export default function App() {
     setAppState('ready')
   }, [])
 
+  // "Skip for now" in a cloud workspace: a reload or a link into the workspace does not ask again
+  const handleOnboardingSkip = useCallback(async () => {
+    const workspaceId = await readWorkspaceId().catch(() => null)
+    if (workspaceId) rememberAiSetupSkipped(workspaceId)
+    await handleOnboardingComplete()
+  }, [handleOnboardingComplete])
+
   // Onboarding hook — onConfigSaved fires immediately when billing is saved,
   // ensuring connection state updates before the wizard closes.
   const onboarding = useOnboarding({
@@ -787,12 +800,9 @@ export default function App() {
         const needs = await window.electronAPI.getSetupNeeds()
         setSetupNeeds(needs)
 
-        if (needs.isFullyConfigured) {
-          setAppState('ready')
-        } else {
-          // New user or needs setup - show onboarding
-          setAppState('onboarding')
-        }
+        // New user or needs setup: the onboarding, once for a cloud workspace whose setup was skipped
+        const workspaceId = needs.isFullyConfigured || providerHost !== 'cloud' ? wsId : await readWorkspaceId()
+        setAppState(stateAtStart({ isFullyConfigured: needs.isFullyConfigured, providerHost, workspaceId }))
       } catch (error) {
         console.error('Failed to check auth state:', error)
         // If check fails, show onboarding to be safe
@@ -2429,7 +2439,7 @@ export default function App() {
             onContinue={onboarding.handleContinue}
             onBack={onboarding.handleBack}
             onSelectProvider={onboarding.handleSelectProvider}
-            onSkip={providerHost === 'cloud' ? handleOnboardingComplete : undefined}
+            onSkip={providerHost === 'cloud' ? handleOnboardingSkip : undefined}
             onSelectApiSetupMethod={onboarding.handleSelectApiSetupMethod}
             onSubmitCredential={onboarding.handleSubmitCredential}
             onSubmitLocalModel={onboarding.handleSubmitLocalModel}

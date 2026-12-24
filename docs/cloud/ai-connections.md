@@ -40,7 +40,8 @@ from the start. Any other has no AI connection: the first time its owner opens i
 provider**, as the desktop app does on a first start. **Skip for now** goes on to the workspace without one; the message box then
 says "This workspace has no AI connection yet. Add one to start a chat.", with a link to **Settings > AI Provider**. An editor or
 viewer who opens a workspace without a connection sees why they cannot add one and **Continue to the workspace**; their
-message box says to ask the workspace's owner.
+message box says to ask the workspace's owner. The browser remembers both answers for each workspace, so a reload or a
+link into the workspace does not ask again.
 
 ## Which providers work in the cloud
 
