@@ -424,6 +424,10 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     if (scrollViewportRef.current) endFollow.startMove(scrollViewportRef.current)
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [endFollow])
+  const jumpToEnd = React.useCallback(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'instant' })
+    if (scrollViewportRef.current) endFollow.placed(scrollViewportRef.current)
+  }, [endFollow])
   // Mirror isFocusedPanel into a ref so the ResizeObserver closure reads the latest value
   const isFocusedPanelRef = React.useRef(isFocusedPanel)
   isFocusedPanelRef.current = isFocusedPanel
@@ -1284,12 +1288,14 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
     const resizeObserver = new ResizeObserver(() => {
+      // Less content than before (a list of steps folded up): the browser may have moved the chat up, not the person
+      endFollow.placed(viewport)
       // Nothing to follow without turns; a task brief, read from the top, stays at its top
       if (totalTurnCountRef.current === 0) return
 
       // Unfocused panels: always scroll to bottom instantly (user isn't reading them)
       if (!isFocusedPanelRef.current) {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'instant' })
+        jumpToEnd()
         return
       }
 
@@ -1301,7 +1307,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       debounceTimer = setTimeout(() => {
         // A chat that was just opened stood at its end before a card in it had its picture: no motion, but the end again
         const justOpened = Date.now() < skipSmoothScrollUntilRef.current
-        if (justOpened) messagesEndRef.current?.scrollIntoView({ behavior: 'instant' })
+        if (justOpened) jumpToEnd()
         else smoothScrollToEnd()
       }, 200)
     })
@@ -1318,6 +1324,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       if (totalTurnCountRef.current === 0) return
       if (isFocusedPanelRef.current && !endFollow.follows) return
       viewport.scrollTop = viewport.scrollHeight
+      endFollow.placed(viewport)
     })
     viewportObserver.observe(viewport)
 
@@ -1359,7 +1366,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
     requestAnimationFrame(() => {
       if (isFocusedPanelRef.current) smoothScrollToEnd()
-      else messagesEndRef.current?.scrollIntoView({ behavior: 'instant' })
+      else jumpToEnd()
     })
   }, [session?.id, messageCount, lastMessageId, lastMessageRole])
 
@@ -1479,6 +1486,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     if (!viewport) return
     // Adjust scroll to maintain position relative to content
     viewport.scrollTop += delta
+    endFollow.placed(viewport)
   }, [])
 
   // An MCP server's request for input (MCP-07): shown after permissions and credentials

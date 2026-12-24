@@ -27,6 +27,29 @@ describe('EndFollow', () => {
     expect(end.follows).toBe(true)
   })
 
+  it('stays with the end when the message box shrinks after sending and the app moves the chat up by that much (#1113)', () => {
+    const { at, end } = chat(1000)
+    at.scrollHeight = 1080 // the message that was sent
+    end.startMove(at)
+    at.scrollTop -= 26
+    at.clientHeight += 26
+    end.placed(at)
+    at.scrollHeight = 1300 // the answer begins before the scroll event comes
+    end.scrolled(at)
+    expect(end.follows).toBe(true)
+  })
+
+  it('stays with the end when a list of steps folds up and the answer grows before the scroll event comes (#1113)', () => {
+    const { at, end } = chat(1400)
+    end.scrolled(at)
+    at.scrollHeight = 1100
+    at.scrollTop = 500 // the browser takes the chat back to what is left
+    end.placed(at)
+    at.scrollHeight = 1480
+    end.scrolled(at)
+    expect(end.follows).toBe(true)
+  })
+
   it('leaves the end when the person scrolls up, also against the chat\'s own motion, and follows again back there', () => {
     const { at, end, to } = chat(1000)
     to(300)
