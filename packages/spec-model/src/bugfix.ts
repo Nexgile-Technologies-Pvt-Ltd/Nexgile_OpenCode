@@ -17,6 +17,7 @@
  */
 import { parseEarsStatement, renderEars } from './ears.ts';
 import { criterionLanguage, documentLanguage, EARS_LANGUAGES, isTranslatedHeading, labelled, languageFrontMatter, systemWord, type SpecLanguage } from './ears-languages.ts';
+import { hasPlaceholder } from './placeholders.ts';
 import { STARTER_TEXTS } from './starter-texts.ts';
 
 export type BugfixSectionId = 'current' | 'expected' | 'unchanged' | 'rootCause';
@@ -107,11 +108,6 @@ function isPlaceholder(text: string | undefined): boolean {
   return stripped.length === 0;
 }
 
-/** `<placeholder>` text outside inline code. */
-function hasPlaceholders(text: string): boolean {
-  return /<[a-z][^<>\n`]*>/i.test(text.replace(/`[^`]*`/g, ''));
-}
-
 /**
  * What is missing before bugfix.md can be approved. LNG-3: `language` is the one its messages name headings and the
  * form of a criterion in; absent: the document's own.
@@ -125,7 +121,7 @@ export function validateBugfixMd(markdown: string | BugfixDocument, language?: S
     const text = doc.sections[s.id];
     if (text === undefined) issues.push({ section: s.id, severity: 'error', message: `Missing "## ${headings[s.id].text}" section.` });
     else if (isPlaceholder(text)) issues.push({ section: s.id, severity: 'error', message: `"${headings[s.id].text}" is still empty.` });
-    else if (hasPlaceholders(text)) issues.push({ section: s.id, severity: 'error', message: `"${headings[s.id].text}" still has template placeholders (<…>).` });
+    else if (hasPlaceholder(text)) issues.push({ section: s.id, severity: 'error', message: `"${headings[s.id].text}" still has template placeholders (<…>).` });
   }
   if (doc.sections.current && !isPlaceholder(doc.sections.current) && doc.reproductionSteps.length === 0) {
     issues.push({ section: 'current', severity: 'warning', message: `${headings.current.text} has no numbered steps to reproduce.` });

@@ -49,6 +49,12 @@ describe('analyzeRequirements', () => {
     expect(begun.findings.some((f) => f.message.includes('name the system in'))).toBe(false);
   });
 
+  it('a comparison or bold text in a criterion is no placeholder of a template', () => {
+    const doc = (criterion: string) => analyzeRequirements(`### Requirement 1: Dome\n#### Acceptance Criteria\n1. ${criterion}`).findings.some((f) => f.message === 'Criterion 1.1 still has template placeholders.');
+    expect(doc('IF the load is < 5 kg and the wind is > 3 m/s THEN THE dome SHALL show the word <b>Closed</b>')).toBe(false);
+    expect(doc('IF the load is <limit> kg THEN THE dome SHALL close')).toBe(true);
+  });
+
   it('finds ambiguities and EARS problems', () => {
     expect(msgs.some((m) => m.startsWith('ambiguity|1.3|') && m.includes('"fast"'))).toBe(true);
     expect(msgs.some((m) => m.startsWith('ears|1.3|'))).toBe(true);

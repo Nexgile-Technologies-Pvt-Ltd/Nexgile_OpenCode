@@ -19,6 +19,7 @@ import type { QualityTopic } from './quality-catalogue.ts';
 import { isQualityTitle, qualityTopicOfVague } from './quality-note.ts';
 import { VariantSpan } from './variant-checks.ts';
 import { variantKey, type ProjectVariants, type VariantValue } from './variant-marks.ts';
+import { hasPlaceholder } from './placeholders.ts';
 import { placeholdersIn } from './variant-view.ts';
 
 export type FindingCategory = 'inconsistency' | 'ambiguity' | 'missing-edge-case' | 'structure' | 'ears';
@@ -165,7 +166,7 @@ function holdTogether(a: PreparedCriterion, b: PreparedCriterion): boolean {
 }
 
 /** Whether a criterion still has a placeholder of its template, such as `<trigger>`. */
-const unfilled = (criterion: { text: string }): boolean => /<[^>]+>/.test(criterion.text);
+const unfilled = (criterion: { text: string }): boolean => hasPlaceholder(criterion.text);
 
 /** What the pair checks read of a criterion, worked out once. */
 export interface PreparedCriterion {
@@ -476,7 +477,7 @@ export function analyzeRequirements(
 
   // --- ambiguity ---
   for (const { req, c } of allCriteria) {
-    if (/<[^>]+>/.test(c.text)) continue;
+    if (unfilled(c)) continue;
     const hits = new Set<string>();
     const { checks } = EARS_LANGUAGES[c.language ?? documentLanguage];
     for (const { kind, word } of vagueWords(c.text, c.language ?? documentLanguage)) {

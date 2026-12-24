@@ -81,6 +81,20 @@ export function withoutCodeSpans(line: string): string {
   return out
 }
 
+/** Formatting that somebody writes as HTML in a sentence, such as `<b>` or `<a href="…">`; none is a word of a template. */
+const FORMATTING = /^(?:a|abbr|b|br|code|del|em|i|img|ins|kbd|mark|p|s|small|span|strong|sub|sup|u)(?:\s+[a-z-]+\s*=.*|\s*\/)?$/i
+
+/**
+ * Whether a sentence still has a part in angle brackets to fill in: `<trigger>`, or one of a team's own template. Not
+ * one: a comparison ("< 5 kg and > 3 m/s"), an address (`<https://…>`), formatting (`<b>`) and code between backticks.
+ */
+export function hasPlaceholder(text: string): boolean {
+  for (const [, inside] of withoutCodeSpans(text).matchAll(/(?<!\\)<(\p{L}[^<>\n]*)>/gu)) {
+    if (!FORMATTING.test(inside!) && !/^\S+(?::\/\/|@)\S+$/.test(inside!)) return true
+  }
+  return false
+}
+
 /** Every template placeholder of `markdown`, in order, outside code spans and fenced code blocks. */
 export function findTemplatePlaceholders(markdown: string): PlaceholderFinding[] {
   const out: PlaceholderFinding[] = []

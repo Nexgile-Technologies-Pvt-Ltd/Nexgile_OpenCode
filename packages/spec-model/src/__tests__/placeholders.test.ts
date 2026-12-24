@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'bun:test';
 import { EARS_PATTERNS, lintEarsRequirements, parseRequirementsMd, renderEars } from '../ears.ts';
 import { lintEars } from '../grammar/index.ts';
-import { findTemplatePlaceholders, TEMPLATE_PLACEHOLDERS } from '../placeholders.ts';
+import { findTemplatePlaceholders, hasPlaceholder, TEMPLATE_PLACEHOLDERS } from '../placeholders.ts';
 
 const where = (markdown: string) => findTemplatePlaceholders(markdown).map((f) => [f.line, f.column, f.placeholder]);
 
@@ -69,5 +69,23 @@ describe('findTemplatePlaceholders', () => {
     const started = performance.now();
     expect(findTemplatePlaceholders(`${line}\n${'`'.repeat(3000)}`)).toHaveLength(10_000);
     expect(performance.now() - started).toBeLessThan(500);
+  });
+});
+
+describe('hasPlaceholder', () => {
+  it('finds the words of a template and of a team\'s own', () => {
+    for (const text of ['WHEN <trigger> THEN THE shop SHALL pay', 'THE <system name> SHALL answer in <number of ms>', 'WENN <Auslöser> DANN', 'the <input> is empty', '`a` <b2b partner>']) expect([text, hasPlaceholder(text)]).toEqual([text, true]);
+  });
+
+  it('a comparison, formatting, an address, a link and code are none', () => {
+    for (const text of [
+      'IF the load is < 5 kg and the wind is > 3 m/s THEN THE dome SHALL open',
+      'a<5 and b>3',
+      'THE shop SHALL show <b>Sold</b><br/> and <a href="https://a.test/x">more</a>, 5 m<sup>2</sup>',
+      'see <https://a.test/b?c=1> or <desk@a.test>',
+      'THE shop SHALL refuse `<script>` and `a <b c>`',
+      'a \\<word> as typed',
+      '',
+    ]) expect([text, hasPlaceholder(text)]).toEqual([text, false]);
   });
 });
