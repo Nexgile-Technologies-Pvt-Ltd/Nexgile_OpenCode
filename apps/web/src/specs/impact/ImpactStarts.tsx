@@ -121,12 +121,15 @@ export function ImpactStarts({ report, busy, onNames }: ImpactStartsProps) {
   )
 }
 
-/** A spec without links to code: three ways to get a starting point. */
-export function HowToStart({ mayEdit }: { mayEdit: boolean }) {
+/**
+ * A spec without links to code: three ways to get a starting point. Before anybody looked nobody knows whether it has
+ * one, so then the list only says where the look starts.
+ */
+export function HowToStart({ mayEdit, isLooked = true }: { mayEdit: boolean; isLooked?: boolean }) {
   const { t } = useTranslation()
   return (
     <div className="flex min-w-0 max-w-3xl flex-col gap-1 text-label-sm" data-impact-how-to-start="">
-      <p>{t('specs.impact.starts.none')}</p>
+      <p>{t(isLooked ? 'specs.impact.starts.none' : 'specs.impact.starts.before')}</p>
       <ul className="ms-4 list-disc">
         <li>{t(mayEdit ? 'specs.impact.starts.how.name' : 'specs.impact.starts.how.nameByEditor')}</li>
         <li>{t('specs.impact.starts.how.files')}</li>

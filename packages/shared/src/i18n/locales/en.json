@@ -15704,6 +15704,7 @@
   "specs.impact.starts.add": "Add a table, a column or a routine",
   "specs.impact.starts.addAction": "Add and look",
   "specs.impact.starts.addHint": "As the code writes it. A column with its table in front: employees.salary",
+  "specs.impact.starts.before": "The look starts from the code that this spec names. There are three ways to name some:",
   "specs.impact.starts.choose": "This one",
   "specs.impact.starts.chooseLabel": "This one: {{name}}, {{what}}, {{place}}",
   "specs.impact.starts.example": "employees.salary",

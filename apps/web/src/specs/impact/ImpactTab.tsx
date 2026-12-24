@@ -158,7 +158,7 @@ export function ImpactView({ impact, place, mayEdit, asking, problem, onLook, on
           <h2 className="text-label font-semibold">{t('specs.impact.none.title')}</h2>
           <p className="max-w-3xl text-label-sm">{t(mayEdit ? 'specs.impact.none.text' : 'specs.impact.none.textReader')}</p>
           {mayEdit && <PrimaryButton className="self-start" onClick={() => void onLook({})} disabled={busy} aria-disabled={busy} data-impact-look="first">{t('specs.impact.none.action')}</PrimaryButton>}
-          <HowToStart mayEdit={mayEdit} />
+          <HowToStart mayEdit={mayEdit} isLooked={false} />
           {onNames && <AddName names={names} busy={busy} onNames={onNames} />}
         </div>
       )}

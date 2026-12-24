@@ -106,6 +106,9 @@ describe('the tab', () => {
     expect(textOf(html)).toContain('Nobody has looked at what this spec touches yet')
     expect(buttons(html)).toEqual(['Look at what it touches', 'Add and look'])
     for (const how of ['Add the name of a table, a column or a routine below.', 'under Modules and Files', 'under Rule changes']) expect(textOf(html)).toContain(how)
+    // rules can be linked and files named already: whether there is a starting point is known after the first look
+    expect(textOf(html)).toContain('The look starts from the code that this spec names.')
+    expect(textOf(html)).not.toContain('has no starting point')
     const reader = tab(impact(), false)
     expect(buttons(reader)).toEqual([])
     expect(textOf(reader)).toContain('Somebody who may edit the spec can have it looked at.')
@@ -114,6 +117,7 @@ describe('the tab', () => {
   test('a spec without links to code says how to add starting points', () => {
     const value = impact({ report: report({}, { starts: [], names: [], counts: { files: 0, modules: 0, routes: 0, jobs: 0, rules: 0, rulesWithoutTest: 0, rulesTestUnknown: 0, specs: 0 } }) })
     expect(tab(value)).toContain('data-impact-how-to-start')
+    expect(textOf(tab(value))).toContain('This spec has no starting point in the code yet.')
     expect(textOf(tab(value))).not.toContain('Touches nothing')
     expect(textOf(tab(value, false))).toContain('Somebody who may edit the spec adds the name of a table')
   })
