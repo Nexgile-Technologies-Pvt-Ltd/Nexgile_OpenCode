@@ -176,7 +176,7 @@ describe('the page of a list of flags', () => {
     for (const part of ['States that are new: 1. Changed: 1. Gone: 1.', 'state: was “off”, is now “on”', 'state: “20 %”', 'Gone: old-basket · production']) expect(text).toContain(part)
     expect(text).not.toMatch(/new column|column is gone|Rows added/)
     const notice = textOf(render(createElement(ImportedNotice, { result: { table: flagTable({ version: 2, takenOn: '2027-04-04' }), import: item, sourcesChanged: 1 } })))
-    expect(notice).toContain('States that are new: 1. Changed: 1. Gone: 1. 1 requirement rests on a value that changed.')
+    expect(notice).toContain('States that are new: 1. Changed: 1. Gone: 1. 1 value that a requirement rests on changed.')
   })
 })
 
