@@ -80,6 +80,14 @@ describe('the form', () => {
   const people: PeopleLoad = { status: 'ready', value: { people: [KIM, DANA, OLIVIA], truncated: false } }
   const form = (extra: Partial<DeputyFormProps> = {}) => render(<DeputyForm client={{ call: () => new Promise(() => {}) } as unknown as SpecsClient} orgId={id(7)} scope={{ kind: 'mine' }} isNew people={people} draft={draft()} faults={{}} problem={null} busy={false} onChange={() => undefined} {...extra} />)
 
+  test('who stands in can be typed at once, also while the people are read, so that the dialog opens on this field', () => {
+    const field = (status: PeopleLoad) => /<input[^>]*data-person-input[^>]*>/.exec(form({ people: status }))![0]
+    expect(field({ status: 'loading' })).not.toContain('disabled')
+    expect(form({ people: { status: 'loading' } })).not.toContain(en('specs.members.noMatch'))
+    expect(field({ status: 'error' } as PeopleLoad)).toContain('disabled')
+  })
+
+
   test('asks who is away only for somebody else, and in a project not where', () => {
     expect(textOf(form())).not.toContain('Who is away')
     const org = form({ scope: { kind: 'org' } })
