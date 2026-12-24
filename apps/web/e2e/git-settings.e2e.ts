@@ -69,9 +69,9 @@ test('an installation through the fake install flow is listed with its two repos
 
 test('?installed=1: the banner and Create a workspace, once; the query leaves the address', async ({ page, org, fakeGithub, addMember, signInAs }) => {
   const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
-  await page.goto(gitPage(org, '?installed=1'))
+  await page.goto(gitPage(org, `?installed=1&account=${installed.account}`))
   const banner = page.locator('[data-git-installed]')
-  await expect(banner).toContainText(en('cloud.github.installed.title'))
+  await expect(banner).toContainText(en('cloud.github.installed.titleOn', { account: installed.account }))
   await expect(page).toHaveURL(`${stack.web}${gitPage(org)}`)
   await expect(installation(page, installed.account)).toBeVisible()
   await expectNoSeriousViolations(page)
@@ -79,7 +79,11 @@ test('?installed=1: the banner and Create a workspace, once; the query leaves th
   await expect(installation(page, installed.account)).toBeVisible()
   await expect(banner).toHaveCount(0)
 
-  await page.goto(gitPage(org, '?installed=1'))
+  // an account that is not connected here is not repeated from the address
+  await page.goto(gitPage(org, '?installed=1&account=somebody-else'))
+  await expect(installation(page, installed.account)).toBeVisible()
+  await expect(banner).toContainText(en('cloud.github.installed.title'))
+  await expect(banner).not.toContainText('somebody-else')
   await banner.getByRole('button', { name: en('cloud.github.createWorkspace') }).click()
   await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/agents/new`)
 

@@ -2051,6 +2051,7 @@
   "cloud.github.installations.none_personalSpace": "No Git accounts connected to your personal space yet",
   "cloud.github.installed.description": "Choose its repositories when you create a workspace.",
   "cloud.github.installed.title": "The Nexgile GitHub App is installed",
+  "cloud.github.installed.titleOn": "The Nexgile GitHub App is installed on {{account}}",
   "cloud.github.suspended": "Suspended on GitHub",
   "cloud.newWorkspace.askAdmin": "Ask an owner or admin of {{org}} to install the Nexgile GitHub App. Send them the link to this page.",
   "cloud.newWorkspace.back": "Back to Agents",

@@ -707,7 +707,7 @@ describe('the daily validation', () => {
     expect(told[0]!.payload).toMatchObject({ installationId: id, host: 'gitlab.test', label: 'GitLab' })
     expect((await audits(s, 'git.connection.validation_failed')).map((a) => a.details)).toEqual([{ provider: 'gitlab', host: 'gitlab.test', reason: 'token_refused', operation: 'daily' }])
     // one made in the browser has its host as label, which another connection can have too: the account is named
-    const other = aProject(s)
+    const other = aProject(s, undefined, { id: projectId + 1 })
     const { body } = await create(s, gitlabBody(other.token, { label: 'gitlab.test' }))
     s.gitlab.revoke(other.token)
     await validateConnection(deps, s.org.id, body.installation.id)

@@ -145,6 +145,8 @@ export default function GitPage() {
     platform.call('git.installations.list', { params: { orgId: org.orgId } }).then(answer => setInstallations(answer.items), () => {})
   }, [org.orgId])
 
+  // The account the address names is said only when it is on this page: anybody can write an address
+  const installedOn = returned.kind === 'installed' ? (installations?.find(i => i.provider === 'github' && i.accountLogin === returned.account)?.accountLogin ?? null) : null
   const Connect = HOSTS[connecting?.host ?? 'azure_devops'].Dialog
 
   return (
@@ -162,7 +164,7 @@ export default function GitPage() {
       {returned.kind === 'installed' && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-accent/30 bg-accent-tint p-5" role="status" data-git-installed="">
           <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1 text-label-sm">
-            <p className="font-semibold">{t('cloud.github.installed.title')}</p>
+            <p className="font-semibold" {...(installedOn ? { 'data-git-installed-on': installedOn } : {})}>{installedOn ? t('cloud.github.installed.titleOn', { account: installedOn }) : t('cloud.github.installed.title')}</p>
             <p className="text-foreground/70">{t('cloud.github.installed.description')}</p>
           </div>
           {canCreateWorkspace(org.role) && (

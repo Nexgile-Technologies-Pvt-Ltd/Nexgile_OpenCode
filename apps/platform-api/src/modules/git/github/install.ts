@@ -14,7 +14,7 @@
  *    dropped); the installation read with the App JWT (`GET /app/installations/{id}`); refused when another
  *    organisation holds it; else attached, the attempt consumed and a repository sync queued in one transaction.
  *
- * It ends at `/o/<orgSlug>/settings/git?installed=1`, or `?error=<code>` (GIT_INSTALL_ERRORS), with `&account=<login>`
+ * It ends at `/o/<orgSlug>/settings/git?installed=1&account=<login>`, or `?error=<code>` (GIT_INSTALL_ERRORS), with `&account=<login>`
  * for `already_attached` (the account the App is installed on, never the organisation that has it). When GitHub
  * does not answer (timeout, 5xx, rate limit) it is `github_unavailable` and the attempt stays usable for its 15
  * minutes. Every refusal writes `git.installation.attach_refused` and logs `github_install_refused` with the
@@ -288,7 +288,7 @@ export async function completeInstall(git: GitServices, authorizer: Authorizer, 
     // A cached token of an earlier attachment may name permissions the installation no longer has.
     git.tokens?.forgetInstallation(done.installation.id)
     ctx.log.info('GitHub App installation attached', { event: 'github_install_attached', org_id: found1.orgId, installation_id: done.installation.id, reattached: done.reattached })
-    return settingsPath(orgSlug!, 'installed=1')
+    return settingsPath(orgSlug!, `installed=1&account=${encodeURIComponent(accountLogin)}`)
   } catch (err) {
     if (err instanceof Refusal) return refuse(err)
     throw err

@@ -24,7 +24,7 @@ export const INSTALL_ERROR_OTHER_KEY = 'cloud.github.installError.other'
 export const INSTALL_RETURN_PARAMS = ['installed', 'error', 'account'] as const
 
 export type InstallReturn =
-  | { kind: 'installed' }
+  | { kind: 'installed'; account: string | null }
   | { kind: 'error'; key: string; account: string | null }
   /** Nothing went wrong: the owners of the GitHub account have to approve the App first. */
   | { kind: 'waiting'; key: string }
@@ -40,7 +40,7 @@ export function installReturnOf(search: string): InstallReturn {
     const account = known && error === 'already_attached' ? params.get('account')?.slice(0, 255) || null : null
     return { kind: 'error', key: known ? INSTALL_ERROR_KEYS[error as GitInstallError] : INSTALL_ERROR_OTHER_KEY, account }
   }
-  if (params.get('installed') === '1') return { kind: 'installed' }
+  if (params.get('installed') === '1') return { kind: 'installed', account: params.get('account')?.slice(0, 255) || null }
   return { kind: 'none' }
 }
 

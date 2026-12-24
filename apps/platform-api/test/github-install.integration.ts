@@ -53,7 +53,7 @@ describe('install flow', () => {
     const res = await g.w.fetch(callback.toString(), { headers: { cookie: g.members.admin.cookie } })
     expect(res.status).toBe(302)
     const location = res.headers.get('location')!
-    expect(location).toBe(settings(g.org.slug, 'installed=1'))
+    expect(location).toBe(settings(g.org.slug, 'installed=1&account=octo-org'))
     expect(location).not.toContain('/orgs/')
 
     const rows = await installations(g.org.id)
@@ -78,7 +78,7 @@ describe('install flow', () => {
     url.searchParams.set('installation', '42')
     const first = new URL((await fetch(url, { redirect: 'manual' })).headers.get('location')!)
     const ok = await g.w.fetch(first.toString(), { headers: { cookie: g.members.admin.cookie } })
-    expect(ok.headers.get('location')).toBe(settings(g.org.slug, 'installed=1'))
+    expect(ok.headers.get('location')).toBe(settings(g.org.slug, 'installed=1&account=octo-org'))
     // a second code for the same state
     const again = new URL((await fetch(url, { redirect: 'manual' })).headers.get('location')!)
     const res = await g.w.fetch(again.toString(), { headers: { cookie: g.members.admin.cookie } })
@@ -176,7 +176,7 @@ describe('install flow', () => {
     try {
       const cb2 = (await fetch(url, { redirect: 'manual' })).headers.get('location')!
       const r2 = await g.w.fetch(cb2, { headers: { cookie: owner.cookie } })
-      expect(`${r2.status} ${r2.headers.get('location')} ${await r2.text()}`).toBe(`302 ${settings(org.slug, 'installed=1')} `)
+      expect(`${r2.status} ${r2.headers.get('location')} ${await r2.text()}`).toBe(`302 ${settings(org.slug, 'installed=1&account=octo-hidden')} `)
     } finally {
       g.w.clock.now -= 10 * 60_000
     }
@@ -248,7 +248,7 @@ describe('detach', () => {
     const { org, owner } = await g.newOrg('detach')
     // installation 44 (250 repositories) for this organisation
     const out = await g.install(owner, org.id, { installation: 44 })
-    expect(`${out.answer.status} ${out.location} ${out.answer.text}`).toBe(`302 ${settings(org.slug, 'installed=1')} `)
+    expect(`${out.answer.status} ${out.location} ${out.answer.text}`).toBe(`302 ${settings(org.slug, 'installed=1&account=octo-big')} `)
     const inst = (await installations(org.id))[0]!
     await g.until(15_000, async () => (await repoNames(org.id, owner)).length === 100, 'the big installation is synced')
     const wrong = await g.w.call(owner, 'DELETE', `/api/v1/orgs/${org.id}/git/installations/${inst.id}`, { confirm: 'octo-org' })
@@ -271,7 +271,7 @@ describe('detach', () => {
     expect(audit.map((a) => a.details)).toEqual([{ provider: 'github', external_id: '44', repositories_removed: 250 }])
     // detached, the installation can be attached again (to this or another organisation)
     const again = await g.install(owner, org.id, { installation: 44 })
-    expect(again.location).toBe(settings(org.slug, 'installed=1'))
+    expect(again.location).toBe(settings(org.slug, 'installed=1&account=octo-big'))
     const rows = await installations(org.id)
     expect(rows.length).toBe(1)
     expect(rows[0]!.removed_at).toBeNull()

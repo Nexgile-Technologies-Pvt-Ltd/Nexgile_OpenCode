@@ -32,7 +32,8 @@ test('an empty list is "still being read" for two minutes after the connection, 
 
 describe('installReturnOf', () => {
   test('?installed=1', () => {
-    expect(installReturnOf('?installed=1')).toEqual({ kind: 'installed' })
+    expect(installReturnOf('?installed=1')).toEqual({ kind: 'installed', account: null })
+    expect(installReturnOf('?installed=1&account=acme-dev')).toEqual({ kind: 'installed', account: 'acme-dev' })
   })
 
   test("each of PLT-05's codes has its words; only already_attached names the account", () => {
@@ -68,7 +69,7 @@ describe('installReturnOf', () => {
     expect(installReturnOf('')).toEqual({ kind: 'none' })
     expect(installReturnOf('?installed=0')).toEqual({ kind: 'none' })
     expect(installReturnOf('?installed=true')).toEqual({ kind: 'none' })
-    expect(installReturnOf('installed=1')).toEqual({ kind: 'installed' })
+    expect(installReturnOf('installed=1')).toEqual({ kind: 'installed', account: null })
   })
 })
 
