@@ -102,6 +102,8 @@ interface Word {
   number: boolean;
   text: string;
   stem: string;
+  /** Of a number that belongs to a name (`HTTP/2`, `SHA-256`, `OAuth2`): the name. */
+  name?: string;
 }
 
 /** Endings of forms of one word, in the three languages that specs are written in. */
@@ -123,14 +125,21 @@ function plainNumber(written: string): string {
 
 const TOKENS = /\d{1,2}:\d{2}(?!\d)|\d{1,3}(?:[ \u00a0\u202f'’]\d{3})+(?!\d)|\p{N}+(?:[.,]\p{N}+)*|[€$£%]?\p{L}[\p{L}\p{M}]*/gu;
 
-const numberWord = (text: string): Word => ({ number: true, text, stem: text });
+const numberWord = (text: string, name?: string): Word => ({ number: true, text, stem: text, ...(name ? { name } : {}) });
+
+/** The word that a number at `at` is joined to: `http` of `http/2`. Scripts without spaces join every number, so only Latin. */
+function nameBefore(text: string, at: number): string | undefined {
+  const name = /(\p{Script=Latin}{2,})[/-]?$/u.exec(text.slice(Math.max(0, at - 30), at))?.[1];
+  return name && !COMMON.has(name) ? name : undefined;
+}
 
 /** The words of a rule that say what it is about, and its numbers. */
 function wordsOf(text: string): Word[] {
   let plain = ruleKey(text);
   for (const [sign, word] of UNITS) plain = plain.replace(sign, word);
-  return (plain.match(TOKENS) ?? []).flatMap((token): Word[] => {
-    if (/^\p{N}/u.test(token)) return [numberWord(plainNumber(token))];
+  return [...plain.matchAll(TOKENS)].flatMap((m): Word[] => {
+    const token = m[0];
+    if (/^\p{N}/u.test(token)) return [numberWord(plainNumber(token), nameBefore(plain, m.index))];
     const number = NUMBER_WORDS.get(token);
     if (number !== undefined) return number === '1' ? [] : [numberWord(number)];
     return COMMON.has(token) || (token.length < 2 && !/\p{Script=Han}/u.test(token)) ? [] : [{ number: false, text: token, stem: stemOf(token) }];
@@ -164,7 +173,8 @@ interface Read {
   /** What each word counts, by its place. */
   weights: number[];
   total: number;
-  numbers: ReadonlySet<string>;
+  /** Each number, with the name it belongs to if it belongs to one wherever it stands. */
+  numbers: ReadonlyMap<string, string | undefined>;
   /** Every word, small ones too. */
   sentence: readonly string[];
   not: boolean;
@@ -180,7 +190,9 @@ function readAll(texts: readonly string[]): Read[] {
   return all.map((words, i) => {
     const key = ruleKey(texts[i]!);
     const weights = words.map(weight);
-    return { words, weights, total: weights.reduce((n, w) => n + w, 0), numbers: new Set(words.flatMap((w) => (w.number ? [w.text] : []))), sentence: key.match(/[\p{L}\p{N}]+/gu) ?? [], not: NOT.test(key), limited: LIMITS.test(key) };
+    const numbers = new Map<string, string | undefined>();
+    for (const w of words) if (w.number) numbers.set(w.text, numbers.has(w.text) && numbers.get(w.text) !== w.name ? undefined : w.name);
+    return { words, weights, total: weights.reduce((n, w) => n + w, 0), numbers, sentence: key.match(/[\p{L}\p{N}]+/gu) ?? [], not: NOT.test(key), limited: LIMITS.test(key) };
   });
 }
 
@@ -244,7 +256,11 @@ const codeShared = (a: ComparedRule, b: ComparedRule): number => Math.max(0, ...
 // ── the comparison ──────────────────────────────────────────────────────────
 
 function differenceOf(a: Read, b: Read, alike: number): RuleDifference | null {
-  const lacks = (x: Read, y: Read) => [...x.numbers].some((n) => !y.numbers.has(n));
+  // the 2 of HTTP/2 says something else than HTTP/1.1, and nothing about three requests
+  const lacks = (x: Read, y: Read) => {
+    const names = new Set(y.numbers.values());
+    return [...x.numbers].some(([n, name]) => !y.numbers.has(n) && (name === undefined || names.has(name)));
+  };
   if (lacks(a, b) && lacks(b, a)) return 'number';
   if (a.not !== b.not && !a.limited && !b.limited && alike >= SAME_BUT_NOT) return 'negation';
   if (otherTerm(a, b)) return 'term';
@@ -281,7 +297,7 @@ export function compareRules(first: readonly ComparedRule[], second: readonly Co
   for (const { i, j } of candidates) {
     if (partner.has(i) === taken.has(j)) continue;
     const [part, whole] = partner.has(i) ? [b[j]!, a[i]!] : [a[i]!, b[j]!];
-    if (part.total === 0 || shared(part, whole).ofA / part.total < PART_OF || [...part.numbers].some((n) => !whole.numbers.has(n))) continue;
+    if (part.total === 0 || shared(part, whole).ofA / part.total < PART_OF || [...part.numbers.keys()].some((n) => !whole.numbers.has(n))) continue;
     partner.set(i, partner.get(i) ?? j);
     taken.add(j);
     pairs.push({ first: i, second: j, by: 'words', difference: null });

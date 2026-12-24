@@ -55,6 +55,8 @@ describe('a pair that says something else', () => {
     ['Refunds are possible for 14 days.', 'Refunds are possible for 30 days after delivery.', 'number'],
     ['Der Rabatt beträgt 5 %.', 'Der Rabatt beträgt 10 %.', 'number'],
     ['The report runs at 6:00.', 'The report runs at 07:00.', 'number'],
+    ['Calls go over HTTP/2.', 'Calls go over HTTP/1.1.', 'number'],
+    ['注文は500円から送料無料です。', '注文は300円から送料無料です。', 'number'],
     ['A customer can cancel a paid order.', 'A customer cannot cancel a paid order.', 'negation'],
     ['Ein Kunde kann eine bezahlte Bestellung stornieren.', 'Ein Kunde kann eine bezahlte Bestellung nicht stornieren.', 'negation'],
     ['Only owners can invite people.', 'Only admins can invite people.', 'term'],
@@ -84,6 +86,13 @@ describe('the lines of code', () => {
     const second = 'Without a manager, orders of more than 500 € wait for approval.';
     expect(one(said(first), said(second))).toBeNull();
     expect(one(said(first, at('src/order.ts', 12)), said(second, at('src/order.ts', 10, 14)))).toMatchObject({ by: 'code', difference: null });
+  });
+
+  test('a number that is part of a name is no other number than the one of the other rule', () => {
+    const code = at('src/cart.proto', 23, 27);
+    const pair = one(said('The service exposes AddItem, GetCart and EmptyCart and serves them over HTTP/2.', code), said('The cart service serves three requests: add an item, get a cart and empty a cart.', code));
+    expect(pair).toMatchObject({ by: 'code' });
+    expect(pair?.difference).not.toBe('number');
   });
 
   test('of the same lines, each rule finds the one that says the same', () => {
