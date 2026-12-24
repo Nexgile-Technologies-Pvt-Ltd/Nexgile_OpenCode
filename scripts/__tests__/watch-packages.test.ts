@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createServer, type ViteDevServer } from 'vite'
@@ -43,6 +43,7 @@ describe('watchPackages', () => {
     mkdirSync(source, { recursive: true })
     const module = join(source, 'words.ts')
     writeFileSync(module, 'export const word = "first"\n')
+    writeFileSync(join(folder, 'packages', 'shared', 'package.json'), '{ "name": "shared" }\n')
 
     server = await createServer({
       configFile: false,
@@ -71,5 +72,49 @@ describe('watchPackages', () => {
     await Bun.sleep(400)
     writeFileSync(module, 'export const word = "fourth"\n')
     expect(await servedWith(module, 'fourth')).toContain('fourth')
+  }, 60_000)
+
+  it('finds a module that a pull added to a package\'s exports, without a new start', async () => {
+    folder = realpathSync(mkdtempSync(join(tmpdir(), 'nexgile-watch-packages-')))
+    const app = join(folder, 'apps', 'web')
+    const shared = join(folder, 'packages', 'shared')
+    mkdirSync(join(app, 'node_modules', '@words'), { recursive: true })
+    mkdirSync(join(shared, 'src'), { recursive: true })
+    symlinkSync(shared, join(app, 'node_modules', '@words', 'shared'), 'junction')
+    const manifest = (...modules: string[]) => JSON.stringify({ name: '@words/shared', type: 'module', exports: Object.fromEntries(modules.map(name => [`./${name}`, `./src/${name}.ts`])) })
+    writeFileSync(join(shared, 'package.json'), manifest('old'))
+    writeFileSync(join(shared, 'src', 'old.ts'), 'export const word = "old"\n')
+    writeFileSync(join(app, 'old.ts'), 'export * from "@words/shared/old"\n')
+    writeFileSync(join(app, 'new.ts'), 'export * from "@words/shared/new"\n')
+
+    server = await createServer({
+      configFile: false,
+      root: app,
+      cacheDir: join(folder, 'cache'),
+      logLevel: 'silent',
+      server: { middlewareMode: true, ws: false, fs: { allow: [folder] } },
+      optimizeDeps: { noDiscovery: true },
+      plugins: [watchPackages(folder)],
+    })
+    expect((await server.transformRequest('/old.ts'))?.code).toContain('old')
+    await expect(server.transformRequest('/new.ts')).rejects.toThrow('./new')
+
+    writeFileSync(join(shared, 'src', 'new.ts'), 'export const word = "new"\n')
+    // Gone for a while, as during a rebase. Vite reads it once more, and no longer watches it.
+    rmSync(join(shared, 'package.json'))
+    await Bun.sleep(400)
+    writeFileSync(join(shared, 'package.json'), manifest('old'))
+    await expect(server.transformRequest('/new.ts')).rejects.toThrow('./new')
+    await Bun.sleep(400)
+    const saved = join(shared, 'package.json.saving')
+    writeFileSync(saved, manifest('old', 'new'))
+    renameSync(saved, join(shared, 'package.json'))
+    const end = Date.now() + 10_000
+    let code = ''
+    while (!code && Date.now() < end) {
+      code = await server.transformRequest('/new.ts').then(result => result?.code ?? '', () => '')
+      if (!code) await Bun.sleep(50)
+    }
+    expect(code).toContain('/src/new.ts')
   }, 60_000)
 })
