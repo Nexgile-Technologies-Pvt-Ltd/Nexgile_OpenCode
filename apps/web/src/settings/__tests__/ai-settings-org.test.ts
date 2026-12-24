@@ -46,6 +46,8 @@ import {
   policyFormOf,
   policyProblems,
   presetLabel,
+  reloadedConnectionForm,
+  reloadedPolicyForm,
   slugFromName,
   updateBody,
   withPreset,
@@ -287,6 +289,14 @@ describe('the bodies the page sends', () => {
     expect(slugFromName('Platform default', ['platform-default-2'])).toBe('platform-default-3')
   })
 
+  test('Edit after Reload: their change and the edits, so Save sends only the edits', () => {
+    const before = stored()
+    const theirs = stored({ version: 4, name: 'Acme OpenAI EU', models: [...before.models, 'gpt-6-luna'] })
+    const edited = { ...connectionFormOf(before), models: `${connectionFormOf(before).models}\ngpt-6-sol`, scope: 'selected' as const, workspaceIds: [WS_A] }
+    expect(updateBody(reloadedConnectionForm(edited, before, theirs), theirs)).toEqual({ expectedVersion: 4, models: [...theirs.models, 'gpt-6-sol'], workspaceScope: 'selected', workspaceIds: [WS_A] })
+    expect(updateBody(reloadedConnectionForm(connectionFormOf(before), before, theirs), theirs)).toBeNull()
+  })
+
   test('Edit: only what changed, with the version the page read; nothing when nothing changed; never a key', () => {
     const connection = stored()
     expect(updateBody(connectionFormOf(connection), connection)).toBeNull()
@@ -379,6 +389,24 @@ describe('the policy form', () => {
     expect(policyChanged({ ...policyFormOf(stored), models: 'gpt-4.1*\nclaude-*' }, stored)).toBe(true)
     expect(policyChanged({ ...policyFormOf(stored), limitModels: false }, stored)).toBe(true)
     expect(policyChanged({ ...policyFormOf(stored), allowWorkspaceConnections: false }, stored)).toBe(true)
+  })
+
+  test('Reload after somebody else saved first shows their change and keeps the edits, in a list the changes of both', () => {
+    const before = policy({ allowedModels: ['gpt-4.1*', 'old-*'], version: 1 })
+    const theirs = policy({ allowedModels: ['gpt-4.1*', 'old-*', 'claude-*'], defaultConnectionSlug: 'acme-openai', version: 2 })
+    const edited = { ...policyFormOf(before), models: 'gpt-4.1*\nmistral-*', permissionMode: 'ask' as const, limitMcpServers: true, mcpServers: 'docs' }
+    const reloaded = reloadedPolicyForm(edited, before, theirs)
+    expect(policyBody(reloaded, theirs.version)).toEqual({
+      expectedVersion: 2,
+      allowedModels: ['gpt-4.1*', 'claude-*', 'mistral-*'],
+      allowedMcpServers: ['docs'],
+      defaultPermissionMode: 'ask',
+      allowWorkspaceConnections: true,
+      defaultConnectionSlug: 'acme-openai',
+    })
+    expect(reloadedPolicyForm(policyFormOf(before), before, theirs)).toEqual(policyFormOf(theirs))
+    // they switched the list off that this person left alone
+    expect(policyBody(reloadedPolicyForm({ ...policyFormOf(before), permissionMode: 'safe' }, before, policy({ version: 2 })), 2)).toMatchObject({ allowedModels: null, defaultPermissionMode: 'safe' })
   })
 
   test('the default shared connection must be one of the organisation\'s', () => {

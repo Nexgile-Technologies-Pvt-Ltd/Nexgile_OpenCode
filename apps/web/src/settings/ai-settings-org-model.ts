@@ -55,6 +55,7 @@ import { getCatalogProvider } from '@nexgile/shared/config/provider-catalog'
 import { PI_PREFERRED_DEFAULTS } from '@nexgile/shared/config/preferred-models'
 import { toPiProviderId } from '@nexgile/shared/config/pi-provider-ids'
 import { codeOf, detailString, reasonOf, statusOf } from '../shell/errors'
+import { keepEdits, mergeLists } from './keep-edits'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -584,6 +585,23 @@ export function modelIdVerdict(form: Pick<PolicyForm, 'limitModels' | 'models'>,
   if (!id) return null
   if (!form.limitModels) return 'notManaged'
   return isModelAllowed({ allowedModels: linesOf(form.models) }, id) ? 'allowed' : 'notAllowed'
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Two people at once
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The lines of a list that two people changed: the changes of both. */
+const mergeText = (mine: string, base: string, theirs: string): string => linesText(mergeLists(linesOf(mine), linesOf(base), linesOf(theirs)))
+
+/** The form of Edit after Reload, when somebody else saved first (409 `version_conflict`): their change, with this person's edits kept. */
+export function reloadedConnectionForm(form: ConnectionForm, before: AiConnection, stored: AiConnection): ConnectionForm {
+  return keepEdits(form, connectionFormOf(before), connectionFormOf(stored), { models: mergeText })
+}
+
+/** The policy form after Reload, the same way. */
+export function reloadedPolicyForm(form: PolicyForm, before: AiPolicy, stored: AiPolicy): PolicyForm {
+  return keepEdits(form, policyFormOf(before), policyFormOf(stored), { models: mergeText, mcpServers: mergeText })
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

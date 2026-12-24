@@ -107,8 +107,9 @@ without the ends of the keys.
   keys (the shared rules above, the key's length and characters, 100 globs of 200 characters) before sending anything.
   A field the server still refuses shows the server's reason under it.
 - **Two admins at once**: when the answer is 409 `version_conflict`, the dialog or the policy form says "Someone else
-  changed these settings. Reload to see their change; your edits are kept below." with **Reload**, which shows the
-  stored values; the edits stay until then.
+  changed these settings. Reload to see their change; your edits are kept below." with **Reload**, which shows what
+  they saved and keeps what you changed: a field that one of you changed has that change, a list has the changes of both, and
+  where you both changed one other field, yours is kept.
 
 ### The models of a server of your own
 

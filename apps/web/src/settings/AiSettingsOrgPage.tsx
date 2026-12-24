@@ -63,6 +63,7 @@ import {
   policyBody,
   policyChanged,
   policyFormOf,
+  reloadedPolicyForm,
   policyProblems,
   presetLabel,
   PROVIDER_TYPE_KEYS,
@@ -436,9 +437,9 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
     setBusy(true)
     try {
       const answer = await platform.call('ai.policy.get', { params: { orgId: org.orgId } })
+      setForm(reloadedPolicyForm(form, base, answer.policy))
       setBase(answer.policy)
       onStored(answer.policy)
-      setForm(policyFormOf(answer.policy))
       setProblem(null)
     } catch (error) {
       setProblem(aiProblem(error))

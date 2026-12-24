@@ -41,6 +41,7 @@ import {
   orgPresetOptions,
   presetOption,
   PROVIDER_TYPE_KEYS,
+  reloadedConnectionForm,
   slugFromName,
   takesModelDetails,
   updateBody,
@@ -150,8 +151,8 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
     try {
       const fresh = await onReload()
       if (fresh) {
+        setForm(stored ? reloadedConnectionForm(form, stored, fresh) : connectionFormOf(fresh))
         setStored(fresh)
-        setForm(connectionFormOf(fresh))
         setTouched(new Set())
         setProblem(null)
       } else {

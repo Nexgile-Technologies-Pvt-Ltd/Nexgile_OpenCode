@@ -12,7 +12,7 @@
  *   hand answers 403; an admin of another organisation gets 404;
  * - two admins save the policies at once: the second gets 409 `version_conflict`, the page shows
  *   `web.settings.ai.changedElsewhere` with that admin's edits kept, the stored policy is the first admin's, and
- *   Reload shows it;
+ *   Reload shows it with those edits kept;
  * - with runner containers (`NEXGILE_DEV_RUNNERS=provider`; skipped without them): a connection an admin shares with
  *   all workspaces reaches a running workspace within 60 s, listed in its Settings > AI with the "Organisation" label
  *   and no Edit, Rename or Delete; the runner refuses `LLM_Connection:delete` on it in the organisation's words; a chat
@@ -552,18 +552,18 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
       const stored = await asOwner(org, async client => (await client.call('ai.policy.get', { params: { orgId: org.id } })).policy)
       expect(stored).toMatchObject({ version: 1, allowedModels: ['gpt-4.1*'], allowedMcpServers: null, defaultPermissionMode: null })
 
-      // Reload shows the owner's policy; the admin's next save is on top of it
+      // Reload shows the owner's change and keeps the admin's edits; the next save holds both
       await admin.locator('[data-ai-reload]').click()
       await expect(alert).toHaveCount(0)
       await expect(policyToggle(admin, 'allowedModels')).toBeChecked()
       await expect(policyText(admin, 'allowedModels')).toHaveValue('gpt-4.1*')
-      await expect(policyToggle(admin, 'allowedMcpServers')).not.toBeChecked()
-      await policyToggle(admin, 'allowedMcpServers').check()
-      await policyText(admin, 'allowedMcpServers').fill('url:https://mcp.example.com/*')
+      await expect(policyToggle(admin, 'allowedMcpServers')).toBeChecked()
+      await expect(policyText(admin, 'allowedMcpServers')).toHaveValue('url:https://mcp.example.com/*')
+      await expect(admin.locator('[data-ai-policy-field="defaultPermissionMode"]')).toHaveValue('safe')
       await policySave(admin).click()
       await expect(admin.getByText(en('web.settings.ai.policySaved'))).toBeVisible()
       const both = await asOwner(org, async client => (await client.call('ai.policy.get', { params: { orgId: org.id } })).policy)
-      expect(both).toMatchObject({ version: 2, allowedModels: ['gpt-4.1*'], allowedMcpServers: ['url:https://mcp.example.com/*'] })
+      expect(both).toMatchObject({ version: 2, allowedModels: ['gpt-4.1*'], allowedMcpServers: ['url:https://mcp.example.com/*'], defaultPermissionMode: 'safe' })
     } finally {
       await context.close()
     }

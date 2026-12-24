@@ -140,11 +140,7 @@ export function sameHosts(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((host, index) => host === b[index])
 }
 
-/** The list somebody else saved meanwhile (`theirs`), with what this person added to and took out of `base` done again. */
-export function mergeHosts(mine: readonly string[], base: readonly string[], theirs: readonly string[]): string[] {
-  const kept = theirs.filter(host => mine.includes(host) || !base.includes(host))
-  return [...kept, ...mine.filter(host => !base.includes(host) && !kept.includes(host))]
-}
+export { mergeLists as mergeHosts } from '../keep-edits'
 
 /** The stored list a 409 `list_changed` names: somebody else saved it since the page read it. Null for any other error. */
 export function changedList(error: unknown): string[] | null {
