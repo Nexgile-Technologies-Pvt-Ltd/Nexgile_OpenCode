@@ -65,13 +65,14 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
   const [loaded, setLoaded] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
 
-  const load = React.useCallback(async () => {
+  const load = React.useCallback(async (reload = false) => {
     try {
       const list = await window.electronAPI.listProjectLibrary(workspaceId, projectSlug)
       setEntries(Array.isArray(list) ? list : [])
     } catch (err) {
       console.error('[ProjectLibrary] Failed to load files:', err)
-      toast.error(t('projectLibrary.loadFailed'), { description: err instanceof Error ? err.message : undefined })
+      // A reload nobody asked for keeps what is shown: the change may be that this workstream was deleted
+      if (!reload) toast.error(t('projectLibrary.loadFailed'), { description: err instanceof Error ? err.message : undefined })
     } finally {
       setLoaded(true)
     }
@@ -84,7 +85,7 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
   // Another window, or a session saving its output, changes the Library: reload with the project.
   React.useEffect(() => {
     const off = window.electronAPI.onProjectsChanged((wsId: string) => {
-      if (wsId === workspaceId) void load()
+      if (wsId === workspaceId) void load(true)
     })
     return () => {
       if (typeof off === 'function') off()
@@ -93,7 +94,7 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
 
   // A changed original is noticed when the window comes back into focus.
   React.useEffect(() => {
-    const onFocus = () => { void load() }
+    const onFocus = () => { void load(true) }
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [load])
