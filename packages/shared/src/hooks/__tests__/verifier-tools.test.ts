@@ -1,7 +1,7 @@
 /** The read-only tools of verifier hooks and of Verify threads: a large workspace, and a git worktree. */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { verifierGlob, verifierGrep, verifierPath, verifierRead } from '../verifier-tools.ts'
@@ -50,8 +50,34 @@ describe('a git worktree', () => {
     expect(verifierRead(ctx, join(main, 'docs/notes.md'))).toContain('the thread wrote this')
     expect(verifierGlob(ctx, `${main}/docs/*.md`)).toContain('\ndocs/notes.md')
     expect(await verifierGrep(ctx, 'thread wrote', join(main, 'docs'))).toContain('docs/notes.md:1:')
+    expect(await verifierGrep(ctx, 'thread wrote', main)).toContain('docs/notes.md:1:')
+    expect(await verifierGrep(ctx, 'thread wrote', `${projectRoot}/`)).toContain('docs/notes.md:1:')
     expect(verifierPath(ctx, join(dir, 'large')).ok).toBe(false)
     // In the main checkout itself, a worktree stays outside
     expect(verifierPath({ projectRoot: main, isIgnored }, join(projectRoot, 'app.ts')).ok).toBe(false)
+  })
+})
+
+describe('folders beside the workspace', () => {
+  it('opens one it was given by its full path, and nothing beside it', async () => {
+    const projectRoot = join(dir, 'own')
+    const desk = join(dir, 'desk')
+    write(projectRoot, 'app.ts', 'export const a = 1\n')
+    write(desk, 'notes/NOTE.md', 'eu-north is frozen\n')
+    write(desk, '.env', 'TOKEN=eu-north\n')
+    write(dir, 'desk-private/NOTE.md', 'eu-north, private\n')
+    symlinkSync(join(dir, 'desk-private'), join(desk, 'leads-out'))
+    const ctx = { projectRoot, isIgnored, alsoIn: [desk] }
+    const note = join(desk, 'notes/NOTE.md')
+    expect(verifierRead(ctx, note)).toContain(`${note} lines 1-2 of 2:\n1\teu-north is frozen`)
+    expect(verifierGlob(ctx, `${desk}/**/*.md`)).toBe(`1 file match ${desk}/**/*.md:\n${note}`)
+    expect(await verifierGrep(ctx, 'eu-north', desk)).toBe(`1 line match:\n${note}:1: eu-north is frozen`)
+    // Its own files are named as before, and a search without a path stays in them
+    expect(verifierRead(ctx, 'app.ts')).toContain('app.ts lines 1-2 of 2')
+    expect(await verifierGrep(ctx, 'eu-north')).toBe('No line matches eu-north.')
+    for (const path of [join(desk, '.env'), join(dir, 'desk-private/NOTE.md'), join(desk, '../desk-private/NOTE.md'), join(desk, 'leads-out/NOTE.md')]) {
+      expect(verifierRead(ctx, path)).not.toContain('eu-north')
+    }
+    expect(verifierRead({ projectRoot, isIgnored }, note)).toBe(`${note} is outside the workspace`)
   })
 })

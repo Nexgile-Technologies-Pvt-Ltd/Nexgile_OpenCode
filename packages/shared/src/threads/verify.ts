@@ -199,6 +199,8 @@ export interface ThreadVerifyCheck {
   files?: readonly ChangedFile[]
   /** What Git says of its folder: the check cannot ask Git itself. Undefined when not known. */
   git?: ThreadGitState
+  /** The other folders it could use (its worktrees in more repositories, folders the person gave it), by their full paths. */
+  alsoIn?: readonly string[]
   /** Its own account: its report's summary and what it did, or its last message. */
   lastMessage: string
 }
@@ -295,6 +297,10 @@ export function verifyQuestion(check: ThreadVerifyCheck, projectFolder?: string)
     'The thread\'s own account of what it did, a claim to check and not proof:',
     `<thread_account>\n${cutText(withoutTag('thread_account', check.lastMessage).trim(), LAST_MESSAGE_MAX_CHARS) || '(none)'}\n</thread_account>`,
     ...workspaceIsACopy(projectFolder),
+    ...(check.alsoIn?.length ? [
+      'It could also use these folders, which are not in the workspace. What it changed there is not listed above. The tools open them by their full path:',
+      ...check.alsoIn.map(folder => `- ${folder}`),
+    ] : []),
     'Read the changed files and whatever else in this workspace a line needs, and check each line against the work as it is now.',
     'You cannot run commands: for a line about a command or a test, check that the code and the tests it names are there and fit the change.',
     'Answer ok only when every line is met. Otherwise answer no, with a reason that names each line that is not met and what is missing, so the thread can fix it.',

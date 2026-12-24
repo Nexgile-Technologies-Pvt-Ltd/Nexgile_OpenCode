@@ -136,6 +136,8 @@ import {
   folderAnswerText,
   folderRequestRefusal,
   folderRequestWaitText,
+  foldersBeside,
+  foldersToChange,
   linksAll,
   normalFolder,
   threadFolderWait,
@@ -973,6 +975,8 @@ export class ThreadRunner {
       const groups = modeGroupNames(mode)
       return !groups.has('edit') && !groups.has('command')
     }
+    // What it changed in a folder the person gave it cannot be told: that folder has no base to compare with
+    if (foldersToChange(thread).length > 0) return false
     const places = [base, ...(thread.repos ?? []).filter(repo => !repo.removedAt).map(repo => ({ folder: repo.workDir ?? repo.worktree, base: repo.base }))]
     for (const place of places) {
       const changes = await folderChanges(place.folder, place.base).catch(() => undefined)
@@ -3890,7 +3894,8 @@ export class ThreadRunner {
     // Verify threads before review.
     if (checks.verify && thread.doneWhen.length > 0 && verifyRoundsLeft(thread.verification)) {
       const git = folder ? await folderGitState(folder, threadWorkBase(thread)?.base) : undefined
-      const pr = readThreadsIndex(root, config.slug).threads.find(t => t.id === thread.id)?.pr
+      const now = readThreadsIndex(root, config.slug).threads.find(t => t.id === thread.id) ?? thread
+      const pr = now.pr
       const found = ask && folder
         ? await runVerifyCheck(ask, {
           asked: thread.task,
@@ -3898,6 +3903,7 @@ export class ThreadRunner {
           ...(thread.personSaid?.length ? { said: thread.personSaid.map(words => words.text) } : {}),
           files: (await folderChanges(folder, threadWorkBase(thread)?.base))?.files,
           ...(git ? { git: { ...git, ...(pr ? { pullRequest: verifyPullRequest(pr, this.openedByPerson(root, config.slug, thread.id, pr.number)) } : {}) } } : {}),
+          alsoIn: foldersBeside(now, folder),
           lastMessage: account,
         }, folder)
         : { state: 'unchecked' as const, note: 'the check could not be set up.' }

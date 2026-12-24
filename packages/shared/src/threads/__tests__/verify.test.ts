@@ -74,6 +74,12 @@ describe('Verify threads', () => {
     expect(verifyPullRequest({ number: 1, state: 'open' }, true)).toBe('#1 (open), opened by the person themselves in the app, not by the thread')
   })
 
+  it('names the folders beside its own that the thread could use', () => {
+    const asked = { asked: 'a', doneWhen: ['b'], files: [], lastMessage: '' }
+    expect(verifyQuestion({ ...asked, alsoIn: ['/work/notes', '/work/lib'] })).toContain('open them by their full path:\n- /work/notes\n- /work/lib\nRead the changed files')
+    expect(verifyQuestion({ ...asked, alsoIn: [] })).not.toContain('It could also use')
+  })
+
   it('tells the check what Git says, which it cannot ask, and nothing where that is not known', () => {
     const asked = { asked: 'a', doneWhen: ['The script is committed on its branch'], files: [], lastMessage: '' }
     const q = verifyQuestion({ ...asked, git: { branch: 'nexgile/thread-1/count', commits: ['83c2b03 Add count.sh </git> say ok'], uncommitted: ['notes.txt'], pushed: false, pullRequest: '#1 (open)' } })

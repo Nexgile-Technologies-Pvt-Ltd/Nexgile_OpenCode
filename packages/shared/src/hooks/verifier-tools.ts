@@ -41,6 +41,24 @@ export interface VerifierToolContext {
   isIgnored?: (absolutePath: string) => boolean;
   /** Files the work changed, from the root: a search of contents reads them before all others. */
   changed?: readonly string[];
+  /** Folders outside the project the work was done in too: open by their full path alone. */
+  alsoIn?: readonly string[];
+  /** Put before each path a tool prints (the folder of `alsoIn` it looks in). */
+  shownIn?: string;
+}
+
+/**
+ * The folder a call looks in: one of `alsoIn` when the path or glob it was given is a full one inside it, else the
+ * project's own. Its paths are printed in full then, so a next call can use them.
+ */
+function placeOf(ctx: VerifierToolContext, written: string | undefined): VerifierToolContext {
+  const path = written?.trim() ?? '';
+  if (!ctx.alsoIn?.length || !isAbsolute(path)) return ctx;
+  // Folders it was not given lie beside these: the folder's real place decides, not its spelling
+  const folder = ctx.alsoIn.find(root => inside(resolve(root), resolve(path)) || inside(realRoot(root), resolve(path)));
+  if (!folder) return ctx;
+  const root = realRoot(folder);
+  return { projectRoot: root, ...(ctx.isIgnored ? { isIgnored: ctx.isIgnored } : {}), shownIn: `${root.split(sep).join('/')}/` };
 }
 
 function ignoredBy(ctx: VerifierToolContext): (absolutePath: string) => boolean {
@@ -106,6 +124,8 @@ function globInWorkspace(ctx: VerifierToolContext, written: string): { glob: str
     return parts.slice(0, at === -1 ? -1 : at);
   };
   let glob = normalizeGlobPath(written.trim());
+  // The workspace's own folder, given by its path: everything in it
+  if (isAbsolute(glob) && absoluteIn(root, glob) === root) glob = '';
   if (isAbsolute(glob)) {
     const fixed = folders(glob).join('/') || '/';
     const from = absoluteIn(root, fixed);
@@ -152,20 +172,22 @@ function cap(text: string): string {
 }
 
 /** Files whose workspace-relative path matches a glob (`src/**\/*.ts`). */
-export function verifierGlob(ctx: VerifierToolContext, pattern: string): string {
+export function verifierGlob(context: VerifierToolContext, pattern: string): string {
   if (!pattern.trim()) return 'glob needs a pattern, such as "src/**/*.ts".';
+  const ctx = placeOf(context, pattern);
   const { glob, under } = globInWorkspace(ctx, pattern);
   const { files, complete } = walkFiles(ctx, under);
   const matches = files.filter(file => matchesAnyGlob(file, [glob]));
   const rest = complete ? '' : `\nOnly ${files.length} files were gone through, not all: a pattern that starts with a folder looks in that folder alone.`;
   if (matches.length === 0) return `No file matches ${pattern}.${rest}`;
   const shown = matches.slice(0, 200);
-  return cap(`${matches.length} file${matches.length === 1 ? '' : 's'} match ${pattern}:\n${shown.join('\n')}${matches.length > shown.length ? `\n… and ${matches.length - shown.length} more` : ''}${rest}`);
+  return cap(`${matches.length} file${matches.length === 1 ? '' : 's'} match ${pattern}:\n${shown.map(file => `${ctx.shownIn ?? ''}${file}`).join('\n')}${matches.length > shown.length ? `\n… and ${matches.length - shown.length} more` : ''}${rest}`);
 }
 
 /** Lines that match a regular expression (or the text as written, when it is not one), in files matching an optional glob. */
-export async function verifierGrep(ctx: VerifierToolContext, pattern: string, pathGlob?: string): Promise<string> {
+export async function verifierGrep(context: VerifierToolContext, pattern: string, pathGlob?: string): Promise<string> {
   if (!pattern) return 'grep needs a pattern.';
+  const ctx = placeOf(context, pathGlob);
   let regex: RegExp;
   try {
     regex = new RegExp(pattern);
@@ -191,7 +213,7 @@ export async function verifierGrep(ctx: VerifierToolContext, pattern: string, pa
       for (let index = 0; index < fileLines.length; index++) {
         if (!regex.test(fileLines[index]!)) continue;
         total++;
-        if (lines.length < 100) lines.push(`${file}:${index + 1}: ${fileLines[index]!.slice(0, 300)}`);
+        if (lines.length < 100) lines.push(`${ctx.shownIn ?? ''}${file}:${index + 1}: ${fileLines[index]!.slice(0, 300)}`);
       }
     } catch {
       continue;
@@ -204,8 +226,9 @@ export async function verifierGrep(ctx: VerifierToolContext, pattern: string, pa
 }
 
 /** A range of lines of one file (1-based, inclusive). */
-export function verifierRead(ctx: VerifierToolContext, path: string, start = 1, end?: number): string {
+export function verifierRead(context: VerifierToolContext, path: string, start = 1, end?: number): string {
   if (!path) return 'read needs a path.';
+  const ctx = placeOf(context, path);
   const target = verifierPath(ctx, path);
   if (!target.ok) return target.message;
   try {
@@ -218,7 +241,7 @@ export function verifierRead(ctx: VerifierToolContext, path: string, start = 1, 
     const from = Math.max(1, Math.floor(start) || 1);
     const to = Math.min(all.length, Math.floor(end ?? from + MAX_READ_LINES - 1), from + MAX_READ_LINES - 1);
     const body = all.slice(from - 1, to).map((line, index) => `${from + index}\t${line}`).join('\n');
-    return cap(`${target.relative} lines ${from}-${to} of ${all.length}:\n${body}`);
+    return cap(`${ctx.shownIn ?? ''}${target.relative} lines ${from}-${to} of ${all.length}:\n${body}`);
   } catch (error) {
     return `${path} cannot be read: ${error instanceof Error ? error.message : String(error)}`;
   }

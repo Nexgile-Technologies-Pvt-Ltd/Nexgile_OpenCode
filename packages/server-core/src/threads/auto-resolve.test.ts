@@ -232,6 +232,19 @@ describe('a thread that finishes with nothing left', () => {
     expect(record(project.slug, quiet!).resolvedAt).toBeUndefined()
   })
 
+  it('is not said to have changed no file when its work is in a folder the person let it change', async () => {
+    const project = createAutoStartProject()
+    const [notes] = await startThreads(project.id, [{ title: 'Write the notes', task: 'Write the notes.' }])
+    await until(() => !!record(project.slug, notes!).sessionId)
+    updateThreads(root, project.slug, threads => {
+      threads.find(thread => thread.id === notes)!.folderGrants = [{ path: join(tmpdir(), 'notes'), access: 'change', at: new Date().toISOString() }]
+    })
+    await finish(record(project.slug, notes!).sessionId!)
+    await until(() => threadState(record(project.slug, notes!)) === 'finished')
+    expect(record(project.slug, notes!).lastReport?.report.appChecks).toBeUndefined()
+    expect(record(project.slug, notes!).resolvedAt).toBeUndefined()
+  })
+
   it('stays when it delivered something, waits on the person, or the project turned it off', async () => {
     const project = createAutoStartProject()
     const [delivered, waits] = await startThreads(project.id, [

@@ -143,7 +143,7 @@ export async function runVerifyCheck(ask: ThreadCheckAsk, check: ThreadVerifyChe
     ask,
     system: THREAD_VERIFY_SYSTEM,
     question: verifyQuestion(check, mainCheckoutFolder(folder) ?? undefined),
-    tools: { projectRoot: folder, changed: check.files?.map(file => file.path) },
+    tools: { projectRoot: folder, changed: check.files?.map(file => file.path), ...(check.alsoIn?.length ? { alsoIn: check.alsoIn } : {}) },
     accept: (value) => {
       if (typeof value.ok !== 'boolean') return undefined
       const reason = typeof value.reason === 'string' && value.reason.trim() ? value.reason.trim() : undefined

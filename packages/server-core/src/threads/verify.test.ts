@@ -44,6 +44,20 @@ describe('lookThenAnswer', () => {
     expect(prompts[1]).toContain('sum.test.js')
   })
 
+  it('reads a folder the thread was given, which is outside its worktree', async () => {
+    const given = join(folder, 'desk')
+    const own = join(folder, 'own')
+    mkdirSync(given)
+    mkdirSync(own)
+    const note = join(given, 'NOTE.md')
+    writeFileSync(note, 'eu-north is frozen\n')
+    const check = { asked: `Write ${note}`, doneWhen: ['NOTE.md is there'], lastMessage: 'Done.' }
+    const { ask, prompts } = scripted(JSON.stringify({ tool: 'read', path: note }), '{"tool": "verdict", "ok": true}')
+    expect(await runVerifyCheck(ask, { ...check, alsoIn: [given] }, own)).toEqual({ state: 'passed' })
+    expect(prompts[0]).toContain(`- ${given}`)
+    expect(prompts[1]).toContain('eu-north is frozen')
+  })
+
   it('in a worktree, says that the project folder a task names is this workspace', async () => {
     const main = join(folder, 'shop')
     const worktree = join(folder, 'worktree')

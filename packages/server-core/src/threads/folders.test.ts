@@ -19,7 +19,7 @@ import { getThreadBranches, getThreadFolderAccess, getThreadReportCallbacks } fr
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
-import { mayChangeFolder, normalFolder, threadFolderRefusal } from '@nexgile/shared/threads/folders'
+import { foldersBeside, mayChangeFolder, normalFolder, threadFolderRefusal } from '@nexgile/shared/threads/folders'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
@@ -380,13 +380,16 @@ describe('a thread that asks for another folder', () => {
       await runner.answerFolderRequest('ws', project.id, thread.id, get(project.slug, thread.id).folderRequest!.id, given)
       return get(project.slug, thread.id)
     }
-    expect(mayChangeFolder(await answer('change', 'read'), notes)).toBe(false)
+    const read = await answer('change', 'read')
+    expect(mayChangeFolder(read, notes)).toBe(false)
+    expect(foldersBeside(read, thread.folder!)).toEqual([normalFolder(notes)])
     expect(sessions.extra.get(sessionId)).toBeUndefined()
 
     const changed = await answer('change', 'change')
     expect(sessions.extra.get(sessionId)).toEqual([normalFolder(notes)])
     expect(changed.repos ?? []).toEqual([])
     expect(mayChangeFolder(changed, notes)).toBe(true)
+    expect(foldersBeside(changed, thread.folder!)).toEqual([normalFolder(notes)])
     expect(sessions.last(sessionId)).toContain(`The person allowed changes in ${normalFolder(notes)}. You may read, search and edit files there`)
   })
 

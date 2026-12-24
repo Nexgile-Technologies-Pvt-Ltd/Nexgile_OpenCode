@@ -109,10 +109,22 @@ export function threadRepositories(paths: readonly string[], projectFolder: stri
   return { folder: others[0], repoFolders: others.slice(1) }
 }
 
-/** Whether the person last allowed changes in this folder itself, not in a worktree of its repository. */
+/** The folders the person last allowed changes in themselves, not in a worktree of their repository. */
+export function foldersToChange(thread: Pick<ThreadRecord, 'folderGrants'>): string[] {
+  const last = new Map((thread.folderGrants ?? []).map(grant => [normalFolder(grant.path), grant]))
+  return [...last].filter(([, grant]) => grant.access === 'change' && !grant.worktree).map(([path]) => path)
+}
+
+/** The folders beside `folder`, its own, that a thread's work can be in or be about: its worktrees in more repositories, then the folders the person gave it. */
+export function foldersBeside(thread: Pick<ThreadRecord, 'repos' | 'readFolders' | 'folderGrants'>, folder: string): string[] {
+  const own = (thread.repos ?? []).filter(repo => !repo.removedAt).map(repo => repo.workDir ?? repo.worktree)
+  const beside = [...own, ...foldersToChange(thread), ...(thread.readFolders ?? [])].map(normalFolder)
+  return [...new Set(beside)].filter(path => !insideAny(path, [folder]))
+}
+
+/** Whether the person last allowed changes in `folder` itself. */
 export function mayChangeFolder(thread: Pick<ThreadRecord, 'folderGrants'>, folder: string): boolean {
-  const last = (thread.folderGrants ?? []).filter(grant => normalFolder(grant.path) === normalFolder(folder)).at(-1)
-  return last?.access === 'change' && !last.worktree
+  return foldersToChange(thread).includes(normalFolder(folder))
 }
 
 /**
