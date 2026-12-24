@@ -35,6 +35,17 @@ describe('limitsOfRule', () => {
     expect(values(text)).toEqual(expected);
   });
 
+  test('a list of values has no value beside the ones it names, a range and a limit do', () => {
+    // it said "57599, 57600 and 57601; 115199, 115200 and 115201", and "0, 1 and 2; 1, 2 and 3"
+    expect(values('Supported baud rates are 110, 300, 600, 1200, 57600 and 115200.')).toEqual([]);
+    expect(values('The serial port supports 1 and 2 stop bits.')).toEqual([]);
+    expect(values('Die Schnittstelle kennt 5, 6, 7 oder 8 Datenbits.')).toEqual([]);
+    expect(values('It supports 7 and 8 data bits, and waits 100 ms.')).toEqual(['99 100 101']);
+    expect(values('Between 1 and 5 seats, or 10 to 20 with a group.')).toEqual(['0 1 2', '4 5 6', '9 10 11', '19 20 21']);
+    expect(values('A plan has at most 10, 20 and 30 seats.')).toEqual(['9 10 11', '19 20 21', '29 30 31']);
+    expect(values('Rooms for 2, 4 or more guests.')).toEqual(['3 4 5']);
+  });
+
   test('names of a program, codes and generations are no limits', () => {
     expect(values('The paragraph 1400-COMPUTE-FEES has no logic; 9999-ABEND-PROGRAM ends the job.')).toEqual([]);
     expect(values('It is written with type 01 and category 05 to the generation SYSTRAN(+1).')).toEqual([]);

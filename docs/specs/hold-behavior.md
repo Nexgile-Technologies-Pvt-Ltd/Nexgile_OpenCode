@@ -12,6 +12,7 @@ and looks at the pull requests on both sides of the change.
 The **Impact** tab of a spec ([impact.md](impact.md)) has a section **Rules without a test**: the rules that the spec
 changes, and their neighbours, which rest on code that the change touches. For each it shows the values on both sides of
 the rule's limits. "An order of 100.00 EUR or more gets 5 percent off" gives 99.99, 100.00 and 100.01.
+A list of values, such as "5, 6, 7 and 8 data bits", has no limit, so nothing is shown beside it.
 
 A rule has a test when one of these is true:
 

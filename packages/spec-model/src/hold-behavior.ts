@@ -3,7 +3,8 @@
  * on both sides of each limit a rule names, and the text of the work item that asks for the tests.
  *
  * - **Limits** (`limitsOfRule`): the numbers that a word of comparison stands next to ("at most 10", "100 EUR or more",
- *   "between 1 and 5"); in a rule without such a word every number. Ids, dates, times, versions, codes (`HTTP 404`),
+ *   "between 1 and 5"); in a rule without such a word every number, but for a list of values ("5, 6, 7 and 8 data bits",
+ *   "1 and 2 stop bits"), which has no value beside the ones it names. Ids, dates, times, versions, codes (`HTTP 404`),
  *   names (`5G`), hexadecimal numbers and how far a value is shifted (`seq << 5`) are none; a power (`2^28`) is its value. The step to
  *   the values beside a limit is one of its last decimal place, for an amount of money one of the currency's smallest coin.
  * - **The text** (`holdItem`) is the same for the same rules. Rules and paths are data: each is on one line, in a quote or
@@ -68,6 +69,8 @@ const BEFORE = new RegExp(
 );
 /** The second number of a range: `between 1 and 10`, `1 to 10`, `1–10`. */
 const RANGE = new RegExp(String.raw`(?:\s(?:and|to|und|bis)\s+|\s*[-–—]\s*)(?:(?:${MONEY})\s*)?$`, 'iu');
+/** What stands between two values of a list: `5, 6, 7 and 8`. Of two with "and", only a word before them makes a range. */
+const LISTED = /^(?:\s*,\s*(?:(?:and|or|und|oder)\s+)?|\s+(?:and|or|und|oder)\s+)$/iu;
 /** Words after a number, with at most two words of what is counted between: `100 EUR or more`, `5 items at most`. */
 const AFTER = new RegExp(
   String.raw`^\s*(?:%|(?:${MONEY})|[\p{L}]+)?(?:\s+[\p{L}]+)?\s*(?:\+|\b(?:or|and|oder|und) (?:more|less|fewer|over|under|above|below|higher|lower|longer|shorter|older|younger|later|earlier|mehr|weniger)\b|\bat (?:the )?(?:most|least)\b|\bmax(?:imum)?\b|\bmin(?:imum)?\b)`,
@@ -82,6 +85,8 @@ interface Found {
   isMoney: boolean;
   isWhole: boolean;
   isLimit: boolean;
+  /** One of several values that the rule lists: no value stands beside it. */
+  isListed: boolean;
 }
 
 function numbersIn(text: string): Found[] {
@@ -107,11 +112,15 @@ function numbersIn(text: string): Found[] {
     if (isNameOrCode(m[0], before, after) || DAY_BEFORE_MONTH.test(after) || AFTER_MONTH.test(before)) continue;
     const last = out.at(-1);
     const coin = MONEY_BEFORE.exec(before)?.[0] ?? MONEY_AFTER.exec(after)?.[0];
-    const inRange = last !== undefined && RANGE.test(text.slice(last.to, from)) && text.slice(last.to, from).length <= 20;
+    const between = last && text.slice(last.to, from);
+    // a word of comparison before the first value of a list counts for all: "at most 10, 20 and 30 seats"
+    const isListed = last !== undefined && LISTED.test(between!) && !last.isLimit && !BEFORE.test(before);
+    if (isListed) last.isListed = true;
+    const inRange = last !== undefined && !isListed && (RANGE.test(between!) || LISTED.test(between!)) && between!.length <= 20;
     if (inRange && !last.isLimit) last.isLimit = true;
     const isLimit = inRange || BEFORE.test(before) || AFTER.test(after);
     if (!isLimit && (NAMED.test(before) || codes.has(m[0]) || (/^[1-5]\d\d$/.test(m[0]) && MESSAGE_AFTER.test(after)) || (isAboutPorts && isPort(m[0], after)))) continue;
-    out.push({ from, to, number, isMoney: coin !== undefined, isWhole: coin !== undefined && WHOLE_MONEY.test(coin), isLimit });
+    out.push({ from, to, number, isMoney: coin !== undefined, isWhole: coin !== undefined && WHOLE_MONEY.test(coin), isLimit, isListed: isListed && !isLimit });
   }
   // "between 1 and 10 EUR": the coin is said once
   for (const [i, n] of out.entries()) {
@@ -152,7 +161,7 @@ export function limitsOfRule(rule: string): RuleLimit[] {
   const numbers = numbersIn(text);
   const limits = numbers.filter((n) => n.isLimit);
   const out = new Map<string, RuleLimit>();
-  for (const n of limits.length > 0 ? limits : numbers) {
+  for (const n of limits.length > 0 ? limits : numbers.filter((n) => !n.isListed)) {
     const values = around(n);
     const before = (BEFORE.exec(text.slice(0, n.from))?.[0] ?? MONEY_BEFORE.exec(text.slice(0, n.from))?.[0] ?? '').trimStart();
     const after = AFTER.exec(text.slice(n.to))?.[0] ?? MONEY_AFTER.exec(text.slice(n.to))?.[0] ?? (COUNTED.exec(text.slice(n.to))?.[0] ?? '');
