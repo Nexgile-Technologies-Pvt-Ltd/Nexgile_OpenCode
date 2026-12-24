@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { computeNextRuns, cronProblem, describeCron, weekdayNames } from '../utils'
+import { computeNextRuns, cronProblem, describeCron, upcomingRuns, weekdayNames } from '../utils'
 
 // `/schedule mon and wed at 14:30 …` showed "At 14:30 (weekday: 1,3)" and a Sunday task
 // "At 08:00 (weekday: 0)": the days are now named.
@@ -66,5 +66,21 @@ describe('computeNextRuns', () => {
   it('follows the clock of the task', () => {
     const [kolkata] = computeNextRuns('0 9 * * *', 1, 'Asia/Kolkata')
     expect([kolkata!.getUTCHours(), kolkata!.getUTCMinutes()]).toEqual([3, 30])
+  })
+})
+
+describe('upcomingRuns: when an automation runs next', () => {
+  const now = Date.parse('2026-12-24T10:00:00Z')
+
+  it('lists none while it is turned off', () => {
+    expect(upcomingRuns({ enabled: true, cron: '*/5 * * * *' })).toHaveLength(3)
+    expect(upcomingRuns({ enabled: false, cron: '*/5 * * * *' })).toEqual([])
+    expect(upcomingRuns({ enabled: false, cron: '30 14 24 12 *', runAt: '2026-12-24T14:30:00Z' }, 3, now)).toEqual([])
+  })
+
+  it('lists the one time of a Once task, while it is still to come', () => {
+    const once = { enabled: true, cron: '30 14 24 12 *', runAt: '2026-12-24T14:30:00Z' }
+    expect(upcomingRuns(once, 3, now)).toEqual([new Date('2026-12-24T14:30:00Z')])
+    expect(upcomingRuns(once, 3, Date.parse('2026-12-24T15:00:00Z'))).toEqual([])
   })
 })

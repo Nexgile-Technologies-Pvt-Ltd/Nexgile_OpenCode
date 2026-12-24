@@ -299,4 +299,14 @@ describe('cron next-run timezone', () => {
     expect(item!.summary).toContain('9:30 AM')
     expect(item!.summary).toContain('(Kiritimati)')
   })
+
+  it('names the rhythm of one that is turned off, not a next run', () => {
+    const actions = [{ type: 'prompt' as const, prompt: 'count the files' }]
+    const [off, on] = parseAutomationsConfig({
+      version: 2,
+      automations: { SchedulerTick: [{ cron: '0 9 * * 1-5', enabled: false, actions }, { cron: '0 9 * * 1-5', actions }] },
+    })
+    expect(off!.summary).toBe('Weekdays at 09:00')
+    expect(on!.summary).toContain('Next run')
+  })
 })

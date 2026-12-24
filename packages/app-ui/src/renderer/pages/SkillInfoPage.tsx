@@ -10,7 +10,6 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState, useCallback } from 'react'
 import { Check, X, Minus, FolderOpen } from 'lucide-react'
-import { EditPopover, EditButton, getEditConfig } from '@/components/ui/EditPopover'
 import { toast } from 'sonner'
 import { SkillMenu } from '@/components/app-shell/SkillMenu'
 import { SkillAvatar } from '@/components/ui/skill-avatar'
@@ -26,6 +25,7 @@ import {
 } from '@/components/info'
 import type { LoadedSkill } from '../../shared/types'
 import { PERMISSION_LEVEL_LABEL_KEYS } from '@/lib/permission-labels'
+import { SkillEditAction } from './skill-info/SkillEditAction'
 import { SkillPublishSection } from './skill-info/SkillPublishSection'
 
 interface SkillInfoPageProps {
@@ -201,17 +201,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
           {/* Metadata */}
           <Info_Section
             title={t('skillInfo.metadata')}
-            actions={
-              // EditPopover for AI-assisted metadata editing (name, description in frontmatter)
-              <EditPopover
-                trigger={<EditButton />}
-                {...getEditConfig('skill-metadata', skill.path)}
-                secondaryAction={{
-                  label: t('common.editFile'),
-                  filePath: `${skill.path}/SKILL.md`,
-                }}
-              />
-            }
+            actions={<SkillEditAction skill={skill} part="skill-metadata" />}
           >
             <Info_Table>
               <Info_Table.Row label={t('common.slug')}>
@@ -285,17 +275,7 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
           {/* Instructions */}
           <Info_Section
             title={t('skillInfo.instructions')}
-            actions={
-              // EditPopover for AI-assisted editing with "Edit File" as secondary action
-              <EditPopover
-                trigger={<EditButton />}
-                {...getEditConfig('skill-instructions', skill.path)}
-                secondaryAction={{
-                  label: t('common.editFile'),
-                  filePath: `${skill.path}/SKILL.md`,
-                }}
-              />
-            }
+            actions={<SkillEditAction skill={skill} part="skill-instructions" />}
           >
             <Info_Markdown className="px-5 py-4 [overflow-wrap:anywhere] @max-mobile/panel:px-4" fullscreen>
               {skill.content || t('skillInfo.noInstructions')}

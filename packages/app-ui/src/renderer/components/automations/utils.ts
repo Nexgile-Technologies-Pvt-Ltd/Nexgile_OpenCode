@@ -127,3 +127,18 @@ export function cronProblem(cron: string): CronProblem | null {
     return { kind: 'never' }
   }
 }
+
+/**
+ * The next times an automation runs, for its page: none while it is turned off, and a Once task's own
+ * time only, while it is still to come (its cron names the minute without the year).
+ */
+export function upcomingRuns(
+  automation: { enabled: boolean; cron?: string; runAt?: string; timezone?: string },
+  count: number = 3,
+  now: number = Date.now(),
+): Date[] {
+  if (!automation.enabled) return []
+  const once = automation.runAt ? Date.parse(automation.runAt) : NaN
+  if (!Number.isNaN(once)) return once > now ? [new Date(once)] : []
+  return automation.cron ? computeNextRuns(automation.cron, count, automation.timezone) : []
+}

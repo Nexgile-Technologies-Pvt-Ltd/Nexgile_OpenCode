@@ -55,6 +55,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { navigate, routes } from '@/lib/navigate'
+import { isReadOnlySkill } from '@/lib/read-only-skills'
 import { openFileInWorkbench, openReadOnlyFileInWorkbench } from '@/atoms/workbench'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
@@ -321,11 +322,6 @@ interface SkillRowProps {
   onConfigureModes: (row: SkillSettingsRow) => void
   /** A mode's name in the app's language, by slug */
   modeName: (slug: string) => string
-}
-
-/** Skills Nexgile ships or an organisation repository holds are read only (SKL-06): the next update or sync replaces any change. */
-function isReadOnlySkill(row: Pick<SkillSettingsRow, 'source'>): boolean {
-  return row.source === 'builtin' || row.source === 'org'
 }
 
 /** Which files a skill that waits for a file is offered for (SKL-06), or null. */

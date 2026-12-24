@@ -10,7 +10,7 @@
  * See apps/electron/CLAUDE.md "Common Mistake: Node.js APIs in Renderer".
  */
 
-import { computeNextRuns } from './utils'
+import { computeNextRuns, describeCron } from './utils'
 import { githubTriggerSchema, type GitHubTrigger } from '@nexgile/shared/threads/github-events'
 import type { PermissionMode } from '../../../shared/types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
@@ -468,6 +468,8 @@ function deriveAutomationSummary(event: string, matcher: AutomationsConfigMatche
     return `Once: ${formatted}`
   }
   if (matcher.cron) {
+    // Turned off, it runs at no time: its rhythm instead of a "Next run" that never comes
+    if (matcher.enabled === false) return describeCron(matcher.cron)
     const runs = computeNextRuns(matcher.cron, 1, matcher.timezone)
     if (runs.length > 0) {
       const next = runs[0]!

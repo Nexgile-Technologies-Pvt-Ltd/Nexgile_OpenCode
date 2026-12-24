@@ -29,7 +29,7 @@ import { AutomationTestPanel } from './AutomationTestPanel'
 import { AutomationEventTimeline } from './AutomationEventTimeline'
 import { PhaseBadge } from './PhaseBadge'
 import { getEventDisplayName, getPermissionDisplayName, flattenConditions, type AutomationListItem, type ExecutionEntry, type TestResult } from './types'
-import { describeCron, computeNextRuns } from './utils'
+import { describeCron, upcomingRuns } from './utils'
 
 // ============================================================================
 // Component
@@ -62,12 +62,8 @@ export function AutomationInfoPage({
   const workspace = useActiveWorkspace()
   const projects = useAtomValue(projectsAtom)
   const project = automation.projectId ? projects.find(p => p.config.id === automation.projectId) : undefined
-  // A Once task runs at its own time only: its cron names the minute without the year, so the
-  // cron's next runs listed the same day in each of the next three years
   const runAt = automation.runAt && !Number.isNaN(Date.parse(automation.runAt)) ? new Date(automation.runAt) : null
-  const nextRuns = runAt
-    ? (runAt.getTime() > Date.now() ? [runAt] : [])
-    : automation.cron ? computeNextRuns(automation.cron, 3, automation.timezone) : []
+  const nextRuns = upcomingRuns(automation)
 
   const editActions = workspace?.rootPath ? (
     <EditPopover
