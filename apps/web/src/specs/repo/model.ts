@@ -22,7 +22,7 @@ export type StatusItem =
   | { kind: 'changedHere'; count: number; sha: string }
   | { kind: 'exporting' }
   | { kind: 'pullRequest'; number: number; url: string }
-  | { kind: 'exportFailed'; error: string }
+  | { kind: 'exportFailed'; error: string; details: Record<string, unknown> | null }
   | { kind: 'changedThere'; count: number; importId: string | null }
 
 /**
@@ -40,7 +40,7 @@ export function statusItems(s: SpecRepoStatus): StatusItem[] {
   if (e?.status === 'running') items.push({ kind: 'exporting' })
   else if ((e?.status === 'opened' || e?.status === 'updated') && e.pullRequest) items.push({ kind: 'pullRequest', number: e.pullRequest.number, url: e.pullRequest.url })
   // a refusal for changed files is said by the item below
-  else if (e?.status === 'failed' && e.error && e.error !== 'repository_changed') items.push({ kind: 'exportFailed', error: e.error })
+  else if (e?.status === 'failed' && e.error && e.error !== 'repository_changed') items.push({ kind: 'exportFailed', error: e.error, details: e.errorDetails })
   if (s.changedThere.length > 0) items.push({ kind: 'changedThere', count: s.changedThere.length, importId: s.pendingImport?.id ?? null })
   return items
 }
@@ -100,6 +100,10 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
   bitbucket_refused: 'specs.repo.errors.bitbucketRefused',
   bitbucket_rate_limited: 'specs.repo.errors.bitbucketUnavailable',
   bitbucket_unavailable: 'specs.repo.errors.bitbucketUnavailable',
+  relay_read_only: 'specs.repo.errors.relayReadOnly',
+  relay_credential_refused: 'specs.repo.errors.relayCredentialRefused',
+  relay_not_listed: 'specs.repo.errors.relayNotListed',
+  relay_unavailable: 'specs.repo.errors.relayUnavailable',
   path_taken: 'specs.repo.errors.pathTaken',
   branch_taken: 'specs.repo.errors.githubRefused',
   import_applied: 'specs.repo.errors.importApplied',

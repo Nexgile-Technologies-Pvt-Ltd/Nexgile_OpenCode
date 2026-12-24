@@ -16,7 +16,7 @@ import { SkeletonRows } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ConflictView } from './ConflictView'
 import { IMPORT_STATUS_KEYS, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionsFor, sortedPlan, type ConflictChoice, type RepoProblem } from './model'
-import { ProblemWithPaths, type RepoChoice } from './parts'
+import { isSynced, ProblemWithPaths, RepositoryOptions, type RepoChoice } from './parts'
 
 export interface ImportDialogProps {
   client: SpecsClient
@@ -43,8 +43,7 @@ type Phase =
 export function ImportDialog({ client, orgId, projectId, repositories, repositoryId, spec, importId = null, onClose, onApplied }: ImportDialogProps) {
   const { t } = useTranslation()
   const id = useId()
-  const live = repositories.filter((r) => !r.removed)
-  const [repo, setRepo] = useState(repositoryId ?? live[0]?.id ?? '')
+  const [repo, setRepo] = useState(repositoryId ?? repositories.find(isSynced)?.id ?? '')
   const chosen = repositories.find((r) => r.id === repo) ?? null
   const [ref, setRef] = useState(chosen?.defaultBranch ?? 'main')
   const [scope, setScope] = useState<'spec' | 'all'>(spec ? 'spec' : 'all')
@@ -158,7 +157,7 @@ export function ImportDialog({ client, orgId, projectId, repositories, repositor
             ? (
                 <>
                   <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.repo.cancel')}</SecondaryButton>
-                  <PrimaryButton type="submit" disabled={busy || !chosen || chosen.removed} data-import-preview="">{busy ? t('specs.repo.import.reading') : t('specs.repo.import.preview')}</PrimaryButton>
+                  <PrimaryButton type="submit" disabled={busy || !chosen || !isSynced(chosen)} data-import-preview="">{busy ? t('specs.repo.import.reading') : t('specs.repo.import.preview')}</PrimaryButton>
                 </>
               )
             : (
@@ -182,12 +181,13 @@ export function ImportDialog({ client, orgId, projectId, repositories, repositor
               value={repo}
               onChange={(event) => {
                 setRepo(event.target.value)
+                setProblem(null)
                 setRef(repositories.find((r) => r.id === event.target.value)?.defaultBranch ?? 'main')
               }}
               className={field}
               data-import-repository=""
             >
-              {repositories.map((r) => <option key={r.id} value={r.id} disabled={r.removed}>{r.removed ? t('specs.repo.repositoryRemoved', { name: r.fullName }) : r.fullName}</option>)}
+              <RepositoryOptions repositories={repositories} />
             </select>
           </label>
           <label className="flex flex-col gap-1 text-label-sm">

@@ -11,6 +11,9 @@ import { ApiError } from '../../../http/errors.ts'
 import { git } from '../../../../../../infra/dev/fake-github/repos.ts'
 import { createFakeGitLab, type FakeGitLab } from '../../../../test/fakes/fake-gitlab.ts'
 import { createFakeNetwork, type FakeNetwork } from '../../../../test/fakes/fake-network.ts'
+import { viaRelay } from '../../../modules/git/relay-connection.ts'
+import { GitRelayError, type GitRelayProblem } from '../../../relay/git-errors.ts'
+import type { GitAnswer, GitRelayPort } from '../../../relay/git.ts'
 import { changedInRepository, refusalOf } from '../export.ts'
 import { gitBlobSha, GitHostBranchMovedError, type RepoRef } from '../git-host.ts'
 import { TreeFailedError, TreeReadingError } from '../../design-docs/tree-store.ts'
@@ -351,6 +354,33 @@ describe('the api scope, access and GitLab answers', () => {
     expect(isHostUnavailable(err)).toBe(false)
     expect(net.calls).toEqual([])
     expect(refusalOf(err)).toBeInstanceOf(ApiError)
+  })
+
+  test('RPO-9, behind a relay: what the relay refuses is said of the relay, and what GitLab refuses of GitLab', async () => {
+    let answer: (signal: AbortSignal) => Promise<GitAnswer> = async () => Promise.reject(new Error('nothing was asked for'))
+    const relay: GitRelayPort = { enabled: () => true, request: (_org, _relay, _source, _ask, { signal }) => answer(signal), repositories: () => Promise.reject(new Error('the list is not read')) }
+    const via = viaRelay(relay, 'org', { baseUrl: 'https://gitlab.lab.test', relay: { connectionId: 'c', source: 'gitlab', kind: 'gitlab', name: 'Lab', lastSeenAt: null, isNamed: true, problem: null, webhooks: false } })
+    const client = new GitLabHostClient(async () => ({ baseUrl: 'https://gitlab.lab.test', projectId: 7, token: 'relay:7', scopes: ['api'], rules: { via, timeoutMs: 500 } }), {}, { now: () => 1_000_000 })
+    const refused = async (problem: GitRelayProblem) => {
+      answer = () => Promise.reject(new GitRelayError(problem))
+      return refusalOf(await client.createCommit(REF, { parentSha: 'a'.repeat(40), baseTreeSha: 'a'.repeat(40), files: [{ path: '.nexgile/specs/a.md', content: 'a' }], message: 'm', branch: 'nexgile/specs/x', roots: ROOTS }).catch((e: unknown) => e), 'export', client)
+    }
+    for (const [problem, code, reason] of [
+      ['push_not_allowed', 'conflict', 'relay_read_only'],
+      ['credential_refused', 'conflict', 'relay_credential_refused'],
+      ['repository_not_listed', 'conflict', 'relay_not_listed'],
+      ['relay_away', 'unavailable', 'relay_unavailable'],
+      ['unreachable', 'unavailable', 'relay_unavailable'],
+    ] as const) {
+      expect(await refused(problem)).toMatchObject({ code, message: new GitRelayError(problem).message, details: { reason, relay: problem } })
+    }
+    // no relay takes the request, and Nexgile does not know yet that it is away: whoever asked stops waiting
+    answer = (signal) => new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)))
+    expect(refusalOf(await client.getBranchHead(REF, 'main').catch((e: unknown) => e), 'export', client)).toMatchObject({ code: 'unavailable', details: { reason: 'relay_unavailable' } })
+    // the relay passes requests on again: the next refusal is GitLab's own
+    answer = async () => ({ status: 403, headers: { 'content-type': 'application/json' }, body: new TextEncoder().encode('{"message":"403 Forbidden - this branch is protected"}') })
+    const own = refusalOf(await client.getBranchHead(REF, 'main').catch((e: unknown) => e), 'export', client)
+    expect((own.details as { reason: string }).reason).toStartWith('gitlab_')
   })
 })
 

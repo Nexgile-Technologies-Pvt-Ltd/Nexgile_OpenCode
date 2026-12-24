@@ -282,10 +282,11 @@ export async function updateExport(tx: OrgTx, exportId: string, patch: ExportPat
 }
 
 /** Exports of the project started in the hour before `now` (10 an hour). */
+/** The exports of the last hour, without those that were refused before their job began: nothing of them reached the repository. */
 export async function exportsInLastHour(tx: OrgTx, projectId: string, now: Date): Promise<{ count: number; oldest: Date | null }> {
   const rows = await tx.named('specs.repo_sync.export.hour')<{ count: number; oldest: Date | null }>`
     select count(*)::int as count, min(created_at) as oldest from spec_exports
-    where org_id = ${tx.orgId} and project_id = ${projectId} and created_at > ${new Date(now.getTime() - 3_600_000)}`
+    where org_id = ${tx.orgId} and project_id = ${projectId} and created_at > ${new Date(now.getTime() - 3_600_000)} and not (status = 'failed' and step = 'queued')`
   return rows[0] ?? { count: 0, oldest: null }
 }
 

@@ -20,7 +20,9 @@ import type { CodeReleaseRef } from '@nexgile/shared/protocol'
 import { SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import { BitbucketBusyError, BitbucketRefusedError, messageOf, missingPermissionOf, objectOf, scopesOf, type BitbucketApi, type BitbucketRequest } from '../../modules/git/bitbucket/api.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
-import { HostUnavailableError } from '../../modules/git/gitlab.ts'
+import { HostUnavailableError, type FetchRules } from '../../modules/git/gitlab.ts'
+import { relayProblemOf } from '../../modules/git/relay-connection.ts'
+import type { GitRelayProblem } from '../../relay/git-errors.ts'
 import { entriesOf, fetchObjects, GitFetchError, lsRefs, newestFirst, PACK_MAX_BYTES, parentsOfCommit, pathsBetween, treeOfCommit, type GitObjectRead, type GitRemote } from './git-fetch.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 import type { GitFileAt, GitFileChange, GitHostClient, GitTreeEntry, HistoryPage, HostChangeText, RepoRef } from './git-host.ts'
@@ -195,6 +197,7 @@ export type BitbucketCall = BitbucketRequest & { scope?: string }
 
 export abstract class BitbucketHostClient implements GitHostClient {
   private access: Promise<BitbucketAccess> | null = null
+  private rulesUsed: FetchRules | undefined
   readTreePart?: NonNullable<GitHostClient['readTreePart']>
   private readonly maxTreeBytes: number
   private readonly maxEntries: number
@@ -218,8 +221,15 @@ export abstract class BitbucketHostClient implements GitHostClient {
     this.readTreePart = (repo, commitSha, cursor, known) => parts.read(repo, commitSha, cursor, known)
   }
 
+  get relayProblem(): GitRelayProblem | null {
+    return relayProblemOf(this.rulesUsed)
+  }
+
   protected connection(): Promise<BitbucketAccess> {
-    this.access ??= this.source()
+    this.access ??= this.source().then((access) => {
+      this.rulesUsed = access.api.rules
+      return access
+    })
     this.access.catch(() => {
       this.access = null
     })

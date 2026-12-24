@@ -50,11 +50,12 @@ export async function specRepoStatus(tx: OrgTx, specId: string): Promise<SpecRep
     prNumber: number | null
     prUrl: string | null
     error: string | null
+    errorDetails: Record<string, unknown> | null
     paths: unknown
     at: Date
   }>`
     select distinct on (repository_id) id, repository_id as "repositoryId", status, base_branch as "baseBranch", pr_number as "prNumber", pr_url as "prUrl",
-           error, error_details -> 'paths' as paths, created_at as at
+           error, error_details - 'paths' as "errorDetails", error_details -> 'paths' as paths, created_at as at
     from spec_exports
     where org_id = ${tx.orgId} and project_id = ${spec.projectId} and ${specId}::uuid = any(spec_ids)
     order by repository_id, created_at desc, id desc`
@@ -118,6 +119,7 @@ export async function specRepoStatus(tx: OrgTx, specId: string): Promise<SpecRep
             baseBranch: exp.baseBranch,
             pullRequest: exp.prNumber !== null && exp.prUrl !== null ? { number: exp.prNumber, url: exp.prUrl } : null,
             error: exp.error,
+            errorDetails: exp.errorDetails,
             at: exp.at.toISOString(),
           }
         : null,

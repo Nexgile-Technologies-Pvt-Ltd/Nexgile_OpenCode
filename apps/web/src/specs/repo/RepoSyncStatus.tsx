@@ -61,8 +61,10 @@ function Item({ item, onImport }: { item: StatusItem; onImport: ((importId: stri
           {t(exportRequestKeys(item.url).status, { number: item.number })}
         </a>
       )
-    case 'exportFailed':
-      return <span className="text-destructive" data-repo-status="exportFailed">{t('specs.repo.status.exportFailed', { reason: t(repoProblem({ code: item.error }).key) })}</span>
+    case 'exportFailed': {
+      const problem = repoProblem({ code: item.error, details: item.details ?? {} })
+      return <span className="text-destructive" data-repo-status="exportFailed">{t('specs.repo.status.exportFailed', { reason: t(problem.key, problem.values) })}</span>
+    }
     case 'changedThere':
       return (
         <span className="inline-flex flex-wrap items-center gap-2" data-repo-status="changedThere">
@@ -95,8 +97,8 @@ export function StatusRows({
   return (
     <>
       {statuses.map((s) => {
-        const usable = !s.removed
-        const importable = mayImport && usable && importsFrom(s.provider)
+        const usable = !s.removed && importsFrom(s.provider)
+        const importable = mayImport && usable
         return (
           <div key={s.repositoryId} className="flex flex-wrap items-center gap-x-3 gap-y-1" data-repo-row={s.repository}>
             <span className="font-mono font-medium">{s.repository}</span>

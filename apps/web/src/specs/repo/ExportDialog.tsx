@@ -14,7 +14,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { followExport } from './follow-export'
 import { exportRequestKeys, importsFrom, repoProblem, type RepoProblem } from './model'
-import { ProblemWithPaths, type RepoChoice } from './parts'
+import { isSynced, ProblemWithPaths, RepositoryOptions, type RepoChoice } from './parts'
 
 export interface ExportDialogProps {
   client: SpecsClient
@@ -37,8 +37,7 @@ type Phase = { kind: 'form' } | { kind: 'running'; exportId: string } | { kind: 
 export function ExportDialog({ client, orgId, projectId, repositories, repositoryId, spec, onClose, onImportFirst, onExported }: ExportDialogProps) {
   const { t } = useTranslation()
   const id = useId()
-  const live = repositories.filter((r) => !r.removed)
-  const [repo, setRepo] = useState(repositoryId ?? live[0]?.id ?? '')
+  const [repo, setRepo] = useState(repositoryId ?? repositories.find(isSynced)?.id ?? '')
   const chosen = repositories.find((r) => r.id === repo) ?? null
   const [scope, setScope] = useState<'spec' | 'all'>(spec ? 'spec' : 'all')
   const [projectDocs, setProjectDocs] = useState(spec === null)
@@ -81,7 +80,7 @@ export function ExportDialog({ client, orgId, projectId, repositories, repositor
         ...(title.trim() ? { title: title.trim() } : {}),
         ...(overwrite ? { overwriteRepositoryChanges: true } : {}),
       }
-      const { exportId } = await client.call('specs.exports.create', { params: { orgId, projectId }, body }, { idempotencyKey: key.current })
+      const { exportId } = await client.call('specs.exports.create', { params: { orgId, projectId }, body }, { idempotencyKey: key.current, retry: false })
       if (open.current) setPhase({ kind: 'running', exportId })
     } catch (error) {
       if (open.current) setPhase({ kind: 'failed', problem: repoProblem(error) })
@@ -91,6 +90,9 @@ export function ExportDialog({ client, orgId, projectId, repositories, repositor
       if (open.current) setBusy(false)
     }
   }
+
+  // The refusal, and the offer to overwrite the files it names, are of what was asked for: another repository, branch or set of documents asks anew
+  const askAnew = () => setPhase((now) => (now.kind === 'failed' ? { kind: 'form' } : now))
 
   const running = phase.kind === 'running'
   // RUN-19: a GitLab repository's export opens a merge request
@@ -119,7 +121,7 @@ export function ExportDialog({ client, orgId, projectId, repositories, repositor
                       </>
                     )
                   : (
-                      <PrimaryButton type="submit" disabled={busy || !chosen || chosen.removed} aria-disabled={busy || !chosen} data-export-start="">
+                      <PrimaryButton type="submit" disabled={busy || !chosen || !isSynced(chosen)} aria-disabled={busy || !chosen} data-export-start="">
                         {busy ? t('specs.repo.export.starting') : phase.kind === 'failed' ? t('specs.repo.export.again') : t('specs.repo.export.start')}
                       </PrimaryButton>
                     )}
@@ -134,34 +136,35 @@ export function ExportDialog({ client, orgId, projectId, repositories, repositor
             value={repo}
             onChange={(event) => {
               setRepo(event.target.value)
+              askAnew()
               setBaseBranch(repositories.find((r) => r.id === event.target.value)?.defaultBranch ?? 'main')
             }}
             className={field}
             data-export-repository=""
           >
-            {repositories.map((r) => <option key={r.id} value={r.id} disabled={r.removed}>{r.removed ? t('specs.repo.repositoryRemoved', { name: r.fullName }) : r.fullName}</option>)}
+            <RepositoryOptions repositories={repositories} />
           </select>
         </label>
         {spec && (
           <fieldset className="flex flex-col gap-1 text-label-sm">
             <legend className="font-medium">{t('specs.repo.export.which')}</legend>
             <label className="flex items-center gap-2">
-              <input type="radio" name={`${id}-scope`} checked={scope === 'spec'} onChange={() => setScope('spec')} data-export-scope="spec" />
+              <input type="radio" name={`${id}-scope`} checked={scope === 'spec'} onChange={() => { setScope('spec'); askAnew() }} data-export-scope="spec" />
               {t('specs.repo.export.thisSpec', { title: spec.title })}
             </label>
             <label className="flex items-center gap-2">
-              <input type="radio" name={`${id}-scope`} checked={scope === 'all'} onChange={() => setScope('all')} data-export-scope="all" />
+              <input type="radio" name={`${id}-scope`} checked={scope === 'all'} onChange={() => { setScope('all'); askAnew() }} data-export-scope="all" />
               {t('specs.repo.export.allSpecs')}
             </label>
           </fieldset>
         )}
         <label className="flex items-center gap-2 text-label-sm">
-          <input type="checkbox" checked={projectDocs} onChange={(event) => setProjectDocs(event.target.checked)} data-export-project-docs="" />
+          <input type="checkbox" checked={projectDocs} onChange={(event) => { setProjectDocs(event.target.checked); askAnew() }} data-export-project-docs="" />
           {t('specs.repo.export.projectDocuments')}
         </label>
         <label className="flex flex-col gap-1 text-label-sm">
           <span className="font-medium">{t('specs.repo.export.baseBranch')}</span>
-          <input value={baseBranch} onChange={(event) => setBaseBranch(event.target.value)} maxLength={255} className={`${field} font-mono`} data-export-base="" />
+          <input value={baseBranch} onChange={(event) => { setBaseBranch(event.target.value); askAnew() }} maxLength={255} className={`${field} font-mono`} data-export-base="" />
         </label>
         <label className="flex flex-col gap-1 text-label-sm">
           <span className="font-medium">{t(gitlab ? 'specs.repo.export.mrTitle' : 'specs.repo.export.prTitle')}</span>

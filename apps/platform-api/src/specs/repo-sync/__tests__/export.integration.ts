@@ -340,12 +340,17 @@ describe('refusals before anything is written', () => {
     expect([host.count('createBranch'), host.pulls.length]).toEqual([1, 1])
   })
 
-  test('10 exports an hour per project: the 11th answers 429 with Retry-After', async () => {
+  test('10 exports an hour per project: the 11th answers 429 with Retry-After; those that were refused at once do not count', async () => {
     const m = await newProject()
-    for (let i = 0; i < 10; i++) {
-      await w.t.admin`insert into spec_exports (id, org_id, project_id, repository_id, base_branch, status, error, finished_at, created_at)
-        values (${Bun.randomUUIDv7()}, ${A}, ${m.projectId}, ${m.repositoryId}, 'main', 'failed', 'conflict', now(), ${new Date(w.clock.now - 60_000)})`
+    const ten = async (step: string) => {
+      for (let i = 0; i < 10; i++) {
+        await w.t.admin`insert into spec_exports (id, org_id, project_id, repository_id, base_branch, status, step, error, finished_at, created_at)
+          values (${Bun.randomUUIDv7()}, ${A}, ${m.projectId}, ${m.repositoryId}, 'main', 'failed', ${step}, 'conflict', now(), ${new Date(w.clock.now - 60_000)})`
+      }
     }
+    await ten('queued')
+    await runExport(env(), A, (await start(m)).exportId)
+    await ten('checked')
     const err = await start(m).catch((e) => e)
     expect(err).toMatchObject({ code: 'rate_limited', details: { limit: 'exports_per_hour' } })
     expect(Number(err.headers?.['Retry-After'])).toBeGreaterThan(3000)

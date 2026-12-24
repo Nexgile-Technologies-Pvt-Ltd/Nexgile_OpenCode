@@ -12,6 +12,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { ConflictView } from '../ConflictView'
 import { Plan } from '../ImportDialog'
 import { exportOutcome, exportRequestKeys, importsFrom, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionOf, resolutionsFor, sortedPlan, statusItems, textWith } from '../model'
+import { isSynced, RepositoryOptions, type RepoChoice } from '../parts'
 import { StatusRows } from '../RepoSyncStatus'
 import { documentDownloadPath } from '../index'
 
@@ -81,18 +82,18 @@ describe('the status line', () => {
   test('never synced; documents changed here; the open pull request; changed in the repository with its preview', () => {
     expect(statusItems(status({ sync: null, synced: 0, changedHere: 3 }))).toEqual([{ kind: 'neverSynced' }])
     expect(statusItems(status({ changedHere: 2 }))[0]).toEqual({ kind: 'changedHere', count: 2, sha: 'abc1234' })
-    const pr = { id: '00000000-0000-4000-8000-000000000601', status: 'opened' as const, baseBranch: 'main', pullRequest: { number: 12, url: 'https://github.test/acme-dev/specs-demo/pull/12' }, error: null, at: '2026-12-03T09:00:00.000Z' }
+    const pr = { id: '00000000-0000-4000-8000-000000000601', status: 'opened' as const, baseBranch: 'main', pullRequest: { number: 12, url: 'https://github.test/acme-dev/specs-demo/pull/12' }, error: null, errorDetails: null, at: '2026-12-03T09:00:00.000Z' }
     expect(statusItems(status({ lastExport: pr }))[1]).toEqual({ kind: 'pullRequest', number: 12, url: pr.pullRequest.url })
     const changed = status({ changedThere: ['.nexgile/specs/demo/tasks.md'], pendingImport: { id: '00000000-0000-4000-8000-000000000401', ref: 'main' } })
     expect(statusItems(changed)[1]).toEqual({ kind: 'changedThere', count: 1, importId: '00000000-0000-4000-8000-000000000401' })
     // a refusal for changed files is said once, by the repository item
     expect(statusItems(status({ lastExport: { ...pr, status: 'failed', pullRequest: null, error: 'repository_changed' }, changedThere: ['a'] })).map((i) => i.kind)).toEqual(['inSync', 'changedThere'])
-    expect(statusItems(status({ lastExport: { ...pr, status: 'failed', pullRequest: null, error: 'secret_in_export' } }))[1]).toEqual({ kind: 'exportFailed', error: 'secret_in_export' })
+    expect(statusItems(status({ lastExport: { ...pr, status: 'failed', pullRequest: null, error: 'secret_in_export' } }))[1]).toEqual({ kind: 'exportFailed', error: 'secret_in_export', details: null })
     expect(statusItems(status({ removed: true, changedHere: 2 }))).toEqual([{ kind: 'removed', provider: 'github' }])
   })
 
   test('rendered: the pull request links out; Export for editors; Import (and the changed line\'s Import) for admins', () => {
-    const pr = { id: '00000000-0000-4000-8000-000000000601', status: 'updated' as const, baseBranch: 'main', pullRequest: { number: 12, url: 'https://github.test/acme-dev/specs-demo/pull/12' }, error: null, at: '2026-12-03T09:00:00.000Z' }
+    const pr = { id: '00000000-0000-4000-8000-000000000601', status: 'updated' as const, baseBranch: 'main', pullRequest: { number: 12, url: 'https://github.test/acme-dev/specs-demo/pull/12' }, error: null, errorDetails: null, at: '2026-12-03T09:00:00.000Z' }
     const row = status({ lastExport: pr, changedThere: ['.nexgile/specs/demo/tasks.md'] })
     const admin = render(createElement(StatusRows, { statuses: [row], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
     expect(textOf(admin)).toContain('acme-dev/specs-demo In sync with main at abc1234 Export PR #12 open Repository changed 1 file since last sync Import Export Import')
@@ -111,7 +112,7 @@ describe('the status line', () => {
   })
 
   test("RUN-19, a GitLab project: its merge request as !N, Import as for GitHub (RPO-2.2), and gone from the GitLab connection", () => {
-    const mr = { id: '00000000-0000-4000-8000-000000000602', status: 'opened' as const, baseBranch: 'main', pullRequest: { number: 4, url: 'https://gitlab.example.com/acme/platform/specs/-/merge_requests/4' }, error: null, at: '2026-12-04T09:00:00.000Z' }
+    const mr = { id: '00000000-0000-4000-8000-000000000602', status: 'opened' as const, baseBranch: 'main', pullRequest: { number: 4, url: 'https://gitlab.example.com/acme/platform/specs/-/merge_requests/4' }, error: null, errorDetails: null, at: '2026-12-04T09:00:00.000Z' }
     const row = status({ repository: 'acme/platform/specs', provider: 'gitlab', lastExport: mr, changedThere: ['.nexgile/specs/demo/tasks.md'] })
     const admin = render(createElement(StatusRows, { statuses: [row], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
     expect(textOf(admin)).toBe('acme/platform/specs In sync with main at abc1234 Export MR !4 open Repository changed 1 file since last sync Import Export Import')
@@ -124,9 +125,39 @@ describe('the status line', () => {
     expect([importsFrom('github'), importsFrom('gitlab'), importsFrom('azure_devops'), importsFrom('bitbucket'), importsFrom('generic'), importsFrom(undefined)]).toEqual([true, true, true, true, false, true])
   })
 
+  test('a plain Git server, which Specs neither reads nor writes: no Export and no Import, and its line in the dialogs says why it cannot be chosen', () => {
+    const plain = render(createElement(StatusRows, { statuses: [status({ repository: 'tools/label', provider: 'generic' })], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
+    expect(plain).not.toContain('data-repo-export')
+    expect(plain).not.toContain('data-repo-import')
+    const choice = (fullName: string, provider: RepoChoice['provider'], removed = false): RepoChoice => ({ id: fullName, fullName, provider, removed, defaultBranch: 'main' })
+    const all = [choice('tools/label', 'generic'), choice('lab/hotel', 'gitlab'), choice('lab/old', 'gitlab', true)]
+    expect(all.map(isSynced)).toEqual([false, true, false])
+    expect(render(createElement('select', null, createElement(RepositoryOptions, { repositories: all }))).match(/<option[^>]*>[^<]*/g)).toEqual([
+      '<option value="tools/label" disabled="">tools/label (Specs does not work with this Git server)',
+      '<option value="lab/hotel">lab/hotel',
+      '<option value="lab/old" disabled="">lab/old (no longer in its Git connection)',
+    ])
+  })
+
+  test('an export behind a relay that was refused says what the relay does not let through, in words of its own', () => {
+    for (const [reason, says] of [['relay_read_only', 'lets nobody push'], ['relay_credential_refused', 'refused the password'], ['relay_not_listed', 'no longer lists'], ['relay_unavailable', 'is not connected']] as const) {
+      const { key, values } = repoProblem({ code: reason === 'relay_unavailable' ? 'unavailable' : 'conflict', details: { reason } })
+      expect(en(key, values)).toContain(says)
+    }
+  })
+
+  test('why the last export failed: with what the refusal was about, not only its code', () => {
+    const failed = (error: string, errorDetails: Record<string, unknown>) => textOf(render(createElement(StatusRows, {
+      statuses: [status({ repository: 'lab/hotel', provider: 'gitlab', sync: null, synced: 0, lastExport: { id: '00000000-0000-4000-8000-000000000605', status: 'failed', baseBranch: 'main', pullRequest: null, error, errorDetails, at: '2026-12-04T09:00:00.000Z' } })],
+      mayExport: false, mayImport: false, onExport: noop, onImport: noop,
+    })))
+    expect(failed('not_found', { reason: 'base_branch_not_found', branch: 'main' })).toBe('lab/hotel Not synced yet Last export failed: The branch main does not exist in the repository. Pick another base branch.')
+    expect(failed('conflict', { reason: 'relay_read_only', step: 'checked' })).toContain('lets nobody push to the repository')
+  })
+
   test('RPO-3.2, an Azure DevOps repository: its pull request as !N, Import, and gone from the connection', () => {
     const url = 'https://dev.azure.com/contoso/Fabrikam%20Fiber/_git/Web%20Shop/pullrequest/9'
-    const row = status({ repository: 'contoso/Fabrikam Fiber/Web Shop', provider: 'azure_devops', lastExport: { id: '00000000-0000-4000-8000-000000000603', status: 'opened', baseBranch: 'main', pullRequest: { number: 9, url }, error: null, at: '2026-12-04T09:00:00.000Z' }, changedThere: ['.nexgile/specs/demo/tasks.md'] })
+    const row = status({ repository: 'contoso/Fabrikam Fiber/Web Shop', provider: 'azure_devops', lastExport: { id: '00000000-0000-4000-8000-000000000603', status: 'opened', baseBranch: 'main', pullRequest: { number: 9, url }, error: null, errorDetails: null, at: '2026-12-04T09:00:00.000Z' }, changedThere: ['.nexgile/specs/demo/tasks.md'] })
     const admin = render(createElement(StatusRows, { statuses: [row], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
     expect(textOf(admin)).toBe('contoso/Fabrikam Fiber/Web Shop In sync with main at abc1234 Export PR !9 open Repository changed 1 file since last sync Import Export Import')
     expect(admin).toContain(`href="${url}"`)
@@ -136,7 +167,7 @@ describe('the status line', () => {
 
   test('RPO-4, a Bitbucket repository: its pull request as #N, Import, and gone from the connection', () => {
     const url = 'https://bitbucket.org/contoso/web/pull-requests/9'
-    const row = status({ repository: 'contoso/web', provider: 'bitbucket', lastExport: { id: '00000000-0000-4000-8000-000000000604', status: 'opened', baseBranch: 'main', pullRequest: { number: 9, url }, error: null, at: '2026-12-04T09:00:00.000Z' }, changedThere: ['.nexgile/specs/demo/tasks.md'] })
+    const row = status({ repository: 'contoso/web', provider: 'bitbucket', lastExport: { id: '00000000-0000-4000-8000-000000000604', status: 'opened', baseBranch: 'main', pullRequest: { number: 9, url }, error: null, errorDetails: null, at: '2026-12-04T09:00:00.000Z' }, changedThere: ['.nexgile/specs/demo/tasks.md'] })
     const admin = render(createElement(StatusRows, { statuses: [row], mayExport: true, mayImport: true, onExport: noop, onImport: noop }))
     expect(textOf(admin)).toBe('contoso/web In sync with main at abc1234 Export PR #9 open Repository changed 1 file since last sync Import Export Import')
     expect(admin).toContain(`href="${url}"`)

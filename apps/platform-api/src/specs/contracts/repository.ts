@@ -36,14 +36,15 @@ const folderOf = (path: string) => path.split('/').slice(0, -1).join('/')
 /** Reads `path` at the head of the default branch, or at `commitSha`. Throws the API's refusal when the host cannot be read now. */
 export async function repositoryContract(host: RepositoryHost, orgId: string, repo: ConnectedRepository, path: string, commitSha?: string): Promise<RepositoryContract> {
   const branch = repo.defaultBranch ?? 'main'
+  let asked: ReturnType<RepositoryHost> | undefined
   const guarded = async <T>(read: () => Promise<T>): Promise<T> => {
     try {
       return await read()
     } catch (err) {
-      throw refusalOf(err, 'import')
+      throw refusalOf(err, 'import', asked)
     }
   }
-  const client = await guarded(async () => host(orgId, repo))
+  const client = await guarded(async () => (asked = host(orgId, repo)))
   const ref = repoRefOf(orgId, repo)
   const head = await guarded(() => (commitSha === undefined ? client.getBranchHead(ref, branch) : client.getCommit(ref, commitSha)))
   const entries = new Map<string, GitTreeEntry>()

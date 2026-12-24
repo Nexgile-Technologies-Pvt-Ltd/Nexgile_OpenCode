@@ -69,11 +69,18 @@ export async function gitRelaysOf(tx: OrgTx, now: number): Promise<GitRelay[]> {
 /** The relay cannot be asked now, or does not answer: the next try may come through. */
 const PASSES: ReadonlySet<GitRelayProblem> = new Set(['relay_away', 'relay_missing', 'turned_off', 'busy', 'cut', 'unreachable', 'address_unknown', 'wrong_answer', 'sent_on', 'source_not_listed', 'host_not_listed'])
 
+/** The way through a relay. `problem`: why it last did not pass a request on, which a host's client tells as an answer of the host. */
+type RelayWay = NonNullable<SafeFetchOptions['via']> & { problem?: GitRelayProblem | undefined }
+export const relayProblemOf = (rules: Pick<SafeFetchOptions, 'via'> | undefined): GitRelayProblem | null => (rules?.via as RelayWay | undefined)?.problem ?? null
+
 /** A fetch that goes through the relay of the connection, for `SafeFetchOptions.via`. */
-export function viaRelay(relay: GitRelayPort | undefined, orgId: string, credential: { baseUrl: string; relay: RelayedCredential }): NonNullable<SafeFetchOptions['via']> {
+export function viaRelay(relay: GitRelayPort | undefined, orgId: string, credential: { baseUrl: string; relay: RelayedCredential }): RelayWay {
   const { connectionId, source, kind } = credential.relay
-  return async (url, init) => {
+  const way: RelayWay = async (url, init) => {
     if (!relay) throw new SafeFetchError('network', new GitRelayError('turned_off').message, 'turned_off')
+    // whoever asked stops waiting: no relay took the request, or its server is slower than that
+    const givenUp = () => (way.problem = 'cut')
+    init.signal?.addEventListener('abort', givenUp, { once: true })
     try {
       const target = url.href.startsWith(`${credential.baseUrl}/`) ? url.href.slice(credential.baseUrl.length) : null
       const request = target === null ? null : readGitRequest(kind, init.method ?? 'GET', target)
@@ -82,15 +89,20 @@ export function viaRelay(relay: GitRelayPort | undefined, orgId: string, credent
       if (body && request && !(request.about === 'repository' && request.git) && body.byteLength > RELAY_LIMITS.gitJsonBytes) throw new GitRelayError('too_long')
       if (!request || (request.about === 'repository' && !request.git && !bodyStays(headers.get('content-type') ?? undefined, body))) throw new GitRelayError('request_not_allowed')
       const answer = await relay.request(orgId, connectionId, source, { method: (init.method ?? 'GET') as GitRequestMethod, path: target!, writes: request.writes, headers: Object.fromEntries(headers), body }, { signal: init.signal ?? new AbortController().signal })
+      way.problem = undefined
       return new Response(answer.status === 204 || answer.status === 304 || init.method === 'HEAD' ? null : (answer.body as Uint8Array<ArrayBuffer> | ReadableStream<Uint8Array>), { status: answer.status, headers: answer.headers })
     } catch (err) {
       if (!(err instanceof GitRelayError)) throw err
+      way.problem = err.problem
       if (PASSES.has(err.problem)) throw new SafeFetchError('network', err.message, err.problem)
       if (err.problem === 'too_long') throw new SafeFetchError('too_large', err.message, err.problem)
       // the relay's no is said as a server says it, so whoever asked reads it as from one
       return Response.json({ message: err.message, errors: [{ message: err.message }] }, { status: err.problem === 'credential_refused' ? 401 : err.status })
+    } finally {
+      init.signal?.removeEventListener('abort', givenUp)
     }
   }
+  return way
 }
 
 /** What a relayed connection stores as its token: it says whose it is, for what is kept by token (the waits a server asks for), and opens nothing. */

@@ -1,7 +1,7 @@
 /** Pieces the repository dialogs share (SPC-13 step 6). */
 import { useTranslation } from 'react-i18next'
 import type { SpecRepoStatus } from '@nexgile/platform-client'
-import type { RepoProblem } from './model'
+import { importsFrom, type RepoProblem } from './model'
 
 /** A repository connected to the project, as the dialogs offer it. */
 export interface RepoChoice {
@@ -11,7 +11,20 @@ export interface RepoChoice {
   removed: boolean
   specsRoot?: string
   /** RUN-19: a GitLab repository's export opens a merge request. */
-  provider?: SpecRepoStatus['provider']
+  provider: SpecRepoStatus['provider'] | undefined
+}
+
+/** True when Specs reads and writes this repository now: it is still in its connection, on a host Specs works with. */
+export const isSynced = (r: RepoChoice): boolean => !r.removed && importsFrom(r.provider)
+
+/** The repositories of a dialog's list. One that cannot be chosen says why in its name, because a greyed line alone says nothing. */
+export function RepositoryOptions({ repositories }: { repositories: readonly RepoChoice[] }) {
+  const { t } = useTranslation()
+  const nameOf = (r: RepoChoice): string => {
+    if (r.removed) return t('specs.repo.repositoryRemoved', { name: r.fullName })
+    return isSynced(r) ? r.fullName : t('specs.repo.repositoryNotSynced', { name: r.fullName })
+  }
+  return repositories.map((r) => <option key={r.id} value={r.id} disabled={!isSynced(r)}>{nameOf(r)}</option>)
 }
 
 /** At most this many paths of a refusal are listed; the rest are counted. */

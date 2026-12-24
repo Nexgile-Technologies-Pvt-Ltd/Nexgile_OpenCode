@@ -61,6 +61,7 @@ import type { TermsEnv } from '../terms.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { assetPath } from '../attachment-names.ts'
 import { ASSET_LIMITS, assetIdsIn, attachmentIdsIn, documentImages, toAssetLinks, type AssetAttachment } from './assets.ts'
+import { GitRelayError, type GitRelayProblem } from '../../relay/git-errors.ts'
 import { gitBlobSha, GitHostBranchMovedError, type GitHostClient, type RepoRef } from './git-host.ts'
 import { HOST_NAMES, HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, isHostUnavailable } from './host-error-types.ts'
 import { FEATURES_ROOT } from '@nexgile/spec-model/features'
@@ -350,11 +351,12 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
   )
   const { repo, sel, states, images } = prepared
   const baseBranch = input.body.baseBranch ?? repo.defaultBranch ?? 'main'
+  let asked: GitHostClient | undefined
   try {
     const files = exportFiles(repo, sel, images)
     if (images) assetFiles(repo, sel.specs, files, images)
     assertNoSecrets(files)
-    const host = env.host(input.orgId, repo)
+    const host = (asked = env.host(input.orgId, repo))
     const ref = repoRefOf(input.orgId, repo)
     // RUN-19: a GitLab token that cannot write is refused here, before the job writes anything
     await host.assertCanWrite?.(ref)
@@ -366,7 +368,7 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
       if (changed.length > 0) throw repositoryChanged(changed)
     }
   } catch (err) {
-    const refusal = refusalOf(err)
+    const refusal = refusalOf(err, 'export', asked)
     await failExport(env, input.orgId, exportId, 'queued', refusal, input.actor, repo.provider)
     throw refusal
   }
@@ -383,10 +385,24 @@ const statusOf = (err: HostRateLimitError | HostRequestError) => (err.provider =
 /** What a missing right is called: GitLab's reasons had their names first. */
 const scopeReason = (err: HostScopeError) => (err.provider === 'azure_devops' ? 'azure_devops_permission_missing' : err.provider === 'bitbucket' ? 'bitbucket_scope_missing' : err.writes ? 'api_scope_missing' : 'missing_scope')
 
-/** An error as the API's refusal: GitHub's, GitLab's and PLT-05's become 409 or 503 answers that name no secret. */
-export function refusalOf(err: unknown, what: 'export' | 'import' = 'export'): ApiError {
+/** What the relay in front of a host did not do, which the host's client tells as an answer of the host. The others pass. */
+const RELAY_REASONS: Partial<Record<GitRelayProblem, string>> = {
+  push_not_allowed: 'relay_read_only',
+  credential_refused: 'relay_credential_refused',
+  repository_not_listed: 'relay_not_listed',
+  source_not_listed: 'relay_not_listed',
+  host_not_listed: 'relay_not_listed',
+}
+
+/** An error as the API's refusal: GitHub's, GitLab's and PLT-05's become 409 or 503 answers that name no secret. `host`: who was asked. */
+export function refusalOf(err: unknown, what: 'export' | 'import' = 'export', host?: Pick<GitHostClient, 'relayProblem'>): ApiError {
   if (err instanceof ApiError) return err
   if (err instanceof GitHostBranchMovedError) return repositoryChanged([err.branch])
+  const problem = host?.relayProblem
+  if (problem && (err instanceof HostAccessError || err instanceof HostScopeError || err instanceof HostRequestError)) {
+    const reason = RELAY_REASONS[problem]
+    return new ApiError(reason ? 'conflict' : 'unavailable', new GitRelayError(problem).message, { details: { reason: reason ?? 'relay_unavailable', relay: problem } })
+  }
   if (err instanceof HostScopeError) return new ApiError('conflict', err.message, { details: { reason: scopeReason(err), scope: err.scope } })
   if (err instanceof HostAccessError) return new ApiError('conflict', err.message, { details: { reason: `${err.provider}_access_unavailable`, cause: err.reason } })
   if (err instanceof HostRateLimitError) return new ApiError('unavailable', `${HOST_NAMES[err.provider]} is limiting calls; try again later.`, { details: { reason: `${err.provider}_rate_limited`, ...statusOf(err) } })
@@ -453,6 +469,7 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
   let step: SpecExportStep = started.step
   const actor: SpecsChangeActor = { userId: started.createdBy, source: 'person' } as SpecsChangeActor
   let provider: string | undefined
+  let asked: GitHostClient | undefined
   try {
     // 1. versions
     if (!done(step, 'versions')) {
@@ -477,7 +494,7 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
     )
     if (!done(step, 'checked')) step = 'checked'
     provider = repo.provider
-    const host = env.host(orgId, repo)
+    const host = (asked = env.host(orgId, repo))
     const ref = repoRefOf(orgId, repo)
     let row = (await env.db.withOrg(orgId, (tx) => getExport(tx, exportId), { name: 'specs.repo_sync.export.read' }))!
 
@@ -576,7 +593,7 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
   } catch (err) {
     const retry = !(err instanceof ApiError) && (isGitHubUnavailable(err) || isHostUnavailable(err)) && job !== undefined && job.attempt < job.maxAttempts
     if (retry) throw err
-    await failExport(env, orgId, exportId, step, refusalOf(err), actor, provider)
+    await failExport(env, orgId, exportId, step, refusalOf(err, 'export', asked), actor, provider)
   }
 }
 

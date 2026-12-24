@@ -9,6 +9,7 @@
  */
 import type { CodeReleaseRef } from '@nexgile/shared/protocol'
 import { GitHubAuthError, GitHubError, GitHubNotFoundError, GitHubRequestError, parseComparison, type CommitChanges, type GitHubClient, type GitHubRequest } from '../../modules/git/github/client.ts'
+import type { GitRelayProblem } from '../../relay/git-errors.ts'
 import { TreeParts } from './tree-parts.ts'
 
 /** What a reference or a tag object of GitHub points at. */
@@ -95,6 +96,8 @@ const CHANGE_TEXT_CHARS = 50_000
 export const changeText = (text: unknown): string => (typeof text === 'string' ? text.slice(0, CHANGE_TEXT_CHARS) : '')
 
 export interface GitHostClient {
+  /** RPO-9: of a repository behind a relay, why the relay last did not pass a call on; null when it did, and without a relay. */
+  readonly relayProblem?: GitRelayProblem | null
   /** The branch's head commit and its tree; null when the branch does not exist. */
   getBranchHead(repo: RepoRef, branch: string): Promise<{ commitSha: string; treeSha: string } | null>
   /** The commit's tree; null when the commit does not exist. */

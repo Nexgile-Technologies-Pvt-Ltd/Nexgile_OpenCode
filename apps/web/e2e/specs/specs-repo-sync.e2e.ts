@@ -20,7 +20,7 @@ import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openSpec, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 
 const FIXTURE = join(import.meta.dirname, '..', '..', '..', '..', 'infra', 'dev', 'fixtures', 'specs-demo', '.nexgile', 'specs', 'demo')
@@ -147,6 +147,39 @@ test('export names the changed files, import first resolves them, the pull reque
   await expect(importing.locator('[data-import-applied]')).toBeVisible()
   await importing.locator('[data-import-close]').click()
   expect(await storedMarkdown(team, tasksId)).toContain('- [x] 1. Build the sign-in link')
+})
+
+test('the export forgets the refusal of one repository, and its offer to overwrite, once another repository, branch or set of documents is asked for', async ({ page, browser, specsTeam, fakeGithub, consoleGuard }) => {
+  test.setTimeout(120_000)
+  consoleGuard.allow(/\/spec-projects\/[^/]+\/exports$/)
+  const team = await specsTeam(browser, [])
+  const installed = await fakeGithub.installApp(team.org, { repositories: ['specs-demo', 'hello-world'] })
+  const { project, repo } = await setUp(team, installed, 'RF')
+  const other = installed.repositories.find((r) => r.fullName.endsWith('/hello-world'))!
+  await clientOf(team).call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: project.id }, body: { gitRepositoryId: other.id } })
+  await page.goto(specsPaths.project(team.orgSlug, 'RF'))
+  await page.locator('[data-project-export]').click()
+  const exporting = dialog(page, 'spec-export')
+  const problem = exporting.locator('[data-repo-problem="export"]')
+  const overwrite = exporting.locator('[data-export-overwrite]')
+  const refused = async () => {
+    await exporting.locator('[data-export-repository]').selectOption({ label: repo.fullName })
+    await exporting.locator('[data-export-base]').fill('main')
+    await exporting.locator('[data-export-start]').click()
+    await expect(problem).toHaveAttribute('data-problem-key', 'specs.repo.errors.repositoryChanged')
+    await expect(overwrite).toBeVisible()
+  }
+  for (const change of [
+    () => exporting.locator('[data-export-repository]').selectOption({ label: other.fullName }),
+    () => exporting.locator('[data-export-base]').fill('release'),
+    () => exporting.locator('[data-export-project-docs]').click(),
+  ]) {
+    await refused()
+    await change()
+    await expect(problem).toHaveCount(0)
+    await expect(overwrite).toHaveCount(0)
+    await expect(exporting.locator('[data-export-start]')).toHaveText(en('specs.repo.export.start'))
+  }
 })
 
 test('an Editor may export but not import; a Viewer may only download', async ({ browser, specsTeam, fakeGithub }) => {

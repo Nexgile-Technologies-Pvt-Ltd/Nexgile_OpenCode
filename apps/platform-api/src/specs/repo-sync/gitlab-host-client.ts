@@ -59,6 +59,8 @@ import type { CodeReleaseRef } from '@nexgile/shared/protocol'
 import { safeFetch, SafeFetchError, type SafeResponse } from '../../http/safe-fetch.ts'
 import type { FetchRules } from '../../modules/git/gitlab.ts'
 import type { CommitChanges, ComparedFileChanges } from '../../modules/git/github/client.ts'
+import { relayProblemOf } from '../../modules/git/relay-connection.ts'
+import type { GitRelayProblem } from '../../relay/git-errors.ts'
 import { CHANGE_COMMENTS_MAX, changeText, commitIds, GitHostBranchMovedError, HISTORY_PAGE, historyOf, type ChangedTreeFile, type GitFileAt, type GitFileChange, type GitHostClient, type GitTreeEntry, type HistoryPage, type HostChangeText, type RepoRef, type TreePage } from './git-host.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 
@@ -272,6 +274,7 @@ const gitlabText = (sign: '#' | '!', t: GitLabText): HostChangeText => ({ name: 
 
 export class GitLabHostClient implements GitHostClient {
   private access: Promise<GitLabAccess> | null = null
+  private rulesUsed: FetchRules | undefined
   private readonly now: () => number
   private readonly maxTreeEntries: number
 
@@ -284,8 +287,15 @@ export class GitLabHostClient implements GitHostClient {
     this.maxTreeEntries = opts.maxTreeEntries ?? GITLAB_TREE_MAX_ENTRIES
   }
 
+  get relayProblem(): GitRelayProblem | null {
+    return relayProblemOf(this.rulesUsed)
+  }
+
   private connection(): Promise<GitLabAccess> {
-    this.access ??= this.source()
+    this.access ??= this.source().then((access) => {
+      this.rulesUsed = access.rules
+      return access
+    })
     this.access.catch(() => {
       this.access = null
     })

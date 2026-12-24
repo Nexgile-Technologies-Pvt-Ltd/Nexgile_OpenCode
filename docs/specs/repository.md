@@ -149,7 +149,7 @@ read them, and stay in its history after the pull request is closed.
 
 ### Limits
 
-- 10 exports an hour per project (`rate_limited`, with the time to wait).
+- 10 exports an hour per project (`rate_limited`, with the time to wait). One that is refused at once does not count.
 - One export at a time per project and repository: a second person pressing **Export** meanwhile is told who is
   exporting (`export_running`); while an import from that repository is applied, an export waits for it too. An export that has not moved for 15 minutes (its server stopped) is marked failed
   (`abandoned`) by the next export or within the hour, which frees the repository again.

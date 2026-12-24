@@ -354,6 +354,8 @@ export const SpecRepoStatus = z.strictObject({
       baseBranch: z.string().min(1).max(255),
       pullRequest: z.strictObject({ number: z.number().int().min(1), url: z.string().min(1).max(500) }).nullable(),
       error: z.string().nullable(),
+      /** What `error` was about, as `specs.exports.get` says it: the reason, the branch, … (without the paths, which are in `changedThere`). */
+      errorDetails: z.record(z.string(), z.unknown()).nullable(),
       at: Timestamp,
     })
     .nullable(),

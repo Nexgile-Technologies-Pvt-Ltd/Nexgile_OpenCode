@@ -890,8 +890,9 @@ export async function previewImport(env: ImportEnv, input: PreviewImport): Promi
   const refName = input.body.ref ?? repo.defaultBranch ?? 'main'
   let plan: SpecImportFile[]
   let commitSha: string
+  let asked: GitHostClient | undefined
   try {
-    const host = env.host(input.orgId, repo)
+    const host = (asked = env.host(input.orgId, repo))
     const ref = repoRefOf(input.orgId, repo)
     const head = await resolveRef(host, ref, refName, repo)
     commitSha = head.commitSha
@@ -918,7 +919,7 @@ export async function previewImport(env: ImportEnv, input: PreviewImport): Promi
     plan = [...plan, ...assets.files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
     if (Buffer.byteLength(JSON.stringify(plan), 'utf8') > PLAN_MAX_BYTES) throw tooLarge('plan_bytes', PLAN_MAX_BYTES, 'The import has too many conflicts to show at once: choose folders.')
   } catch (err) {
-    throw refusalOf(err, 'import')
+    throw refusalOf(err, 'import', asked)
   }
   const importId = Bun.randomUUIDv7()
   const row = await env.db.withOrg(
@@ -1525,7 +1526,7 @@ export async function applyImport(env: ApplyImportEnv, input: ApplyImport): Prom
         }
       } catch (err) {
         for (const m of c.after.splice(0)) await runMaterializedHandlers(m, env.logger)
-        const refusal = refusalOf(err, 'import')
+        const refusal = refusalOf(err, 'import', host)
         await failImport(c, refusal)
         throw refusal
       }
