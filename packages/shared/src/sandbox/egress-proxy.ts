@@ -610,6 +610,12 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
         });
         upstreamRes.pipe(res);
         upstreamRes.on('end', finish);
+        // A connection that breaks in the middle of an answer has no 'end': the client has to see the break, or it waits
+        // for the rest until the idle limit (a chat whose model server went away stayed "working" for minutes)
+        upstreamRes.on('error', () => res.destroy());
+        upstreamRes.on('close', () => {
+          if (!upstreamRes.complete) res.destroy();
+        });
       });
       forward.on('error', (error) => {
         if (via && !res.headersSent) reportUpstream({ host, port, kind: 'http', status: null, reason: null });
@@ -617,7 +623,11 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
         res.end(`Upstream error: ${error.message}\n`);
         finish();
       });
-      res.on('close', finish);
+      res.on('close', () => {
+        // The client went away before the answer was whole (Stop in a chat): the server need not go on with it
+        if (!res.writableFinished) forward.destroy();
+        finish();
+      });
       req.on('data', (chunk: Buffer) => {
         idleness.touch();
         bytesUp += chunk.length;

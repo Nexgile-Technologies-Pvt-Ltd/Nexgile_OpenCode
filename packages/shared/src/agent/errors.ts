@@ -104,7 +104,7 @@ const ERROR_DEFINITIONS: Record<ErrorCode, Omit<AgentError, 'code' | 'originalEr
   },
   rate_limited: {
     title: 'Rate Limited',
-    message: 'Rate limit reached. Will auto-retry shortly.',
+    message: 'The AI service refused more requests for now (rate limit). Wait a minute, then send your message again.',
     actions: [
       { key: 'r', label: 'Retry', action: 'retry' },
     ],
