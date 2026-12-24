@@ -243,6 +243,7 @@ describe('connections', () => {
       baseUrl: null,
       models: ['deepseek-chat', 'deepseek-reasoner'],
       defaultModel: 'deepseek-chat',
+      modelDetails: {},
       keyLast4: key.slice(-4),
       lastError: null,
       workspaceScope: 'all',
@@ -401,6 +402,39 @@ describe('connections', () => {
     ])
     const [row] = (await w.t.admin`select name, version from org_ai_connections where id = ${id}`) as Array<{ name: string; version: number }>
     expect([row!.name, row!.version]).toEqual(['Team AI', 4])
+  })
+
+  test("what the models of the organisation's own server can do and cost: stored, changed, dropped with the model, delivered; a provider's own models have none (#1174)", async () => {
+    const o = await newOrg()
+    const ws = await runningWorkspace(o.org.id, o.owner)
+    const large = { contextWindow: 1_000_000, maxOutputTokens: 64_000, readsImages: true, inputPrice: 0.3, cachedInputPrice: 0.006, outputPrice: 1.2 }
+    const { answer, id, key } = await created(o.owner, o.org.id, {
+      slug: 'gateway', presetId: 'custom', providerType: 'pi_compat', baseUrl: 'https://llm.example.com/v1', models: ['large', 'small'], defaultModel: 'large',
+      modelDetails: { large, small: {}, 'not-listed': { inputPrice: 1 } },
+    })
+    handedOut.add(key)
+    expect(answer.body.connection.modelDetails).toEqual({ large })
+    // Every role reads it: it is no secret
+    expect((await app.call(o.viewer, 'GET', connections(o.org.id))).body.items[0].modelDetails).toEqual({ large })
+    const delivered = async () => (await rc('GET', 'ai-settings', ws.session)).body.connections[0]
+    expect(await delivered()).toMatchObject({ slug: 'org-gateway', models: ['large', 'small'], modelDetails: { large } })
+
+    // The same details in another order change nothing
+    const same = await app.call(o.owner, 'PATCH', connections(o.org.id, id), { expectedVersion: 1, modelDetails: { large: Object.fromEntries(Object.entries(large).reverse()) } })
+    expect([same.status, same.body.connection.version]).toEqual([200, 1])
+    const priced = await app.call(o.admin, 'PATCH', connections(o.org.id, id), { expectedVersion: 1, modelDetails: { large, small: { inputPrice: 0.1, outputPrice: 0.4 } } })
+    expect([priced.body.connection.version, priced.body.connection.modelDetails.small]).toEqual([2, { inputPrice: 0.1, outputPrice: 0.4 }])
+    // A model taken off the list takes its details with it; what the body does not name stays
+    const shorter = await app.call(o.owner, 'PATCH', connections(o.org.id, id), { expectedVersion: 2, models: ['small'], defaultModel: 'small' })
+    expect(shorter.body.connection.modelDetails).toEqual({ small: { inputPrice: 0.1, outputPrice: 0.4 } })
+    expect((await delivered()).modelDetails).toEqual({ small: { inputPrice: 0.1, outputPrice: 0.4 } })
+    expect((await auditOf(o.org.id, 'ai_connection.updated')).map((r) => r.details.changed)).toEqual([['model_details'], ['models', 'default_model', 'model_details']])
+    const nonsense = await app.call(o.owner, 'PATCH', connections(o.org.id, id), { expectedVersion: 3, modelDetails: { small: { inputPrice: -1 } } })
+    expect(nonsense.status).toBe(400)
+
+    const own = await created(o.owner, o.org.id, { slug: 'provider', modelDetails: { 'deepseek-chat': { inputPrice: 5 } } })
+    handedOut.add(own.key)
+    expect(own.answer.body.connection.modelDetails).toEqual({})
   })
 
   test('a stale expectedVersion answers 409 version_conflict with the current version and changes nothing, also when two writes race', async () => {

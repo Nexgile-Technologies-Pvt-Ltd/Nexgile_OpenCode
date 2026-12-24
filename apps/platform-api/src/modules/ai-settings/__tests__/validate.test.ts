@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { AI_SETTINGS_ROUTES } from '@nexgile/platform-client'
 import { ApiError } from '../../../http/errors.ts'
-import { DEV_ENDPOINT_HOSTS, connectionIssues, endpointHostsFor, last4, refuseIssues, scopeIssues, uniqueList } from '../validate.ts'
+import { DEV_ENDPOINT_HOSTS, connectionIssues, endpointHostsFor, last4, modelDetailsFor, refuseIssues, scopeIssues, uniqueList } from '../validate.ts'
 
 const LOCAL = { presetId: 'custom', providerType: 'pi_compat', baseUrl: 'http://127.0.0.1:4120/v1', models: ['fake-model'] }
 
@@ -61,6 +61,17 @@ describe('helpers', () => {
     expect(last4('sk-abcdefgh1234')).toBe('1234')
     expect(last4('abcd')).toBe('abcd')
     expect(last4('sk-abcdefgh1234')).toHaveLength(4)
+  })
+
+  test("details are kept of listed models only, and only on a server of the organisation's own (#1174)", () => {
+    const details = { 'acme-large': { inputPrice: 0.3 }, 'acme-gone': { inputPrice: 1 }, 'acme-small': {} }
+    const models = ['acme-large', 'acme-small']
+    const address = 'https://llm.acme.example/v1'
+    expect(modelDetailsFor({ presetId: 'custom', baseUrl: address, models }, details)).toEqual({ 'acme-large': { inputPrice: 0.3 } })
+    expect(modelDetailsFor({ presetId: 'anthropic', baseUrl: address, models }, details)).toEqual({ 'acme-large': { inputPrice: 0.3 } })
+    expect(modelDetailsFor({ presetId: 'anthropic', baseUrl: null, models }, details)).toEqual({})
+    expect(modelDetailsFor({ presetId: 'openai', baseUrl: null, models }, details)).toEqual({})
+    expect(modelDetailsFor({ presetId: 'custom', baseUrl: address, models }, undefined)).toEqual({})
   })
 
   test('uniqueList drops repeats in order and keeps null', () => {

@@ -6,11 +6,14 @@ import {
   AI_API_KEY_MAX,
   AI_CONNECTION_ERROR_CODES,
   AI_CONNECTIONS_PER_ORG,
+  AI_MODEL_PRICE_MAX,
+  AI_MODEL_TOKENS_MAX,
   AI_POLICY_GLOB_MAX,
   AI_POLICY_LIST_MAX,
   AI_SETTINGS_ROUTES,
   AiConnection,
   AiConnectionSlug,
+  AiModelDetailsList,
   AiPolicy,
   AiVersionConflictDetails,
   CreateAiConnectionBody,
@@ -32,6 +35,7 @@ const connection: AiConnection = {
   baseUrl: null,
   models: ['deepseek-chat'],
   defaultModel: 'deepseek-chat',
+  modelDetails: {},
   keyLast4: '1234',
   workspaceScope: 'all',
   workspaceIds: [],
@@ -102,6 +106,18 @@ describe('connections', () => {
     expect(UpdateAiConnectionBody.safeParse({ expectedVersion: -1 }).success).toBe(false)
     expect(RotateAiKeyBody.safeParse({ apiKey: 'sk-abcdefgh' }).success).toBe(true)
     expect(RotateAiKeyBody.safeParse({ apiKey: 'sk-abcdefgh', name: 'x' }).success).toBe(false)
+  })
+
+  test("what the models of the organisation's own server can do and cost: limits an agent can work with, prices from 0, nothing else (#1174)", () => {
+    const details = (of: unknown) => AiModelDetailsList.safeParse({ 'acme-large': of }).success
+    expect(details({ contextWindow: 1_000_000, maxOutputTokens: 64_000, readsImages: true, inputPrice: 0.3, cachedInputPrice: 0.006, outputPrice: 1.2 })).toBe(true)
+    expect(details({})).toBe(true)
+    expect(details({ inputPrice: 0, outputPrice: AI_MODEL_PRICE_MAX })).toBe(true)
+    for (const wrong of [{ contextWindow: 4_095 }, { contextWindow: 8_192.5 }, { maxOutputTokens: 255 }, { maxOutputTokens: AI_MODEL_TOKENS_MAX + 1 }, { inputPrice: -0.1 }, { outputPrice: AI_MODEL_PRICE_MAX + 1 }, { outputPrice: '1.2' }, { price: 1 }]) {
+      expect([wrong, details(wrong)]).toEqual([wrong, false])
+    }
+    expect(AiModelDetailsList.safeParse({ 'two words': {} }).success).toBe(false)
+    expect(AiModelDetailsList.safeParse(Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`m-${i}`, {}]))).success).toBe(false)
   })
 
   test('an answer never carries the key: only keyLast4 (null for members)', () => {

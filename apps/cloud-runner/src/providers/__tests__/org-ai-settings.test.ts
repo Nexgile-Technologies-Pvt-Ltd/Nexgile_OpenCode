@@ -104,6 +104,25 @@ describe('orgLlmConnection: a shared connection as the setup screen saves its pr
     expect(() => orgLlmConnection(custom({ models: [] }), engine, 1)).toThrow('custom needs a model')
   })
 
+  it("what the organisation says about its own server's models reaches the engine: limits, pictures and prices (#1174)", () => {
+    const connection = orgLlmConnection(custom({
+      models: ['acme-large', 'acme-small', 'acme-free'],
+      modelDetails: {
+        'acme-large': { contextWindow: 1_000_000, maxOutputTokens: 64_000, readsImages: true, inputPrice: 0.3, cachedInputPrice: 0.006, outputPrice: 1.2 },
+        'acme-small': { inputPrice: 0.1 },
+      },
+    }), engine, 1)
+    expect(connection.defaultModel).toBe('acme-large')
+    expect(connection.models).toEqual([
+      expect.objectContaining({ id: 'acme-large', contextWindow: 1_000_000, maxOutputTokens: 64_000, supportsImages: true, pricing: { input: 0.3, output: 1.2, cacheRead: 0.006, cacheWrite: 0.3 } }),
+      // Nothing said about its cache: that input costs what other input costs
+      expect.objectContaining({ id: 'acme-small', contextWindow: 131_072, pricing: { input: 0.1, output: 0, cacheRead: 0.1, cacheWrite: 0.1 } }),
+      'acme-free',
+    ])
+    expect(connection.models![1]).not.toHaveProperty('maxOutputTokens')
+    expect(connection.models![1]).not.toHaveProperty('supportsImages')
+  })
+
   it("a catalog provider through the catalog's own routing, named as the organisation named it", () => {
     const requesty = orgLlmConnection({ slug: 'org-router', name: 'Our router', providerType: 'pi_compat', presetId: 'requesty', models: ['anthropic/claude-sonnet-5'], apiKey: KEY_A }, engine, 1)
     expect(requesty).toMatchObject({ name: 'Our router', providerType: 'pi_compat', authType: 'api_key_with_endpoint', providerPreset: 'requesty', baseUrl: 'https://router.requesty.ai/v1', defaultModel: 'anthropic/claude-sonnet-5' })

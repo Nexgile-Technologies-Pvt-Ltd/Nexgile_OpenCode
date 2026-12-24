@@ -52,7 +52,13 @@ export async function startPlace(o: { dataDir: string; dev: string; say: (line: 
 
     await api.call('ai.connections.create', {
       params,
-      body: { slug: 'deepseek', name: 'DeepSeek', presetId: 'custom', providerType: 'pi_compat', baseUrl: MODEL_URL, models: MODELS.map(m => m.id), defaultModel: MODELS[0].id, apiKey: 'the-recorder-adds-the-real-one', workspaceScope: 'all' },
+      body: {
+        slug: 'deepseek', name: 'DeepSeek', presetId: 'custom', providerType: 'pi_compat', baseUrl: MODEL_URL, models: MODELS.map(m => m.id), defaultModel: MODELS[0].id,
+        modelDetails: Object.fromEntries(MODELS.map(({ id, prices, limits }) => [id, {
+          contextWindow: limits.context, maxOutputTokens: limits.output, readsImages: limits.images, inputPrice: prices.input, cachedInputPrice: prices.cached, outputPrice: prices.output,
+        }])),
+        apiKey: 'the-recorder-adds-the-real-one', workspaceScope: 'all',
+      },
     })
     const { policy } = await api.call('ai.policy.get', { params })
     await api.call('ai.policy.put', {

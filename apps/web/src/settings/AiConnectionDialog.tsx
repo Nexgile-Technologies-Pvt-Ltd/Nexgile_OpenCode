@@ -3,7 +3,8 @@
  *
  * - Add: name, provider (the presets an organisation can share first; one that cannot be shared shows its reason and
  *   is never sent), the API a custom endpoint speaks, an optional base URL with RUN-11's address check, models (one a
- *   line, with the provider's known models as buttons), the default model, the API key (a password field) and "All
+ *   line, with the provider's known models as buttons), for a server of the organisation's own what each model can do and
+ *   costs (`AiModelDetailsFields`), the default model, the API key (a password field) and "All
  *   workspaces" or chosen workspaces. Save with a problem shows every field's reason and sends nothing.
  * - Edit: the same without the key (`PATCH` with the version the page read; 409 `version_conflict` shows
  *   `web.settings.ai.changedElsewhere` with the edits kept and Reload, which shows the stored connection).
@@ -21,6 +22,7 @@ import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
 import { devEndpointHosts } from '../host/dev-endpoint-hosts'
+import { AiModelDetailsFields } from './AiModelDetailsFields'
 import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsDialog } from './components/SettingsDialog'
 import { reportSettingsProblem } from './settings-crash'
@@ -40,6 +42,7 @@ import {
   presetOption,
   PROVIDER_TYPE_KEYS,
   slugFromName,
+  takesModelDetails,
   updateBody,
   withPreset,
   workspaceSlugOf,
@@ -167,6 +170,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
     { id: `${id}-api`, label: t('web.settings.ai.api'), message: preset && preset.providerTypes.length > 1 ? words(shown('providerType')) : null },
     { id: `${id}-url`, label: t(baseUrlKeys.label), message: words(shown('baseUrl')) },
     { id: `${id}-models`, label: t('web.settings.ai.models'), message: words(shown('models')) },
+    { id: `${id}-details`, label: t('web.settings.ai.modelDetails'), message: words(shown('modelDetails')) },
     { id: `${id}-default`, label: t('web.settings.ai.defaultModel'), message: words(shown('defaultModel')) },
     { id: `${id}-key`, label: t('web.settings.ai.apiKey'), message: mode === 'add' ? words(shown('apiKey')) : null },
     { id: `${id}-scope-chosen`, label: t('web.settings.ai.workspaces'), message: words(shown('workspaceIds')) },
@@ -326,6 +330,17 @@ export function ConnectionDialog({ editing = null, takenSlugs, onSaved, onReload
             ))}
           </div>
         </div>
+      )}
+
+      {takesModelDetails(form) && (
+        <AiModelDetailsFields
+          id={`${id}-details`}
+          models={listed}
+          details={form.modelDetails}
+          disabled={busy}
+          showProblems={touched === 'all'}
+          onChange={(model, details) => change(current => ({ ...current, modelDetails: { ...current.modelDetails, [model]: details } }))}
+        />
       )}
 
       <Field id={`${id}-default`} label={t('web.settings.ai.defaultModel')} error={words(shown('defaultModel'))}>

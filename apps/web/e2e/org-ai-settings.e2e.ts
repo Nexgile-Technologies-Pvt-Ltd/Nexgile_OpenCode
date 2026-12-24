@@ -308,6 +308,67 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
     expect((await client.call('ai.connections.list', { params: { orgId: org.id } })).items).toEqual([])
   })
 
+  test("the models of the organisation's own server: what they can do and cost is asked for them only, checked, saved, read again and dropped with the model; axe at 1280 and 390 px (#1174)", async ({ page, org }) => {
+    test.setTimeout(120_000)
+    await openAiPage(page, org)
+    await page.locator('[data-ai-control="add"]').click()
+    const add = settingsDialog(page, 'add-ai-connection')
+    await field(add, 'name').fill('Our own server')
+    const details = (dialog: Locator) => dialog.locator('[data-ai-model-details]')
+    const fold = (dialog: Locator, model: string) => dialog.locator(`[data-ai-model-fold="${model}"]`)
+    const input = (dialog: Locator, model: string, name: string) => fold(dialog, model).locator(`[data-ai-model-field="${name}"]`)
+    // A provider's own models are known by their names
+    await field(add, 'models').fill('gpt-4.1')
+    await expect(details(add)).toHaveCount(0)
+    await field(add, 'preset').selectOption('custom')
+    await field(add, 'baseUrl').fill(stack.fakeLlmForRunner)
+    await field(add, 'models').fill('fake-model')
+    await expect(details(add)).toBeVisible()
+    // One model: its fold is open; the fields say what is taken without them
+    await expect(input(add, 'fake-model', 'contextWindow')).toHaveAttribute('placeholder', '131,072')
+    await expect(input(add, 'fake-model', 'maxOutputTokens')).toHaveAttribute('placeholder', '8,192')
+    await field(add, 'models').fill('fake-model\nfake-model-large')
+    await expect(fold(add, 'fake-model')).toContainText(en('web.settings.ai.modelNoPrice'))
+    await expect(input(add, 'fake-model-large', 'inputPrice')).toBeHidden()
+
+    // A price that is none opens its fold, says so under the field, and sends nothing
+    const writes = countAiWrites(page, org)
+    await fold(add, 'fake-model-large').locator('summary').click()
+    await input(add, 'fake-model-large', 'inputPrice').fill('cheap')
+    await fold(add, 'fake-model-large').locator('summary').click()
+    await field(add, 'apiKey').fill(newKey())
+    await add.locator('[data-ai-connection-save]').click()
+    await expect(input(add, 'fake-model-large', 'inputPrice')).toBeVisible()
+    await expect(input(add, 'fake-model-large', 'inputPrice')).toHaveAccessibleDescription(en('web.settings.ai.modelPriceInvalid').replace('{{max, number}}', '10,000'))
+    expect(writes.count(), 'a price that is none sends nothing').toBe(0)
+    await axeAtBothWidths(page)
+    await shot(page, 'model-details')
+
+    await input(add, 'fake-model-large', 'inputPrice').fill('0,3')
+    await input(add, 'fake-model-large', 'outputPrice').fill('1.2')
+    await input(add, 'fake-model-large', 'contextWindow').fill('1,000,000')
+    await input(add, 'fake-model-large', 'readsImages').check()
+    await expect(fold(add, 'fake-model-large')).not.toContainText(en('web.settings.ai.modelNoPrice'))
+    await add.locator('[data-ai-connection-save]').click()
+    await expect(add).toHaveCount(0, { timeout: 30_000 })
+    const client = platformClient(page.request)
+    const stored = async () => (await client.call('ai.connections.list', { params: { orgId: org.id } })).items[0]!.modelDetails
+    expect(await stored()).toEqual({ 'fake-model-large': { contextWindow: 1_000_000, readsImages: true, inputPrice: 0.3, outputPrice: 1.2 } })
+
+    // Edit reads them again; a model taken off the list takes its details with it
+    await page.reload()
+    await tableRow(page, 'Our own server').locator('[data-ai-control="edit"]').click()
+    const edit = settingsDialog(page, 'edit-ai-connection')
+    await expect(edit.locator('[data-ai-connection-save]')).toBeDisabled()
+    await fold(edit, 'fake-model-large').locator('summary').click()
+    await expect(input(edit, 'fake-model-large', 'inputPrice')).toHaveValue('0.3')
+    await expect(input(edit, 'fake-model-large', 'readsImages')).toBeChecked()
+    await field(edit, 'models').fill('fake-model')
+    await edit.locator('[data-ai-connection-save]').click()
+    await expect(edit).toHaveCount(0)
+    expect(await stored()).toEqual({})
+  })
+
   test('validation before any request: a 7-character key, private and local addresses, a preset the cloud cannot share, 101 globs and a 201-character glob; the same bodies by hand answer 400; at 50 connections Add is disabled and a 51st by hand answers 402; nothing stored', async ({ page, org, addMember }) => {
     test.setTimeout(420_000)
     await openAiPage(page, org)

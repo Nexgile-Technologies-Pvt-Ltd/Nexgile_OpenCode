@@ -23,6 +23,7 @@ import {
   ORG_CONNECTION_SLUG_PREFIX,
   type AiConnection,
   type AiHostedModel,
+  type AiModelDetails,
   type AiConnectionErrorCode,
   type AiPermissionMode,
   type AiPolicy,
@@ -42,7 +43,7 @@ import { bytes } from '../keys/crypto.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { textArray } from '../oauth/clients.ts'
 import { hostedModelAnswer, hostedModelState, hostedRunnerConnection, isSpecsAgentWorkspace, type HostedModelGate } from './hosted-model.ts'
-import { connectionIssues, last4, refuseIssues, scopeIssues, uniqueList } from './validate.ts'
+import { connectionIssues, last4, modelDetailsFor, refuseIssues, scopeIssues, uniqueList } from './validate.ts'
 
 /** PLT-09's label of a connection key (associated data `org-ai-connection:<orgId>:<connectionId>:<keyVersion>`). */
 export const AI_KEY_LABEL = 'org-ai-connection'
@@ -74,6 +75,7 @@ interface ConnectionRow {
   base_url: string | null
   models: string[]
   default_model: string | null
+  model_details: Record<string, AiModelDetails>
   key_last4: string
   workspace_scope: AiWorkspaceScope
   version: number
@@ -117,6 +119,7 @@ function connectionOf(r: ConnectionRow, workspaceIds: string[], showKey: boolean
     baseUrl: r.base_url,
     models: Array.isArray(r.models) ? r.models : [],
     defaultModel: r.default_model,
+    modelDetails: r.model_details ?? {},
     keyLast4: showKey ? r.key_last4 : null,
     workspaceScope: r.workspace_scope,
     workspaceIds: r.workspace_scope === 'selected' ? workspaceIds : [],
@@ -147,7 +150,7 @@ function versionConflict(currentVersion: number): ApiError {
 const textList = (list: readonly string[] | null) => (list === null ? null : textArray(list))
 
 const columns = (tx: OrgTx) =>
-  tx.fragment`id, slug, name, provider_type, preset_id, base_url, models, default_model, key_last4, workspace_scope, version, created_at, updated_at,
+  tx.fragment`id, slug, name, provider_type, preset_id, base_url, models, default_model, model_details, key_last4, workspace_scope, version, created_at, updated_at,
     last_error_code, last_error_at, last_error_workspace_id`
 
 /** The organisation's AI policy (the defaults before its first change), in the caller's transaction. */
@@ -244,10 +247,10 @@ export class AiSettingsService {
     const sealed = await this.o.keys.encryptForOrg(tx, { label: AI_KEY_LABEL, id }, body.apiKey)
     const version = await this.bump(tx, now)
     const [row] = await tx.named('ai_settings.connection_insert')<ConnectionRow>`
-      insert into org_ai_connections (id, org_id, slug, name, provider_type, preset_id, base_url, models, default_model, key_ciphertext, key_last4,
+      insert into org_ai_connections (id, org_id, slug, name, provider_type, preset_id, base_url, models, default_model, model_details, key_ciphertext, key_last4,
         workspace_scope, errors_from_version, created_by, updated_by, created_at, updated_at)
       values (${id}, ${tx.orgId}, ${body.slug}, ${body.name}, ${body.providerType}, ${body.presetId}, ${body.baseUrl ?? null}, (${{ v: models }}::jsonb)->'v',
-        ${body.defaultModel ?? null}, ${packEncrypted(sealed)}, ${last4(body.apiKey)}, ${body.workspaceScope}, ${version}, ${actor.userId}, ${actor.userId}, ${now}, ${now})
+        ${body.defaultModel ?? null}, ${modelDetailsFor({ presetId: body.presetId, baseUrl: body.baseUrl ?? null, models }, body.modelDetails)}::jsonb, ${packEncrypted(sealed)}, ${last4(body.apiKey)}, ${body.workspaceScope}, ${version}, ${actor.userId}, ${actor.userId}, ${now}, ${now})
       returning ${columns(tx)}`
     if (!row) throw new Error('ai_settings.connection_insert returned no row')
     await this.setWorkspaces(tx, id, body.workspaceScope === 'selected' ? workspaceIds : [])
@@ -276,6 +279,7 @@ export class AiSettingsService {
       defaultModel: body.defaultModel === undefined ? current.default_model : body.defaultModel,
       workspaceScope: body.workspaceScope ?? current.workspace_scope,
     }
+    const modelDetails = modelDetailsFor(next, body.modelDetails ?? current.model_details)
     const scopeChanged = body.workspaceScope !== undefined && body.workspaceScope !== current.workspace_scope
     // The workspaces kept when only the scope's list is left out: a scope that stays `selected` keeps its list.
     const workspaceIds = next.workspaceScope === 'all' ? [] : body.workspaceIds !== undefined ? [...new Set(body.workspaceIds)] : scopeChanged ? [] : before
@@ -293,6 +297,7 @@ export class AiSettingsService {
     if (next.baseUrl !== current.base_url) changed.push('base_url')
     if (!same(next.models, current.models ?? [])) changed.push('models')
     if (next.defaultModel !== current.default_model) changed.push('default_model')
+    if (!Bun.deepEquals(modelDetails, current.model_details ?? {})) changed.push('model_details')
     if (next.workspaceScope !== current.workspace_scope) changed.push('workspace_scope')
     const workspacesChanged = !same([...workspaceIds].sort(), [...before].sort())
     if (workspacesChanged) changed.push('workspaces')
@@ -304,7 +309,7 @@ export class AiSettingsService {
     const resetErrors = changed.some((c) => c === 'preset_id' || c === 'provider_type' || c === 'base_url' || c === 'models' || c === 'default_model')
     const [row] = await tx.named('ai_settings.connection_update')<ConnectionRow>`
       update org_ai_connections set name = ${next.name}, preset_id = ${next.presetId}, provider_type = ${next.providerType}, base_url = ${next.baseUrl},
-        models = (${{ v: next.models }}::jsonb)->'v', default_model = ${next.defaultModel}, workspace_scope = ${next.workspaceScope},
+        models = (${{ v: next.models }}::jsonb)->'v', default_model = ${next.defaultModel}, model_details = ${modelDetails}::jsonb, workspace_scope = ${next.workspaceScope},
         version = version + 1, updated_by = ${actor.userId}, updated_at = ${now},
         last_error_code = case when ${resetErrors} then null else last_error_code end,
         last_error_at = case when ${resetErrors} then null else last_error_at end,
@@ -446,7 +451,7 @@ export class AiSettingsService {
     // BRN-4: an agent workspace of only some people's repositories uses the connections of its project's own
     const scoped = await connectionScopeWorkspace(tx, workspaceId)
     const rows = await tx.named('ai_settings.runner_connections')<ConnectionRow & { key_ciphertext: Uint8Array }>`
-      select c.id, c.slug, c.name, c.provider_type, c.preset_id, c.base_url, c.models, c.default_model, c.key_ciphertext
+      select c.id, c.slug, c.name, c.provider_type, c.preset_id, c.base_url, c.models, c.default_model, c.model_details, c.key_ciphertext
       from org_ai_connections c
       where c.org_id = ${tx.orgId}
         and (c.workspace_scope = 'all' or exists (
@@ -466,6 +471,7 @@ export class AiSettingsService {
         ...(r.base_url ? { baseUrl: r.base_url } : {}),
         models: Array.isArray(r.models) ? r.models : [],
         ...(r.default_model ? { defaultModel: r.default_model } : {}),
+        ...(Object.keys(r.model_details ?? {}).length > 0 ? { modelDetails: r.model_details } : {}),
         apiKey,
       })
     }

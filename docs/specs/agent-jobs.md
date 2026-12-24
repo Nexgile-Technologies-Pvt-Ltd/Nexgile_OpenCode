@@ -74,9 +74,10 @@ or status proposals that a person accepts or rejects. The editor side is
 | Document for Draft or Refine without a selection | 200,000 characters | "This document is too long for the agent to return whole. Select the passage you want changed and use Ask agent." |
 | Pending suggestions in one document | 500 | The job ends with no suggestion: "This document already has too many suggestions waiting." |
 
-A job's cost is what the runner prices for the connection's model from its price list. A connection to an "OpenAI
-compatible" address has no price list, so its jobs count 0 USD: the two cost limits do not stop them, and the
-others (time, jobs at once, jobs per person) still do.
+A job's cost is what the runner prices for the connection's model from its price list. A connection to a server of your
+own has the prices that an owner or admin
+[gave in its dialog](../cloud/organisation-ai.md#the-models-of-a-server-of-your-own). Without them its jobs count 0 USD: the
+two cost limits do not stop them, and the others (time, jobs at once, jobs per person) still do.
 
 Operators can turn agent drafting off for everyone with the `specs.agent_drafting` kill switch
 ([kill-switches.md](../runbooks/kill-switches.md)): new requests answer "Agent drafting is turned off for now",

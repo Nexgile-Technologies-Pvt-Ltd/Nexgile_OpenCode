@@ -88,6 +88,15 @@ export function orgConnectionNeedsModels(input: Pick<OrgConnectionShape, 'preset
   return getCatalogProvider(input.presetId) !== undefined
 }
 
+/**
+ * Whether only the organisation knows what the models of this connection can do and cost (`modelDetails`): a server of its
+ * own, which no list of models describes. A provider's own models are known by their names.
+ */
+export function orgConnectionTakesModelDetails(input: Pick<OrgConnectionShape, 'presetId' | 'baseUrl'>): boolean {
+  if (input.presetId === 'anthropic') return typeof input.baseUrl === 'string' && input.baseUrl.length > 0
+  return input.presetId === 'custom' || OPENAI_COMPAT_CUSTOM_URL_PRESETS.has(input.presetId)
+}
+
 /** Whether a preset has no address of its own in the cloud, so the connection has to name one: custom, LiteLLM and LM Studio. */
 export function orgConnectionNeedsAddress(presetId: string): boolean {
   return cloudProviderRule(presetId)?.kind === 'public-url'

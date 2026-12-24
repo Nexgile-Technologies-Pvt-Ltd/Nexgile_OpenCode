@@ -30,11 +30,13 @@
 import { randomUUID } from 'node:crypto'
 import { accessSync, constants, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { AiModelDetails } from '@nexgile/platform-client'
 import { AI_SETTINGS_ROUTE, RunnerAiSettingsResponse, type RunnerAiConnection, type RunnerAiPolicy } from '@nexgile/platform-client/internal'
 import { isOrgConnectionSlug } from '@nexgile/shared/config/org-ai-connections'
 import { getCatalogProvider } from '@nexgile/shared/config/provider-catalog'
 import { API_KEY_PRESETS, OPENAI_COMPAT_CUSTOM_URL_PRESETS } from '@nexgile/shared/config/provider-presets'
 import type { LlmConnection } from '@nexgile/shared/config'
+import type { ModelDefinition } from '@nexgile/shared/config/models'
 import type { CloudProviderPolicy } from '@nexgile/shared/config/provider-availability'
 import { atomicWriteJson } from '../atomic-json.ts'
 import type { RunnerEventEntry } from '../events-outbox.ts'
@@ -154,6 +156,28 @@ export function managedPolicyFile(policy: RunnerAiPolicy): ManagedPolicyFile {
 const PI_AUTH_PROVIDER_ALIASES: Readonly<Record<string, string>> = { 'minimax-global': 'minimax' }
 const piModelId = (id: string) => (id.startsWith('pi/') ? id : `pi/${id}`)
 
+/** What the engine takes a model of an unknown server for, when nothing says better (pi-agent-server's `buildCustomEndpointModelDef`). */
+const UNKNOWN_CONTEXT_WINDOW = 131_072
+
+/** A model of the organisation's own server, with what the organisation said about it. */
+function withDetails(id: string, details: AiModelDetails | undefined): ModelDefinition | string {
+  if (!details) return id
+  const { contextWindow, maxOutputTokens, readsImages, inputPrice, outputPrice, cachedInputPrice } = details
+  const priced = inputPrice !== undefined || outputPrice !== undefined || cachedInputPrice !== undefined
+  return {
+    id,
+    name: id,
+    shortName: id,
+    description: '',
+    provider: 'pi',
+    contextWindow: contextWindow ?? UNKNOWN_CONTEXT_WINDOW,
+    ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
+    ...(readsImages !== undefined ? { supportsImages: readsImages } : {}),
+    // Without a price of its own, input from the server's cache costs what other input costs
+    ...(priced ? { pricing: { input: inputPrice ?? 0, output: outputPrice ?? 0, cacheRead: cachedInputPrice ?? inputPrice ?? 0, cacheWrite: inputPrice ?? 0 } } : {}),
+  }
+}
+
 /**
  * A shared connection as the engine keeps it, the way the setup screen saves its preset (server-core's
  * `SETUP_LLM_CONNECTION`): a custom address or Manifest / OpenCode Go as `pi_compat` with its protocol, a catalog
@@ -182,7 +206,7 @@ export function orgLlmConnection(entry: RunnerAiConnection, engine: OrgConnectio
       piAuthProvider: api === 'anthropic-messages' ? 'anthropic' : 'openai',
       baseUrl,
       customEndpoint: { api },
-      models: listed,
+      models: listed.map(model => withDetails(model, entry.modelDetails?.[model])),
       defaultModel: chosenDefault,
       modelSelectionMode: 'userDefined3Tier',
     })

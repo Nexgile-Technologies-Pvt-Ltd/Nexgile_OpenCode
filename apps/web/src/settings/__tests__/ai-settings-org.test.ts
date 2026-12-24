@@ -50,6 +50,11 @@ import {
   withPreset,
   workspaceSlugOf,
   type ConnectionForm,
+  EMPTY_MODEL_DETAILS,
+  modelDetailNumber,
+  modelDetailProblem,
+  modelDetailsOf,
+  takesModelDetails,
 } from '../ai-settings-org-model'
 
 setupI18n()
@@ -73,6 +78,7 @@ function stored(change: Partial<AiConnection> = {}): AiConnection {
     baseUrl: null,
     models: ['gpt-4.1', 'gpt-4.1-mini'],
     defaultModel: 'gpt-4.1',
+    modelDetails: {},
     keyLast4: '1234',
     lastError: null,
     workspaceScope: 'all',
@@ -292,6 +298,55 @@ describe('the bodies the page sends', () => {
     expect(linesOf(' a \n\nb\r\na\n')).toEqual(['a', 'b'])
     expect(addLine('a\nb', 'c')).toBe('a\nb\nc')
     expect(addLine('a\nc', 'c')).toBe('a\nc')
+  })
+})
+
+describe("what the models of the organisation's own server can do and cost (#1174)", () => {
+  const own = (change: Partial<ConnectionForm> = {}) => ({ ...withPreset(form(), 'custom'), name: 'Acme gateway', apiKey: KEY, baseUrl: 'https://llm.acme.example/v1', models: 'acme-large\nacme-small', ...change })
+
+  test("asked of a server of the organisation's own with models listed; a provider's own models are known", () => {
+    expect(takesModelDetails(own())).toBe(true)
+    expect(takesModelDetails(own({ models: ' ' }))).toBe(false)
+    expect(takesModelDetails(form({ models: 'gpt-4.1' }))).toBe(false)
+    expect(takesModelDetails(form({ presetId: 'anthropic', models: 'claude-sonnet-5' }))).toBe(false)
+    expect(takesModelDetails(form({ presetId: 'anthropic', models: 'claude-sonnet-5', baseUrl: 'https://gw.acme.example' }))).toBe(true)
+  })
+
+  test('numbers as people type them: thousands with a comma, a point or a space, prices with a comma or a point', () => {
+    for (const typed of ['131072', '131,072', '131.072', '131 072', "131'072", ' 131_072 ']) expect([typed, modelDetailNumber('contextWindow', typed)]).toEqual([typed, 131_072])
+    for (const typed of ['131,07', '1e5', '-4096', '128k', '1.5']) expect([typed, modelDetailNumber('contextWindow', typed)]).toEqual([typed, null])
+    expect(modelDetailNumber('inputPrice', '0.3')).toBe(0.3)
+    expect(modelDetailNumber('cachedInputPrice', '0,006')).toBe(0.006)
+    expect(modelDetailNumber('outputPrice', '15')).toBe(15)
+    // A thousand and more, or little more than one? It is asked for again
+    for (const typed of ['1,200', '$3', '3 USD', '-1', '.']) expect([typed, modelDetailNumber('outputPrice', typed)]).toEqual([typed, null])
+  })
+
+  test('what no agent could work with is refused under its field and named in the summary; nothing typed is fine', () => {
+    expect(modelDetailProblem('contextWindow', '')).toBeNull()
+    expect(modelDetailProblem('contextWindow', '4095')).toEqual({ key: 'web.settings.ai.modelTokensInvalid', values: { min: 4_096, max: 100_000_000 } })
+    expect(modelDetailProblem('maxOutputTokens', '256')).toBeNull()
+    expect(modelDetailProblem('outputPrice', '10001')).toEqual({ key: 'web.settings.ai.modelPriceInvalid', values: { max: 10_000 } })
+    const typed = own({ modelDetails: { 'acme-small': { ...EMPTY_MODEL_DETAILS, inputPrice: 'cheap' } } })
+    expect(connectionProblems(typed, { mode: 'add' }).modelDetails).toEqual({ key: 'web.settings.ai.modelDetailsInvalid', values: { model: 'acme-small' } })
+    // Of a model that is no longer listed, nothing is asked
+    expect(connectionProblems({ ...typed, models: 'acme-large' }, { mode: 'add' }).modelDetails).toBeUndefined()
+  })
+
+  test('Add sends what was typed about listed models; the schema takes it; Edit sends it only when it changed', () => {
+    const typed = own({ modelDetails: { 'acme-large': { contextWindow: '1,000,000', maxOutputTokens: '64000', inputPrice: '0.3', cachedInputPrice: '0.006', outputPrice: '1.2', readsImages: true }, 'acme-small': EMPTY_MODEL_DETAILS, 'acme-gone': { ...EMPTY_MODEL_DETAILS, inputPrice: '1' } } })
+    const large = { contextWindow: 1_000_000, maxOutputTokens: 64_000, inputPrice: 0.3, cachedInputPrice: 0.006, outputPrice: 1.2, readsImages: true }
+    const body = createBody(typed, [])
+    expect(body.modelDetails).toEqual({ 'acme-large': large })
+    expect(CreateAiConnectionBody.safeParse(body).success).toBe(true)
+    expect(createBody(own(), []).modelDetails).toBeUndefined()
+
+    const connection = stored({ providerType: 'pi_compat', presetId: 'custom', baseUrl: 'https://llm.acme.example/v1', models: ['acme-large', 'acme-small'], defaultModel: null, modelDetails: { 'acme-large': large } })
+    const read = connectionFormOf(connection)
+    expect(read.modelDetails['acme-large']).toEqual({ contextWindow: '1000000', maxOutputTokens: '64000', inputPrice: '0.3', cachedInputPrice: '0.006', outputPrice: '1.2', readsImages: true })
+    expect(updateBody(read, connection)).toBeNull()
+    expect(updateBody({ ...read, modelDetails: {} }, connection)).toEqual({ expectedVersion: 3, modelDetails: {} })
+    expect(modelDetailsOf({ ...read, models: 'acme-small' })).toEqual({})
   })
 })
 

@@ -18,9 +18,10 @@ const DEEPSEEK_URL = 'https://api.deepseek.com/v1'
  * The names an AI connection uses (the stack's fake model passes only `scripted-<8 hex>` on), and US dollars for a million
  * tokens: api-docs.deepseek.com/quick_start/pricing on 24 December 2026, at peak hours. Other hours cost half.
  */
+/** Prices are US dollars for a million tokens; `limits` is what the model may read and write (`max_tokens`), below what DeepSeek allows. */
 export const MODELS = [
-  { id: 'scripted-0dee5eef', upstream: 'deepseek-flash', prices: { input: 0.3, cached: 0.006, output: 1.2 } },
-  { id: 'scripted-0dee5eff', upstream: 'deepseek-v4-pro', prices: { input: 1.32, cached: 0.044, output: 3.96 } },
+  { id: 'scripted-0dee5eef', upstream: 'deepseek-flash', prices: { input: 0.3, cached: 0.006, output: 1.2 }, limits: { context: 1_000_000, output: 64_000, images: true } },
+  { id: 'scripted-0dee5eff', upstream: 'deepseek-v4-pro', prices: { input: 1.32, cached: 0.044, output: 3.96 }, limits: { context: 1_000_000, output: 64_000, images: false } },
 ] as const
 
 export interface Spent {

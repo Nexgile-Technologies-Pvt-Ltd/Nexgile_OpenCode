@@ -93,7 +93,8 @@ without the ends of the keys.
   fails](#when-a-shared-connection-fails)), and when it was last changed. **Add connection** opens a dialog with the name (the slug is made from it and
   shown), the provider (the presets the cloud can share first; the others under "Cannot be shared" with the reason
   when picked), the API for a custom endpoint (OpenAI-compatible or Anthropic), the base URL, the models (one a line,
-  with the preset's known models a click away), the default model, the API key (a password field, emptied when the
+  with the preset's known models a click away), for a server of your own [what its models can do and
+  cost](#the-models-of-a-server-of-your-own), the default model, the API key (a password field, emptied when the
   dialog closes) and the workspaces. **Edit** changes everything but the slug and the key; **Replace key** stores a new
   key; **Delete** waits until the connection's name is typed. At 50 connections Add connection is disabled with the
   limit's words.
@@ -108,6 +109,28 @@ without the ends of the keys.
 - **Two admins at once**: when the answer is 409 `version_conflict`, the dialog or the policy form says "Someone else
   changed these settings. Reload to see their change; your edits are kept below." with **Reload**, which shows the
   stored values; the edits stay until then.
+
+### The models of a server of your own
+
+Nexgile knows the limits and prices of a provider's own models. It knows nothing about the models behind a custom endpoint, LM Studio,
+LiteLLM, or Anthropic at an address of your own. For those, the dialog has **What your models can do and cost**, a fold for each
+listed model. Each field may stay empty:
+
+| Field | What it does | When it is empty |
+| --- | --- | --- |
+| **Context window (tokens)** | How much of a chat the model can read. Before a chat outgrows it, the agent sums it up. | 131,072 |
+| **Longest answer (tokens, thinking included)** | The most the model may write in one answer. A model that thinks for long needs more: what it thinks counts. | 8,192 |
+| **Reads pictures** | Whether pictures are sent to it. | No |
+| **Price of input**, **of input from the cache**, **of output** | US dollars for a million tokens. What the agent does is priced with them. | 0, and for the cache the price of input |
+
+**Give prices if you use budgets.** Without them all work costs 0 US dollars, so no budget and no cost limit stops anything: not that of
+a [long recovery run](../specs/recovery-runs.md#what-counts-as-spent), nor those of [the agent's jobs](../specs/agent-jobs.md). An
+answer already counted keeps its cost. A running workspace takes a change within a minute.
+
+An owner or admin who types more tokens than the model can do gets the server's own refusal in the chat, so take the numbers from the
+server's documentation or settings. In the API the field is `modelDetails`, by model id: `contextWindow`, `maxOutputTokens`,
+`readsImages`, `inputPrice`, `cachedInputPrice` and `outputPrice`. Entries of models that are not listed are dropped, and a
+provider's own models keep none.
 
 ## In a workspace
 

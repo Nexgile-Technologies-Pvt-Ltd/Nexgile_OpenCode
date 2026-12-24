@@ -26,6 +26,7 @@ import {
   AI_POLICY_LIST_MAX,
   AI_PROVIDER_TYPES,
   AiApiKey,
+  AiModelDetailsList,
   AiModelId,
   AiPolicyGlob,
   AiPresetId,
@@ -50,6 +51,7 @@ export const RunnerAiConnection = z.object({
   baseUrl: z.string().min(1).max(2048).optional(),
   models: z.array(AiModelId).max(AI_CONNECTION_MODELS_MAX),
   defaultModel: AiModelId.optional(),
+  modelDetails: AiModelDetailsList.optional(),
   apiKey: AiApiKey,
 })
 export type RunnerAiConnection = z.infer<typeof RunnerAiConnection>

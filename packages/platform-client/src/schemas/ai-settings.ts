@@ -41,6 +41,12 @@ export const AI_API_KEY_MIN = 8
 export const AI_API_KEY_MAX = 4096
 /** Models a connection lists. */
 export const AI_CONNECTION_MODELS_MAX = 100
+/** The smallest context window and longest answer of a model that an agent can work with, and the largest of either. */
+export const AI_MODEL_CONTEXT_MIN = 4_096
+export const AI_MODEL_OUTPUT_MIN = 256
+export const AI_MODEL_TOKENS_MAX = 100_000_000
+/** US dollars for a million tokens. */
+export const AI_MODEL_PRICE_MAX = 10_000
 /** Workspaces a connection with `workspaceScope: 'selected'` names. */
 export const AI_CONNECTION_WORKSPACES_MAX = 500
 /** A connection's slug; a workspace's runner names it `org-<slug>`. */
@@ -108,6 +114,29 @@ export const AiPolicyGlob = z
 const AiPolicyList = z.array(AiPolicyGlob).max(AI_POLICY_LIST_MAX, `at most ${AI_POLICY_LIST_MAX} entries`)
 const ExpectedVersion = z.number().int().min(0).max(2_147_483_647)
 
+/** US dollars for a million tokens. */
+const AiPrice = z.number().min(0).max(AI_MODEL_PRICE_MAX)
+/**
+ * What a model on a server of the organisation's own can do and costs, which nobody but the organisation knows. A field
+ * left out is taken as the workspaces do without it: 131,072 tokens of context, 8,192 for an answer, no pictures, 0 dollars.
+ */
+export const AiModelDetails = z.strictObject({
+  /** Tokens of the question and the answer together. */
+  contextWindow: z.number().int().min(AI_MODEL_CONTEXT_MIN).max(AI_MODEL_TOKENS_MAX).optional(),
+  /** Tokens of one answer, its thinking included. */
+  maxOutputTokens: z.number().int().min(AI_MODEL_OUTPUT_MIN).max(AI_MODEL_TOKENS_MAX).optional(),
+  readsImages: z.boolean().optional(),
+  inputPrice: AiPrice.optional(),
+  outputPrice: AiPrice.optional(),
+  /** Input that the server had in its cache; without it that input costs `inputPrice`. */
+  cachedInputPrice: AiPrice.optional(),
+})
+export type AiModelDetails = z.infer<typeof AiModelDetails>
+/** By model id; only models of the connection's list have an entry. */
+export const AiModelDetailsList = z
+  .record(AiModelId, AiModelDetails)
+  .refine((list) => Object.keys(list).length <= AI_CONNECTION_MODELS_MAX, `at most ${AI_CONNECTION_MODELS_MAX} models`)
+
 export const AiConnectionLastError = z.strictObject({
   code: z.enum(AI_CONNECTION_ERROR_CODES),
   at: Timestamp,
@@ -125,6 +154,8 @@ export const AiConnection = z.strictObject({
   baseUrl: AiBaseUrl.nullable(),
   models: z.array(AiModelId).max(AI_CONNECTION_MODELS_MAX),
   defaultModel: AiModelId.nullable(),
+  /** Empty for a provider whose models are known by their names (`orgConnectionTakesModelDetails`). */
+  modelDetails: AiModelDetailsList.default({}),
   /** The key's last four characters for owners and admins (`secret.org.manage`); null for everyone else. */
   keyLast4: z.string().max(4).nullable(),
   workspaceScope: z.enum(AI_WORKSPACE_SCOPES),
@@ -156,6 +187,7 @@ export const CreateAiConnectionBody = z.strictObject({
   baseUrl: AiBaseUrl.optional(),
   models: z.array(AiModelId).max(AI_CONNECTION_MODELS_MAX).optional(),
   defaultModel: AiModelId.optional(),
+  modelDetails: AiModelDetailsList.optional(),
   apiKey: AiApiKey,
   workspaceScope: z.enum(AI_WORKSPACE_SCOPES),
   workspaceIds: z.array(Id).max(AI_CONNECTION_WORKSPACES_MAX).optional(),
@@ -171,6 +203,7 @@ export const UpdateAiConnectionBody = z.strictObject({
   baseUrl: AiBaseUrl.nullable().optional(),
   models: z.array(AiModelId).max(AI_CONNECTION_MODELS_MAX).optional(),
   defaultModel: AiModelId.nullable().optional(),
+  modelDetails: AiModelDetailsList.optional(),
   workspaceScope: z.enum(AI_WORKSPACE_SCOPES).optional(),
   workspaceIds: z.array(Id).max(AI_CONNECTION_WORKSPACES_MAX).optional(),
 })

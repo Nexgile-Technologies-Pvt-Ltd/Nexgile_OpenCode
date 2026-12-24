@@ -18,6 +18,10 @@ import {
   AI_CONNECTION_MODELS_MAX,
   AI_CONNECTION_WORKSPACES_MAX,
   AI_CONNECTIONS_PER_ORG,
+  AI_MODEL_CONTEXT_MIN,
+  AI_MODEL_OUTPUT_MIN,
+  AI_MODEL_PRICE_MAX,
+  AI_MODEL_TOKENS_MAX,
   AI_PERMISSION_MODES,
   AI_POLICY_GLOB_MAX,
   AI_POLICY_LIST_MAX,
@@ -26,6 +30,7 @@ import {
   type AiConnection,
   type AiConnectionErrorCode,
   type AiConnectionLastError,
+  type AiModelDetails,
   type AiPermissionMode,
   type AiPolicy,
   type AiProviderType,
@@ -43,6 +48,7 @@ import {
   orgConnectionPresetProblem,
   orgConnectionProblems,
   orgConnectionProviderTypes,
+  orgConnectionTakesModelDetails,
 } from '@nexgile/shared/config/org-ai-connections'
 import { API_KEY_PRESETS } from '@nexgile/shared/config/provider-presets'
 import { getCatalogProvider } from '@nexgile/shared/config/provider-catalog'
@@ -154,13 +160,15 @@ export interface ConnectionForm {
   models: string
   /** '' : the first listed model, or the provider's own default. */
   defaultModel: string
+  /** What the models of a server of the organisation's own can do and cost, by model id, as typed; one taken off the list is kept until Save. */
+  modelDetails: Readonly<Record<string, ModelDetailsForm>>
   /** Only when adding; Replace key changes it afterwards. */
   apiKey: string
   scope: AiWorkspaceScope
   workspaceIds: string[]
 }
 
-export type ConnectionField = 'name' | 'presetId' | 'providerType' | 'baseUrl' | 'models' | 'defaultModel' | 'apiKey' | 'workspaceIds'
+export type ConnectionField = 'name' | 'presetId' | 'providerType' | 'baseUrl' | 'models' | 'modelDetails' | 'defaultModel' | 'apiKey' | 'workspaceIds'
 
 /** A reason key, with its values. */
 export interface FieldProblem {
@@ -173,7 +181,7 @@ export type ConnectionProblems = Partial<Record<ConnectionField, FieldProblem>>
 export const DEFAULT_PRESET = 'openai'
 
 export function emptyConnectionForm(presetId = DEFAULT_PRESET): ConnectionForm {
-  return { name: '', presetId, providerType: orgConnectionProviderTypes(presetId)[0] ?? 'pi', baseUrl: '', models: '', defaultModel: '', apiKey: '', scope: 'all', workspaceIds: [] }
+  return { name: '', presetId, providerType: orgConnectionProviderTypes(presetId)[0] ?? 'pi', baseUrl: '', models: '', defaultModel: '', modelDetails: {}, apiKey: '', scope: 'all', workspaceIds: [] }
 }
 
 /** The form of a stored connection (Edit): its key stays with the platform. */
@@ -185,6 +193,7 @@ export function connectionFormOf(connection: AiConnection): ConnectionForm {
     baseUrl: connection.baseUrl ?? '',
     models: linesText(connection.models),
     defaultModel: connection.defaultModel ?? '',
+    modelDetails: Object.fromEntries(Object.entries(connection.modelDetails).map(([model, details]) => [model, modelDetailsFormOf(details)])),
     apiKey: '',
     scope: connection.workspaceScope,
     workspaceIds: [...connection.workspaceIds],
@@ -195,6 +204,67 @@ export function connectionFormOf(connection: AiConnection): ConnectionForm {
 export function withPreset(form: ConnectionForm, presetId: string): ConnectionForm {
   const types = orgConnectionProviderTypes(presetId)
   return { ...form, presetId, providerType: types.includes(form.providerType as never) ? form.providerType : (types[0] ?? 'pi') }
+}
+
+// ---- what a model of the organisation's own server can do and costs ----
+
+/** The number fields, in the order of the form. */
+export const MODEL_DETAIL_NUMBERS = ['contextWindow', 'maxOutputTokens', 'inputPrice', 'cachedInputPrice', 'outputPrice'] as const
+export type ModelDetailNumber = (typeof MODEL_DETAIL_NUMBERS)[number]
+/** As typed: '' says nothing about it. */
+export type ModelDetailsForm = Readonly<Record<ModelDetailNumber, string>> & { readonly readsImages: boolean }
+
+export const EMPTY_MODEL_DETAILS: ModelDetailsForm = { contextWindow: '', maxOutputTokens: '', inputPrice: '', cachedInputPrice: '', outputPrice: '', readsImages: false }
+
+function modelDetailsFormOf(details: AiModelDetails): ModelDetailsForm {
+  const typed = Object.fromEntries(MODEL_DETAIL_NUMBERS.map(field => [field, details[field] === undefined ? '' : String(details[field])])) as Record<ModelDetailNumber, string>
+  return { ...typed, readsImages: details.readsImages === true }
+}
+
+const isPrice = (field: ModelDetailNumber) => field !== 'contextWindow' && field !== 'maxOutputTokens'
+
+/** The number typed: tokens with or without separators (131,072), a price with a point or a comma; null when it is none. */
+export function modelDetailNumber(field: ModelDetailNumber, typed: string): number | null {
+  const text = typed.trim()
+  // 1,200 is a thousand and more to some and little more than one to others: it is asked for again
+  if (isPrice(field)) return /^\d{1,9}(?:[.,]\d{0,9})?$/.test(text) && !/^[1-9]\d{0,2},\d{3}$/.test(text) ? Number(text.replace(',', '.')) : null
+  return /^\d{1,3}(?:([ ,.'_])\d{3})(?:\1\d{3})*$|^\d{1,12}$/.test(text) ? Number(text.replace(/\D/g, '')) : null
+}
+
+export function modelDetailProblem(field: ModelDetailNumber, typed: string): FieldProblem | null {
+  if (!typed.trim()) return null
+  const value = modelDetailNumber(field, typed)
+  if (isPrice(field)) return value !== null && value <= AI_MODEL_PRICE_MAX ? null : { key: 'web.settings.ai.modelPriceInvalid', values: { max: AI_MODEL_PRICE_MAX } }
+  const min = field === 'contextWindow' ? AI_MODEL_CONTEXT_MIN : AI_MODEL_OUTPUT_MIN
+  return value !== null && value >= min && value <= AI_MODEL_TOKENS_MAX ? null : { key: 'web.settings.ai.modelTokensInvalid', values: { min, max: AI_MODEL_TOKENS_MAX } }
+}
+
+/** Whether the form asks what the models can do: a server of the organisation's own, with models listed. */
+export function takesModelDetails(form: Pick<ConnectionForm, 'presetId' | 'baseUrl' | 'models'>): boolean {
+  return orgConnectionTakesModelDetails({ presetId: form.presetId, baseUrl: form.baseUrl.trim() || null }) && linesOf(form.models).length > 0
+}
+
+/** What the form says about its listed models, without the models it says nothing about. */
+export function modelDetailsOf(form: Pick<ConnectionForm, 'presetId' | 'baseUrl' | 'models' | 'modelDetails'>): Record<string, AiModelDetails> {
+  if (!takesModelDetails(form)) return {}
+  const found: Record<string, AiModelDetails> = {}
+  for (const model of linesOf(form.models)) {
+    const typed = form.modelDetails[model]
+    if (!typed) continue
+    const numbers = MODEL_DETAIL_NUMBERS.flatMap(field => {
+      const value = modelDetailNumber(field, typed[field])
+      return value === null ? [] : [[field, value] as const]
+    })
+    const details: AiModelDetails = { ...Object.fromEntries(numbers), ...(typed.readsImages ? { readsImages: true } : {}) }
+    if (Object.keys(details).length > 0) found[model] = details
+  }
+  return found
+}
+
+function sameDetails(a: Readonly<Record<string, AiModelDetails>>, b: Readonly<Record<string, AiModelDetails>>): boolean {
+  const flat = (list: Readonly<Record<string, AiModelDetails>>) =>
+    JSON.stringify(Object.keys(list).sort().map(model => [model, list[model]!.readsImages === true, ...MODEL_DETAIL_NUMBERS.map(field => list[model]![field] ?? null)]))
+  return flat(a) === flat(b)
 }
 
 const NO_CONTROL = /^[^\u0000-\u001f\u007f]+$/
@@ -240,6 +310,15 @@ export function connectionProblems(form: ConnectionForm, opts: ConnectionCheckOp
     else {
       const bad = models.find(model => !MODEL_ID.test(model))
       if (bad !== undefined) problems.models = { key: 'web.settings.ai.modelInvalid', values: { model: shorten(bad) } }
+    }
+  }
+  if (takesModelDetails(form)) {
+    for (const model of models) {
+      const typed = form.modelDetails[model]
+      if (typed && MODEL_DETAIL_NUMBERS.some(field => modelDetailProblem(field, typed[field]))) {
+        problems.modelDetails = { key: 'web.settings.ai.modelDetailsInvalid', values: { model: shorten(model) } }
+        break
+      }
     }
   }
   if (opts.mode === 'add') {
@@ -300,6 +379,7 @@ export function workspaceSlugOf(slug: string): string {
 export function createBody(form: ConnectionForm, taken: readonly string[]): CreateAiConnectionBody {
   const models = linesOf(form.models)
   const baseUrl = form.baseUrl.trim()
+  const modelDetails = modelDetailsOf(form)
   return {
     slug: slugFromName(form.name, taken),
     name: form.name.trim(),
@@ -308,6 +388,7 @@ export function createBody(form: ConnectionForm, taken: readonly string[]): Crea
     ...(baseUrl ? { baseUrl } : {}),
     ...(models.length > 0 ? { models } : {}),
     ...(form.defaultModel ? { defaultModel: form.defaultModel } : {}),
+    ...(Object.keys(modelDetails).length > 0 ? { modelDetails } : {}),
     apiKey: form.apiKey,
     workspaceScope: form.scope,
     ...(form.scope === 'selected' ? { workspaceIds: [...form.workspaceIds] } : {}),
@@ -331,6 +412,8 @@ export function updateBody(form: ConnectionForm, stored: AiConnection): UpdateAi
   if (!sameList(models, stored.models)) body.models = models
   const defaultModel = form.defaultModel || null
   if (defaultModel !== stored.defaultModel) body.defaultModel = defaultModel
+  const modelDetails = modelDetailsOf(form)
+  if (!sameDetails(modelDetails, stored.modelDetails)) body.modelDetails = modelDetails
   if (form.scope !== stored.workspaceScope) body.workspaceScope = form.scope
   const ids = form.scope === 'selected' ? [...form.workspaceIds].sort() : []
   if (!sameList(ids, [...stored.workspaceIds].sort()) || body.workspaceScope) body.workspaceIds = ids

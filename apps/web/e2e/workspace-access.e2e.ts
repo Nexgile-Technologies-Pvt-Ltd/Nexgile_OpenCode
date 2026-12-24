@@ -255,14 +255,14 @@ test.describe('the person added in Settings opens the workspace', () => {
       // What the editor types and does not send is theirs (#1172): the owner's box is empty, and typing there takes nothing away
       const unsent = 'Not sent yet: ask Olivia about the budget.'
       await input.fill(unsent)
-      const owner = await page.context().newPage()
-      await owner.goto(workspaceAddress(org, workspace.id, route))
-      await expect(owner.locator('[data-chat-kind="user"]').filter({ hasText: text })).toHaveCount(1, { timeout: 120_000 })
-      await expect(owner.getByTestId('project-chat-input')).toHaveValue('')
-      await owner.getByTestId('project-chat-input').fill('The owner types too.')
+      const ownersPage = await page.context().newPage()
+      await ownersPage.goto(workspaceAddress(org, workspace.id, route))
+      await expect(ownersPage.locator('[data-chat-kind="user"]').filter({ hasText: text })).toHaveCount(1, { timeout: 120_000 })
+      await expect(ownersPage.getByTestId('project-chat-input')).toHaveValue('')
+      await ownersPage.getByTestId('project-chat-input').fill('The owner types too.')
       // the box saves what it holds half a second after the last key
-      await owner.waitForTimeout(1_500)
-      await owner.close()
+      await ownersPage.waitForTimeout(1_500)
+      await ownersPage.close()
       await editor.reload()
       await expect(input).toHaveValue(unsent, { timeout: 120_000 })
 

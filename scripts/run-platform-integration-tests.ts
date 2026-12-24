@@ -33,7 +33,7 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
-import { NOT_REACHABLE_MESSAGE, testDatabaseReachable } from '../packages/db/src/testing.ts'
+import { createTestDatabase, NOT_REACHABLE_MESSAGE, testDatabaseReachable } from '../packages/db/src/testing.ts'
 import { databasePassword } from '../packages/db/src/url.ts'
 
 /** Folders searched for `*.integration.ts`; later issues add theirs. */
@@ -176,6 +176,13 @@ export async function main(args: string[], env: Record<string, string | undefine
   }
   if (files.length === 0) {
     console.error(filter ? `no *.integration.ts file matches ${JSON.stringify(filter)}` : 'no *.integration.ts files found')
+    return 1
+  }
+  // The template takes longer than the 5 s a test's beforeAll has, on a busy machine: made in there, it was never finished
+  try {
+    await (await createTestDatabase({ report: false })).drop()
+  } catch (err) {
+    console.error((err as Error).message)
     return 1
   }
   const outputs: string[] = []

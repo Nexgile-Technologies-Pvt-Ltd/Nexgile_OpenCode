@@ -8,8 +8,8 @@
  * `host.docker.internal:4120`) passes the address check, as RUN-11's runner lets it (`NEXGILE_DEV_ENDPOINT_HOSTS`'s
  * default) and the web app's form does in development builds; never in staging or production.
  */
-import type { ValidationIssue } from '@nexgile/platform-client'
-import { orgConnectionProblems, type OrgConnectionShape } from '@nexgile/shared/config/org-ai-connections'
+import type { AiModelDetails, ValidationIssue } from '@nexgile/platform-client'
+import { orgConnectionProblems, orgConnectionTakesModelDetails, type OrgConnectionShape } from '@nexgile/shared/config/org-ai-connections'
 import type { NexgileEnv } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
 
@@ -24,6 +24,16 @@ export function endpointHostsFor(env: NexgileEnv): readonly string[] | undefined
 export function connectionIssues(shape: OrgConnectionShape, env: NexgileEnv): ValidationIssue[] {
   const allowHosts = endpointHostsFor(env)
   return orgConnectionProblems(shape, allowHosts ? { allowHosts } : {}).map((p) => ({ path: `body.${p.field}`, message: p.reasonKey }))
+}
+
+/**
+ * What is kept of the details of a connection's models: only of models it lists, and only on a server of the organisation's own.
+ * An entry that says nothing is left out.
+ */
+export function modelDetailsFor(shape: { presetId: string; baseUrl: string | null; models: readonly string[] }, details: Readonly<Record<string, AiModelDetails>> | null | undefined): Record<string, AiModelDetails> {
+  if (!details || !orgConnectionTakesModelDetails(shape)) return {}
+  const listed = new Set(shape.models)
+  return Object.fromEntries(Object.entries(details).filter(([model, of]) => listed.has(model) && Object.keys(of).length > 0))
 }
 
 /** The problems of a workspace scope: `selected` names at least one workspace, `all` names none. */
