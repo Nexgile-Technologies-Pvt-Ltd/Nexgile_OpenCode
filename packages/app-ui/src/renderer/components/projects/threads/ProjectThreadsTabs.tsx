@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils'
 import { CHAT_LAYOUT } from '@/config/layout'
 import type { ProjectChatEntry, ProjectThreadsState, ThreadAppCheck, ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { THREAD_STATE_LABEL_KEYS, orderProjectChat, threadState, type ThreadState } from '@nexgile/shared/threads/state'
+import { clickOpensThread } from './card-click'
 import { ThreadColorStripe, ThreadStateIcon } from './ProjectOverview'
 import { setupBlocksStart } from '@nexgile/shared/threads/worktrees'
 import { ReportDoneWhen, ThreadCardChecks } from './ThreadChecks'
@@ -496,7 +497,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
           data-reply-to={entry.replyTo}
           onClick={(event) => {
             // THR-07: a click on the card, not on one of its controls, opens the thread's pane.
-            if (!thread || (event.target as HTMLElement).closest('button, a, input, textarea, select, [role="menu"], [role="dialog"]')) return
+            if (!thread || !clickOpensThread(event.target as HTMLElement)) return
             onOpen(thread.id)
           }}
         >
