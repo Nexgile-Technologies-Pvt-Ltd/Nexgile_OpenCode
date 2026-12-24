@@ -173,6 +173,24 @@ async function fetchCopilotModels(
 }
 
 /**
+ * Where a provider's Anthropic-style model is asked, for a connection with the base URL `given`.
+ *
+ * A provider can serve two kinds of models at two addresses of one server: OpenRouter's base URL
+ * is `https://openrouter.ai/api/v1`, and its Claude models answer below `https://openrouter.ai/api`.
+ * A chat asks each model at the model's own address, so the test does too; the connection's base
+ * URL with `/v1/messages` behind it is an address that does not exist. Another server is another
+ * matter: there the connection's base URL counts.
+ */
+function modelAddress(given: string | undefined, own: string | undefined): string | undefined {
+  if (!given || !own) return given;
+  try {
+    return new URL(given).origin === new URL(own).origin ? own : given;
+  } catch {
+    return given;
+  }
+}
+
+/**
  * Lightweight direct HTTP test for Pi providers that expose an Anthropic-compatible
  * messages endpoint. Avoids spawning a full Pi subprocess (which can exceed the
  * 20s test timeout due to SDK initialization overhead).
@@ -287,7 +305,7 @@ export const piDriver: ProviderDriver = {
 
     // The Anthropic provider's custom base URL (PRV-02) is where its requests go
     const anthropicOptions = piAuthProvider === 'anthropic' ? args.connection?.providerOptions?.anthropic : undefined;
-    const baseUrl = args.baseUrl?.trim() || anthropicOptions?.baseUrl || modelBaseUrl || getPiProviderBaseUrl(piAuthProvider);
+    const baseUrl = modelAddress(args.baseUrl?.trim(), modelBaseUrl) || anthropicOptions?.baseUrl || modelBaseUrl || getPiProviderBaseUrl(piAuthProvider);
     if (!baseUrl) {
       return { success: false, error: 'Could not determine API endpoint for provider' };
     }
