@@ -18,7 +18,7 @@
  *   the job's own, `specs-job-<the id's last 12 letters and digits>` (`specAgentJobSourceSlug`), made as a chat's is
  *   (specs-mcp-source.ts: HTTP, bearer, the token as its credential, a `permissions.json` that lets Explore mode call
  *   only tools named `list_…`, `get_…`, `read_…`, `search_…` and `view_…`: `SPEC_AGENT_READ_TOOL_PATTERNS`, never a
- *   chat's AGT-2 writes), and `enabledSourceSlugs` is that slug alone; the answer says `toolsReachable`. When it does not answer, the session has no source, as without `mcp`.
+ *   chat's AGT-2 writes, and `SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS` blocked by name), and `enabledSourceSlugs` is that slug alone; the answer says `toolsReachable`. When it does not answer, the session has no source, as without `mcp`.
  *   The source and its credential are removed after the turn, with the session; sources a runner left behind (it
  *   stopped during a job) are removed before its first job with tools. Files and commands stay read-only either way.
  * - SAG-08: a request with `checkout` gets a detached checkout of that repository at that ref
@@ -44,7 +44,7 @@ import {
   type SpecAgentJobResult,
   type SpecAgentJobStart,
 } from '@nexgile/shared/specs'
-import { SPEC_AGENT_READ_TOOL_PATTERNS } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_READ_TOOL_PATTERNS, SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS } from '@nexgile/shared/specs/agent-chat-runner'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import {
   prepareAgentJobCheckout,
@@ -215,7 +215,8 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       return null
     }
     try {
-      await makeSpecsMcpSource(root, slug, req.mcp, { name: 'Specs (agent job)', icon: '📝', patterns: SPEC_AGENT_READ_TOOL_PATTERNS }, now(), log, TAG)
+      const look = { name: 'Specs (agent job)', icon: '📝', patterns: SPEC_AGENT_READ_TOOL_PATTERNS, blocked: SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS }
+      await makeSpecsMcpSource(root, slug, req.mcp, look, now(), log, TAG)
       return slug
     } catch (err) {
       log.warn(`${TAG}: job ${req.jobId} runs without the Specs tools: its source was not made: ${err instanceof Error ? err.name : 'error'}`)

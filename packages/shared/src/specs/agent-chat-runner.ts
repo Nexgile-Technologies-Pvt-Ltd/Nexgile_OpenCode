@@ -382,6 +382,12 @@ export const SPEC_AGENT_READ_TOOL_PATTERNS: readonly string[] = [
 ];
 
 /**
+ * The write tools whose names start with a read verb. The app's own default permissions let Explore mode call every
+ * tool named like a read, whatever the patterns above say, so a job's source blocks these by name (`blockedTools`).
+ */
+export const SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS: readonly string[] = ['read_ticket_file'];
+
+/**
  * GRN-2: the tool that shows the person a Questions card. The runner ends the turn once a call of the main agent
  * succeeded (the answer is the text written before it); the person's answers come as the next message.
  */

@@ -73,8 +73,10 @@ export interface SpecsMcpSourceLook {
   /** Shown where the app lists a session's sources. */
   name: string
   icon: string
-  /** The `allowedMcpPatterns` of Explore mode: the only tools of the source the session may call. */
+  /** The `allowedMcpPatterns` of Explore mode, beside the app's default ones (every tool named like a read). */
   patterns: readonly string[]
+  /** The `blockedTools`: tools of the source the session may not call in any mode, whatever they are named. */
+  blocked?: readonly string[]
 }
 
 /** The source: config, the caller's tool patterns, and the token. A source of that name left over is replaced. */
@@ -104,7 +106,8 @@ export async function makeSpecsMcpSource(
     updatedAt: at,
   }
   saveSourceConfig(root, config)
-  writeFileSync(join(getSourcePath(root, slug), 'permissions.json'), `${JSON.stringify({ allowedMcpPatterns: [...look.patterns] }, null, 2)}\n`)
+  const permissions = { allowedMcpPatterns: [...look.patterns], ...(look.blocked?.length ? { blockedTools: [...look.blocked] } : {}) }
+  writeFileSync(join(getSourcePath(root, slug), 'permissions.json'), `${JSON.stringify(permissions, null, 2)}\n`)
   await saveSpecsMcpToken(root, slug, mcp.token)
 }
 

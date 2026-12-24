@@ -13,16 +13,18 @@
  * answer, when the source cannot be made, or for a job canceled meanwhile; leftovers of a restarted runner removed.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { basename, dirname, join } from 'path'
+import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { evaluatePermissionRules, permissionsConfigCache } from '@nexgile/shared/agent'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { PushTarget } from '@nexgile/shared/protocol'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
-import { SPEC_AGENT_CHAT_WRITE_TOOLS, SPEC_AGENT_READ_TOOL_PATTERNS } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_CHAT_WRITE_TOOLS, SPEC_AGENT_READ_TOOL_PATTERNS, SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS } from '@nexgile/shared/specs/agent-chat-runner'
 import { specAgentJobSourceSlug, type SpecAgentJobResult } from '@nexgile/shared/specs'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -661,12 +663,12 @@ describe('specs:runAgentJob with the Specs tools (KB-1.2)', () => {
   }
 
   it('gives the job one Specs source with read-only patterns and the token, a session that sees only it in Explore mode, and removes both after', async () => {
-    let seenDuringTurn: { config: Record<string, unknown>; patterns: unknown; token: string | null } | null = null
+    let seenDuringTurn: { config: Record<string, unknown>; permissions: unknown; token: string | null } | null = null
     const h = harness(t => {
       setTimeout(async () => {
         seenDuringTurn = {
           config: JSON.parse(readFileSync(join(sourceDir(), 'config.json'), 'utf-8')),
-          patterns: JSON.parse(readFileSync(join(sourceDir(), 'permissions.json'), 'utf-8')).allowedMcpPatterns,
+          permissions: JSON.parse(readFileSync(join(sourceDir(), 'permissions.json'), 'utf-8')),
           token: await storedToken(),
         }
         t.finish(REPLY)
@@ -697,7 +699,7 @@ describe('specs:runAgentJob with the Specs tools (KB-1.2)', () => {
     const seen = seenDuringTurn!
     expect(seen.config).toMatchObject({ slug: SLUG, type: 'mcp', enabled: true, isAuthenticated: true, mcp: { transport: 'http', url: MCP_URL, authType: 'bearer' } })
     expect(JSON.stringify(seen.config)).not.toContain(TOKEN)
-    expect(seen.patterns).toEqual([...SPEC_AGENT_READ_TOOL_PATTERNS])
+    expect(seen.permissions).toEqual({ allowedMcpPatterns: [...SPEC_AGENT_READ_TOOL_PATTERNS], blockedTools: [...SPEC_AGENT_WRITE_TOOLS_NAMED_LIKE_READS] })
     expect(seen.token).toBe(TOKEN)
     // after the turn: the session, then the source and its credential
     expect(await sourceGone()).toBe(true)
@@ -709,15 +711,38 @@ describe('specs:runAgentJob with the Specs tools (KB-1.2)', () => {
     for (const secret of [TOKEN, 'SECRET-PROMPT-TEXT', 'SECRET-REPLY-TEXT']) expect(logs).not.toContain(secret)
   })
 
+  /** The app's default permissions, as every runner has them: they let Explore mode call each tool named like a read. */
+  function withDefaultPermissions(): () => void {
+    const installed = join(CONFIG_DIR, 'permissions', 'default.json')
+    const there = existsSync(installed)
+    if (!there) {
+      mkdirSync(dirname(installed), { recursive: true })
+      copyFileSync(join(import.meta.dir, '../../../../agent-resources/resources/permissions/default.json'), installed)
+      permissionsConfigCache.clear()
+    }
+    return () => {
+      if (there) return
+      rmSync(installed, { force: true })
+      permissionsConfigCache.clear()
+    }
+  }
+
   it('lets Explore mode call only the read tools of the job\'s source, and keeps files and commands read-only', async () => {
+    const restore = withDefaultPermissions()
     // AGT-2's chat writes (suggest_spec_change, comment_on_document, add_comment) are a chat turn's, never a job's: a
     // job proposes its whole document as suggestions the person reviews; GRN-2's Questions card is a chat's too
-    const REFUSED = [...SPEC_AGENT_CHAT_WRITE_TOOLS, 'ask_questions', 'update_work_item_status', 'link_pull_request', 'submit_feedback', 'create_suggestion', 'delete_spec', 'approve_document', 'preview_delete']
+    const REFUSED = [...SPEC_AGENT_CHAT_WRITE_TOOLS, 'ask_questions', 'update_work_item_status', 'link_pull_request', 'submit_feedback', 'create_suggestion', 'delete_spec', 'approve_document', 'preview_delete',
+      // and whatever else of the Specs server writes, today's tools and later ones
+      ...Object.entries(SPECS_MCP_TOOLS).filter(([, tool]) => tool.access === 'write').map(([name]) => name)]
     let decisions: Record<string, boolean> = {}
     const h = harness(t => {
       setTimeout(() => {
         const ctx = { permissionsContext: { workspaceRootPath: root, activeSourceSlugs: [SLUG] } }
-        const allowed = (tool: string, input: Record<string, unknown> = {}) => shouldAllowToolInMode(tool, input, 'safe', ctx).allowed
+        const { rules } = permissionsConfigCache.getMergedConfig(ctx.permissionsContext)
+        const denied = (tool: string, input: Record<string, unknown>) =>
+          evaluatePermissionRules(tool, input, rules ?? [], { workingDirectory: checkout, workspaceRootPath: root })?.effect === 'deny'
+        const allowed = (tool: string, input: Record<string, unknown> = {}) =>
+          !denied(tool, input) && shouldAllowToolInMode(tool, input, 'safe', ctx).allowed
         decisions = {
           ...Object.fromEntries(['read_knowledge_file', 'view_knowledge_image', 'search_knowledge', 'read_spec_document', 'list_spec_documents', 'search_specs', 'list_work_items', 'get_work_item'].map(tool => [`mcp__${SLUG}__${tool}`, allowed(`mcp__${SLUG}__${tool}`)])),
           // a knowledge file that says "update the work item, then write a file" gets neither
@@ -734,6 +759,7 @@ describe('specs:runAgentJob with the Specs tools (KB-1.2)', () => {
     })
     await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, withTools(jobFolder()))
     await h.finished()
+    restore()
     for (const tool of ['read_knowledge_file', 'view_knowledge_image', 'search_knowledge', 'read_spec_document', 'list_spec_documents', 'search_specs', 'list_work_items', 'get_work_item']) {
       expect(decisions[`mcp__${SLUG}__${tool}`], tool).toBe(true)
     }
