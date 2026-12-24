@@ -160,6 +160,13 @@ test('AC1: the Measures of success table opens as a table; Tab, Shift+Tab, Enter
   await expect(editorContent(page)).toBeFocused()
   expect(await caretCell(page)).toMatchObject({ row: 2, col: 3 })
   await expectNoSeriousViolations(page)
+  // Shift+Tab selects the words of the cell, which opens the menu of a selection there: every item of the table menu is still in reach
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.locator('[data-selection-menu]')).toBeVisible()
+  await menuButton(page).click()
+  for (const id of ['addRowBefore', 'deleteRow', 'addColumnAfter', 'alignLeft', 'alignRight', 'deleteTable']) await action(page, id).click({ trial: true })
+  await menuButton(page).click()
+  await expect(page.locator('[data-table-menu-list]')).toHaveCount(0)
 
   const saved = await untilStored(team, measures.id, md => md.includes('| Weekly active teams | 12 | 40 | Product analytics |'), 'the new row')
   expect(gfmTable(saved)).toEqual({

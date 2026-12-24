@@ -195,7 +195,8 @@ export function TableMenu({ editor, area, enabled }: { editor: Editor | null; ar
   return (
     <div
       ref={root}
-      className="absolute z-10 flex flex-col items-end"
+      // open, it lies over the menu of a selection, which Tab into a filled cell opens in the same place
+      className={`absolute flex flex-col items-end ${open ? 'z-20' : 'z-10'}`}
       style={{ top: state.top, right: state.right, transform: state.above ? 'translateY(-100%)' : undefined }}
       data-table-menu=""
       data-table-menu-open={open ? 'true' : 'false'}
