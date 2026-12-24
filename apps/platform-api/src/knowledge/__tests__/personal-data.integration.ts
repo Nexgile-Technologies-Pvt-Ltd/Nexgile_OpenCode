@@ -485,6 +485,25 @@ describe("the organisation's policy", () => {
     expect((await w.call(P.editor, 'GET', found(a.fileId))).status).toBe(404)
   })
 
+  test('the row names the kinds the file was refused for, or that were hidden, and none that may stay', async () => {
+    const kindsOf = async (fileId: string) => {
+      const { personalData } = (await w.call(P.editor, 'GET', file(fileId))).body.file as { personalData: { state: string; found: Array<{ kind: string }> } }
+      return [personalData.state, personalData.found.map((f) => f.kind)]
+    }
+    const three = text('Pay DE59 6474 3673 4820 9907 88 for anna.brandtner@web-post.net, seen at 81.2.69.142.')
+    await setPolicy({ iban: 'refuse', ip_address: 'allow' })
+    const refused = await read('names-refused.txt', three, 'text/plain')
+    expect([refused.outcome, await kindsOf(refused.fileId)]).toEqual([['refused'], ['refused', ['iban']]])
+    await setPolicy({ iban: 'mask', email: 'mask', ip_address: 'allow' })
+    const hidden = await read('names-hidden.txt', three, 'text/plain')
+    expect([hidden.outcome, await kindsOf(hidden.fileId)]).toEqual([['ready'], ['hidden', ['email', 'iban']]])
+    const after = new TextDecoder().decode((await bytesOf((await stored(hidden.fileId))[0]!.objectId!))!)
+    expect(after).toBe('Pay [IBAN hidden] for [email address hidden], seen at 81.2.69.142.')
+    await setPolicy({ ip_address: 'allow' })
+    const held = await read('names-held.txt', three, 'text/plain')
+    expect([held.outcome, await kindsOf(held.fileId)]).toEqual([['held'], ['held', ['email', 'iban']]])
+  })
+
   test('a synchronised source has nobody to ask: refused where a person would be asked, hidden where it is masked, and a second run sends nothing', async () => {
     const at = new Date(w.clock.now)
     const { token } = await w.t.db.withOrg(A, (tx) =>

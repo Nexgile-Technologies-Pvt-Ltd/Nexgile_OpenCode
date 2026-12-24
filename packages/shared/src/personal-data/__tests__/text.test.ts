@@ -40,6 +40,7 @@ const RIGHT: Partial<Record<PersonalDataKind, Array<[text: string, value: string
   ],
   card: [
     ['Card 4006 7346 9252 3202 was charged', '4006 7346 9252 3202'],
+    ['why was DE,4006734692523202,12.50 refused', '4006734692523202'],
     ['4006-7346-9252-3202', '4006-7346-9252-3202'],
     ['"4006734692523202"', '4006734692523202'],
     ['Amex 3714 496353 98431', '3714 496353 98431'],
@@ -83,6 +84,7 @@ const NOTHING: ReadonlyArray<[why: string, text: string]> = [
   // each has the check digits of an account in one of its parts; DRD-14's transcripts of Teams have a UUID for each line
   ['a UUID', 'be82fed7-5437-4bae-a936-f815e8eb1422/6-0 ea431b85-ad73-41df-ac87-e115b376906f 5A41E9CD-53B8-4F2E-BE58-4369E0DFD5B0'],
   ['a card with a wrong check digit', '4006 7346 9252 3203'],
+  ['the places behind a decimal comma', 'a rate of 0,4006734692523202'],
   ['a long number that holds a card', '94006734692523202 40067346925232021 1.4006734692523202'],
   ['a number of a network that is none', '9006734692523201'],
   // national numbers

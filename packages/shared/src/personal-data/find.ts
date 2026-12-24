@@ -10,7 +10,7 @@
  */
 
 import { PERSONAL_DATA_KINDS, PERSONAL_DATA_LABEL_MAX_CHARS, PERSONAL_DATA_PLACES_MAX, type PersonalDataFinding, type PersonalDataKind } from './kinds.ts';
-import { csvTable, judgeTable, markdownTables, type JudgedColumn, type TextTable } from './tables.ts';
+import { cellsApart, csvTable, judgeTable, markdownTables, type JudgedColumn, type TextTable } from './tables.ts';
 import { findInText } from './text.ts';
 
 /** `csv`: the whole text is one table. `text`: Markdown or plain text, whose tables are looked for. */
@@ -105,7 +105,7 @@ export function scanPersonalData(text: string, options: { format?: PersonalDataF
     }
     return line;
   };
-  for (const hit of findInText(text)) {
+  for (const hit of findInText(options.format === 'csv' ? cellsApart(text, tables[0]!) : text)) {
     if (hit.kind === 'card' && codes.get(hit.start) === hit.end) continue;
     while (next < inColumns.length && inColumns[next]!.end <= hit.start) places.push(inColumns[next++]!);
     // a value inside a judged cell is that cell's

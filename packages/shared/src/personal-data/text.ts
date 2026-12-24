@@ -145,7 +145,8 @@ function findIbans(text: string, out: TextHit[]): void {
   }
 }
 
-const CARD = /(?<![\p{LC}\p{N}_.,+-])\d(?:[ -]?\d){12,18}(?![\p{LC}\p{N}_]|[.,-]\d)/gu;
+/** A comma behind a digit is a decimal comma (`0,4006…`); any other one stands between two values (`DE,4006…,12.50`, a row of a file in a question). */
+const CARD = /(?<![\p{LC}\p{N}_.+-]|\p{N},)\d(?:[ -]?\d){12,18}(?![\p{LC}\p{N}_]|[.-]\d)/gu;
 
 function findCards(text: string, out: TextHit[]): void {
   for (const m of text.matchAll(CARD)) if (cardValid(compact(m[0]))) out.push({ kind: 'card', start: m.index, end: m.index + m[0].length });
@@ -168,7 +169,7 @@ export interface NationalNumber {
   words: RegExp;
 }
 
-const START = String.raw`(?<![\p{LC}\p{N}_.,+/-])`;
+const START = String.raw`(?<![\p{LC}\p{N}_.+/-]|\p{N},)`;
 const END = String.raw`(?![\p{LC}\p{N}_]|[.,/-]\p{N})`;
 const number = (body: string) => new RegExp(`${START}${body}${END}`, 'gu');
 
@@ -219,13 +220,13 @@ export function isNationalNumber(value: string, strong = false): boolean {
 
 // ── telephone numbers ───────────────────────────────────────────────────────
 
-const PHONE_WITH_COUNTRY = /(?<![\p{LC}\p{N}_+.,/=-])(?:\+ ?|00 ?)[1-9]\d{0,2}(?:[ ().\/-]{0,3}\d){6,13}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu;
-const PHONE_AMERICAN = /(?<![\p{LC}\p{N}_+.,/=-])(?:\([2-9]\d{2}\) ?|[2-9]\d{2}[-. ])[2-9]\d{2}[-.]\d{4}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu;
-const PHONE_NATIONAL = /(?<![\p{LC}\p{N}_+.,/=-])\(?0\d{1,5}\)?(?:[ \/.-]{0,3}\d){4,11}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu;
+const PHONE_WITH_COUNTRY = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)(?:\+ ?|00 ?)[1-9]\d{0,2}(?:[ ().\/-]{0,3}\d){6,13}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu;
+const PHONE_AMERICAN = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)(?:\([2-9]\d{2}\) ?|[2-9]\d{2}[-. ])[2-9]\d{2}[-.]\d{4}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu;
+const PHONE_NATIONAL = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)\(?0\d{1,5}\)?(?:[ \/.-]{0,3}\d){4,11}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu;
 const PHONE_WORDS = /(?<!\p{L})(?:tel|telefon|telefonnummer|telephone|phone|phone number|mobile?|mobilnummer|handy|handynummer|fax|cell|call|rufnummer|durchwahl|t[ée]l[ée]phone|portable)(?!\p{L})[^\p{N}\n]{0,30}$/iu;
 
 /** A mobile number of China, written without a country and without a zero: eleven digits that a serial number can have too. */
-const PHONE_CHINESE = /(?<![\p{LC}\p{N}_+.,/=-])1[3-9]\d(?:[ -]?\d{4}){2}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu;
+const PHONE_CHINESE = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)1[3-9]\d(?:[ -]?\d{4}){2}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu;
 /** The words in Chinese: no space ends them, and a short way behind them another sentence may have begun. */
 const PHONE_WORDS_CHINESE = /(?:手机|手機|电话|電話|座机|座機|传真|傳真|联系方式|聯絡方式|聯繫方式|致电|致電|拨打|撥打)[^\p{N}\n]{0,12}$/u;
 const phoneWordBefore = (text: string, start: number) => {

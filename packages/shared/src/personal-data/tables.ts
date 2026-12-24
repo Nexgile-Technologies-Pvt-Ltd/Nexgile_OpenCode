@@ -399,6 +399,25 @@ export function csvTable(text: string): TextTable {
   return table;
 }
 
+/**
+ * `text` of a CSV file, as long as before, with `;` in place of each comma between two cells. A comma directly before a
+ * number is a decimal comma in a sentence (`0,4111…`), so a card or telephone number that fills a cell was not seen as one.
+ */
+export function cellsApart(text: string, table: TextTable): string {
+  if (csvDelimiter(text) !== ',') return text;
+  const parts: string[] = [];
+  let from = 0;
+  for (let row = 0; row < table.rows; row++) {
+    for (let column = 0; column + 1 < table.columns && table.place(row, column + 1); column++) {
+      const comma = text.indexOf(',', table.place(row, column)![1]);
+      parts.push(text.slice(from, comma));
+      from = comma + 1;
+    }
+  }
+  parts.push(text.slice(from));
+  return parts.join(';');
+}
+
 const TABLE_RULE = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 
 /** The tables of a Markdown text (a heading row, a rule, rows), each under the heading above it. */

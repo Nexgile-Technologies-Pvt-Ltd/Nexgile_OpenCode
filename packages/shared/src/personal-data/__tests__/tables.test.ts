@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'bun:test';
 import { findPersonalData, scanPersonalData } from '../find.ts';
 import { columnLetters } from '../kinds.ts';
+import { maskPersonalData, PERSONAL_DATA_MARKERS } from '../mask.ts';
 import { csvDelimiter, csvTable, headingKind, personalColumn } from '../tables.ts';
 
 const csv = (text: string) => findPersonalData(text, { format: 'csv' });
@@ -73,6 +74,19 @@ describe('a CSV file', () => {
   it('finds a value in a cell of another column and names its line', () => {
     const text = `Order,Note\n${rows(9, i => `${i},${i === 4 ? '"call Maja, +49 30 1234 5678"' : 'sent'}`)}`;
     expect(csv(text)).toEqual([{ kind: 'phone', count: 1, columns: [], lines: [6] }]);
+  });
+
+  it('finds a value that fills a cell of another column, whatever stands between the cells', () => {
+    const values = { card: '4006 7346 9252 3202', phone: '+49 30 1234 5678', national_id: '078-05-1121' };
+    for (const between of [',', ';', '\t', '|', ' , ']) {
+      for (const [kind, value] of Object.entries(values)) {
+        const text = ['Order,Note,Amount', ...Array.from({ length: 9 }, (_, i) => `${i},${i === 4 ? value : 'sent'},12`)].join('\n').replaceAll(',', between);
+        expect({ between, found: csv(text) }).toEqual({ between, found: [{ kind, count: 1, columns: [], lines: [6] }] });
+        expect(maskPersonalData(text, { format: 'csv' }).text).toBe(text.replace(value, PERSONAL_DATA_MARKERS[kind as 'card']));
+      }
+    }
+    // a comma inside a cell is still one of its text
+    expect(csv(`Order,Rate\n${rows(9, i => `${i},"${i === 4 ? '0,4006734692523202' : 'none'}"`)}`)).toEqual([]);
   });
 
   it('reads quoted cells, line ends in them, empty rows and every delimiter', () => {

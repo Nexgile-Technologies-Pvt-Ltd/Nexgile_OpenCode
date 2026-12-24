@@ -654,7 +654,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
           next = await d.extractor.hide(bytes, row!.contentType, { hide: choice.hide, leaveOut: choice.leaveOut }, { signal: ctx.signal })
         } catch (err) {
           if (!(err instanceof CannotHide || err instanceof ExtractError)) throw err
-          return byPerson ? unhidden(found, 'cannot_hide') : finishRefused(found)
+          return byPerson ? unhidden(found, 'cannot_hide') : finishRefused(found, reasonsOf({ do: 'hide', hide: choice.hide }, found))
         }
         if (!(await storeHidden(next, choice, found))) return 'skipped'
         bytes = next
@@ -693,14 +693,16 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
           (own && !own.read.filePages?.scanned.length ? tooManyHidden(own.read.markdown, own.hidden, true) : null) ??
           secretIn(recognised)
         if (secret) return finishSecret(secret, read?.markdown.length ?? 0)
-        const found = read ? withRecognised(read.personalData, recognised) : failed!.personalData
+        const inFile = read ? withRecognised(read.personalData, recognised) : failed!.personalData
+        // a kind that is not looked for is in no list and no sentence about the file
+        const found = policy && inFile ? lookedFor(policy, inFile) : inFile
         let clear = false
         if (policy && found && !left) {
           const verdict = judgePersonalData(policy, found, { person: row!.personalDataAsk, decision })
           if (verdict.do === 'refuse') return finishRefused(found, reasonsOf(verdict, found))
           // what was to be hidden is still there: a person hears so, and nobody else can decide
           if (hidden && verdict.do !== 'store') {
-            const stopped = row!.personalDataAsk ? await unhidden(found, 'not_hidden') : await finishRefused(found)
+            const stopped = row!.personalDataAsk ? await unhidden(found, 'not_hidden') : await finishRefused(found, reasonsOf(verdict, found))
             if (stopped) return stopped
           } else if (verdict.do === 'hold') return finishHeld(found, null)
           else if (verdict.do === 'hide') {
@@ -708,7 +710,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
             if (stopped) return stopped
             continue
           }
-          clear = !hidden && !left && lookedFor(policy, found).length === 0
+          clear = !hidden && !left && found.length === 0
         }
         if (failed) return finishFailed(failed.reason, clear)
         return { ...own!.read, clear, hidden: own!.hidden }
