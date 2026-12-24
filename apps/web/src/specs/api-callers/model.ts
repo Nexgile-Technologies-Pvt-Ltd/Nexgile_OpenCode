@@ -93,6 +93,20 @@ export function callsAt(inside: readonly ApiInsideCall[], at: number): Repositor
 
 export const outsideAt = (outside: readonly ApiOutsideCaller[], at: number | null): ApiOutsideCaller[] => outside.filter((c) => c.route === at)
 
+/**
+ * What an opened route lists before "Show all": the first calls in code, and the first callers outside with room of their
+ * own. Those outside are whom a change has to be told, so a route with many calls in tests does not hide them behind the button.
+ */
+export function shownCallers(inside: readonly RepositoryCalls[], outside: readonly ApiOutsideCaller[], room: number): { inside: RepositoryCalls[]; outside: ApiOutsideCaller[]; isCut: boolean } {
+  let left = room
+  const calls = inside.map(({ repository, calls: all }) => {
+    const part = all.slice(0, Math.max(left, 0))
+    left -= part.length
+    return { repository, calls: part }
+  })
+  return { inside: calls.filter((r) => r.calls.length > 0), outside: outside.slice(0, room), isCut: inside.reduce((n, r) => n + r.calls.length, 0) > room || outside.length > room }
+}
+
 /** Who is told when the route changes: the owners of the code that calls it, and the contacts of those outside. */
 export function whomToTell(callers: Pick<ApiCallers, 'inside' | 'outside'>, at: number): string[] {
   return [...new Set([...callers.inside.filter((c) => c.route === at && !c.isTest).flatMap((c) => c.owners), ...outsideAt(callers.outside, at).flatMap((c) => (c.contact === null ? [] : [c.contact]))])]

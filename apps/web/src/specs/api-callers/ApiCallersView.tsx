@@ -18,7 +18,7 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { HandCallerDialog } from './HandCallerDialog'
 import { ImportLogDialog } from './ImportLogDialog'
-import { callersProblem, callsAt, CALLERS_FILTERS, dayWords, FILTER_KEYS, filterCounts, isCalled, lookProblem, missingOf, outsideAt, periodWords, routeWords, shownRoutes, whomToTell, type CallersFilter, type CallersProblem } from './model'
+import { callersProblem, callsAt, CALLERS_FILTERS, dayWords, FILTER_KEYS, filterCounts, isCalled, lookProblem, missingOf, outsideAt, periodWords, routeWords, shownCallers, shownRoutes, whomToTell, type CallersFilter, type CallersProblem } from './model'
 import { FIELD, HINT, LINK, SMALL_BUTTON, TAG } from './parts'
 import { useCallers } from './useCallers'
 
@@ -353,32 +353,24 @@ function RouteCallers({ route, at, callers, onOpen }: { route: ApiCallerRoute; a
   const inside = callsAt(callers.inside, at)
   const outside = outsideAt(callers.outside, at)
   const total = inside.reduce((n, r) => n + r.calls.length, 0) + outside.length
-  let left = all ? Infinity : CALLERS_SHOWN
-  const take = <T,>(list: readonly T[]): T[] => {
-    const part = list.slice(0, left)
-    left -= part.length
-    return part
-  }
+  const shown = shownCallers(inside, outside, all ? Infinity : CALLERS_SHOWN)
   return (
     <>
-      {inside.map(({ repository, calls }) => {
-        const shown = take(calls)
-        return shown.length === 0 ? null : (
-          <div key={repository} className="flex min-w-0 flex-col gap-1" data-api-calls-of={repository}>
-            <h3 className="font-medium wrap-anywhere">{t('specs.apiCallers.callsIn', { repository })}</h3>
-            <ul className="flex min-w-0 flex-col gap-2">{shown.map((call, i) => <InsideCall key={i} call={call} />)}</ul>
-          </div>
-        )
-      })}
-      {outside.length > 0 && left > 0 && (
-        <div className="flex min-w-0 flex-col gap-1">
+      {shown.inside.map(({ repository, calls }) => (
+        <div key={repository} className="flex min-w-0 flex-col gap-1" data-api-calls-of={repository}>
+          <h3 className="font-medium wrap-anywhere">{t('specs.apiCallers.callsIn', { repository })}</h3>
+          <ul className="flex min-w-0 flex-col gap-2">{calls.map((call, i) => <InsideCall key={i} call={call} />)}</ul>
+        </div>
+      ))}
+      {shown.outside.length > 0 && (
+        <div className="flex min-w-0 flex-col gap-1" data-api-callers-outside="">
           <h3 className="font-medium">{t('specs.apiCallers.outsideTitle')}</h3>
           <ul className="flex min-w-0 flex-col gap-1">
-            {take(outside).map((c, i) => <OutsideCaller key={i} caller={c} onContact={callers.mayEdit && c.contact === null ? () => onOpen({ dialog: 'caller', caller: null, name: c.name, routes: [] }) : null} />)}
+            {shown.outside.map((c, i) => <OutsideCaller key={i} caller={c} onContact={callers.mayEdit && c.contact === null ? () => onOpen({ dialog: 'caller', caller: null, name: c.name, routes: [] }) : null} />)}
           </ul>
         </div>
       )}
-      {!all && total > CALLERS_SHOWN && <SecondaryButton className="self-start" onClick={() => setAll(true)} data-api-route-all="">{t('specs.apiCallers.showAll', { count: total, callers: formatNumber(total) })}</SecondaryButton>}
+      {shown.isCut && <SecondaryButton className="self-start" onClick={() => setAll(true)} data-api-route-all="">{t('specs.apiCallers.showAll', { count: total, callers: formatNumber(total) })}</SecondaryButton>}
       {total < route.inside + route.tests + route.outside && total === 0 && <p>{t('specs.apiCallers.notShown')}</p>}
     </>
   )

@@ -14,7 +14,7 @@ import { ChangeCallers, touchedWords } from '../ChangeCallers'
 import { ChangePlan, PLAN_KEYS, toldOf, whomTouched } from '../ChangePlan'
 import { LogFields, LogPreview, PersonalColumns } from '../ImportLogDialog'
 import {
-  bodyOf, callersProblem, callsAt, canCheck, FileGone, filterCounts, formFaults, formOf, importProblem, lookProblem, missingOf, PERSONAL_KEYS, queryOf, routesToChoose, routeWords, shownRoutes, todayOf, whomToTell, withColumn, type LogForm,
+  bodyOf, callersProblem, callsAt, canCheck, FileGone, filterCounts, formFaults, formOf, importProblem, lookProblem, missingOf, PERSONAL_KEYS, queryOf, routesToChoose, routeWords, shownCallers, shownRoutes, todayOf, whomToTell, withColumn, type LogForm,
 } from '../model'
 import { ApisApproveView, planBlocks, SpecApisList } from '../SpecApis'
 
@@ -124,6 +124,26 @@ describe('the Callers page', () => {
     expect(html).toContain('data-api-callers-more=""')
     expect(textOf(html)).toContain('7')
     expect(CALLERS_SHOWN).toBeLessThan(API_CALLER_LIMITS.inside)
+  })
+
+  test('an opened route lists its callers outside before "Show all", however many calls its tests have', () => {
+    const tests = Array.from({ length: CALLERS_SHOWN + 30 }, (_, i) => call({ line: i + 1, isTest: true }))
+    const partners = [outside({ name: 'Partner portal' }), outside({ name: 'Statistics office' })]
+    const first = shownCallers(callsAt([call(), ...tests], 0), partners, CALLERS_SHOWN)
+    expect(first.inside.map((r) => r.calls.length)).toEqual([CALLERS_SHOWN])
+    expect(first.outside.map((c) => c.name)).toEqual(['Partner portal', 'Statistics office'])
+    expect(first.isCut).toBe(true)
+    // the room is shared by the repositories, in their order; one that has no room left is not named
+    const two = shownCallers([{ repository: 'acme/shop', calls: tests.slice(0, CALLERS_SHOWN) }, { repository: 'acme/app', calls: [call()] }], [], CALLERS_SHOWN)
+    expect(two.inside.map((r) => r.repository)).toEqual(['acme/shop'])
+    expect(two.isCut).toBe(true)
+    // more callers outside than the room: the first of them, and the button
+    const crowd = shownCallers([], Array.from({ length: CALLERS_SHOWN + 1 }, (_, i) => outside({ name: `App ${i}` })), CALLERS_SHOWN)
+    expect([crowd.outside.length, crowd.isCut]).toEqual([CALLERS_SHOWN, true])
+    // everything fits, and after "Show all"
+    expect(shownCallers(callsAt([call()], 0), partners, CALLERS_SHOWN).isCut).toBe(false)
+    const all = shownCallers(callsAt([call(), ...tests], 0), partners, Infinity)
+    expect([all.inside[0]!.calls.length, all.outside.length, all.isCut]).toEqual([CALLERS_SHOWN + 31, 2, false])
   })
 
   test('a name in a log, a note and a file are text, never markup, and a link is one of the host', () => {
