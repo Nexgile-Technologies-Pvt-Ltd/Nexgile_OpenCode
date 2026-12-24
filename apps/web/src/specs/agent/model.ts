@@ -58,38 +58,73 @@ export function firstChars(s: string, max: number): string {
   return out
 }
 
-/** What a quote is read from: a ProseMirror document (only what is used here). */
+/** What a quote is read from: a ProseMirror document (only what is used here, so that no page needs the editor for it). */
 export interface QuotableDoc {
   resolve(pos: number): { start(): number; end(): number }
-  textBetween(from: number, to: number, blockSeparator?: string, leafText?: string | ((leaf: { type: { name: string } }) => string)): string
+  nodesBetween(from: number, to: number, f: (node: QuotableNode, pos: number) => boolean | void): void
+}
+interface QuotableNode {
+  isText: boolean
+  isTextblock: boolean
+  isLeaf: boolean
+  isBlock: boolean
+  text?: string | undefined
+  type: { name: string }
+  attrs: Readonly<Record<string, unknown>>
+  marks: ReadonlyArray<{ type: { name: string } }>
+}
+
+/** Words or a block that a waiting suggestion adds: they are not in the document yet, and the agent never reads them there. */
+const waits = (node: QuotableNode) => node.marks.some((m) => m.type.name === 'suggestionInsert') || String(node.attrs.suggestion ?? '').startsWith('insert:')
+
+/** The text of a range as the document has it, its blocks on lines of their own, without what waiting suggestions add. */
+function writtenText(doc: QuotableDoc, from: number, to: number, leafText: (leaf: QuotableNode) => string, keepWaiting = false): string {
+  let text = ''
+  let isFirst = true
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (!keepWaiting && waits(node)) return false
+    const own = node.isText ? node.text!.slice(Math.max(from, pos) - pos, to - pos) : node.isLeaf ? leafText(node) : ''
+    if (node.isTextblock || (node.isBlock && node.isLeaf && own)) {
+      if (!isFirst) text += '\n'
+      isFirst = false
+    }
+    text += own
+    return true
+  })
+  return text
 }
 
 /** An inline leaf as the server's quote text has it (spec-editor's `docText`): a line break is a newline, others U+FFFC. */
 const leafText = (leaf: { type: { name: string } }) => (leaf.type.name === 'hardBreak' ? '\n' : '￼')
 
-export type SelectionQuote = { ok: true; selection: AgentJobSelection } | { ok: false; reason: 'empty' | 'tooLong' }
+/** `waiting`: nothing is selected but words that a waiting suggestion adds. */
+export type SelectionQuote = { ok: true; selection: AgentJobSelection } | { ok: false; reason: 'empty' | 'tooLong' | 'waiting' }
 
 /**
  * AGT-4.3: a selection's whole text for Add to chat (up to the chat's 64 KB of passages, checked by the box): blocks on
- * lines of their own, a hard break as a line break, and nothing for an image or another leaf without text.
+ * lines of their own, a hard break as a line break, and nothing for an image or another leaf without text. Words that a
+ * waiting suggestion adds go only when nothing else is selected: beside the words they replace they would read as one text.
  */
 export function selectionText(doc: QuotableDoc, range: { from: number; to: number }): string {
-  return doc.textBetween(Math.min(range.from, range.to), Math.max(range.from, range.to), '\n', (leaf) => (leaf.type.name === 'hardBreak' ? '\n' : ''))
+  const [from, to] = [Math.min(range.from, range.to), Math.max(range.from, range.to)]
+  const leaf = (node: QuotableNode) => (node.type.name === 'hardBreak' ? '\n' : '')
+  const written = writtenText(doc, from, to, leaf)
+  return written.trim() ? written : writtenText(doc, from, to, leaf, true)
 }
 
 /**
  * The selected passage as Ask agent sends it: its text (textblocks joined by a newline, as the server reads the
- * document) with up to 64 characters before and after it in its blocks, as SPC-04 quotes a suggestion. A passage over
+ * document, which has none of what waiting suggestions add) with up to 64 characters before and after it in its blocks, as SPC-04 quotes a suggestion. A passage over
  * 2,000 characters is refused, not cut: the agent would work on another passage than the one selected.
  */
 export function selectionQuote(doc: QuotableDoc, range: { from: number; to: number }): SelectionQuote {
   const from = Math.min(range.from, range.to)
   const to = Math.max(range.from, range.to)
-  const exact = doc.textBetween(from, to, '\n', leafText)
-  if (exact.trim() === '') return { ok: false, reason: 'empty' }
+  const exact = writtenText(doc, from, to, leafText)
+  if (exact.trim() === '') return { ok: false, reason: writtenText(doc, from, to, leafText, true).trim() === '' ? 'empty' : 'waiting' }
   if (exact.length > AGENT_JOB_LIMITS.selectionExactChars) return { ok: false, reason: 'tooLong' }
-  const before = doc.textBetween(doc.resolve(from).start(), from, '\n', leafText)
-  const after = doc.textBetween(to, doc.resolve(to).end(), '\n', leafText)
+  const before = writtenText(doc, doc.resolve(from).start(), from, leafText)
+  const after = writtenText(doc, to, doc.resolve(to).end(), leafText)
   const prefix = lastChars(before, AGENT_JOB_LIMITS.selectionContextChars)
   const suffix = firstChars(after, AGENT_JOB_LIMITS.selectionContextChars)
   return { ok: true, selection: { exact, ...(prefix ? { prefix } : {}), ...(suffix ? { suffix } : {}) } }

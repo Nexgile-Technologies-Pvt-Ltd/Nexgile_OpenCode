@@ -5,8 +5,9 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { ERROR_CODES, type AgentJob, type Suggestion } from '@nexgile/platform-client'
-import { yjsAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { proposeSuggestion, yjsAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { EditorState } from '@tiptap/pm/state'
 import { en } from '../../__tests__/fixtures'
 import {
   agentActionsShown,
@@ -21,6 +22,7 @@ import {
   lastChars,
   namedSourceProblem,
   selectionQuote,
+  selectionText,
   suggestionsOfRun,
   targetBody,
 } from '../model'
@@ -166,6 +168,26 @@ describe('the passage of Ask agent', () => {
     expect(r.quote.exact).toBe('مرحبا שלום é')
     expect(r.quote.prefix).toBe(`${'a'.repeat(62)} `)
     expect(r.found).toMatchObject({ count: 1, from: r.from, to: r.to })
+  })
+
+  test('words that wait as a suggestion are not in the passage: the server reads the document without them', () => {
+    const md = '# Design\n\nSend at most 1,000 guests at once.\n\nStop after an hour.\n'
+    const base = yjsAdapter.read(yjsAdapter.fromMarkdown(md, 'design'), 'design')
+    const state = EditorState.create({ doc: base })
+    const tr = state.tr
+    const at = posOf(tr.doc, 'guests at once')
+    proposeSuggestion(tr, { id: 'S1', kind: 'replace', from: at, to: at + 'guests at once'.length, text: 'guest sessions concurrently' })
+    const pm = tr.doc
+    const whole = { from: posOf(pm, 'Send'), to: posOf(pm, 'an hour') }
+    const quote = selectionQuote(pm, whole)
+    expect(quote).toEqual({ ok: true, selection: { exact: 'Send at most 1,000 guests at once.\nStop after ', suffix: 'an hour.' } })
+    if (quote.ok) expect(yjsAdapter.findQuote(yjsAdapter.fromMarkdown(md, 'design'), 'design', { exact: quote.selection.exact, prefix: '', suffix: quote.selection.suffix! }).count).toBe(1)
+    expect(selectionText(pm, whole)).toBe('Send at most 1,000 guests at once.\nStop after ')
+    // nothing else is selected: Ask agent has no passage of the document, the chat takes the words as they are
+    const added = posOf(pm, 'guest sessions')
+    const waiting = { from: added, to: added + 'guest sessions'.length }
+    expect(selectionQuote(pm, waiting)).toEqual({ ok: false, reason: 'waiting' })
+    expect(selectionText(pm, waiting)).toBe('guest sessions')
   })
 
   test('empty and over 2,000 characters are refused, not cut', () => {

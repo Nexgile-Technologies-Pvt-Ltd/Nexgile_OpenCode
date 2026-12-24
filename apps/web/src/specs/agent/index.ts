@@ -101,11 +101,13 @@ function ask(ctx: SpecDocumentContext): void {
   unlessBlocked(ctx, () => askWith(ctx, quote))
 }
 
+const SELECTION_PROBLEMS = { empty: 'specs.agent.errors.selectionEmpty', tooLong: 'specs.agent.errors.selectionTooLong', waiting: 'specs.agent.errors.selectionWaiting' } as const
+
 function askWith(ctx: SpecDocumentContext, quote: ReturnType<typeof selectionQuote>): void {
   const store = agentJobStoreFor(platform, ctx)
   showSpecSidePanel(AGENT_PANEL_ID)
   if (!quote.ok) {
-    store.showProblem({ key: quote.reason === 'tooLong' ? 'specs.agent.errors.selectionTooLong' : 'specs.agent.errors.selectionEmpty' })
+    store.showProblem({ key: SELECTION_PROBLEMS[quote.reason] })
     return
   }
   store.compose({ kind: 'refine', selection: quote.selection })

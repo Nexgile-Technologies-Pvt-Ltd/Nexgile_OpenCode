@@ -8463,6 +8463,7 @@
   "specs.agent.errors.runningLimit": "The agent could not start, because as many workspaces are running as the plan allows. Stop one under Agents, or ask again when one has gone to sleep.",
   "specs.agent.errors.selectionEmpty": "Select some text first.",
   "specs.agent.errors.selectionTooLong": "Select at most 2,000 characters for Ask agent, or use Refine with agent for the whole document.",
+  "specs.agent.errors.selectionWaiting": "These words are a suggestion that waits for a decision. Accept it first, or select words of the document.",
   "specs.agent.errors.sourceNotFound": "A source you picked is gone, or you may no longer read it. Remove it and try again.",
   "specs.agent.errors.sourceNotFoundNamed": "{{name}} is gone, or you may no longer read it. Remove it from the sources and try again.",
   "specs.agent.errors.sourcesDisabled": "Picking sources is turned off for now. Remove the sources you picked to start without them.",
