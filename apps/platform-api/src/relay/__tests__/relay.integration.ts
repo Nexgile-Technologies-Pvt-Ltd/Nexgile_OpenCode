@@ -415,6 +415,24 @@ describe('answers', () => {
   })
 })
 
+describe('a refusal and a request for work at the same moment', () => {
+  test('do not wait for each other for ever: both take the row of the relay first', async () => {
+    const { id, relay } = await paired()
+    const asked = problem(list(id))
+    const [order] = await relay.orders()
+    // as the request for work does it: the relay, then the orders that it names as still busy
+    const { answered } = await w.t.admin.begin(async (sql) => {
+      await sql`update relays set last_seen_at = last_seen_at where connection_id = ${id}`
+      const answered = relay.answer(order!.id, { failed: 'host_not_listed' })
+      await until(async () => ((await w.t.admin`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as unknown[]).length > 0)
+      await sql`update relay_orders set taken_until = taken_until where id = ${order!.id}`
+      return { answered }
+    })
+    expect((await answered).status).toBeLessThan(300)
+    expect(await asked).toBe('unauthorized')
+  })
+})
+
 describe('silence', () => {
   test('a relay that was not heard of for two minutes is waited for, not failed', async () => {
     const { id, relay } = await paired()

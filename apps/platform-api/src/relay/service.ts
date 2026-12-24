@@ -462,13 +462,16 @@ export class RelayService implements RelayPort {
       async (tx) => {
         if (!(await this.isTaken(tx, me, orderId))) throw new ApiError('not_found')
         const answer = packEncrypted(await encryptForOrg(tx, { label: ANSWER_LABEL, id: orderId }, JSON.stringify(body)))
+        const refusal = 'failed' in body && isRefusal(body.failed) ? body.failed : null
+        // the relay's row before its order's, as `work` takes them: in the other order the two would wait for each other
+        if (refusal) await relayOfConnection(tx, me.connectionId, { lock: true })
         // RPO-9: a long answer begins with this, and the relay goes on with it
         const goesOn = 'git' in body && body.git.body === null
         const [row] = await tx.named('relay.answer')<{ order: Uint8Array }>`
           update relay_orders set state = ${goesOn ? 'taken' : 'answered'}, answer_encrypted = ${answer}, taken_until = ${goesOn ? new Date(this.deps.now() + LEASE_MS) : null} where org_id = ${tx.orgId} and relay_id = ${me.relayId} and id = ${orderId} and state = 'taken'
           returning order_encrypted as "order"`
         if (!row) throw new ApiError('not_found')
-        if ('failed' in body && isRefusal(body.failed)) await this.noteRefusal(tx, me, orderId, row.order, body.failed)
+        if (refusal) await this.noteRefusal(tx, me, orderId, row.order, refusal)
         await tx.named('relay.answered')`select pg_notify(${RELAY_ANSWERS_CHANNEL}, ${orderId})`
       },
       { name: 'relay.answer' },
@@ -478,7 +481,7 @@ export class RelayService implements RelayPort {
   /** Written on the relay for its page, and into the audit log: the same again within an hour is one refusal. */
   private async noteRefusal(tx: OrgTx, me: SignedIn, orderId: string, encrypted: Uint8Array, reason: RelayRefusal): Promise<void> {
     const order = RelayOrder.parse(JSON.parse(new TextDecoder().decode(await this.deps.decryptForOrg(tx, { label: ORDER_LABEL, id: orderId }, unpackEncrypted(new Uint8Array(encrypted))))))
-    const relay = await relayOfConnection(tx, me.connectionId, { lock: true })
+    const relay = await relayOfConnection(tx, me.connectionId)
     if (!relay) return
     const known = order.do === 'git' || order.do === 'git_repositories' ? relay.gitHosts.find((h) => h.ref === order.source) : relay.sources.find((s) => s.ref === order.source)
     const source = known?.name ?? order.source
