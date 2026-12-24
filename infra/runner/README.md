@@ -29,6 +29,7 @@ amd64 machine, QEMU: `docker run --privileged --rm tonistiigi/binfmt --install a
 | tini | `/usr/bin/tini`, PID 1 | forwards `SIGTERM` to the runner and reaps the agents' subprocesses |
 | The GitHub CLI 2.106.0 | `/usr/bin/gh` | pull requests from a session |
 | uv 0.10.6 and Python 3.12 | `/usr/local/bin/uv`, `/opt/uv/python` | the document tools (`pdf-tool`, `docx-tool`, `xlsx-tool` and the others run `"$NEXGILE_UV" run --python 3.12 "$NEXGILE_SCRIPTS/<tool>.py"`) |
+| debugpy 1.8.22 | in that Python's packages (about 25 MB) | the editor's Run and Debug: its adapter debugs a Python program, also one whose own virtual environment has no debugpy (`packages/server-core/src/debug/runtimes.ts`) |
 | The document tools' packages | `/opt/uv/cache` (a seed), locks next to the scripts | so the tools work with no network; see "Document tools" |
 | Chromium from Playwright 1.63.0 | `/opt/ms-playwright` | RUN-06's browser host; `/opt/ms-playwright/chromium-executable` holds the path Playwright resolves |
 | Playwright Test 1.63.0 | `/opt/nexgile/playwright` (`NEXGILE_PLAYWRIGHT_DIR`) | `run_journeys` reruns a recorded test with it in a repository that has none of its own |
@@ -51,6 +52,7 @@ in the code the runner loads resolves from the production install
 | uv | 0.10.6 (`scripts/build/common.ts`) | `UV_VERSION`, `UV_SHA256_{AMD64,ARM64}` | each value equals the release's `uv-<target>.tar.gz.sha256`; the build runs `sha256sum -c` and `uv --version` |
 | Playwright and Chromium | 1.63.0 (`@playwright/test` in `package.json`), Chromium build 1243 | `PLAYWRIGHT_VERSION` | `playwright install --with-deps chromium` at that version; the build renders `about:blank` headless |
 | Python | 3.12 (3.12.12 at the time of writing) | `PYTHON_VERSION` | `uv python install` (uv's managed builds, checked by uv against its own hashes) |
+| debugpy | 1.8.22, the wheel with speedups on amd64 and the pure Python one elsewhere | `DEBUGPY_VERSION`, `DEBUGPY_SHA256_{AMD64,ANY}` | the hashes PyPI lists for the release's wheels; `uv pip install --require-hashes`, and the build imports it. MIT; its licence is beside it (`debugpy-*.dist-info/licenses`) |
 | Node.js | 22.23.5, `node-v22.23.5-linux-{x64,arm64}.tar.xz` | `NODE_VERSION`, `NODE_SHA256_{AMD64,ARM64}` | see "Node.js"; the build runs `sha256sum -c`, `node --version` and `apps/cloud-runner/scripts/pty-check.mjs` |
 | npm, npx, yarn, pnpm | npm 11; yarn and pnpm through corepack, in the version a project names | `infra/runner/bin/npm` | not in the image: Bun fetches each at its first use; see "Building projects" |
 | Claude Code | 2.1.354, from `@anthropic-ai/claude-agent-sdk` 0.3.354 | `bun.lock` | the smoke test runs `claude --version` |

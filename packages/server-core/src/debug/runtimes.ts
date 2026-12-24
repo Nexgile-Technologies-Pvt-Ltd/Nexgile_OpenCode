@@ -88,6 +88,12 @@ function parseVersion(version: string): [number, number] {
   return match ? [Number(match[1]), Number(match[2])] : [0, 0]
 }
 
+/** Node 21.3, and 20.11 of the older line, added `--disable-warning`; an older one refuses to start with it. */
+export function supportsDisableWarning(version: string): boolean {
+  const [major, minor] = parseVersion(version)
+  return major > 21 || (major === 21 && minor >= 3) || (major === 20 && minor >= 11)
+}
+
 /** Node 22.6 added `--experimental-strip-types`, which runs TypeScript files directly. */
 export function supportsTypeStripping(version: string): boolean {
   const [major, minor] = parseVersion(version)
@@ -131,7 +137,10 @@ export async function resolveNodeRuntime(
 }
 
 export interface PythonRuntime {
+  /** The interpreter the program runs with */
   command: string
+  /** The interpreter that has debugpy and runs its adapter: `command` itself, or another when that one has none */
+  adapter: string
   debugpyVersion: string
 }
 
@@ -163,7 +172,9 @@ function isVirtualEnvironment(command: string): boolean {
 }
 
 /**
- * A Python interpreter that has debugpy, or a DebugSetupError saying what to install.
+ * The program's Python and one that has debugpy, or a DebugSetupError saying what to install. A project's own virtual
+ * environment rarely has debugpy, and needs none: the adapter of another Python brings it into the program (as an
+ * editor's bundled copy does), so the program keeps the interpreter with its packages.
  */
 export async function resolvePython(
   cwd: string | undefined,
@@ -176,13 +187,13 @@ export async function resolvePython(
     try {
       const out = await run(command, ['-c', 'import sys; print(sys.version_info[0]); import debugpy; print(debugpy.__version__)'])
       const [major, debugpyVersion] = out.trim().split(/\r?\n/)
-      if (major === '3' && debugpyVersion) return { command, debugpyVersion: debugpyVersion.trim() }
+      if (major === '3' && debugpyVersion) return { command: firstWorking ?? command, adapter: command, debugpyVersion: debugpyVersion.trim() }
     } catch (error) {
       // The launcher refused (RUN-13): no other interpreter would run either
       if (error instanceof DebugSetupError) throw error
       // An interpreter that runs but lacks debugpy fails with ModuleNotFoundError.
       const text = String((error as { stdout?: string }).stdout ?? '') + String((error as { stderr?: string }).stderr ?? '') + String(error)
-      if (!firstWorking && /ModuleNotFoundError|No module named/.test(text)) firstWorking = command
+      if (!firstWorking && !text.startsWith('2') && /ModuleNotFoundError|No module named/.test(text)) firstWorking = command
     }
   }
   if (firstWorking) {

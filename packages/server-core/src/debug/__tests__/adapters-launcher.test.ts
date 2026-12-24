@@ -156,8 +156,8 @@ describe('the Node adapter through the launcher', () => {
     expect(given).toEqual([node()])
     expect(adapter.transport).toBeInstanceOf(NodeDebugAdapter)
     expect(adapter.description).toBe('Node.js v22.9.0')
-    // TypeScript runs with type stripping on the Node.js the probe found
-    expect(adapter.launchArgs).toMatchObject({ runtimeExecutable: '/usr/local/bin/node', runtimeArgs: ['--experimental-strip-types', '--disable-warning=ExperimentalWarning'] })
+    // TypeScript runs with type stripping on the Node.js the probe found, without the warning for the sandbox's proxy variable
+    expect(adapter.launchArgs).toMatchObject({ runtimeExecutable: '/usr/local/bin/node', runtimeArgs: ['--disable-warning=UNDICI-EHPA', '--experimental-strip-types', '--disable-warning=ExperimentalWarning'] })
   })
 
   it('an old Node.js found through the launcher refuses TypeScript as before', async () => {

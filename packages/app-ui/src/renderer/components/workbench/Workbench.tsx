@@ -51,7 +51,7 @@ import { MarkdownReviewTab, markdownReviewPathsAtom } from './MarkdownReviewTab'
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
 import { SIDE_VIEWS, getSideView } from './side-views'
 import { useDebugCommands } from './debug-commands'
-import { debugKeyFor } from './debug-store'
+import { debugKeyFor, useBreakpointPersistence } from './debug-store'
 import { useWorkbenchRoot } from './use-workbench-root'
 import { useLanguageClientRoot } from './language-client'
 import { useActionRegistry, type ActionId } from '@/actions'
@@ -383,6 +383,7 @@ export default function Workbench() {
 
   // Run and Debug keys (F5, F9, F10…) work whenever the editor is open, not only in its view.
   const { root: debugRoot, sessionId: debugSessionId } = useWorkbenchRoot()
+  useBreakpointPersistence(useAppShellContext().activeWorkspaceId)
   const activeDebugTab = getActiveTab(state)
   useDebugCommands({
     debugKey: debugKeyFor(debugSessionId),

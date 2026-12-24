@@ -435,6 +435,8 @@ export default function DebugView({ root, sessionId }: DebugViewProps) {
     void store.loadLaunchConfigs(root)
   }, [store, root])
 
+  const reloadConfigs = () => { void store.loadLaunchConfigs(root) }
+
   const state = store.getState(debugKey)
   const status = state?.status ?? null
   const active = status === 'starting' || status === 'running' || status === 'stopped'
@@ -470,6 +472,9 @@ export default function DebugView({ root, sessionId }: DebugViewProps) {
           aria-label={t('debug.configuration')}
           value={selected}
           onChange={(e) => store.selectConfig(e.target.value || null)}
+          // The agent, or anybody, may have written launch.json since the panel opened
+          onPointerEnter={reloadConfigs}
+          onFocus={reloadConfigs}
           className="h-7 w-full rounded-md border border-subtle bg-background px-1.5 text-label text-foreground"
         >
           <option value={CURRENT_FILE}>
@@ -524,7 +529,7 @@ export default function DebugView({ root, sessionId }: DebugViewProps) {
         </div>
       )}
       {statusText && (
-        <p role="status" data-testid="debug-status" data-status={status ?? undefined} className={cn('shrink-0 truncate px-3 pb-1.5 text-label-sm', state?.error ? 'text-destructive' : 'text-secondary')} title={statusText}>
+        <p role="status" data-testid="debug-status" data-status={status ?? undefined} className={cn('shrink-0 px-3 pb-1.5 text-label-sm', state?.error ? 'line-clamp-4 wrap-anywhere text-destructive' : 'truncate text-secondary')} title={statusText}>
           {statusText}
         </p>
       )}

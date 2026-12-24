@@ -9,6 +9,7 @@
 
 import * as React from 'react'
 import { requestReveal } from '@/lib/editor-status'
+import * as storage from '@/lib/local-storage'
 import { resolveFileVariables, runCurrentFileConfig } from '@nexgile/shared/protocol'
 import type {
   DebugLaunchConfig,
@@ -113,6 +114,8 @@ class DebugStore {
   }
 
   selectConfig(name: string | null): void {
+    // How the last run ended says nothing about the configuration chosen now
+    for (const key of [...this.states.keys()]) if (!this.isActive(key)) this.states.delete(key)
     this.selectedConfig = name
     this.emit()
   }
@@ -240,6 +243,16 @@ class DebugStore {
     }
   }
 
+  /** Take the breakpoints a workspace had when it was last open, in place of the ones held now. */
+  restoreBreakpoints(saved: unknown): void {
+    this.breakpoints.clear()
+    for (const [path, list] of Object.entries(saved && typeof saved === 'object' ? saved : {})) {
+      const valid = Array.isArray(list) ? list.filter((b): b is DebugSourceBreakpoint => Number.isInteger(b?.line) && b.line > 0) : []
+      if (valid.length > 0) this.breakpoints.set(path, valid)
+    }
+    this.emit()
+  }
+
   removeAllBreakpoints(): void {
     for (const path of [...this.breakpoints.keys()]) this.setBreakpoints(path, [])
   }
@@ -292,6 +305,22 @@ class DebugStore {
 }
 
 export const debugStore = new DebugStore()
+
+/** Keep a workspace's breakpoints over a reload of the page, as its editor's tabs are. */
+export function useBreakpointPersistence(workspaceId: string | null | undefined): void {
+  React.useEffect(() => {
+    if (!workspaceId) return
+    const key = storage.KEYS.debugBreakpoints
+    debugStore.restoreBreakpoints(storage.get(key, null, workspaceId))
+    let written = JSON.stringify(debugStore.breakpointMap())
+    return debugStore.subscribe(() => {
+      const now = JSON.stringify(debugStore.breakpointMap())
+      if (now === written) return
+      written = now
+      storage.set(key, debugStore.breakpointMap(), workspaceId)
+    })
+  }, [workspaceId])
+}
 
 /** Re-render on any debug state change. */
 export function useDebugStore(): typeof debugStore {

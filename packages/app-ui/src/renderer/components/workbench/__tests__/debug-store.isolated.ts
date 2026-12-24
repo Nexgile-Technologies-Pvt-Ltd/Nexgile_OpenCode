@@ -31,6 +31,24 @@ describe('debug store', () => {
     expect(debugStore.breakpointMap()).toEqual({ '/w/a.js': [{ line: 5 }] })
   })
 
+  it('takes a workspace\'s saved breakpoints, and none that are not ones', () => {
+    debugStore.toggleBreakpoint('/other/a.js', 1)
+    debugStore.restoreBreakpoints({ '/w/a.js': [{ line: 5 }, { line: 0 }, null, 'x'], '/w/b.js': 'x', '/w/c.js': [{ line: 2, condition: 'i > 3' }] })
+    expect(debugStore.breakpointMap()).toEqual({ '/w/a.js': [{ line: 5 }], '/w/c.js': [{ line: 2, condition: 'i > 3' }] })
+    debugStore.restoreBreakpoints(null)
+    expect(debugStore.breakpointMap()).toEqual({})
+  })
+
+  it('forgets how the last run ended when another configuration is chosen, not a running session', () => {
+    debugStore.applyState({ key: 'failed', status: 'terminated', config: null, threadId: null, frames: [], error: 'no debugpy' })
+    debugStore.applyState({ key: 'going', status: 'running', config: null, threadId: null, frames: [] })
+    debugStore.selectConfig('Another')
+    expect(debugStore.getState('failed')).toBeNull()
+    expect(debugStore.getState('going')?.status).toBe('running')
+    debugStore.applyState({ key: 'going', status: 'terminated', config: null, threadId: null, frames: [] })
+    debugStore.selectConfig(null)
+  })
+
   it('sends breakpoint changes to running sessions only', () => {
     debugStore.applyState({ key: 'live', status: 'running', config: null, threadId: null, frames: [] })
     debugStore.applyState({ key: 'done', status: 'terminated', config: null, threadId: null, frames: [] })

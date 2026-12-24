@@ -72,6 +72,7 @@ export const KEYS = {
 
   // Workbench (code editor beside the chat): open tabs, split groups, pane width (workspace-scoped via suffix)
   workbenchLayout: 'workbench-layout',
+  debugBreakpoints: 'debug-breakpoints', // The editor's breakpoints by file (workspace-scoped via suffix)
   // In-task update status: version whose "Updated to …" notice was dismissed
   updateNoticeDismissedVersion: 'update-notice-dismissed-version',
   // Which side of the chat panels the code editor sits on: 'left' | 'right' (global)

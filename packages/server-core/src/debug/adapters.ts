@@ -14,7 +14,7 @@ import type { DebugLaunchConfig } from '@nexgile/shared/protocol'
 import { getCommandLauncher, type CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
 import { StreamDapTransport, type DapTransport } from './dap-protocol'
 import { NodeDebugAdapter, type NodeAdapterDeps } from './node-adapter'
-import { launchedRunProgram, resolveNodeRuntime, resolvePython, runProgram } from './runtimes'
+import { launchedRunProgram, resolveNodeRuntime, resolvePython, runProgram, supportsDisableWarning } from './runtimes'
 
 export interface AdapterLaunch {
   transport: DapTransport
@@ -49,6 +49,9 @@ export function createAdapterFactory(options: AdapterFactoryOptions = {}): Adapt
     const run = launcher ? launchedRunProgram(launcher, cwd) : runProgram
     if (config.type === 'node') {
       const runtime = await resolveNodeRuntime(config.program, config.runtimeExecutable, run)
+      // The sandbox's network needs NODE_USE_ENV_PROXY, which Node.js 22 warns about in every program's output
+      // (a command's `node` leaves the warning out in the same way: infra/runner/bin/node)
+      const quiet = launcher && supportsDisableWarning(runtime.version) ? ['--disable-warning=UNDICI-EHPA'] : []
       return {
         transport: new NodeDebugAdapter(options.nodeAdapterDeps?.(config) ?? {}),
         adapterId: 'node',
@@ -60,13 +63,13 @@ export function createAdapterFactory(options: AdapterFactoryOptions = {}): Adapt
           env: { ...runtime.env, ...config.env },
           stopOnEntry: !!config.stopOnEntry,
           runtimeExecutable: runtime.command,
-          runtimeArgs: [...runtime.args, ...(config.runtimeArgs ?? [])],
+          runtimeArgs: [...quiet, ...runtime.args, ...(config.runtimeArgs ?? [])],
         },
       }
     }
 
     const python = await resolvePython(cwd, config.runtimeExecutable, run)
-    let file = python.command
+    let file = python.adapter
     let args = ['-m', 'debugpy.adapter']
     let env: NodeJS.ProcessEnv = process.env
     if (launcher) {

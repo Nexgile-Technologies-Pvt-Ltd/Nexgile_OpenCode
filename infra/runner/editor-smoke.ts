@@ -29,10 +29,8 @@
  *    the next `didChange` with its text clears the diagnostics.
  * 7. The runner's log has `lsp.server_state` and `debug.session` lines and no path, document text or program
  *    output; `docker stop` exits 0.
- * 3b. A Python program under the debugger, with debugpy in the fixture's virtual environment (A6): the venv is made
- *    from the image's Python (uv's, for the bundled scripts) and debugpy is copied in from a Python on this host
- *    (`NEXGILE_TEST_DEBUGPY_PYTHON`, or `python3` on PATH), since the sandbox reaches no package index; SKIP
- *    without one.
+ * 3b. A Python program under the debugger (A6), in a virtual environment without debugpy, as a repository's usually
+ *    is: the program runs with that environment's Python, and the image's debugpy debugs it.
  *
  * One PASS, FAIL or SKIP line per check; exit 1 on any FAIL. `--verbose` prints the diagnostics, the stop at the
  * breakpoint and the evaluated values. `--json <file>` writes the checks and the timings. Tokens and keys are never
@@ -236,15 +234,6 @@ function run(command: string, args: string[]): { code: number; out: string; err:
   return { code: result.status ?? 1, out: result.stdout ?? '', err: result.stderr ?? '' }
 }
 const docker = (args: string[]) => run('docker', args)
-
-/** debugpy's folder in a Python on this host (NEXGILE_TEST_DEBUGPY_PYTHON, else python3 on PATH), or null. */
-function hostDebugpy(): string | null {
-  for (const python of [process.env.NEXGILE_TEST_DEBUGPY_PYTHON, 'python3'].filter((p): p is string => !!p)) {
-    const found = run(python, ['-c', 'import debugpy, os; print(os.path.dirname(debugpy.__file__))'])
-    if (found.code === 0 && found.out.trim()) return found.out.trim()
-  }
-  return null
-}
 
 async function waitReady(port: number, alive: () => boolean, ms = 120_000): Promise<boolean> {
   const until = Date.now() + ms
@@ -519,17 +508,12 @@ async function main(): Promise<number> {
     // -----------------------------------------------------------------------------------------------------------
     // 3b. Python debugging (A6)
     console.log('3b. Python debugging')
-    const debugpy = hostDebugpy()
     if (!image) skip('A6: Python debugging', 'checked against the image only (it makes the fixture\'s venv inside the container)')
-    else if (!debugpy) skip('A6: Python debugging', 'no Python with debugpy on this host (set NEXGILE_TEST_DEBUGPY_PYTHON)')
     else {
-      // The fixture's virtual environment: the image's Python, debugpy copied in (the sandbox reaches no package index)
       const venv = `${folder}/.venv`
       const python = docker(['exec', container, 'uv', 'python', 'find', '3.12']).out.trim()
       const made = docker(['exec', container, python, '-m', 'venv', '--without-pip', venv])
-      const site = docker(['exec', container, `${venv}/bin/python`, '-c', 'import sysconfig; print(sysconfig.get_paths()["purelib"])']).out.trim()
-      const copied = made.code === 0 && site ? docker(['cp', debugpy, `${container}:${site}/debugpy`]) : made
-      if (copied.code !== 0) check(false, 'A6: the fixture\'s venv with debugpy', redact((copied.err || made.err).trim().split('\n').pop() ?? ''))
+      if (made.code !== 0) check(false, 'A6: the fixture\'s virtual environment', redact(made.err.trim().split('\n').pop() ?? ''))
       else {
         const pyStarted = Date.now()
         const answer = await a.outcome('debug:start', 'smoke-py', { config: { name: 'main.py', type: 'python', request: 'launch', program: mainPy }, breakpoints: { [mainPy]: [{ line: 3 }] } })
@@ -545,6 +529,8 @@ async function main(): Promise<number> {
           check(values.a === '40' && values.b === '2' && values.total === '42', 'A6: debug:scopes and debug:variables give the locals', `a=${values.a} b=${values.b} total=${values.total}`)
           const evaluated = await a.invoke<{ result: string }>('debug:evaluate', 'smoke-py', 'total * 2', frame)
           const sandbox = await a.invoke<{ result: string }>('debug:evaluate', 'smoke-py', '__import__("os").environ.get("NEXGILE_SANDBOX")', frame)
+          const prefix = await a.invoke<{ result: string }>('debug:evaluate', 'smoke-py', '__import__("sys").prefix', frame)
+          check(prefix.result.includes(venv), 'A6: the program runs with its own virtual environment\'s Python', prefix.result)
           check(evaluated.result === '84' && sandbox.result.includes('bwrap'), 'A6: debug:evaluate gives the value; the program runs under bwrap', `total * 2 = ${evaluated.result}, NEXGILE_SANDBOX ${sandbox.result}`)
           say(`locals: ${variables.map(v => `${v.name}=${v.value}`).join(' ')}; evaluate total * 2 = ${evaluated.result}`)
           const before = a.states('smoke-py').length

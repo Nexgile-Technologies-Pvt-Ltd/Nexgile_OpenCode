@@ -138,6 +138,10 @@ ARG UV_SHA256_AMD64=aaa402e19d14a6b9a4267fcf4ec35380f804c68923525cea67cd6ee05bb4
 ARG UV_SHA256_ARM64=9380705294a85e3e634570abddd5b2577900c1873c29b790c7abc56a81dce4bc
 ARG PLAYWRIGHT_VERSION=1.63.0
 ARG PYTHON_VERSION=3.12
+# x86-64 has a wheel with its speedups; every other platform takes the pure Python one
+ARG DEBUGPY_VERSION=1.8.22
+ARG DEBUGPY_SHA256_AMD64=8a697acec45dbc70d17fb5d9f4f61989fc294d273c69de487fd10cb35fdd75eb
+ARG DEBUGPY_SHA256_ANY=a9e9d3550e15ca479c59333e90845029190531f0cacfedab3b815a57bd913947
 ARG NODE_VERSION=22.23.5
 ARG NODE_SHA256_AMD64=cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8
 ARG NODE_SHA256_ARM64=2babb9eb5264860d540849f4b064a6fbdebcdc323657d9d382ce23d313fd5e09
@@ -269,6 +273,21 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     cd /; \
     rm -rf /tmp/doc-scripts /root/.cache; \
     chmod -R a+rX,go-w /opt/uv /app
+
+# debugpy in that Python: the editor's Run and Debug starts its adapter, also for a program in a virtual environment
+# that has none (packages/server-core/src/debug/runtimes.ts). A person cannot add it: pip may not change this Python.
+RUN --mount=type=secret,id=extra_ca,required=false \
+    set -eu; \
+    if [ -s /run/secrets/extra_ca ]; then export SSL_CERT_FILE=/run/secrets/extra_ca; fi; \
+    python="$(uv python find "${PYTHON_VERSION}")"; \
+    printf 'debugpy==%s --hash=sha256:%s --hash=sha256:%s\n' "$DEBUGPY_VERSION" "$DEBUGPY_SHA256_AMD64" "$DEBUGPY_SHA256_ANY" > /tmp/debugpy.txt; \
+    uv pip install --quiet --no-cache --no-deps --break-system-packages --only-binary :all: --require-hashes --python "$python" -r /tmp/debugpy.txt; \
+    rm -rf /tmp/debugpy.txt /root/.cache; \
+    test "$("$python" -B -c 'import debugpy; print(debugpy.__version__)')" = "$DEBUGPY_VERSION"; \
+    folder="$("$python" -B -c 'import debugpy, os; print(os.path.dirname(debugpy.__file__))')"; \
+    "$python" -m compileall -q "$folder"; \
+    test -s "$folder"/../debugpy-*.dist-info/licenses/LICENSE; \
+    chmod -R a+rX,go-w "$folder" "$folder"/../debugpy-*.dist-info
 
 # The headers of Node.js as node-gyp keeps them, for the runner to link into a workspace's cache (linkNodeHeaders). The
 # number is the layout's, which node-gyp asks for at least (`installVersion` of its package.json).

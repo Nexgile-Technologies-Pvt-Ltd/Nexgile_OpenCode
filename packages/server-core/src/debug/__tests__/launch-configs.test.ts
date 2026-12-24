@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { debugTypeForPath, resolveFileVariables, runCurrentFileConfig } from '@nexgile/shared/protocol'
 import { parseLaunchConfigs, readLaunchConfigs, stripJsonComments } from '../launch-configs'
-import { pythonCandidates, resolveNodeRuntime, resolvePython, supportsTypeStripping } from '../runtimes'
+import { pythonCandidates, resolveNodeRuntime, resolvePython, supportsDisableWarning, supportsTypeStripping } from '../runtimes'
 
 describe('launch.json', () => {
   it('reads JSON with comments and trailing commas, keeping strings intact', () => {
@@ -80,6 +80,10 @@ describe('runtimes', () => {
     expect(supportsTypeStripping('v20.11.0')).toBe(false)
   })
 
+  it('knows which Node versions can leave a warning out', () => {
+    expect(['v18.20.4', 'v20.10.0', 'v20.11.0', 'v21.2.0', 'v21.3.0', 'v22.23.5', 'v24.1.0'].filter(supportsDisableWarning)).toEqual(['v20.11.0', 'v21.3.0', 'v22.23.5', 'v24.1.0'])
+  })
+
   it('uses the configured Node and adds type stripping for TypeScript', async () => {
     const runtime = await resolveNodeRuntime('/a/b.ts', '/opt/node', async () => 'v23.1.0\n')
     expect(runtime).toEqual({ command: '/opt/node', env: {}, args: ['--experimental-strip-types', '--disable-warning=ExperimentalWarning'], version: 'v23.1.0' })
@@ -89,11 +93,16 @@ describe('runtimes', () => {
 
   it('finds a Python with debugpy, or explains what to install', async () => {
     const run = async (command: string) => {
+      if (command === '/python2') throw Object.assign(new Error('Command failed'), { stdout: '2\n', stderr: 'ImportError: No module named debugpy' })
       if (command === '/no-debugpy') throw Object.assign(new Error('Command failed'), { stdout: '3\n', stderr: "ModuleNotFoundError: No module named 'debugpy'" })
       if (command === '/broken') throw new Error('ENOENT')
       return '3\n1.8.0\n'
     }
-    expect(await resolvePython('/w', undefined, run, ['/broken', '/no-debugpy', '/good'])).toEqual({ command: '/good', debugpyVersion: '1.8.0' })
+    expect(await resolvePython('/w', undefined, run, ['/broken', '/good', '/no-debugpy'])).toEqual({ command: '/good', adapter: '/good', debugpyVersion: '1.8.0' })
+    // The program's own Python (its virtual environment) has its packages but no debugpy: another's adapter debugs it
+    expect(await resolvePython('/w', undefined, run, ['/broken', '/no-debugpy', '/good'])).toEqual({ command: '/no-debugpy', adapter: '/good', debugpyVersion: '1.8.0' })
+    // A Python 2 found first is not what a program runs with
+    expect(await resolvePython('/w', undefined, run, ['/python2', '/good'])).toEqual({ command: '/good', adapter: '/good', debugpyVersion: '1.8.0' })
     await expect(resolvePython('/w', undefined, run, ['/broken', '/no-debugpy'])).rejects.toThrow('"/no-debugpy" -m pip install debugpy')
     await expect(resolvePython('/w', undefined, run, ['/broken'])).rejects.toThrow('Python 3 was not found')
   })
