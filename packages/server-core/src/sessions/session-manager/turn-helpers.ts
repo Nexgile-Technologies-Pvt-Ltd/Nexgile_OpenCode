@@ -97,6 +97,15 @@ export function labelSystemNotice(text: string): string {
 }
 
 /**
+ * Why a turn ended whose events stopped without a `complete`: the person stopped it, or the agent's process ended in the
+ * middle of it (killed for want of memory, say) and the chat's last row says so. That is a failure: a thread then reports
+ * it, or tries again, instead of saying that a person stopped it.
+ */
+export function endWithoutComplete(messages: readonly Pick<Message, 'role'>[], stoppedDuringTurn: boolean): 'error' | 'interrupted' {
+  return !stoppedDuringTurn && messages.at(-1)?.role === 'error' ? 'error' : 'interrupted'
+}
+
+/**
  * In-process session-completion signal for the Tasks Conductor.
  *
  * Emitted once per turn from `onProcessingStopped` when the session's message

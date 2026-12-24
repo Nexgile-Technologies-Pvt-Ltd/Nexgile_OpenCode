@@ -87,7 +87,7 @@ export function PhasesDialog(props: PhasesDialogProps) {
             <li key={p.id} className="flex flex-col gap-2 rounded-md border border-border p-2" data-phase-row={p.id}>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="sr-only" htmlFor={`${id}-${p.id}-name`}>{t('specs.views.phases.name')}</label>
-                <TextSave id={`${id}-${p.id}-name`} className={`${field} min-w-0 flex-1`} value={p.name} disabled={busy} onSave={(name) => name && void update(p.id, { name })} data-phase-name={p.id} />
+                <TextSave id={`${id}-${p.id}-name`} className={`${field} min-w-0 flex-1`} value={p.name} disabled={busy} required onSave={(name) => void update(p.id, { name })} data-phase-name={p.id} />
                 <span className="text-caption text-foreground/70">{t('specs.views.phases.items', { count: p.itemCount })}</span>
               </div>
               <div className="flex flex-wrap items-end gap-2">

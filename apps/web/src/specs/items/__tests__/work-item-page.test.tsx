@@ -370,6 +370,33 @@ describe('JSY-2: an item that follows a ticket of Jira', () => {
     expect(en(refused.key, refused.values)).toBe('Azure DevOps did not make the ticket. It says: “TF401320”')
   })
 
+  test('a refused field is named with what it takes, also for many items at once, not called a text with control characters', () => {
+    const problem = (path: string) => workItemProblem({ status: 400, code: 'validation_failed', details: [{ path, message: 'no' }] })
+    const refused = (path: string) => problem(path).key
+    expect(['body.assigneeId', 'body.set.assignee', 'body.dueDate', 'body.parent', 'body.phaseId', 'body.set.phase', 'body.labels', 'body.labels.3', 'body.set.labelsAdd', 'body.requirementIds.0'].map(refused)).toEqual([
+      'specs.workItems.errors.assignee',
+      'specs.workItems.errors.assignee',
+      'specs.workItems.errors.dueBeforeStart',
+      'specs.workItems.errors.parent',
+      'specs.workItems.errors.phaseGone',
+      'specs.workItems.errors.phaseGone',
+      'specs.workItems.errors.labels',
+      'specs.workItems.errors.labels',
+      'specs.workItems.errors.labels',
+      'specs.workItems.errors.requirements',
+    ])
+    expect(en(refused('body.title'), problem('body.title').values)).toBe('A title is one line of 1 to 300 characters.')
+    expect(en(refused('body.labels'), problem('body.labels').values)).toContain('at most 20 labels, each once and with 1 to 50 characters')
+    expect(refused('body.description.purpose')).toBe('specs.project.errors.invalidText')
+  })
+
+  test('the choices of the assignee are those who can be given an item, and a former choice stays readable', () => {
+    const people = [{ userId: OTHER, displayName: 'Carl Commenter' }, { userId: ME, displayName: 'Eddie' }]
+    const options = (html: string) => [...html.slice(html.indexOf('data-item-field="assignee"')).split('</select>')[0]!.matchAll(/<option[^>]*>([^<]*)</g)].map((m) => m[1])
+    expect(options(page({ people, assignees: [people[1]!] }))).toEqual([en('specs.workItems.unassigned'), 'Eddie'])
+    expect(options(page({ people, assignees: [people[1]!], item: workItem({ assigneeId: OTHER, assigneeName: 'Carl Commenter' }) }))).toEqual([en('specs.workItems.unassigned'), 'Carl Commenter', 'Eddie'])
+  })
+
   test('a change of the ticket is in the history with its key; a refusal of the server is the same sentence', () => {
     const html = page({ item: own(), events: [event({ field: 'priority', old: 'low', new: 'urgent', source: 'tracker', actorUserId: null, actorName: null, sourceRef: 'SHOP-12' })] })
     expect(textOf(html)).toContain(ofJira('specs.workItems.source.ticket', { key: 'SHOP-12' }))

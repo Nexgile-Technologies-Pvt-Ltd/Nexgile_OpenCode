@@ -6,7 +6,7 @@
  * IMP-5: **Urgent fix** and the way to the project's urgent fixes, beside the views.
  * SGN-5: the way to the project's requests to and from other projects, there too.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -18,52 +18,20 @@ import { usePhases } from './use-phases'
 import type { TableLookups } from './cells'
 import type { ViewKind } from './model/query-url'
 import type { ExportClient } from './ExportCsv'
-import { peopleOf } from '../areas/model'
 import { onPartsOnly } from '../permissions'
+import { useProjectPeople } from '../project-people'
 import { ProjectRequestsLink } from '../requests/parts'
 import { UrgentFixActions } from '../urgent/RecordUrgentFix'
 import { ViewsWorkspace } from './ViewsWorkspace'
 
-/** 100 a page: SPC-01 allows 500 members in a project. */
-export const PEOPLE_PAGES_MAX = 5
-
-type Person = TableLookups['people'][number]
-
-/** The project's people, by name (the assignee choices). */
-export function useProjectPeople(client: SpecsClient, orgId: string, projectId: string): readonly Person[] {
-  const [people, setPeople] = useState<readonly Person[]>([])
-  useEffect(() => {
-    let live = true
-    void (async () => {
-      const out: Person[] = []
-      let cursor: string | undefined
-      try {
-        for (let page = 0; page < PEOPLE_PAGES_MAX; page++) {
-          const answer = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-          out.push(...peopleOf(answer))
-          if (!answer.nextCursor || answer.nextCursor === cursor) break
-          cursor = answer.nextCursor
-        }
-      } catch {
-        // the choices stay as read; the cells still show each item's own assignee
-      }
-      if (live) setPeople(out.sort((a, b) => (a.displayName ?? '').localeCompare(b.displayName ?? '')))
-    })()
-    return () => {
-      live = false
-    }
-  }, [client, orgId, projectId])
-  return people
-}
-
 function ItemsController({ org, project, client, exportClient, kind }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; exportClient: ExportClient; kind: ViewKind }) {
-  const people = useProjectPeople(client, org.orgId, project.id)
+  const { people, assignees } = useProjectPeople(client, org.orgId, project.id)
   const [phases, reloadPhases] = usePhases(client, org.orgId, project.id)
   const [statuses, reloadStatuses] = useProjectStatuses(client, org.orgId, project.id)
   const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
   const lookups = useMemo<TableLookups>(
-    () => ({ people, phases, specs: new Map(specs.items.map((s) => [s.id, { slug: s.slug, name: s.title }])), projects: new Map(), statuses }),
-    [people, phases, specs.items, statuses],
+    () => ({ people, assignees, phases, specs: new Map(specs.items.map((s) => [s.id, { slug: s.slug, name: s.title }])), projects: new Map(), statuses }),
+    [people, assignees, phases, specs.items, statuses],
   )
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items">

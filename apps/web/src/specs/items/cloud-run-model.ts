@@ -55,11 +55,17 @@ export interface DialogChoice {
   repositoryId: string
 }
 
+type Choices = Pick<CloudRunOptions, 'workspaces' | 'defaultWorkspaceId' | 'repositories' | 'defaultRepositoryId'>
+
 /**
- * The dialog's first choice: the default workspace (the person's most recently used one that holds a repository of the
- * project) and the first of the project's repositories it holds; without a workspace, the project's first repository.
+ * The dialog's first choice: the repository where the work of the item's spec went so far, in the default workspace (the
+ * person's most recently used one that holds a repository of the project) or another that holds it. Without such a
+ * repository, the default workspace and the first of the project's repositories it holds; without a workspace, the
+ * project's first repository.
  */
-export function firstChoice(options: Pick<CloudRunOptions, 'workspaces' | 'defaultWorkspaceId' | 'repositories'>): DialogChoice {
+export function firstChoice(options: Choices): DialogChoice {
+  const usual = options.defaultRepositoryId
+  if (usual && workspacesFor(options, usual).length > 0) return { workspaceId: workspaceAfterRepository(options, usual, options.defaultWorkspaceId ?? ''), repositoryId: usual }
   const workspace = options.workspaces.find(w => w.id === options.defaultWorkspaceId) ?? options.workspaces[0]
   const repositoryId = options.repositories.find(r => workspace?.repositories.includes(r.id))?.id ?? options.repositories[0]?.id ?? ''
   return { workspaceId: workspace?.id ?? '', repositoryId }
@@ -157,9 +163,15 @@ export function canStop(run: Pick<CloudRun, 'status' | 'requestedBy'>, me: strin
   return isActiveCloudRunStatus(run.status) && (run.requestedBy === me || allowed.includes('members.manage'))
 }
 
-/** The run's workspace (WEB-05), which opens on the project of its main repository, where the thread's card is. */
-export function openThreadHref(orgSlug: string, run: Pick<CloudRun, 'workspaceId' | 'workspaceName' | 'threadId'>): string | null {
-  return run.threadId && run.workspaceName !== null ? workspacePath(orgSlug, run.workspaceId) : null
+/**
+ * The run's workspace (WEB-05), opened on the project of the run, where the thread's card is. A workspace of several
+ * repositories has a project for each, and by itself it opens on the one a person used last. The run knows its project by
+ * the id; the project's page finds it by that too and goes on under the project's own address.
+ */
+export function openThreadHref(orgSlug: string, run: Pick<CloudRun, 'workspaceId' | 'workspaceName' | 'threadId' | 'runnerProjectId'>): string | null {
+  if (!run.threadId || run.workspaceName === null) return null
+  const path = workspacePath(orgSlug, run.workspaceId)
+  return run.runnerProjectId ? `${path}?route=${encodeURIComponent(`projects/project/${run.runnerProjectId}`)}` : path
 }
 
 /**
@@ -205,9 +217,11 @@ export function createWorkspaceHref(orgSlug: string, projectKey: string, itemKey
 }
 
 /** The first choice, preferring a workspace the person just created when it holds a repository of the project. */
-export function choiceFor(options: Pick<CloudRunOptions, 'workspaces' | 'defaultWorkspaceId' | 'repositories'>, preferWorkspaceId: string | null): DialogChoice {
+export function choiceFor(options: Choices, preferWorkspaceId: string | null): DialogChoice {
   const preferred = preferWorkspaceId ? options.workspaces.find(w => w.id === preferWorkspaceId) : undefined
-  return firstChoice(preferred ? { ...options, defaultWorkspaceId: preferred.id } : options)
+  if (!preferred) return firstChoice(options)
+  const usual = options.defaultRepositoryId
+  return firstChoice({ ...options, defaultWorkspaceId: preferred.id, defaultRepositoryId: usual && preferred.repositories.includes(usual) ? usual : null })
 }
 
 /** What the run spent against its budget, in USD words' values. */

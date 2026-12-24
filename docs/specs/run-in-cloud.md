@@ -27,7 +27,7 @@ back from **Create a workspace** uses it).
 
 | Field | What it does |
 |---|---|
-| Repository | One of the repositories connected to the project. A project without one shows **Connect a repository** (Project settings → Repositories). |
+| Repository | One of the repositories connected to the project. The first choice is where the work of the item's spec went so far: the repository of the last run that opened a pull request, for this item or another of the spec, else of the last run. A project without one shows **Connect a repository** (Project settings → Repositories). |
 | Workspace | Your workspaces (you are their owner or an editor) that hold the repository. The first choice is where you ran last, else the one you used last. A stopped workspace starts for the run. None of them holds it: **Create a workspace** opens the new workspace page with the repository chosen; the new workspace's page then starts it and asks you to trust the repository, and comes back to this dialog with the new workspace chosen. |
 | Base branch | The branch the thread starts from, as it is on the Git host now, and its pull request goes into. Empty: the base branch of the workspace's project, else the repository's default branch. A branch the repository does not have fails the run and says so. |
 | Budget (USD) | The thread stops when it has spent this much ("Stopped at its budget."). The default is `HND_CLOUD_RUN_DEFAULT_BUDGET_USD` (5 USD), at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (50 USD). |

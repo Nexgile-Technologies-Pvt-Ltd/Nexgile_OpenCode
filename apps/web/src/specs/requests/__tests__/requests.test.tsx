@@ -274,8 +274,7 @@ describe('the settings', () => {
   })
 
   test('everyone who may answer is offered, the reader not first', () => {
-    const member = (n: number, role: string, displayName: string | null) => ({ userId: id(n), role, displayName }) as never
-    const all = [member(1, 'viewer', 'Vic'), member(2, 'editor', 'Zoe'), member(3, 'owner', 'Ann')]
+    const all = [{ userId: id(2), displayName: 'Zoe' }, { userId: id(3), displayName: 'Ann' }]
     expect(ownerChoices(all, null, { me: 'You', unnamed: 'No name' }).map(p => p.name)).toEqual(['Ann', 'Zoe'])
   })
 })

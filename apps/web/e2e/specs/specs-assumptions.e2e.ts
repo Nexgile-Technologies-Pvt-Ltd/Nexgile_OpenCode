@@ -317,7 +317,7 @@ test('an approval counts assumptions and waits only where the settings say so; a
     const key = await workItem(team, target, 'Check the date', ['1.1'])
     const [ws, repo] = [randomUUID(), randomUUID()]
     await page.route('**/cloud-run-options', (route) =>
-      route.fulfill({ json: { workspaces: [{ id: ws, name: 'Alpha', state: 'running', repositories: [repo] }], defaultWorkspaceId: ws, repositories: [{ id: repo, fullName: 'acme/returns', defaultBranch: 'main' }], defaultBudgetUsd: 5, maxBudgetUsd: 50, openPullRequestDefault: true, waitsForOpen: [], activeRunId: null } }),
+      route.fulfill({ json: { workspaces: [{ id: ws, name: 'Alpha', state: 'running', repositories: [repo] }], defaultWorkspaceId: ws, repositories: [{ id: repo, fullName: 'acme/returns', defaultBranch: 'main' }], defaultRepositoryId: null, defaultBudgetUsd: 5, maxBudgetUsd: 50, openPullRequestDefault: true, waitsForOpen: [], activeRunId: null } }),
     )
     await openShown(page, team, specsPaths.item(team.orgSlug, target.project.key, key), page.locator('[data-item-assumptions="1"]'))
     await expect(page.locator('[data-item-assumption="OP-1"] a')).toHaveAttribute('href', `${listPath(team, target)}/OP-1`)

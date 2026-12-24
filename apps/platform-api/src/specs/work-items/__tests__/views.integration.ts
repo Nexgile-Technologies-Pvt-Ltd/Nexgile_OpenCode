@@ -160,12 +160,14 @@ describe('the query', () => {
     )
     // item 7 (Ready) waits for item 8 (In progress): blocked without the Blocked status
     await w.t.db.withOrg(A, (tx) => addDependency(tx, wctx, as(P.owner), made[6]!.id, made[7]!.id), { userId: P.owner.userId })
+    // item 5 is Done although the item it names is not: it waits for nothing any more
+    await w.t.db.withOrg(A, (tx) => addDependency(tx, wctx, as(P.owner), made[4]!.id, made[7]!.id), { userId: P.owner.userId })
     await w.t.admin`analyze work_items`
   })
 
   test('each filter keeps the items SQL keeps', async () => {
     const t = today()
-    const blockedSql = `w.status = 'blocked' or exists (select 1 from work_item_dependencies d join work_items o on o.id = d.waits_for_id where d.item_id = w.id and o.status not in ('done', 'canceled'))`
+    const blockedSql = `w.status = 'blocked' or (w.status not in ('done', 'canceled') and exists (select 1 from work_item_dependencies d join work_items o on o.id = d.waits_for_id where d.item_id = w.id and o.status not in ('done', 'canceled')))`
     const label = (name: string) => `exists (select 1 from work_item_label_links ll join work_item_labels l on l.id = ll.label_id where ll.item_id = w.id and lower(l.name) = '${name}')`
     // two items by id (the live updates' read again), one in capitals
     const [i3, i6] = (await w.t.admin`select id::text as id from work_items where project_id = ${p.id} and number in (3, 6) order by number`) as Array<{ id: string }>

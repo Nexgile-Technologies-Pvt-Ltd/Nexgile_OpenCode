@@ -23,6 +23,8 @@ export type ItemChange = Omit<UpdateWorkItemBody, 'version'>
 /** Names the cells show for ids: people, phases, specs and (in "My work") projects. */
 export interface TableLookups {
   people: ReadonlyArray<{ userId: string; displayName: string | null }>
+  /** Who can be given an item: the choices of an assignee (all `people` without it). */
+  assignees?: ReadonlyArray<{ userId: string; displayName: string | null }>
   /** The project's phases in their order (with their dates: the roadmap's bands). */
   phases: ReadonlyArray<{ id: string; name: string; startDate?: string | null; targetDate?: string | null }>
   specs: ReadonlyMap<string, { slug: string; name: string }>
@@ -189,7 +191,8 @@ function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem
     case 'assignee': {
       const name = item.assigneeId ? (item.assigneeFormer ? t('specs.workItems.formerMember') : item.assigneeName ?? t('specs.workItems.formerMember')) : null
       if (!can('assignee')) return name ? <span className="block truncate" {...nameProps(name)} /> : <span className="text-foreground/70">{t('specs.workItems.unassigned')}</span>
-      const known = a.lookups.people.some((p) => p.userId === item.assigneeId)
+      const choices = a.lookups.assignees ?? a.lookups.people
+      const known = choices.some((p) => p.userId === item.assigneeId)
       return (
         <select
           tabIndex={-1}
@@ -201,13 +204,13 @@ function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem
           onChange={(event) => {
             if (busy) return
             const id = event.target.value || null
-            const person = a.lookups.people.find((p) => p.userId === id)
+            const person = choices.find((p) => p.userId === id)
             a.onEdit(item, { assigneeId: id }, { assigneeId: id, assigneeName: person?.displayName ?? null, assigneeFormer: false })
           }}
         >
           <option value="">{t('specs.workItems.unassigned')}</option>
           {item.assigneeId && !known && <option value={item.assigneeId}>{name}</option>}
-          {a.lookups.people.map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.workItems.formerMember')}</option>)}
+          {choices.map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.workItems.formerMember')}</option>)}
         </select>
       )
     }

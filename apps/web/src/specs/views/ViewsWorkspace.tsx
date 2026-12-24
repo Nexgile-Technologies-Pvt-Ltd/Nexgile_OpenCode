@@ -585,7 +585,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         <BulkBar
           count={selectedIds.length}
           busy={snap.bulkBusy}
-          people={lookups.people}
+          people={lookups.assignees ?? lookups.people}
           phases={lookups.phases}
           statuses={bulkStatuses}
           onApply={async (set) => {

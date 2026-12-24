@@ -21,7 +21,6 @@ import {
   WORK_ITEM_LIMITS,
   WORK_ITEM_PRIORITIES,
   type FeatureTreeNode,
-  type Member,
   type SpecProjectMember,
   type Theme,
   type ThemeDetail,
@@ -36,6 +35,7 @@ import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { PRIORITY_KEYS } from '../items/model'
 import { loadOrgPeople } from '../org-people'
+import { withOrgAdmins } from '../project-people'
 import { featurePath } from '../paths'
 import { FEEDBACK_TRIAGERS, roleThatCounts } from '../permissions'
 import { parseLabelLine } from '../tests/model'
@@ -53,13 +53,6 @@ export interface ThemePerson {
 /** The members a theme can be given to: those who may triage feedback, as the server counts it. */
 export const triagersOf = (members: readonly SpecProjectMember[]): ThemePerson[] =>
   members.filter((m) => FEEDBACK_TRIAGERS.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName }))
-
-/** `triagers`, with the organisation's Owners and Admins who are not members of the project: they act as its Admin. By name. */
-export function withOrgAdmins(triagers: readonly ThemePerson[], people: ReadonlyArray<Pick<Member, 'userId' | 'displayName' | 'role'>>): ThemePerson[] {
-  const known = new Set(triagers.map((p) => p.userId))
-  const admins = people.filter((p) => (p.role === 'owner' || p.role === 'admin') && !known.has(p.userId))
-  return [...triagers, ...admins.map((p) => ({ userId: p.userId, displayName: p.displayName }))].sort((a, b) => (a.displayName ?? '').localeCompare(b.displayName ?? ''))
-}
 
 export interface ThemeChoices {
   /** Who may triage the project's feedback, by name. */

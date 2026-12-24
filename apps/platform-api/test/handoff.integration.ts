@@ -502,6 +502,40 @@ describe('options', () => {
     const ravi = await api.call(P.ravi, 'GET', `/api/v1/orgs/${A}/work-items/${key}/cloud-run-options`)
     expect(ravi.body.workspaces.map((x: { id: string }) => x.id)).toEqual([WS.ravi])
   })
+
+  test('the repository where the work of the spec went so far: its last run with a pull request, else its last run, of repositories the project still has', async () => {
+    const usual = async (key: string) => (await api.call(P.dana, 'GET', `/api/v1/orgs/${A}/work-items/${key}/cloud-run-options`)).body.defaultRepositoryId
+    const [spec] = await w.t.admin<{ id: string }[]>`
+      insert into specs (id, org_id, project_id, slug, title, type, workflow, created_by) select ${Bun.randomUUIDv7()}, org_id, project_id, 'usual-repository', 'Usual repository', type, workflow, created_by from specs where id = ${specId} returning id`
+    const items = [await newItem(), await newItem(), await newItem()]
+    await w.t.admin`update work_items set spec_id = ${spec!.id} where id = any(${w.t.admin.array(items.map((i) => i.id), 'UUID')})`
+    const ran = (item: { id: string }, repository: string, minutesAgo: number, prUrl: string | null) => {
+      const at = new Date(w.clock.now - minutesAgo * 60_000)
+      return w.t.admin`
+        insert into work_item_runs (id, org_id, project_id, work_item_id, workspace_id, repository_id, requested_by, source, budget_usd, mode, status, pr_url, created_at, updated_at, finished_at)
+        values (${Bun.randomUUIDv7()}, ${A}, ${projectId}, ${item.id}, ${WS.dana}, ${repository}, ${P.dana.userId}, 'person', 5, 'code', 'finished', ${prUrl}, ${at}, ${at}, ${at})`
+    }
+    // nothing ran: no repository; an item without a spec learns nothing from other items without one
+    expect(await usual(items[1]!.key)).toBeNull()
+    await ran(items[0]!, otherRepoId, 60, 'https://github.com/acme/other/pull/1')
+    expect(await usual(items[1]!.key)).toBe(otherRepoId)
+    expect(await usual((await newItem()).key)).toBeNull()
+    // a later run in the wrong repository, stopped without a pull request, changes nothing, for this item neither
+    await ran(items[1]!, repoId, 10, null)
+    expect(await usual(items[1]!.key)).toBe(otherRepoId)
+    expect(await usual(items[2]!.key)).toBe(otherRepoId)
+    // the item's own pull request is before those of the spec's other items
+    await ran(items[2]!, repoId, 5, 'https://github.com/acme/api/pull/2')
+    expect(await usual(items[2]!.key)).toBe(repoId)
+    // a repository that the project no longer has is not proposed
+    await w.t.admin`delete from work_item_runs where work_item_id = ${items[2]!.id}`
+    await w.t.admin`update repositories set removed_at = now() where id = ${otherRepoId}`
+    try {
+      expect(await usual(items[2]!.key)).toBe(repoId)
+    } finally {
+      await w.t.admin`update repositories set removed_at = null where id = ${otherRepoId}`
+    }
+  })
 })
 
 // ── refusals of the create route ────────────────────────────────────────────

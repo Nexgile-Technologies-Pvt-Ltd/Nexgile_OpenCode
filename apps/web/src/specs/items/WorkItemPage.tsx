@@ -69,7 +69,7 @@ import { ItemAttachments } from './ItemAttachments'
 import { MentionedIn } from '../design-docs/MentionedIn'
 import { ItemContext } from './ItemContext'
 import { startAgentChat, useAgentContext } from '../agent/chat/drawer-state'
-import { peopleOf } from '../areas/model'
+import { useProjectPeople } from '../project-people'
 import { ItemSharedChats } from './ItemSharedChats'
 import { forgetRecentHref, useRecordOpened } from '../home/recent'
 import { statusChange, statusChoices, statusLabel, statusValue } from './statuses'
@@ -112,6 +112,8 @@ export interface WorkItemViewProps {
   events: readonly WorkItemEvent[]
   comments: readonly WorkItemComment[]
   people: readonly Person[]
+  /** Who can be given the item (all `people` without it). */
+  assignees?: readonly Person[]
   /** The signed-in person (Assign to me). */
   me: string
   now: number
@@ -262,7 +264,7 @@ function ExternalRow({ link, canUnlink, busy, onUnlink }: { link: Extract<WorkIt
 
 /** The item's page as data (unit tests render it with `react-dom/server`). */
 export function WorkItemView(props: WorkItemViewProps) {
-  const { orgSlug, project, item, events, comments, people, me, now, saving = false, problem = null, tasksHref = null } = props
+  const { orgSlug, project, item, events, comments, people, assignees = people, me, now, saving = false, problem = null, tasksHref = null } = props
   const { t, i18n } = useTranslation()
   const uid = useId()
   const rights = itemRights(project.allowed)
@@ -345,7 +347,7 @@ export function WorkItemView(props: WorkItemViewProps) {
               {owned && tasksHref && <> <ShellLink href={tasksHref} className="text-label-sm text-foreground/70 underline underline-offset-2" data-item-task-link="">{t('specs.workItems.page.setByTask', { task: item.taskRef?.taskId ?? '' })}</ShellLink></>}
             </p>
           ) : (
-            <TextSave id={id('title')} className={field} value={item.title} disabled={saving} onSave={title => title && props.onChange({ title })} data-item-field="title" />
+            <TextSave id={id('title')} className={field} value={item.title} disabled={saving} required onSave={title => props.onChange({ title })} data-item-field="title" />
           )}
           {inJira('title')}
         </Row>
@@ -390,8 +392,8 @@ export function WorkItemView(props: WorkItemViewProps) {
           <div className="flex flex-wrap items-center gap-2">
             <select id={id('assignee')} className={`${field} max-w-xs`} value={item.assigneeId ?? ''} disabled={!edit || saving || setInJira(item, 'assignee')} onChange={event => props.onChange({ assigneeId: event.target.value || null })} data-item-field="assignee" {...described('assignee')}>
               <option value="">{t('specs.workItems.unassigned')}</option>
-              {item.assigneeId && !names.has(item.assigneeId) && <option value={item.assigneeId}>{assigneeName}</option>}
-              {people.map(p => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.workItems.formerMember')}</option>)}
+              {item.assigneeId && !assignees.some(p => p.userId === item.assigneeId) && <option value={item.assigneeId}>{assigneeName}</option>}
+              {assignees.map(p => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.workItems.formerMember')}</option>)}
             </select>
             {edit && !setInJira(item, 'assignee') && item.assigneeId !== me && <SecondaryButton onClick={() => props.onChange({ assigneeId: me })} disabled={saving} data-item-assign-me="">{t('specs.workItems.page.assignToMe')}</SecondaryButton>}
           </div>
@@ -653,10 +655,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const params = { orgId: org.orgId, key: itemKey }
   const [events, eventList] = usePagedList<WorkItemEvent>(`work-item-events:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.events', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
   const [comments, commentList] = usePagedList<WorkItemComment>(`work-item-comments:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.comments', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
-  const [members] = usePagedList<ReturnType<typeof peopleOf>[number]>(`people:${org.orgId}:${project.id}`, async (cursor) => {
-    const page = await client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-    return { items: peopleOf(page), nextCursor: page.nextCursor }
-  })
+  const { people, assignees } = useProjectPeople(client, org.orgId, project.id)
   const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
   // SGN-7: the code, tickets, urgent fixes and other projects are for people with a role on the whole project
   const part = seesLess(project)
@@ -876,7 +875,8 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           item={item}
           events={events.items}
           comments={comments.items}
-          people={members.items}
+          people={people}
+          assignees={assignees}
           me={session?.user.id ?? ''}
           now={Date.now()}
           saving={saving}

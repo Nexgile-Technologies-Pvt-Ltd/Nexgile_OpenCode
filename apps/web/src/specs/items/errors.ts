@@ -1,9 +1,10 @@
 /**
  * The words for a failed work item call (SPC-10 step 7): the codes of step 6 (`specs.workItems.errors.*`, the keys
  * `ERROR_CODES` of `@nexgile/platform-client` names), the `conflict` reason `has_children` with the open sub-tasks,
- * a refused task-owned field, a field that the item's ticket sets (JSY-2), and SPC-16's sentences for everything else (`specsProblem`).
+ * a field whose value does not fit the item or its project, a field that the item's ticket sets (JSY-2), and SPC-16's sentences for everything else (`specsProblem`).
  */
-import { codeOf, detailString, reasonOf, statusOf } from '../../shell/errors'
+import { WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { codeOf, detailString, invalidPaths, reasonOf, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { trackerOfKey } from '../trackers/words'
 
@@ -15,6 +16,25 @@ export const WORK_ITEM_CODE_KEYS: Readonly<Record<string, string>> = {
   assigned_to_other: 'specs.workItems.errors.assignedToOther',
   repository_not_connected: 'specs.workItems.errors.repositoryNotConnected',
   work_item_linked: 'specs.workItems.errors.workItemLinked',
+}
+
+const LABELS: SpecsProblem = { key: 'specs.workItems.errors.labels', values: { count: WORK_ITEM_LIMITS.labelsPerItem, characters: WORK_ITEM_LIMITS.labelChars } }
+const ASSIGNEE: SpecsProblem = { key: 'specs.workItems.errors.assignee' }
+const PHASE: SpecsProblem = { key: 'specs.workItems.errors.phaseGone' }
+/** What is wrong with a refused field, in its own words. The first of the fields that has words is said. */
+const FIELD_WORDS: Readonly<Record<string, SpecsProblem>> = {
+  title: { key: 'specs.workItems.errors.title', values: { count: WORK_ITEM_LIMITS.titleChars } },
+  assigneeId: ASSIGNEE,
+  dueDate: { key: 'specs.workItems.errors.dueBeforeStart' },
+  parent: { key: 'specs.workItems.errors.parent' },
+  phaseId: PHASE,
+  labels: LABELS,
+  requirementIds: { key: 'specs.workItems.errors.requirements' },
+  // the same fields where many items change at once
+  assignee: ASSIGNEE,
+  phase: PHASE,
+  labelsAdd: LABELS,
+  labelsRemove: LABELS,
 }
 
 export interface WorkItemProblem extends SpecsProblem {
@@ -47,5 +67,9 @@ export function workItemProblem(error: unknown): WorkItemProblem {
     return { key: 'specs.workItems.errors.hasChildren', values: { keys: children.join(', ') }, children }
   }
   if (code === 'limit_reached') return { key: 'specs.workItems.errors.limitReached' }
+  if (code === 'validation_failed') {
+    const field = invalidPaths(error).flatMap((path) => path.split('.')).find((part) => Object.hasOwn(FIELD_WORDS, part))
+    if (field) return FIELD_WORDS[field]!
+  }
   return specsProblem(error)
 }

@@ -75,13 +75,18 @@ export function retryAfterOf(error: unknown, fallback = 30): number {
  * client, which checks every body against the route schema before sending it.
  */
 export function invalidFields(error: unknown): string[] {
+  return invalidPaths(error).map(path => path.split('.')[0]!)
+}
+
+/** The whole paths of those fields, without `body.`: a change of many items names `set.assigneeId`. */
+export function invalidPaths(error: unknown): string[] {
   if (codeOf(error) !== 'validation_failed') return []
   const details = asError(error).details
   if (!Array.isArray(details)) return []
   return details
     .map(issue => (issue && typeof issue === 'object' ? (issue as { path?: unknown }).path : undefined))
     .filter((path): path is string => typeof path === 'string')
-    .map(path => path.replace(/^body\./, '').split('.')[0]!)
+    .map(path => path.replace(/^body\./, ''))
 }
 
 /**

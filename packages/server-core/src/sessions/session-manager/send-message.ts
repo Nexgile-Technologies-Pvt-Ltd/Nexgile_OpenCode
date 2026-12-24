@@ -37,6 +37,7 @@ import type { AgentInstance, ManagedSession } from './managed-session'
 import type { AdmittedMessage, MessageAdmission } from '../../handlers/session-manager-interface'
 import {
   claimAutoRetryPending,
+  endWithoutComplete,
   labelSystemNotice,
   resolveMidStreamDeliveryOutcome,
   shouldAttemptMidStreamSteer,
@@ -1149,7 +1150,7 @@ export async function sendAdmittedMessage(
       sessionLog.info('Finally block cleanup - unexpected exit')
       sendSpan.mark('chat.unexpected_exit')
       sendSpan.end()
-      this.onProcessingStopped(sessionId, 'interrupted')
+      this.onProcessingStopped(sessionId, endWithoutComplete(managed.messages, (managed.stopEpoch ?? 0) !== turnStopEpoch))
     }
     // Some backends clear their busy flag only when their chat iterator closes, after
     // onProcessingStopped has started. Retry recovery here so the picker is repaired

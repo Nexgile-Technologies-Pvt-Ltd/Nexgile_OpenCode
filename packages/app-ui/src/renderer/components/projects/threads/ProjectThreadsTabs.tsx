@@ -762,7 +762,7 @@ function ThreadReportItem({ entry, workspaceId, projectSlug }: {
             <ReportList items={couldNotReach} />
           </ReportSection>
         )}
-        {report.waitsOn && <div className="text-secondary">{t('threads.report.waitsOn', { what: report.waitsOn })}</div>}
+        {report.waitsOn && <div className="text-secondary"><TextWithCode text={t('threads.report.waitsOn', { what: report.waitsOn })} /></div>}
         {/* ART-25: the artifacts it named, as compact cards (the version it reported), before its files. */}
         <ReportArtifacts report={report} />
         {/* ART-01: each file it delivered, with Open (inside the app). */}

@@ -129,7 +129,14 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
         shownSlug.current = null
         return
       }
-      setProject(result as LoadedProject)
+      const loaded = result as LoadedProject
+      if (loaded.config.slug !== projectSlug) {
+        // Opened by the project's id, as the link of a cloud run does: go on under the project's own address, which the
+        // side bar, the open tab and Threads know it by.
+        navigate(routes.view.projects(loaded.config.slug), { replace: true })
+        return
+      }
+      setProject(loaded)
       shownSlug.current = projectSlug
     } catch (err) {
       console.error('[ProjectInfoPage] Failed to load project:', err)

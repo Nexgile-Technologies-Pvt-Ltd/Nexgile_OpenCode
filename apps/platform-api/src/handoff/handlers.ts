@@ -28,7 +28,7 @@ import { workItemsContext } from '../specs/work-items/routes.ts'
 import { handoffEnvOf } from './env.ts'
 import { configuredHandoffEnv, createCloudRun, observeFinished, stopCloudRun, stopRunnerThread, type HandoffEnv } from './service.ts'
 import { activeRunOfItem, listRunsOfItem, readRun, runJson } from './store.ts'
-import { mostRecentlyUsed, projectRepositories, runnableWorkspaces } from './workspaces.ts'
+import { mostRecentlyUsed, projectRepositories, runnableWorkspaces, usualRepository } from './workspaces.ts'
 
 /** Step 14's route rules. */
 export const CLOUD_RUN_CREATES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
@@ -55,7 +55,8 @@ export async function cloudRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config'>
   const item = await readItem(tx, itemId)
   if (!item) throw new ApiError('not_found')
   const repos = await projectRepositories(tx, item.projectId)
-  const usable = await runnableWorkspaces(tx, userId, repos.map((r) => r.id))
+  const repositoryIds = repos.map((r) => r.id)
+  const usable = await runnableWorkspaces(tx, userId, repositoryIds)
   const { waitsFor } = await dependenciesOf(tx, item.id)
   const active = await activeRunOfItem(tx, item.id)
   return {
@@ -67,6 +68,7 @@ export async function cloudRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config'>
     })),
     defaultWorkspaceId: mostRecentlyUsed(usable)?.id ?? null,
     repositories: repos.map((r) => ({ id: r.id, fullName: r.fullName, defaultBranch: r.defaultBranch })),
+    defaultRepositoryId: await usualRepository(tx, item, repositoryIds),
     defaultBudgetUsd: env.config.defaultBudgetUsd,
     maxBudgetUsd: env.config.maxBudgetUsd,
     openPullRequestDefault: true,

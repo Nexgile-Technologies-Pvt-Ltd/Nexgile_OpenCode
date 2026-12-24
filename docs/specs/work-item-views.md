@@ -23,7 +23,7 @@ a link opens the same items for anyone who may see them:
 | `hasPullRequest` | with or without a linked pull request | `hasPullRequest=true` |
 | `linked` | with a Context link of any of these kinds: `document`, `knowledge_file`, `feedback_item`, `theme` (WI-3) | `linked=document,theme` |
 | `linkedTo` | with a Context link to any of these: a document, knowledge file, feedback item or theme by id, or a spec's id (a link to any of its documents) | `linkedTo=0193…` |
-| `blocked` | Blocked, or waiting for an item that is not Done or Canceled | `blocked=true` |
+| `blocked` | Blocked, or, while it is not Done or Canceled itself, waiting for an item that is not | `blocked=true` |
 | `due` | past due and not finished, due this week (Monday to Sunday, UTC), or before or after a date | `due=overdue` |
 | `dates` | items whose start or due date falls in the range (the roadmap's visible part) | `dates=2027-01-01..2027-03-31` |
 | `q` | words of the title, or a key or number | `q=NEX-12` |

@@ -167,10 +167,11 @@ export function whereClause(tx: OrgTx, scope: QueryScope, f: WorkItemFilters): S
         where kl.org_id = w.org_id and kl.target_type = 'work_item' and kl.target_id = w.id and kl.file_id = any(${ids}::uuid[]) and f.status <> 'deleted' and ${ofItsProject}))`)
   }
   if (f.blocked !== undefined) {
-    and(tx.fragment`${f.blocked} = (w.status = 'blocked' or exists (
+    // a finished item waits for nothing any more, whatever became of the items it named
+    and(tx.fragment`${f.blocked} = (w.status = 'blocked' or (w.status not in ('done', 'canceled') and (exists (
       select 1 from work_item_dependencies d join work_items o on o.id = d.waits_for_id and o.org_id = d.org_id
       where d.org_id = w.org_id and d.item_id = w.id and o.status not in ('done', 'canceled'))
-      or ${waitsForRequest(tx, tx.fragment`w.id`)})`)
+      or ${waitsForRequest(tx, tx.fragment`w.id`)})))`)
   }
   if (f.due) {
     if (f.due === 'overdue') and(tx.fragment`(w.due_date < ${scope.today}::date and w.status not in ('done', 'canceled'))`)

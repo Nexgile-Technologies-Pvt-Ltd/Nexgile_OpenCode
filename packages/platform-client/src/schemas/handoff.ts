@@ -184,6 +184,8 @@ export const CloudRunOptions = z.strictObject({
   defaultWorkspaceId: Id.nullable(),
   /** The project's connected repositories. */
   repositories: z.array(z.strictObject({ id: Id, fullName: z.string().max(300), defaultBranch: z.string().max(255).nullable() })).max(100),
+  /** The one of them where the work of the item's spec went so far (its last run with a pull request, else its last run); null when nothing says so. */
+  defaultRepositoryId: Id.nullable(),
   defaultBudgetUsd: z.number().positive(),
   maxBudgetUsd: z.number().positive(),
   openPullRequestDefault: z.boolean(),

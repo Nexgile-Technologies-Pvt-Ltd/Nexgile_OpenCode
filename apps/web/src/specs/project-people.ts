@@ -1,0 +1,81 @@
+/**
+ * The people of a project, for the lists of its work items: everybody with a role in it (names, the assignee filter), and
+ * who can be given an item, as the server counts it: Editors and above, also those with a role on a part of the project
+ * (SGN-7), and the organisation's Owners and Admins, who act as Admin of every project.
+ */
+import { useEffect, useState } from 'react'
+import type { Member, SpecProjectMember, SpecProjectPartPerson } from '@nexgile/platform-client'
+import { peopleOf } from './areas/model'
+import type { SpecsClient } from './hooks/useSpecsProject'
+import { loadOrgPeople } from './org-people'
+import { roleThatCounts, WORK_ITEM_EDITORS } from './permissions'
+
+/** 100 a page: SPC-01 allows 500 members in a project. */
+const PAGES_MAX = 5
+
+export interface ProjectPerson {
+  userId: string
+  displayName: string | null
+  /** Only with a role on a part of the project (SGN-7): they can be given the items of that part. */
+  onPart?: true
+}
+
+export interface ProjectPeople {
+  people: readonly ProjectPerson[]
+  /** Those of `people` who can be given a work item. */
+  assignees: readonly ProjectPerson[]
+}
+
+const NOBODY: ProjectPeople = { people: [], assignees: [] }
+const named = ({ userId, displayName }: ProjectPerson): ProjectPerson => ({ userId, displayName })
+const byName = (a: ProjectPerson, b: ProjectPerson) => (a.displayName ?? '').localeCompare(b.displayName ?? '')
+
+/** The members, and the people with a role on a part, who may edit work items. A guest never may. */
+export function editorsOf(page: { items: readonly SpecProjectMember[]; parts?: readonly SpecProjectPartPerson[] }): ProjectPerson[] {
+  return [
+    ...page.items.filter((m) => WORK_ITEM_EDITORS.includes(roleThatCounts(m))).map(named),
+    ...(page.parts ?? []).filter((p) => WORK_ITEM_EDITORS.includes(p.role)).map((p) => ({ ...named(p), onPart: true as const })),
+  ]
+}
+
+/** `known`, with the organisation's Owners and Admins who are not among them. By name. */
+export function withOrgAdmins(known: readonly ProjectPerson[], people: ReadonlyArray<Pick<Member, 'userId' | 'displayName' | 'role'>>): ProjectPerson[] {
+  const ids = new Set(known.map((p) => p.userId))
+  const admins = people.filter((p) => (p.role === 'owner' || p.role === 'admin') && !ids.has(p.userId))
+  return [...known, ...admins.map(named)].sort(byName)
+}
+
+export async function loadPeopleOfProject(client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string): Promise<ProjectPeople> {
+  // a guest of the project does not see who is in the organisation: the project's own people then
+  const orgPeople = loadOrgPeople(client, orgId).then((answer) => answer.people, () => [])
+  const people: ProjectPerson[] = []
+  const editors: ProjectPerson[] = []
+  let cursor: string | undefined
+  try {
+    for (let page = 0; page < PAGES_MAX; page++) {
+      const answer = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+      people.push(...peopleOf(answer))
+      editors.push(...editorsOf(answer))
+      if (!answer.nextCursor || answer.nextCursor === cursor) break
+      cursor = answer.nextCursor
+    }
+  } catch {
+    // the choices stay as read; an item still shows its own assignee
+  }
+  const all = await orgPeople
+  return { people: withOrgAdmins(people, all), assignees: withOrgAdmins(editors, all) }
+}
+
+export function useProjectPeople(client: SpecsClient, orgId: string, projectId: string): ProjectPeople {
+  const [value, setValue] = useState<ProjectPeople>(NOBODY)
+  useEffect(() => {
+    let live = true
+    void loadPeopleOfProject(client, orgId, projectId).then((people) => {
+      if (live) setValue(people)
+    })
+    return () => {
+      live = false
+    }
+  }, [client, orgId, projectId])
+  return value
+}

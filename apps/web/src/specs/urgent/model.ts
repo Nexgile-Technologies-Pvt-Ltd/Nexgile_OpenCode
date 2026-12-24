@@ -1,10 +1,10 @@
 /** The words and rules of the urgent fixes' pages (IMP-5), with no React. */
-import { AGENT_JOB_ERRORS, URGENT_FIX_STATES, type SpecProjectMember, type UrgentFix, type UrgentFixDraftState, type UrgentFixRuleChange, type UrgentFixSummary } from '@nexgile/platform-client'
+import { AGENT_JOB_ERRORS, URGENT_FIX_STATES, type UrgentFix, type UrgentFixDraftState, type UrgentFixRuleChange, type UrgentFixSummary } from '@nexgile/platform-client'
 import { quarterOf } from '@nexgile/spec-model/urgent-fix'
 import { formatDate, formatNumber } from '../../format'
 import { codeOf, detailNumber, detailString, invalidFields, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { roleThatCounts } from '../permissions'
+import type { ProjectPerson } from '../project-people'
 
 /** What the list shows (`?show=`): one state, or the open ones past their date. */
 export const URGENT_FIX_FILTERS = [...URGENT_FIX_STATES, 'overdue'] as const
@@ -124,18 +124,15 @@ export const needsNote = (fix: Pick<UrgentFix, 'draft'>): boolean => fix.draft?.
 
 // ── people ──────────────────────────────────────────────────────────────────
 
-/** The project roles that may edit work items, so may owe a spec (`docs/specs/roles.md`). */
-const WRITERS: readonly SpecProjectMember['role'][] = ['owner', 'admin', 'editor']
-
 export interface OwnerChoice {
   userId: string
   name: string
 }
 
-/** Who may owe the spec: the person themselves first, then the others by name. */
-export function ownerChoices(members: readonly SpecProjectMember[], me: string | null, words: { me: string; unnamed: string }): OwnerChoice[] {
-  const others = members
-    .filter((m) => m.userId !== me && WRITERS.includes(roleThatCounts(m)))
+/** Who may owe the spec, of those who can be given a work item: the person themselves first, then the others by name. */
+export function ownerChoices(people: readonly ProjectPerson[], me: string | null, words: { me: string; unnamed: string }): OwnerChoice[] {
+  const others = people
+    .filter((m) => m.userId !== me)
     .map((m) => ({ userId: m.userId, name: m.displayName ?? words.unnamed }))
     .sort((a, b) => a.name.localeCompare(b.name))
   return me === null ? others : [{ userId: me, name: words.me }, ...others]

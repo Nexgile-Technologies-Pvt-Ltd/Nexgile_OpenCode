@@ -52,6 +52,7 @@ function options(overrides: Partial<CloudRunOptions> = {}): CloudRunOptions {
     ],
     defaultWorkspaceId: WS_B,
     repositories: [{ id: REPO_1, fullName: 'acme-dev/specs-demo', defaultBranch: 'main' }, { id: REPO_2, fullName: 'acme-dev/other', defaultBranch: 'trunk' }],
+    defaultRepositoryId: null,
     defaultBudgetUsd: 5,
     maxBudgetUsd: 50,
     openPullRequestDefault: true,
@@ -169,6 +170,15 @@ describe('the dialog', () => {
     // an id the options do not list (not the person's, or no project repository) is ignored
     expect(choiceFor(options(), '00000000-0000-4000-8000-00000000ffff')).toEqual({ workspaceId: WS_B, repositoryId: REPO_1 })
     expect(initialFields(options())).toEqual({ workspaceId: WS_B, repositoryId: REPO_1, baseBranch: '', budget: '5', mode: 'code', openPullRequest: true })
+  })
+
+  test('the repository where the work of the spec went so far comes first, in a workspace that holds it', () => {
+    expect(firstChoice(options({ defaultRepositoryId: REPO_2 }))).toEqual({ workspaceId: WS_B, repositoryId: REPO_2 })
+    expect(firstChoice(options({ defaultRepositoryId: REPO_2, defaultWorkspaceId: WS_A }))).toEqual({ workspaceId: WS_B, repositoryId: REPO_2 })
+    // no workspace holds it any more; a workspace the person just made for the run, which does not hold it
+    expect(firstChoice(options({ defaultRepositoryId: REPO_2, workspaces: [options().workspaces[0]!], defaultWorkspaceId: WS_A }))).toEqual({ workspaceId: WS_A, repositoryId: REPO_1 })
+    expect(choiceFor(options({ defaultRepositoryId: REPO_2 }), WS_A)).toEqual({ workspaceId: WS_A, repositoryId: REPO_1 })
+    expect(choiceFor(options({ defaultRepositoryId: REPO_1 }), WS_A)).toEqual({ workspaceId: WS_A, repositoryId: REPO_1 })
   })
 
   test('a repository change keeps the workspace when it holds it, else picks one that does', () => {
@@ -320,7 +330,7 @@ describe('the run panel', () => {
     expect(text).toContain('nex-3-create-the-user-model')
     expect(text).toContain(en('specs.cloudRun.panel.costValue', { spent: '0.42', budget: '5.00' }))
     expect(text).toContain('Dana Owner')
-    expect(html).toContain(`href="/o/acme-dev/agents/w/${WS_A}"`)
+    expect(html).toContain(`href="/o/acme-dev/agents/w/${WS_A}?route=projects%2Fproject%2Fproj-1"`)
     expect(html).toContain('data-run-open-thread=""')
     // the heading takes the focus for View run
     expect(html).toMatch(/<h2[^>]*tabindex="-1"/)
@@ -425,6 +435,9 @@ describe('the run panel', () => {
     expect(activeRunOf([run({ status: 'finished' }), run({ id: 'b', status: 'needs_you' })])?.id).toBe('b')
     expect(activeRunOf([run({ status: 'refused' })])).toBeNull()
     expect(openThreadHref('acme-dev', run({ threadId: null }))).toBeNull()
+    // a workspace of several repositories: the link names the run's project, not only the workspace
+    expect(openThreadHref('acme-dev', run({ threadId: 'thr_1', workspaceId: 'ws1', runnerProjectId: 'proj_7a7a8da6' }))).toBe('/o/acme-dev/agents/w/ws1?route=projects%2Fproject%2Fproj_7a7a8da6')
+    expect(openThreadHref('acme-dev', run({ threadId: 'thr_1', workspaceId: 'ws1', runnerProjectId: null }))).toBe('/o/acme-dev/agents/w/ws1')
     expect(usd(0)).toBe('0.00')
     expect(usd(0.004)).toBe('0.0040')
     expect(usd(12.5)).toBe('12.50')

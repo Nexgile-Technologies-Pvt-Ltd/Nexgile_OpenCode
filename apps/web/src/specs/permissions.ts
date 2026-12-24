@@ -18,6 +18,9 @@ import type { SettingsTab } from './paths'
 /** SAG-05: the project roles that triage feedback (the server's `feedback.triage`; `feedback/model.ts` `mayTriage`). */
 export const FEEDBACK_TRIAGERS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
 
+/** Who may edit work items, and so be given one (`workItem.write`). */
+export const WORK_ITEM_EDITORS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
+
 /** The role to choose people by for work: an organisation viewer is at most a Viewer here, whatever the project gives. */
 export const roleThatCounts = (member: { role: SpecsRole; countsAs?: SpecsRole }): SpecsRole => member.countsAs ?? member.role
 

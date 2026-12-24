@@ -4,7 +4,7 @@
  * the bodies the forms send, and the screens rendered with `react-dom/server` and the real English strings.
  */
 import { describe, expect, test } from 'bun:test'
-import { PlatformApiError, UrgentFix, type SpecProjectMember, type UrgentFixDraftState } from '@nexgile/platform-client'
+import { PlatformApiError, UrgentFix, type UrgentFixDraftState } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { changesOf, valuesOf } from '../EditUrgentFix'
 import { EMPTY_FINISH, FinishView, finishBody, type FinishValues } from '../FinishForm'
@@ -122,11 +122,8 @@ describe('the words and rules', () => {
   })
 
   test('who may owe a spec: the person first, then who may change work items, by name', () => {
-    const m = (n: number, displayName: string | null, role: SpecProjectMember['role']): SpecProjectMember => ({ userId: id(n), displayName, role, addedBy: null, addedAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z' })
-    const members = [m(10, 'Olivia', 'owner'), m(13, 'Zoe', 'editor'), m(12, 'Adam', 'admin'), m(14, 'Carl', 'commenter'), m(15, 'Vic', 'viewer'), m(16, null, 'editor')]
-    expect(ownerChoices(members, id(10), { me: 'Me', unnamed: 'Someone' }).map((o) => o.name)).toEqual(['Me', 'Adam', 'Someone', 'Zoe'])
-    // an editor here who may only view in the organisation cannot be asked for work: the server refuses them
-    expect(ownerChoices([...members, { ...m(17, 'Vera', 'editor'), countsAs: 'viewer' }], id(10), { me: 'Me', unnamed: 'Someone' }).map((o) => o.name)).toEqual(['Me', 'Adam', 'Someone', 'Zoe'])
+    const people = [{ userId: id(10), displayName: 'Olivia' }, { userId: id(13), displayName: 'Zoe' }, { userId: id(12), displayName: 'Adam' }, { userId: id(16), displayName: null }]
+    expect(ownerChoices(people, id(10), { me: 'Me', unnamed: 'Someone' }).map((o) => o.name)).toEqual(['Me', 'Adam', 'Someone', 'Zoe'])
   })
 
   test('failed calls: each reason in words, whether to read again, and the fix that is recorded already', () => {

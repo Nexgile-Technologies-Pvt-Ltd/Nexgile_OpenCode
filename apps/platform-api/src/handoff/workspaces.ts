@@ -66,6 +66,22 @@ export async function runnableWorkspaces(tx: OrgTx, userId: string, repositoryId
     .map((w) => ({ id: w.id, name: w.name, state: w.state, repositories: w.repositories ?? [], lastRun: w.lastRun, lastActive: w.lastActive }))
 }
 
+/**
+ * The repository the work of an item goes into, as far as its runs say: the one where a run of the item, or of another item
+ * of its spec, opened a pull request last, else the one its last run was in. Null without such a run, and for a repository
+ * that is not among `repositoryIds` (the project's) any more.
+ */
+export async function usualRepository(tx: OrgTx, item: { id: string; projectId: string; specId: string | null }, repositoryIds: readonly string[]): Promise<string | null> {
+  if (repositoryIds.length === 0) return null
+  const rows = await tx.named('handoff.options.usual_repository')<{ repositoryId: string }>`
+    select x.repository_id as "repositoryId"
+    from work_item_runs x join work_items i on i.id = x.work_item_id and i.org_id = x.org_id
+    where x.org_id = ${tx.orgId} and x.project_id = ${item.projectId} and x.repository_id = any(${uuidArray(repositoryIds)}::uuid[])
+      and (i.id = ${item.id} or i.spec_id = ${item.specId}::uuid)
+    order by (x.pr_url is not null) desc, (i.id = ${item.id}) desc, x.created_at desc, x.id desc limit 1`
+  return rows[0]?.repositoryId ?? null
+}
+
 /** The workspace used most recently: where the person ran last, else the one active last; null for none. */
 export function mostRecentlyUsed<T extends Pick<RunnableWorkspace, 'lastRun' | 'lastActive'>>(workspaces: readonly T[]): T | null {
   const ranked = [...workspaces].sort((a, b) => (b.lastRun?.getTime() ?? 0) - (a.lastRun?.getTime() ?? 0) || (b.lastActive?.getTime() ?? 0) - (a.lastActive?.getTime() ?? 0))

@@ -126,6 +126,37 @@ describe('session completion seam', () => {
     expect(completions[1]).not.toHaveProperty('errorText')
   })
 
+  // Found in #1122: the kernel killed the agent of a cloud run in the middle of its work, and the run said "Stopped by a person."
+  it('reports a turn whose agent process ended in the middle of it as error, with the reason; one the user stopped stays interrupted', async () => {
+    const gate = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<void>()
+    const ended = { type: 'typed_error', error: { code: 'unknown_error', title: 'The agent stopped', message: 'The system ended its process.', actions: [], canRetry: true } }
+    const agentThat = (events: () => AsyncGenerator<unknown>) => {
+      ;(sm as any).getOrCreateAgent = async () => ({
+        getModel: () => 'deepseek-chat',
+        setAllSources: () => {},
+        getSessionId: () => 'sdk-session',
+        forceAbort: () => {},
+        chat: events,
+      })
+    }
+    const killed = session('killed')
+    agentThat(async function* () { yield { type: 'text_complete', text: 'I run the tests now.', isIntermediate: true, turnId: 't1' }; yield ended })
+    await sm.sendMessage(killed.id, 'Build it')
+    await waitFor(() => completions.length === 1, 'the completion')
+    expect(completions[0]).toMatchObject({ sessionId: 'killed', reason: 'error', errorText: 'The agent stopped: The system ended its process.' })
+
+    const stopped = session('stopped-then-ended')
+    agentThat(async function* () { started.resolve(); await gate.promise; yield ended })
+    const sending = sm.sendMessage(stopped.id, 'Build it')
+    await started.promise
+    await sm.cancelProcessing(stopped.id)
+    gate.resolve()
+    await sending
+    await waitFor(() => completions.length === 2, 'the second completion')
+    expect(completions[1]).toMatchObject({ sessionId: 'stopped-then-ended', reason: 'interrupted' })
+  })
+
   it('an unpaid connection the organisation shares names who repairs it; the person\'s own one says so to them', async () => {
     const unpaid = createAgentError('billing_error', '402 Insufficient Balance')
     ;(sm as any).getOrCreateAgent = async () => ({

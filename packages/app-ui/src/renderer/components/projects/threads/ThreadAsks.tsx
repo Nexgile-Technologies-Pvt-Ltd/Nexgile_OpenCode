@@ -17,6 +17,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useMessageBox } from '@/hooks/useMessageBox'
 import type { ThreadAsk, ThreadRecord } from '@nexgile/shared/threads/types'
 import { askCoveredByAllowForThread, threadAskLine, threadQuestionNow, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
+import { TextWithCode } from './TextWithCode'
 
 interface ThreadAsksProps {
   thread: ThreadRecord
@@ -117,7 +118,7 @@ export function ThreadQuestion({ thread, workspaceId, projectSlug, readOnly }: {
     >
       <div className="flex items-start gap-2">
         <MessageCircleQuestion className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />
-        <span className="min-w-0 flex-1 whitespace-pre-wrap break-words" data-testid="thread-question-text">{question.text}</span>
+        <span className="min-w-0 flex-1 whitespace-pre-wrap break-words" data-testid="thread-question-text"><TextWithCode text={question.text} /></span>
       </div>
       {question.suggestions.length > 0 && (
         <div className="flex flex-col gap-1">
