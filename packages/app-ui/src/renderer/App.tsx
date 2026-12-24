@@ -33,6 +33,7 @@ import { navigate, routes } from './lib/navigate'
 // The onboarding wizard is only needed before setup, so it loads on demand.
 const OnboardingWizard = React.lazy(() => import('@/components/onboarding/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })))
 import { attachmentFromContentRef, toDraftRef } from './lib/drafts'
+import { discardsWhenLeft } from './lib/empty-chat'
 import { stripMarkdown } from './utils/text'
 import { classifyTurnEnd } from './utils/notification-kind'
 import { appendRestoredInput, coerceInputText } from './lib/input-text'
@@ -117,7 +118,7 @@ import { rendererLog } from '@/lib/logger'
 import { ActionRegistryProvider } from '@/actions'
 import { toast } from 'sonner'
 import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
-import { useHostCapabilities } from '@/host'
+import { useHostCapabilities, useSharedWorkspace } from '@/host'
 import { setBrowserPanelOpener } from '../shared/browser-panel-opener'
 import { expandChatContext } from '@/lib/chat-context'
 import '@/lib/context-providers'
@@ -1352,11 +1353,16 @@ export default function App() {
     }
   }, [])
 
+  // The chats this window made: an empty one goes away when it is left (`handleAutoDeleteEmptySession`)
+  const createdHereRef = useRef(new Set<string>())
+  const sharedWorkspace = useSharedWorkspace()
+
   const handleCreateSession = useCallback(async (workspaceId: string, options?: import('../shared/types').CreateSessionOptions): Promise<Session> => {
     const session = await window.electronAPI.createSession(workspaceId, options)
     // Add to per-session atom and metadata map (no sessionsAtom)
     addSession(session)
     syncSessionOptionsFromSession(session)
+    createdHereRef.current.add(session.id)
 
     return session
   }, [addSession, syncSessionOptionsFromSession])
@@ -1388,9 +1394,10 @@ export default function App() {
 
   // Auto-delete handler for empty sessions (fire-and-forget, no confirmation)
   const handleAutoDeleteEmptySession = useCallback((sessionId: string) => {
+    if (!discardsWhenLeft(sessionId, { shared: sharedWorkspace, createdHere: createdHereRef.current })) return
     window.electronAPI.deleteSession(sessionId)
     removeSession(sessionId)
-  }, [removeSession])
+  }, [removeSession, sharedWorkspace])
 
   const handleFlagSession = useCallback((sessionId: string) => {
     updateSessionById(sessionId, { isFlagged: true })

@@ -8,6 +8,7 @@ const VALID_THINKING_LEVELS_LIST = THINKING_LEVEL_IDS.map(id => `'${id}'`).join(
 import { getWorkspaceOrThrow } from '@nexgile/server-core/handlers'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+import { authorOf } from '../message-author'
 import { requestClientOpenFileDialog } from '@nexgile/server-core/transport'
 import { isValidWorkingDirectory } from '../../utils/path-validation'
 import { rememberModelPick } from './session-choice'
@@ -472,27 +473,27 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   })
 
   // ============================================================
-  // Session Drafts (persisted input text)
+  // Session Drafts (persisted input text): in a cloud workspace each member's own (`authorOf`)
   // ============================================================
 
   // Get draft for a session (text + attachment refs)
-  server.handle(RPC_CHANNELS.drafts.GET, async (_ctx, sessionId: string) => {
-    return getSessionDraft(sessionId)
+  server.handle(RPC_CHANNELS.drafts.GET, async (ctx, sessionId: string) => {
+    return getSessionDraft(sessionId, authorOf(ctx.principal)?.id)
   })
 
   // Set draft for a session (empty drafts are cleared)
-  server.handle(RPC_CHANNELS.drafts.SET, async (_ctx, sessionId: string, draft: import('@nexgile/shared/config').SessionDraft) => {
-    setSessionDraft(sessionId, draft)
+  server.handle(RPC_CHANNELS.drafts.SET, async (ctx, sessionId: string, draft: import('@nexgile/shared/config').SessionDraft) => {
+    setSessionDraft(sessionId, draft, authorOf(ctx.principal)?.id)
   })
 
   // Delete draft for a session
-  server.handle(RPC_CHANNELS.drafts.DELETE, async (_ctx, sessionId: string) => {
-    deleteSessionDraft(sessionId)
+  server.handle(RPC_CHANNELS.drafts.DELETE, async (ctx, sessionId: string) => {
+    deleteSessionDraft(sessionId, authorOf(ctx.principal)?.id)
   })
 
   // Get all drafts (for loading on app start)
-  server.handle(RPC_CHANNELS.drafts.GET_ALL, async () => {
-    return getAllSessionDrafts()
+  server.handle(RPC_CHANNELS.drafts.GET_ALL, async (ctx) => {
+    return getAllSessionDrafts(authorOf(ctx.principal)?.id)
   })
 
   // ============================================================

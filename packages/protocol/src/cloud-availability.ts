@@ -417,10 +417,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'preferences:write': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'The runner\'s preferences (name, time zone) reach every member\'s sessions.' },
 
   // drafts (4): Message drafts.
-  'drafts:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Drafts are kept on the runner per session, shared by the workspace\'s members.' },
+  'drafts:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Kept on the runner for each session and member: nobody reads what another member has not sent.' },
   'drafts:set': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'drafts:delete': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
-  'drafts:getAll': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Drafts are kept on the runner per session, shared by the workspace\'s members.' },
+  'drafts:getAll': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Kept on the runner for each session and member: nobody reads what another member has not sent.' },
 
   // sources (9): Sources: owners add and remove them; editors sign in to one that exists (D11, WEB-16).
   'sources:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },

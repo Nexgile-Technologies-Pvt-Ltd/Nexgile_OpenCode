@@ -89,6 +89,9 @@ Other people added to the workspace work in it the same way, each with their own
 - **Owner** and **editors** use everything: chats, threads, tasks, source control and settings.
 - **Viewers** read everything (see below).
 
+What you write in a chat's message box is yours until you send it: the others do not see it, and it is there again when
+you come back. A new chat that you leave without writing anything goes away; somebody else's stays.
+
 If the owner changes your role while you have the workspace open, the page reloads at the same place with your new role.
 If they remove your access, the page shows "not found".
 
@@ -98,6 +101,9 @@ A viewer sees a **View only** banner above the app. Chats, the project chat, thr
 the files are all there to read. A change you try anyway, such as sending a message, is not made: a message says "You can
 only view this workspace, so that change was not made.", and what you typed stays in the box. The workspace's owner can
 let you make changes.
+
+Only the owner may trust a folder. Everyone else reads above the message box that it is not trusted yet and that the
+owner can trust it.
 
 ## Links to a screen
 

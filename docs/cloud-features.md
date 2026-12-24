@@ -585,10 +585,10 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `drafts:get` | Served by runner | viewer and up | Drafts are kept on the runner per session, shared by the workspace's members. |
+| `drafts:get` | Served by runner | viewer and up | Kept on the runner for each session and member: nobody reads what another member has not sent. |
 | `drafts:set` | Served by runner | editor and up | As on the desktop. |
 | `drafts:delete` | Served by runner | editor and up | As on the desktop. |
-| `drafts:getAll` | Served by runner | viewer and up | Drafts are kept on the runner per session, shared by the workspace's members. |
+| `drafts:getAll` | Served by runner | viewer and up | Kept on the runner for each session and member: nobody reads what another member has not sent. |
 
 ### sources
 

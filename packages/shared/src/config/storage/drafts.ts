@@ -45,7 +45,10 @@ export interface SessionDraft {
 }
 
 export interface DraftsData {
+  /** The person at the computer (the desktop). A cloud workspace has several people: theirs are in `members`. */
   drafts: Record<string, SessionDraft>;
+  /** Each member's own drafts by the platform's id of the person: nobody reads what another one has not sent. */
+  members?: Record<string, Record<string, SessionDraft>>;
   updatedAt: number;
 }
 
@@ -97,6 +100,21 @@ export function isEmptyDraft(draft: SessionDraft): boolean {
   return !draft.text && (!draft.attachments || draft.attachments.length === 0);
 }
 
+function validDrafts(raw: Record<string, unknown> | undefined): Record<string, SessionDraft> {
+  const drafts: Record<string, SessionDraft> = {};
+  for (const [sessionId, value] of Object.entries(raw ?? {})) {
+    if (isSessionDraft(value)) drafts[sessionId] = value;
+  }
+  return drafts;
+}
+
+/** Whose drafts a call reads or writes: the member's own, or the one person's of the desktop. */
+function draftsOf(data: DraftsData, member: string | undefined): Record<string, SessionDraft> {
+  if (member === undefined) return data.drafts;
+  const members = (data.members ??= {});
+  return (members[member] ??= {});
+}
+
 /**
  * Load all drafts from disk. Entries that don't parse as SessionDraft
  * (e.g. pre-upgrade string drafts) are discarded silently.
@@ -106,14 +124,9 @@ export function loadDraftsData(): DraftsData {
     if (!existsSync(DRAFTS_FILE)) {
       return { drafts: {}, updatedAt: 0 };
     }
-    const raw = readJsonFileSync<{ drafts?: Record<string, unknown>; updatedAt?: number }>(DRAFTS_FILE);
-    const drafts: Record<string, SessionDraft> = {};
-    for (const [sessionId, value] of Object.entries(raw.drafts ?? {})) {
-      if (isSessionDraft(value)) {
-        drafts[sessionId] = value;
-      }
-    }
-    return { drafts, updatedAt: raw.updatedAt ?? 0 };
+    const raw = readJsonFileSync<{ drafts?: Record<string, unknown>; members?: Record<string, Record<string, unknown>>; updatedAt?: number }>(DRAFTS_FILE);
+    const members = Object.entries(raw.members ?? {}).map(([member, drafts]) => [member, validDrafts(drafts)] as const);
+    return { drafts: validDrafts(raw.drafts), ...(members.length > 0 ? { members: Object.fromEntries(members) } : {}), updatedAt: raw.updatedAt ?? 0 };
   } catch {
     return { drafts: {}, updatedAt: 0 };
   }
@@ -126,23 +139,24 @@ export function saveDraftsData(data: DraftsData): void {
 }
 
 /**
- * Get the persisted draft for a session (text + attachment refs).
+ * Get the persisted draft for a session (text + attachment refs). In a cloud workspace `member` is
+ * whose: without it, one member read (and could send) what another had written and not sent.
  */
-export function getSessionDraft(sessionId: string): SessionDraft | null {
-  const data = loadDraftsData();
-  return data.drafts[sessionId] ?? null;
+export function getSessionDraft(sessionId: string, member?: string): SessionDraft | null {
+  return draftsOf(loadDraftsData(), member)[sessionId] ?? null;
 }
 
 /**
  * Set the draft for a session. Empty drafts (no text and no attachments)
  * are removed from disk.
  */
-export function setSessionDraft(sessionId: string, draft: SessionDraft): void {
+export function setSessionDraft(sessionId: string, draft: SessionDraft, member?: string): void {
   const data = loadDraftsData();
+  const drafts = draftsOf(data, member);
   if (isEmptyDraft(draft)) {
-    delete data.drafts[sessionId];
+    delete drafts[sessionId];
   } else {
-    data.drafts[sessionId] = {
+    drafts[sessionId] = {
       text: draft.text,
       ...(draft.attachments && draft.attachments.length > 0
         ? { attachments: draft.attachments.map(normalizeDraftAttachment) }
@@ -168,16 +182,15 @@ export function normalizeDraftAttachment(ref: DraftAttachmentRef): DraftAttachme
   return base;
 }
 
-export function deleteSessionDraft(sessionId: string): void {
+export function deleteSessionDraft(sessionId: string, member?: string): void {
   const data = loadDraftsData();
-  delete data.drafts[sessionId];
+  delete draftsOf(data, member)[sessionId];
   saveDraftsData(data);
 }
 
 /**
  * Get all drafts as a record keyed by sessionId.
  */
-export function getAllSessionDrafts(): Record<string, SessionDraft> {
-  const data = loadDraftsData();
-  return data.drafts;
+export function getAllSessionDrafts(member?: string): Record<string, SessionDraft> {
+  return draftsOf(loadDraftsData(), member);
 }

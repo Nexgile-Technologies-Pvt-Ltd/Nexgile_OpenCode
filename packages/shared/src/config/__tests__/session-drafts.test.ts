@@ -189,4 +189,13 @@ describe('session draft storage', () => {
     const output = runEval(configDir, "console.log(JSON.stringify(getSessionDraft('s1')))")
     expect(output).toBe('null')
   })
+
+  it('keeps the drafts of each member beside the desktop\'s, over a restart', () => {
+    const configDir = makeConfigDir()
+    runEval(configDir, "setSessionDraft('s1', { text: 'desk' })")
+    runEval(configDir, "setSessionDraft('s1', { text: 'Dana' }, 'dana')")
+    runEval(configDir, "setSessionDraft('s1', { text: 'Ines' }, 'ines'); deleteSessionDraft('s1', 'ines')")
+    const output = runEval(configDir, "console.log(JSON.stringify([getAllSessionDrafts(), getAllSessionDrafts('dana'), getAllSessionDrafts('ines')]))")
+    expect(JSON.parse(output)).toEqual([{ s1: { text: 'desk' } }, { s1: { text: 'Dana' } }, {}])
+  })
 })
