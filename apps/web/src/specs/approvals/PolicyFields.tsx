@@ -149,8 +149,8 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
                   {s.shared
                     ? t('specs.approvals.policy.short.shared', { step: s.step ?? '' })
                     : s.step === null
-                      ? t('specs.approvals.policy.short.list', { count: s.people, required: s.required })
-                      : t('specs.approvals.policy.short.step', { count: s.people, step: s.step, required: s.required })}
+                      ? t('specs.approvals.policy.short.list', { people: s.people, required: s.required })
+                      : t('specs.approvals.policy.short.step', { people: s.people, step: s.step, required: s.required })}
                 </li>
               ))}
           </ul>

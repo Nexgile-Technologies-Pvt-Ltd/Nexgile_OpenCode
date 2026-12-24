@@ -201,7 +201,7 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
         <ul className="flex flex-col gap-1 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive" data-short-steps={short.length}>
           {short.map((s) => (
             <li key={`${s.phase}:${s.id}`} className="break-words">
-              {t(s.people >= s.required ? 'specs.approvals.bar.stepShared' : 'specs.approvals.bar.stepShort', { file: SPEC_DOC_FILE_NAMES[s.phase], step: s.name, count: s.people, required: s.required })}
+              {t(s.people >= s.required ? 'specs.approvals.bar.stepShared' : 'specs.approvals.bar.stepShort', { file: SPEC_DOC_FILE_NAMES[s.phase], step: s.name, people: s.people, required: s.required })}
             </li>
           ))}
         </ul>

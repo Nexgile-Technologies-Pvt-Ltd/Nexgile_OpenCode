@@ -100,7 +100,7 @@ describe('the workflow bar with steps', () => {
 
   test('owners and admins read which step nobody can complete, and why', () => {
     const html = bar(view({}, { mayManagePolicy: true, shortSteps: [{ phase: 'requirements', id: 'security', name: 'Security', people: 1, required: 2 }, { phase: 'design', id: 'business', name: 'Business', people: 2, required: 1 }] }))
-    expect(textOf(html)).toContain('requirements.md: nobody can complete Security. It needs 2 approvals, and only 1 person can approve there.')
+    expect(textOf(html)).toContain('requirements.md: nobody can complete Security. Approvals it needs: 2. People who can approve there: 1.')
     expect(textOf(html)).toContain('design.md: nobody can complete Business. Its people are needed in another step too')
     expect(bar(view({}))).not.toContain('data-short-steps')
   })
@@ -324,7 +324,7 @@ describe('the fields of a policy', () => {
     expect(/role="status"[^>]*data-policy-short="[1-9]"/.test(html)).toBe(true)
     expect(textOf(html)).toContain('Security needs people who are needed in another step too. One person counts in one step only.')
     const alone = { ...POLICY, steps: [step('Legal', 1, { approverRoles: ['owner'], required: 2 })] }
-    expect(textOf(fields(alone))).toContain('Legal needs 2 approvals, and only 0 people can approve there.')
+    expect(textOf(fields(alone))).toContain('Nobody can complete Legal. Approvals it needs: 2. People who can approve there: 0.')
   })
 
   test('the kill switch off: no steps are offered; the ones there are are shown and can go', () => {
