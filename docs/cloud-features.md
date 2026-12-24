@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-948 channels.
+949 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 738 | 0 |
+| Served by runner | 739 | 0 |
 | Served by web host | 56 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 147 | |
@@ -592,7 +592,7 @@ Works in the cloud:
 
 ### sources
 
-9 channels: 8 work, 1 not offered.
+10 channels: 9 work, 1 not offered.
 
 Works in the cloud:
 
@@ -606,6 +606,7 @@ Works in the cloud:
 | `sources:getPermissions` | Served by runner | viewer and up | As on the desktop. |
 | `sources:getMcpTools` | Served by runner | viewer and up | As on the desktop. |
 | `sources:setToolPermission` | Served by runner | owner and up | Changes what every member's sessions can reach. |
+| `sources:test` | Served by runner | editor and up | Tests a source that exists, by the rules of the agent's own test, and stores the outcome in it. |
 
 Not offered:
 

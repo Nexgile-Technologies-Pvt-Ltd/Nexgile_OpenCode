@@ -4,16 +4,17 @@
  * "Failed to load tools". The MCP server is a small one on 127.0.0.1.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 import { ensureDefaultPermissions, permissionsConfigCache, shouldAllowToolInMode } from '@nexgile/shared/agent'
 import { loadStoredConfig, saveConfig } from '@nexgile/shared/config/storage'
 import { NO_SIGN_IN_FOUND, summariseServerError } from '@nexgile/shared/mcp-config/server-error'
-import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { RPC_CHANNELS, type SourceTestOutcome } from '@nexgile/shared/protocol'
 import { setBundledAssetsRoot } from '@nexgile/shared/utils'
 import { getSourceCredentialManager, loadSource, saveSourceConfig, type FolderSourceConfig } from '@nexgile/shared/sources'
+import { clearSourceFailure } from '../../../sources/test-source'
 import { registerSourcesHandlers } from '../sources'
 
 type ToolsAnswer = { success: boolean; error?: string; tools?: Array<{ name: string; allowed?: boolean }> }
@@ -23,6 +24,7 @@ const NEEDS_SIGN_IN = 'Source requires authentication'
 let root = ''
 let mcp: ReturnType<typeof Bun.serve>
 let getTools: (ctx: unknown, workspaceId: string, slug: string) => Promise<ToolsAnswer>
+let testSource: (ctx: unknown, workspaceId: string, slug: string) => Promise<SourceTestOutcome>
 /** The tokens the server takes, and what it answers instead of 401 when it is out of order. */
 const accepted = new Set<string>()
 let broken = false
@@ -64,7 +66,12 @@ beforeAll(() => {
   })
   const logger = { info() {}, warn() {}, error() {}, debug() {} }
   registerSourcesHandlers(
-    { handle: (channel: string, handler: never) => { if (channel === RPC_CHANNELS.sources.GET_MCP_TOOLS) getTools = handler } } as never,
+    {
+      handle: (channel: string, handler: never) => {
+        if (channel === RPC_CHANNELS.sources.GET_MCP_TOOLS) getTools = handler
+        if (channel === RPC_CHANNELS.sources.TEST) testSource = handler
+      },
+    } as never,
     { platform: { logger } } as never,
   )
 })
@@ -180,5 +187,55 @@ describe('the tools of a server that an mcp.json declares', () => {
     declared('declared-again')
     expect((await getTools({}, WORKSPACE, 'declared-again')).success).toBe(false)
     expect(lastHeaders.get('authorization')).toBeNull()
+  })
+})
+
+describe('"Test now" of a source that could not connect once (#1235)', () => {
+  const failed = (slug: string, more: Partial<FolderSourceConfig>): void => saveSourceConfig(root, {
+    id: slug, name: slug, slug, enabled: true, provider: 'custom', connectionStatus: 'failed', lastTestedAt: 1,
+    connectionError: 'The organisation\'s network does not allow handbook.test', ...more,
+  } as FolderSourceConfig)
+  const configOf = (slug: string) => loadSource(root, slug)!.config
+
+  it('asks the server again, and the old error goes away once it answers', async () => {
+    accepted.add('good')
+    failed('handbook-again', { type: 'mcp', isAuthenticated: true, mcp: { transport: 'http', url: `http://127.0.0.1:${mcp.port}/mcp`, authType: 'bearer' } })
+    await getSourceCredentialManager().save(loadSource(root, 'handbook-again')!, { value: 'good' })
+    // What the page showed for ever: the stored failure, without asking
+    expect((await getTools({}, WORKSPACE, 'handbook-again')).error).toContain('does not allow handbook.test')
+
+    expect(await testSource({}, WORKSPACE, 'handbook-again')).toEqual({ status: 'connected' })
+    expect(configOf('handbook-again').connectionStatus).toBe('connected')
+    expect(configOf('handbook-again').connectionError).toBeUndefined()
+    expect(configOf('handbook-again').lastTestedAt).toBeGreaterThan(1)
+    expect((await getTools({}, WORKSPACE, 'handbook-again')).tools?.map(tool => tool.name)).toEqual(['read_page'])
+  })
+
+  it('stores the new reason of a folder that is still not there, and never switches a source on', async () => {
+    const path = join(root, 'handbook-folder')
+    failed('notes', { type: 'local', enabled: false, local: { path } })
+    const before = await testSource({}, WORKSPACE, 'notes')
+    expect(before.status).toBe('failed')
+    expect(before.error).toBeTruthy()
+    expect(configOf('notes').connectionError).toBe(before.error!)
+
+    mkdirSync(path)
+    expect(await testSource({}, WORKSPACE, 'notes')).toEqual({ status: 'connected' })
+    expect(configOf('notes')).toMatchObject({ connectionStatus: 'connected', enabled: false })
+  })
+
+  it('says so when the source was deleted meanwhile', async () => {
+    expect(await testSource({}, WORKSPACE, 'gone')).toEqual({ status: 'failed', error: 'This source no longer exists.' })
+  })
+
+  it('a server that a chat reached is no longer failed; one that asks for a sign-in keeps asking', async () => {
+    failed('reached', { type: 'mcp', mcp: { transport: 'http', url: 'http://127.0.0.1:1/mcp', authType: 'none' } })
+    clearSourceFailure(root, 'reached')
+    expect(configOf('reached')).toMatchObject({ connectionStatus: 'connected' })
+    expect(configOf('reached').connectionError).toBeUndefined()
+
+    failed('asks', { type: 'mcp', connectionStatus: 'needs_auth', mcp: { transport: 'http', url: 'http://127.0.0.1:1/mcp', authType: 'oauth' } })
+    clearSourceFailure(root, 'asks')
+    expect(configOf('asks').connectionStatus).toBe('needs_auth')
   })
 })

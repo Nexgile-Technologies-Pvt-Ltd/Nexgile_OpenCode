@@ -749,6 +749,8 @@ export interface ElectronAPI {
   getMcpTools(workspaceId: string, sourceSlug: string): Promise<McpToolsResult>
   /** Per-tool connector permission (issue #13): allow / ask / deny, or null for the mode's default */
   setSourceToolPermission(workspaceId: string, sourceSlug: string, toolName: string, effect: 'allow' | 'ask' | 'deny' | null): Promise<{ success: boolean; error?: string }>
+  /** Tests a source as the agent does after it added one, and stores what came out in the source */
+  testSource(workspaceId: string, sourceSlug: string): Promise<import('@nexgile/shared/protocol').SourceTestOutcome>
   /** Trusted folders (issue #15): project config loads from them and commands run there without extra asking */
   listTrustedFolders(): Promise<Array<{ path: string; addedAt: string }>>
   addTrustedFolder(path: string): Promise<{ success: boolean; error?: string; folders?: Array<{ path: string; addedAt: string }> }>

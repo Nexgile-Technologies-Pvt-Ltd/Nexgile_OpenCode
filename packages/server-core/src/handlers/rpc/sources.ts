@@ -8,6 +8,7 @@ import { safeJsonParse } from '@nexgile/shared/utils/files'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+import { testSource } from '../../sources/test-source'
 
 /** What the source's page looks for: it then offers the sign-in instead of an error. */
 const SOURCE_NEEDS_SIGN_IN = 'Source requires authentication'
@@ -23,6 +24,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.permissions.GET_DEFAULTS,
   RPC_CHANNELS.sources.GET_MCP_TOOLS,
   RPC_CHANNELS.sources.SET_TOOL_PERMISSION,
+  RPC_CHANNELS.sources.TEST,
   RPC_CHANNELS.permissions.SET_PRESET,
   RPC_CHANNELS.permissions.REMOVE_RULE,
   RPC_CHANNELS.trust.LIST,
@@ -167,6 +169,13 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
       log.error('Error reading default permissions config:', error)
       return { config: null, path: defaultPath }
     }
+  })
+
+  // "Test now" of a source's page: the agent's own test, its outcome stored in the source
+  server.handle(RPC_CHANNELS.sources.TEST, async (_ctx, workspaceId: string, sourceSlug: string) => {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    return testSource(workspace, sourceSlug)
   })
 
   // Get MCP tools for a source with permission status

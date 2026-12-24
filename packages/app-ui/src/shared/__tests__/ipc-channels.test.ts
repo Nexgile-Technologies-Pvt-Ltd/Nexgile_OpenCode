@@ -726,6 +726,7 @@ const EXPECTED_CHANNELS: string[] = [
   'sources:saveCredentials',
   'sources:setToolPermission',
   'sources:startOAuth',
+  'sources:test',
   'specs:agentChatCancel',
   'specs:agentChatEvent',
   'specs:agentChatSend',

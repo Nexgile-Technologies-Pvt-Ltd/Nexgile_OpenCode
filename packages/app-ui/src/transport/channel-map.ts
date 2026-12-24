@@ -346,6 +346,7 @@ export const CHANNEL_MAP = {
   onDefaultPermissionsChanged: listener(RPC_CHANNELS.permissions.DEFAULTS_CHANGED),
   getMcpTools: invoke(RPC_CHANNELS.sources.GET_MCP_TOOLS),
   setSourceToolPermission: invoke(RPC_CHANNELS.sources.SET_TOOL_PERMISSION),
+  testSource: invoke(RPC_CHANNELS.sources.TEST),
   setPermissionPreset: invoke(RPC_CHANNELS.permissions.SET_PRESET),
   removePermissionRule: invoke(RPC_CHANNELS.permissions.REMOVE_RULE),
   onWorkspacePermissionsChanged: listener(RPC_CHANNELS.permissions.WORKSPACE_CHANGED),
