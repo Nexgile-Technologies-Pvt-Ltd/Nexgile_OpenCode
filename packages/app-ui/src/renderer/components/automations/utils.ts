@@ -99,3 +99,27 @@ export function computeNextRuns(cron: string, count: number = 3, timezone?: stri
     return []
   }
 }
+
+/** Why a schedule cannot be used: not five parts, a part (0 = minute … 4 = weekday) the scheduler cannot read, or no day that matches. */
+export type CronProblem = { kind: 'parts' } | { kind: 'field'; field: number; value: string } | { kind: 'never' }
+
+/**
+ * What is wrong with a schedule, asked of the same parser that runs it, so the form neither refuses what runs (`MON`)
+ * nor takes what does not (`99 9 * * *`, February 31). Null: it runs.
+ */
+export function cronProblem(cron: string): CronProblem | null {
+  const parts = cron.trim().split(/\s+/)
+  if (parts.length !== 5) return { kind: 'parts' }
+  for (const [field, value] of parts.entries()) {
+    try {
+      new Cron(parts.map((_, i) => (i === field ? value : '*')).join(' '))
+    } catch {
+      return { kind: 'field', field, value }
+    }
+  }
+  try {
+    return new Cron(parts.join(' ')).nextRun() ? null : { kind: 'never' }
+  } catch {
+    return { kind: 'never' }
+  }
+}

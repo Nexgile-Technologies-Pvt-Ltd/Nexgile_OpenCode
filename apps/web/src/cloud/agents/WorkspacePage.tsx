@@ -147,7 +147,7 @@ function ViewOnlyBanner() {
  * wraps. Only the bar moves: the menus and drag clones the app places by viewport coordinates stay where they are.
  *
  * While the page's own words cover the app (`covered`), the app is inert: no key and no screen reader reaches what cannot
- * be seen. Whoever wrote in it writes on where they were once it is back.
+ * be seen. Whoever wrote in it writes on where they were once it is back. `isolate` keeps its top bar under the words.
  */
 function AppBox({ children, covered }: { children: ReactNode; covered: boolean }) {
   const box = useRef<HTMLDivElement>(null)
@@ -174,7 +174,7 @@ function AppBox({ children, covered }: { children: ReactNode; covered: boolean }
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
-  return <div ref={box} className="relative min-h-0 flex-1">{children}</div>
+  return <div ref={box} className="relative isolate min-h-0 flex-1">{children}</div>
 }
 
 export interface WorkspacePageProps extends ShellPageProps {

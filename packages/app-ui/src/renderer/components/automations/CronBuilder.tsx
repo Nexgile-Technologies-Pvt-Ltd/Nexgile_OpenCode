@@ -10,11 +10,12 @@
  */
 
 import * as React from 'react'
-import { useState, useCallback, useMemo, useEffect } from 'react'
+import { useState, useCallback, useId, useMemo, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Clock, AlertCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { describeCron as describeCronExpression, computeNextRuns } from './utils'
+import type { TFunction } from 'i18next'
+import { describeCron as describeCronExpression, computeNextRuns, cronProblem, type CronProblem } from './utils'
 
 // ============================================================================
 // Presets
@@ -68,19 +69,11 @@ const FIELDS: FieldDef[] = [
 // Helpers
 // ============================================================================
 
-function validateCron(cron: string): string | null {
-  const parts = cron.trim().split(/\s+/)
-  if (parts.length !== 5) return 'Schedule needs 5 parts: minute, hour, day, month, and weekday'
-  // Basic validation per field
-  const ranges = [[0, 59], [0, 23], [1, 31], [1, 12], [0, 7]]
-  for (let i = 0; i < 5; i++) {
-    const part = parts[i]
-    if (part === '*') continue
-    if (/^\*\/\d+$/.test(part)) continue
-    if (/^[\d,\-\/]+$/.test(part)) continue
-    return `Invalid value in ${FIELDS[i]?.label ?? `field ${i + 1}`}: "${part}"`
-  }
-  return null
+function problemText(problem: CronProblem, t: TFunction): string {
+  if (problem.kind === 'parts') return t('automations.cron.needsParts')
+  if (problem.kind === 'never') return t('automations.cron.neverRuns')
+  const field = FIELDS[problem.field]!
+  return t('automations.cron.badField', { field: field.label, value: problem.value, min: field.min, max: field.max })
 }
 
 // ============================================================================
@@ -95,10 +88,10 @@ interface CronFieldProps {
 
 function CronField({ field, value, onChange }: CronFieldProps) {
   return (
-    <div className="flex flex-col gap-1">
-      <label className="text-label-sm font-medium text-tertiary">
+    <label className="flex flex-col gap-1">
+      <span className="text-label-sm font-medium text-tertiary">
         {field.label}
-      </label>
+      </span>
       <input
         type="text"
         value={value}
@@ -106,7 +99,7 @@ function CronField({ field, value, onChange }: CronFieldProps) {
         className="field-surface h-control-lg w-full rounded-md px-2 text-center font-mono text-mono-ui"
         placeholder="*"
       />
-    </div>
+    </label>
   )
 }
 
@@ -130,23 +123,22 @@ export function CronBuilder({
   className,
 }: CronBuilderProps) {
   const { t } = useTranslation()
+  const errorId = useId()
   const [rawInput, setRawInput] = useState(value)
   const [fields, setFields] = useState<string[]>(value.split(/\s+/))
 
   // Sync raw input and fields
   useEffect(() => {
     setRawInput(value)
-    setFields(value.split(/\s+/))
+    const parts = value.trim().split(/\s+/)
+    if (parts.length === 5) setFields(parts)
   }, [value])
 
-  // Update from raw input
+  // Update from raw input. What is typed always goes to the form around it, unfinished or not: it would save the
+  // schedule from before otherwise
   const handleRawChange = useCallback((raw: string) => {
     setRawInput(raw)
-    const parts = raw.trim().split(/\s+/)
-    if (parts.length === 5) {
-      setFields(parts)
-      onChange?.(raw.trim())
-    }
+    onChange?.(raw)
   }, [onChange])
 
   // Update from field editor
@@ -166,9 +158,10 @@ export function CronBuilder({
     onChange?.(cron)
   }, [onChange])
 
-  const validationError = useMemo(() => validateCron(rawInput), [rawInput])
+  const problem = useMemo(() => cronProblem(rawInput), [rawInput])
+  const validationError = problem ? problemText(problem, t) : null
   const description = useMemo(() => describeCronExpression(rawInput), [rawInput])
-  const nextRuns = useMemo(() => computeNextRuns(rawInput), [rawInput])
+  const nextRuns = useMemo(() => computeNextRuns(rawInput, 3, timezone), [rawInput, timezone])
 
   return (
     <div className={cn('space-y-5', className)}>
@@ -181,6 +174,7 @@ export function CronBuilder({
           {PRESETS.map((preset) => (
             <button
               key={preset.cron}
+              type="button"
               onClick={() => handlePreset(preset.cron)}
               aria-pressed={rawInput === preset.cron}
               className={cn(
@@ -222,12 +216,14 @@ export function CronBuilder({
           type="text"
           value={rawInput}
           onChange={(e) => handleRawChange(e.target.value)}
+          aria-label={t('automations.labelScheduleExpression')}
           aria-invalid={validationError ? true : undefined}
+          aria-describedby={validationError ? errorId : undefined}
           className="field-surface h-control-lg w-full rounded-md px-2.5 font-mono text-mono-ui"
           placeholder="* * * * *"
         />
         {validationError && (
-          <div className="flex items-center gap-1.5 text-label-sm text-destructive">
+          <div id={errorId} className="flex items-center gap-1.5 text-label-sm text-destructive">
             <AlertCircle className="size-3.5" aria-hidden />
             {validationError}
           </div>
@@ -236,11 +232,13 @@ export function CronBuilder({
 
       {/* Summary */}
       <div className="space-y-3 rounded-lg bg-raised p-3.5 shadow-elev-1">
-        {/* Human-readable description */}
-        <div className="flex items-center gap-2">
-          <Clock className="size-4 text-tertiary" aria-hidden />
-          <span className="text-label font-medium text-foreground">{description}</span>
-        </div>
+        {/* Human-readable description, of a schedule that runs */}
+        {!validationError && (
+          <div className="flex items-center gap-2">
+            <Clock className="size-4 text-tertiary" aria-hidden />
+            <span className="text-label font-medium text-foreground">{description}</span>
+          </div>
+        )}
 
         {/* Next runs */}
         {nextRuns.length > 0 && !validationError && (
@@ -255,11 +253,13 @@ export function CronBuilder({
                       weekday: 'short',
                       month: 'short',
                       day: 'numeric',
+                      timeZone: timezone,
                       ...(spansYears && { year: 'numeric' }),
                     })} {date.toLocaleTimeString('en-US', {
                       hour: '2-digit',
                       minute: '2-digit',
                       hour12: false,
+                      timeZone: timezone,
                     })}
                   </span>
                 ))

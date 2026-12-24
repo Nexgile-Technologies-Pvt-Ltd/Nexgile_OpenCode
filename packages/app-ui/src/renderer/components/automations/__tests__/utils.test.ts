@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { describeCron, weekdayNames } from '../utils'
+import { computeNextRuns, cronProblem, describeCron, weekdayNames } from '../utils'
 
 // `/schedule mon and wed at 14:30 …` showed "At 14:30 (weekday: 1,3)" and a Sunday task
 // "At 08:00 (weekday: 0)": the days are now named.
@@ -27,5 +27,30 @@ describe('describeCron names the days of a schedule', () => {
     expect(weekdayNames('1#2')).toBeNull()
     expect(weekdayNames('8')).toBeNull()
     expect(describeCron('0 9 * * 1#2')).toBe('At 09:00 (weekday: 1#2)')
+  })
+})
+
+// The form refused `0 9 * * MON`, which runs, and took "Daily at 09:99" and February 31
+describe('cronProblem', () => {
+  it('finds nothing wrong with what the scheduler runs', () => {
+    for (const cron of ['0 9 * * 1-5', '0 9 * * MON', '*/7 * * * *', '0 0 29 2 *', '0 9 * JAN,JUL *', '0 9 * * 7', ' 0 9 * * * ']) expect(cronProblem(cron)).toBeNull()
+  })
+
+  it('names the part that cannot be read, and too few or too many parts', () => {
+    expect(cronProblem('99 9 * * *')).toEqual({ kind: 'field', field: 0, value: '99' })
+    expect(cronProblem('0 24 * * *')).toEqual({ kind: 'field', field: 1, value: '24' })
+    expect(cronProblem('0 9 * * 8')).toEqual({ kind: 'field', field: 4, value: '8' })
+    for (const cron of ['', '0 9 * *', '@daily', '0 0 9 * * *']) expect(cronProblem(cron)).toEqual({ kind: 'parts' })
+  })
+
+  it('says of a date that does not exist that it never runs', () => {
+    expect(cronProblem('0 0 31 2 *')).toEqual({ kind: 'never' })
+  })
+})
+
+describe('computeNextRuns', () => {
+  it('follows the clock of the task', () => {
+    const [kolkata] = computeNextRuns('0 9 * * *', 1, 'Asia/Kolkata')
+    expect([kolkata!.getUTCHours(), kolkata!.getUTCMinutes()]).toEqual([3, 30])
   })
 })

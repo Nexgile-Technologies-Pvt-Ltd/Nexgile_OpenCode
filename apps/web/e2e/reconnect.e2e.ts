@@ -382,6 +382,11 @@ test.describe('offline and other tabs', () => {
     const start = stopped.getByRole('button', { name: en('cloud.agents.action.start') })
     await expect(start).toBeVisible({ timeout: 60_000 })
     await expectNoSeriousViolations(page)
+    // The app's own bar lies under the words too
+    expect(await page.evaluate(() => {
+      const words = document.querySelector('[data-workspace-overlay="stopped"]')
+      return [0.02, 0.5, 0.98].every(x => words?.contains(document.elementFromPoint(innerWidth * x, 12)))
+    })).toBe(true)
     // Nothing of the app behind the words can be reached: the first Tab is on Start
     await page.bringToFront()
     await page.keyboard.press('Tab')

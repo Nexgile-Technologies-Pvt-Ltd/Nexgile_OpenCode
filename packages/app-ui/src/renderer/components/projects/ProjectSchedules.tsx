@@ -49,6 +49,7 @@ import {
   StyledDropdownMenuItem,
 } from '@/components/ui/styled-dropdown'
 import { CronBuilder } from '@/components/automations/CronBuilder'
+import { cronProblem } from '@/components/automations/utils'
 import { computeNextRuns } from '@/components/automations/utils'
 import type { AutomationListItem } from '@/components/automations/types'
 import {
@@ -564,7 +565,7 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
   const runAt = repeat === 'once' ? fromLocalInputValue(onceAt) : null
   const githubProblem = threadsEnabled ? githubDraftProblem(github, t) : null
   const canSave = prompt.trim().length > 0 && !saving && !githubProblem &&
-    (repeat === 'once' ? !!runAt : cron.trim().split(/\s+/).length === 5)
+    (repeat === 'once' ? !!runAt : !cronProblem(cron))
 
   const handleSave = async () => {
     if (!canSave || !form) return

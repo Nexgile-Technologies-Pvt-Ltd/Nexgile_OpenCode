@@ -27,6 +27,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { CronBuilder } from './CronBuilder'
+import { cronProblem } from './utils'
 import type { ScheduleDraft } from '@nexgile/shared/automations/schedule-text'
 import { SCHEDULE_NAME_MAX } from '@nexgile/shared/automations/project-schedules'
 import { defaultOnceValue, fromLocalInputValue, toLocalInputValue } from '@/components/projects/schedule-view'
@@ -72,7 +73,7 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project }: Omit<Schedul
   const inWorkspace = useHostCapabilities().kind === 'web'
   const runAt = repeat === 'once' ? fromLocalInputValue(onceAt) : null
 
-  const canSave = prompt.trim().length > 0 && (repeat === 'once' ? !!runAt : cron.trim().split(/\s+/).length === 5) && !saving
+  const canSave = prompt.trim().length > 0 && (repeat === 'once' ? !!runAt : !cronProblem(cron)) && !saving
 
   const handleSave = async () => {
     if (!canSave) return
