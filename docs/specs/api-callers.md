@@ -27,6 +27,8 @@ to your Git host:
 - A program often calls the API through a function of its own that adds the start of the address: `call("GET", "/orders/" + id)` for
   `/api/2/orders/{id}`. Such a call is found too, and is marked **perhaps this route**. The start that may be left out is `api`, `rest` and the
   version, no other word.
+- The path of a file is no call, though a folder has the name of a route: `os.path.join(pack, "actions")`. Neither is what a dictionary or
+  the arguments of a request are asked for (`context.get("user")`), nor an address in a log.
 - Calls in tests, and in the examples of Storybook (`Button.stories.tsx`), are listed apart, and are not counted as callers that a
   change breaks: they change with their program. A route that a server offers is no call of it. So is a rule that says who may call it
   (`.requestMatchers("/orders").hasRole(…)`), and a list of requests that a program wrote down in a JSON file.

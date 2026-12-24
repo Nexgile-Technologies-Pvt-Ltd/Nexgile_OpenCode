@@ -61,23 +61,34 @@ const READS = /(?:^|\.)(?:fetch|\$fetch|useFetch|useSWR|got|ky|axios|curl|wget|u
 const CALLS = /fetch|request|http|axios|ajax|curl|client|rest|ur[il]|exchange|send|call|swr|query|open|download|load|invoke|api|get|post|\bgot\b|\bky\b|^wrk$/i
 /** What is done with an address that is not called. */
 const NO_CALL =
-  /(?:^|\.)(?:log|logger|logging|print\w*|console|debug|info|warn|warning|error|fatal|trace|echo|puts|throw|raise|panic|assert\w*|expect\w*|describe|it|test|equals?|equalsIgnoreCase|startsWith|starts_with|startswith|StartsWith|endsWith|endswith|EndsWith|includes|contains|Contains|matches|match|indexOf|split|navigate|push|replace|redirect\w*|sendRedirect|Redirect\w*|goto|visit|antMatchers|requestMatchers|mvcMatchers|pathMatchers|securityMatcher|excludePathPatterns|addPathPatterns|authorize|toBe\w*|toEqual\w*|toStrictEqual|toContain\w*|toHaveBeen\w*|toMatch\w*|Exception|Error)$|^(?:Link|NavLink|Route|Redirect|Navigate|Errorf?|fmt\.Errorf)$/
+  /^os\.path\.\w+$|(?:^|\.)(?:log|logger|logging|print\w*|console|debug|info|warn|warning|error|fatal|trace|echo|puts|throw|raise|panic|assert\w*|expect\w*|describe|it|test|equals?|equalsIgnoreCase|startsWith|starts_with|startswith|StartsWith|endsWith|endswith|EndsWith|includes|contains|Contains|matches|match|indexOf|split|navigate|push|replace|redirect\w*|sendRedirect|Redirect\w*|goto|visit|antMatchers|requestMatchers|mvcMatchers|pathMatchers|securityMatcher|excludePathPatterns|addPathPatterns|authorize|toBe\w*|toEqual\w*|toStrictEqual|toContain\w*|toHaveBeen\w*|toMatch\w*|Exception|Error)$|^(?:Link|NavLink|Route|Redirect|Navigate|Errorf?|fmt\.Errorf)$/
 /** What says who may call a server's own routes. */
 const GUARDS = /(?:^|\.)(?:ant|request|mvc|regex|path|security)Matchers?$/i
 /** Members that hold an address of a page, not of an API. */
 const PAGE_KEY = /^(?:to|path|pathname|route|href|pathMatch|redirect\w*|src|matcher|pattern|from|source|destination|component|navigate|link|action|formAction|children|title|label|text|message|description|summary|name|id)$/i
 const ADDRESS_KEY = /ur[il]|endpoint|address|api|resource|template|(?:^|_)path$|Path$|PATH$/i
-/** Members that hold the path of a file or a folder: `mountPath` of a container, `outputPath` of a build. */
-const FILE_KEY = /^(?:mount|sub|host|file|dir|directory|folder|root|work|working|class|output|input|build|dist|bin|log|data)_?path$/i
+/** Members that hold the path of a file or a folder: `mountPath` of a container, `outputPath` of a build, `wf_file_path`, `srcDirPath`. */
+const FILE_KEY = /^(?:mount|sub|host|file|dir|directory|folder|root|work|working|class|output|input|build|dist|bin|log|data)_?path$|_(?:mount|file|dir|directory|folder|bin|lib)_?paths?$/i
+const FILE_KEY_IN_ONE = /(?:Mount|File|Dir|Directory|Folder|Bin|Lib)Paths?$/
+const isFileKey = (name: string): boolean => FILE_KEY.test(name) || FILE_KEY_IN_ONE.test(name)
 /**
  * What sends a request. Only here can a value without a `/` be the rest of an address, whose start the client has: `http.get(id)`,
  * and not `getByTestId('title')`, `orders.getRowById(id)` or `getKey(store, 'config')`.
  */
 const REQUEST = /^(?:(?:get|post|put|patch|delete|del|head|options)(?:Async|Json|JSON|JsonAsync|FromJsonAsync|AsJsonAsync|For(?:Object|Entity))?|(?:\$?fetch|request|exchange|retrieve|execute|send|ajax|call)(?:Async|Json|JSON)?|useFetch|useSWR|useQuery|got|ky|axios|curl|wget|https?|url|uri|URL|URI|open|urlopen|urlretrieve|new[A-Z]\w*Request|newRequest|\w*(?:Request|Fetch))$/
+/** A word is the rest of an address when a client is asked for it, and not a dictionary: `client.get('orders')`, not `context.get("orders", None)`. */
+const BARE_VERB = /^(?:get|put|delete|head|options|patch)$/
+const isClientName = (name: string): boolean => /client|http|api|rest|axios|gateway|^(?:requests|ky|got)$/i.test(name) && !/redis|cache|config|settings|store/i.test(name)
+/** Whether what is called takes a word alone for an address. */
+function takesWord(callee: string): boolean {
+  if (!REQUEST.test(lastPart(callee))) return false
+  const owner = callee.split('.').at(-2)
+  return owner === undefined || owner === '' || !BARE_VERB.test(lastPart(callee)) || isClientName(owner)
+}
 /** Functions that offer a route. */
 const OFFERS = /(?:^|\.)(?:route|Route|routes|[rR]egisterRoutes?(?:With\w+)?|PathPrefix|addRoute|add_url_rule|add_route|HandleFunc|Handle|handle|handleFunc|re_path|path|MapGet|MapPost|MapPut|MapDelete|MapPatch|MapMethods|MapGroup|MapControllerRoute|mount|register|register_blueprint|scope|resources?|namespace|use|all|include_router|createRoute|defineRoute)$/
 /** What an address is put together with: `router.Path(path.Join(prefix, "/orders"))` is given to `router.Path`. */
-const JOINS = /^(?:(?:path|url|posixpath|paths?|strings|fmt|String)\.)?(?:[jJ]oin|JoinPath|joinpath|urljoin|resolve|Sprintf|format|concat|normalize)$/
+const JOINS = /^(?:(?:path|url|posixpath|paths?|strings|fmt|String|urlparse|(?:urllib\.)?parse)\.)?(?:[jJ]oin|JoinPath|joinpath|urljoin|resolve|Sprintf|format|concat|normalize)$/
 const SERVER = /^(?:app|router|routes?|server|srv|fastify|hapi|r|mux|e|g|group|grp|bp|blueprint|web|engine|webApp|application|api_router|apiRouter|endpoints|builder)$|(?:Router?|Routes|Blueprint|Server)$/
 const ROUTE_NOTES = /(?:Mapping|^Path|^Route|^Http(?:Get|Post|Put|Patch|Delete|Head)|^(?:Get|Post|Put|Patch|Delete|All|Controller|RestController|Request|WebServlet|ApplicationPath|get|post|put|patch|delete|route)|\.(?:route|get|post|put|patch|delete|api_route))$/
 /** Files of a client that is written as an interface with its routes in notes: Feign, Retrofit, Refit, MicroProfile, Spring's own. */
@@ -216,8 +227,7 @@ export class SourceFile {
       }
       if (t.kind !== 'sign' || (t.text !== '=' && t.text !== ':=' && t.text !== ':')) continue
       let name = tokens[i - 1]
-      // val base: String = …
-      if (t.text === '=' && isSign(tokens[i - 2], ':') && tokens[i - 3]?.kind === 'name') name = tokens[i - 3]
+      if (t.text === '=') name = this.typedName(i) ?? name
       // orderUrl = (id: string) => `…`, orderUrl = id => `…`
       const arrow = this.arrowAfter(i + 1)
       if (name?.kind === 'name' && arrow > 0) add(name.text, name.at, arrow + 1, true)
@@ -405,6 +415,8 @@ export class SourceFile {
       // `mountPath: /config` without quotes: the last part of a path, and no constant called `config`
       const before = this.tokens[i - 1]
       if (t.kind === 'name' && isSign(before, '/') && before!.end === t.at) continue
+      // `load(wf_file_path)`: a file is read, whatever its folders are called
+      if (t.kind === 'name' && isFileKey(lastPart(t.text))) continue
       const alone = client && prefix !== '' && t.kind === 'name' ? this.noteWithoutPath(i) : null
       if (alone) {
         const address = addressOf(prefix)
@@ -591,9 +603,16 @@ export class SourceFile {
     return !(before.kind === 'sign' && GOES_ON_AFTER.test(before.text)) && !(after.kind === 'sign' && GOES_ON.test(after.text)) && !(after.kind === 'name' && after.text.startsWith('.'))
   }
 
+  /** `base` in front of the `=` at `i` in `val base: String = …`. After `else:` in Python a name begins a line of its own. */
+  private typedName(i: number): Extract<Token, { kind: 'name' }> | null {
+    const name = this.tokens[i - 3]
+    const type = this.tokens[i - 1]
+    return name?.kind === 'name' && type !== undefined && isSign(this.tokens[i - 2], ':') && this.lines.at(name.end - 1) === this.lines.at(type.at) ? name : null
+  }
+
   private keyBefore(i: number): string | null {
     const name = this.tokens[i - 1]
-    if (name?.kind === 'name') return lastPart(isSign(this.tokens[i - 2], ':') && this.tokens[i - 3]?.kind === 'name' ? (this.tokens[i - 3] as { text: string }).text : name.text)
+    if (name?.kind === 'name') return lastPart((this.typedName(i) ?? name).text)
     if (name?.kind === 'text' && name.parts.length === 1 && typeof name.parts[0] === 'string') return name.parts[0]
     return null
   }
@@ -651,11 +670,11 @@ export class SourceFile {
     if (!address || address.segments.length === 0) return []
     const nearest = around.calls[0] ?? ''
     const isOffered = !isDeclared && this.isOffer(address, around)
-    if (!isOffered && !isDeclared && (address.isPattern || NO_CALL.test(nearest) || (around.note !== null && !client))) return []
-    if (!isOffered && around.key !== null && FILE_KEY.test(around.key)) return []
-    if (!isOffered && !isDeclared && around.note === null && address.host === null && through === null && !text.includes('/') && !(around.key !== null && ADDRESS_KEY.test(around.key)) && !REQUEST.test(lastPart(nearest))) return []
-    // ["GET /orders", "POST /orders"]: a list of what there is
-    if (around.calls.length === 0 && around.key === null && /^[A-Z]+\s/.test(text)) return []
+    if (!isOffered && !isDeclared && (address.isPattern || NO_CALL.test(around.calls.find(c => !JOINS.test(c)) ?? nearest) || (around.note !== null && !client))) return []
+    if (!isOffered && around.key !== null && isFileKey(around.key)) return []
+    if (!isOffered && !isDeclared && around.note === null && address.host === null && through === null && !text.includes('/') && !(around.key !== null && ADDRESS_KEY.test(around.key)) && !takesWord(nearest)) return []
+    // ["GET /orders", "POST /orders"], op = "POST /orders": what there is, or what is done
+    if (around.calls.length === 0 && (around.key === null || !(ADDRESS_KEY.test(around.key) || /request/i.test(around.key))) && /^[A-Z]+\s/.test(text)) return []
     const methods = this.methodsOf(around)
     const isCall = isDeclared || methods !== null || around.calls.some(c => CALLS.test(lastPart(c)) || CALLS.test(c.split('.')[0]!))
     if (!isCall && !isOffered) {

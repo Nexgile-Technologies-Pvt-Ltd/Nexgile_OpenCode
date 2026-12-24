@@ -361,6 +361,32 @@ describe('what is no call', () => {
     expect([...new Set(found.map(one => one.split(':').at(-1)))]).toEqual(['4', '1'])
   })
 
+  test('the path of a file is no address, and what a dictionary holds is not asked of an API, though a route has the name', async () => {
+    const python = [
+      'user = context.get("orders", cfg.CONF.system_user.user)',
+      'orders = request.args.get("orders")',
+      'target = os.path.join(pack_base_path, "orders")',
+      'wf_file_path = os.path.join(pack_base_path, "orders", entry_point)',
+      'meta = loader.load_meta_file(wf_file_path)',
+      'wf_meta_file_path = "%s/orders/%s" % (root, name)',
+      'meta = loader.load_meta_file(wf_meta_file_path)',
+      'with open(os.path.join(root, "orders/search"), "r") as f:',
+      'order_file_path = "%s/orders/search" % root',
+      'LOG.info("Listening to %s", urlparse.urljoin(self._base_url, "/orders/search"))',
+      'op = "POST /orders/"',
+      'raise PermissionDenied(op)',
+    ]
+    expect(await callsIn('a.py', python.join('\n'))).toEqual([])
+    expect(await callsIn('a.ts', "load(path.join(__dirname, 'orders'))\nconst srcDirPath = root + '/orders/search'\nredisCache.get('orders')\nseen.delete('orders')")).toEqual([])
+    // a client is asked for the word, and some join addresses as if they were files
+    expect(await callsIn('a.py', 'self.client.get("orders")\nrequests.get(os.path.join(BASE_URL, "orders", "search"))')).toEqual(['GET /orders address? :1', 'GET /orders/search address? :2'])
+  })
+
+  test('a name after `else:` is that name, and no value of the kind `else`', async () => {
+    const lines = ['def load(i):', '    if i is None:', '        url = "/v2/orders/search"', '    else:', '        url = "/v2/orders/" + i', '    return self.client.get(url)']
+    expect((await callsIn('a.py', lines.join('\n'))).sort()).toEqual(['GET /orders/search address :6', 'GET /orders/{orderId} address :6'])
+  })
+
   test('a request that Node.js sends has a method and a path as well, and is one', async () => {
     expect(await callsIn('a.js', "https.request({ hostname: 'api.shop.test', method: 'DELETE', path: '/v2/orders/' + id }, done).end()")).toEqual(['DELETE /orders/{orderId} address :1'])
   })

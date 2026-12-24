@@ -31,6 +31,11 @@ const FILLS_BRACES: ReadonlySet<string> = new Set(['Python', 'C#', 'Visual Basic
 const ALTERNATIVES: ReadonlySet<string> = new Set(['||', '??'])
 /** Words in front of a value that are no part of it. */
 const PASSED_OVER: ReadonlySet<string> = new Set(['new', 'await', 'return', 'yield', 'throw', 'typeof', 'const', 'let', 'var', 'val', 'final', 'async'])
+/** What puts the path of a file together: `os.path.join(pack, "actions")` is no address, though a route has that name. */
+const FILE_JOIN = /^(?:os\.path|path|(?:System\.)?(?:IO\.)?Path)\.(?:join|resolve|Combine)$/
+/** Some put addresses together with it all the same: `os.path.join(BASE_URL, "orders")`. */
+const startsAtAddress = (start: Piece[]): boolean =>
+  start.some(p => p !== null && ('text' in p ? /^(?:https?:|\/api\b)/i.test(p.text) : 'key' in p || ('name' in p && /ur[il]|endpoint|address|host|api/i.test(p.name))))
 /** Calls that give back what they are given. */
 const PASS_THROUGH = /(?:^|\.)(?:URI|URL|Uri|URIRef|parse|create|of|String|str|url|encodeURI|valueOf|require|requireNonNull|trimEnd|toHttpUrl|fromHttpUrl|fromUriString|newInstance|asString|from)$/
 /** Calls on a text that leave the address as it is. */
@@ -153,6 +158,7 @@ export class Expressions {
         const isOnBase = /(?:^|\.)(?:URL|urljoin)$/.test(name) && args.length > 1
         return this.after(isOnBase ? [...args[1]!, { text: '/' }, ...args[0]!] : name.includes('.') ? args[0]! : [{ name, isCall: true, given: args[0]! }], next, depth)
       }
+      if (FILE_JOIN.test(name) && !startsAtAddress(args[0] ?? [])) return this.after([null], next, depth)
       if (/(?:^|\.)(?:urljoin|joinPaths|path\.join|posixpath\.join|urlJoin|JoinPath|join|Combine)$/.test(name) && args.length > 1) return this.after(args.flatMap((a, n) => (n === 0 ? a : [{ text: '/' }, ...a])), next, depth)
       return this.after([{ name, isCall: true }], next, depth)
     }
