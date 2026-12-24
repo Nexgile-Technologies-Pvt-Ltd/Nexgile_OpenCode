@@ -33258,7 +33258,7 @@
   "web.settings.git.lost_other": "{{number}} repositories that were here before left the list, because the new sign-in cannot read them. Their workspaces stop, and specs can no longer read their code.",
   "web.settings.git.noRepositories": "No repositories are available from this account yet.",
   "web.settings.git.noRepositoriesHint": "Choose repositories on GitHub, then refresh the list.",
-  "web.settings.git.personAccess.help": "When off, the Specs agent can read every connected repository. When on, chats, agent jobs and test runs can read public GitHub repositories and private ones the person’s linked GitHub account can access. GitLab and other hosts are excluded. Answers list any skipped repositories. GitHub is asked again at most every 10 minutes.",
+  "web.settings.git.personAccess.help": "When off, the Specs agent can read every connected repository. When on, chats, agent jobs and test runs can read public GitHub repositories and private ones the person’s linked GitHub account can access. Repositories on GitLab and other hosts are then not read for anyone. Answers list any skipped repositories. GitHub is asked again at most every 10 minutes.",
   "web.settings.git.personAccess.label": "Limit agents to each person’s GitHub access",
   "web.settings.git.personAccess.linkAccount": "Link your GitHub account",
   "web.settings.git.personAccess.linkHint": "Each person links their own GitHub account in their account settings.",

@@ -137,6 +137,8 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   const [choices, setChoices] = useState<Choices>({ status: 'loading' })
   const [round, setRound] = useState(0)
   const [notice, setNotice] = useState<string | null>(null)
+  // said beside the form: the list is far above it, out of sight
+  const [connectedName, setConnectedName] = useState<string | null>(null)
   const [disconnecting, setDisconnecting] = useState<SpecProjectRepository | null>(null)
   const [changing, setChanging] = useState<string | null>(null)
   const [changeProblem, setChangeProblem] = useState<SpecsProblem | null>(null)
@@ -162,6 +164,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
     setChanging(repository.id)
     setChangeProblem(null)
     setNotice(null)
+    setConnectedName(null)
     try {
       await client.call('specs.repositories.update', { params: { orgId: org.orgId, projectId: project.id, repositoryId: repository.id }, body: { agentReads } })
       setNotice(t(agentReads === 'kept_open' ? 'specs.project.repositories.nowKeptOpen' : 'specs.project.repositories.nowWhenNeeded', { name: repository.fullName }))
@@ -290,10 +293,12 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           truncated={choices.truncated}
           onConnected={(connection) => {
             connectedList.update(items => [...items.filter(r => r.id !== connection.id), connection])
-            setNotice(t('specs.project.repositories.connected', { name: connection.fullName }))
+            setNotice(null)
+            setConnectedName(connection.fullName)
           }}
         />
       )}
+      {connectedName && <Notice tone="info">{t('specs.project.repositories.connected', { name: connectedName })}</Notice>}
       {/* SCP-9: a new repository, made from one of the organisation's templates */}
       {choices.status === 'ready' && !noInstallation && (
         <NewRepository
@@ -325,6 +330,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
               void connectedList.refresh()
             }
             connectedList.update(items => items.filter(r => r.id !== connection.id))
+            setConnectedName(null)
             setNotice(t('specs.project.repositories.disconnected', { name: connection.fullName }))
             setDisconnecting(null)
           }}

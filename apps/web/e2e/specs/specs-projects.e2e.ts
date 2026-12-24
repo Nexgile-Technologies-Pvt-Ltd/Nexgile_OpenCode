@@ -558,7 +558,8 @@ test('Repositories: before a GitHub installation the empty state links to Git se
   const helloWorld = installed.repositories.find(r => r.fullName.endsWith('/hello-world'))!
   await select.selectOption(helloWorld.id)
   await page.getByRole('button', { name: en('specs.project.repositories.connect'), exact: true }).click()
-  await expect(page.getByText(en('specs.project.repositories.connected', { name: helloWorld.fullName }))).toBeVisible()
+  // said where the person pressed the button, not only at the top of a long page
+  await expect(page.getByText(en('specs.project.repositories.connected', { name: helloWorld.fullName }))).toBeInViewport()
   await expect(page.locator('[data-settings-table="project-repositories"] [data-repository-name]')).toHaveText([helloWorld.fullName])
   await expectNoSeriousViolations(page)
   // on a phone each folder reads on one line, below the name

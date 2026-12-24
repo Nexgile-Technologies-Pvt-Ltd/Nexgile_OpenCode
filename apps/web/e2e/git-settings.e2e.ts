@@ -186,6 +186,8 @@ test('Refresh list queues a sync (202); a 429 shows the wait and keeps the butto
   expect(syncs.map(body => JSON.parse(body))).toEqual([{ installationId: installed.installationId }])
   // The list is read again once the queued sync has had time to run
   await expect(section.locator('[data-repository]')).toHaveCount(1)
+  // and then the notice is gone: nothing is being read any more
+  await expect(section.getByText(en('web.settings.git.syncQueued', { host: 'GitHub' }))).toBeHidden({ timeout: 20_000 })
 
   // PLT-05 answers a second sync within 5 minutes with 429 (the local stack scales rate limits, so it is forced here)
   await page.route('**/repositories/sync', route => route.fulfill({

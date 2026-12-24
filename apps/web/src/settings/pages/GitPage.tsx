@@ -373,8 +373,11 @@ function InstallationSection({ inst, name, canManage, relaysOn, onRemove, onRefr
       await platform.call('repositories.sync', { params: { orgId: org.orgId }, body: { installationId: inst.id } })
       setSyncNotice(true)
       rereads.current.forEach(clearTimeout)
-      rereads.current = SYNC_REREADS_MS.map(ms => setTimeout(() => {
-        void shownList.refresh()
+      rereads.current = SYNC_REREADS_MS.map((ms, i) => setTimeout(() => {
+        // the notice goes with the last one: what the host answered is in the list by then, or its problem on the card
+        void shownList.refresh().finally(() => {
+          if (i === SYNC_REREADS_MS.length - 1) setSyncNotice(false)
+        })
         onRefreshed()
       }, ms))
     } catch (error) {
