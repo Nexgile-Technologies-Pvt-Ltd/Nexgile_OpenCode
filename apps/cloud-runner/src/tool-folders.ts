@@ -71,6 +71,19 @@ export function linkImageBrowsers(homeDir: string, imageFolder: string, onError?
   linkImageFolders(browsersFolder(homeDir), imageFolder, /^[a-z_]+-\d+$/, onError)
 }
 
+/** Where uv keeps the Pythons it installs when nothing names another folder: the one a workspace's commands use. */
+export function pythonsFolder(homeDir: string): string {
+  return posix.join(homeDir, '.local', 'share', 'uv', 'python')
+}
+
+/**
+ * Links the image's Python (`/opt/uv/python/cpython-3.12-linux-x86_64-gnu`) into {@link pythonsFolder}. The image's
+ * folder is read-only, so `uv python install` and `uv run` failed there for every project that needs another version.
+ */
+export function linkImagePythons(homeDir: string, imageFolder: string, onError?: FolderError): void {
+  linkImageFolders(pythonsFolder(homeDir), imageFolder, /^cpython-\d/, onError)
+}
+
 /** The headers of the image's Node.js in the form of node-gyp's own cache, one folder for each version (Dockerfile.runner). */
 export const NODE_HEADERS = '/opt/nexgile/node-gyp'
 

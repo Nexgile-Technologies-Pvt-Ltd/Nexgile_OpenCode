@@ -280,6 +280,8 @@ playwright_test="$(exsh 'node "$NEXGILE_PLAYWRIGHT_DIR/node_modules/@playwright/
 if [ "$playwright_test" = "Version 1.63.0" ]; then pass "Playwright Test for recorded tests ($playwright_test)"; else fail "Playwright Test in \$NEXGILE_PLAYWRIGHT_DIR answered: $playwright_test"; fi
 browsers="$(exsh 'HOME=/data/home BASH_ENV=/opt/nexgile/etc/commands.sh bash -c "echo \$PLAYWRIGHT_BROWSERS_PATH; ls \$PLAYWRIGHT_BROWSERS_PATH"' 2>&1 | tr '\n' ' ')"
 if [[ "$browsers" == "/data/home/.cache/ms-playwright "*chromium-* ]]; then pass "a command's Playwright has a folder it can write, with the image's Chromium in it"; else fail "a command's Playwright browsers: $browsers"; fi
+pythons="$(exsh 'HOME=/data/home BASH_ENV=/opt/nexgile/etc/commands.sh bash -c "echo \$UV_PYTHON_INSTALL_DIR; ls \$UV_PYTHON_INSTALL_DIR"' 2>&1 | tr '\n' ' ')"
+if [[ "$pythons" == "/data/home/.local/share/uv/python "*cpython-3.12-* ]]; then pass "a command's uv has a folder it can write, with the image's Python in it"; else fail "a command's uv Pythons: $pythons"; fi
 
 # RUN-15: the generic families resolve to Liberation (infra/runner/fonts/52-nexgile-generic.conf), not to WenQuanYi
 # Zen Hei. fc-match reads a bare '-' as the start of a size, hence system\-ui.

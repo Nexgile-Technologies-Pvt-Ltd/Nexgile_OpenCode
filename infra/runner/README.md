@@ -88,6 +88,7 @@ What the image carries for a project's own build, and what it leaves to the work
   since a workspace does not reach nodejs.org. A project that runs another Node.js needs that host allowed.
 - **Python under its usual names** (`python`, `python3`, `python3.12`, `pip`, `pip3`): uv's Python, which the document
   tools use. The image's folders are read-only, so `pip install` outside a virtual environment writes to `~/.local`.
+  `uv python install` puts another version in `~/.local/share/uv/python`, where the runner links the image's own.
 - **npm, npx, yarn and pnpm as one small script** (`infra/runner/bin/npm`, under each name in `/usr/local/bin`). The
   image has none of them: npm's own dependencies failed the image scan. Bun fetches the one asked for once from the npm
   registry and keeps it in the workspace's `~/.bun`.

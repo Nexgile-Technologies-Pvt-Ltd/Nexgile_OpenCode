@@ -19,6 +19,8 @@ export PIP_BREAK_SYSTEM_PACKAGES=1
 # Playwright installs a project's browsers in the home folder; the image's own folder is read-only, and its browsers are
 # linked in there (linkImageBrowsers in tool-folders.ts)
 if [ "${PLAYWRIGHT_BROWSERS_PATH:-}" = /opt/ms-playwright ]; then export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"; fi
+# uv installs another Python in the home folder too, with the image's linked in beside it (linkImagePythons)
+if [ "${UV_PYTHON_INSTALL_DIR:-}" = /opt/uv/python ]; then export UV_PYTHON_INSTALL_DIR="$HOME/.local/share/uv/python"; fi
 # Go fetches a module that its proxy keeps at storage.googleapis.com, which a workspace does not reach, from the module's
 # own repository instead (GO_PROXY in sandbox/backends.ts)
 export GOPROXY="${GOPROXY:-https://proxy.golang.org|direct}"
