@@ -1920,8 +1920,8 @@ apply, and spec projects add it, while desktop apps and cloud workspaces never l
   |---|---|
   | `skill_front_matter_invalid` | Fix what the row says about the front matter (description, category or rules). |
   | `name_taken` (`details.target`) | The library has a coding agent skill, or another Specs agent skill, of that name: rename the skill. |
-  | `bundle_invalid` with rule `secret` | The text holds what looks like a key, a token or a password: remove it. |
-  | `scan_blocked` | The scan found a high finding and the organisation refuses them: fix what the report names. |
+  | `bundle_invalid` with rule `secret` | The text holds what looks like a key, a token or a password: remove it from the line the page names. |
+  | `scan_blocked` | The scan found a high finding and the organisation refuses them: change the lines the page names. |
   | `rate_limited` | 20 publishes a person an hour. |
 
   The skill's row then carries a **Library** badge and the line "In the Skills Library as `<name>`". The skill a team

@@ -123,8 +123,8 @@ function Version({ v, p }: { v: LibrarySkillVersion; p: LibrarySkillViewProps })
         <h4 id={`${id}-scan`} className="text-label-sm font-semibold">{t('specs.skillsLibrary.scan.title')}</h4>
         <p className="text-label-sm" data-library-scan-counts={`${v.scan.counts.high}/${v.scan.counts.medium}/${v.scan.counts.low}`}>
           {v.scan.counts.high + v.scan.counts.medium + v.scan.counts.low === 0
-            ? t('specs.skillsLibrary.scan.clean', { files: v.scan.files })
-            : t('specs.skillsLibrary.scan.counts', { high: v.scan.counts.high, medium: v.scan.counts.medium, low: v.scan.counts.low, files: v.scan.files })}{' '}
+            ? t('specs.skillsLibrary.scan.clean', { count: v.scan.files })
+            : t('specs.skillsLibrary.scan.counts', { high: v.scan.counts.high, medium: v.scan.counts.medium, low: v.scan.counts.low, count: v.scan.files })}{' '}
           <span className="text-foreground/70">{t(v.scan.level === 'warn' ? 'specs.skillsLibrary.scan.levelWarn' : 'specs.skillsLibrary.scan.levelBlockHigh')}</span>
         </p>
         {findings.length > 0 && (

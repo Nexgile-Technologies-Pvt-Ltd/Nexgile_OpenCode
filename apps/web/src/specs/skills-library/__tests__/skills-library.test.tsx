@@ -411,6 +411,8 @@ describe('the skill page', () => {
 
   test('a clean scan says so', () => {
     expect(textOf(skillView({ detail: detail({ versions: [version(1)] }) }))).toContain('No findings in 3 files.')
+    const one = version(1)
+    expect(textOf(skillView({ detail: detail({ versions: [{ ...one, scan: { ...one.scan, files: 1 } }] }) }))).toContain('No findings in 1 file.')
   })
 
   test('Approve and Reject: an Admin on a pending version only; the publisher is told another reviewer approves', () => {

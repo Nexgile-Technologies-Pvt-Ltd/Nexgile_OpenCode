@@ -256,6 +256,9 @@ describe('the Skills tab', () => {
     expect(publishProblem(err(422, 'bundle_invalid', { rule: 'secret', file: 'SKILL.md' })).key).toBe('specs.skills.errors.publishSecret')
     expect(publishProblem(err(422, 'bundle_invalid', { rule: 'too_large' })).key).toBe('specs.skillsLibrary.errors.bundleTooLarge')
     expect(publishProblem(err(422, 'scan_blocked')).key).toBe('specs.skillsLibrary.errors.scanBlocked')
+    // where it was found, each place once: the dialog has no report to look at
+    expect(publishProblem(err(422, 'scan_blocked', { findings: [{ ruleId: 'remote-exec', file: 'SKILL.md', line: 28 }, { ruleId: 'remote-exec', file: 'SKILL.md', line: 28 }, { ruleId: 'secret-read', file: 'SKILL.md', line: 31 }] }))).toEqual({ key: 'specs.skills.errors.publishScan', values: { places: '28 (remote-exec), 31 (secret-read)' } })
+    expect(publishProblem(err(422, 'bundle_invalid', { rule: 'secret', file: 'SKILL.md', line: 12 }))).toEqual({ key: 'specs.skills.errors.publishSecretLine', values: { line: 12 } })
     expect(publishProblem(err(403, 'feature_disabled', { flag: 'specs.skills_library' })).key).toBe('specs.skillsLibrary.errors.disabled')
     expect(libraryCopyProblem(err(409, 'skill_present')).key).toBe('specs.skills.errors.presentLibrary')
     expect(libraryCopyProblem(err(409, 'skill_up_to_date')).key).toBe('specs.skills.errors.upToDateLibrary')

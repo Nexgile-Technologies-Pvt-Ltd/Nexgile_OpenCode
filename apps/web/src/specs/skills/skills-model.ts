@@ -145,6 +145,17 @@ export function isLibraryCopy(skill: Pick<SkillSummary, 'source'>): boolean {
   return skill.source?.startsWith(LIBRARY_SKILL_SOURCE_PREFIX) ?? false
 }
 
+/** Most places the sentence names; the scan keeps up to 100. */
+const PLACES_SHOWN = 10
+
+/** Where the scan of a one-file skill found something: `28 (remote-exec), 31 (…)`; empty when the answer does not say. */
+function scanPlaces(error: unknown): string {
+  const findings = (error as { details?: { findings?: unknown } } | null)?.details?.findings
+  if (!Array.isArray(findings)) return ''
+  const places = [...new Set(findings.flatMap((f: { ruleId?: unknown; line?: unknown }) => (typeof f?.ruleId === 'string' && typeof f.line === 'number' ? [`${f.line} (${f.ruleId})`] : [])))]
+  return places.slice(0, PLACES_SHOWN).join(', ') + (places.length > PLACES_SHOWN ? ', …' : '')
+}
+
 /**
  * SSK-4: the sentence of a refused **Publish to library**: front matter to fix first, a name a skill of the other kind
  * holds, the library's own refusals (a rule of its bundles, the scan, turned off), else the Skills tab's sentences.
@@ -159,9 +170,14 @@ export function publishProblem(error: unknown): SpecsProblem {
   if (code === 'bundle_invalid') {
     // one file of text: a secret in it, or the text too large for the library, is what can break a rule
     const rule = detailString(error, 'rule')
+    const line = (error as { details?: { line?: unknown } }).details?.line
+    if (rule === 'secret' && typeof line === 'number') return { key: 'specs.skills.errors.publishSecretLine', values: { line } }
     return { key: rule === 'secret' ? 'specs.skills.errors.publishSecret' : rule === 'too_large' ? 'specs.skillsLibrary.errors.bundleTooLarge' : 'specs.skillsLibrary.errors.bundleInvalid' }
   }
-  if (code === 'scan_blocked') return { key: 'specs.skillsLibrary.errors.scanBlocked' }
+  if (code === 'scan_blocked') {
+    const places = scanPlaces(error)
+    return places ? { key: 'specs.skills.errors.publishScan', values: { places } } : { key: 'specs.skillsLibrary.errors.scanBlocked' }
+  }
   if (code === 'feature_disabled') return { key: 'specs.skillsLibrary.errors.disabled' }
   return skillProblem(error)
 }
