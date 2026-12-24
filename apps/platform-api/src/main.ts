@@ -123,7 +123,7 @@ import { registerSourcesFromNotesJob } from './specs/sources-from-notes.ts'
 import { registerWritingRulesJob } from './specs/writing-rules.ts'
 import { startSearchIndex } from './specs/search/index.ts'
 import { registerSearchJobs, startSearchChunksGauge } from './specs/search/jobs.ts'
-import { registerAgentJobJobs } from './specs/agent-jobs/dispatcher.ts'
+import { handOnAgentJobs, registerAgentJobJobs } from './specs/agent-jobs/dispatcher.ts'
 import { codeIndexEnvOf } from './code-index/env.ts'
 import { registerCodeIndexPushes } from './code-index/push-events.ts'
 import { registerCodeIndexJobs } from './code-index/refresh-job.ts'
@@ -779,6 +779,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerDriftJobs(registry, () => driftEnv(deps))
     // SAG-01: agent job dispatch, the watchdog of a lost job, and the yearly retention of job rows
     registerAgentJobJobs(registry)
+    // The jobs this instance waits for go on in their runners: another instance takes them over
+    deps.lifecycle.onShutdown('specs.agent_jobs.waits', () => handOnAgentJobs())
     // TST-4.2: tests.agent_run.execution (one execution's turn of Run with agent) and its watchdog
     registerTestAgentJobs(registry)
     // DBR-10: specs.lost_programs.session (the agent goes through a program whose source is lost) and its watchdog

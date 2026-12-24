@@ -7,10 +7,12 @@
  *   hidden, unattended session in Explore mode (`permissionMode: 'safe'`: the agent reads, never writes), with no
  *   source enabled (`enabledSourceSlugs: []`, so neither the workspace's default sources nor a project's approved
  *   MCP servers join) and memory off (one person's job never writes project memory that other people's jobs read).
- *   The same job id again while its turn runs answers the same session (platform-api's queue delivers at least once).
+ *   The same job id again while its turn runs answers the same session (platform-api's queue delivers at least once),
+ *   and the result goes to the connection that asked last: an instance of platform-api that stops hands its jobs on to
+ *   another one. An answer nobody was there for is kept for `ANSWER_KEPT_MS` and given to who asks for the job again.
  * - The session's cost is read every 2 seconds; at `maxCostUsd`, at `timeoutMs`, or on `specs:cancelAgentJob` the
  *   turn is stopped. A turn that ended above the cap between two reads also ends `cost_limit`.
- * - `specs:agentJobFinished` (workspaceId, SpecAgentJobResult) goes to the connection that asked, never to other
+ * - `specs:agentJobFinished` (workspaceId, SpecAgentJobResult) goes to the connection that asked last, never to other
  *   clients: it carries the agent's raw answer, which platform-api parses and turns into suggestions. Then the session
  *   is deleted. Nothing here writes into the checkout.
  * - KB-1.2: a request with `mcp` (the Specs read tools: HND-01's `/mcp` and a `specs:read` token of the person who
@@ -70,6 +72,9 @@ export const AGENT_JOB_COST_POLL_MS = 2_000
 const WAIT_GRACE_MS = 10_000
 /** KB-1.2: how long the check of the Specs MCP server may take. */
 export const AGENT_JOB_PROBE_MS = SPECS_MCP_PROBE_MS
+/** How long an answer is kept for an instance of platform-api that asks for its job again, and of how many jobs. */
+export const ANSWER_KEPT_MS = 5 * 60_000
+const ANSWERS_KEPT = 10
 const SOURCE_PREFIX = 'specs-job-'
 const TAG = 'SPECS_AGENT_JOB'
 
@@ -87,6 +92,8 @@ export interface SpecAgentJobHandlerOptions {
 
 interface RunningJob {
   sessionId: string
+  /** The connection the result goes to: the one that asked for the job last. */
+  clientId: string
   /** SAG-08: the commit of the job's checkout. */
   commit?: string
   /** KB-1.2: the job's Specs source, while its tools were reachable; `toolsReachable` of a job sent with `mcp`. */
@@ -133,6 +140,8 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
   const probe = options.probe ?? probeSpecsMcp
   const running = new Map<string, RunningJob>()
   runningJobs = running
+  /** The newest answers, by job id: the instance of platform-api that waited may have stopped just before one came. */
+  const answers = new Map<string, { start: SpecAgentJobStart; result: SpecAgentJobResult; until: number }>()
   /** Jobs whose checkout is being made (a second call of the same job waits for the first). */
   const starting = new Map<string, Promise<SpecAgentJobStart>>()
   /** Jobs canceled while starting: no turn runs for them. */
@@ -162,7 +171,17 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     const req: SpecAgentJobRequest = checkSpecAgentJobRequest(raw)
     const existing = running.get(req.jobId)
-    if (existing) return startOf(existing)
+    if (existing) {
+      existing.clientId = ctx.clientId
+      return startOf(existing)
+    }
+    const answer = answers.get(req.jobId)
+    if (answer && answer.until > now()) {
+      log.info(`SPECS_AGENT_JOB: job ${req.jobId} was answered already; its answer is given again`)
+      const { clientId } = ctx
+      setTimeout(() => deliver(clientId, workspaceId, answer.result), 0)
+      return answer.start
+    }
     const pending = starting.get(req.jobId)
     if (pending) return pending
     if (req.workingDirectory && !(existsSync(req.workingDirectory) && statSync(req.workingDirectory).isDirectory())) {
@@ -180,6 +199,25 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       canceledWhileStarting.delete(req.jobId)
     }
   })
+
+  function deliver(clientId: string, workspaceId: string, result: SpecAgentJobResult): void {
+    try {
+      pushTyped(server, RPC_CHANNELS.specs.AGENT_JOB_FINISHED, { to: 'client', clientId }, workspaceId, result)
+    } catch (err) {
+      log.warn(`SPECS_AGENT_JOB: job ${result.jobId} result not delivered: ${err instanceof Error ? err.name : 'error'}`)
+    }
+  }
+
+  /** Keeps an answer for a while. A turn that failed or was stopped runs again when its job is asked for again. */
+  function keepAnswer(start: SpecAgentJobStart, result: SpecAgentJobResult): void {
+    for (const [id, a] of answers) if (a.until <= now()) answers.delete(id)
+    if (!result.ok) return
+    answers.set(result.jobId, { start, result, until: now() + ANSWER_KEPT_MS })
+    for (const id of answers.keys()) {
+      if (answers.size <= ANSWERS_KEPT) break
+      answers.delete(id)
+    }
+  }
 
   /** RPO-5.1: the job reads nothing any more: what was opened for it alone is closed. */
   function releaseReading(jobId: string): void {
@@ -309,7 +347,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
         log.warn(`SPECS_AGENT_JOB: job ${req.jobId} could not stop session ${sessionId}: ${err instanceof Error ? err.name : 'error'}`)
       }
     }
-    const job: RunningJob = { sessionId, stop, slug, ...(checkout ? { commit: checkout.commit } : {}), ...(req.mcp ? { toolsReachable: slug !== null } : {}) }
+    const job: RunningJob = { sessionId, clientId, stop, slug, ...(checkout ? { commit: checkout.commit } : {}), ...(req.mcp ? { toolsReachable: slug !== null } : {}) }
     running.set(req.jobId, job)
     log.info(`SPECS_AGENT_JOB: job ${req.jobId} started in session ${sessionId}${req.mcp ? ` (${slug ? 'with' : 'without'} the Specs tools)` : ''}`)
 
@@ -354,11 +392,8 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       log.info(
         `SPECS_AGENT_JOB: job ${req.jobId} ${result.ok ? 'answered' : `ended ${result.error}${result.detail ? ` (${result.detail})` : ''}`} after ${Math.round((now() - started) / 1000)} s, cost ${usage.costUsd.toFixed(4)} USD`,
       )
-      try {
-        pushTyped(server, RPC_CHANNELS.specs.AGENT_JOB_FINISHED, { to: 'client', clientId }, workspaceId, result)
-      } catch (err) {
-        log.warn(`SPECS_AGENT_JOB: job ${req.jobId} result not delivered: ${err instanceof Error ? err.name : 'error'}`)
-      }
+      keepAnswer(startOf(job), result)
+      deliver(job.clientId, workspaceId, result)
       setSessionForSpecsAgent(sessionId, false)
       try {
         await sessions.deleteSession(sessionId)

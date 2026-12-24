@@ -140,6 +140,8 @@ function harness(turn: (s: FakeTurn) => void | Promise<void>, pollMs = 20, optio
   registerSpecAgentJobHandlers(server, deps, { pollMs, probe, ...(options.git ? { git: options.git } : {}) })
   const ctx: RequestContext = { clientId: 'platform-conn-1', workspaceId: null, webContentsId: null }
   const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(ctx, ...args)
+  /** The same call from another connection (another instance of platform-api). */
+  const callAs = (clientId: string, channel: string, ...args: unknown[]) => handlers.get(channel)!({ ...ctx, clientId }, ...args)
   const finished = async (timeoutMs = 5000): Promise<SpecAgentJobResult> => {
     const until = Date.now() + timeoutMs
     while (Date.now() < until) {
@@ -153,7 +155,7 @@ function harness(turn: (s: FakeTurn) => void | Promise<void>, pollMs = 20, optio
     }
     throw new Error('no specs:agentJobFinished push')
   }
-  return { ...sessions, call, pushes, logs, finished, handlers, probes }
+  return { ...sessions, call, callAs, pushes, logs, finished, handlers, probes }
 }
 
 const request = (extra: Record<string, unknown> = {}) => ({ jobId: JOB, prompt: PROMPT, maxCostUsd: 1, timeoutMs: 60_000, ...extra })
@@ -302,6 +304,32 @@ describe('specs:runAgentJob', () => {
     expect(h.created).toHaveLength(1)
     expect(h.sent).toHaveLength(1)
     await h.finished()
+  })
+
+  it('gives the answer to the connection that asked for the job last, and once more to one that asks after it came', async () => {
+    const h = harness(t => { setTimeout(() => t.finish(REPLY), 60) })
+    const first = await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())
+    // the instance that asked stops; the one that takes the job over asks for it again
+    expect(await h.callAs('platform-conn-2', RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())).toEqual(first)
+    expect(await h.finished()).toMatchObject({ ok: true, reply: REPLY })
+    expect(h.pushes.map(p => p.target)).toEqual([{ to: 'client', clientId: 'platform-conn-2' }])
+
+    expect(await h.callAs('platform-conn-3', RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())).toEqual(first)
+    await Bun.sleep(10)
+    expect(h.pushes.map(p => p.target)).toEqual([{ to: 'client', clientId: 'platform-conn-2' }, { to: 'client', clientId: 'platform-conn-3' }])
+    expect(h.pushes[1]!.args[1]).toEqual(h.pushes[0]!.args[1])
+    expect(h.created).toHaveLength(1)
+  })
+
+  it('runs a job again that failed or was stopped', async () => {
+    let turns = 0
+    const h = harness(t => { turns++; setTimeout(() => (turns === 1 ? t.fail() : t.finish(REPLY)), 5) })
+    await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())
+    expect(await h.finished()).toMatchObject({ ok: false, error: 'turn_failed' })
+    await h.call(RPC_CHANNELS.specs.RUN_AGENT_JOB, WORKSPACE_ID, request())
+    await Bun.sleep(40)
+    expect(h.pushes.map(p => (p.args[1] as SpecAgentJobResult).ok)).toEqual([false, true])
+    expect(turns).toBe(2)
   })
 
   it('ends turn_failed with a code, never the error text, when the turn fails', async () => {

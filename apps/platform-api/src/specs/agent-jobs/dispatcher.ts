@@ -36,7 +36,7 @@
  *
  * Logs carry ids, codes, counts, durations and cost: never a prompt, an instruction, a document or an answer.
  */
-import { forModel, isDbUnavailable, throughOutage, withoutFiles, type ModelReader, type OrgTx } from '@nexgile/db'
+import { createJobQueue, forModel, isDbUnavailable, throughOutage, withoutFiles, type ModelReader, type OrgTx } from '@nexgile/db'
 import { checkoutSubmodules, submodulesNote } from '../../code-index/submodules.ts'
 import type { AgentJobErrorCode, RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
@@ -94,6 +94,8 @@ import { readJob, type AgentJobRow } from './store.ts'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** A job over the concurrency limit is looked at again this much later. */
 export const CONCURRENCY_RETRY_MS = 10_000
+/** When a job that was handed on is dispatched again: the instance that stops has let go of it by then. */
+const HAND_ON_MS = 1_000
 /** The watchdog ends a job this long after its timeout. */
 export const WATCHDOG_GRACE_MS = 60_000
 /** The in-process wait gives the runner's own timeout this much more before it gives up. */
@@ -129,6 +131,66 @@ export const agentJobWaits = (): number => waits.size
 function track(p: Promise<void>): void {
   waits.add(p)
   void p.finally(() => waits.delete(p))
+}
+
+/** A job whose answer this process waits for. */
+interface HeldJob {
+  env: AgentJobsEnv
+  job: AgentJobRow
+  /** Its answer is here and is being kept: it is no longer handed on. */
+  answered: boolean
+  /** Another instance waits for it from now on: this one neither ends nor stops it. */
+  handedOn: boolean
+  /** Ends this process's subscription. */
+  abort: AbortController
+}
+
+const held = new Map<string, HeldJob>()
+let shuttingDown = false
+
+/**
+ * Shutdown (a deployment): a job whose answer has not come goes back to the queue instead of being lost. Its turn goes
+ * on in its runner, and the instance that dispatches it again joins that turn (`specs:runAgentJob` of a job that runs).
+ * Answers that are here already are kept first. Best effort: the watchdog ends what is left.
+ */
+export async function handOnAgentJobs(): Promise<void> {
+  shuttingDown = true
+  await Promise.all([...held.values()].map(handOn))
+  await agentJobWaitsIdle()
+}
+
+/** Tests: an instance that waits for answers again after `handOnAgentJobs`. */
+export function resetAgentJobShutdownForTests(): void {
+  shuttingDown = false
+}
+
+async function handOn(h: HeldJob): Promise<void> {
+  if (h.answered || h.handedOn) return
+  h.handedOn = true
+  const { env, job } = h
+  try {
+    await env.db.withOrg(
+      job.orgId,
+      async (tx) => {
+        const current = await readJob(tx, job.id, { lock: true })
+        if (current?.status !== 'running') return
+        await tx.named('specs.agent_jobs.hand_on')`update agent_jobs set status = 'queued', started_at = null, runner_session_id = null where id = ${job.id} and org_id = ${tx.orgId}`
+        const at = env.now()
+        // a number no earlier wait of the job used: the dedupe keys of its next waits and its next watchdog follow from it
+        const wait = Math.floor(at / 1000)
+        await createJobQueue(env.db).enqueue(
+          { kind: DISPATCH_JOB, payload: { jobId: job.id, wait }, dedupeKey: `agent-job:${job.id}:${wait}`, maxAttempts: DISPATCH_MAX_ATTEMPTS, runAt: new Date(at + HAND_ON_MS) },
+          tx,
+        )
+      },
+      { name: 'specs.agent_jobs.hand_on' },
+    )
+    env.logger.info('Agent job handed on: this instance stops before its answer', { event: 'specs.agent_job.handed_on', job_id: job.id, org_id: job.orgId })
+  } catch (err) {
+    env.logger.warn('Agent job could not be handed on', { event: 'specs.agent_job.hand_on_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
+  } finally {
+    h.abort.abort()
+  }
 }
 
 // ── helpers ─────────────────────────────────────────────────────────────────
@@ -792,16 +854,24 @@ async function callAndWait(env: AgentJobsEnv, ctx: JobContext, p: Prepared, turn
   const specsTools = !request.mcp ? 'off' : toolsReachable === false ? 'unreachable' : 'on'
   ctx.log.info('Agent job dispatched', { event: 'specs.agent_job.dispatched', job_id: job.id, org_id: job.orgId, kind: job.kind, attempt: ctx.attempt, specs_tools: specsTools })
   turn.onWait()
+  const hold: HeldJob = { env, job: started, answered: false, handedOn: false, abort }
+  held.set(job.id, hold)
   track(
-    waitForResult(env, started, runnerWs.id, { it, first, abort }, p.plan)
+    waitForResult(env, started, runnerWs.id, { it, first, abort }, p.plan, hold)
       .catch(async (err) => {
         env.logger.error('Agent job wait failed', { event: 'specs.agent_job.wait_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
         // nobody waits for the answer any more: the job says so now, not at the watchdog's time (which ends it when this fails too)
         await stopRunnerJob(env, started, runnerWs.id)
         await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'lost', errorDetail: `wait:${detailOf(err)}` }).catch(() => {})
       })
-      .finally(() => revokeJobToken(env, job, token)),
+      .finally(() => {
+        if (held.get(job.id) === hold) held.delete(job.id)
+        // The turn of a job that was handed on goes on with its token, which expires on its own
+        return hold.handedOn ? undefined : revokeJobToken(env, job, token)
+      }),
   )
+  // The shutdown began while this job was being dispatched
+  if (shuttingDown) await handOn(hold)
 }
 
 // ── the wait ────────────────────────────────────────────────────────────────
@@ -816,7 +886,7 @@ async function readStatus(env: AgentJobsEnv, job: AgentJobRow): Promise<AgentJob
   return env.db.withOrg(job.orgId, (tx) => readJob(tx, job.id), { name: 'specs.agent_jobs.status' })
 }
 
-async function waitForResult(env: AgentJobsEnv, job: AgentJobRow, runnerWsId: string, sub: Subscription, plan: AgentJobRequestPlan): Promise<void> {
+async function waitForResult(env: AgentJobsEnv, job: AgentJobRow, runnerWsId: string, sub: Subscription, plan: AgentJobRequestPlan, hold: HeldJob): Promise<void> {
   const pollMs = env.waitPollMs ?? 2_000
   const flagPollMs = env.flagPollMs ?? 10_000
   const deadline = Date.now() + env.config.jobTimeoutMs + WAIT_GRACE_MS
@@ -837,6 +907,7 @@ async function waitForResult(env: AgentJobsEnv, job: AgentJobRow, runnerWsId: st
         ),
         sleep(Math.min(pollMs, left)).then(() => ({ type: 'tick' as const })),
       ])
+      if (hold.handedOn) return
       if (step.type === 'value') {
         if (step.r.done) {
           await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: 'lost', errorDetail: 'subscription_closed' })
@@ -847,6 +918,7 @@ async function waitForResult(env: AgentJobsEnv, job: AgentJobRow, runnerWsId: st
           next = sub.it.next()
           continue
         }
+        hold.answered = true
         sub.abort.abort()
         await processResult(env, job, result, plan)
         return

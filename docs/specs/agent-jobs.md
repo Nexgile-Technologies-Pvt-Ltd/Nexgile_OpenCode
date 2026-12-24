@@ -133,7 +133,7 @@ queued before an owner turned it off ends **Refused** (`no_ai_connection`) witho
 | "The agent could not be reached." | The project's agent workspace did not answer after 4 attempts. | Try again in a few minutes. |
 | "The agent could not start, because a limit of the plan is reached." | The plan has no room for the project's agent workspace, which counts as a workspace, or another limit of the plan is reached. | Delete a workspace that nobody needs, or ask an owner or admin for a larger plan. |
 | "This job did not start: the agent had no AI connection it could use." | An automation queued the job while the organisation had no shared AI connection the agent can use (see "What the agent sees and keeps"). | Ask an organisation owner or admin to check the organisation's AI settings. |
-| "This job was interrupted by a restart and never finished." | No answer arrived within the job's time and a minute more. | Start it again. |
+| "This job was interrupted by a restart and never finished." | No answer arrived within the job's time and a minute more. A new version of the service alone does not end a job: the agent works on in its workspace, the job shows **Starting** for a moment, and its answer is picked up. | Start it again. |
 | "The document or its spec was deleted before the agent started." | The target went away while the job waited. | Nothing to do. |
 
 Your document is unchanged in every case.

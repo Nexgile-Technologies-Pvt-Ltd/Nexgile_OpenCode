@@ -53,7 +53,7 @@ import { WebSocketRouteRegistry } from '../../../server.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { putWritingStandard } from '../../templates.ts'
-import { agentJobTokenSeconds, agentJobWaitsIdle, registerAgentJobJobs, sweepAgentJobs } from '../dispatcher.ts'
+import { agentJobTokenSeconds, agentJobWaitsIdle, handOnAgentJobs, registerAgentJobJobs, resetAgentJobShutdownForTests, sweepAgentJobs } from '../dispatcher.ts'
 import { agentJobsEnvOf } from '../env.ts'
 import { codeIndexEnvOf } from '../../../code-index/env.ts'
 import { searchCodeAcross } from '../../../code-index/search.ts'
@@ -1865,6 +1865,53 @@ describe('the concurrency limit', () => {
 })
 
 // ── A23, C9: the watchdog ───────────────────────────────────────────────────
+
+describe('the instance that waits for an answer stops (a deployment)', () => {
+  /** The next instance: it takes the job as soon as the queue gives it out. */
+  const nextInstance = async (id: string) => {
+    resetAgentJobShutdownForTests()
+    expect(await w.t.admin`update jobs set run_at = now() where kind = ${DISPATCH_JOB} and status = 'queued' and payload->>'jobId' = ${id} returning id`).toHaveLength(1)
+    return dispatchAll()
+  }
+
+  test('its running job goes back to the queue, its turn goes on, and the next instance joins it and gets the answer', async () => {
+    const spec = await newSpec()
+    script = () => null
+    const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId }, freshApp())
+    await runQueued()
+    expect((await jobRow(id))!.status).toBe('running')
+    const before = requests.length
+
+    await handOnAgentJobs()
+    expect(await jobRow(id)).toMatchObject({ status: 'queued', startedAt: null, runnerSessionId: null, errorCode: null })
+    // Late for this instance: the next one asks the runner for it
+    runner.push('specs:agentJobFinished', [ENGINE_WS, result(id, { reply: DRAFT_REPLY })])
+    await tick(30)
+    expect((await jobRow(id))!.status).toBe('queued')
+
+    script = () => ({ reply: DRAFT_REPLY })
+    expect(await nextInstance(id)).toEqual([null])
+    expect(requests.slice(before).map((r) => r.jobId)).toEqual([id])
+    expect(await jobRow(id)).toMatchObject({ status: 'succeeded', errorCode: null })
+    expect((await suggestionsOf(spec.docs.requirements!)).length).toBeGreaterThan(0)
+    expect(stopsOf(id), 'the runner was not told to stop').toHaveLength(0)
+    // Its new wait has a watchdog of its own
+    expect(await w.t.admin`select 1 from jobs where kind = ${WATCHDOG_JOB} and payload->>'jobId' = ${id}`).toHaveLength(2)
+  })
+
+  test('a job that is just being dispatched is handed on too', async () => {
+    const spec = await newSpec()
+    script = () => null
+    const id = await created(P.editor, { kind: 'draft', target: 'requirements', specId: spec.specId }, freshApp())
+    await handOnAgentJobs()
+    expect(await runQueued()).toEqual([null])
+    await agentJobWaitsIdle()
+    expect((await jobRow(id))!.status).toBe('queued')
+    script = () => ({ reply: DRAFT_REPLY })
+    await nextInstance(id)
+    expect((await jobRow(id))!.status).toBe('succeeded')
+  })
+})
 
 describe('the watchdog', () => {
   test('a job still running after its timeout + 60 s (the instance that waited restarted) ends failed / lost', async () => {
