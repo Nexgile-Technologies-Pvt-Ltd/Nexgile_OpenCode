@@ -25,6 +25,7 @@ import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person
 import { createAuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import { changeFlag } from '../../flags/store.ts'
+import { breakTags, chunkMarkdown } from '../../knowledge/chunker.ts'
 import { WebSocketRouteRegistry } from '../../server.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { createRunnerServices, type RunnerServices } from '../../modules/runners/index.ts'
@@ -171,14 +172,22 @@ async function aFile(markdown: string, o: { name?: string; orgId?: string; proje
   await w.t.admin`
     insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by, created_at, updated_at)
     values (${id}, ${orgId}, ${o.projectId ?? null}, ${o.name ?? `standards-${++files}.md`}, ${o.kind ?? 'file'}, 1, ${o.status ?? 'ready'}, ${P.orgOwner.userId}, ${new Date(w.clock.now)}, ${new Date(w.clock.now)})`
-  if (markdown) await w.t.admin`insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text) values (${orgId}, ${id}, 1, ${o.projectId ?? null}, 0, '{}', '', ${markdown})`
+  await indexed(orgId, id, 1, markdown, o.projectId)
   return id
+}
+/** The file's text in the index, cut into pieces as the ingest cuts it. */
+async function indexed(orgId: string, fileId: string, version: number, markdown: string, projectId?: string): Promise<void> {
+  for (const c of chunkMarkdown(markdown)) {
+    await w.t.admin`
+      insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text)
+      values (${orgId}, ${fileId}, ${version}, ${projectId ?? null}, ${c.ordinal}, array(select jsonb_array_elements_text((${{ path: c.headingPath }}::jsonb) -> 'path')), ${breakTags(c.headingText)}, ${breakTags(c.text)})`
+  }
 }
 /** A new version of the file, as the ingest writes it. */
 async function newVersion(fileId: string, markdown: string): Promise<void> {
   await w.t.admin`delete from knowledge_chunks where file_id = ${fileId}`
   const [f] = (await w.t.admin`update knowledge_files set current_version = current_version + 1, status = 'ready', updated_at = ${new Date(w.clock.now)} where id = ${fileId} returning org_id, current_version`) as [{ org_id: string; current_version: number }]
-  await w.t.admin`insert into knowledge_chunks (org_id, file_id, version, ordinal, heading_path, heading_text, text) values (${f.org_id}, ${fileId}, ${f.current_version}, 0, '{}', '', ${markdown})`
+  await indexed(f.org_id, fileId, f.current_version, markdown)
 }
 
 const TEN = [
@@ -374,6 +383,21 @@ describe('reading a standards file', () => {
     const back = (await standards()).files[0]!
     expect(back.rules.map((r) => r.number)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'])
     expect(back.rules.find((r) => r.number === '9')!.id).toBe(file.rules[8]!.id)
+  })
+
+  test('the rules of a long file are whole: a list without blank lines, a rule longer than a piece of the index, and paragraphs that belong to a rule', async () => {
+    await noStandards()
+    const tight = Array.from({ length: 40 }, (_, i) => `${i + 1}. Every service of group ${i + 1} must write an audit record of each change. The record names the person, the time and the reason ${i + 1}.`)
+    const reasons = Array.from({ length: 14 }, (_, i) => `Reason ${i + 1} is that a second copy of the same amount drifts away from the first one after a while, and nobody sees it.`)
+    const markdown = ['# Standards', '', '## Audit', '', ...tight, '', '## Amounts', '', `41. Amounts are kept once. ${reasons.join(' ')}`, '', '42. Refunds follow the payment.', '', '    This holds for partial refunds too.', '', `43. ${'Nobody reads a rule this long. '.repeat(90)}`].join('\n')
+    const file = await mark(await aFile(markdown), P.architect.userId)
+    expect(file.rules.map((r) => r.number)).toEqual(Array.from({ length: 43 }, (_, i) => String(i + 1)))
+    expect(file.rules.slice(0, 40).filter((r, i) => r.text.replaceAll('\n', ' ') !== tight[i]!.replace(/^\d+\. /, ''))).toEqual([])
+    expect(file.rules[40]!.text.replaceAll('\n', ' ')).toBe(`Amounts are kept once. ${reasons.join(' ')}`)
+    expect(file.rules[41]!.text).toBe('Refunds follow the payment.\nThis holds for partial refunds too.')
+    // what is too long for a rule is said, not cut in silence
+    expect(file.rules[42]!.text).toHaveLength(2_000)
+    expect(file.problems).toEqual([{ code: 'too_long', numbers: ['43'] }])
   })
 
   test('a file that cannot be read any more keeps its rules and says so; one without rules or text says that; one still being converted, or that waits for a decision about its personal data, waits', async () => {

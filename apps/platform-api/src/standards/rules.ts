@@ -16,7 +16,8 @@
 import type { OrgTx } from '@nexgile/db'
 import { parseStandards, sameRuleText, type StandardLevel } from '@nexgile/spec-model/standards'
 import type { StandardPerson, StandardRuleRef, StandardsFileProblem } from '@nexgile/platform-client'
-import { knowledgeFileText } from '../knowledge/text.ts'
+import { joinLongParagraphs } from '../knowledge/chunker.ts'
+import { knowledgeFileSections } from '../knowledge/text.ts'
 import { ApiError } from '../http/errors.ts'
 
 export const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
@@ -83,6 +84,15 @@ export interface ReadStandardsResult {
   retired: number
 }
 
+/**
+ * A file's text for `parseStandards`. The index keeps a list of rules without blank lines between them as one long
+ * paragraph in several pieces; put together again by a line break, no rule ends where a piece did.
+ */
+async function rulesTextOf(tx: OrgTx, fileId: string): Promise<string> {
+  const read = await knowledgeFileSections(tx, fileId)
+  return (read?.sections ?? []).flatMap((s) => [...s.headings.map((h) => `${'#'.repeat(Math.min(h.depth, 6))} ${h.text}`), joinLongParagraphs(s.text, '\n')]).join('\n\n')
+}
+
 /** Minutes without an edit before a note in the editor is read again: a rule is not read half written. */
 export const NOTE_QUIET_MS = 5 * 60_000
 
@@ -99,7 +109,7 @@ export async function readStandardsFile(tx: OrgTx, standardId: string, at: Date)
   const none = { added: 0, changed: 0, retired: 0 }
   // while a new version is read, or waits for a decision about its personal data, the rules of the one before it stay
   if (file.fileStatus === 'uploading' || file.fileStatus === 'processing' || file.fileStatus === 'held') return { status: file.status, ...none }
-  const text = file.fileStatus === 'ready' ? ((await knowledgeFileText(tx, file.fileId))?.markdown ?? '') : ''
+  const text = file.fileStatus === 'ready' ? await rulesTextOf(tx, file.fileId) : ''
   const parsed = text.trim() ? parseStandards(text) : null
   const problems: StandardsFileProblem[] = parsed ? parsed.problems : [{ code: 'no_text' }]
   const status = parsed && parsed.rules.length > 0 ? 'ready' : 'unreadable'

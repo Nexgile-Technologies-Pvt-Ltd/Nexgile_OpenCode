@@ -88,7 +88,7 @@ function cutText(text: string, room: number): Unit[] {
   const units: Unit[] = []
   for (let from = 0; from < text.length; ) {
     const to = cutAt(text, from, room)
-    const part = text.slice(from, to).trim()
+    const part = from === 0 ? text.slice(0, to).trimEnd() : text.slice(from, to).trim()
     if (part) units.push({ text: part })
     from = to
   }
@@ -147,7 +147,8 @@ export function splitSection(text: string, max: number, overlap: number): string
   // Units: paragraphs, and a paragraph longer than `room` cut into parts of at most `room`.
   const units: Unit[] = []
   for (const paragraph of body.split(/\n[ \t]*\n+/)) {
-    const p = paragraph.trim()
+    // the space before its first line stays: it says that a paragraph belongs to the list entry above it
+    const p = paragraph.trimEnd()
     if (!p) continue
     if (p.length <= room) {
       units.push({ text: p })
@@ -215,8 +216,9 @@ export function joinPieces(pieces: readonly string[], overlap = CHUNK_OVERLAP_CH
 /**
  * TRC-2: the text of a section as `joinPieces` gives it, with the parts of a long paragraph in one piece again: there a
  * blank line stands where `splitSection` cut it. Two paragraphs of that length which only look like one are joined too.
+ * `between` stands where one was cut; without it a line break before an entry of a list, and a space before anything else.
  */
-export function joinLongParagraphs(text: string, max = CHUNK_MAX_CHARS, overlap = CHUNK_OVERLAP_CHARS): string {
+export function joinLongParagraphs(text: string, between?: string, max = CHUNK_MAX_CHARS, overlap = CHUNK_OVERLAP_CHARS): string {
   const room = max - overlap - 2
   if (text.length <= room) return text
   const out: string[] = []
@@ -224,7 +226,7 @@ export function joinLongParagraphs(text: string, max = CHUNK_MAX_CHARS, overlap 
   for (const next of text.split('\n\n')) {
     const whole = `${part} ${next}`
     const isCut = part.length >= Math.floor(room / 2) && whole.length > room && !part.startsWith('|') && !next.startsWith('|') && [0, 1].includes(cutAt(whole, 0, room) - part.length)
-    if (isCut) out.push(`${out.pop()!}${/^\s*(?:[-*+]|\p{N}{1,4}[.)])\s/u.test(next) ? '\n' : ' '}${next}`)
+    if (isCut) out.push(`${out.pop()!}${between ?? (/^\s*(?:[-*+]|\p{N}{1,4}[.)])\s/u.test(next) ? '\n' : ' ')}${next}`)
     else out.push(next)
     part = next
   }

@@ -5,7 +5,7 @@
  * have it once.
  */
 import { describe, expect, test } from 'bun:test'
-import { CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS, chunkMarkdown, joinPieces, overlapOf, sectionsOf, splitSection } from '../chunker.ts'
+import { CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS, chunkMarkdown, joinLongParagraphs, joinPieces, overlapOf, sectionsOf, splitSection } from '../chunker.ts'
 
 const words = (n: number, word = 'lorem') => Array.from({ length: n }, (_, i) => `${word}${i}`).join(' ')
 
@@ -183,5 +183,24 @@ describe('empty and odd input', () => {
 
   test('CRLF line ends and NUL characters are normalised', () => {
     expect(chunkMarkdown('# Title\r\n\r\nLine one.\u0000\r\nLine two.')).toEqual([{ ordinal: 0, headingPath: ['Title'], headingText: 'Title', text: 'Line one.\nLine two.' }])
+  })
+})
+
+describe('a long text put together again', () => {
+  test('a paragraph keeps the space before it, which says that it belongs to the list entry above', () => {
+    const text = `1. First entry.\n\n   Its second paragraph.\n\n${'Filler sentence. '.repeat(100).trim()}\n\n2. Second entry.\n\n    Its second paragraph.`
+    const pieces = splitSection(text, CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS)
+    expect(pieces.length).toBeGreaterThan(1)
+    const whole = joinPieces(pieces)
+    expect(whole).toContain('1. First entry.\n\n   Its second paragraph.')
+    expect(whole).toContain('2. Second entry.\n\n    Its second paragraph.')
+  })
+
+  test('the parts of a list without blank lines are joined with what the reader asks for', () => {
+    const list = Array.from({ length: 60 }, (_, i) => `2.${i + 1} A rule of the list. Its second sentence ${i + 1}.`)
+    const cut = joinPieces(splitSection(list.join('\n'), CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS))
+    expect(cut).toContain('\n\n')
+    expect(joinLongParagraphs(cut, '\n').split(/\n(?=2\.\d)/).map((entry) => entry.replaceAll('\n', ' '))).toEqual(list)
+    expect(joinLongParagraphs(cut)).not.toContain('\n\n')
   })
 })

@@ -14,7 +14,8 @@ Specs, **Standards** (every member reads the page; an Owner or Admin of the orga
 
 1. Add a file with numbered rules to the organisation's [knowledge](knowledge.md), or write a note there. Its rules
    start with their number: `3. Every service keeps its data in PostgreSQL.` A nested number (`2.4`), `Rule 3:` and
-   numbered headings with their text work too. Everything else in the file is left out.
+   numbered headings with their text work too. Where a file has numbered rules in its text, its numbered headings are
+   taken for chapters and are no rules. Everything else in the file is left out.
 2. **Mark a file as Standards**. Whoever marks it owns its rules until somebody else is named. An organisation has at
    most 10 such files with 200 rules each. The page says what was wrong with a file: no rule found, a number used twice
    (the first counts), rules that were cut at 2,000 characters.
