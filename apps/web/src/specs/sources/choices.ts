@@ -4,7 +4,7 @@
  * items, the comments of the document, and for the side of an open point (REG-1) the project's documents with their
  * sentences. The server checks each choice again with the person's rights; a list here only helps to find it.
  */
-import type { KnowledgeFile, SpecCommentThread } from '@nexgile/platform-client'
+import type { KnowledgeFile, Spec, SpecCommentThread } from '@nexgile/platform-client'
 import { documentPassages } from '@nexgile/spec-model/markdown-sections'
 import { quotePieces } from '@nexgile/spec-model/quote-pieces'
 import { formatNumber } from '../../format'
@@ -123,13 +123,45 @@ export async function workItemChoices(client: SourcesClient, at: { orgId: string
   return { items: page.items.filter((hit) => hit.objectType === 'work_item').map((hit) => ({ id: hit.objectId, text: hit.anchor.key ? `${hit.anchor.key} ${hit.title}` : hit.title, note: '' })), more: page.nextCursor !== null }
 }
 
-/** The project's documents that the search finds for `query`, each once. */
+/** At most this many pages of a project's specs are read for their names. */
+const SPEC_PAGES = 10
+
+/** The documents of the specs whose name or address holds every word of `query`: a document's text need not say what its spec is called. */
+async function documentsOfNamedSpecs(client: SourcesClient, at: { orgId: string; projectId: string }, query: string): Promise<Choice[]> {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const named: Choice[] = []
+  let cursor: string | null = null
+  for (let page = 0; page < SPEC_PAGES; page++) {
+    const specs: { items: Spec[]; nextCursor: string | null } = await client.call('specs.specs.list', { params: at, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+    for (const spec of specs.items) {
+      const name = `${spec.title} ${spec.slug}`.toLowerCase()
+      if (words.every((w) => name.includes(w))) named.push(...spec.documents.map((d) => ({ id: d.id, text: d.title, note: spec.slug })))
+    }
+    cursor = specs.nextCursor
+    if (cursor === null) break
+  }
+  return named
+}
+
+/** The project's documents that hold the words of `query`, those of the specs it names first. One of the two that fails leaves the other; both failing is a failure. */
 export async function documentChoices(client: SourcesClient, at: { orgId: string; projectId: string }, query: string): Promise<Choices> {
   if (!query.trim()) return { items: [], more: false }
-  const page = await client.call('specs.search.query', { params: { orgId: at.orgId }, query: { q: Array.from(query.trim()).slice(0, 200).join(''), projectId: at.projectId, type: 'document', limit: PER_LIST } })
+  const [named, page] = await Promise.allSettled([
+    documentsOfNamedSpecs(client, at, query),
+    client.call('specs.search.query', { params: { orgId: at.orgId }, query: { q: Array.from(query.trim()).slice(0, 200).join(''), projectId: at.projectId, type: 'document', limit: PER_LIST } }),
+  ])
+  if (named.status === 'rejected' && page.status === 'rejected') throw page.reason
   const found = new Map<string, Choice>()
-  for (const hit of page.items) if (hit.objectType === 'document' && hit.documentId && !found.has(hit.documentId)) found.set(hit.documentId, { id: hit.documentId, text: hit.title, note: hit.specSlug ?? hit.documentName ?? '' })
-  return { items: [...found.values()], more: page.nextCursor !== null }
+  if (named.status === 'fulfilled') for (const one of named.value.slice(0, PER_LIST)) found.set(one.id, one)
+  const hits = new Set<string>()
+  // a found document says its own title, wherever it stands in the list
+  if (page.status === 'fulfilled')
+    for (const hit of page.value.items)
+      if (hit.objectType === 'document' && hit.documentId && !hits.has(hit.documentId)) {
+        hits.add(hit.documentId)
+        found.set(hit.documentId, { id: hit.documentId, text: hit.title, note: hit.specSlug ?? hit.documentName ?? '' })
+      }
+  return { items: [...found.values()], more: (page.status === 'fulfilled' && page.value.nextCursor !== null) || (named.status === 'fulfilled' && named.value.length > PER_LIST) }
 }
 
 /** The sentences of a document that hold every word of `query`, read from its text as it is stored. */

@@ -4,7 +4,7 @@ import { CreateRequirementSourceBody } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
 import { comment, thread } from '../../comments/__tests__/fixtures'
 import { bodyOf, checkAdd, emptyValues, webAddress, type AddKind, type AddValues } from '../add-source'
-import { commentChoices, fileChoices, quoteChoices, workItemChoices } from '../choices'
+import { commentChoices, documentChoices, fileChoices, quoteChoices, workItemChoices } from '../choices'
 import type { SourcesClient } from '../store'
 import { FILE, ORG, PROJECT } from './fixtures'
 
@@ -113,6 +113,24 @@ describe('what can be chosen', () => {
     expect(calls).toHaveLength(0)
     expect((await workItemChoices(client, at, 'bank')).items).toEqual([{ id: 'w', text: 'SHOP-7 Ask the bank', note: '' }])
     expect(calls[0]!.input.query).toMatchObject({ q: 'bank', projectId: PROJECT, type: 'work_item' })
+  })
+  test('a document is found by its words and by the name of its spec', async () => {
+    const spec = (slug: string, title: string, ids: string[]) => ({ slug, title, documents: ids.map((id) => ({ id, kind: 'requirements', title: `Title of ${id}` })) })
+    const answers: Record<string, unknown> = {
+      'specs.specs.list': { items: [spec('telemetry-gaps', 'Gaps in the telemetry', ['r', 'd']), spec('orders', 'Orders', ['o'])], nextCursor: null },
+      'specs.search.query': { items: [{ objectType: 'document', documentId: 'd', title: 'Entwurf', specSlug: 'telemetry-gaps' }, { objectType: 'document', documentId: 'x', title: 'Rules', specSlug: null, documentName: 'rules' }], nextCursor: null },
+    }
+    const { client, calls } = answering(answers)
+    expect(await documentChoices(client, at, ' ')).toEqual({ items: [], more: false })
+    expect(calls).toHaveLength(0)
+    const both = [{ id: 'r', text: 'Title of r', note: 'telemetry-gaps' }, { id: 'd', text: 'Entwurf', note: 'telemetry-gaps' }, { id: 'x', text: 'Rules', note: 'rules' }]
+    expect(await documentChoices(client, at, 'Telemetry')).toEqual({ items: both, more: false })
+    expect((await documentChoices(client, at, 'telemetry-gaps')).items.map((d) => d.id)).toEqual(['r', 'd', 'x'])
+    expect((await documentChoices(client, at, 'telemetry orders')).items.map((d) => d.id)).toEqual(['d', 'x'])
+    answers['specs.search.query'] = new Error('down')
+    expect((await documentChoices(client, at, 'orders')).items.map((d) => d.id)).toEqual(['o'])
+    answers['specs.specs.list'] = new Error('down')
+    await expect(documentChoices(client, at, 'orders')).rejects.toThrow('down')
   })
   test('comments by their words or author, the newest first, none that was deleted', () => {
     const threads = [

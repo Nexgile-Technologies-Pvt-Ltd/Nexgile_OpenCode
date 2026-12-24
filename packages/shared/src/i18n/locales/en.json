@@ -18431,7 +18431,7 @@
   "specs.openPoints.add.datedOnFile": "Optional. Without a date, the day its version was added is shown.",
   "specs.openPoints.add.dayWrong": "Enter a date.",
   "specs.openPoints.add.description": "Name the question and what each side says. The words are taken from the source itself, so everyone can check them.",
-  "specs.openPoints.add.documentHint": "Type words of its title or its text.",
+  "specs.openPoints.add.documentHint": "Type the name of its spec, or words of its title or its text.",
   "specs.openPoints.add.documentList": "Documents",
   "specs.openPoints.add.documentMissing": "Choose a document.",
   "specs.openPoints.add.documentSearch": "Find the document",
