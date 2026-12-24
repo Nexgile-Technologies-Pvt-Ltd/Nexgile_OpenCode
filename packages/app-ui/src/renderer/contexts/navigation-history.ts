@@ -61,6 +61,29 @@ export function shouldOpenDefaultRoute({
 }
 
 /**
+ * How the app shell leaves a settings route on a wide screen, where Settings is a window over the current view: `back` to
+ * the view before it, or `replace` it with the chats when the address was the first one. `null`: nothing to do, or not
+ * yet. Before the address is restored a navigation does not hold: the restore would put the settings page back.
+ */
+export function settingsRedirect({
+  isCompact,
+  isOnSettings,
+  isRestored,
+  redirected,
+  canGoBack,
+}: {
+  isCompact: boolean
+  isOnSettings: boolean
+  isRestored: boolean
+  /** This visit was sent on already; the back navigation has not landed yet */
+  redirected: boolean
+  canGoBack: boolean
+}): 'back' | 'replace' | null {
+  if (isCompact || !isOnSettings || !isRestored || redirected) return null
+  return canGoBack ? 'back' : 'replace'
+}
+
+/**
  * Whether a session that has just been made takes over the focused panel. Making one takes a
  * moment (longer on a busy machine); if the panel moved in that time, the person chose somewhere
  * newer and stays there. The session is still made and listed. (#287: the empty history view's

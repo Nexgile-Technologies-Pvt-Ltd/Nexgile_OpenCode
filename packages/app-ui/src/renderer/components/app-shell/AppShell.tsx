@@ -176,6 +176,7 @@ import {
   isWorkItemsNavigation,
   type NavigationState,
 } from "@/contexts/NavigationContext"
+import { settingsRedirect } from "@/contexts/navigation-history"
 import type { SettingsSubpage } from "../../../shared/types"
 import { SourcesListPanel } from "./SourcesListPanel"
 import { SkillsListPanel } from "./SkillsListPanel"
@@ -406,7 +407,7 @@ function AppShellContent({
   const sessionListHandleRef = React.useRef<HTMLDivElement>(null)
   const [session, setSession] = useSession()
   const { resolvedMode, isDark, setMode } = useTheme()
-  const { canGoBack, canGoForward, goBack, goForward, navigateToSource, navigateToSession } = useNavigation()
+  const { isRestored, canGoBack, canGoForward, goBack, goForward, navigateToSource, navigateToSession } = useNavigation()
 
   // Double-Esc interrupt feature: first Esc shows warning, second Esc interrupts
   const { handleEscapePress } = useEscapeInterrupt()
@@ -2064,11 +2065,12 @@ function AppShellContent({
       return
     }
     setSettingsModalPage(navState.subpage ?? 'app')
-    if (settingsRedirectPendingRef.current) return
+    const redirect = settingsRedirect({ isCompact: isAutoCompact, isOnSettings: true, isRestored, redirected: settingsRedirectPendingRef.current, canGoBack })
+    if (!redirect) return
     settingsRedirectPendingRef.current = true
-    if (canGoBack) goBack()
-    else navigate(routes.view.allSessions())
-  }, [isAutoCompact, navState, canGoBack, goBack])
+    if (redirect === 'back') goBack()
+    else navigate(routes.view.allSessions(), { replace: true })
+  }, [isAutoCompact, navState, isRestored, canGoBack, goBack])
 
   // Handler for What's New overlay
   const handleWhatsNewClick = useCallback(async () => {

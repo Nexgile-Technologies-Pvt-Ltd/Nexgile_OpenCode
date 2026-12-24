@@ -33,6 +33,8 @@ export interface NavigateOptions {
   targetLaneId?: 'main'
   /** Skip auto-selecting first item when navigating to a list view (used when closing panels) */
   skipAutoSelect?: boolean
+  /** Take the place of the current history entry: Back then leads to what was before it, not to it */
+  replace?: boolean
 }
 
 /**
@@ -63,10 +65,10 @@ export function listenForNavigate(
   target: Pick<Window, 'addEventListener' | 'removeEventListener'> = window,
 ): () => void {
   const onNavigate = (event: Event) => {
-    const detail = (event as CustomEvent<{ route?: Route; newPanel?: boolean; targetLaneId?: 'main' } | undefined>).detail
+    const detail = (event as CustomEvent<{ route?: Route; newPanel?: boolean; targetLaneId?: 'main'; replace?: boolean } | undefined>).detail
     if (!detail?.route) return
-    const { route, newPanel, targetLaneId } = detail
-    void handler.current(route, newPanel ? { newPanel, targetLaneId } : undefined)
+    const { route, newPanel, targetLaneId, replace } = detail
+    void handler.current(route, newPanel ? { newPanel, targetLaneId } : replace ? { replace } : undefined)
   }
   target.addEventListener(NAVIGATE_EVENT, onNavigate)
   return () => target.removeEventListener(NAVIGATE_EVENT, onNavigate)

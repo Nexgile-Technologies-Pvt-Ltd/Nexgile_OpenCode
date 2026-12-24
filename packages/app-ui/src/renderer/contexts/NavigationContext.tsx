@@ -117,6 +117,8 @@ interface NavigationContextValue {
   navigate: (route: Route, options?: NavigateOptions) => void | Promise<void>
   /** Check if navigation is ready */
   isReady: boolean
+  /** Whether the address the page was opened with has been restored: a navigation made before that may not hold */
+  isRestored: boolean
   /** Unified navigation state — derived from focused panel + right sidebar */
   navigationState: NavigationState
   /** Whether we can go back in history */
@@ -219,6 +221,7 @@ export function NavigationProvider({
 
   const [canGoBack, setCanGoBack] = useState(false)
   const [canGoForward, setCanGoForward] = useState(false)
+  const [isRestored, setIsRestored] = useState(false)
 
   // Sequence numbers stored in history.state for tracking position
   const historySeqRef = useRef(0)                // Current history position
@@ -971,10 +974,16 @@ export function NavigationProvider({
 
         // Update the focused panel's route (atom update is synchronous)
         // The panelStack atom subscription detects the route change and calls syncUrl(true)
+        const suppressed = suppressPushRef.current
+        if (options?.replace) suppressPushRef.current = true
         store.set(updateFocusedPanelRouteAtom, finalRoute)
+        if (options?.replace) {
+          suppressPushRef.current = suppressed
+          lastSemanticHistoryKeyRef.current = getSemanticHistoryKey()
+        }
       }
     },
-    [isReady, handleActionNavigation, resolveAutoSelection, store, pushPanel, workspaceId]
+    [isReady, handleActionNavigation, resolveAutoSelection, store, pushPanel, workspaceId, getSemanticHistoryKey]
   )
 
   // =========================================================================
@@ -1134,6 +1143,7 @@ export function NavigationProvider({
     history.replaceState({ seq: 0 }, '', window.location.href)
     historySeqRef.current = 0
     historyMaxSeqRef.current = 0
+    setIsRestored(true)
 
     requestAnimationFrame(() => {
       suppressPushRef.current = false
@@ -1327,6 +1337,7 @@ export function NavigationProvider({
       value={{
         navigate,
         isReady,
+        isRestored,
         navigationState,
         canGoBack,
         canGoForward,

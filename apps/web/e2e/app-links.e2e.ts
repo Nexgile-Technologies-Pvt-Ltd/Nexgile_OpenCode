@@ -7,6 +7,7 @@
  *   new chat starts one.
  * - A link in an answer gets a chat ready but never sends its text or gives the chat full rights, and never deletes.
  * - Deleting an AI connection asks first, in the app's own dialog; Cancel keeps it.
+ * - The address of a settings page is gone from the history once its window stands over the chats.
  *
  * Needs runner containers (`NEEDS_RUNNER_CONTAINERS`).
  */
@@ -99,6 +100,18 @@ test.describe('links and questions of the workspace app', () => {
     await pickDelete(rows.last())
     await question.getByRole('button', { name: en('common.delete'), exact: true }).click()
     await expect(rows).toHaveCount(1)
+
+    // The address of a settings page (#1198): one window over the chats. Closing it leaves them, and Back does not open it again
+    await page.goto(`${new URL(page.url()).pathname}?route=settings%2Fai`)
+    const settings = page.getByRole('dialog', { name: en('sidebar.settings'), exact: true })
+    await expect(settings.getByTestId('add-connection')).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByTestId('add-connection')).toHaveCount(1)
+    await expect.poll(() => routeOf(page.url())).toMatch(/^allSessions/)
+    await settings.getByRole('button', { name: en('common.close'), exact: true }).click()
+    await expect(settings).toHaveCount(0)
+    await expect(messageBox).toBeVisible()
+    await expect(page.getByTestId('add-connection')).toHaveCount(0)
+    expect(await page.evaluate(() => (history.state as { seq?: number } | null)?.seq), 'the chats took the place of the address').toBe(0)
     await settled(page)
   })
 })

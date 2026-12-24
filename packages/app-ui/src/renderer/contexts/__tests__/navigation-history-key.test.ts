@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { buildSemanticHistoryKey, canRunInitialRestore, shouldFollowNewSession, shouldOpenDefaultRoute } from '../navigation-history'
+import { buildSemanticHistoryKey, canRunInitialRestore, settingsRedirect, shouldFollowNewSession, shouldOpenDefaultRoute } from '../navigation-history'
 
 describe('buildSemanticHistoryKey', () => {
   it('changes when focused panel index changes even if routes are identical', () => {
@@ -83,5 +83,24 @@ describe('shouldFollowNewSession (#287)', () => {
   })
   it('a panel that moved while the session was being made stays where the person went', () => {
     expect(shouldFollowNewSession('allSessions', 'artifacts/packing-list-8b9fbe')).toBe(false)
+  })
+})
+
+describe('settingsRedirect (#1198)', () => {
+  const visit = { isCompact: false, isOnSettings: true, isRestored: true, redirected: false, canGoBack: false }
+
+  it('waits for the restore of the address, which would put the settings page back', () => {
+    expect(settingsRedirect({ ...visit, isRestored: false })).toBeNull()
+    expect(settingsRedirect(visit)).toBe('replace')
+  })
+
+  it('goes back to the view the settings were opened from, once per visit', () => {
+    expect(settingsRedirect({ ...visit, canGoBack: true })).toBe('back')
+    expect(settingsRedirect({ ...visit, canGoBack: true, redirected: true })).toBeNull()
+  })
+
+  it('leaves the narrow layout\'s settings page and every other view alone', () => {
+    expect(settingsRedirect({ ...visit, isCompact: true })).toBeNull()
+    expect(settingsRedirect({ ...visit, isOnSettings: false })).toBeNull()
   })
 })
