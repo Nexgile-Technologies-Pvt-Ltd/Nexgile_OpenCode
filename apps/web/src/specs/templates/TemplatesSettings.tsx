@@ -384,7 +384,9 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
                   </div>
                 )}
                 <p id={`${id}-size`} className={`text-label-sm tabular-nums ${tooLong ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
-                  {t('specs.project.templates.size', { kb: (bytes / 1024).toFixed(1), max: Math.round(limit / 1024) })}
+                  {tooLong
+                    ? t('specs.project.templates.tooLong', { kb: Math.round(limit / 1024) })
+                    : t('specs.project.templates.size', { kb: (Math.ceil(bytes / 102.4) / 10).toFixed(1), max: Math.round(limit / 1024) })}
                 </p>
                 {confirmReset && <p className="w-full text-label-sm text-muted-foreground">{t('specs.project.templates.resetHint')}</p>}
               </footer>

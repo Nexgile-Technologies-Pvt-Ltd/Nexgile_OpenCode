@@ -128,6 +128,8 @@ test('a work item template over 16 KB cannot be saved; a project Viewer reads th
   await text(page).fill('a'.repeat(16 * 1024 + 1))
   await expect(text(page)).toHaveAttribute('aria-invalid', 'true')
   await expect(page.locator('[data-template-save]')).toBeDisabled()
+  // not "16.0 KB of 16 KB", which looks as if it fitted
+  await expect(page.getByText(en('specs.project.templates.tooLong', { kb: 16 }), { exact: true })).toBeVisible()
   await text(page).fill('## Why {{title}}\n')
   await page.locator('[data-template-save]').click()
   await expect(typeButton(page, 'work-item')).toHaveAttribute('data-template-customised', '')
