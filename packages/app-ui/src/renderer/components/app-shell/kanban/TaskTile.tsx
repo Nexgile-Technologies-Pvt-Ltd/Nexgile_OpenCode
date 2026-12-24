@@ -6,7 +6,7 @@ import { AnimatedCollapsibleContent, StarSpinner } from '@nexgile/ui'
 import { DEFAULT_MODEL, getModelShortName } from '@config/models'
 import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
 import { cn } from '@/lib/utils'
-import { getProviderIcon } from '@/lib/provider-icons'
+import { getProviderIcon, providerIconClass } from '@/lib/provider-icons'
 import { formatShortAge } from '@/utils/session'
 import { kanbanLivePulseAtom } from '@/atoms/kanban'
 import { Button, IconButton } from '@/components/ui/button'
@@ -515,7 +515,12 @@ function AddSubtask({
                 className="field-surface inline-flex h-control-sm min-w-0 items-center gap-1 rounded-sm px-1.5 text-label-sm font-medium text-secondary"
               >
                 {selectedIcon ? (
-                  <img src={selectedIcon} alt="" className="size-3 shrink-0 rounded-[2px]" aria-hidden />
+                  <img
+                    src={selectedIcon}
+                    alt=""
+                    className={cn('size-3 shrink-0 rounded-[2px]', providerIconClass(selectedIcon))}
+                    aria-hidden
+                  />
                 ) : (
                   <span className="size-1.5 shrink-0 rounded-full bg-current text-tertiary" aria-hidden />
                 )}
@@ -532,7 +537,7 @@ function AddSubtask({
                       <img
                         src={resolveProviderIcon(group.provider)!}
                         alt=""
-                        className="size-3 rounded-[2px]"
+                        className={cn('size-3 rounded-[2px]', providerIconClass(resolveProviderIcon(group.provider)!))}
                         aria-hidden
                       />
                     )}

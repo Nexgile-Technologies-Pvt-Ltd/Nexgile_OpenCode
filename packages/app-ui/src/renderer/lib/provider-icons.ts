@@ -44,6 +44,15 @@ export const providerIcons = {
 
 export type ProviderIconKey = keyof typeof providerIcons
 
+/**
+ * Class of a provider's logo. The bundled logos are black drawings (Claude's alone has a colour of its own), and as
+ * pictures they take no text colour: the dark look turns them white, or they are black on near black.
+ */
+export function providerIconClass(iconUrl: string): string {
+  const bundled = Object.values(providerIcons).includes(iconUrl)
+  return bundled && iconUrl !== providerIcons.anthropic ? 'dark:invert' : ''
+}
+
 /** Human-readable provider names */
 const providerDisplayNames: Record<string, string> = {
   anthropic: 'Anthropic',

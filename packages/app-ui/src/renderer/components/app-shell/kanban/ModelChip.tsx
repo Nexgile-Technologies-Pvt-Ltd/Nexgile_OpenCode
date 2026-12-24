@@ -1,5 +1,5 @@
 import { getModelById } from '@config/models'
-import { getProviderIcon } from '@/lib/provider-icons'
+import { getProviderIcon, providerIconClass } from '@/lib/provider-icons'
 import { cn } from '@/lib/utils'
 
 interface ModelChipProps {
@@ -32,7 +32,7 @@ export function ModelChip({ model, short = false, className }: ModelChipProps) {
       )}
     >
       {iconUrl ? (
-        <img src={iconUrl} alt="" className="size-3 shrink-0 rounded-[2px]" aria-hidden />
+        <img src={iconUrl} alt="" className={cn('size-3 shrink-0 rounded-[2px]', providerIconClass(iconUrl))} aria-hidden />
       ) : (
         <span className="size-1.5 shrink-0 rounded-full bg-current text-tertiary" aria-hidden />
       )}

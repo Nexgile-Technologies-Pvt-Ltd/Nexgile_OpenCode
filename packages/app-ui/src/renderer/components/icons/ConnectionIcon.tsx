@@ -12,7 +12,8 @@
  */
 
 import { Brain } from 'lucide-react'
-import { getProviderIcon } from '@/lib/provider-icons'
+import { getProviderIcon, providerIconClass } from '@/lib/provider-icons'
+import { cn } from '@/lib/utils'
 import { getModelDisplayName } from '@config/models'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@nexgile/ui'
 import type { LlmConnectionWithStatus } from '../../../shared/types'
@@ -41,7 +42,7 @@ export function ConnectionIcon({ connection, size = 16, className = '', showTool
       alt=""
       width={size}
       height={size}
-      className={`rounded-[3px] flex-shrink-0 ${className}`}
+      className={cn('rounded-[3px] flex-shrink-0', providerIconClass(providerIcon), className)}
       style={{ width: size, height: size }}
     />
   ) : (
