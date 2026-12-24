@@ -212,6 +212,11 @@ describe('the sentence of a target', () => {
     expect(measuredText(limitOf(run, null, 10), 'duration', 'en')).toBe('490 minutes');
   });
 
+  test('99.99 percent is not 100', () => {
+    expect([99.99, 99.9456, 99.9996, 99.5, 100, 99, 97.25, 4.567].map((v) => measuredText(v, 'share', 'en'))).toEqual(['99.99%', '99.946%', '99.9996%', '99.5%', '100%', '99%', '97.3%', '4.57%']);
+    expect(measuredText(99.95, 'share', 'de')).toBe('99,95 %');
+  });
+
   test('every kind in each language passes the grammar and the check for vague words, and names the average, the worst day and its date', () => {
     const all = seriesOf([
       ...month('Nightly run: start', 'time', () => '22:00'),

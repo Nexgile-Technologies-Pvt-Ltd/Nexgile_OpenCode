@@ -210,7 +210,7 @@ describe('the sender sees', () => {
     const left = { id: id(3), name: 'Leo Left', active: false, counts: counts({ waiting: 2 }) }
     const html = view(progress({ attention: { nobody: 3, wrong: 1, disagree: 2 }, people: [left, { id: null, name: null, active: false, counts: counts({ waiting: 1 }) }, { ...left, id: id(4), name: 'Gone Fully', counts: counts({ confirmed: 4 }) }] }), { ...NO_PROGRESS_FILTERS, show: 'nobody' })
     const text = textOf(html)
-    expect(text).toContain('Needs you 3 rules that need somebody else to answer 1 rule that is not right, and nobody wrote what is 2 rules on which people disagree 2 rules wait for Leo Left, who can no longer answer Pass on 1 rule waits for Deleted accounts, who can no longer answer Pass on')
+    expect(text).toContain('Needs you 3 rules that need somebody else to answer 1 rule that is not right, and no correction of it waits in the document 2 rules on which people disagree 2 rules wait for Leo Left, who can no longer answer Pass on 1 rule waits for Deleted accounts, who can no longer answer Pass on')
     expect([...html.matchAll(/data-progress-gone="([^"]+)"/g)].map((m) => m[1])).toEqual([id(3), 'deleted'])
     // each of them once: not again in their line of the table
     expect(html.match(/data-progress-pass-on=/g)).toHaveLength(2)

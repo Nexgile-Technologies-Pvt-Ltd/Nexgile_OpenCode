@@ -108,8 +108,8 @@ Who may edit the project's documents sees at `/specs/<project>/checks/progress` 
 were sent or only for their own: how many rules are confirmed, how many answers are still to come, by person and by
 feature. The numbers change while people answer.
 
-**Needs you** lists what does not go on by itself: rules that need somebody else to answer, rules that are not right and nobody
-wrote what is, rules on which people disagree, and rules that wait for somebody who can no longer answer. Each leads to
+**Needs you** lists what does not go on by itself: rules that need somebody else to answer, rules that are not right and no
+correction of them waits in the document (nobody wrote what is right, it could not be suggested, or an open point asks whether the code is wrong), rules on which people disagree, and rules that wait for somebody who can no longer answer. Each leads to
 its rules, with every answer, its date and the words it was about. A rule whose open point is decided or dismissed
 needs nothing more: it leaves the list, and leads to the decision. An answer given after that brings it back.
 

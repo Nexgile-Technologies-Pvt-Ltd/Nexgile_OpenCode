@@ -73,6 +73,11 @@ const UNITS: Readonly<Record<SpecLanguage, { seconds: string; minutes: string; s
   fr: { seconds: 'secondes', minutes: 'minutes', sizes: ['octets', 'Ko', 'Mo', 'Go', 'To', 'Po'], hourly: 'par heure' },
 };
 const digits = (value: number, places: number) => Number(value.toPrecision(places));
+/** Three digits; of 99.99 percent what is missing to 100 is what counts, so that says two digits: it is not "100". */
+function shareDigits(value: number): number {
+  const missing = 100 - value;
+  return missing > 0 && missing < 1 ? Number(value.toFixed(Math.min(6, Math.ceil(-Math.log10(missing)) + 1))) : digits(value, 3);
+}
 
 /** A value in the words of a language: `640 ms`, `90 seconds`, `450 minutes`, `04:50`, `1,200,000`, `310 GB`. */
 export function measuredText(value: number, dimension: MeasuredDimension, language: SpecLanguage): string {
@@ -91,7 +96,7 @@ export function measuredText(value: number, dimension: MeasuredDimension, langua
     case 'rate':
       return `${write(value < 100 ? digits(value, 3) : Math.round(value))} ${u.hourly}`;
     case 'share':
-      return language === 'en' ? `${write(digits(value, 3))}%` : `${write(digits(value, 3))} %`;
+      return `${write(shareDigits(value))}${language === 'en' ? '' : ' '}%`;
     default:
       return write(value < 100 ? digits(value, 3) : Math.round(value));
   }
