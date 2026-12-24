@@ -32,6 +32,7 @@ import { useChannelAvailable } from '@/hooks/useChannelAvailable'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
 import { ChatHeader } from '@/components/app-shell/chat-header/ChatHeader'
 import { toast } from 'sonner'
+import { ipcErrorMessage } from '@/lib/ipc-error'
 import { useAppShellContext, usePendingPermission, usePendingCredential, useSessionOptionsFor, useSession as useSessionData } from '@/context/AppShellContext'
 import { rendererPerf } from '@/lib/perf'
 import { isAbsolutePath } from '@/lib/drafts'
@@ -642,7 +643,12 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   }, [workingDirectory, session?.sessionFolderPath, additionalDirectories])
   const handleWorkingDirectoryChange = React.useCallback(async (path: string) => {
     if (!session) return
-    await window.electronAPI.sessionCommand(session.id, { type: 'updateWorkingDirectory', dir: path })
+    try {
+      await window.electronAPI.sessionCommand(session.id, { type: 'updateWorkingDirectory', dir: path })
+    } catch (error) {
+      // The cloud's runner takes only folders of the checkouts, and says so
+      toast.error(ipcErrorMessage(error))
+    }
   }, [session])
 
   // Keeps the link click (`click`) on every path, so the file-link menu opens next to the link.

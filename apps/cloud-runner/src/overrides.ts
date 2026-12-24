@@ -50,6 +50,7 @@ import { getWorkbenchAllowedDirs } from '@nexgile/server-core/handlers/rpc/workb
 import { WORKSPACE_UPLOADS_DIR } from '@nexgile/server-core/handlers/rpc/files-upload'
 import type { RequestContext } from '@nexgile/server-core/transport'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { parseTaskYaml } from '@nexgile/shared/tasks'
 import { CodedError, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { ChannelOverride } from './channel-guard.ts'
@@ -437,6 +438,28 @@ export function workingFolderOverride(channel: string, workspaceRoot: string | n
 }
 
 /**
+ * **Reset** in a chat's folder menu asks for the session's own data folder, which on the desktop means "no folder
+ * chosen". In the cloud that folder is never a working folder: the chat goes back to the folder a new one starts in,
+ * the workspace's default or the checkouts folder. Runs before the working folder check, which sees the replacement.
+ */
+export function resetFolderOverride(deps: HandlerDeps, workspaceRoot: string | null, defaultFolder = defaultFolderOf): ChannelOverride {
+  return core => async (ctx, ...args: unknown[]) => {
+    const command = record(args[1])
+    const own = command.type === 'updateWorkingDirectory' && typeof command.dir === 'string' && typeof args[0] === 'string'
+      ? deps.sessionManager.getSessionPath(args[0])
+      : null
+    const folder = own && command.dir === own ? defaultFolder(ctx.workspaceId) ?? workspaceRoot : null
+    return folder ? core(ctx, args[0], { ...command, dir: folder }, ...args.slice(2)) : core(ctx, ...args)
+  }
+}
+
+/** The folder a new chat of the workspace starts in, when the workspace names one. */
+function defaultFolderOf(workspaceId: string | null): string | null {
+  const workspace = workspaceId ? getWorkspaceByNameOrId(workspaceId) : null
+  return (workspace && loadWorkspaceConfig(workspace.rootPath)?.defaults?.workingDirectory) || null
+}
+
+/**
  * Every override the runner installs over core's handlers. `chatContext:resolve` gets two: the path
  * check first, then `#url` resolved by the runner with its address checks (`url-guard.ts`). A working
  * folder channel that also takes other paths gets the working folder check first. `workspaceRoot` is
@@ -461,6 +484,9 @@ export function runnerOverrides(
     const confined = out[channel]
     out[channel] = confined ? core => working(confined(core)) : working
   }
+  const folderChecked = out[RPC_CHANNELS.sessions.COMMAND]!
+  const reset = resetFolderOverride(deps, options.workspaceRoot ?? null)
+  out[RPC_CHANNELS.sessions.COMMAND] = core => reset(folderChecked(core))
   // WEB-09: the settings files the app's editor opens; the path check (when the channel takes a folder) runs first
   for (const channel of Object.keys(CONFIG_FILE_CHANNELS)) {
     const file = configFileOverride(channel, deps)

@@ -15,7 +15,7 @@ import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
 import { setLogWriters } from '../log.ts'
 import { DISK_FULL_CHANNELS } from '../disk-watch.ts'
 import { providerOverrides } from '../providers/channels.ts'
-import { CONFIG_FILE_CHANNELS, CONFIG_FILE_REFUSED, CONFINED_PATH_CHANNELS, configFileOverride, confinedPathOverride, insideWorkspaceFolders, OUTSIDE_WORKSPACE_REFUSED, readUserAttachmentOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER, WATCHED_PATH_CHANNELS, watchedPathsOverride, WORKING_FOLDER_CHANNELS, WORKING_FOLDER_REFUSED, workingFolderOverride } from '../overrides.ts'
+import { CONFIG_FILE_CHANNELS, CONFIG_FILE_REFUSED, CONFINED_PATH_CHANNELS, configFileOverride, confinedPathOverride, insideWorkspaceFolders, OUTSIDE_WORKSPACE_REFUSED, readUserAttachmentOverride, resetFolderOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER, WATCHED_PATH_CHANNELS, watchedPathsOverride, WORKING_FOLDER_CHANNELS, WORKING_FOLDER_REFUSED, workingFolderOverride } from '../overrides.ts'
 
 let lines: string[] = []
 let restoreLog: () => void
@@ -498,6 +498,21 @@ describe('working folders (RUN-03)', () => {
     await expect(create(ctx(), 'ws', { workingDirectory: config })).rejects.toThrow(WORKING_FOLDER_REFUSED)
     await create(ctx(), 'ws', { workingDirectory: repo })
     expect(calls).toHaveLength(1)
+  })
+
+  it.skipIf(!posix)('Reset, which names the session\'s own folder, goes to the folder a new chat starts in; another session\'s is refused', async () => {
+    const own = join(config, 'sessions', 's1')
+    const deps = { sessionManager: { getSessions: () => [], getSessionPath: (id: string) => join(config, 'sessions', id) } } as unknown as HandlerDeps
+    const { core, calls } = recorder()
+    const command = runnerOverrides(deps, { workspaceRoot: checkouts })[RPC_CHANNELS.sessions.COMMAND]!(core)
+    await command(ctx(), 's1', { type: 'updateWorkingDirectory', dir: own })
+    expect(calls.at(-1)).toEqual(['s1', { type: 'updateWorkingDirectory', dir: checkouts }])
+    await expect(command(ctx(), 's2', { type: 'updateWorkingDirectory', dir: own })).rejects.toThrow(WORKING_FOLDER_REFUSED)
+    // The workspace's own default, when it has one, is checked like any other folder
+    const chosen = (folder: string) => resetFolderOverride(deps, checkouts, () => folder)(workingFolderOverride(RPC_CHANNELS.sessions.COMMAND, checkouts, WORKING_FOLDER_CHANNELS[RPC_CHANNELS.sessions.COMMAND]!)(core))
+    await chosen(repo)(ctx(), 's1', { type: 'updateWorkingDirectory', dir: own })
+    expect(calls.at(-1)).toEqual(['s1', { type: 'updateWorkingDirectory', dir: repo }])
+    await expect(chosen(home)(ctx(), 's1', { type: 'updateWorkingDirectory', dir: own })).rejects.toThrow(WORKING_FOLDER_REFUSED)
   })
 
   it.skipIf(!posix)('without a checkouts folder takes only the temporary folder', async () => {
