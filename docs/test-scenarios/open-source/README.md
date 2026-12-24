@@ -53,7 +53,10 @@ Read what the product is told about a system's code in the checkout under `infra
   a test of your own with a real system, open its checkout as the project's folder ([the suite](../../../apps/electron/e2e/README.md)).
 - **Changed code:** `up` builds the runner image again when something it is made of changed. A stack that runs and answers stays as it
   is; one that does not run is started, and one of which a part does not answer is stopped and started again. The API starts itself
-  again when a file is saved. The web app is served as it was built: `bun run cloud:down`, then `up`, builds it again.
+  again when a file is saved. The web app is served as it was built: `bun run oss:harness down`, then `up`, builds it again.
+- **Memory:** a cloud session has 16 GB and no swap, and building the web app takes 8 GB of it. `down` stops the workspaces too, so do
+  that before a build, and run one build, type check or test suite at a time. A machine that runs out of memory starts again: the files
+  stay, but Docker and the stack are gone until `up`. Push to your own branch often, so that nothing is lost with the machine.
 - **Never staging.** `infra/dev/staging-db.env` and `bun run local:dev` without `--local-db` stay out of this: real people use that
   database.
 

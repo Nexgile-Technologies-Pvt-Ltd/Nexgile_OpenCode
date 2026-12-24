@@ -106,7 +106,7 @@ export const stackStep = (stack: { running: number; answers: boolean }): 'leave'
 async function ensureStack(): Promise<void> {
   const running = (await livePidFiles(stackPaths())).length
   const step = stackStep({ running, answers: running > 0 && quiet('bun', ['run', 'cloud:status']) })
-  if (step === 'leave') return say('the stack runs and answers: it stays as it is (bun run cloud:down first builds the web app again)')
+  if (step === 'leave') return say('the stack runs and answers: it stays as it is (bun run oss:harness down first builds the web app again)')
   if (step === 'restart') {
     say('a part of the stack does not answer: stopping it and starting it again')
     shown('bun', ['run', 'cloud:down'])
@@ -126,9 +126,15 @@ export async function up(): Promise<void> {
   say(`ready. Next: bun run oss:harness start <dev>`)
 }
 
+/** Stops the stack and the workspaces' runners, which `cloud:down` leaves running; their volumes stay, and the next `up` starts them again. */
 export async function down(): Promise<void> {
   stopRecorder()
   shown('bun', ['run', 'cloud:down'])
+  const listed = spawnSync('docker', ['ps', '--quiet', '--filter', 'label=nexgile.managed=1'], { encoding: 'utf8' })
+  const runners = (listed.stdout ?? '').split('\n').filter(Boolean)
+  if (runners.length === 0) return
+  say(`stopping ${runners.length} runners`)
+  quiet('docker', ['stop', '--time', '10', ...runners])
 }
 
 export async function machineLines(): Promise<string[]> {
