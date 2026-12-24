@@ -16019,7 +16019,7 @@
   "specs.knowledge.errors.fileHasSource": "A file with this name comes from a source, so it is changed there and not here. Give your file another name.",
   "specs.knowledge.errors.imageTooLarge": "An image is larger than the 20 MB knowledge images may be.",
   "specs.knowledge.errors.limitReached": "There are as many knowledge files here as there can be. Delete a file before adding another.",
-  "specs.knowledge.errors.nameTaken": "A file and a note can't have the same name, and one here has this name already. Choose another name.",
+  "specs.knowledge.errors.nameTaken": "This name is taken here: by a note, by another file, or by a file you can't open. Choose another name.",
   "specs.knowledge.errors.needsPassword": "This file needs a password to open, so it could not be read.",
   "specs.knowledge.errors.needsPasswordOld": "This file needs a password to open, so it could not be read. Save a copy without the password and upload that.",
   "specs.knowledge.errors.newerVersion": "There is a newer version of this file by now.",

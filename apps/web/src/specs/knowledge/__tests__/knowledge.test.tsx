@@ -622,7 +622,7 @@ describe('the parts of the page', () => {
     test('an upload under its name is refused with what to do; a note under a file\'s name says that the two cannot share it', () => {
       const words = knowledgeProblem(new PlatformApiError({ status: 409, code: 'conflict', message: 'x', details: { reason: 'file_has_source' } }))
       expect(en(words.key)).toBe('A file with this name comes from a source, so it is changed there and not here. Give your file another name.')
-      expect(en(knowledgeProblem(new PlatformApiError({ status: 409, code: 'name_taken', message: 'x' })).key)).toContain("A file and a note can't have the same name")
+      expect(en(knowledgeProblem(new PlatformApiError({ status: 409, code: 'name_taken', message: 'x' })).key)).toContain('This name is taken here')
     })
   })
 
