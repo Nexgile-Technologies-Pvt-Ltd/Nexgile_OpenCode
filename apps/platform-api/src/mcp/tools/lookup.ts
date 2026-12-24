@@ -241,6 +241,15 @@ export const documentUrl = (deps: McpToolDeps, orgSlug: string, projectKey: stri
   return `${projectUrl(deps, orgSlug, projectKey)}/${part}/${enc(name)}`
 }
 
+/** The names of project documents and API contracts, by document id: what `documentUrl` needs for their own page (a spec's other documents have none). */
+export async function documentNamesOf(tx: OrgTx, documentIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+  if (documentIds.length === 0) return new Map()
+  const rows = await tx.named('mcp.document_names')<{ id: string; name: string }>`
+    select d.id, d.name from spec_documents d
+    where d.org_id = ${tx.orgId} and d.id = any(${`{${documentIds.join(',')}}`}::uuid[]) and d.name is not null and (d.spec_id is null or d.kind = 'contract')`
+  return new Map(rows.map((r) => [r.id, r.name]))
+}
+
 /** Where a document's page is: its project's key, its spec's slug and its name (null for a spec's document). */
 export async function documentPlaceOf(tx: OrgTx, documentId: string): Promise<{ projectKey: string; specSlug: string | null; name: string | null } | null> {
   const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null; name: string | null }>`

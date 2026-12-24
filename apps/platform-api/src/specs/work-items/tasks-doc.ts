@@ -15,6 +15,7 @@
  * - Canceled items have no line (a line of a canceled item is removed again). A linked line that disappears detaches
  *   its item; restoring an item, or an item made on the record for a spec, asks for a line (`task_ref.line` `wanted`, or
  *   no `task_ref` yet), which the sync inserts under the line of its parent with the next free id and its `_Item:` line.
+ *   A parent whose line is written in the same sync comes before its sub-tasks.
  * - A line of an item that holds today's behaviour (IMP-2) goes to the start of the plan: its tests come before the change.
  * - A `_Request:_` line follows the records: the keys of the item's requests to other projects that stand (sent, accepted
  *   or done, SGN-5). Whatever else people wrote on such a line stays after them.
@@ -37,8 +38,12 @@ export interface StoredTaskRef {
   taskId: string
   /** The checkbox the sync last saw on the line or wrote there. */
   mark?: TaskStateChar
-  /** `wanted`: the record asks for a line (a restored item, "Put back in tasks.md"). */
-  line?: 'wanted'
+  /**
+   * `wanted`: the record asks for a line (a restored item, "Put back in tasks.md"). `writing`: a sync writes the line now
+   * (or stopped on the way; the next one writes it), with the title, the parent and the criteria that the item has, so
+   * these are the line's from here on.
+   */
+  line?: 'wanted' | 'writing'
 }
 
 /** The item fields the planner reads. */
@@ -193,12 +198,16 @@ export function applyDocOps(tr: DocTransaction, ops: readonly DocOp[]): DocOpsRe
   }
   for (const op of ops) {
     if (op.kind !== 'insert') continue
-    const parent = op.parentKey ? lineOfKey.get(op.parentKey.toUpperCase()) : undefined
+    // read again: the parent's line may be one of those just written
+    const all = readSpecTasks(tr.doc)
+    const lines = all.filter((t) => !t.waiting)
+    const parentKey = op.parentKey?.toUpperCase()
+    const parent = parentKey ? lines.find((t) => lineKey(t) === parentKey) : undefined
     const meta: Array<[string, string]> = []
     if (op.requirements.length) meta.push(['Requirements', op.requirements.join(', ')])
     meta.push(['Item', op.key])
     if (op.requests?.length) meta.push(['Request', op.requests.join(', ')])
-    const taken = new Set(readSpecTasks(tr.doc).map((t) => t.writtenId))
+    const taken = new Set(all.map((t) => t.writtenId))
     // the id the line had, when it is free and fits the level it goes to; else the next free id there
     const fits = (under: SpecTaskNode | undefined) => {
       if (!op.id || taken.has(op.id)) return false
@@ -206,7 +215,7 @@ export function applyDocOps(tr: DocTransaction, ops: readonly DocOp[]): DocOpsRe
       return under.writtenId !== null && op.id.startsWith(`${under.writtenId}.`) && !op.id.slice(under.writtenId.length + 1).includes('.')
     }
     const base = { title: op.title, state: op.mark, meta }
-    const at = op.before && !parent ? startOfPlan(readSpecTasks(tr.doc).filter((t) => !t.waiting), op.before) : {}
+    const at = op.before && !parent ? startOfPlan(lines, op.before) : {}
     const id = (parent ? insertTask(tr, { ...base, parentId: parent.id, ...(fits(parent) ? { id: op.id } : {}) }) : null) ?? insertTask(tr, { ...base, ...('first' in at ? {} : { parentId: null }), ...at, ...(fits(undefined) ? { id: op.id } : {}) })
     if (id) result.inserted.set(op.itemId, id)
   }
@@ -250,6 +259,9 @@ export interface SyncPlan {
   docOps: DocOp[]
 }
 
+/** Whether the record asks for a line of this item, which none has yet. */
+export const wantsLine = (item: Pick<PlanItem, 'status' | 'pendingLink' | 'taskRef'>): boolean => item.status !== 'canceled' && !item.pendingLink && (!item.taskRef || item.taskRef.line !== undefined)
+
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i])
 const sameRef = (a: StoredTaskRef | null, b: StoredTaskRef) => !!a && a.taskId === b.taskId && a.mark === b.mark && a.line === b.line && a.specId === b.specId && a.documentId === b.documentId
 
@@ -261,8 +273,24 @@ export function planSync(input: { specId: string; documentId: string; tasks: rea
   const { tasks, items } = input
   const links = linkLines(tasks, items)
   const byTaskId = new Map(tasks.map((t) => [t.id, t]))
-  const keyOfItem = new Map(items.map((i) => [i.id, i.key]))
   const plan: SyncPlan = { changes: new Map(), refs: new Map(), clearPending: [], dependencies: new Map(), docOps: [] }
+  const itemById = new Map(items.map((i) => [i.id, i]))
+  // the parent's line, when it has one or gets one now
+  const lineOfParent = (item: PlanItem): string | null => {
+    const parent = item.parentId ? itemById.get(item.parentId) : undefined
+    return parent && (links.taskOfItem.has(parent.id) || wantsLine(parent)) ? parent.key : null
+  }
+  // how deep an item is under others that get their line now: a parent's line is written before those under it
+  const depth = (item: PlanItem): number => {
+    let n = 0
+    const seen = new Set([item.id])
+    for (let up = item.parentId ? itemById.get(item.parentId) : undefined; up && !seen.has(up.id); up = up.parentId ? itemById.get(up.parentId) : undefined) {
+      seen.add(up.id)
+      n++
+    }
+    return n
+  }
+  const inserts: Array<{ depth: number; op: DocOp }> = []
   const change = (id: string, c: ItemFromLine) => plan.changes.set(id, { ...plan.changes.get(id), ...c })
 
   for (const item of items) {
@@ -311,19 +339,21 @@ export function planSync(input: { specId: string; documentId: string; tasks: rea
       delete ref.line
     } else if (item.pendingLink) {
       continue
-    } else if (!item.taskRef || item.taskRef.line === 'wanted') {
-      const parentKey = item.parentId ? (keyOfItem.get(item.parentId) ?? null) : null
-      plan.docOps.push({
-        kind: 'insert',
-        itemId: item.id,
-        key: item.key,
-        title: item.title,
-        parentKey: parentKey && links.taskOfItem.has(item.parentId as string) ? parentKey : null,
-        ...(item.taskRef?.taskId ? { id: item.taskRef.taskId } : {}),
-        mark: markForStatus(item.status),
-        requirements: item.requirementIds,
-        ...(item.requests?.length ? { requests: item.requests } : {}),
-        ...(item.holds ? { before: items.filter((i) => i.holds).map((i) => i.key) } : {}),
+    } else if (wantsLine(item)) {
+      inserts.push({
+        depth: depth(item),
+        op: {
+          kind: 'insert',
+          itemId: item.id,
+          key: item.key,
+          title: item.title,
+          parentKey: lineOfParent(item),
+          ...(item.taskRef?.taskId ? { id: item.taskRef.taskId } : {}),
+          mark: markForStatus(item.status),
+          requirements: item.requirementIds,
+          ...(item.requests?.length ? { requests: item.requests } : {}),
+          ...(item.holds ? { before: items.filter((i) => i.holds).map((i) => i.key) } : {}),
+        },
       })
       continue
     } else if (!item.detached) {
@@ -331,6 +361,8 @@ export function planSync(input: { specId: string; documentId: string; tasks: rea
     }
     if (item.taskRef && !sameRef(item.taskRef, ref)) plan.refs.set(item.id, ref)
   }
+  // a stable sort: beside each other they keep the items' order
+  plan.docOps.push(...inserts.sort((a, b) => a.depth - b.depth).map((i) => i.op))
   return plan
 }
 

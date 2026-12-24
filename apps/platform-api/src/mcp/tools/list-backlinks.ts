@@ -10,7 +10,7 @@ import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { dependantsOf } from '../../specs/design-docs/dependants.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
-import { authorizeAction, canSee, documentPlaceOf, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf, requireScope } from './lookup.ts'
+import { authorizeAction, canSee, documentNamesOf, documentPlaceOf, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf, requireScope } from './lookup.ts'
 
 const short = (title: string) => (title.length > 80 ? `${title.slice(0, 79)}…` : title)
 
@@ -32,10 +32,11 @@ export const listBacklinksTool = defineSpecsTool('list_backlinks', async (deps, 
     const [self] = await tx.named('mcp.list_backlinks.document')<{ title: string; specTitle: string | null }>`
       select d.title, s.title as "specTitle" from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
       where d.org_id = ${tx.orgId} and d.id = ${found.hit.id}`
-    return { where, components: dependants.components, readable, truncated: dependants.truncated || readable.length > SPECS_MCP_LIMITS.backlinkDocuments, self }
+    const names = await documentNamesOf(tx, [found.hit.id, ...readable.map((d) => d.documentId)])
+    return { where, names, components: dependants.components, readable, truncated: dependants.truncated || readable.length > SPECS_MCP_LIMITS.backlinkDocuments, self }
   })
   if (!out || !out.self) throw new McpToolFailure('not_found', `${what} was not found, or you cannot open it.`)
-  const urlOf = (specSlug: string | null, kind: string, id: string) => documentUrl(deps, found.org.slug, out.where.projectKey, specSlug, kind, id)
+  const urlOf = (specSlug: string | null, kind: string, id: string) => documentUrl(deps, found.org.slug, out.where.projectKey, specSlug, kind, id, out.names.get(id))
   const document = {
     id: found.hit.id,
     kind: found.hit.kind,

@@ -233,7 +233,7 @@ export const proposeWireframeTool = defineSpecsTool('propose_wireframe', async (
     return { stored, version, wireframeId, url, row: out.row }
   })
   const s = suggestionJson(made.row)
-  const suggestionUrl = `${documentUrl(deps, org.slug, where.link.projectKey, where.link.specSlug, doc.kind, doc.id)}?suggestion=${s.id}`
+  const suggestionUrl = `${documentUrl(deps, org.slug, where.link.projectKey, where.link.specSlug, doc.kind, doc.id, where.link.name)}?suggestion=${s.id}`
   return {
     result: { wireframe: { id: made.wireframeId, version: made.version, attachment: { id: made.stored.id, url: made.url } }, suggestion: { id: s.id, status: s.status, url: suggestionUrl } },
     text: `Proposed version ${made.version} of the wireframe as an embed in the ${doc.kind} document; it waits for a person to accept it: ${suggestionUrl}`,

@@ -76,7 +76,7 @@ export function briefCore({ item, spec, criteria, waitsFor }: BriefInput): strin
   if (item.assigneeId) facts.push(`Assignee: ${item.assigneeFormer || !item.assigneeName ? 'Former member' : oneLine(item.assigneeName)}`)
   out.push(facts.join(' · '))
   if (item.status === 'blocked' && item.blockedReason) out.push('', `Blocked: ${oneLine(item.blockedReason)}`)
-  if (spec) out.push('', `Spec: ${oneLine(spec.title)} (\`${spec.specsRoot}/${spec.slug}/\`)${item.taskRef ? `, task ${item.taskRef.taskId}` : ''}`)
+  if (spec) out.push('', `Spec: ${oneLine(spec.title)} (\`${spec.specsRoot}/${spec.slug}/\`)${item.taskRef?.taskId ? `, task ${item.taskRef.taskId}` : ''}`)
 
   out.push('', '## Purpose', '', item.description.purpose.trim() || '_Not written._')
 
@@ -91,7 +91,7 @@ export function briefCore({ item, spec, criteria, waitsFor }: BriefInput): strin
   if (spec) {
     out.push('', '## Spec files', '')
     const kinds = ['requirements', 'bugfix', 'design', 'tasks'].filter((k) => spec.documents.some((d) => d.kind === k))
-    for (const kind of kinds) out.push(`- \`${spec.specsRoot}/${spec.slug}/${kind}.md\`${kind === 'tasks' && item.taskRef ? ` (task ${item.taskRef.taskId})` : ''}`)
+    for (const kind of kinds) out.push(`- \`${spec.specsRoot}/${spec.slug}/${kind}.md\`${kind === 'tasks' && item.taskRef?.taskId ? ` (task ${item.taskRef.taskId})` : ''}`)
     for (const name of spec.contracts ?? []) out.push(`- \`${spec.specsRoot}/${contractPath(spec.slug, name)}\` (API contract)`)
   }
 

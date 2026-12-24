@@ -151,7 +151,9 @@ its status from the checkbox (below; an empty box gives Ready). Making them agai
   and its sub-tasks** cancels those too. A Done sub-task stays Done and loses its line with the block.
 - An item made on the item page for a spec gets a new task line at the end of its parent's (or of the plan), with the
   next free number there and its `_Item:` line. So do the items the agent extracts from a spec's design (WI-1,
-  [Extract work items](skills.md#extract-work-items)) once you press **Create work items**.
+  [Extract work items](skills.md#extract-work-items)) once you press **Create work items**. The line comes a moment after the item: a parent
+  made just before its sub-tasks gets its line first, and a title changed until then is the one in the line. While the line
+  is written, and from then on, the title is changed in tasks.md.
 - Backlog items of no spec never touch a document.
 
 ## The Work items tab

@@ -569,6 +569,19 @@ function refuseTicketOwned(row: WorkItemRow, owned: ReadonlySet<WorkItemField>, 
   throw new ApiError('set_in_tracker', `${TICKET_KIND_NAMES[ticket.kind]} sets this field. Change it in ${key}.`, { details: { fields, key, url } })
 }
 
+/**
+ * Before a sync writes the lines that items of a spec ask for (made on the record, restored, put back): they are marked, so
+ * nobody changes a title, a parent or the criteria of an item between the sync's reading it and its line, which would win
+ * over the change as soon as it is read. No history: it is the link, not a field people change.
+ */
+export async function claimLines(tx: OrgTx, spec: { specId: string; documentId: string }): Promise<void> {
+  await tx.named('specs.work_items.claim_lines')`
+    update work_items
+    set task_ref = coalesce(task_ref, '{"taskId": ""}'::jsonb) || ${JSON.stringify({ specId: spec.specId, documentId: spec.documentId, line: 'writing' })}::text::jsonb
+    where org_id = ${tx.orgId} and spec_id = ${spec.specId} and status <> 'canceled' and not pending_link
+      and (task_ref is null or (task_ref->>'documentId' = ${spec.documentId} and task_ref->>'line' = 'wanted'))`
+}
+
 /** Store an item's `task_ref` (sync.ts and restore; no history: it is the link, not a field people change). */
 export async function setTaskRef(tx: OrgTx, itemId: string, ref: StoredTaskRef, opts: { clearPending?: boolean } = {}): Promise<void> {
   await tx.named('specs.work_items.task_ref')`

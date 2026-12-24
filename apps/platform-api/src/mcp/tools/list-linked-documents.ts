@@ -30,7 +30,7 @@ import { branchesOfReleases } from '../../specs/release-fixes/watched.ts'
 import { evidenceTouching, type TouchedEvidence } from '../../specs/rule-evidence/touched.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
-import { canSee, documentUrl, findOne, findVisibleProject, inOrg, organisationsOf, requireScope } from './lookup.ts'
+import { canSee, documentNamesOf, documentUrl, findOne, findVisibleProject, inOrg, organisationsOf, requireScope } from './lookup.ts'
 import { findVisibleRepository } from './repositories.ts'
 
 interface LinkOut {
@@ -215,7 +215,8 @@ export const listLinkedDocumentsTool = defineSpecsTool('list_linked_documents', 
     for (const id of new Set([...links, ...evidence].map((l) => l.documentId))) {
       if (await canSee(deps, tx, ctx.actor, 'document.read', { projectId: project.id, documentId: id })) readable.add(id)
     }
-    return { repository, releases, links: links.filter((l) => readable.has(l.documentId)), evidence: evidence.filter((e) => readable.has(e.documentId)) }
+    const names = await documentNamesOf(tx, [...readable])
+    return { repository, releases, names, links: links.filter((l) => readable.has(l.documentId)), evidence: evidence.filter((e) => readable.has(e.documentId)) }
   })
   let grouped: ReturnType<typeof groupCovering>
   if (input.paths === undefined) grouped = { ...groupAll(out.links), unlinkedPaths: [] }
@@ -235,7 +236,7 @@ export const listLinkedDocumentsTool = defineSpecsTool('list_linked_documents', 
     title: link.title,
     spec: link.specSlug ? { slug: link.specSlug, title: link.specTitle ?? link.specSlug } : null,
     ...(link.releaseId && out.releases.has(link.releaseId) ? { release: cut(out.releases.get(link.releaseId)!, 200) } : {}),
-    url: documentUrl(deps, found.org.slug, project.key, link.specSlug, link.kind),
+    url: documentUrl(deps, found.org.slug, project.key, link.specSlug, link.kind, link.documentId, out.names.get(link.documentId)),
     links,
     rules: byRule.get(link.documentId)?.rules ?? [],
     ruleCount: byRule.get(link.documentId)?.ruleCount ?? 0,

@@ -99,6 +99,20 @@ const API_CODES: Partial<Record<string, SpecsMcpErrorCode>> = {
   sso_required: 'forbidden',
 }
 
+/**
+ * A route's refusal of a field says only that the request did not pass; which field and why is in its details, which many
+ * clients do not show their agent: the words of the issues, with the argument's name where the route had `body.<field>`.
+ */
+function saidByIssues(err: ApiError): string | null {
+  if (err.code !== 'validation_failed' || err.message !== new ApiError('validation_failed').message || !Array.isArray(err.details)) return null
+  const issues = (err.details as Array<{ path?: unknown; message?: unknown } | null>).flatMap((issue) => {
+    if (typeof issue?.message !== 'string') return []
+    const field = typeof issue.path === 'string' ? issue.path.replace(/^(body|query|params)\./, '') : ''
+    return [field ? `${field}: ${issue.message}` : issue.message]
+  })
+  return issues.length > 0 ? `The arguments are not valid: ${issues.join('; ')}` : null
+}
+
 /** A known failure as a tool error; null for anything else (the caller logs it and answers a JSON-RPC internal error). */
 export function toolErrorOf(err: unknown): CallToolResult | null {
   if (err instanceof McpToolFailure) return toolError(err.code, err.message, err.details)
@@ -113,7 +127,7 @@ export function toolErrorOf(err: unknown): CallToolResult | null {
       return toolError(reason as SpecsMcpErrorCode, err.message, details)
     }
     if (code === 'not_found') return toolError('not_found')
-    if (code) return toolError(code, err.message, Object.keys(details).length > 0 ? details : undefined)
+    if (code) return toolError(code, saidByIssues(err) ?? err.message, Object.keys(details).length > 0 ? details : undefined)
   }
   return null
 }

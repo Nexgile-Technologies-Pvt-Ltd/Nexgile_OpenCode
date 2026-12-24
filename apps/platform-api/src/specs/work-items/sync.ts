@@ -6,7 +6,8 @@
  *   `planSync`: title, parent, requirement ids, `tasks` dependencies, checkboxes, detached lines; history source
  *   `tasks_md`), then writes what the records changed to the document in one server change (`applyServerChange`,
  *   source `work_items`: checkboxes, removed lines of canceled items, new lines of restored items and of items made
- *   on the record for the spec), and keeps the line and mark it saw in `task_ref`.
+ *   on the record for the spec), and keeps the line and mark it saw in `task_ref`. The items that get a line are marked
+ *   before it is written (`claimLines`), so a title changed in that second is not lost to the line's.
  * - It runs after every new revision of a `tasks.md` of a spec that has items (`onDocumentMaterialized('work-items.sync')`;
  *   a failed sync is logged and the next revision catches up, since each run compares the whole document), and in the
  *   worker's `specs.work_items.reconcile` job that a record change enqueues (queue.ts; a failure is retried).
@@ -26,8 +27,8 @@ import { generateWorkItems } from './generate.ts'
 import { lockCircles } from '../project-requests/links.ts'
 import { liveTasks, planItemsOf, specTasksOf, syncDependencies, underSpecLock, writeTasksDocument, type WorkItemsEnv } from './live.ts'
 import { RECONCILE_JOB } from './queue.ts'
-import { applyFromTasks, setTaskRef } from './service.ts'
-import { planSync } from './tasks-doc.ts'
+import { applyFromTasks, claimLines, setTaskRef } from './service.ts'
+import { planSync, wantsLine } from './tasks-doc.ts'
 
 export { workItemsEnv, type WorkItemsEnv } from './live.ts'
 
@@ -49,9 +50,16 @@ export async function reconcileSpec(env: WorkItemsEnv, orgId: string, specId: st
       return spec ? { spec, items: await planItemsOf(tx, spec) } : null
     })
     if (!found || found.items.length === 0) return { changed: 0, written: 0 }
-    const { spec, items } = found
+    const { spec } = found
     const tasks = await liveTasks(env, orgId, spec.documentId)
     if (!tasks) return { changed: 0, written: 0 }
+    // the items that get a line now are read again under their mark; one made since then has a job of its own
+    const items = found.items.some(wantsLine)
+      ? await env.db.withOrg(orgId, async (tx) => {
+          await claimLines(tx, { specId, documentId: spec.documentId })
+          return (await planItemsOf(tx, spec)).filter((i) => i.taskRef !== null)
+        })
+      : found.items
     const plan = planSync({ specId, documentId: spec.documentId, tasks, items })
     const pending = new Set(plan.clearPending)
 

@@ -253,8 +253,8 @@ describe('get_document_changes', () => {
       const r = await callAs(who, CHANGES, { document: docs.payments })
       const out = resultOf(CHANGES, r)
       expect(out.document).toMatchObject({ id: docs.payments, kind: 'system_design', title: 'Payments', spec: null, revision })
-      // a project document's page is its project's, as for the other tools (documentUrl)
-      expect(out.document.url).toMatch(new RegExp(`/o/${slug}/specs/${project.key}$`))
+      // a project document's own page, as for the other tools (documentUrl)
+      expect(out.document.url).toEndWith(`/o/${slug}/specs/${project.key}/design/payments`)
       expect(out.from).toMatchObject({ versionId: versions.before, kind: 'named', name: 'Before currency' })
       expect(out.complete).toBe(true)
       const diffs = (out.hunks as Array<{ diff: string; from: { startLine: number; lineCount: number }; to: { startLine: number } }>).map((h) => h.diff)
@@ -354,6 +354,10 @@ describe('list_backlinks', () => {
       ['Support desk', [{ href: 'design-payments.md#L12-L13', lines: { from: 12, to: 13 } }], [], [], null],
       ['Design', [], ['PaymentService'], [], { slug: 'refunds', title: 'Refunds' }],
     ])
+    // each at the address of its own page, not the project's
+    const page = `/o/${slug}/specs/${project.key}`
+    expect(out.document.url).toEndWith(`${page}/design/payments`)
+    expect(out.documents.map((d: { url: string }) => d.url.slice(d.url.indexOf('/o/')))).toEqual([`${page}/design/checkout`, `${page}/design/seller-payouts`, `${page}/design/support-desk`, `${page}/s/refunds/design`])
     expect(out.documents.map((d: { id: string }) => d.id)).not.toContain(docs.otherProject)
     expect(out.truncated).toBe(false)
     const text = textOf(r)

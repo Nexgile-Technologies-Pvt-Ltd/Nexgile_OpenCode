@@ -27,7 +27,7 @@ import { MetricsRegistry } from '../../../observability/metrics.ts'
 import { countWorkItems, startWorkItemsGauge } from '../metrics.ts'
 import { RECONCILE_JOB } from '../queue.ts'
 import { addDependency, addLink, createWorkItem, updateWorkItem, type WorkItemsContext } from '../service.ts'
-import { registerWorkItemJobs, startWorkItems, workItemsEnv, type WorkItemsEnv } from '../sync.ts'
+import { registerWorkItemJobs, reconcileSpec, startWorkItems, workItemsEnv, type WorkItemsEnv } from '../sync.ts'
 
 setDefaultTimeout(60_000)
 
@@ -725,6 +725,8 @@ describe('tasks.md', () => {
   const registry = new JobRegistry()
   /** Server changes of work items to refuse before letting them through (a run stopped before its `_Item:` lines). */
   let refuseDocWrites = 0
+  /** What somebody does between a sync's reading the records and its writing the document. */
+  let beforeDocWrite: (() => Promise<void>) | null = null
   const GENERATE_JOB = specsActivityJobKind('work-items.generate')
 
   beforeAll(async () => {
@@ -734,7 +736,10 @@ describe('tasks.md', () => {
     collab = await startCollab({ db: w.t.db, config, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
     env = {
       ...workItemsEnv(w.deps),
-      applyServerChange: (orgId, documentId, source, mutate) => {
+      applyServerChange: async (orgId, documentId, source, mutate) => {
+        const first = beforeDocWrite
+        beforeDocWrite = null
+        await first?.()
         if (refuseDocWrites > 0) {
           refuseDocWrites--
           return Promise.reject(new ApiError('unavailable', 'The change could not be stored; try again.'))
@@ -1017,6 +1022,7 @@ describe('tasks.md', () => {
     expect(await boxOf(s.documentId, k2)).toBe('-')
   })
 
+<<<<<<< HEAD
   test('while a suggestion for the plan waits, only its own lines are items, and an item made on the record keeps its title and its line', async () => {
     const s = await aPlan('# Implementation Plan\n')
     const suggested = (parseSpecMarkdown('- [ ] 1. Build the service\n  - _Requirements: 1.1_\n- [ ] 2. Send the messages\n', 'tasks').doc.content ?? []).map((json) => specSchema('tasks').nodeFromJSON(json))
@@ -1039,6 +1045,54 @@ describe('tasks.md', () => {
     expect(await markdown(s.documentId)).toBe(`# Implementation Plan\n\n${lines}`)
     expect(await items()).toEqual(theirs)
     expect((await getItem(first.body.key)).status).not.toBe('canceled')
+=======
+  test('items made one after the other get their lines together: a sub-task stays under its parent, and a title changed while the lines are written is not lost', async () => {
+    const s = await aPlan()
+    await generate(s.planId)
+    // a coding agent records a task and its parts at once: no line is written yet when the parts are made
+    const parent = await create(P.editor, s.id, { title: 'Export the run', specId: s.planId })
+    const child = await create(P.editor, s.id, { title: 'Write the CSV', specId: s.planId, parent: parent.body.key })
+    const deeper = await create(P.editor, s.id, { title: 'Quote the cells', specId: s.planId, parent: child.body.key })
+    expect([parent.status, child.status, deeper.status]).toEqual([201, 201, 201])
+    // before the lines are written the title is the item's own
+    const early = await getItem(child.body.key)
+    expect((await api(P.editor, 'PATCH', item(child.body.key), { version: early.version, title: 'Write the CSV file' })).status).toBe(200)
+    // while they are written it is the line's: the change is refused, where it was taken and undone a moment later
+    const answers: Array<{ status: number; body: any }> = []
+    beforeDocWrite = async () => {
+      const now = await getItem(parent.body.key)
+      expect(now.taskRef).toBeNull()
+      answers.push(await api(P.editor, 'PATCH', item(parent.body.key), { version: now.version, title: 'Export a run' }))
+      answers.push(await api(P.editor, 'PATCH', item(parent.body.key), { version: now.version, status: 'in_progress' }))
+    }
+    await runJobs(RECONCILE_JOB)
+    expect(answers.map((r) => r.status)).toEqual([400, 200])
+    expect(answers[0]!.body.error.details).toEqual([{ path: 'body.title', message: 'is set by its task line in tasks.md' }])
+    await settle()
+    await runJobs(RECONCILE_JOB)
+    expect((await linesOf(s.documentId)).filter((t) => [parent, child, deeper].some((r) => r.body.key === t.itemKey)).map((t) => [t.id, t.title, t.state, t.itemKey])).toEqual([
+      ['4', 'Export the run', '-', parent.body.key],
+      ['4.1', 'Write the CSV file', ' ', child.body.key],
+      ['4.1.1', 'Quote the cells', ' ', deeper.body.key],
+    ])
+    const [a, b, c] = await Promise.all([parent, child, deeper].map((r) => getItem(r.body.key)))
+    expect(a).toMatchObject({ title: 'Export the run', status: 'in_progress', taskRef: { taskId: '4' } })
+    expect(b).toMatchObject({ title: 'Write the CSV file', parentKey: parent.body.key, taskRef: { taskId: '4.1' } })
+    expect(c).toMatchObject({ parentKey: child.body.key, taskRef: { taskId: '4.1.1' } })
+  })
+
+  test('a sync that stops while it writes the lines: the next one writes them once', async () => {
+    const s = await aPlan()
+    await generate(s.planId)
+    const made = await create(P.editor, s.id, { title: 'Write the docs', specId: s.planId })
+    refuseDocWrites = 1
+    expect(await runJobs(RECONCILE_JOB)).toEqual([expect.any(ApiError)])
+    expect(await markdown(s.documentId)).not.toContain('Write the docs')
+    await reconcileSpec(env, A, s.planId)
+    await reconcileSpec(env, A, s.planId)
+    expect((await linesOf(s.documentId)).filter((t) => t.itemKey === made.body.key)).toHaveLength(1)
+    expect((await getItem(made.body.key)).taskRef).toMatchObject({ taskId: '4' })
+>>>>>>> f01c65c03 (MCP: Items made one after the other keep their parent and a corrected title in tasks.md; a refusal says which argument; every tool gives a document's own address; a suggestion with a credential is refused (dev223))
   })
 
   test("SPC-06's restore of a tasks.md version without an item's line detaches the item; the other items keep theirs (#476 AC9)", async () => {

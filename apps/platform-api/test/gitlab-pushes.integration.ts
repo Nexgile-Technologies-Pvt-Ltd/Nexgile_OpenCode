@@ -199,7 +199,7 @@ async function used(repo: Repo, trigger: Record<string, unknown> = {}): Promise<
   const automation = await app.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/automations`, {
     name: 'On a push',
     trigger: { type: 'code_push', repositoryId: repo.repositoryId, ...trigger },
-    action: { type: 'agent_job', kind: 'refine' },
+    action: { type: 'agent_job', kind: 'refine', target: 'steering-tech' },
   })
   if (automation.status !== 201) throw new Error(`the automation answered ${automation.status} ${automation.text}`)
   return { projectId, automationId: automation.body.automation.id, workspaceId: await workspace(repo.repositoryId) }
@@ -275,7 +275,7 @@ describe('a webhook', () => {
     const byBranch = await app.call(P.editor, 'POST', `${org()}/spec-projects/${u.projectId}/automations`, {
       name: 'On a feature branch',
       trigger: { type: 'code_push', repositoryId: repo.repositoryId, branches: ['feature/**'] },
-      action: { type: 'agent_job', kind: 'refine' },
+      action: { type: 'agent_job', kind: 'refine', target: 'steering-tech' },
     })
     expect(byBranch.status).toBe(201)
     const feature: Used = { ...u, automationId: byBranch.body.automation.id }

@@ -477,7 +477,9 @@ describe('the MCP tool and API tokens (AC9)', () => {
       expect(out.isError).toBeUndefined()
       const results = out.structuredContent!.results
       expect(results.every((r) => r.organisation === c.orgA.slug)).toBe(true)
-      expect(results.map(({ organisation: _, ...r }) => r)).toEqual(rest.items)
+      // the route answers a path of the web app; an agent outside it gets the whole address, as from every other tool
+      const site = new URL(app.config.publicUrl).origin
+      expect(results.map(({ organisation: _, ...r }) => r)).toEqual(rest.items.map((r) => ({ ...r, url: `${site}${r.url}` })))
       expect(out.content[0]!.text).toContain(`(work item ${m.key}-1)`)
       // BRN-1.3: a document's hit and a comment's name the document's id, so an agent can read it or comment on it
       expect(out.content[0]!.text).toContain(`(requirements of spec ${rest.items.find((r) => r.objectType === 'document')!.specSlug} in ${m.key}, document \`${m.docs.requirements}\``)

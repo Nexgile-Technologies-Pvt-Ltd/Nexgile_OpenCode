@@ -18,6 +18,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { SpecsSearchResult } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS, type SpecsMcpRetirementNote } from '@nexgile/platform-client/mcp-tools'
+import { issuerOf } from '../../modules/oauth/metadata.ts'
 import { McpToolFailure } from '../errors.ts'
 import { callerKeyOf } from '../actor.ts'
 import { openRuleSpecsBySlug, type OpenSpecState } from '../../specs/feature-rules-agent.ts'
@@ -58,6 +59,8 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
     noteScope(ctx, orgs[0]!)
   }
   const limit = input.limit ?? SPECS_MCP_LIMITS.searchResultsDefault
+  // the page's route answers paths of the web app; a coding agent stands outside it and needs the whole address, as every other tool gives it
+  const publicUrl = issuerOf(deps.app.config.publicUrl)
   const results: Array<SpecsSearchResult & { organisation: string; specState?: OpenSpecState; retirement?: SpecsMcpRetirementNote }> = []
   for (const org of orgs) {
     if (results.length >= limit) break
@@ -87,7 +90,7 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
       for (const r of items) {
         const state = r.objectType !== 'work_item' && r.specSlug ? open.get(`${r.projectId}/${r.specSlug}`) : undefined
         const retirement = r.documentId ? retirements.get(r.documentId) : undefined
-        results.push({ ...r, organisation: org.slug, ...(state ? { specState: state } : {}), ...(retirement ? { retirement } : {}) })
+        results.push({ ...r, url: `${publicUrl}${r.url}`, organisation: org.slug, ...(state ? { specState: state } : {}), ...(retirement ? { retirement } : {}) })
       }
     } catch (err) {
       if (err instanceof SpecsSearchNotFound) throw new McpToolFailure('not_found', 'The project was not found, or you cannot open it.')

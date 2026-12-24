@@ -35,6 +35,7 @@ import { SUGGESTION_LIMITS } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { documentByteLimit } from '@nexgile/spec-editor'
 import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
+import { secretIn } from '../../knowledge/hide-secrets.ts'
 import { unconnectedNamesIn, unconnectedSentence } from '../../specs/design-docs/proposal-links.ts'
 import type { SuggestedSources } from '../../specs/requirement-sources.ts'
 import { suggestionJson, createBlockSuggestion, makeSuggestion, suggestNewLines, SuggestionTrialDone, trialEnv, type BlockSuggestionSkip, type SuggestionsEnv } from '../../specs/suggestions.ts'
@@ -69,6 +70,9 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   await checkTurnWrite(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId })
   // SSK-2.2: a turn suggests on a kind of document once it read the skills tied to it (turn-rules.ts)
   await checkTurnRules(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, action: skillRuleActionOfKind(found.hit.kind) })
+  // what looks like a credential is refused before anything is written, as in a comment: a suggestion is stored, and read by everybody who opens the document
+  const secret = secretIn(input.text ?? '') ?? secretIn(input.note)
+  if (secret) throw new McpToolFailure('secret_found', 'The text looks like it holds a credential, so nothing was suggested: write where the credential is kept instead.', { rule: secret.rule })
   await checkRepositoryNames(deps, found.org.id, found.hit, input.text)
   const write = { kind: 'suggestion' as const, documentId: found.hit.id }
   // KB-5: a document that the addition would take past its size refuses it, so it is never accepted and lost

@@ -176,7 +176,7 @@ async function automation(repo: Repo, projectId: string, trigger: Record<string,
   const a = await app.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/automations`, {
     name: 'On a push',
     trigger: { type: 'code_push', repositoryId: repo.gitRepositoryId, ...trigger },
-    action: { type: 'agent_job', kind: 'refine' },
+    action: { type: 'agent_job', kind: 'refine', target: 'steering-tech' },
   })
   if (a.status !== 201) throw new Error(`the automation answered ${a.status} ${a.text}`)
   return a.body.automation.id

@@ -201,7 +201,9 @@ export const keyOf = (r: Pick<WorkItemRow, 'projectKey' | 'number'>): string => 
 
 /** Whether an item is linked to a task line now (not detached, not canceled: a canceled item's line is removed). */
 export function hasTaskLine(row: Pick<WorkItemRow, 'taskRef' | 'detachedAt' | 'status'>): boolean {
-  return !!row.taskRef?.taskId && !row.detachedAt && row.status !== 'canceled'
+  if (!row.taskRef || row.status === 'canceled') return false
+  // a line that is being written has the title, the parent and the criteria of this moment already
+  return row.taskRef.line === 'writing' || (row.taskRef.taskId !== '' && !row.detachedAt)
 }
 
 /**
@@ -249,7 +251,7 @@ export function itemJson(r: WorkItemRow): WorkItem {
     requirementIds: r.requirementIds,
     blockedReason: r.blockedReason,
     blockedBy: r.status === 'blocked' && r.blockedSource ? { userId: r.blockedBy, source: r.blockedSource } : null,
-    taskRef: r.taskRef ? { specId: r.taskRef.specId, documentId: r.taskRef.documentId, taskId: r.taskRef.taskId } : null,
+    taskRef: r.taskRef?.taskId ? { specId: r.taskRef.specId, documentId: r.taskRef.documentId, taskId: r.taskRef.taskId } : null,
     orderKey: r.orderKey,
     detachedAt: iso(r.detachedAt),
     pendingLink: r.pendingLink,

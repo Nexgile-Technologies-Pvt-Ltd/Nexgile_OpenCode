@@ -243,6 +243,31 @@ describe('items that ask for a line', () => {
     expect(parseTasksMd(w.md).tasks.map((t) => t.id)).toEqual(['1', '2', '2.1', '2.2', '2.3', '3', '4'])
   })
 
+  test('a parent and its sub-tasks that ask for a line at once: the parent first, the others under it, also when they were made before it', () => {
+    const w = new World()
+    const asks = (n: number, over: Partial<PlanItem> = {}): PlanItem => ({ id: id(n), key: `NEX-${n}`, status: 'ready', title: `Item ${n}`, parentId: null, requirementIds: [], taskRef: null, pendingLink: false, detached: false, ...over })
+    w.items.push(asks(6, { parentId: id(7) }), asks(7, { parentId: id(8) }), asks(8), asks(9, { parentId: id(8) }), asks(10, { parentId: id(5) }))
+    expect(w.settle()).toBe(1)
+    expect(readSpecTasks(parseSpecMarkdown(w.md, 'tasks').doc).filter((t) => ['NEX-6', 'NEX-7', 'NEX-8', 'NEX-9', 'NEX-10'].includes(t.itemKey ?? '')).map((t) => [t.id, t.itemKey])).toEqual([
+      ['3.1', 'NEX-10'],
+      ['4', 'NEX-8'],
+      ['4.1', 'NEX-7'],
+      ['4.1.1', 'NEX-6'],
+      ['4.2', 'NEX-9'],
+    ])
+    expect(w.items.slice(5).map((i) => i.parentId)).toEqual([id(7), id(8), null, id(8), id(5)])
+    expect(w.settle()).toBe(0)
+  })
+
+  test('a line that a stopped sync left half made (`writing`) is written once; one that is there already is linked', () => {
+    const w = new World()
+    const writing: StoredTaskRef = { specId: SPEC, documentId: DOC, taskId: '', line: 'writing' }
+    w.items.push({ id: id(6), key: 'NEX-6', status: 'ready', title: 'Write the docs', parentId: null, requirementIds: [], taskRef: writing, pendingLink: false, detached: false })
+    w.items[4]!.taskRef = { ...writing }
+    expect(w.settle()).toBe(1)
+    expect(w.items.map((i) => [i.key, i.taskRef?.taskId, i.taskRef?.line])).toEqual([['NEX-1', '1', undefined], ['NEX-2', '2', undefined], ['NEX-3', '2.1', undefined], ['NEX-4', '2.2', undefined], ['NEX-5', '3', undefined], ['NEX-6', '4', undefined]])
+  })
+
   test("IMP-2: items that hold today's behaviour go before the plan's own tasks, in their order; each line keeps its item and its box", () => {
     const w = new World()
     const tests = (n: number, over: Partial<PlanItem> = {}): PlanItem => ({ id: id(n), key: `NEX-${n}`, status: 'ready', title: `Write tests ${n}`, parentId: null, requirementIds: [], taskRef: null, pendingLink: false, detached: false, holds: true, ...over })

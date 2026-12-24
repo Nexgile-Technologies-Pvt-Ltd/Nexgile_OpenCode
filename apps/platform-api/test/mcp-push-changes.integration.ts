@@ -76,7 +76,7 @@ const GAMMA = 'octo-org/gamma'
 const EXTERNAL = { alpha: '50001', beta: '50002', gamma: '50003' } as const
 const PERMISSIONS = { actions: 'read', checks: 'write', contents: 'write', issues: 'write', metadata: 'read', pull_requests: 'write', statuses: 'read' }
 const SECRET = 'sk-ant-abcdefghijklmnopqrstuvwxyz0123'
-const JOB = { type: 'agent_job', kind: 'refine' }
+const JOB = { type: 'agent_job', kind: 'refine', target: 'steering-tech' }
 /** A file of the `specs-demo` fixture as alpha starts. */
 const fixture = (path: string) => readFileSync(join(import.meta.dir, '../../../infra/dev/fixtures/specs-demo', path), 'utf8')
 
@@ -588,7 +588,8 @@ describe('list_linked_documents', () => {
       // folder references are stored after the Markdown links
       { target: 'src/billing', match: 'folder', lines: null, status: 'unchecked', paths: ['src/billing/v2/rate.ts'], pathCount: 1 },
     ])
-    expect(billing.url).toContain(project.key)
+    // the document's own page, not the project's
+    expect(billing.url).toEndWith(`/specs/${project.key}/design/billing`)
     expect(out.documents[2].url).toContain('/s/todo-list/requirements')
     expect(out.documents[1].links.map((l: { target: string }) => l.target)).toEqual(['src/todo.ts', 'src/beta-only.ts'])
     expect(textOf(r)).toContain('3 documents of SYN link these files')

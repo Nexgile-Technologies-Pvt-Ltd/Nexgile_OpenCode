@@ -286,8 +286,8 @@ id), that project; without it, every project the person can view, in `organisati
 filters of the box (`in:`, `project:`, `spec:`, `kind:`, `status:`, `assignee:me`, `is:open|resolved`); `type` keeps
 documents, comments or work items; `limit` is 1 to 50, default 10. Each result has `organisation`, `objectType`,
 `objectId`, `projectKey`, `documentKind`, `specSlug` and `headingPath` where they apply, `title`, `snippet` (`text`
-and the `marks` of the matched words), `anchor` (the block, the comment thread or the item key) and `url` (the web
-app's address). The text lists each result on a line with the id of its document (and a project document's name)
+and the `marks` of the matched words), `anchor` (the block, the comment thread or the item key) and `url` (the whole
+address in the web app). The text lists each result on a line with the id of its document (and a project document's name)
 for a document or a comment, so an agent can read the document or comment on it (BRN-1.3). 120 searches a minute per
 sign-in, shared with the REST route. A document or comment of a spec that changes rules of a feature and is not finished
 has `specState` (`planned` or `in_work`, IMP-3): what it says is not in the code yet. With `project` and `place` (one of its

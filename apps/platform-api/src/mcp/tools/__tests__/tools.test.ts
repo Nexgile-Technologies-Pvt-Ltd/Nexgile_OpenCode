@@ -136,6 +136,8 @@ describe('SPC refusals as tool errors', () => {
   test('validation issues are details.issues; not_found carries nothing that could tell what exists', () => {
     const invalid = toolErrorOf(new ApiError('validation_failed', undefined, { details: [{ path: 'body.url', message: 'is not a GitHub pull request address' }] }))
     expect(invalid?.structuredContent).toMatchObject({ code: 'invalid_input', details: { issues: [{ path: 'body.url', message: 'is not a GitHub pull request address' }] } })
+    // the reason stands in the message too: many clients show their agent nothing else
+    expect((invalid?.content[0] as { text: string }).text).toContain('url: is not a GitHub pull request address')
     expect(toolErrorOf(new ApiError('not_found', 'Item NEX-2 of acme'))?.structuredContent).toEqual({ code: 'not_found', message: 'Not found, or you cannot open it.' })
   })
 })

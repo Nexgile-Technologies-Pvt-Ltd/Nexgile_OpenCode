@@ -298,6 +298,11 @@ describe('what a turn writes', () => {
       expect(row).toEqual({ author: f.people.editor.userId, source: 'agent', ref: { agentChatId: turn.chatId, agentChatMessageId: turn.messageId }, status: 'pending' })
       // the anchors are checked as for anyone
       expect(codeOf(await call(c, 'suggest_spec_change', suggestArgs(requirementsId, { quote: { exact: 'not in the document' } })))).toBe('anchor_not_found')
+      // a credential in the text or in the reason is refused and nothing of it is stored, as in a comment
+      const before = await w.t.admin`select count(*)::int as n from spec_suggestions where document_id = ${requirementsId}`
+      const key = ['sk', 'live', 'Zq8wE2rT4yU6iO8pA1sD'].join('-')
+      for (const over of [{ text: `Call it with ${key}` }, { note: `I tried it with ${key}` }]) expect(codeOf(await call(c, 'suggest_spec_change', suggestArgs(requirementsId, over)))).toBe('secret_found')
+      expect(await w.t.admin`select count(*)::int as n from spec_suggestions where document_id = ${requirementsId}`).toEqual(before)
     })
     const after = (await w.t.admin`select markdown from spec_documents where id = ${requirementsId}`) as Array<{ markdown: string }>
     expect(after[0]!.markdown).toBe(before[0]!.markdown)
