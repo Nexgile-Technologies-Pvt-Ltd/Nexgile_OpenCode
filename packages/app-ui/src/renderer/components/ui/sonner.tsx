@@ -4,6 +4,7 @@ import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react"
 import { Spinner } from "@nexgile/ui"
 import { useTheme } from "@/context/ThemeContext"
+import { watchToastHover } from "@/lib/toast-hover"
 import { ROOM_UNDER_DIALOG, TOAST_BOTTOM, TOAST_INSET, toastBottomOver } from "@/lib/toast-place"
 
 /** Compact layout (≤ 767px): toasts move to the top because the composer owns the bottom. */
@@ -119,6 +120,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   const compact = useSyncExternalStore(subscribeCompact, getCompact, () => false)
   const { dialog: dialogBottom, card: cardBottom } = useToastBottom()
   const overDialog = !compact && dialogBottom !== null
+  useEffect(() => watchToastHover(), [])
 
   return createPortal(
     <Sonner
