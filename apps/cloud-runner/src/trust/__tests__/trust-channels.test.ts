@@ -5,7 +5,7 @@
  * without a trust service every call is `NOT_OFFERED_IN_CLOUD`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HandlerFn, Principal, RequestContext, RpcServer } from '@nexgile/server-core/transport'
@@ -167,6 +167,9 @@ describe.skipIf(!posix)('trust channels', () => {
   it('says why a folder can never be trusted, so that the app offers no button for it (#1112)', async () => {
     const app = clonedCheckout(base, 'why', join(base, 'workspace', 'acme', 'why'), { 'README.md': '# why\n' })
     mkdirSync(join(base, 'workspace', 'e2e'), { recursive: true })
+    mkdirSync(join(base, 'workspace', 'acme', 'why-other'), { recursive: true })
+    mkdirSync(join(app.checkout, 'api', 'src'), { recursive: true })
+    symlinkSync(join(base, 'workspace', 'e2e'), join(app.checkout, 'leads-out'))
     setTrustService(new TrustService({
       configDir: join(base, 'config'),
       workspaceRoot: join(base, 'workspace'),
@@ -182,6 +185,14 @@ describe.skipIf(!posix)('trust channels', () => {
       expect(await why(join(app.checkout, '..', 'why'))).toBeNull()
       expect(await why(`${app.checkout}/../../e2e`)).toBe(REFUSED_PATH)
       expect(await why(join(base, 'workspace'))).toBe(REFUSED_WORKSPACE_ROOT)
+      // A folder in the repository is trusted with it: a page that asks for the repository gets it, an older one words
+      const around = (path: string) => raw.call(RPC_CHANNELS.trust.REFUSAL, ctx(person(role)), path, { repository: true })
+      expect(await why(join(app.checkout, 'api'))).toBe(REFUSED_PATH)
+      expect(await around(join(app.checkout, 'api', 'src'))).toEqual({ nameWithOwner: 'acme/why', path: app.checkout })
+      expect(await around(app.checkout)).toBeNull()
+      expect(await around(`${app.checkout}-other`)).toBe(REFUSED_PATH)
+      expect(await around(join(app.checkout, 'leads-out'))).toBe(REFUSED_PATH)
+      expect(await around(join(app.checkout, 'missing'))).toBe(REFUSED_PATH)
     }
     setTrustService(null)
     expect(await guardedServer().call(RPC_CHANNELS.trust.REFUSAL, ctx(person('owner')), app.checkout)).toBe(REFUSED_PATH)

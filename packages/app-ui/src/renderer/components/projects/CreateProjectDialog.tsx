@@ -46,7 +46,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
-import { useTrustRefusal } from '@/hooks/useTrustRefusal'
+import { useFolderTrustWay } from '@/hooks/useFolderTrustWay'
 import type { GitHubCliCheck } from '@nexgile/shared/threads/types'
 import { useHostCapabilities } from '@/host'
 import { cn } from '@/lib/utils'
@@ -697,7 +697,7 @@ function BeforeYouStart({
   onCheckAgain: () => void
 }) {
   const { t } = useTranslation()
-  const refusal = useTrustRefusal(check?.readable ? folder : null)
+  const { refusal } = useFolderTrustWay(check?.readable ? folder : null)
   const busy = (!!folder && (checking || !check)) || (!!gh && (gh.checking || !gh.check))
   return (
     <section className="rounded-lg border border-border px-3 py-2.5" aria-label={t('newProject.beforeYouStart')} data-testid="before-you-start">

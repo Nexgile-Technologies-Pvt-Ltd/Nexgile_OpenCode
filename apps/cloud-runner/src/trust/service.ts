@@ -28,7 +28,7 @@ import { existsSync, lstatSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, relative } from 'node:path'
 import { RUNNER_EVENT_TYPES, TRUST_FILES_CHANGED_MAX_FILES, runnerEventDataBytes, RUNNER_EVENT_DATA_MAX_BYTES } from '@nexgile/platform-client/internal'
 import { addTrustedFolder, listTrustedFolders, normalizeFolderPath, removeTrustedFolder } from '@nexgile/shared/config'
-import { CodedError, type CloudRepositoryTrust, type CloudWorkspaceStatus, type TrustSummary } from '@nexgile/shared/protocol'
+import { CodedError, type CloudRepositoryTrust, type CloudWorkspaceStatus, type TrustSummary, type TrustThroughRepository } from '@nexgile/shared/protocol'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import { logEvent } from '../log.ts'
 import { TrustRecord } from './record.ts'
@@ -121,6 +121,24 @@ export class TrustService {
       return null
     } catch (error) {
       return error instanceof Error ? error.message : REFUSED_PATH
+    }
+  }
+
+  /** The connected repository that holds the folder `path`, which is trusted with it; null for any other folder. */
+  repositoryAround(path: unknown): TrustThroughRepository | null {
+    try {
+      const clean = cleanPath(path)
+      const holds = (folder: string, inner: string) => {
+        const below = relative(folder, inner)
+        return !!below && !below.startsWith('..') && !isAbsolute(below)
+      }
+      const checkout = this.deps.checkouts().find(c => holds(c.path, clean))
+      if (!checkout) return null
+      // The folder's real place counts: a link in the repository may lead out of it
+      const { nameWithOwner, path: root, real } = this.resolveCheckout(checkout.path)
+      return holds(real, realpathSync(clean)) ? { nameWithOwner, path: root } : null
+    } catch {
+      return null
     }
   }
 

@@ -3,14 +3,14 @@ import { useTranslation } from 'react-i18next'
 import { ShieldAlert } from 'lucide-react'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { useRoleAllows } from '@/host'
-import { useTrustRefusal } from '@/hooks/useTrustRefusal'
+import { useFolderTrustWay, type FolderTrustWay } from '@/hooks/useFolderTrustWay'
 import { ComposerNotice } from './ComposerNotice'
 
 export interface FolderTrustBannerProps {
   /** The working folder, which is not trusted. */
   folder: string
-  /** Trust the folder (adds it to Settings → Permissions → Trusted folders). */
-  onTrust: () => void
+  /** Trust the folder it is given (adds it to Settings → Permissions → Trusted folders): this one, or the repository around it. */
+  onTrust: (folder: string) => void
   /** What the banner says; the chat's words (what is off until trusted) when not given */
   message?: string
   /** What it says of a folder nobody can trust, when `message` speaks of trusting it; the reason follows */
@@ -27,29 +27,31 @@ export interface FolderTrustBannerProps {
  * skills, context files, agents, steering and hooks from it are off, and shell commands ask
  * first, also in Guarded and Execute mode. The project chat shows it too, with its own words
  * (threads run only in a trusted folder). In a cloud workspace only its owner may trust a
- * folder: the others read who can instead of getting an action that is refused. A folder nobody
- * can trust there (one that is no connected repository) says so, to everyone, without a button.
+ * folder: the others read who can instead of getting an action that is refused. There a folder in
+ * a connected repository is trusted with that repository, which the notice names and its button
+ * trusts; one that nobody can trust says so, to everyone, without a button.
  */
 export function FolderTrustBanner(props: FolderTrustBannerProps) {
-  return <FolderTrustNotice {...props} refusal={useTrustRefusal(props.folder)} />
+  return <FolderTrustNotice {...props} {...useFolderTrustWay(props.folder)} />
 }
 
-/** The notice, once it is known whether the folder can be trusted at all (`refusal`: why not). */
-export function FolderTrustNotice({ folder, onTrust, message, neverTrustedMessage, busy, className, refusal, ...rest }: FolderTrustBannerProps & { refusal: string | null }) {
+/** The notice, once it is known how the folder can be trusted, if at all. */
+export function FolderTrustNotice({ folder, onTrust, message, neverTrustedMessage, busy, className, refusal, repository, ...rest }: FolderTrustBannerProps & FolderTrustWay) {
   const { t } = useTranslation()
   const name = folderName(folder)
   const mayTrust = useRoleAllows(RPC_CHANNELS.trust.ADD)
   return (
     <ComposerNotice
       icon={<ShieldAlert />}
-      actionLabel={t('chat.folderTrust.action')}
-      onAction={mayTrust && !refusal ? onTrust : undefined}
+      actionLabel={t(repository ? 'chat.folderTrust.repositoryAction' : 'chat.folderTrust.action')}
+      onAction={mayTrust && !refusal ? () => onTrust(repository?.path ?? folder) : undefined}
       actionDisabled={busy}
       title={folder}
       className={className}
       data-testid={rest['data-testid'] ?? 'folder-trust-banner'}
     >
       {(refusal && neverTrustedMessage) || (message ?? t('chat.folderTrust.title', { folder: name }))}
+      {repository && ` ${t('chat.folderTrust.inRepository', { repository: repository.nameWithOwner })}`}
       {refusal ? ` ${refusal}` : !mayTrust && ` ${t('chat.folderTrust.ownerOnly')}`}
     </ComposerNotice>
   )

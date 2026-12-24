@@ -13,6 +13,7 @@ import { FolderPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { SettingsCard, SettingsRow, SettingsSection } from '@/components/settings'
+import { useHostCapabilities } from '@/host'
 
 interface TrustedFolder {
   path: string
@@ -22,6 +23,7 @@ interface TrustedFolder {
 export function TrustedFoldersSettings() {
   const { t } = useTranslation()
   const [folders, setFolders] = useState<TrustedFolder[] | null>(null)
+  const inCloud = useHostCapabilities().kind === 'web'
 
   const load = useCallback(async () => {
     setFolders(await window.electronAPI.listTrustedFolders())
@@ -58,7 +60,7 @@ export function TrustedFoldersSettings() {
   return (
     <SettingsSection
       title={t('settings.permissions.trustedFolders')}
-      description={t('settings.permissions.trustedFoldersDesc')}
+      description={t(inCloud ? 'settings.permissions.trustedFoldersDescCloud' : 'settings.permissions.trustedFoldersDesc')}
       action={
         <Button variant="secondary" size="sm" onClick={() => void handleAdd()} data-testid="trusted-folders-add">
           <FolderPlus className="size-3.5" />

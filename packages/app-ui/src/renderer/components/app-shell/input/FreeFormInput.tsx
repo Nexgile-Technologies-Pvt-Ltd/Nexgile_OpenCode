@@ -2178,7 +2178,7 @@ export function FreeFormInput({
         {showsFolderNotices && hasWorkingFolder && workingDirectory && !folderTrusted && (
           <FolderTrustBanner
             folder={workingDirectory}
-            onTrust={() => void trustFolder(workingDirectory)}
+            onTrust={folder => void trustFolder(folder)}
             busy={trustingFolder}
             className={detachedToolbar ? 'mb-2' : 'mx-1.5 mt-1.5'}
           />

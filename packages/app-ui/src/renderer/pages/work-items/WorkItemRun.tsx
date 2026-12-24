@@ -218,7 +218,7 @@ export function WorkItemRun({
             folder={refusal.refusal.folder}
             message={t(refusalView.key, refusalView.values)}
             busy={busy !== null}
-            onTrust={() => void trustAndStart(refusal.refusal.folder!, refusal.kind, refusal.options)}
+            onTrust={folder => void trustAndStart(folder, refusal.kind, refusal.options)}
             data-testid="work-item-trust-folder"
           />
         ) : (

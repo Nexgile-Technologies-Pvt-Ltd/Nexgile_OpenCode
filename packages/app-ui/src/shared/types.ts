@@ -756,8 +756,11 @@ export interface ElectronAPI {
   addTrustedFolder(path: string): Promise<{ success: boolean; error?: string; folders?: Array<{ path: string; addedAt: string }> }>
   removeTrustedFolder(path: string): Promise<{ success: boolean; error?: string; folders?: Array<{ path: string; addedAt: string }> }>
   isFolderTrusted(path: string): Promise<boolean>
-  /** Why this folder can never be trusted (in the cloud: only a connected repository can), or null when it can be */
-  getTrustRefusal(path: string): Promise<string | null>
+  /**
+   * Why this folder can never be trusted (in the cloud: only a connected repository can), or null when it can be; with
+   * `repository`, the connected repository a folder is in, whose trust it shares
+   */
+  getTrustRefusal(path: string, ask?: { repository: true }): Promise<string | null | import('@nexgile/shared/protocol').TrustThroughRepository>
   /** A folder was trusted, or is no longer, here or on another member's page */
   onTrustChanged(callback: () => void): () => void
   /** Workspace permission preset (issue #13), or null for none */

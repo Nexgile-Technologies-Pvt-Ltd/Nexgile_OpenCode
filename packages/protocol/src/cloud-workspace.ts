@@ -69,6 +69,14 @@ export interface TrustSummaryHook {
   commands: string[]
 }
 
+/** `trust:refusal`, asked with `{ repository: true }`, of a folder in a connected repository: trusting that one trusts it. */
+export interface TrustThroughRepository {
+  /** `owner/repo` */
+  nameWithOwner: string
+  /** The checkout to trust */
+  path: string
+}
+
 /** What trusting one checkout would load (RUN-05). Every file is relative to the checkout, with `/` separators. */
 export interface TrustSummary {
   /** The checkout's folder on the runner */

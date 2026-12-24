@@ -129,7 +129,7 @@ export function ThreadFolderNotice({ state, onTrusted, onAddFolder }: { state: P
       message={t('threads.folder.untrustedBody', { folder: folderName(folder) })}
       neverTrustedMessage={t('threads.folder.neverTrustedBody', { folder: folderName(folder) })}
       busy={busy}
-      onTrust={() => void trust(folder)}
+      onTrust={toTrust => void trust(toTrust)}
       data-testid="threads-untrusted-folder"
     />
   )
