@@ -217,6 +217,20 @@ describe('creating', () => {
     expect(requests[0]!.headers['idempotency-key']).toBe('key-1')
   })
 
+  test('a workspace that was given another zone than the one the page starts with is not asked about its clock', async () => {
+    const asked: string[] = []
+    const make = async (timeZone: string) => {
+      const { fetch } = fakeFetch(async () => ({ status: 201, body: { workspace: created } }))
+      const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
+      const f = new NewWorkspaceForm({ client, orgId: IDS.acme, clock: { preset: 'Asia/Kolkata', onChosen: id => asked.push(id) } })
+      return (await f.submit({ name: 'w', repositories: chosen, timeZone, size: 'small' })).kind
+    }
+    expect(await make('Asia/Kolkata')).toBe('created')
+    expect(asked).toEqual([])
+    expect(await make('Europe/Berlin')).toBe('created')
+    expect(asked).toEqual([created.id])
+  })
+
   test('a second click while the first is in flight sends nothing', async () => {
     let release!: (a: Answer) => void
     const { f, requests } = form([() => new Promise<Answer>(resolve => (release = resolve))])

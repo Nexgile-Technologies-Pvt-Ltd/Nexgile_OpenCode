@@ -22,6 +22,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 import { useTranslation } from 'react-i18next'
 import { FolderGit2, Github, LockKeyhole, RefreshCw, Search, Settings2, X, type LucideIcon } from 'lucide-react'
 import { createIdempotencyKey, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type Repository, type ResourceClassName } from '@nexgile/platform-client'
+import { browserPage } from '../../host/page'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -58,6 +59,7 @@ import {
   type NameState,
   type WorkspaceRepository,
 } from './new-workspace'
+import { markAnswered } from './timezone-notice'
 import { sizeOptions } from './workspace-settings'
 import { Choice } from './WorkspaceSettingsDialog'
 import { workspacesStoreFor, type AgentsClient } from './workspaces-store'
@@ -269,7 +271,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
   const zones = useMemo(() => timeZoneChoices(preset), [preset])
   const [timeZone, setTimeZone] = useState(preset)
   const [size, setSize] = useState<ResourceClassName>('small')
-  const [form] = useState(() => new NewWorkspaceForm({ client, orgId: org.orgId, newKey: createIdempotencyKey }))
+  const [form] = useState(() => new NewWorkspaceForm({ client, orgId: org.orgId, newKey: createIdempotencyKey, clock: { preset, onChosen: workspaceId => markAnswered(browserPage(), workspaceId) } }))
   const [creating, setCreating] = useState(false)
   const [problem, setProblem] = useState<CreateProblem | null>(null)
   const [syncNote, setSyncNote] = useState<AgentsProblem | null>(null)

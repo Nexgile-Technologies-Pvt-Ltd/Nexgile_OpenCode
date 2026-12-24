@@ -211,6 +211,8 @@ export interface NewWorkspaceFormDeps {
   orgId: string
   now?: () => number
   newKey?: () => string
+  /** The zone the page starts with, and what to do with a workspace that was given another one: its clock was chosen, so the page does not ask about it (`timezone-notice.ts`). */
+  clock?: { preset: string; onChosen: (workspaceId: string) => void }
 }
 
 /** One open New workspace page: its idempotency key, whether a create is in flight, how long a 429 holds it. */
@@ -255,6 +257,7 @@ export class NewWorkspaceForm {
       }
       const { workspace } = await this.deps.client.call('workspaces.create', { params: { orgId: this.deps.orgId }, body }, { idempotencyKey: this.key })
       this.key = this.newKey()
+      if (this.deps.clock && body.timeZone !== this.deps.clock.preset) this.deps.clock.onChosen(workspace.id)
       return { kind: 'created', workspace }
     } catch (error) {
       if (isHandledBySession(error)) return { kind: 'handled' }

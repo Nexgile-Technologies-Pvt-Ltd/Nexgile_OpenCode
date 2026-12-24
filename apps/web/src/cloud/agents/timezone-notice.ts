@@ -11,6 +11,7 @@
  *
  * The runner takes a change of its preferences only from the workspace's owner (they reach every member's sessions), so
  * nobody else is offered it (`mayKeepTimeZone`).
+ * The person who chose another zone than their browser's when they made the workspace has answered already.
  *
  * Either answer is kept in `nexgile.web.timezoneNotice.v1`, a list of workspace ids: a convenience only, kept on
  * sign-out like the web app's other per-browser choices (`security/clear-browser-data.ts`), since it holds no
