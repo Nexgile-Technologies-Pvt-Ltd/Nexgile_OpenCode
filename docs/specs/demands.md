@@ -69,7 +69,8 @@ The state of a control is not one of these: a person says only that it is not re
 
 **Many at once.** Tick demands, choose the state, the kind, the owner, the day or the reason, and change them in one step. A
 demand the change does not fit is left as it was, and the page says how many: one that needs a reason and has none, one that
-somebody else changed meanwhile, one that is not in the list any more. **Undo** takes the whole change back, except where
+somebody else changed meanwhile, one that is not in the list any more. A reason belongs to the state it was given for: a
+demand that gets another state does not keep it. **Undo** takes the whole change back, except where
 somebody changed a demand since.
 
 ## Requirements that answer a demand

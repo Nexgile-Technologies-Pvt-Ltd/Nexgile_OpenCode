@@ -453,6 +453,29 @@ describe('many demands at once', () => {
     expect((await change(at, Array.from({ length: DEMAND_LIMITS.changeMany + 1 }, () => ({ demandId: crypto.randomUUID(), revision: 0, state: 'open' })))).status).toBe(400)
   })
 
+  test('the reason of one state is not the reason of the next one', async () => {
+    const projectId = await aProject()
+    const spec = await aSpec(projectId)
+    const { at, ids } = await aList(projectId)
+    const linked = ids[0]!
+    await link(at, linked, spec.id, '1.1')
+    for (const id of ids.slice(0, 3)) await answer(at, id, { revision: 0, state: 'partly_met', reason: 'The bank transfer is missing.' })
+    const say = (demandIds: readonly string[], revision: number, state: string, more = {}) => change(at, demandIds.map((demandId) => ({ demandId, revision, state, ...more })))
+    // nobody said why they are refused, so they are left as they are
+    expect((await say(ids.slice(0, 3), 1, 'refused')).body).toEqual({ changed: [], skipped: ids.slice(0, 3).map((demandId) => ({ demandId, why: 'needs_reason' })) })
+    // a requirement answers one of them, and the old reason does not stand beside it; an undo brings it back
+    const met = ChangeDemandsResult.parse((await say(ids.slice(0, 2), 1, 'met')).body)
+    expect(met).toEqual({ changed: [{ demandId: linked, revision: 2, state: 'partly_met', reason: 'The bank transfer is missing.' }], skipped: [{ demandId: ids[1]!, why: 'needs_reason' }] })
+    expect(await demand(at, linked)).toMatchObject({ state: 'met', reason: '' })
+    await change(at, met.changed, { isUndo: true })
+    expect(await demand(at, linked)).toMatchObject({ state: 'partly_met', reason: 'The bank transfer is missing.' })
+    // the same state keeps its reason, and one that is said counts
+    expect((await say([ids[1]!], 1, 'partly_met', { dueOn: '2027-03-01' })).body.skipped).toEqual([])
+    expect(await demand(at, ids[1]!)).toMatchObject({ state: 'partly_met', reason: 'The bank transfer is missing.' })
+    expect((await say([ids[2]!], 1, 'refused', { reason: 'Too costly.' })).body.skipped).toEqual([])
+    expect(await demand(at, ids[2]!)).toMatchObject({ state: 'refused', reason: 'Too costly.' })
+  })
+
   test('taking back an answer to a demand that was open again shows why it was', async () => {
     const projectId = await aProject()
     const spec = await aSpec(projectId)

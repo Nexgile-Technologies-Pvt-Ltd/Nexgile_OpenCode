@@ -245,6 +245,13 @@ function missingReason({ state, reason }: Answer, hasRequirement: boolean, { isC
   return state === 'met' && !hasRequirement ? 'Link a requirement that answers it, or say why it needs none.' : null
 }
 
+/**
+ * Whether a change of many demands gives this one another state and says no reason: the reason it has was given for the
+ * state before ("Partly met: the transfer is missing") and says nothing of the new one. Nobody sees it while they change many.
+ */
+const isReasonOfOldState = (row: Pick<DemandRow, 'state'>, { state, reason }: Pick<UpdateDemandBody, 'state' | 'reason'>): boolean =>
+  reason === undefined && state !== undefined && (row.state ?? 'open') !== 'open' && state !== row.state
+
 /** Which of these people can answer for a demand of the list: members of the organisation who may open it. */
 async function ownersOf(tx: OrgTx, list: ListRow, userIds: ReadonlyArray<string | null | undefined>): Promise<Set<string>> {
   const ids = userIds.filter((id) => typeof id === 'string')
@@ -343,7 +350,7 @@ const bodyOf = (answer: Answer, fields: readonly AnswerField[]): Omit<UpdateDema
 
 /**
  * Changes many demands in one step, and answers what takes it back. One that somebody else changed meanwhile, that lacks a
- * reason, or that is not listed any more is skipped and named; the rest is changed.
+ * reason for its new state, or that is not listed any more is skipped and named; the rest is changed.
  */
 export async function changeDemands(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, listId: string, body: ChangeDemandsBody, controlsOn: boolean): Promise<ChangeDemandsResult> {
   const list = await requireList(tx, projectId, listId)
@@ -365,7 +372,7 @@ export async function changeDemands(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
     const isLeft = typeof change.ownerUserId === 'string' && !members.has(change.ownerUserId)
     if (isLeft && !body.isUndo) throw notAnOwner(list)
     // an undo cannot give a demand back to somebody who left the organisation, or the people of the list
-    const { now, next, fields } = changedAnswer(row, isLeft ? { ...change, ownerUserId: null } : change)
+    const { now, next, fields } = changedAnswer(row, { ...change, ...(isLeft ? { ownerUserId: null } : {}), ...(!body.isUndo && isReasonOfOldState(row, change) ? { reason: '' } : {}) })
     if (fields.length === 0) continue
     if ((row.revision ?? 0) !== change.revision) skipped.push({ demandId, why: 'stale' })
     else if (missingReason(next, answered.has(demandId), rules)) skipped.push({ demandId, why: 'needs_reason' })

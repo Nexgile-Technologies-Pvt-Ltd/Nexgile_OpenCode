@@ -63,11 +63,12 @@ export function answerBody(d: Demand, form: Form): UpdateDemandBody | null {
   }
 }
 
-/** The form once the server has a newer demand: what the person did not touch follows it. */
+/** The form once the server has a newer demand: what the person did not touch follows it. A state and its reason are one. */
 export function followed(form: Form, before: Demand, now: Demand): Form {
   const [old, next] = [formOf(before), formOf(now)]
   const out = { ...form }
-  for (const f of FIELDS) if (form[f] === old[f]) Object.assign(out, { [f]: next[f] })
+  const isStated = form.state !== old.state || form.reason !== old.reason
+  for (const f of FIELDS) if (form[f] === old[f] && !(isStated && (f === 'state' || f === 'reason'))) Object.assign(out, { [f]: next[f] })
   return out
 }
 

@@ -121,6 +121,9 @@ describe('an answer', () => {
   test('what the person did not touch follows a newer demand; what they wrote stays', () => {
     const now = { ...before, state: 'open' as const, reason: 'New', answer: 'Theirs', revision: 5 }
     expect(followed({ ...form, answer: 'Mine' }, before, now)).toEqual({ ...form, state: 'open', reason: 'New', answer: 'Mine' })
+    // the reason somebody else gave for their state says nothing of mine, and mine nothing of theirs
+    expect(followed({ ...form, state: 'met' }, before, now)).toMatchObject({ state: 'met', reason: 'Old', answer: 'Theirs' })
+    expect(followed({ ...form, reason: 'Mine' }, before, now)).toMatchObject({ state: 'refused', reason: 'Mine' })
   })
 })
 
