@@ -280,6 +280,23 @@ describe('Copy project', () => {
     expect(await one<Record<string, unknown>>(w.t.admin`select settings, drift_checks as "driftChecks" from spec_projects where id = ${projectId}`)).toEqual({ settings: { prSync: { moveItems: true, doneOnMerge: true, commentOnPr: false } }, driftChecks: 'linked_prs' })
   })
 
+  test("DOC-3: a mention of a component names the copy's component when the design is copied, else the old project's", async () => {
+    const source = await aSource()
+    const orgSlug = (await one<{ slug: string }>(w.t.admin`select slug from organizations where id = ${A}`)).slug
+    const href = (key: string) => `https://app.a.test/o/${orgSlug}/specs/${key}/design/components/Ledger`
+    const text = (key: string) => `# Checkout\n\nIt books in [#Ledger](${href(key)}).\n`
+    await w.t.admin`update spec_documents set markdown = ${text(source.key)}, markdown_sha256 = encode(sha256(convert_to(${text(source.key)}, 'UTF8')), 'hex'), size_bytes = octet_length(${text(source.key)}) where project_id = ${source.projectId} and kind = 'feature' and name = 'checkout'`
+    const mentions = async (projectId: string) =>
+      ((await w.t.admin`select target_ref as ref, href from spec_document_mentions where project_id = ${projectId} and target_kind = 'component'`) as Array<{ ref: string; href: string }>).map((m) => ({ ...m }))
+    const both = await copy(source, P.editor, ['design', 'features'])
+    expect(both.status).toBe(201)
+    expect((await docsOf(both.body.project.id)).find((d) => d.name === 'checkout')!.markdown).toBe(text(both.body.project.key))
+    expect(await mentions(both.body.project.id)).toEqual([{ ref: 'ledger', href: href(both.body.project.key) }])
+    const alone = await copy(source, P.editor, ['features'])
+    expect((await docsOf(alone.body.project.id)).find((d) => d.name === 'checkout')!.markdown).toBe(text(source.key))
+    expect(await mentions(alone.body.project.id)).toEqual([])
+  })
+
   test('DOC-2.1: the features part keeps the feature tree: each copy under the copy of its parent, in the same order', async () => {
     const source = await aSource()
     const featureOf = async (projectId: string, name: string) => one<{ id: string }>(w.t.admin`select id from spec_documents where project_id = ${projectId} and kind = 'feature' and name = ${name} and deleted_at is null`)

@@ -13,8 +13,9 @@
  *   shares stay behind. A design document keeps its scope, its category (the design part copies the categories
  *   first) and its export path when the new project allows it (else the default one: repositories are not copied).
  *   Links, mentions and design blocks are worked out again in the new project, and the documents are indexed for
- *   search. A feature comes without the specs that change it (`spec_feature_links`: specs are never copied), and
- *   with its place in the feature tree (DOC-2.1: its parent's copy and its key).
+ *   search. A feature comes without the specs that change it (`spec_feature_links`: specs are never copied), and with
+ *   its place in the feature tree (DOC-2.1: its parent's copy and its key). A `#Name` mention of a component names the
+ *   new project's when the design documents are copied, as they define it there (`mentionsInCopy`).
  * - **Skills**: every live skill, with its source and versions when it is a copy of a built-in skill, so a team's
  *   edited writing rules come along; the new project is then made without its own built-in copies, and a writing
  *   rule the old project lacks is added.
@@ -36,6 +37,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { CreateAutomationBody, PROJECT_COPY_PARTS, type ProjectCopy, type ProjectCopyPart } from '@nexgile/platform-client'
+import { itemMentionHref, parseItemMention } from '@nexgile/spec-editor/mentions'
 import type { z } from 'zod'
 import { createAutomation, listProjectAutomations, type AutomationsEnv } from '../automations/service.ts'
 import { ApiError } from '../http/errors.ts'
@@ -43,6 +45,7 @@ import type { Logger } from '../observability/logger.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { followGoalsInTx } from './goals/follow.ts'
 import { addBuiltinSkills, missingBuiltinSkills } from './builtin-skills.ts'
+import { rewriteLinks } from './design-docs/moved-links.ts'
 import { documentAtPath, rebuildDocumentLinks } from './design-docs/store.ts'
 import { checkRoom, designPlace, documentCounts, lockProject } from './project-docs.ts'
 import { copyMarks } from './restricted/marks.ts'
@@ -87,6 +90,15 @@ interface Copying {
   sourceKey: string
   projectId: string
   copyId: string
+  /** How mentions of the old project's components are written in the copies; null when the design documents stay behind. */
+  components: ComponentsInCopy | null
+}
+
+/** The old project's key, the new one's, and the slugs the organisation has or had. */
+export interface ComponentsInCopy {
+  slugs: ReadonlySet<string>
+  from: string
+  to: string
 }
 
 interface Count {
@@ -154,11 +166,14 @@ export async function copyProject(env: CopyEnv, actor: SpecsChangeActor, orgId: 
       await tx.named('specs.project_copy.insert')`
         insert into spec_project_copies (id, org_id, source_project_id, project_id, parts, created_by, created_at, updated_at)
         values (${copyId}, ${tx.orgId}, ${sourceId}, ${project.id}, ${textArray(parts)}::text[], ${actor.userId}, ${at}, ${at})`
-      return { projectId: project.id, copyId, sourceKey: source.key }
+      const slugs = await tx.named('specs.project_copy.slugs')<{ slug: string }>`
+        select slug from org_slugs where org_id = ${tx.orgId} union select slug from organizations where id = ${tx.orgId}`
+      const components = parts.includes('design') ? { slugs: new Set(slugs.map((s) => s.slug)), from: source.key, to: project.key } : null
+      return { projectId: project.id, copyId, sourceKey: source.key, components }
     },
     { userId: actor.userId, name: 'specs.project_copy.create' },
   )
-  const c: Copying = { env, actor, orgId, sourceId, sourceKey: made.sourceKey, projectId: made.projectId, copyId: made.copyId }
+  const c: Copying = { env, actor, orgId, sourceId, sourceKey: made.sourceKey, projectId: made.projectId, copyId: made.copyId, components: made.components }
   let failed: { part: ProjectCopyPart; code: string } | null = null
   for (const part of parts) {
     try {
@@ -246,19 +261,38 @@ async function sourceDocs(tx: OrgTx, projectId: string, kind: SourceDoc['kind'])
     order by created_at, id`
 }
 
+/**
+ * A copied document's text with its `#Name` mentions of components (DOC-3) naming the new project's: the design documents
+ * that define them are copied too. Any other address of the old project (a work item, a knowledge file) keeps naming what
+ * stays there. Pure.
+ */
+export function mentionsInCopy(markdown: string, kind: SourceDoc['kind'], components: ComponentsInCopy): string {
+  if (!markdown.includes(`/specs/${components.from}/design/components/`)) return markdown
+  return rewriteLinks(markdown, kind, {
+    link({ label, href, angle, space, title }) {
+      const mention = parseItemMention(href.trim())
+      if (mention?.kind !== 'component' || mention.projectKey !== components.from || !components.slugs.has(mention.orgSlug)) return null
+      const next = itemMentionHref(new URL(href.trim()).origin, { ...mention, projectKey: components.to })
+      return { text: `[${label}](${space}${angle ? `<${next}>` : next}${title})`, path: next }
+    },
+    reference: () => null,
+  }).markdown
+}
+
 /** A copy of `doc` in the new project, with one version "Copied from <KEY>"; its id. */
 async function insertDoc(tx: OrgTx, c: Copying, doc: SourceDoc, at: Date, place: { categoryId: string | null; exportPath: string | null; repositoryId: string | null }): Promise<string> {
   const id = Bun.randomUUIDv7()
-  const sha = sha256Hex(doc.markdown)
-  const size = utf8.encode(doc.markdown).byteLength
+  const markdown = c.components ? mentionsInCopy(doc.markdown, doc.kind, c.components) : doc.markdown
+  const sha = sha256Hex(markdown)
+  const size = utf8.encode(markdown).byteLength
   await tx.named('specs.project_copy.document_insert')`
     insert into spec_documents (id, org_id, project_id, spec_id, kind, name, title, markdown, markdown_sha256, size_bytes, design_scope, design_category_id, export_path, repository_id,
                                 skill_source, skill_source_version, skill_kept_version, position, created_at, updated_at)
-    values (${id}, ${tx.orgId}, ${c.projectId}, null, ${doc.kind}, ${doc.name}, ${doc.title}, ${doc.markdown}, ${sha}, ${size}, ${doc.designScope}, ${place.categoryId}, ${place.exportPath}, ${place.repositoryId},
+    values (${id}, ${tx.orgId}, ${c.projectId}, null, ${doc.kind}, ${doc.name}, ${doc.title}, ${markdown}, ${sha}, ${size}, ${doc.designScope}, ${place.categoryId}, ${place.exportPath}, ${place.repositoryId},
             ${doc.skillSource}, ${doc.skillSourceVersion}, ${doc.skillKeptVersion}, ${doc.kind === 'feature' ? doc.position : null}, ${at}, ${at})`
   await tx.named('specs.project_copy.version_insert')`
     insert into spec_document_versions (id, org_id, document_id, project_id, kind, name, markdown, markdown_sha256, created_by, created_at)
-    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${id}, ${c.projectId}, 'import', ${`Copied from ${c.sourceKey}`}, ${doc.markdown}, ${sha}, ${c.actor.userId}, ${at})`
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${id}, ${c.projectId}, 'import', ${`Copied from ${c.sourceKey}`}, ${markdown}, ${sha}, ${c.actor.userId}, ${at})`
   return id
 }
 

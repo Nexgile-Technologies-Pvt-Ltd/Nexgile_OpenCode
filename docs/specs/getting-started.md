@@ -49,7 +49,7 @@ Then tick what to copy; everything is ticked at first:
 | --- | --- |
 | Product documents | The product documents as they are now, without their history |
 | Steering documents | The steering documents the agent follows, with their settings |
-| Design documents | The design documents and their categories |
+| Design documents | The design documents and their categories. Mentions of their components (`#BillingService`) name the copy's |
 | Feature documents | What each feature of the product does today, without the specs that change it |
 | Skills | The agent's skills, with any changes your team made to the writing rules |
 | Templates | The templates new documents start from |

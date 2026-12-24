@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { ProjectCopy } from '@nexgile/platform-client'
-import { copyJson, shiftedPhaseDates, type ProjectCopyRow } from '../project-copy.ts'
+import { copyJson, mentionsInCopy, shiftedPhaseDates, type ProjectCopyRow } from '../project-copy.ts'
 
 describe('phase dates of a copy', () => {
   test('the earliest date becomes today and the gaps stay; a phase without dates keeps none', () => {
@@ -29,6 +29,30 @@ describe('phase dates of a copy', () => {
     ])
     expect(shiftedPhaseDates([{ startDate: '2024-02-28', targetDate: '2024-03-31' }], '2027-02-27')).toEqual([{ startDate: '2027-02-27', targetDate: '2027-03-31' }])
     expect(shiftedPhaseDates([], '2026-12-19')).toEqual([])
+  })
+})
+
+describe('mentions of components in a copied document', () => {
+  const at = (key: string, rest: string, org = 'acme') => `https://app.example.com/o/${org}/specs/${key}/${rest}`
+  const to = { slugs: new Set(['acme', 'acme-old']), from: 'NEX', to: 'NEX2' }
+  const copied = (text: string) => mentionsInCopy(text, 'system_design', to)
+
+  test("name the new project's, as its design documents define them; the rest of the text stays", () => {
+    const text = (key: string) => `# Design\n\nPaid through [#Ledger](${at(key, 'design/components/Ledger')}), **see [#Größe_2](${at(key, 'design/components/Gr%C3%B6%C3%9Fe_2')})**.\n\n| Part | Uses |\n| --- | --- |\n| a | [#Ledger](${at(key, 'design/components/Ledger')}) |\n`
+    expect(copied(text('NEX'))).toBe(text('NEX2'))
+    expect(copied(`[#Ledger](${at('NEX', 'design/components/Ledger', 'acme-old')})\n`)).toBe(`[#Ledger](${at('NEX2', 'design/components/Ledger', 'acme-old')})\n`)
+  })
+
+  test('what is not copied, another project, another organisation and code keep their address', () => {
+    for (const text of [
+      `[NEX-4](${at('NEX', 'items/NEX-4')}) and [the file](${at('NEX', 'knowledge?file=01a2273d-97a2-7000-9e62-000000000001')})\n`,
+      `[#Ledger](${at('OPS', 'design/components/Ledger')})\n`,
+      `[#Ledger](${at('NEX', 'design/components/Ledger', 'globex')})\n`,
+      `\`[#Ledger](${at('NEX', 'design/components/Ledger')})\`\n`,
+      `\`\`\`\n${at('NEX', 'design/components/Ledger')}\n\`\`\`\n`,
+    ]) {
+      expect(copied(text)).toBe(text)
+    }
   })
 })
 
