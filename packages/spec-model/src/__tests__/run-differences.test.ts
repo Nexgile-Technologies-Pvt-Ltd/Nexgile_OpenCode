@@ -4,12 +4,14 @@ import {
   decimalText,
   groupDifferences,
   kindOfDifference,
+  parseDate,
   parseDecimal,
   patternKey,
   roundDecimal,
   ruleApplies,
   ruleFinder,
   ruleFor,
+  sameDate,
   sameValue,
   subtract,
   whenHolds,
@@ -57,6 +59,25 @@ describe('amounts are decimals', () => {
   });
 });
 
+describe('dates', () => {
+  test('the same date in the formats systems write', () => {
+    for (const text of ['2026-12-14', '2026/12/14', '2026.12.14', '20261214', '2026年12月14日', '14.12.2026', '14/12/2026', '12/14/2026', '2026-12-14T00:00:00', ' 2026-12-14 00:00 ']) expect([text, parseDate(text)]).toEqual([text, '2026-12-14T00:00:00.']);
+    expect(sameDate('2026/1/5', '2026-01-05')).toBe(true);
+    expect(sameDate('2026-12-14 08:30', '2026-12-14T08:30:00.000')).toBe(true);
+    expect(sameDate('2026-12-14T08:30:00+00:00', '2026-12-14T08:30:00Z')).toBe(true);
+  });
+  test('another day, another time and another zone are not the same', () => {
+    expect(sameDate('2026/12/14', '2026-12-15')).toBe(false);
+    expect(sameDate('2026-12-14 08:30', '2026-12-14')).toBe(false);
+    expect(sameDate('2026-12-14T08:30:00+08:00', '2026-12-14T08:30:00Z')).toBe(false);
+    expect(sameDate(null, '2026-12-14')).toBe(false);
+  });
+  test('what can be read as two days, and what is no date, is none', () => {
+    for (const text of ['03/04/2026', '3-4-2026', '2026-02-30', '2026-13-01', '31.02.2026', '2026-12-14 25:00', '0026-12-14', '4.90', '2026', 'OD20261214-000506', '']) expect([text, parseDate(text)]).toEqual([text, null]);
+    expect(sameDate('03/03/2026', '2026-03-03')).toBe(true);
+  });
+});
+
 describe('expected differences', () => {
   const holds = (when: DifferenceWhen, old: string | null, now: string | null) => whenHolds(when, { old, new: now });
   test('equal after rounding', () => {
@@ -80,6 +101,14 @@ describe('expected differences', () => {
     expect(holds({ kind: 'values', old: null, new: ['open'] }, 'OPN', 'open')).toBe(true);
     expect(holds({ kind: 'values', old: null, new: [''] }, 'x', null)).toBe(true);
     expect(holds({ kind: 'values', old: null, new: [''] }, 'x', 'y')).toBe(false);
+  });
+  test('the same date in another format, on every day, and never another date', () => {
+    const holds = (old: string | null, now: string | null) => whenHolds({ kind: 'date' }, { old, new: now });
+    expect(holds('2026/12/14', '2026-12-14')).toBe(true);
+    expect(holds('2026/12/15', '2026-12-15')).toBe(true);
+    expect(holds('20261215', '2026-12-15')).toBe(true);
+    expect(holds('2026/12/15', '2026-12-16')).toBe(false);
+    expect(holds('2026/12/15', null)).toBe(false);
   });
   test('the field, the group and the last day', () => {
     const r = rule({ when: { kind: 'below', amount: '0.05' }, groups: ['AT', 'CH'], until: '2027-03-31' });
@@ -143,6 +172,16 @@ describe('groups of what is left', () => {
       ['Total', patternKey({ kind: 'pair', old: '8', new: '3' }), [4]],
     ]);
   });
+  test('the same date in another format is one kind, the same one the next night; another date is a kind of its own (#1307)', () => {
+    const night = (day: string, other: string) => [...Array.from({ length: 40 }, () => row('订单日期', `2026/12/${day}`, `2026-12-${day}`)), ...Array.from({ length: 6 }, () => row('订单日期', `2026/12/${day}`, `2026-12-${other}`))];
+    const first = shown(night('14', '13'));
+    expect(first).toEqual([
+      ['订单日期', { kind: 'date' }, 40],
+      ['订单日期', { kind: 'pair', old: '2026/12/14', new: '2026-12-13' }, 6],
+    ]);
+    const known = new Map([['订单日期', [{ kind: 'date' } as const]]]);
+    expect(shown(night('15', '14'), known)[0]).toEqual(['订单日期', { kind: 'date' }, 40]);
+  });
   test('a new kind of difference is not hidden behind a known one that is wide', () => {
     const known = new Map<string, DifferencePattern[]>([['Total', [{ kind: 'larger' }]]]);
     const rows = [...Array.from({ length: 20 }, (_, n) => row('Total', `${n + 1}`, `${n * 3 + 3}`)), ...Array.from({ length: 6 }, () => row('Total', '4.90', '9.90'))];
@@ -186,6 +225,11 @@ describe('the rule that is offered for a group', () => {
   test('an amount that all of them are below, when there are too many values for a list', () => {
     const rows = Array.from({ length: 30 }, (_, n) => row('T', `${n}.505`, `${n}.${n % 2 ? '49' : '52'}`, `G${n}`));
     expect(offered(rows)).toEqual({ when: { kind: 'below', amount: '0.016' }, groups: null });
+  });
+  test('the same date, instead of the dates of that day', () => {
+    const day = [row('Day', '2026/12/14', '2026-12-14', 'AT'), row('Day', '2026/12/13', '2026-12-13', 'AT')];
+    expect(offered(day)).toEqual({ when: { kind: 'date' }, groups: ['AT'] });
+    expect(ruleFor([...day, row('Day', '2026/12/14', '2026-12-13', 'AT')]).when.kind).toBe('values');
   });
   test('words, and a value that is gone', () => {
     const rows = Array.from({ length: 30 }, (_, n) => row('Note', `text ${n}`, null, 'DE'));

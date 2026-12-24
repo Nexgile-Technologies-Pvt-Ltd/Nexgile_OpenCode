@@ -31,6 +31,7 @@ describe('in words', () => {
       [{ kind: 'rounded', places: 2 }, 'equal when rounded to 2 places'],
       [{ kind: 'rounded', places: 0 }, 'equal when rounded to whole numbers'],
       [{ kind: 'below', amount: '0.05' }, 'the difference is below 0.05'],
+      [{ kind: 'date' }, 'the same date, written in another way'],
       [{ kind: 'any' }, 'every value'],
       [{ kind: 'values', old: ['4.90', '5.90'], new: ['0'] }, 'old is 4.90 or 5.90, and new is 0'],
       [{ kind: 'values', old: [''], new: null }, 'old is no value'],
@@ -63,7 +64,7 @@ describe('in words', () => {
 describe('the form of a rule', () => {
   const form = (over: Partial<RuleForm> = {}) => ({ ...ruleForm({ field: 'Total', reason: 'Because.' }), kind: 'below' as const, ...over })
   test('what it is filled with comes back out of it, and the API takes it', () => {
-    const whens: RunRuleWhen[] = [{ kind: 'rounded', places: 0 }, { kind: 'below', amount: '0.05' }, { kind: 'values', old: ['4.90', ''], new: null }, { kind: 'values', old: null, new: ['', 'a, b'].reverse() }, { kind: 'any' }]
+    const whens: RunRuleWhen[] = [{ kind: 'rounded', places: 0 }, { kind: 'below', amount: '0.05' }, { kind: 'values', old: ['4.90', ''], new: null }, { kind: 'values', old: null, new: ['', 'a, b'].reverse() }, { kind: 'date' }, { kind: 'any' }]
     for (const when of whens) {
       const given = { field: 'Shipping cost', when, groups: ['AT', 'DE, south'], reason: 'Two\nlines', item: { id: crypto.randomUUID(), name: 'x' }, until: '2027-01-31' }
       const { rule, faults } = readRule(ruleForm(given))

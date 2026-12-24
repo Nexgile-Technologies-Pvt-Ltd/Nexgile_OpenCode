@@ -6,11 +6,13 @@
  * - **Amounts are decimals** (`parseDecimal`), never floating point: whole numbers of the smallest place, as BigInt.
  * - **A rule** (`ruleFinder`) names a field and what has to be true of the two values, for all groups of cases or for some.
  *   `rounded`: equal after rounding (half away from zero). `below`: the difference is smaller than an amount. `values`: the
- *   values are in a list; a side without a list takes every value. `any`: every difference of the field, which needs groups.
+ *   values are in a list; a side without a list takes every value. `date`: both are the same date, written in another way
+ *   (`parseDate`). `any`: every difference of the field, which needs groups.
  *   It holds until its last day, that day included.
  * - **A pattern** (`groupDifferences`) says what rows have in common: the same two values, the same amount more or less, or, for
  *   what is left, a kind such as `to_zero` or `larger`. The key of a pattern comes from the values alone, so the same
- *   difference finds its group again the next night. The patterns of known groups go first.
+ *   difference finds its group again the next night. The patterns of known groups go first. The same date in another format is
+ *   one kind whatever the day is: its values are others every night.
  *
  * Pure and browser-safe.
  */
@@ -59,6 +61,49 @@ export function decimalText(d: Decimal): string {
   return `${d.n < 0n ? '-' : ''}${digits.slice(0, digits.length - d.s)}${places && `.${places}`}`;
 }
 
+const YEAR_FIRST = /^(\d{4})(?:-(\d{1,2})-(\d{1,2})|\/(\d{1,2})\/(\d{1,2})|\.(\d{1,2})\.(\d{1,2})|(\d{2})(\d{2})|年(\d{1,2})月(\d{1,2})日)/;
+const YEAR_LAST = /^(\d{1,2})([./-])(\d{1,2})\2(\d{4})/;
+const TIME = /^(?:(?:T|\s+)(\d{1,2}):(\d{2})(?::(\d{2})(?:[.,](\d{1,9}))?)?\s*(Z|[+-]\d{2}:?\d{2})?)?$/;
+
+/**
+ * The date and time a text says, in one form, or null when it says none or could mean two days. The year comes first
+ * (2026-12-14, 2026/12/14, 2026.12.14, 20261214, 2026年12月14日) or last: then points mean the day first (14.12.2026), and slashes
+ * and dashes count only when the numbers leave one reading, because a system that swaps day and month must not go unseen.
+ * No time is midnight. A zone is part of the answer: two texts in two zones are not called the same.
+ */
+export function parseDate(text: string): string | null {
+  const given = text.trim();
+  let [year, month, day] = ['', 0, 0] as [string, number, number];
+  let rest: string;
+  const first = YEAR_FIRST.exec(given);
+  if (first) {
+    const [m, d] = first.slice(2).filter((x) => x !== undefined);
+    [year, month, day] = [first[1]!, Number(m), Number(d)];
+    rest = given.slice(first[0].length);
+  } else {
+    const last = YEAR_LAST.exec(given);
+    if (!last) return null;
+    const [a, b] = [Number(last[1]), Number(last[3])];
+    if (last[2] !== '.' && a <= 12 && b <= 12 && a !== b) return null;
+    [year, month, day] = last[2] !== '.' && b > 12 ? [last[4]!, a, b] : [last[4]!, b, a];
+    rest = given.slice(last[0].length);
+  }
+  const time = TIME.exec(rest);
+  if (!time) return null;
+  const [hours, minutes, seconds] = [Number(time[1] ?? 0), Number(time[2] ?? 0), Number(time[3] ?? 0)];
+  const at = new Date(Date.UTC(Number(year), month - 1, day));
+  if (year < '1000' || month < 1 || at.getUTCMonth() !== month - 1 || at.getUTCDate() !== day || hours > 23 || minutes > 59 || seconds > 59) return null;
+  const two = (n: number) => String(n).padStart(2, '0');
+  const zone = /^[+-]00:?00$/.test(time[5] ?? '') ? 'Z' : (time[5] ?? '').replace(':', '');
+  return `${year}-${two(month)}-${two(day)}T${two(hours)}:${two(minutes)}:${two(seconds)}.${(time[4] ?? '').replace(/0+$/, '')}${zone}`;
+}
+/** Whether two texts are the same date, written in another way or not. */
+export function sameDate(a: string | null, b: string | null): boolean {
+  if (a === null || b === null) return false;
+  const date = parseDate(a);
+  return date !== null && date === parseDate(b);
+}
+
 export interface Difference {
   field: string;
   /** Null: the case has no value there. */
@@ -86,6 +131,7 @@ export type DifferenceWhen =
   | { kind: 'rounded'; places: number }
   | { kind: 'below'; amount: string }
   | { kind: 'values'; old: readonly string[] | null; new: readonly string[] | null }
+  | { kind: 'date' }
   | { kind: 'any' };
 export interface DifferenceRule {
   field: string;
@@ -108,6 +154,7 @@ type Test = (old: Read, now: Read) => boolean;
 /** What a rule asks of the two values, with its own amounts and lists read once. */
 function testOf(when: DifferenceWhen): Test {
   if (when.kind === 'any') return () => true;
+  if (when.kind === 'date') return (a, b) => sameDate(a.key, b.key);
   if (when.kind === 'values') {
     const keys = (list: readonly string[] | null) => (list === null ? null : new Set(list.map((v) => read(v).key)));
     const [old, now] = [keys(when.old), keys(when.new)];
@@ -135,8 +182,8 @@ export function ruleFinder<R extends DifferenceRule>(rules: readonly R[], day: s
   };
 }
 
-export const DIFFERENCE_KINDS = ['emptied', 'filled', 'to_zero', 'from_zero', 'larger', 'smaller', 'text'] as const;
-/** `emptied`: the new system has no value there, `filled`: the old one had none. `text`: other words. */
+export const DIFFERENCE_KINDS = ['emptied', 'filled', 'to_zero', 'from_zero', 'larger', 'smaller', 'date', 'text'] as const;
+/** `emptied`: the new system has no value there, `filled`: the old one had none. `date`: the same date in another format. `text`: other words. */
 export type DifferenceKind = (typeof DIFFERENCE_KINDS)[number];
 export type DifferencePattern =
   /** The same two values in every case. */
@@ -154,6 +201,7 @@ const differenceBy = (row: Difference): string | null => {
 export function kindOfDifference(row: Pick<Difference, 'old' | 'new'>): DifferenceKind {
   if (row.new === null) return 'emptied';
   if (row.old === null) return 'filled';
+  if (sameDate(row.old, row.new)) return 'date';
   const [a, b] = [parseDecimal(row.old), parseDecimal(row.new)];
   if (!a || !b) return 'text';
   if (b.n === 0n) return 'to_zero';
@@ -201,7 +249,10 @@ export function groupDifferences(rows: readonly Difference[], known: ReadonlyMap
     let open = keys.filter((row) => {
       const key = mine.has(row.pair) ? row.pair : row.by !== null && mine.has(row.by) ? row.by : null;
       if (key !== null) put(key, mine.get(key)!, row);
-      return key === null;
+      // the two values say nothing here: they are others on every day
+      else if (sameDate(rows[row.n]!.old, rows[row.n]!.new)) put('date', { kind: 'date' }, row);
+      else return true;
+      return false;
     });
     while (open.length > 0 && left > 0) {
       const pairs = Map.groupBy(open, (row) => row.pair);
@@ -260,6 +311,7 @@ export function ruleFor(rows: readonly Difference[]): Pick<DifferenceRule, 'when
   const distinct = (values: ReadonlyArray<string | null>) => new Map(values.map((v) => [valueKey(v) ?? '', v ?? '']));
   const groups = new Set(rows.map((r) => r.group));
   const named = groups.has(null) || groups.size > LISTED.groups ? null : ([...groups] as string[]).sort();
+  if (rows.length > 0 && rows.every((r) => sameDate(r.old, r.new))) return { when: { kind: 'date' }, groups: named };
   const [old, now] = [distinct(rows.map((r) => r.old)), distinct(rows.map((r) => r.new))];
   const amounts = rows.flatMap((r) => {
     const by = differenceBy(r);

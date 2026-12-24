@@ -64,6 +64,7 @@ An expected difference says: in this **field**, when this is true of the two val
 | Both are equal after rounding to 0 to 6 places | 100.004 and 100.00, to 2 places. Half goes away from zero |
 | The difference is below an amount | 1.30 and 1.31, below 0.05. A difference of 0.05 is not below 0.05 |
 | The values are in a list | old `OPEN`, new `open` or `Open`; one side can be left open |
+| Both are the same date, written in another way | 2026/12/14 and 2026-12-14, on every day. 03/04/2026 can be two days, so it never counts; neither does another time or time zone |
 | The case is in one of these groups, whatever the values are | the group `Staff`. A group is needed here: a rule for everything would hide what is new |
 
 It can name the feature or rule of the parity list it belongs to, and **the last day it holds**. After that day it applies no more, and its
@@ -77,7 +78,7 @@ What no rule covers is put together by field and pattern:
 > Shipping cost, old 4.90, new 0.00. 48 differences, 48 cases, all in group AT
 
 A pattern is the same two values in each case, the same amount more or less in each case, or what kind of difference it is (no
-value any more, 0 now, more, less, different text). An editor decides on one kind, or on up to 50 together:
+value any more, 0 now, more, less, the same date in another format, different text). An editor decides on one kind, or on up to 50 together:
 
 | Decision | What follows |
 | --- | --- |

@@ -335,6 +335,22 @@ describe('expected differences', () => {
     expect((await bring(p, '2026-12-22', lines)).run).toMatchObject({ expected: 0, fresh: 64 })
   })
 
+  test('a date in another format is decided once, not once a day; a date that is another day still comes up (#1307)', async () => {
+    const p = await aPlan()
+    const night = (day: string, wrong = 0): Line[] => Array.from({ length: 400 }, (_, n) => [`INV-${n}`, 'Order date', `2026/12/${day}`, n < wrong ? '2026-12-01' : `2026-12-${day}`, 'AT'])
+    await bring(p, '2026-12-14', night('14'))
+    const [open, ...others] = (await read(p)).open
+    expect([open!.pattern, open!.rows, others]).toEqual([{ kind: 'date' }, 400, []])
+    expect(open!.facts!.fits).toEqual({ when: { kind: 'date' }, groups: ['AT'] })
+    // what the form offers is enough for every day that follows
+    const { when, groups } = open!.facts!.fits
+    const done = good<{ closed: number; left: number; runs: ParityRuns }>(await decide(p, { state: 'expected', groups: at(open!), rule: rule({ field: 'Order date', when, groups }) }))
+    expect([done.closed, done.left, done.runs.open]).toEqual([1, 0, []])
+    expect((await bring(p, '2026-12-15', night('15'))).run).toMatchObject({ expected: 400, fresh: 0, open: 0 })
+    expect((await bring(p, '2026-12-16', night('16', 7))).run).toMatchObject({ expected: 393, fresh: 7, open: 1 })
+    expect(kinds((await read(p)).open)).toEqual(['Order date | 2026/12/16>2026-12-01 | open | 7'])
+  })
+
   test('a rule can come first, names an item of the plan, and closes what is open', async () => {
     const p = await aPlan()
     await bring(p, '2026-12-20', [['INV-1', 'Tax', '1.00', '1.01'], ['INV-2', 'Total', '1.00', '1.01']])

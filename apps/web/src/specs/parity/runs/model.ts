@@ -46,6 +46,7 @@ const KIND_KEYS = {
   from_zero: 'specs.parityRuns.pattern.fromZero',
   larger: 'specs.parityRuns.pattern.larger',
   smaller: 'specs.parityRuns.pattern.smaller',
+  date: 'specs.parityRuns.pattern.date',
   text: 'specs.parityRuns.pattern.text',
 } as const satisfies Record<Exclude<RunPattern['kind'], 'pair' | 'by'>, string>
 
@@ -74,6 +75,8 @@ export function whenWords(w: RunRuleWhen, t: Words): string {
       return w.places === 0 ? t('specs.parityRuns.when.whole') : t('specs.parityRuns.when.rounded', { count: w.places, formatted: formatNumber(w.places) })
     case 'below':
       return t('specs.parityRuns.when.below', { amount: w.amount })
+    case 'date':
+      return t('specs.parityRuns.when.date')
     case 'any':
       return t('specs.parityRuns.when.any')
     case 'values':
@@ -107,11 +110,12 @@ export function dayOf(now: Date, back = 0): string {
 // ---- the form of a rule ----
 
 export type WhenKind = RunRuleWhen['kind']
-export const WHEN_KINDS = ['values', 'rounded', 'below', 'any'] as const satisfies readonly WhenKind[]
+export const WHEN_KINDS = ['values', 'rounded', 'below', 'date', 'any'] as const satisfies readonly WhenKind[]
 export const WHEN_KEYS = {
   values: 'specs.parityRuns.rule.whenValues',
   rounded: 'specs.parityRuns.rule.whenRounded',
   below: 'specs.parityRuns.rule.whenBelow',
+  date: 'specs.parityRuns.rule.whenDate',
   any: 'specs.parityRuns.rule.whenAny',
 } as const satisfies Record<WhenKind, string>
 
@@ -200,7 +204,7 @@ export function readRule(f: RuleForm): { rule: AddRunRuleBody; faults: Partial<R
     list('old', old, L.ruleValues, L.valueChars)
     list('new', now, L.ruleValues, L.valueChars)
     when = { kind: 'values', old: old.length > 0 ? old : null, new: now.length > 0 ? now : null }
-  } else when = { kind: 'any' }
+  } else when = { kind: f.kind }
   const groups = listOf(f.groups)
   list('groups', groups, L.ruleGroups, L.groupChars)
   // a rule for every difference of a field would hide new ones

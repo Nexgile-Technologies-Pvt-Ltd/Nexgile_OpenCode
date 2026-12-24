@@ -77,6 +77,8 @@ export function patternWords(p: RunPattern): string {
       return 'more than before, by different amounts'
     case 'smaller':
       return 'less than before, by different amounts'
+    case 'date':
+      return 'the same date in another format'
     case 'text':
       return 'other words'
   }
@@ -86,5 +88,6 @@ export function whenWords(w: RunRuleWhen): string {
   if (w.kind === 'rounded') return `equal after rounding to ${w.places} places`
   if (w.kind === 'below') return `the difference is below ${w.amount}`
   if (w.kind === 'values') return `${list(w.old)} before, ${list(w.new)} now`
+  if (w.kind === 'date') return 'the same date in another format'
   return 'every difference'
 }

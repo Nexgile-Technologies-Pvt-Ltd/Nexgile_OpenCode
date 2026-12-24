@@ -64,7 +64,7 @@ export const PARITY_RUN_LIMITS = {
 } as const
 
 /** The same lists as `@nexgile/spec-model/run-differences`. */
-export const RUN_DIFFERENCE_KINDS = ['emptied', 'filled', 'to_zero', 'from_zero', 'larger', 'smaller', 'text'] as const
+export const RUN_DIFFERENCE_KINDS = ['emptied', 'filled', 'to_zero', 'from_zero', 'larger', 'smaller', 'date', 'text'] as const
 
 /**
  * `open`: nobody decided. `unknown`: somebody looked and does not know yet; it counts as not decided. `expected`: a rule covers it.
@@ -141,6 +141,8 @@ export const RunRuleWhen = z.discriminatedUnion('kind', [
     old: z.array(cell(PARITY_RUN_LIMITS.valueChars)).min(1).max(PARITY_RUN_LIMITS.ruleValues).refine(distinct, { message: 'names one twice' }).nullable(),
     new: z.array(cell(PARITY_RUN_LIMITS.valueChars)).min(1).max(PARITY_RUN_LIMITS.ruleValues).refine(distinct, { message: 'names one twice' }).nullable(),
   }),
+  /** Both are the same date, written in another way. */
+  z.strictObject({ kind: z.literal('date') }),
   z.strictObject({ kind: z.literal('any') }),
 ])
 export type RunRuleWhen = z.infer<typeof RunRuleWhen>
