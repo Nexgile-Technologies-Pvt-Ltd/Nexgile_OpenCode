@@ -2,7 +2,8 @@
  * A cloud workspace is shared, and what is set for the whole workspace is its owner's to change
  * (RUN-10's lowest role `owner`). Everybody else reads the same pages, so the page says at its top
  * whose those settings are, before a change is refused. Nothing on the desktop, where the person is
- * the owner. The AI, Directory and MCP pages leave out the controls themselves and need no line.
+ * the owner. The Directory and MCP pages leave out the controls themselves and need no line; the AI
+ * page does so for its connections only, not for how chats run.
  */
 
 import * as React from 'react'
@@ -15,6 +16,7 @@ import type { SettingsSubpage } from '../../../shared/settings-registry'
 /** For each page with settings of the whole workspace: a channel that changes one of them. */
 export const WORKSPACE_SETTING_CHANNELS: Partial<Record<SettingsSubpage, string>> = {
   app: RPC_CHANNELS.sandbox.SET_SETTINGS,
+  ai: RPC_CHANNELS.settings.SET_INTENT_DETECTION,
   appearance: RPC_CHANNELS.appearance.SET_RICH_TOOL_DESCRIPTIONS,
   input: RPC_CHANNELS.input.SET_SPELL_CHECK,
   workspace: RPC_CHANNELS.workspace.SETTINGS_UPDATE,

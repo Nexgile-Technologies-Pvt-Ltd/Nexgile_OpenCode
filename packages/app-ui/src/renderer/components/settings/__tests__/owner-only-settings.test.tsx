@@ -30,6 +30,7 @@ describe('OwnerOnlyNote', () => {
 
   test('shows to an editor and a viewer, never to the owner', () => {
     expect(note('app', 'editor')).toContain('settings-owner-only')
+    expect(note('ai', 'editor')).toContain('settings-owner-only')
     expect(note('hooks', 'viewer')).toContain('settings-owner-only')
     expect(note('app', 'owner')).toBe('')
   })
