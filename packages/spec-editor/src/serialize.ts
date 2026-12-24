@@ -17,7 +17,7 @@ import { BOM, frontMatterText, isKnownSource, parseBlocks, parseOneBlock, rememb
 import { embedLine } from './embeds.ts'
 import { type FormCache, listItemContext, nodeHash, plainTextOf } from './fingerprint.ts'
 import { type InlineJSON, writeInline } from './inline.ts'
-import { isDefinitionStart, isTableDelimiterRow, isThematicBreak, metaLine, setextLevel, splitLines, taskLine } from './lines.ts'
+import { isDefinitionStart, isHintLine, isTableDelimiterRow, isThematicBreak, metaLine, setextLevel, splitLines, taskLine } from './lines.ts'
 import { tableLines } from './tables.ts'
 import { END_OF_DOCUMENT, N, NODE_ATTRS, TASK_STATES } from './nodes.ts'
 
@@ -469,7 +469,7 @@ function escapeLineStart(line: string, first: boolean): string {
   if (/^[-*+](?:[ \t]|$)/.test(line)) return '\\' + line
   const ordered = /^(\d{1,9})([.)])(?=[ \t]|$)/.exec(line)
   if (ordered) return ordered[1] + '\\' + line.slice(ordered[1]!.length)
-  if (/^<[A-Za-z/!?]/.test(line)) return '\\' + line
+  if (/^<[A-Za-z/!?]/.test(line) && !isHintLine(line)) return '\\' + line
   if (isDefinitionStart(line) || isTableDelimiterRow(line)) return '\\' + line
   void first
   return line

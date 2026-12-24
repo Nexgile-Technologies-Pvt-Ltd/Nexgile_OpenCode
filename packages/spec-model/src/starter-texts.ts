@@ -110,7 +110,7 @@ export const STARTER_TEXTS: Readonly<Record<SpecLanguage, StarterTexts>> = {
     bugfix: {
       summary: ['Summary', '<Describe the bug in one or two sentences.>'],
       steps: 'Steps to Reproduce',
-      step: '<step>',
+      step: '<What is done in this step>',
       current: '<What happens today, with exact steps to reproduce, the environment, and any error output.>',
       expected: { trigger: '<the steps above are followed>', response: '<correct response>' },
       unchanged: '<Behaviour that must keep working exactly as it does now, so the fix does not cause regressions.>',
@@ -220,7 +220,7 @@ export const STARTER_TEXTS: Readonly<Record<SpecLanguage, StarterTexts>> = {
     bugfix: {
       summary: ['Zusammenfassung', '<Den Fehler in ein oder zwei Sätzen beschreiben.>'],
       steps: 'Schritte zum Nachstellen',
-      step: '<Schritt>',
+      step: '<Was in diesem Schritt getan wird>',
       current: '<Was heute passiert, mit den genauen Schritten zum Nachstellen, der Umgebung und allen Fehlermeldungen.>',
       expected: { trigger: '<die Schritte oben ausgeführt werden>', response: '<richtige Reaktion>' },
       unchanged: '<Verhalten, das genau so bleiben muss wie heute, damit die Korrektur nichts anderes kaputt macht.>',
@@ -330,7 +330,7 @@ export const STARTER_TEXTS: Readonly<Record<SpecLanguage, StarterTexts>> = {
     bugfix: {
       summary: ['Résumé', '<Décrire le bug en une ou deux phrases.>'],
       steps: 'Étapes pour reproduire',
-      step: '<étape>',
+      step: '<Ce qui est fait à cette étape>',
       current: "<Ce qui se passe aujourd'hui, avec les étapes exactes pour le reproduire, l'environnement et les messages d'erreur.>",
       expected: { trigger: '<les étapes ci-dessus sont suivies>', response: '<bonne réponse>' },
       unchanged: "<Le comportement qui doit rester exactement comme aujourd'hui, pour que la correction ne casse rien d'autre.>",

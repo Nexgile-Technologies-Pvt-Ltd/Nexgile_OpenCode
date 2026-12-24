@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import type { JSONContent } from '@tiptap/core'
 import {
+  DEFAULT_REQUIREMENTS_STANDARD,
   buildBugfixDesignTemplate,
   buildBugfixTasksTemplate,
   buildBugfixTemplate,
@@ -8,6 +9,7 @@ import {
   buildRequirementsTemplate,
   buildStarterDocument,
 } from '@nexgile/spec-model'
+import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { isKnownSource, rememberSource } from '../blocks.ts'
 import { parseSpecMarkdown, roundTrip, serializeSpecDoc, specDocMetaOf, splitSpecBlocks } from '../codec.ts'
 import { MARKDOWN_DOCUMENT_KINDS, SPECS_MAX_DOCUMENT_BYTES, SpecDocTooLarge, utf8Length } from '../kinds.ts'
@@ -174,6 +176,36 @@ describe('template outputs, as the templates write them today', () => {
     expect(markdown).toContain('<!--')
     const raw = nodesOf(parseSpecMarkdown(markdown, 'tasks').doc, N.rawBlock)
     expect(raw.some((node) => JSON.stringify(node).includes('<!--'))).toBe(true)
+  })
+})
+
+// CommonMark reads `<What it is …>` as a tag with attributes: in the editor it was a grey box "Markdown kept as written"
+describe('the hint of a template that has a line of its own', () => {
+  const templates = SPEC_LANGUAGES.flatMap((language): Array<[string, Parameters<typeof parseSpecMarkdown>[1], string]> => [
+    [`requirements (${language})`, 'requirements', buildRequirementsTemplate({ featureName: 'Share notes', standard: { ...DEFAULT_REQUIREMENTS_STANDARD, language } })],
+    [`design (${language})`, 'design', buildDesignTemplate('Share notes', 'high-level', language)],
+    [`bugfix (${language})`, 'bugfix', buildBugfixTemplate({ title: 'Login loops' }, language)],
+    [`bugfix design (${language})`, 'design', buildBugfixDesignTemplate('Login loops', language)],
+  ])
+  for (const [name, kind, markdown] of templates) {
+    it(`${name}: each one is a paragraph a person can write over`, () => {
+      const hints = markdown.split('\n').filter((line) => /^<[A-Z][^<>]*>$/.test(line))
+      expect(hints.length).toBeGreaterThan(0)
+      const { doc } = parseSpecMarkdown(markdown, kind)
+      const texts = nodesOf(doc, 'paragraph').map((node) => (node.content ?? []).map((part) => part.text ?? '').join(''))
+      expect(hints.filter((hint) => !texts.includes(hint))).toEqual([])
+      expect(nodesOf(doc, N.rawBlock).map((node) => JSON.stringify(node)).filter((raw) => /<[A-Z]/.test(raw))).toEqual([])
+      expect(byteDiff(markdown, roundTrip(markdown, kind))).toBe('')
+      // and written anew, after somebody changed a word of it, it has no backslash before it
+      expect(hints.filter((hint) => !canonical(markdown, kind).split('\n').includes(hint))).toEqual([])
+    })
+  }
+
+  it('HTML stays Markdown that is kept as written', () => {
+    for (const html of ['<video controls autoplay>', '<div class="note">', '<TABLE BORDER CELLPADDING>', '<My-Tag a b c>', '<Panel open wide tall/>', '<Panel title="a b c">', '<Panel>', '<Panel open>']) {
+      const { doc } = parseSpecMarkdown(`# Design\n\n${html}\n`, 'design')
+      expect([html, nodesOf(doc, N.rawBlock).length]).toEqual([html, 1])
+    }
   })
 })
 

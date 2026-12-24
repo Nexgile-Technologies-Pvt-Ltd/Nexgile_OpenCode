@@ -188,6 +188,14 @@ const HTML_BLOCK_6 = new Set(
   ),
 )
 
+/**
+ * A hint of a template that has a line of its own: `<What is being built and the approach in a few sentences.>`. CommonMark
+ * reads a tag with ten attributes in it. A sentence begins with a capital letter, has three words or more and no `=`.
+ */
+const HINT_LINE = /^<(?:[A-Z][^A-Z\s<>=/]*)(?:[ \t]+[^\s<>=]+)*[ \t]+[^\s<>=]+[ \t]+[^\s<>=]*[^\s<>=/]>[ \t]*$/
+
+export const isHintLine = (line: string): boolean => HINT_LINE.test(line)
+
 /** The CommonMark HTML block type (1–7) a line starts, or 0. Type 7 cannot interrupt a paragraph. */
 export function htmlBlockStart(text: string, inParagraph: boolean): number {
   const match = /^ {0,3}<(.*)$/.exec(text)
@@ -198,6 +206,7 @@ export function htmlBlockStart(text: string, inParagraph: boolean): number {
   if (rest.startsWith('?')) return 3
   if (/^![A-Za-z]/.test(rest)) return 4
   if (rest.startsWith('![CDATA[')) return 5
+  if (isHintLine('<' + rest)) return 0
   const tag = /^\/?([A-Za-z][A-Za-z0-9-]*)(?:[ \t]|\/?>|$)/.exec(rest)
   if (tag && HTML_BLOCK_6.has(tag[1]!.toLowerCase())) return 6
   if (!inParagraph && /^\/?[A-Za-z][A-Za-z0-9-]*(?:[ \t][^<>]*)?\/?>[ \t]*$/.test(rest)) return 7
