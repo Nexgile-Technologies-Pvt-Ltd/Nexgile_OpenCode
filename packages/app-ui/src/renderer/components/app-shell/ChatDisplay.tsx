@@ -84,6 +84,7 @@ import { OPEN_TASK_OUTPUT_EVENT } from "@/atoms/session-details"
 import type { BackgroundTask } from "@/atoms/sessions"
 import { RPC_CHANNELS, type BackgroundTaskOutput } from "@nexgile/shared/protocol"
 import { agentDocument } from "./BackgroundTaskChip"
+import { sendRequestAnswer, type AnswerSent } from "@/lib/request-answer"
 import { runCommandMessage } from "@/lib/run-command-message"
 import { useTurnCardExpansion } from "@/hooks/useTurnCardExpansion"
 import { useNavigation } from "@/contexts/NavigationContext"
@@ -1488,23 +1489,27 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   const removePendingUserQuestion = useSetAtom(removePendingUserQuestionAtom)
 
   // Handle structured input responses (permissions, credentials, MCP requests for input)
-  const handleStructuredResponse = (response: StructuredResponse) => {
+  const handleStructuredResponse = (response: StructuredResponse): AnswerSent => {
+    const say = (key: string) => { toast.error(t(key)) }
     if (response.type === 'user_question' && pendingUserQuestion) {
       const { sessionId, requestId } = pendingUserQuestion
-      removePendingUserQuestion({ sessionId, requestId })
       const { type: _type, ...answer } = response
-      void window.electronAPI.respondToUserQuestion(sessionId, requestId, answer)
-        .catch((error: unknown) => console.error('[ChatDisplay] Failed to answer the agent\'s question:', error))
-      return
+      return sendRequestAnswer(
+        () => window.electronAPI.respondToUserQuestion(sessionId, requestId, answer),
+        () => removePendingUserQuestion({ sessionId, requestId }),
+        say,
+      )
     }
     if (response.type === 'elicitation' && pendingElicitation) {
       const { sessionId, requestId } = pendingElicitation
-      removePendingElicitation({ sessionId, requestId })
-      void window.electronAPI.respondToElicitation(sessionId, requestId, {
-        action: response.action,
-        ...(response.content ? { content: response.content } : {}),
-      }).catch((error: unknown) => console.error('[ChatDisplay] Failed to answer the MCP request for input:', error))
-      return
+      return sendRequestAnswer(
+        () => window.electronAPI.respondToElicitation(sessionId, requestId, {
+          action: response.action,
+          ...(response.content ? { content: response.content } : {}),
+        }),
+        () => removePendingElicitation({ sessionId, requestId }),
+        say,
+      )
     }
     if ((response.type === 'permission' || response.type === 'admin_approval') && pendingPermission && onRespondToPermission) {
       if (response.type === 'permission') {

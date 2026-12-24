@@ -7,11 +7,13 @@ import { AdminApprovalRequest } from './structured/AdminApprovalRequest'
 import { ElicitationRequest } from './structured/ElicitationRequest'
 import { UserQuestionRequest } from './structured/UserQuestionRequest'
 import type { McpElicitationRequest, UserQuestionRequest as UserQuestionRequestData } from '@nexgile/shared/protocol'
+import type { AnswerSent } from '@/lib/request-answer'
 import type { StructuredInputState, StructuredResponse } from './structured/types'
 
 interface StructuredInputProps {
   state: StructuredInputState
-  onResponse: (response: StructuredResponse) => void
+  /** Answers false when the answer was not sent (`sendRequestAnswer`) */
+  onResponse: (response: StructuredResponse) => AnswerSent
   /** When true, removes container styling (shadow, bg, rounded) - used when wrapped by InputContainer */
   unstyled?: boolean
   /** Stop the agent's turn (a computer-use prompt offers it, as the composer does). */

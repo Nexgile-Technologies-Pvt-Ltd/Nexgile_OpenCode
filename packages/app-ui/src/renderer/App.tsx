@@ -123,6 +123,7 @@ import { rendererLog } from '@/lib/logger'
 import { ActionRegistryProvider } from '@/actions'
 import { toast } from 'sonner'
 import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
+import { sendRequestAnswer } from '@/lib/request-answer'
 import { peekAppHost, useHostCapabilities, useSharedWorkspace } from '@/host'
 import { setBrowserPanelOpener } from '../shared/browser-panel-opener'
 import { opensInBrowserPanel } from './lib/link-destination'
@@ -1889,16 +1890,22 @@ export default function App() {
     alwaysAllow: boolean,
     options?: import('../shared/types').PermissionResponseOptions,
   ) => {
-    await window.electronAPI.respondToPermission(sessionId, requestId, allowed, alwaysAllow, options)
-    // The broadcast may already have removed this request. Never shift the next queued ask.
-    removePermission(sessionId, requestId)
-  }, [removePermission])
+    await sendRequestAnswer(
+      () => window.electronAPI.respondToPermission(sessionId, requestId, allowed, alwaysAllow, options),
+      // The broadcast may already have removed this request. Never shift the next queued ask.
+      () => removePermission(sessionId, requestId),
+      key => { toast.error(t(key)) },
+    )
+  }, [removePermission, t])
 
   const handleRespondToCredential = useCallback(async (sessionId: string, requestId: string, response: CredentialResponse) => {
-    await window.electronAPI.respondToCredential(sessionId, requestId, response)
-    // Drop the answered request by its id, answered or failed (agent/session gone)
-    setPendingCredentials(prev => withoutRequest(prev, sessionId, requestId))
-  }, [])
+    await sendRequestAnswer(
+      () => window.electronAPI.respondToCredential(sessionId, requestId, response),
+      // Drop the answered request by its id, answered or failed (agent/session gone)
+      () => setPendingCredentials(prev => withoutRequest(prev, sessionId, requestId)),
+      key => { toast.error(t(key)) },
+    )
+  }, [t])
 
   // Centralized link interceptor: classifies file types and decides whether to
   // show an in-app preview overlay or open externally. Replaces the old
