@@ -60,6 +60,8 @@ const DEFINES = /(?:^|[\s,{(;])["']?([A-Za-z_$][\w$]*)["']?\s*(?::\s*[A-Za-z_][\
 /** `(id: string) => …`, `id => …`: the name is a function. */
 const ARROW = /^(?:async\s+)?(?:\([^()]*\)(?:\s*:\s*[\w<>]+)?|\w+)\s*=>\s*/
 const MAX_DEFINITIONS = 20_000
+/** A generated method, with the text on its parameters, has the address of its operation this near to its name. */
+const METHOD_CHARS = 4_000
 
 const groupOf = (path: string) => {
   const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
@@ -85,6 +87,9 @@ function operationsOf(api: ApiDescription): Map<string, number> {
   for (const key of twice) out.delete(key)
   return out
 }
+
+/** The most of a route's path that is written without a value in it: `api/v1/orders` of `/api/v1/orders/{id}/lines`. */
+const longestRun = (path: string): string => path.split(/\/?\{[^{}]*\}\/?/).map(run => run.replace(/^\/|\/$/g, '')).reduce((a, b) => (b.length > a.length ? b : a), '')
 
 const alternatives = (words: Iterable<string>, before = '', after = ''): RegExp | null => {
   const list = [...new Set(words)].filter(w => w.length > 0).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
@@ -114,9 +119,24 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
   const code: string[] = []
   /** Operations that a tool wrote as gRPC's procedures. */
   const procedures = new Set<string>()
+  const addresses = new Map<number, RegExp>()
+  /** `/orders` and `"orders/`, not the word alone. */
+  const addressOfRoute = (route: number): RegExp => {
+    const run = longestRun(api.routes[route]!.path).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const known = addresses.get(route) ?? (run === '' ? /(?!)/ : new RegExp(`/${run}(?=[/"'\`?#\\s{$%:<\\\\]|$)|["'\`]${run}/`))
+    addresses.set(route, known)
+    return known
+  }
   const noteOperations = (path: string, text: string): void => {
-    const into = isProcedureCode(path, text) ? procedures : generated
-    for (const m of text.matchAll(/\b([A-Za-z]\w{3,100})\s*(?:<[^>\n]*>)?\s*\(/g)) if (operations.has(operationKey(m[1]!))) into.add(operationKey(m[1]!))
+    const isProcedures = isProcedureCode(path, text)
+    for (const m of text.matchAll(/\b([A-Za-z]\w{3,100})\s*(?:<[^>\n]*>)?\s*\(/g)) {
+      const name = operationKey(m[1]!)
+      const route = operations.get(name)
+      if (route === undefined || generated.has(name)) continue
+      if (isProcedures) procedures.add(name)
+      // a generated client has the address in the method of its operation; without it the file has something else of that name
+      else if (addressOfRoute(route).test(text.slice(m.index, m.index + METHOD_CHARS))) generated.add(name)
+    }
   }
   for (const path of source.generated ?? []) {
     if (!isCode(path)) continue

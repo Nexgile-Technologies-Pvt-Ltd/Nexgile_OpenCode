@@ -378,8 +378,9 @@ export class SourceFile {
       const isNamed = routes.isNamedBy(owner)
       const isClient = /api|client|sdk|stub|gateway|proxy/i.test(owner)
       const isKnown = isGenerated(operation)
-      if (!isKnown && !(isClient && (isNamed || (hasClient && !ONE_WORD.test(lastPart(t.text)) && !isProcedure(operation))))) continue
-      if (isKnown && !isClient && !isNamed && !hasClient) continue
+      const isOneWord = ONE_WORD.test(lastPart(t.text))
+      if (!isKnown && !(isClient && (isNamed || (hasClient && !isOneWord && !isProcedure(operation))))) continue
+      if (isKnown && !isClient && (isOneWord || (!isNamed && !hasClient))) continue
       out.push({ route, file: this.path, line: this.lines.at(t.at), routine: null, how: 'generated', isSure: isKnown || (isClient && isNamed && hasClient), through: null, isTest })
     }
     this.nameRoutines(out)
