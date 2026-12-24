@@ -65,7 +65,7 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
   a standard in ASN.1 (`.asn1`, `.asn`, `.mib`). A target of Bazel, a message of ASN.1 and a function of Erlang are found by their names.
 - Mainframes and IBM i (CIX-6): COBOL (`.cbl`, `.cob`, `.cobol`, `.cpy`), JCL (`.jcl`, and `.prc` when it holds a procedure of
   jobs), PL/I (`.pli`, `.pl1`, and `.inc` when it holds PL/I), RPG (`.rpg`, `.rpgle`, `.sqlrpgle`, `.rpgleinc`,
-  `.rpginc`), CL (`.clle`, `.clp`), the exports of a service program (`.bnd`, `.binder`), assembler (`.asm`, `.hlasm`, `.mac`), the maps of CICS screens (`.bms`), IBM i's file descriptions (`.dds`), and
+  `.rpginc`), CL (`.clle`, `.clp`), REXX (`.rexx`, `.rex`), the exports of a service program (`.bnd`, `.binder`), assembler (`.asm`, `.hlasm`, `.mac`), the maps of CICS screens (`.bms`), IBM i's file descriptions (`.dds`), and
   members of a library that have no extension. How they are read: [below](#mainframes-and-ibm-i).
 
 ### What is left out

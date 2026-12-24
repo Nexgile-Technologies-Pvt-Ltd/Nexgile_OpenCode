@@ -442,6 +442,19 @@ function clSymbols(lines: readonly string[]): CodeSymbol[] {
   return out
 }
 
+// ── REXX ────────────────────────────────────────────────────────────────────
+
+/** The routines of a script: a label begins each, and nothing else tells them from a place that `signal` goes to. */
+function rexxSymbols(lines: readonly string[]): CodeSymbol[] {
+  const out: CodeSymbol[] = []
+  blankPli(lines.join('\n')).split('\n').forEach((line, i) => {
+    if (line.length > LINE_CHARS) return
+    const name = /^\s*([A-Z_$#@!?][\w.$#@!?]*):(?![:=])/i.exec(line)?.[1]
+    if (name) out.push({ name, kind: 'function', line: i + 1 })
+  })
+  return out
+}
+
 // ── assembler, screens and files ────────────────────────────────────────────
 
 /** A statement of IBM's assembler: a name in the first column or none, the operation, its operands. */
@@ -540,6 +553,7 @@ export const MAINFRAME_READERS: Record<string, (lines: readonly string[]) => Cod
   'PL/I': pliSymbols,
   'RPG': rpgSymbols,
   'IBM i CL': clSymbols,
+  'REXX': rexxSymbols,
   'Assembler': assemblerSymbols,
   'BMS': bmsSymbols,
   'DDS': ddsSymbols,

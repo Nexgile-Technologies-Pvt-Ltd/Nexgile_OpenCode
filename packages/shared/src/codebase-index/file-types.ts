@@ -110,6 +110,8 @@ export const FILE_TYPES: readonly FileType[] = [
   { language: 'RPG', group: 'source', extensions: ['rpg', 'rpgle', 'sqlrpgle', 'rpgleinc'], index: true, graph: 'rpg' },
   { language: 'RPG', group: 'source', extensions: ['rpginc'], index: true, graph: 'rpg', graphTold: true },
   { language: 'IBM i CL', group: 'source', extensions: ['clle', 'clp'], index: true },
+  // The scripts of a mainframe: what installs a system, prepares its jobs and changes many members at once
+  { language: 'REXX', group: 'source', extensions: ['rexx', 'rex'], index: true },
   // What a service program offers to others: the names of its procedures, and nothing else
   { language: 'IBM i binder language', group: 'source', extensions: ['bnd', 'binder'], index: true },
   { language: 'Assembler', group: 'source', extensions: ['asm', 'hlasm', 'mac'], index: true, namesOnly: true },

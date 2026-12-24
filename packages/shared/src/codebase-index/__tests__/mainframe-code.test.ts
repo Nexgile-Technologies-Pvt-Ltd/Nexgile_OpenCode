@@ -172,6 +172,22 @@ pay-out.
     expect(symbols('cl/STRNIGHT.clle')).toEqual(['label DONE:7', 'function CLEANUP:8'])
   })
 
+  test('the scripts of a mainframe: REXX and its routines', () => {
+    expect(symbols('exec/nightly.rexx', [
+      '/* REXX: NOTE: prepares the night',
+      '   skipped: a word of the comment */',
+      'parse arg member',
+      'say "Total: " || total(member)',
+      'exit 0',
+      '',
+      'total: procedure expose rates.',
+      '  return rates.member * 1.19',
+      'NoValue:',
+      '  say "no value"; exit 8',
+    ])).toEqual(['function total:7', 'function NoValue:9'])
+    expect(symbols('exec/COPYALL.rex', ['/* REXX */', 'copy_all: say 1'])).toEqual(['function copy_all:2'])
+  })
+
   test('assembler: sections, entries, macros and labels, not its data', () => {
     expect(symbols('asm/DATECONV.asm')).toEqual(['section DATECONV:2', 'function DAYOFYR:8', 'label NEXTMON:10', 'label LEAPDAY:14', 'label RETURN:17'])
     expect(symbols('asm/SAVEREGS.mac')).toEqual(['macro SAVEREGS:2'])
