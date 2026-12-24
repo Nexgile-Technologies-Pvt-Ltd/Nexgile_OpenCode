@@ -86,7 +86,7 @@ The page reconnects by itself and says what is going on:
 
 - **Reconnecting**: a banner above the app while the connection is down (your network, or the runner restarting). What
   you typed stays in the box; the answers that arrived meanwhile show once the page is back, each once.
-- **Offline**: the page waits for your network to come back, then reconnects.
+- **Offline**: the page says that you are offline, waits for your network to come back, then reconnects.
 - **The connection is limited**: too much went to the workspace at once. Try again in a moment.
 - **Can't reach the workspace**: the connection kept dropping. Retry, or come back later: your threads keep running.
 - **This page needs a reload**: the page and the workspace no longer understood each other; reloading fixes it.

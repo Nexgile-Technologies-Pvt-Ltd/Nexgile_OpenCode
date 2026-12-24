@@ -30058,6 +30058,8 @@
   "transport.cloud.limitedDesc": "Nexgile Cloud asked this app to wait. It connects again shortly.",
   "transport.cloud.noAccess": "You no longer have access to this workspace",
   "transport.cloud.noAccessDesc": "Ask its owner for access, or remove it from your workspaces.",
+  "transport.cloud.offline": "You are offline",
+  "transport.cloud.offlineDesc": "The workspace goes on without this page, which connects again as soon as your network is back.",
   "transport.cloud.reconnecting": "Reconnecting to the cloud workspace",
   "transport.cloud.reconnectingDesc": "Chats stay as they are and pick up where they were once connected.",
   "transport.cloud.signIn": "Sign in",

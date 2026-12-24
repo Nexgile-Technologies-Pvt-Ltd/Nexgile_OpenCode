@@ -1,6 +1,7 @@
 import * as React from 'react'
 import i18n from 'i18next'
 import { useTranslation } from 'react-i18next'
+import { OFFLINE_CLOSE_REASON } from '@nexgile/shared/protocol'
 import { Button } from '@/components/ui/button'
 import type { TransportConnectionState } from '../../../shared/types'
 import { TITLE_BAR_CAPTION_INSET, TITLE_BAR_STOPLIGHT_INSET } from './TitleBar'
@@ -55,6 +56,9 @@ export function getCloudWorkspaceBannerCopy(state: TransportConnectionState): Tr
   }
   if (state.status === 'connecting') {
     return { title: i18n.t('transport.cloud.connecting'), description: i18n.t('transport.cloud.connectingDesc'), showRetry: false, tone: 'info' }
+  }
+  if (reason === OFFLINE_CLOSE_REASON) {
+    return { title: i18n.t('transport.cloud.offline'), description: i18n.t('transport.cloud.offlineDesc'), showRetry: false, tone: 'warning' }
   }
   return {
     title: state.status === 'failed' ? i18n.t('transport.cloud.failed') : i18n.t('transport.cloud.reconnecting'),

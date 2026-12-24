@@ -84,6 +84,16 @@ describe('getTransportBannerCopy for a cloud workspace', () => {
     expect(copy.signIn).toBeUndefined()
   })
 
+  it('says that the person is offline, without Retry, until the page connects again', () => {
+    const lastClose = { code: 1006, reason: 'offline' }
+    const copy = cloud({ status: 'reconnecting', lastClose })
+    expect(copy.title).toBe('You are offline')
+    expect(copy.description).toContain('as soon as your network is back')
+    expect(copy.showRetry).toBe(false)
+    expect(cloud({ status: 'connecting', lastClose }).title).toBe('Connecting to the cloud workspace')
+    expect(cloud({ status: 'reconnecting', lastClose: { code: 1006, reason: '' } }).title).toBe('Reconnecting to the cloud workspace')
+  })
+
   it('says the workspace is unavailable on 4102', () => {
     const copy = cloud({ status: 'reconnecting', lastClose: { code: GATEWAY_CLOSE.unavailable, reason: 'workspace_unavailable' } })
     expect(copy.title).toBe('Workspace unavailable')

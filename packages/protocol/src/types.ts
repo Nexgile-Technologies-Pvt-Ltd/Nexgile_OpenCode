@@ -184,6 +184,9 @@ export const HEARTBEAT_INTERVAL_MS = 30_000
 /** Client that misses this many pongs gets terminated. */
 export const HEARTBEAT_MAX_MISSED = 2
 
+/** The reason of the close (code 1006) that the web app's client gives a connection when the browser goes offline. */
+export const OFFLINE_CLOSE_REASON = 'offline'
+
 /** Default request timeout in ms. */
 export const REQUEST_TIMEOUT_MS = 30_000
 

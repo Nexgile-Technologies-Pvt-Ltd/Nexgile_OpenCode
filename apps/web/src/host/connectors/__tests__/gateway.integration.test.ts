@@ -178,7 +178,7 @@ async function waitFor(check: () => boolean, what: string, timeoutMs = 30_000): 
 
 /** A runner client through the relay, its state and its watch, as the workspace page sets them up. */
 function connectThrough(relay: ReturnType<typeof startRelay>, platform: AgentsClient, orgId: string, workspaceId: string) {
-  const client = new CloudRpcClient(relay.url, { autoReconnect: true, mode: 'remote' }, { online: () => true, onOnline: () => () => {} })
+  const client = new CloudRpcClient(relay.url, { autoReconnect: true, mode: 'remote' }, { online: () => true, onOnline: () => () => {}, onOffline: () => () => {} })
   const seen = { state: null as TransportConnectionState | null, connects: 0 }
   client.onConnectionStateChanged((state) => {
     if (state.status === 'connected' && seen.state?.status !== 'connected') seen.connects += 1

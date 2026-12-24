@@ -2,8 +2,9 @@
  * The runner connection of a cloud workspace page (WEB-05): `WsRpcClient` with its reconnect and replay
  * (`reconnectClientId`/`lastSeq`), plus two things the page needs and the client does not have:
  *
- * - **Offline**: while `navigator.onLine` is false no connection is attempted; the attempt the client's backoff
- *   asked for waits for the `online` event, which reconnects at once.
+ * - **Offline**: the `offline` event ends the connection at once (its own `close` can come minutes later, and until then
+ *   the page looked as if all was well while nothing it sent arrived). While `navigator.onLine` is false no connection is
+ *   attempted; the attempt the client's backoff asked for waits for the `online` event, which reconnects at once.
  * - **Hold**: while the page asks the platform what a close means (or shows a state that needs the person, such as
  *   a failed workspace or the error screen), attempts wait; `release()` lets the one that waited go.
  *
@@ -11,21 +12,27 @@
  * `reconnectNow`, and a call made while nothing is connected).
  */
 import { WsRpcClient, type WsRpcClientOptions } from '@nexgile/app-ui/transport/client'
+import { OFFLINE_CLOSE_REASON } from '@nexgile/shared/protocol'
 
 /** Where the client learns whether the browser is online (the page's `navigator` and `window` by default). */
 export interface OnlineSource {
   online(): boolean
   /** Calls `listener` on each `online` event; returns the unsubscribe. */
   onOnline(listener: () => void): () => void
+  /** The same for each `offline` event. */
+  onOffline(listener: () => void): () => void
+}
+
+function onWindow(event: 'online' | 'offline', listener: () => void): () => void {
+  window.addEventListener(event, listener)
+  return () => window.removeEventListener(event, listener)
 }
 
 export function browserOnline(): OnlineSource {
   return {
     online: () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false),
-    onOnline: (listener) => {
-      window.addEventListener('online', listener)
-      return () => window.removeEventListener('online', listener)
-    },
+    onOnline: listener => onWindow('online', listener),
+    onOffline: listener => onWindow('offline', listener),
   }
 }
 
@@ -35,6 +42,7 @@ export class CloudRpcClient extends WsRpcClient {
   private waiting = false
   private dead = false
   private readonly stopOnline: () => void
+  private readonly stopOffline: () => void
 
   constructor(url: string, options: WsRpcClientOptions | undefined, private readonly source: OnlineSource = browserOnline()) {
     super(url, options)
@@ -46,6 +54,7 @@ export class CloudRpcClient extends WsRpcClient {
         this.reconnectNow()
       }
     })
+    this.stopOffline = source.onOffline(() => this.loseConnection(OFFLINE_CLOSE_REASON))
   }
 
   override connect(): void {
@@ -83,6 +92,7 @@ export class CloudRpcClient extends WsRpcClient {
     this.dead = true
     this.waiting = false
     this.stopOnline()
+    this.stopOffline()
     super.destroy()
   }
 }

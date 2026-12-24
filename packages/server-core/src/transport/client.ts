@@ -809,6 +809,20 @@ export class WsRpcClient implements RpcClient {
   // Reconnection
   // -------------------------------------------------------------------------
 
+  /**
+   * Treats the open connection as closed now (code 1006). For a caller that knows the network is gone: the socket's own
+   * `close` needs a closing handshake over that network, so it comes minutes later or only once the network is back, and
+   * until then calls wait for answers and no screen says why nothing happens. An attempt in progress is left to its timeout.
+   */
+  protected loseConnection(reason: string): void {
+    const ws = this.ws
+    if (!ws || !this.connected) return
+    // Whatever this socket still says is a stale socket's
+    this.ws = null
+    ws.close()
+    this.onDisconnect({ code: 1006, reason, wasClean: false })
+  }
+
   private onDisconnect(closeEvent?: { code?: number; reason?: string; wasClean?: boolean }): void {
     if (this.clientId) {
       this.pendingReconnect = {
