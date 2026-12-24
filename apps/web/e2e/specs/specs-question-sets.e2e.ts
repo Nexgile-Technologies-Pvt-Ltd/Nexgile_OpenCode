@@ -301,9 +301,8 @@ test('on a phone, with the keyboard alone: answered in part, left, and gone on w
   await vic.setViewportSize({ width: 320, height: 640 })
 
   await test.step('the email leads to the first question, which fits the screen', async () => {
-    const mail = await waitForMail(VIC, /has 3 questions for you/)
+    const mail = await waitForMail(VIC, /has 3 questions for you/, 30_000, answerPath(team, setId))
     expect(`${mail.Subject}\n${mail.Text}`, 'no words of a question in an email').not.toContain('Which of these')
-    expect(mail.Text).toContain(answerPath(team, setId))
     await openShown(vic, team, answerPath(team, setId), sheet(vic))
     await expect(vic.locator('[data-answer-at]')).toHaveAttribute('data-answer-at', '1')
     await expectNoOverflow(vic)

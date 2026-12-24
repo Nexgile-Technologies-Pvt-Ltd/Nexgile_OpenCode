@@ -91,14 +91,20 @@ export function mailMessage(id: string): Promise<MailMessage> {
   return mailJson<MailMessage>(`/api/v1/message/${encodeURIComponent(id)}`)
 }
 
-/** Waits for a message to `address` whose subject matches `subject` (the outbox job sends within seconds). */
-export async function waitForMail(address: string, subject: RegExp, timeout = 30_000): Promise<MailMessage> {
-  let found: MailSummary | undefined
+/**
+ * Waits for a message to `address` whose subject matches `subject` (the outbox job sends within seconds). With `says`, the
+ * one whose text has it: a person of the seed has the emails of earlier runs on the same stack too.
+ */
+export async function waitForMail(address: string, subject: RegExp, timeout = 30_000, says?: string): Promise<MailMessage> {
+  let found: MailMessage | undefined
   await expect.poll(async () => {
-    found = (await mailTo(address)).find(m => subject.test(m.Subject))
-    return !!found
+    for (const m of (await mailTo(address)).filter(m => subject.test(m.Subject))) {
+      const message = await mailMessage(m.ID)
+      if (says === undefined || message.Text.includes(says)) return !!(found = message)
+    }
+    return false
   }, { timeout, message: `an email to ${address} about ${subject}` }).toBe(true)
-  return mailMessage(found!.ID)
+  return found!
 }
 
 /** The two unsubscribe links of an email's text: from this type's emails, and from all of the organisation's. */
