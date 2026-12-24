@@ -50,7 +50,8 @@ taking it off the standards, takes its rules along.
 
 One check asks about at most 60 rules; a longer list takes several. Two checks of an organisation run at a time.
 
-A check costs at most 0.50 USD and counts as one agent job, so the organisation's own limits for agent jobs hold too
+A check costs at most 0.50 USD, or what is left of the day's limit when that is less (with less than 0.10 USD left none
+starts), and counts as one agent job, so the organisation's own limits for agent jobs hold too
 ([agent-jobs.md](agent-jobs.md#limits-and-what-you-see)). When the day's limit for checks is reached the Standards page
 says so, and the rest follows after midnight UTC. A check that fails is tried again after six hours, or when the design
 changes.

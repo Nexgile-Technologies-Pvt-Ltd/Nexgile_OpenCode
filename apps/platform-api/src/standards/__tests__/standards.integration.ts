@@ -674,14 +674,15 @@ describe('checks by themselves', () => {
   test("the day's own limit: a person is told, the sweep waits for the next day; the overview says so", async () => {
     await noStandards()
     await mark(await aFile(TEN.slice(0, 2).join('\n')))
-    await settings({ dailyCostUsd: 0.5 })
+    // a limit under what one check may cost at most: the check may then cost what is left, and is not refused with nothing spent
+    await settings({ dailyCostUsd: 0.1 })
     w.clock.now += MINUTE
     const p = await aProject()
     await check(p)
-    // the check cost 0.01: with a cap of 0.50 there is no room for a second one today
+    // the check cost 0.01: what is left is too little for a second one today
     expect(await overview()).toMatchObject({ limitReached: true, spentTodayUsd: 0.01 })
     const res = await call(P.editor, 'POST', `${org()}/documents/${p.design}/standards/check`, {})
-    expect([res.status, res.body.error.code, res.body.error.details]).toEqual([402, 'quota_exceeded', { limitKey: STANDARDS_COST_LIMIT_KEY, limit: 0.5, used: 0.01, resetsAt: expect.any(String) }])
+    expect([res.status, res.body.error.code, res.body.error.details]).toEqual([402, 'quota_exceeded', { limitKey: STANDARDS_COST_LIMIT_KEY, limit: 0.1, used: 0.01, resetsAt: expect.any(String) }])
     await write(p.design, `${DESIGN}\nMore.\n`)
     w.clock.now += 2 * 60 * MINUTE
     const sameDay = new Date(w.clock.now).getUTCDate() === new Date(w.clock.now - 2 * 60 * MINUTE).getUTCDate()

@@ -196,7 +196,7 @@ async function overviewJson(tx: OrgTx, reader: Reader & { orgRole: OrgRole }, jo
   const mine = all ? tx.fragment`true` : tx.fragment`ow.id = ${reader.userId}`
   const rules = await tx.named('standards.overview_rules')<RuleColumns>`select ${RULE_COLUMNS(tx)} from ${FROM_RULES(tx)} where r.org_id = ${tx.orgId} and r.retired_at is null and ${mine} order by ${RULE_ORDER(tx)}`
   const spent = all ? await standardsSpendToday(tx, reader.now) : 0
-  const base = { spentTodayUsd: all ? spent : null, limitReached: all && settings.enabled && spent + checkCapUsd(jobs) > settings.dailyCostUsd }
+  const base = { spentTodayUsd: all ? spent : null, limitReached: all && settings.enabled && checkCapUsd(jobs, settings.dailyCostUsd, spent) === null }
   if (rules.length === 0 && !all) return { view: 'none', mostBroken: [], requests: [], ending: [], again: [], againMore: 0, ...base }
   const counts = await countsOfRules(tx, utcDayOf(reader.now))
   const mostBroken = rules

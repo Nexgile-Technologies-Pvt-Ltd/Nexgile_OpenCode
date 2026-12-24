@@ -7,7 +7,7 @@
  *   A check asks about the due rules only, at most 60 at a time, so one changed rule leads to a check of that rule.
  * - The job has no document of its own (`agent_jobs.document_id` stays empty): it changes nothing in the design, so it
  *   never holds back a draft of it. Its row in `design_standard_checks` says which design and rules it is about.
- * - Limits: SAG-01's (kill switch, the organisation's agent cost and jobs a day), at most `CHECK_MAX_USD` a check, and
+ * - Limits: SAG-01's (kill switch, the organisation's agent cost and jobs a day), at most `CHECK_MAX_USD` a check or what is left of the day's limit, and
  *   the standards' own limit a day (`design_standard_settings.daily_cost_usd`): what the day's checks cost, and the cap
  *   of each that still runs. Checks of the sweep count for nobody's hourly rate.
  * - A broken rule becomes one comment on its passage, by the agent for the person the check ran as. It stays until the
@@ -31,6 +31,8 @@ import { FOR_PROJECT, FROM_RULES, RULE_COLUMNS, RULE_ORDER, standardsSettings, t
 export const STANDARDS_CHECK_KIND = 'standards_check'
 /** What one check may cost at most, in USD (less when the agent jobs' own cap is lower). */
 export const CHECK_MAX_USD = 0.5
+/** With less than this left of the day's limit no check starts: it would stop half way. The smallest limit a day can have. */
+export const CHECK_MIN_USD = STANDARDS_API_LIMITS.dailyCostMin
 export const STANDARDS_COST_LIMIT_KEY = 'specs.standards.daily_cost'
 /** Checks of one organisation that run at once; the sweep leaves the others for later. */
 export const RUNNING_CHECKS_MAX = 2
@@ -82,8 +84,15 @@ export function rulesFor(tx: OrgTx, documentId: string, opts: { all?: boolean } 
     order by ${opts.all ? tx.fragment`x.checked_at nulls first,` : tx.fragment``} ${RULE_ORDER(tx)}`
 }
 
-/** What one check may cost: its cap, or the agent jobs' own when that is lower. */
-export const checkCapUsd = (env: Pick<AgentJobsEnv, 'config'>): number => Math.min(CHECK_MAX_USD, env.config.jobMaxCostUsd)
+/**
+ * What the next check may cost: its cap, the agent jobs' own when that is lower, or what is left of the day's limit when
+ * that is less. Null when less than `CHECK_MIN_USD` is left: a day's limit under the cap must still let a check start.
+ */
+export function checkCapUsd(env: Pick<AgentJobsEnv, 'config'>, dailyCostUsd: number, spentUsd: number): number | null {
+  const cap = Math.min(CHECK_MAX_USD, env.config.jobMaxCostUsd)
+  const left = roundUsd(dailyCostUsd - spentUsd)
+  return left < Math.min(CHECK_MIN_USD, cap) ? null : Math.min(cap, left)
+}
 
 /** What the organisation's checks cost in the UTC day of `nowMs`: the finished ones, and the cap of each that runs. */
 export async function standardsSpendToday(tx: OrgTx, nowMs: number): Promise<number> {
@@ -142,9 +151,9 @@ export async function startCheck(env: AgentJobsEnv, tx: OrgTx, input: { design: 
   rules = rules.slice(0, STANDARDS_LIMITS.rulesPerCheck)
   if (rules.length === 0) return { kind: 'nothing' }
   const now = env.now()
-  const cap = checkCapUsd(env)
   const spent = await standardsSpendToday(tx, now)
-  if (roundUsd(spent + cap) > settings.dailyCostUsd) {
+  const cap = checkCapUsd(env, settings.dailyCostUsd, spent)
+  if (cap === null) {
     throw new ApiError('quota_exceeded', "The checks against the company's standards reached today's cost limit.", {
       details: { limitKey: STANDARDS_COST_LIMIT_KEY, limit: settings.dailyCostUsd, used: roundUsd(spent), resetsAt: utcDay(now).end.toISOString() },
     })
