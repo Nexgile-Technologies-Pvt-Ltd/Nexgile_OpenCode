@@ -94,6 +94,14 @@ export function runResult(
 }
 
 /** A Once task: still to come, Ran (its time came and it ran), or Did not run. */
+/**
+ * What Run now says it did with the thread it answers: a task that continues one thread
+ * goes on in the thread of an earlier run, so it did not start a new one.
+ */
+export function runNowNoticeKey(threadId: string, before: readonly ScheduleRun[]): 'projectSchedules.runContinuedThread' | 'projectSchedules.runStartedThread' {
+  return before.some(run => run.threadId === threadId) ? 'projectSchedules.runContinuedThread' : 'projectSchedules.runStartedThread'
+}
+
 export type OnceState = 'pending' | 'ran' | 'missed'
 
 export function onceState(task: { runAt?: string; enabled: boolean }, runs: readonly ScheduleRun[], now: number = Date.now()): OnceState | null {

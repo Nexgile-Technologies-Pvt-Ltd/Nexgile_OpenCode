@@ -62,6 +62,7 @@ import {
   nextRunAt,
   zoneToKeep,
   onceState,
+  runNowNoticeKey,
   runResult,
   toLocalInputValue,
   type RunResult,
@@ -242,7 +243,7 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
         // THR-20: the run could not start (the previous run is still going, the project is paused, the Daily cap).
         toast.info(t('projectSchedules.runSkipped', { name: task.name }), { description: t('projectSchedules.result.skipped', { reason: skipped }) })
       } else if (threadId && openThread) {
-        toast.success(t('projectSchedules.runStartedThread', { name: task.name }), {
+        toast.success(t(runNowNoticeKey(threadId, history[task.id] ?? []), { name: task.name }), {
           action: { label: t('projectSchedules.openThread'), onClick: () => openThread(threadId) },
         })
       } else {

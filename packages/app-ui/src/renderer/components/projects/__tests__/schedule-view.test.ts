@@ -9,6 +9,7 @@ import {
   fromLocalInputValue,
   nextRunAt,
   onceState,
+  runNowNoticeKey,
   runResult,
   SCHEDULE_TEMPLATES,
   threadOfRun,
@@ -92,6 +93,15 @@ describe('onceState', () => {
     expect(onceState({ runAt: at, enabled: false }, [run({ ts: t + 300 })], t + 3_600_000)).toBe('ran')
     expect(onceState({ runAt: at, enabled: false }, [run({ ts: t - 86_400_000 })], t + 3_600_000)).toBe('missed')
     expect(onceState({ runAt: at, enabled: false }, [run({ ts: t + 300, skipped: 'x' })], t + 3_600_000)).toBe('missed')
+  })
+})
+
+describe('runNowNoticeKey', () => {
+  const run = (threadId?: string): ScheduleRun => ({ id: 'r', ts: 1, ok: true, threadId })
+  it('says a new thread only when no earlier run was in it', () => {
+    expect(runNowNoticeKey('thr-1', [])).toBe('projectSchedules.runStartedThread')
+    expect(runNowNoticeKey('thr-2', [run('thr-1'), run()])).toBe('projectSchedules.runStartedThread')
+    expect(runNowNoticeKey('thr-1', [run('thr-2'), run('thr-1')])).toBe('projectSchedules.runContinuedThread')
   })
 })
 
