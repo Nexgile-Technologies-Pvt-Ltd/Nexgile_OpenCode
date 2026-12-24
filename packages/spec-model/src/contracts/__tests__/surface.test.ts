@@ -32,17 +32,32 @@ describe('the surface of an API', () => {
   test('its routes once each, its addresses, and the names of fields, parameters and headers of every file it refers to', () => {
     const got = surface(ORDERS, new Map([['items/api/items.yaml', ITEMS]]));
     expect(got).toMatchObject({ title: 'Orders', servers: ['https://orders.example.test/v1', '/v1'], omitted: 0 });
-    expect(got.routes).toEqual([
+    expect(got.routes.map(({ fields: _, ...route }) => route)).toEqual([
       { id: 'GET /orders', key: 'GET /orders', method: 'get', path: '/orders', operationId: 'listOrders', deprecated: false },
       { id: 'POST /orders', key: 'POST /orders', method: 'post', path: '/orders', operationId: null, deprecated: true },
       { id: 'GET /orders/{id}', key: 'GET /orders/{}', method: 'get', path: '/orders/{id}', operationId: 'getOrder', deprecated: false },
     ]);
-    expect(got.fields.sort()).toEqual(['X-Total', 'id', 'lines', 'price', 'sku', 'state', 'total']);
+    expect([...got.fields].sort()).toEqual(['X-Total', 'id', 'lines', 'price', 'sku', 'state', 'total']);
+  });
+
+  test('a route has the fields of its own parameters, bodies and answers, also where these are referred to', () => {
+    const got = surface(ORDERS, new Map([['items/api/items.yaml', ITEMS]]));
+    const own = Object.fromEntries(got.routes.map((r) => [r.id, r.fields!.map((i) => got.fields[i]).sort()]));
+    expect(own).toEqual({ 'GET /orders': ['X-Total', 'id', 'lines', 'price', 'state', 'total'], 'POST /orders': ['sku'], 'GET /orders/{id}': ['id', 'lines', 'price', 'total'] });
+    // a parameter of the path is one of each of its routes, and a schema that leads back to itself ends
+    const tree = surface('openapi: 3.1.0\npaths: {"/nodes/{node}": {parameters: [{$ref: "#/components/parameters/Node"}], get: {responses: {"200": {content: {application/json: {schema: {$ref: "#/components/schemas/Node"}}}}}}}}\ncomponents: {parameters: {Node: {name: node, in: path}}, schemas: {Node: {properties: {name: {}, children: {items: {$ref: "#/components/schemas/Node"}}}}, Other: {properties: {else: {}}}}}\n');
+    expect(tree.routes[0]!.fields!.map((i) => tree.fields[i]).sort()).toEqual(['children', 'name', 'node']);
+  });
+
+  test('the fields of a route are not known where too much stands below it', () => {
+    const many = Array.from({ length: 25_000 }, (_, i) => `f${i}: {type: string}`).join(', ');
+    const got = surface(`openapi: 3.1.0\npaths: {/big: {get: {responses: {"200": {content: {application/json: {schema: {properties: {${many}}}}}}}}}, /small: {get: {parameters: [{name: q, in: query}]}}}\n`);
+    expect(got.routes.map((r) => r.fields?.length ?? null)).toEqual([null, 1]);
   });
 
   test('the channels of an AsyncAPI file are routes without a method', () => {
     const got = surface('asyncapi: 3.0.0\ninfo: {title: Orders, version: "1"}\nservers: {main: {host: broker, protocol: kafka}}\nchannels: {created: {address: "orders.{shop}.created", messages: {Created: {payload: {type: object, properties: {orderId: {type: string}}}}}}}\noperations: {send: {action: send, channel: {$ref: "#/channels/created"}}}\n');
-    expect(got.routes).toEqual([{ id: 'sends orders.{shop}.created', key: 'sends orders.{}.created', method: null, path: 'orders.{shop}.created', operationId: null, deprecated: false }]);
+    expect(got.routes).toEqual([{ id: 'sends orders.{shop}.created', key: 'sends orders.{}.created', method: null, path: 'orders.{shop}.created', operationId: null, deprecated: false, fields: null }]);
     expect(got).toMatchObject({ servers: [], fields: ['orderId'] });
   });
 

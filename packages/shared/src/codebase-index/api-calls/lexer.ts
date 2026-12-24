@@ -33,11 +33,14 @@ export interface Syntax {
   /** `.` puts texts together, so it is no part of a name. */
   joinsWithDot: boolean
   hasPatterns: boolean
+  /** A word needs no quotes, and ends at a space: `curl $BASE/orders/42`. */
+  hasBareWords: boolean
 }
 
 const HASH: ReadonlySet<string> = new Set(['Python', 'Ruby', 'Perl', 'Shell', 'PowerShell', 'R', 'Julia', 'Elixir', 'Nim', 'PHP'])
 const NO_SLASHES: ReadonlySet<string> = new Set(['Python', 'Ruby', 'Perl', 'Shell', 'PowerShell', 'R', 'Julia', 'Elixir', 'Nim', 'Erlang', 'Clojure', 'Haskell', 'Lua', 'Visual Basic', 'Visual Basic 6', 'Windows batch'])
 const CHARACTERS: ReadonlySet<string> = new Set(['Java', 'Kotlin', 'C#', 'Go', 'Rust', 'C', 'C++', 'Scala', 'Haskell', 'F#', 'Apex or Visual Basic 6'])
+const BARE_WORDS: ReadonlySet<string> = new Set(['Shell', 'PowerShell', 'Windows batch', 'Dockerfile', 'Make'])
 const JOINS: Readonly<Record<string, readonly string[]>> = {
   PHP: ['.'],
   Perl: ['.'],
@@ -66,6 +69,7 @@ export function syntaxOf(path: string): Syntax {
     hasBackticks: /^(?:TypeScript|JavaScript|Vue|Svelte|Astro|Go|HTML)$/.test(language),
     joinsWithDot: language === 'PHP' || language === 'Perl',
     hasPatterns: /^(?:TypeScript|JavaScript|Vue|Svelte|Astro)$/.test(language),
+    hasBareWords: BARE_WORDS.has(language),
   }
 }
 
@@ -134,6 +138,44 @@ function quoted(source: string, from: number, quote: string, manyLines: boolean,
   return { text, end: i }
 }
 
+/**
+ * A whole address on a command line, whose start needs no quotes: `http://host/orders/42`, `$BASE/orders/"$ID"`,
+ * `"$BASE"/orders`. Null for every other word: a path, an option, a text in quotes.
+ */
+function bareAddress(source: string, from: number): { text: string; end: number } | null {
+  if (!BARE_ADDRESS.test(source.slice(from, from + 200))) return null
+  let text = ''
+  let i = from
+  while (i < source.length) {
+    const c = source[i]!
+    if (/[\s;|&<>()]/.test(c)) break
+    if (c === '"' || c === "'") {
+      const part = quoted(source, i + 1, c, false, c === "'")
+      text += part.text
+      i = part.end
+      continue
+    }
+    // a value, with what stands in its brackets: `$(cat id)`, `${ID:-1}`
+    const value = c === '$' ? /^\$(?:\([^()\n]*\)|\{[^{}\n]*\})/.exec(source.slice(i, i + 300)) : null
+    if (value) {
+      text += value[0]
+      i += value[0].length
+      continue
+    }
+    if (c === '\\') {
+      if (source[i + 1] === '\n' || source[i + 1] === '\r') break
+      text += source[i + 1] ?? ''
+      i += 2
+      continue
+    }
+    text += c
+    i++
+  }
+  // %BASE% of Windows, as the other languages write a value
+  return { text: text.replace(/%([A-Za-z_]\w*)%/g, '${$1}'), end: i }
+}
+const BARE_ADDRESS = /^(?:https?:\/\/|(?:\$(?:\w+|\{[^{}\s]*\}|\([^()\n]*\))|"\$(?:\w+|\{[^{}\s]*\})"|%\w+%)\/[\w$"%])/
+
 export function tokensOf(source: string, syntax: Syntax): Token[] {
   const tokens: Token[] = []
   const end = Math.min(source.length, MAX_SOURCE_CHARS)
@@ -156,6 +198,14 @@ export function tokensOf(source: string, syntax: Syntax): Token[] {
       continue
     }
     const c = source[i]!
+    if (syntax.hasBareWords && (i === 0 || /[\s=(]/.test(source[i - 1]!))) {
+      const address = bareAddress(source, i)
+      if (address) {
+        text(address.text, i, address.end)
+        i = address.end
+        continue
+      }
+    }
     if ((code >= 97 && code <= 122) || (code >= 65 && code <= 90) || c === '_' || c === '$' || c === '@') {
       // C#'s and Python's letters before a quote belong to the text: `$"…"`, `f'…'`
       const next = source[i + 1]

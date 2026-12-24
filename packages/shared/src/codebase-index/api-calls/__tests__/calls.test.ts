@@ -58,6 +58,15 @@ describe('an address in the code', () => {
     ['a.rs', 'let r = reqwest::get(format!("https://api.shop.test/v2/orders/{}", id)).await?;', 'GET /orders/{orderId} address :1'],
     ['a.sh', 'curl -s "https://api.shop.test/v2/orders/$ID/lines"', 'GET /orders/{orderId}/lines address :1'],
     ['a.sh', 'curl https://api.shop.test/health\ncurl -X DELETE \\\n  "https://api.shop.test/v2/orders/$1"\ncurl -X POST https://api.shop.test/x', 'DELETE /orders/{orderId} address :3'],
+    // a command line needs no quotes, nor for a part of the address
+    ['a.sh', 'curl -s https://api.shop.test/v2/orders/42 | jq .', 'GET /orders/{orderId} address :1'],
+    ['a.sh', 'curl -d "state=open&by="$WHO \\\n  https://api.shop.test/v2/orders', 'POST /orders address :2'],
+    ['a.sh', 'echo "$BODY" | curl -XPUT -d@- https://api.shop.test/v2/orders/"$ID"/lines/$(cat line)', 'PUT /orders/{orderId}/lines/{line} address :1'],
+    ['Dockerfile', 'HEALTHCHECK CMD curl -f https://api.shop.test/v2/orders/search || exit 1', 'GET /orders/search address :1'],
+    ['Makefile', 'smoke:\n\tcurl -X DELETE https://api.shop.test/v2/orders/$(ID)', 'DELETE /orders/{orderId} address :2'],
+    ['a.bat', 'curl https://api.shop.test/v2/orders/%ID%/lines', 'GET /orders/{orderId}/lines address :1'],
+    ['a.ps1', 'Invoke-RestMethod https://api.shop.test/v2/orders/$id', 'GET /orders/{orderId} address :1'],
+    ['a.html', '<form method="POST" action="https://api.shop.test/v2/orders">', 'POST /orders address :1'],
     ['a.ps1', 'Invoke-RestMethod -Method Delete -Uri "https://api.shop.test/v2/orders/$id"', 'DELETE /orders/{orderId} address :1'],
     ['A.vb', 'Dim r = client.GetAsync("https://api.shop.test/v2/orders/" & id).Result', 'GET /orders/{orderId} address :1'],
     ['a.pls', "req := utl_http.begin_request('https://api.shop.test/v2/orders/' || p_id, 'DELETE');", 'DELETE /orders/{orderId} address :1'],
@@ -236,6 +245,8 @@ describe('what is no call', () => {
     ['main.rs', '#[get("/orders/{id}")]\nasync fn get(id: Path<String>) -> impl Responder {}'],
     ['App.tsx', "<Route path=\"/orders/:id\" element={<Order />} />\nconst go = () => navigate(`/orders/${id}`)\nrouter.push('/orders/search')\n<Link to={`/orders/${id}`}>Open</Link>"],
     ['routes.ts', "export const routes = [{ path: '/orders/search', component: Search }]"],
+    ['a.html', '<form action="/orders/search"><input name="q"></form><form method="post"></form>'],
+    ['a.sh', 'cp -r $OUT/orders/42 /tmp\necho https://api.shop.test/v2/orders/42\nmkdir -p "$DIR"/orders'],
     ['a.ts', "log.info('/orders/search is slow')\nlogger.warn(`https://api.shop.test/v2/orders/${id} failed`)\nif (url.startsWith('/orders')) skip()"],
     ['a.ts', "// fetch('https://api.shop.test/v2/orders/42')\n/* axios.get('/v2/orders/search') */"],
     ['a.py', '# requests.get("https://api.shop.test/v2/orders/42")\nx = 1'],
@@ -250,6 +261,23 @@ describe('what is no call', () => {
     ['build.ts', "export default { outputPath: '/orders/search' }"],
   ])('%s: %s', async (path, text) => {
     expect(await callsIn(path, text)).toEqual([])
+  })
+
+  test('the start of an address that only the command line or the load generator has makes a call a guess', async () => {
+    expect(await callsIn('a.sh', 'curl $BASE/orders/42')).toEqual(['GET /orders/{orderId} address? :1'])
+    expect(await callsIn('a.sh', 'curl --data=@o.json "$BASE"/orders')).toEqual(['POST /orders address? :1'])
+    expect(await callsIn('a.lua', 'request = function()\n  local path = url .. "/orders/" .. id\n  return wrk.format("DELETE", path, headers)\nend')).toEqual(['DELETE /orders/{orderId} address? :3'])
+  })
+
+  test('a form that is posted is a call, whatever the order of its members', async () => {
+    expect(await callsIn('a.html', '<form action="/v2/orders" id="new" method="post">')).toEqual(['POST /orders address :1'])
+    expect(await callsIn('a.html', '<form method="POST"\n  action="orders">')).toEqual([])
+    expect(await callsIn('a.html', '<form><button formmethod="post" formaction="/v2/orders">Send</button></form>')).toEqual(['POST /orders address :1'])
+  })
+
+  test('the program that a container starts is no address, though it has the name of a route', async () => {
+    const orders = { 'charts/orders/values.yaml': 'container:\n  command: ./orders\n  image: shop/orders\n', 'compose.yml': 'services:\n  orders:\n    command: ../bin/orders\n' }
+    expect(said(await inFiles(orders))).toEqual([])
   })
 
   test('a word without a slash is an address only where a request takes it, not where a page or a store is asked for something', async () => {

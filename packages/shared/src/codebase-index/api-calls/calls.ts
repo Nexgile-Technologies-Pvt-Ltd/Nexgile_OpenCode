@@ -58,7 +58,7 @@ const EXPLICIT = /^(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/
 const METHOD_NAME = /(?:^|\.)(?:HttpMethod|Method|RequestMethod|HTTPMethod|HttpMethods|http|Http|Verb)\.(?:Method)?(Get|Post|Put|Patch|Delete|Head|Options|GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|get|post|put|patch|delete)$/
 /** Calls that read when nothing else is said. */
 const READS = /(?:^|\.)(?:fetch|\$fetch|useFetch|useSWR|got|ky|axios|curl|wget|urlopen|urlretrieve|file_get_contents|getJSON|openStream|loads?|DownloadString|DownloadStringTaskAsync|readText|RestMethod|WebRequest|URLSession\.\w+\.(?:data|download|dataTask))$/
-const CALLS = /fetch|request|http|axios|ajax|curl|client|rest|ur[il]|exchange|send|call|swr|query|open|download|load|invoke|api|get|post|\bgot\b|\bky\b/i
+const CALLS = /fetch|request|http|axios|ajax|curl|client|rest|ur[il]|exchange|send|call|swr|query|open|download|load|invoke|api|get|post|\bgot\b|\bky\b|^wrk$/i
 /** What is done with an address that is not called. */
 const NO_CALL =
   /(?:^|\.)(?:log|logger|logging|print\w*|console|debug|info|warn|warning|error|fatal|trace|echo|puts|throw|raise|panic|assert\w*|expect\w*|describe|it|test|equals?|equalsIgnoreCase|startsWith|starts_with|startswith|StartsWith|endsWith|endswith|EndsWith|includes|contains|Contains|matches|match|indexOf|split|navigate|push|replace|redirect\w*|sendRedirect|Redirect\w*|goto|visit|antMatchers|requestMatchers|mvcMatchers|pathMatchers|securityMatcher|excludePathPatterns|addPathPatterns|authorize|toBe\w*|toEqual\w*|toStrictEqual|toContain\w*|toHaveBeen\w*|toMatch\w*|Exception|Error)$|^(?:Link|NavLink|Route|Redirect|Navigate|Errorf?|fmt\.Errorf)$/
@@ -401,6 +401,7 @@ export class SourceFile {
     let to = end
     let depth = 0
     if (before?.kind === 'name' && WITHOUT_BRACKETS.has(this.language) && !this.endsBefore(i)) calls.push(before.text)
+    if (key !== null && /^form_?action$|^action$/i.test(key) && this.isInPostedForm(i)) calls.push('form.post')
     for (let j = i - 1; j >= 0 && i - j < 400; j--) {
       const t = tokens[j]!
       if (depth === 0 && this.endsBefore(j + 1)) break
@@ -440,7 +441,8 @@ export class SourceFile {
     }
     if (COMMANDS.has(this.language)) {
       while (to < tokens.length && !this.endsBefore(to)) to++
-      const command = tokens.slice(from, i).find(t => t.kind === 'name' && /^(?:curl|wget|http|https|RestMethod|WebRequest)$/.test(t.text))
+      // `echo "$BODY" | curl …`: the last one before the address
+      const command = tokens.slice(from, i).findLast(t => t.kind === 'name' && /^(?:curl|wget|http|https|RestMethod|WebRequest|echo|printf)$/.test(t.text))
       if (command?.kind === 'name') calls.push(command.text)
     }
     // .uri("/orders/{id}").retrieve(), .timeout(…).GET()
@@ -449,6 +451,20 @@ export class SourceFile {
       to = isSign(tokens[to + 1], '(') ? closing(tokens, to + 1) : to + 1
     }
     return { calls, key, note, object, from, to }
+  }
+
+  /** `<form action="…" method="post">`: the browser sends it. One without a method leads to another page. */
+  private isInPostedForm(i: number): boolean {
+    const { tokens } = this
+    let from = i
+    while (from > 0 && i - from < 100 && !isSign(tokens[from], '<')) from--
+    const tag = tokens[from + 1]
+    if (!isSign(tokens[from], '<') || tag?.kind !== 'name' || !/^(?:form|button|input)$/.test(tag.text)) return false
+    for (let j = from + 2; j < tokens.length && j - i < 100 && !isSign(tokens[j], '>'); j++) {
+      const [name, value] = [tokens[j], tokens[j + 2]]
+      if (name?.kind === 'name' && /^(?:form_?)?method$/i.test(name.text) && isSign(tokens[j + 1], '=') && value?.kind === 'text' && value.parts.length === 1 && typeof value.parts[0] === 'string' && /^post$/i.test(value.parts[0])) return true
+    }
+    return false
   }
 
   /** Whether a statement ends before the token at `i`: it starts a line, and neither it nor what is before it goes on. */
@@ -647,6 +663,8 @@ export class SourceFile {
         // curl -X DELETE, Invoke-RestMethod -Method Delete
         const next = tokens[i + 1]
         if (/^(?:X|request|Method)$/.test(t.text) && isSign(tokens[i - 1], '-') && next?.kind === 'name' && VERB.test(next.text)) return next.text.toLowerCase()
+        // curl -XDELETE
+        if (isSign(tokens[i - 1], '-') && /^X(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(t.text)) return t.text.slice(1).toLowerCase()
         // @GET @Path("/orders/{id}")
         if (note !== null && /^@(?:GET|POST|PUT|PATCH|DELETE|HEAD)$/.test(t.text)) return t.text.slice(1).toLowerCase()
       }
@@ -705,7 +723,7 @@ export class SourceFile {
 
   private curlMethod(from: number, to: number): string {
     const words = this.text.slice(this.tokens[from]!.at, this.tokens[to - 1]!.end)
-    return /\s(?:-d|--data(?:-\w+)?|--json|-F)\s/.test(words) ? 'post' : 'get'
+    return /\s(?:-d|-F|--data(?:-\w+)?|--json|--form|--post-(?:data|file))(?=[\s="'@])/.test(words) ? 'post' : 'get'
   }
 
   /** The path that a client's own note puts in front of its methods' paths. */

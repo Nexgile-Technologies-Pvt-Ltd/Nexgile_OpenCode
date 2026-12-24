@@ -3,7 +3,7 @@
  * looked for in the code of other systems; and what a change of the description means for one of them.
  */
 import { asyncOperations, type ContractChange } from './compare.ts';
-import { contractResolver, type ContractTexts } from './refs.ts';
+import { contractResolver, type ContractResolver, type ContractTexts } from './refs.ts';
 import { HTTP_METHODS, pathTemplate } from './routes.ts';
 import { field, listOf, objectOf, readContract, textOf, type Json, type JsonObject } from './source.ts';
 
@@ -20,6 +20,8 @@ export interface SurfaceRoute {
   path: string;
   operationId: string | null;
   deprecated: boolean;
+  /** Places in the surface's `fields`: what the route takes and answers. Null where that is not known. */
+  fields: number[] | null;
 }
 
 export interface ApiSurface {
@@ -51,6 +53,32 @@ function fieldsIn(root: JsonObject, into: Set<string>): void {
   }
 }
 
+/** What is read of the values below one route, and of those below all routes together. */
+const ROUTE_VALUES = 20_000;
+const ALL_VALUES = 1_000_000;
+
+/** The same names of one route: those of its own parameters, body and answers, also where these are referred to. Null past the limits. */
+function fieldsOfRoute(resolver: ContractResolver, parts: readonly Json[], from: string, left: { values: number }): Set<string> | null {
+  const into = new Set<string>();
+  const seen = new Set<object>();
+  const waiting = parts.map((value) => ({ value, path: from }));
+  let read = 0;
+  while (waiting.length > 0) {
+    const next = waiting.pop()!;
+    if (next.value === null || typeof next.value !== 'object') continue;
+    const found = resolver.resolve(next.value, next.path);
+    if (!found.ok || found.value === null || typeof found.value !== 'object' || seen.has(found.value)) continue;
+    if (++read > ROUTE_VALUES || --left.values < 0) return null;
+    seen.add(found.value);
+    const object = objectOf(found.value);
+    for (const key of ['properties', 'headers']) for (const name of Object.keys(objectOf(field(object, key)) ?? {})) into.add(name);
+    const parameter = textOf(field(object, 'in')) === null ? null : textOf(field(object, 'name'));
+    if (parameter !== null) into.add(parameter);
+    for (const value of Object.values(found.value)) waiting.push({ value, path: found.path });
+  }
+  return into;
+}
+
 /** The surface of the description at `path`; null when it cannot be read. */
 export function apiSurface(path: string, text: string, others: ContractTexts = new Map()): ApiSurface | null {
   const source = readContract(text);
@@ -59,10 +87,15 @@ export function apiSurface(path: string, text: string, others: ContractTexts = n
   const { root } = source;
   const routes: SurfaceRoute[] = [];
   const keys = new Set<string>();
-  const add = (route: SurfaceRoute) => {
+  const own = new Map<SurfaceRoute, Set<string>>();
+  const left = { values: ALL_VALUES };
+  const add = (route: Omit<SurfaceRoute, 'fields'>, parts: readonly Json[] = [], from = path) => {
     if (keys.has(route.key) || route.path.length > SURFACE_LIMITS.pathChars) return;
     keys.add(route.key);
-    routes.push(route);
+    const kept: SurfaceRoute = { ...route, fields: null };
+    routes.push(kept);
+    const names = parts.length > 0 && routes.length <= SURFACE_LIMITS.routes ? fieldsOfRoute(resolver, parts, from, left) : null;
+    if (names) own.set(kept, names);
   };
   if (source.format === 'openapi') {
     for (const [at, entry] of Object.entries(objectOf(field(root, 'paths')) ?? {})) {
@@ -72,7 +105,7 @@ export function apiSurface(path: string, text: string, others: ContractTexts = n
         const operation = objectOf(field(item, method));
         if (!operation) continue;
         const name = method.toUpperCase();
-        add({ id: `${name} ${at}`, key: `${name} ${pathTemplate(at)}`, method, path: at, operationId: textOf(field(operation, 'operationId')), deprecated: field(operation, 'deprecated') === true });
+        add({ id: `${name} ${at}`, key: `${name} ${pathTemplate(at)}`, method, path: at, operationId: textOf(field(operation, 'operationId')), deprecated: field(operation, 'deprecated') === true }, [operation, field(item, 'parameters') ?? null], found!.path);
       }
     }
   } else for (const one of asyncOperations(resolver)) add({ id: one.label, key: pathTemplate(one.label), method: null, path: one.address, operationId: null, deprecated: false });
@@ -82,6 +115,8 @@ export function apiSurface(path: string, text: string, others: ContractTexts = n
     const read = resolver.sourceOf(other)?.root;
     if (read) fieldsIn(read, fields);
   }
+  const places = new Map([...fields].map((name, i) => [name, i]));
+  for (const [route, names] of own) route.fields = [...names].flatMap((name) => places.get(name) ?? []);
   const servers = field(root, 'servers');
   return {
     title: (textOf(field(objectOf(field(root, 'info')), 'title')) ?? '').slice(0, 300),

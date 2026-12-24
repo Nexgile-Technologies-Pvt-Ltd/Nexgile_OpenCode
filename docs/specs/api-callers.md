@@ -14,7 +14,8 @@ seconds, or a few minutes when the machine has to start first. For each route it
 
 | It finds | Example |
 |---|---|
-| The address in the code | `` fetch(`/orders/${id}`) ``, `requests.get("/orders/" + id)`, an `<a>` to a download |
+| The address in the code | `` fetch(`/orders/${id}`) ``, `requests.get("/orders/" + id)`, an `<a>` to a download, a `<form method="post" action="/orders">` |
+| The address on a command line | `curl -X DELETE $BASE/orders/42`, with or without quotes, in a script, a Dockerfile or a Makefile |
 | An address that a setting completes | `client.get(ordersUrl + "/" + id)`, with `orders.url` in `application.yml` or `ORDERS_URL` in `.env`, Docker or Kubernetes files. It names the setting and its line, never its value |
 | A method of a generated client | `ordersApi.getOrder(id)`, after the `operationId` of the route |
 
@@ -25,7 +26,7 @@ seconds, or a few minutes when the machine has to start first. For each route it
   version, no other word.
 - Calls in tests, and in the examples of Storybook (`Button.stories.tsx`), are listed apart, and are not counted as callers that a
   change breaks: they change with their program. A route that a server offers is no call of it.
-- Beside a call stand the **fields** of the API that the code near it names, and the **owners** of the file from the repository's
+- Beside a call stand the **fields** of its route that the code near it names, and the **owners** of the file from the repository's
   `CODEOWNERS` ([code-owners.md](code-owners.md)).
 - What is searched for are the routes of the contract as it is now, and those of what clients have. A caller of a route that the
   spec takes away is found too, and the route is marked **Not in the API contract**.

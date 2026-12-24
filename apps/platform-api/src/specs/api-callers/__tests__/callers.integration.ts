@@ -10,6 +10,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { ApiCallers } from '@nexgile/platform-client'
+import { SERVICES } from '../../../../../../packages/shared/src/codebase-index/api-calls/__tests__/services.ts'
 import { RetryJobAt } from '../../../jobs/registry.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
@@ -71,6 +72,24 @@ describe('callers in the code', () => {
     expect(asked().map((c) => (c.args[1] as { repository: string }).repository).sort()).toEqual(['shop/invoicing', 'shop/orders', 'shop/web'])
     expect(asked().every((c) => !c.wake && c.service === 'code-index' && JSON.stringify(c.actingFor) === JSON.stringify({ userId: a.x.owner.userId }))).toBe(true)
     expect(await a.audit(id)).toEqual(['asked', 'found'])
+  })
+
+  test('beside a call stand the fields of its own route, not all that its file names', async () => {
+    // the page that reads an order names the filter of the list too, as a client of several routes does
+    const { id } = await a.anApi(shopApi().replace('{ name: state, in: query', '{ name: quantity, in: query'))
+    const files = SERVICES['shop/web'] as Record<string, string>
+    const file = 'src/api/orders.ts'
+    const before = files[file]!
+    files[file] = `${before}\nexport const listOrders = (quantity) => fetch(\`https://api.shop.test/v2/orders?quantity=\${quantity}\`)\n`
+    try {
+      const inside = (await a.look(id)).inside.filter((c) => c.file === file)
+      expect(inside.map((c) => [c.route, c.fields.includes('quantity')])).toEqual([
+        [0, true],
+        [1, false],
+      ])
+    } finally {
+      files[file] = before
+    }
   })
 
   test('the owners of a calling file are those that CODEOWNERS names', async () => {

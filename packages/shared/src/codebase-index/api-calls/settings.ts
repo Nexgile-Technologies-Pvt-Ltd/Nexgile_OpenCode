@@ -43,7 +43,8 @@ export function settingsFormat(path: string): (typeof FORMATS)[string] | null {
 /** `ORDERS_SERVICE_URL`, `orders.service.url`, `orders-service-url`, `Orders:ServiceUrl` and `Orders__ServiceUrl` are one key. */
 export const plainKey = (key: string): string => key.toLowerCase().replace(/[^a-z0-9]/g, '')
 
-const isAddress = (value: string): boolean => /^(?:[a-z][a-z0-9+.-]*:\/\/|\/[\w{$:]|\$\{)/i.test(value) || /^[\w.-]+(?::\d+)?\/\S/.test(value) || /^[a-z][\w-]*(?:\.[\w-]+)*:\d{2,5}\/?$/i.test(value)
+/** `./user` and `../bin/user` are files of the program itself, also where a route is called `/user`. */
+const isAddress = (value: string): boolean => !/^\.{1,2}\//.test(value) && (/^(?:[a-z][a-z0-9+.-]*:\/\/|\/[\w{$:]|\$\{)/i.test(value) || /^[\w.-]+(?::\d+)?\/\S/.test(value) || /^[a-z][\w-]*(?:\.[\w-]+)*:\d{2,5}\/?$/i.test(value))
 
 function unquoted(value: string): string {
   const v = value.trim()

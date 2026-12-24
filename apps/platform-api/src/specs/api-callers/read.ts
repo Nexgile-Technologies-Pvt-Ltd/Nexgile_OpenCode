@@ -161,7 +161,7 @@ export function outsideCallers(known: Pick<KnownCallers, 'fromLogs' | 'byHand'>)
 const goneRoute = (key: string) => {
   const [first, ...rest] = key.split(' ')
   const isHttp = /^[A-Z]+$/.test(first!) && rest.length > 0
-  return { id: key, key, method: isHttp ? first!.toLowerCase() : null, path: isHttp ? rest.join(' ') : key, operationId: null, deprecated: false, isGone: true }
+  return { id: key, key, method: isHttp ? first!.toLowerCase() : null, path: isHttp ? rest.join(' ') : key, operationId: null, deprecated: false, fields: null, isGone: true }
 }
 
 export interface CallersFor {
@@ -202,7 +202,13 @@ export function callersJson(known: KnownCallers, unread: ReadonlySet<string>, ow
     names.set(c.key, (names.get(c.key) ?? new Set()).add(c.name.toLowerCase()))
     if (c.lastSeen !== null && c.lastSeen > (lastUse.get(c.key) ?? '')) lastUse.set(c.key, c.lastSeen)
   }
-  const placed = calls.flatMap(({ key, gitRepositoryId: _, ...c }) => (place.has(key) ? [{ route: place.get(key)!, ...c, fields: c.fields.slice(0, L.fields) }] : []))
+  // a file that calls several routes names the fields of them all: beside a call stand those of its own route
+  const own = new Map((on.surface?.routes ?? []).flatMap((r) => (r.fields ? [[r.key, new Set(r.fields.map((i) => on.surface!.fields[i]!))] as const] : [])))
+  const fieldsOf = (c: ReadCall) => c.fields.filter((f) => own.get(c.key)?.has(f) ?? true).slice(0, L.fields)
+  const placed = calls.flatMap((call) => {
+    const { key, gitRepositoryId: _, ...c } = call
+    return place.has(key) ? [{ route: place.get(key)!, ...c, fields: fieldsOf(call) }] : []
+  })
   const outsidePlaced = outside.filter((c) => c.key === null || place.has(c.key)).map(({ key, ...c }): ApiOutsideCaller => ({ route: key === null ? null : place.get(key)!, ...c }))
   return {
     documentId: on.documentId,
@@ -222,9 +228,9 @@ export function callersJson(known: KnownCallers, unread: ReadonlySet<string>, ow
     failedAt: known.failedAt?.toISOString() ?? null,
     logs: known.logs.slice(0, L.logs).map((l) => ({ ...l, importedAt: l.importedAt.toISOString() })),
     period,
-    routes: listed.map(({ key, operationId: _, ...r }): ApiCallerRoute => {
+    routes: listed.map(({ id, key, method, path, deprecated, isGone }): ApiCallerRoute => {
       const last = lastUse.get(key) ?? null
-      return { ...r, inside: inCode.get(key) ?? 0, tests: inTests.get(key) ?? 0, outside: names.get(key)?.size ?? 0, lastUse: last, quietMonths: quietMonths(period, last) }
+      return { id, method, path, deprecated, isGone, inside: inCode.get(key) ?? 0, tests: inTests.get(key) ?? 0, outside: names.get(key)?.size ?? 0, lastUse: last, quietMonths: quietMonths(period, last) }
     }),
     moreRoutes: (on.surface?.omitted ?? 0) + routes.length - listed.length,
     inside: placed.slice(0, L.inside),
