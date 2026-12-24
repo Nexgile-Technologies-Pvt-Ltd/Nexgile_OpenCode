@@ -102,7 +102,7 @@ export function NewListDialog({ client, orgId, projectId, me, onClose, onMade }:
     <SettingsDialog
       name="new-demand-list"
       title={t('specs.demands.new.title')}
-      description={<p>{t('specs.demands.new.intro')}</p>}
+      description={<p>{t(projectId === null ? 'specs.demands.new.introOrganisation' : 'specs.demands.new.intro')}</p>}
       busy={busy}
       wide="lg"
       scrollBody
