@@ -16,7 +16,7 @@
  * RPL-7: with `place` (a country, customer or site of the project) each hit in a feature document says the feature's state there.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { SpecsSearchResult } from '@nexgile/platform-client'
+import { parseSpecsSearchQuery, type SpecsSearchResult } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS, type SpecsMcpRetirementNote } from '@nexgile/platform-client/mcp-tools'
 import { issuerOf } from '../../modules/oauth/metadata.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -34,6 +34,19 @@ import { findOne, findVisibleProject, inOrg, noteScope, organisationsOf, require
 
 /** One line of text for the summary. */
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
+
+/**
+ * What an agent reads when nothing was found. Every word of a query has to be in one section, and a query of filters alone
+ * searches nothing: an agent that was only told that nothing matches took both for "it is not written anywhere", and asked
+ * thirty more times in the same way.
+ */
+export function nothingFound(query: string, noWords: boolean): string {
+  if (noWords) return 'Nothing was searched: beside filters such as kind: or in:, a query needs a word to look for.'
+  const words = parseSpecsSearchQuery(query).text.split(/\s+/).filter((w) => w && !w.startsWith('-'))
+  return words.length > 1 && !words.some((w) => w.toLowerCase() === 'or')
+    ? 'Nothing has all of these words in one place. Look for one word at a time, or put "or" between them; also in the language that the documents are written in.'
+    : 'Nothing matches. Try another word, also in the language that the documents are written in.'
+}
 
 const PLACE_WORDS = { not_yet: 'not live yet', pilot: 'in pilot', live: 'live', off: 'no longer live', not_planned: 'not planned' } as const
 
@@ -61,12 +74,13 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
   const limit = input.limit ?? SPECS_MCP_LIMITS.searchResultsDefault
   // the page's route answers paths of the web app; a coding agent stands outside it and needs the whole address, as every other tool gives it
   const publicUrl = issuerOf(deps.app.config.publicUrl)
+  let noWords = false
   const results: Array<SpecsSearchResult & { organisation: string; specState?: OpenSpecState; retirement?: SpecsMcpRetirementNote }> = []
   for (const org of orgs) {
     if (results.length >= limit) break
     if (!deps.app.flags.isEnabled('specs.enabled', { orgId: org.id, userId: ctx.principal.userId })) continue
     try {
-      const { items, open, retirements } = await inOrg(deps, ctx, org, 'search_specs', async (tx) => {
+      const { items, open, retirements, skipped } = await inOrg(deps, ctx, org, 'search_specs', async (tx) => {
         const placeId = input.place === undefined || projectId === undefined ? undefined : await placeOf(tx, projectId, input.place, ctx.principal.userId)
         const answer = await searchSpecs(
           tx,
@@ -85,8 +99,9 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
         const ofSpecs = answer.items.flatMap((r) => (r.objectType !== 'work_item' && r.specSlug ? [{ projectId: r.projectId, slug: r.specSlug }] : []))
         const told = deps.app.flags.isEnabled(FEATURE_RULES_FLAG, { orgId: org.id, userId: ctx.principal.userId })
         const ofFeatures = answer.items.flatMap((r) => (r.documentKind === 'feature' && r.documentId ? [r.documentId] : []))
-        return { items: answer.items, retirements: await retirementNotes(tx, ofFeatures), open: told ? await openRuleSpecsBySlug(tx, ofSpecs) : new Map<string, OpenSpecState>() }
+        return { items: answer.items, skipped: answer.skipped, retirements: await retirementNotes(tx, ofFeatures), open: told ? await openRuleSpecsBySlug(tx, ofSpecs) : new Map<string, OpenSpecState>() }
       })
+      if (skipped === 'no_words') noWords = true
       for (const r of items) {
         const state = r.objectType !== 'work_item' && r.specSlug ? open.get(`${r.projectId}/${r.specSlug}`) : undefined
         const retirement = r.documentId ? retirements.get(r.documentId) : undefined
@@ -113,7 +128,7 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
           : `${r.objectType === 'comment' ? `comment on ${r.documentKind}` : r.documentKind}${r.documentName ? ` \`${r.documentName}\`` : ''}${r.specSlug ? ` of spec ${r.specSlug}` : ''}${r.specState ? `, ${r.specState === 'planned' ? 'planned' : 'in work'}: not in the code yet` : ''}${r.place ? `, ${PLACE_WORDS[r.place.state]} in that place` : ''}${r.retirement ? retirementMark(r.retirement) : ''} in ${r.projectKey}${r.documentId ? `, document \`${r.documentId}\`` : ''}${r.headingPath ? ` › ${flat(r.headingPath)}` : ''}`
   const text =
     results.length === 0
-      ? 'Nothing matches. Try other words, or fewer of them.'
+      ? nothingFound(input.query, noWords)
       : results.map((r) => `- **${flat(r.title)}** (${where(r)}): ${flat(r.snippet.text)}`).join('\n')
   return { result: { results }, text }
 })

@@ -522,6 +522,21 @@ describe('specs:agentChatSend', () => {
     for (const c of [costly, slow, canceled]) expect(existsSync(sourceDir(c.chatId))).toBe(false)
   })
 
+  // an agent that was filling a list for a page wrote all of it into its answer, and the page got nothing
+  it('near the end of its time an agent is told to hand in what it was asked for, and its tool call is let through', async () => {
+    expect(SPEC_AGENT_CHAT_LAST_WORDS).toContain('hand it in first')
+    const id = ids()
+    const h = harness((t) => {
+      if (t.message === PROMPT) return void setTimeout(() => t.activity({ type: 'tool_start', toolName: 'mcp__specs-chat__search_specs' }), 5)
+      setTimeout(() => t.activity({ type: 'tool_start', toolName: 'mcp__specs-chat__propose_closing' }), 5)
+      setTimeout(() => t.finish('I proposed 12 points.'), 60)
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { timeoutMs: 1000 }))
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'done', text: 'I proposed 12 points.' })
+    // stopped once, for the last words, and not again for the call
+    expect(h.canceled).toEqual(['s1'])
+  })
+
   // an agent that searched until its time was over had found the answer, and the person got nothing
   it('asks an agent that still works near the end of its time for its answer, and not one that is writing it', async () => {
     const work = (t: FakeTurn) => {

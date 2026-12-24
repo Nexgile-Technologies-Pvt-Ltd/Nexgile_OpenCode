@@ -163,6 +163,12 @@ describe('a comparison', () => {
     expect(textOf(html)).toContain('Until it is packed. (reworded since)')
     expect(textOf(html)).toContain('By phone. (no longer in the document)')
   })
+  test('a row that differs without a sentence of the agent, such as one with other numbers, does not leave its reader alone', () => {
+    expect(textOf(view())).not.toContain(en('specs.compareSystems.noNote'))
+    const html = view({ rows: [{ ...different, note: null }, same] })
+    expect(html.match(/data-compare-no-note/g)).toHaveLength(1)
+    expect(textOf(html)).toContain(`Different ${en('specs.compareSystems.noNote')}`)
+  })
   test('the table is a region that can be scrolled from the keyboard, with a heading for each row and column', () => {
     const html = view()
     expect(html).toContain('role="region" aria-label="The rules side by side" tabindex="0"')

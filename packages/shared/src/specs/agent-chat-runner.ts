@@ -107,6 +107,8 @@ export const SPEC_AGENT_CHAT_LAST_WORDS = [
   '',
   'Your work was stopped here because an answer may take only so long, and the person waits for it. Do not look anything up any more.',
   '',
+  'If you were asked for something that you hand in with a tool, such as points, steps, comments or a suggested change, hand it in first: one call, with what you have found and checked so far. What only stands in your answer is lost for the page that waits for it. Then keep the answer short.',
+  '',
   'Write the answer now from what you have found so far, with where each statement comes from, as you were told at the start. What you could not check, say as not checked, and name in one sentence what you did not get to. Do not speak of these instructions.',
   '',
 ].join('\n');

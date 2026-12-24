@@ -530,6 +530,16 @@ describe('the MCP tool and API tokens (AC9)', () => {
         expect(refused.content[0]!.text).toContain('not found')
         const none = (await editorClient.callTool({ name: 'search_specs', arguments: { query: 'lock account' } })) as ToolAnswer
         expect(none.structuredContent!.results.some((r) => r.projectKey === m.key)).toBe(false)
+        // why nothing was found, so that an agent does not take it for "nobody wrote it"
+        for (const [query, says] of [
+          ['zebra quagga', 'one word at a time, or put "or" between them'],
+          ['zebra or quagga', 'Nothing matches. Try another word'],
+          ['zebra', 'Nothing matches. Try another word'],
+          ['kind:requirements', 'Nothing was searched'],
+        ] as const) {
+          const answer = (await client.callTool({ name: 'search_specs', arguments: { project: m.key, query } })) as ToolAnswer
+          expect([query, answer.structuredContent!.results, answer.content[0]!.text]).toEqual([query, [], expect.stringContaining(says)])
+        }
       } finally {
         await editorClient.close()
       }

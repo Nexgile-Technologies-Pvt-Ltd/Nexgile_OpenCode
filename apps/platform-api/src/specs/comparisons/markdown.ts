@@ -19,7 +19,7 @@ export function comparisonMarkdown(c: FeatureComparison, t: Translate): string {
   }
   const result = (r: FeatureComparison['rows'][number]): string => {
     if (r.result === 'same') return t('specs.compareSystems.result.same')
-    if (r.result === 'different') return [t('specs.compareSystems.result.different'), ...(r.note ? [plain(r.note)] : [])].join('<br>')
+    if (r.result === 'different') return [t('specs.compareSystems.result.different'), r.note ? plain(r.note) : t('specs.compareSystems.noNote')].join('<br>')
     return r.cells.filter((x) => x.state === 'found').length === 1 ? t('specs.compareSystems.result.one') : t('specs.compareSystems.result.unclear')
   }
   const line = (cells: readonly string[]) => `| ${cells.join(' | ')} |`

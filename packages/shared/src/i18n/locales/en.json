@@ -11589,6 +11589,7 @@
   "specs.compareSystems.moreLeft_one": "and {{number}} more",
   "specs.compareSystems.moreLeft_other": "and {{number}} more",
   "specs.compareSystems.noEvidence": "no evidence in the code",
+  "specs.compareSystems.noNote": "The rules do not have the same numbers, or the agent did not say in what they differ. Read them side by side.",
   "specs.compareSystems.notCompared": "not compared yet",
   "specs.compareSystems.notComparedYet": "Nobody compared these systems yet.",
   "specs.compareSystems.notFound": "not found",

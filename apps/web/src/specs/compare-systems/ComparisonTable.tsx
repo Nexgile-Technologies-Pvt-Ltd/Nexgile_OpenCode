@@ -91,6 +91,7 @@ export function ComparisonTable({ comparison: c }: { comparison: Pick<FeatureCom
                   <td className="border-l border-border p-3 align-top">
                     <span className={r.result === 'different' ? `${BADGE} border-accent/50 bg-accent/10 font-medium` : BADGE}>{t(resultWords(r))}</span>
                     {r.note && <p className="mt-1.5 wrap-anywhere" dir="auto">{r.note}</p>}
+                    {r.result === 'different' && !r.note && <p className="mt-1.5 text-foreground/80" data-compare-no-note="">{t('specs.compareSystems.noNote')}</p>}
                   </td>
                 </tr>
               ))}
