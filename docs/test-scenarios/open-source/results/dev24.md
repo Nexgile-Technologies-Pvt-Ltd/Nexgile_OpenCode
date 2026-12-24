@@ -5,24 +5,24 @@
 The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `d7293fed0f21` (Python), which replaces
 [IBM/IBM-Z-zOS](https://github.com/IBM/IBM-Z-zOS) (REXX, JCL, assembler, Python). How it is done: [README](../README.md).
 
-10 pages pass, 6 were repaired, 0 are blocked, 158 are not checked yet.
+18 pages pass, 10 were repaired, 0 are blocked, 146 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
-| Accounts, organisations, roles and sign-in | 16 of 16 | 139 of 149 | 0 of 16 |
-| Connecting code: Git hosts, uploads, templates, specs in a repository | 0 of 12 | 10 of 47 | 0 of 18 |
-| Cloud workspaces: chats, terminal, browser, files, AI connections | 0 of 9 | 9 of 40 | 0 of 317 |
-| What Nexgile knows of the code: index, graph, history, search, owners, findings | 0 of 13 | 3 of 60 | 0 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 33 of 139 | 0 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 0 of 10 | 7 of 124 | 0 of 152 |
+| Accounts, organisations, roles and sign-in | 16 of 16 | 139 of 149 | 4 of 16 |
+| Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 46 of 47 | 0 of 18 |
+| Cloud workspaces: chats, terminal, browser, files, AI connections | 0 of 9 | 14 of 40 | 19 of 317 |
+| What Nexgile knows of the code: index, graph, history, search, owners, findings | 0 of 13 | 15 of 60 | 0 of 9 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 37 of 139 | 1 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 0 of 10 | 8 of 124 | 10 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 15 of 96 | 0 of 0 |
-| Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 0 of 17 | 7 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 5 of 110 | 0 of 10 |
+| Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 0 of 17 | 11 of 178 | 0 of 0 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 6 of 110 | 0 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 0 of 13 | 2 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 1 of 110 | 0 of 0 |
-| Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 5 of 86 | 0 of 0 |
+| Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 6 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 9 of 72 | 0 of 0 |
-| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 0 of 122 |
+| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 10 of 122 |
 
 ## Accounts, organisations, roles and sign-in
 
@@ -44,3 +44,20 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | [specs/guests](../../../../docs/specs/guests.md) | fixed (`6b206f17`) | Guest for one document, a whole spec and a whole project: approve, send back, comment, role changed, last day, extended, ended, confirming, mail domains, resend, withdraw, agent switched off; four repairs |
 | [specs/deputies](../../../../docs/specs/deputies.md) | fixed (`b8b04ff5`) | Set by the person and by an owner with the keyboard only, both names on an approval, end before start, same person twice refused, changed, ended; first press on Save was lost |
 | [specs/handover](../../../../docs/specs/handover.md) | pass | Passed on work items, reviews, approvals and connections, refused for somebody without the role with the reason, member removed with the list of what stays, connections asked of the new person |
+
+## Connecting code: Git hosts, uploads, templates, specs in a repository
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [cloud/connect-a-repository](../../../../docs/cloud/connect-a-repository.md) | pass | Workspace of st2 made on the screen, trusted, stopped, started, deleted; links outside refused; five repositories at most; editor, viewer, owner, phone |
+| [cloud/github-app](../../../../docs/cloud/github-app.md) | pass | Second installation, link of another person, used, cancelled, spoofed; suspend, uninstall; a person's GitHub account linked, refused twice, limit of agents switched |
+| [cloud/git-hosts](../../../../docs/cloud/git-hosts.md) | fixed (`990698332`) | Six hosts connected side by side, wrong addresses, 2,100 projects, narrower sign-in, quiet project in use, roles, phone |
+| [cloud/azure-devops](../../../../docs/cloud/azure-devops.md) | pass | Secret, certificate and token, each with wrong ones first; service hooks with right, wrong, repeated and 30 MB events; export and merge with a reviewer's change |
+| [cloud/bitbucket](../../../../docs/cloud/bitbucket.md) | fixed (`93308d3c4`) | Workspace connected, sign-in replaced by one that reads less, repositories gone are counted, workspaces stop, export opens a request |
+| [cloud/bitbucket-server](../../../../docs/cloud/bitbucket-server.md) | pass | Project SHOP with a read-only token: list, export refused with the missing permission named, roles, removal |
+| [cloud/gitlab](../../../../docs/cloud/gitlab.md) | fixed (`990698332`) | Tokens ending, revoked, narrow; signed webhooks of push and merge requests; more than 2,000 projects; export and merge request |
+| [cloud/git-server](../../../../docs/cloud/git-server.md) | pass | Ten kinds of wrong addresses, add, take out, remove by typed name, read by nobody else |
+| [cloud/git-relay](../../../../docs/cloud/git-relay.md) | pass | Relay paired once, stopped, back, token refused, repository and push right taken out of its file, export through it |
+| [cloud/code-upload](../../../../docs/cloud/code-upload.md) | pass | Thirteen broken or dangerous archives refused with their reason, two versions compared, network cut in the middle, deleted, viewer reads |
+| [specs/repository](../../../../docs/specs/repository.md) | fixed (`18ef0d56e`) | Export and import on five hosts, conflicts by region and by hand, merge with a reviewer's change, downloads, folders, code owners |
+| [specs/repository-templates](../../../../docs/specs/repository-templates.md) | pass | Six templates right and wrong, five bad name rules, repository started, not granted, given up, connected with its first item |
