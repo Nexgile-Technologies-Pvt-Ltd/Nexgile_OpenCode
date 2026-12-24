@@ -29,7 +29,8 @@ await deps.auditSink.record(
   organisation route that names its action (`audit: 'org.updated'`) gets its success row written by the binder inside
   the route's transaction. Refusals (`authz.denied`) and failures are written on their own: nothing changed.
 - **Catalogue.** `action` must be an entry of `src/audit/catalogue.ts`; `details` is parsed with the action's
-  `z.strictObject` schema and `target.type` checked against the entry. In `development` and `test` a mismatch throws.
+  `z.strictObject` schema and `target.type` checked against the entry. A row with the outcome `denied` or `failure` may lack
+  details: many are known only once the change is made. In `development` and `test` a mismatch throws.
   In `staging` and `production` the row is stored with `details = { "invalidDetails": true }` and
   `audit_details_invalid_total{action}` is incremented, so a wrong schema never blocks the person's action.
 - **Text PostgreSQL refuses.** A NUL character or an unpaired UTF-16 surrogate anywhere in `details` or the text fields

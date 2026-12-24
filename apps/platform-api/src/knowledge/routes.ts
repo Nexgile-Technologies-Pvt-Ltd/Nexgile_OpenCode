@@ -477,8 +477,8 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: CHANGES,
       audit: 'specs.knowledge.file_deleted',
       async handle(ctx, { params }) {
-        const { projectId, versions } = await deleteFile(orgScope(ctx).tx, params.fileId)
         ctx.audit.target = { org_id: params.orgId, knowledge_file_id: params.fileId }
+        const { projectId, versions } = await deleteFile(orgScope(ctx).tx, params.fileId)
         ctx.audit.details = { project_id: projectId, versions }
         ctx.log.info('Knowledge file deleted', { event: 'knowledge.file_deleted', file_id: params.fileId, project_id: projectId, versions })
         return undefined

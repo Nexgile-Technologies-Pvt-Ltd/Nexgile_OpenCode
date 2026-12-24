@@ -142,6 +142,15 @@ describe('AuditSink.record', () => {
     }
   })
 
+  test('an attempt that was refused or failed is recorded without the details that only its success has; a wrong or unknown one is a problem all the same', async () => {
+    const { rows, writer } = capture()
+    const sink = createAuditSink({ db: txDb(), env: 'test', writer })
+    for (const outcome of ['denied', 'failure'] as const) await sink.record({ ...base, outcome, details: {} as never })
+    expect(rows.map(({ row }) => [row.outcome, row.details])).toEqual([['denied', {}], ['failure', {}]])
+    for (const details of [{ from: 7 }, { from: 'viewer', why: 'x' }]) await expect(sink.record({ ...base, outcome: 'failure', details: details as never })).rejects.toThrow(AuditDetailsInvalidError)
+    await expect(sink.record({ ...base, details: {} as never })).rejects.toThrow(AuditDetailsInvalidError)
+  })
+
   test('a target of the wrong type is a schema problem', async () => {
     const { writer } = capture()
     await expect(createAuditSink({ db: txDb(), activity: async () => {}, env: 'test', writer }).record({ ...base, target: { type: 'workspace', id: 'w1' } })).rejects.toThrow('target.type')

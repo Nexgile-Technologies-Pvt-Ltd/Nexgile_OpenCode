@@ -117,11 +117,16 @@ export interface AuditSinkOptions {
   activity?: (tx: Tx, input: ActivityInput) => Promise<void>
 }
 
-/** Problems of an event's details and target against its catalogue entry; empty when it matches. */
-export function auditEventProblems(spec: AuditActionSpec, event: { details: unknown; target?: { type: string; id: string } }): string[] {
+/**
+ * Problems of an event's details and target against its catalogue entry; empty when it matches. An attempt that was refused or
+ * failed may lack details: many are known only once the change is made (how many versions a deletion took).
+ */
+export function auditEventProblems(spec: AuditActionSpec, event: { details: unknown; target?: { type: string; id: string }; outcome?: AuditOutcome }): string[] {
   const problems: string[] = []
   const parsed = spec.details.safeParse(event.details)
-  if (!parsed.success) for (const issue of parsed.error.issues.slice(0, 10)) problems.push(`${issue.path.join('.') || '(root)'}: ${issue.code}`)
+  const attempt = event.outcome === 'denied' || event.outcome === 'failure'
+  const missing = (path: readonly PropertyKey[]) => path.length === 1 && !Object.hasOwn(event.details as object, path[0]!)
+  if (!parsed.success) for (const issue of parsed.error.issues.filter((i) => !(attempt && missing(i.path))).slice(0, 10)) problems.push(`${issue.path.join('.') || '(root)'}: ${issue.code}`)
   if (spec.targetType !== null && event.target && event.target.type !== spec.targetType) {
     problems.push(`target.type: expected ${spec.targetType}`)
   }
@@ -141,7 +146,7 @@ export function createAuditSink(options: AuditSinkOptions): AuditSink {
       const spec: AuditActionSpec = AUDIT_ACTIONS[event.action]
       const target = event.target ? { type: cleanText(event.target.type), id: cleanText(event.target.id) } : undefined
       let details = cleanValue(event.details ?? {}) as Record<string, unknown>
-      const problems = auditEventProblems(spec, { details, target })
+      const problems = auditEventProblems(spec, { details, target, outcome: event.outcome })
       if (problems.length > 0) {
         if (!lenient) throw new AuditDetailsInvalidError(event.action, problems)
         metrics.detailsInvalid.inc({ action: event.action })
