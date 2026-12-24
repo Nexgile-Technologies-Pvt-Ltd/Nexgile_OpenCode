@@ -132,13 +132,21 @@ export function useProjectThreadSettings(workspaceId: string, project: LoadedPro
 function useSettingsInfo(workspaceId: string, project: LoadedProject): ProjectThreadsSettingsInfo | null {
   const [info, setInfo] = useState<ProjectThreadsSettingsInfo | null>(null)
   const folder = project.config.workingDirectory
+  const issuesOn = projectThreadSettings(project.config).issueThreads.on
   useEffect(() => {
     let cancelled = false
-    window.electronAPI.threads.getSettingsInfo(workspaceId, project.config.slug)
-      .then(next => { if (!cancelled) setInfo(next) })
-      .catch((err: unknown) => console.warn('[ProjectThreadSettings] getSettingsInfo failed:', err))
-    return () => { cancelled = true }
-  }, [workspaceId, project.config.slug, folder])
+    const load = () => {
+      window.electronAPI.threads.getSettingsInfo(workspaceId, project.config.slug)
+        .then(next => { if (!cancelled) setInfo(next) })
+        .catch((err: unknown) => console.warn('[ProjectThreadSettings] getSettingsInfo failed:', err))
+    }
+    load()
+    // Whether the repository's issues can be read is known a moment after New issues start threads is turned on
+    const off = issuesOn
+      ? window.electronAPI.threads.onChanged(event => { if (event.workspaceId === workspaceId && event.projectId === project.config.id) load() })
+      : undefined
+    return () => { cancelled = true; off?.() }
+  }, [workspaceId, project.config.slug, project.config.id, folder, issuesOn])
   return info
 }
 
@@ -606,9 +614,11 @@ function BaseBranchSetting({ branches, value, readOnly, onSave }: {
 }
 
 /** **New issues start threads** and **Only issues with this label**. */
-function IssueThreadsSetting({ settings, hasGitFolder, onSave }: {
+function IssueThreadsSetting({ settings, hasGitFolder, problem, onSave }: {
   settings: ProjectThreadSettings
   hasGitFolder: boolean
+  /** Why no issue starts a thread now. */
+  problem: string | undefined
   onSave: (patch: ProjectThreadSettingsPatch) => Promise<boolean>
 }) {
   const { t } = useTranslation()
@@ -627,6 +637,9 @@ function IssueThreadsSetting({ settings, hasGitFolder, onSave }: {
         checked={saved.on}
         onChange={(on) => { void onSave({ issueThreads: withLabel(on, saved.label) }) }}
       />
+      {saved.on && problem && (
+        <p role="status" className="break-words px-3.5 pb-2 text-label-sm text-destructive">{t('projectSettings.issues.problem', { reason: problem })}</p>
+      )}
       <TextSetting
         label={t('projectSettings.issues.label')}
         hint={t('projectSettings.issues.labelHint')}
@@ -690,7 +703,7 @@ export function ProjectFoldersSection({ workspaceId, project, threadsEnabled, re
               <BaseBranchSetting branches={folder.branches} value={settings.baseBranch} readOnly={readOnly} onSave={(baseBranch) => save({ baseBranch })} />
             )}
             <WorktreeDiskUse workspaceId={workspaceId} projectSlug={project.config.slug} />
-            <IssueThreadsSetting settings={settings} hasGitFolder={!!folder?.isGit} onSave={save} />
+            <IssueThreadsSetting settings={settings} hasGitFolder={!!folder?.isGit} problem={info?.issueThreadsProblem} onSave={save} />
           </div>
         )}
       </div>

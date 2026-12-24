@@ -651,6 +651,14 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
         // A host that runs no threads has nothing to start.
       }
     }
+    // New issues start threads: read now, so the page says at once when the repository's issues cannot be read.
+    if (patch && typeof patch === 'object' && 'issueThreads' in patch && threadSettings.issueThreads?.on) {
+      try {
+        void getThreadsService().issues.readNow(workspace.id, updated.id)
+      } catch {
+        // A host that runs no threads reads no issues.
+      }
+    }
     return projectThreadSettings(updated)
   })
 
@@ -670,7 +678,8 @@ export function registerThreadsProjectSettingsHandlers(server: RpcServer): void 
       const branches = isGit ? await getThreadsService().runner.worktrees.branchChoices(path).catch(() => null) : null
       folder = { path, isGit, ...(branches ? { branches } : {}) }
     }
-    return { keepAwakeAvailable: sessionRuntimeHooks.keepThreadsAwake !== null, folder }
+    const issueThreadsProblem = getThreadsService().issues.problem(project)
+    return { keepAwakeAvailable: sessionRuntimeHooks.keepThreadsAwake !== null, folder, ...(issueThreadsProblem ? { issueThreadsProblem } : {}) }
   })
 
   // Restart coordinator: the reply it is writing is lost; threads are not affected.

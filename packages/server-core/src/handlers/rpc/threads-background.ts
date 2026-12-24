@@ -211,12 +211,13 @@ export function threadNeedsYouReason(workspaceId: string, projectSlug: string, t
   return 'other'
 }
 
-/** RUN-08 step 11: at the stop, the PR and GitHub event watchers stop (the scheduler is paused by the runner). */
+/** RUN-08 step 11: at the stop, the PR, GitHub event and issue watchers stop (the scheduler is paused by the runner). */
 export function stopBackgroundWatchers(): void {
   if (!threadsServiceStarted()) return
   const service = getThreadsService()
   service.prWatcher.stop()
   service.githubEvents.stop()
+  service.issues.stop()
 }
 
 /** The parts of a scheduled task the runner reads (RUN-08's `nextWakeAt` and missed runs). */

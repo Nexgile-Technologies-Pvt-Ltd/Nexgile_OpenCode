@@ -53,7 +53,7 @@ export interface Pull {
 }
 
 /** DBR-3.2: an issue; its number is one of the repository's pull requests' too. */
-export interface Issue { repo: string; number: number; id: number; title: string; body: string; author: string; createdAt: string }
+export interface Issue { repo: string; number: number; id: number; title: string; body: string; author: string; labels?: string[]; createdAt: string }
 
 export interface PullComment { id: number; author: string; body: string; createdAt: string }
 export interface PullReview { id: number; author: string; state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED'; body: string; submittedAt: string }
@@ -446,7 +446,7 @@ export class FakeState {
     return number
   }
 
-  createIssue(fullName: string, input: { title: string; body: string; author: string }): Issue {
+  createIssue(fullName: string, input: { title: string; body: string; author: string; labels?: string[] }): Issue {
     const issue: Issue = { ...input, repo: fullName, number: this.takeNumber(fullName), id: this.id(), createdAt: this.iso() }
     this.issues.push(issue)
     return issue

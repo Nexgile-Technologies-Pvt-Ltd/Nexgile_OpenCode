@@ -74,6 +74,21 @@ with the task, the first missed time, the count and `reason: stopped`) and count
 OPS-04 alerts on it, since it means a wake failed. Once tasks (with a date) whose time passed are turned off as on the
 desktop.
 
+## New issues start threads
+
+A workstream can start a thread for each new issue of its GitHub repository: **Workstream settings > Environment > New
+issues start threads**, off by default. **Only issues with this label** limits it to issues with one label; an issue that
+gets the label later starts its thread then.
+
+The runner reads the open issues at the workstream's pull request interval, while it runs and since the workstream was
+opened, as it does for GitHub events. Only issues opened after you turned the setting on count, each starts one thread
+("#12 Warn before a limit"), and at most five start per read. The thread gets the issue's text as data, not as your words.
+Anyone who can open an issue in the repository can start a thread this way, so set a label that only maintainers can add
+when the repository is public.
+
+When no thread can start (the folder's repository is not on GitHub, GitHub refuses the read, the daily cap is reached),
+the settings page says why under the switch, and the next read tries again.
+
 ## When an administrator switches tasks off
 
 OPS-16's `cloud.tasks.start` switch, when off for the workspace's organisation, reaches the runner in each heartbeat

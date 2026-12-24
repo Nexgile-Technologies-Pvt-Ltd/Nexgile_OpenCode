@@ -5,7 +5,9 @@
  *   did not, or that were merged as it. An unknown commit is a 422.
  * - `GET /repos/:owner/:repo/issues/:number` (issues or pull requests read): an issue; a pull request is one too. The
  *   comments of an issue are none here.
- * - `POST /_dev/issues/:owner/:repo` `{ title, body?, login? }` (no auth) → `{ number, html_url }`: a new issue, with the
+ * - `GET /repos/:owner/:repo/issues` (issues read): the open issues, newest first (`since`, `per_page`), for **New issues
+ *   start threads**.
+ * - `POST /_dev/issues/:owner/:repo` `{ title, body?, login?, labels? }` (no auth) → `{ number, html_url }`: a new issue, with the
  *   next number, which it shares with pull requests. No webhook is sent.
  */
 import { isAncestor } from './repos.ts'
@@ -30,7 +32,7 @@ function broughtIn(s: FakeState, p: Pull, sha: string): boolean {
 export function issueJson(s: FakeState, i: Issue, b: Bases) {
   return {
     id: i.id, node_id: `I_fake${i.id}`, number: i.number, url: `${b.api}/repos/${i.repo}/issues/${i.number}`, html_url: `${b.web}/${i.repo}/issues/${i.number}`,
-    title: i.title, body: i.body, state: 'open', user: authorJson(s, i.author, b), labels: [], comments: 0, created_at: i.createdAt, updated_at: i.createdAt, closed_at: null,
+    title: i.title, body: i.body, state: 'open', user: authorJson(s, i.author, b), labels: (i.labels ?? []).map((name) => ({ name })), comments: 0, created_at: i.createdAt, updated_at: i.createdAt, closed_at: null,
   }
 }
 
@@ -42,6 +44,13 @@ export function changeTextsRoute(s: FakeState, actor: Actor, req: Request, fullN
     const sha = s.sha(fullName, rest[1]!)
     if (!sha) return json({ message: `No commit found for SHA: ${rest[1]}`, documentation_url: 'https://docs.github.com/rest' }, 422)
     return json(s.pullsOf(fullName).filter((p) => broughtIn(s, p, sha)).map((p) => pullJson(s, p, b)))
+  }
+  if (rest[0] === 'issues' && rest.length === 1) {
+    if (!reads(actor, 'issues')) return forbidden()
+    const query = new URL(req.url).searchParams
+    const since = Date.parse(query.get('since') ?? '') || 0
+    const own = s.issues.filter((i) => i.repo.toLowerCase() === fullName.toLowerCase() && Date.parse(i.createdAt) >= since)
+    return json(own.sort((x, y) => y.number - x.number).slice(0, Number(query.get('per_page') ?? 30)).map((i) => issueJson(s, i, b)))
   }
   if (rest[0] !== 'issues' || !/^[1-9]\d*$/.test(rest[1] ?? '')) return null
   const issue = s.issues.find((i) => i.repo.toLowerCase() === fullName.toLowerCase() && i.number === Number(rest[1]))
@@ -61,8 +70,8 @@ export async function devIssuesRoute(s: FakeState, author: string, req: Request,
   if (req.method !== 'POST') return json({ message: 'Use POST.' }, 405)
   const repo = s.repo(`${seg[2]}/${seg[3]}`)
   if (!repo) return json({ message: `unknown repository ${seg[2]}/${seg[3]}` }, 404)
-  const body = (await req.json().catch(() => ({}))) as { title?: unknown; body?: unknown; login?: unknown }
+  const body = (await req.json().catch(() => ({}))) as { title?: unknown; body?: unknown; login?: unknown; labels?: unknown }
   if (typeof body.title !== 'string' || !body.title.trim()) return json({ message: 'title is needed' }, 400)
-  const issue = s.createIssue(repo.fullName, { title: body.title, body: typeof body.body === 'string' ? body.body : '', author: typeof body.login === 'string' && body.login ? body.login : author })
+  const issue = s.createIssue(repo.fullName, { title: body.title, body: typeof body.body === 'string' ? body.body : '', author: typeof body.login === 'string' && body.login ? body.login : author, ...(Array.isArray(body.labels) ? { labels: body.labels.filter((l): l is string => typeof l === 'string') } : {}) })
   return json({ number: issue.number, html_url: issueJson(s, issue, b).html_url })
 }

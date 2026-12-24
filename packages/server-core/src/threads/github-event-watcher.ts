@@ -128,7 +128,7 @@ function errorText(error: unknown): string {
 }
 
 /** `gh api <path>` in `cwd`, as JSON. */
-async function ghApi(run: CommandRunner, binary: string, cwd: string, apiPath: string): Promise<unknown> {
+export async function ghApi(run: CommandRunner, binary: string, cwd: string, apiPath: string): Promise<unknown> {
   const result = await run(binary, ['api', '-H', 'Accept: application/vnd.github+json', apiPath], { cwd, timeoutMs: READ_MS })
   const what = apiPath.split('?')[0]
   if (result.missing) throw new Error('The GitHub CLI (gh) is not installed')

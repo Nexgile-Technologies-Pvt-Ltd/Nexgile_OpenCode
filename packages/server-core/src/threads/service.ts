@@ -55,6 +55,8 @@ import {
 import { eventRunTitle, githubTriggerSchema, type GitHubEvent } from '@nexgile/shared/threads/github-events'
 import { appendAutomationHistoryEntry, createPromptHistoryEntry } from '@nexgile/shared/automations'
 import { GitHubEventWatcher, type GitHubEventReader, type GitHubTriggerTask } from './github-event-watcher'
+import { IssueWatcher, type IssueReader } from './issue-watcher'
+import { issueThreadTask, issueThreadTitle } from '@nexgile/shared/threads/issue-threads'
 import type { ScheduledThreadStart } from '../sessions/session-manager/runtime'
 import { resolveAutomationsConfigPath } from '@nexgile/shared/automations/resolve-config-path'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, threadState, ThreadsRecordError, updateThreads, updateThreadsIndex } from '@nexgile/shared/threads'
@@ -199,6 +201,8 @@ export interface ThreadsServiceHost {
   runScheduledTask?: (input: { workspaceId: string; taskId: string; trigger: 'github'; event: GitHubEvent }) => Promise<unknown>
   /** THR-20: how the GitHub event watcher reads the repository (tests); default `gh api`. */
   githubEvents?: GitHubEventReader
+  /** THR-21: how New issues start threads reads the repository's issues (tests); default `gh api`. */
+  issues?: IssueReader
   /**
    * THR-23: a project runs in one window at a time, the first that opened it; another window shows it read-only
    * (default true, the desktop). RUN-08: the cloud runner sets false, so every member's client may act on a
@@ -292,6 +296,7 @@ export class ThreadsService {
   /** HND-03: the desktop's own listeners of work item threads (its `desktop-` runs). */
   private readonly workItemListeners = new Set<(change: WorkItemThreadChanged) => void>()
   private githubEventsInstance: GitHubEventWatcher | null = null
+  private issuesInstance: IssueWatcher | null = null
   /** The hourly look at the open projects' idle threads (resolved after 7 days). */
   private idleSweep: ReturnType<typeof setInterval> | null = null
 
@@ -442,14 +447,9 @@ export class ThreadsService {
           resolve: (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
           tasks: (project) => githubTriggerTasks(project.workspaceRootPath, project.config.id),
           pollMinutes: (project) => projectPrPollMinutes(project.config, (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).prPollMinutes),
-          folder: (project) => {
-            const folder = (project.config.workingDirectory ?? '').trim()
-            return folder && folder !== 'none' ? expandPath(folder) : undefined
-          },
+          folder: (project) => this.githubFolder(project),
           threads: (project) => readThreadsIndex(project.workspaceRootPath, project.config.slug).threads,
-          active: (project) => (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).enabled
-            && !project.config.archivedAt
-            && !readThreadsIndex(project.workspaceRootPath, project.config.slug).paused,
+          active: (project) => this.runsThreads(project),
           run: async (workspaceId, taskId, event) => this.host.runScheduledTask?.({ workspaceId, taskId, trigger: 'github', event }),
           note: (project, taskId, entry) => appendAutomationHistoryEntry(
             project.workspaceRootPath,
@@ -462,6 +462,42 @@ export class ThreadsService {
       )
     }
     return this.githubEventsInstance
+  }
+
+  /** THR-21: starts a thread for each new issue of the open projects' repositories, where the person turned that on. */
+  get issues(): IssueWatcher {
+    this.issuesInstance ??= new IssueWatcher(
+      {
+        projects: () => [...this.openProjects.values()],
+        resolve: (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
+        setting: (project) => projectThreadSettings(project.config).issueThreads,
+        pollMinutes: (project) => projectPrPollMinutes(project.config, (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).prPollMinutes),
+        // A folder that is not trusted runs no thread, and nothing is read in it
+        folder: (project) => (this.folderRefusal(project) ? undefined : this.githubFolder(project)),
+        active: (project) => this.runsThreads(project),
+        start: (workspaceId, project, issue) => {
+          this.coordinator.startIssueThread(workspaceId, project, { title: issueThreadTitle(issue), task: issueThreadTask(issue) })
+        },
+        changed: (workspaceId, projectId) => this.changed(workspaceId, projectId),
+        log: this.host.log,
+      },
+      this.host.issues,
+      this.host.prWatchTimers,
+    )
+    return this.issuesInstance
+  }
+
+  /** Where `gh` reads a project's repository: its folder, or nothing. */
+  private githubFolder(project: LoadedProject): string | undefined {
+    const folder = (project.config.workingDirectory ?? '').trim()
+    return folder && folder !== 'none' ? expandPath(folder) : undefined
+  }
+
+  /** Whether the project runs threads now: Threads on, not archived, not paused. */
+  private runsThreads(project: LoadedProject): boolean {
+    return (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).enabled
+      && !project.config.archivedAt
+      && !readThreadsIndex(project.workspaceRootPath, project.config.slug).paused
   }
 
   /**
@@ -483,6 +519,8 @@ export class ThreadsService {
     this.prWatcher.start()
     // THR-20: and its scheduled tasks' GitHub event triggers, where a run can start.
     if (this.host.runScheduledTask) this.githubEvents.start()
+    // THR-21: and the new issues of its repository.
+    this.issues.start()
     // THR-23: what the project's notifications compare with from now on.
     this.notifier?.baseline(workspaceId, projectId)
     // ART-47: its status board, as the threads are now (a board made before, or the first one).

@@ -1110,6 +1110,8 @@ export interface ProjectThreadsSettingsInfo {
    * **Base branch** picker offers (local and `origin`'s, by name).
    */
   folder: { path: string; isGit: boolean; branches?: { default: string; names: string[] } } | null
+  /** Why **New issues start threads** starts none now, in `gh`'s or the app's words (not translated); absent when it does. */
+  issueThreadsProblem?: string
 }
 
 /** Pushed on `threads:changed` when a project's chat or threads change. */

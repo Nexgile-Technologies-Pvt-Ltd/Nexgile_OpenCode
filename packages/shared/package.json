@@ -126,6 +126,7 @@
     "./threads/pr-watch": "./src/threads/pr-watch.ts",
     "./threads/scheduled-tasks": "./src/threads/scheduled-tasks.ts",
     "./threads/github-events": "./src/threads/github-events.ts",
+    "./threads/issue-threads": "./src/threads/issue-threads.ts",
     "./threads/waits": "./src/threads/waits.ts",
     "./threads/chat-edits": "./src/threads/chat-edits.ts",
     "./threads/chat-reactions": "./src/threads/chat-reactions.ts",
