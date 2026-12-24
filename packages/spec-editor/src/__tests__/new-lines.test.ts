@@ -87,6 +87,20 @@ describe('a text with lines of its own beside a quote', () => {
     expect(accepted(REQUIREMENTS, [['insert', 'What the bell does.', '\n\nIt rings.\n\n### Requirement 3: Lamp']])).toEndWith('_What the bell does._\n\nIt rings.\n\n### Requirement 3: Lamp\n')
   })
 
+  test('a heading ends with its line: what follows it, also after one line break only, goes below it', () => {
+    const design = '# Design\n\n## Overview\n\n## Architecture\n'
+    const text = 'The desk uses `night-shop`.\n\n```mermaid\nflowchart LR\n  A --> B\n```'
+    for (const start of ['\n', '\n\n', '']) {
+      expect(accepted(design, [['insert', 'Overview', `${start}${text}`]], 'design')).toBe(`# Design\n\n## Overview\n\n${text}\n\n## Architecture\n`)
+    }
+    expect(place(design, 'insert', 'Overview', '\nThe desk.', 'design')).toMatchObject({ markdown: 'The desk.\n' })
+    expect(place(design, 'insert', 'Overview', ' of the desk', 'design')).toBe('inline')
+  })
+
+  test('a text that goes on in a line and has a list or a diagram below it is refused: they would become words of the line', () => {
+    expect(place(REQUIREMENTS, 'insert', 'What the bell does.', ' It rings.\n\n- softly\n- loudly')).toEqual({ refused: 'part_inserted' })
+  })
+
   test('words that go on in the same line, a soft line break, code and a table stay where the quote is', () => {
     expect(place(REQUIREMENTS, 'insert', 'SHALL wait', ' for 5 minutes')).toBe('inline')
     expect(place(REQUIREMENTS, 'insert', 'What the bell does.', '\nIt rings.')).toBe('inline')

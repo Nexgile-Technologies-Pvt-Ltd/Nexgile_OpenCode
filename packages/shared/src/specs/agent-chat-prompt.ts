@@ -1273,12 +1273,12 @@ export function renderAgentChatQuestions(questions: readonly AgentChatPromptQues
  * GRN-2: the person's message that answers or skips a card: what the agent reads as their words. Each question is
  * quoted (at most `AGENT_CHAT_ANSWER_QUOTE_CHARS` characters) with its answer: the option chosen (and whether the agent
  * recommended it), the answer written in a box, or "not answered"; then the note. A skip asks the agent to go on with
- * assumptions it names.
+ * assumptions it names, and is never the yes that a change waited for.
  */
 export function renderAgentChatAnswers(questions: readonly AgentChatPromptQuestion[], given: AgentChatPromptAnswers): string {
   const note = given.note?.replace(/\r\n?/g, '\n').trim() ?? '';
   if (given.skipped) {
-    const lines = ['I skipped your questions. Go on without my answers: make the assumptions you need, and say which ones you made.'];
+    const lines = ['I skipped your questions. Go on without my answers: make the assumptions you need, and say which ones you made. Where you asked whether to go ahead with a change, this is not a yes: leave it undone, and say so.'];
     if (note) lines.push('', 'My note:', note);
     return lines.join('\n');
   }
@@ -1481,7 +1481,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.openPointsAvailable === true ? [AGENT_CHAT_OPEN_POINTS_TOOL_LINE] : []),
       ...(input.feedbackAvailable === true ? [AGENT_CHAT_FEEDBACK_TOOL_LINE] : []),
       'These act as the person who asked, with their rights: when a tool answers forbidden, their role does not allow it, so say so and put the change in your answer instead. Never edit files or code: you cannot, and the team works in the documents.',
-      `Ask before a large change: when the request would change more than ${AGENT_CHAT_ASK_FIRST_DOCUMENTS} documents, first answer with your plan (which documents, and what you would change in each) and ask the person whether to go ahead; make the changes in your next answer, once they agree.`,
+      `Ask before a large change: when the request would change more than ${AGENT_CHAT_ASK_FIRST_DOCUMENTS} documents, first answer with your plan (which documents, and what you would change in each) and ask the person whether to go ahead; make the changes in your next answer, once they agree. A skipped card is not a yes: then change nothing, and say so.`,
       `One answer makes at most ${limits.suggestions} suggestions, in at most ${limits.documents} documents, ${limits.comments} comments and ${limits.proposals} proposals. A tool that answers limit_reached has reached one: stop making that change, and say in your answer what you did not do, so that the person can ask for it in a new question.`,
       `In a comment, mention only people of the project, as @[Name](user:<their id>) with an id a tool gave you, and at most ${limits.mentions}; any other mention is left as a plain name.`,
       'After you used them, say in your answer what you suggested, commented and proposed, document by document.',

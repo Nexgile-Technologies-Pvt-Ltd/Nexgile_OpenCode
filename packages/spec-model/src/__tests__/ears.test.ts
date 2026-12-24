@@ -39,6 +39,15 @@ describe('parseEarsStatement', () => {
 });
 
 describe('templates', () => {
+  it('leaves out the words of the pattern that a person writes again', () => {
+    const parts = { trigger: 'When the code is typed,', condition: 'if the code matches no order', system: 'The night shop app', response: 'shall say "no order"' };
+    expect(renderEars('event', parts)).toBe('WHEN the code is typed THEN THE night shop app SHALL say "no order"');
+    expect(renderEars('unwanted', parts)).toBe('IF the code matches no order THEN THE night shop app SHALL say "no order"');
+    // only whole words: "Theatre" does not start with "the", and the words inside a part stay
+    expect(renderEars('ubiquitous', { system: 'theatre app', response: 'show when the doors open' })).toBe('THE theatre app SHALL show when the doors open');
+    expect(renderEars('event', { trigger: 'wenn der Code getippt wird,', system: 'die App', response: 'den Auftrag zeigen' }, 'de')).toBe('WENN der Code getippt wird, MUSS die App den Auftrag zeigen');
+  });
+
   it('renders a pattern and every template parses as EARS', () => {
     expect(renderEars('event', { trigger: 'a file is dropped', system: 'uploader', response: 'start the upload' })).toBe(
       'WHEN a file is dropped THEN THE uploader SHALL start the upload',

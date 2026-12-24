@@ -272,13 +272,13 @@ const likeOf = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 /**
  * What `@` offers for `q` in the project (see the file comment): each kind's best matches, a title that starts with
  * the query first, then the shorter title. A work item, feedback item or theme is also found by its key (`NEX-41`,
- * `41`).
+ * `41`; a whole key finds its own kind only).
  */
 export async function mentionTargets(tx: OrgTx, projectId: string, q: string, kinds: readonly MentionTargetKind[]): Promise<MentionTarget[]> {
   const query = q.trim()
   const like = likeOf(query)
   const prefix = `${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
-  const digits = /^(?:[A-Za-z][A-Za-z0-9]{0,5}-)?(\d{1,9})$/.exec(query)?.[1] ?? null
+  const byKey = /^(?:([A-Za-z][A-Za-z0-9]{0,5})-)?(\d{1,9})$/.exec(query)
   const take = MENTION_LIMITS.targetsPerKind
   const want = new Set(kinds)
   const out: MentionTarget[] = []
@@ -322,7 +322,11 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
     }
   }
 
+  const prefixes = { work_item: project.key, feedback: 'FB', theme: 'THM' }
+  // a whole key names one kind (`FB-3` is no work item); a bare number, or a prefix that is none of these, any of them
+  const named = byKey?.[1] ? Object.entries(prefixes).find(([, key]) => key.toUpperCase() === byKey[1]!.toUpperCase())?.[0] : undefined
   const keyed = async (kind: 'work_item' | 'feedback' | 'theme') => {
+    const digits = byKey && (named === undefined || named === kind) ? byKey[2]! : null
     const rows =
       kind === 'work_item'
         ? await tx.named('specs.mentions.targets.work_items')<{ id: string; number: number; title: string; status: string }>`
@@ -338,8 +342,7 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
               select id, number, title, status from feedback_themes
               where org_id = ${tx.orgId} and project_id = ${projectId} and (title ilike ${like} or number::text = ${digits ?? ''})
               order by (number::text = ${digits ?? ''}) desc, (title ilike ${prefix}) desc, number desc limit ${take}`
-    const prefixOf = kind === 'work_item' ? project.key : kind === 'feedback' ? 'FB' : 'THM'
-    for (const r of rows) out.push(item(kind, `${prefixOf}-${r.number}`, r.title, r.status, r.id))
+    for (const r of rows) out.push(item(kind, `${prefixes[kind]}-${r.number}`, r.title, r.status, r.id))
   }
   if (want.has('work_item')) await keyed('work_item')
   if (want.has('knowledge')) {

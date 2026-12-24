@@ -44,6 +44,17 @@ describe('a text with lines of its own', () => {
     expect(await markdownOf(doc)).toContain(`3. ${LAST}\n\n4. WHEN a case is closed THE SYSTEM SHALL keep it for ever.\n\n   _Quality target: Keeping times_`)
   })
 
+  test('a section written under an empty heading after one line break is a section, and its heading stays one', async () => {
+    const doc = await newDoc(3)
+    const turn = await writer()
+    const made = await suggest(turn, doc, '\nA case is closed in time.\n\n```mermaid\nflowchart LR\n  open --> closed\n```', { quote: { exact: 'Requirements: Limits' } })
+    expect(textOf(made)).toContain('Suggested new lines after the quoted passage')
+    good(await accept(made))
+    expect(await markdownOf(doc)).toStartWith('# Requirements: Limits\n\nA case is closed in time.\n\n```mermaid\nflowchart LR\n  open --> closed\n```\n\n## Requirements\n')
+    const mixed = await suggest(turn, doc, ' It tells the owner.\n\n- by mail')
+    expect([refusal(mixed), textOf(mixed)]).toEqual(['invalid_input', expect.stringContaining('Begin the text with an empty line')])
+  })
+
   test('a number that the list has is refused with the next free one, also when it only waits', async () => {
     const doc = await newDoc(3)
     const turn = await writer()

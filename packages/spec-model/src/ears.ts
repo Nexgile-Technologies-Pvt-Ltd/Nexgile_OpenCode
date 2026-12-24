@@ -89,6 +89,22 @@ export function getEarsPattern(id: EarsPatternId, language: SpecLanguage = 'en')
   return (language === 'en' ? EARS_PATTERNS : earsPatterns(language)).find((p) => p.id === id)!;
 }
 
+/**
+ * A part as the pattern takes it: "When the code is typed," for the trigger and "the night shop app" for the system are
+ * what people write, and the pattern already says WHEN, the comma and THE.
+ */
+function withoutWordsOf(template: string, placeholder: string, value: string): string {
+  const at = template.indexOf(placeholder);
+  if (at === -1 || !value) return value;
+  const before = template.slice(0, at).split('>').pop()!.replace(/^,/, '').trim().split(/\s+/);
+  let out = value;
+  for (const word of before) {
+    if (word && out.toUpperCase().startsWith(`${word.toUpperCase()} `)) out = out.slice(word.length).trimStart();
+  }
+  // more of the pattern follows this part: its comma is not the person's to write
+  return at + placeholder.length < template.length ? out.replace(/\s*[,;]$/, '') : out;
+}
+
 /** Fill a pattern's placeholders. Missing values keep their `<placeholder>`. */
 export function renderEars(id: EarsPatternId, fields: Partial<Record<EarsPart, string>>, language: SpecLanguage = 'en'): string {
   const { template } = getEarsPattern(id, language);
@@ -96,7 +112,7 @@ export function renderEars(id: EarsPatternId, fields: Partial<Record<EarsPart, s
   let out = template;
   // (a replacer function: `$&` in a person's text is text)
   for (const part of Object.keys(parts) as EarsPart[]) {
-    const value = fields[part]?.trim();
+    const value = withoutWordsOf(template, parts[part], fields[part]?.trim() ?? '');
     if (value) out = out.replace(parts[part], () => value);
   }
   // a German or French criterion can start with the system's name

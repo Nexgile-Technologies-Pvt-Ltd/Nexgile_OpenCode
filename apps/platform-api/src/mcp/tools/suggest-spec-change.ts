@@ -24,8 +24,9 @@
  * written (`source_refused` with where the words stand); it is stored as a source is. On a feature document an id that
  * another rule had, and a text that leaves out the id of a rule that stays, answer `invalid_input` (rule-ids.ts).
  * RUL-2: `states` says which of the rules it concluded, with the reason, on a feature document (`namedConclusions`).
- * #1240: an insert that begins on a new line with a list item, a heading or, after an empty line, anything is suggested as
- * whole blocks after the quoted one, and a whole paragraph is replaced by several; elsewhere a text stays in its line. A
+ * #1240: an insert that begins on a new line with a list item, a heading or, after an empty line, anything (after a
+ * heading: any insert with a line break) is suggested as whole blocks after the quoted one, and a whole paragraph is
+ * replaced by several; elsewhere a text stays in its line, and one with further blocks answers `invalid_input`. A
  * number that the list has already answers `invalid_input` with the next free one.
  * RPO-1: text whose code links name a repository the project does not connect answers `invalid_input` with the
  * connected names, before anything is written.
@@ -164,6 +165,8 @@ const NO_PLACE = {
     'a line indented under a list item cannot be added on its own: it would become part of the line of the item. Write it into the item with kind replace, or add an item of its own.',
   number_taken: (p: { number: number; next: number }) =>
     `the list has an item ${p.number} already, or one waits in another suggestion, and an item keeps its number. Number the new one ${p.next}: it goes after the last item.`,
+  part_inserted: () =>
+    'its first line would go on in the quoted line, and the lines below it would become words of that line. Begin the text with an empty line to add it as lines of its own after the quoted passage, or insert the words of the line alone.',
   part_replaced: () =>
     'a replacement stays inside the quoted line, so its further lines would become part of that line. Replace the line alone, and add the new lines with kind insert in a call of their own.',
 }

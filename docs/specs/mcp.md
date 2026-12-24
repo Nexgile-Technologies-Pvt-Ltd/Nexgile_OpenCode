@@ -1476,7 +1476,9 @@ change until then. Input: `kind` (`insert`, `delete` or `replace`), `quote` (`ex
 to insert, up to 2,000 characters, with `prefix` and `suffix` of up to 64 when it occurs more than once), `text` (the
 new text, up to 20,000 characters, for insert and replace), `note` (why), `requestId`. A `text` that begins with a line break and a list item, a heading or, after an empty line, a
 paragraph becomes lines of its own after the block that holds the quote: a further criterion goes after the last item of
-its list and needs a number that the list does not have (`invalid_input` names the next free one). A `replace` of a whole paragraph
+its list and needs a number that the list does not have (`invalid_input` names the next free one). After the quote of
+a heading, one line break is enough. A `text` that goes on in the quoted line and has further paragraphs, a list or a diagram
+below it is refused (`invalid_input`): begin it with an empty line. A `replace` of a whole paragraph
 or heading may have several blocks; one of a list item stays one line. KB-4: instead of `quote`,
 `at: "end"` with `kind: "insert"` adds `text` as whole blocks after the document's last block (new paragraphs, list
 items or sections: an entry appended to a note's log); it needs a text that makes at least one block, and one the

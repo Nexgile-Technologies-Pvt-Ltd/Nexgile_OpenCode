@@ -607,6 +607,7 @@ describe('buildAgentChatInstructions', () => {
     const p = buildAgentChatInstructions(input({ writesAvailable: true }));
     expect(p).toContain(`when the request would change more than ${AGENT_CHAT_ASK_FIRST_DOCUMENTS} documents, first answer with your plan`);
     expect(p).toContain('ask the person whether to go ahead; make the changes in your next answer, once they agree.');
+    expect(p).toContain('A skipped card is not a yes: then change nothing, and say so.')
     expect(p).toContain('One answer makes at most 200 suggestions, in at most 30 documents, 20 comments and 30 proposals.');
     expect(p).toContain('A tool that answers limit_reached has reached one: stop making that change, and say in your answer what you did not do');
     expect(p).toContain('mention only people of the project, as @[Name](user:<their id>) with an id a tool gave you, and at most 5; any other mention is left as a plain name.');
@@ -1445,7 +1446,7 @@ describe('GRN-2: the Questions card in the conversation', () => {
   });
 
   it('a skip asks the agent to go on and name its assumptions, with the note when there is one', () => {
-    expect(renderAgentChatAnswers(card, { skipped: true, answers: [] })).toBe('I skipped your questions. Go on without my answers: make the assumptions you need, and say which ones you made.');
+    expect(renderAgentChatAnswers(card, { skipped: true, answers: [] })).toBe('I skipped your questions. Go on without my answers: make the assumptions you need, and say which ones you made. Where you asked whether to go ahead with a change, this is not a yes: leave it undone, and say so.');
     expect(renderAgentChatAnswers(card, { skipped: true, answers: [], note: 'Use the defaults.' })).toContain('\n\nMy note:\nUse the defaults.');
     expect(renderAgentChatAnswers(card, { skipped: true, answers: [], note: '   ' })).not.toContain('My note');
   });

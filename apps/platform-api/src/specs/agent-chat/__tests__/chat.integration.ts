@@ -2394,7 +2394,7 @@ describe('GRN-2: the Questions card', () => {
     const { chatId, cardId } = await asked(P.viewer)
     const res = await answer(P.viewer, chatId, { messageId: cardId, skipped: true, note: '  Use the defaults. ' })
     expect(res.status).toBe(202)
-    expect(res.body.question.text).toBe('I skipped your questions. Go on without my answers: make the assumptions you need, and say which ones you made.\n\nMy note:\nUse the defaults.')
+    expect(res.body.question.text).toBe('I skipped your questions. Go on without my answers: make the assumptions you need, and say which ones you made. Where you asked whether to go ahead with a change, this is not a yes: leave it undone, and say so.\n\nMy note:\nUse the defaults.')
     expect(res.body.question.answers).toEqual({ messageId: cardId, skipped: true, answers: [], note: 'Use the defaults.' })
   })
 

@@ -440,6 +440,20 @@ describe('the analysis', () => {
     expect(missing([expected, failure, permission])).toEqual([]);
   });
 
+  test('a criterion for an input that matches nothing says what happens with a wrong one', () => {
+    const missing = (language: 'en' | 'de' | 'fr', criteria: string[]) =>
+      analyzeRequirements(language === 'en' ? documentOf('de', criteria).replace(/^---[\s\S]*?---\n/, '') : documentOf(language, criteria)).findings.filter((f) => f.message.includes('takes user input')).length;
+    const cases = {
+      en: ['WHEN the helper types a code THEN THE app SHALL show the order', 'IF the code matches no order THEN THE app SHALL say so'],
+      de: ['WENN der Helfer einen Code in das Eingabefeld tippt, MUSS die App die Bestellung zeigen', 'FALLS der Code zu keiner Bestellung passt, DANN MUSS die App es sagen'],
+      fr: ['QUAND le code est saisi, l’application DOIT montrer la commande', 'SI le code ne correspond à aucune commande, ALORS l’application DOIT le dire'],
+    } as const;
+    for (const language of ['en', 'de', 'fr'] as const) {
+      expect([language, missing(language, cases[language].slice(0, 1))]).toEqual([language, 1]);
+      expect([language, missing(language, [...cases[language]])]).toEqual([language, 0]);
+    }
+  });
+
   test('a user story, a pronoun and two behaviours are judged in the language', () => {
     expect(german(['Das System MUSS die Datei speichern und den Kunden benachrichtigen']).findings.some((f) => f.message.includes('more than one behaviour'))).toBe(true);
     expect(german(['WENN der Kunde bestellt, MUSS es eine Nachricht senden']).findings.some((f) => f.message === 'Criterion 1.1 refers to "es" without saying what.')).toBe(true);

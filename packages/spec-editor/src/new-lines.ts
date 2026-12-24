@@ -22,31 +22,36 @@ export type NewLinesPlace =
   | { refused: 'number_taken'; number: number; next: number }
   /** A replacement adds lines, and the quote is only a part of its block. */
   | { refused: 'part_replaced' }
+  /** An insert goes on in the quoted line, and has further blocks below it. */
+  | { refused: 'part_inserted' }
 
 const LISTS: readonly string[] = [N.specTaskList, N.bulletList, N.orderedList]
 const TEXTS: readonly string[] = [N.paragraph, N.heading]
 
 const startsBlock = (line: string): boolean => listMarker(line) !== undefined || atxHeading(line) !== undefined || isQuoteLine(line) || FENCE_OPEN.test(line) || line.startsWith('|')
 
-/** The lines of `text` from the first one with words, and whether they begin a block of their own after a line break. */
-function newLinesOf(text: string): { markdown: string; first: string } | null {
+/**
+ * The lines of `text` from the first one with words, and whether they begin a block of their own after a line break;
+ * `heading`: they follow a heading, which ends with its line.
+ */
+function newLinesOf(text: string, heading = false): { markdown: string; first: string } | null {
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
-  if (!isBlank(lines[0]!)) return null
   const at = lines.findIndex((line) => !isBlank(line))
   if (at === -1) return null
+  if (heading ? !lines.some((line, i) => i > 0 && !isBlank(line)) : !isBlank(lines[0]!)) return null
   // one line break before plain words is a soft one, as in the Markdown
-  if (at < 2 && !startsBlock(lines[at]!)) return null
+  if (!heading && at < 2 && !startsBlock(lines[at]!)) return null
   return { markdown: `${lines.slice(at).join('\n').trimEnd()}\n`, first: lines[at]! }
 }
 
-/** Whether a replacement has a further line that begins a block. */
+/** Whether a text has a further line that begins a block. */
 const hasMoreBlocks = (text: string): boolean => {
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
   return lines.some((line, i) => i > 0 && !isBlank(line) && (startsBlock(line) || isBlank(lines[i - 1]!)))
 }
 
 /** Whether the text of a change has lines of its own, wherever it goes: only then is `newLinesPlace` worth asking. */
-export const hasNewLines = (kind: 'insert' | 'replace', text: string): boolean => (kind === 'insert' ? newLinesOf(text) !== null : hasMoreBlocks(text))
+export const hasNewLines = (kind: 'insert' | 'replace', text: string): boolean => (kind === 'insert' ? newLinesOf(text, true) !== null : hasMoreBlocks(text))
 
 const isPendingInsert = (node: ProseMirrorNode) => typeof node.attrs.suggestion === 'string' && node.attrs.suggestion.startsWith('insert:')
 
@@ -88,8 +93,9 @@ export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'r
     return { from: start, to: start + block.nodeSize, markdown: `${marks}${input.text.trim()}\n` }
   }
 
-  const lines = newLinesOf(input.text)
-  if (!lines) return 'inline'
+  const lines = newLinesOf(input.text, block.type.name === N.heading)
+  // its first line would go on in the quoted one, and a diagram or a list below it would become words of that line
+  if (!lines) return hasMoreBlocks(input.text.replace(/^\r?\n/, '')) ? { refused: 'part_inserted' } : 'inline'
   if (isList && indentOf(lines.first) >= 2) return { refused: 'under_item' }
   // after what others suggested here already, so that two new criteria keep their order
   let next = index + 1

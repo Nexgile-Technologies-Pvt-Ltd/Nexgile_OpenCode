@@ -286,6 +286,10 @@ describe('the picker', () => {
     // a key, or its number, finds the work item; `kind` narrows to one kind; `%` is taken literally
     const byKey = await w.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/mention-targets?q=${key}&kind=work_item`)
     expect((byKey.body as MentionTargetList).items.map((i) => i.ref)).toEqual([key])
+    // a whole key finds its own kind, not the other things of that number; the bare number finds them all
+    const refs = async (q: string) => ((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/mention-targets?q=${q}`)).body as MentionTargetList).items.map((i) => i.ref)
+    expect([await refs(key), await refs(fb.toLowerCase()), await refs(thm)]).toEqual([[key], [fb], [thm]])
+    expect((await refs(key.split('-')[1]!)).sort()).toEqual([fb, key, thm].sort())
     const percent = await w.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/mention-targets?q=%25`)
     expect((percent.body as MentionTargetList).items).toEqual([])
     const steering = await w.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/mention-targets?q=house&kind=document`)

@@ -358,7 +358,7 @@ in your name without you seeing it first. So everything the agent can do waits f
   ([restricted-sources.md](restricted-sources.md)).
 - Before a large change it asks first: when your request would change more than 5 documents, the answer gives its
   plan (which documents, what in each) and asks whether to go ahead; it makes the changes in its next answer, once
-  you agree. One answer makes at most 200 suggestions, in at most 30 documents, and 20 comments (AGT-2.3); past one
+  you agree. A skipped card is not a yes. One answer makes at most 200 suggestions, in at most 30 documents, and 20 comments (AGT-2.3); past one
   of them the agent stops making that change and says what it did not do, so that you can ask for it in a new
   question. An answer's suggestions also count, as one source, in a document's hourly pause of
   [suggestions](suggestions.md).
@@ -590,7 +590,8 @@ there. The chat shows an amber dot in the list ("Needs your input") until you re
   questions** in a requirements or design document's toolbar starts them ([skills.md](skills.md#ask-me-questions)).
 - **Submit answers** sends what you answered, with the note. Answer the questions you can: one answered question, or a
   note alone, is enough, and the agent reads the rest as not answered. **Skip all** sends no answers (with the note,
-  if you wrote one), and the agent goes on with the assumptions it needs and says which ones it made.
+  if you wrote one), and the agent goes on with the assumptions it needs and says which ones it made. Where it asked
+  whether to go ahead with a change, a skip leaves the change undone.
 - Your answers become your next message in the chat. The agent reads them as your words, each under the question it
   asked; the card then shows your answers and stays read-only.
 - A card is answered once. Answered in another tab already, it says so and shows what was sent. A question you type in

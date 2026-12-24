@@ -314,7 +314,7 @@ const en: EarsLanguage = {
     edgeCases: {
       'invalid-input': {
         when: /\b(input|enter|enters|type|types|form|field|submit|upload|import|paste|email|password|name|value)s?\b/i,
-        covered: /\b(invalid|malformed|wrong|incorrect|empty|blank|missing|too long|too short|exceeds?|format|valid(ate|ation)?)\b/i,
+        covered: /\b(invalid|malformed|wrong|incorrect|empty|blank|missing|too long|too short|exceeds?|format|valid(ate|ation)?|unknown|not found|match(?:es)? no|(?:does|do) not (?:match|exist))\b/i,
         suggestion: 'IF the <input> is empty or invalid THEN THE system SHALL <reject it with a message>',
       },
       failure: {
@@ -324,7 +324,7 @@ const en: EarsLanguage = {
       },
       'empty-state': {
         when: /\b(list|lists|search|results?|table|feed|history|items?|records?|dashboard|inbox|catalog(ue)?)\b/i,
-        covered: /\b(empty|no (results?|items?|records?|matches)|none|zero|nothing)\b/i,
+        covered: /\b(empty|no (results?|items?|records?|matches)|there (?:are|is) no|none|zero|nothing)\b/i,
         suggestion: 'WHEN there are no <items> THEN THE system SHALL show <an empty-state message>',
       },
       limits: {
@@ -460,7 +460,7 @@ const de: EarsLanguage = {
     edgeCases: {
       'invalid-input': {
         when: stem('eingabe|eingeb|eingib|formular|(?<!um)feld|absende|hoch(?:lädt|lad|gelad)|upload|import|einfüg|e-mail|passwort|kennwort|name'),
-        covered: stem('ungültig|fehlerhaft|falsch|leer|fehlt|fehlen|zu lang|zu kurz|überschreit|format|gültig|prüf|validier'),
+        covered: stem('ungültig|fehlerhaft|falsch|leer|fehlt|fehlen|zu lang|zu kurz|überschreit|format|gültig|prüf|validier|unbekannt|nicht gefunden|nicht existier|existiert nicht|zu kein'),
         suggestion: 'FALLS <die Eingabe> leer oder ungültig ist, DANN MUSS das System <sie mit einer Meldung ablehnen>',
       },
       failure: {
@@ -605,7 +605,7 @@ const fr: EarsLanguage = {
     edgeCases: {
       'invalid-input': {
         when: word("saisi(?:e|s|es|r|t|ssent)?|formulaires?|champs?|soumet(?:tre|tent)?|téléverse(?:r|nt)?|import(?:e|er|ent)?|coll(?:e|er)|e-mails?|courriels?|mots? de passe|noms?|valeurs?"),
-        covered: word("invalides?|erronée?s?|fau(?:x|sses?)|incorrecte?s?|vides?|manquante?s?|manque|trop (?:longue?|courte?)s?|dépasse(?:nt)?|formats?|valid(?:e|er|ation)|vérifi(?:e|er|ent)"),
+        covered: word("invalides?|erronée?s?|fau(?:x|sses?)|incorrecte?s?|vides?|manquante?s?|manque|trop (?:longue?|courte?)s?|dépasse(?:nt)?|formats?|valid(?:e|er|ation)|vérifi(?:e|er|ent)|inconnue?s?|introuvables?|ne correspond(?:ent)?|n['’]existe(?:nt)? pas"),
         suggestion: 'SI <la saisie> est vide ou invalide, ALORS le système DOIT <la refuser avec un message>',
       },
       failure: {

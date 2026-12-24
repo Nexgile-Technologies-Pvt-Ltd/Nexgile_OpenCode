@@ -308,6 +308,7 @@ describe('as drawn', () => {
   })
 
   test('a waiting message is greyed with Remove; one that could not start says why; a steer is labelled before its answer', () => {
+    const LATER = '2026-12-19T10:00:05.000Z'
     const steer = msg({ id: '01a2273d-97a2-7000-9e62-0000000000b7', role: 'person', text: 'Only admin', status: 'done', delivery: 'steer', queuedAt: AT, steeredInto: A1 })
     const failed = queued('01a2273d-97a2-7000-9e62-0000000000b8', 'no room', { status: 'failed', errorCode: 'limit_reached' })
     const html = view({ messages: [first, answering, steer, queued(Q2, 'And the admin pages?'), failed] })
@@ -336,8 +337,13 @@ describe('as drawn', () => {
     // with one that waits, the words are those of the message sent last
     const waits = queued(Q2, 'x', { queuedAt: '2026-12-24T10:00:01.000Z' })
     const steered = (at: string) => msg({ id: '01a2273d-97a2-7000-9e62-0000000000b7', role: 'person', status: 'done', delivery: 'steer', queuedAt: at, steeredInto: A1 })
-    expect(queueWords([first, steered('2026-12-24T10:00:02.000Z'), answering, waits], t)).toBe(en('specs.agent.chat.queue.steeredLive'))
-    expect(queueWords([first, steered('2026-12-24T10:00:00.000Z'), answering, waits], t)).toBe(en('specs.agent.chat.queue.queuedLive'))
+    expect(queueWords([first, steered('2026-12-24T10:00:02.000Z'), answering, waits], t)).toBe(`${en('specs.agent.chat.queue.steeredLive')}\u00a0`)
+    expect(queueWords([first, steered('2026-12-24T10:00:00.000Z'), answering, waits], t)).toBe(`${en('specs.agent.chat.queue.queuedLive')}\u00a0`)
     expect(queueWords([first, msg({ status: 'done' })], t)).toBe('')
+    // steered while another message waits: the newest is said, and a second one of a kind is said again
+    const LATER = '2026-12-19T10:00:05.000Z'
+    const steer = msg({ id: Q2, role: 'person', status: 'done', steeredInto: A1, createdAt: LATER })
+    expect(queueWords([first, answering, queued(Q1, 'x'), steer], t).trim()).toBe(`${en('specs.agent.chat.queue.steeredLive')}\u00a0`)
+    expect(queueWords([first, answering, queued(Q1, 'x'), { ...queued(Q2, 'y'), createdAt: LATER }], t)).not.toBe(queueWords([first, answering, queued(Q1, 'x')], t))
   })
 })
