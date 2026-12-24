@@ -1331,7 +1331,7 @@ export class ProjectCoordinator {
     const waitsFor = [...new Set((fields.waitsFor ?? []).map(id => String(id).trim()).filter(Boolean))]
     const budget = fields.budgetUsd === undefined || fields.budgetUsd === null || fields.budgetUsd === '' ? undefined : parseBudget(fields.budgetUsd)
     if (fields.budgetUsd !== undefined && fields.budgetUsd !== null && fields.budgetUsd !== '' && budget === undefined) {
-      throw new Error(`A budget is an amount in USD above 0 and at most ${MAX_BUDGET_USD}, such as "$5"`)
+      throw new Error(`A budget is an amount in USD of at least $0.0001 and at most ${MAX_BUDGET_USD}, such as "$5"`)
     }
     const at = new Date().toISOString()
     const folder = config.workingDirectory?.trim() ?? ''

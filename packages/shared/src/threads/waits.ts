@@ -260,9 +260,15 @@ export type ThreadBudget = NonNullable<ThreadRecord['budget']>
 
 /** A budget as the person wrote it ("$5", "5 dollars", 5), in USD; undefined when it is not one. */
 export function parseBudget(value: unknown): number | undefined {
-  const n = typeof value === 'number' ? value : typeof value === 'string' ? Number(value.replace(/[$,\s]|usd|dollars?/gi, '')) : NaN
-  if (!Number.isFinite(n) || n <= 0 || n > MAX_BUDGET_USD) return undefined
-  return Math.round(n * 100) / 100
+  const text = typeof value === 'string' ? value.replace(/[$\s]|usd|dollars?/gi, '') : ''
+  // A comma groups thousands ("1,250.50"); "1,50" may mean one and a half, so it is asked for again and never read as 150
+  const written = /^\d{1,3}(,\d{3})+(\.\d*)?$/.test(text) ? text.replace(/,/g, '') : text
+  const n = typeof value === 'number' ? value : written ? Number(written) : NaN
+  if (!Number.isFinite(n) || n > MAX_BUDGET_USD) return undefined
+  // To the cent; under a dollar to a hundredth of one, as `usd` shows it. Rounded to the cent, a budget of $0.004 was
+  // no budget at all
+  const budget = n < 1 ? Math.round(n * 10_000) / 10_000 : Math.round(n * 100) / 100
+  return budget > 0 ? budget : undefined
 }
 
 /** A new thread's budget. */

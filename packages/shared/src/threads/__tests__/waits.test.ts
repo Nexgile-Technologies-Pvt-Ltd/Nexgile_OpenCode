@@ -127,6 +127,15 @@ describe('budgets', () => {
     expect(parseBudget(20_000)).toBeUndefined()
   })
 
+  it('keeps a budget of less than a cent, and never reads a decimal comma as thousands', () => {
+    expect(parseBudget('$0.004')).toBe(0.004)
+    expect(parseBudget(0.0001)).toBe(0.0001)
+    expect(parseBudget(0.00001)).toBeUndefined()
+    expect(parseBudget('1,50')).toBeUndefined()
+    expect(parseBudget('1,250')).toBe(1250)
+    expect(parseBudget('')).toBeUndefined()
+  })
+
   it('stops at its budget, and Approve lets it spend as much again', () => {
     const budget = newBudget(5)
     expect(budgetReached(budget)).toBe(false)

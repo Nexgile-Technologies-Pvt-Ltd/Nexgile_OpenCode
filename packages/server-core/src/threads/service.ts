@@ -1396,7 +1396,7 @@ export class ThreadsService {
     }
     const budget = request.budgetUsd === undefined ? undefined : parseBudget(request.budgetUsd)
     if (request.budgetUsd !== undefined && (typeof request.budgetUsd !== 'number' || budget === undefined)) {
-      return refuse('budget_invalid', `A budget is an amount in USD above 0 and at most ${MAX_BUDGET_USD}.`)
+      return refuse('budget_invalid', `A budget is an amount in USD of at least $0.0001 and at most ${MAX_BUDGET_USD}.`)
     }
     const root = this.host.resolveWorkspaceRoot(workspaceId)
     if (!root) throw new Error(`Workspace not found: ${workspaceId}`)
