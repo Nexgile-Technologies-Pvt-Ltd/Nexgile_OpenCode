@@ -284,6 +284,8 @@ describe('a repository on GitHub', () => {
     expect(repositories.body.items).toEqual([connected.body.repository])
     const item = await app.call(p.lead, 'GET', `/api/v1/orgs/${A}/work-items/${connected.body.workItem.key}`)
     expect(item.body).toMatchObject({ title: 'Fill in what the template leaves open', type: 'chore' })
+    // a project can have several such items: each says which repository it is about, and what it was made from
+    expect(item.body.description.purpose).toStartWith(`The repository \`${OWNER}/shop-api\` was made from the template \`${OWNER}/service-template\`. `)
     expect((await call(p.lead, 'specs.repositoryCreations.list', params)).body.items).toEqual([])
     const [row] = (await g.w.t.admin`select state, connection_id, work_item_id, export_id from repository_creations where id = ${opened.body.id}`) as Array<Record<string, string>>
     expect(row).toEqual({ state: 'connected', connection_id: connected.body.repository.id, work_item_id: connected.body.workItem.id, export_id: connected.body.export.exportId })
@@ -397,6 +399,9 @@ describe('a repository on GitHub', () => {
     expect((await onGitHub(opened.body.createUrl, { change: { template: '' } })).status).toBe(201)
     const connected = await call(p.lead, 'specs.repositoryCreations.connect', { projectId: p.projectId, creationId: opened.body.id }, {})
     expect(connected.body.fromTemplate).toBe(false)
+    // the work item does not claim the opposite
+    const item = await app.call(p.lead, 'GET', `/api/v1/orgs/${A}/work-items/${connected.body.workItem.key}`)
+    expect(item.body.description.purpose).toContain('but its host says that it was not made from it')
   })
 
   test('two tabs: one row for one name, and one connection', async () => {

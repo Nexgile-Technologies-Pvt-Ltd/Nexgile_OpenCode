@@ -65,7 +65,8 @@ repositories (its Admins and Owners).
    - a pull request with the product, steering and design documents, the features and the skills of the project, as **Export to
      repository** makes one ([repository](repository.md)): nothing is written to the default branch. The specs that are there
      already stay out, because they are about the project's other code; **Export** sends one when it belongs here;
-   - the first work item, **Fill in what the template leaves open**, with a list of what to look at;
+   - the first work item, **Fill in what the template leaves open**, which names the repository and the template and has a list
+     of what to look at;
    - a note when the host says that the repository was not made from the template. It is connected all the same.
 
 The card stays until the repository is connected or given up. It is there after a reload and for the project's other

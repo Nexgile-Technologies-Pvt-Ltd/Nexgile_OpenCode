@@ -66,10 +66,14 @@ export const REPOSITORY_TEMPLATES_FLAG = 'specs.repository_templates'
 /** A check asks the host up to three times: 60 a minute a person is more than typing with a pause needs. */
 export const TEMPLATE_CHECKS_RATE: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 
-/** The first work item of a repository made from a template. */
+/** The first work item of a repository made from a template. It names both: a project can have several such items. */
 export const TEMPLATE_WORK_ITEM = {
   title: 'Fill in what the template leaves open',
-  purpose: 'The repository was made from a template. Go through it and replace what the template left for this product: names, descriptions, owners, example code, addresses and settings of the build.',
+  purpose: (repository: string, template: string, fromTemplate: boolean | null) =>
+    (fromTemplate === false
+      ? `The repository \`${repository}\` was meant to start from the template \`${template}\`, but its host says that it was not made from it. Bring over what the template has and this repository does not. Then go`
+      : `The repository \`${repository}\` was made from the template \`${template}\`. Go`) +
+    ' through it and replace what the template left for this product: names, descriptions, owners, example code, addresses and settings of the build.',
   acceptance: ['No placeholder of the template is left in the repository.', 'The README says what this product is and how to run it.', 'The build and the tests pass on the default branch.'],
 } as const
 
@@ -488,7 +492,7 @@ async function connectCreation(env: CreationEnv, ctx: SpecsContext, workItems: R
       const item = await createWorkItem(tx, workItems, { userId: actor.userId, source: 'person', meta: actor.meta }, projectId, {
         title: TEMPLATE_WORK_ITEM.title,
         type: 'chore',
-        description: { purpose: TEMPLATE_WORK_ITEM.purpose, acceptance: [...TEMPLATE_WORK_ITEM.acceptance] },
+        description: { purpose: TEMPLATE_WORK_ITEM.purpose(open.fullName, open.templateName, fromTemplate), acceptance: [...TEMPLATE_WORK_ITEM.acceptance] },
       }).catch((err: unknown) => {
         // the project is full of items: the repository is connected all the same
         if (err instanceof ApiError && err.code === 'limit_reached') return null
