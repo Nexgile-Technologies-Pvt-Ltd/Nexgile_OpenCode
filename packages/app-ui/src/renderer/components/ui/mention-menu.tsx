@@ -16,7 +16,7 @@ import {
 } from './inline-menu-styles'
 import { answersFor, fileItems, filterSections, type FileAnswer } from './mention-search'
 import { isInputMethodKey, mentionTrigger } from './menu-trigger'
-import { inlineMenuLeft, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
+import { inlineMenuBox, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
 
 // ============================================================================
 // Types
@@ -194,10 +194,8 @@ export function InlineMentionMenu({
       data-inline-menu
       className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, className)}
       style={{
-        left: inlineMenuLeft(position, maxWidth),
+        ...inlineMenuBox(position, maxWidth),
         bottom: bottomPosition,
-        width: maxWidth,
-        maxWidth,
       }}
     >
       {/* Menu header — sticky above scroll area */}

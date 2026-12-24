@@ -86,6 +86,8 @@ export interface RichTextInputHandle {
   getBoundingClientRect: () => DOMRect
   /** Get bounding rect of the current caret/selection position */
   getCaretRect: () => DOMRect | null
+  /** Get bounding rect of the composer's card around the input, null outside a composer */
+  getComposerRect: () => DOMRect | null
   /** The underlying div element */
   element: HTMLDivElement | null
 }
@@ -645,6 +647,7 @@ export const RichTextInput = React.forwardRef<RichTextInputHandle, RichTextInput
         }
         return rect
       },
+      getComposerRect: () => divRef.current?.closest('.input-container')?.getBoundingClientRect() ?? null,
       get element() { return divRef.current },
     }), [])
 

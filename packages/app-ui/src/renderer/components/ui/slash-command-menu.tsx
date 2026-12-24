@@ -22,7 +22,7 @@ import { EDITOR_SLASH_COMMANDS, PROMPT_SLASH_COMMANDS, isCommandNameSteeringCann
 import type { SlashInvocation } from '@nexgile/shared/plugins/types'
 import { mcpPromptArgumentHint, mcpPromptCommandName } from '@nexgile/shared/slash-commands/mcp-prompts'
 import type { McpPromptGroup } from '@nexgile/shared/protocol'
-import { inlineMenuLeft, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
+import { inlineMenuBox, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
 
 // ============================================================================
 // Types
@@ -646,7 +646,7 @@ export function InlineSlashCommand({
       ref={menuRef}
       data-inline-menu
       className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, INLINE_MENU_ORIGIN, className)}
-      style={{ left: inlineMenuLeft(position, SLASH_MENU_WIDTH), bottom: bottomPosition, width: SLASH_MENU_WIDTH, maxWidth: 'calc(100vw - 16px)' }}
+      style={{ ...inlineMenuBox(position, SLASH_MENU_WIDTH), bottom: bottomPosition }}
     >
       {/* Keep the keyboard in the composer when an entry is clicked: what the user types right after picking one follows the command */}
       <div ref={listRef} className={SLASH_LIST_STYLE} role="listbox" aria-label={t('slash.menuLabel')} onMouseDown={(e) => e.preventDefault()}>

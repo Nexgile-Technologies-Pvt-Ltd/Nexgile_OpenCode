@@ -17,7 +17,7 @@ import {
   INLINE_MENU_SEPARATOR,
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
-import { inlineMenuLeft, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
+import { inlineMenuBox, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
 
 export { createLabelMenuItems, filterItems, type LabelMenuItem } from './label-menu-utils'
 
@@ -283,13 +283,14 @@ export function InlineLabelMenu({
   // Whether to show section headers (only when more than one section is present)
   const sectionCount = (contextCount > 0 ? 1 : 0) + (filteredStates_.length > 0 ? 1 : 0) + (filteredItems.length > 0 ? 1 : 0)
   const showSectionHeaders = sectionCount > 1
+  const { left, width } = inlineMenuBox(position, LABEL_MENU_WIDTH)
 
   return (
     <div
       ref={menuRef}
       data-inline-menu
       className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, className)}
-      style={{ left: inlineMenuLeft(position, LABEL_MENU_WIDTH), bottom: bottomPosition, minWidth: 200, maxWidth: LABEL_MENU_WIDTH }}
+      style={{ left, bottom: bottomPosition, minWidth: 200, maxWidth: width }}
     >
       {/* Keep the keyboard in the composer when an entry is clicked: what the user types right after picking one follows it */}
       <div ref={listRef} className={MENU_LIST_STYLE} onMouseDown={(e) => e.preventDefault()}>

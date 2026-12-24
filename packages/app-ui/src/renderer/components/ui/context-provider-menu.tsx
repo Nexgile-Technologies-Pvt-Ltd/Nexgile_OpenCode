@@ -30,7 +30,7 @@ import {
   INLINE_MENU_SECTION_LABEL,
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
-import { inlineMenuLeft, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
+import { inlineMenuBox, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
 import type { InlineContextProviderItem } from './label-menu'
 import { isInputMethodKey } from './menu-trigger'
 
@@ -284,13 +284,14 @@ export function InlineContextArgumentMenu({ open, providerId, items, position, o
 
   const bottomPosition = typeof window !== 'undefined' ? window.innerHeight - Math.round(position.y) + 8 : 0
   const token = `#${provider.insertText ?? provider.id}`
+  const { left, width } = inlineMenuBox(position, CONTEXT_MENU_WIDTH)
 
   return (
     <div
       ref={menuRef}
       data-inline-menu
       className={cn('fixed z-dropdown', INLINE_MENU_SURFACE, INLINE_MENU_ORIGIN)}
-      style={{ left: inlineMenuLeft(position, CONTEXT_MENU_WIDTH), bottom: bottomPosition, minWidth: 240, maxWidth: CONTEXT_MENU_WIDTH }}
+      style={{ left, bottom: bottomPosition, minWidth: 240, maxWidth: width }}
     >
       <div className={cn(INLINE_MENU_SECTION_LABEL, 'px-3')}>{token}</div>
       <div ref={listRef} role="listbox" aria-label={t('chatContext.argumentMenuLabel', { token })} className={cn(INLINE_MENU_LIST, 'max-h-[240px] pt-0')}>
