@@ -32,8 +32,21 @@ function changes<T extends object>(before: T, through: ReadonlyArray<T & { own: 
   return out
 }
 
-/** The steps, and one page of the kinds of record and the features (records first), those with the words of `query` in their name. */
-export function agentTransition(table: Transition, { query, offset, limit }: { query?: string; offset: number; limit: number }): { transition: AgentTransition; total: number; next: number | null } {
+/** What the words of a query found, so that an agent does not take a name it did not guess for something nobody wrote. */
+export interface TransitionSearch {
+  words: string
+  /** Names with every word; without any, those with one of them; or no name at all. */
+  found: 'every' | 'some' | 'none'
+  /** What the plan names without the query. */
+  records: string[]
+  features: number
+}
+
+/**
+ * The steps, and one page of the kinds of record and the features (records first): those with the words of `query` in their
+ * name, or with one of them when no name has all.
+ */
+export function agentTransition(table: Transition, { query, offset, limit }: { query?: string; offset: number; limit: number }): { transition: AgentTransition; total: number; next: number | null; search: TransitionSearch | null } {
   const steps = asSteps(table.steps)
   const number = new Map(steps.map((s, n) => [s.id, n + 1]))
   const featureName = new Map(table.features.map((f) => [f.itemId, f.name]))
@@ -41,10 +54,15 @@ export function agentTransition(table: Transition, { query, offset, limit }: { q
   const placeName = new Map(table.places.list.map((p) => [p.id, p.name]))
   const today = currentStep(steps)?.id ?? null
   const words = (query ?? '').normalize('NFC').toLowerCase().split(/\s+/u).filter(Boolean)
-  const wanted = (name: string) => words.every((w) => name.normalize('NFC').toLowerCase().includes(w))
   const named = new Set(steps.flatMap((s) => [...s.features.keys()]))
-  const records = table.records.filter((r) => wanted(r.name))
-  const features = table.features.filter((f) => named.has(f.itemId) && wanted(f.name))
+  const said = table.features.filter((f) => named.has(f.itemId))
+  const having = (fits: (test: (word: string) => boolean) => boolean) => {
+    const wanted = ({ name }: { name: string }) => fits((w) => name.normalize('NFC').toLowerCase().includes(w))
+    return { records: table.records.filter(wanted), features: said.filter(wanted) }
+  }
+  const every = having((test) => words.every(test))
+  const none = every.records.length + every.features.length === 0
+  const { records, features } = none ? having((test) => words.some(test)) : every
   const total = records.length + features.length
   return {
     transition: {
@@ -61,6 +79,7 @@ export function agentTransition(table: Transition, { query, offset, limit }: { q
     },
     total,
     next: offset + limit < total ? offset + limit : null,
+    search: words.length === 0 ? null : { words: words.join(' '), found: !none ? 'every' : total > 0 ? 'some' : 'none', records: table.records.map((r) => r.name), features: said.length },
   }
 }
 
@@ -87,8 +106,15 @@ function ruleLine({ owner, share, delay, conflict }: TransitionRecordRule): stri
   return `${mine} owns it; ${shares}${copied ? ` (${delay ? `delay: ${oneLine(delay)}` : 'nobody wrote how late a copy may be'})` : ''}${share === 'copies_back' || share === 'both_ways' ? `; ${conflict ? `after a conflict: ${oneLine(conflict)}` : 'nobody wrote what holds after a conflict'}` : ''}`
 }
 
+/** Nothing has the words of the query in its name: what the plan does name, and how to read it. */
+function otherNames({ words, records, features }: TransitionSearch): string {
+  const shown = records.slice(0, SPECS_MCP_LIMITS.transitionChangedBy).map(oneLine).join(', ')
+  const kinds = records.length === 0 ? 'no kind of record' : `${records.length} ${records.length === 1 ? 'kind' : 'kinds'} of record (${shown}${records.length > SPECS_MCP_LIMITS.transitionChangedBy ? ' and more' : ''})`
+  return `No kind of record or feature has “${oneLine(words)}” in its name. The plan does say who owns what: it names ${kinds} and ${features} ${features === 1 ? 'feature' : 'features'}. Call again without query to read them.`
+}
+
 /** The same as lines, for a client that reads only text. */
-export function transitionLines(t: AgentTransition): string[] {
+export function transitionLines(t: AgentTransition, search: TransitionSearch | null = null): string[] {
   if (t.steps.length === 0) return ['The plan has no transition steps yet: a person writes them on the page below. Until then the old system has everything.']
   const date = (s: AgentTransition['steps'][number]) => (s.doneOn ? `done ${s.doneOn}` : s.plannedOn ? `planned for ${s.plannedOn}` : 'no date yet')
   const at = (step: number) => {
@@ -103,9 +129,10 @@ export function transitionLines(t: AgentTransition): string[] {
     '**Steps**',
     ...t.steps.map((s) => `${s.step}. ${oneLine(s.name)}, ${date(s)}${s.entry ? `. Begins when: ${oneLine(s.entry)}` : ''}${s.exit ? `. Is over when: ${oneLine(s.exit)}` : ''}${s.wayBack ? `. Way back: ${oneLine(s.wayBack)}` : ''}${s.places ? `. For ${s.places.names.length > 0 ? `${s.places.names.map(oneLine).join(', ')}${s.places.count > s.places.names.length ? ` and ${s.places.count - s.places.names.length} more` : ''}` : `${s.places.count} places`} only` : ''}`),
   ]
+  if (search?.found === 'some') lines.push('', `No name has all of the words “${oneLine(search.words)}”: these have one of them.`)
   if (t.records.length > 0) lines.push('', '**Kinds of record**', ...t.records.map((r) => `- ${oneLine(r.name)}${r.changedBy.length > 0 ? ` (changed by ${r.changedBy.map(oneLine).join(', ')})` : ''}: ${r.holds.map((h) => `${at(h.step)}: ${ruleLine(h)}`).join('. ')}.`))
   if (t.features.length > 0) lines.push('', '**Features**', ...t.features.map((f) => `- ${oneLine(f.name)}: ${f.holds.map((h) => `${at(h.step)}: ${USE[h.use]}${h.groups ? ` (${oneLine(h.groups)})` : ''}`).join('. ')}.`))
-  if (t.records.length + t.features.length === 0) lines.push('', 'No kind of record or feature to show here.')
+  if (t.records.length + t.features.length === 0) lines.push('', search?.found === 'none' && search.records.length + search.features > 0 ? otherNames(search) : 'No step says anything about a kind of record or a feature yet.')
   if (t.problems.length > 0) lines.push('', '**What does not fit together**', ...t.problems.map((p) => `- Step ${p.step}: ${PROBLEM[p.kind](p)}.`))
   return lines
 }

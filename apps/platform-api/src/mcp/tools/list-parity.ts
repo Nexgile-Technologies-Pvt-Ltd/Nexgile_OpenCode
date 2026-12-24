@@ -67,12 +67,12 @@ export const listParityTool = defineSpecsTool('list_parity', async (deps, input,
   if (plans.length === 0) text.push('The project has no parity plan yet: a person starts one on the page below.')
   else if (!chosen) text.push(`Name one of the plans to see its ${input.steps ? 'steps' : 'features'}.`)
   else if (steps) {
-    text.push('', ...transitionLines(steps.transition))
+    text.push('', ...transitionLines(steps.transition, steps.search))
     if (steps.next !== null) text.push(`Kinds of record and features ${steps.total} in all: call again with cursor = nextCursor for more.`)
   }
   else {
     if (!plans.find((p) => p.id === chosen.id)!.old.mayRead) text.push('This person may not read the old project: the words of its rules are left out.')
-    text.push('', ...(page.items.length > 0 ? page.items.map(lineOf) : ['Nothing to show here.']))
+    text.push('', ...(page.items.length > 0 ? page.items.map(lineOf) : [input.query ? `Nothing here has “${oneLine(input.query)}” in its words. Call again without query to see all.` : 'Nothing to show here.']))
     if (page.nextCursor) text.push(`${page.items.length} of ${page.total}: call again with cursor = nextCursor for more.`)
   }
   text.push('', url)
