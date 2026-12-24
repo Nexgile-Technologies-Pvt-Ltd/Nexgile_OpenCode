@@ -154,7 +154,7 @@ describe.skipIf(!hasNode)('where the code reads feature flags', () => {
 
   beforeAll(() => {
     dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-flags-')))
-    for (const [name, system] of [['shop', FLAGS_SHOP], ['other', OTHER], ['things', THINGS]] as const) {
+    for (const [name, system] of [['shop', FLAGS_SHOP], ['other', OTHER], ['things', THINGS], ['setup', SETUP]] as const) {
       for (const [path, text] of Object.entries(system)) {
         mkdirSync(dirname(join(dir, name, path)), { recursive: true })
         writeFileSync(join(dir, name, path), text)
@@ -201,6 +201,29 @@ describe.skipIf(!hasNode)('where the code reads feature flags', () => {
     expect(answer.unresolved.map(u => `${u.file}:${u.line} ${u.pattern}`)).toEqual(['java/Pricing.java:22 pricing-…', 'py/delivery.py:10 express-…-v2'])
   }, 60_000)
 
+  it('a member of the environment or the configuration that is called as the flag is', async () => {
+    const answer = await reads('setup', ['TELEMETRY_ENABLED', 'NEW_SCREENS', 'LEGACY_RECORDS', 'beta-search', 'UNUSED_SWITCH', 'host'])
+    expect(placed(answer)).toEqual({
+      TELEMETRY_ENABLED: ['setup src/setup.ts:4', 'report src/telemetry.ts:4'],
+      NEW_SCREENS: ['setup src/setup.ts:4', 'report src/telemetry.ts:5'],
+      LEGACY_RECORDS: ['records src/telemetry.ts:8'],
+      'beta-search': ['report src/telemetry.ts:5'],
+      // declared, and asked for nowhere
+      UNUSED_SWITCH: [],
+      // one word is what many things are called
+      host: [],
+    })
+    // rows of a dump and a file that a tool made smaller hold no reads: nothing was left out
+    expect(answer.cut).toBe(false)
+  }, 60_000)
+
+  it('what is asked for everything, and the marks of a record, bring no flags that the list does not have', async () => {
+    const answer = await reads('setup', ['TELEMETRY_ENABLED', 'NEW_SCREENS'])
+    expect(answer).toMatchObject({ unknown: [], unknownTotal: 0, unresolved: [], unresolvedTotal: 0, readers: [] })
+    // marks count once they are asked for a flag of the list
+    expect((await reads('setup', ['potential-duplicate'])).flags[0]).toMatchObject({ reads: 1 })
+  }, 60_000)
+
   it('a function that hands a name on is meant by its links, not every function that is called like it', async () => {
     const answer = await reads('things', ['new-pricing'])
     expect(answer.unknown).toEqual([{ name: 'night-mode', reads: 1, at: [{ name: 'night', file: 'java/Meter.java', line: 11 }] }])
@@ -221,6 +244,48 @@ describe.skipIf(!hasNode)('where the code reads feature flags', () => {
     expect(await reads('shop', [])).toMatchObject({ flags: [], cut: false })
   }, 60_000)
 })
+
+/** Flags that the program's environment holds, one lookup for everything it is set up with, and records with marks that are called flags. */
+const SETUP: Record<string, string> = {
+  'src/telemetry.ts': `import { env } from './environment'
+
+export function report() {
+  if (!env.TELEMETRY_ENABLED) return null
+  return process.env.NEW_SCREENS === 'yes' ? window.config.features.betaSearch : 1
+}
+export function records() {
+  const { LEGACY_RECORDS, HOST } = config
+  return LEGACY_RECORDS && HOST && env.host
+}
+`,
+  'src/environment.ts': `export const env = cleanEnv(process.env, {
+  TELEMETRY_ENABLED: bool({ default: false }),
+  UNUSED_SWITCH: bool({ default: false }),
+})
+`,
+  'src/setup.ts': `import { findValue } from './values'
+
+export function setup() {
+  const switches = [findValue('TELEMETRY_ENABLED'), findValue('NEW_SCREENS')]
+  const secrets = [findValue('DOMAIN'), findValue('SSL_CRT'), findValue('DATABASE_USER'), findValue('DATABASE_PASSWORD')]
+  const hosts = [findValue('MAIL_HOST'), findValue('LOGIN_URL'), findValue('GATEWAY_HOST')]
+  return [switches, secrets, hosts]
+}
+export function defineIfMissing(name: string) {
+  return findValue(name)
+}
+`,
+  'src/actions.ts': `import { defineIfMissing } from './setup'
+
+export function actionsOf(record) {
+  defineIfMissing('BACKUP_HOST')
+  if (record.flags.includes('potential-duplicate')) return []
+  return record.flags.includes(record.wanted) ? ['edit'] : ['archive']
+}
+`,
+  'data/dump.sql': `-- a dump\nCREATE TABLE names (name text);\n${`INSERT INTO names VALUES ('${'x'.repeat(100)}');\n`.repeat(9_000)}`,
+  'public/reader.min.js': `const a = 1;\n${'function b(){return 2}\n'.repeat(50_000)}`,
+}
 
 describe('a name that is put together', () => {
   const { patternOf } = createRequire(import.meta.url)('../../host/flags.cjs') as { patternOf(expression: string): string | null }

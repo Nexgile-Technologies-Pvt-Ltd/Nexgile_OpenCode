@@ -29,6 +29,8 @@ const MAX_AT = 20
 const MAX_UNKNOWN_AT = 3
 const MAX_REPORTED = 100
 const MAX_READERS = 20
+/** A function that is asked for more than so many other names for each flag of the list is one for everything. */
+const GENERAL = 3
 /** A function that only answers a flag is this short, and called by others through at most so many like it. */
 const WRAPPER_LINES = 8
 const WRAPPER_STEPS = 3
@@ -41,6 +43,18 @@ const RUBY = new Set(['rb', 'rake', 'erb', 'ex', 'exs'])
 const DASHES = new Set(['sql', 'pks', 'pkb', 'plsql', 'pkg', 'prc', 'fnc', 'trg', 'vw', 'ddl', 'dml', 'pls', 'tps', 'tpb', 'lua', 'hs', 'elm'])
 const extensionOf = file => /\.([A-Za-z0-9]+)$/.exec(file)?.[1].toLowerCase() ?? ''
 
+/** A dump of a database: rows, and no code that somebody wrote. */
+const DUMP = /\bINSERT\s+INTO\s|^COPY\s.+\sFROM\s+stdin;|\bdatabase dump\b|\bMySQL dump\b/im
+/** Whether a large file holds data alone, or what a tool made smaller, so that nothing in it is a read of this repository. */
+function isData(file) {
+  const extension = extensionOf(file)
+  if (DATA.has(extension) || /\.min\.[a-z]+$/i.test(file)) return true
+  if (extension !== 'sql') return false
+  const head = Buffer.alloc(64 * 1024)
+  const open = fs.openSync(file, 'r')
+  try { return DUMP.test(head.toString('utf8', 0, fs.readSync(open, head, 0, head.length, 0))) } finally { fs.closeSync(open) }
+}
+
 const wordsOf = name => name.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1 $2').replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
 const capital = word => word.charAt(0).toUpperCase() + word.slice(1)
 
@@ -49,6 +63,12 @@ const ABOUT = new Set(['flag', 'flags', 'feature', 'features', 'featureflag', 'f
 const isAbout = text => wordsOf(text).some(word => ABOUT.has(word))
 /** Said by many functions that have nothing to do with flags: such a one is meant only together with what it is called on. */
 const COMMON = new Set(['get', 'has', 'is', 'on', 'enabled', 'isenabled', 'ison', 'isactive', 'active', 'value', 'getvalue', 'boolvalue', 'stringvalue', 'includes', 'contains', 'equals', 'find', 'check', 'test', 'lookup', 'fetch', 'read', 'load', 'of', 'valueof', 'eval', 'evaluate', 'allows'])
+/** Asks whether a list holds something. A list called `flags` is as often the marks of a record: it counts once it is asked for a flag of the list. */
+const HOLDS = new Set(['includes', 'contains', 'has', 'find', 'test', 'equals'])
+const isMarks = owner => wordsOf(owner).every(word => !ABOUT.has(word) || word === 'flag' || word === 'flags')
+/** What a program is set up with: `process.env.NEW_PRICING`, `config.newPricing`. A member of it counts when it is called as the flag is, by at least two words. */
+const SETUP = new Set(['env', 'environ', 'environment', 'config', 'configuration', 'conf', 'cfg', 'settings', 'options'])
+const isSetup = text => wordsOf(text).some(word => SETUP.has(word))
 /** Never asks for a flag. */
 const NEVER = new Set(['if', 'while', 'for', 'switch', 'return', 'function', 'catch', 'and', 'or', 'not', 'in', 'when', 'elsif', 'elseif', 'log', 'info', 'warn', 'error', 'debug', 'trace', 'print', 'println', 'printf', 'push', 'add', 'append', 'set', 'put', 'setitem', 'delete', 'remove', 'expect', 'it', 'describe', 'require', 'import', 'assert', 'assertequals', 'tostring', 'indexof', 'concat', 'format', 'sprintf', 'join', 'replace', 'split', 'new'])
 /** The first words of what changes a flag, or makes one. */
@@ -103,8 +123,8 @@ function withoutComments(text, extension) {
 
 const QUOTED = /(["'`])((?:\\.|(?!\1)[^\\\n]){1,200})\1/g
 const SYMBOL = /(?<![\w:]):([a-zA-Z_]\w*)/g
-/** `flags.newPricing`, `useFlags().newPricing`, `Features::NEW_PRICING`. */
-const MEMBER = /([\p{L}_$][\w$]*)(?:\(\))?(?:\?\.|\.|::|->)([\p{L}_$][\w$]*)/gu
+/** `flags.newPricing`, `useFlags().newPricing`, `Features::NEW_PRICING`; of `process.env.BETA` both links. */
+const MEMBER = /([\p{L}_$][\w$]*)(?:\(\))?(?:\?\.|\.|::|->)(?=([\p{L}_$][\w$]*))/gu
 /** `const { newPricing, beta: isBeta } = useFlags()`. */
 const TAKEN = /\{([^{}]{1,500})\}\s*=\s*(?:await\s+)?((?:[\p{L}_$][\w$]*(?:\?\.|\.))*[\p{L}_$][\w$]*)/gu
 /** `Flipper.enabled? :new_pricing`, which Ruby takes without brackets. */
@@ -123,7 +143,7 @@ function asksByName(callee, extension) {
   if (words.length === 0 || NEVER.has(words.join('')) || CHANGES.has(words[0])) return false
   // the package of Go that reads a program's arguments
   if (extension === 'go' && /^p?flags?\.$/.test(owner)) return false
-  if (COMMON.has(words.join(''))) return isAbout(owner)
+  if (COMMON.has(words.join(''))) return isAbout(owner) && !(HOLDS.has(words.join('')) && isMarks(owner))
   return words.length > 1 && words.some(word => ABOUT.has(word)) && words.every(word => ABOUT.has(word) || ASKS.has(word))
 }
 
@@ -218,6 +238,8 @@ function flagsOf(entry, view, args) {
   }
   /** The flag that a member of something about flags stands for: also `isNewPricingEnabled`. */
   const memberFlag = member => written.get(member) ?? written.get(member.replace(/^(?:is|has)_?(?=\p{Lu}|\p{Ll}.*_)/u, '').replace(/_?(?:enabled|active|on)$/i, '').replace(/^\p{Lu}(?=\p{Ll})/u, char => char.toLowerCase())) ?? null
+  /** The flag of exactly this name: beside flags a setup holds everything else, so nothing is taken off or added here. */
+  const setupFlag = member => (wordsOf(member).length > 1 ? written.get(member) ?? null : null)
 
   const files = graph.getFiles().filter(file => !hiddenFiles.has(file.path)).map(file => file.path)
   if (files.length > MAX_FILES) cut = true
@@ -227,7 +249,7 @@ function flagsOf(entry, view, args) {
     try {
       const at = fs.realpathSync(path.join(root, file))
       if (path.relative(root, at).startsWith('..')) return null
-      if (fs.statSync(at).size > MAX_FILE_BYTES) { cut = true; return null }
+      if (fs.statSync(at).size > MAX_FILE_BYTES) { if (!isData(at)) cut = true; return null }
       return fs.readFileSync(at, 'utf8')
     } catch {
       return null // gone since the graph was built
@@ -283,6 +305,9 @@ function flagsOf(entry, view, args) {
     const ruby = RUBY.has(extension)
     let named = false
     for (const found of text.matchAll(QUOTED)) if (known.has(found[2])) { named = true; break }
+    if (!named && /env|conf|cfg|settings|options/i.test(text)) {
+      for (const [word] of text.matchAll(/(?<=[.>:{,]\s*)[\p{L}_$][\w$]*/gu)) if (written.has(word) && setupFlag(word)) { named = true; break }
+    }
     const spoken = named || /flag|feature|toggle|experiment/i.test(text) || (ruby && [...text.matchAll(SYMBOL)].some(found => written.get(found[1])))
     // A constant may stand in a file that says nothing of flags
     const holds = spoken || /[A-Z][A-Z0-9_]{2,}\s*(?::[^=\n]{1,60})?=\s*["'`]/.test(text)
@@ -330,14 +355,15 @@ function flagsOf(entry, view, args) {
         }
       }
       for (const found of line.matchAll(MEMBER)) {
-        const flag = isAbout(found[1]) ? memberFlag(found[2]) : null
+        const flag = isAbout(found[1]) ? memberFlag(found[2]) : isSetup(found[1]) ? setupFlag(found[2]) : null
         // a constant of that name is followed by what it holds
         if (flag && !(constants.get(found[2]) ?? []).some(one => known.has(one.value))) addPlace(flag, file, at, null)
       }
       for (const found of line.matchAll(TAKEN)) {
-        if (!isAbout(found[2])) continue
+        const flagOf = isAbout(found[2]) ? memberFlag : isSetup(found[2]) ? setupFlag : null
+        if (!flagOf) continue
         for (const part of found[1].split(',')) {
-          const flag = memberFlag(part.split(/[:=]/)[0].trim())
+          const flag = flagOf(part.split(/[:=]/)[0].trim())
           if (flag) addPlace(flag, file, at, null)
         }
       }
@@ -369,6 +395,8 @@ function flagsOf(entry, view, args) {
   const functionAt = db.prepare("SELECT id, name, start_line AS start, end_line AS end FROM nodes WHERE file_path = ? AND kind IN ('function', 'method') AND start_line <= ? AND end_line >= ? ORDER BY end_line - start_line, start_line DESC LIMIT 1")
   const unknown = new Map()
   const unresolved = []
+  /** What a function that is not called like it was asked for besides flags of the list. */
+  const others = new Map()
   const wanted = new Set([...constants].filter(([, all]) => all.some(one => known.has(one.value))).map(([name]) => name))
   /** Functions that hand their own argument on to one that asks for flags: they ask for flags too. Name → those of that name. */
   const handing = new Map()
@@ -419,6 +447,8 @@ function flagsOf(entry, view, args) {
         const report = value => {
           if (known.has(value) || written.get(value)) return
           if (!/^[\p{L}\p{N}][\p{L}\p{N}_.\-:/]{1,199}$/u.test(value)) return
+          const key = readerKey(callee)
+          if (!asksByName(callee, extension)) others.set(key, (others.get(key) ?? new Set()).add(value))
           const held = unknown.get(value) ?? new Map()
           held.set(`${file}\0${at}`, { file, line: at })
           unknown.set(value, held)
@@ -453,6 +483,15 @@ function flagsOf(entry, view, args) {
     })
   }
   for (const file of codeFiles) lookAt(file, false)
+  // `config.lookup('db.host')`: what is asked for much more than flags answers everything, and says of none that it is one
+  const general = [...others].filter(([key, names]) => names.size > GENERAL * (readers.get(key)?.size ?? 0)).map(([key]) => key)
+  if (general.length > 0) {
+    for (const key of general) { readers.delete(key); askers.delete(key) }
+    unknown.clear()
+    unresolved.length = 0
+    handing.clear()
+    for (const file of codeFiles) lookAt(file, false)
+  }
   for (const key of askers) handing.delete(key)
   // `Unit.of(name)` is not `Flag.of(name)`: a name that others have too is followed by its links only
   const declaredBy = db.prepare("SELECT count(*) AS count FROM nodes WHERE name = ? AND kind IN ('function', 'method')")
