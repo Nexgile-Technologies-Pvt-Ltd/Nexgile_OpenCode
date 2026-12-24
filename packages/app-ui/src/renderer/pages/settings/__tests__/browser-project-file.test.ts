@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
-import { openBrowserProjectFile } from '../BrowserProjectSettings'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { openBrowserProjectFile, projectFileStateKey } from '../BrowserProjectSettings'
 
 /** "Open file" on the desktop (the editor opened it) and in the browser (the runner answers `{ path }`, RUN-18). */
 function api(answer: string | { path: string } | Error) {
@@ -39,5 +40,19 @@ describe('openBrowserProjectFile', () => {
   it('a failed open in the browser is the click\'s error', async () => {
     const host = { ...api({ path: '/p/.nexgile/browser.json' }), openFile: async () => { throw new Error('The file could not be read.') } }
     await expect(openBrowserProjectFile('ws-1', host)).rejects.toThrow('The file could not be read.')
+  })
+})
+
+setupI18n()
+
+describe('the state of the file', () => {
+  it('waits for the workspace\'s owner, said to everybody who cannot approve it', () => {
+    expect(projectFileStateKey('untrusted', true)).toBe('settings.browser.sites.fileState.untrusted')
+    expect(projectFileStateKey('untrusted', false)).toBe('settings.browser.sites.fileState.untrusted-owner')
+    expect(projectFileStateKey('stale', false)).toBe('settings.browser.sites.fileState.stale-owner')
+    expect(projectFileStateKey('trusted', false)).toBe('settings.browser.sites.fileState.trusted')
+    for (const state of ['untrusted', 'stale', 'trusted', 'none', 'not-applicable', 'folder-untrusted'] as const) {
+      for (const mayApprove of [true, false]) expect(i18n.exists(projectFileStateKey(state, mayApprove))).toBe(true)
+    }
   })
 })

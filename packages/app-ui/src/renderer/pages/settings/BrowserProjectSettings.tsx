@@ -2,7 +2,8 @@
  * Settings > Browser (BRW-01, issue #127): the parts that belong to the workspace's folder.
  *
  * - Sites > "This project's .nexgile/browser.json": its state (approved, not approved yet,
- *   changed since you approved it…), what it allows, blocks and may run, and Review and approve.
+ *   changed since you approved it…), what it allows, blocks and may run, and Review and approve. In a cloud
+ *   workspace only its owner approves: everybody else reads the same details and whose approval it waits for.
  * - Test accounts: the accounts of the approved file's environments, where each value comes from,
  *   and the keychain value of each `secret:` ref (Set… / Change… / Remove).
  * - Saved sign-ins: the sign-ins kept for this folder's environments (Forget / Forget all). In the web app (WEB-08)
@@ -14,8 +15,10 @@ import { useTranslation } from 'react-i18next'
 import { cloudSecretKeyFor, isCloudSecretKey } from '@nexgile/shared/config/browser-secret-key'
 import { Button } from '@/components/ui/button'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { useHostCapabilities } from '@/host'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { useHostCapabilities, useRoleAllows } from '@/host'
 import { openSettingsFile } from '@/lib/settings-file'
+import { cn } from '@/lib/utils'
 import type { BrowserProjectFileInfo, BrowserSavedSignIn, ElectronAPI } from '../../../shared/types'
 import { SettingsCard, SettingsCardFooter, SettingsRow, SettingsSection } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
@@ -82,11 +85,19 @@ export async function openBrowserProjectFile(workspaceId: string, api: ProjectFi
   return opened.path
 }
 
+/** The state of the file in words: whoever cannot approve it reads that it waits for the workspace's owner. */
+export function projectFileStateKey(state: BrowserProjectFileInfo['state'], mayApprove: boolean): string {
+  const waits = state === 'untrusted' || state === 'stale'
+  return `settings.browser.sites.fileState.${state}${waits && !mayApprove ? '-owner' : ''}`
+}
+
 /** "This project's .nexgile/browser.json", inside the Sites section. */
 export function BrowserProjectFileCard({ project }: { project: ProjectFile }) {
   const { t } = useTranslation()
   const { info, error, run } = project
-  const [reviewing, setReviewing] = useState(false)
+  const [reviewPressed, setReviewing] = useState(false)
+  const mayApprove = useRoleAllows(RPC_CHANNELS.browserSettings.APPROVE_PROJECT_FILE)
+  const mayEdit = useRoleAllows(RPC_CHANNELS.browserSettings.CREATE_PROJECT_FILE)
 
   useEffect(() => { setReviewing(false) }, [info?.digest, info?.state])
 
@@ -100,6 +111,8 @@ export function BrowserProjectFileCard({ project }: { project: ProjectFile }) {
   }
 
   const needsApproval = info.state === 'untrusted' || info.state === 'stale'
+  // Without the button to press, what waits for the owner's approval is there to read
+  const reviewing = reviewPressed || (needsApproval && !mayApprove)
   const environments = info.environments.map(e => t('settings.browser.sites.environment', { name: e.name, kind: t(`settings.browser.sites.kind.${e.kind}`) }))
 
   return (
@@ -108,8 +121,8 @@ export function BrowserProjectFileCard({ project }: { project: ProjectFile }) {
         label={t('settings.browser.sites.projectFile')}
         description={info.path}
       >
-        <span role="status" aria-label={t('settings.browser.sites.projectFile')} className={info.state === 'trusted' ? 'text-label-sm font-medium text-success' : needsApproval ? 'text-label-sm font-medium text-warning' : 'text-label-sm text-secondary'}>
-          {t(`settings.browser.sites.fileState.${info.state}`)}
+        <span role="status" aria-label={t('settings.browser.sites.projectFile')} className={cn('block max-w-80 text-label-sm @min-[449px]/panel:text-right', info.state === 'trusted' ? 'font-medium text-success' : needsApproval ? 'font-medium text-warning' : 'text-secondary')}>
+          {t(projectFileStateKey(info.state, mayApprove))}
         </span>
       </SettingsRow>
       {info.exists && (
@@ -121,7 +134,7 @@ export function BrowserProjectFileCard({ project }: { project: ProjectFile }) {
           {info.environments.some(e => e.kind === 'production') && <p>{t('settings.browser.sites.productionRules')}</p>}
           {reviewing && info.environments.length > 0 && (
             <div data-testid="browser-file-review" className="text-foreground">
-              <p>{t('settings.browser.sites.reviewIntro')}</p>
+              <p>{t(mayApprove ? 'settings.browser.sites.reviewIntro' : 'settings.browser.sites.reviewIntroOwner')}</p>
               <ul className="list-disc pl-4">
                 {environmentReviewLines(info.environments, t).map(line => <li key={line} className="break-all">{line}</li>)}
               </ul>
@@ -142,27 +155,27 @@ export function BrowserProjectFileCard({ project }: { project: ProjectFile }) {
       )}
       <SettingsCardFooter>
         {error && <span className="mr-auto text-label-sm text-destructive">{error}</span>}
-        {!info.exists && (
+        {!info.exists && mayEdit && (
           <Button variant="secondary" size="md" onClick={() => { void run(id => window.electronAPI.browserSettings.createProjectFile(id)) }}>
             {t('settings.browser.sites.createFile')}
           </Button>
         )}
-        {info.exists && (
+        {info.exists && mayEdit && (
           <Button variant="ghost" size="md" onClick={() => { void run(id => openBrowserProjectFile(id)) }}>
             {t('settings.browser.sites.openFile')}
           </Button>
         )}
-        {info.state === 'trusted' && (
+        {info.state === 'trusted' && mayApprove && (
           <Button variant="ghost" size="md" onClick={() => { void run(id => window.electronAPI.browserSettings.revokeProjectFile(id)) }}>
             {t('settings.browser.sites.revoke')}
           </Button>
         )}
-        {needsApproval && !reviewing && (
+        {needsApproval && mayApprove && !reviewing && (
           <Button variant="primary" size="md" onClick={() => setReviewing(true)}>
             {t('settings.browser.sites.review')}
           </Button>
         )}
-        {needsApproval && reviewing && info.digest && (
+        {needsApproval && mayApprove && reviewing && info.digest && (
           <Button variant="primary" size="md" onClick={() => { void run(id => window.electronAPI.browserSettings.approveProjectFile(id, info.digest!)) }}>
             {t('settings.browser.sites.approve')}
           </Button>
@@ -245,6 +258,7 @@ export function BrowserTestAccountsSection({ project }: { project: ProjectFile }
   const { t } = useTranslation()
   // The web app's values are the workspace's; only the desktop app has a system keychain
   const inWorkspace = useHostCapabilities().kind === 'web'
+  const mayApprove = useRoleAllows(RPC_CHANNELS.browserSettings.APPROVE_PROJECT_FILE)
   const { info } = project
   const accounts = useMemo(() => info?.environments.flatMap(environment => environment.accounts.map(account => ({ environment, account }))) ?? [], [info])
   const secretKeys = useMemo(() => accounts.flatMap(({ account }) => account.fields.filter(f => f.source === 'secret').map(f => f.ref.slice('secret:'.length))), [accounts])
@@ -260,8 +274,8 @@ export function BrowserTestAccountsSection({ project }: { project: ProjectFile }
   let message: string | null = null
   if (info === null) message = t('settings.browser.testAccounts.notReady')
   else if (info && accounts.length === 0) message = t('settings.browser.testAccounts.none')
-  else if (info?.state === 'stale') message = t('settings.browser.testAccounts.waitingChanged', { accounts: accountNames })
-  else if (info && info.state !== 'trusted') message = t('settings.browser.testAccounts.waiting', { accounts: accountNames })
+  else if (info?.state === 'stale') message = t(mayApprove ? 'settings.browser.testAccounts.waitingChanged' : 'settings.browser.testAccounts.waitingChangedOwner', { accounts: accountNames })
+  else if (info && info.state !== 'trusted') message = t(mayApprove ? 'settings.browser.testAccounts.waiting' : 'settings.browser.testAccounts.waitingOwner', { accounts: accountNames })
 
   return (
     <SettingsSection title={t('settings.browser.testAccounts.label')} description={t('settings.browser.testAccounts.description')}>
