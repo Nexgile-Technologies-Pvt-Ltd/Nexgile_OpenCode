@@ -40,7 +40,9 @@ to your Git host:
   change breaks: they change with their program. A route that a server offers is no call of it. So is a rule that says who may call it
   (`.requestMatchers("/orders").hasRole(…)`), and a list of requests that a program wrote down in a JSON file.
 - Beside a call stand the **fields** of its route that the code near it names, and the **owners** of the file from the repository's
-  `CODEOWNERS` ([code-owners.md](code-owners.md)).
+  `CODEOWNERS` ([code-owners.md](code-owners.md)). Near a call is its file, the types that the file names, and the files that use it. Where
+  several files of the repository have the same name (`dataset.ts` in every package), only an import that leads to this one makes a file its
+  user, and a file in another language is none.
 - What is searched for are the routes of the contract as it is now, and those of what clients have. A caller of a route that the
   spec takes away is found too, and the route is marked **Not in the API contract**.
 

@@ -43,6 +43,53 @@ describe('three made-up services', () => {
   })
 })
 
+describe('a file with a call whose name several files have (found with Magda, where every package has a dataset.ts)', () => {
+  const RECORDS: ApiDescription = { names: ['Registry'], servers: ['/v0/registry'], routes: [{ method: 'post', path: '/records', operationId: 'createRecord' }] }
+  const FIELDS = ['id', 'name', 'aspects', 'tenantId', 'endDate', 'sourceTag']
+  const files = {
+    // the call: it names id and aspects
+    'packages/cli/src/commands/dataset.ts': "import { client } from '../client'\nexport async function create(title: string) {\n  const extra: Record<string, unknown> = {}\n  const record = { id: makeId(), aspects: extra, at: new Date() }\n  return client.request('POST', '/v0/registry/records', { body: JSON.stringify(record) })\n}\n",
+    // who uses it: the program's own index
+    'packages/cli/src/index.ts': "import { create } from './commands/dataset'\nexport const run = (name: string) => create(name)\n",
+    // another dataset.ts, and who uses that one
+    'web/src/views/dataset.ts': 'export const view = (d: { tenantId: number }) => d.tenantId\n',
+    'web/src/router.ts': "import { view } from './views/dataset'\nexport const page = (r: { tenantId: number; sourceTag: string }) => view(r) + r.sourceTag\n",
+    'notifier/src/dataset.ts': 'export const ended = (d: { endDate: string }) => d.endDate\n',
+    'notifier/src/sendNotice.ts': "import { ended } from './dataset'\nexport const send = (d: { endDate: string }) => ended(d)\n",
+    // a policy in another language that has a package of the name
+    'policies/object/dataset/allow.rego': 'package object.dataset\nimport data.object.dataset\nallow { input.tenantId == 1 }\n',
+    // the one file of the name of a type that the language has itself
+    'web/src/helpers/record.ts': 'export const label = (r: { sourceTag: string }) => r.sourceTag\n',
+    'tools/date.ts': 'export const end = (d: { endDate: string }) => d.endDate\n',
+  }
+
+  test('who imports another file of the name, or is written in another language, does not read the fields for it', async () => {
+    const got = await inRepository(files, RECORDS, FIELDS)
+    expect(got.calls.map(c => `${c.file}:${c.line}`)).toEqual(['packages/cli/src/commands/dataset.ts:5'])
+    expect(readBy(got, 0).map(f => f.file).sort()).toEqual(['packages/cli/src/commands/dataset.ts', 'packages/cli/src/index.ts'])
+    expect([...new Set(readBy(got, 0).flatMap(f => f.names.map(n => n.name)))].sort()).toEqual(['aspects', 'id', 'name'])
+  })
+
+  test('an import that leads to the file counts from any folder, by its path or by the folder it names', async () => {
+    const got = await inRepository({
+      ...files,
+      'packages/cli/test/create.spec.ts': "import { create } from '../src/commands/dataset.js'\ntest('tag', async () => expect((await create('x')).sourceTag).toBe('cli'))\n",
+      'apps/admin/src/new.ts': "import { create } from '@office/cli/commands/dataset'\nexport const add = async () => (await create('x')).tenantId\n",
+    }, RECORDS, FIELDS)
+    expect(readBy(got, 0).map(f => f.file).sort()).toEqual(['apps/admin/src/new.ts', 'packages/cli/src/commands/dataset.ts', 'packages/cli/src/index.ts', 'packages/cli/test/create.spec.ts'])
+  })
+
+  test('a type that the file imports from one place is not the file of that name in another', async () => {
+    const got = await inRepository({
+      'common/src/RegistryClient.ts': "import { Record } from '../generated/api'\nimport { Page } from './page'\nexport const load = async (): Promise<Page<Record>> => (await fetch('/v0/registry/records', { method: 'POST' })).json()\n",
+      'common/src/page.ts': 'export interface Page<T> { name: string; items: T[] }\n',
+      'common/generated/api.ts': 'export class Record { id: string }\n',
+      'web/src/helpers/record.ts': 'export const label = (r: { sourceTag: string }) => r.sourceTag\n',
+    }, RECORDS, FIELDS)
+    expect(readBy(got, 0).map(f => f.file).sort()).toEqual(['common/src/page.ts'])
+  })
+})
+
 describe('the names of fields', () => {
   test.each([
     ['totalAmount', 'total_amount'],

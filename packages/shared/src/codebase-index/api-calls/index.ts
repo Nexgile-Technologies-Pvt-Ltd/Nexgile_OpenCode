@@ -358,6 +358,55 @@ function repositoryNames(settings: Settings, definitions: ReadonlyMap<string, De
   }
 }
 
+/** Languages whose files say what they use: an import, or the same package. */
+const SAYS_ITS_IMPORTS = new Set(['js', 'jvm', 'python', 'go', 'rs'])
+const folderOf = (path: string): string => path.slice(0, Math.max(path.lastIndexOf('/'), 0))
+const lastWord = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
+/** `../views/dataset.js` as written in `web/src/router.ts` is `web/src/views/dataset`; null when it leaves the repository. */
+function resolved(from: string, written: string): string | null {
+  const parts = folderOf(from).split('/').filter(Boolean)
+  for (const part of written.split('/')) {
+    if (part === '' || part === '.') continue
+    if (part !== '..') parts.push(part)
+    else if (parts.pop() === undefined) return null
+  }
+  return parts.join('/')
+}
+const withoutEnding = (path: string): string => path.replace(/\.[A-Za-z\d]+$/, '')
+/** `import { Record, Page as P } from '../generated/api'`, `const { Record } = require('../generated/api')`: each name with the path it comes from. */
+function namedImports(text: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const note = (names: string, from: string) => {
+    for (const n of names.matchAll(/[A-Za-z_$][\w$]*/g)) if (!/^(?:type|as|default)$/.test(n[0])) out.set(n[0], from)
+  }
+  for (const m of text.matchAll(/\bimport\s+([^'"`;]{1,800}?)\s+from\s+["']([^"'\n]+)["']/g)) note(m[1]!, m[2]!)
+  for (const m of text.matchAll(/\b(?:const|let|var)\s+(\{[^{}]{1,800}\}|[A-Za-z_$][\w$]*)\s*=\s*require\(\s*["']([^"'\n]+)["']\s*\)/g)) note(m[1]!, m[2]!)
+  return out
+}
+
+/**
+ * Whether a file that names `word` means this file and not another of the same name. A catalogue of data sets has a
+ * `dataset.ts` in every package: who imports one of them uses none of the others, and a policy or a page in another
+ * language uses none at all. Where the name is the only one, or the language does not say what it uses, the name is enough.
+ */
+function meansFile(user: string, text: string, imports: ReadonlySet<string>, word: string, file: string, sameName: number): boolean {
+  if (sameName <= 1) return true
+  if (familyOf(user) !== familyOf(file)) return false
+  if (!SAYS_ITS_IMPORTS.has(familyOf(user))) return true
+  const folder = folderOf(file)
+  // the same package, or the package is what is imported: `import shop.clients.*`, `import "shop/clients"`
+  if (folderOf(user) === folder || imports.has(lastWord(folder))) return true
+  const target = withoutEnding(file)
+  for (const m of text.matchAll(/["']([^"'\n]+)["']/g)) {
+    const written = m[1]!
+    if (fileWord(written) !== word && withoutEnding(lastWord(written)) !== word) continue
+    if (written.startsWith('.')) {
+      if (resolved(user, withoutEnding(written)) === target) return true
+    } else if (lastWord(folderOf(written)).toLowerCase() === lastWord(folder).toLowerCase() && lastWord(folder) !== '') return true
+  }
+  return false
+}
+
 /**
  * Which of the API's fields the code near each call names: the file of the call, the types it names, and the files that
  * use it. A call often stands in a client of its own; the field is read by whoever uses that.
@@ -371,10 +420,20 @@ async function readersOf(source: ApiCallSource, calls: readonly FoundCall[], fie
   for (const file of files) {
     const text = await source.read(file)
     if (text === null) continue
+    const imports = importsOf(text)
+    const saysImports = SAYS_ITS_IMPORTS.has(familyOf(file))
+    const named = familyOf(file) === 'js' ? namedImports(text) : new Map<string, string>()
     // types by the name of their file: Order in Order.java, order.ts, order.py
     for (const type of new Set([...text.matchAll(/\b[A-Z][A-Za-z\d]{2,60}\b/g)].map(m => m[0]))) {
       const at = byWord.get(type) ?? byWord.get(type[0]!.toLowerCase() + type.slice(1)) ?? byWord.get(type.replace(/([a-z\d])([A-Z])/g, '$1-$2').toLowerCase()) ?? []
-      if (at.length === 1 && near.get(file)!.size < API_CALL_LIMITS.near && !settingsFormat(at[0]!)) near.get(file)!.add(at[0]!)
+      if (at.length !== 1 || near.get(file)!.size >= API_CALL_LIMITS.near || settingsFormat(at[0]!)) continue
+      const found = at[0]!
+      // a type of the language itself (`Record<string, unknown>`, `new Date()`) is not the one file of that name somewhere else
+      if (saysImports && !imports.has(type) && !imports.has(fileWord(found)) && folderOf(found) !== folderOf(file) && !imports.has(lastWord(folderOf(found)))) continue
+      // nor is a name that the file imports from another place: `import { Record } from '../generated/api'`
+      const from = named.get(type)
+      if (from?.startsWith('.') && ![withoutEnding(found), folderOf(found)].includes(resolved(file, withoutEnding(from)) ?? '')) continue
+      near.get(file)!.add(found)
     }
   }
   // who uses the files with calls
@@ -390,7 +449,8 @@ async function readersOf(source: ApiCallSource, calls: readonly FoundCall[], fie
       const imports = importsOf(text)
       for (const [word, of] of users) {
         if (!imports.has(word) && !(word.length > 5 && /^[A-Z]/.test(word) && new RegExp(`\\b${word}\\b`).test(text))) continue
-        for (const f of of) if (f !== path && near.get(f)!.size < 2 * API_CALL_LIMITS.near) near.get(f)!.add(path)
+        const sameName = byWord.get(word)?.length ?? of.length
+        for (const f of of) if (f !== path && near.get(f)!.size < 2 * API_CALL_LIMITS.near && meansFile(path, text, imports, word, f, sameName)) near.get(f)!.add(path)
       }
     }
   }
