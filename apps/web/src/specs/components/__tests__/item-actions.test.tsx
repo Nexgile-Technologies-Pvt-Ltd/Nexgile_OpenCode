@@ -13,7 +13,7 @@ const client = { call: () => Promise.reject(new Error('no request in a render'))
 const spec: ChangeableItem = { of: 'spec', id: 's1', title: 'Rück <b> 💳' }
 const none = () => {}
 
-const actions = (allowed: string[], item = spec) => render(<ItemActions client={client} orgId="o" project={{ allowed } as unknown as SpecProjectDetail} item={item} onRenamed={none} onDeleted={none} />)
+const actions = (allowed: string[], item: ChangeableItem = spec) => render(<ItemActions client={client} orgId="o" project={{ allowed } as unknown as SpecProjectDetail} item={item} onRenamed={none} onDeleted={none} />)
 
 describe('Rename and Delete', () => {
   test('an Editor renames, an Admin also deletes, a Viewer sees neither', () => {
