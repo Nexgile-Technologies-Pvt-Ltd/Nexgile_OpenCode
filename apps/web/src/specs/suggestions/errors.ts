@@ -28,3 +28,10 @@ export function suggestionErrorKey(error: unknown): string {
   if (statusOf(error) === 429) return SUGGESTION_ERROR_KEYS.rate_limited!
   return 'specs.suggestions.errors.notApplied'
 }
+
+/** The errors Retry can help with: no answer, a 5xx, too many requests, Next document not read. */
+export const RETRYABLE_ERRORS: ReadonlySet<string> = new Set([
+  'specs.suggestions.errors.notApplied',
+  'specs.suggestions.errors.rateLimited',
+  'specs.suggestions.review.nextDocumentFailed',
+])

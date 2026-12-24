@@ -40,7 +40,7 @@ import { commentStoreFor } from '../comments/store'
 import { ShellLink } from '../components/parts'
 import type { SpecDocumentContext } from '../editor/registries'
 import { asksForRequest, WriteRequestLink } from '../change-requests/WriteRequestLink'
-import { suggestionErrorKey } from './errors'
+import { RETRYABLE_ERRORS, suggestionErrorKey } from './errors'
 import { suggestionColour } from './marks-view'
 import {
   authorOf,
@@ -326,11 +326,11 @@ export function SuggestionsPanelView(props: SuggestionsPanelViewProps) {
           <Notice>
             <span className="flex flex-col items-start gap-1.5">
               <span>{t(props.error)}</span>
-              {props.errorAction ?? (
+              {props.errorAction ?? (RETRYABLE_ERRORS.has(props.error) && (
                 <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onRetry} disabled={props.busy} data-suggestions-retry="">
                   {t('specs.suggestions.panel.retry')}
                 </SecondaryButton>
-              )}
+              ))}
             </span>
           </Notice>
         </div>

@@ -32,7 +32,7 @@ import { requestApprove, useSpecApprovals } from '../approvals/store'
 import type { SpecDocumentContext } from '../editor/registries'
 import { projectOfPath } from '../paths'
 import { WriteRequestLink } from '../change-requests/WriteRequestLink'
-import { suggestionErrorKey } from './errors'
+import { RETRYABLE_ERRORS, suggestionErrorKey } from './errors'
 import { filterOptions, inDocumentOrder, SOURCE_BADGE_KEYS, type FilterOptions, type PanelFilter } from './panel-model'
 import { suggestionRecordsFor, type SuggestionRecords } from './records'
 import { installReviewCurrent, type ReviewCurrentView } from './review-current'
@@ -318,13 +318,6 @@ function nextStateOf(answer: { documents: PendingSuggestionsDocument[]; total: n
   const doc = answer.documents[0]
   return { status: doc ? 'some' : 'none', name: doc ? documentName(doc) : null, total: answer.total, under }
 }
-
-/** The errors Retry can help with: no answer, a 5xx, too many requests, Next document not read. */
-const RETRYABLE_ERRORS: ReadonlySet<string> = new Set([
-  'specs.suggestions.errors.notApplied',
-  'specs.suggestions.errors.rateLimited',
-  'specs.suggestions.review.nextDocumentFailed',
-])
 
 /** The document Next document opened (for a while), so its bar takes the focus and shows its first suggestion. */
 let arrival: { documentId: string; at: number } | null = null

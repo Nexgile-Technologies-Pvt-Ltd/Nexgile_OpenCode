@@ -319,6 +319,12 @@ describe('errors and the Decided list', () => {
     expect(markup).toContain('role="alert"')
     expect(textOf(markup)).toContain('This change could not be applied. Try again. Retry')
     expect(markup).toContain('data-suggestions-retry=""')
+    // #1121: what another try cannot change has no Retry
+    for (const key of ['alreadyDecided', 'outdated', 'gone', 'forbidden']) {
+      const final = render(<SuggestionsPanelView {...props({ error: `specs.suggestions.errors.${key}` })} />)
+      expect(textOf(final)).toContain(en(`specs.suggestions.errors.${key}`))
+      expect(final).not.toContain('data-suggestions-retry')
+    }
   })
 
   test('decided and outdated ones with who and when', () => {
