@@ -4,7 +4,7 @@
  *
  * - An owner is whom a person chose, else who linked that GitHub account or has that address; only people of the project,
  *   and never by a name that a GitLab file has.
- * - The file is read by a run's plan, by the check of code links and when a person asks, once for each version of it.
+ * - The file is read by a run's plan, by the check of code links, after a push also without one, and when a person asks, once for each version of it.
  * - Areas of a run along the owners; people proposed for the rules of a feature; owners of the code that a spec speaks of.
  * - Names that look like an instruction are text; no name is in a log line, an audit entry or an activity row.
  * - Roles, another organisation, signed out, the kill switch, a host that fails, somebody who leaves.
@@ -24,18 +24,20 @@ import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
-import { JobRegistry } from '../../../jobs/registry.ts'
+import { JobRegistry, RetryJobAt, type JobContext } from '../../../jobs/registry.ts'
 import { createGitTokenDeps } from '../../../modules/git/connections.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { MetricsRegistry } from '../../../observability/metrics.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { checkDocumentLinks, sharedTrees } from '../../design-docs/link-check.ts'
+import { LINK_RECHECK_JOB, registerLinkRecheckJobs } from '../../design-docs/push-rechecks.ts'
 import { linkCheckEnv, treeReadDeps } from '../../design-docs/routes.ts'
 import { rebuildDocumentLinks } from '../../design-docs/store.ts'
 import { registerTreeReadJobs } from '../../design-docs/tree-store.ts'
 import { planRun } from '../../recovery/jobs.ts'
 import { recoveryPlanEnv } from '../../recovery/routes.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { readOwnersAfterPush } from '../pushes.ts'
 import { startCodeOwners } from '../service.ts'
 
 setDefaultTimeout(90_000)
@@ -433,6 +435,36 @@ describe('the file', () => {
     expect(Object.keys(matches(await view(s)))).toContain(TEAM)
     expect((await checkDocumentLinks(linkCheckEnv(deps), A, doc)).result).toBe('checked')
     expect(Object.keys(matches(await view(s)))).toEqual(['@after-the-push'])
+  })
+
+  test('a push is enough where no document links the code; one that says that the file stayed the same asks the host for nothing', async () => {
+    const registry = new JobRegistry()
+    registerLinkRecheckJobs(registry, { enabled: () => true, owners: (orgId, p) => readOwnersAfterPush(linkCheckEnv(deps), orgId, p) })
+    const s = await aProject('github')
+    const pushed = async (files: Files, says: { sameOwners?: boolean } = {}) => {
+      const commit = await code(files)
+      w.clock.now += 61_000
+      const asked = gh.requests.length
+      const ctx = { jobId: crypto.randomUUID(), kind: LINK_RECHECK_JOB, orgId: A, attempt: 1, maxAttempts: 5, log: log.logger, signal: new AbortController().signal, db: w.t.db, now: () => new Date(w.clock.now) } as unknown as JobContext
+      await registry.get(LINK_RECHECK_JOB)!.handler({ projectId: s.projectId, repositoryId: s.at.github, commit, ...says }, ctx)
+      return gh.requests.length - asked
+    }
+    // never read: also after a push that left the file as it was
+    expect(await pushed({ ...CODE, '.github/CODEOWNERS': OWNERS }, { sameOwners: true })).toBeGreaterThan(0)
+    expect(Object.keys(matches(await view(s)))).toContain(TEAM)
+    expect(await pushed({ ...CODE, '.github/CODEOWNERS': OWNERS, 'src/new.ts': 'export {}\n' }, { sameOwners: true })).toBe(0)
+    await pushed({ ...CODE, '.github/CODEOWNERS': '* @after-the-push\n' })
+    expect(Object.keys(matches(await view(s)))).toEqual(['@after-the-push'])
+
+    // the host limits calls: the job comes back; it refuses: nothing is lost, and nobody tries for ever
+    gh.fault({ method: 'GET', path: /\/git\/trees\//, status: 429, headers: { 'retry-after': '30' } })
+    await expect(pushed({ ...CODE, '.github/CODEOWNERS': '* @later\n' })).rejects.toBeInstanceOf(RetryJobAt)
+    gh.clearFaults()
+    const doc = await aFeature(s, '# Billing\n\n#[[file:src/billing/f001.ts]]\n')
+    // a document links the code now: its check reads the file, not the job
+    expect(await pushed({ ...CODE, '.github/CODEOWNERS': '* @with-a-link\n' })).toBe(0)
+    expect((await checkDocumentLinks(linkCheckEnv(deps), A, doc)).result).toBe('checked')
+    expect(Object.keys(matches(await view(s)))).toEqual(['@with-a-link'])
   })
 
   test('a document about a release is checked at its commit; who owns the code is what the file of today says', async () => {

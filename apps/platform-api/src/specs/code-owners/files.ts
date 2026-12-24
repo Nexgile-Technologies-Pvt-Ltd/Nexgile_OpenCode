@@ -1,7 +1,7 @@
 /**
  * RPO-12: the CODEOWNERS file of a connected repository, read at the head of its default branch where the list of its files
- * is at hand: by the plan of a long recovery run, by the check of the code links (after a push, and once a day), and when a
- * person asks. The list says whether the file changed, so it is asked for once for each version of it.
+ * is at hand: by the plan of a long recovery run, by the check of the code links (after a push, and once a day) or, without such
+ * a link, after a push alone (`pushes.ts`), and when a person asks. The list says whether the file changed, so it is asked for once for each version of it.
  *
  * The text is kept in `spec_code_owner_files` and what it says in this instance's memory. It is data: names from it are
  * shown and compared, and never logged.

@@ -14,6 +14,8 @@
  *   link of a document whose own repository it is, as the check itself reads it), to run now, keyed
  *   `specs-links:<documentId>:p:<job>`. Each document's check then retries on its own, and the links route's
  *   `nextCheckAt` shows the queued check, so an open page reads the statuses again once it has run.
+ * - **Without such a document** nothing else reads the repository's list of files after the push, so the job has its CODEOWNERS
+ *   file read (`code-owners/pushes.ts`), unless the push says all files it changed and that one is not among them.
  * - **A document that describes a release** (RPO-10, document-release.ts) is not checked after a push to the default
  *   branch: its links are read where the release is. A push to the branch or tag that its release names checks it again, and
  *   so does the deletion of that branch or tag, while `specs.code_releases` is on.
@@ -29,6 +31,7 @@ import type { JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import { defaultBranchCommit, PUSH_EVENTS, pushKey, pushOf } from '../../modules/git/push.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { keepsOwners, type OwnersAfterPush } from '../code-owners/pushes.ts'
 import { checkDocumentsOfRef } from './document-release.ts'
 import { LINK_CHECK_JOB, LINK_CHECK_MAX_ATTEMPTS } from './jobs.ts'
 import { linkRepositorySql } from './link-repository.ts'
@@ -51,6 +54,8 @@ export interface RecheckPayload {
   /** The project's connection (`spec_project_repositories.id`). */
   repositoryId: string
   commit: string
+  /** The push says that the file with the code owners did not change. */
+  sameOwners?: boolean
 }
 
 /** The payload of a `specs.links.recheck` job, or null when it is not one. */
@@ -59,7 +64,7 @@ export function recheckPayloadOf(payload: Record<string, unknown>): RecheckPaylo
   if (typeof projectId !== 'string' || !UUID.test(projectId)) return null
   if (typeof repositoryId !== 'string' || !UUID.test(repositoryId)) return null
   if (typeof commit !== 'string' || !COMMIT.test(commit)) return null
-  return { projectId, repositoryId, commit }
+  return { projectId, repositoryId, commit, ...(payload.sameOwners === true ? { sameOwners: true } : {}) }
 }
 
 export interface LinkRecheckPushOptions {
@@ -115,7 +120,7 @@ export async function linkRechecksForPush(o: LinkRecheckPushOptions, e: GitEvent
         const known = await tx.named('specs.links.recheck_known')`select 1 from jobs where dedupe_key = ${dedupeKey}`
         if (known.length > 0) continue
         await queue.enqueue(
-          { kind: LINK_RECHECK_JOB, orgId: e.orgId, payload: { projectId: c.projectId, repositoryId: c.repositoryId, commit }, dedupeKey, maxAttempts: LINK_RECHECK_MAX_ATTEMPTS },
+          { kind: LINK_RECHECK_JOB, orgId: e.orgId, payload: { projectId: c.projectId, repositoryId: c.repositoryId, commit, ...(keepsOwners(push) ? { sameOwners: true } : {}) }, dedupeKey, maxAttempts: LINK_RECHECK_MAX_ATTEMPTS },
           tx,
         )
         out.push(c.projectId)
@@ -192,6 +197,8 @@ export async function runLinkRecheck(db: Db, orgId: string, p: RecheckPayload, n
 export interface LinkRecheckJobDeps {
   /** The `specs.repo_sync` kill switch for an organisation. */
   enabled: (orgId: string) => boolean
+  /** Reads the code owners of a repository that no document links code of (`readOwnersAfterPush`). None in tests of the checks alone. */
+  owners?: (orgId: string, p: OwnersAfterPush) => Promise<void>
 }
 
 export function registerLinkRecheckJobs(registry: JobRegistry, deps: LinkRecheckJobDeps): void {
@@ -203,7 +210,8 @@ export function registerLinkRecheckJobs(registry: JobRegistry, deps: LinkRecheck
       const orgId = ctx.orgId
       const p = recheckPayloadOf(payload)
       if (!orgId || !p || !deps.enabled(orgId)) return
-      await runLinkRecheck(ctx.db, orgId, p, ctx.now(), ctx.log, ctx.jobId)
+      const documents = await runLinkRecheck(ctx.db, orgId, p, ctx.now(), ctx.log, ctx.jobId)
+      if (documents === 0) await deps.owners?.(orgId, p)
     },
   })
 }

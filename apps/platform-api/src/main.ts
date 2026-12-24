@@ -150,6 +150,8 @@ import { registerRuleChecksJob } from './specs/rule-checks/reminders.ts'
 import { questionRemindersEnv, registerSourceQuestionsJob } from './specs/source-questions/reminders.ts'
 import { ruleChecksEnv, startRuleChecks } from './specs/rule-checks/service.ts'
 import { registerExplainRuleKind } from './specs/rule-why/kind.ts'
+import { codeOwnersOn } from './specs/code-owners/files.ts'
+import { readOwnersAfterPush } from './specs/code-owners/pushes.ts'
 import { startCodeOwners } from './specs/code-owners/service.ts'
 import { startSecondLooks } from './specs/second-look/env.ts'
 import { expertInterviewsEnv } from './specs/expert-interviews/env.ts'
@@ -1081,7 +1083,12 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // RPO-16: the look for features of several projects that are the same capability
     registerComparisonJobs(registry, deps)
     // BRN-3: a push to a connected repository's default branch re-checks the code links that point into it
-    registerLinkRecheckJobs(registry, { enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }) })
+    registerLinkRecheckJobs(registry, {
+      enabled: (orgId) => deps.flags.isEnabled('specs.repo_sync', { orgId }),
+      owners: async (orgId, p) => {
+        if (codeOwnersOn(deps)(orgId)) await readOwnersAfterPush(linkCheckEnv(deps), orgId, p)
+      },
+    })
     const removeLinkRecheckPushes = registerLinkRecheckPushes({
       bus: deps.git.bus,
       db,

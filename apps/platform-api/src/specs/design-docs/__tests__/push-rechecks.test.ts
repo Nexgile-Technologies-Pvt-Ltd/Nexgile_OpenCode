@@ -7,6 +7,7 @@ import type { Db } from '@nexgile/db'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
 import { InMemoryGitEventBus, type GitEvent } from '../../../modules/git/event-bus.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
+import { keepsOwners } from '../../code-owners/pushes.ts'
 import {
   LINK_PUSH_SUBSCRIBER,
   LINK_RECHECK_JOB,
@@ -85,6 +86,13 @@ describe('the recheck job', () => {
     expect(recheckPayloadOf({ projectId: 'nope', repositoryId: CONNECTION, commit: SHA1 })).toBeNull()
     expect(recheckPayloadOf({ projectId: PROJECT, repositoryId: 42, commit: SHA1 })).toBeNull()
     expect(recheckPayloadOf({})).toBeNull()
+    expect(recheckPayloadOf({ projectId: PROJECT, repositoryId: CONNECTION, commit: SHA1, sameOwners: true })).toEqual({ projectId: PROJECT, repositoryId: CONNECTION, commit: SHA1, sameOwners: true })
+  })
+
+  test('a push says that the code owners stayed the same only when it lists every file', () => {
+    expect(keepsOwners({ files: ['src/a.ts', 'src/CODEOWNERS'], complete: true })).toBe(true)
+    expect(keepsOwners({ files: ['src/a.ts'], complete: false })).toBe(false)
+    for (const place of ['CODEOWNERS', '.github/CODEOWNERS', '.gitlab/CODEOWNERS', 'docs/CODEOWNERS']) expect(keepsOwners({ files: ['src/a.ts', place], complete: true })).toBe(false)
   })
 
   test('one per project, connection and commit; one check per document and commit', () => {

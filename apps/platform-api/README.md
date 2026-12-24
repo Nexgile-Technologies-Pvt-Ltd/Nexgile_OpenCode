@@ -1852,7 +1852,8 @@ all under `/api/v1/orgs/:orgId`):
   commit adds nothing). The job queues `specs.links.check` now for each live document of the project with a code link
   into that connection (not deleted, not of a deleted spec), so statuses follow the push without an
   edit and the links route's `nextCheckAt` shows the check. With `specs.repo_sync` off a push queues nothing and a
-  queued recheck queues no checks. Logs
+  queued recheck queues no checks. Without such a document the job reads the repository's CODEOWNERS file itself
+  (`code-owners/pushes.ts`), unless the push lists all its files and that one is not among them. Logs
   `specs.links.recheck_requested`, `specs.links.recheck_skipped` and `specs.links.recheck_queued` (ids, a short commit,
   counts).
 - **Moved and deleted files** (BRN-3.2, `design-docs/moved-links.ts`): when a check finds links `missing` that were
@@ -4015,7 +4016,7 @@ already is on the run's row, written in the transaction of the change.
 
 **Who owns the code (RPO-12, #986; migration `0304_code_owners.sql`; guide
 [docs/specs/code-owners.md](../../docs/specs/code-owners.md)).** `src/specs/code-owners/`: `files.ts` (reads and keeps the CODEOWNERS file),
-`service.ts` (who an owner is here, whose code a document links to), `store.ts` (the rows). What the file says is read by
+`pushes.ts` (after a push that no check of links follows), `service.ts` (who an owner is here, whose code a document links to), `store.ts` (the rows). What the file says is read by
 `packages/shared/src/codebase-index/code-owners.ts` (pure).
 
 | Route | Action | |

@@ -123,9 +123,9 @@ describe('words', () => {
     expect(said(file({ path: 'docs/CODEOWNERS', state: 'too_large' }))).toBe('docs/CODEOWNERS is too large to be read.')
     expect(said(file({ state: 'none', path: null }))).toBe('There is no CODEOWNERS file.')
     const unread = file({ state: 'not_read', path: null, readAt: null, commitSha: null })
-    expect(said(unread)).toBe('Not read yet. This happens with the next push or once a day, or now with the button.')
+    expect(said(unread)).toBe('Not read yet. This happens with the next push, or now with the button.')
     // whoever may only read the page has no button
-    expect(said(unread, false)).toBe('Not read yet. This happens with the next push or once a day.')
+    expect(said(unread, false)).toBe('Not read yet. This happens with the next push.')
     // such a server has no way to read a file, so there is nothing to wait for or to press
     const other = file({ state: 'not_read', path: null, readAt: null, commitSha: null, provider: 'generic' })
     expect(said(other)).toBe('Files of a repository on another Git server are not read, so it has no code owners here.')

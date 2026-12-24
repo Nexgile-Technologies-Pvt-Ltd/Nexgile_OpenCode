@@ -37,8 +37,8 @@ the same time, the second is told so and sees what the first one chose.
 
 ## Which file, and how it is read
 
-The file is read at the head of the default branch: when a run is planned, when code links are checked after a push or once a
-day, and when you press **Read again**. The first that exists counts:
+The file is read at the head of the default branch: when a run is planned, after a push, once a day while a document links code
+of the repository, and when you press **Read again**. The first that exists counts:
 
 | Host | Places | Rules |
 | --- | --- | --- |
