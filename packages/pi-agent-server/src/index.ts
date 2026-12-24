@@ -82,6 +82,7 @@ import { buildToolAllowlist, TOOL_SEARCH_TOOL_NAME } from './tool-allowlist.ts';
 import { withBashCommandAlias } from './bash-command-alias.ts';
 import { withConflictMarkerResult } from './conflict-marker-result.ts';
 import { withSearchResult } from './search-result.ts';
+import { withLineNumberAdvice } from './line-number-advice.ts';
 import { createFindTool } from './windows-find.ts';
 import {
   NEXGILE_PI_EPHEMERAL_QUERY_DEADLINE_MS,
@@ -766,7 +767,7 @@ async function createMainSession(): Promise<AgentSession> {
   //   - Do NOT pass tool *objects* to `tools` — names are matched as strings, so
   //     objects match nothing → zero tools active.
   const builtinDefs = [
-    createReadToolDefinition(cwd),
+    withLineNumberAdvice(createReadToolDefinition(cwd)),
     initConfig.shellProfile
       ? createProfileBashToolDefinition(cwd, initConfig.shellProfile, getSessionSandbox(), withHookEnvFiles)
       : createBashToolDefinition(cwd, { operations: withHookEnvFiles(createSandboxedBashOperations(getSessionSandbox())) }),

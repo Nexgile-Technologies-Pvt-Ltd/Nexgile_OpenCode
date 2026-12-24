@@ -8,6 +8,7 @@ import { claudeDisallowedToolsForMode, getAllModes, getModeBySlug, isToolOffered
 import { evaluateModeToolUse } from '../policy.ts'
 import { SESSION_TOOL_NAMES } from '@nexgile/session-tools-core'
 import { COORDINATOR_ONLY_APP_TOOLS } from '../tool-groups.ts'
+import { COORDINATOR_TOOLS } from '../prompts/coordinator-prompt.ts'
 
 const coordinator = getModeBySlug('coordinator')!
 
@@ -42,12 +43,22 @@ describe('Threads coordinator tools (THR-03)', () => {
     }
   })
 
-  it('are the only app tools the coordinator gets, besides project memory', () => {
+  it('gets every tool that its own list names and the app has: none is taken away by a second list', () => {
+    const named = COORDINATOR_TOOLS.filter(name => SESSION_TOOL_NAMES.has(name))
+    expect(named).toContain('nxgraph_explore')
+    for (const name of named) {
+      expect({ name, offered: isToolOfferedInMode(coordinator, `mcp__session__${name}`) }).toEqual({ name, offered: true })
+      expect({ name, left: claudeDisallowedToolsForMode(coordinator, SESSION_TOOL_NAMES).includes(`mcp__session__${name}`) }).toEqual({ name, left: false })
+    }
+  })
+
+  it('are the only app tools the coordinator gets, besides project memory and the code graph', () => {
     // Delegation, sessions, pages, preferences and feedback tools went to the coordinator because
     // app tools skip a mode's tool list: it must hand work to threads only through its project tools.
     // ART-13: and making, reading, listing and updating the project chat's artifacts (not deleting);
     // ART-46: and the rows of the project's pages (a tracker its threads share).
-    const kept = new Set([...COORDINATOR_ONLY_APP_TOOLS, 'project_memory_append', 'memory_read', 'create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'read_rows', 'write_rows'])
+    const kept = new Set([...COORDINATOR_ONLY_APP_TOOLS, 'project_memory_append', 'memory_read', 'create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'read_rows', 'write_rows',
+      'nxgraph_explore', 'nxgraph_callers', 'nxgraph_callees', 'nxgraph_impact'])
     for (const name of SESSION_TOOL_NAMES) {
       expect({ name, offered: isToolOfferedInMode(coordinator, `mcp__session__${name}`) }).toEqual({ name, offered: kept.has(name) })
     }

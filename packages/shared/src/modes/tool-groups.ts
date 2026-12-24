@@ -88,13 +88,14 @@ const SPEC_ONLY_APP_TOOLS = new Set(['spec_checkpoint']);
 export const COORDINATOR_ONLY_APP_TOOLS = new Set(['start_thread', 'list_threads', 'message_thread', 'stop_thread', 'resolve_thread', 'propose_threads', 'plan_threads', 'start_attempts', 'ask_person', 'recommend_setup', 'change_instructions', 'add_folder', 'remove_folder', 'schedule_task']);
 
 /**
- * Every app tool Coordinator mode is offered: its project tools, and reading and adding to the
- * project's memory. Its other app tools (delegation, sessions, pages, preferences, feedback…) are
+ * Every app tool Coordinator mode is offered: its project tools, the code graph (it answers questions
+ * about the code itself), and reading and adding to the project's memory. Its other app tools (delegation, sessions, pages, preferences, feedback…) are
  * left out like an edit or a command: the coordinator reads, routes and reports (FR-CHAT-06), and
  * hands work to threads only through the project tools.
  */
 const COORDINATOR_APP_TOOLS = new Set([
   ...COORDINATOR_ONLY_APP_TOOLS, 'project_memory_append', 'memory_read',
+  'nxgraph_explore', 'nxgraph_callers', 'nxgraph_callees', 'nxgraph_impact',
   // ART-13: the coordinator makes, reads, lists and updates the artifacts it owns (the project chat's)
   'create_artifact', 'update_artifact', 'read_artifact', 'list_artifacts', 'read_rows', 'write_rows',
 ]);
