@@ -6,7 +6,7 @@
  * prompt is legibility-first (#7): bias toward the simplest graph that achieves
  * the goal, with clear titles and explicit dependencies — not the cleverest one.
  */
-export function buildGeneratorPrompt(goal: string, title?: string): string {
+export function buildGeneratorPrompt(goal: string, title?: string, acceptanceCriteria?: string): string {
   return [
     'You are authoring a `task.yaml` that decomposes a goal into a small DAG of subtasks.',
     'Each node becomes a child AI session; a `depends_on` edge runs the dependent after the upstream node and hands it the upstream node\'s final reply.',
@@ -48,6 +48,7 @@ export function buildGeneratorPrompt(goal: string, title?: string): string {
     '',
     title ? `Working title: ${title}` : '',
     `Goal: ${goal}`,
+    acceptanceCriteria ? `Acceptance criteria (given: repeat them as they are, and plan the steps so that the finished task meets them): ${acceptanceCriteria}` : '',
   ]
     .filter(Boolean)
     .join('\n')

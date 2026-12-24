@@ -269,7 +269,8 @@ export function TaskTile({
                     data-no-dnd="true"
                     onClick={e => {
                       e.stopPropagation()
-                      onRunSubtasks()
+                      // Not on the second click of a double click: the run has started, a second one is refused in red
+                      if (e.detail < 2) onRunSubtasks()
                     }}
                     disabled={!canRunSubtasks}
                     title={t('kanban.runSubtasks')}

@@ -7,7 +7,7 @@ import { parseTaskSpec, saveTaskSpec, readRunLog } from '@nexgile/shared/tasks';
 import type { SessionCompletionEvent } from '../sessions/SessionManager';
 import type { ISessionManager } from '../handlers/session-manager-interface';
 import { TaskRunner } from './TaskRunner';
-import { listWorkflows, runWorkflowCommand, startWorkflow, workflowRunDetail, type WorkflowContext } from './workflows';
+import { listWorkflows, runTask, runWorkflowCommand, startWorkflow, workflowRunDetail, type WorkflowContext } from './workflows';
 
 const tick = async () => {
   for (let i = 0; i < 3; i++) await new Promise<void>((r) => setTimeout(r, 0));
@@ -166,6 +166,20 @@ describe('Workflows service', () => {
     const fresh = { ...ctx, runner: new TaskRunner({ host: sm, workspaceId: 'ws', workspaceRoot: root }) };
     const other = await startWorkflow(ctx, 'deploy', { env: 'dev' });
     expect(workflowRunDetail(fresh, 'deploy', other.runId)!.status).toBe('interrupted');
+  });
+
+  // The board's Run started a workflow without what it needs: its steps ran with an empty "what to change".
+  it('runs again with the params of the last run on that session, and names what is missing', async () => {
+    const first = await startWorkflow(ctx, 'deploy', { env: 'prod', dry: 'no' });
+    await ctx.runner.stop('deploy', first.runId);
+    const again = runTask(ctx, { slug: 'deploy', orchestratorSessionId: first.orchestratorSessionId });
+    expect(workflowRunDetail(ctx, 'deploy', again.runId)!.params).toEqual({ env: 'prod', dry: false });
+
+    // Nothing ran on this session yet
+    expect(() => runTask(ctx, { slug: 'deploy', orchestratorSessionId: 'orch-new' }))
+      .toThrow('Missing required param "env". Start "Deploy" in Workflows, where it can be filled in.');
+    expect(listWorkflows(ctx).workflows[0]!.runs).toHaveLength(2);
+    expect(runTask(ctx, { slug: 'deploy', orchestratorSessionId: 'orch-new', params: { env: 'dev' } }).status).toBe('running');
   });
 
   // A plan stood cut after 4,000 characters above the Approve button, and nothing said so.

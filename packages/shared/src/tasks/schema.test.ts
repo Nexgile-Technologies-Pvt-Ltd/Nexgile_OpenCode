@@ -314,6 +314,11 @@ describe('generator-prompt', () => {
     expect(prompt).toContain('${nodes.<id>.output} reference MUST point to an `id` that you actually declare');
     expect(prompt).toContain('Goal: Decompose the goal');
     expect(prompt).toContain('Working title: My task');
+    expect(prompt).not.toContain('Acceptance criteria (given');
+  });
+
+  it('hands on the acceptance criteria the person wrote', () => {
+    expect(buildGeneratorPrompt('Decompose the goal', 'My task', 'The table has three rows.')).toMatch(/Acceptance criteria \(given.*\): The table has three rows\.$/);
   });
 
   it('repair prompt lists each validation error and re-asserts the YAML-only contract', () => {

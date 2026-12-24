@@ -347,6 +347,8 @@ export interface TaskGenerateRequest {
   goal: string
   /** Optional working title for the task / orchestrator session. */
   title?: string
+  /** What the person already wrote under "Acceptance criteria": the plan is made to meet it. */
+  acceptanceCriteria?: string
   /** Optional model for the orchestrator session (defaults to the session default). */
   model?: string
   /** Optional working directory for the orchestrator session (defaults to project/workspace cwd). */

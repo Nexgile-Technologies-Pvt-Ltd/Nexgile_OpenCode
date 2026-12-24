@@ -50,4 +50,10 @@ describe('subtask progress', () => {
     expect(button).toContain('aria-expanded={expanded}')
     expect(button).not.toContain('aria-label=')
   })
+
+  test('the tile\'s Run button leaves out the second click of a double click, which would be refused in red', () => {
+    const source = readFileSync(join(import.meta.dir, '..', 'TaskTile.tsx'), 'utf8')
+    const button = source.slice(source.indexOf('{onRunSubtasks && ('), source.indexOf("title={t('kanban.runSubtasks')}"))
+    expect(button).toContain('if (e.detail < 2) onRunSubtasks()')
+  })
 })

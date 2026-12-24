@@ -25,7 +25,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { isConnectionOf } from './model-catalog'
 import type { KanbanModelProviderGroup, TaskEditorTarget } from './types'
-import { uid, buildSpec, specToSubtasks, canDependOn, quickAddNodeId, quickAddChildToSubtask, DEFAULT_REPAIR_ATTEMPTS, MAX_REPAIR_ATTEMPTS_CAP, type EditorSubtask, type TaskPermissionMode, isTaskPermissionMode } from './task-spec-form'
+import { uid, buildSpec, specToSubtasks, canDependOn, quickAddNodeId, quickAddChildToSubtask, fieldsAfterGenerate, DEFAULT_REPAIR_ATTEMPTS, MAX_REPAIR_ATTEMPTS_CAP, type EditorSubtask, type GeneratedFields, type TaskPermissionMode, isTaskPermissionMode } from './task-spec-form'
 import { resolveNodeStatePill } from './node-state-pill'
 import { SourceAvatar } from '@/components/ui/source-avatar'
 import { SkillAvatar } from '@/components/ui/skill-avatar'
@@ -584,6 +584,10 @@ export function TaskEditor({
   const [sourceSlugs, setSourceSlugs] = React.useState<string[]>([])
   const [skillSlugs, setSkillSlugs] = React.useState<string[]>([])
   const [busy, setBusy] = React.useState(false)
+  // The fields as they stand when a plan arrives, and those that the last plan filled in (fieldsAfterGenerate)
+  const fieldsRef = React.useRef<GeneratedFields>({ title, goal, acceptanceCriteria, maxRepairs })
+  fieldsRef.current = { title, goal, acceptanceCriteria, maxRepairs }
+  const filledRef = React.useRef<Partial<GeneratedFields>>({})
 
   // Pickable catalogs from the active workspace (AppShell keeps these atoms populated).
   const workspaceSources = useAtomValue(sourcesAtom)
@@ -772,10 +776,12 @@ export function TaskEditor({
         toast.error(t('tasks.toastInvalid'), { description: first ? `${first.path}: ${first.message}` : undefined })
         return
       }
-      if (spec.title) setTitle(spec.title)
-      if (spec.goal) setGoal(spec.goal)
-      setAcceptanceCriteria(spec.acceptance_criteria ?? '')
-      setMaxRepairs(spec.max_iterations != null ? String(spec.max_iterations) : '')
+      const { fields, filled } = fieldsAfterGenerate(fieldsRef.current, spec, filledRef.current)
+      filledRef.current = filled
+      setTitle(fields.title)
+      setGoal(fields.goal)
+      setAcceptanceCriteria(fields.acceptanceCriteria)
+      setMaxRepairs(fields.maxRepairs)
       // Adopt the generator's routing only when it explicitly authored it — don't wipe the user's picks.
       if (spec.defaults?.model) setOrchModel(spec.defaults.model)
       if (spec.defaults?.llmConnection) setOrchConnection(spec.defaults.llmConnection)
@@ -829,6 +835,8 @@ export function TaskEditor({
       const ack = await window.electronAPI.generateTask(workspaceId, {
         goal: g,
         title: title.trim() || undefined,
+        // Criteria that an earlier plan wrote are not the person's: the new plan writes its own
+        ...(acceptanceCriteria.trim() && acceptanceCriteria !== filledRef.current.acceptanceCriteria ? { acceptanceCriteria: acceptanceCriteria.trim() } : {}),
         model: orchModel,
         // Route the authoring turn through the preserved connection (falls back to the model's default),
         // and give the draft the project context + sources + autonomy it will author against — else a

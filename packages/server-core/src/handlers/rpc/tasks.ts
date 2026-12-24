@@ -53,7 +53,7 @@ import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { getTaskRunner } from './task-runners'
 import type { ISessionManager } from '../session-manager-interface'
-import { type TaskRunner, createTaskFromSpec, finishTaskOrchestrator, startWorkflow, runWorkflowCommand, listWorkflows, workflowRunDetail, WorkflowsDisabledError } from '../../tasks'
+import { type TaskRunner, createTaskFromSpec, finishTaskOrchestrator, runTask, startWorkflow, runWorkflowCommand, listWorkflows, workflowRunDetail, WorkflowsDisabledError } from '../../tasks'
 import { areWorkflowsEnabled } from '@nexgile/shared/workspaces'
 
 const tasksLog = createLogger('tasks-generate')
@@ -338,7 +338,7 @@ export function registerTasksHandlers(server: RpcServer, deps: HandlerDeps): voi
         // authored spec fails validation (commonly a ${nodes.X.output} ref to an undeclared
         // node) hand the concrete errors back and re-validate. Bounded so a model that can't
         // self-correct can't loop forever — the last attempt's validation is returned as-is.
-        let prompt = buildGeneratorPrompt(req.goal, req.title)
+        let prompt = buildGeneratorPrompt(req.goal, req.title, req.acceptanceCriteria)
         let yaml = ''
         let parsed = parseTaskYaml(yaml)
         let attempts = 0
@@ -400,11 +400,7 @@ export function registerTasksHandlers(server: RpcServer, deps: HandlerDeps): voi
   // tasks:run — start a run. Refused while the workspace has "Use workflows" off.
   server.handle(RPC_CHANNELS.tasks.RUN, async (_ctx, workspaceId: string, req: TaskRunRequest) => {
     if (!areWorkflowsEnabled(workspaceOrThrow(workspaceId).rootPath)) throw new WorkflowsDisabledError()
-    return runnerFor(workspaceId).run(req.slug, {
-      runId: req.runId,
-      orchestratorSessionId: req.orchestratorSessionId,
-      params: req.params,
-    })
+    return runTask(workflowContext(workspaceId), req)
   })
 
   server.handle(RPC_CHANNELS.tasks.PAUSE, async (_ctx, workspaceId: string, slug: string, runId: string) => {

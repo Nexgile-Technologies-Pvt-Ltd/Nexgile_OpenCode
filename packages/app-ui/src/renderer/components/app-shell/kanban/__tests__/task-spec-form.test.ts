@@ -6,6 +6,7 @@ import {
   quickAddNodeId,
   quickAddSessionId,
   quickAddChildToSubtask,
+  fieldsAfterGenerate,
   MAX_REPAIR_ATTEMPTS_CAP,
   type EditorSubtask,
   type SpecNode,
@@ -392,5 +393,30 @@ describe('canDependOn cycle guard', () => {
 
   it('allows a safe, unrelated dependency', () => {
     expect(canDependOn(rows({ a: [], b: [], c: [] }), 'c', 'a')).toBe(true)
+  })
+})
+
+describe('fieldsAfterGenerate', () => {
+  const plan = { title: 'Refund table', goal: 'Write the table.', acceptance_criteria: 'The file exists.', max_iterations: 2 }
+
+  it('keeps what the person typed and fills in the rest', () => {
+    const typed = { title: 'My refund table', goal: 'Write the table, with three rows and a heading.', acceptanceCriteria: 'Exactly three rows.', maxRepairs: '' }
+    expect(fieldsAfterGenerate(typed, plan, {})).toEqual({
+      fields: { ...typed, maxRepairs: '2' },
+      filled: { maxRepairs: '2' },
+    })
+  })
+
+  it('takes the plan\'s own words where nothing was typed', () => {
+    const { fields } = fieldsAfterGenerate({ title: 'Refunds', goal: '', acceptanceCriteria: ' ', maxRepairs: '' }, plan, {})
+    expect(fields).toEqual({ title: 'Refunds', goal: 'Write the table.', acceptanceCriteria: 'The file exists.', maxRepairs: '2' })
+    expect(fieldsAfterGenerate({ title: '', goal: 'Do it', acceptanceCriteria: '', maxRepairs: '' }, {}, {}).fields).toEqual({ title: '', goal: 'Do it', acceptanceCriteria: '', maxRepairs: '' })
+  })
+
+  it('a second plan replaces what the first one filled in, but not what was changed since', () => {
+    const first = fieldsAfterGenerate({ title: '', goal: 'Write the table', acceptanceCriteria: '', maxRepairs: '' }, plan, {})
+    const changed = { ...first.fields, acceptanceCriteria: 'The file exists and has three rows.' }
+    const second = fieldsAfterGenerate(changed, { title: 'Table of refunds', acceptance_criteria: 'Something else.' }, first.filled)
+    expect(second.fields).toEqual({ title: 'Table of refunds', goal: 'Write the table', acceptanceCriteria: 'The file exists and has three rows.', maxRepairs: '' })
   })
 })

@@ -32,6 +32,7 @@ import {
   type TaskSpec,
 } from '@nexgile/shared/tasks'
 import type {
+  TaskRunRequest,
   WorkflowListDto,
   WorkflowRunDetailDto,
   WorkflowRunSummaryDto,
@@ -40,7 +41,7 @@ import type {
   WorkflowStartResult,
 } from '@nexgile/shared/protocol'
 import type { ISessionManager } from '../handlers/session-manager-interface'
-import type { TaskRunner } from './TaskRunner'
+import type { RunSnapshot, TaskRunner } from './TaskRunner'
 import { createTaskFromSpec } from './create-task'
 
 /**
@@ -189,6 +190,35 @@ export async function startWorkflow(
   })
   const folder = spec.cwd ?? ctx.sessionManager.getSessionWorkingDirectory(orchestratorSessionId)
   return { slug, runId: snapshot.runId, orchestratorSessionId, title: spec.title, ...(folder ? { folder } : {}) }
+}
+
+/**
+ * Run a task again from where its tile or its page is, with nothing typed: a workflow with params runs with those of
+ * that session's last run. A param that has no value then is named, instead of a run whose prompts lack it.
+ */
+export function runTask(ctx: Pick<WorkflowContext, 'runner' | 'workspaceRoot'>, req: TaskRunRequest): RunSnapshot {
+  const spec = loadTaskSpec(ctx.workspaceRoot, req.slug)?.spec
+  const given = req.params ?? lastRunParams(ctx, req.slug, req.orchestratorSessionId)
+  let params = given
+  if (spec?.params?.length) {
+    // The workflow may have been edited since that run: what it no longer takes is left out
+    const names = new Set(spec.params.map(p => p.name))
+    const resolved = resolveWorkflowParams(spec, req.params ?? Object.fromEntries(Object.entries(given ?? {}).filter(([name]) => names.has(name))))
+    if (resolved.errors.length > 0) {
+      throw new Error(`${resolved.errors.join('; ')}. Start "${spec.title}" in Workflows, where it can be filled in.`)
+    }
+    params = resolved.params
+  }
+  return ctx.runner.run(req.slug, { runId: req.runId, orchestratorSessionId: req.orchestratorSessionId, params })
+}
+
+function lastRunParams(ctx: Pick<WorkflowContext, 'runner' | 'workspaceRoot'>, slug: string, orchestratorSessionId?: string): Record<string, unknown> | undefined {
+  if (!orchestratorSessionId) return undefined
+  for (const runId of listRunIds(ctx.workspaceRoot, slug).reverse()) {
+    const run = workflowRunDetail(ctx, slug, runId, false)
+    if (run?.orchestratorSessionId === orchestratorSessionId) return run.params
+  }
+  return undefined
 }
 
 /** The workspace's default working folder (a new session without one of its own works there), if set */

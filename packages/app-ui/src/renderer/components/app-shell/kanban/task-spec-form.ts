@@ -16,6 +16,36 @@
 export const DEFAULT_REPAIR_ATTEMPTS = 3
 export const MAX_REPAIR_ATTEMPTS_CAP = 10
 
+/** The task fields a person can fill in before a plan is generated from them. */
+export interface GeneratedFields {
+  title: string
+  goal: string
+  acceptanceCriteria: string
+  maxRepairs: string
+}
+
+/**
+ * The task's fields once a plan was generated: what the person typed stays as typed, and the plan fills in the rest.
+ * `filled` holds what an earlier plan filled in: that is not the person's, so the new plan replaces it.
+ */
+export function fieldsAfterGenerate(
+  current: GeneratedFields,
+  spec: { title?: string; goal?: string; acceptance_criteria?: string; max_iterations?: number },
+  filled: Partial<GeneratedFields>,
+): { fields: GeneratedFields; filled: Partial<GeneratedFields> } {
+  const generated: Partial<GeneratedFields> = {
+    // A task always has a title and a goal, also when the plan names none
+    title: spec.title || current.title,
+    goal: spec.goal || current.goal,
+    acceptanceCriteria: spec.acceptance_criteria ?? '',
+    maxRepairs: spec.max_iterations?.toString() ?? '',
+  }
+  for (const field of ['title', 'goal', 'acceptanceCriteria', 'maxRepairs'] as const) {
+    if (current[field].trim() && current[field] !== filled[field]) delete generated[field]
+  }
+  return { fields: { ...current, ...generated }, filled: generated }
+}
+
 let _uid = 0
 /** Monotonic local row id (not the task node id). Shared so editor + conversions never collide. */
 export const uid = (): string => `st-${++_uid}`
