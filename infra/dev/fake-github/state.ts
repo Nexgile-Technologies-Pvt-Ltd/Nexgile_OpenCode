@@ -8,7 +8,7 @@ import type { FakeGitHubFixtures, FixtureAccount, FixtureInstallation, FixtureRe
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { accountLoginProblem } from './install-page.ts'
-import { bareRepoPath, buildFixtureRepo, commits, git, isAncestor, listBranches, revParse } from './repos.ts'
+import { bareRepoPath, branchSha, buildFixtureRepo, commits, git, isAncestor, listBranches, revParse } from './repos.ts'
 
 export const INSTALLATION_TOKEN_MINUTES = 60
 
@@ -408,7 +408,22 @@ export class FakeState {
 
   branches(fullName: string) { return listBranches(this.gitDir(fullName)) }
   sha(fullName: string, ref: string): string | null { return revParse(this.gitDir(fullName), ref) }
-  commits(fullName: string, ref: string, limit = 20) { return commits(this.gitDir(fullName), ref, limit) }
+  commits(fullName: string, ref: string, limit = 20) {
+    if (!/^[0-9a-f]{40}$/.test(ref)) return commits(this.gitDir(fullName), ref, limit)
+    return this.ofCommits(`log ${fullName} ${ref} ${limit}`, () => commits(this.gitDir(fullName), ref, limit), found => found.length > 0)
+  }
+
+  /**
+   * What `read` finds, kept: for what depends on commits alone, which never change. A list of pull requests starts
+   * several git processes for each of them, and on a busy machine 40 took longer than the 10 seconds an app waits.
+   */
+  private ofCommits<T>(key: string, read: () => T, keep: (value: T) => boolean): T {
+    if (this.byCommits.has(key)) return this.byCommits.get(key) as T
+    const value = read()
+    if (keep(value)) this.byCommits.set(key, value)
+    return value
+  }
+  private readonly byCommits = new Map<string, unknown>()
 
   // ─── pull requests ────────────────────────────────────────────────────
 
@@ -424,8 +439,8 @@ export class FakeState {
     return this.pulls.find(p => p.nodeId === nodeId)
   }
 
-  headSha(p: Pull): string | null { return p.frozenHeadSha ?? this.sha(p.repo, p.head) }
-  baseSha(p: Pull): string | null { return p.frozenBaseSha ?? this.sha(p.repo, p.base) }
+  headSha(p: Pull): string | null { return p.frozenHeadSha ?? branchSha(this.gitDir(p.repo), p.head) }
+  baseSha(p: Pull): string | null { return p.frozenBaseSha ?? branchSha(this.gitDir(p.repo), p.base) }
 
   /** GitHub's `mergeable`: whether head merges into base without conflicts. (Not `--quiet`: only Git 2.50 has it.) */
   mergeable(p: Pull): 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN' {
@@ -433,10 +448,12 @@ export class FakeState {
     const head = this.headSha(p)
     const base = this.baseSha(p)
     if (!head || !base) return 'UNKNOWN'
-    const dir = this.gitDir(p.repo)
-    if (isAncestor(dir, base, head)) return 'MERGEABLE'
-    const r = git(['merge-tree', '--write-tree', '--no-messages', base, head], { cwd: dir })
-    return r.code === 0 ? 'MERGEABLE' : r.code === 1 ? 'CONFLICTING' : 'UNKNOWN'
+    return this.ofCommits(`merge ${p.repo} ${base} ${head}`, () => {
+      const dir = this.gitDir(p.repo)
+      if (isAncestor(dir, base, head)) return 'MERGEABLE'
+      const r = git(['merge-tree', '--write-tree', '--no-messages', base, head], { cwd: dir })
+      return r.code === 0 ? 'MERGEABLE' : r.code === 1 ? 'CONFLICTING' : 'UNKNOWN'
+    }, found => found !== 'UNKNOWN')
   }
 
   /** The next number of a repository, which its issues and pull requests share. */

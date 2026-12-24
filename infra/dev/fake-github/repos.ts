@@ -6,7 +6,7 @@
  * failing test of hello-world, which this repository's own `bun test` must not run).
  */
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import type { FakeGitHubFixtures, FixtureRepository } from './fixtures.ts'
@@ -111,6 +111,18 @@ export function revParse(gitDir: string, ref: string): string | null {
   if (!existsSync(gitDir) || ref.startsWith('-')) return null
   const r = git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd: gitDir })
   return r.code === 0 ? r.stdout.trim() : null
+}
+
+/** The commit a branch stands on. A branch's file says it without a git process; a packed branch needs one. */
+export function branchSha(gitDir: string, branch: string): string | null {
+  if (branch.split('/').includes('..')) return null
+  try {
+    const sha = readFileSync(join(gitDir, 'refs', 'heads', ...branch.split('/')), 'utf8').trim()
+    if (/^[0-9a-f]{40}$/.test(sha)) return sha
+  } catch {
+    // no such file: the branch is packed, or there is none
+  }
+  return revParse(gitDir, `refs/heads/${branch}`)
 }
 
 export interface CommitInfo {
