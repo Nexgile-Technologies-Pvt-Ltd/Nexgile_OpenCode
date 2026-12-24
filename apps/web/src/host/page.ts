@@ -13,13 +13,18 @@ import type { BroadcastChannelLike, HostToast, NotificationApi, WebPage } from '
  */
 export const HOST_NOTICE_CLASS = 'web-host-notice'
 
+/** Whether another notice on the page holds these words, as its title ("Couldn't remove the file: You can only view …") or under it. */
+export function isSaid(message: string, toasts: ReadonlyArray<object>, ownId?: string | number): boolean {
+  return toasts.some(shown => {
+    const { id, title, description } = shown as { id?: string | number; title?: unknown; description?: unknown }
+    return id !== ownId && [title, description].some(text => typeof text === 'string' && text.includes(message))
+  })
+}
+
 export function showToast(notice: HostToast): void {
   if (!notice.unlessSaid) return show(notice)
   // The screen hears of the failure after this call: it has said what it wants to say by the next task
-  setTimeout(() => {
-    const said = toast.getToasts().some(shown => shown.id !== notice.id && 'title' in shown && shown.title === notice.message)
-    if (!said) show(notice)
-  }, 0)
+  setTimeout(() => { if (!isSaid(notice.message, toast.getToasts(), notice.id)) show(notice) }, 0)
 }
 
 function show({ message, description, kind, action, secondaryAction, sticky, id, onDismiss }: HostToast): void {

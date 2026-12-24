@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { toast } from '@/lib/host-toast'
-import { showToast } from '../page'
+import { isSaid, showToast } from '../page'
 
 const shown = () => toast.getToasts().map(entry => ('title' in entry ? entry.title : undefined))
 const nextTask = () => new Promise(resolve => setTimeout(resolve, 5))
@@ -19,6 +19,18 @@ describe('a notice the screen may say itself', () => {
     toast.error('Only the owner can change this.')
     await nextTask()
     expect(shown()).toEqual(['Only the owner can change this.'])
+  })
+
+  it("is left out when the screen's own words are around it, or it stands under a title", async () => {
+    const refused = 'You can only view this workspace, so that change was not made.'
+    showToast({ id: 'refused', kind: 'error', message: refused, unlessSaid: true })
+    toast.error(`Couldn't remove the file: ${refused}`)
+    await nextTask()
+    expect(shown()).toEqual([`Couldn't remove the file: ${refused}`])
+    expect(isSaid(refused, [{ id: 1, title: 'Not saved', description: refused }], 'refused')).toBe(true)
+    expect(isSaid(refused, [{ id: 1, title: 'Not saved' }], 'refused')).toBe(false)
+    // Its own notice of the press before does not count: the next refusal shows it again
+    expect(isSaid(refused, [{ id: 'refused', title: refused }], 'refused')).toBe(false)
   })
 
   it('is shown when the screen said nothing, or something else', async () => {
