@@ -141,11 +141,11 @@ async function pause(env: OldSpecsEnv, tx: OrgTx, plan: PlanRow, why: OldSpecPau
 /** It is running, waits for room, or is done, and then goes on with files that changed. */
 const worksByItself = (plan: Pick<PlanRow, 'state' | 'pause'>) => plan.state === 'running' || plan.state === 'done' || (plan.state === 'paused' && (plan.pause === 'daily_limit' || plan.pause === 'points'))
 
-/** The files of the plan as they are to be now, written. `only`: those it has, and no new ones. */
-export async function sortNow(tx: OrgTx, plan: PlanRow, userId: string, at: Date, only = false): Promise<{ rows: FileRow[]; tooMany: number }> {
+/** The files of the plan as they are to be now, written. `added`: with the new ones of its place, which only a person takes in. */
+export async function sortNow(tx: OrgTx, plan: PlanRow, userId: string, at: Date, { added }: { added: boolean }): Promise<{ rows: FileRow[]; tooMany: number }> {
   const before = (await readFiles(tx, plan.id)).map((r) => (r.state === 'comparing' && plan.agentJobId === null ? { ...r, state: 'waiting' as const } : r))
   const known = new Set(before.map((r) => r.fileId))
-  const files = (await filesNow(tx, plan, userId)).filter((f) => !only || known.has(f.id))
+  const files = (await filesNow(tx, plan, userId)).filter((f) => added || known.has(f.id))
   const { rows, tooMany } = sortFiles(before, files, await similarPairs(tx, files.map((f) => f.id)))
   const old = new Map(before.map((r) => [r.fileId, JSON.stringify(r)]))
   const changed = rows.filter((r) => old.get(r.fileId) !== JSON.stringify(r))
@@ -155,7 +155,7 @@ export async function sortNow(tx: OrgTx, plan: PlanRow, userId: string, at: Date
   for (const r of before) if (left.has(r.fileId)) await deleteFindings(tx, r.id)
   const there = new Set(rows.map((r) => r.fileId))
   await dropFiles(tx, plan.id, before.filter((r) => !there.has(r.fileId)).map((r) => r.id))
-  return { rows: await readFiles(tx, plan.id), tooMany: only ? plan.tooMany : tooMany }
+  return { rows: await readFiles(tx, plan.id), tooMany: added ? tooMany : plan.tooMany }
 }
 
 /** Near-copies of a file that was compared, which say nothing of their own: they are done without the agent. */
@@ -186,8 +186,8 @@ async function look(env: OldSpecsEnv, tx: OrgTx, planId: string, points: 'done' 
   if (!worksByItself(plan)) return
   if (points === 'full') return pause(env, tx, plan, 'points')
 
-  const { rows, tooMany } = await sortNow(tx, plan, userId, at, wasDone)
-  plan = { ...plan, tooMany, lookedAt: at }
+  const { rows } = await sortNow(tx, plan, userId, at, { added: false })
+  plan = { ...plan, lookedAt: at }
   await settleCopies(tx, plan, rows, at)
   const run = nextRun(rows)
   if (run.length === 0) {

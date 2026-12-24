@@ -703,6 +703,12 @@ describe('stopped, continued, changed', () => {
     await settle()
     expect(await read(s, p.id)).toMatchObject({ state: 'done', newFiles: 1 })
     expect(total(await read(s, p.id))).toBe(12)
+    // also while another file is compared again by itself
+    const again = requests.length
+    await change(ids[6]!, oldSpec('Rule book 7', { 7: 9 }))
+    await settle()
+    expect(asked(again)).toEqual([[name(7)]])
+    expect(await read(s, p.id)).toMatchObject({ state: 'done', newFiles: 1 })
     await started(s, p.id)
     await settle()
     expect(asked(at).at(-1)).toEqual(['new.docx'])

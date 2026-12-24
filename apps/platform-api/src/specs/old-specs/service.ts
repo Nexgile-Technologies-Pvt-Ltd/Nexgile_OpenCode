@@ -97,7 +97,7 @@ export async function createPlan(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
     throw refused('plan_exists', 'The files of this place are compared already.', { planId: (await planOfPlace(tx, projectId, at))?.id })
   }
   const plan = (await readPlan(tx, planId))!
-  const { rows, tooMany } = await sortNow(tx, plan, actor.userId, now)
+  const { rows, tooMany } = await sortNow(tx, plan, actor.userId, now, { added: true })
   await writePlan(tx, { ...plan, tooMany }, now)
   await said(tx, ctx, actor, plan, 'created', { files: rows.length })
   return { ...plan, tooMany }
@@ -122,10 +122,11 @@ export async function startPlan(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
   await ready()
   const at = new Date(ctx.now())
   await writeFiles(tx, plan, rows.filter((r) => r.state === 'failed').map((r) => ({ ...r, state: 'waiting' as const, tries: 0, error: null })), at)
-  const next: PlanRow = { ...plan, state: 'running', pause: null, error: null, budgetUsd, failures: 0, startedBy: actor.userId, startedAt: plan.startedAt ?? at, endedAt: null }
+  const { rows: files, tooMany } = await sortNow(tx, plan, actor.userId, at, { added: true })
+  const next: PlanRow = { ...plan, tooMany, state: 'running', pause: null, error: null, budgetUsd, failures: 0, startedBy: actor.userId, startedAt: plan.startedAt ?? at, endedAt: null }
   await writePlan(tx, next, at)
   await queueWork(tx, id)
-  await said(tx, ctx, actor, plan, plan.startedAt === null ? 'started' : 'continued', { files: rows.length })
+  await said(tx, ctx, actor, plan, plan.startedAt === null ? 'started' : 'continued', { files: files.length })
   return next
 }
 
@@ -169,7 +170,7 @@ async function findingCounts(tx: OrgTx, planId: string): Promise<Map<string, Cou
   return new Map(rows.map((r) => [r.planFileId, r]))
 }
 
-/** Files that were added to the place or have other words since they were sorted last; nobody asks while a plan works, which finds them itself. */
+/** Files that were added to the place or have other words since they were sorted last; none while a plan works, because a person can go on only once it is done. */
 async function newFilesOf(tx: OrgTx, plan: PlanRow, rows: readonly FileRow[], userId: string): Promise<number> {
   if (plan.state === 'running') return 0
   const before = new Map(rows.map((r) => [r.fileId, r]))

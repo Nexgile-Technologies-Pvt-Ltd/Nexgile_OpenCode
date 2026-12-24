@@ -209,8 +209,9 @@ confirmed and is written to the audit log.
 reads such a copy only if they may open the list and every row in it. When more than 100 of its rows have permissions of their own,
 nobody reads it: name the people yourself for such a list.
 
-**When the same people read the copies, some people read less here than in SharePoint.** A link for everybody in your company, a link
-for anyone, and "Everyone except external users" let nobody in yet. Nexgile leaves a person out when it is not sure.
+**When the same people read the copies, some people read less here than in SharePoint.** A link for everybody in your company and
+"Everyone except external users" let people in only when the app has `User.Read.All`, and a link for anyone lets nobody in. Nexgile
+leaves a person out when it is not sure.
 
 **When a file is deleted, or closed to the app,** the copy stays, and is marked with the day and the reason. For that Nexgile asks for the
 file by its number, with the same right.
