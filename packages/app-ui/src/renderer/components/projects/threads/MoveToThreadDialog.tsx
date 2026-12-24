@@ -19,6 +19,7 @@ import { navigate, routes } from '@/lib/navigate'
 import { unsavedEditorPaths } from '@/lib/workbench-bridge'
 import { moveChatToThreadRequestAtom, projectOpenThreadAtom, projectPageOpenTabsAtom } from '@/atoms/project-page'
 import { MOVE_REFUSAL_KEYS, type MoveToThreadTargets } from '@nexgile/shared/threads/review'
+import { refusalAfterPick } from './move-refusal'
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
@@ -97,7 +98,10 @@ export function MoveToThreadDialog({ workspaceId }: { workspaceId: string | null
                 aria-label={t('threads.move.project')}
                 value={project}
                 options={targets.projects.map(p => ({ value: p.id, label: p.name }))}
-                onValueChange={setProject}
+                onValueChange={(id) => {
+                  setProject(id)
+                  setRefusal(shown => refusalAfterPick(targets, shown))
+                }}
               />
             )}
             {targets && targets.projects.length === 1 && (
