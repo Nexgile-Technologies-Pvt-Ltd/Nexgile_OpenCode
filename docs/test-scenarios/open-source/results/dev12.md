@@ -5,7 +5,7 @@
 The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/mall-swarm) at `04c442fe3183` (Java, with Chinese comments and documents), which replaces
 [macrozheng/mall](https://github.com/macrozheng/mall) (Java). How it is done: [README](../README.md).
 
-54 pages pass, 15 were repaired, 0 are blocked, 105 are not checked yet.
+56 pages pass, 23 were repaired, 0 are blocked, 95 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -13,15 +13,15 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 46 of 47 | 10 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 0 of 9 | 34 of 40 | 222 of 313 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 12 of 13 | 57 of 60 | 8 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 71 of 140 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 0 of 10 | 37 of 124 | 41 of 152 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 75 of 140 | 1 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 0 of 10 | 39 of 124 | 41 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 24 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 24 of 110 | 0 of 10 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 25 of 110 | 0 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 10 of 13 | 74 of 80 | 0 of 0 |
-| Replacing an old system: batch jobs, lost programs, parity, data, switch-over (in depth) | 2 of 12 | 19 of 110 | 0 of 0 |
+| Replacing an old system: batch jobs, lost programs, parity, data, switch-over (in depth) | 12 of 12 | 110 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 8 of 86 | 0 of 0 |
-| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 29 of 72 | 0 of 0 |
+| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 33 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 38 of 122 |
 
 ## Accounts, organisations, roles and sign-in
@@ -120,5 +120,15 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 
 | Page | Result | What was checked |
 | --- | --- | --- |
+| [specs/batch-jobs](../../../../docs/specs/batch-jobs.md) | pass | 13 plan files incl. Control-M, Windows, crontab, JSON and wrong ones; plan of 500 jobs with a circle, a late job, a missing job and shared files; map with 25 drawings compared with the code; next export with changes; suggestions accepted once; times to measurements; rules of a chain by the agent; viewer and phone |
+| [specs/lost-programs](../../../../docs/specs/lost-programs.md) | fixed (#1314, `f42d4602f`) | Made-up old invoice program: agent session of 4 screens, 22 tried values and 3 questions compared with the program's code, pictures with covered parts, recording, broken file, document of 31 rules, phone, viewer; repaired: fields' limits missed by the agent's browser and nameless buttons in the list |
 | [specs/parity](../../../../docs/specs/parity.md) | pass | All 477 rules of 40 features decided on screen: agent run, pairs, by hand, split, dropped by a second person, proofs, CSV, Word, PDF, viewer, phone; only a role on one side was not tried |
+| [specs/parallel-runs](../../../../docs/specs/parallel-runs.md) | fixed (#1307, `590e5d05c`) | Twelve days of 3,000 differences uploaded on screen and by script; every decision, one taken back, a bug closed and back, an ended rule, two people at once, viewer, phone |
+| [specs/data-migration](../../../../docs/specs/data-migration.md) | pass | Mapping of 76 tables and 669 fields pasted, findings right (question mark, shorter type), agent drafted two tables with all 35 fields right, five rehearsals from CSV with a worse third, file with personal columns refused, wrong numbers, editor on phone, viewer and commenter read only, delete own and any, last approval refused until all 99 checks held, activity without values |
+| [specs/transition](../../../../docs/specs/transition.md) | fixed (#1316, `c29785395`) | Five steps and four kinds of record on screen as admin, editor, viewer, phone, keyboard, print; two editors at once; agent's answer about who owns an address corrected |
+| [specs/switch-over](../../../../docs/specs/switch-over.md) | fixed (`9be89bde4`) | Agent proposed 7 steps, people and deputies, circle refused, windows, clock shown twice in Berlin, rehearsal by four people with a failing step, no-go then go, real night with step 6 failing and four steps undone, record as document, PDF and Word read, viewer without buttons |
+| [specs/close-old-system](../../../../docs/specs/close-old-system.md) | fixed (`473cc3a66`) | As project admin: list with points of every kind, own point, proofs by sentence, link and file with their refusals, second person, 7 work items, closed with a reason (refused without one, refused for a future day; editor and commenter have no button), old project read-only everywhere, late proof while closed, dates ticked off as failed, worked and checked by a second person, opened again; the agent handed in 30 points in 185 s (4 interfaces, 26 jobs; 4 of 4 interfaces and the disabled timeout job hold in the code), 7 taken over; phone 390 |
+| [specs/compare-systems](../../../../docs/specs/compare-systems.md) | fixed (`d6e91cb1e`) | 48 pairs of 69 features, same / joined / not the same / take back / own pair, cart rules of both malls compared (13 rows, read against both codes), Markdown file read, feature taken out leaves no false not found, comparison deleted, viewer only reads, phone 390 |
+| [specs/platform-upgrades](../../../../docs/specs/platform-upgrades.md) | fixed (`3094d426b`) | Salesforce code uploaded as an archive and SAP exports in a repository read (13 components, call of API 30.0 with its line), risk changed with a reason, two made-up releases with Chinese names: touched, may be touched, not named, new, changed, gone; a person's word; passage opened; agent found 4 of 4 places in other words in 34 s; test plan, closed upgrade, viewer without buttons, editor on a phone 390 |
 | [cloud/database-export](../../../../docs/cloud/database-export.md) | pass | MySQL 8.4 export with 76 tables by the documented rights and command, import, version 2, triggers, damaged files refused, agent cites the trigger with file and line |
+| [cloud/platform-exports](../../../../docs/cloud/platform-exports.md) | fixed (#1328, `20a546e02`) | Made-up exports of ServiceNow, Power Platform and SAP with Chinese names in a repository: the agent named all rules, the inactive one and the damaged file in 36 s, all right; it wrote 9 numbered rules with 19 pieces of evidence that show the object, its id and the day of the export; the second version of the files marked exactly the changed limit and the job that is gone, the others went to the new file; no e-mail address or person in the words; password in a script masked (#1328), links to ServiceNow files without a wrong line |
