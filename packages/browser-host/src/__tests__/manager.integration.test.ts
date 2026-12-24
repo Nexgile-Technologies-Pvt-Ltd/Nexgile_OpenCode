@@ -130,6 +130,7 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
       port: 0,
       fetch(request, srv) {
         const url = new URL(request.url)
+        if (url.pathname === '/limits') return html('<title>Limits</title><input aria-label="Code" maxlength="4"><textarea aria-label="Reason" maxlength="5"></textarea><input aria-label="Amount" type="number" maxlength="2">')
         if (url.pathname.startsWith('/blocked')) {
           blockedHits.push(url.pathname)
           return html('<title>Blocked area</title><p>inside</p>')
@@ -434,6 +435,24 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     await manager.goBack(id)
     await manager.waitFor(id, { kind: 'url', value: `${origin}/`, timeoutMs: 5_000 })
     expect(manager.listInstances().find(info => info.id === id)?.canGoForward).toBe(true)
+  })
+
+  test('fill gets no more into a field than it takes, as a person at a keyboard, and says how much that is', async () => {
+    const id = await manager.createForSessionAsync('chat-1')
+    await manager.navigate(id, `${origin}/limits`)
+    const { nodes } = await manager.getAccessibilitySnapshot(id)
+    const fill = async (name: string, value: string) => {
+      const answer = await manager.fillElement(id, nodes.find(node => node.name === name)!.ref, value)
+      return [answer, await manager.evaluate(id, `document.querySelector('[aria-label="${name}"]').value`)]
+    }
+    expect(await fill('Code', 'ABC123')).toEqual([{ maxLength: 4 }, 'ABC1'])
+    expect(await fill('Code', 'ABC')).toEqual([{}, 'ABC'])
+    expect(await fill('Code', '客户号客户')).toEqual([{ maxLength: 4 }, '客户号客'])
+    // no half of an emoji, which takes two of the field's characters
+    expect(await fill('Code', 'abc😀')).toEqual([{ maxLength: 4 }, 'abc'])
+    expect(await fill('Reason', 'far too long')).toEqual([{ maxLength: 5 }, 'far t'])
+    // browsers look at maxlength only where text is typed
+    expect(await fill('Amount', '123456')).toEqual([{}, '123456'])
   })
 
   test('scroll, drag, back and forward, and secrets left as they are', async () => {

@@ -370,16 +370,22 @@ const CLEAR_VALUE_FN = `function() { /* craft:clear-value */
 /**
  * After typing: if the input does not hold the value (a controlled input re-rendered over the
  * keystrokes, or some went elsewhere), set it through the native setter so React picks it up.
+ *
+ * The setter ignores `maxlength`, which nobody at a keyboard gets past: a field with one gets no more
+ * than it takes, and `maxLength` in the answer says how much that is when the value was longer.
  */
 const SETTLE_VALUE_FN = `function(value) { /* craft:settle-value */
   const proto = this instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : this instanceof HTMLInputElement ? HTMLInputElement.prototype : null
   const isPassword = this instanceof HTMLInputElement && this.type === 'password'
-  if (proto && this.value !== value) {
-    Object.getOwnPropertyDescriptor(proto, 'value').set.call(this, value)
+  const limited = proto && this.maxLength >= 0 && (this instanceof HTMLTextAreaElement || ['text', 'search', 'url', 'tel', 'email', 'password'].includes(this.type))
+  const cut = limited && value.length > this.maxLength
+  const wanted = cut ? value.slice(0, this.maxLength).replace(/[\\uD800-\\uDBFF]$/, '') : value // no half of an emoji
+  if (proto && this.value !== wanted) {
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(this, wanted)
     this.dispatchEvent(new Event('input', { bubbles: true }))
   }
   this.dispatchEvent(new Event('change', { bubbles: true }))
-  return { isPassword }
+  return cut ? { isPassword, maxLength: this.maxLength } : { isPassword }
 }`
 
 /** Native <select>: choose by value, else by visible text. null = not a native select. */
@@ -1832,7 +1838,7 @@ export class BrowserCDP {
     }
   }
 
-  async fillElement(ref: string, value: string): Promise<ElementGeometry & { isPassword: boolean }> {
+  async fillElement(ref: string, value: string): Promise<ElementGeometry & { isPassword: boolean; maxLength?: number }> {
     const backendNodeId = this.requireBackendNodeId(ref)
 
     let objectId: string | undefined
@@ -1848,9 +1854,9 @@ export class BrowserCDP {
         await this.send('Input.dispatchKeyEvent', { type: 'keyUp', text: char })
       }
 
-      const settled = await this.callValue<{ isPassword?: boolean }>(objectId, SETTLE_VALUE_FN, [{ value }])
+      const settled = await this.callValue<{ isPassword?: boolean; maxLength?: number }>(objectId, SETTLE_VALUE_FN, [{ value }])
       const geometry = await this.getElementGeometry(ref)
-      return { ...geometry, isPassword: !!settled?.isPassword }
+      return { ...geometry, isPassword: !!settled?.isPassword, ...(settled?.maxLength === undefined ? {} : { maxLength: settled.maxLength }) }
     } catch (err) {
       this.log.error(`[browser-cdp] Fill failed for ${ref}:`, err)
       throw new Error(`Failed to fill ${ref}: ${err instanceof Error ? err.message : err}`)

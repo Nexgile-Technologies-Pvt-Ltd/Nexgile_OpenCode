@@ -235,7 +235,10 @@ export class ChromeBrowserController {
       },
       clickAt: async (x, y) => { await (await tab()).cdp.clickAtCoordinates(x, y) },
       drag: async (x1, y1, x2, y2) => (await tab()).cdp.drag(x1, y1, x2, y2),
-      fill: async (ref, value) => { await (await tab()).cdp.fillElement(ref, value) },
+      fill: async (ref, value) => {
+        const { maxLength } = await (await tab()).cdp.fillElement(ref, value)
+        return maxLength === undefined ? {} : { maxLength }
+      },
       type: async (text) => (await tab()).cdp.typeText(text),
       select: async (ref, value) => { await (await tab()).cdp.selectOption(ref, value) },
       setClipboard: async (text) => (await tab()).cdp.setClipboard(text),

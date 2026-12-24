@@ -540,6 +540,14 @@ describe('createBrowserTools', () => {
       expect(result.content[0].text).toContain('Active element after: input "email"')
     })
 
+    it('says how much a field takes when the value is longer, and echoes what the field holds', async () => {
+      mockFns.evaluate = fakePageEvaluate(fakeInput('text', { name: 'code' }))
+      mockFns.fill = async () => ({ maxLength: 4 })
+      const filled = (await executeTool(tools, 'browser_tool', { command: 'fill @e3 abc😀123' })).content[0].text
+      expect(filled).toContain('Filled element @e3 with "abc"\nValue length: 3 characters\nThe field takes at most 4 characters: the rest was not typed, as with a keyboard.')
+      expect(filled).not.toContain('123')
+    })
+
     // The result repeated the name with its length, and the agent reported that the name had been typed literally
     it('says that a test account\'s value was typed in place of its name', async () => {
       mockFns.evaluate = fakePageEvaluate(fakeInput('text', { name: 'user' }))

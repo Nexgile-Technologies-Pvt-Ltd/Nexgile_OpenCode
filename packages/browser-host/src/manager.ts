@@ -2887,12 +2887,12 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   }
 
   async fillElement(id: string, ref: string, value: string): Promise<BrowserTypeResult> {
-    const { account } = await this.withPage(id, (live, instance) => this.recordAction(instance, 'browser_fill', ref, async () => {
+    const { account, maxLength } = await this.withPage(id, (live, instance) => this.recordAction(instance, 'browser_fill', ref, async () => {
       const typed = await this.typedText(instance, live, value)
-      const { isPassword: _isPassword, ...geometry } = await this.typing(typed, () => live.cdp.fillElement(ref, typed.text))
-      return { geometry, account: typed.target?.name }
+      const { isPassword: _isPassword, maxLength, ...geometry } = await this.typing(typed, () => live.cdp.fillElement(ref, typed.text))
+      return { geometry, account: typed.target?.name, maxLength }
     }, filled => filled.geometry))
-    return account ? { account } : {}
+    return { ...(account ? { account } : {}), ...(maxLength === undefined ? {} : { maxLength }) }
   }
 
   async typeText(id: string, text: string): Promise<BrowserTypeResult> {

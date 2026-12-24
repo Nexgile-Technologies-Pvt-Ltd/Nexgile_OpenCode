@@ -185,7 +185,7 @@ export async function fillElement(this: BrowserPaneManager, id: string, ref: str
   try {
     await showTarget(this, instance, ref, false)
     const { text, account } = await this.resolveTypedText(instance, value)
-    const geometry = await instance.cdp.fillElement(ref, text)
+    const { maxLength, ...geometry } = await instance.cdp.fillElement(ref, text)
     instance.lastAction = {
       tool: 'browser_fill',
       ref,
@@ -193,7 +193,7 @@ export async function fillElement(this: BrowserPaneManager, id: string, ref: str
       geometry,
       timestamp: Date.now(),
     }
-    return account ? { account } : {}
+    return { ...(account ? { account } : {}), ...(maxLength === undefined ? {} : { maxLength }) }
   } catch (error) {
     instance.lastAction = {
       tool: 'browser_fill',

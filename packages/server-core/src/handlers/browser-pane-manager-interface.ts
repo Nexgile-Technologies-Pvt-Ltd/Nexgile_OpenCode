@@ -34,6 +34,8 @@ export interface BrowserClickResult {
 /** The test account whose value `fill` or `type` typed, when the text was its name (BRW-12). */
 export interface BrowserTypeResult {
   account?: string
+  /** `fill` only: the value was longer than the field takes, and only this many characters were typed. */
+  maxLength?: number
 }
 
 export interface BrowserScreenshotOptions {

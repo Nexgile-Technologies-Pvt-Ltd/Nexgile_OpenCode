@@ -1884,19 +1884,22 @@ async function executeSingleCommand(args: {
     if (!ref || value === undefined) throw new Error('fill requires ref and value. Example: fill @e5 hello world');
 
     const before = await getPageMetrics(fns);
-    const account = (await fns.fill(ref, value))?.account;
+    const { account, maxLength } = (await fns.fill(ref, value)) ?? {};
     const after = await getPageMetrics(fns);
 
     // fill focuses its target, so the focused field afterwards is the one filled. Echo the
     // value only when that field is known not to be a password, so secrets stay out of transcripts.
     // A test account's name is said to have been replaced: read as typed, it was reported as a failure.
+    // A field with a maxlength holds the start of a longer value (and no half of an emoji).
+    const held = maxLength === undefined ? value : value.slice(0, maxLength).replace(/[\uD800-\uDBFF]$/, '');
     const summary = after?.activeElementIsPassword
       ? [`${PASSWORD_FILL_MARKER} ${ref} (${account ? valueOfAccount(account) : `${value.length} characters`})`]
       : account
         ? [`Filled element ${ref} with ${valueOfAccount(account)}`]
         : after
-          ? [`Filled element ${ref} with "${value}"`, `Value length: ${value.length} characters`]
+          ? [`Filled element ${ref} with "${held}"`, `Value length: ${held.length} characters`]
           : [`Filled element ${ref} (${value.length} characters)`];
+    if (maxLength !== undefined) summary.push(`The field takes at most ${maxLength} characters: the rest was not typed, as with a keyboard.`);
 
     return {
       output: [

@@ -213,7 +213,9 @@ export const WantedThingJson = z.strictObject({
   key: z.string().max(600),
   kind: z.enum(WANTED_KINDS),
   screenId: Id.nullable(),
+  /** The screen that is missing (`screen`), the button (`leads`), the field (`limit`, `empty`) or the screen without a picture. */
   name: z.string().nullable(),
+  /** Only of a screen that is missing: the button that leads there. */
   button: z.string().nullable(),
   missing: z.enum(['taken', 'refused', 'both']).nullable(),
 })
@@ -401,7 +403,7 @@ export const SeenProgramScreen = {
       z.strictObject({
         name: line(L.nameChars).describe('Its label as the screen writes it'),
         kind: z.enum(PROGRAM_FIELD_KINDS),
-        maxLength: z.number().int().min(1).max(L.maxLength).optional().describe('Only when the page itself limits it'),
+        maxLength: z.number().int().min(1).max(L.maxLength).optional().describe('Only when the page itself limits it: `fill` says so when a value is longer'),
         options: z.array(line(L.nameChars)).max(L.options).optional().describe('Of a choice'),
       }),
     )

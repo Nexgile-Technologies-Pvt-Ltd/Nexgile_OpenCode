@@ -29852,7 +29852,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "string",
               },
               "maxLength": {
-                "description": "Only when the page itself limits it",
+                "description": "Only when the page itself limits it: \`fill\` says so when a value is longer",
                 "minimum": 1,
                 "type": "integer",
               },
