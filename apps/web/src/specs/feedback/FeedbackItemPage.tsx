@@ -4,7 +4,7 @@
  * its links, and when it was sent and last changed.
  *
  * People who may triage change its status and theme, mark it a duplicate of another item (by key) or take that back,
- * and add or remove links. Every change sends the version they saw (`updatedAt`): when someone changed the item
+ * and add or remove links. They and, for an hour, the item's sender add files (`FeedbackFiles`). Every change sends the version they saw (`updatedAt`): when someone changed the item
  * meanwhile the page shows it as it is now and says so, and nothing of theirs was changed.
  *
  * An outsider's name and email reach only people who may triage (the server leaves them out for the others).
@@ -14,12 +14,13 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, FEEDBACK_ATTACHMENT_IMAGE_TYPES, type FeedbackItem, type FeedbackLink, type FeedbackStatus, type Spec, type SpecProjectDetail, type Theme } from '@nexgile/platform-client'
+import { createIdempotencyKey, type FeedbackAttachment, type FeedbackItem, type FeedbackLink, type FeedbackStatus, type Spec, type SpecProjectDetail, type Theme } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { useSession } from '../../shell/session'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
@@ -29,8 +30,11 @@ import { MentionedIn } from '../design-docs/MentionedIn'
 import { AddFeedbackLink, FeedbackLinksView, removeFeedbackLink, withLink } from './FeedbackLinks'
 import { findItemByKey } from './lookups'
 import { detailsOf, feedbackProblem, isFeedbackKey, mayTriage, quoteProblem, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, submitterWords, type FeedbackProblem } from './model'
+import { FeedbackFiles } from './FeedbackFiles'
+import { mayAddFiles } from './files'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, StatusBadge } from './parts'
 import { QuotedBody, QuoteForm, QuoteList, useBodySelection } from './quotes'
+import { useAppliedFeedback } from '../agent/chat/applied'
 import { useAgentContext } from '../agent/chat/drawer-state'
 
 export interface FeedbackItemViewProps {
@@ -46,6 +50,8 @@ export interface FeedbackItemViewProps {
   conflict?: boolean
   linkBusy?: string | null
   addLink?: ReactNode
+  /** The item's files, with **Add files** for its sender and people who may triage (`FeedbackFiles`). */
+  files?: ReactNode
   /** The text's element, where a selection becomes the words to quote. */
   bodyRef?: RefObject<HTMLParagraphElement>
   /** **Quote in theme**, for people who may triage. */
@@ -59,8 +65,6 @@ export interface FeedbackItemViewProps {
   onDuplicate(key: string): void
   onRemoveLink(linkId: string): void
 }
-
-const IMAGE_TYPES: readonly string[] = FEEDBACK_ATTACHMENT_IMAGE_TYPES
 
 function Section({ title, children, name }: { title: string; children: ReactNode; name: string }) {
   return (
@@ -176,26 +180,7 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
         </Section>
       )}
 
-      {item.attachments.length > 0 && (
-        <Section title={t('specs.feedback.item.files')} name="files">
-          <ul className="flex flex-col gap-3" data-feedback-files="">
-            {item.attachments.map((file) => (
-              <li key={file.id} className="flex flex-col gap-1 text-label-sm" data-feedback-file={file.status}>
-                {file.status === 'ready' && IMAGE_TYPES.includes(file.contentType) ? (
-                  <>
-                    <a href={file.url} target="_blank" rel="noopener noreferrer" className="break-words underline underline-offset-2">{file.name}</a>
-                    <img src={file.url} alt={file.name} loading="lazy" className="max-h-96 max-w-full self-start rounded-md border border-border object-contain" {...(file.width && file.height ? { width: file.width, height: file.height } : {})} />
-                  </>
-                ) : file.status === 'ready' ? (
-                  <a href={file.url} download={file.name} className="break-words underline underline-offset-2">{file.name}</a>
-                ) : (
-                  <span className="break-words text-foreground/70">{file.status === 'refused' ? t('specs.feedback.item.fileRefused', { name: file.name }) : t('specs.feedback.item.fileChecking', { name: file.name })}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
+      {props.files}
 
       <Section title={t('specs.feedback.item.links')} name="links">
         <FeedbackLinksView orgSlug={orgSlug} projectKey={projectKey} links={item.links} canTriage={canTriage} busy={props.linkBusy} onRemove={props.onRemoveLink} />
@@ -210,6 +195,7 @@ type Load = { status: 'loading' } | { status: 'notFound' } | { status: 'error'; 
 function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; project: SpecProjectDetail; itemKey: string; client: SpecsClient }) {
   const { t } = useTranslation()
   const canTriage = mayTriage(project)
+  const me = useSession().session?.user.id ?? ''
   const [load, setLoad] = useState<Load>({ status: 'loading' })
   const [themes, setThemes] = useState<readonly Theme[]>([])
   const [busy, setBusy] = useState(false)
@@ -241,6 +227,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   useEffect(() => {
     void read()
   }, [read])
+  useAppliedFeedback(org.orgId, () => void read())
   useEffect(() => {
     void client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then((answer) => setThemes(answer.items), () => {})
   }, [client, org.orgId, project.id])
@@ -293,6 +280,14 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   }
 
   const withLinks = (links: readonly FeedbackLink[]) => setLoad({ status: 'ready', item: { ...item, links: [...links] } })
+
+  // files are added beside other changes: a later answer never takes back a file an earlier one brought
+  const withFiles = (files: FeedbackAttachment[]) =>
+    setLoad((current) => {
+      if (current.status !== 'ready') return current
+      const missing = current.item.attachments.filter((a) => a.status === 'ready' && !files.some((f) => f.id === a.id))
+      return { status: 'ready', item: { ...current.item, attachments: [...missing, ...files] } }
+    })
 
   async function quote(input: { themeId: string; text: string; start: number; end: number }) {
     if (quoteBusy) return
@@ -348,6 +343,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
         conflict={conflict}
         linkBusy={linkBusy}
         addLink={canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'item', id: item.id }} specs={specs.items as readonly Spec[]} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
+        files={<FeedbackFiles client={client} orgId={org.orgId} itemId={item.id} files={item.attachments} canAdd={mayAddFiles(item, me, canTriage, now)} onFiles={withFiles} />}
         bodyRef={bodyRef}
         quoteForm={canTriage ? <QuoteForm key={quoteForms} body={item.body} themes={themes} picked={picked} busy={quoteBusy === 'new'} problem={quoteFailure} onQuote={(input) => void quote(input)} /> : null}
         quoted={quoted}

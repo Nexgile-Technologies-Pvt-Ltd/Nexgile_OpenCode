@@ -139,6 +139,9 @@ export function ThemeCaseSection(props: ThemeCaseSectionProps) {
   const id = useId()
   const c = theme.case
   const [mode, setMode] = useState<Mode>('read')
+  // the case the open form began with: the page may read the theme again meanwhile (the agent's draft was applied), and
+  // saving then says that the case changed instead of writing over it
+  const [base, setBase] = useState<ThemeCaseDetail | null>(c)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<CaseProblem | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -162,6 +165,7 @@ export function ThemeCaseSection(props: ThemeCaseSectionProps) {
   }
   const open = (next: Mode) => {
     setProblem(null)
+    setBase(c)
     setMode(next)
   }
   async function send(call: () => Promise<ThemeCaseDetail | null>) {
@@ -193,15 +197,14 @@ export function ThemeCaseSection(props: ThemeCaseSectionProps) {
 
       {mode === 'edit' ? (
         <CaseForm
-          key={c?.updatedAt ?? 'new'}
-          initial={c}
+          initial={base}
           busy={busy}
           problem={problem}
           onCancel={close}
           onSave={(draft, over) => {
             const found = fieldsOf(draft)
             if ('problem' in found) return setProblem(found.problem)
-            const updatedAt = over !== undefined ? over : (c?.updatedAt ?? null)
+            const updatedAt = over !== undefined ? over : (base?.updatedAt ?? null)
             void send(async () => (await client.call('specs.themeCases.save', { params, body: { state: draft.state, ...found.fields, updatedAt } })).case)
           }}
           onReload={() => {

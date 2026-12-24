@@ -142,7 +142,7 @@ describe('buttons follow the role', () => {
   test("a Viewer's item page shows the status and theme but no triage controls, and no outsider's contact details reach it", () => {
     const viewer = itemView({ canTriage: false, item: item(1, { submitter: { kind: 'external' } }) })
     expect(viewer).not.toContain('<select')
-    expect(textOf(viewer)).toContain('Someone outside the organisation')
+    expect(textOf(viewer)).toContain('someone outside the organisation')
     const editor = itemView({ canTriage: true })
     expect(editor).toContain('<select')
     expect(textOf(editor)).toContain('Mark as duplicate')

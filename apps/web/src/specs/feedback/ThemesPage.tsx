@@ -32,6 +32,7 @@ import {
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { useAppliedFeedback } from '../agent/chat/applied'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { PRIORITY_KEYS } from '../items/model'
@@ -300,6 +301,7 @@ function ThemesController({ org, project, client }: { org: CurrentOrg; project: 
     if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
     void load()
   }, [filters, load])
+  useAppliedFeedback(org.orgId, () => void load())
 
   async function create(values: { title: string; description: string | null }) {
     setBusy(true)

@@ -65,6 +65,7 @@ import { saveBlobAs } from '../../../settings/audit-export'
 import { knowledgeContentTypeOf } from '../../knowledge/model'
 import type { AgentProblem } from '../model'
 import { noteAgentRefusal } from '../readiness'
+import { announceAppliedProposal } from './applied'
 import { browserTimeZone, chatFileName } from './history'
 import { applyProblem, chatProblem, historyProblem, openProblem, sendProblem } from './model'
 import type { CardAnswers } from './questions'
@@ -1063,6 +1064,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         if (stopped) return null
         set({ busy: false })
         if (state.chatId === chatId) replaceMessage(out.message)
+        if (out.proposal.applied) announceAppliedProposal({ orgId: o.orgId, kind: out.proposal.kind })
         return out.proposal
       } catch (error) {
         if (stopped) return null

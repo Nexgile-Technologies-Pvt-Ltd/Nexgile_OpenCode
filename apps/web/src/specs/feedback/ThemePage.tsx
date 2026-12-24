@@ -34,6 +34,7 @@ import { QuoteList } from './quotes'
 import { ThemeCaseSection } from './theme-case'
 import { ThemeDetails, useThemeChoices, type ThemeChoices } from './theme-fields'
 import { countsWords, ThemeForm } from './ThemesPage'
+import { useAppliedFeedback } from '../agent/chat/applied'
 import { useAgentContext } from '../agent/chat/drawer-state'
 
 export const THEME_ITEMS_PAGE = 100
@@ -227,6 +228,7 @@ function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; 
   useEffect(() => {
     void read()
   }, [read])
+  useAppliedFeedback(org.orgId, () => void read())
   // the agent drawer reads this theme first (AGT-1)
   useAgentContext(load.status === 'ready' ? { context: { kind: 'theme', themeId: load.theme.id }, label: `${load.theme.key} ${load.theme.title}` } : null)
 

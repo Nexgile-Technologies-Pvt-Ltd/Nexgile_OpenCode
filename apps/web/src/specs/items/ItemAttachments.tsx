@@ -81,6 +81,34 @@ function AttachmentPreview({ attachment, kind }: { attachment: AttachmentSummary
   )
 }
 
+/** A file being attached, or one that could not be: how far it is, or why it failed with **Retry** and **Remove**. */
+export function UploadRow({ upload, reason, onRetry, onRemove }: { upload: ItemUpload; reason?: (reason: AttachmentUploadError['reason']) => string; onRetry(id: string): void; onRemove(id: string): void }) {
+  const { t } = useTranslation()
+  const { id, name, state } = upload
+  return (
+    <li className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 text-label-sm" data-item-upload={state.phase}>
+      <span className="min-w-0 truncate font-medium">{name}</span>
+      {state.phase === 'failed' ? (
+        <>
+          <span role="alert" className="text-destructive" data-item-upload-reason={state.reason}>{t((reason ?? attachmentFailureKey)(state.reason))}</span>
+          {state.retryable && (
+            <SecondaryButton className="h-6 px-1.5 text-label-sm" onClick={() => onRetry(id)} data-item-upload-retry="">
+              {t('specs.editor.attachments.retry')}
+            </SecondaryButton>
+          )}
+          <SecondaryButton className="h-6 px-1.5 text-label-sm" onClick={() => onRemove(id)} data-item-upload-remove="">
+            {t('specs.editor.attachments.remove')}
+          </SecondaryButton>
+        </>
+      ) : (
+        <span role="status" className="text-foreground/70">
+          {state.phase === 'checking' ? t('specs.workItems.attachments.checking') : t('specs.workItems.attachments.uploading', { percent: state.percent })}
+        </span>
+      )}
+    </li>
+  )
+}
+
 export function ItemAttachmentsView(props: ItemAttachmentsViewProps) {
   const { t } = useTranslation()
   const headingId = useId()
@@ -140,26 +168,7 @@ export function ItemAttachmentsView(props: ItemAttachmentsViewProps) {
             </li>
           ))}
           {props.uploads.map((u) => (
-            <li key={u.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 text-label-sm" data-item-upload={u.state.phase}>
-              <span className="min-w-0 truncate font-medium">{u.name}</span>
-              {u.state.phase === 'failed' ? (
-                <>
-                  <span role="alert" className="text-destructive" data-item-upload-reason={u.state.reason}>{t(attachmentFailureKey(u.state.reason))}</span>
-                  {u.state.retryable && (
-                    <SecondaryButton className="h-6 px-1.5 text-label-sm" onClick={() => props.onRetryUpload(u.id)} data-item-upload-retry="">
-                      {t('specs.editor.attachments.retry')}
-                    </SecondaryButton>
-                  )}
-                  <SecondaryButton className="h-6 px-1.5 text-label-sm" onClick={() => props.onRemoveUpload(u.id)} data-item-upload-remove="">
-                    {t('specs.editor.attachments.remove')}
-                  </SecondaryButton>
-                </>
-              ) : (
-                <span role="status" className="text-foreground/70">
-                  {u.state.phase === 'checking' ? t('specs.workItems.attachments.checking') : t('specs.workItems.attachments.uploading', { percent: u.state.percent })}
-                </span>
-              )}
-            </li>
+            <UploadRow key={u.id} upload={u} onRetry={props.onRetryUpload} onRemove={props.onRemoveUpload} />
           ))}
         </ul>
       )}

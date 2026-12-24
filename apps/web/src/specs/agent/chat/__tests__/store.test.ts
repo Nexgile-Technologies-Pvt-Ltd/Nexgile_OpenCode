@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { AgentChat, AgentChatMessage, AgentChatProposal } from '@nexgile/platform-client'
+import { changedFeedback, PROPOSAL_APPLIED } from '../applied'
 import { chatTitleOf, createChatStore, RECONNECT_MAX_MS, RECONNECT_MS, type ChatClient } from '../store'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
@@ -414,6 +415,31 @@ describe('the open chat', () => {
     expect(await store.apply(A, 'p1')).toEqual(applied)
     expect(calls.at(-1)).toEqual({ route: 'specs.agentChats.apply', input: { params: { orgId: ORG, chatId: CHAT, messageId: A }, body: { proposalId: 'p1' } }, opts: { idempotencyKey: 'key-1' } })
     expect(store.snapshot().messages[0]!.proposals[0]!.applied?.suggestionIds).toEqual([Q])
+  })
+
+  test('an applied change to a theme is said on the window, so the open theme’s page reads it again; a refused one is not', async () => {
+    const proposal = { id: 'p1', kind: 'feedback' as const, summary: 'A draft', change: { tool: 'update_feedback_theme' as const, theme: { id: Q, number: 1, title: 'Refund reasons' }, fields: {} }, reason: null, applied: null }
+    const applied = { ...proposal, applied: { at: AT } }
+    let refused = true
+    const { store } = setup({
+      'specs.agentChats.get': () => ({ chat: chat(), messages: [message({ status: 'done', proposals: [proposal as never] })] }),
+      'specs.agentChats.apply': () => (refused ? { status: 403, code: 'forbidden' } : { message: message({ status: 'done', proposals: [applied as never] }), proposal: applied }),
+    })
+    const heard: Event[] = []
+    const before = globalThis.window
+    const page = new EventTarget()
+    page.addEventListener(PROPOSAL_APPLIED, (event) => void heard.push(event))
+    globalThis.window = page as never
+    try {
+      await store.open(CHAT)
+      await store.apply(A, 'p1')
+      expect(heard).toEqual([])
+      refused = false
+      await store.apply(A, 'p1')
+    } finally {
+      globalThis.window = before
+    }
+    expect(heard.map((event) => [changedFeedback(event, ORG), changedFeedback(event, OTHER)])).toEqual([[true, false]])
   })
 
   test('AGT-2.2: a confirmed move or delete sends confirm: true; refused without it, the sentence says to confirm', async () => {

@@ -237,7 +237,7 @@ type T = (key: string, values?: Record<string, unknown>) => string
 
 /**
  * Who sent an item, in words. An outsider's name and email are in the answer only for people who may triage; without
- * them the item reads "Someone outside the organisation".
+ * them the item reads "someone outside the organisation".
  */
 export function submitterWords(submitter: FeedbackSubmitter, t: T): string {
   switch (submitter.kind) {

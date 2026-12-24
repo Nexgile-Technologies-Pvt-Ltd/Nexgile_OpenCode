@@ -13,6 +13,9 @@
  *   work item that lists the theme's item keys, and the theme page links to it.
  * - WI-7: on an item and on a theme, an Editor links a web address with an optional title (an `http:` address is
  *   refused in words); it shows its host and opens in a new tab; a Viewer reads it without Remove; Remove; axe.
+ * - Files: a Viewer sends feedback, opens it from the notice and adds a screenshot and a CSV file; a page named `.png`
+ *   and a text file with a credential are refused with their reasons; an Editor adds one to an outsider's item; another
+ *   Viewer sees the files without **Add files**; an hour after sending the sender has no button either; axe, 320 px.
  * - A8 (with runner containers, `NEXGILE_DEV_RUNNERS=provider`; skipped without): **Suggest themes** with a scripted
  *   model: proposals grouped by theme, nothing changes until Accept; an item triaged meanwhile is Stale with no
  *   Accept; **Accept all** makes the new theme once; a Viewer sees the proposals without buttons; axe.
@@ -181,6 +184,61 @@ test('A1, A7, A13, A18, C2: the public form and New feedback land in one inbox; 
   const stored = await itemOf(team, project.id, 'FB-1')
   expect(stored).toMatchObject({ source: 'web_form', title: `Export breaks ${MARKUP} ${WORLD}`, submitter: { kind: 'external', name: 'Zoë Ñúñez', email: 'zoe+feedback@example.com' } })
   console.log(`[sag-05] A1/A7/A13/A18/C2: form link ${link.pathname.length} chars, FB-1 web form and FB-2 member, rotated link not found`)
+})
+
+test('Files: the sender and an Editor add files to an item on its page; refusals say why; the others only read', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: SECOND, orgRole: 'viewer' }, { email: VIEWER, orgRole: 'viewer' }])
+  const project = await newProject(team, 'FBF', { [EDITOR]: 'editor', [SECOND]: 'viewer', [VIEWER]: 'viewer' })
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+  const viewer = team.people[VIEWER]!.page
+  await viewer.goto(feedbackPath(team, project.key))
+  await viewer.locator('[data-new-feedback-open]').click()
+  await viewer.locator('[data-new-feedback] input[name="title"]').fill('The refund list is wrong')
+  await viewer.locator('[data-new-feedback] textarea[name="body"]').fill('See the files.')
+  await viewer.locator('[data-new-feedback-send]').click()
+  await viewer.locator('[data-feedback-sent-open]').click()
+  await expect(viewer.locator('[data-feedback-item="FB-1"]')).toBeVisible()
+
+  const picker = (page: Page) => page.locator('[data-feedback-files-input]')
+  const files = (page: Page) => page.locator('[data-feedback-file="ready"]')
+  await picker(viewer).setInputFiles([
+    { name: 'refunds 💳.png', mimeType: 'image/png', buffer: png },
+    { name: 'refunds.csv', mimeType: 'text/csv', buffer: Buffer.from('id;reason\n1;ok\n') },
+  ])
+  await expect(files(viewer)).toHaveCount(2, { timeout: 30_000 })
+  await expect(viewer.getByRole('img', { name: 'refunds 💳.png' })).toBeVisible()
+  await expect.poll(() => viewer.getByRole('img', { name: 'refunds 💳.png' }).evaluate(img => (img as HTMLImageElement).naturalWidth)).toBe(1)
+
+  // refused with the reason, the good ones stay
+  await picker(viewer).setInputFiles([
+    { name: 'page.png', mimeType: 'image/png', buffer: Buffer.from(MARKUP) },
+    { name: 'settings.txt', mimeType: 'text/plain', buffer: Buffer.from(`token = ghp_${'a1B2c3D4e5'.repeat(4).slice(0, 36)}\n`) },
+  ])
+  await expect(viewer.locator('[data-item-upload-reason="typeNotAllowed"]')).toHaveText(en('specs.feedback.files.typeNotAllowed'), { timeout: 30_000 })
+  await expect(viewer.locator('[data-item-upload-reason="secretFound"]')).toHaveText(en('specs.editor.attachments.secretFound'), { timeout: 30_000 })
+  await expectNoSeriousViolations(viewer)
+  await viewer.setViewportSize({ width: 320, height: 700 })
+  expect(await viewer.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await viewer.reload()
+  await expect(files(viewer)).toHaveCount(2)
+  await expect(viewer.locator('[data-feedback-file="refused"]')).toHaveCount(2)
+
+  // an Editor adds one to it; another Viewer reads all three and has no button; the refused ones are the sender's alone
+  const editor = team.people[EDITOR]!.page
+  await editor.goto(itemPath(team, project.key, 'FB-1'))
+  await picker(editor).setInputFiles([{ name: 'answer.txt', mimeType: 'text/plain', buffer: Buffer.from('We saw it.') }])
+  await expect(files(editor)).toHaveCount(3, { timeout: 30_000 })
+  const other = team.people[SECOND]!.page
+  await other.goto(itemPath(team, project.key, 'FB-1'))
+  await expect(files(other)).toHaveCount(3)
+  await expect(other.locator('[data-feedback-file="refused"]')).toHaveCount(0)
+  await expect(other.locator('[data-feedback-add-files]')).toHaveCount(0)
+
+  // an hour later the sender reads only
+  await viewer.clock.install({ time: Date.now() + 61 * 60_000 })
+  await viewer.reload()
+  await expect(files(viewer)).toHaveCount(3)
+  await expect(viewer.locator('[data-feedback-add-files]')).toHaveCount(0)
 })
 
 test('A4: two Editors change one item at once; the second is told, sees the first change, and nothing is lost', async ({ browser, specsTeam }) => {

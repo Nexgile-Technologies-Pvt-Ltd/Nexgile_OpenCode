@@ -249,3 +249,32 @@ test('SCP-8: two people on one case: the second one’s words stay, and they tak
   await form(second).locator('[data-case-conflict-reload]').click()
   await expect(section(second)).toHaveAttribute('data-theme-case', 'no')
 })
+
+test('SCP-8: a draft applied from the agent’s answer shows on the open page; words typed meanwhile stay, and saving says the case changed', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const { team, client, make, open } = await world(browser, specsTeam, 'CSD')
+  const theme = await make('Refund reasons', 1)
+  const editor = team.people[EDITOR]!.page
+  team.people[EDITOR]!.consoleGuard.allow(/\/case$/)
+  await open(editor, theme.key)
+  await expect(section(editor).locator('[data-case-empty]')).toBeVisible()
+  /** What **Update theme** under an answer does: the server writes the case, and the drawer says so on the window. */
+  const applied = async (problem: string) => {
+    const seen = (await client.call('specs.themes.get', { params: { orgId: team.orgId, themeId: theme.id } })).theme.case
+    await client.call('specs.themeCases.save', { params: { orgId: team.orgId, themeId: theme.id }, body: { state: 'working', problem, updatedAt: seen?.updatedAt ?? null } })
+    await editor.evaluate((orgId) => window.dispatchEvent(new CustomEvent('nexgile:proposal-applied', { detail: { orgId, kind: 'feedback' } })), team.orgId)
+  }
+  await applied('From the agent')
+  await expect(field(editor, 'problem')).toHaveText('From the agent')
+
+  await section(editor).locator('[data-case-edit]').click()
+  await text(editor, 'risks').fill('Typed by hand')
+  // the page reads the theme again under the open form
+  await Promise.all([editor.waitForResponse((answer) => answer.request().method() === 'GET' && answer.url().endsWith(`/${theme.id}`)), applied('From the agent, again')])
+  await expect(text(editor, 'risks')).toHaveValue('Typed by hand')
+  await form(editor).locator('[data-case-save]').click()
+  await expect(form(editor).locator('[data-case-conflict]')).toContainText(en('specs.cases.errors.conflict'))
+  await expect(text(editor, 'risks')).toHaveValue('Typed by hand')
+  await form(editor).locator('[data-case-conflict-over]').click()
+  await expect(field(editor, 'risks')).toHaveText('Typed by hand')
+})

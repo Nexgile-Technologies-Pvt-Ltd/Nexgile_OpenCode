@@ -79,8 +79,8 @@ describe('who sent an item', () => {
   test("an outsider: name and email for people who may triage; without them (a viewer's answer) never a guess", () => {
     expect(submitterWords({ kind: 'external', name: 'Rae', email: 'rae@example.com' }, t)).toBe('Rae (rae@example.com)')
     expect(submitterWords({ kind: 'external', name: null, email: 'rae@example.com' }, t)).toBe('rae@example.com')
-    expect(submitterWords({ kind: 'external' }, t)).toBe('Someone outside the organisation')
-    expect(submitterWords({ kind: 'external', name: '  ', email: '' }, t)).toBe('Someone outside the organisation')
+    expect(submitterWords({ kind: 'external' }, t)).toBe('someone outside the organisation')
+    expect(submitterWords({ kind: 'external', name: '  ', email: '' }, t)).toBe('someone outside the organisation')
   })
 })
 

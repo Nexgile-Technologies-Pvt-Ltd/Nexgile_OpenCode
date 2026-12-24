@@ -22,6 +22,7 @@ import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
 import { canCancel } from '../agent/model'
 import { addToChat, addToChatShown } from '../agent/chat/add-to-chat'
+import { useAppliedFeedback } from '../agent/chat/applied'
 import { refOfItem } from '../agent/chat/references'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -170,7 +171,12 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
           )}
         </div>
       </div>
-      {props.sent && <Notice tone="info">{t('specs.feedback.new.sent', { key: props.sent.key })}</Notice>}
+      {props.sent && (
+        <Notice tone="info">
+          {t('specs.feedback.new.sent', { key: props.sent.key })}{' '}
+          <ShellLink href={feedbackItemPath(orgSlug, projectKey, props.sent.key)} className="underline underline-offset-2" data-feedback-sent-open="">{t('specs.feedback.new.addFiles')}</ShellLink>
+        </Notice>
+      )}
       {props.newFeedback}
       {props.proposals}
       <Filters filters={filters} themes={themes} onFilters={props.onFilters} />
@@ -327,6 +333,7 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
     void load(filters)
     loadThemes()
   }, [filters, load, loadThemes])
+  useAppliedFeedback(org.orgId, reloadAll)
 
   const suggest = useSuggestStore(client, org.orgId, project.id, reloadAll)
   const suggestState = useSyncExternalStore(suggest.subscribe, suggest.snapshot, suggest.snapshot)

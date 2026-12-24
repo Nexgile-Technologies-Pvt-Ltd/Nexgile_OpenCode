@@ -15,7 +15,7 @@ text, never as a link or markup, and is never run.
 |---|---|---|
 | Read the inbox, items, themes and Suggest themes' proposals | yes | yes |
 | Send feedback as a member (**New feedback**), unless the project's system [was switched off](close-old-system.md#close-it) | yes | yes |
-| See an outsider's name and email | no ("Someone outside the organisation") | yes |
+| See an outsider's name and email | no ("someone outside the organisation") | yes |
 | Change status and theme, mark duplicates, add and remove links | no | yes |
 | Read quotes on items and themes | yes | yes |
 | Quote words of an item in a theme, remove a quote | no | yes |
@@ -58,8 +58,9 @@ says so. Make your change again if it still applies.
 
 **Files**: images that passed the checks show on the page; other files (PDF, text, JSON) download. A file is shown
 only after its contents were checked against its type; a file that is not what it claims to be is refused and named
-as such. The sender may add files for an hour after sending; Editors and above at any time. At most 5 files of 10 MB
-each.
+as such, and so is a text file with a credential in it. **Add files** on the item's page takes images, PDF, text and
+JSON files, at most 5 of 10 MB each. The sender has the button for an hour after sending; Editors and above have it at
+any time, also for feedback from the web form, which takes no files itself.
 
 **Links**: **Add link** links the item to one of the project's specs, to a work item by its key (`NEX-12`), or to a
 **Web address** outside Nexgile (a support case, a ticket, a design file) with an optional title. A web address must
