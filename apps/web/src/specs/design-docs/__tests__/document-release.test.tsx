@@ -54,6 +54,11 @@ describe('what a link says', () => {
     expect(linkStatusText(en, link({ repository: API }), code)).toBe('acme/api: Found at abc1234')
     expect(linkStatusText(en, link({ kind: 'external', href: 'https://example.com' }), code)).toBe(en('specs.designDocs.kind.external'))
 
+    // in a project with several repositories the links into the document's own one name it too
+    const own = linkCodeOf(list({ check: { ...checked, repositoryId: API.id, error: 'release_not_found' } }))
+    expect(linkStatusText(en, link({ repository: API }), own)).toBe('acme/api: Release not found')
+    expect(linkStatusText(en, link({ repository: { name: 'acme/web', id: 'another' } }), own)).toBe('acme/web: Found at abc1234')
+
     const there = linkCodeOf(list({ check: { ...checked, others: [other('release_not_found')] } }))
     expect(linkStatusText(en, link(), there)).toBe('Found at abc1234')
     expect(linkStatusText(en, link({ repository: API }), there)).toBe('acme/api: Release not found')

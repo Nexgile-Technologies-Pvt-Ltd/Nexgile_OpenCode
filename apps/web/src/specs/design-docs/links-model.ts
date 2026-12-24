@@ -124,7 +124,7 @@ export type LinkBadge = { kind: 'ok' } | { kind: 'newFile' } | { kind: 'notConne
 export interface LinkCode {
   /** The release the document is about; null for one about the project as it is today. */
   release: DocumentRelease | null
-  /** The repositories (null for the document's own) in which the release's branch, tag or commit is gone, or all of them. */
+  /** The repositories (the document's own as null and, for a link that names it, by its id) in which the release's branch, tag or commit is gone, or all of them. */
   gone: ReadonlySet<string | null> | 'all'
 }
 
@@ -134,7 +134,7 @@ export function linkCodeOf(list: Pick<DocumentLinkList, 'release' | 'check'>): L
   if (!list.release) return CODE_OF_TODAY
   if (list.release.deleted) return { release: list.release, gone: 'all' }
   const gone = new Set<string | null>()
-  if (list.check.error === 'release_not_found') gone.add(null)
+  if (list.check.error === 'release_not_found') for (const own of [null, list.check.repositoryId]) gone.add(own)
   for (const other of list.check.others ?? []) if (other.error === 'release_not_found') gone.add(other.repositoryId)
   return { release: list.release, gone }
 }
