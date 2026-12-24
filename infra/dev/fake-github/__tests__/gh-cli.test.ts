@@ -283,7 +283,10 @@ describe.skipIf(!!skipReason)('gh against the fake GitHub (ThreadGitHub)', () =>
     expect(fake.requests.filter(r => r.operationName === 'PullRequestMerge' && r.graphqlErrors?.join() === STALE_HEAD)).toHaveLength(1)
     expect(fake.state.pull(REPO, own.number)!.merged).toBe(false)
     await threads.prMerge(cwd, at, { method: 'merge', head })
-    expect(fake.state.pull(REPO, own.number)).toMatchObject({ merged: true, state: 'closed', mergeCommitSha: head })
+    // The base branch holds what was merged, in a merge commit
+    const merged = fake.state.sha(REPO, 'main')!
+    expect(merged).not.toBe(stale)
+    expect(fake.state.pull(REPO, own.number)).toMatchObject({ merged: true, state: 'closed', mergeCommitSha: merged })
     expect((await threads.prForBranch(cwd, MERGE_BRANCH))?.state).toBe('merged')
   }, 60_000)
 

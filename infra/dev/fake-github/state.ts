@@ -481,8 +481,8 @@ export class FakeState {
   }
 
   /**
-   * Merges a PR. A stale `expectedHeadOid` fails as on GitHub. The base branch is not moved here
-   * (SPC-13 adds that): the PR is marked merged at its head commit.
+   * Merges a PR. A stale `expectedHeadOid` fails as on GitHub. The base branch is not moved here:
+   * the PR is marked merged at its head commit, and the routes then move the base (`mergeIntoBase`).
    */
   mergePull(p: Pull, opts: { expectedHeadOid?: string | null; method?: string }): Pull {
     if (p.merged) throw new FakeGitHubError(405, 'Pull Request is not mergeable')

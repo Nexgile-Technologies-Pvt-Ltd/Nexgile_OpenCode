@@ -277,8 +277,7 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
   }
   if (what === 'merge') {
     s.mergePull(p, {})
-    // SPC-13 step 11: the base branch moves to a merge commit, so it holds the merged files (a merge through the
-    // REST or GraphQL route only marks the pull request merged at its head)
+    // SPC-13 step 11: the base branch moves to a merge commit, so it holds the merged files
     const merge = mergeIntoBase(s, repo.fullName, p.base, p.frozenHeadSha!, `Merge pull request #${p.number} from ${repo.fullName.split('/')[0]}/${p.head}\n\n${p.title}`)
     if (merge) p.mergeCommitSha = merge
     return send(ctx, 'pull_request', pullRequestPayload(s, p, 'closed', b, ctx.author), p.number)
