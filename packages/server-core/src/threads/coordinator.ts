@@ -1645,6 +1645,8 @@ export class ProjectCoordinator {
   }
 
   private cardThreads(input: readonly CardThreadToolInput[] | undefined, plan: boolean): PlannedThread[] {
+    // A suggestion starts by its own arrow or with Start all at once: a wait on another would be lost there.
+    if (!plan && input?.some(th => th.waits_for?.length)) throw new Error('A suggested thread cannot wait for another. Post these threads with plan_threads instead: its card starts each once the ones it waits for have finished.')
     const threads = (input ?? []).map((th): PlannedThread => ({
       ...budgetField(th.budget),
       key: String(th.key ?? '').trim(),

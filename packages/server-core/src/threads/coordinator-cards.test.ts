@@ -144,6 +144,27 @@ describe('Suggested threads (Start threads = Propose first)', () => {
     expect(started).toEqual(['Login page', 'Password reset'])
   })
 
+  it('sends threads that wait for each other to a plan card: a suggestion would lose the wait', async () => {
+    const project = newProject('propose')
+    const threads = [{ key: 'fares', title: 'Write the fares', task: 'a' }, { key: 'index', title: 'Write the index', task: 'b', waits_for: ['fares'] }]
+    let refused = ''
+    let cardId = ''
+    sessions.script = async (tools) => {
+      await tools.proposeThreads!({ operation: 'post', threads }).catch((e: Error) => { refused = e.message })
+      cardId = (await tools.planThreads!({ operation: 'post', threads })).cardId!
+      return 'The plan is ready to start.'
+    }
+    coordinator.postMessage('ws', project.slug, 'Write the fares, then the index of both')
+    await coordinator.idle('ws', project.id)
+
+    expect(refused).toContain('plan_threads')
+    expect(ofKind(project.slug, 'suggested_threads')).toEqual([])
+    const card = ofKind(project.slug, 'plan_card').find(one => one.id === cardId)!
+    coordinator.cardAction('ws', project.slug, cardId, { action: 'start_plan', threads: card.threads })
+    const [fares, index] = threadsOf(project.slug)
+    expect(index!.waitsFor).toEqual([fares!.id])
+  })
+
   it('starts the suggestions the person named in their own words, after the card', async () => {
     const project = newProject('propose')
     let cardId = ''
