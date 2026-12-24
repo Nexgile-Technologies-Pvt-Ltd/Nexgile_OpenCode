@@ -33,6 +33,7 @@ import {
   type BrowserCheckResult,
 } from '@nexgile/server-core/handlers/rpc/browser-settings'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { CLOUD_SECRET_KEY_MAX, isCloudSecretKey } from '@nexgile/shared/config/browser-secret-key'
 import type { BrowserSitePolicy } from '@nexgile/shared/config/browser-site-policy'
 import type { ChannelOverride } from './channel-guard.ts'
 import { enqueueRunnerEvents, type RunnerEventEntry } from './events-outbox.ts'
@@ -41,10 +42,9 @@ import { logEvent } from './log.ts'
 /** A test account's value: at most this many bytes of UTF-8. */
 export const BROWSER_SECRET_MAX_BYTES = 4 * 1024
 /** A test account's key: at most this many characters. */
-export const BROWSER_SECRET_KEY_MAX = 100
+export const BROWSER_SECRET_KEY_MAX = CLOUD_SECRET_KEY_MAX
 /** At most this many test accounts per workspace. */
 export const BROWSER_SECRETS_MAX = 200
-const SECRET_KEY = /^[A-Za-z0-9._-]+$/
 
 export const SECRET_KEY_REFUSED = `A test account's key is 1 to ${BROWSER_SECRET_KEY_MAX} letters, digits, dots, dashes and underscores, without a slash (such as staging-admin). Nothing was saved.`
 export const SECRET_VALUE_REFUSED = 'A test account\'s value is at most 4 KiB. Nothing was saved.'
@@ -53,7 +53,7 @@ export const SECRETS_FULL_REFUSED = `This workspace already keeps ${BROWSER_SECR
 
 /** Why a `SET_SECRET` is refused, or null when it is within the limits. */
 export function secretLimitRefusal(key: unknown, value: unknown): { reason: 'key' | 'value' | 'empty'; message: string } | null {
-  if (typeof key !== 'string' || key.length === 0 || key.length > BROWSER_SECRET_KEY_MAX || !SECRET_KEY.test(key)) {
+  if (typeof key !== 'string' || !isCloudSecretKey(key)) {
     return { reason: 'key', message: SECRET_KEY_REFUSED }
   }
   if (typeof value !== 'string' || value.length === 0) return { reason: 'empty', message: SECRET_EMPTY_REFUSED }
@@ -206,7 +206,7 @@ export function browserSettingsOverrides(options: BrowserSettingsOverrideOptions
     [ch.DELETE_SECRET]: core => async (ctx, key: unknown, ...rest: unknown[]) => {
       const result = await core(ctx, key, ...rest)
       // A key the runner could never have saved (a slash, too long) is no event's
-      if (typeof key === 'string' && key.length <= BROWSER_SECRET_KEY_MAX && SECRET_KEY.test(key)) {
+      if (typeof key === 'string' && isCloudSecretKey(key)) {
         logEvent('browser.secret_saved', { testAccount: key, result: 'deleted', sub: ctx.principal?.sub ?? null })
         send(ctx, 'browser_secret.deleted', { testAccount: key })
       }

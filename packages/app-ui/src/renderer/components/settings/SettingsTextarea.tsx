@@ -108,7 +108,8 @@ export function SettingsTextarea({
           </div>
         )}
       </div>
-      {error && <p className="text-label-sm text-destructive">{error}</p>}
+      {/* Several errors come one a line (the wrong lines of a site list) */}
+      {error && <p className="whitespace-pre-line text-label-sm text-destructive">{error}</p>}
     </div>
   )
 }

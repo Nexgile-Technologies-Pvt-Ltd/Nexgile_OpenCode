@@ -7,6 +7,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { sourceAddressLabelKey } from '@/lib/source-address'
 import { useEffect, useState, useMemo, useCallback } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { EditPopover, EditButton, getEditConfig } from '@/components/ui/EditPopover'
@@ -575,9 +576,9 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
             }
           >
             <Info_Table>
-              <Info_Table.Row label={t('common.type')} value={source.config.type.toUpperCase()} />
+              <Info_Table.Row label={t('common.type')} value={typeLabelKey ? t(typeLabelKey) : source.config.type} />
               {sourceUrl && (
-                <Info_Table.Row label={t('common.url')}>
+                <Info_Table.Row label={t(sourceAddressLabelKey(source.config.type))}>
                   <button
                     onClick={handleOpenUrl}
                     className="-my-1 block w-full rounded-xs py-1 text-left font-mono text-mono-ui text-foreground [overflow-wrap:anywhere] hover:underline"
