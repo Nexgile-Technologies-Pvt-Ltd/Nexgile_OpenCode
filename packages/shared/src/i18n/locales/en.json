@@ -5030,7 +5030,7 @@
   "settings.account.title": "Account",
   "settings.account.waitingForBrowser": "Waiting for your browser…",
   "settings.agentIgnore.addFile": "Add ignore file",
-  "settings.agentIgnore.description": "Files matched by these ignore files (gitignore syntax) are kept away from the agent: its file, search and shell tools cannot read, list or change them, and they are not offered as @ mentions.",
+  "settings.agentIgnore.description": "Files matched by these ignore files (gitignore syntax) are kept away from the agent: its file and search tools cannot read, list or change them, commands that name them are refused, and they are not offered as @ mentions. A script or a test that the agent runs can still read them, so keep no password in such a file.",
   "settings.agentIgnore.filesDescription": "File names read from the root of the working folder, in order. Later files take precedence.",
   "settings.agentIgnore.filesLabel": "Folder ignore files",
   "settings.agentIgnore.filesListLabel": "Ignore files the agent honours",

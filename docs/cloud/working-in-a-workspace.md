@@ -158,6 +158,10 @@ no space is needed before the `@`. Files that the agent may not use ("Agent igno
 a build made (`node_modules`, `dist`, Maven's `target`) are not offered. When the menu says "No results", Enter sends
 the message as it is.
 
+"Agent ignore files" (Settings > Permissions > Global) keep a file from the agent's own tools and from commands that name
+it. A script or a test that the agent runs can still read it, so a password belongs in the workspace's
+[secrets](organisation-settings.md) and not in such a file.
+
 ## Your own agents
 
 **Settings > Agents > New agent** writes an agent of your own: a file in `.nexgile/agents` with its instructions and, if you

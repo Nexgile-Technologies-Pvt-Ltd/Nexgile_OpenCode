@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { i18n, setupI18n } from '../../../i18n/index.ts';
 import { AgentIgnoreChecker } from '../../../ignore/checker.ts';
 import {
   buildPiIgnoreResultFilter,
@@ -45,6 +46,7 @@ afterAll(() => {
   permissionsConfigCache.clear();
 });
 
+setupI18n();
 const ctx = () => ({ workspaceRootPath: workspace, workingDirectory: project, checker });
 
 describe('checkToolAgainstAgentIgnore', () => {
@@ -85,6 +87,11 @@ describe('checkToolAgainstAgentIgnore', () => {
     expect(checkToolAgainstAgentIgnore('Bash', { command: 'echo secrets are fine' }, ctx())).toBeNull(); // echo prints text
     expect(checkToolAgainstAgentIgnore('Bash', { command: 'wc -l secrets' }, ctx())).not.toBeNull(); // an existing ignored folder
     expect(checkToolAgainstAgentIgnore('Bash', { command: 'git commit -m "rotate keys"' }, ctx())).toBeNull();
+  });
+
+  it('does not see into a script the command runs, and Settings says so (#1266)', () => {
+    expect(checkToolAgainstAgentIgnore('Bash', { command: './print-every-file.sh' }, ctx())).toBeNull();
+    expect(i18n.t('settings.agentIgnore.description')).toContain('A script or a test that the agent runs can still read them');
   });
 
   it('ignores other tools', () => {
