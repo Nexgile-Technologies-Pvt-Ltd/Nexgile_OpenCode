@@ -76,7 +76,7 @@ function useToastBottom(): { dialog: number | null; card: number } {
         setBottom(null)
         // Measured only while there is a toast to place: an answer that streams in changes the page on every frame
         if (document.querySelector('[data-sonner-toast]')) setCard(toastBottomOver(
-          [...document.querySelectorAll('[data-message-box]')].map(box => box.getBoundingClientRect()),
+          Array.from(document.querySelectorAll('[data-message-box]'), box => box.getBoundingClientRect()),
           { left: rootLength(ANCHOR_LEFT_VAR, 0) + TOAST_INSET, width: Math.min(356, rootLength(ANCHOR_WIDTH_VAR, 376) - 20) },
           window.innerHeight,
         ))
