@@ -4,7 +4,7 @@
  */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight, Monitor } from 'lucide-react'
+import { ChevronDown, Monitor } from 'lucide-react'
 
 export interface DesktopOnlyItem {
   id: string
@@ -19,23 +19,30 @@ export function DesktopOnlyGroup({ items, 'data-testid': testId = 'desktop-only-
   const listId = useId()
   if (items.length === 0) return null
   return (
-    <div className="rounded-md bg-foreground-2 px-3 py-2" data-testid={testId}>
+    <div className="@container rounded-lg border border-subtle bg-sunken/50" data-testid={testId}>
       <button
         type="button"
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen(value => !value)}
-        className="flex w-full items-center gap-1.5 text-left text-label-sm font-medium text-secondary hover:text-foreground"
+        className="group flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-label-sm font-medium text-secondary hover:bg-fill-hover hover:text-foreground"
       >
-        {open ? <ChevronDown aria-hidden className="size-3.5 shrink-0" /> : <ChevronRight aria-hidden className="size-3.5 shrink-0" />}
-        <Monitor aria-hidden className="size-3.5 shrink-0" />
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-fill-hover">
+          <Monitor aria-hidden className="size-4" strokeWidth={1.75} />
+        </span>
         <span className="min-w-0 flex-1">{t('cloud.ai.desktopOnly.title', { count: items.length })}</span>
+        <ChevronDown aria-hidden className="size-4 shrink-0 group-aria-expanded:rotate-180" />
       </button>
-      <ul id={listId} hidden={!open} className="mt-1.5 space-y-1.5" aria-label={t('cloud.ai.desktopOnly.title', { count: items.length })}>
+      <ul
+        id={listId}
+        hidden={!open}
+        className="grid list-none gap-2 border-t border-subtle p-2.5 @sm:grid-cols-2 [&[hidden]]:hidden"
+        aria-label={t('cloud.ai.desktopOnly.title', { count: items.length })}
+      >
         {items.map(item => (
-          <li key={item.id} className="text-label-sm" data-desktop-only={item.id}>
-            <span className="font-medium text-foreground">{item.label}</span>
-            <span className="text-tertiary"> · {t(item.reasonKey)}</span>
+          <li key={item.id} className="min-w-0 rounded-md border border-subtle bg-paper px-3 py-2.5 text-label-sm" data-desktop-only={item.id}>
+            <span className="block font-medium text-foreground">{item.label}</span>
+            <p className="mt-1 leading-relaxed text-secondary">{t(item.reasonKey)}</p>
           </li>
         ))}
       </ul>

@@ -1,7 +1,7 @@
 import { useContext, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
-import { Check, ChevronDown, ExternalLink, Github, Key, Monitor } from "lucide-react"
+import { ArrowRight, Check, ChevronDown, ExternalLink, Github, Key, Monitor, Search, SlidersHorizontal } from "lucide-react"
 import { CraftAgentsSymbol } from "@/components/icons/CraftAgentsSymbol"
 import {
   DropdownMenu,
@@ -22,6 +22,7 @@ import { BackButton, ContinueButton, StepFormLayout, StepLayoutInlineContext } f
 import { ProviderMark } from "./ProviderMark"
 
 import claudeIcon from "@/assets/provider-icons/claude.svg"
+import googleIcon from "@/assets/provider-icons/google.svg"
 import openaiIcon from "@/assets/provider-icons/openai.svg"
 
 /**
@@ -54,6 +55,13 @@ const SUBSCRIPTION_ICONS: Record<Subscription, React.ReactNode> = {
   claude: <ProviderMark src={claudeIcon} />,
   chatgpt: <ProviderMark src={openaiIcon} mono />,
   copilot: <Github className="size-4" strokeWidth={1.75} />,
+}
+
+const API_PROVIDER_ICONS: Partial<Record<string, React.ReactNode>> = {
+  'key:anthropic': <ProviderMark src={claudeIcon} className="size-4" />,
+  'key:openai': <ProviderMark src={openaiIcon} mono className="size-4" />,
+  'key:google': <ProviderMark src={googleIcon} mono className="size-4" />,
+  'key:custom': <SlidersHorizontal aria-hidden className="size-4" strokeWidth={1.75} />,
 }
 
 /**
@@ -139,10 +147,13 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
   // Only the workspace's owner adds connections (D11): others see why, and may go on to the workspace
   const access = useWorkspaceAccessOrOwner()
   const readOnly = providerHost === 'cloud' && access !== 'owner'
+  const webOnboarding = providerHost === 'cloud' && !inline && !readOnly
 
   const { entries, desktopOnly } = useMemo(() => providerList(t, providerHost, policy.enabledSignIns), [t, providerHost, policy.enabledSignIns])
 
+  const providerIcon = (entry: ProviderEntry) => entry.icon ?? (webOnboarding ? API_PROVIDER_ICONS[entry.id] : undefined)
   const chosen = selection ? entries.find(entry => sameSelection(entry.selection, selection)) : undefined
+  const chosenIcon = chosen ? providerIcon(chosen) : undefined
   const shown = filterPresets(entries, query)
   const groups: Array<{ group: ProviderEntry['group']; title: string }> = [
     { group: 'subscription', title: t("onboarding.providerForm.groupSubscriptions") },
@@ -161,42 +172,40 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
     ? t(selection.choice === 'claude' ? "onboarding.credentials.signInClaude" : selection.choice === 'copilot' ? "onboarding.credentials.signInGitHub" : "onboarding.credentials.signInChatGPT")
     : ''
 
-  return (
-    <StepFormLayout
-      iconElement={<CraftAgentsSymbol className="h-7 text-accent" />}
-      title={t("onboarding.providerForm.title")}
-      description={inline ? undefined : t("onboarding.providerForm.description")}
-      // An API-key provider's form (Custom above all) is the long one: it stays inside the window
-      fitWindow={selection?.kind === 'key'}
-      actions={
-        readOnly ? (
-          onSkip ? <ContinueButton onClick={onSkip} data-testid="provider-skip">{t("cloud.ai.continueWithout")}</ContinueButton> : undefined
-        ) : (
-          <>
-            {onSkip && (
-              <BackButton onClick={onSkip} disabled={validating} data-testid="provider-skip">{t("cloud.ai.skipForNow")}</BackButton>
-            )}
-            {selection?.kind === 'key' ? (
-              <ContinueButton type="submit" form="api-key-form" loading={validating} loadingText={t("common.validating")} disabled={!canFinish} data-testid="provider-finish">
-                {t("onboarding.providerForm.finish")}
-              </ContinueButton>
-            ) : selection?.kind === 'subscription' ? (
-              <ContinueButton onClick={() => onSelect(selection.choice)} className="gap-2" data-testid="provider-sign-in">
-                <ExternalLink className="size-4" />
-                {signInLabel}
-              </ContinueButton>
-            ) : selection?.kind === 'local' ? (
-              <ContinueButton onClick={() => onSelect('local')} data-testid="provider-continue" />
-            ) : (
-              <ContinueButton disabled data-testid="provider-continue" />
-            )}
-          </>
-        )
-      }
-    >
-      {readOnly ? (
-        <p role="note" className="rounded-lg bg-sunken p-3 text-label text-secondary" data-testid="ai-owner-manages">{t("cloud.ai.ownerManages")}</p>
+  const actions = readOnly ? (
+    onSkip ? <ContinueButton onClick={onSkip} data-testid="provider-skip">{t("cloud.ai.continueWithout")}</ContinueButton> : undefined
+  ) : (
+    <>
+      {onSkip && (
+        <BackButton onClick={onSkip} disabled={validating} data-testid="provider-skip">{t("cloud.ai.skipForNow")}</BackButton>
+      )}
+      {selection?.kind === 'key' ? (
+        <ContinueButton type="submit" form="api-key-form" loading={validating} loadingText={t("common.validating")} disabled={!canFinish} data-testid="provider-finish">
+          {t("onboarding.providerForm.finish")}
+          {webOnboarding && <ArrowRight aria-hidden className="size-4 rtl:rotate-180" />}
+        </ContinueButton>
+      ) : selection?.kind === 'subscription' ? (
+        <ContinueButton onClick={() => onSelect(selection.choice)} className="gap-2" data-testid="provider-sign-in">
+          <ExternalLink className="size-4" />
+          {signInLabel}
+        </ContinueButton>
       ) : (
+        <ContinueButton
+          onClick={selection?.kind === 'local' ? () => onSelect('local') : undefined}
+          disabled={selection?.kind !== 'local'}
+          data-testid="provider-continue"
+        >
+          {t("common.continue")}
+          {webOnboarding && <ArrowRight aria-hidden className="size-4 rtl:rotate-180" />}
+        </ContinueButton>
+      )}
+    </>
+  )
+
+  const content = (
+    readOnly ? (
+      <p role="note" className="rounded-lg bg-sunken p-3 text-label text-secondary" data-testid="ai-owner-manages">{t("cloud.ai.ownerManages")}</p>
+    ) : (
       <div className="space-y-6">
         {/* API Provider: one searchable list of every way to connect, grouped */}
         <div className="space-y-2">
@@ -207,24 +216,37 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
               disabled={validating}
               // Named by its label and what it shows ("API Provider DeepSeek"), so the visible text is in its name
               aria-labelledby="api-provider-label api-provider-value"
-              className="field-surface motion-press flex h-control w-full items-center gap-2 rounded-md px-3 text-left text-label text-foreground disabled:opacity-60 data-[state=open]:ring-1 data-[state=open]:ring-focus/55"
+              className={cn(
+                "field-surface motion-press flex h-control w-full items-center gap-2 rounded-md px-3 text-start text-label text-foreground disabled:opacity-60 data-[state=open]:ring-1 data-[state=open]:ring-focus/55",
+                webOnboarding && "min-h-11 rounded-lg data-[state=open]:[&>svg:last-child]:rotate-180",
+              )}
               data-testid="api-provider"
             >
-              {chosen?.icon && <span className="flex size-4 shrink-0 items-center justify-center">{chosen.icon}</span>}
-              {!chosen?.icon && chosen && <Key className="size-4 shrink-0 text-secondary" strokeWidth={1.75} />}
+              {chosenIcon && <span className="flex size-4 shrink-0 items-center justify-center">{chosenIcon}</span>}
+              {!chosenIcon && chosen && <Key className="size-4 shrink-0 text-secondary" strokeWidth={1.75} />}
+              {webOnboarding && !chosen && <Search aria-hidden className="size-4 shrink-0 text-secondary" strokeWidth={1.75} />}
               <span id="api-provider-value" className={cn("min-w-0 flex-1 truncate", !chosen && "text-tertiary")}>
                 {chosen?.label ?? t("onboarding.providerForm.choose")}
               </span>
-              <ChevronDown className="size-3.5 shrink-0 text-tertiary" />
+              <ChevronDown aria-hidden className="size-3.5 shrink-0 text-tertiary" />
             </DropdownMenuTrigger>
             <StyledDropdownMenuContent
               align="start"
+              side="bottom"
+              sideOffset={webOnboarding ? 6 : undefined}
+              collisionPadding={12}
               // A press on the list's own button is the button's to handle: the list that is still
               // closing (Escape, then a quick click) must not close the one that press opens again
               onPointerDownOutside={(e) => { if (triggerRef.current?.contains(e.target as Node)) e.preventDefault() }}
-              className="z-floating-menu w-[var(--radix-dropdown-menu-trigger-width)] max-h-[min(440px,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto"
+              className={cn(
+                "z-floating-menu w-[var(--radix-dropdown-menu-trigger-width)]",
+                // A shorter menu fits under the centered onboarding field in most windows.
+                webOnboarding
+                  ? "max-h-[min(18rem,40dvh,var(--radix-dropdown-menu-content-available-height))] overflow-y-hidden"
+                  : "max-h-[min(440px,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto",
+              )}
             >
-              <div className="mb-1 border-b border-subtle px-1 pb-1.5">
+              <div className="mb-1 shrink-0 border-b border-subtle px-1 pb-1.5">
                 <div className="field-surface flex h-control items-center rounded-md px-2">
                   <input
                     type="text"
@@ -253,33 +275,38 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
                   />
                 </div>
               </div>
-              {groups.map(({ group, title }) => {
-                const items = shown.filter(entry => entry.group === group)
-                if (items.length === 0) return null
-                return (
-                  <div key={group} role="group" aria-label={title}>
-                    <div className="px-2 pt-1.5 pb-0.5 text-label-sm text-tertiary">{title}</div>
-                    {items.map(entry => (
-                      <StyledDropdownMenuItem key={entry.id} onClick={() => choose(entry)} className="justify-between" data-provider={entry.id}>
-                        <span className="flex min-w-0 items-center gap-2">
-                          {entry.icon && <span className="flex size-4 shrink-0 items-center justify-center">{entry.icon}</span>}
-                          <span className="truncate">{entry.label}</span>
-                        </span>
-                        <Check className={cn("size-3 shrink-0", chosen?.id === entry.id ? "opacity-100" : "opacity-0")} />
-                      </StyledDropdownMenuItem>
-                    ))}
+              <div className={webOnboarding ? "min-h-0 overflow-y-auto overscroll-contain" : "shrink-0"}>
+                {groups.map(({ group, title }) => {
+                  const items = shown.filter(entry => entry.group === group)
+                  if (items.length === 0) return null
+                  return (
+                    <div key={group} role="group" aria-label={title}>
+                      <div className="px-2 pt-1.5 pb-0.5 text-label-sm text-tertiary">{title}</div>
+                      {items.map(entry => (
+                        <StyledDropdownMenuItem key={entry.id} onClick={() => choose(entry)} className="justify-between" data-provider={entry.id}>
+                          <span className="flex min-w-0 items-center gap-2">
+                            {(webOnboarding || entry.icon) && (
+                              <span className="flex size-4 shrink-0 items-center justify-center">
+                                {providerIcon(entry) ?? <Key aria-hidden className="size-4 text-secondary" strokeWidth={1.75} />}
+                              </span>
+                            )}
+                            <span className="truncate">{entry.label}</span>
+                          </span>
+                          <Check className={cn("size-3 shrink-0", chosen?.id === entry.id ? "opacity-100" : "opacity-0")} />
+                        </StyledDropdownMenuItem>
+                      ))}
+                    </div>
+                  )
+                })}
+                {shown.length === 0 && (
+                  <div className="px-3 py-2 text-label-sm text-tertiary" role="status">
+                    {t("apiSetup.provider.noProviderMatchFound")}
                   </div>
-                )
-              })}
-              {shown.length === 0 && (
-                <div className="px-3 py-2 text-label-sm text-tertiary" role="status">
-                  {t("apiSetup.provider.noProviderMatchFound")}
-                </div>
-              )}
+                )}
+              </div>
             </StyledDropdownMenuContent>
           </DropdownMenu>
-          {/* In the cloud: what a hosted runner cannot use, with why (WEB-06); nothing on the desktop */}
-          <DesktopOnlyGroup items={desktopOnly} />
+          {!webOnboarding && <DesktopOnlyGroup items={desktopOnly} />}
         </div>
 
         {/* What the chosen provider needs */}
@@ -303,8 +330,45 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
         {selection?.kind === 'local' && (
           <p className="rounded-lg bg-sunken p-3 text-label text-secondary">{t("onboarding.providerSelect.localModelDesc")}</p>
         )}
+        {webOnboarding && <DesktopOnlyGroup items={desktopOnly} />}
       </div>
-      )}
+    )
+  )
+
+  if (webOnboarding) {
+    return (
+      <div
+        className={cn(
+          "flex w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-subtle bg-paper shadow-elev-2",
+          selection?.kind === 'key' && "min-h-0 max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-4rem)]",
+        )}
+      >
+        <header className="flex shrink-0 items-start gap-3.5 border-b border-subtle bg-linear-to-r from-accent-tint/60 to-paper px-5 py-5 sm:items-center sm:gap-4 sm:px-8 sm:py-6">
+          <div aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-accent/15 bg-accent-tint text-accent sm:size-12">
+            <CraftAgentsSymbol className="h-5 sm:h-6" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-title text-foreground sm:text-2xl sm:leading-8">{t("onboarding.providerForm.title")}</h1>
+            <p className="mt-0.5 text-pretty text-label text-secondary sm:text-copy">{t("onboarding.providerForm.webDescription")}</p>
+          </div>
+        </header>
+        <div className="min-h-0 overflow-y-auto px-5 py-5 sm:px-8 sm:py-6">{content}</div>
+        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-subtle bg-sunken/50 px-5 py-3.5 sm:px-8 [&>*]:flex-none [&>[data-variant=primary]]:ms-auto [&>[data-variant=primary]]:min-w-32">
+          {actions}
+        </footer>
+      </div>
+    )
+  }
+
+  return (
+    <StepFormLayout
+      iconElement={<CraftAgentsSymbol className="h-7 text-accent" />}
+      title={t("onboarding.providerForm.title")}
+      description={inline ? undefined : t("onboarding.providerForm.description")}
+      fitWindow={selection?.kind === 'key'}
+      actions={actions}
+    >
+      {content}
     </StepFormLayout>
   )
 }

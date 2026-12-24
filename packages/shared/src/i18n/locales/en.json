@@ -3668,6 +3668,7 @@
   "onboarding.providerForm.groupSubscriptions": "Sign in with a subscription",
   "onboarding.providerForm.provider": "API Provider",
   "onboarding.providerForm.title": "Choose your provider",
+  "onboarding.providerForm.webDescription": "Enable chat and agents in this workspace.",
   "onboarding.providerSelect.claudeProMax": "Claude Pro / Max",
   "onboarding.providerSelect.claudeProMaxDesc": "Use your Claude subscription for unlimited access.",
   "onboarding.providerSelect.codexChatGPT": "Codex · ChatGPT Plus",
