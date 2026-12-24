@@ -203,8 +203,8 @@ describe('a table', () => {
   test('what has to be looked at leads to Sources to check', () => {
     const html = about({ table: table({ sources: 3, toCheck: 2 }) })
     // two cells of one requirement can have changed: what is counted here are the values
-    expect(textOf(about({ table: table({ sources: 1, toCheck: 2 }) }))).toContain('2 values that requirements rest on changed or are gone.')
-    expect(textOf(html)).toContain('2 values that requirements rest on changed or are gone. Check them')
+    expect(textOf(about({ table: table({ sources: 1, toCheck: 2 }) }))).toContain('2 requirements rest on values that changed or are gone.')
+    expect(textOf(html)).toContain('2 requirements rest on values that changed or are gone. Check them')
     expect(html).toContain('href="/check"')
   })
   test('its rows in the order of the file, the key columns marked, and how many requirements rest on a row', () => {
@@ -234,7 +234,7 @@ describe('a table', () => {
     expect([words({}), words({ added: 0, changed: 0, gone: 0 }), words({ added: 1200, changed: 0, gone: 2 })]).toEqual(['The first import.', 'Nothing changed.', 'Rows added: 1,200. Changed: 0. Gone: 2.'])
     const notice = (sourcesChanged: number, item = SECOND) => textOf(render(createElement(ImportedNotice, { result: { table: table({ takenOn: '2027-04-04', version: item.version }), import: item, sourcesChanged } })))
     expect(notice(0)).toBe('The export of Apr 4, 2027 is imported. Rows added: 1. Changed: 1. Gone: 1. No requirement rests on a value that changed.')
-    expect(notice(2)).toContain('2 values that requirements rest on changed. They are under Sources to check.')
+    expect(notice(2)).toContain('2 requirements rest on values that changed. They are under Sources to check.')
     expect(notice(0, oneImport())).toBe('The export of Apr 4, 2027 is imported. The first import.')
   })
 })
