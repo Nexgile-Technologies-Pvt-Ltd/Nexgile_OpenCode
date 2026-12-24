@@ -34,7 +34,6 @@ Larger files go through the platform's storage instead (below, "Large files").
 - An export of a creation that comes out larger is refused with its size and the limit, and so is a PDF that comes out
   larger. Export fewer slides or pages at a time.
 - Anything shown in a frame (a creation, a page, a preview) can be at most 20 MB; a file stops earlier, at the read limit.
-
 - The editor opens a text of up to 5 MB, and its **Search** and **Replace** leave larger files out ("Files over 5 MB are not
   searched." stands under a search without results). The terminal's `rg` and the agent read them all.
 
