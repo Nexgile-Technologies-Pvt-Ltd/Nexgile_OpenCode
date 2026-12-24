@@ -332,8 +332,9 @@ test('a long list pages with Load more, names that look like markup stay text, a
   await page.route(`**/api/v1/orgs/${org.id}/members?*`, async (route) => {
     const url = new URL(route.request().url())
     const start = Number(url.searchParams.get('cursor') ?? 0)
-    const items = people.slice(start, start + 50)
-    await route.fulfill({ json: { items, nextCursor: start + 50 < people.length ? String(start + 50) : null } })
+    const q = (url.searchParams.get('q') ?? '').toLowerCase()
+    const wanted = people.filter(p => (p.displayName.toLowerCase().includes(q) || p.email.includes(q)) && [null, p.role].includes(url.searchParams.get('role')))
+    await route.fulfill({ json: { items: wanted.slice(start, start + 50), nextCursor: start + 50 < wanted.length ? String(start + 50) : null } })
   })
   await page.goto(membersPath(org))
   const rows = membersTable(page).locator('tbody tr')
@@ -345,6 +346,10 @@ test('a long list pages with Load more, names that look like markup stay text, a
   await search.fill(' PERSON-12@EXAMPLE.TEST ')
   await expect(rows).toHaveCount(1)
   await expect(rows.first()).toContainText('Person 12')
+  // Somebody on none of the pages read so far
+  await search.fill('person-110')
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText('Person 110')
   await role.selectOption('owner')
   await expect(membersTable(page)).toContainText(en('web.settings.table.noMatch'))
   await search.fill('person')

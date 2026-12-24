@@ -3,6 +3,8 @@
  * roles, remove people, invite, and resend or revoke pending invitations; a person's own row offers Leave. The rules
  * of each row's controls and the words of each refusal are in `members-model.ts`.
  *
+ * - The search and the role filter ask the server, so they find people beyond the pages shown. While it answers, the
+ *   rows of the last answer that match stay, so the table does not flash.
  * - `#invite` in the address opens the Invite dialog at once (SPC-16 links there).
  * - Both tables are read again every 20 seconds while the tab is shown and when the person comes back to it, so an
  *   accepted invitation shows without a reload.
@@ -35,6 +37,7 @@ import { LeftBehindBlock, useLeftBehind } from '../../specs/handover/LeftBehind'
 import { HANDOVER_FLAG, resultLines } from '../../specs/handover/model'
 import { PassOnDialog } from '../../specs/handover/PassOnDialog'
 import { PROJECT_GUESTS_FLAG } from '../../specs/guests/model'
+import { allMembers } from '../all-members'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { LeaveOrgDialog } from '../components/LeaveOrgDialog'
 import { ProblemNotice } from '../components/ProblemNotice'
@@ -45,9 +48,10 @@ import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageH
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { usePagedList } from '../components/use-paged-list'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
+import { useSettled } from '../components/use-settled'
 import { formatDate } from '../format'
 import { LastDayDialog } from './LastDayDialog'
-import { canInvite, checkInviteEmail, inviteRoles, InviteForm, inviterName, mayEndMembership, mayPassOnThings, memberRowControls, membersProblem, MEMBERS_REFRESH_MS, sortInvitations, removeProblem, type MembersProblem } from './members-model'
+import { canInvite, checkInviteEmail, inviteRoles, InviteForm, inviterName, matchingMembers, mayEndMembership, mayPassOnThings, memberRowControls, membersProblem, MEMBERS_REFRESH_MS, MEMBERS_SEARCH_MAX, MEMBERS_SEARCH_WAIT_MS, sortInvitations, removeProblem, type MembersProblem } from './members-model'
 
 const ROLE_HELP_KEYS: Record<InvitableRole, string> = {
   admin: 'web.settings.members.roleHelp.admin',
@@ -99,15 +103,33 @@ export default function MembersPage() {
   const [problem, setProblem] = useState<MembersProblem | null>(null)
   const [changing, setChanging] = useState<string | null>(null)
   const [query, setQuery] = useState('')
-  const [roleFilter, setRoleFilter] = useState('')
+  const [roleFilter, setRoleFilter] = useState<OrgRole | ''>('')
   const [askedInvite, setAskedInvite] = useState(() => !inviter && window.location.hash === INVITE_HASH)
 
-  const [members, memberList] = usePagedList<Member>(`members:${org.orgId}`, cursor =>
-    platform.call('orgs.members.list', { params: { orgId: org.orgId }, query: { limit: 50, ...(cursor ? { cursor } : {}) } }),
+  const search = useSettled(query.trim().slice(0, MEMBERS_SEARCH_MAX), MEMBERS_SEARCH_WAIT_MS)
+  const [members, memberList] = usePagedList<Member>(`members:${org.orgId}:${roleFilter}:${search}`, cursor =>
+    platform.call('orgs.members.list', { params: { orgId: org.orgId }, query: { limit: 50, ...(search ? { q: search } : {}), ...(roleFilter ? { role: roleFilter } : {}), ...(cursor ? { cursor } : {}) } }),
   )
+  const lastAnswer = useRef<{ orgId: string; members: typeof members } | null>(null)
+  if (members.status === 'ready') lastAnswer.current = { orgId: org.orgId, members }
   const [invitations, invitationList] = usePagedList<InvitationSummary>(`invitations:${org.orgId}:${inviter}`, cursor =>
     inviter ? platform.call('orgs.invitations.list', { params: { orgId: org.orgId }, query: { limit: 50, ...(cursor ? { cursor } : {}) } }) : Promise.resolve({ items: [], nextCursor: null }),
   )
+
+  // Who sent an invitation may be on no page read so far, or not match the search: then everybody is read, once
+  const [everybody, setEverybody] = useState<{ orgId: string; people: Member[] } | null>(null)
+  const inviters = everybody?.orgId === org.orgId
+    ? { people: [...members.items, ...everybody.people], complete: true }
+    : { people: members.items, complete: members.status === 'ready' && !members.hasMore && !search && !roleFilter }
+  const unknownInviter = !inviters.complete && members.status === 'ready' && invitations.items.some(i => inviterName(i.invitedBy, inviters.people) === null)
+  useEffect(() => {
+    if (!unknownInviter) return
+    let live = true
+    allMembers(org.orgId).then(people => live && setEverybody({ orgId: org.orgId, people }), () => {})
+    return () => {
+      live = false
+    }
+  }, [org.orgId, unknownInviter])
 
   usePeriodicRefresh(() => {
     void memberList.refresh()
@@ -184,11 +206,12 @@ export default function MembersPage() {
 
   const locale = i18n.language || 'en'
   const searchLabel = t(inviter ? 'web.settings.members.search' : 'web.settings.members.searchName')
-  const needle = query.trim().toLowerCase()
-  const filtered = members.items.filter(m =>
-    (!roleFilter || m.role === roleFilter) &&
-    (!needle || displayName(m).toLowerCase().includes(needle) || m.email?.toLowerCase().includes(needle)),
-  )
+  const needle = query.trim()
+  const waiting = members.status === 'loading' && lastAnswer.current?.orgId === org.orgId ? lastAnswer.current.members : null
+  // A role changed here leaves the filtered list at once, without another request
+  const shown = waiting
+    ? { ...waiting, hasMore: false, items: matchingMembers(waiting.items, search, roleFilter) }
+    : { ...members, items: matchingMembers(members.items, '', roleFilter) }
 
   function roleBadge(role: OrgRole) {
     return <span className={`inline-flex rounded-full px-3 py-1 text-label-sm font-medium ${ROLE_TONES[role]}`}>{roleLabel(role)}</span>
@@ -271,7 +294,7 @@ export default function MembersPage() {
   const invitationColumns: Column<InvitationSummary>[] = [
     { key: 'email', header: t('web.settings.members.columnEmail'), className: 'break-all font-medium', cell: i => <span data-invitation-email="">{i.email}</span> },
     { key: 'role', header: t('web.settings.members.columnRole'), cell: i => roleBadge(i.role) },
-    { key: 'invitedBy', header: t('web.settings.invitations.columnInvitedBy'), wideOnly: 'lg', className: '[overflow-wrap:anywhere]', cell: i => inviterName(i.invitedBy, members.items) ?? (members.hasMore ? '' : t('web.settings.invitations.formerMember')) },
+    { key: 'invitedBy', header: t('web.settings.invitations.columnInvitedBy'), wideOnly: 'lg', className: '[overflow-wrap:anywhere]', cell: i => inviterName(i.invitedBy, inviters.people) ?? (inviters.complete ? t('web.settings.invitations.formerMember') : '') },
     {
       key: 'expires',
       header: t('web.settings.invitations.columnExpires'),
@@ -336,14 +359,14 @@ export default function MembersPage() {
       <SettingsCard
         id="settings-members"
         icon={Users}
-        title={<>{t('web.settings.members.directory')}{members.status === 'ready' && <ListCount count={filtered.length} more={members.hasMore && !needle && !roleFilter} />}</>}
+        title={<>{t('web.settings.members.directory')}{shown.status === 'ready' && <ListCount count={shown.items.length} more={shown.hasMore} />}</>}
         toolbar={
           <div className="flex flex-wrap items-center gap-2">
             <ListSearch label={searchLabel} value={query} onChange={setQuery} />
             <select
               aria-label={t('web.settings.members.filterRole')}
               value={roleFilter}
-              onChange={event => setRoleFilter(event.target.value)}
+              onChange={event => setRoleFilter(event.target.value as OrgRole | '')}
               className="h-9 rounded-md border border-border bg-background px-3 text-label-sm max-sm:w-full"
             >
               <option value="">{t('web.settings.members.allRoles')}</option>
@@ -353,12 +376,11 @@ export default function MembersPage() {
         }
       >
         <div className={TABLE_LAYOUT}>
-          {members.hasMore && <p className="mb-3 text-label-sm text-tertiary">{t('web.settings.members.loadedOnly')}</p>}
           <SettingsTable
             name="members"
             caption={t('web.settings.members.caption', { org: org.name })}
             columns={memberColumns}
-            snapshot={{ ...members, items: filtered }}
+            snapshot={shown}
             rowKey={m => m.userId}
             rowLabel={m => `${displayName(m)}, ${roleLabel(m.role)}`}
             emptyText={needle || roleFilter

@@ -57,6 +57,8 @@ can download it, through a link that works for 24 hours. Each archive is deleted
 ## Members and invitations
 
 - The members table lists everyone with their role and when they joined. Owners and admins also see email addresses.
+- The search finds a person by any part of their name, without case or accents ("elodie" finds "Élodie"), and by email
+  for owners and admins. With the role filter it looks at everybody, not only at the rows shown so far.
 - **Invite**: an email address and a role. The page shows the invitation link with **Copy**. Send the link to the person
   yourself, or rely on the invitation email when the site sends one. The link works once and expires after a week.
 - **Pending invitations**: **Resend** makes a new link and the old one stops working. **Revoke** cancels the

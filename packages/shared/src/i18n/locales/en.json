@@ -32595,7 +32595,6 @@
   "web.settings.members.lastDay.until": "until {{date}}",
   "web.settings.members.lastOwner": "An organisation needs at least one owner. Make someone else an owner first (General, Transfer ownership).",
   "web.settings.members.leave": "Leave",
-  "web.settings.members.loadedOnly": "Search and filters apply to loaded members. Load more to include the next page.",
   "web.settings.members.remove": "Remove",
   "web.settings.members.removeDescription": "They lose access to the organisation's workspaces and specs at once. You can invite them again later.",
   "web.settings.members.removeOf": "Remove {{name}}",

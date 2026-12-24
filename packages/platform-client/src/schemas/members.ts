@@ -22,6 +22,10 @@ export const MembersQuery = z.strictObject({
   /** 1 to 100 members a page (50 by default), ordered by when they joined. */
   limit: z.coerce.number().int().min(1).max(100).default(50),
   cursor: z.string().min(1).max(512).optional(),
+  /** Only members whose name has this text in it, without case or accents; for owners and admins, whose email has. */
+  q: z.string().max(200).optional(),
+  /** Only members with this role. */
+  role: OrgRoleSchema.optional(),
 })
 
 export const MembersPage = Page(MemberItem)

@@ -54,7 +54,7 @@ import { notifyInvitation, notifyMemberJoined, notifyOrgDeletionScheduled } from
 import { createOrgDeletionRequest } from '../../privacy/requests.ts'
 import { membershipEnd } from './ending.ts'
 import { lastDayOf } from './last-day.ts'
-import { decodeCursor, OrgStore, type Actor, type InvitationRow, type MemberRow, type OrgRow } from './store.ts'
+import { decodeCursor, foldedName, OrgStore, type Actor, type InvitationRow, type MemberRow, type OrgRow } from './store.ts'
 
 type Routes = typeof ROUTES
 
@@ -428,7 +428,8 @@ export function orgHandlers(
       audit: null,
       async handle(ctx, { query }) {
         const { tx, role } = orgScope(ctx)
-        const page = await store.listMembers(tx, { limit: query.limit, cursor: decodeCursor(query.cursor) })
+        const byEmail = role === 'owner' || role === 'admin'
+        const page = await store.listMembers(tx, { limit: query.limit, cursor: decodeCursor(query.cursor), text: foldedName(query.q ?? ''), byEmail, role: query.role ?? null })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { items: page.items.map((m) => memberJson(m, role, actorOf(ctx).userId)), nextCursor: page.nextCursor }
       },

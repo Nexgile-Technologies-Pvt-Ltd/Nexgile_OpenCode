@@ -150,6 +150,11 @@ const lastOwner = () => new ApiError('conflict', 'An organisation needs at least
 const membersFull = (max: number | null) =>
   new ApiError('quota_exceeded', 'This organisation has no free seat.', { details: max === null ? { limit: 'members' } : { limit: 'members', max } })
 
+/** Text as the member search compares it: without accents and case ("Élodie" is "elodie"), as `listMembers` does in SQL. */
+export function foldedName(text: string): string {
+  return text.trim().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+}
+
 function isUniqueViolation(err: unknown): boolean {
   return sqlState(err) === '23505'
 }
@@ -585,13 +590,22 @@ export class OrgStore {
     return r ? { userId: r.user_id, role: r.role, joinedAt: r.created_at, endsAt: r.ends_at, displayName: r.display_name, email: r.primary_email } : null
   }
 
-  /** One page of members by (joinedAt, userId). */
-  async listMembers(tx: OrgTx, page: { limit: number; cursor: Cursor | null }): Promise<{ items: MemberRow[]; nextCursor: string | null }> {
+  /**
+   * One page of members by (joinedAt, userId): all of them, or those with `role` and with `text` (a `foldedName`) in their
+   * name, or in their email with `byEmail` (a caller who may not see emails must not find out one by searching for it).
+   */
+  async listMembers(
+    tx: OrgTx,
+    page: { limit: number; cursor: Cursor | null; text: string; byEmail: boolean; role: OrgRole | null },
+  ): Promise<{ items: MemberRow[]; nextCursor: string | null }> {
     const after = page.cursor
+    const searched = page.byEmail ? tx.fragment`concat_ws(chr(10), u.display_name, u.primary_email)` : tx.fragment`u.display_name`
     const rows = await tx.named('orgs.members_list')<{ user_id: string; role: OrgRole; created_at: Date; ends_at: Date | null; us: string; display_name: string | null; primary_email: string | null }>`
       select m.user_id, m.role, m.created_at, m.ends_at, (extract(epoch from m.created_at) * 1000000)::bigint::text as us, u.display_name, u.primary_email
       from memberships m join users u on u.id = m.user_id
       where m.org_id = ${tx.orgId}
+        and (${page.role}::text is null or m.role = ${page.role}::text)
+        and (${page.text}::text = '' or position(${page.text}::text in lower(regexp_replace(normalize(${searched}, NFKD), '[\\u0300-\\u036f]', '', 'g'))) > 0)
         and (${after?.us ?? null}::bigint is null
              or (m.created_at, m.user_id) > (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
       order by m.created_at, m.user_id

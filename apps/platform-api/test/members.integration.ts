@@ -97,6 +97,52 @@ describe('the member list', () => {
   })
 })
 
+describe('searching the member list', () => {
+  test('finds a person by any part of their name, without case or accents, wherever they are in the list; by role; and in pages', async () => {
+    const { owner, org: o } = await org([])
+    const tag = o.id.slice(-12)
+    const names = [...Array.from({ length: 120 }, (_, i) => `Person ${i + 1}`), 'Élodie Durand', 'Müller, Jörg', 'محمد علي', '李雷', '100% _sure_', 'ELODIE Martin']
+    await w.t.admin`
+      insert into users (id, primary_email, email_verified, display_name)
+      select gen_random_uuid(), 'find-' || n || '-' || ${tag} || '@Bulk.test', true, name
+      from jsonb_array_elements_text((${{ names }}::jsonb) -> 'names') with ordinality x(name, n)`
+    await w.t.admin`
+      insert into memberships (org_id, user_id, role, created_at)
+      select ${o.id}, id, case when display_name like '%lodie%' or display_name like 'ELODIE%' then 'admin' else 'viewer' end, now() + split_part(primary_email::text, '-', 2)::int * interval '1 second'
+      from users where primary_email like ${`find-%-${tag}@bulk.test`}`
+    const find = async (query: Record<string, string>, who = owner) => (await w.call(who, 'GET', `/api/v1/orgs/${o.id}/members?${new URLSearchParams(query)}`)).body
+    const found = async (query: Record<string, string>, who = owner) => (await find(query, who)).items.map((i: { displayName: string }) => i.displayName)
+
+    // The last to join: behind the first two pages of 50
+    for (const q of ['elodie', 'ÉLODIE', ' lodie ']) expect(await found({ q })).toEqual(['Élodie Durand', 'ELODIE Martin'])
+    expect(await found({ q: 'jorg' })).toEqual(['Müller, Jörg'])
+    expect(await found({ q: 'محمد' })).toEqual(['محمد علي'])
+    expect(await found({ q: '李' })).toEqual(['李雷'])
+    // Not a pattern
+    expect(await found({ q: '%' })).toEqual(['100% _sure_'])
+    expect(await found({ q: '_' })).toEqual(['100% _sure_'])
+    expect(await found({ q: "'; drop table users; --" })).toEqual([])
+    expect((await found({ q: '   ' })).length).toBe(50)
+
+    expect(await found({ role: 'admin' })).toEqual(['Élodie Durand', 'ELODIE Martin'])
+    expect(await found({ role: 'owner', q: 'person' })).toEqual([])
+    expect((await w.call(owner, 'GET', `/api/v1/orgs/${o.id}/members?role=boss`)).status).toBe(400)
+    expect((await w.call(owner, 'GET', `/api/v1/orgs/${o.id}/members?q=${'a'.repeat(201)}`)).status).toBe(400)
+
+    const first = await find({ q: 'person', limit: '100' })
+    const second = await find({ q: 'person', limit: '100', cursor: first.nextCursor })
+    expect([first.items.length, second.items.length, second.nextCursor]).toEqual([100, 20, null])
+
+    // By email for an owner; somebody who may not see emails finds nobody by one
+    expect(await found({ q: `find-7-${tag}@bulk.TEST` })).toEqual(['Person 7'])
+    const editor = await w.signIn(uniqueEmail('editor'))
+    await addMember(w, o.id, editor, 'editor')
+    expect(await found({ q: 'elodie' }, editor)).toEqual(['Élodie Durand', 'ELODIE Martin'])
+    expect(await found({ q: `find-7-${tag}` }, editor)).toEqual([])
+    expect(await found({ q: 'bulk.test' }, editor)).toEqual([])
+  })
+})
+
 describe('roles and the last owner', () => {
   test('the last owner cannot be demoted or removed or leave (409 last_owner); a second owner can be, by an owner', async () => {
     const { owner, org: o, people } = await org(['admin'])

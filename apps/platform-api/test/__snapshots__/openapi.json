@@ -15945,6 +15945,29 @@
               "minLength": 1,
               "maxLength": 512
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "owner",
+                "admin",
+                "editor",
+                "viewer"
+              ]
+            }
           }
         ],
         "responses": {

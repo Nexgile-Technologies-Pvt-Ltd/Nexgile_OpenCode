@@ -45,7 +45,8 @@ two differ. Only `authorize()` decides; the client table only hides buttons.
 Rules that depend on the person acted on are checked by the handlers after `authorize()` allowed the action:
 
 - an admin cannot change, remove or invite an owner, or make someone owner (403 `forbidden`, `details.reason:
-  'owner_protected'`); owners are made only by an ownership transfer, and an invitation's role is `admin`, `editor` or
+  'owner_protected'`); only an owner makes someone an owner, by a change of role or by an ownership transfer (after which
+  they are an admin themselves), and an invitation's role is `admin`, `editor` or
   `viewer` (`owner` is 400 `validation_failed`);
 - the last owner stays: demoting or removing them, or the last owner leaving, is 409 `conflict` with `details.reason:
   'last_owner'`. Every role change and removal first locks the organisation's owner rows
@@ -131,7 +132,7 @@ memberships (`apps/platform-api/test/authorize.integration.ts`, which prints it;
 | `orgs.personalData.get` / `orgs.personalData.set` | `GET` / `PUT /api/v1/orgs/:orgId/settings/personal-data` `{ policy }` | `org.read` / `org.update` | DSI-6: what happens with each kind of personal data that is found (`ask`, `mask`, `refuse` or `allow`; `ask` for every kind in a new organisation), and `checking`, false while the kill switch `specs.personal_data` is off ([personal-data.md](../specs/personal-data.md)); audited `org.personal_data_policy_changed` with the kinds that changed |
 | `orgs.delete` | `DELETE /api/v1/orgs/:orgId` `{ confirmSlug }` | `org.delete` | 202 `{ deletedAt }`; sign-in within 5 minutes |
 | `orgs.transfer` | `POST /api/v1/orgs/:orgId/transfer` `{ toUserId }` | `org.transfer` | sign-in within 5 minutes; the previous owner becomes `admin` |
-| `orgs.members.list` | `GET /api/v1/orgs/:orgId/members?limit&cursor` | `member.list` | `email` only for owners and admins |
+| `orgs.members.list` | `GET /api/v1/orgs/:orgId/members?limit&cursor&q&role` | `member.list` | `email` only for owners and admins |
 | `orgs.members.update` | `PATCH /api/v1/orgs/:orgId/members/:userId` `{ role }` | `member.role.update` | |
 | `orgs.members.remove` | `DELETE /api/v1/orgs/:orgId/members/:userId` | `member.remove`, or `member.leave` for yourself | |
 | `orgs.invitations.create` | `POST /api/v1/orgs/:orgId/invitations` `{ email, role }` | `member.invite` | 201 `{ invitation, acceptUrl }`; `Idempotency-Key` refused |
@@ -144,7 +145,8 @@ memberships (`apps/platform-api/test/authorize.integration.ts`, which prints it;
 | `me.personalSpace.create` | `POST /api/v1/me/personal-space` | signed in | 200 `{ org }`: the person's personal space, made when they have none ([Personal spaces](#personal-spaces)) |
 
 Lists take `limit` 1 to 100 (default 25 for invitations, 50 for members) and the opaque `nextCursor` of the previous
-page; members are ordered by `joinedAt`, then `userId`. At 10,000 members, a page of 100 answers in about 13 ms at
+page; members are ordered by `joinedAt`, then `userId`. `q` (at most 200 characters) keeps the members whose name has that
+text in it, without case or accents, or whose email has when the caller is an owner or admin; `role` keeps one role. At 10,000 members, a page of 100 answers in about 13 ms at
 p95 locally (`authorize.integration.ts`; the limit is 100 ms).
 
 ### Organisations and slugs

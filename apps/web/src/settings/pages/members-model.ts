@@ -11,6 +11,7 @@
 import { MEMBERSHIP_DAYS_MAX, Email, INVITABLE_ROLES, ORG_ROLES, roleAllows, type InvitableRole, type InvitationSummary, type Member, type OrgRole, type PlatformClient } from '@nexgile/platform-client'
 import { isHandledBySession } from '../../shell/errors'
 import { handoverProblem } from '../../specs/handover/model'
+import { folded } from '../../specs/org-people'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
 /** How often an open Members page reads its tables again (and on focus), so a new member shows without a reload. */
@@ -102,6 +103,16 @@ export function mayEndMembership(viewerRole: OrgRole, member: Pick<Member, 'role
 export function removeProblem(error: unknown): MembersProblem {
   const problem = membersProblem(error)
   return problem.key === 'web.settings.invalid' ? handoverProblem(error) : problem
+}
+
+/** What a search holds at most (the server takes no more), and how long typing must stop before it is asked for. */
+export const MEMBERS_SEARCH_MAX = 200
+export const MEMBERS_SEARCH_WAIT_MS = 250
+
+/** The members of `items` that a search and a role filter show, by the server's rule: a part of the name or email, without case or accents. */
+export function matchingMembers(items: readonly Member[], search: string, role: OrgRole | ''): Member[] {
+  const needle = folded(search.trim())
+  return items.filter(m => (!role || m.role === role) && (!needle || [m.displayName, m.email].some(text => folded(text ?? '').includes(needle))))
 }
 
 /** "Invited by": the inviter's name from the members list, else their email, else "a former member". */

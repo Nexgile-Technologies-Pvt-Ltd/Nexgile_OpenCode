@@ -1,6 +1,6 @@
 /**
  * The organisation's people for the Members tab (SPC-16 step 5): PLT-04's `GET …/members`, 100 a page, at most 2,000
- * people (PLT-04 has no search). They are kept in memory for the page only. The type-ahead matches display names
+ * people. They are kept in memory for the page only. The type-ahead matches display names
  * (and emails, which PLT-04 gives only to organisation owners and admins) without case or accents, leaves out the
  * project's members, and lists at most 50: past that it asks for more letters.
  */

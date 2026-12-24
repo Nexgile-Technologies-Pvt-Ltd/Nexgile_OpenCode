@@ -8,7 +8,8 @@ import { describe, expect, test } from 'bun:test'
 import { INVITABLE_ROLES, ORG_ROLES, PlatformApiError, type InvitationSummary, type OrgRole } from '@nexgile/platform-client'
 import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer, type RecordedRequest } from '../../shell/__tests__/fake-fetch'
-import { canInvite, checkInviteEmail, inviteRoles, InviteForm, inviterName, lastDayFault, mayEndMembership, mayPassOnThings, memberRowControls, membershipDays, membersProblem, removeProblem, sortInvitations } from '../pages/members-model'
+import { canInvite, checkInviteEmail, inviteRoles, InviteForm, inviterName, lastDayFault, matchingMembers, mayEndMembership, mayPassOnThings, memberRowControls, membershipDays, membersProblem, removeProblem, sortInvitations } from '../pages/members-model'
+import { allMembers } from '../all-members'
 import { settingsProblem } from '../settings-errors'
 
 const ME = '00000000-0000-4000-8000-000000000001'
@@ -265,5 +266,28 @@ describe('pending invitations', () => {
     const b = invitation({ id: 'b', expiresAt: '2026-12-03T00:00:00.000Z' })
     const old = invitation({ id: 'old', expiresAt: '2026-11-20T00:00:00.000Z', expired: true })
     expect(sortInvitations([old, a, b]).map(i => i.id)).toEqual(['b', 'a', 'old'])
+  })
+})
+
+describe('finding a member', () => {
+  const person = (n: number, displayName: string | null, role: OrgRole = 'viewer', email: string | null = null) => ({ userId: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, displayName, email, role, joinedAt: '2026-12-24T08:00:00.000Z' })
+  const people = [person(1, 'Zoë Ek', 'owner', 'zoe@acme.test'), person(2, 'Élodie Durand', 'admin'), person(3, null, 'viewer', 'nameless@acme.test'), person(4, 'adam 10'), person(5, 'Adam 9')]
+
+  test('by a part of the name or email without case or accents, and by role', () => {
+    const found = (search: string, role: OrgRole | '' = '') => matchingMembers(people, search, role).map(m => m.displayName ?? m.email)
+    expect(found('')).toHaveLength(5)
+    expect(found(' ELOD ')).toEqual(['Élodie Durand'])
+    expect(found('zoe')).toEqual(['Zoë Ek'])
+    expect(found('acme.test')).toEqual(['Zoë Ek', 'nameless@acme.test'])
+    expect(found('', 'viewer')).toEqual(['nameless@acme.test', 'adam 10', 'Adam 9'])
+    expect(found('zoe', 'viewer')).toEqual([])
+  })
+
+  test('a list to choose a person from holds every page, by name whatever the order they joined in', async () => {
+    const pages = [{ items: people.slice(0, 3), nextCursor: 'next' }, { items: people.slice(3), nextCursor: null }]
+    const { fetch, requests } = fakeFetch((_request, index) => ({ status: 200, body: pages[index] }))
+    const all = await allMembers(IDS.acme, createWebPlatformClient({ onUnauthorized: () => {}, fetch }))
+    expect(all.map(m => m.displayName ?? m.email)).toEqual(['Adam 9', 'adam 10', 'Élodie Durand', 'nameless@acme.test', 'Zoë Ek'])
+    expect(requests).toHaveLength(2)
   })
 })
