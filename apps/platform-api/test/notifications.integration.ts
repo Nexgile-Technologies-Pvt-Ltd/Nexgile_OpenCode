@@ -66,11 +66,11 @@ const outboxOf = async (dedupeKey: string) =>
   (await w.t.admin`select user_id, to_address::text as to_address, template, data, data_encrypted, cardinality(notification_ids) as ids, send_after, digest, status from email_outbox where dedupe_key = ${dedupeKey} order by to_address`) as Array<Record<string, unknown>>
 
 /** A runner's thread event through the sink, as PLT-15 delivers it (in the event's transaction). */
-async function runnerEvent(workspaceId: string, type: 'thread.needs_you' | 'thread.finished' | 'thread.failed' | 'thread.reminder', o: { id?: string; userId?: string | null; title?: string } = {}) {
+async function runnerEvent(workspaceId: string, type: 'thread.needs_you' | 'thread.finished' | 'thread.failed' | 'thread.reminder', o: { id?: string; userId?: string | null; title?: string; projectSlug?: string } = {}) {
   const id = o.id ?? Bun.randomUUIDv7()
   await w.t.db.withOrg(A(), (tx) =>
     notificationRunnerSink(notifier)(
-      { id, type, at: new Date(w.clock.now).toISOString(), threadId: 't-1', userId: o.userId ?? null, title: o.title ?? 'Fix the login page', data: {} },
+      { id, type, at: new Date(w.clock.now).toISOString(), threadId: 't-1', ...(o.projectSlug ? { projectSlug: o.projectSlug } : {}), userId: o.userId ?? null, title: o.title ?? 'Fix the login page', data: {} },
       { orgId: A(), workspaceId, runnerInstanceId: 'r-1', tx },
     ),
   )
@@ -101,6 +101,12 @@ describe('the producer', () => {
       expect(e.ids).toBe(1)
       expect(e.to_address).toMatch(/@a\.test$/)
     }
+  })
+
+  test('a thread event that names its project opens that project, not the first one of the workspace', async () => {
+    const ws = await workspace(ctx.members.A.owner)
+    const rows = await rowsOf(await runnerEvent(ws, 'thread.finished', { projectSlug: 'deathstar-bench' }))
+    expect(rows.map((r) => (r.payload as { projectSlug: string | null }).projectSlug)).toEqual(['deathstar-bench'])
   })
 
   test('the same event twice (a retried runner) notifies nobody again; a specs_agent workspace notifies nobody', async () => {

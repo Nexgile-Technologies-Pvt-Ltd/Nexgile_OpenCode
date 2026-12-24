@@ -18,7 +18,7 @@ import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { sessionStore } from '../shell/session'
 import { wordingOfSpace } from '../shell/space-wording'
-import { alertOf, showBrowserNotification, type Alert, type NotificationConstructor } from './alerts'
+import { alertOf, showBrowserNotification, showsProjectOf, type Alert, type NotificationConstructor } from './alerts'
 import { isEmailOnly, linesOf, notificationTypeInfo, titleKeyOf } from './catalogue'
 import { InboxStores, type InboxFailure, type InboxItem, type InboxScope, type InboxStore } from './inbox-store'
 import { linkFor } from './links'
@@ -175,6 +175,8 @@ export function startNotifications(): void {
         return !info || !isEmailOnly(info)
       },
       describe: describeItem,
+      isOnScreen: link => document.visibilityState === 'visible' && document.hasFocus() && showsProjectOf(link, window.location),
+      markRead: item => void markItemRead(item),
       toast: alert =>
         withToast(toast =>
           toast(alert.title, {

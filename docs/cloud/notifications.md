@@ -40,7 +40,7 @@ an agent said or a credential.
 | `thread.failed` | agents | PLT-15 | the same | on | on | |
 | `thread.finished` | agents | PLT-15 | the same | on | off | Batched. |
 | `thread.turn_finished` | agents | PLT-15 | the same | on | off | Batched. |
-| `thread.coordinator_posted` | agents | PLT-15 | the same | on | off | |
+| `thread.coordinator_posted` | agents | PLT-15 | the same | on | off | The coordinator posted in a project's chat. |
 | `thread.reminder` | agents | PLT-15 | the same | on | on | |
 | `workspace.failed` | agents | PLT-07 | the workspace's owner, and owners and admins | on | on | |
 | `quota.warning` | billing | PLT-11 | owners and admins | on | on | At 80% and 100% of a monthly limit, and a final notice past the grace before running workspaces stop ([usage-and-quotas.md](usage-and-quotas.md#warnings-and-stops)); once per period, limit and threshold. |

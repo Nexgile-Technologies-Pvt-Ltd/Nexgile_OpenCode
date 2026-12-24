@@ -30,7 +30,7 @@ export function notificationRunnerSink(notifier: Notifier): RunnerEventSink {
       type,
       orgId: ctx.orgId,
       recipients: { resource: { type: 'workspace', id: ctx.workspaceId, orgId: ctx.orgId } },
-      payload: { workspaceId: ctx.workspaceId, projectSlug: null, threadId: event.threadId ?? null, title: event.title ? event.title.slice(0, 200) : null },
+      payload: { workspaceId: ctx.workspaceId, projectSlug: event.projectSlug ?? null, threadId: event.threadId ?? null, title: event.title ? event.title.slice(0, 200) : null },
       actorId: event.userId ?? null,
       dedupeKey: `runner-event:${event.id}`,
     })

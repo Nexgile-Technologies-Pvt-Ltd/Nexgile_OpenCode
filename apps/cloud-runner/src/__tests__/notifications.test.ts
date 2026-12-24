@@ -23,11 +23,18 @@ describe('RUN-08 thread notifications', () => {
     for (const [kind, type] of Object.entries(THREAD_NOTICE_EVENT_TYPES)) {
       const event = notificationEvent(notice({ kind }), { threadTitle: () => 'Fix the checkout' })
       // The thread rides in the envelope; data holds only what PLT-15's schema lists (nothing here)
-      expect(event).toMatchObject({ type, threadId: 'th-1', title: 'Fix the checkout', data: {} })
+      expect(event).toMatchObject({ type, projectSlug: 'shop', threadId: 'th-1', title: 'Fix the checkout', data: {} })
       expect(runnerEventRejection(event)).toBeNull()
     }
     expect(THREAD_NOTICE_EVENT_TYPES.error).toBe('thread.failed')
     expect(THREAD_NOTICE_EVENT_TYPES.turn).toBe('thread.turn_finished')
+  })
+
+  it('names the project its notification opens; a slug that no address takes is left out, and the event still goes', () => {
+    expect(notificationEvent(notice({ projectSlug: 'deathstar-bench' }))!.projectSlug).toBe('deathstar-bench')
+    const odd = notificationEvent(notice({ projectSlug: '../other' }))!
+    expect('projectSlug' in odd).toBe(false)
+    expect(runnerEventRejection(odd)).toBeNull()
   })
 
   it('thread.needs_you says why (permission, question or other), only for a thread, and a failed lookup sends none', () => {

@@ -9,6 +9,8 @@
  *   marks the item read and opens its page.
  * - PLT-12's batched types (a thread finished or finished a turn, a member joined) are not urgent:
  *   a toast only, never a browser notification.
+ * - What a workspace's project says while that project is on the screen in front of the person alerts nobody, as on the
+ *   desktop: the item is marked read instead.
  * - The inbox never asks for permission; the Notifications tab's button does, from the click.
  *
  * Breadcrumb `notifications_alert_shown` with the kind and type only, never a title.
@@ -35,12 +37,23 @@ export interface AlertDeps {
   shownInApp(type: string): boolean
   describe(item: InboxItem): Omit<Alert, 'item'>
   toast(alert: Alert): void
+  /** Whether the page of the item is what this tab shows, with the window in front. */
+  isOnScreen(link: string | null): boolean
+  markRead(item: InboxItem): void
   /** Shows a browser notification; false when the browser refused it. */
   browserNotification(alert: Alert): boolean
   breadcrumb?(message: string, data: Record<string, string | number>): void
 }
 
 export type AlertKind = 'toast' | 'browser' | null
+
+/** Whether `link` leads to the project that `location` shows: the same workspace and the same `?route=`. */
+export function showsProjectOf(link: string | null, location: { pathname: string; search: string }): boolean {
+  if (!link) return false
+  const [path, query] = link.split('?', 2)
+  const route = new URLSearchParams(query).get('route')
+  return !!route && path === location.pathname && new URLSearchParams(location.search).get('route') === route
+}
 
 /** What alerts an event: nothing, a toast or a browser notification. */
 export function alertKindFor(event: CenterEvent, deps: Pick<AlertDeps, 'isLeader' | 'isVisible' | 'browserNotificationsAllowed' | 'shownInApp'>): AlertKind {
@@ -53,6 +66,10 @@ export function alertKindFor(event: CenterEvent, deps: Pick<AlertDeps, 'isLeader
 
 /** Alerts the person of `event` when it calls for it; returns what was shown. */
 export function alertOf(event: CenterEvent, deps: AlertDeps): AlertKind {
+  if (event.kind === 'notification' && event.fresh && event.item.readAt === null && event.item.type.startsWith('thread.') && deps.isOnScreen(deps.describe(event.item).link)) {
+    deps.markRead(event.item)
+    return null
+  }
   const kind = alertKindFor(event, deps)
   if (kind === null || event.kind !== 'notification') return null
   const alert: Alert = { item: event.item, ...deps.describe(event.item) }

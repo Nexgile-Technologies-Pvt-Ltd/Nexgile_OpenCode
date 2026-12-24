@@ -3,13 +3,15 @@
  * sends one runner event per notice through RUN-01's events outbox (kept across restarts, sent in order, retried).
  * PLT-15 forwards them to PLT-12, which delivers them; WEB-15 shows them.
  *
- * The event's envelope carries the thread (`threadId`) and its title (plain text, cut at 200 characters); `data` is
+ * The event's envelope carries the project (`projectSlug`: the notification opens it), the thread (`threadId`) and its
+ * title (plain text, cut at 200 characters); `data` is
  * what PLT-15's schema for the type takes: counts and codes only (`thread.needs_you` says why: `permission`,
  * `question` or `other`), never the notice's text, since PLT-15 events carry no message content.
- * `threadsFocus` answers `{ focused: false }` (hosts.ts), so no notice is dropped for a tab nobody sees.
+ * `threadsFocus` answers `{ focused: false }` (hosts.ts), so no notice is dropped for a tab nobody sees; the web app
+ * leaves out the alert of a project that is on its screen (`apps/web/src/notifications/alerts.ts`).
  */
 import { randomUUID } from 'node:crypto'
-import { THREAD_NOTICE_EVENT_TYPES } from '@nexgile/platform-client/internal'
+import { RunnerProjectSlug, THREAD_NOTICE_EVENT_TYPES } from '@nexgile/platform-client/internal'
 import type { RunnerEventEntry } from './events-outbox.ts'
 import { logEvent } from './log.ts'
 
@@ -59,6 +61,7 @@ export function notificationEvent(n: ThreadNotification, deps: Pick<Notification
     type,
     at: new Date((deps.now ?? Date.now)()).toISOString(),
     ...(n.threadId ? { threadId: n.threadId.slice(0, 200) } : {}),
+    ...(RunnerProjectSlug.safeParse(n.projectSlug).success ? { projectSlug: n.projectSlug } : {}),
     ...(title ? { title } : {}),
     data,
   }

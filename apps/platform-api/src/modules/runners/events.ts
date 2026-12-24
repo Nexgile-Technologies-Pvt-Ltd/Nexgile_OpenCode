@@ -100,6 +100,7 @@ export function createRunnerEventIntake(o: RunnerEventIntakeOptions) {
             const payload = {
               ...(ev.sessionId !== undefined ? { sessionId: ev.sessionId } : {}),
               ...(ev.threadId !== undefined ? { threadId: ev.threadId } : {}),
+              ...(ev.projectSlug !== undefined ? { projectSlug: ev.projectSlug } : {}),
               ...(ev.title !== undefined ? { title: ev.title } : {}),
               data: ev.data,
             }

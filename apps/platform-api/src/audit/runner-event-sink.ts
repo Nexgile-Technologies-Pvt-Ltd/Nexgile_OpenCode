@@ -23,6 +23,7 @@ export interface RunnerEvent {
   at: string
   sessionId?: string
   threadId?: string
+  projectSlug?: string
   userId?: string | null
   title?: string
   data: Record<string, unknown>

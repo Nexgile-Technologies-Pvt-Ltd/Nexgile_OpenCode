@@ -4,7 +4,7 @@
  * breadcrumbs with the kind and type only.
  */
 import { describe, expect, test } from 'bun:test'
-import { alertKindFor, alertOf, showBrowserNotification, TOAST_ONLY_TYPES, type Alert, type AlertDeps, type NotificationConstructor } from '../alerts'
+import { alertKindFor, alertOf, showBrowserNotification, showsProjectOf, TOAST_ONLY_TYPES, type Alert, type AlertDeps, type NotificationConstructor } from '../alerts'
 import type { CenterEvent } from '../stream'
 import { item } from './fixtures'
 
@@ -14,6 +14,7 @@ function deps(overrides: Partial<AlertDeps> = {}) {
   const toasts: Alert[] = []
   const shown: Alert[] = []
   const crumbs: Array<Record<string, string | number>> = []
+  const read: string[] = []
   const d: AlertDeps = {
     isLeader: () => true,
     isVisible: () => true,
@@ -21,6 +22,8 @@ function deps(overrides: Partial<AlertDeps> = {}) {
     shownInApp: type => type !== 'invitation.received',
     describe: i => ({ title: 'A thread needs you', subject: (i.payload as { title?: string }).title ?? null, link: '/inbox' }),
     toast: alert => toasts.push(alert),
+    isOnScreen: () => false,
+    markRead: i => read.push(i.id),
     browserNotification: alert => {
       shown.push(alert)
       return true
@@ -28,7 +31,7 @@ function deps(overrides: Partial<AlertDeps> = {}) {
     breadcrumb: (message, data) => crumbs.push({ message, ...data }),
     ...overrides,
   }
-  return { d, toasts, shown, crumbs }
+  return { d, toasts, shown, crumbs, read }
 }
 
 const fresh = (n = 1, overrides = {}): CenterEvent => ({ kind: 'notification', item: item(n, overrides), fresh: true })
@@ -66,6 +69,29 @@ describe('alertOf', () => {
     const hidden = deps({ isVisible: () => false })
     expect(alertOf(fresh(), hidden.d)).toBe('browser')
     expect([hidden.shown.length, hidden.toasts.length]).toEqual([1, 0])
+  })
+
+  test("what a project says while it is on the screen alerts nobody and is read, in any tab; another project's still alerts", () => {
+    const at = { pathname: '/o/acme/agents/w/ws-1', search: '?route=projects%2Fproject%2Fshop&ws=cloud' }
+    const link = (slug: string) => `/o/acme/agents/w/ws-1?route=${encodeURIComponent(`projects/project/${slug}`)}`
+    const watching = (slug: string, overrides: Partial<AlertDeps> = {}) =>
+      deps({ describe: () => ({ title: 'The coordinator posted', subject: slug, link: link(slug) }), isOnScreen: l => showsProjectOf(l, at), ...overrides })
+
+    for (const isLeader of [() => true, () => false]) {
+      const shop = watching('shop', { isLeader })
+      const event = fresh(1, { type: 'thread.coordinator_posted' })
+      expect(alertOf(event, shop.d)).toBeNull()
+      expect([shop.toasts.length, shop.shown.length, shop.read]).toEqual([0, 0, [event.kind === 'notification' ? event.item.id : '']])
+    }
+    const other = watching('bench')
+    expect(alertOf(fresh(1, { type: 'thread.coordinator_posted' }), other.d)).toBe('toast')
+    expect(other.read).toEqual([])
+    // Another area's item is never taken for one of the project
+    expect(alertOf(fresh(1, { type: 'member.joined' }), watching('shop').d)).toBe('toast')
+
+    expect(showsProjectOf(link('shop'), { ...at, pathname: '/o/acme/agents/w/ws-2' })).toBe(false)
+    expect(showsProjectOf('/o/acme/agents/w/ws-1', { pathname: at.pathname, search: '' })).toBe(false)
+    expect(showsProjectOf(null, at)).toBe(false)
   })
 
   test('a browser notification the browser refuses falls back to a toast', () => {

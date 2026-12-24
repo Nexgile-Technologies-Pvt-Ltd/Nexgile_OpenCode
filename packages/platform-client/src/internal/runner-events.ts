@@ -234,6 +234,9 @@ export const THREAD_NOTICE_EVENT_TYPES = {
 export type RunnerEventType = keyof typeof RUNNER_EVENT_TYPES
 export type RunnerEventData<T extends RunnerEventType> = z.infer<(typeof RUNNER_EVENT_TYPES)[T]>
 
+/** A project's slug on the runner, as the web app's `?route=projects/project/<slug>` names it. */
+export const RunnerProjectSlug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/)
+
 /** One event as a runner sends it. `id` is the idempotency key (a repeated id is accepted and ignored). */
 export const RunnerEvent = z.strictObject({
   id: z.uuid(),
@@ -241,6 +244,8 @@ export const RunnerEvent = z.strictObject({
   at: iso,
   sessionId: z.string().min(1).max(200).optional(),
   threadId: z.string().min(1).max(200).optional(),
+  /** The project of a thread notice: its notification opens this project. */
+  projectSlug: RunnerProjectSlug.optional(),
   /** The person the event is about (`principal.sub`); the platform keeps it only for a member of the workspace. */
   userId: z.string().min(1).max(200).nullable().optional(),
   title: z.string().max(200).optional(),

@@ -315,7 +315,7 @@ never a key). A workspace without a protector key answers 503 `unavailable` (`pr
 ### events
 
 `POST /internal/v1/runner/events` with `{ "events": [ … ] }` (1 to 100) answers `{ accepted, rejected: [{ id,
-reason }] }`. An event is `{ id, type, at, userId?, sessionId?, threadId?, title?, data }` (`RunnerEvent` of
+reason }] }`. An event is `{ id, type, at, userId?, sessionId?, threadId?, projectSlug?, title?, data }` (`RunnerEvent` of
 `@nexgile/platform-client/internal`); it never names an organisation or workspace (those come from the credential,
 and such a field is `invalid_data`). Each event is judged on its own:
 

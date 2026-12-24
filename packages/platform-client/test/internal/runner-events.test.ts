@@ -87,6 +87,8 @@ describe('RUNNER_EVENT_TYPES', () => {
       expect(isRunnerEventType(type)).toBe(true)
       // What the runner sends: the thread and its title in the envelope, counts and codes (or nothing) in data
       expect(runnerEventRejection(event(type, {}, { threadId: 'thr_1', sessionId: 'ses_1', title: 'Fix login' }))).toBeNull()
+      expect(runnerEventRejection(event(type, {}, { threadId: 'thr_1', projectSlug: 'shop-demo' }))).toBeNull()
+      expect(runnerEventRejection(event(type, {}, { threadId: 'thr_1', projectSlug: '../other' }))).toBe('invalid_data')
     }
     // The envelope's title is the thread's title, at most 200 characters
     expect(runnerEventRejection(event('thread.finished', {}, { title: 't'.repeat(201) }))).toBe('invalid_data')
