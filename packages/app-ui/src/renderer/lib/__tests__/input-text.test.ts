@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { appendRestoredInput, coerceInputText } from '../input-text'
+import { appendRestoredInput, coerceInputText, restoresIntoThisBox } from '../input-text'
 
 describe('coerceInputText', () => {
   it('preserves plain strings', () => {
@@ -48,5 +48,16 @@ describe('appendRestoredInput', () => {
 
   it('coerces malformed (non-string) persisted draft values defensively', () => {
     expect(appendRestoredInput({ text: 'draft' } as unknown as string, 'msg')).toBe('draft\n\nmsg')
+  })
+})
+
+describe('restoresIntoThisBox', () => {
+  it('leaves a colleague\'s text out of this box, and takes one\'s own', () => {
+    expect(restoresIntoThisBox('member-a', 'member-b')).toBe(false)
+    expect(restoresIntoThisBox('member-a', 'member-a')).toBe(true)
+  })
+
+  it('takes any text where one person uses the app', () => {
+    expect(restoresIntoThisBox(undefined, undefined)).toBe(true)
   })
 })

@@ -217,8 +217,9 @@ export async function previewCheckpointRestore(this: SessionManager, sessionId: 
  * conversation only: a thread's Conversation only rewind, or one whose worktree git already put back.
  * `prompt: false` leaves the message box alone (an edit sends the new words itself). `stopReply`
  * (the chat's Restore and Edit) stops a reply that is running first; without it a running turn refuses.
+ * `by` is the member who restored: the prompt goes into their message box, not into everybody's.
  */
-export async function restoreCheckpoint(this: SessionManager, sessionId: string, messageId: string, options?: { files?: boolean; keepUndo?: boolean; prompt?: false; stopReply?: true }): Promise<CheckpointRestoreOutcome> {
+export async function restoreCheckpoint(this: SessionManager, sessionId: string, messageId: string, options?: { files?: boolean; keepUndo?: boolean; prompt?: false; stopReply?: true; by?: string }): Promise<CheckpointRestoreOutcome> {
   const managed = getManaged.call(this, sessionId)
   if (options?.stopReply) await stopReplyFirst.call(this, managed)
   assertIdle(managed, 'restore a checkpoint')
@@ -280,7 +281,7 @@ export async function restoreCheckpoint(this: SessionManager, sessionId: string,
 
   this.persistSession(managed)
   await this.flushSession(managed.id)
-  this.sendEvent({ type: 'messages_truncated', sessionId, fromMessageId: messageId, ...(options?.prompt === false ? {} : { restoredPrompt }) }, managed.workspace.id)
+  this.sendEvent({ type: 'messages_truncated', sessionId, fromMessageId: messageId, ...(options?.prompt === false ? {} : { restoredPrompt, ...(options?.by ? { restoredBy: options.by } : {}) }) }, managed.workspace.id)
   sessionLog.info(`Restored session ${sessionId} to checkpoint ${messageId}: ${result.written.length} written, ${result.deleted.length} deleted, ${result.skipped.length} skipped, ${result.failed.length} failed`)
   return { ...result, restoredPrompt }
 }

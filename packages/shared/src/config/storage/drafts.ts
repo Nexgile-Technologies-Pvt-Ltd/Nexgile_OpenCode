@@ -182,6 +182,16 @@ export function normalizeDraftAttachment(ref: DraftAttachmentRef): DraftAttachme
   return base;
 }
 
+/**
+ * Put text that a Stop took back into a member's draft, after what they have there: they find it when
+ * they open the chat again, also if they were not connected.
+ */
+export function appendToSessionDraft(sessionId: string, text: string, member?: string): void {
+  if (!text) return;
+  const draft = getSessionDraft(sessionId, member);
+  setSessionDraft(sessionId, { ...draft, text: draft?.text ? `${draft.text}\n\n${text}` : text }, member);
+}
+
 export function deleteSessionDraft(sessionId: string, member?: string): void {
   const data = loadDraftsData();
   delete draftsOf(data, member)[sessionId];

@@ -337,6 +337,8 @@ export interface InterruptedEvent {
   message?: Message
   /** Messages that were queued but not processed — should be restored to input field */
   queuedMessages?: string[]
+  /** Who wrote each of them, where several people share the workspace: it goes back into that person's box only. */
+  queuedMessageAuthors?: Array<string | null>
   /**
    * Their bubbles (stored and optimistic ids). Includes a message steered into the stopped turn
    * that the model had not read: its bubble was marked received, not queued.
@@ -703,7 +705,8 @@ export type Effect =
    * Put text back into the chat's message box: after what is typed there, or in its place with
    * `replace` (a restored checkpoint's prompt, so restoring twice never doubles it)
    */
-  | { type: 'restore_input'; text: string; replace?: boolean; replyTo?: import('@nexgile/shared/sessions/reply-to').MessageReplyRef }
+  /** `member`: whose message box, where several people share the workspace; absent, that of whoever looks. */
+  | { type: 'restore_input'; text: string; member?: string; replace?: boolean; replyTo?: import('@nexgile/shared/sessions/reply-to').MessageReplyRef }
   /** The person pressed Stop: messages queued for after the turn go back into the box */
   | { type: 'stopped_by_user' }
   /** THR-12: the server put messages back (Undo rewind): read the session again. */

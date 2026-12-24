@@ -1100,6 +1100,7 @@
   "browser.sessions.agentAsksYou": "The agent asked you to take over. You have control.",
   "browser.sessions.agentIdle": "The agent's session. Nothing is running now.",
   "browser.sessions.agentWaiting": "Waiting for your answer in the chat.",
+  "browser.sessions.agentWaitsForSomeone": "The agent waits for someone to take over.",
   "browser.sessions.agentWorking": "The agent is working…",
   "browser.sessions.anySite": "Any site",
   "browser.sessions.anySiteHint": "This session may open any site, not only the allowed ones.",

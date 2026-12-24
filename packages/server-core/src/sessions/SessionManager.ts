@@ -1060,7 +1060,7 @@ export class SessionManager implements ISessionManager {
     return checkpoints.previewCheckpointRestore.call(this, sessionId, messageId)
   }
 
-  restoreCheckpoint(sessionId: string, messageId: string, options?: { files?: boolean; keepUndo?: boolean; prompt?: false; stopReply?: true }): Promise<CheckpointRestoreOutcome> {
+  restoreCheckpoint(sessionId: string, messageId: string, options?: { files?: boolean; keepUndo?: boolean; prompt?: false; stopReply?: true; by?: string }): Promise<CheckpointRestoreOutcome> {
     return checkpoints.restoreCheckpoint.call(this, sessionId, messageId, options)
   }
 

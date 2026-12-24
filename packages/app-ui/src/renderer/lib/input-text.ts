@@ -33,3 +33,11 @@ export function appendRestoredInput(existing: string | undefined, restored: stri
   if (!restoredText) return existingText
   return existingText ? `${existingText}\n\n${restoredText}` : restoredText
 }
+
+/**
+ * Whether text that comes back (a Stop, a restored checkpoint) goes into this person's message box:
+ * always where one person uses the app, else only where they are the `member` it belongs to.
+ */
+export function restoresIntoThisBox(member: string | undefined, me: string | undefined): boolean {
+  return member === undefined || member === me
+}

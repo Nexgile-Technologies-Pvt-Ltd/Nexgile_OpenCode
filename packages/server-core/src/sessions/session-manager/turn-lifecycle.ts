@@ -6,6 +6,7 @@
  */
 
 import { AbortReason } from '@nexgile/shared/agent'
+import { appendToSessionDraft } from '@nexgile/shared/config'
 import { updateSessionMetadata } from '@nexgile/shared/sessions'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
@@ -97,6 +98,9 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
 
   // Collect queued message text for input restoration before clearing
   const queuedTexts = managed.messageQueue.map(q => q.message)
+  // Where several people share the workspace, each text goes back to the one who wrote it
+  const queuedAuthors = managed.messageQueue.map(q =>
+    (q.options?.author ?? managed.messages.find(m => m.id === q.messageId)?.author)?.id ?? null)
 
   // Collect queued message IDs so we can remove them from the messages array
   // (they were added when sendMessage was called during processing)
@@ -147,6 +151,8 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   // Only show "Response interrupted" message when user explicitly clicked Stop
   // Silent mode is used when redirecting (sending new message while processing)
   if (!silent) {
+    // ...also when they are not connected now
+    queuedAuthors.forEach((author, i) => { if (author) appendToSessionDraft(sessionId, queuedTexts[i]!, author) })
     // What the agent wrote before the Stop stays in the chat, also after a restart
     keepInterruptedText.call(this, managed)
     const interruptedMessage: Message = {
@@ -162,6 +168,7 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
       message: interruptedMessage,
       // Include queued texts so the UI can restore them to the input field
       ...(queuedTexts.length > 0 ? { queuedMessages: queuedTexts } : {}),
+      ...(queuedAuthors.some(Boolean) ? { queuedMessageAuthors: queuedAuthors } : {}),
       ...(droppedBubbleIds.length > 0 ? { queuedMessageIds: droppedBubbleIds } : {}),
     }, managed.workspace.id)
   } else {

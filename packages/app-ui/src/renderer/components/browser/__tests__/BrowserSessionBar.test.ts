@@ -137,6 +137,16 @@ describe('the session bar\'s actions', () => {
     expect(actions(await render(theirs, 'b-main', 'u-ana'))).toEqual(['browser.sessions.pause', 'browser.sessions.giveBack', 'browser.sessions.closeShort'])
   })
 
+  it('in the cloud, a request nobody took yet says the agent waits for someone, not that this person has control', async () => {
+    const asked = { takeover: { kind: 'request' as const, since: 1, reason: 'Sign in' } }
+    const html = await render(asked, 'b-main', 'u-ben')
+    expect(html).toContain('data-driver="waiting"')
+    expect(html).toContain('browser.sessions.agentWaitsForSomeone')
+    expect(actions(html)).toEqual(['browser.sessions.pause', 'browser.sessions.closeShort'])
+    // On the desktop the one person has it as soon as the agent asks
+    expect(await render(asked)).toContain('browser.sessions.agentAsksYou')
+  })
+
   it('a workspace viewer (D11) watches: no Take over, Pause or Close', async () => {
     const { installAppHost, resetAppHostForTests } = await import('../../../host')
     const { createTestHost } = await import('../../../host/test')

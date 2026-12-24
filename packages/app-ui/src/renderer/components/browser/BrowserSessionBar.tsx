@@ -155,13 +155,17 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
   const takeover = isTask ? info?.takeover : undefined
   // In the cloud, another member has it (RUN-14): theirs to give back
   const otherHolder = memberId !== undefined && takeover?.holder && takeover.holder.sub !== memberId ? takeover.holder : null
-  const driver = !isTask ? null : otherHolder ? 'member' : takeover ? 'user' : waitingForUser ? 'waiting' : info?.agentControlActive ? 'agent' : 'idle'
+  // ...and until a member takes what the agent asked for, nobody has it: the banner under this row offers Take over
+  const unanswered = memberId !== undefined && !!takeover && !takeover.holder
+  const driver = !isTask ? null : otherHolder ? 'member' : unanswered ? 'waiting' : takeover ? 'user' : waitingForUser ? 'waiting' : info?.agentControlActive ? 'agent' : 'idle'
   const pause = isTask ? info?.pause : undefined
   const paused = !!pause?.paused
   const status = paused && !takeover
     ? (pause?.held ? t('browser.sessions.pausedHolding', { action: heldLabel(pause.held) }) : t('browser.sessions.paused'))
     : otherHolder
     ? t('cloud.browser.holder', { name: otherHolder.name.trim() || t('cloud.browser.anotherMember') })
+    : unanswered
+    ? t('browser.sessions.agentWaitsForSomeone')
     : driver === 'user'
     ? (takeover?.kind === 'user'
       // The agent's next call waits for Give back: named, as Pause names its held one
@@ -299,7 +303,7 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
             </button>
           )}
 
-          {otherHolder ? null : takeover ? (
+          {otherHolder || unanswered ? null : takeover ? (
             <button
               type="button"
               onClick={() => onGiveBack(current)}

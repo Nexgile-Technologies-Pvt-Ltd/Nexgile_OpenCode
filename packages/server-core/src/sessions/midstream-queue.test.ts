@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getPendingPlanExecution, saveSession } from '../../../shared/src/sessions/storage.ts'
+import { getSessionDraft, setSessionDraft } from '../../../shared/src/config/storage.ts'
 import * as backendFactory from '../../../shared/src/agent/backend/factory.ts'
 import { ClaudeAgent } from '../../../shared/src/agent/claude-agent.ts'
 import { PendingSteers } from '../../../shared/src/agent/backend/claude/pending-steers.ts'
@@ -344,6 +345,33 @@ describe('mid-stream queue runtime invariants', () => {
     const interrupted = events.find(e => e.type === 'interrupted')
     expect(interrupted.queuedMessages).toEqual(['Also remember PINEAPPLE-42'])
     expect(interrupted.queuedMessageIds).toEqual(['a', 'opt-a'])
+    managed.isProcessing = false
+  })
+
+  it('gives each waiting message back to the member who wrote it, connected or not', async () => {
+    const managed = buildSession('stop-members')
+    const ana = { id: 'member-a', name: 'Ana' }
+    const ben = { id: 'member-b', name: 'Ben' }
+    setSessionDraft(managed.id, { text: 'half written' }, ana.id)
+    managed.isProcessing = true
+    // Ben's was read again from disk after a restart: only the stored message names him
+    managed.messages = [
+      { id: 'a', role: 'user', content: 'from Ana', timestamp: 1, isQueued: true, author: ana },
+      { id: 'b', role: 'user', content: 'from Ben', timestamp: 2, isQueued: true, author: ben },
+    ]
+    managed.messageQueue = [{ message: 'from Ana', messageId: 'a', options: { author: ana } }, { message: 'from Ben', messageId: 'b' }]
+    managed.agent = { forceAbort: () => {} } as any
+    ;(sm as any).persistSession = () => {}
+    const events: any[] = []
+    sm.setEventSink((_channel, _target, event) => events.push(event))
+    await sm.cancelProcessing(managed.id)
+
+    expect(events.find(e => e.type === 'interrupted')).toMatchObject({
+      queuedMessages: ['from Ana', 'from Ben'], queuedMessageAuthors: [ana.id, ben.id],
+    })
+    expect(getSessionDraft(managed.id, ana.id)).toEqual({ text: 'half written\n\nfrom Ana' })
+    expect(getSessionDraft(managed.id, ben.id)).toEqual({ text: 'from Ben' })
+    expect(getSessionDraft(managed.id)).toBeNull()
     managed.isProcessing = false
   })
 

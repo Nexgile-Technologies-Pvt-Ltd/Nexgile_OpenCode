@@ -30,6 +30,10 @@ function harness() {
       record('editCheckpointMessage')(...args)
       return { ok: true }
     },
+    async restoreCheckpoint(...args: unknown[]) {
+      record('restoreCheckpoint')(...args)
+      return { ok: true }
+    },
     async runUtilityCompletion(workspaceId: string, prompt: string, options: unknown) {
       record('runUtilityCompletion')(workspaceId, prompt, options)
       return 'done'
@@ -83,6 +87,13 @@ describe('sessions:command', () => {
       ['known', 'm1', 'Again', { id: 'user-erin', name: 'Erin Editor' }],
       ['known', 'm1', 'On the desktop', undefined],
     ])
+  })
+
+  it('restores a checkpoint for the person of the connection, whose box takes the prompt', async () => {
+    const { call, calls } = harness()
+    const principal = { sub: 'user-erin', orgId: 'org', workspaceId: 'ws', role: 'editor', name: 'Erin Editor', kind: 'person', tokenId: 't1' } as const
+    await call(RPC_CHANNELS.sessions.COMMAND, { principal }, 'known', { type: 'restoreCheckpoint', messageId: 'm1' })
+    expect(calls).toEqual([{ method: 'restoreCheckpoint', args: ['known', 'm1', { stopReply: true, by: 'user-erin' }] }])
   })
 })
 

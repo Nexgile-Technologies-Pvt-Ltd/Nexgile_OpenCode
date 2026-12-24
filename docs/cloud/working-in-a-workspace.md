@@ -97,7 +97,8 @@ Other people added to the workspace work in it the same way, each with their own
 - **Viewers** read everything (see below).
 
 What you write in a chat's message box is yours until you send it: the others do not see it, and it is there again when
-you come back. A new chat that you leave without writing anything goes away; somebody else's stays.
+you come back. A message that still waits for its turn when somebody presses **Stop** goes back into the box of the person
+who wrote it, and **Restore** puts the old message into the box of the person who restores. A new chat that you leave without writing anything goes away; somebody else's stays.
 
 If the owner changes your role while you have the workspace open, the page reloads at the same place with your new role.
 If they remove your access, the page shows "not found".

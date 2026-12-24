@@ -45,7 +45,7 @@ export function handleMessagesTruncated(state: SessionState, event: MessagesTrun
     },
     // A restored reply comes back as a reply (what it answers is earlier, so still in the chat)
     effects: event.restoredPrompt
-      ? [{ type: 'restore_input', text: event.restoredPrompt, replace: true, ...(state.session.messages[index]!.replyTo ? { replyTo: state.session.messages[index]!.replyTo } : {}) }]
+      ? [{ type: 'restore_input', text: event.restoredPrompt, replace: true, ...(event.restoredBy ? { member: event.restoredBy } : {}), ...(state.session.messages[index]!.replyTo ? { replyTo: state.session.messages[index]!.replyTo } : {}) }]
       : [],
   }
 }

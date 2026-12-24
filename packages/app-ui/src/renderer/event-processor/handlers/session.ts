@@ -391,13 +391,23 @@ export function handleInterrupted(
   // stops. Silent redirects keep the bubble in chat and rely on the backend's
   // auto-replay (#616).
   if (isUserInitiated && event.queuedMessages && event.queuedMessages.length > 0) {
-    // ...replying as the first of them that was a reply (the box holds one reply)
-    const replyTo = session.messages.find(m => (m.isQueued || (m.role === 'user' && takenBack.has(m.id))) && m.replyTo)?.replyTo
-    effects.push({
-      type: 'restore_input',
-      text: event.queuedMessages.join('\n\n'),
-      ...(replyTo ? { replyTo } : {}),
+    // Each person's own words back into their own box
+    const byAuthor = new Map<string | null, string[]>()
+    event.queuedMessages.forEach((text, i) => {
+      const author = event.queuedMessageAuthors?.[i] ?? null
+      byAuthor.set(author, [...(byAuthor.get(author) ?? []), text])
     })
+    for (const [author, texts] of byAuthor) {
+      // ...replying as the first of them that was a reply (the box holds one reply)
+      const replyTo = session.messages.find(m =>
+        (m.isQueued || (m.role === 'user' && takenBack.has(m.id))) && m.replyTo && (!author || !m.author || m.author.id === author))?.replyTo
+      effects.push({
+        type: 'restore_input',
+        text: texts.join('\n\n'),
+        ...(author ? { member: author } : {}),
+        ...(replyTo ? { replyTo } : {}),
+      })
+    }
   }
   // The person's Stop: what they queued with Ctrl+Enter (kept in the app) goes back into the box too
   if (isUserInitiated) effects.push({ type: 'stopped_by_user' })

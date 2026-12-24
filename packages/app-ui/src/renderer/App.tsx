@@ -36,7 +36,7 @@ import { attachmentFromContentRef, DRAFTS_LOADED_EVENT, toDraftRef } from './lib
 import { discardsWhenLeft } from './lib/empty-chat'
 import { stripMarkdown } from './utils/text'
 import { classifyTurnEnd } from './utils/notification-kind'
-import { appendRestoredInput, coerceInputText } from './lib/input-text'
+import { appendRestoredInput, coerceInputText, restoresIntoThisBox } from './lib/input-text'
 import { getSessionsToRefreshAfterStaleReconnect } from './lib/reconnect-recovery'
 import { usePendingInputs } from './hooks/usePendingInputs'
 import { formatSessionLoadFailure, shouldTreatSessionLoadFailureAsTransportFallback } from './lib/session-load'
@@ -118,7 +118,7 @@ import { rendererLog } from '@/lib/logger'
 import { ActionRegistryProvider } from '@/actions'
 import { toast } from 'sonner'
 import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
-import { useHostCapabilities, useSharedWorkspace } from '@/host'
+import { peekAppHost, useHostCapabilities, useSharedWorkspace } from '@/host'
 import { setBrowserPanelOpener } from '../shared/browser-panel-opener'
 import { expandChatContext } from '@/lib/chat-context'
 import '@/lib/context-providers'
@@ -995,7 +995,8 @@ export default function App() {
           }
           case 'restore_input': {
             // Queued messages removed from chat on abort (added after the draft), or a restored
-            // checkpoint's prompt (in place of the draft)
+            // checkpoint's prompt (in place of the draft). Somebody else's goes into their box, not into this one.
+            if (!restoresIntoThisBox(effect.member, peekAppHost()?.memberId)) break
             restoreToInput(sessionId, effect.text, effect.replace)
             // ...replying as it did. A restored prompt takes the box's place, its reply (or none)
             // too; queued messages never take the place of a reply the box already has.

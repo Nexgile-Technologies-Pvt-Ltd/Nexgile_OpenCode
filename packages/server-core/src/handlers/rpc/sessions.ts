@@ -673,7 +673,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         return sessionManager.previewCheckpointRestore(sessionId, command.messageId)
       case 'restoreCheckpoint':
         // The chat's Restore: a reply that is running stops first
-        return sessionManager.restoreCheckpoint(sessionId, command.messageId, { stopReply: true })
+        return sessionManager.restoreCheckpoint(sessionId, command.messageId, { stopReply: true, by: authorOf(ctx.principal)?.id })
       case 'editCheckpointMessage':
         return sessionManager.editCheckpointMessage(sessionId, command.messageId, command.text, authorOf(ctx.principal))
       case 'revertLatestTurn':

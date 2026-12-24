@@ -140,12 +140,12 @@ describe('session checkpoints', () => {
     expect(preview.changes.map(c => [c.displayPath, c.action])).toEqual([['a.txt', 'write'], ['b.txt', 'delete']])
     expect(preview.removedMessageCount).toBe(4)
 
-    const outcome = await sm.restoreCheckpoint(managed.id, second!)
+    const outcome = await sm.restoreCheckpoint(managed.id, second!, { by: 'member-a' })
     expect(outcome.restoredPrompt).toBe('write a.txt two')
     expect(readFileSync(file('a.txt'), 'utf-8')).toBe('one')
     expect(existsSync(file('b.txt'))).toBe(false)
     expect(managed.messages.map(m => m.content)).toEqual(['write a.txt one', 'done 1'])
-    expect(events.at(-1)).toMatchObject({ type: 'messages_truncated', fromMessageId: second, restoredPrompt: 'write a.txt two' })
+    expect(events.at(-1)).toMatchObject({ type: 'messages_truncated', fromMessageId: second, restoredPrompt: 'write a.txt two', restoredBy: 'member-a' })
 
     // The backend forks its own session at the remaining reply (Claude: resumeSessionAt).
     const anchor = await getClaudeTurnAnchor(sm.getSessionPath(managed.id)!, firstReply.id)

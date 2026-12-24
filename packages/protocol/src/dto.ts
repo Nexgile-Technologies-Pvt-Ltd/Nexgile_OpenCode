@@ -609,8 +609,8 @@ export type SessionEvent =
   // Remove these turns' assistant text and these tool calls (a reply the backend took back)
   | { type: 'messages_retracted'; sessionId: string; turnIds: string[]; toolUseIds: string[] }
   // The conversation was restored to a checkpoint (KR-107): drop this message and every later one.
-  // `restoredPrompt` goes back into the composer.
-  | { type: 'messages_truncated'; sessionId: string; fromMessageId: string; restoredPrompt?: string }
+  // `restoredPrompt` goes back into the composer: that of `restoredBy`, where several people share the workspace.
+  | { type: 'messages_truncated'; sessionId: string; fromMessageId: string; restoredPrompt?: string; restoredBy?: string }
   // THR-12: Undo rewind put back the messages a restore dropped: read the session again.
   | { type: 'messages_restored'; sessionId: string }
   | { type: 'retry'; sessionId: string; phase: 'backoff'; message: string }
@@ -623,7 +623,7 @@ export type SessionEvent =
   | { type: 'error'; sessionId: string; error: string; timestamp?: number }
   | { type: 'typed_error'; sessionId: string; error: TypedError; timestamp?: number }
   | { type: 'complete'; sessionId: string; tokenUsage?: Session['tokenUsage']; hasUnread?: boolean; backgroundTasksAlive?: boolean }
-  | { type: 'interrupted'; sessionId: string; message?: Message; queuedMessages?: string[]; /** Bubbles the Stop took back (stored and optimistic ids) */ queuedMessageIds?: string[] }
+  | { type: 'interrupted'; sessionId: string; message?: Message; queuedMessages?: string[]; /** Who wrote each of `queuedMessages`, where several people share the workspace (`Message.author.id`): it goes back into that person's box only */ queuedMessageAuthors?: Array<string | null>; /** Bubbles the Stop took back (stored and optimistic ids) */ queuedMessageIds?: string[] }
   | { type: 'status'; sessionId: string; message: string; statusType?: 'compacting' }
   /** `goalEvent`: a `/goal` line; the session's goal may have changed */
   | { type: 'info'; sessionId: string; message: string; statusType?: 'compaction_complete'; level?: 'info' | 'warning' | 'error' | 'success'; timestamp?: number; goalEvent?: boolean }

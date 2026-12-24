@@ -85,6 +85,29 @@ describe('handleInterrupted (#616)', () => {
       expect(next.effects[0]).toEqual({ type: 'restore_input', text: 'Also remember PINEAPPLE-42' })
     })
 
+    it('gives each member their own words back, with the reply that was theirs', () => {
+      const ana = { id: 'member-a', name: 'Ana' }
+      const ben = { id: 'member-b', name: 'Ben' }
+      const replyTo = { messageId: 'a-1', role: 'assistant' as const, text: 'Tea began in China' }
+      const next = handleInterrupted(makeState([
+        { id: 'a-1', role: 'assistant', content: 'Tea began in China' },
+        { id: 'm-1', role: 'user', content: 'from Ana', isQueued: true, author: ana },
+        { id: 'm-2', role: 'user', content: 'from Ben', isQueued: true, author: ben, replyTo },
+        { id: 'm-3', role: 'user', content: 'Ana again', isQueued: true, author: ana },
+      ]), {
+        type: 'interrupted',
+        sessionId: 'session-1',
+        message: { id: 'info-1', role: 'info', content: 'Response interrupted', timestamp: 0 } as any,
+        queuedMessages: ['from Ana', 'from Ben', 'Ana again'],
+        queuedMessageAuthors: [ana.id, ben.id, ana.id],
+      })
+      expect(next.effects).toEqual([
+        { type: 'restore_input', text: 'from Ana\n\nAna again', member: ana.id },
+        { type: 'restore_input', text: 'from Ben', member: ben.id, replyTo },
+        { type: 'stopped_by_user' },
+      ])
+    })
+
     it('still works when no queued bubbles exist', () => {
       const state = makeState([
         { id: 'msg-1', role: 'user', content: 'first' },
