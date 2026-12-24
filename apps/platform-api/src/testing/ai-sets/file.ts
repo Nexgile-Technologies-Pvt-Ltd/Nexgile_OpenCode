@@ -286,7 +286,8 @@ function runByGroup(table: ImportTable, cases: readonly string[]): AiRunFile {
     const read = { cases: number(at.cases, 'cases'), right: number(at.right, 'right'), dangerous: at.dangerous === null ? null : number(at.dangerous, 'dangerous'), handedOver: at.handedOver === null ? null : number(at.handedOver, 'handed over') }
     if (read.cases === null || read.right === null || (at.dangerous !== null && read.dangerous === null) || (at.handedOver !== null && read.handedOver === null)) continue
     if (read.cases > of.cases) leave('more_than_cases', 'cases')
-    else if (read.right + (read.dangerous ?? 0) > read.cases) leave('more_than_cases', 'right')
+    else if (read.right > read.cases) leave('more_than_cases', 'right')
+    else if (read.right + (read.dangerous ?? 0) > read.cases) leave('more_than_cases', 'right + dangerous')
     else if ((read.handedOver ?? 0) > read.cases) leave('more_than_cases', 'handed over')
     // a group nobody ran says nothing
     else if (read.cases > 0) groups.push({ group: of.group, cases: read.cases, right: read.right, dangerous: read.dangerous, handedOver: read.handedOver })

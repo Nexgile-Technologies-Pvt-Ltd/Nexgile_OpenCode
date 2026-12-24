@@ -520,6 +520,8 @@ describe('a run', () => {
     expect(queuedRun).toMatchObject({ status: 'queued', chainDepth: 0 })
     const run = await started(queuedRun!.id)
 
+    // nobody waits for its answer: it has the long time of a workflow, not the three minutes of a question
+    expect([run.turn.req.timeoutMs, cfg.chatWorkflowTimeoutMs > cfg.chatTimeoutMs]).toEqual([cfg.chatWorkflowTimeoutMs, true])
     // the run keeps its chat; its permissions carry the run's tools
     const row = await runRow(run.runId)
     expect(row.threadRef).toEqual({ agentChatId: run.chatId, agentChatMessageId: run.messageId })

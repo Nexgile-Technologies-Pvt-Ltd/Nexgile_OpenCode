@@ -2,7 +2,7 @@
 name: detect-code-drift
 description: "Use in the Detect code drift automation, or when the person asks whether a push or the current code still matches the documents: reads what changed and the documents whose code links point at it, and comments on each passage the code now contradicts, in technical words on design documents and product words on feature documents. Changes no document."
 category: design
-version: 4
+version: 5
 ---
 
 # Detect code drift
@@ -41,7 +41,7 @@ The first message says so and names the branch, such as `release/5`. The push di
 ## 3. The first run
 
 1. Call `list_linked_documents` with the project and, when the first message names one, the repository, without `paths`: it lists every document with code links. Keep the design documents (kind `design` and `system_design`).
-2. For each of them, in the order listed: read it with `read_spec_document`, read the code its links point at as it is now (in the repository a link names, else in the document's own), and compare each passage that describes that code (step 4). Read at most 30 documents; name the rest in your summary as not checked.
+2. For each of them, in the order listed: read it with `read_spec_document`, read the code its links point at as it is now (in the repository a link names, else in the document's own), compare each passage that describes that code (step 4), and leave its comments (step 5) before you read the next document: a run that ends early has then told people what it found. Read at most 30 documents; name the rest in your summary as not checked.
 
 ## 4. Decide whether a passage drifted
 
@@ -51,7 +51,7 @@ A rule's `state` is a reason to look, not an answer: lines can change while the 
 
 ## 5. Comment on each passage that drifted
 
-Call `comment_on_document` once for each passage that drifted:
+Call `comment_on_document` once for each passage that drifted, as soon as you have found it, and not at the end of the run:
 
 - `quote`: the passage exactly as the document writes it, the shortest part that appears only once. For a rule from `rules`, quote from the rule's own line, not from another passage that says something like it.
 - `body`: first, in one sentence, what no longer matches. Then what the document says and what the code does now. End with a line `Source: commit <the first 7 characters of the commit>, <file path>` (with the line when you know it; on the first run, the file alone).

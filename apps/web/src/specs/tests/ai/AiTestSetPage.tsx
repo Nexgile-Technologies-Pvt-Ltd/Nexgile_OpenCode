@@ -11,7 +11,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AI_TEST_LIMITS, type AiTestResult, type AiTestSetDetail, type PlatformClient, type SpecProjectDetail } from '@nexgile/platform-client'
 import { Download } from 'lucide-react'
-import { formatDate, formatNumber } from '../../../format'
+import { activeLanguage, dateTimeFormat, formatDate, formatNumber } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { saveBlobAs } from '../../../settings/audit-export'
 import { localDay } from '../../../settings/audit-filters'
@@ -51,7 +51,10 @@ const CELL = 'py-2 pe-4'
 
 const dayOf = (run: Pick<AiTestResult, 'ranOn'>) => formatDate(run.ranOn, { timeZone: 'UTC' })
 /** `example-large 3, 20 Dec 2026`, short enough for a list to choose from. */
-const runName = (run: AiTestResult) => `${shortName(run.model, 60)}, ${dayOf(run)}`
+const nameAndDay = (run: AiTestResult) => `${shortName(run.model, 60)}, ${dayOf(run)}`
+/** The same; two runs of one model on one day are told apart by when they were imported. */
+export const runName = (run: AiTestResult, all: readonly AiTestResult[] = []) =>
+  all.some((r) => r.id !== run.id && nameAndDay(r) === nameAndDay(run)) ? `${nameAndDay(run)} (${dateTimeFormat(activeLanguage(), { timeStyle: 'short' }).format(new Date(run.createdAt))})` : nameAndDay(run)
 
 interface Place {
   orgSlug: string
@@ -95,8 +98,8 @@ export function RunsTable({ set, view, at, mayRemove, onRemove }: RunsTableProps
               <td className={`${CELL} whitespace-nowrap`}>{run.counts.dangerous === null ? t('specs.ai.sets.notSaid') : t('specs.ai.sets.of100', { share: shareUp(run.counts.dangerous, run.counts.cases) })}</td>
               <td className="py-1 text-end">
                 <span className="inline-flex flex-wrap items-center justify-end gap-2">
-                  {run.testRunId && <ShellLink href={testRunPath(at.orgSlug, at.projectKey, run.testRunId)} className={LINK} aria-label={t('specs.ai.sets.testRunOf', { run: runName(run) })} data-ai-test-run="">{t('specs.ai.sets.testRun')}</ShellLink>}
-                  {mayRemove && <SecondaryButton className={`h-7 ${SMALL}`} onClick={() => onRemove(run)} aria-label={t('specs.ai.sets.removeRun', { run: runName(run) })} data-ai-run-remove="">{t('specs.ai.sets.remove')}</SecondaryButton>}
+                  {run.testRunId && <ShellLink href={testRunPath(at.orgSlug, at.projectKey, run.testRunId)} className={LINK} aria-label={t('specs.ai.sets.testRunOf', { run: runName(run, set.results) })} data-ai-test-run="">{t('specs.ai.sets.testRun')}</ShellLink>}
+                  {mayRemove && <SecondaryButton className={`h-7 ${SMALL}`} onClick={() => onRemove(run)} aria-label={t('specs.ai.sets.removeRun', { run: runName(run, set.results) })} data-ai-run-remove="">{t('specs.ai.sets.remove')}</SecondaryButton>}
                 </span>
               </td>
             </tr>
@@ -246,7 +249,7 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
                 <label htmlFor={`${id}-run`} className="text-label-sm font-medium">{t('specs.ai.sets.run')}</label>
                 <select id={`${id}-run`} className={FIELD} value={run?.id ?? ''} onChange={(event) => show({ run: set.results.find((r) => r.id === event.target.value) ?? null })} data-ai-run-select="">
                   <option value="">{t('specs.ai.sets.noRun')}</option>
-                  {set.results.map((r) => <option key={r.id} value={r.id}>{runName(r)}</option>)}
+                  {set.results.map((r) => <option key={r.id} value={r.id}>{runName(r, set.results)}</option>)}
                 </select>
               </div>
               {run && set.results.length > 1 && (
@@ -254,7 +257,7 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
                   <label htmlFor={`${id}-against`} className="text-label-sm font-medium">{t('specs.ai.sets.against')}</label>
                   <select id={`${id}-against`} className={FIELD} value={against?.id ?? ''} onChange={(event) => show({ against: set.results.find((r) => r.id === event.target.value) ?? null, only: 'all' })} data-ai-against-select="">
                     <option value="">{t('specs.ai.sets.againstNone')}</option>
-                    {set.results.filter((r) => r !== run).map((r) => <option key={r.id} value={r.id}>{runName(r)}</option>)}
+                    {set.results.filter((r) => r !== run).map((r) => <option key={r.id} value={r.id}>{runName(r, set.results)}</option>)}
                   </select>
                 </div>
               )}
@@ -328,7 +331,7 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
           name="remove-ai-run"
           danger
           title={t('specs.ai.sets.removeRunTitle')}
-          description={<p>{t('specs.ai.sets.removeRunHelp', { run: runName(dialog.run) })}</p>}
+          description={<p>{t('specs.ai.sets.removeRunHelp', { run: runName(dialog.run, set.results) })}</p>}
           confirmLabel={t('specs.ai.sets.removeRunConfirm')}
           busyLabel={t('specs.ai.sets.removing')}
           describe={setsProblem}

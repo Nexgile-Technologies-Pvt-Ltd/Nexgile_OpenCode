@@ -20,7 +20,7 @@ import {
   type AiTestTarget,
 } from '@nexgile/platform-client'
 import { i18n, render, textOf } from '../../../__tests__/fixtures'
-import { OtherModel, RunsTable, VersionList } from '../AiTestSetPage'
+import { OtherModel, runName, RunsTable, VersionList } from '../AiTestSetPage'
 import { TestSetsView } from '../AiTestSetsPage'
 import { CaseRows } from '../CasesOfSet'
 import { RowProblems } from '../file-parts'
@@ -238,6 +238,18 @@ describe('one test set', () => {
     // before the import there is nothing that could count yet, and no link leads out of the dialog
     expect(render(<TargetRows targets={targets} at={null} />)).not.toMatch(/data-ai-uncounted|<a /)
   })
+
+  test('two runs of one model on one day are told apart by when they were imported', () => {
+    const same = { model: 'example-large 3', ranOn: '2026-12-20' }
+    const first = run(1, { ...same, createdAt: '2026-12-20T09:05:00.000Z' })
+    const second = run(2, { ...same, createdAt: '2026-12-20T14:40:00.000Z' })
+    const other = run(3)
+    const all = [first, second, other]
+    expect(new Set(all.map((r) => runName(r, all))).size).toBe(3)
+    expect(runName(first, all).startsWith(`${runName(first)} (`)).toBe(true)
+    expect(runName(other, all)).toBe(runName(other))
+  })
+
   test('its runs: each opens itself, and only who may write can remove one', () => {
     const set = detail({ results: [run(3, { testRunId: ID(80) }), ...RUNS.slice(1)] })
     const view = viewOf('?q=x', set.results)

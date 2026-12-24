@@ -172,7 +172,7 @@ export interface AgentChatTurnStart {
   questionId: string
   messageId: string
   maxCostUsd: number
-  /** BRN-1.1: the turn's wall time when it is not `SPECS_AGENT_CHAT_TIMEOUT_MS` (a workflow skill's turn, workflow-caps.ts). */
+  /** BRN-1.1: the turn's wall time when it is not `SPECS_AGENT_CHAT_TIMEOUT_MS` (a workflow skill's turn, workflow-caps.ts; an automation's, `automationTurnTimeoutMs`). */
   timeoutMs?: number
   startedAt: number
   /** RPO-7.2: it works on a long recovery run (recovery/work.ts): its worker keeps a lease, and it reads and proposes only what its area is about. */
@@ -610,6 +610,13 @@ export async function touchAsked(tx: OrgTx, chatId: string, at: Date, title?: st
 
 // ── an automation's turn (AUTO-1) ─────────────────────────────────────────────
 
+/**
+ * How long an automation's turn may run: as long as a workflow skill's (`SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS`). Nobody
+ * waits for its answer, and it reads far more than a question does: the first check of Detect code drift reads up to
+ * thirty documents and their code. What it may cost is the run's own limit.
+ */
+export const automationTurnTimeoutMs = (config: Pick<SpecsAgentConfig, 'chatTimeoutMs' | 'chatWorkflowTimeoutMs'>): number => Math.max(config.chatTimeoutMs, config.chatWorkflowTimeoutMs)
+
 /** What an automation's `agent_prompt` run asks of the project agent (automations/actions/run.ts). */
 export interface AutomationTurnInput {
   projectId: string
@@ -667,11 +674,11 @@ export async function storeAutomationTurn(env: AgentChatEnv, tx: OrgTx, input: A
     values (${answerId}, ${tx.orgId}, ${chatId}, 'agent', '', 'streaming', ${input.maxCostUsd}, ${at})`
   if (env.startTurn) {
     await IN_TX.enqueue(
-      watchdogOf(answerId, nowMs, env.config.chatTimeoutMs),
+      watchdogOf(answerId, nowMs, automationTurnTimeoutMs(env.config)),
       tx,
     )
   }
-  return { orgId: tx.orgId, projectId: input.projectId, chatId, userId: input.userId, questionId, messageId: answerId, maxCostUsd: input.maxCostUsd, startedAt: nowMs }
+  return { orgId: tx.orgId, projectId: input.projectId, chatId, userId: input.userId, questionId, messageId: answerId, maxCostUsd: input.maxCostUsd, timeoutMs: automationTurnTimeoutMs(env.config), startedAt: nowMs }
 }
 
 /** AUTO-1.2: the next turn of an automation run's chat, once the calls that waited for a person were decided. */
@@ -728,11 +735,11 @@ export async function storeAutomationContinuation(env: AgentChatEnv, tx: OrgTx, 
     update spec_agent_chats set automation_message_id = ${answerId}, updated_at = ${at} where id = ${chat.id} and org_id = ${tx.orgId}`
   if (env.startTurn) {
     await IN_TX.enqueue(
-      watchdogOf(answerId, nowMs, env.config.chatTimeoutMs),
+      watchdogOf(answerId, nowMs, automationTurnTimeoutMs(env.config)),
       tx,
     )
   }
-  return { orgId: tx.orgId, projectId: input.projectId, chatId: chat.id, userId: input.userId, questionId, messageId: answerId, maxCostUsd: input.maxCostUsd, startedAt: nowMs }
+  return { orgId: tx.orgId, projectId: input.projectId, chatId: chat.id, userId: input.userId, questionId, messageId: answerId, maxCostUsd: input.maxCostUsd, timeoutMs: automationTurnTimeoutMs(env.config), startedAt: nowMs }
 }
 
 // ── the work on a long recovery run (RPO-7.2) ────────────────────────────────

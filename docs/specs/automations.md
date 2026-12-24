@@ -195,6 +195,7 @@ Each of the project agent's tools has a setting:
   or its automation deleted, every tool answers why it cannot be used.
 - The run ends with the agent's answer: **Succeeded** with the answer's cost, **Failed** with its reason (for example
   the cost limit), or **Canceled**. Pause all, the kill switch and deleting the automation cancel the answer.
+- An answer has up to 15 minutes, because nobody waits for it (a question in Ask the agent has 3).
 - The run's cost limit covers all of its answers (below). The organisation's agent cost for the day and Ask the
   agent's kill switch (`specs.agent_chat`) apply as for a person's question; the person's own questions per day do not
   count it.

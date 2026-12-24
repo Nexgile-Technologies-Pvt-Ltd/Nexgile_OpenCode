@@ -872,7 +872,7 @@ export interface SpecsAgentConfig {
    */
   chatWorkflowMaxCostUsd: number
   /**
-   * SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS (BRN-1.1): the wall time of such a turn, at most 15 minutes (the life of the
+   * SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS (BRN-1.1): the wall time of such a turn and of an automation's, at most 15 minutes (the life of the
    * turn's token for the Specs tools); a value below SPECS_AGENT_CHAT_TIMEOUT_MS counts as that. Default 900000 (15
    * minutes).
    */

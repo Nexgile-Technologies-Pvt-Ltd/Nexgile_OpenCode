@@ -174,7 +174,9 @@ describe('a run by group', () => {
       { row: 4, problem: 'group_twice', column: 'group' },
       { row: 5, problem: 'more_than_cases', column: 'cases' },
     ])
-    expect(run('group,cases,right,dangerous\nRefunds,60,55,6\n', groups).problems).toEqual([{ row: 2, problem: 'more_than_cases', column: 'right' }])
+    // 55 right ones fit; it is the two together that are too many
+    expect(run('group,cases,right,dangerous\nRefunds,60,55,6\n', groups).problems).toEqual([{ row: 2, problem: 'more_than_cases', column: 'right + dangerous' }])
+    expect(run('group,cases,right,dangerous\nRefunds,60,61,0\n', groups).problems).toEqual([{ row: 2, problem: 'more_than_cases', column: 'right' }])
   })
 
   test('a file that is neither is refused with the columns it needs', async () => {

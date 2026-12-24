@@ -211,7 +211,7 @@ function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: R
         )}
       </dl>
       {entry.added.length > 0 && (
-        <ul className="flex flex-col gap-1 text-label-sm" aria-label={t('specs.automations.recommended.addedLabel', { name: entry.name })} data-recommended-added="">
+        <ul className="flex flex-col gap-2 text-label-sm" aria-label={t('specs.automations.recommended.addedLabel', { name: entry.name })} data-recommended-added="">
           {entry.added.map((a) => (
             <li key={a.automationId} className="flex flex-wrap items-center gap-2" data-recommended-added-automation={a.automationId}>
               <span>{t('specs.automations.recommended.addedAs')}</span>
