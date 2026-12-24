@@ -177,10 +177,10 @@ test('SGN-8: an Owner sets a deputy for somebody who is ill: she is told, and ea
   await choosePerson(form, en('specs.deputies.form.person'), 'mia', 'Mia Member')
   // nobody stands in for herself: one press on Save says what is missing, and why stays under the field
   await form.getByLabel(en('specs.deputies.form.deputy'), { exact: true }).fill('mia')
-  await expect(form.getByText(en('specs.members.noMatch'))).toBeVisible()
+  await expect(form.getByText(en('specs.members.notHere', { name: 'Mia Member' }))).toBeVisible()
   await form.locator('[data-deputy-save]').click()
   await expect(form.getByRole('alert')).toHaveText(en('specs.deputies.errors.deputy'))
-  await expect(form.getByText(en('specs.members.noMatch'))).toBeVisible()
+  await expect(form.getByText(en('specs.members.notHere', { name: 'Mia Member' }))).toBeVisible()
   await choosePerson(form, en('specs.deputies.form.deputy'), 'eddie', 'Eddie Editor')
   // a last day before the first is caught here
   const until = await form.locator('[data-deputy-day="until"]').inputValue()

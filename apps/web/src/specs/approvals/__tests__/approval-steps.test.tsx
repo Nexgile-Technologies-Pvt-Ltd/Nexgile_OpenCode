@@ -412,6 +412,22 @@ describe('the Approvals tab of a project', () => {
   })
 })
 
+test('the name of each button for a screen reader starts with the words that it shows', () => {
+  const words = { file: 'design.md', name: 'Kim Example' }
+  for (const [label, shown] of [
+    ['specs.approvals.actions.approveFile', 'specs.approvals.actions.approve'],
+    ['specs.approvals.actions.approveAgainFile', 'specs.approvals.actions.approveAgain'],
+    ['specs.approvals.actions.sendBackFile', 'specs.approvals.actions.sendBack'],
+    ['specs.approvals.actions.finishFile', 'specs.approvals.actions.finish'],
+    ['specs.approvals.actions.withdrawFile', 'specs.approvals.actions.withdraw'],
+    ['specs.approvals.actions.reopenFile', 'specs.approvals.actions.reopen'],
+    ['specs.approvals.actions.requestReviewFile', 'specs.approvals.actions.requestReview'],
+    ['specs.approvals.actions.skipFile', 'specs.approvals.actions.skip'],
+    ['specs.deputies.approve.actionFile', 'specs.deputies.approve.action'],
+    ['specs.deputies.approve.withdrawFile', 'specs.deputies.approve.withdraw'],
+  ] as const) expect(en(label, words)).toStartWith(en(shown, words))
+})
+
 describe('a deputy (SGN-8)', () => {
   const KIM = id(21)
   const until = { userId: KIM, displayName: 'Kim Example', until: '2027-01-25' }
@@ -421,7 +437,7 @@ describe('a deputy (SGN-8)', () => {
     const html = bar(view({ mayApprove: true, standsInFor: until, steps: [status('Legal', 'open', { mine: true, mayApprove: true, standsInFor: until })] }))
     expect(textOf(html)).toContain('You stand in for Kim Example until Jan 25, 2027')
     expect(textOf(html)).toContain('Approve for Kim Example')
-    expect(actionsIn(html)).toEqual(['approve: Approve requirements.md for Kim Example'])
+    expect(actionsIn(html)).toEqual(['approve: Approve for Kim Example: requirements.md'])
     // their own right: nothing about anybody else
     const own = bar(view({ mayApprove: true, steps: [status('Legal', 'open', { mine: true, mayApprove: true })] }))
     expect(own).not.toContain('data-step-stands-in')
@@ -435,7 +451,7 @@ describe('a deputy (SGN-8)', () => {
     expect(textOf(approved)).toContain('Dana Example for Kim Example')
     const kim = bar(view({ approvals: [byDana], approvedByMe: true, approvedForMe: { userId: SAM, displayName: 'Dana Example' } }), KIM)
     expect(textOf(kim)).toContain('Dana Example approved for you')
-    expect(actionsIn(kim)).toEqual(['withdraw: Withdraw the approval of requirements.md that Dana Example gave for you'])
+    expect(actionsIn(kim)).toEqual(['withdraw: Withdraw the approval for me: requirements.md, approved by Dana Example'])
     // Dana takes back "my approval", as anybody
     expect(actionsIn(bar(view({ approvals: [byDana], approvedByMe: true })))).toEqual(['withdraw: Withdraw my approval of requirements.md'])
   })
