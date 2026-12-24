@@ -66,7 +66,9 @@ export function describeAutomationHistoryEntry(entry: Record<string, unknown>): 
   }
   const prompt = str(e.prompt);
   const preview = prompt ? ` "${prompt.length > 120 ? `${prompt.slice(0, 120)}…` : prompt}"` : '';
-  return { level: 'info', message: `Prompt started session ${str(e.sessionId) ?? '(unknown)'}${preview}` };
+  // A scheduled task of a workstream runs as a thread (THR-20): its entry names the thread, not a session
+  const started = str(e.sessionId) ? `session ${str(e.sessionId)}` : str(e.threadId) ? `thread ${str(e.threadId)}` : 'session (unknown)';
+  return { level: 'info', message: `Prompt started ${started}${preview}` };
 }
 
 /** Append one automations-history entry to the `hooks` channel. Never throws. */

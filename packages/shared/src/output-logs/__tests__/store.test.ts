@@ -148,6 +148,7 @@ describe('automation history → hooks channel', () => {
     expect(describeAutomationHistoryEntry({ id: 'a2', ok: false, script: { script: 'scripts/x.ts', exitCode: 1, durationMs: 40, error: 'oops' } }))
       .toEqual({ level: 'error', message: 'Script scripts/x.ts exited 1 (40 ms): oops' });
     expect(describeAutomationHistoryEntry({ id: 'a3', ok: true, sessionId: 's1', prompt: 'Summarize' }).message).toBe('Prompt started session s1 "Summarize"');
+    expect(describeAutomationHistoryEntry({ id: 'a3', ok: true, threadId: 'thr_1', prompt: 'Summarize' }).message).toBe('Prompt started thread thr_1 "Summarize"');
     expect(describeAutomationHistoryEntry({ id: 'a3', ok: true, skipped: 'condition not met' }).message).toBe('Prompt skipped: condition not met');
   });
 
