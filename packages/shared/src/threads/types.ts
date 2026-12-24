@@ -1012,6 +1012,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     ]),
     folder: z.string().optional(),
     detail: z.string().optional(),
+    /** `coordinator_stopped`, `coordinator_failed`: the person's message the reply was for; the line stands under it. */
+    replyTo: nonEmpty.optional(),
     /** THR-05 `update_from_base`: the thread it was for, and how it went. */
     threadId: nonEmpty.optional(),
     outcome: z.enum(['merged', 'up_to_date', 'conflict', 'refused', 'failed']).optional(),

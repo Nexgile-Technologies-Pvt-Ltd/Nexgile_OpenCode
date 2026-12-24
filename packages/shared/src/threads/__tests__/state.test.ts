@@ -125,6 +125,15 @@ describe('orderProjectChat (THR-03)', () => {
     expect(ids([msg('m1'), about('p9', 'thr_9')])).toEqual(['m1', 'p9'])
   })
 
+  // Live: a stopped reply, the message edited, and "You stopped the coordinator's reply" stood under the new answer
+  it('keeps a stopped or failed reply before the answer that came after it', () => {
+    const cut = (id: string, event: 'coordinator_stopped' | 'coordinator_failed', replyTo?: string): ProjectChatEntry => ({ id, at, kind: 'event', event, ...(replyTo ? { replyTo } : {}) })
+    expect(ids([msg('m1'), cut('s1', 'coordinator_stopped', 'm1'), answer('a1', 'm1')])).toEqual(['m1', 's1', 'a1'])
+    expect(ids([msg('m1'), card('c1', 'thr_1', 'm1'), cut('f1', 'coordinator_failed', 'm1'), msg('m2'), answer('a1', 'm1')])).toEqual(['m1', 'f1', 'a1', 'c1', 'm2'])
+    // Written before lines knew their message, or a turn no message started
+    expect(ids([msg('m1'), cut('s1', 'coordinator_stopped')])).toEqual(['m1', 's1'])
+  })
+
   it('leaves entries whose message is gone where they were written', () => {
     expect(ids([answer('a0'), card('c1', 'thr_1', 'gone'), msg('m1'), done('r9', 'thr_9')])).toEqual(['a0', 'c1', 'm1', 'r9'])
   })

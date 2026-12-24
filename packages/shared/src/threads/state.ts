@@ -171,6 +171,8 @@ function chatParentKey(entry: ProjectChatEntry): string | undefined {
       // The coordinator's follow-up (message_thread) sits under the card of the thread it went to.
       return entry.from === 'coordinator' ? `card:${entry.to}` : `card:${entry.from}`
     case 'event':
+      // A reply that was stopped, or failed, sits under its message like the reply that comes after an edit or Retry.
+      if (entry.event === 'coordinator_stopped' || entry.event === 'coordinator_failed') return entry.replyTo
       // THR-07: What went wrong? is offered under the thread's card, after its report.
       // THR-16: what the PR watcher saw goes under the thread's card too.
       // THR-17: Keep this one goes under the kept attempt's card.
@@ -240,6 +242,8 @@ export function orderProjectChat(input: readonly ProjectChatEntry[]): ProjectCha
   }
   const out: ProjectChatEntry[] = []
   const seen = new Set<string>()
+  // A reply, or the line that says it was stopped or failed
+  const isReply = (kid: ProjectChatEntry) => kid.kind === 'coordinator_message' || kid.kind === 'event'
   const visit = (entry: ProjectChatEntry) => {
     if (seen.has(entry.id)) return
     seen.add(entry.id)
@@ -249,7 +253,7 @@ export function orderProjectChat(input: readonly ProjectChatEntry[]): ProjectCha
     // the threads and cards it started. A card is written when its tool runs and the words when the
     // turn ends, so the words showed under the thread card (found comparing the two apps).
     const ordered = entry.kind === 'user_message'
-      ? [...kids.filter(kid => kid.kind === 'coordinator_message'), ...kids.filter(kid => kid.kind !== 'coordinator_message')]
+      ? [...kids.filter(isReply), ...kids.filter(kid => !isReply(kid))]
       : kids
     for (const child of ordered) visit(child)
   }

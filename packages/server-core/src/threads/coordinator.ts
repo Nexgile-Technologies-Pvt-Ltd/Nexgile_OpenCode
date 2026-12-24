@@ -856,6 +856,7 @@ export class ProjectCoordinator {
     const replyTo = persons.at(-1)?.entry.id
     const key = `${workspaceId}:${config.id}`
     const turn: CurrentTurn = { events, deleted: new Set() }
+    const answeredMessage = () => persons.filter(e => !turn.deleted.has(e.entry.id)).at(-1)?.entry.id
     this.current.set(key, turn)
     this.failed.delete(key)
     // THR-09: over 5 minutes on one turn, the chat offers Restart.
@@ -905,7 +906,7 @@ export class ProjectCoordinator {
       if (turn.restarted) throw new Error('restarted')
       if (reply && reply !== COORDINATOR_NO_REPLY) {
         // A message the person deleted meanwhile takes no reply under it.
-        const answers = persons.filter(e => !turn.deleted.has(e.entry.id)).at(-1)?.entry.id
+        const answers = answeredMessage()
         // Woken by a thread's report or message, not the person: the post is shown after it, with its card.
         const aboutThread = persons.length ? undefined
           : events.filter((e): e is Extract<CoordinatorWakeEvent, { kind: 'thread' }> => e.kind === 'thread').at(-1)?.threadId
@@ -922,6 +923,8 @@ export class ProjectCoordinator {
         })
       }
     } catch (error) {
+      const message = answeredMessage()
+      const under = message ? { replyTo: message } : {}
       if (turn.stopped && !turn.restarted && !turn.paused) {
         // Stop: what it answered is not asked again; the chat says the person stopped it.
         appendProjectChatEntry(root, config.slug, {
@@ -929,6 +932,7 @@ export class ProjectCoordinator {
           at: new Date().toISOString(),
           kind: 'event',
           event: 'coordinator_stopped',
+          ...under,
         })
         this.host.changed(workspaceId, config.id)
         return
@@ -949,6 +953,7 @@ export class ProjectCoordinator {
         kind: 'event',
         event: 'coordinator_failed',
         detail,
+        ...under,
       })
     } finally {
       clearTimeout(silentTimer)

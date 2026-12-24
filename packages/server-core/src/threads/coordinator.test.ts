@@ -381,7 +381,7 @@ describe('ProjectCoordinator', () => {
     await coordinator.stop('ws', project.slug)
     await coordinator.idle('ws', project.id)
     const chat = readProjectChat(root, project.slug)
-    expect(chat.at(-1)).toMatchObject({ kind: 'event', event: 'coordinator_stopped' })
+    expect(chat.at(-1)).toMatchObject({ kind: 'event', event: 'coordinator_stopped', replyTo: chat[0]!.id })
     expect(chat.some(e => e.kind === 'event' && e.event === 'coordinator_failed')).toBe(false)
     expect(sessions.wakes).toHaveLength(1)
     // Its chat stays (unlike Restart): the next message goes to the same one.
