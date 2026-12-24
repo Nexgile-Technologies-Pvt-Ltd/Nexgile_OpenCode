@@ -14,8 +14,9 @@
  * organisation's active identity provider is `enforced`, a member whose primary email is in one of its verified
  * domains needs a session from that provider; otherwise `sso_required` (403, with `signInUrl`). Owners are let in
  * anyway, with `breakGlass` on the decision (the binder and the gateway record it once per session). Only signed-in
- * people (a principal the session authenticator made, which carries `identityProviderId`) and personal API tokens are
- * subject; service tokens and principals a service makes for itself are not. `ssoEnforcementOff` (the kill switch
+ * people (a principal the session authenticator made, which carries `identityProviderId`), the apps they connected and
+ * personal API tokens are subject; service tokens, the specs agent's own tokens and principals a service makes for
+ * itself are not. `ssoEnforcementOff` (the kill switch
  * PLATFORM_SSO_ENFORCEMENT_OFF=1) skips it.
  *
  * Then, in a person's personal space (ADR 0014, `organizations.personal`), the actions of
@@ -42,6 +43,7 @@ import { sqlState, type Db, type FileReader, type OrgTx } from '@nexgile/db'
 import { PERSONAL_SPACE_BLOCKED_ACTIONS, type OrgRole } from '@nexgile/platform-client'
 import type { Principal, RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
+import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
 import type { Action } from './actions.ts'
 import { guestProjects, guestStay, type GuestStay } from './guest.ts'
 import { POLICY, roleAllows } from './policy.ts'
@@ -187,13 +189,17 @@ export function deniedError(decision: Denied, forbiddenMessage?: string): ApiErr
 /**
  * The principal single sign-on enforcement applies to, with the key its break-glass use is recorded under: a session
  * the session authenticator made (it sets `identityProviderId`, null for the default provider), a personal API token
- * or an OAuth token (HND-06; neither came from a provider, and a grant outlives the session it was made in). Null for
- * everything else.
+ * (never a provider's sign-in) or an OAuth token (HND-06: a grant outlives the session it was allowed in, so it counts
+ * as that session's sign-in only until the session's end). Null for everything else: platform-api makes the specs
+ * agent's tokens itself, for a turn or a job it has let the person start (SAG-09), so they are no sign-in of anybody.
  */
 function ssoSubject(principal: Principal): { identityProviderId: string | null; principalKey: string } | null {
   if (principal.kind === 'user') return principal.identityProviderId === undefined ? null : { identityProviderId: principal.identityProviderId, principalKey: `session:${principal.sessionId}` }
   if (principal.kind === 'api_token' && principal.tokenKind === 'personal') return { identityProviderId: null, principalKey: `token:${principal.tokenId}` }
-  if (principal.kind === 'oauth') return { identityProviderId: null, principalKey: `oauth:${principal.grantId}` }
+  if (principal.kind === 'oauth') {
+    if (principal.clientId === INTERNAL_AGENT_CLIENT_ID) return null
+    return { identityProviderId: principal.identityProviderId ?? null, principalKey: `oauth:${principal.grantId}` }
+  }
   return null
 }
 

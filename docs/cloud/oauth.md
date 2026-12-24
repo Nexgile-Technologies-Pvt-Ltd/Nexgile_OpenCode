@@ -147,6 +147,11 @@ The decision (`POST …/decision`, `{ allow, scopes? }`) answers `{ redirectTo }
 - `scopes` narrows what is allowed (Allow read only sends `["specs:read"]`); a scope the app did not ask for is 422
   `scope_not_requested`.
 
+An organisation can require its own sign-in ([single-sign-on.md](single-sign-on.md#enforcement)). Allowed in a session of
+such a provider, the grant keeps the provider and the session's end (`identity_provider_id`, `identity_provider_until`)
+and counts as that sign-in until then; the person signs the app in again afterwards. Allowed in another session, a grant
+keeps what it had.
+
 When the first-party client asks for nothing its live grant does not already cover, the request says `covered` and
 the page allows it without asking.
 

@@ -220,6 +220,9 @@ start such a sign-in by hand: `GET /api/v1/auth/sso/:orgSlug?prompt=login&maxAge
   `seats_full` before any session is made. A person whom an owner or admin removed after they last joined gets no
   membership (`jit_skipped: 'removed'` in the audit row) until they accept a new invitation. The owners and admins
   hear of a new member as for an invitation.
+- **Signed in and not added.** Somebody the provider let in who is no member (just-in-time membership is off, or they were
+  removed) lands on `/welcome`, which says that nobody has added them yet and whom to ask, instead of on the organisation's
+  home, which is not found for them, or on the start page, when they have no other organisation.
 - **Sessions** made through the provider record it (`user_sessions.identity_provider_id`) and end at most
   `sessionMaxHours` after they start, so a person removed at the company's provider loses access within that time.
 
@@ -238,6 +241,8 @@ PLT-04's `decide()` checks it for every request to the organisation's routes and
 | A member at a verified domain, signed in through the organisation's provider (`user_sessions.identity_provider_id` is that provider) | allowed |
 | A member at a verified domain, signed in through the default provider or another organisation's | 403 `sso_required` with `details.signInUrl` |
 | A member at a verified domain, with a personal API token | 403 `sso_required` (a token is never a single sign-on sign-in); a new one is not made: 409 `sso_enforced` ([api-tokens.md](api-tokens.md)) |
+| A member at a verified domain, through an app they connected (a coding agent, the desktop app; [oauth.md](oauth.md)) | allowed while the sign-in through the organisation's provider lasts in which they allowed the app (`oauth_grants.identity_provider_until`); after it, or allowed in another sign-in, 403 `sso_required` until they sign the app in again |
+| The specs agent, working for a member (its chat, its jobs, automations) | not affected: platform-api let the person start it, and makes its tokens itself |
 | A member at any other domain (a contractor) | allowed: they keep the default provider |
 | An owner at a verified domain, not through the provider | allowed: the break-glass, below |
 | Service tokens, PLT-12's notifier and other system principals | not affected |
@@ -249,15 +254,15 @@ lower case): `eng.acme.com` is not covered by `acme.com`. A domain that lapses s
 `verified` domains count; so does disabling or deleting the provider (disabling sets `enforced = false`).
 
 **Break-glass.** An owner is never locked out by a broken provider: an owner at a verified domain still gets in through
-the default sign-in or a personal API token. An owner who signs in with a code by email is sent to the provider like
-everybody at the domain; back on the sign-in page within 10 minutes in the same tab, the page offers **Email me a code
-instead** beside the company's sign-in. The first such request of each session or token writes
-`sso_break_glass_uses` (one row per organisation, provider and `session:<id>` or `token:<id>`; two requests at once
-insert one), the audit event `sso.break_glass_used` (`via`: `session` or `api_token`), the notification
-`sso.break_glass_used` to the other owners (in the inbox and by email; PLT-12), the metric
-`sso_break_glass_total{via}` and the log `sso_break_glass` (warn: organisation, provider, user). Later requests of
-that session find the row and record nothing. All of it is written in the request's own transaction, so a refused
-request records nothing.
+the default sign-in, a personal API token or an app they connected. An owner who signs in with a code by email is sent
+to the provider like everybody at the domain; back on the sign-in page within 10 minutes in the same tab, the page
+offers **Email me a code instead** beside the company's sign-in. The first such request of each session or token writes
+`sso_break_glass_uses` (one row per organisation, provider and `session:<id>`, `token:<id>` or `oauth:<grant id>`; two
+requests at once insert one), the audit event `sso.break_glass_used` (`via`: `session`, `api_token` or `oauth`), the
+notification `sso.break_glass_used` to the other owners (in the inbox and by email; PLT-12), the metric
+`sso_break_glass_total{via}` and the log `sso_break_glass` (warn: organisation, provider, user). Later requests of that
+session find the row and record nothing. All of it is written in the request's own transaction, so a refused request
+records nothing.
 
 **Kill switch.** `PLATFORM_SSO_ENFORCEMENT_OFF=1` ([platform-api.md](platform-api.md)) turns enforcement off for every
 organisation without a code change, for an incident in which enforcement locks members out. `enforced` stays as it

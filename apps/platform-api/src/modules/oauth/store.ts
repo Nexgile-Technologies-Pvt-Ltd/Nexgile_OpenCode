@@ -180,6 +180,8 @@ export interface DecisionInput {
   scopes?: readonly string[]
   /** The issuer, sent as `iss` (RFC 9207). */
   issuer: string
+  /** The person's session: what the grant remembers of a sign-in through their organisation's provider (PLT-18). */
+  sessionId: string
   now: Date
   ip: string
   userAgent: string | null
@@ -194,7 +196,9 @@ export type DecisionResult =
 /**
  * The person's Allow or Cancel. Allow makes or extends their grant for the client (the union of what they allowed),
  * revokes their least recently used grant beyond 50, and issues a code (60 seconds) for the scopes allowed this time;
- * Cancel sends `access_denied`. A request is decided once.
+ * Cancel sends `access_denied`. A request is decided once. Allowed in a session of an organisation's identity provider,
+ * the grant counts as that sign-in until the session's end (PLT-18's enforcement); allowed in another session, it keeps
+ * what it had.
  */
 export async function decideRequest(db: Db, audit: AuditSink, userId: string, requestId: string, input: DecisionInput): Promise<DecisionResult> {
   return db.withUser(
@@ -232,6 +236,10 @@ export async function decideRequest(db: Db, audit: AuditSink, userId: string, re
       }
       const allowed = input.scopes ? orderedScopes(input.scopes) : requested
       const grantId = await upsertGrant(tx, audit, { userId, clientId: row.client_id, clientKind: row.client_kind, scopes: allowed, resources, now: input.now, actor, meta })
+      await tx.named('oauth.grant.sign_in')`
+        update oauth_grants g set identity_provider_id = s.identity_provider_id, identity_provider_until = s.absolute_expires_at
+        from user_sessions s
+        where g.id = ${grantId} and s.id = ${input.sessionId} and s.user_id = ${userId} and s.identity_provider_id is not null`
       const code = newCredential('code')
       const expiresAt = new Date(input.now.getTime() + CODE_TTL_SECONDS * 1000)
       // The request role may insert a code and nothing else (no select, so no `returning`).
@@ -702,6 +710,9 @@ export interface AccessLookup {
   grantLastUsedAt: Date | null
   clientDisabledAt: Date | null
   userInactive: boolean
+  /** The identity provider's sign-in the app was allowed in, and that sign-in's end (PLT-18); both null for another. */
+  identityProviderId: string | null
+  identityProviderUntil: Date | null
 }
 
 /** `verifyAccessToken`'s one indexed lookup (by hash), with its grant, client and person. */
@@ -722,9 +733,12 @@ export async function lookupAccessToken(db: Db, hash: Buffer): Promise<AccessLoo
       grant_last_used_at: Date | null
       client_disabled_at: Date | null
       user_inactive: boolean
+      identity_provider_id: string | null
+      identity_provider_until: Date | null
     }>`
       select t.kind, t.resource, t.scopes, t.expires_at, t.revoked_at, g.id as grant_id, g.user_id, g.client_id, cl.client_name,
         g.revoked_at as grant_revoked_at, g.last_used_at as grant_last_used_at, cl.disabled_at as client_disabled_at,
+        g.identity_provider_id, g.identity_provider_until,
         (u.disabled_at is not null or u.suspended_at is not null or u.deleted_at is not null) as user_inactive
       from oauth_tokens t
       join oauth_grants g on g.id = t.grant_id
@@ -749,6 +763,8 @@ export async function lookupAccessToken(db: Db, hash: Buffer): Promise<AccessLoo
     grantLastUsedAt: r.grant_last_used_at,
     clientDisabledAt: r.client_disabled_at,
     userInactive: r.user_inactive,
+    identityProviderId: r.identity_provider_id,
+    identityProviderUntil: r.identity_provider_until,
   }
 }
 

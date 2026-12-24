@@ -46,6 +46,11 @@ export interface OAuthPrincipal {
   resource: string
   /** When the token expires, in seconds since the epoch (as the MCP SDK's `AuthInfo`). */
   expiresAt: number
+  /**
+   * The organisation's identity provider the person had signed in through when they allowed the app, until that sign-in
+   * ends (PLT-18's enforcement); null or absent for any other.
+   */
+  identityProviderId?: string | null
 }
 
 export interface ApiTokenPrincipal {

@@ -24,6 +24,8 @@ interface GrantRow {
   revoked_at: Date | null
   revoked_reason: string | null
   last_client_info: Record<string, unknown> | null
+  identity_provider_id: string | null
+  identity_provider_until: Date | null
 }
 
 const iso = (v: Date | null): string | null => (v ? new Date(v).toISOString() : null)
@@ -34,7 +36,7 @@ export async function oauthGrantsPart(ctx: ExportPartContext): Promise<void> {
     ctx.userId,
     (tx) => tx.named('oauth.export_grants')<GrantRow>`
       select g.id, g.user_id, g.client_id, c.client_name, c.kind as client_kind, g.scopes, g.resources, g.created_at, g.last_used_at,
-        g.revoked_at, g.revoked_reason, g.last_client_info
+        g.revoked_at, g.revoked_reason, g.last_client_info, g.identity_provider_id, g.identity_provider_until
       from oauth_grants g join oauth_clients c on c.id = g.client_id
       where g.user_id = ${ctx.userId}
       order by g.created_at, g.id`,
@@ -53,6 +55,8 @@ export async function oauthGrantsPart(ctx: ExportPartContext): Promise<void> {
       revokedAt: iso(g.revoked_at),
       revokedReason: g.revoked_reason,
       lastClientInfo: g.last_client_info,
+      identityProviderId: g.identity_provider_id,
+      identityProviderUntil: iso(g.identity_provider_until),
     })),
   )
   ctx.count('oauthGrants', rows.length)

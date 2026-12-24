@@ -144,7 +144,7 @@ signed in as. No input.
 
 Read. The spec projects the person can open (`organisation`, `id`, `key`, `name`, `myRole`), at most 200. Input:
 `organisation` (optional). An organisation that refuses the person (suspended, single sign-on) is left out of a search
-of all of them, and answers `forbidden` when named.
+of all of them, which names it with the reason, and answers `forbidden` when named.
 
 ### `list_work_items`
 

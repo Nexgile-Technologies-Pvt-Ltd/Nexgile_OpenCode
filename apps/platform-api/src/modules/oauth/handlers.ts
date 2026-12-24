@@ -53,10 +53,11 @@ type OAuthHandlers = {
 /** Authorization requests from one address per minute. */
 export const AUTHORIZE_PER_IP_MINUTE = 60
 
-const signedIn = (ctx: RequestContext): string => {
+const sessionOf = (ctx: RequestContext) => {
   if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return ctx.principal.userId
+  return ctx.principal
 }
+const signedIn = (ctx: RequestContext): string => sessionOf(ctx).userId
 
 async function formOf(bodyStream: ReadableStream<Uint8Array> | undefined) {
   return readForm(await new Response(bodyStream ?? null).text())
@@ -243,6 +244,7 @@ export function oauthHandlers(deps: AppDeps): OAuthHandlers {
           allow: body.allow,
           scopes: body.scopes,
           issuer: issuerOf(config.publicUrl),
+          sessionId: sessionOf(ctx).sessionId,
           now,
           ip: ctx.clientIp,
           userAgent: ctx.headers.get('user-agent'),

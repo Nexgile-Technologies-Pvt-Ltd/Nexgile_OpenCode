@@ -92,6 +92,7 @@ export function createOAuthVerifier(deps: OAuthVerifierDeps): OAuthVerifier {
         scopes: Object.freeze([...row.scopes]),
         resource: resourceUrl(deps.publicUrl, want),
         expiresAt: Math.floor(row.expiresAt.getTime() / 1000),
+        identityProviderId: row.identityProviderUntil && row.identityProviderUntil.getTime() > now ? row.identityProviderId : null,
       })
     },
   }
