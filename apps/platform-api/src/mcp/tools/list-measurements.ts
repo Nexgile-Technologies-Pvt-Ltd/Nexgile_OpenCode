@@ -37,7 +37,7 @@ export function measuredEntry({ series: s, change, places }: Pick<Measurement, '
     hasMonthEnd: s.hasMonthEnd,
     change: change && changeWords(change, s.dimension),
     marginIn: hasTarget(kindOfMeasurement(s)) ? marginUnitOf(s.dimension) : null,
-    requirements: places.map((p) => ({ document: p.documentId, spec: p.specSlug, criterion: p.anchor, proposed: p.proposed, limit: words(p.limit), changed: p.changed, beyond: p.beyond })),
+    requirements: places.map((p) => ({ document: p.documentId, spec: p.specSlug, criterion: p.anchor, proposed: p.proposed, limit: words(p.limit), ...(p.reworded && { reworded: p.reworded }), changed: p.changed, beyond: p.beyond })),
   }
 }
 export const whatToMeasure = (system: QualitySystem) => TO_MEASURE.filter((m) => m.systems.includes(system)).map(({ name, unit, what }) => ({ name, unit, what }))
@@ -62,7 +62,7 @@ export const listMeasurementsTool = defineSpecsTool('list_measurements', async (
   for (const m of measurements) {
     text.push(
       `- **${m.name}**: ${m.average} on average${m.p95 === null ? '' : `, 95 of 100 within ${m.p95}`}, at worst ${m.worst} on ${m.worstOn} (${m.values} values, ${m.from} to ${m.to}${m.hasMonthEnd ? '' : '; without the end of a month'})${m.change ? `; ${m.change} than before` : ''}${m.marginIn ? '' : '; no target is made of it'}`,
-      ...m.requirements.map((r) => `  - ${r.spec ? `${r.spec}, ` : ''}${r.criterion}${r.proposed ? ' (suggested)' : ''}: at most ${r.limit}${r.beyond ? '; what was measured last is beyond it' : r.changed ? '; needs a look, the values got worse' : ''}`),
+      ...m.requirements.map((r) => `  - ${r.spec ? `${r.spec}, ` : ''}${r.criterion}${r.proposed ? ' (suggested)' : ''}: at most ${r.limit}${r.reworded ? ' when it was set, in words of its own since' : ''}${r.beyond ? '; what was measured last is beyond it' : r.changed ? '; needs a look, the values got worse' : ''}`),
     )
   }
   if (omitted > 0) text.push(`${omitted} more are on the page.`)

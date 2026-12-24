@@ -28653,6 +28653,10 @@
                                     }
                                   ]
                                 },
+                                "reworded": {
+                                  "type": "boolean",
+                                  "const": true
+                                },
                                 "changed": {
                                   "type": "boolean"
                                 },

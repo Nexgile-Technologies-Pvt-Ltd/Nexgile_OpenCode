@@ -11,11 +11,11 @@
  *
  * Pure and browser-safe.
  */
-import type { SpecLanguage } from './ears-languages.ts';
-import { lastDayOfMonth, type MeasuredDimension, type MeasuredPeriod } from './measurement-values.ts';
-import { MINUTES_A_DAY, valueAt, type MeasuredChange, type MeasuredSeries, type MeasuredShare } from './measurements.ts';
+import { SPEC_LANGUAGES, type SpecLanguage } from './ears-languages.ts';
+import { lastDayOfMonth, readUnit, readValue, type MeasuredDimension, type MeasuredPeriod } from './measurement-values.ts';
+import { MEASURED_SHARES, MINUTES_A_DAY, valueAt, type MeasuredChange, type MeasuredSeries, type MeasuredShare } from './measurements.ts';
 import type { QualitySystem } from './quality-catalogue.ts';
-import { calledInSentence, sentenceProblems, writeQualityNumber } from './quality-entries.ts';
+import { calledInSentence, readQualityNumber, sentenceProblems, writeQualityNumber } from './quality-entries.ts';
 
 // ── what a measurement is ───────────────────────────────────────────────────
 
@@ -303,29 +303,63 @@ export function measuredTarget(input: MeasuredTargetInput): MeasuredTargetText |
 }
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** Stand in a sentence for its limit, for a number, for what was measured and for the system; no name can have them. */
-const [LIMIT, NUMBER, WHAT, CALLED] = ['\u0001', '\u0002', '\u0003', '\u0004'];
+/** Stand in a sentence for its limit, for a number, for the place of 100, for what was measured and for the system; no name can have them. */
+const [LIMIT, NUMBER, SHARE, WHAT, CALLED] = ['\u0001', '\u0002', '\u0003', '\u0004', '\u0005'];
+
+type Sentenced = Pick<MeasuredSeries, 'name' | 'dimension' | 'p50'>;
+type SaidParts = Record<'what' | 'called' | 'limit', string> & Partial<Record<'unit' | 'share', string>>;
+
+/** The parts of a target's sentence as it stands in a document; null when somebody wrote it in other words. */
+function partsOfTarget(text: string, series: Sentenced, language: SpecLanguage): SaidParts | null {
+  const kind = kindOfMeasurement(series);
+  if (!hasTarget(kind)) return null;
+  const many = partsOfName(series.name).measure ? `${RECORDS_OF[language]} ${WHAT}` : WHAT;
+  const numbers = '[\\d.,:\\u00a0\\u202f]+';
+  const hasUnit = series.dimension === 'duration' || series.dimension === 'size';
+  // when it starts, on how many records and how many calls arrive are said only where they were measured too; the sentence that
+  // says most of it comes first, so that none of it is taken for a part of the name
+  for (let said = 7; said >= 0; said--) {
+    const [start, records, calls] = [1, 2, 4].map((bit) => (said & bit ? NUMBER : null)) as [string | null, string | null, string | null];
+    const sentence = escaped(SENTENCES[language][kind]({ what: WHAT, many, system: CALLED, start, records, calls, limit: LIMIT, share: SHARE }))
+      .replaceAll(NUMBER, numbers)
+      .replace(SHARE, `(?<share>${numbers})`)
+      .replace(LIMIT, `(?<limit>${numbers})${hasUnit ? ' (?<unit>\\p{L}+)' : ''}`)
+      .replace(WHAT, '(?<what>.+?)')
+      .replace(CALLED, '(?<called>.+?)');
+    const parts = new RegExp(`^${sentence}\\s*(?:\\(.*\\))?\\s*\\.?$`, 'su').exec(text.trim())?.groups as SaidParts | undefined;
+    if (parts && (!hasUnit || readUnit(parts.unit!)?.dimension === series.dimension)) return parts;
+  }
+  return null;
+}
 
 /**
  * What a target that is there already calls the thing and the system, so that the one with the new values in its place does
  * too; null when somebody wrote the sentence in other words.
  */
-export function wordsOfTarget(text: string, series: Pick<MeasuredSeries, 'name' | 'dimension' | 'p50'>, language: SpecLanguage): { what: string; called: string } | null {
-  const kind = kindOfMeasurement(series);
-  if (!hasTarget(kind)) return null;
-  const many = partsOfName(series.name).measure ? `${RECORDS_OF[language]} ${WHAT}` : WHAT;
-  const { sizes, seconds, minutes } = UNITS[language];
-  const units = ['ms', seconds, minutes, ...sizes];
-  const numbers = '[\\d.,:\\u00a0\\u202f]+';
-  // when it starts, on how many records and how many calls arrive are said only where they were measured too; the sentence that
-  // says most of it comes first, so that none of it is taken for a part of the name
-  for (let said = 7; said >= 0; said--) {
-    const [start, records, calls] = [1, 2, 4].map((bit) => (said & bit ? NUMBER : null)) as [string | null, string | null, string | null];
-    const sentence = escaped(SENTENCES[language][kind]({ what: WHAT, many, system: CALLED, start, records, calls, limit: LIMIT, share: NUMBER }));
-    const found = new RegExp(`^${sentence.replaceAll(NUMBER, numbers).replace(LIMIT, `${numbers}(?: (?:${units.join('|')}))?`).replace(WHAT, '(?<what>.+?)').replace(CALLED, '(?<called>.+?)')}\\s*(?:\\(.*\\))?\\s*\\.?$`, 'su').exec(text.trim());
-    if (found) return { what: found.groups!.what!, called: found.groups!.called! };
+export function wordsOfTarget(text: string, series: Sentenced, language: SpecLanguage): { what: string; called: string } | null {
+  const parts = partsOfTarget(text, series, language);
+  return parts && { what: parts.what, called: parts.called };
+}
+
+/**
+ * The limit that a target's sentence says now, in the base unit, and its place of 100: whoever changes the sentence changes
+ * the target. Null when it is in other words, or its limit is no value of what was measured.
+ */
+export function limitOfTarget(text: string, series: Sentenced): { limit: number; share: MeasuredShare | null } | null {
+  for (const language of SPEC_LANGUAGES) {
+    const parts = partsOfTarget(text, series, language);
+    if (!parts) continue;
+    const share = parts.share === undefined ? null : MEASURED_SHARES.find((s) => String(s) === parts.share);
+    const limit = limitSaid(parts, series.dimension, language);
+    if (limit !== null && share !== undefined) return { limit, share };
   }
   return null;
+}
+function limitSaid({ limit, unit }: SaidParts, dimension: MeasuredDimension, language: SpecLanguage): number | null {
+  if (dimension === 'clock') return readValue(limit, { dimension, factor: 1 }, 'point');
+  const number = readQualityNumber(limit, language);
+  // 0.3 s are 300 ms, without what floating point adds
+  return number === null ? null : digits(number * (unit === undefined ? 1 : readUnit(unit)!.factor), 12);
 }
 
 /** What the checks of a requirement say about a target's sentence; empty: nothing. */

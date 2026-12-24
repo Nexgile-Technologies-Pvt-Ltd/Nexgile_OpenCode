@@ -3478,6 +3478,8 @@ const ListMeasurementsOutput = z.strictObject({
             /** It waits in a suggestion. */
             proposed: z.boolean(),
             limit: MeasuredWords,
+            /** The criterion is in words of its own by now: the limit is the one it was set with. */
+            reworded: z.literal(true).optional(),
             /** What was measured last needs a look at it. */
             changed: z.boolean(),
             /** What was measured last is beyond the limit. */

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import { SPEC_LANGUAGES, type SpecLanguage } from '../ears-languages.ts';
 import { readPeriod, readUnit, readValue, type DecimalMark } from '../measurement-values.ts';
 import { changeBetween, growthInAYear, isBeyond, isWorse, lastWorkingDayOfMonth, measurementKey, minutesFrom, mixedRow, needsALook, seriesOf, shareInName, valueAt, type MeasuredRow, type MeasuredSeries } from '../measurements.ts';
-import { changeWords, dayText, kindOfMeasurement, limitOf, measuredTarget, measuredTargetProblems, measuredText, measurementTemplate, partsOfName, periodText, todayText, TO_MEASURE, wordsOfTarget } from '../measured-targets.ts';
+import { changeWords, dayText, kindOfMeasurement, limitOf, limitOfTarget, measuredTarget, measuredTargetProblems, measuredText, measurementTemplate, partsOfName, periodText, todayText, TO_MEASURE, wordsOfTarget } from '../measured-targets.ts';
 import { QUALITY_SYSTEMS } from '../quality-catalogue.ts';
 
 const read = (value: string, unit: string, decimal: DecimalMark = 'point') => {
@@ -245,6 +245,10 @@ describe('the sentence of a target', () => {
           for (const what of ['the run of the pay office', 'Läufe mit 5 Teilen', 'PAYRUN01 (new)']) {
             const { text } = measuredTarget({ language, called, series, around, margin: 10, what })!;
             expect([text, wordsOfTarget(text, series, language)]).toEqual([text, { what, called }]);
+            // the sentence says the value of the unit it is written in: 612 ms, 1,430,000, 05:30
+            const { limit, share } = measuredTarget({ language, called, series, around, margin: 10, what })!;
+            const said = limitOfTarget(text, series)!;
+            expect([text, said.share, Math.abs(said.limit - limit) <= limit * 0.005]).toEqual([text, share, true]);
           }
         }
         const { text } = measuredTarget({ language, called, series, around: all, margin: 10 })!;
@@ -261,6 +265,21 @@ describe('the sentence of a target', () => {
     for (const other of [text.replace('SHALL finish by', 'SHALL be done by'), 'THE payroll SHALL be fast', '', text.replace('05:55', 'dawn')]) expect([other, wordsOfTarget(other, END, 'en')]).toEqual([other, null]);
     expect(wordsOfTarget(text, END, 'de')).toBeNull();
     expect(wordsOfTarget(text, NOVEMBER[0]!, 'en')).toBeNull();
+  });
+
+  test('whoever changes the sentence changes the limit, in each language and in another unit', () => {
+    const { text, limit } = measuredTarget({ language: 'en', called: 'the payroll', series: END, around: NOVEMBER, margin: 30 })!;
+    expect([limit, limitOfTarget(text, END)]).toEqual([355, { limit: 355, share: null }]);
+    expect(limitOfTarget(text.replace('by 05:55 (', 'by 05:30 ('), END)).toEqual({ limit: 330, share: null });
+    const records = measuredTarget({ language: 'de', called: 'die Abrechnung', series: RECORDS, around: [], margin: 10 })!;
+    expect([records.limit, limitOfTarget(records.text.replace('1.320.000', '1.500.000'), RECORDS)]).toEqual([1_320_000, { limit: 1_500_000, share: null }]);
+    const search = one([row('Search: response time', '487', 'ms', day(3)), row('Search: response time', '697', 'ms', day(4))]);
+    const answer = measuredTarget({ language: 'fr', called: 'la boutique', series: search, around: [], margin: 0 })!;
+    expect(limitOfTarget(answer.text, search)).toEqual({ limit: 697, share: 95 });
+    expect(limitOfTarget(answer.text.replace('697 ms', '0,5 seconde').replace('95 appels', '99 appels'), search)).toEqual({ limit: 500, share: 99 });
+    // in words of its own, with a unit of something else, or with a place of 100 that nobody measures
+    for (const other of [text.replace('SHALL finish by', 'SHALL be done by'), text.replace('05:55', '25:61'), 'THE payroll SHALL be fast', '']) expect([other, limitOfTarget(other, END)]).toEqual([other, null]);
+    for (const other of [answer.text.replace('697 ms', '697 Mo'), answer.text.replace('697 ms', '697'), answer.text.replace('95 appels', '97 appels')]) expect([other, limitOfTarget(other, search)]).toEqual([other, null]);
   });
 
   test('one value, and a month without its days', () => {

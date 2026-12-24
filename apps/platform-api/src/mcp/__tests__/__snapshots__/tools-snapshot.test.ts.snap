@@ -7373,6 +7373,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "proposed": {
                           "type": "boolean",
                         },
+                        "reworded": {
+                          "const": true,
+                          "type": "boolean",
+                        },
                         "spec": {
                           "type": [
                             "string",

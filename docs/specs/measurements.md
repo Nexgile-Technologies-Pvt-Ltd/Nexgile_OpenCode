@@ -174,6 +174,10 @@ values beside each other. **Still right** takes the new values as its source; th
 somebody changes it. **Ask the agent for a change**, or **Suggest targets** with another margin, writes the new values into the
 sentence; once that is accepted, they are its source.
 
+**The limit is the one that the criterion says.** Whoever changes `by 05:45` to `by 05:30` changes the target: the page and the
+next file go by the new limit, also in another unit (`within 2 hours`). A criterion that somebody wrote in words of their own
+does not say its limit to a program: the page then shows the one it was set with, and says that the words are others now.
+
 Deleting a file takes its values off the page. Requirements that were set from them keep what they were set from.
 
 ## Who may what

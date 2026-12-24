@@ -346,6 +346,31 @@ describe('a second file after the change', () => {
     expect((await call(P.editor, 'specs.measurements.delete', { projectId, importId: file.importId! })).status).toBe(404)
   })
 
+  test('whoever changes the limit in the sentence changes the target; in words of its own the limit is the one it was set with', async () => {
+    const projectId = await aProject()
+    const documentId = await aSpec(projectId)
+    await bring(projectId, nights(10))
+    const made = good<SuggestedMeasuredTargets>(await suggest(projectId, documentId, [{ measurement: 'Nightly run: end', margin: 60 }]), 201)
+    await accept(made.suggestionId)
+    const write = (from: string, to: string) => applyServerChange(A, documentId, { kind: 'api', actorUserId: P.editor.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, adapter.toMarkdown(doc, kind).replace(from, to), kind, 'api'))
+    const placeNow = async () => (await list(projectId)).items.flatMap((i) => i.places)[0]!
+    const sourceNow = async () => good<{ items: Array<Record<string, any>> }>(await w.call(P.editor, 'GET', `/api/v1/orgs/${A}/documents/${documentId}/sources`)).items[0]!.measurement
+    expect(await placeNow()).toMatchObject({ anchor: '2.1', limit: 385, beyond: false })
+
+    await write('SHALL finish by 06:25', 'SHALL finish by 05:30')
+    expect(await placeNow()).toMatchObject({ limit: 330, beyond: false })
+    expect(await sourceNow()).toMatchObject({ limit: 330, state: 'same' })
+    // ten minutes later is no reason by itself: that it is beyond the limit of now is one
+    expect((await bring(projectId, nights(11, 30, 10))).marked).toBe(1)
+    expect(await placeNow()).toMatchObject({ limit: 330, beyond: true, changed: true })
+    expect((await toCheck(projectId)).items.map((i) => [i.source.anchor, i.source.measurement!.limit, i.source.measurement!.beyond])).toEqual([['2.1', 330, true]])
+    expect((await placeNow()).reworded).toBeUndefined()
+
+    await write('SHALL finish by 05:30', 'SHALL be done before breakfast')
+    expect(await placeNow()).toMatchObject({ limit: 385, reworded: true, beyond: false })
+    expect(await sourceNow()).toMatchObject({ limit: 385, reworded: true })
+  })
+
   test('a file about earlier days that comes later is not compared and marks nothing', async () => {
     const projectId = await aProject()
     const documentId = await aSpec(projectId)

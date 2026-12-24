@@ -780,7 +780,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   // what somebody imported of the customer's database, as the tables themselves: a role on the project
   const cells = role ? await cellsOfSources(tx, rows.flatMap((r) => (r.kind === 'config_row' ? [r.id] : [])), !at && configChangesShown(tx.orgId)) : new Map<string, RequirementSourceConfigRow>()
   // so is what was measured: the page of the project shows the same values
-  const measurements = role ? await measurementsOf(tx, rows.flatMap((r) => (r.kind === 'measurement' ? [r.id] : [])), !at && measurementChangesShown(tx.orgId)) : new Map<string, RequirementSourceMeasurement>()
+  const measurements = role ? await measurementsOf(tx, rows.flatMap((r) => (r.kind === 'measurement' ? [r.id] : [])), !at && measurementChangesShown(tx.orgId), Boolean(at)) : new Map<string, RequirementSourceMeasurement>()
   // whoever reads the text reads where it came from, whether they may open that project or not
   const shared = role ? await sharedOf(tx, reader.userId, rows.flatMap((r) => (r.kind === 'shared' ? [r.id] : [])), !at && sharedChangesShown(tx.orgId)) : new Map<string, RequirementSourceShared>()
   // what was seen on the screens of a program whose source is lost, with its pictures: the page Programs without source

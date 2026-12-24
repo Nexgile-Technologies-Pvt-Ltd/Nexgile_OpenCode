@@ -131,6 +131,8 @@ export const RequirementSourceMeasurement = z.strictObject({
   seen: MeasuredSeriesJson,
   limit: z.number(),
   share: z.number().int().nullable(),
+  /** The criterion is in words of its own by now: the limit is the one it was set with. Without it, the limit is what the criterion says. */
+  reworded: z.literal(true).optional(),
   state: z.enum(['same', 'changed']),
   /** Of a `changed` one: what was measured since, how much it differs, and whether the limit does not hold any more. */
   now: MeasuredSeriesJson.nullable(),
@@ -157,6 +159,8 @@ export const MeasuredPlace = z.strictObject({
   proposed: z.boolean(),
   limit: z.number(),
   share: z.number().int().nullable(),
+  /** The criterion is in words of its own by now: the limit is the one it was set with. Without it, the limit is what the criterion says. */
+  reworded: z.literal(true).optional(),
   /** The newest values need a look at it. */
   changed: z.boolean(),
   /** What was measured last is beyond the limit. */

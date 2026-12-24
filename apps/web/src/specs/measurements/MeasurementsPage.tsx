@@ -49,7 +49,7 @@ function PlaceRow({ place, measurement, at }: { place: MeasuredPlace; measuremen
   return (
     <li className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-measured-place={place.anchor}>
       {href && !place.proposed ? <ShellLink href={href} className={`${LINK} min-w-0 wrap-anywhere`}><span dir="auto">{t('specs.measurements.places.name', { spec: name, criterion: place.anchor })}</span></ShellLink> : <span className="min-w-0 wrap-anywhere" dir="auto">{t('specs.measurements.places.name', { spec: name, criterion: place.anchor })}</span>}
-      <span className="text-foreground/70">{t('specs.measurements.places.limit', { limit: valueWords(place.limit, series) })}</span>
+      <span className="text-foreground/70">{t(place.reworded ? 'specs.measurements.places.limitThen' : 'specs.measurements.places.limit', { limit: valueWords(place.limit, series) })}</span>
       {place.proposed && <span className={`${TAG} border-border`}>{t('specs.measurements.places.proposed')}</span>}
       {place.beyond && <span className={`${TAG} border-destructive/40 bg-destructive/10`} data-measured-beyond="">{t('specs.measurements.places.beyond')}</span>}
       {place.changed && (

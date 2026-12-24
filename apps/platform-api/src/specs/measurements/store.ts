@@ -11,6 +11,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { MEASUREMENT_LIMITS as LIMITS, type MeasuredPlace, type RequirementSourceMeasurement } from '@nexgile/platform-client'
+import { limitOfTarget } from '@nexgile/spec-model/measured-targets'
 import { changeBetween, isBeyond, needsALook, type MeasuredSeries, type MeasuredShare } from '@nexgile/spec-model/measurements'
 import { uuidArray } from '../work-items/rules.ts'
 
@@ -109,8 +110,18 @@ export async function insertSourceMeasurement(tx: OrgTx, sourceId: string, proje
 interface TargetRow extends MeasuredLimit {
   id: string
   key: string
+  /** The words of its criterion, which follow the document. */
+  text: string
   state: 'same' | 'changed'
   now: MeasuredSeries | null
+}
+
+/**
+ * The limit of a target as its criterion says it now: whoever changes the sentence changes the target. One that is written in
+ * words of its own does not say it to a program: it keeps the limit it was set with, and `reworded` says so.
+ */
+function limitNow({ text, seen, limit, share }: Pick<TargetRow, 'text' | 'seen' | 'limit' | 'share'>): Omit<MeasuredLimit, 'seen'> & { reworded?: true } {
+  return limitOfTarget(text, seen) ?? { limit, share, reworded: true }
 }
 
 /**
@@ -121,7 +132,7 @@ interface TargetRow extends MeasuredLimit {
 export async function markTargets(tx: OrgTx, projectId: string, keys: readonly string[], now: Date): Promise<number> {
   if (keys.length === 0) return 0
   const targets = await tx.named('specs.measurements.targets')<TargetRow>`
-    select s.source_id as id, s.name_key as key, s.seen, s.limit_value as "limit", s.share, s.state, s.now_seen as now
+    select s.source_id as id, s.name_key as key, r.anchor_text as text, s.seen, s.limit_value as "limit", s.share, s.state, s.now_seen as now
     from requirement_source_measurements s join requirement_sources r on r.id = s.source_id and r.org_id = s.org_id
     where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.name_key = any(${textArray(keys)}::text[]) and r.removed_at is null order by s.source_id for update of s`
   if (targets.length === 0) return 0
@@ -130,8 +141,9 @@ export async function markTargets(tx: OrgTx, projectId: string, keys: readonly s
   let marked = 0
   for (const t of targets) {
     const latest = newest.get(t.key)
+    const { limit, share } = limitNow(t)
     // values from before those that the target was set with say nothing about it
-    const found = latest && latest.to >= t.seen.to && needsALook(t.seen, latest, t.limit, t.share) ? latest : null
+    const found = latest && latest.to >= t.seen.to && needsALook(t.seen, latest, limit, share) ? latest : null
     if (!found) {
       if (t.state !== 'same') await tx.named('specs.measurements.unmark')`update requirement_source_measurements set state = 'same', now_seen = null, changed_at = null, told_at = null where org_id = ${tx.orgId} and source_id = ${t.id}`
       continue
@@ -144,25 +156,29 @@ export async function markTargets(tx: OrgTx, projectId: string, keys: readonly s
   return marked
 }
 
-/** The measurements of these sources. With `shown` false (the kill switch, or a past version) no change is said. */
-export async function measurementsOf(tx: OrgTx, sourceIds: readonly string[], shown: boolean): Promise<Map<string, RequirementSourceMeasurement>> {
+/**
+ * The measurements of these sources. With `shown` false (the kill switch, or a past version) no change is said. `isPast`: of a
+ * version whose words may be others than those of now, so the limit is the one the target was set with.
+ */
+export async function measurementsOf(tx: OrgTx, sourceIds: readonly string[], shown: boolean, isPast = false): Promise<Map<string, RequirementSourceMeasurement>> {
   if (sourceIds.length === 0) return new Map()
   const rows = await tx.named('specs.measurements.of_sources')<TargetRow & { changedAt: Date | null }>`
-    select source_id as id, seen, limit_value as "limit", share, state, now_seen as now, changed_at as "changedAt" from requirement_source_measurements
-    where org_id = ${tx.orgId} and source_id = any(${uuidArray([...sourceIds])}::uuid[])`
+    select s.source_id as id, r.anchor_text as text, s.seen, s.limit_value as "limit", s.share, s.state, s.now_seen as now, s.changed_at as "changedAt"
+    from requirement_source_measurements s join requirement_sources r on r.id = s.source_id and r.org_id = s.org_id
+    where s.org_id = ${tx.orgId} and s.source_id = any(${uuidArray([...sourceIds])}::uuid[])`
   return new Map(
     rows.map((r) => {
       const now = shown && r.state === 'changed' ? r.now : null
+      const at = isPast ? { limit: r.limit, share: r.share } : limitNow(r)
       return [
         r.id,
         {
           seen: r.seen,
-          limit: r.limit,
-          share: r.share,
+          ...at,
           state: now ? 'changed' : 'same',
           now,
           change: now && changeBetween(r.seen, now),
-          beyond: now !== null && isBeyond(now, r.limit, r.share),
+          beyond: now !== null && isBeyond(now, at.limit, at.share),
           changedAt: now ? r.changedAt!.toISOString() : null,
         },
       ]
@@ -204,17 +220,18 @@ export async function targetsInDocument(tx: OrgTx, documentId: string, keys: rea
 export async function placesOf(tx: OrgTx, projectId: string, newest: readonly MeasuredSeries[]): Promise<Map<string, MeasuredPlace[]>> {
   if (newest.length === 0) return new Map()
   const byKey = new Map(newest.map((s) => [s.key, s]))
-  const rows = await tx.named('specs.measurements.places')<Omit<MeasuredPlace, 'beyond' | 'changed'> & { key: string; state: 'same' | 'changed' }>`
-    select s.name_key as key, r.document_id as "documentId", p.slug as "specSlug", p.title as "specTitle", r.anchor, r.activated_at is null as proposed, s.limit_value as "limit", s.share, s.state
+  const rows = await tx.named('specs.measurements.places')<Omit<MeasuredPlace, 'beyond' | 'changed' | 'share'> & Pick<TargetRow, 'key' | 'text' | 'seen' | 'share' | 'state'>>`
+    select s.name_key as key, r.document_id as "documentId", p.slug as "specSlug", p.title as "specTitle", r.anchor, r.activated_at is null as proposed, r.anchor_text as text, s.seen, s.limit_value as "limit", s.share, s.state
     from requirement_source_measurements s join requirement_sources r on r.id = s.source_id and r.org_id = s.org_id
       join spec_documents d on d.id = r.document_id and d.org_id = r.org_id left join specs p on p.id = d.spec_id and p.org_id = d.org_id
     where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.name_key = any(${textArray([...byKey.keys()])}::text[])
       and r.removed_at is null and r.anchor_gone_at is null and d.deleted_at is null and (d.spec_id is null or p.deleted_at is null)
     order by s.name_key, r.created_at, r.id`
   const out = new Map<string, MeasuredPlace[]>()
-  for (const { key, state, ...r } of rows) {
+  for (const { key, state, text, seen, ...r } of rows) {
     const list = out.get(key) ?? []
-    if (list.length < LIMITS.places) list.push({ ...r, changed: state === 'changed', beyond: isBeyond(byKey.get(key)!, r.limit, r.share as MeasuredShare | null) })
+    const now = limitNow({ ...r, text, seen })
+    if (list.length < LIMITS.places) list.push({ ...r, ...now, changed: state === 'changed', beyond: isBeyond(byKey.get(key)!, now.limit, now.share) })
     out.set(key, list)
   }
   return out

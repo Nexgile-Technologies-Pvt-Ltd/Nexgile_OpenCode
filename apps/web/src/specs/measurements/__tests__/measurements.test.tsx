@@ -161,6 +161,11 @@ describe('the page', () => {
     // a suggestion is not in the text yet: there is no place to open
     expect(html).not.toContain('place=1.3')
   })
+  test('of a criterion that is in other words by now, the limit is said as the one it was set with', () => {
+    const words = textOf(page(list([{ ...measurement(SEARCH), places: [{ ...PLACE, reworded: true }] }])))
+    expect(words).toContain('Limit when it was set: 600 ms. The criterion has other words now.')
+    expect(words).not.toContain('Limit: 600 ms')
+  })
   test('what got better is said without a warning', () => {
     const html = page(list([again(SLOWER, SEARCH)]))
     expect(textOf(html)).toContain('Faster by 15')
@@ -218,6 +223,11 @@ describe('as the source of a requirement', () => {
     for (const part of ['What was measured of the system that runs today', 'Search: answer time', 'Today the search answers in 500 ms on average.', 'The limit: 600 ms for 95 of 100.']) expect(textOf(html)).toContain(part)
     expect(html).toContain('href="/o/acme/specs/PAY/measurements"')
     expect(html).not.toMatch(/data-source-to-check|data-source-still-right/)
+  })
+  test('in other words by now: the limit it was set with', () => {
+    const one = measured({ reworded: true })
+    expect(RequirementSource.parse(one)).toEqual(one)
+    expect(textOf(item(one))).toContain('The limit when the target was set: 600 ms. The criterion has other words now.')
   })
   test('measured again: both values, by how much, beyond the limit, and "Still right" for who may say so', () => {
     const mine = measured(MEASURED_AGAIN)

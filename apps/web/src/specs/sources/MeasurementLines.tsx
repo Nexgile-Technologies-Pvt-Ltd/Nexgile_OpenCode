@@ -33,11 +33,12 @@ export interface MeasurementLinesProps {
 
 export function MeasurementLines({ measurement, name, pathname, busy = false, onStillRight = null }: MeasurementLinesProps) {
   const { t } = useTranslation()
-  const { seen, limit, share, now, change, changedAt } = measurement
+  const { seen, limit, share, reworded, now, change, changedAt } = measurement
+  const limitKey = reworded ? 'specs.measurements.source.limitThen' : share === null ? 'specs.measurements.source.limit' : 'specs.measurements.source.limitShare'
   const at = projectOfPath(pathname)
   return (
     <div className="flex min-w-0 flex-col gap-1.5" data-source-measurement={measurement.state}>
-      <p>{t(share === null ? 'specs.measurements.source.limit' : 'specs.measurements.source.limitShare', { limit: valueWords(limit, seen), share })}</p>
+      <p>{t(limitKey, { limit: valueWords(limit, seen), share })}</p>
       {now && changedAt && (
         <>
           <p className="flex min-w-0 flex-wrap items-center gap-2">
