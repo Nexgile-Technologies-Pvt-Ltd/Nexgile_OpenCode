@@ -427,7 +427,7 @@ export class FakeState {
   headSha(p: Pull): string | null { return p.frozenHeadSha ?? this.sha(p.repo, p.head) }
   baseSha(p: Pull): string | null { return p.frozenBaseSha ?? this.sha(p.repo, p.base) }
 
-  /** GitHub's `mergeable`: whether head merges into base without conflicts. */
+  /** GitHub's `mergeable`: whether head merges into base without conflicts. (Not `--quiet`: only Git 2.50 has it.) */
   mergeable(p: Pull): 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN' {
     if (p.state !== 'open') return 'UNKNOWN'
     const head = this.headSha(p)
@@ -435,7 +435,7 @@ export class FakeState {
     if (!head || !base) return 'UNKNOWN'
     const dir = this.gitDir(p.repo)
     if (isAncestor(dir, base, head)) return 'MERGEABLE'
-    const r = git(['merge-tree', '--write-tree', '--quiet', base, head], { cwd: dir })
+    const r = git(['merge-tree', '--write-tree', '--no-messages', base, head], { cwd: dir })
     return r.code === 0 ? 'MERGEABLE' : r.code === 1 ? 'CONFLICTING' : 'UNKNOWN'
   }
 

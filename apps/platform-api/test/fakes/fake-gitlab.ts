@@ -888,7 +888,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     const base = branchHead(p, mr.targetBranch)
     const head = branchHead(p, mr.sourceBranch)
     if (!base || !head) return false
-    return git(['merge-tree', '--write-tree', '--quiet', base, head], { cwd: repoDir(p) }).code === 1
+    return git(['merge-tree', '--write-tree', '--no-messages', base, head], { cwd: repoDir(p) }).code === 1
   }
   const mergeStatusOf = (mr: FakeGitLabMergeRequest): string =>
     mr.mergeStatus ??

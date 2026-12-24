@@ -86,6 +86,24 @@ describe('_dev/pulls', () => {
     expect(last().body).toMatchObject({ action: 'closed', pull_request: { state: 'closed', merged: true } })
   })
 
+  /** With a Git older than 2.50 it was neither: the fake passed `merge-tree` an option such a Git does not know. */
+  it('says that a pull request conflicts with its base once the base changed the same lines', async () => {
+    const changing = async (head: string, line: string) => {
+      const { body } = await dev('acme-dev/specs-demo', { title: head, head })
+      await dev(`acme-dev/specs-demo/${body.number}/push`, { files: { 'docs/regions.md': line } })
+      return body.number as number
+    }
+    const mergeable = async (number: number) => {
+      const res = await fetch(`${gh.apiUrl}/repos/acme-dev/specs-demo/pulls/${number}`, { headers: { authorization: `token ${await token()}` } })
+      return ((await res.json()) as { mergeable: boolean; mergeable_state: string }).mergeable_state
+    }
+    const ours = await changing('nex-7-ours', 'eu-north\n')
+    const theirs = await changing('nex-7-theirs', 'us-east\n')
+    expect(await mergeable(ours)).toBe('clean')
+    await dev(`acme-dev/specs-demo/${theirs}/merge`, {})
+    expect(await mergeable(ours)).toBe('dirty')
+  })
+
   it('sets the check rollup and sends check_suite naming the pull request', async () => {
     const { body } = await dev('acme-dev/specs-demo', { title: 'Checks', head: 'nex-5-checks' })
     await dev(`acme-dev/specs-demo/${body.number}/checks`, { conclusion: 'pending' })
