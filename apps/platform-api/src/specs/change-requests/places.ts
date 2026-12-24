@@ -5,12 +5,12 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { CHANGE_REQUEST_LIMITS, type ChangePlaceList, type OpenPointDocument } from '@nexgile/platform-client'
-import { searchRequirements } from '../demands/links.ts'
+import { placeWords, searchRequirements } from '../demands/links.ts'
 
 const MAX = CHANGE_REQUEST_LIMITS.foundPlaces
 
 export async function searchPlaces(tx: OrgTx, projectId: string, { q = '', documentId }: { q?: string | undefined; documentId?: string | undefined }): Promise<ChangePlaceList> {
-  const words = [...new Set(q.toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 10)
+  const words = placeWords(q)
   let has = tx.fragment``
   if (documentId) has = tx.fragment`and d.id = ${documentId}`
   for (const word of words) has = tx.fragment`${has} and concat_ws(' ', s.title, d.title, d.kind) ilike ${`%${word.replace(/[\\%_]/g, '\\$&')}%`}`

@@ -92,7 +92,12 @@ export function changesOfDocument(texts: DocumentTexts, places: ReadonlyArray<Pi
       for (const c of criteria) if (c.change !== 'added') touched.add(c.id)
     }
     const isWhole = change === 'removed' || criteria === null || (old !== undefined && old.criteria.length === 0)
-    const all = isWhole ? [] : [...new Map([...(old?.criteria ?? []), ...criteria].map((c) => [`${c.change} ${c.id}`, c])).values()]
+    const words = new Map(r.criteria.map((c) => [c.id, c.text]))
+    const said = (c: ChangeEffectRequirement['criteria'][number]) => {
+      const text = c.text ?? words.get(c.id)
+      return text ? { ...c, text: cut(text, L.criterionChars) } : c
+    }
+    const all = isWhole ? [] : [...new Map([...(old?.criteria ?? []), ...criteria.map(said)].map((c) => [`${c.change} ${c.id}`, c])).values()]
     out.set(r.id, { change: change === 'removed' || old?.change === 'removed' ? 'removed' : 'changed', anchor: cut(r.id, 200), title: cut(r.title || r.text, 1000), criteria: all.slice(0, 200), baseline: baselineOf(r.id) })
   }
 
@@ -106,7 +111,7 @@ export function changesOfDocument(texts: DocumentTexts, places: ReadonlyArray<Pi
       }
       const r = items.find((i) => i.id === c.fromId)
       if (!r) continue
-      const criteria = c.criteria.flatMap((x) => (x.change === 'renumbered' ? [] : [{ id: cut(x.fromId ?? x.id, 200), change: x.change }]))
+      const criteria = c.criteria.flatMap((x) => (x.change === 'renumbered' ? [] : [{ id: cut(x.fromId ?? x.id, 200), change: x.change, ...(x.change === 'added' && x.to ? { text: x.to } : {}) }]))
       put(r, c.change, c.change === 'removed' || c.textChanged || c.fromTitle !== null || criteria.length === 0 ? null : criteria)
     }
     // a design, a feature document, or words outside every requirement: nothing says what of it changes
@@ -273,6 +278,11 @@ export async function workOutEffect(env: EffectEnv, orgId: string, userId: strin
   const requirements = [...changes.values()].flatMap((c) => c.requirements)
   const count = (change: string) => requirements.filter((r) => r.change === change).length
   let room: number = L.effectEntries
+  let words: number = L.criteriaChars
+  const withinWords = (r: ChangeEffectRequirement): ChangeEffectRequirement => ({
+    ...r,
+    criteria: r.criteria.map(({ text, ...c }) => (text !== undefined && (words -= text.length) >= 0 ? { ...c, text } : c)),
+  })
   return {
     at: new Date(env.now()).toISOString(),
     baseline: found.release ? { name: found.release.name, frozenAt: new Date(found.release.frozenAt).toISOString() } : null,
@@ -280,7 +290,7 @@ export async function workOutEffect(env: EffectEnv, orgId: string, userId: strin
       const c = changes.get(d.id)!
       const listed = c.requirements.slice(0, room).map((r) => {
         const decision = r.anchor === null ? undefined : decided.get(`${d.id} ${r.anchor}`)
-        return decision ? { ...r, decision } : r
+        return withinWords(decision ? { ...r, decision } : r)
       })
       room -= listed.length
       const document: OpenPointDocument = { id: d.id, kind: d.kind, name: d.name, title: d.title, specSlug: d.specSlug, specTitle: d.specTitle }

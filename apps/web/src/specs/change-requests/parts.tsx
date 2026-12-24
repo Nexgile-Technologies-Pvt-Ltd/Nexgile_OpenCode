@@ -124,7 +124,6 @@ type EffectDocument = ChangeEffect['documents'][number]
 
 function RequirementLine({ requirement: r }: { requirement: EffectDocument['requirements'][number] }) {
   const { t } = useTranslation()
-  const criteria = r.criteria.map((c) => (c.change === 'changed' ? c.id : t('specs.changes.effect.criterion', { id: c.id, change: t(CHANGE_KEYS[c.change]) })))
   return (
     <li className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5" data-effect-requirement={r.anchor ?? ''} data-change={r.change}>
       <ChangeKindBadge change={r.change} />
@@ -132,9 +131,18 @@ function RequirementLine({ requirement: r }: { requirement: EffectDocument['requ
         {r.anchor !== null && <span className="font-medium">{anchorName(r.anchor, r.title, t)}</span>}
         {(r.anchor === null || !r.anchor.startsWith('#')) && <>{r.anchor !== null && ': '}{r.title}</>}
       </span>
-      {criteria.length > 0 && <span className="text-foreground/70">{t('specs.changes.effect.criteria', { list: criteria.join(', ') })}</span>}
       {r.decision && <span className="text-foreground/70" data-effect-decision="">{t('specs.scope.frozen.decided')} <DecisionWords decision={r.decision} /></span>}
       {r.baseline && r.baseline !== 'same' && <span className="text-foreground/70" data-effect-baseline={r.baseline}>{t(BASELINE_KEYS[r.baseline])}</span>}
+      {r.criteria.length > 0 && (
+        <ul aria-label={t('specs.changes.effect.criteria')} className="flex w-full min-w-0 flex-col gap-0.5 ps-4 text-foreground/70">
+          {r.criteria.map((c) => (
+            <li key={`${c.change} ${c.id}`} className="min-w-0 wrap-anywhere" dir="auto" data-effect-criterion={c.id}>
+              <span className="font-medium">{c.change === 'changed' ? c.id : t('specs.changes.effect.criterion', { id: c.id, change: t(CHANGE_KEYS[c.change]) })}</span>
+              {c.text && <> {c.text}</>}
+            </li>
+          ))}
+        </ul>
+      )}
     </li>
   )
 }

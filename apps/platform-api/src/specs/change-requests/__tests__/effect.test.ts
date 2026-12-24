@@ -16,7 +16,7 @@ const place = (anchor: string | null, change: 'changed' | 'added' | 'removed' = 
 describe('places a person named', () => {
   test('a criterion touches itself and its requirement; a requirement touches all its criteria', () => {
     const one = of({}, [place('1.2')])
-    expect(one.requirements).toEqual([{ change: 'changed', anchor: '1', title: 'Pay back', criteria: [{ id: '1.2', change: 'changed' }], baseline: null }])
+    expect(one.requirements).toEqual([{ change: 'changed', anchor: '1', title: 'Pay back', criteria: [{ id: '1.2', change: 'changed', text: 'THE SYSTEM SHALL say when.' }], baseline: null }])
     expect([...(one.touched as Set<string>)]).toEqual(['1', '1.2'])
     const all = of({}, [place('1')])
     expect(all.requirements).toEqual([{ change: 'changed', anchor: '1', title: 'Pay back', criteria: [], baseline: null }])
@@ -24,7 +24,7 @@ describe('places a person named', () => {
   })
 
   test('two criteria of one requirement are one entry; the whole requirement beside a criterion takes it in, in both orders; removing wins', () => {
-    expect(of({}, [place('1.1'), place('1.2', 'removed')]).requirements[0]!.criteria).toEqual([{ id: '1.1', change: 'changed' }, { id: '1.2', change: 'removed' }])
+    expect(of({}, [place('1.1'), place('1.2', 'removed')]).requirements[0]!.criteria).toEqual([{ id: '1.1', change: 'changed', text: 'THE SYSTEM SHALL pay back within five days.' }, { id: '1.2', change: 'removed', text: 'THE SYSTEM SHALL say when.' }])
     for (const places of [[place('1.1'), place('1')], [place('1'), place('1.1')]]) expect(of({}, places).requirements).toEqual([{ change: 'changed', anchor: '1', title: 'Pay back', criteria: [], baseline: null }])
     for (const places of [[place('1.1'), place('1', 'removed')], [place('1', 'removed'), place('1.1')]]) expect(of({}, places).requirements).toMatchObject([{ change: 'removed', anchor: '1', criteria: [] }])
   })
@@ -48,7 +48,10 @@ describe('places a person named', () => {
 describe('suggestions', () => {
   test('one changed word names its criterion only; a new requirement has no ID yet; one that goes is removed; a renumbered one is not named', () => {
     const then = text(requirement(1, 'Pay back', ['THE SYSTEM SHALL pay back within two days.', 'THE SYSTEM SHALL say when.']), LOG)
-    expect(of({ then }).requirements).toEqual([{ change: 'changed', anchor: '1', title: 'Pay back', criteria: [{ id: '1.1', change: 'changed' }], baseline: null }])
+    expect(of({ then }).requirements).toEqual([{ change: 'changed', anchor: '1', title: 'Pay back', criteria: [{ id: '1.1', change: 'changed', text: 'THE SYSTEM SHALL pay back within five days.' }], baseline: null }])
+    // a further criterion has its own words
+    const more = text(requirement(1, 'Pay back', ['THE SYSTEM SHALL pay back within five days.', 'THE SYSTEM SHALL say when.', 'THE SYSTEM SHALL say how.']), LOG)
+    expect(of({ then: more }).requirements[0]!.criteria).toEqual([{ id: '1.3', change: 'added', text: 'THE SYSTEM SHALL say how.' }])
     const { requirements } = of({ then: text(requirement(1, 'Keep a log', ['THE SYSTEM SHALL keep the log for ten years.']), requirement(2, 'Pay in instalments', ['THE SYSTEM SHALL offer three instalments of the same size.'])) })
     expect(requirements.map((r) => [r.change, r.anchor, r.title])).toEqual([['removed', '1', 'Pay back'], ['added', null, 'Pay in instalments']])
   })

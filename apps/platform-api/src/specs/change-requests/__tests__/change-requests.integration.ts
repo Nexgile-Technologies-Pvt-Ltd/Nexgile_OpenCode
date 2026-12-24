@@ -227,7 +227,7 @@ describe('the effect', () => {
     expect(effect.workItems.map((i) => i.title)).toEqual(['Pay', 'Show the day', 'Batch job', 'Ask for the reason', 'Test the refund'])
     expect(effect.tests.map((t) => t.id)).toEqual([testCase.id])
     expect(effect.demands.map((d) => [d.id, d.listName, d.number, d.kind])).toEqual([[clause, 'Main contract', '7.2', 'contract']])
-    expect(effect.documents.map((d) => d.requirements)).toEqual([[{ change: 'changed', anchor: '1', title: 'Pay back', criteria: [], baseline: 'same' }], [{ change: 'changed', anchor: '1', title: 'Pay back', criteria: [{ id: '1.2', change: 'changed' }], baseline: 'same' }]])
+    expect(effect.documents.map((d) => d.requirements)).toEqual([[{ change: 'changed', anchor: '1', title: 'Pay back', criteria: [], baseline: 'same' }], [{ change: 'changed', anchor: '1', title: 'Pay back', criteria: [{ id: '1.2', change: 'changed', text: 'THE SYSTEM SHALL say when the money comes.' }], baseline: 'same' }]])
     expect(effect.baseline?.name).toBe(release.name)
     expect(effect.totals).toEqual({ changed: 2, added: 0, removed: 0, specs: 2, reopened: 1, workItems: 5, tests: 1, demands: 1, clauses: 1 })
     // what it says when it is sent is kept
@@ -277,7 +277,7 @@ describe('the effect', () => {
     const { request } = await create(spec.projectId, full(spec, { places: [], suggestionIds: [change], what: null }))
     expect(request.suggestions).toEqual([{ id: change, documentId: spec.docs.requirements!, state: 'pending', before: 'five days', after: 'two days' }])
     const effect = async () => ChangeEffectNow.parse((await w.call(P.viewer, 'GET', `${at(request)}/effect`)).body).effect
-    expect((await effect()).documents[0]!.requirements).toEqual([{ change: 'changed', anchor: '1', title: 'Pay back', criteria: [{ id: '1.1', change: 'changed' }], baseline: null }])
+    expect((await effect()).documents[0]!.requirements).toEqual([{ change: 'changed', anchor: '1', title: 'Pay back', criteria: [{ id: '1.1', change: 'changed', text: 'THE SYSTEM SHALL pay back within five days.' }], baseline: null }])
     expect((await effect()).workItems.map((i) => i.title)).toEqual(['Pay'])
     expect((await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/suggestions/${change}/reject`, {})).status).toBe(200)
     expect((await effect()).documents).toEqual([])
@@ -923,6 +923,10 @@ describe('the whole list', () => {
     await suggest(spec, 'five days', 'two days')
     const search = async (q: string) => ChangePlaceList.parse((await w.call(P.viewer, 'GET', `${base(projectId)}/change-request-places?q=${encodeURIComponent(q)}`)).body)
     expect((await search('five DAYS')).requirements.map((r) => [r.documentId, r.anchor])).toEqual([[spec.docs.requirements!, '1.1']])
+    // by the names the page shows them with
+    const name = (await search('five DAYS')).requirements[0]!.title
+    expect((await search(`${name}: Requirements, Criterion 1.1`)).requirements.map((r) => r.anchor)).toEqual(['1.1'])
+    expect((await search(`${name}: Design`)).documents.map((d) => d.document.kind)).toEqual(['design'])
     const { documents } = await search(spec.slug.replace('-', ' '))
     expect(documents.map((d) => [d.document.id, d.suggestions])).toEqual([[spec.docs.requirements!, 1], [spec.docs.design!, 0], [spec.docs.tasks!, 0]])
     expect(await search('100%_nothing')).toEqual({ requirements: [], documents: [], isMore: false })

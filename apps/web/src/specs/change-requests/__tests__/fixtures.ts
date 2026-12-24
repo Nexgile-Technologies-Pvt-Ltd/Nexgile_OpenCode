@@ -19,7 +19,7 @@ const requirement = (over: Partial<ChangeEffect['documents'][number]['requiremen
 export const FULL = effect({
   baseline: { name: 'v1.0', frozenAt: AT },
   documents: [
-    { document: CHECKOUT, specId: id(1), whole: false, requirements: [requirement({ criteria: [{ id: '1.2', change: 'changed' }, { id: '1.3', change: 'removed' }] }), requirement({ change: 'added', anchor: null, title: 'Pay later', baseline: null })] },
+    { document: CHECKOUT, specId: id(1), whole: false, requirements: [requirement({ criteria: [{ id: '1.2', change: 'changed', text: 'WHEN a card is refused THE system SHALL say why' }, { id: '1.3', change: 'removed' }] }), requirement({ change: 'added', anchor: null, title: 'Pay later', baseline: null })] },
     { document: REFUNDS, specId: id(2), whole: true, requirements: [] },
   ],
   specs: [

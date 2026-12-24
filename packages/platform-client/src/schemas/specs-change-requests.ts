@@ -74,6 +74,9 @@ export const CHANGE_REQUEST_LIMITS = {
   page: 50,
   /** Entries of each kind an effect names; `totals` counts them all. */
   effectEntries: 300,
+  /** The words of one criterion in an effect, and of all of them together: the effect is kept with the request. */
+  criterionChars: 500,
+  criteriaChars: 60_000,
   /** Documents, and requirements, one search of places answers. */
   foundPlaces: 50,
   /** Urgent fixes listed beside the requests, the newest first. */
@@ -166,8 +169,12 @@ export const ChangeEffectRequirement = z.strictObject({
   /** Its ID or heading in the text as it is; null for what is new and has none yet. */
   anchor: z.string().max(200).nullable(),
   title: z.string().max(1000),
-  /** Its criteria that change; empty when the whole requirement does. */
-  criteria: z.array(z.strictObject({ id: z.string().max(200), change: z.enum(CHANGE_KINDS) })).max(200),
+  /**
+   * Its criteria that change; empty when the whole requirement does. `text`: the words as they are (of a new one, its
+   * own), so that nobody has to open the document to decide; absent past the first `criteriaChars` of them, and in an
+   * effect that was kept before they were.
+   */
+  criteria: z.array(z.strictObject({ id: z.string().max(200), change: z.enum(CHANGE_KINDS), text: z.string().max(L.criterionChars).optional() })).max(200),
   /** Against the frozen version: as it was frozen, changed since, or not in it. Null without a version, and for what is new. */
   baseline: z.enum(['same', 'changed', 'absent']).nullable(),
   /** SCP-11: what was decided about it; absent while nobody said anything. */

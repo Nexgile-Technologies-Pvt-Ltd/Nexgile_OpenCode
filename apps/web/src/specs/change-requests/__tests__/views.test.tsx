@@ -53,7 +53,9 @@ describe('what a request touches', () => {
     expect(text).toContain('v1.0')
     expect(text).toContain(en('specs.changes.effect.reopens', { files: 'requirements.md, design.md' }))
     expect(text).toContain(en('specs.changes.effect.notApproved'))
-    expect(text).toContain(en('specs.changes.effect.criteria', { list: '1.2, 1.3 (Dropped)' }))
+    // the words of a criterion where they are known; an effect kept before they were has none
+    expect(text).toContain('1.2 WHEN a card is refused THE system SHALL say why')
+    expect(text).toContain('1.3 (Dropped)')
     expect(text).toContain('Contract 4.2')
     expect(text).toContain(en('specs.changes.effect.whole'))
     expect(hrefs(markup)).toEqual(expect.arrayContaining(['/o/acme-dev/specs/NEX/s/checkout', '/o/acme-dev/specs/NEX/s/refunds', '/o/acme-dev/specs/NEX/items/NEX-11', '/o/acme-dev/specs/NEX/items/NEX-15', '/o/acme-dev/specs/NEX/tests/cases/7']))

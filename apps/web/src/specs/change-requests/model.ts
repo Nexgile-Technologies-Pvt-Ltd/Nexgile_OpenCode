@@ -172,7 +172,8 @@ export const EMPTY_FORM: RequestForm = { title: '', askedBy: '', why: '', what: 
 /** The words of an anchored place, from the effect that was worked out for the request. */
 function textIn(effect: ChangeEffect | null, documentId: string, anchor: string | null): string | null {
   if (anchor === null) return null
-  return effect?.documents.find((d) => d.document.id === documentId)?.requirements.find((r) => r.anchor === anchor)?.title ?? null
+  const requirements = effect?.documents.find((d) => d.document.id === documentId)?.requirements ?? []
+  return requirements.find((r) => r.anchor === anchor)?.title ?? requirements.flatMap((r) => r.criteria).find((c) => c.id === anchor)?.text ?? null
 }
 
 export function formOf(r: ChangeRequest, effect: ChangeEffect | null = null): RequestForm {

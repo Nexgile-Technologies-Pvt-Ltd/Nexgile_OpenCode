@@ -63,23 +63,33 @@ const placeJson = (d: RequirementDocument, a: SourceAnchor): FoundRequirement =>
 const SEARCHED_DOCUMENTS = 200
 
 /**
- * The requirements of a project with all of the words in their text, their ID or the title of their document; the ones
+ * The words of a search for a place. A place is found by the name it is shown with too ("Refunds: Requirements,
+ * Criterion 2.2"), so the marks of that name are no part of its words.
+ */
+export const placeWords = (q: string): string[] => [...new Set(q.toLowerCase().split(/\s+/).map((w) => w.replace(/^[,;:]+|[,;:]+$/g, '')).filter(Boolean))].slice(0, 10)
+
+/** What a place is called by its kind (`Requirement 2`, `Criterion 2.2`), and a rule of a feature document. */
+const PLACE_KINDS = new Set(['requirement', 'criterion', 'rule'])
+
+/**
+ * The requirements of a project with all of the words in their text, their name or the title or kind of their document; the ones
  * of the document changed last come first. One of a template that nobody filled in ("WHEN <trigger> THEN …") answers no
  * demand and is left out.
  */
 export async function searchRequirements(tx: OrgTx, projectId: string, q: string): Promise<FoundRequirementList> {
-  const words = [...new Set(q.toLowerCase().split(/\s+/).filter(Boolean))].slice(0, 10)
+  const words = placeWords(q)
   const like = (word: string) => `%${word.replace(/[\\%_]/g, '\\$&')}%`
   let has = tx.fragment``
-  // a criterion's number is counted, not written, so only the documents' own words choose them
-  for (const word of words.filter((w) => !/^[\d.]+$/.test(w))) has = tx.fragment`${has} and (d.markdown ilike ${like(word)} or coalesce(s.title, d.title) ilike ${like(word)})`
+  // a criterion's number is counted, not written, and neither is what it is called, so only the documents' own words choose them
+  for (const word of words.filter((w) => !/^[\d.]+$/.test(w) && !PLACE_KINDS.has(w))) has = tx.fragment`${has} and (d.markdown ilike ${like(word)} or concat_ws(' ', coalesce(s.title, d.title), d.kind) ilike ${like(word)})`
   const documents = await tx.named('specs.demands.requirement_search')<RequirementDocument>`${documentsOf(tx, projectId, has)} order by d.updated_at desc, d.id limit ${SEARCHED_DOCUMENTS + 1}`
   const max = DEMAND_LIMITS.foundRequirements
   const items: FoundRequirement[] = []
   for (const d of documents.slice(0, SEARCHED_DOCUMENTS)) {
-    const title = d.title.toLowerCase()
+    const title = `${d.title} ${d.kind}`.toLowerCase()
     for (const a of requirementsOf(d.markdown, d.kind)) {
-      const own = `${a.id}\n${a.text}`.toLowerCase()
+      const called = a.kind === 'requirement' && d.kind === 'feature' ? 'rule' : a.kind
+      const own = `${called} ${a.id}\n${a.text}`.toLowerCase()
       if (!words.every((w) => own.includes(w) || title.includes(w)) || hasPlaceholder(a.text)) continue
       if (items.length === max) return { items, isMore: true }
       items.push(placeJson(d, a))

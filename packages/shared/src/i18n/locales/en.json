@@ -10420,7 +10420,7 @@
   "specs.changes.effect.clause": "clause of a contract",
   "specs.changes.effect.clauseCount_one": "{{count}} contract clause",
   "specs.changes.effect.clauseCount_other": "{{count}} contract clauses",
-  "specs.changes.effect.criteria": "Criteria: {{list}}",
+  "specs.changes.effect.criteria": "Criteria",
   "specs.changes.effect.criterion": "{{id}} ({{change}})",
   "specs.changes.effect.demandCount_one": "{{count}} demand",
   "specs.changes.effect.demandCount_other": "{{count}} demands",
