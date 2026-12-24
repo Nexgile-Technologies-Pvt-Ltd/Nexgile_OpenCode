@@ -22,7 +22,7 @@ import { join } from 'path'
 import { BrowserWindow } from 'electron'
 import type { BrowserRecordingAction, BrowserRecordingFormat, BrowserRecordingInfo, BrowserRecordingResult, BrowserRecordingSummary } from '@nexgile/shared/protocol'
 import { mainLog } from '../logger'
-import { RECORDER_PAGE_HTML, RECORDER_SCRIPT } from './recorder-page'
+import { nothingRecorded, RECORDER_PAGE_HTML, RECORDER_SCRIPT } from './recorder-page'
 import { stepArtifactDir } from './steps'
 import type { BrowserInstance } from './types'
 import type { BrowserPaneManager } from '../browser-pane-manager'
@@ -220,7 +220,7 @@ export function stopRecording(this: BrowserPaneManager, instance: BrowserInstanc
     try {
       const result = await evalIn<{ base64: string; frames: number; width: number; height: number }>(recording, `window.__nexgileRecorder.stop(${durationMs})`)
       const bytes = Buffer.from(result.base64, 'base64')
-      if (bytes.length === 0) throw new Error('Nothing was recorded: the page showed no picture.')
+      if (bytes.length === 0) throw new Error(nothingRecorded(recording))
       writeFileSync(recording.file, bytes)
       writeFileSync(sidecarPath, JSON.stringify({
         format: recording.format,

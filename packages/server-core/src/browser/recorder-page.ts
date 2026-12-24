@@ -14,6 +14,14 @@
  * the same way.
  */
 
+/** Why a recording has no picture at all, for whoever stopped it. */
+export function nothingRecorded(recording: { startedAt: number; pausedAt: number | null }): string {
+  // Paused from its start to its end
+  return recording.pausedAt === recording.startedAt
+    ? 'Nothing was recorded: a recording pauses while a person has the browser, and a person had it the whole time. It records once they give it back.'
+    : 'Nothing was recorded: the page showed no picture.'
+}
+
 /**
  * `GifEncoder(width, height)`: `addFrame(rgba, atMs)` takes a frame's RGBA pixels at a time on the
  * recording's clock; a frame equal to the one before only lengthens it. `finish(atMs)` ends the

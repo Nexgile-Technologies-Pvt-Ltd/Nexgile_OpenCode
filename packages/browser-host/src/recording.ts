@@ -22,7 +22,7 @@ import { closeSync, mkdirSync, openSync, rmSync, writeFileSync, writeSync } from
 import { join } from 'node:path'
 import type { Browser, Page } from 'playwright-core'
 import type { BrowserRecordingFormat, BrowserRecordingInfo, BrowserRecordingSummary, BrowserStepArtifact } from '@nexgile/shared/protocol'
-import { RECORDER_PAGE_HTML, RECORDER_SCRIPT } from '@nexgile/server-core/browser/recorder-page'
+import { nothingRecorded, RECORDER_PAGE_HTML, RECORDER_SCRIPT } from '@nexgile/server-core/browser/recorder-page'
 import type { BrowserHostLog } from './log'
 
 /** A recording stops at the first of these (RUN-18, Proposed). */
@@ -471,7 +471,7 @@ export class BrowserRecordings<I extends { id: string }> {
     try {
       if (recording.stoppedBy === 'gone') throw new Error(recording.goneDetail ?? 'the recorder closed')
       const done = await withTimeout(recording.page.finish(durationMs), FINISH_TIMEOUT_MS, 'The recorder took too long to end the file.')
-      if (!(done.bytes > 0)) throw new Error('Nothing was recorded: the page showed no picture.')
+      if (!(done.bytes > 0)) throw new Error(nothingRecorded(recording))
       await this.writeFile(recording, done.bytes)
       const page = this.host.page(instance)
       writeFileSync(sidecarPath, this.host.redact(JSON.stringify({

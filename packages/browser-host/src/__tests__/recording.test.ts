@@ -340,6 +340,20 @@ describe('recordings of the cloud browser (RUN-18)', () => {
     expect(recordings.isRecording(browser.id)).toBe(true)
   })
 
+  test('a recording that waited for the browser all the time says so', async () => {
+    const empty = setup({ picture: null })
+    try {
+      empty.browser.takeover = true
+      await empty.recordings.start(empty.browser, { format: 'gif', by: 'user' })
+      empty.recorders[0]!.bytes = Buffer.alloc(0)
+      const summary = await empty.recordings.stop(empty.browser, 'user')!
+      expect(summary.error).toContain('a recording pauses while a person has the browser')
+      expect(readdirSync(empty.dir)).toEqual([])
+    } finally {
+      rmSync(empty.dir, { recursive: true, force: true })
+    }
+  })
+
   test('nothing to record, or a recorder that fails to end the file: an error and no file', async () => {
     const empty = setup({ picture: null })
     try {
