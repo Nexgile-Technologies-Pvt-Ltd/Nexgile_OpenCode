@@ -9,6 +9,7 @@
 
 import * as React from 'react'
 import { localTimeZone } from '@nexgile/shared/utils/time-zone'
+import { useHostCapabilities } from '@/host'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useRegisterModal } from '@/context/ModalContext'
@@ -67,6 +68,8 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project }: Omit<Schedul
   const [saving, setSaving] = React.useState(false)
   // Schedules made here run on this computer's clock
   const timezone = React.useMemo(() => localTimeZone() ?? undefined, [])
+  // A cloud workspace wakes for its tasks: nobody has to keep the app open
+  const inWorkspace = useHostCapabilities().kind === 'web'
   const runAt = repeat === 'once' ? fromLocalInputValue(onceAt) : null
 
   const canSave = prompt.trim().length > 0 && (repeat === 'once' ? !!runAt : cron.trim().split(/\s+/).length === 5) && !saving
@@ -102,9 +105,9 @@ function ScheduleTaskForm({ draft, onClose, workspaceId, project }: Omit<Schedul
         <DialogHeader>
           <DialogTitle>{t('scheduleCommand.title')}</DialogTitle>
           <DialogDescription>
-            {project
-              ? t('projectSchedules.dialogDescription', { name: project.name })
-              : t('scheduleCommand.workspaceDescription')}
+            {inWorkspace
+              ? (project ? t('cloud.schedules.dialogDescription', { name: project.name }) : t('cloud.schedules.workspaceDescription'))
+              : (project ? t('projectSchedules.dialogDescription', { name: project.name }) : t('scheduleCommand.workspaceDescription'))}
           </DialogDescription>
         </DialogHeader>
 

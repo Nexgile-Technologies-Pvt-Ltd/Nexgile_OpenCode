@@ -6,6 +6,8 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { usePlatform } from '@nexgile/ui'
+import { OpenOutsideButton } from '@/components/files/OpenOutsideButton'
 import { useTheme } from '@/hooks/useTheme'
 import { clearActiveEditor, setActiveEditor, type ActiveEditorInfo } from '@/lib/workbench-bridge'
 import { clearActiveFile, EDITOR_REVEAL_EVENT, setActiveFile, takeReveal, type RevealRequest } from '@/lib/editor-status'
@@ -62,6 +64,7 @@ interface CodeEditorProps {
 export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditorProps) {
   const { t } = useTranslation()
   const { isDark } = useTheme()
+  const { onOpenFileExternal } = usePlatform()
   const containerRef = React.useRef<HTMLDivElement>(null)
   const editorRef = React.useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const pathRef = React.useRef(path)
@@ -305,11 +308,14 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
       )}
       <div ref={containerRef} className={status === 'ready' ? 'flex-1 min-h-0' : 'hidden'} />
       {status !== 'ready' && (
-        <div className="flex-1 flex items-center justify-center p-6 text-sm text-muted-foreground text-center">
+        <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-sm text-muted-foreground text-center">
           {status === 'loading' && t('workbench.loading')}
           {status === 'binary' && t('workbench.binaryFile')}
           {status === 'tooLarge' && t('workbench.fileTooLarge')}
           {status === 'error' && t('workbench.openFailed', { error: entry?.error ?? '' })}
+          {(status === 'binary' || status === 'tooLarge') && onOpenFileExternal && (
+            <OpenOutsideButton filePath={path} onOpenExternal={onOpenFileExternal} testId="workbench-open-outside" />
+          )}
         </div>
       )}
     </div>

@@ -5,12 +5,14 @@
 import { describe, expect, it } from 'bun:test'
 import {
   defaultOnceValue,
+  foreignZone,
   fromLocalInputValue,
   nextRunAt,
   onceState,
   runResult,
   SCHEDULE_TEMPLATES,
   toLocalInputValue,
+  zoneToKeep,
   type ScheduleRun,
 } from '../schedule-view'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
@@ -31,6 +33,25 @@ describe('runResult', () => {
     expect(runResult(run({ threadId: 'th' }), () => false, threadOf('resolved', true))).toEqual({ kind: 'nothing_new' })
     expect(runResult(run({ threadId: 'th' }), () => false, threadOf('finished', false))).toEqual({ kind: 'finished' })
     expect(runResult(run({ skipped: 'the previous run is still going' }), () => false)).toEqual({ kind: 'skipped', reason: 'the previous run is still going' })
+  })
+})
+
+describe('the zone of a repeating task', () => {
+  it('stays the one it has when somebody in another zone changes the task', () => {
+    expect(zoneToKeep({ cron: '0 9 * * *', timezone: 'Asia/Kolkata' }, 'America/New_York')).toBe('Asia/Kolkata')
+  })
+
+  it('is this computer\'s for a new task, one without a zone, and a Once task that now repeats', () => {
+    expect(zoneToKeep(null, 'America/New_York')).toBe('America/New_York')
+    expect(zoneToKeep({ cron: '0 9 * * *' }, 'America/New_York')).toBe('America/New_York')
+    expect(zoneToKeep({ timezone: 'Asia/Kolkata' }, 'America/New_York')).toBe('America/New_York')
+  })
+
+  it('is named beside the times only where it is not this computer\'s', () => {
+    expect(foreignZone({ cron: '0 9 * * *', timezone: 'Asia/Kolkata' }, 'America/New_York')).toBe('Asia/Kolkata')
+    expect(foreignZone({ cron: '0 9 * * *', timezone: 'Asia/Calcutta' }, 'Asia/Kolkata')).toBeNull()
+    expect(foreignZone({ cron: '0 9 * * *' }, 'Asia/Kolkata')).toBeNull()
+    expect(foreignZone({ runAt: '2026-12-25T09:00:00Z', timezone: 'Asia/Kolkata' }, 'America/New_York')).toBeNull()
   })
 })
 

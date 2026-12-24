@@ -1,8 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, BookmarkPlus, Download, ExternalLink, FileSpreadsheet, FileText, FolderOpen, Globe, Presentation } from 'lucide-react'
+import { AlertTriangle, BookmarkPlus, FileSpreadsheet, FileText, FolderOpen, Globe, Presentation } from 'lucide-react'
 import { toast } from 'sonner'
-import { filesAreHere } from '@/lib/file-place'
 import {
   ContentFrame,
   PreviewOverlay,
@@ -20,6 +19,7 @@ import {
 } from '@nexgile/ui'
 import { IsolatedFrame } from '@nexgile/ui/frames'
 import { Button } from '@/components/ui/button'
+import { OpenOutsideButton } from '@/components/files/OpenOutsideButton'
 import { hostOffersMethod } from '@/host'
 import { cn } from '@/lib/utils'
 import { PageCommentCapture, PageCommentControls, withPagePick, type SendToAgent } from './PageComments'
@@ -58,7 +58,7 @@ export type DeliverablePreviewProps =
       theme: 'light' | 'dark'
       /** ART-05: the text a turn left the page with, when known; `content` is the file now. */
       snapshot?: string
-      /** ART-05: the external button opens the page in the browser ("Open in browser"). */
+      /** ART-05: the external button opens the page in the browser ("Open in browser"; a download in the web app). */
       externalLabel?: 'system' | 'browser'
       /** Comments on the page go to this chat (the bar's **Comment**); none without it. */
       onSendToAgent?: SendToAgent
@@ -85,16 +85,6 @@ const FRAME_HEIGHT = 'calc(100vh - 200px)'
 
 function fileName(filePath: string): string {
   return filePath.split(/[\\/]/).pop() ?? filePath
-}
-
-function OpenExternalButton({ filePath, onOpenExternal, label = 'system' }: { filePath: string; onOpenExternal: (path: string) => void; label?: 'system' | 'browser' }) {
-  const { t } = useTranslation()
-  return (
-    <Button type="button" variant="secondary" size="md" onClick={() => onOpenExternal(filePath)} data-testid="deliverable-open-external">
-      {filesAreHere() ? <ExternalLink className="size-3.5" /> : <Download className="size-3.5" />}
-      {!filesAreHere() ? t('web.files.download') : label === 'browser' ? t('deliverables.openInBrowser') : t('deliverables.openInSystemApp')}
-    </Button>
-  )
 }
 
 /** The folder a file is in, from a POSIX or Windows path. */
@@ -274,7 +264,7 @@ function HtmlDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'html' 
           </button>
         ))}
       </div>
-      <OpenExternalButton filePath={filePath} onOpenExternal={onOpenExternal} label={externalLabel} />
+      <OpenOutsideButton filePath={filePath} onOpenExternal={onOpenExternal} opens={externalLabel} testId="deliverable-open-external" />
     </div>
   )
 
@@ -414,7 +404,7 @@ function OfficeDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'offi
               {t('deliverables.reveal')}
             </Button>
           )}
-          <OpenExternalButton filePath={filePath} onOpenExternal={onOpenExternal} />
+          <OpenOutsideButton filePath={filePath} onOpenExternal={onOpenExternal} testId="deliverable-open-external" />
         </div>
       )}
       className="bg-foreground-3"
@@ -429,7 +419,7 @@ function OfficeDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'offi
             {state.code === 'too_large' ? t('deliverables.cannotPreviewTooLarge') : t('deliverables.cannotPreviewDescription')}
           </span>
           <div className="mt-2">
-            <OpenExternalButton filePath={filePath} onOpenExternal={onOpenExternal} />
+            <OpenOutsideButton filePath={filePath} onOpenExternal={onOpenExternal} testId="deliverable-open-external" />
           </div>
         </div>
       ) : (

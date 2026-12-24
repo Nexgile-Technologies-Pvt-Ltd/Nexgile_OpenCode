@@ -2111,6 +2111,8 @@
   "cloud.newWorkspace.uploads.hint": "The newest version of the code that was uploaded in Specs. Agents can read and change the copy in the workspace, but there is nowhere to push it.",
   "cloud.newWorkspace.uploads.of": "{{place}}, {{version}}",
   "cloud.newWorkspace.uploads.title": "Uploaded code",
+  "cloud.schedules.dialogDescription": "Runs in {{name}} on the schedule you pick, also when nobody has the workspace open: a stopped workspace starts for it.",
+  "cloud.schedules.workspaceDescription": "Runs in this workspace on the schedule you pick, also when nobody has it open: a stopped workspace starts for it.",
   "cloud.sources.hostRefused": "Ask an organisation admin to allow {{host}} in Settings > Network access.",
   "cloud.sources.hostRefused_personalSpace": "Allow {{host}} in your personal space's settings, under Network access.",
   "cloud.sources.notReachable": "Not reachable from the cloud",

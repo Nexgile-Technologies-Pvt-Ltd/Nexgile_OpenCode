@@ -17,6 +17,7 @@
 
 import * as React from 'react'
 import { localTimeZone } from '@nexgile/shared/utils/time-zone'
+import { useHostCapabilities } from '@/host'
 import { useTranslation } from 'react-i18next'
 import { useAtomValue } from 'jotai'
 import { CalendarClock, ChevronDown, ChevronRight, History, LayoutTemplate, Link2, Pencil, Play, Plus, Trash2 } from 'lucide-react'
@@ -55,7 +56,9 @@ import {
   defaultOnceValue,
   describeSchedule,
   fromLocalInputValue,
+  foreignZone,
   nextRunAt,
+  zoneToKeep,
   onceState,
   runResult,
   toLocalInputValue,
@@ -366,7 +369,8 @@ function ScheduleRow({
 }) {
   const { t } = useTranslation()
   const formatDateTime = useDateTimeFormat()
-  const when = scheduleInWords(describeSchedule(task.cron, task.runAt), t, formatDateTime)
+  const zone = foreignZone(task, localTimeZone() ?? undefined)
+  const when = scheduleInWords(describeSchedule(task.cron, task.runAt), t, formatDateTime) + (zone ? ` (${zone})` : '')
   const once = onceState(task, runs)
   const next = nextRunAt(task, computeNextRuns)
   const last = runs[0]
@@ -380,9 +384,10 @@ function ScheduleRow({
 
   return (
     <li data-testid={`schedule-${task.id}`}>
-      <div className="flex min-h-14 items-center gap-3 px-3.5 py-2">
+      <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2">
         <CalendarClock className="size-4 shrink-0 text-tertiary" aria-hidden />
-        <div className="min-w-0 flex-1">
+        {/* In the side panel the buttons go below the words: beside them "Every 5 minutes · Next: …" had no room */}
+        <div className="min-w-0 flex-1 basis-56">
           <button
             type="button"
             className="block max-w-full truncate text-left text-label text-foreground hover:underline"
@@ -407,6 +412,7 @@ function ScheduleRow({
               : t('projectSchedules.neverRun')}
           </div>
         </div>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
         <Button size="sm" variant="ghost" onClick={onRunNow} disabled={running} aria-label={t('projectSchedules.runNowLabel', { name: task.name })}>
           <Play className="size-3.5" />
           {t('projectSchedules.runNow')}
@@ -447,6 +453,7 @@ function ScheduleRow({
           onClick={onDelete}
           className="text-destructive hover:bg-destructive-tint hover:text-destructive"
         />
+        </div>
       </div>
       {historyOpen && (
         <div className="border-t border-separator bg-fill-hover/40 px-3.5 py-2">
@@ -513,7 +520,10 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
   const [error, setError] = React.useState<string | null>(null)
   // Schedules made here run on this computer's clock, stored by the zone's current name (`Asia/Kolkata`, not the
   // `Asia/Calcutta` Chromium answers)
-  const timezone = React.useMemo(() => localTimeZone() ?? undefined, [])
+  const localZone = React.useMemo(() => localTimeZone() ?? undefined, [])
+  const timezone = zoneToKeep(form?.mode === 'edit' ? form.task : null, localZone)
+  // A cloud workspace wakes for its tasks: nobody has to keep the app open
+  const inWorkspace = useHostCapabilities().kind === 'web'
 
   useRegisterModal(open, onClose)
 
@@ -599,7 +609,7 @@ function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectN
       <DialogContent scrollBody className="max-h-[85vh] sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{t('projectSchedules.dialogDescription', { name: projectName })}</DialogDescription>
+          <DialogDescription>{inWorkspace ? t('cloud.schedules.dialogDescription', { name: projectName }) : t('projectSchedules.dialogDescription', { name: projectName })}</DialogDescription>
         </DialogHeader>
 
         <DialogBody>

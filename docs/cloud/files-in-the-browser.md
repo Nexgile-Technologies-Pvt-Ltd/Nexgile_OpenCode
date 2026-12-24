@@ -78,8 +78,9 @@ through storage. To give a chat a larger file, add it to the project's Library o
 
 **A download** shows "Preparing the download…" while the runner copies the file to storage; the browser's own download then
 saves it to disk without the page holding it in memory. A file over 2 GiB is refused before anything is copied. A text or
-code file too large for the editor opens there as "This file is too large to open in the editor"; its menu in Session
-Files, **Show path**, gives the notice with **Download**.
+code file too large for the editor, or a binary one, opens there as "This file is too large to open in the editor" or
+"This file is binary and can't be shown in the editor", with **Download** below; its menu in Session Files, **Show path**, gives the
+notice with **Download** too.
 
 **How long copies stay in storage**: an upload's copy is deleted as soon as the runner has it, or as soon as the upload is
 cancelled or fails; anything left over (an upload the browser never finished or cancelled, for example because the tab was

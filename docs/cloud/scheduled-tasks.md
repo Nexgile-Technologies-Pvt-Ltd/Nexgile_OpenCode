@@ -21,6 +21,10 @@ With `TZ` set, everything that reads the local time on the runner uses the works
   (`**USER'S DATE AND TIME: Monday, November 30, 2026 at 09:00 AM GMT+5:30; ...`);
 - the coordinator's plain times (a scheduled run's title, its wake) are in that zone.
 
+A task made in the browser, in the **Scheduled tasks** panel or with `/schedule`, has the zone of the browser it was made in.
+Whoever changes it later, from whatever zone, leaves its zone as it is, and the panel names the zone beside the schedule
+where it is not the reader's own: "Every day at 09:00 (Asia/Kolkata)". **Next** is always in the reader's time.
+
 A runner started with a `TZ` its runtime does not know exits with code 78 and the message
 `TZ must be an IANA time zone name such as Europe/Berlin or Asia/Kolkata`, before anything starts. Without `TZ` the
 runner uses the process's zone, UTC in a container.

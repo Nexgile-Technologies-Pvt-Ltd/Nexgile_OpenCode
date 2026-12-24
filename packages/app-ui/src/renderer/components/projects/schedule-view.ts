@@ -5,6 +5,7 @@
  */
 
 import { describeSchedule, type ScheduleDescription } from '@nexgile/shared/automations/schedule-describe'
+import { currentZoneName } from '@nexgile/shared/utils/time-zone'
 import type { ThreadState } from '@nexgile/shared/threads/state'
 import type { ThreadOutcome } from '@nexgile/shared/threads/types'
 import type { ScheduleRunEvent } from '@nexgile/shared/threads/github-events'
@@ -94,6 +95,21 @@ export function onceState(task: { runAt?: string; enabled: boolean }, runs: read
   if (runs.some(r => !r.skipped && Math.floor(r.ts / 60_000) >= minute)) return 'ran'
   // Still inside its minute: the run may not be in the history yet.
   return Math.floor(now / 60_000) === minute ? 'pending' : 'missed'
+}
+
+/**
+ * The zone a repeating task is saved with: its own when it has one. In a workspace several people share, whoever changes
+ * its words may sit in another zone than who made it, and 09:00 in Kolkata must not become 09:00 in New York.
+ */
+export function zoneToKeep(task: { cron?: string; timezone?: string } | null, local: string | undefined): string | undefined {
+  return (task?.cron && task.timezone) || local
+}
+
+/** The zone to name beside a repeating task's times: only one that is not this computer's. */
+export function foreignZone(task: { cron?: string; timezone?: string; runAt?: string }, local: string | undefined): string | null {
+  if (!task.cron || task.runAt || !task.timezone) return null
+  const zone = currentZoneName(task.timezone)
+  return zone === local ? null : zone
 }
 
 /** When the task runs next, or null (off, a Once task whose time passed, or no next run). */

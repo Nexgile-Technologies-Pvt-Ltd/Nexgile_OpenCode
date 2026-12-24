@@ -42,6 +42,7 @@ import {
   type WorkbenchTab,
 } from './workbench-state'
 import { CodeEditor } from './CodeEditor'
+import { followSelectedTab } from './tab-strip'
 import { fileModels, useFileModelsVersion } from './file-models'
 import { MarkdownReviewTab, markdownReviewPathsAtom } from './MarkdownReviewTab'
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
@@ -134,6 +135,8 @@ function EditorGroupView({ group, isActive, canSplit }: GroupViewProps) {
   const update = useSetAtom(updateWorkbenchAtom)
   const activeTab = group.tabs.find(tab => tab.id === group.activeTabId) ?? null
   const [dragOver, setDragOver] = React.useState(false)
+  const stripRef = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => followSelectedTab(stripRef.current, document.activeElement), [group.activeTabId])
   // Markdown Review mode for .md tabs (#25)
   const [reviewPaths, setReviewPaths] = useAtom(markdownReviewPathsAtom)
   const activeIsMarkdown = activeTab?.kind === 'file' && isMarkdownReviewPath(activeTab.path)
@@ -168,7 +171,7 @@ function EditorGroupView({ group, isActive, canSplit }: GroupViewProps) {
       }}
     >
       <div className="flex items-stretch h-9 shrink-0 border-b border-separator">
-        <div role="tablist" aria-label={t('workbench.openEditors')} className="flex items-stretch min-w-0 overflow-x-auto">
+        <div ref={stripRef} role="tablist" aria-label={t('workbench.openEditors')} className="flex items-stretch min-w-0 overflow-x-auto">
           {group.tabs.map(tab => {
             const selected = tab.id === group.activeTabId
             return (
@@ -223,7 +226,7 @@ function EditorGroupView({ group, isActive, canSplit }: GroupViewProps) {
         </div>
         <div className="flex-1" />
         {activeTab && (
-          <div className="flex items-center gap-0.5 px-1">
+          <div className="flex shrink-0 items-center gap-0.5 px-1">
             {activeIsMarkdown && activeTab.path && (
               <button
                 type="button"
@@ -260,7 +263,7 @@ function EditorGroupView({ group, isActive, canSplit }: GroupViewProps) {
                 type="button"
                 aria-label={t('workbench.closeOthers')}
                 title={t('workbench.closeOthers')}
-                className="p-1 rounded hover:bg-fill-hover text-muted-foreground text-[10px]"
+                className="p-1 rounded hover:bg-fill-hover text-muted-foreground text-[10px] whitespace-nowrap"
                 onClick={() => update(state => closeOtherTabs(state, group.id, activeTab.id))}
               >
                 {t('workbench.closeOthersShort')}
