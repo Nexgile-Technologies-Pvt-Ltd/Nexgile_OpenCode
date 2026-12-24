@@ -28,16 +28,20 @@
  *   repository): only the links that point into it are looked at, rewritten and commented (`LinkScope`), so a link to
  *   the same path of another repository stays as it is. A link that names its repository keeps the name
  *   (`#[[file:owner/name//new/path.ts]]`), and the note or comment about it names the repository too.
+ * - **Moved again, or back.** A pending suggestion of an earlier push names its moved paths (`movedPaths`). Once one of its new
+ *   paths is not in the head's tree any more, or an old one is there again, accepting it would break a link: it is
+ *   withdrawn for the person it was made for, and a link whose old path is still gone is followed up again, from the commit
+ *   where that path was last found. So the document has one suggestion for a link, to where the file is now.
  * - **Once.** A document gets the suggestions of one head commit once (its `agent:links:<commit>` suggestions; for a repository
  *   its links name, the key ends with the connection too, since a fork can have the same head), and
  *   one comment per deleted path and head commit, so a retried check writes nothing twice.
  *
- * Logs: `specs.links.followed` (the document, a short commit and counts), `specs.links.follow_skipped` (why) and
+ * Logs: `specs.links.followed` (the document, a short commit and counts), `specs.links.follow_withdrawn`, `specs.links.follow_skipped` (why) and
  * `specs.links.follow_refused` (a comment SPC-05 refused, by its code); never a path.
  */
 import path from 'node:path'
 import type { Db, OrgTx } from '@nexgile/db'
-import { COMMENT_LIMITS, SUGGESTION_LIMITS, type CommentAnchorInput } from '@nexgile/platform-client'
+import { COMMENT_LIMITS, SUGGESTION_LIMITS, type CommentAnchorInput, type SuggestionSourceRef } from '@nexgile/platform-client'
 import { N, parseSpecMarkdown, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { isTableDelimiterRow } from '@nexgile/spec-editor/lines'
 import { repositoryReference, repositoryReferenceOf } from '@nexgile/spec-model/code-reference'
@@ -50,7 +54,7 @@ import { createThread, type CommentActor, type CommentsEnv } from '../comments.t
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
 import { DEFAULT_STEERING_ROOT } from '../store.ts'
-import { createBlockSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
+import { createBlockSuggestion, withdrawSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { REFERENCE_PATTERN, resolveLink, type FoundLink } from './links.ts'
 import { documentFileOf, documentRepositoryOf } from './store.ts'
 import type { RepositoryTree } from './tree-cache.ts'
@@ -382,6 +386,8 @@ export interface FollowOutcome {
   deleted: number
   suggestions: number
   comments: number
+  /** Suggestions of an earlier push that the head made wrong. */
+  withdrawn: number
   skipped?: 'not_supported' | 'nothing_known' | 'no_person' | 'agent_off' | 'document_gone'
 }
 
@@ -414,6 +420,49 @@ interface DocumentState {
   person: string | null
   suggested: boolean
   commented: Set<string>
+}
+
+interface OldFollowUp {
+  id: string
+  author: string
+  movedPaths: Array<{ from: string; to: string; base: string }>
+}
+
+/** The document's pending follow-up suggestions into the repository from an earlier head that `tree` made wrong (see the file comment). */
+async function wrongFollowUps(env: MovedLinksEnv, input: FollowInput): Promise<OldFollowUp[]> {
+  const { orgId, documentId, repo, tree } = input
+  const exists = (p: string) => tree.files.has(p) || tree.folders.has(p)
+  const pending = await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const rows = await tx.named('specs.links.follow_pending')<OldFollowUp & { sourceKey: string }>`
+        select id, author_user_id as author, source_key as "sourceKey", source_ref -> 'movedPaths' as "movedPaths" from spec_suggestions
+        where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending' and source = 'agent' and starts_with(source_key, 'agent:links:')
+          and author_user_id is not null and jsonb_typeof(source_ref -> 'movedPaths') = 'array'`
+      if (rows.length === 0) return []
+      const own = (await documentRepositoryOf(tx, documentId))?.repositoryId === repo.id
+      return rows.filter((r) => {
+        const [, , head, repositoryId] = r.sourceKey.split(':')
+        return head !== tree.commitSha && (repositoryId === undefined ? own : repositoryId === repo.id)
+      })
+    },
+    { name: 'specs.links.follow_pending' },
+  )
+  return pending.filter((s) => s.movedPaths.some((m) => exists(m.from) || !exists(m.to)))
+}
+
+/** Withdraws them, each for the person it was made for; one decided meanwhile stays decided. */
+async function withdrawFollowUps(env: MovedLinksEnv, orgId: string, wrong: readonly OldFollowUp[], sourceRef: string): Promise<number> {
+  let withdrawn = 0
+  for (const s of wrong) {
+    try {
+      await withdrawSuggestion(env.suggestions, { userId: s.author, source: 'agent', sourceRef }, orgId, s.id)
+      withdrawn++
+    } catch (err) {
+      if (!(err instanceof ApiError) || !['already_decided', 'suggestion_outdated', 'not_found'].includes(err.code)) throw err
+    }
+  }
+  return withdrawn
 }
 
 /** The first of the connection's and the project's creators who may still suggest and comment on the document. */
@@ -483,7 +532,7 @@ function deletionBody(change: Extract<PathChange, { kind: 'deleted' }>, onLink: 
 
 /**
  * A rewrite of a document's links as whole-block suggestions on the live document, each with `note` of the paths its
- * blocks were rewritten for. Answers how many were made: it stops, without an error, at what a person may run into (the
+ * blocks were rewritten for, and what `details` says of them in its source. Answers how many were made: it stops, without an error, at what a person may run into (the
  * document's pending cap, the hourly pause, the switch turned off, the document deleted).
  */
 export async function suggestRewrite(
@@ -492,13 +541,16 @@ export async function suggestRewrite(
   doc: { orgId: string; documentId: string; kind: SpecDocumentKind; markdown: string },
   rewrite: MovedRewrite,
   note: (paths: ReadonlySet<string>) => string,
+  details?: (paths: ReadonlySet<string>) => SuggestionSourceRef,
 ): Promise<number> {
   const plan = planSuggestions({ base: doc.markdown, reply: rewrite.markdown, kind: doc.kind })
   const own = new Set<string>()
   for (const planned of plan.suggestions) {
+    const paths = new Set(rewrite.moves.slice(planned.hunk.baseFrom, planned.hunk.baseTo).flat())
+    const by = details ? { ...actor, sourceDetails: { ...actor.sourceDetails, ...details(paths) } } : actor
     try {
-      const out = await createBlockSuggestion(env.suggestions, actor, doc.orgId, doc.documentId, {
-        note: note(new Set(rewrite.moves.slice(planned.hunk.baseFrom, planned.hunk.baseTo).flat())),
+      const out = await createBlockSuggestion(env.suggestions, by, doc.orgId, doc.documentId, {
+        note: note(paths),
         place: (live) => {
           const at = placeHunk(live, plan.baseKeys, planned.hunk, own)
           return at ? { ...at, markdown: planned.markdown } : null
@@ -515,19 +567,29 @@ export async function suggestRewrite(
 
 /**
  * Follows up the links that a push made `missing` (see the file comment): suggestions for moved paths, comments for
- * deleted ones. GitHub's errors are thrown (the check logs them and goes on).
+ * deleted ones; and the suggestions of earlier pushes that this one made wrong. The host's errors are thrown (the check logs them and goes on).
  */
 export async function followMissingLinks(env: MovedLinksEnv, input: FollowInput): Promise<FollowOutcome> {
   const { orgId, documentId, repo, tree } = input
   const head = tree.commitSha
-  const outcome: FollowOutcome = { moved: 0, deleted: 0, suggestions: 0, comments: 0 }
+  const outcome: FollowOutcome = { moved: 0, deleted: 0, suggestions: 0, comments: 0, withdrawn: 0 }
   const skip = (reason: NonNullable<FollowOutcome['skipped']>): FollowOutcome => {
     env.logger.info('The links a push made missing were not followed up', { event: 'specs.links.follow_skipped', org_id: orgId, document_id: documentId, commit: head.slice(0, 12), reason })
     return { ...outcome, skipped: reason }
   }
   // a path still in the tree is missing for its line anchor, not because Git moved it: nothing to ask
-  const gone = input.missing.filter((l) => !tree.files.has(l.targetPath) && !tree.folders.has(l.targetPath))
-  if (gone.length === 0) return outcome
+  const isGone = (path: string) => !tree.files.has(path) && !tree.folders.has(path)
+  const wrong = await wrongFollowUps(env, input)
+  const again = wrong.flatMap((s) => s.movedPaths.map((m) => ({ targetPath: m.from, checkedCommitSha: m.base })))
+  const gone = [...input.missing, ...again].filter((l) => isGone(l.targetPath))
+  const withdraw = async () => {
+    outcome.withdrawn = await withdrawFollowUps(env, orgId, wrong, `links:${head}`)
+    if (outcome.withdrawn > 0) env.logger.info('Suggestions of an earlier push were taken back', { event: 'specs.links.follow_withdrawn', org_id: orgId, document_id: documentId, commit: head.slice(0, 12), withdrawn: outcome.withdrawn })
+  }
+  if (gone.length === 0) {
+    await withdraw()
+    return outcome
+  }
   if (!input.host.compareCommits) return skip('not_supported')
 
   // what each earlier commit's comparison with the head says (one call per earlier commit and instance)
@@ -542,6 +604,8 @@ export async function followMissingLinks(env: MovedLinksEnv, input: FollowInput)
       if (!changes.has(key)) changes.set(key, { change, base })
     }
   }
+  // only now: a host that does not answer leaves the earlier suggestions to the next check
+  await withdraw()
   const all = [...changes.values()]
   outcome.moved = all.filter((c) => c.change.kind === 'moved').length
   outcome.deleted = all.length - outcome.moved
@@ -564,7 +628,7 @@ export async function followMissingLinks(env: MovedLinksEnv, input: FollowInput)
     outcome.suggestions = await suggestRewrite(env, actor, { orgId, documentId, kind: state.kind, markdown: state.markdown }, rewriteMovedLinks(state.markdown, state.kind, state.documentPath, moved, state.scope), (paths) => {
       const these = all.filter((c) => c.change.kind === 'moved' && paths.has(c.change.from))
       return moveNote(these.map((c) => c.change), branch, these[0]?.base ?? all[0]!.base, head, named)
-    })
+    }, (paths) => ({ movedPaths: all.flatMap((c) => (c.change.kind === 'moved' && paths.has(c.change.from) ? [{ from: c.change.from, to: c.change.to, base: c.base }] : [])).slice(0, 20) }))
   }
 
   // deleted: a comment on each link (the person's per-minute limit is for what they type, not this)
@@ -578,6 +642,8 @@ export async function followMissingLinks(env: MovedLinksEnv, input: FollowInput)
       const onDocument = deletionBody(change, false, branch, base, head, named)
       if (state.commented.has(onLink) || state.commented.has(onDocument)) continue
       const q = quotes.get(change.path)
+      // followed up again for an earlier suggestion only: the link may have been edited away since
+      if (!q && !input.missing.some((l) => l.targetPath === change.path)) continue
       const tries: Array<{ anchor: CommentAnchorInput; body: string }> = []
       if (q) {
         tries.push({ anchor: { type: 'quote', quote: { exact: q.exact } }, body: onLink })
@@ -612,6 +678,7 @@ export async function followMissingLinks(env: MovedLinksEnv, input: FollowInput)
     deleted: outcome.deleted,
     suggestions: outcome.suggestions,
     comments: outcome.comments,
+    withdrawn: outcome.withdrawn,
   })
   return outcome
 }

@@ -111,6 +111,8 @@ export const SuggestionSourceRef = z.strictObject({
   prRepository: z.string().max(200).optional(),
   prNumber: z.string().max(20).optional(),
   headSha: z.string().max(64).optional(),
+  /** BRN-3: the paths a push moved that it rewrites links for, each with the commit where its old place was last found. */
+  movedPaths: z.array(z.strictObject({ from: z.string().max(4096), to: z.string().max(4096), base: z.string().max(64) })).max(20).optional(),
   /**
    * SGN-3.3: brought back from a Word file by the person: the name and the time the file gives (the name is a text, and
    * says nothing about an account; empty when the file has none), and what says the same item again in a later copy.

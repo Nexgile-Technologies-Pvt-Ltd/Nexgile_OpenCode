@@ -750,6 +750,46 @@ describe('BRN-3.2: a push that moves or deletes linked files', () => {
     expect(s!.note).toContain(short(c0))
   })
 
+  test('a file renamed again before its suggestion was decided has one suggestion, to where it is now; one put back has none; one deleted then gets the comment', async () => {
+    const m = await aProject()
+    const at = (name: string) => `src/brn32-again-${m.projectId.slice(-8)}/${name}.ts`
+    const c0 = await pushFiles(REPO, { [at('first')]: fileText('again'), [at('other')]: fileText('other') })
+    await write(m.designId, `# Again\n\nIt is in [the store](../../${at('first')}).\n\nA text between them, so that each gets its own suggestion.\n\nAnd in [the other](../../${at('other')}).\n`)
+    await runChecks()
+    await pushAndCheck(await pushFiles(REPO, { [at('first')]: null, [at('second')]: fileText('again'), [at('other')]: null, [at('another')]: fileText('other') }))
+    const before = await suggestionsOf(m.designId)
+    expect(before).toHaveLength(2)
+
+    // the first file moves on; the other suggestion still says the truth and stays as it is
+    const c2 = await pushFiles(REPO, { [at('second')]: null, [at('third')]: fileText('again') })
+    await pushAndCheck(c2)
+    const now = await suggestionsOf(m.designId)
+    const kept = before.find((s) => s.note!.includes(at('other')))!
+    expect(now.filter((s) => s.id === kept.id)).toHaveLength(1)
+    const [again, ...more] = now.filter((s) => s.id !== kept.id)
+    expect(more).toEqual([])
+    expect(again).toMatchObject({ source: 'agent', status: 'pending', sourceRef: { headSha: c2, movedPaths: [{ from: at('first'), to: at('third'), base: c0 }] }, authorUserId: P.owner.userId })
+    expect(again!.note).toBe(`Git moved a linked path on \`main\` between \`${short(c0)}\` and \`${short(c2)}\`: \`${at('first')}\` → \`${at('third')}\``)
+    const old = before.find((s) => s.id !== kept.id)!
+    expect((await w.t.admin`select status from spec_suggestions where id = ${old.id}`)[0]).toEqual({ status: 'withdrawn' })
+
+    // a push that changes nothing of it changes no suggestion
+    await pushAndCheck(await pushFiles(REPO, { 'src/unrelated.ts': fileText(`unrelated${Date.now()}`) }))
+    expect((await suggestionsOf(m.designId)).map((s) => s.id).sort()).toEqual([kept.id, again!.id].sort())
+
+    // the rename is taken back: the link is right as it stands
+    await pushAndCheck(await pushFiles(REPO, { [at('third')]: null, [at('first')]: fileText('again') }))
+    expect((await suggestionsOf(m.designId)).map((s) => s.id)).toEqual([kept.id])
+    expect(statusesOf(await links(m.designId))[`../../${at('first')}`]).toBe('ok')
+
+    // the other file, moved before, is deleted where it was moved to: no suggestion any more, the comment on its link
+    await pushAndCheck(await pushFiles(REPO, { [at('another')]: null }))
+    expect(await suggestionsOf(m.designId)).toEqual([])
+    const threads = await threadsOf(m.designId)
+    expect(threads).toHaveLength(1)
+    expect(threads[0]!.comments[0]!.body).toContain(at('other'))
+  })
+
   test('a deleted linked file or folder gets a comment on the link naming the commit, once', async () => {
     const m = await aProject()
     const id = Date.now().toString(36)

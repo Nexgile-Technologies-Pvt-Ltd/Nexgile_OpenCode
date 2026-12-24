@@ -45,7 +45,7 @@
  *
  * BRN-3 step 3: when links that were `ok` at an earlier commit are `missing` now, `follow` (moved-links.ts) is given
  * them before the statuses are written: it asks the host what happened to their files and suggests the new path of a
- * moved one or comments on a deleted one. Its failure is logged (`specs.links.follow_failed`) and the check goes on.
+ * moved one or comments on a deleted one, and takes back what it suggested before when the head made that wrong. Its failure is logged (`specs.links.follow_failed`) and the check goes on.
  *
  * Metrics: `specs_link_check_duration_seconds{result}`, `specs_link_check_github_calls_total{result}`,
  * `specs_link_tree_cache_total{result}`, `specs_links_status_total{status}`. Logs: `specs.links.checked` (the
@@ -518,11 +518,12 @@ async function checkGroup(
 
   // BRN-3: links found at an earlier commit and missing now; followed up before the statuses say so, so a retried
   // check still sees them (the follow-up writes each thing once per head commit). A file of a submodule is moved or
-  // deleted in another repository, whose history the follow-up does not read
+  // deleted in another repository, whose history the follow-up does not read. Asked without a missing link too: a push
+  // can make an earlier follow-up's suggestion wrong
   const missing = group.links.flatMap((l) =>
     l.status === 'ok' && l.checkedCommitSha && l.checkedCommitSha !== commitSha && statuses.get(l.href) === 'missing' && !through.has(l.href) ? [{ href: l.href, targetPath: l.targetPath, checkedCommitSha: l.checkedCommitSha }] : [],
   )
-  if (missing.length > 0 && env.follow && !release) {
+  if (env.follow && !release) {
     try {
       await env.follow({ orgId, documentId, repo, ref, host, tree, missing })
     } catch (err) {
