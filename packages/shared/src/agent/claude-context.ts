@@ -66,6 +66,7 @@ import {
 } from '../sources/types.ts';
 import { isGoogleOAuthConfigured as isGoogleOAuthConfiguredImpl } from '../auth/google-oauth.ts';
 import { isMicrosoftOAuthConfigured as isMicrosoftOAuthConfiguredImpl } from '../auth/microsoft-oauth.ts';
+import { launchAgentScript } from '../sandbox/script-launch.ts';
 import { debug } from '../utils/debug.ts';
 import { workspaceFolderName } from '../utils/workspace-slug.ts';
 import { getSessionPlansPath, getSessionPath, getSessionDataPath } from '../sessions/storage.ts';
@@ -211,6 +212,7 @@ export function createClaudeContext(options: ClaudeContextOptions): SessionToolC
     plansFolderPath: getSessionPlansPath(workspacePath, sessionId),
     sessionPath: getSessionPath(workspacePath, sessionId),
     dataPath: getSessionDataPath(workspacePath, sessionId),
+    launchScript: (request) => launchAgentScript(sessionId, request),
     callbacks,
     fs,
     validators,

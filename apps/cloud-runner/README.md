@@ -228,6 +228,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_SPECS_WEB_SEARCH` | `off` | `on` in a Specs agent workspace (platform-api sets it, with the two variables above): the Specs agent's web reader (AGT-8, below). Exits 78 unless `NEXGILE_EGRESS_BROWSE_APPROVED` is `D12`, or with a gateway and no browse secret. The agent's own browser keeps `NEXGILE_EGRESS_BROWSE_MODE` |
 | `NEXGILE_EGRESS_BROWSE_PORT` | `3129` | The gateway's `browse` listener port, on the gateway's host |
 | `PLAYWRIGHT_BROWSERS_PATH` | Playwright's cache | Where Playwright's Chromium is (`/opt/ms-playwright` in RUN-02's image). A command gets `~/.cache/ms-playwright` instead, which it can write; the runner links the image's browsers into it at start (`linkImageBrowsers`) |
+| `UV_PYTHON_INSTALL_DIR` | uv's folder | Where uv's Python is (`/opt/uv/python` in RUN-02's image). A command gets `~/.local/share/uv/python` instead, which it can write; the runner links the image's Python into it at start (`linkImagePythons`) |
 | `NEXGILE_CHROMIUM_EXECUTABLE_FILE` | `/opt/ms-playwright/chromium-executable` | For the Chromium wrapper (`bin/chromium`) and `run_journeys`: the file whose first line is the real Chromium |
 | `NEXGILE_PLAYWRIGHT_DIR` | none (`/opt/nexgile/playwright` in the image) | The folder of the Playwright Test that `run_journeys` uses in a project without its own; with it, a project whose Playwright has no Chromium reruns in the image's |
 | `NEXGILE_SANDBOX_REQUIRED` | `1` in the image | `1`: every command runs in bubblewrap and the sandbox settings are locked ("Commands in the cloud"). Any other value in `platform` mode on `staging` or `production` exits 78 (`NEXGILE_SANDBOX_REQUIRED: must be 1 in staging and production`); elsewhere the start logs a `runner.config_warning` and commands run as the sandbox settings say, as on a desktop |
@@ -1473,7 +1474,8 @@ a `platform` runner on `staging` or `production` without it exits 78.
 **What is always sandboxed.** The agent's Bash commands (a Claude session's through the Claude SDK's own sandbox, a Pi
 session's through `packages/pi-agent-server/src/sandboxed-bash.ts`), stdio MCP servers (a session's, a server's test
 in Settings, and the Settings and pages pools), command hooks (an event's and the Run button's), thread setup
-commands and the `!` commands of skills. A session's own sandbox uses the forced settings (`enabled`, `requireSandbox`
+commands, the `!` commands of skills and the scripts of `transform_data` and `script_sandbox` (no network, no workspace
+secret, no Git sign-in, and of the workspace only the session's data folder writable; `packages/shared/src/sandbox/script-launch.ts`). A session's own sandbox uses the forced settings (`enabled`, `requireSandbox`
 and `mcpServers` on; the network `limited` when the person chose `open`; the allow-list within
 `NEXGILE_EGRESS_ALLOWED_DOMAINS`, where a host the list names only as `host:port` is reached on those ports alone,
 `egressPortAllowed` in `packages/shared/src/sandbox/settings.ts`, #474), and Settings shows them locked (`sandbox:getSettings` answers `locked: true`;
@@ -2203,7 +2205,7 @@ adds its metrics there and here.
 | `runner_busy`, `runner_idle_stop_total`, `runner_auto_resume_total`, `runner_schedule_missed_total`, `runner_wake_seconds`, `runner_heartbeat_failures_total` | gauge, counters, histogram | `result` | RUN-08 (`src/runner-metrics.ts`) |
 | `runner_tasks_start_off` | gauge | | 1 while OPS-16's `cloud.tasks.start` is off for the workspace (`runner.features`); OPS-04's missed-schedule alert waits while it is |
 | `runner_egress_decisions_total`, `runner_egress_bytes_total`, `runner_egress_open_tunnels` | counter, counter, gauge | `allowed`, `reason`, `direction` | RUN-09, exported by the egress gateway |
-| `runner_sandbox_launch_total` | counter | `purpose` (`hook`, `setup`, `mcp`, `terminal`, `lsp`, `other`), `result` (`sandboxed`, `unavailable`, `error`) | RUN-16's launcher (`sandbox.launch_refused` when not sandboxed) |
+| `runner_sandbox_launch_total` | counter | `purpose` (`hook`, `setup`, `mcp`, `terminal`, `lsp`, `script`, `other`), `result` (`sandboxed`, `unavailable`, `error`) | RUN-16's launcher (`sandbox.launch_refused` when not sandboxed) |
 | `runner_key_proxy_requests_total` | counter | `result` (`forwarded`, `forwarded_anonymous`, `unknown_route`, `host_not_allowed`, `path_not_allowed`, `bad_token`, `stolen_token`, `wrong_process`, `no_key`, `credential_refused`, `upstream_error`, `bad_request`) | RUN-20: each request through the key proxy (`key_proxy.refused` when refused) |
 | `runner_key_proxy_added_seconds` | histogram | | RUN-20: the time the key proxy adds before a request leaves for the provider |
 | `runner_git_calls_total` | counter | `result` (`sandboxed`, `direct`, `refused`, `bad_request`), `network` (`limited`, `blocked`, `none`) | RUN-21: each call of the runner's own Git through the shim (`git.sandbox_refused` when refused) |

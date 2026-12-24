@@ -13,7 +13,7 @@ import { SandboxUnavailableError, detectSandboxBackend } from '@nexgile/shared/s
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { commandDevServerRoute, createRunnerPortRouter } from '../dev-server-ports.ts'
 import { commandEnv, createSandboxLauncher, runnerHiddenPaths, sandboxEnv, type LaunchOutcome } from '../sandbox-launcher.ts'
-import { browsersFolder, COMMANDS_BASH_ENV, GO_TEMP_FOLDER, linkImageBrowsers, linkNodeHeaders, makeToolFolders, toolFolders } from '../tool-folders.ts'
+import { browsersFolder, COMMANDS_BASH_ENV, GO_TEMP_FOLDER, linkImageBrowsers, linkImagePythons, linkNodeHeaders, makeToolFolders, pythonsFolder, toolFolders } from '../tool-folders.ts'
 
 const dropped = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'])
 const rules = { dropped, workspaceSecrets: () => ({ NPM_TOKEN: 'npm-secret', STRIPE_KEY: 'sk_test_x', ANTHROPIC_API_KEY: 'never-from-secrets', NEXGILE_RUNNER_X: 'never' }) }
@@ -28,7 +28,8 @@ describe('commandEnv', () => {
   })
 
   it('a language server never gets the workspace secrets (RUN-04 step 3)', () => {
-    expect(commandEnv(env, 'lsp', rules)).toEqual({ PATH: '/usr/bin', HOME: '/data/home', NEXGILE_RUNNERX: 'kept', NEXGILE_GIT_CREDENTIAL_SOCKET: '/run/nexgile/git-credentials.sock' })
+    // Nor do the scripts of transform_data and script_sandbox, which run in every permission mode
+    for (const purpose of ['lsp', 'script'] as const) expect(commandEnv(env, purpose, rules)).toEqual({ PATH: '/usr/bin', HOME: '/data/home', NEXGILE_RUNNERX: 'kept', NEXGILE_GIT_CREDENTIAL_SOCKET: '/run/nexgile/git-credentials.sock' })
   })
 
   it('names the runner\'s files and puts them in the environment for every session sandbox', () => {
@@ -93,6 +94,26 @@ describe('makeToolFolders', () => {
       expect(readdirSync(join(home, GO_TEMP_FOLDER))).toEqual([])
     } finally {
       rmSync(home, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('linkImagePythons', () => {
+  it('links the image\'s Python beside the versions a project installed', () => {
+    const root = mkdtempSync('/tmp/nx-pythons-')
+    try {
+      const image = join(root, 'image')
+      const folder = pythonsFolder(join(root, 'home'))
+      for (const name of ['cpython-3.12.12-linux-x86_64-gnu', '.temp']) mkdirSync(join(image, name), { recursive: true })
+      symlinkSync(join(image, 'cpython-3.12.12-linux-x86_64-gnu'), join(image, 'cpython-3.12-linux-x86_64-gnu'))
+      mkdirSync(join(folder, 'cpython-3.11.14-linux-x86_64-gnu'), { recursive: true })
+      const failed: string[] = []
+      linkImagePythons(join(root, 'home'), image, f => failed.push(f))
+      expect(readdirSync(folder).sort()).toEqual(['cpython-3.11.14-linux-x86_64-gnu', 'cpython-3.12-linux-x86_64-gnu', 'cpython-3.12.12-linux-x86_64-gnu'])
+      expect(existsSync(join(folder, 'cpython-3.12-linux-x86_64-gnu'))).toBe(true)
+      expect(failed).toEqual([])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
     }
   })
 })
@@ -383,6 +404,27 @@ linux('createSandboxLauncher for real (bubblewrap)', () => {
     const out = await run(plan, cwd)
     expect(out).toContain('NEXGILE_SANDBOX=bwrap')
     expect(out).not.toContain('NPM_TOKEN')
+    await launcher.dispose()
+  })
+
+  it('a script of transform_data writes in its session\'s data folder and sees nothing else of the runner', async () => {
+    const launcher = createSandboxLauncher({ paths, env: rules, limitRun: () => [] })
+    const session = join(paths.configDir, 'workspaces', 'cloud', 'sessions', 's1')
+    const cwd = join(session, 'data')
+    mkdirSync(cwd, { recursive: true })
+    writeFileSync(join(session, 'in.csv'), 'THE-INPUT')
+    const script = [
+      `cat ${join(session, 'in.csv')} > out.txt; cat out.txt`,
+      `cat ${join(paths.configDir, 'config.json')} ${join(paths.configDir, 'credentials.enc')} ${join(paths.dataDir, '.lease')} ${paths.tokenFiles[0]}`,
+      `[ -S ${paths.gitCredentialSocket} ] && echo GIT-SIGN-IN`,
+      `echo x >> ${join(session, 'in.csv')} && echo WROTE-THE-INPUT`,
+      'env; ls /sys/class/net',
+    ].join('\n')
+    const plan = await launcher.launch({ command: script, shell: true, cwd, env: { PATH: process.env.PATH ?? '/usr/bin:/bin' }, purpose: 'script', sessionId: 's1', readable: [join(session, 'in.csv')], network: 'blocked' })
+    const out = await run(plan, cwd)
+    expect(out).toContain('THE-INPUT')
+    expect(readFileSync(join(cwd, 'out.txt'), 'utf8')).toBe('THE-INPUT')
+    for (const hidden of ['CONFIG-SECRET', 'ENCRYPTED-CREDENTIALS', 'LEASE', 'DEV-TOKEN-VALUE', 'GIT-SIGN-IN', 'WROTE-THE-INPUT', 'NPM_TOKEN']) expect(out).not.toContain(hidden)
     await launcher.dispose()
   })
 })

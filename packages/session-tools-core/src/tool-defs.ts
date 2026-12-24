@@ -1340,7 +1340,7 @@ Use this tool when you need to transform large datasets (20+ rows) into structur
 - For datatable/spreadsheet: output must be valid JSON: \`{"title": "...", "columns": [...], "rows": [...]}\`
 - For html-preview: output is an HTML file (any valid HTML)
 
-**Security:** Runs in an isolated subprocess with no access to API keys or credentials. 30-second timeout.`,
+**Security:** Runs in an isolated subprocess with no access to API keys or credentials. In a cloud workspace it has no network either and writes only in the session's data folder: use the standard library, or prepare files with Bash first. 30-second timeout.`,
 
   script_sandbox: `Run quick inline diagnostics in a sandboxed subprocess with network isolation.
 
@@ -2047,9 +2047,8 @@ export const TEAM_TOOLS: ReadonlySet<string> = new Set(['team_message', 'team_ta
 
 /**
  * Tools that run only on some platforms, offered only there (`platform`). `script_sandbox` needs an
- * isolation backend (runtime/network-isolation.ts, filesystem-isolation.ts), which exists for macOS
- * and Linux only: on Windows every call failed with "no supported isolation backend is available"
- * (found in the app).
+ * isolation backend (runtime/script-isolation.ts), which exists for macOS and Linux only: on Windows
+ * every call failed with "no supported isolation backend is available" (found in the app).
  */
 export const PLATFORM_ONLY_TOOLS: ReadonlyMap<string, readonly NodeJS.Platform[]> = new Map([
   ['script_sandbox', ['darwin', 'linux']],

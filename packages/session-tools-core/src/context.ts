@@ -654,6 +654,32 @@ export interface SessionToolContext {
    * Used by transform_data and render_template for output files.
    */
   dataPath?: string;
+
+  /**
+   * How the host starts a script the agent wrote (transform_data, script_sandbox). In the cloud it answers with the
+   * runner's sandbox around the command: only the data folder writable, nothing of the runner's readable, no network.
+   * It throws when the script must not run (no sandbox where one is required). Without it, or when it answers null
+   * (the desktop), the tool starts the script itself.
+   */
+  launchScript?(request: ScriptLaunchRequest): Promise<ScriptLaunch | null>;
+}
+
+/** A script a tool wants to start, see `SessionToolContext.launchScript`. */
+export interface ScriptLaunchRequest {
+  command: string;
+  args: string[];
+  /** The session's data folder: where the script runs, and all it may write. */
+  cwd: string;
+  env: Record<string, string>;
+  /** Files the script reads besides those in `cwd`: its inputs. */
+  readable: string[];
+}
+
+/** What to start instead, with the environment it gets. */
+export interface ScriptLaunch {
+  command: string;
+  args: string[];
+  env: Record<string, string>;
 }
 
 // ============================================================

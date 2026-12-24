@@ -1,15 +1,15 @@
 import { spawnSync } from 'node:child_process';
 import { posix, resolve } from 'node:path';
 
-export interface FilesystemIsolationPlan {
+/**
+ * The sandbox `script_sandbox` puts around a script on the person's own computer: writes only in the session's folder,
+ * and no network. One program does both, so nothing needs the rights of an administrator.
+ */
+export interface ScriptIsolationPlan {
   status: 'enforced' | 'unavailable';
   backend: 'sandbox-exec' | 'bwrap' | 'firejail' | 'none';
   command: string;
   args: string[];
-}
-
-export interface FilesystemIsolationOptions {
-  includeNetworkDeny?: boolean;
 }
 
 function existsOnPath(binary: string): boolean {
@@ -18,31 +18,26 @@ function existsOnPath(binary: string): boolean {
   return result.status === 0;
 }
 
-let sandboxExecUsableCache: boolean | null = null;
+const usable = new Map<string, boolean>();
 
-function canUseSandboxExec(): boolean {
-  if (sandboxExecUsableCache !== null) return sandboxExecUsableCache;
-  if (!existsOnPath('sandbox-exec')) {
-    sandboxExecUsableCache = false;
-    return false;
+/** Whether the backend starts here: it can be installed and still be refused (a sandbox around this one, a kernel setting). */
+function startsHere(binary: string, args: string[]): boolean {
+  let known = usable.get(binary);
+  if (known === undefined) {
+    known = existsOnPath(binary) && spawnSync(binary, args, { stdio: 'ignore' }).status === 0;
+    usable.set(binary, known);
   }
-
-  const probe = spawnSync('sandbox-exec', ['-p', '(version 1) (allow default)', '/usr/bin/true'], { stdio: 'ignore' });
-  sandboxExecUsableCache = probe.status === 0;
-  return sandboxExecUsableCache;
+  return known;
 }
 
 function escapeSandboxPath(path: string): string {
   return path.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
 
-export function buildDarwinSandboxProfile(
-  sessionDir: string,
-  options?: FilesystemIsolationOptions,
-): string {
+export function buildDarwinSandboxProfile(sessionDir: string): string {
   // A macOS profile: macOS path rules whatever the host it is built on
   const escapedRoot = escapeSandboxPath(posix.resolve(sessionDir));
-  const profileParts = [
+  return [
     '(version 1)',
     '(deny default)',
     '(allow process*)',
@@ -50,77 +45,59 @@ export function buildDarwinSandboxProfile(
     '(allow file-read*)',
     '(deny file-write*)',
     `(allow file-write* (subpath "${escapedRoot}"))`,
-  ];
-
-  if (options?.includeNetworkDeny) {
-    profileParts.push('(deny network*)');
-  }
-
-  return profileParts.join(' ');
+    '(deny network*)',
+  ].join(' ');
 }
 
 /**
- * Wrap command execution to deny writes outside the current session directory.
- *
- * Current support:
- * - macOS: sandbox-exec profile
- * - Linux: bubblewrap (preferred) or firejail private/whitelist profile
- * - others: unavailable (fail-safe for script_sandbox)
+ * Bubblewrap's arguments: everything readable, only `sessionRoot` writable, no network and none of the machine's other
+ * processes. `/proc` can be mounted only with a process namespace of its own.
  */
-export function applyFilesystemIsolation(
-  command: string,
-  args: string[],
-  sessionDir: string,
-  options?: FilesystemIsolationOptions,
-): FilesystemIsolationPlan {
+export function bubblewrapArgs(sessionRoot: string): string[] {
+  return [
+    '--die-with-parent',
+    '--unshare-net',
+    '--unshare-pid',
+    '--ro-bind', '/', '/',
+    '--bind', sessionRoot, sessionRoot,
+    '--proc', '/proc',
+    '--dev', '/dev',
+    '--',
+  ];
+}
+
+/**
+ * Wrap a script so that it writes only in the session's folder and reaches no network.
+ *
+ * - macOS: one sandbox-exec profile (nested ones fail)
+ * - Linux: bubblewrap (preferred) or firejail
+ * - others: unavailable, and script_sandbox refuses the script
+ */
+export function applyScriptIsolation(command: string, args: string[], sessionDir: string): ScriptIsolationPlan {
   const sessionRoot = resolve(sessionDir);
 
-  if (process.platform === 'darwin' && canUseSandboxExec()) {
-    const profile = buildDarwinSandboxProfile(sessionRoot, options);
-
+  if (process.platform === 'darwin' && startsHere('sandbox-exec', ['-p', '(version 1) (allow default)', '/usr/bin/true'])) {
     return {
       status: 'enforced',
       backend: 'sandbox-exec',
       command: 'sandbox-exec',
-      args: ['-p', profile, command, ...args],
+      args: ['-p', buildDarwinSandboxProfile(sessionRoot), command, ...args],
     };
   }
 
   if (process.platform === 'linux') {
-    if (existsOnPath('bwrap')) {
-      // Read-only root + writable bind mount for the session subtree.
-      // This limits writes to sessionRoot while preserving runtime/library access.
-      return {
-        status: 'enforced',
-        backend: 'bwrap',
-        command: 'bwrap',
-        args: [
-          '--die-with-parent',
-          '--ro-bind', '/', '/',
-          '--bind', sessionRoot, sessionRoot,
-          '--proc', '/proc',
-          '--dev', '/dev',
-          '--',
-          command,
-          ...args,
-        ],
-      };
+    if (startsHere('bwrap', [...bubblewrapArgs('/tmp'), 'true'])) {
+      return { status: 'enforced', backend: 'bwrap', command: 'bwrap', args: [...bubblewrapArgs(sessionRoot), command, ...args] };
     }
-
-    if (existsOnPath('firejail')) {
+    if (startsHere('firejail', ['--quiet', '--net=none', '--', 'true'])) {
       return {
         status: 'enforced',
         backend: 'firejail',
         command: 'firejail',
-        args: ['--quiet', `--private=${sessionRoot}`, `--whitelist=${sessionRoot}`, '--', command, ...args],
+        args: ['--quiet', '--net=none', `--private=${sessionRoot}`, `--whitelist=${sessionRoot}`, '--', command, ...args],
       };
     }
   }
 
-  return {
-    status: 'unavailable',
-    backend: 'none',
-    command,
-    args,
-  };
+  return { status: 'unavailable', backend: 'none', command, args };
 }

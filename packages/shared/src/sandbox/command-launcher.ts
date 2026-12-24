@@ -4,16 +4,17 @@
  * The cloud runner sets a launcher at start (`apps/cloud-runner/src/sandbox-launcher.ts`): it wraps each command
  * in bubblewrap through `SessionSandbox` (the runner's own files hidden, the Git credential socket bound in) and in
  * RUN-09's `limit-run`, and builds the command's environment (no `NEXGILE_RUNNER_*` variable; the workspace's
- * secrets for every purpose but `lsp`). The desktop never sets one, so its spawns are unchanged.
+ * secrets for every purpose but `lsp` and `script`). The desktop never sets one, so its spawns are unchanged.
  *
  * Spawn sites that ask for it: command hooks (`hooks/engine.ts`), thread setup commands
  * (`server-core/src/threads/worktrees.ts`), terminal shells (RUN-07), skill `!` commands
  * (`skills/skill-shell-process.ts`), stdio MCP servers that have no session sandbox (`mcp/stdio-launch.ts`: a
- * server's test, the Settings and pages pools) and `run_journeys`' Playwright Test (`journeys/run.ts`, RUN-18). Agent Bash commands and a session's stdio MCP servers are
+ * server's test, the Settings and pages pools), `run_journeys`' Playwright Test (`journeys/run.ts`, RUN-18) and the
+ * scripts of `transform_data` and `script_sandbox` (`script-launch.ts`). Agent Bash commands and a session's stdio MCP servers are
  * sandboxed through their own `SessionSandbox` and the forced settings (`settings.ts`).
  */
 
-export type LaunchPurpose = 'hook' | 'setup' | 'mcp' | 'terminal' | 'lsp' | 'other'
+export type LaunchPurpose = 'hook' | 'setup' | 'mcp' | 'terminal' | 'lsp' | 'script' | 'other'
 
 export interface LaunchRequest {
   /** The program, or with `shell` a command line for `/bin/sh -c`. */

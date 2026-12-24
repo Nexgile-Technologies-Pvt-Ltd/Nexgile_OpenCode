@@ -140,6 +140,8 @@ export {
 // Context interface
 export type {
   SessionToolContext,
+  ScriptLaunch,
+  ScriptLaunchRequest,
   SessionToolCallbacks,
   FileSystemInterface,
   CredentialManagerInterface,

@@ -4,7 +4,8 @@
  * Transforms data files using Python/Node/Bun scripts for
  * datatable/spreadsheet/html-preview blocks.
  *
- * Runs scripts in an isolated subprocess with sensitive env vars stripped.
+ * Runs scripts in an isolated subprocess with sensitive env vars stripped. In the cloud the host puts its sandbox
+ * around it (`SessionToolContext.launchScript`), as around every other command.
  */
 
 import type { SessionToolContext } from '../context.ts';
@@ -13,8 +14,7 @@ import { successResponse, errorResponse } from '../response.ts';
 import { spawn } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { existsSync, mkdirSync, writeFileSync, unlinkSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { createScriptRuntimeEnv } from '../runtime/sandbox-env.ts';
+import { createScriptRuntimeEnv, definedEnv, scriptTempDir } from '../runtime/sandbox-env.ts';
 import { isPathWithinDirectory, isPathWithinDirectoryForCreation } from '../runtime/path-security.ts';
 import { resolveScriptRuntime } from '../runtime/resolve-script-runtime.ts';
 
@@ -32,7 +32,7 @@ const TRANSFORM_DATA_TIMEOUT_MS = 30_000;
  *
  * 1. Validates input/output file paths are within session boundaries
  * 2. Writes script to temp file
- * 3. Spawns subprocess with env var isolation
+ * 3. Spawns subprocess with env var isolation, in the host's sandbox where it has one
  * 4. Returns absolute output path for use in datatable/html-preview blocks
  */
 export async function handleTransformData(
@@ -84,28 +84,29 @@ export async function handleTransformData(
 
   // Write script to temp file
   const ext = args.language === 'python3' ? '.py' : '.js';
-  const tempScript = join(tmpdir(), `craft-transform-${ctx.sessionId}-${Date.now()}${ext}`);
+  // In the data folder, not the system's temporary one: a sandbox has a temporary folder of its own
+  const tempScript = join(scriptTempDir(dataDir), `craft-transform-${ctx.sessionId}-${Date.now()}${ext}`);
   writeFileSync(tempScript, args.script, 'utf-8');
 
   try {
     // Build command from shared runtime resolver
     const runtime = resolveScriptRuntime(args.language);
-    const cmd = runtime.command;
-    const spawnArgs = [...runtime.argsPrefix, tempScript, ...resolvedInputs, resolvedOutput];
 
     // Strip sensitive env vars + redirect runtime cache/temp paths to session data dir
-    const env = createScriptRuntimeEnv({
-      language: args.language,
-      dataDir,
-    });
+    const plain = {
+      command: runtime.command,
+      args: [...runtime.argsPrefix, tempScript, ...resolvedInputs, resolvedOutput],
+      env: createScriptRuntimeEnv({ language: args.language, dataDir }),
+    };
+    const launch = await ctx.launchScript?.({ ...plain, env: definedEnv(plain.env), cwd: dataDir, readable: resolvedInputs }) ?? plain;
 
     // Spawn subprocess with manual timeout that escalates to SIGKILL.
     // We can't rely on spawn()'s built-in `timeout` option because it only sends
     // SIGTERM, which can be caught/ignored — leaving the promise hanging forever.
     const result = await new Promise<{ stdout: string; stderr: string; code: number | null }>((resolvePromise, reject) => {
-      const child = spawn(cmd, spawnArgs, {
+      const child = spawn(launch.command, launch.args, {
         cwd: dataDir,
-        env,
+        env: launch.env,
         stdio: ['ignore', 'pipe', 'pipe'],
       });
 
@@ -152,7 +153,7 @@ export async function handleTransformData(
 
     // Return the absolute path for use in preview/table block "src" fields
     const lines = [`Output written to: ${resolvedOutput}`];
-    lines.push(`Runtime: ${cmd} (source: ${runtime.source})`);
+    lines.push(`Runtime: ${runtime.command} (source: ${runtime.source})`);
     lines.push(`\nUse this absolute path as the "src" value in your datatable, spreadsheet, html-preview, pdf-preview, or image-preview block.`);
     if (result.stdout.trim()) {
       lines.push(`\nStdout:\n${result.stdout.slice(0, 500)}`);

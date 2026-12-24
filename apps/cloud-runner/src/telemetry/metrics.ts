@@ -131,7 +131,7 @@ export const METRICS = {
   runner_egress_bytes_total: { kind: 'counter', help: 'Bytes through the egress gateway.', unit: 'By', labels: { direction: ['up', 'down'] } },
   runner_egress_open_tunnels: { kind: 'gauge', help: 'Open connections through the egress gateway.', unit: '{connection}' },
   // RUN-16 (src/index.ts, the sandbox launcher and the file tools' guard)
-  runner_sandbox_launch_total: { kind: 'counter', help: 'Commands started through the sandbox launcher, by purpose and result.', unit: '{command}', labels: { purpose: ['hook', 'setup', 'mcp', 'terminal', 'lsp', 'other'], result: ['sandboxed', 'unavailable', 'error'] } },
+  runner_sandbox_launch_total: { kind: 'counter', help: 'Commands started through the sandbox launcher, by purpose and result.', unit: '{command}', labels: { purpose: ['hook', 'setup', 'mcp', 'terminal', 'lsp', 'script', 'other'], result: ['sandboxed', 'unavailable', 'error'] } },
   // RUN-21 (git-sandbox/): every `git` of the runner's processes, by how it ran
   runner_git_calls_total: { kind: 'counter', help: "Git commands the runner's own processes started, by how they ran (in the sandbox, with which network).", unit: '{command}', labels: { result: ['sandboxed', 'direct', 'refused', 'bad_request'], network: ['limited', 'blocked', 'none'] } },
   // RUN-20 (key-proxy/): every request an agent process makes to its provider through the runner's key proxy

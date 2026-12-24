@@ -109,8 +109,9 @@ export function commandEnv(env: Record<string, string>, purpose: LaunchPurpose, 
   for (const [name, value] of Object.entries(rules.replaced ?? {})) if (out[name] !== undefined) out[name] = value
   const pathDropped = rules.pathDropped?.() ?? []
   if (out.PATH !== undefined && pathDropped.length) out.PATH = pathWithout(out.PATH, pathDropped)
-  // RUN-04 step 3: language servers never get the workspace's secrets
-  if (purpose !== 'lsp') {
+  // RUN-04 step 3: language servers never get the workspace's secrets, nor do the scripts that run in every permission
+  // mode (transform_data, script_sandbox)
+  if (purpose !== 'lsp' && purpose !== 'script') {
     for (const [name, value] of Object.entries(rules.workspaceSecrets())) {
       if (!name.startsWith('NEXGILE_RUNNER_') && !rules.dropped.has(name)) out[name] = value
     }
@@ -174,8 +175,9 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
         homeDir: opts.paths.homeDir,
         configDir: opts.paths.configDir,
         extraHiddenPaths: () => hidden,
-        // Paths that do not exist are left out by the sandbox
-        extraBinds: () => [opts.paths.gitCredentialSocket, ...(opts.paths.toolFolders ?? [])].flatMap(path => (path ? [{ path, writable: true }] : [])),
+        // Paths that do not exist are left out by the sandbox. A script that runs in every permission mode gets neither
+        // the Git sign-in nor a folder of programs to write
+        extraBinds: () => req.purpose === 'script' ? [] : [opts.paths.gitCredentialSocket, ...(opts.paths.toolFolders ?? [])].flatMap(path => (path ? [{ path, writable: true }] : [])),
         ...(interactive ? { interactive: true } : {}),
         ...(reachesDevServers(req) ? { route: opts.devServerRoute!(req.sessionId ?? null, () => ownSockets.get(key) ?? []) } : {}),
       })

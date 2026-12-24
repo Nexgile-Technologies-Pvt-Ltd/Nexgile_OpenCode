@@ -36,6 +36,18 @@ export function createSanitizedEnv(baseEnv: NodeJS.ProcessEnv = process.env): No
   return env;
 }
 
+/** The environment without the names that have no value: what a host's launcher takes. */
+export function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  return Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined));
+}
+
+/** The temporary folder of a session's scripts, inside its data folder; made when it is missing. */
+export function scriptTempDir(dataDir: string): string {
+  const tmpDir = join(resolve(dataDir), '.tmp');
+  mkdirSync(tmpDir, { recursive: true });
+  return tmpDir;
+}
+
 export interface ScriptRuntimeEnvOptions {
   language: ScriptRuntimeLanguage;
   dataDir: string;
@@ -54,8 +66,7 @@ export function createScriptRuntimeEnv(
   const env = createSanitizedEnv(baseEnv);
   const dataDir = resolve(options.dataDir);
 
-  const tmpDir = join(dataDir, '.tmp');
-  mkdirSync(tmpDir, { recursive: true });
+  const tmpDir = scriptTempDir(dataDir);
 
   // Shared temp override (helps avoid host temp paths that may be blocked by FS isolation)
   env.TMPDIR = tmpDir;

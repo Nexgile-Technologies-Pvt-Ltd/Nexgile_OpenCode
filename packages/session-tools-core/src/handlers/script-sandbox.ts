@@ -4,11 +4,10 @@ import { join, resolve } from 'node:path';
 import type { SessionToolContext } from '../context.ts';
 import { errorResponse, successResponse } from '../response.ts';
 import type { ToolResult } from '../types.ts';
-import { applyNetworkIsolation } from '../runtime/network-isolation.ts';
-import { applyFilesystemIsolation } from '../runtime/filesystem-isolation.ts';
+import { applyScriptIsolation } from '../runtime/script-isolation.ts';
 import { isPathWithinDirectory } from '../runtime/path-security.ts';
 import { resolveScriptRuntime } from '../runtime/resolve-script-runtime.ts';
-import { createScriptRuntimeEnv } from '../runtime/sandbox-env.ts';
+import { createScriptRuntimeEnv, definedEnv } from '../runtime/sandbox-env.ts';
 
 export interface ScriptSandboxArgs {
   language: 'python3' | 'node' | 'bun';
@@ -75,58 +74,34 @@ export async function handleScriptSandbox(
     const runtime = resolveScriptRuntime(args.language);
     const runtimeArgs = [...runtime.argsPrefix, tempScript, ...resolvedInputs];
 
-    let networkIsolation = applyNetworkIsolation(runtime.command, runtimeArgs);
-    let filesystemIsolation = applyFilesystemIsolation(runtime.command, runtimeArgs, sessionDir);
-
-    if (process.platform === 'darwin') {
-      // macOS: compose network + filesystem restrictions in a SINGLE sandbox-exec profile
-      // to avoid nested sandbox-exec wrapping failures.
-      filesystemIsolation = applyFilesystemIsolation(runtime.command, runtimeArgs, sessionDir, {
-        includeNetworkDeny: true,
-      });
-      networkIsolation = {
-        status: filesystemIsolation.status,
-        backend: filesystemIsolation.status === 'enforced' ? 'sandbox-exec' : 'none',
-        command: runtime.command,
-        args: runtimeArgs,
-      };
-    } else {
-      networkIsolation = applyNetworkIsolation(runtime.command, runtimeArgs);
-      if (networkIsolation.status !== 'enforced') {
-        return errorResponse(
-          'script_sandbox requires network isolation in all permission modes, but no supported isolation backend is available on this platform/runtime.'
-        );
-      }
-
-      filesystemIsolation = applyFilesystemIsolation(
-        networkIsolation.command,
-        networkIsolation.args,
-        sessionDir
-      );
-    }
-
-    if (networkIsolation.status !== 'enforced') {
-      return errorResponse(
-        'script_sandbox requires network isolation in all permission modes, but no supported isolation backend is available on this platform/runtime.'
-      );
-    }
-
-    if (filesystemIsolation.status !== 'enforced') {
-      return errorResponse(
-        'script_sandbox requires filesystem isolation in all permission modes, but no supported isolation backend is available on this platform/runtime.'
-      );
-    }
-
     const env = createScriptRuntimeEnv({
       language: args.language,
       dataDir,
     });
 
+    // The host's own sandbox first (the cloud runner's), else one of this machine's
+    const hosted = await ctx.launchScript?.({
+      command: runtime.command,
+      args: runtimeArgs,
+      cwd: dataDir,
+      env: definedEnv(env),
+      readable: resolvedInputs,
+    });
+    const isolation = hosted
+      ? { status: 'enforced' as const, backend: 'host' as const, command: hosted.command, args: hosted.args }
+      : applyScriptIsolation(runtime.command, runtimeArgs, sessionDir);
+
+    if (isolation.status !== 'enforced') {
+      return errorResponse(
+        'script_sandbox requires network isolation and filesystem isolation in all permission modes, but no supported isolation backend is available on this platform/runtime.'
+      );
+    }
+
     const startedAt = Date.now();
     const result = await new Promise<{ stdout: string; stderr: string; code: number | null; timedOut: boolean }>((resolvePromise, reject) => {
-      const child = spawn(filesystemIsolation.command, filesystemIsolation.args, {
+      const child = spawn(isolation.command, isolation.args, {
         cwd: dataDir,
-        env,
+        env: hosted?.env ?? env,
         stdio: ['pipe', 'pipe', 'pipe'],
       });
 
@@ -173,10 +148,9 @@ export async function handleScriptSandbox(
       `timedOut: ${result.timedOut}`,
       'isolationPolicy: required-in-all-modes',
       `runtime: ${runtime.command} (source: ${runtime.source})`,
-      `networkIsolation: ${networkIsolation.status}`,
-      `networkBackend: ${networkIsolation.backend}`,
-      `filesystemIsolation: ${filesystemIsolation.status}`,
-      `filesystemBackend: ${filesystemIsolation.backend}`,
+      `networkIsolation: ${isolation.status}`,
+      `filesystemIsolation: ${isolation.status}`,
+      `isolationBackend: ${isolation.backend}`,
     ];
 
     if (stdout.text.length > 0) {

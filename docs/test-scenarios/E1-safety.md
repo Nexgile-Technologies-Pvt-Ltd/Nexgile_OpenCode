@@ -74,7 +74,7 @@ Test scenarios for issues #9 to #17. See [README.md](README.md) for how to run t
 **Acceptance criteria**
 
 - Agent shell commands run inside an isolated environment per session instead of on the host: Virtualization.framework on macOS, Hyper-V or WSL2 on Windows, and a KVM, bwrap or container option on Linux.
-- Isolation works on Windows. Today `script_sandbox` has no sandbox on Windows (`packages/session-tools-core/src/runtime/filesystem-isolation.ts`).
+- Isolation works on Windows. Today `script_sandbox` has no sandbox on Windows (`packages/session-tools-core/src/runtime/script-isolation.ts`).
 - stdio MCP servers can run inside the isolated environment (KR-119, Kiro `mcpSandboxing`).
 - The session's working directory is available inside the isolated environment so the agent can work on the user's files.
 - A network egress policy for agent commands offers blocked, limited and open, plus allow-lists (CW-46, KR-132). It is separate from the existing app-level HTTP proxy setting.

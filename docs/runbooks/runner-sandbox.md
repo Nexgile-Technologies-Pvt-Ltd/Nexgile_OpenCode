@@ -27,7 +27,7 @@ launch fail.
 The runners dashboard's security row. In Explore:
 
 - `sum by (instance, nexgile_workspace_id, purpose, result) (increase(runner_sandbox_launch_total{job="nexgile-runner"}[30m]))`:
-  every purpose (`hook`, `setup`, `mcp`, `terminal`, `lsp`, `other`) or one?
+  every purpose (`hook`, `setup`, `mcp`, `terminal`, `lsp`, `script`, `other`) or one?
 - How many runners: `count(sum by (instance) (increase(runner_sandbox_launch_total{result="unavailable"}[30m])) > 0)`
   against the running runners (`runners_running`).
 - Logs: `{service_name="nexgile-runner"} | json | event="sandbox.launch_refused"` (purpose and the refusal's reason),
