@@ -363,8 +363,9 @@ const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})/;
 /**
  * AGT-2: the top-level sections of the Markdown a new document is proposed with, each to become one suggestion: the
  * text is cut before each heading of the highest level it uses (outside code blocks). A lone heading of that level on
- * the first line (the document's title) does not count: its next level is the top then. Text before the first such
- * heading is a section of its own; blank sections are left out. At most `max` sections: the rest joins the last one.
+ * the first line does not count: its next level is the top then. When it is a `#`, it is the document's title, which
+ * the document has already: it is left out. Text before the first such heading is a section of its own; blank sections
+ * are left out. At most `max` sections: the rest joins the last one.
  * LNG-3: front matter that says the document's language is no section: the document has its own.
  */
 export function agentChatDocumentSections(markdown: string, max: number = Number.POSITIVE_INFINITY): string[] {
@@ -393,6 +394,7 @@ export function agentChatDocumentSections(markdown: string, max: number = Number
   const lone = used.filter((l) => l === top).length === 1 && levels[firstLine] === top;
   if (lone) {
     const deeper = used.filter((l) => l > top);
+    if (top === 1) lines[firstLine] = '';
     if (deeper.length > 0) top = Math.min(...deeper);
   }
   const sections: string[] = [];

@@ -872,9 +872,13 @@ describe('agentChatDocumentSections (AGT-2.2)', () => {
     expect(agentChatDocumentSections('## A\none\n## B\ntwo\n# C\nthree')).toEqual(['## A\none\n## B\ntwo', '# C\nthree']);
   });
 
-  it('a lone title heading on the first line stays with the text under it, and the next level is the top', () => {
-    expect(agentChatDocumentSections('# Billing service\n\nWhat it does.\n\n## Overview\n\nx\n\n## Components\n\ny')).toEqual(['# Billing service\n\nWhat it does.', '## Overview\n\nx', '## Components\n\ny']);
-    expect(agentChatDocumentSections('# Only a title')).toEqual(['# Only a title']);
+  it('a lone title on the first line is left out, for the document has its own; the text under it stays, and the next level is the top', () => {
+    expect(agentChatDocumentSections('# Billing service\n\nWhat it does.\n\n## Overview\n\nx\n\n## Components\n\ny')).toEqual(['What it does.', '## Overview\n\nx', '## Components\n\ny']);
+    expect(agentChatDocumentSections('\n# Billing service\n\n## Overview\n\nx')).toEqual(['## Overview\n\nx']);
+    expect(agentChatDocumentSections('# Only a title')).toEqual([]);
+    // no title: a lone section, and the first of several
+    expect(agentChatDocumentSections('## Overview\n\n### Detail\n\nx')).toEqual(['## Overview', '### Detail\n\nx']);
+    expect(agentChatDocumentSections('# One\nx\n# Two\ny')).toEqual(['# One\nx', '# Two\ny']);
   });
 
   it('ignores headings inside fenced code, and takes CRLF line ends', () => {

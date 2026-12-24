@@ -110,6 +110,7 @@ import {
   deleteProposedComment,
   knowledgeNameTaken,
   mayManageKnowledge,
+  nextProposalNumber,
   phaseNamed,
   relabelRenamed,
   firstDocumentKind,
@@ -865,13 +866,13 @@ const ranOnRunner = (status: FinishTurnInput['status'], errorCode: AgentChatErro
 /**
  * The proposals of an answer's block as stored: suggestions only on documents the person can read (with its title),
  * changes whose text fits the schema, work items with their spec when it is one of the chat's project; `p1`, `p2`, …
- * in order, after the `before` proposals the turn's tools made (AGT-2.2), all of them at most `proposalsPerMessage`.
+ * in order, after the ones `before` that the turn's tools made (AGT-2.2), all of them at most `proposalsPerMessage`.
  */
-export async function checkedProposals(tx: OrgTx, chat: Pick<AgentChatRow, 'userId' | 'projectId'>, raw: readonly AgentChatRawProposal[], before = 0): Promise<AgentChatProposal[]> {
+export async function checkedProposals(tx: OrgTx, chat: Pick<AgentChatRow, 'userId' | 'projectId'>, raw: readonly AgentChatRawProposal[], before: readonly AgentChatProposal[] = []): Promise<AgentChatProposal[]> {
   const out: AgentChatProposal[] = []
   for (const p of raw) {
-    if (before + out.length >= AGENT_CHAT_LIMITS.proposalsPerMessage) break
-    const id = `p${before + out.length + 1}`
+    if (before.length + out.length >= AGENT_CHAT_LIMITS.proposalsPerMessage) break
+    const id = `p${nextProposalNumber([...before, ...out])}`
     const summary = fitText(p.summary, 300)
     if (p.kind === 'suggestion') {
       if ((await documentAccess(tx, { userId: chat.userId }, p.documentId)) === 'none') continue
@@ -918,7 +919,7 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   const citations = resolved.citations.filter((c) => text.includes(c.marker))
   // AGT-2.2: the proposals the turn's tools added stay first; an answer that did not finish carries none
   // (RPO-7.2: but an area's, whose next answer goes on from them)
-  const proposals = input.status === 'done' || recovery ? [...message.proposals, ...(await checkedProposals(tx, chat, raw, message.proposals.length))] : []
+  const proposals = input.status === 'done' || recovery ? [...message.proposals, ...(await checkedProposals(tx, chat, raw, message.proposals))] : []
   // a canceled answer has no code, except the kill switch's `feature_disabled`
   const errorCode = input.status === 'failed' ? (input.errorCode ?? 'turn_failed') : input.status === 'canceled' && input.errorCode === 'feature_disabled' ? 'feature_disabled' : null
   // RPO-5.1: with the repositories an earlier question opened and this answer read too; RPO-10: and such a release it cites

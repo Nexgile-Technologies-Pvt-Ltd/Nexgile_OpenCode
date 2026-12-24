@@ -1547,11 +1547,12 @@ presses **Create** (one proposed before it and not created yet), or is already a
 at the top of the tree (BRN-1.2); `parent` on another type is refused. `title` is one line of up to 200
 characters; `markdown` (up to 20,000 characters, at most 50 top-level sections) is the text to start with: when the
 person creates the document, each top-level section becomes one suggestion with source `agent` after its starter text (a
-spec's goes into its first document: requirements, design for design-first, the bug report for a bugfix; that document
-and a feature document start with their title only, so the sections are their own), and a note gets it as its whole
+spec's goes into its first document: requirements, design for design-first, the bug report for a bugfix; that document,
+a system design document and a feature document start with their title only, so the sections are their own; a title that
+`markdown` begins with is left out), and a note gets it as its whole
 text. `sources` (TRC-1) are as in [`suggest_spec_change`](#suggest_spec_change), for places of `markdown`: they are
 checked now and again when the person presses **Create**, and go with the suggestion of their section; a note has none
-(`invalid_input`). `evidence` (RUL-1) is as there, for rules of `markdown`; ids in a new feature that were given before in
+(`invalid_input`). Proposing a document of the same type and name again in one answer replaces the earlier proposal. `evidence` (RUL-1) is as there, for rules of `markdown`; ids in a new feature that were given before in
 the project become the next numbers, in the text and in the evidence, and the answer says which. In a chat that follows a run
 about a prototype (SCP-13: the project's saved run has the mode `prototype` and is not `done`, and a question of the chat chose,
 or an answer of it read, the skill Prototype to product or Reverse engineering), a `feature` and a `system_design` are refused with
@@ -2405,6 +2406,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (AGT-2.2):** a document that `propose_document` proposes again in the same answer replaces the earlier proposal,
+  whose id is gone. A new system design document starts with its title only, as a feature does, and a title at the start of
+  `markdown` is left out.
 - **2026-12 (DBR-6):** `read_config_tables` answers `jobs` for a plan of batch jobs, whose `kind` is `jobs`: the jobs in their order, their
   chains and circles.
 - **2026-12 (SCP-13):** the `mode` of a `reverse_engineering` state may be `prototype`: a run about code that nobody works with yet.

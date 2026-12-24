@@ -119,7 +119,8 @@ export function applyProblem(error: unknown): AgentProblem {
   if (code === 'tree_invalid') return { key: 'specs.agent.chat.errors.treeInvalid' }
   // the change's own switch (agent drafting for suggestions, knowledge files for a note), not the chat's
   if (code === 'feature_disabled') return { key: 'specs.agent.chat.errors.applyDisabled' }
-  if (code === 'name_taken') return { key: 'specs.agent.chat.errors.nameTaken' }
+  // a system design's name is in use when its file in the repository is
+  if (code === 'name_taken' || code === 'export_path_taken') return { key: 'specs.agent.chat.errors.nameTaken' }
   // FB-3: a feedback proposal whose item someone triaged, or whose theme someone archived, since the agent proposed it
   if (code === 'stale') return { key: 'specs.agent.chat.errors.applyStale' }
   if (code === 'forbidden' || status === 403) return { key: 'specs.agent.chat.errors.applyForbidden' }

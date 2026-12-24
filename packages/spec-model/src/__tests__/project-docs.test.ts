@@ -8,6 +8,7 @@ import {
   defaultDesignExportPath,
   DESIGN_SCOPES,
   designFrontMatterOf,
+  designStartFor,
   designTemplateSections,
   isProjectDocName,
   MAX_PROJECT_DOC_BYTES,
@@ -16,6 +17,7 @@ import {
   PROJECT_DOC_KINDS,
   STARTER_PROJECT_DOCS,
   starterProjectDoc,
+  type DesignScope,
 } from '../project-docs.ts';
 import { MAX_STEERING_FILE_BYTES, parseSteeringContent } from '../steering/front-matter.ts';
 
@@ -153,6 +155,17 @@ describe('system design documents', () => {
     expect(overview).toContain('| Service | Responsibility | Technology | Owner |');
     expect(overview).toContain('```mermaid\nflowchart LR\n');
     expect(newDesignDocMarkdown('service', 'Auth')).toContain('```mermaid\nflowchart LR\n');
+  });
+
+  it('beside the sections of an agent only the title stays of the starting text, and what a decision says of its status and day', () => {
+    const start = (scope: DesignScope) => newDesignDocMarkdown(scope, 'Billing service', { today: '2026-12-24' });
+    const front = (scope: DesignScope) => `---\ninclusion: manual\nkind: system-design\nscope: ${scope}\n---\n\n# Billing service\n`;
+    for (const scope of ['overview', 'service', 'module'] as const) expect(designStartFor(scope, start(scope), '## Overview\n\nInvoices.')).toBe(front(scope));
+    expect(designStartFor('decision', start('decision'), '## Decision\n\nOne queue.')).toBe(`${front('decision')}\n## Status\n\nProposed\n\n## Date\n\n2026-12-24\n`);
+    expect(designStartFor('decision', start('decision'), '## Status\n\nAccepted\n\n## Decision\n\nOne queue.')).toBe(`${front('decision')}\n## Date\n\n2026-12-24\n`);
+    // a template of the project's own: without front matter, and with a line before its title
+    expect(designStartFor('service', '# Our service\n\nWhy.\n\n## Owner\n\n_Who._\n', '## Owner\n\nTeam A')).toBe('# Our service\n');
+    expect(designStartFor('service', '---\n# ours\ninclusion: manual\n---\n\nInternal\n\n# Our service\n', 'x')).toBe('---\n# ours\ninclusion: manual\n---\n\n# Our service\n');
   });
 
   it('reads kind and scope from front matter only, quoted or not, and nothing else', () => {

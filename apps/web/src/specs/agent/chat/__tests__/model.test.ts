@@ -67,6 +67,8 @@ describe('an answer that did not end done', () => {
     expect(applyProblem(err('tree_invalid', 409, { reason: 'too_deep', max: 5 }))).toEqual({ key: 'specs.agent.chat.errors.treeInvalid' })
     expect(en('specs.agent.chat.errors.treeInvalid')).toContain('Nothing was moved.')
     expect(applyProblem(err('name_taken', 409))).toEqual({ key: 'specs.agent.chat.errors.nameTaken' })
+    // a system design of a name in use is refused by its file in the repository (it read "Something went wrong")
+    expect(applyProblem(err('export_path_taken', 409, { path: '.nexgile/steering/design-carts.md' }))).toEqual({ key: 'specs.agent.chat.errors.nameTaken' })
     // FB-3: a feedback proposal made stale by a person's triage or archive since
     expect(applyProblem(err('stale', 409))).toEqual({ key: 'specs.agent.chat.errors.applyStale' })
     expect(applyProblem(err('feature_disabled', 403, { flag: 'specs.agent_drafting' }))).toEqual({ key: 'specs.agent.chat.errors.applyDisabled' })

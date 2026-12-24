@@ -247,7 +247,7 @@ export async function createDocuments(documents: readonly RecoveryDocument[], { 
           continue
         }
         if (code === 'proposal_applied') result.created.push(documentKey(d))
-        else if (code === 'name_taken') result.refused.push(documentKey(d))
+        else if (code === 'name_taken' || code === 'export_path_taken') result.refused.push(documentKey(d))
         else throw error
       }
       break

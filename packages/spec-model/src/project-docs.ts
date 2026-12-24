@@ -301,6 +301,25 @@ export function newDesignDocMarkdown(scope: DesignScope, title: string, options:
 const STATUS_HEADINGS: ReadonlySet<string> = new Set(['status', 'statut']);
 const DATE_HEADINGS: ReadonlySet<string> = new Set(['date', 'datum']);
 
+/**
+ * What is left of a system design's starting text when an agent's `text` brings its sections (GRN-1.2): the front matter
+ * and the title, so that the hints of the template do not stay above sections that say it. A decision keeps its status and
+ * its day where the text does not name them, for the decision log reads them.
+ */
+export function designStartFor(scope: DesignScope, start: string, text: string): string {
+  const front = /^---\n[\s\S]*?\n---\n+/.exec(start)?.[0] ?? '';
+  const sections = start.slice(front.length).split(/^(?=## )/m);
+  const parts = [`${front}${/^# .*$/m.exec(sections[0] ?? '')?.[0] ?? ''}`];
+  if (scope === 'decision') {
+    const said = decisionFieldsOf(text);
+    for (const section of sections.slice(1)) {
+      const kept = decisionFieldsOf(section);
+      if ((kept.status !== null && said.status === null) || (kept.date !== null && said.date === null)) parts.push(section.trim());
+    }
+  }
+  return `${parts.filter((p) => p !== '').join('\n\n')}\n`;
+}
+
 /** Characters of a decision's status as the decision log shows it. */
 export const DECISION_STATUS_CHARS = 40;
 

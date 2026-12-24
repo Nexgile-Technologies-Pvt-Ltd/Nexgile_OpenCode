@@ -23,6 +23,7 @@ import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, ty
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { agentChatDocumentSections } from '@nexgile/shared/specs/agent-chat-prompt'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
+import { designStartFor } from '@nexgile/spec-model/project-docs'
 import { starterTitleOnly } from '@nexgile/spec-model/starter-documents'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
@@ -83,20 +84,29 @@ export type TestCasesProposal = Extract<AgentChatProposal, { kind: 'test_cases' 
 export type TargetProposal = Extract<AgentChatProposal, { kind: 'rename' | 'move' | 'delete' }>
 export type ItemChangesProposal = Extract<AgentChatProposal, { kind: 'work_item_changes' }>
 
+/** The number of an answer's next proposal, `p<n>`: after its last one, as one that was replaced leaves a gap. */
+export const nextProposalNumber = (proposals: readonly Pick<AgentChatProposal, 'id'>[]): number => Number(proposals.at(-1)?.id.slice(1) ?? 0) + 1
+
+/** Two proposals of one document: the second would be refused once the first is created. */
+const isSameDocument = (a: NewAgentChatProposal, b: NewAgentChatProposal): boolean =>
+  a.kind === 'document' && b.kind === 'document' && a.documentType === b.documentType && a.documentType !== 'spec' && (a.name ?? a.title) === (b.name ?? b.title)
+
 /**
- * Adds a proposal to the turn's answer while it streams (its row locked): `p<n>` after the ones it holds. 403
+ * Adds a proposal to the turn's answer while it streams (its row locked): `p<n>` after the ones it holds. A document that
+ * the answer proposes again replaces its earlier proposal, so the person never has two of one name to choose from. 403
  * `forbidden` once the answer ended; 422 `limit_reached` past `AGENT_CHAT_LIMITS.proposalsPerMessage`.
  */
 export async function addTurnProposal(tx: OrgTx, messageId: string, proposal: NewAgentChatProposal): Promise<AgentChatProposal> {
   const message = await readMessage(tx, messageId, { lock: true })
   if (!message || message.role !== 'agent' || message.status !== 'streaming') throw new ApiError('forbidden', 'This answer has ended; nothing more can be proposed from it.')
   const max = AGENT_CHAT_LIMITS.proposalsPerMessage
-  if (message.proposals.length >= max) {
+  const kept = message.proposals.filter((p) => !isSameDocument(p, proposal))
+  if (kept.length >= max) {
     throw new ApiError('limit_reached', `An answer carries at most ${max} proposals: say what else you would change in the answer instead.`, { details: { limit: 'proposals_per_message', max } })
   }
-  const made = { ...proposal, id: `p${message.proposals.length + 1}`, applied: null } as AgentChatProposal
+  const made = { ...proposal, id: `p${nextProposalNumber(message.proposals)}`, applied: null } as AgentChatProposal
   await tx.named('specs.agent_chat.proposal_add')`
-    update spec_agent_chat_messages set proposals = ${JSON.stringify([...message.proposals, made])}::text::jsonb where id = ${messageId} and org_id = ${tx.orgId}`
+    update spec_agent_chat_messages set proposals = ${JSON.stringify([...kept, made])}::text::jsonb where id = ${messageId} and org_id = ${tx.orgId}`
   return made
 }
 
@@ -343,14 +353,16 @@ export async function createProposedDocument(
   if (proposal.documentType === 'note') throw new Error('a note is made by createProposedNote')
   await s.checkSpecs(tx, person, 'spec.create', { projectId })
   const name = proposal.name ?? ''
+  const scope = proposal.scope ?? 'overview'
+  const hasSections = agentChatDocumentSections(proposal.markdown).length > 0
   const doc = await createProjectDoc(
     tx,
     s.specs,
     person,
     projectId,
     proposal.documentType === 'system_design'
-      ? { kind: 'system_design', name, title: proposal.title, scope: proposal.scope ?? 'overview' }
-      : // GRN-1.2: a feature document gets its sections from the proposal's suggestions, not twice
+      ? { kind: 'system_design', name, title: proposal.title, scope, ...(hasSections ? { compose: (start: string) => designStartFor(scope, start, proposal.markdown) } : {}) }
+      : // GRN-1.2: a feature document gets its sections from the proposal's suggestions, not twice; so does a design
         proposal.documentType === 'feature'
         ? { kind: 'feature', name, title: proposal.title, titleOnly: true }
         : { kind: proposal.documentType, name, title: proposal.title },

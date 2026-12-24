@@ -565,7 +565,7 @@ describe('propose_document: the links of a design off the default branch (the ep
     expect(text).toContain(
       ` Note: 4 code links of the design are no file or folder of ${ALPHA}'s default branch: \`apps/platform-api/src\`, \`octo-org/alpha/src/billing/tax.ts\`, \`src/billing/rounding.ts\`, \`../shared/util.ts\`. A link's path is from the repository's root`,
     )
-    expect(text).toEndWith('propose the design again under the same name in this answer, telling the person to create only the later one.')
+    expect(text).toEndWith('propose the design again under the same name in this answer: it replaces this one.')
     expect(githubCalls()).toBeGreaterThan(before)
     // corrected: no note, and the tree of the same head comes from the cache
     const calls = githubCalls()

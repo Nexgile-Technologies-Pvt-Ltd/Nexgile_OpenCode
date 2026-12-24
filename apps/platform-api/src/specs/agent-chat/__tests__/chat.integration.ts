@@ -1172,6 +1172,24 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     }
   })
 
+  test('a document that an answer proposes again replaces its earlier proposal, and the numbers go on', async () => {
+    const name = `carts-${Date.now().toString(36)}`
+    const design = (summary: string, over: Partial<NewDocumentProposal> = {}) => documentProposal({ documentType: 'system_design', title: 'Carts', name, summary, ...over })
+    const { chatId, messageId, message } = await proposed(
+      P.owner,
+      [design('First'), design('A feature of the same name', { documentType: 'feature' }), design('Another design', { name: `${name}-2` }), design('Better')],
+      { text: `Four from my tools${proposalsBlock([{ kind: 'suggestion', documentId: docId, summary: 'Two steps', changes: [{ find: 'Sign-in takes one step today.', replace: 'Sign-in takes two steps.' }] }])}` },
+    )
+    expect(message.proposals.map((p) => [p.id, p.summary])).toEqual([
+      ['p2', 'A feature of the same name'],
+      ['p3', 'Another design'],
+      ['p4', 'Better'],
+      ['p5', 'Two steps'],
+    ])
+    expect((await apply(P.owner, chatId, messageId, 'p1')).status).toBe(404)
+    expect((await apply(P.owner, chatId, messageId, 'p4')).status).toBe(200)
+  })
+
   test('Create on a spec proposal makes the spec as the person; its text arrives as agent suggestions, one per section, and the text is unchanged', async () => {
     const markdown = '## Overview\n\nEvery change is logged.\n\n## Storage\n\nRows in `audit_events`, kept 400 days.\n\n```md\n## Not a section\n```\n'
     const title = `Audit logging ${Date.now().toString(36)}`
@@ -1219,11 +1237,11 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     expect([...rows]).toEqual([{ anchor: '#storage', file: here, quote, suggestion: applied.suggestionIds![1], active: null, by: P.owner.userId, source: 'agent' }])
   })
 
-  test('a product and a system design document: created with their name and starter text, then the suggestions; a name taken since is 409 and the proposal stays open', async () => {
+  test('a product and a system design document: created with their name and title, then the suggestions; a name taken since is 409 and the proposal stays open', async () => {
     const name = `billing-${Date.now().toString(36)}`
     const pricing = `pricing-${Date.now().toString(36)}`
     const { chatId, messageId } = await proposed(P.editor, [
-      documentProposal({ documentType: 'system_design', title: 'Billing service', name, scope: 'service', markdown: '## Billing\n\nInvoices go out monthly.\n' }),
+      documentProposal({ documentType: 'system_design', title: 'Billing service', name, scope: 'service', markdown: '# Billing service\n\n## Billing\n\nInvoices go out monthly.\n' }),
       documentProposal({ documentType: 'product', title: 'Pricing', name: pricing, markdown: 'No headings: one section.' }),
       documentProposal({ documentType: 'steering', title: 'Taken', name: pricing }),
     ])
@@ -1231,6 +1249,10 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     expect(design.status).toBe(200)
     expect(design.body.proposal.applied.created).toMatchObject({ type: 'system_design', name, specId: null })
     expect(design.body.proposal.applied.suggestionIds).toHaveLength(1)
+    // neither the hints of the scope's template nor a second title stand beside the agent's sections
+    const [made] = (await w.t.admin`select d.markdown, s.after_text as text from spec_documents d join spec_suggestions s on s.document_id = d.id where d.id = ${design.body.proposal.applied.created.id}`) as Array<{ markdown: string; text: string }>
+    expect(made!.markdown).toBe('---\ninclusion: manual\nkind: system-design\nscope: service\n---\n\n# Billing service\n')
+    expect(made!.text).toStartWith('Billing\n')
     const product = await apply(P.editor, chatId, messageId, 'p2')
     expect([product.status, product.body.proposal.applied.suggestionIds.length]).toEqual([200, 1])
     const taken = await apply(P.editor, chatId, messageId, 'p3')
@@ -1243,8 +1265,8 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     const name = `shopping-list-${stamp}`
     const { chatId, messageId } = await proposed(P.editor, [
       documentProposal({ documentType: 'feature', title: 'Shopping list 🛒', name, markdown: '## Overview\n\nA list of what to buy, shared in the household.\n\n## Requirements\n\nWHEN an item runs out THE SYSTEM SHALL add it to the list.\n' }),
-      documentProposal({ documentType: 'feature', title: 'Taken', name }),
     ])
+    const later = await proposed(P.owner, [documentProposal({ documentType: 'feature', title: 'Taken', name })])
     const res = await apply(P.editor, chatId, messageId, 'p1')
     expect([res.status, res.body.error ?? null]).toEqual([200, null])
     const applied = res.body.proposal.applied as AgentChatApplied
@@ -1257,9 +1279,9 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     const texts = (await w.t.admin`select after_text as text from spec_suggestions where id = any(${`{${applied.suggestionIds!.join(',')}}`}::uuid[]) order by created_at`) as Array<{ text: string }>
     expect(texts.map((t) => t.text.split('\n')[0])).toEqual(['Overview', 'Requirements'])
     expect((await auditRows('specs.agent_chat.proposal_applied', chatId)).map((r) => [r.details.target_type, r.details.target_id])).toEqual([['feature', applied.created!.id]])
-    const taken = await apply(P.editor, chatId, messageId, 'p2')
+    const taken = await apply(P.owner, later.chatId, later.messageId, 'p1')
     expect([taken.status, taken.body.error.code]).toEqual([409, 'name_taken'])
-    expect(await appliedOf(P.editor, chatId, 'p2')).toBeNull()
+    expect(await appliedOf(P.owner, later.chatId, 'p1')).toBeNull()
     // a feature's name is unique among features only: a product document of the same name does not stop it
     const product = `pricing-${stamp}`
     await inA((tx) => createProjectDoc(tx, sctx, owner(), projectId, { kind: 'product', name: product, title: 'Pricing' }))
@@ -1691,16 +1713,16 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     expect((await apply(P.viewer, viewer.chatId, viewer.messageId, 'p1', true)).status).toBe(403)
     expect(await folderOf(bo.id)).toBeNull()
     // the kill switch: 403 feature_disabled and the proposal stays open; on again, it applies
-    const later = await proposed(P.editor, [{ kind: 'move', summary: 'm', target: bo, to: interviews }])
+    const later = await proposed(P.owner, [{ kind: 'move', summary: 'm', target: bo, to: interviews }])
     flag.folders = false
     try {
-      const off = await apply(P.editor, later.chatId, later.messageId, 'p1', true)
+      const off = await apply(P.owner, later.chatId, later.messageId, 'p1', true)
       expect([off.status, off.body.error.code, off.body.error.details]).toEqual([403, 'feature_disabled', { flag: 'specs.knowledge_folders' }])
-      expect(await appliedOf(P.editor, later.chatId, 'p1')).toBeNull()
+      expect(await appliedOf(P.owner, later.chatId, 'p1')).toBeNull()
     } finally {
       flag.folders = true
     }
-    expect((await apply(P.editor, later.chatId, later.messageId, 'p1', true)).status).toBe(200)
+    expect((await apply(P.owner, later.chatId, later.messageId, 'p1', true)).status).toBe(200)
     expect(await folderOf(bo.id)).toBe(interviews.id)
   })
 

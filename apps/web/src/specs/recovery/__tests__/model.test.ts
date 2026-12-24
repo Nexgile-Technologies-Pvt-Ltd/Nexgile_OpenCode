@@ -163,6 +163,9 @@ describe('creating the documents of an area', () => {
   test('one that is there already counts, a name in use is left out, and the others go on', async () => {
     const answers: Record<string, unknown> = { 'feature-1': refused('proposal_applied'), 'feature-2': refused('name_taken', 422) }
     expect(await createDocuments(docs, { ...none, create: async (d) => { if (answers[d.name]) throw answers[d.name] } })).toEqual({ created: [keys[0]!, keys[2]!], refused: [keys[1]!] })
+    // a system design whose file in the repository another document has already
+    answers['feature-2'] = refused('export_path_taken')
+    expect((await createDocuments(docs, { ...none, create: async (d) => { if (answers[d.name]) throw answers[d.name] } })).refused).toEqual([keys[1]!])
   })
 
   test('anything else ends it with what is there until then', async () => {
