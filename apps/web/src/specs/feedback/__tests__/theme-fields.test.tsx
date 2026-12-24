@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { checkThemeFields, FEEDBACK_LIMITS, type FeatureTreeNode, type SpecProjectMember, type ThemeDetail } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { feedbackProblem, NO_THEME_FILTERS, searchOfThemeFilters, themeFiltersOfSearch, themesQueryOf } from '../model'
-import { featureOptionLabel, ThemeDetails, ThemeFieldsLine, triagersOf } from '../theme-fields'
+import { featureOptionLabel, ThemeDetails, ThemeFieldsLine, triagersOf, withOrgAdmins } from '../theme-fields'
 import { ThemesView } from '../ThemesPage'
 import { theme, uuid } from './fixtures'
 
@@ -106,6 +106,14 @@ describe('a row of the themes list', () => {
     const m = (n: number, role: SpecProjectMember['role'], o: Partial<SpecProjectMember> = {}): SpecProjectMember => ({ userId: uuid('0e00', n), displayName: `P${n}`, role, addedBy: null, addedAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', ...o })
     const people = [m(1, 'owner'), m(2, 'admin'), m(3, 'editor'), m(4, 'commenter'), m(5, 'viewer'), m(6, 'editor', { countsAs: 'viewer' })]
     expect(triagersOf(people).map((p) => p.displayName)).toEqual(['P1', 'P2', 'P3'])
+  })
+
+  test('an Owner or Admin of the organisation who is no member of the project is offered too, once, by name', () => {
+    const person = (n: number, displayName: string, role: 'owner' | 'admin' | 'editor' | 'viewer') => ({ userId: uuid('0e00', n), displayName, role })
+    const triagers = [{ userId: uuid('0e00', 1), displayName: 'Olivia' }, { userId: uuid('0e00', 3), displayName: 'Eddie' }]
+    const people = [person(1, 'Olivia', 'owner'), person(2, 'Adam', 'admin'), person(3, 'Eddie', 'editor'), person(4, 'Mia', 'editor'), person(5, 'Victor', 'viewer')]
+    expect(withOrgAdmins(triagers, people).map((p) => p.displayName)).toEqual(['Adam', 'Eddie', 'Olivia'])
+    expect(withOrgAdmins(triagers, []).map((p) => p.displayName)).toEqual(['Eddie', 'Olivia'])
   })
 
   test('a feature under another is indented in the selects', () => {

@@ -5,8 +5,9 @@
  * - `ThemeDetails`: the theme page's Details section. People who may triage change each field where it is: a select
  *   saves at once, a label is added by name (several with commas; a name the project does not have yet becomes one of
  *   its labels) and removed with its ×, and the brief opens an editor with Save and Cancel. Everyone else reads them.
- * - `useThemeChoices`: what the selects offer: the project's members who may triage (the server checks the assignee
- *   again) and its live feature documents, in the features' tree order.
+ * - `useThemeChoices`: what the selects offer: the project's members who may triage, with the organisation's Owners and
+ *   Admins, who may triage in every project (the server checks the assignee again), and its live feature documents, in
+ *   the features' tree order.
  *
  * Every name, title, label and the brief are shown as text: the brief as Markdown drawn as elements (the comments'
  * parser), never as HTML.
@@ -20,6 +21,7 @@ import {
   WORK_ITEM_LIMITS,
   WORK_ITEM_PRIORITIES,
   type FeatureTreeNode,
+  type Member,
   type SpecProjectMember,
   type Theme,
   type ThemeDetail,
@@ -33,6 +35,7 @@ import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { PRIORITY_KEYS } from '../items/model'
+import { loadOrgPeople } from '../org-people'
 import { featurePath } from '../paths'
 import { FEEDBACK_TRIAGERS, roleThatCounts } from '../permissions'
 import { parseLabelLine } from '../tests/model'
@@ -51,8 +54,15 @@ export interface ThemePerson {
 export const triagersOf = (members: readonly SpecProjectMember[]): ThemePerson[] =>
   members.filter((m) => FEEDBACK_TRIAGERS.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName }))
 
+/** `triagers`, with the organisation's Owners and Admins who are not members of the project: they act as its Admin. By name. */
+export function withOrgAdmins(triagers: readonly ThemePerson[], people: ReadonlyArray<Pick<Member, 'userId' | 'displayName' | 'role'>>): ThemePerson[] {
+  const known = new Set(triagers.map((p) => p.userId))
+  const admins = people.filter((p) => (p.role === 'owner' || p.role === 'admin') && !known.has(p.userId))
+  return [...triagers, ...admins.map((p) => ({ userId: p.userId, displayName: p.displayName }))].sort((a, b) => (a.displayName ?? '').localeCompare(b.displayName ?? ''))
+}
+
 export interface ThemeChoices {
-  /** The project's members who may triage feedback, by name. */
+  /** Who may triage the project's feedback, by name. */
   people: readonly ThemePerson[]
   /** The project's live features, depth first. */
   features: readonly FeatureTreeNode[]
@@ -69,6 +79,8 @@ export function useThemeChoices(client: SpecsClient, orgId: string, projectId: s
     let live = true
     void (async () => {
       const out: ThemePerson[] = []
+      // a guest of the project does not see who is in the organisation: the project's own members then
+      const orgPeople = loadOrgPeople(client, orgId).then((answer) => answer.people, () => [])
       let cursor: string | undefined
       try {
         for (let page = 0; page < PEOPLE_PAGES_MAX; page++) {
@@ -80,7 +92,8 @@ export function useThemeChoices(client: SpecsClient, orgId: string, projectId: s
       } catch {
         // the choices stay as read
       }
-      if (live) setPeople(out.sort((a, b) => (a.displayName ?? '').localeCompare(b.displayName ?? '')))
+      const everybody = withOrgAdmins(out, await orgPeople)
+      if (live) setPeople(everybody)
     })()
     void client.call('specs.features.tree', { params: { orgId, projectId } }).then(
       (answer) => {
