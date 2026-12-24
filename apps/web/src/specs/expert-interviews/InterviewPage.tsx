@@ -29,7 +29,7 @@ import { PEOPLE_SELECT } from '../rule-checks/people-parts'
 import { useAreas } from '../rule-checks/useAreas'
 import type { SpecsProblem } from '../specs-errors'
 import { DraftQuestions } from './DraftQuestions'
-import { bodyOf, draftOf, draftProblem, failureKey, interviewProblem, mayPass, needsPlace, PROBLEM_WORDS, questionWords, sameDraft, STATE_WORDS, type DraftQuestion } from './model'
+import { bodyOf, draftOf, draftProblem, failureKey, interviewProblem, mayPass, needsPlace, PROBLEM_WORDS, questionWords, sameDraft, STATE_WORDS, stoppedWords, type DraftQuestion } from './model'
 import { PersonField } from './PersonField'
 
 type Question = ExpertInterview['questions'][number]
@@ -302,7 +302,7 @@ function Interview({ org, project, client, id }: { org: CurrentOrg; project: Spe
               {interview.state === 'draft' && <SecondaryButton className="min-h-11" disabled={busy || !changed} onClick={() => send(false)} data-interview-save="">{t('specs.expertInterviews.page.save')}</SecondaryButton>}
               {interview.state === 'stopped' && interview.questions.length > 0 && <PrimaryButton className="min-h-11" disabled={busy} aria-disabled={busy} onClick={() => void press(() => to('sent'), t('specs.expertInterviews.page.goesOn'))} data-interview-go-on="">{t('specs.expertInterviews.page.goOn')}</PrimaryButton>}
               {interview.state === 'sent' && interview.unread > 0 && !interview.reading && <SecondaryButton className="min-h-11" disabled={busy} onClick={actions.onRead} data-interview-read="">{t('specs.expertInterviews.page.readAgain')}</SecondaryButton>}
-              {(interview.state === 'preparing' || interview.state === 'draft' || interview.state === 'sent') && <SecondaryButton className="min-h-11" disabled={busy} onClick={() => void press(() => to('stopped'), t('specs.expertInterviews.page.wasStopped'))} data-interview-stop="">{t('specs.expertInterviews.page.stop')}</SecondaryButton>}
+              {(interview.state === 'preparing' || interview.state === 'draft' || interview.state === 'sent') && <SecondaryButton className="min-h-11" disabled={busy} onClick={() => void press(() => to('stopped'), t(stoppedWords(interview)))} data-interview-stop="">{t('specs.expertInterviews.page.stop')}</SecondaryButton>}
             </div>
           </>
         )}

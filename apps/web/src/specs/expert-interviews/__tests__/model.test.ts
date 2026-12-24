@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { AGENT_JOB_ERRORS, EXPERT_INTERVIEW_LIMITS, PlatformApiError, WriteExpertQuestionsBody } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { bodyOf, draftOf, draftProblem, failureKey, interviewProblem, keepTyped, mayPass, moved, needsPlace, newQuestion, optionsOf, questionNow, questionWords, sameDraft, typedFor } from '../model'
+import { bodyOf, draftOf, draftProblem, failureKey, interviewProblem, keepTyped, mayPass, moved, needsPlace, newQuestion, optionsOf, questionNow, questionWords, sameDraft, stoppedWords, typedFor } from '../model'
 import { id, interview, LIMIT, MIA, ORDERS, question, statement, T0 } from './world'
 
 describe('the question that is asked now', () => {
@@ -104,4 +104,9 @@ describe('a refusal', () => {
     expect(en(failureKey('quota_exceeded'))).toBe(en(failureKey('rate_limited')))
     expect([failureKey(null), failureKey('brand_new'), failureKey('toString')]).toEqual([AGENT_JOB_ERRORS.turn_failed, AGENT_JOB_ERRORS.turn_failed, AGENT_JOB_ERRORS.turn_failed])
   })
+})
+
+test('what is said after "Stop": only questions can be gone on with', () => {
+  expect(en(stoppedWords({ questions: [question(1)] }))).toBe('Stopped. You can go on with it at any time.')
+  expect(en(stoppedWords({ questions: [] }))).toBe('Stopped. No question was written yet.')
 })

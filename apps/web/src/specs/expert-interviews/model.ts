@@ -150,3 +150,6 @@ export const mayPass = (i: Pick<ExpertInterview, 'state' | 'expertActive'>, q: E
   q.passedTo === null && (q.state === 'unknown' || (q.state === 'waiting' && i.state !== 'draft' && (i.state === 'stopped' || !i.expertActive)))
 /** A sentence the person confirmed that is in no document and that nobody left out. */
 export const needsPlace = (s: ExpertStatement): boolean => s.outcome?.kind === 'waiting' && s.outcome.problem !== 'left'
+
+/** What is said after "Stop": without a question there is nothing to go on with. */
+export const stoppedWords = (i: { questions: readonly unknown[] }): string => (i.questions.length > 0 ? 'specs.expertInterviews.page.wasStopped' : 'specs.expertInterviews.page.wasStoppedEarly')

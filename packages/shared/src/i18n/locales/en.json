@@ -14511,6 +14511,7 @@
   "specs.expertInterviews.page.waits": "No answer yet",
   "specs.expertInterviews.page.wasSent": "The questions were sent.",
   "specs.expertInterviews.page.wasStopped": "Stopped. You can go on with it at any time.",
+  "specs.expertInterviews.page.wasStoppedEarly": "Stopped. No question was written yet.",
   "specs.expertInterviews.pass.done": "The question was passed on.",
   "specs.expertInterviews.pass.passed": "{{name}} was asked.",
   "specs.expertInterviews.pass.submit": "Ask",
