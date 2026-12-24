@@ -186,7 +186,7 @@ html {
 
 /* The web host's notices (host/page.ts, HOST_NOTICE_CLASS): an upload's reason with its wait, a
  * storage failure's reference or a file's path is needed whole, so their title shows all its lines and
- * their description up to four. The app's own toasts stop their title at three. */
+ * their description up to four. The app's own toasts stop their title at four. */
 [data-sonner-toast].web-host-notice [data-title] {
   -webkit-line-clamp: unset !important;
 }

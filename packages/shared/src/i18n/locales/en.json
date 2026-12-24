@@ -6509,7 +6509,7 @@
   "settings.sandbox.allowedDomainsDesc": "One per line. *.example.com also allows its subdomains.",
   "settings.sandbox.checkAgain": "Check again",
   "settings.sandbox.description": "Agent commands run in an isolated environment for each session. This network policy is separate from the proxy under Network; allowed traffic still goes through that proxy.",
-  "settings.sandbox.descriptionCloud": "Agent commands run in an isolated environment for each session. Their traffic also passes the network rules of the organization's settings.",
+  "settings.sandbox.descriptionCloud": "Agent commands run in an isolated environment for each session. Their traffic also passes the network rules set for this workspace.",
   "settings.sandbox.enabled": "Run agent commands in a sandbox",
   "settings.sandbox.enabledDesc": "Shell commands can change files only in the working directory, the session folder and package caches, and cannot read SSH keys, cloud credentials or Nexgile's own data.",
   "settings.sandbox.mcpServers": "Run local MCP servers in the sandbox",
