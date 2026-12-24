@@ -1042,13 +1042,13 @@ describe('more files than there is room for (RPO-6)', () => {
       await index.catchUp()
       configureCodebaseIndexes({ cacheDir: null, watch: false, limits: { maxFiles: 10 } })
       const { body } = await resolveCodebaseContext('invoice7', undefined, r.mountPath)
-      expect(body).toContain(`### ${deep}/invoice07.ts:1-3 (invoice7)`)
+      expect(body).toContain(`### ${deep}/invoice07.ts:1-3 (line 1: invoice7)`)
       expect(body).toContain(`over 50 of 80 files, chosen by area: ${deep}, the others are not indexed`)
-      expect((await resolveCodebaseContext('guide15', undefined, r.mountPath)).body).toContain('### docs/guide15.ts:1-3 (guide15)')
+      expect((await resolveCodebaseContext('guide15', undefined, r.mountPath)).body).toContain('### docs/guide15.ts:1-3 (line 1: guide15)')
       disposeAllCodebaseIndexes()
       short = true
       // nothing could be read for the session: the larger index still answers
-      expect((await resolveCodebaseContext('invoice7', undefined, r.mountPath)).body).toContain(`### ${deep}/invoice07.ts:1-3 (invoice7)`)
+      expect((await resolveCodebaseContext('invoice7', undefined, r.mountPath)).body).toContain(`### ${deep}/invoice07.ts:1-3 (line 1: invoice7)`)
     } finally {
       disposeAllCodebaseIndexes()
       provideHostedCode(null)

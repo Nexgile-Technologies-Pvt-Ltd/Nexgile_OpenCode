@@ -330,6 +330,7 @@ describe('runnerOverrides', () => {
       ...Object.keys(WORKING_FOLDER_CHANNELS),
       RPC_CHANNELS.trust.ADD,
       RPC_CHANNELS.trust.REMOVE,
+      RPC_CHANNELS.trust.REFUSAL,
       // RUN-11: the address channels, connection tests, duplicate, delete and the sign-ins' start and complete
       ...Object.keys(providerOverrides()),
       // WEB-09: the settings files the app's editor opens

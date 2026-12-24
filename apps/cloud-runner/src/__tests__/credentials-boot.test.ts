@@ -190,26 +190,28 @@ async function waitComplete(conn: RpcConn, sessionId: string, from: number, time
   }
 }
 
-/** The text between `<tag>:` and `:END` in the tool results of the fake model's requests, base64-decoded. */
+/** The digests between `<tag>:` and `:END` in the tool results of the fake model's requests. */
 function printed(llm: FakeLlmServer, tag: string): string[] {
   const out: string[] = []
-  const pattern = new RegExp(`${tag}:([A-Za-z0-9+/=]*):END`, 'g')
+  const pattern = new RegExp(`${tag}:([0-9a-f]{64}):END`, 'g')
   for (const r of llm.requests) {
     for (const text of toolResultTexts(r.body)) {
-      for (const m of text.matchAll(pattern)) out.push(Buffer.from(m[1]!, 'base64').toString('utf8'))
+      for (const m of text.matchAll(pattern)) out.push(m[1]!)
     }
   }
   return [...new Set(out)]
 }
 
-/** A Bash command that prints the variable base64-encoded between `<tag>:` and `:END`. */
+/** A value as `printVar` prints it. */
+const digest = (value: string) => createHash('sha256').update(value).digest('hex')
 /**
  * The sessions here work in their own session folder: since RUN-03 a new session starts in the checkouts folder
  * (`NEXGILE_WORKSPACE_ROOT`), which is not trusted until RUN-05, so its commands would ask first.
  */
 const FAKE_SESSION = { permissionMode: 'allow-all', llmConnection: 'fake-llm', workingDirectory: 'none' } as const
 
-const printVar = (tag: string, name: string) => `printf '${tag}:%s:END\\n' "$(printf %s "$${name}" | base64 | tr -d '\\n')"`
+/** A Bash command that prints the variable's digest between `<tag>:` and `:END`: its value, also in base64, stays hidden from the model. */
+const printVar = (tag: string, name: string) => `printf '${tag}:%s:END\\n' "$(printf %s "$${name}" | sha256sum | cut -c1-64)"`
 
 /** `fn` run at most once: every caller gets the same promise. */
 function once<T>(fn: () => Promise<T>): () => Promise<T> {
@@ -322,10 +324,11 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
     await waitComplete(conn, a.id, from)
 
     // Started with version 1: DEPLOY_TOKEN as given, and not the secret's ANTHROPIC_API_KEY
-    expect(printed(llm, 'LONG')).toEqual([SECRET_VALUE])
-    expect(printed(llm, 'LONGKEY')).not.toContain(FROM_SECRET)
+    expect(printed(llm, 'LONG')).toEqual([digest(SECRET_VALUE)])
+    expect(printed(llm, 'LONGKEY')).toHaveLength(1)
+    expect(printed(llm, 'LONGKEY')).not.toContain(digest(FROM_SECRET))
     // The platform's own value reached the runner but not the command
-    expect(printed(llm, 'PLATFORM')).toEqual([''])
+    expect(printed(llm, 'PLATFORM')).toEqual([digest('')])
     expect(events(runner!.output(), 'secrets.fetch')).toContainEqual(expect.objectContaining({ result: 'ok', version: '1', platformNames: 1 }))
     // Every request of the agent went with the connection's key; `from-secret` reached the model nowhere
     const agentRequests = llm.requests.filter(r => r.method === 'POST' && r.url.endsWith('/chat/completions'))
@@ -338,8 +341,8 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
     await runTurn(conn, a.id, 'RUN04_NOW in A')
     const b = await conn.invoke<{ id: string }>('sessions:create', wsId, FAKE_SESSION)
     await runTurn(conn, b.id, 'RUN04_NOW in B')
-    expect(printed(llm, 'NOW')).toEqual([''])
-    expect(printed(llm, 'OTHER')).toEqual(['other-value'])
+    expect(printed(llm, 'NOW')).toEqual([digest('')])
+    expect(printed(llm, 'OTHER')).toEqual([digest('other-value')])
 
     // No file under the volume and no log line holds the value
     expect(filesHolding(dirs.root, SECRET_VALUE)).toEqual([])

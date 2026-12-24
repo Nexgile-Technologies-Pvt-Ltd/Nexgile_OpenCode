@@ -669,7 +669,7 @@ Works in the cloud:
 | `trust:add` | Served by runner | owner and up | Only a connected repository's checkout, recorded with who and at which commit, as cloud-workspace:trust-repository (runner override). |
 | `trust:remove` | Served by runner | owner and up | Only a connected repository's checkout; its projects' threads pause, as cloud-workspace:untrust-repository (runner override). |
 | `trust:check` | Served by runner | viewer and up | As on the desktop. |
-| `trust:refusal` | Served by runner | viewer and up | RUN-05: only a connected repository can be trusted; any other folder answers why not. |
+| `trust:refusal` | Served by runner | viewer and up | RUN-05: only a connected repository can be trusted; any other folder answers why not, and a folder inside a connected one also which repository to trust (runner override). |
 | `trust:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### skills
