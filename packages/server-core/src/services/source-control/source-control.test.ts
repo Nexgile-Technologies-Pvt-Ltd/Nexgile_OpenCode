@@ -137,6 +137,7 @@ describe('status, staging and commits', () => {
     for (const path of ['acme/web', 'acme/api', 'globex/api', 'acme/notes', 'a/b/too-deep', 'node_modules/pkg']) {
       mkdirSync(join(dir, path), { recursive: true })
     }
+    writeFileSync(join(dir, 'a', 'b', 'notes.txt'), 'a folder of its own, no group\n')
     for (const path of ['acme/web', 'acme/api', 'globex/api', 'a/b/too-deep', 'node_modules/pkg']) {
       await initRepository(join(dir, path))
     }
@@ -144,6 +145,17 @@ describe('status, staging and commits', () => {
       kind: 'not-a-repo',
       repositories: ['acme/api', 'acme/web', 'globex/api'].map(path => join(dir, path)),
     })
+  })
+
+  it('names a project of a GitLab subgroup and of Azure DevOps too, which lie deeper (#1212)', async () => {
+    const dir = join(base, 'groups')
+    const paths = ['acme/platform/shop', 'acme/platform/tools/ci/lint', 'fabrikam/Shop Next/eshop', 'globex/web']
+    for (const path of paths) {
+      mkdirSync(join(dir, path), { recursive: true })
+      await initRepository(join(dir, path))
+    }
+    writeFileSync(join(dir, 'acme', 'platform', '.DS_Store'), '')
+    expect(await getStatus(dir)).toEqual({ kind: 'not-a-repo', repositories: paths.map(path => join(dir, path)) })
   })
 
   it('lists changes, stages and unstages files, and commits the staged ones', async () => {

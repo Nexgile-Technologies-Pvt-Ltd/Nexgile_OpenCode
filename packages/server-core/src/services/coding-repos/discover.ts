@@ -93,6 +93,8 @@ export interface ScanRoot {
   dir: string
   /** Levels below `dir` that are looked into */
   depth: number
+  /** Goes on below `depth` through folders that hold nothing but folders, as a GitLab group's do */
+  groups?: boolean
 }
 
 /**
@@ -123,6 +125,12 @@ function isRepoListing(entries: readonly Dirent[]): boolean {
   return head && objects
 }
 
+/** A folder that only groups others: `<group>/<subgroup>` above a GitLab project, `<organisation>/<project>` of Azure DevOps. */
+function isGroupListing(entries: readonly Dirent[]): boolean {
+  const visible = entries.filter(entry => !entry.name.startsWith('.'))
+  return visible.length > 0 && visible.every(entry => entry.isDirectory())
+}
+
 /**
  * Repository folders under `roots`, breadth-first (see the module comment). Overlapping roots are
  * read once. Bounded by `SCAN_DEPTH` per root, `SCAN_MAX_DIRS` and `SCAN_BUDGET_MS` overall; the
@@ -134,7 +142,7 @@ export async function findRepoDirs(roots: readonly ScanRoot[], skipDirs: readonl
   const seen = new Set<string>()
   const found: string[] = []
   /** `left`: levels still to enter below `dir`; `probe`: a hidden folder, only checked for a bare repo */
-  let level = roots.map(root => ({ dir: root.dir, left: root.depth, probe: false }))
+  let level = roots.map(root => ({ dir: root.dir, left: root.depth, probe: false, groups: root.groups === true }))
   let read = 0
   while (level.length > 0 && read < SCAN_MAX_DIRS && now() < deadline) {
     const batch: typeof level = []
@@ -157,12 +165,12 @@ export async function findRepoDirs(roots: readonly ScanRoot[], skipDirs: readonl
         found.push(item.dir)
         return
       }
-      if (item.probe || item.left <= 0) return
+      if (item.probe || (item.left <= 0 && !(item.groups && isGroupListing(entries)))) return
       for (const entry of entries) {
         // Dirent.isDirectory() is false for symlinks, so links are never followed (no cycles)
         if (!entry.isDirectory() || SKIP_NAMES.has(entry.name)) continue
         const dir = join(item.dir, entry.name)
-        next.push(entry.name.startsWith('.') ? { dir, left: 0, probe: true } : { dir, left: item.left - 1, probe: false })
+        next.push(entry.name.startsWith('.') ? { dir, left: 0, probe: true, groups: false } : { dir, left: item.left - 1, probe: false, groups: item.groups })
       }
     })
     level = next
@@ -171,12 +179,13 @@ export async function findRepoDirs(roots: readonly ScanRoot[], skipDirs: readonl
 }
 
 /**
- * The work trees below `dir`, by path: `<owner>/<name>` in a cloud workspace is two levels down. The user's home folder
- * and a disk root are looked at one level deep, and a bare repository is left out (it has no files of its own).
+ * The work trees below `dir`, by path: `<owner>/<name>` in a cloud workspace is two levels down, a project of a GitLab
+ * subgroup or of Azure DevOps lies deeper, below folders that hold nothing but folders. The user's home folder and a
+ * disk root are looked at one level deep, and a bare repository is left out (it has no files of its own).
  */
 export async function workTreesBelow(dir: string, depth = 2): Promise<string[]> {
   const roots = scanRoots({ workspaceFolder: dir, recentGitDirs: [], skipDirs: [] })
-    .map(root => ({ dir: root.dir, depth: Math.min(root.depth, depth) }))
+    .map(root => ({ dir: root.dir, depth: Math.min(root.depth, depth), groups: root.depth > 1 }))
   return (await findRepoDirs(roots)).filter(folder => existsSync(join(folder, '.git'))).sort((a, b) => a.localeCompare(b))
 }
 
