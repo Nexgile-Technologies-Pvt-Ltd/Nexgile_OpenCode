@@ -31378,7 +31378,7 @@
   "web.orgs.create.slug": "URL name",
   "web.orgs.create.slugFormat": "Use 3 to {{max}} lowercase letters, numbers or hyphens.",
   "web.orgs.create.slugHint": "Its pages will be at /o/{{slug}}.",
-  "web.orgs.create.slugInvalid": "Use 3 to {{max}} lowercase letters, digits and dashes, starting and ending with a letter or digit.",
+  "web.orgs.create.slugInvalid": "Use 3 to {{max}} lowercase letters, numbers or hyphens, starting and ending with a letter or number.",
   "web.orgs.create.slugRequired": "Enter a URL name.",
   "web.orgs.create.slugReserved": "This URL name is reserved. Choose another.",
   "web.orgs.create.slugTaken": "This URL name is taken. Choose another.",
