@@ -114,7 +114,7 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
       <PanelHeaderRow className="px-gutter" contentClassName="justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 truncate text-label-lg font-semibold">{t('workflows.title')}</span>
-          <span className="text-label-sm tabular-nums text-tertiary">{totalRuns}</span>
+          <span className="shrink-0 text-label-sm tabular-nums text-tertiary">{t('workflows.runCount', { count: totalRuns })}</span>
         </div>
         <div className="relative w-64 min-w-0 max-w-[50%]">
           <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-tertiary" />
@@ -510,7 +510,7 @@ function StepRow({
           {step.iterations.map((it) => (
             <li key={it.iteration} className="flex items-center gap-2 text-label-sm">
               <span className="min-w-0 flex-1 text-tertiary">{t('workflows.iteration', { n: it.iteration })}</span>
-              <span className="font-mono text-label-sm text-secondary">{it.result}</span>
+              <span className="text-secondary">{t(`workflows.iterationResult.${it.result}`)}</span>
             </li>
           ))}
         </ul>
