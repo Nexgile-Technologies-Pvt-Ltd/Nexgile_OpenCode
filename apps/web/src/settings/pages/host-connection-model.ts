@@ -35,6 +35,22 @@ export function hostRefusal<K extends string>(error: unknown, words: Readonly<Re
   return gitProblem(error)
 }
 
+/** Words that send people to a relay, and those for an organisation where it is not turned on: there no button of the page leads to one. */
+const WITHOUT_RELAY: Readonly<Record<string, string>> = {
+  'web.settings.git.host.problem.addressPrivate': 'web.settings.git.host.problem.addressPrivateNoRelay',
+  'web.settings.git.bitbucket.problem.serverUnreachable': 'web.settings.git.bitbucket.problem.serverUnreachableNoRelay',
+}
+const withoutRelay = (key: string): string => (Object.hasOwn(WITHOUT_RELAY, key) ? WITHOUT_RELAY[key]! : key)
+
+/** The refusal with advice that the page can keep: `offered` says whether it has **Connect through a relay**. */
+export function relayAdvice<K extends string>(refusal: HostRefusal<K>, offered: boolean): HostRefusal<K> {
+  if (offered) return refusal
+  const { fieldProblems } = refusal
+  if (!fieldProblems) return { ...refusal, key: withoutRelay(refusal.key) }
+  const entries = Object.entries(fieldProblems) as Array<[K, NonNullable<FieldProblems<K>[K]>]>
+  return { ...refusal, key: withoutRelay(refusal.key), fieldProblems: Object.fromEntries(entries.map(([field, problem]) => [field, { ...problem, key: withoutRelay(problem.key) }])) as FieldProblems<K> }
+}
+
 /** Its credential ends within this time: the card says so (the notices come 14 and 3 days before). */
 const ENDS_SOON_MS = 14 * 24 * 3_600_000
 

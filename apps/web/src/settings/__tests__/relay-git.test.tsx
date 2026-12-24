@@ -7,6 +7,9 @@ import { CreateConnectionBody, PlatformApiError, RELAY_REFUSALS, RotateTokenBody
 import { en, render } from '../../specs/__tests__/fixtures'
 import { relayProblem, relayProblemKey, sinceWhen } from '../../shell/relay-state'
 import { ConnectionFunctions } from '../pages/ConnectionFunctions'
+import { bitbucketRefusal } from '../pages/bitbucket-model'
+import { gitLabRefusal } from '../pages/git-token-model'
+import { relayAdvice } from '../pages/host-connection-model'
 import { hooksHostOf } from '../pages/HostHooksDialog'
 import { changeRelayBody, connectRelayBody, labelOf, relayFunctions, relayGitProblems, relayGitRefusal, relayHelpKey, serverChoices } from '../pages/relay-git-model'
 import { RelayedConnection } from '../pages/RelayedConnection'
@@ -191,4 +194,18 @@ test('the card of the relay words each refusal that it can send', async () => {
   expect(new Set(words).size).toBe(RELAY_REFUSALS.length)
   for (const sentence of words) expect(sentence).toMatch(/GitLab on 14:05/)
   expect(refusedKey('constructor')).toBe('web.settings.connections.relay.refusedRequest')
+})
+
+test('a refusal sends people to a relay only where the page has one to offer', () => {
+  const blocked = new PlatformApiError({ status: 400, code: 'validation_failed', message: 'refused (test)', requestId: 'req_1', details: [{ path: 'baseUrl', message: 'x', reason: 'address_blocked' }] })
+  const silent = new PlatformApiError({ status: 400, code: 'validation_failed', message: 'refused (test)', requestId: 'req_2', details: [{ path: 'baseUrl', message: 'x', reason: 'unreachable' }] })
+  const said = (offered: boolean) => [
+    en(relayAdvice(gitLabRefusal(blocked), offered).fieldProblems!.address!.key),
+    en(relayAdvice(bitbucketRefusal(silent, { address: 'https://bitbucket.contoso.test/projects/SHOP' }), offered).key),
+  ]
+  expect(said(true)[0]).toContain('Connect this server through a relay.')
+  for (const words of said(true)) expect(words).not.toContain('ask Nexgile')
+  for (const words of said(false)) expect(words).toMatch(/relay.*not turned on for you yet: ask Nexgile for it\.$/)
+  // words that name no relay stay as they are
+  expect(relayAdvice(gitLabRefusal(silent), false)).toEqual(gitLabRefusal(silent))
 })

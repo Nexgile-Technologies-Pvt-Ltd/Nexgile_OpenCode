@@ -122,6 +122,8 @@ start the relay again:
 An Owner or Admin opens **Settings**, **Git**, **Connect through a relay**, and chooses the server. Nexgile reads the list of the repositories
 through the relay and shows them. From then on they are chosen for a workspace or a project like any others.
 
+**Connect through a relay** is not on the page? Then it is not turned on for your organisation yet. Ask Nexgile for it.
+
 After a change of `"repositories"` and a restart of the relay, the list follows by itself within a few minutes. **Refresh list** does it at once.
 
 ## Let the Git server tell what happens

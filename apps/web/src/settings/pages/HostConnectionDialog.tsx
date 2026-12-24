@@ -11,13 +11,14 @@ import { ExternalLink } from 'lucide-react'
 import { createIdempotencyKey, type CreateConnectionBody, type GitInstallation, type RotateTokenBody } from '@nexgile/platform-client'
 import { guidePath, type GuideId } from '../../guides/guides'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { flagsStore } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { useCheckedForm, type CheckedFormOptions } from '../components/use-checked-form'
 import { reportSettingsProblem } from '../settings-crash'
-import type { HostRefusal } from './host-connection-model'
+import { relayAdvice, type HostRefusal } from './host-connection-model'
 
 /** What a create or a new credential answered. */
 export interface HostConnected {
@@ -64,7 +65,7 @@ export function HostConnectionDialog<F extends Record<K, string>, K extends stri
       onSaved({ installation: answer.installation, repositories: answer.repositories.length, warnings: answer.warnings })
     },
     describe(error, typed) {
-      const found = form.describe(error, typed)
+      const found = relayAdvice(form.describe(error, typed), flagsStore.isSetOn(org.orgId, 'cloud.git_relay'))
       if (found.key.startsWith('web.common.unexpected')) reportSettingsProblem(error, 'git')
       return found
     },
