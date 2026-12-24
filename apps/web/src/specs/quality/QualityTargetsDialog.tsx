@@ -14,7 +14,7 @@ import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { QUALITY_SYSTEM_NAMES, QUALITY_SYSTEMS, type QualitySystem, type QualityTopic } from '@nexgile/spec-model/quality-catalogue'
 import {
   exampleOfBlank,
-  fillQualitySentence,
+  fillQualitySentence, writeQualityNumber,
   QUALITY_ANSWER_MAX_CHARS,
   QUALITY_PROOF_MAX_CHARS,
   QUALITY_REASON_MAX_CHARS,
@@ -81,7 +81,7 @@ function QuestionCard({ entry, language, system, called, draft, said, issues, te
   const { t } = useTranslation()
   const id = useId()
   const usual = usualFor(entry, system)
-  const words = (issue: QualityAnswerIssue, min?: number, max?: number) => t(ISSUE_KEYS[issue.problem], { word: issue.detail ?? '', min, max })
+  const words = (issue: QualityAnswerIssue, min?: number, max?: number) => t(ISSUE_KEYS[issue.problem], { word: issue.detail ?? '', min, max, example: writeQualityNumber(99.5, language) })
   const ofBlank = (blank: string) => issues.find((i) => i.blank === blank)
   const own = issues.filter((i) => i.blank === undefined && i.problem !== 'no_reason')
   const noReason = issues.find((i) => i.problem === 'no_reason')

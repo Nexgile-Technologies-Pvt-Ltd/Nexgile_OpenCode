@@ -21960,7 +21960,7 @@
   "specs.quality.problem.entryGone": "This question was changed meanwhile. Close this window and open it again.",
   "specs.quality.problem.marks": "Leave out the characters { } < and >.",
   "specs.quality.problem.noReason": "Say why, so that whoever approves this can agree or not.",
-  "specs.quality.problem.notANumber": "Write a number in digits.",
+  "specs.quality.problem.notANumber": "Write a number in digits, such as {{example}}.",
   "specs.quality.problem.notARequirement": "With these answers the sentence does not read as a requirement. Look at the words you filled in.",
   "specs.quality.problem.notATime": "Write a time of day, such as 22:00.",
   "specs.quality.problem.tooLarge": "The largest value is {{max}}.",

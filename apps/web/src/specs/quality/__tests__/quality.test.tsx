@@ -209,7 +209,9 @@ describe('the dialog', () => {
     const draft = change(choose(shop(), 'answer-time', 'target'), 'answer-time', { answers: { ...examples('answer-time'), [entryNamed('answer-time').blanks[0]!.id]: 'many' } })
     const html = form(draft, { issues: answered(PRODUCT, draft, 'en').issues })
     expect(html).toContain('data-quality-problem="not_a_number"')
-    expect(textOf(html)).toContain('Write a number in digits.')
+    // a comma is no decimal point in an English document, and the other way round: the example shows which one it is
+    expect(textOf(html)).toContain('Write a number in digits, such as 99.5.')
+    expect(textOf(form(draft, { language: 'de', issues: answered(PRODUCT, draft, 'de').issues }))).toContain('Write a number in digits, such as 99,5.')
     const invalid = /<input id="([^"]+)"[^>]*aria-invalid="true" aria-describedby="([^"]+)"/.exec(html)!
     expect(invalid[2]).toBe(`${invalid[1]}-problem`)
     expect(html).toContain(`id="${invalid[2]}"`)
