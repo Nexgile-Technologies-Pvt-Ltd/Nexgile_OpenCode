@@ -34,7 +34,8 @@ export function UnsentChangesBanner({ text, reason = 'changed', onDismiss, clipb
   }
   return (
     <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-unsent-banner={reason}>
-      <span className="min-w-0 flex-1">{t(reason === 'noAccess' ? 'specs.editor.status.unsentNoAccess' : 'specs.editor.status.unsentNotSaved')}</span>
+      {/* in the narrow column beside the outline the buttons go below the words, which else stood one to a line */}
+      <span className="min-w-0 flex-1 basis-64" data-unsent-words="">{t(reason === 'noAccess' ? 'specs.editor.status.unsentNoAccess' : 'specs.editor.status.unsentNotSaved')}</span>
       <button type="button" className="rounded border border-border px-2 py-0.5" onClick={() => void copy()} data-copy-unsent="">
         {t('specs.editor.status.copyUnsent')}
       </button>

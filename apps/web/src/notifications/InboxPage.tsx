@@ -140,7 +140,7 @@ export default function InboxPage() {
 
       {inbox.status === 'error' && (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive-tint p-4 text-label-sm text-destructive">
-          <span className="min-w-0 flex-1">{t('web.notifications.error.load')}</span>
+          <span className="min-w-0 flex-1 basis-64">{t('web.notifications.error.load')}</span>
           <SecondaryButton onClick={() => void inbox.reload()}>{t('web.notifications.retry')}</SecondaryButton>
         </div>
       )}

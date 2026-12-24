@@ -117,6 +117,12 @@ test('AC13: demoted to Commenter while offline with unsent edits: Copy my unsent
   const banner = editor.locator('[data-unsent-banner]')
   await expect(banner).toBeVisible({ timeout: BACK_WITHIN })
   await expect(banner).toContainText(en('specs.editor.status.unsentNotSaved'))
+  // in a narrow window, or the narrow column that the outline, the panels and the agent leave: the buttons stand below the words
+  const size = editor.viewportSize()!
+  await editor.setViewportSize({ width: 360, height: size.height })
+  const lines = await banner.locator('[data-unsent-words]').evaluate((words) => Math.round(words.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(words).lineHeight)))
+  expect(lines).toBeLessThanOrEqual(4)
+  await editor.setViewportSize(size)
   await banner.locator('[data-copy-unsent]').click()
   await expect(banner.locator('[data-copy-result]')).toHaveText(en('specs.editor.status.copied'))
   // Chromium lets the test read the clipboard back; in Firefox and WebKit the page cannot read it without a paste
