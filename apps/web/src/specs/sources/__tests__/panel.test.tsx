@@ -165,6 +165,8 @@ describe('a source in the list', () => {
     expect(shared).not.toContain('/items/')
     expect(textOf(shared)).toContain('SHOP-7 Ask the bank')
     expect(view([source({ kind: 'comment', name: 'Ben', refId: ORG, ...other, quote: 'Ten days is the law.' })])).toContain('data-source-comment')
+    const byAgent = view([source({ kind: 'comment', name: 'Ben', comment: { source: 'agent', sourceRef: { model: 'm' } }, refId: ORG, ...other, quote: 'I assumed ten days.' })])
+    expect(textOf(byAgent)).toContain("Comment by Ben's agent")
     const statement = textOf(view([source({ kind: 'statement', name: null, ...other, quote: 'Decided by <b>Ana</b>' })]))
     expect(statement).toContain('Decided by <b>Ana</b>')
   })

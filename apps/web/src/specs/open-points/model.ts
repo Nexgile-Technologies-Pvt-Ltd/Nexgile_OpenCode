@@ -22,7 +22,7 @@ import {
 } from '@nexgile/platform-client'
 import { codeOf, detailNumber, detailsOf, reasonOf } from '../../shell/errors'
 import { checkTarget, emptyValues, targetOf, type AddFaults, type AddValues, type TargetKind } from '../sources/add-source'
-import { SOURCE_PROBLEM_KEYS, ticketName } from '../sources/model'
+import { commentName, SOURCE_PROBLEM_KEYS, ticketName } from '../sources/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -126,7 +126,7 @@ export const isOverdue = (p: Pick<OpenPoint, 'state' | 'dueOn'>, now: number): b
 /** What a side is called: its file, page, item or document, or that the reader cannot open it. */
 export function sideName(side: OpenPointSide, t: Translate): string {
   if (!side.readable) return t('specs.sources.notOpen')
-  if (side.kind === 'comment') return side.name ? t('specs.sources.commentBy', { name: side.name }) : t('specs.sources.kind.comment')
+  if (side.kind === 'comment') return side.name ? commentName(side.name, side.comment, t) : t('specs.sources.kind.comment')
   if (side.kind === 'statement') return t('specs.sources.kind.statement')
   if (side.kind === 'ticket' && side.name) return ticketName(side.name, t)
   if (side.kind === 'document' && !side.document) return t('specs.openPoints.side.documentGone', { name: side.name ?? '' })

@@ -60,6 +60,7 @@ import {
   type OpenPointState,
   type RequirementSource,
   type RequirementSourceCode,
+  type RequirementSourceComment,
   type RequirementSourceConfigRow,
   type RequirementSourceKind,
   type RequirementSourceOrigin,
@@ -754,15 +755,15 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       where i.org_id = ${tx.orgId} and i.project_id = ${projectId} and i.id = any(${uuidArray(itemIds)}::uuid[])`
     for (const i of found) items.set(i.id, i)
   }
-  const comments = new Map<string, { author: string | null; body: string; readable: boolean }>()
+  const comments = new Map<string, RequirementSourceComment & { author: string | null; body: string; readable: boolean }>()
   const commentIds = refs('comment')
   if (commentIds.length > 0) {
     // a comment of this document is read by everyone who reads the document (EDT-7's shares too), others with a role
-    const found = await tx.named('specs.sources.comments')<{ id: string; author: string | null; body: string; documentId: string }>`
-      select c.id, u.display_name as author, left(c.body, ${COMMENT_CHARS + 1}) as body, t.document_id as "documentId"
+    const found = await tx.named('specs.sources.comments')<Pick<RequirementSourceComment, 'source'> & { id: string; author: string | null; sourceRef: RequirementSourceComment['sourceRef'] | null; body: string; documentId: string }>`
+      select c.id, u.display_name as author, c.source, c.source_ref as "sourceRef", left(c.body, ${COMMENT_CHARS + 1}) as body, t.document_id as "documentId"
       from spec_comments c join spec_comment_threads t on t.id = c.thread_id and t.org_id = c.org_id left join users u on u.id = c.author_user_id
       where c.org_id = ${tx.orgId} and t.project_id = ${projectId} and c.id = any(${uuidArray(commentIds)}::uuid[])`
-    for (const c of found) comments.set(c.id, { author: c.author, body: c.body, readable: role || c.documentId === documentId })
+    for (const c of found) comments.set(c.id, { author: c.author, source: c.source, sourceRef: c.sourceRef ?? {}, body: c.body, readable: role || c.documentId === documentId })
   }
   const attachments = new Set<string>()
   const attachmentIds = refs('attachment')
@@ -863,7 +864,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
         const comment = r.refId ? comments.get(r.refId) : undefined
         if (comment ? comment.readable : role) {
           const body = oneLine(comment?.body ?? '')
-          return full({ name: comment?.author?.slice(0, 200) ?? null, quote: body ? (Array.from(body).length > COMMENT_CHARS ? `${cutChars(body, COMMENT_CHARS - 1)}…` : body) : null })
+          return full({ name: comment?.author?.slice(0, 200) ?? null, quote: body ? (Array.from(body).length > COMMENT_CHARS ? `${cutChars(body, COMMENT_CHARS - 1)}…` : body) : null, ...(comment ? { comment: { source: comment.source, sourceRef: comment.sourceRef } } : {}) })
         }
         break
       }

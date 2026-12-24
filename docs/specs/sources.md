@@ -47,7 +47,8 @@ counts. Anyone else gets its place, its kind and its date, and nothing more:
   because its original was deleted, or for legal reasons, they go too, and the source says since when
   ([removed-files.md](removed-files.md#what-goes));
 - a work item or a comment: a role on the project (a comment on the same document: everyone who reads the document).
-  The text of a comment is read when the source is shown, so a deleted comment leaves none;
+  The text of a comment is read when the source is shown, so a deleted comment leaves none; one that an agent or an
+  automation wrote for somebody says so ("Comment by Ben's agent");
 - a file attached to a chat: the person whose chat it is;
 - a web page or a statement: everyone who reads the document;
 - lines of code, a frame in Figma with its pictures, a copied ticket with its comments, what was measured, and an open point: a role on the

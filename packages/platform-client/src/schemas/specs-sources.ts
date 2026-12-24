@@ -418,6 +418,10 @@ export const RequirementSourceConfirmed = z.strictObject({
 })
 export type RequirementSourceConfirmed = z.infer<typeof RequirementSourceConfirmed>
 
+/** Who wrote a comment for its author: `person` themselves, or the program it names (`commentAuthor` puts it in words). */
+export const RequirementSourceComment = z.strictObject({ source: z.enum(SUGGESTION_SOURCES), sourceRef: SuggestionSourceRef })
+export type RequirementSourceComment = z.infer<typeof RequirementSourceComment>
+
 export const RequirementSource = z.strictObject({
   id: Id,
   documentId: Id,
@@ -492,6 +496,8 @@ export const RequirementSource = z.strictObject({
   shared: RequirementSourceShared.optional(),
   /** DBR-10: of a source of the kind `observation`. Absent for another kind. */
   observation: RequirementSourceObservation.optional(),
+  /** Of a source of the kind `comment`: whether its author wrote it, or a program for them (their agent, an automation). Absent for another kind. */
+  comment: RequirementSourceComment.optional(),
   /** TRC-5: of a statement taken from a reply to a question (`refId`, the comment): who wrote it, and when. Absent for any other. */
   said: z.strictObject({ byName: z.string().max(200).nullable(), at: Timestamp }).optional(),
   createdBy: Id.nullable(),

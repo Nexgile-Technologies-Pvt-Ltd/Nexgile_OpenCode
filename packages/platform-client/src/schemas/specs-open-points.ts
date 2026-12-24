@@ -50,7 +50,7 @@ import { Id, Timestamp } from './common.ts'
 import { FEATURE_RULE_LIMITS } from './specs-feature-rules.ts'
 import { isOddityKind, OPEN_POINT_KINDS, OPEN_POINT_STATES, RULE_FIX_STAGES, RULE_VERDICTS } from './specs-open-point-kinds.ts'
 import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_STATUSES } from './specs-work-items.ts'
-import { CodePath, REQUIREMENT_SOURCE_FILE_STATES, REQUIREMENT_SOURCE_LIMITS, RequirementSourceCode, WordsTarget } from './specs-sources.ts'
+import { CodePath, REQUIREMENT_SOURCE_FILE_STATES, REQUIREMENT_SOURCE_LIMITS, RequirementSourceCode, RequirementSourceComment, WordsTarget } from './specs-sources.ts'
 import { SUGGESTION_SOURCES } from './specs-suggestions.ts'
 import { OPEN_POINT_TESTS_LISTED, OpenPointTest } from './specs-rule-tests.ts'
 import { TEST_BUG_STATUSES } from './specs-tests.ts'
@@ -312,6 +312,8 @@ export const OpenPointSide = z.strictObject({
   refId: Id.nullable(),
   url: z.string().max(REQUIREMENT_SOURCE_LIMITS.urlChars).nullable(),
   headingPath: z.array(z.string().max(REQUIREMENT_SOURCE_LIMITS.headingChars)).max(REQUIREMENT_SOURCE_LIMITS.headings).nullable(),
+  /** Of the kind `comment`: whether its author wrote it, or a program for them. Absent for another kind. */
+  comment: RequirementSourceComment.optional(),
   /** Of the kind `document`; null once it is deleted. */
   document: OpenPointDocument.nullable(),
   /** The day a person gave, else the day the file's version was added. */

@@ -28,7 +28,7 @@ import { suggestionAuthorLabel } from '../suggestions/marks-view'
 import { CodeLines } from './CodeLines'
 import { ConfigCellView } from './ConfigCellView'
 import { FrameView } from './FrameView'
-import { askedOf, ASSUMPTION_KEYS, assumptionOf, groupName, HIDDEN_KEYS, SOURCE_KIND_KEYS, ticketName, ticketStateKey, toCheck, type SourceGroup } from './model'
+import { askedOf, ASSUMPTION_KEYS, assumptionOf, commentName, groupName, HIDDEN_KEYS, SOURCE_KIND_KEYS, ticketName, ticketStateKey, toCheck, type SourceGroup } from './model'
 import { MeasurementLines } from './MeasurementLines'
 import { PassageChange, StillRight } from './PassageChange'
 import { SourceEnds, SourceValidity } from './SourceValidity'
@@ -292,7 +292,7 @@ function TicketFacts({ ticket }: { ticket: RequirementSourceTicket }) {
 /** What a source is called: a name, a page's address, the start of what a person said. */
 export function nameOf(source: RequirementSource, t: Translate): string {
   if (!source.readable) return t(source.notShared ? 'specs.knowledge.notShared.title' : 'specs.sources.notOpen')
-  if (source.name) return source.kind === 'comment' ? t('specs.sources.commentBy', { name: source.name }) : source.kind === 'ticket' ? ticketName(source.name, t) : source.name
+  if (source.name) return source.kind === 'comment' ? commentName(source.name, source.comment, t) : source.kind === 'ticket' ? ticketName(source.name, t) : source.name
   if (source.url) return source.url
   if (source.fileState === 'not_in_project') return t('specs.sources.fileNotHere')
   return t(SOURCE_KIND_KEYS[source.kind])

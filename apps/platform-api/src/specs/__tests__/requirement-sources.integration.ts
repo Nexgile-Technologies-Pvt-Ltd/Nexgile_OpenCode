@@ -249,7 +249,10 @@ describe('adding a source', () => {
     const thread = await w.call(P.commenter, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/comment-threads`, { anchor: { type: 'document' }, body: 'Fourteen days, please.' })
     expect(thread.status).toBe(201)
     const comment = await added(P.editor, doc.id, { anchor: '1.1', target: { kind: 'comment', commentId: thread.body.comments[0].id } })
-    expect(comment).toMatchObject({ kind: 'comment', quote: 'Fourteen days, please.' })
+    expect(comment).toMatchObject({ kind: 'comment', quote: 'Fourteen days, please.', comment: { source: 'person', sourceRef: {} } })
+    // what an agent wrote for somebody is not said to be theirs
+    await w.t.admin`update spec_comments set source = 'agent', source_ref = '{"model":"m"}' where id = ${thread.body.comments[0].id}`
+    expect((await list(P.viewer, doc.id)).find((s) => s.kind === 'comment')).toMatchObject({ name: comment.name, comment: { source: 'agent', sourceRef: { model: 'm' } } })
     // a deleted comment leaves nothing of its text
     await w.t.admin`update spec_comments set body = '', deleted_at = now() where id = ${thread.body.comments[0].id}`
     expect((await list(P.viewer, doc.id)).find((s) => s.kind === 'comment')).toMatchObject({ readable: true, quote: null })

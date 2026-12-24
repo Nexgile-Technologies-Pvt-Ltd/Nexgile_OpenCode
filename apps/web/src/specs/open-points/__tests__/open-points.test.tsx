@@ -78,6 +78,8 @@ describe('words and filters', () => {
     expect(sideName(side(), t)).toBe('Refund policy.md')
     expect(sideName(side({ readable: false, name: null }), t)).toBe('A source you cannot open')
     expect(sideName(side({ ...none, kind: 'comment', name: 'Eddie' }), t)).toBe('Comment by Eddie')
+    expect(sideName(side({ ...none, kind: 'comment', name: 'Eddie', comment: { source: 'person', sourceRef: {} } }), t)).toBe('Comment by Eddie')
+    expect(sideName(side({ ...none, kind: 'comment', name: 'Eddie', comment: { source: 'agent', sourceRef: {} } }), t)).toBe("Comment by Eddie's agent")
     expect(sideName(side({ ...none, kind: 'web', name: null, url: 'https://example.test/p' }), t)).toBe('https://example.test/p')
     expect(sideName(side({ ...none, kind: 'document', name: 'Tech' }), t)).toBe('Tech (deleted)')
   })

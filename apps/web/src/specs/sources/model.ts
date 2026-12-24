@@ -2,7 +2,8 @@
  * What the spec page works out about the sources of requirements (TRC-1.3, docs/specs/sources.md): where each source
  * stands in the text as it is on the screen, the groups the panel lists, and the words for places, kinds and refusals.
  */
-import type { CodeSourceState, KnowledgeStateMark, RequirementSource, RequirementSourceCode, RequirementSourceKind, RequirementSourceProblem, RequirementSourceTicket } from '@nexgile/platform-client'
+import type { CodeSourceState, KnowledgeStateMark, RequirementSource, RequirementSourceCode, RequirementSourceComment, RequirementSourceKind, RequirementSourceProblem, RequirementSourceTicket } from '@nexgile/platform-client'
+import { writtenFor } from '@nexgile/shared/specs/comment-author'
 import { compareAnchorIds, findSourceAnchor, followRememberedAnchors, kindOfAnchorId, writtenAnchorId, type RememberedAnchor, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { codeOf, detailNumber, detailString, statusOf } from '../../shell/errors'
 import { sharedToCheck } from '../shared-requirements/to-check'
@@ -145,6 +146,9 @@ export function ticketName(name: string, t: (key: string, values?: Record<string
   const m = /^(.+) #(\d{1,9})$/.exec(name)
   return m ? t('specs.sources.ticket.comment', { ticket: m[1], number: Number(m[2]) }) : name
 }
+
+/** "Comment by Ben", or "Comment by Ben's agent" of one that a program wrote for them. */
+export const commentName = (person: string, comment: RequirementSourceComment | undefined, t: Translate): string => t('specs.sources.commentBy', { name: comment ? writtenFor(person, comment, t) : person })
 
 /** What became of the words of a ticket or a comment since they were named; nothing while they are there. */
 export function ticketStateKey({ comment, state }: Pick<RequirementSourceTicket, 'comment' | 'state'>): string | null {
