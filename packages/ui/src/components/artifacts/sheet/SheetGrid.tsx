@@ -576,55 +576,60 @@ export function SheetGrid({
       data-sheet-tab={sheet.name}
       data-sheet-range={rangeKey(selection)}
     >
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-subtle px-2">
-        <span className="w-14 shrink-0 font-mono text-[12px] text-secondary" aria-label={t('sheet.activeCell')} data-sheet-active-cell="">
-          {rangeKey(selection)}
-        </span>
-        <span aria-hidden className="text-tertiary italic">
-          fx
-        </span>
-        <input
-          aria-label={t('sheet.formulaBar')}
-          data-sheet-formula-bar=""
-          className="h-7 min-w-0 flex-1 rounded-sm border border-subtle bg-transparent px-2 font-mono text-[12px] outline-none focus:border-accent"
-          value={editing ? editing.text : cellInputText(activeCell)}
-          readOnly={readOnly}
-          onFocus={() => {
-            if (!editing && !readOnly) setEditing({ text: cellInputText(activeCell), in: 'bar' })
-          }}
-          onChange={(e) => setEditing({ text: e.target.value, in: 'bar' })}
-          onKeyDown={onEditorKeyDown}
-        />
-        {!readOnly && (
-          <>
-            <select
-              aria-label={t('sheet.numberFormat')}
-              className="h-7 rounded-sm border border-subtle bg-transparent px-1 text-[12px]"
-              value={activeFormat === 'currency' ? activeCurrency : activeFormat}
-              onChange={(e) => {
-                const isCurrency = currencies.includes(e.target.value)
-                change(isCurrency ? setRangeFormat(content, activeIndex, selection, 'currency', e.target.value) : setRangeFormat(content, activeIndex, selection, e.target.value as SheetFormat))
-              }}
-            >
-              {SHEET_FORMATS.map((fmt) => fmt === 'currency'
-                ? currencies.map((code) => (
-                    <option key={code} value={code}>
-                      {t('sheet.format.currency', { currency: currencyPrefix(code).trim() })}
-                    </option>
-                  ))
-                : (
-                    <option key={fmt} value={fmt}>
-                      {t(`sheet.format.${fmt}`)}
-                    </option>
-                  ))}
-            </select>
-            <TurnIconButton aria-label={t('sheet.sortAscending')} tooltip icon={<ArrowDownAZ />} onClick={() => sort('asc')} />
-            <TurnIconButton aria-label={t('sheet.sortDescending')} tooltip icon={<ArrowDownZA />} onClick={() => sort('desc')} />
-            <TurnIconButton aria-label={t('sheet.fillDown')} tooltip icon={<ArrowDownToLine />} onClick={() => change(fillDown(content, activeIndex, selection))} />
-          </>
-        )}
-        {onExportCsv && <TurnIconButton aria-label={t('sheet.exportCsv')} tooltip icon={<FileText />} onClick={() => onExportCsv(activeIndex)} />}
-        {onExportXlsx && <TurnIconButton aria-label={t('sheet.exportXlsx')} tooltip icon={<FileSpreadsheet />} onClick={onExportXlsx} />}
+      {/* In a narrow panel the tools take a line of their own: the formula bar keeps room to type in */}
+      <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-1 border-b border-subtle px-2 py-1">
+        <div className="flex min-w-52 flex-1 items-center gap-1">
+          <span className="w-14 shrink-0 font-mono text-[12px] text-secondary" aria-label={t('sheet.activeCell')} data-sheet-active-cell="">
+            {rangeKey(selection)}
+          </span>
+          <span aria-hidden className="text-tertiary italic">
+            fx
+          </span>
+          <input
+            aria-label={t('sheet.formulaBar')}
+            data-sheet-formula-bar=""
+            className="h-7 min-w-0 flex-1 rounded-sm border border-subtle bg-transparent px-2 font-mono text-[12px] outline-none focus:border-accent"
+            value={editing ? editing.text : cellInputText(activeCell)}
+            readOnly={readOnly}
+            onFocus={() => {
+              if (!editing && !readOnly) setEditing({ text: cellInputText(activeCell), in: 'bar' })
+            }}
+            onChange={(e) => setEditing({ text: e.target.value, in: 'bar' })}
+            onKeyDown={onEditorKeyDown}
+          />
+        </div>
+        <div className="flex min-w-0 items-center gap-1">
+          {!readOnly && (
+            <>
+              <select
+                aria-label={t('sheet.numberFormat')}
+                className="h-7 rounded-sm border border-subtle bg-transparent px-1 text-[12px]"
+                value={activeFormat === 'currency' ? activeCurrency : activeFormat}
+                onChange={(e) => {
+                  const isCurrency = currencies.includes(e.target.value)
+                  change(isCurrency ? setRangeFormat(content, activeIndex, selection, 'currency', e.target.value) : setRangeFormat(content, activeIndex, selection, e.target.value as SheetFormat))
+                }}
+              >
+                {SHEET_FORMATS.map((fmt) => fmt === 'currency'
+                  ? currencies.map((code) => (
+                      <option key={code} value={code}>
+                        {t('sheet.format.currency', { currency: currencyPrefix(code).trim() })}
+                      </option>
+                    ))
+                  : (
+                      <option key={fmt} value={fmt}>
+                        {t(`sheet.format.${fmt}`)}
+                      </option>
+                    ))}
+              </select>
+              <TurnIconButton aria-label={t('sheet.sortAscending')} tooltip icon={<ArrowDownAZ />} onClick={() => sort('asc')} />
+              <TurnIconButton aria-label={t('sheet.sortDescending')} tooltip icon={<ArrowDownZA />} onClick={() => sort('desc')} />
+              <TurnIconButton aria-label={t('sheet.fillDown')} tooltip icon={<ArrowDownToLine />} onClick={() => change(fillDown(content, activeIndex, selection))} />
+            </>
+          )}
+          {onExportCsv && <TurnIconButton aria-label={t('sheet.exportCsv')} tooltip icon={<FileText />} onClick={() => onExportCsv(activeIndex)} />}
+          {onExportXlsx && <TurnIconButton aria-label={t('sheet.exportXlsx')} tooltip icon={<FileSpreadsheet />} onClick={onExportXlsx} />}
+        </div>
       </div>
 
       <div

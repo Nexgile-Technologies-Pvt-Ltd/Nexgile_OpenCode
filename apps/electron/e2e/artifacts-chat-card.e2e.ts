@@ -164,6 +164,12 @@ test('ART-21: cards for created and updated artifacts, kept across reload and re
   await window.reload()
   await expect(cards(window)).toHaveCount(4, { timeout: 60_000 })
   await expect(cardFor(window, planId, 2).getByTestId('artifact-card-status')).toHaveText('Document · Version 2')
+  // The chat stands at its end, also once the last cards have drawn their pictures (#1113)
+  await expect.poll(() => cards(window).last().evaluate(card => {
+    let pane = card.parentElement
+    while (pane && !(/auto|scroll/.test(getComputedStyle(pane).overflowY) && pane.scrollHeight > pane.clientHeight)) pane = pane.parentElement
+    return pane ? Math.round(pane.scrollHeight - pane.scrollTop - pane.clientHeight) : 0
+  }), { timeout: 10_000 }).toBeLessThan(20)
 
   // ... and so does an app restart
   await running.app.close()

@@ -122,6 +122,16 @@ test('ART-43: formulas, an edit saved as a version on blur, paste, fill down, ci
   await expect(cell(window, 'B11')).toHaveText('$2,180.00')
   await clickCell(window, 'B11')
   await expect(window.locator('[data-sheet-formula-bar]')).toHaveValue('=SUM(B2:B10)')
+  // In a narrow panel the tools go to a line of their own and leave room to type a formula (#1113)
+  const narrow = await window.locator('[data-sheet-grid]').first().evaluate((grid: HTMLElement) => {
+    grid.style.width = '360px'
+    const bar = grid.querySelector('[data-sheet-formula-bar]')!.getBoundingClientRect().width
+    const right = Math.max(...Array.from(grid.querySelectorAll('button'), b => b.getBoundingClientRect().right)) - grid.getBoundingClientRect().right
+    grid.style.width = ''
+    return { bar, right }
+  })
+  expect(narrow.bar).toBeGreaterThan(200)
+  expect(narrow.right).toBeLessThanOrEqual(0)
   // Selecting a cell already in view does not scroll the grid
   expect(await window.evaluate(() => (document.querySelector('[data-sheet-grid] [role="grid"]')?.parentElement as HTMLElement).scrollTop)).toBe(0)
   await expect(cell(window, 'B2')).toBeInViewport()

@@ -1296,9 +1296,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       // Clear pending scroll and wait for layout to settle
       if (debounceTimer) clearTimeout(debounceTimer)
       debounceTimer = setTimeout(() => {
-        // Skip smooth scroll if we just did an instant scroll (session switch/lazy load)
-        if (Date.now() < skipSmoothScrollUntilRef.current) return
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+        // A chat that was just opened stood at its end before a card in it had its picture: no motion, but the end again
+        const justOpened = Date.now() < skipSmoothScrollUntilRef.current
+        messagesEndRef.current?.scrollIntoView({ behavior: justOpened ? 'instant' : 'smooth' })
       }, 200)
     })
 
