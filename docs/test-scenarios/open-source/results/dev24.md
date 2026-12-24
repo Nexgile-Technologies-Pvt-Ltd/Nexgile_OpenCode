@@ -5,16 +5,16 @@
 The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `d7293fed0f21` (Python), which replaces
 [IBM/IBM-Z-zOS](https://github.com/IBM/IBM-Z-zOS) (REXX, JCL, assembler, Python). How it is done: [README](../README.md).
 
-18 pages pass, 10 were repaired, 0 are blocked, 146 are not checked yet.
+20 pages pass, 17 were repaired, 0 are blocked, 137 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
-| Accounts, organisations, roles and sign-in | 16 of 16 | 139 of 149 | 4 of 16 |
-| Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 46 of 47 | 0 of 18 |
-| Cloud workspaces: chats, terminal, browser, files, AI connections | 0 of 9 | 14 of 40 | 19 of 317 |
-| What Nexgile knows of the code: index, graph, history, search, owners, findings | 0 of 13 | 15 of 60 | 0 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 37 of 139 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 0 of 10 | 8 of 124 | 10 of 152 |
+| Accounts, organisations, roles and sign-in | 16 of 16 | 139 of 149 | 8 of 16 |
+| Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 14 of 18 |
+| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 253 of 313 |
+| What Nexgile knows of the code: index, graph, history, search, owners, findings | 0 of 13 | 15 of 60 | 9 of 9 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 37 of 140 | 1 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 0 of 10 | 8 of 124 | 46 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 15 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 0 of 17 | 11 of 178 | 0 of 0 |
 | From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 6 of 110 | 0 of 10 |
@@ -22,7 +22,7 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 1 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 6 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 9 of 72 | 0 of 0 |
-| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 10 of 122 |
+| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 44 of 122 |
 
 ## Accounts, organisations, roles and sign-in
 
@@ -61,3 +61,84 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | [cloud/code-upload](../../../../docs/cloud/code-upload.md) | pass | Thirteen broken or dangerous archives refused with their reason, two versions compared, network cut in the middle, deleted, viewer reads |
 | [specs/repository](../../../../docs/specs/repository.md) | fixed (`18ef0d56e`) | Export and import on five hosts, conflicts by region and by hand, merge with a reviewer's change, downloads, folders, code owners |
 | [specs/repository-templates](../../../../docs/specs/repository-templates.md) | pass | Six templates right and wrong, five bad name rules, repository started, not granted, given up, connected with its first item |
+
+## Cloud workspaces: chats, terminal, browser, files, AI connections
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [cloud/workspaces-and-runners](../../../../docs/cloud/workspaces-and-runners.md) | fixed (`e57d6c74f`) | Create, start, idle stop, scheduled wake, crash and crash loop, resize, time zone, share, stop and delete with the page open elsewhere, name typed wrong, fourth running workspace refused with the reason, link of a deleted workspace; every role and a person of another organisation |
+| [cloud/working-in-a-workspace](../../../../docs/cloud/working-in-a-workspace.md) | pass | As owner, editor, viewer: five chats at once in the small workspace, two people saving one file, allowed hosts narrowed and tried by the agent, Python 3.11 and 3.12, npm, yarn, pnpm and C built, rename, links with route, waking, crash, offline and signed out |
+| [cloud/browser-and-terminal](../../../../docs/cloud/browser-and-terminal.md) | fixed (`4ef6feb3b`) | Terminal, several shells, a server of the terminal opened by the agent and by hand, files given to a page, copy link, pick, issues, environment with test account, kept sign-in used and forgotten, as owner, editor and viewer; three defects repaired |
+| [cloud/files-in-the-browser](../../../../docs/cloud/files-in-the-browser.md) | fixed (`d57c157ad`) | Tree, editor, preview, search, upload, download, rename, move, delete, conflicts of two people, large, empty, broken and oddly named files, as owner, editor, viewer; a settings file now opens in the editor |
+| [cloud/features-in-the-browser](../../../../docs/cloud/features-in-the-browser.md) | pass | Uploads, downloads, terminal, Browser panel, previews, all shortcuts, blocked notifications, creation in the panel and in its own tab, export as page and PDF, frames site away and Retry, settings files, read-only shortcuts and the notes of what is only in the desktop app |
+| [cloud/scheduled-tasks](../../../../docs/cloud/scheduled-tasks.md) | fixed (`38ba784c5`) | Form with wrong day, 29 February, past and empty time, double press, Plan and Auto; time zones of browser and workspace; a stopped workspace woke on time; edit, run now, history, one thread continued, GitHub event trigger; coordinator as owner makes a task, as editor is refused; viewer reads only; the switch cloud.tasks.start held runs and was counted missed |
+| [cloud/sources](../../../../docs/cloud/sources.md) | fixed (`d81d12ba4`) | Marketplace, catalog and declared servers, sign-in by link (denied, somebody else, twice, blocked window), sign out, tool permissions and a 197k-token answer, API key refused, delete, as owner, editor and viewer; an editor could add a source through the agent, repaired |
+| [cloud/ai-connections](../../../../docs/cloud/ai-connections.md) | fixed (`d92d3fa96`) | First connection as owner, editor and viewer, Skip for now, wrong key, no answer, wrong model, 402 429 500, 20 tests then refused, offline while a form is open keeps what was typed, second connection becomes the default, profiles, shared connection for chosen workspaces only |
+| [cloud/organisation-ai](../../../../docs/cloud/organisation-ai.md) | fixed (`f9d0f06b4`) | Shared connections with chosen workspaces, last error with where, replace key, delete, allowed models and MCP servers with refusals in the workspace, default permissions, default connection, members' own connections, Nexgile's model on, off, twice in a hurry and beside a default; owner, editor refused, viewer reads |
+
+## Not reachable on a local stack
+
+| Route or channel | Why |
+| --- | --- |
+| `LLM_Connection:getUsage` | Only for ChatGPT, OpenRouter, Requesty and Unbound accounts, a real account at another company (#1104) |
+| `LLM_Connection:list` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
+| `LLM_Connection:setWorkspaceDefault` | No screen of the web app calls it: workspace overrides are saved with the workspace settings |
+| `browser-empty-state:launch` | The start page of a browser window of the desktop app sends it; the Browser panel of the web app shows its own start page |
+| `browser-pane:click` | No screen of the web app calls it: a person's clicks and keys go through browser-pane:input and the agent uses its own browser tool inside the runner; both were used |
+| `browser-pane:dock` | The Browser panel of the web app is always docked beside the chat; only the desktop app has browser windows to dock |
+| `browser-pane:evaluate` | No screen of the web app calls it: a person's clicks and keys go through browser-pane:input and the agent uses its own browser tool inside the runner; both were used |
+| `browser-pane:fill` | No screen of the web app calls it: a person's clicks and keys go through browser-pane:input and the agent uses its own browser tool inside the runner; both were used |
+| `browser-pane:focus` | The web app shows no Open window button; only a desktop app has a window of the browser to bring forward |
+| `browser-pane:screenshot` | No screen of the web app calls it: a person's clicks and keys go through browser-pane:input and the agent uses its own browser tool inside the runner; both were used |
+| `browser-pane:scroll` | No screen of the web app calls it: a person's clicks and keys go through browser-pane:input and the agent uses its own browser tool inside the runner; both were used |
+| `browser-pane:select` | No screen of the web app calls it: a person's clicks and keys go through browser-pane:input and the agent uses its own browser tool inside the runner; both were used |
+| `browser-pane:snapshot` | No screen of the web app calls it: a person's clicks and keys go through browser-pane:input and the agent uses its own browser tool inside the runner; both were used |
+| `browser-pane:undock` | The Browser panel of the web app is always docked beside the chat; only the desktop app has browser windows to undock |
+| `chatgpt:cancelOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace; the provider list says so under Only in the desktop app |
+| `chatgpt:completeOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace; the provider list says so under Only in the desktop app |
+| `chatgpt:completeOAuthFromUrl` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace; the provider list says so under Only in the desktop app |
+| `chatgpt:getAuthStatus` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace; the provider list says so under Only in the desktop app |
+| `chatgpt:logout` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace; the provider list says so under Only in the desktop app |
+| `chatgpt:startOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace; the provider list says so under Only in the desktop app |
+| `copilot:cancelOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace; the provider list says so under Only in the desktop app |
+| `copilot:getAuthStatus` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace; the provider list says so under Only in the desktop app |
+| `copilot:logout` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace; the provider list says so under Only in the desktop app |
+| `copilot:startOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace; the provider list says so under Only in the desktop app |
+| `drafts:delete` | No screen of the web app calls it: an empty draft is saved with drafts:set instead |
+| `drafts:get` | No screen of the web app calls it: the drafts are read all at once by drafts:getAll |
+| `file:exists` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
+| `file:openDialog` | The web app answers it itself with the browser's own file chooser and uploads the files; Add files was used in chats and in the Library |
+| `file:readAttachment` | No screen of the web app calls it: attachments are read with file:readUserAttachment |
+| `file:readUserAttachment` | A draft asks for it only when a file has a path on the person's computer; the web app never gets one and keeps the file's content in the draft |
+| `oauth:complete` | In the cloud a sign-in ends at the service's own address (oauth:completeHosted), used with the fake sign-in of a tool server |
+| `pi:getApiKeyProviders` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
+| `projects:deleteAsset` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
+| `projects:listAssets` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
+| `projects:uploadAsset` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
+| `resources:export` | Send to workspace shows only with a second workspace in the same app; a cloud workspace holds exactly one |
+| `resources:import` | Send to workspace shows only with a second workspace in the same app; a cloud workspace holds exactly one |
+| `server:getActiveSessions` | The app has no method for this channel: only a program that talks to a server of its own (the headless server's tools) uses it |
+| `server:getHealth` | The app has no method for this channel: only a program that talks to a server of its own (the headless server's tools) uses it |
+| `server:getStatus` | The app has no method for this channel: only a program that talks to a server of its own (the headless server's tools) uses it |
+| `server:getWorkspaces` | The app has no method for this channel: only a program that talks to a server of its own (the headless server's tools) uses it |
+| `session:getModel` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
+| `sessions:export` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
+| `sessions:getBackgroundTaskOutput` | Only a chat on the Claude agent has background tasks in this panel, and that needs a real Anthropic account (#1104) |
+| `sessions:getMetadata` | Only the desktop app's quick window (CraftyApp) asks for it; the web app has no quick window |
+| `sessions:getNotes` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
+| `sessions:import` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
+| `sessions:killShell` | The app has no method for this channel: only a program that talks to a server of its own (the headless server's tools) uses it |
+| `sessions:markAllRead` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
+| `sessions:setNotes` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
+| `sessions:stopBackgroundTask` | Only a chat on the Claude agent has background tasks in this panel, and that needs a real Anthropic account (#1104) |
+| `shell:openFile` | The web app answers it itself with a download of the file, used from the editor and from chats |
+| `shell:openUrl` | The web app opens the link in a new browser tab itself, used from chats and from the Browser panel |
+| `shell:showInFolder` | The web app answers it itself with the file's path and the buttons Copy path and Download |
+| `sources:create` | No screen of the web app calls it: the agent and the MCP page add sources by other functions |
+| `sources:test` | No screen of the web app calls it: sources are tested by the agent's tool source_test |
+| `system:versions` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
+| `tasks:list` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
+| `tasks:validate` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
+| `window:getMode` | The web app answers it itself: there is one window, the browser tab |
+| `window:getWorkspace` | The web app answers it itself: the workspace is the one in the page's address |
+| `workspaces.rpc` | This is the WebSocket itself; it carried every chat of this test, but a socket upgrade is not written as a request line, so the count stays 0 |
