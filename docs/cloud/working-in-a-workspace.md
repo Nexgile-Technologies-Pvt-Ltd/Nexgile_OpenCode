@@ -36,7 +36,8 @@ it find the repositories by themselves:
 - **The editor** checks each file with the language server of the repository the file is in.
 - **Run and Debug** lists the configurations of every repository's `.vscode/launch.json`, with the repository's name when
   more than one has some. It debugs JavaScript, TypeScript and Python without anything to install: a Python program
-  runs with the virtual environment (`.venv` or `venv`) of its folder or one above, which needs no `debugpy`.
+  runs with the virtual environment (`.venv` or `venv`) of its folder or one above, which needs no `debugpy`. It names
+  the configurations it cannot start, such as those of .NET.
 
 To let the agent work in one repository only, choose it with the folder button under the message box.
 

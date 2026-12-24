@@ -36,14 +36,18 @@ export function startOrContinue({ debugKey, root, activeFile }: DebugCommandsOpt
   }
   if (state?.status === 'running' || state?.status === 'starting') return
   showDebugView()
-  const config = debugStore.resolveLaunch(root, activeFile)
+  void start({ debugKey, root, activeFile }, noTarget)
+}
+
+async function start({ debugKey, root, activeFile }: DebugCommandsOptions, noTarget: string): Promise<void> {
+  const config = await debugStore.launchNow(root, activeFile)
   if (!config) {
     debugStore.appendConsole(debugKey, 'important', `${noTarget}\n`)
     return
   }
   // Run what the editor shows: save the program first if it has unsaved edits.
-  const save: Promise<unknown> = fileModels.isDirty(config.program) ? fileModels.save(config.program) : Promise.resolve()
-  void save.catch(() => {}).then(() => debugStore.start(debugKey, config))
+  if (fileModels.isDirty(config.program)) await fileModels.save(config.program).catch(() => {})
+  await debugStore.start(debugKey, config)
 }
 
 export function useDebugCommands(options: DebugCommandsOptions): void {
