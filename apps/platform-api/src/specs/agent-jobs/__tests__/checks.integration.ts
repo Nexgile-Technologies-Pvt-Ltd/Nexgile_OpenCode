@@ -399,6 +399,27 @@ describe('analyze requirements', () => {
     expect(md.text).toContain('without an authenticated request')
   })
 
+  test('#1121: two rewritten criteria of one list are two suggestions, and one is accepted without the other', async () => {
+    const spec = await newSpec()
+    const path = `/api/v1/orgs/${A}/documents/${spec.docs.requirements!}`
+    const findings = [
+      { category: 'ambiguity', severity: 'warning', criterionId: '1.2', message: 'Which code?', rewrite: 'IF a request arrives with an ended session THEN THE system SHALL answer 401 session_expired.' },
+      { category: 'ambiguity', severity: 'warning', criterionId: '1.1', message: 'Which requests count?', rewrite: 'WHEN 30 minutes pass without an authenticated request from the session THEN THE system SHALL end the session.' },
+    ]
+    script = () => ({ reply: fenced({ findings }) })
+    const before = (await api.call(P.owner, 'GET', `${path}/markdown`)).text
+    const id = await created(P.editor, { kind: 'analyze_requirements', specId: spec.specId })
+    expect((await dispatchAll()).filter(Boolean).map((e) => e!.message)).toEqual([])
+    expect(await jobRow(id)).toMatchObject({ status: 'succeeded', suggestionCount: 2, errorCode: null })
+    const [second, first] = (await api.call(P.viewer, 'GET', jobPath(id))).body.job.result.agent.findings.map((f: { suggestionId: string }) => f.suggestionId)
+    expect(new Set([first, second, undefined]).size).toBe(3)
+    expect((await api.call(P.owner, 'POST', `${path}/suggestions/decide`, { decision: 'accept', ids: [second] })).status).toBe(200)
+    expect((await api.call(P.owner, 'POST', `${path}/suggestions/decide`, { decision: 'reject', ids: [first] })).status).toBe(200)
+    const lines = (text: string) => text.split('\n')
+    const after = (await api.call(P.owner, 'GET', `${path}/markdown`)).text
+    expect(lines(after).filter((line, i) => line !== lines(before)[i])).toEqual([`2. ${findings[0]!.rewrite}`])
+  })
+
   test('C3: a reply with no findings block fails no_verdict; the deterministic findings stay', async () => {
     const spec = await newSpec()
     script = () => ({ reply: kept(`I could not decide ${Bun.randomUUIDv7()}.`) })

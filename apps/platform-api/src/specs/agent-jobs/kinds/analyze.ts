@@ -31,7 +31,7 @@ import { authorizeSpecs } from '../../authz.ts'
 import { framesBeside, framesForJob } from '../../frames/agent.ts'
 import { frameChangesShown } from '../../source-changes/switch.ts'
 import { projectWritingStandard } from '../../templates.ts'
-import { planSuggestions, textBlocks } from '../block-diff.ts'
+import { planSuggestions, type SuggestionPlan } from '../block-diff.ts'
 import { AgentJobTargetGone, invalidTarget, readSpec, readSpecDocument, writeBlockSuggestions } from '../document-kinds.ts'
 import { invalid, type AgentJobKind, type AgentJobsEnv } from '../service.ts'
 import type { AgentJobRow } from '../store.ts'
@@ -86,37 +86,34 @@ export interface AnalyzedFinding extends AnalyzeJobFinding {
 
 /**
  * The agent's findings with the suggestions their rewrites became: one rewrite per criterion (the first; a later
- * different one is `not_placed`), applied together, diffed into whole-block suggestions, and each finding given the
- * suggestion of its criterion's block. Pure but for `write`.
+ * different one is `not_placed`), each a suggestion of its own, in the document's order, so that a person takes one and
+ * leaves the next. Only the words that a rewrite changes are marked (SGN-6), so the suggestions of one list stand beside
+ * each other. Pure but for `write`.
  */
 export async function rewritesToSuggestions(
   base: string,
   kind: SpecDocumentKind,
   findings: AnalyzeJobFinding[],
-  write: (plan: ReturnType<typeof planSuggestions>) => Promise<Array<string | null>>,
-): Promise<{ findings: AnalyzedFinding[]; plan: ReturnType<typeof planSuggestions> }> {
+  write: (plan: SuggestionPlan) => Promise<Array<string | null>>,
+): Promise<{ findings: AnalyzedFinding[]; plan: SuggestionPlan }> {
   const rewrites = new Map<string, string>()
   for (const f of findings) if (f.rewrite && f.criterionId && !rewrites.has(f.criterionId)) rewrites.set(f.criterionId, f.rewrite)
-  const applied = applyCriterionRewrites(base, rewrites)
-  const plan = planSuggestions({ base, reply: applied.markdown, kind })
-  const ids = plan.suggestions.length > 0 ? await write(plan) : []
-  // The base block of each criterion (its first line as written), and the suggestion whose hunk holds that block
-  const lines = base.split(/\r?\n/)
-  const blocks = textBlocks(base, kind)
-  const criterionLine = new Map<string, string>()
-  for (const r of parseRequirementsMd(base).requirements) for (const c of r.criteria) if (!criterionLine.has(c.id)) criterionLine.set(c.id, lines[c.line] ?? '')
-  const suggestionOf = (criterionId: string): string | null => {
-    const line = criterionLine.get(criterionId)?.trim()
-    if (!line) return null
-    const block = blocks.findIndex((b) => b.split(/\r?\n/).some((l) => l.trim() === line))
-    if (block < 0) return null
-    const i = plan.suggestions.findIndex((p) => p.hunk.baseFrom <= block && block < p.hunk.baseTo)
-    return i >= 0 ? (ids[i] ?? null) : null
+  const plan = planSuggestions({ base, reply: base, kind })
+  /** Where in the plan the suggestion of a criterion's rewrite is. */
+  const at = new Map<string, number>()
+  for (const id of new Set(parseRequirementsMd(base).requirements.flatMap((r) => r.criteria.map((c) => c.id)))) {
+    const rewrite = rewrites.get(id)
+    if (rewrite === undefined) continue
+    const alone = planSuggestions({ base, reply: applyCriterionRewrites(base, new Map([[id, rewrite]])).markdown, kind })
+    if (alone.suggestions.length > 0) at.set(id, plan.suggestions.length)
+    plan.suggestions.push(...alone.suggestions)
+    plan.skipped += alone.skipped
   }
+  const ids = plan.suggestions.length > 0 ? await write(plan) : []
   const out: AnalyzedFinding[] = findings.map((f) => {
     if (!f.rewrite || !f.criterionId) return { ...f }
-    const same = rewrites.get(f.criterionId) === f.rewrite && applied.applied.includes(f.criterionId)
-    const id = same ? suggestionOf(f.criterionId) : null
+    const place = rewrites.get(f.criterionId) === f.rewrite ? at.get(f.criterionId) : undefined
+    const id = place === undefined ? null : ids[place]
     return id ? { ...f, suggestionId: id } : { ...f, rewriteDropped: 'not_placed' }
   })
   return { findings: out, plan }

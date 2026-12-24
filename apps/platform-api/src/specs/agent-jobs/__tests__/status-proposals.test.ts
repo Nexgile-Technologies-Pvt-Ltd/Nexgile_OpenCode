@@ -192,23 +192,22 @@ describe('rewritesToSuggestions (A2)', () => {
   const ears = (text: string) => `WHEN ${text} THEN THE system SHALL end the session.`
   const write = (plan: { suggestions: unknown[] }) => Promise.resolve(plan.suggestions.map((_, i) => `sugg-${i + 1}`))
 
-  test('rewrites of one criteria list become one block suggestion, named by each of their findings; another list its own', async () => {
+  test('each rewritten criterion is a suggestion of its own, also in one list, in the order of the document', async () => {
     const findings: AnalyzeJobFinding[] = [
       { category: 'ambiguity', severity: 'warning', criterionId: '1.1', message: 'Which request?', rewrite: ears('30 minutes pass without an authenticated request') },
       { category: 'ambiguity', severity: 'warning', criterionId: '1.2', message: 'Which code?', rewrite: 'IF a request arrives with an ended session THEN THE system SHALL answer 401 session_expired.' },
       { category: 'missing-edge-case', severity: 'warning', criterionId: '2.1', message: 'Clock skew?', rewrite: ears('28 minutes pass by the server clock') },
       { category: 'missing-edge-case', severity: 'info', requirementId: '3', message: 'No limit on kept changes.' },
     ]
-    const { findings: out, plan } = await rewritesToSuggestions(DRAFT_MD, 'requirements', findings, write)
-    expect(plan.suggestions).toHaveLength(2)
-    expect(out[0]!.suggestionId).toBe('sugg-1')
-    expect(out[1]!.suggestionId).toBe('sugg-1')
-    expect(out[2]!.suggestionId).toBe('sugg-2')
+    const { findings: out, plan } = await rewritesToSuggestions(DRAFT_MD, 'requirements', [findings[2]!, findings[0]!, findings[1]!, findings[3]!], write)
+    expect(out.map((f) => f.suggestionId)).toEqual(['sugg-3', 'sugg-1', 'sugg-2', undefined])
     expect(out[3]).toEqual(findings[3]!)
-    // the suggestion holds the rewritten list
-    const after = plan.suggestions.map((s) => JSON.stringify(s)).join('\n')
-    expect(after).toContain('authenticated request')
-    expect(after).toContain('server clock')
+    // each holds its own rewrite and none of the others
+    expect(plan.suggestions.map((s) => ['authenticated request', '401 session_expired', 'server clock'].map((words) => s.markdown.includes(words)))).toEqual([
+      [true, false, false],
+      [false, true, false],
+      [false, false, true],
+    ])
   })
 
   test('a second, different rewrite of the same criterion, and one that changes nothing, are "No fix proposed" (not_placed)', async () => {

@@ -56,6 +56,28 @@ describe('proposeBlocksChange', () => {
     expect(change('One.\n', 'One. Two 🔐.\n')).toMatchObject({ whole: false, accepted: 'One. Two 🔐.\n' })
   })
 
+  test('each of two suggestions in one list marks its own words, and is decided alone', () => {
+    const both = [list('14'), list('12').replace('say why', 'say how')]
+    const suggested = () => {
+      const doc = nodesOf(list('12'))
+      const tr = EditorState.create({ doc }).tr
+      for (const [i, now] of both.entries()) proposeBlocksChange(tr, { id: `s${i}`, from: 0, to: tr.doc.content.size, blocks: nodesOf(now).children })
+      return tr
+    }
+    const waiting = suggestionsIn(suggested().doc)
+    expect([...waiting.values()].map((s) => [s.id, s.deleted, s.inserted, s.parts.some((p) => p.block)])).toEqual([['s0', '12', '14', false], ['s1', 'why', 'how', false]])
+    const decided = (first: 'accept' | 'reject', second: 'accept' | 'reject') => {
+      const tr = suggested()
+      decideSuggestion(tr, 's1', second)
+      decideSuggestion(tr, 's0', first)
+      return serializeSpecDoc(tr.doc, { eol: '\n', finalNewline: true })
+    }
+    expect(decided('accept', 'reject')).toBe(both[0]!)
+    expect(decided('reject', 'accept')).toBe(both[1]!)
+    expect(decided('accept', 'accept')).toBe(list('14').replace('say why', 'say how'))
+    expect(decided('reject', 'reject')).toBe(list('12'))
+  })
+
   test('two criteria that change are two pieces of one suggestion', () => {
     const c = change(list('12'), list('14').replace('say why', 'say how'))
     expect(c).toMatchObject({ parts: 4, whole: false, accepted: list('14').replace('say why', 'say how'), rejected: list('12') })

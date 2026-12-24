@@ -146,8 +146,9 @@ Commenters, Editors, Admins and Owners (anyone who may suggest). It opens the **
   as **Inconsistencies**, **Ambiguities**, **Missing edge cases**, **Structure** and **EARS form**, with the number of
   requirements and acceptance criteria read.
 - The agent then reads the document and the checks' report and adds its own findings to the same groups. Where it
-  proposes a rewrite in EARS form for a criterion it names, the rewrite becomes one suggestion on that criterion's
-  block (the **Spec agent** badge, accepted or rejected like any other); the finding has **Show suggestion**. A rewrite
+  proposes a rewrite in EARS form for a criterion it names, the rewrite becomes a suggestion of its own (the
+  **Spec agent** badge): only the words that change are marked, and you accept one criterion's and reject the next one's,
+  also in the same list. The finding has **Show suggestion**. A rewrite
   that is not in EARS form, names a criterion the document does not have, or cannot be placed is not suggested: its
   finding says **No fix proposed**.
 - When requirements rest on frames in Figma ([figma-frames.md](figma-frames.md)), the agent also reads what these frames show, at

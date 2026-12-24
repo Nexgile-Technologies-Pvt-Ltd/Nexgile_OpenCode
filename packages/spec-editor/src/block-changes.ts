@@ -4,11 +4,11 @@
  * other way is suggested whole (`proposeBlockSuggestion`). Whoever reads a list of ten criteria sees the one number that
  * is new in it, and of a list that got longer the items at its end.
  */
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState, type Transaction } from '@tiptap/pm/state'
 import { serializeSpecDoc } from './codec.ts'
 import { GOES_ON, N } from './nodes.ts'
-import { blockSuggestionOf, decideSuggestion, proposeBlockSuggestion, proposeSuggestion, type ProposedBlockSuggestion, type SuggestionKind } from './suggestions.ts'
+import { blockSuggestionOf, decideSuggestion, proposeBlockSuggestion, proposeSuggestion, suggestionPartKind, type ProposedBlockSuggestion, type SuggestionKind } from './suggestions.ts'
 
 /** A piece of a text block's words, by positions in the document. */
 interface WordChange {
@@ -34,6 +34,18 @@ function inWord(text: string, at: number): boolean {
   return /[\p{L}\p{M}\p{N}_][.,'’-]?$/u.test(before) && /^[.,'’-]?[\p{L}\p{M}\p{N}_]/u.test(after) && !/[.,'’-]{2}/.test(text.slice(Math.max(0, at - 1), at + 1))
 }
 
+/** The words of a text block as the Markdown has them while its suggestions wait; null when none waits in it. */
+function whileWaiting(block: ProseMirrorNode): Fragment | null {
+  const words: ProseMirrorNode[] = []
+  let waits = false
+  block.forEach((node) => {
+    const of = node.marks.filter((mark) => suggestionPartKind(mark) !== null)
+    if (of.length > 0) waits = true
+    if (!of.some((mark) => suggestionPartKind(mark) === 'insert')) words.push(node.mark(node.marks.filter((mark) => !of.includes(mark))))
+  })
+  return waits ? Fragment.fromArray(words) : null
+}
+
 /** The changed words between two blocks of the same shape, from the first; null when more than words changed. */
 function wordChanges(a: ProseMirrorNode, b: ProseMirrorNode, at: number): WordChange[] | null {
   if (a.type.name !== b.type.name || !sameAttrs(a.attrs, b.attrs)) return null
@@ -48,6 +60,8 @@ function wordChanges(a: ProseMirrorNode, b: ProseMirrorNode, at: number): WordCh
     })
     return refused ? null : out
   }
+  // another suggestion that waits in a line which stays is no change of this one
+  if (whileWaiting(a)?.eq(b.content)) return []
   const start = a.content.findDiffStart(b.content)
   if (start === null) return []
   const ends = a.content.findDiffEnd(b.content)!
