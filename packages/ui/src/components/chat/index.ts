@@ -5,6 +5,7 @@
 // Turn utilities (pure functions, no React)
 export * from './turn-utils'
 export * from './follow-up-helpers'
+export { permissionToolName } from './turn/tool-display'
 export { currentActivity, describeActivityNow, summarizeWorkLog, turnFileChanges, type TurnFileChange, type WorkLogSummary } from './turn/work-log-summary'
 
 // Components

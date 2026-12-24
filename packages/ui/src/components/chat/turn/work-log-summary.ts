@@ -16,7 +16,7 @@ import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
 import { fileNameOfPath } from '../../../lib/file-name'
 import type { ActivityItem } from '../TurnCard'
 import { stepWasStopped } from '../turn-utils'
-import { activityDiffStats, computeEditWriteDiffStats, getToolDisplayName } from './tool-display'
+import { activityDiffStats, activityToolName, computeEditWriteDiffStats } from './tool-display'
 
 /** Activities that failed — shown as a "N failed" chip on the collapsed row. A step that was cut off is not among them. */
 export function countFailedActivities(activities: ActivityItem[]): number {
@@ -238,7 +238,7 @@ export function summarizeWorkLog(activities: ActivityItem[]): WorkLogSummary {
         parts.push(i18n.t('turnCard.summary.updatedTodos'))
         break
       default: {
-        const name = group.first.displayName ?? (group.first.toolName ? getToolDisplayName(group.first.toolName) : undefined)
+        const name = activityToolName(group.first)
         parts.push(group.calls === 1 && name ? i18n.t('turnCard.summary.usedTool', { tool: name }) : i18n.t('turnCard.summary.usedTools', { count: group.calls }))
       }
     }
@@ -272,7 +272,7 @@ export function describeActivityNow(activity: ActivityItem): string {
   if (kind === 'todo') return i18n.t('turnCard.now.todo')
   if (activity.intent) return sentenceCase(activity.intent)
   if (kind === 'subtask') return i18n.t('turnCard.now.subtask')
-  const name = activity.displayName ?? (activity.toolName ? getToolDisplayName(activity.toolName) : '')
+  const name = activityToolName(activity)
   return name ? i18n.t('turnCard.now.using', { tool: name }) : i18n.t('turnCard.now.working')
 }
 
@@ -406,7 +406,7 @@ export function describeStep(activity: ActivityItem): StepLabel {
     else if (kind === 'subtask') words = i18n.t('turnCard.summary.ranSubtask')
     else if (activity.intent) words = activity.intent
     else {
-      const name = activity.displayName ?? (activity.toolName ? getToolDisplayName(activity.toolName) : '')
+      const name = activityToolName(activity)
       words = name ? i18n.t('turnCard.summary.usedTool', { tool: name }) : i18n.t('turnCard.now.working')
     }
   }

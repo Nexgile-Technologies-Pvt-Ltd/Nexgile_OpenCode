@@ -6,6 +6,7 @@ import type { PermissionFileChange, PermissionRisk } from '@nexgile/core/types'
 import { COMPUTER_USE_PERMISSION_TYPE, ENTIRE_SCREEN_APP } from '@nexgile/shared/computer-use/types'
 import type { PermissionRequest as PermissionRequestType } from '../../../../../shared/types'
 import type { PermissionResponse } from './types'
+import { permissionToolName } from '@nexgile/ui'
 import { getDismissibleLayerBridge } from '@/lib/dismissible-layer-bridge'
 import { cn } from '@/lib/utils'
 import {
@@ -38,6 +39,7 @@ function repeatsCommand(request: PermissionRequestType): boolean {
     request.command,
     `Execute: ${request.command}`,
     `${request.toolName}: ${request.command}`,
+    `MCP: ${request.toolName.replace('mcp__', '').replace(/__/g, '/')}`,
   ].includes(request.description)
 }
 
@@ -169,7 +171,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
         <DecisionDetails>
           <p className="break-words text-label text-secondary">
             <span className="font-medium text-foreground">{t('chat.permissionTool')}</span>{' '}
-            <span className="font-mono text-mono-ui text-foreground">{request.toolName}</span>
+            <span className="font-mono text-mono-ui text-foreground" title={request.toolName}>{permissionToolName(request.toolName)}</span>
             {!repeatsCommand(request) && <><br />{request.description}</>}
           </p>
           {risks.length > 0 && (

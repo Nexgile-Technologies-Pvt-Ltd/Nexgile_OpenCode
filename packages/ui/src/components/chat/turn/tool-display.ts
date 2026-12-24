@@ -136,9 +136,28 @@ export function computeEditWriteDiffStats(
   return null
 }
 
+/** The app's own tools, as the agent is given them: `mcp__session__dev_server`, `_bash` (its script sandbox). */
+const APP_TOOL = /^(?:mcp__session__|_)/
+
+/** `report_to_project` as words: the names of the app's own tools are not for a person to read. */
+function toolNameInWords(name: string): string {
+  return name.replace(/_+/g, ' ').trim().replace(/(^| )[a-z]/g, letter => letter.toUpperCase())
+}
+
+/** What a step used, in a line about it: the name it was given, its source's name, or its tool's. */
+export function activityToolName(activity: Pick<ActivityItem, 'displayName' | 'toolDisplayMeta' | 'toolName'>): string {
+  return activity.displayName || activity.toolDisplayMeta?.displayName || (activity.toolName ? getToolDisplayName(activity.toolName) : '')
+}
+
+/** A tool as a permission request names it: the app's own in words, another server's with the server it is of. */
+export function permissionToolName(name: string): string {
+  const [, server, tool] = name.match(/^mcp__(.+?)__(.+)$/) ?? []
+  return server && tool && server !== 'session' ? `${tool} (${server})` : getToolDisplayName(name)
+}
+
 /** Get display name for a tool (strip MCP prefixes, apply friendly names) */
 export function getToolDisplayName(name: string): string {
-  const stripped = name.replace(/^mcp__[^_]+__/, '')
+  const stripped = name.replace(/^mcp__.+?__/, '')
 
   // Friendly display names for specific tools
   const displayNames: Record<string, string> = {
@@ -149,8 +168,12 @@ export function getToolDisplayName(name: string): string {
     'list_sessions': 'List Sessions',
     'archive_session': 'Archive Session',
     'create_task': 'Create Task',
-    'project_memory_append': 'Add Project Note',
-    'project_library_save': 'Save to Project Library',
+    'project_memory_append': 'Add Workstream Note',
+    'project_library_save': 'Save to Workstream Library',
+    'report_to_project': 'Report to Workstream',
+    'done_when_progress': 'Update Checklist',
+    'ask_followup_question': 'Ask a Question',
+    'script_sandbox': 'Run a Script',
     'memory_read': 'Read Memory',
     'update_folder_instructions': 'Update Folder Instructions',
     'list_background_tasks': 'List Background Tasks',
@@ -174,7 +197,7 @@ export function getToolDisplayName(name: string): string {
     'source_get_prompt': 'Get Source Prompt',
   }
 
-  return displayNames[stripped] || stripped
+  return displayNames[stripped] || (APP_TOOL.test(name) ? toolNameInWords(stripped) : stripped)
 }
 
 /**

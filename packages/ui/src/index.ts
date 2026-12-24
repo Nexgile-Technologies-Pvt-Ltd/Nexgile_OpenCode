@@ -69,6 +69,7 @@ export {
   ActivityStatusIcon,
   // The work log's words: the step summary and the live line's current action
   currentActivity,
+  permissionToolName,
   describeActivityNow,
   summarizeWorkLog,
   turnFileChanges,

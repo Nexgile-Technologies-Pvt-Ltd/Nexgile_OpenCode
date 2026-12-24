@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'bun:test'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import type { ActivityItem } from '../TurnCard'
 import { countFailedActivities, currentActivity, describeActivityNow, describeStep, summarizeWorkLog, turnFileChanges } from '../turn/work-log-summary'
-import { computeEditWriteDiffStats } from '../turn/tool-display'
+import { computeEditWriteDiffStats, getToolDisplayName, permissionToolName } from '../turn/tool-display'
 
 beforeAll(() => {
   setupI18n()
@@ -238,5 +238,23 @@ describe('the live line: what the agent is doing now', () => {
     const activities = [step('Read', { file_path: '/p/a.js' }), step('Edit', { file_path: '/p/b.js' })]
     expect(currentActivity(activities)).toBeUndefined()
     expect(currentActivity([{ id: 'x', type: 'intermediate', status: 'completed', content: 'hi', timestamp: 1 }])).toBeUndefined()
+  })
+})
+
+describe("the names of the agent's tools", () => {
+  it("says the app's own tools in words, and a source's tool by the source", () => {
+    expect(summarizeWorkLog([step('mcp__session__report_to_project', {})]).text).toBe('Used Report to Workstream')
+    expect(summarizeWorkLog([step('mcp__session__recommend_setup', {})]).text).toBe('Used Recommend Setup')
+    expect(summarizeWorkLog([step('mcp__npm__api_npm', {}, { toolDisplayMeta: { displayName: 'npm Registry', category: 'source' } })]).text).toBe('Used npm Registry')
+    expect(getToolDisplayName('_bash')).toBe('Bash')
+    // Another server's tool keeps the name its server gave it
+    expect(getToolDisplayName('mcp__my_desk__token_check')).toBe('token_check')
+    expect(getToolDisplayName('WebFetch')).toBe('WebFetch')
+  })
+
+  it('names the server of a tool that is not the app\'s own on a permission request', () => {
+    expect(permissionToolName('mcp__session__dev_server')).toBe('Dev Server')
+    expect(permissionToolName('mcp__freeze-desk__token_check')).toBe('token_check (freeze-desk)')
+    expect(permissionToolName('Bash')).toBe('Bash')
   })
 })
