@@ -1643,8 +1643,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     this.intents.set(sessionKey(sessionId, name), intent)
     const instance = this.find(sessionId, name)
     if (instance) {
-      instance.agentIntent = intent
       if (options?.workspaceId !== undefined && instance.workspaceId === null) instance.workspaceId = options.workspaceId
+      this.setIntent(instance, intent)
     }
   }
 
@@ -2655,8 +2655,15 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   clearAgentControl(sessionId: string): void {
     for (const [key] of this.intents) if (key.startsWith(`${sessionId}\u0000`)) this.intents.delete(key)
     for (const instance of this.instances.values()) {
-      if (instance.boundSessionId === sessionId || instance.ownerSessionId === sessionId) instance.agentIntent = null
+      if (instance.boundSessionId === sessionId || instance.ownerSessionId === sessionId) this.setIntent(instance, null)
     }
+  }
+
+  /** What the agent does with the browser, or null: the panel is told when it starts and when it is done. */
+  private setIntent(instance: HeadlessInstance, intent: HeadlessInstance['agentIntent']): void {
+    const changed = !instance.agentIntent !== !intent
+    instance.agentIntent = intent
+    if (changed) this.emitStateChange(instance)
   }
 
   clearAgentControlForInstance(instanceId: string, sessionId?: string): { released: boolean; reason?: string } {
@@ -2666,8 +2673,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       return { released: false, reason: `Browser window "${instanceId}" is currently owned by session ${instance.ownerSessionId}.` }
     }
     if (!instance.agentIntent) return { released: false, reason: 'No active agent overlay on the target window.' }
-    instance.agentIntent = null
     this.intents.delete(sessionKey(instance.ownerSessionId, instance.browserSession))
+    this.setIntent(instance, null)
     return { released: true }
   }
 

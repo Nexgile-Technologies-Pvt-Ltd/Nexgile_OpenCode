@@ -76,6 +76,20 @@ describe('which browser a chat gets (RUN-06)', () => {
     expect(manager.clearAgentControlForInstance(id, 'chat-1')).toEqual({ released: true })
     expect(manager.clearAgentControlForInstance(id, 'chat-1')).toEqual({ released: false, reason: 'No active agent overlay on the target window.' })
   })
+
+  test('the panel is told when the agent starts and when its turn has ended, not at each step', () => {
+    const { manager } = managerWithoutChromium()
+    const id = manager.createForSession('chat-1')
+    const told: boolean[] = []
+    manager.onStateChange(info => { if (info.id === id) told.push(info.agentControlActive) })
+    manager.setAgentControl('chat-1', { intent: 'Opening the form' })
+    manager.setAgentControl('chat-1', { intent: 'Filling in the form' })
+    expect(told).toEqual([true])
+    void manager.clearVisualsForSession('chat-1')
+    expect(told).toEqual([true, false])
+    void manager.clearVisualsForSession('chat-1')
+    expect(told).toEqual([true, false])
+  })
 })
 
 describe('what is refused before Chromium starts (RUN-06)', () => {
