@@ -818,6 +818,11 @@ const MATRIX: Record<string, RouteCase> = {
   // DBR-5 the flags of a list and where the code reads them (the rest: config-flags.integration.ts and flag-reads.integration.ts beside it)
   'specs.configTables.flags': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/flags`) },
   'specs.configTables.flagReads': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/reads?repository=${crypto.randomUUID()}`) },
+  // DBR-6 the batch jobs of a plan: no plan is here (the rest: src/specs/config-tables/__tests__/batch-jobs.integration.ts)
+  'specs.configTables.jobs': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/jobs`) },
+  'specs.configTables.jobsCode': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/jobs/code?repository=${crypto.randomUUID()}`) },
+  'specs.configTables.jobsDocument': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/jobs/document`, { version: 1 }) },
+  'specs.configTables.jobsMeasurements': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/jobs/measurements`, { version: 1 }) },
   'specs.configTables.import': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}/imports`, { file: EXPORT, takenOn: '2026-01-02', version: 1 }) },
   'specs.configTables.remove': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/config-tables/${crypto.randomUUID()}`) },
   // DBR-8 code that is probably never used: this project has no repository (the rest: src/specs/unused-code/__tests__/unused-code.integration.ts)
