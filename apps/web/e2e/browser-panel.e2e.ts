@@ -988,20 +988,20 @@ test.describe('what the web app leaves out, and the kill switches (WEB-08)', () 
     await inPage(page, target, id, `(() => { const tick = document.createElement('div'); tick.style.cssText = 'position:absolute;left:360px;top:24px;font:20px monospace'; document.body.appendChild(tick); let n = 0; setInterval(() => { tick.textContent = String(n++) }, 250); setTimeout(() => console.error(${JSON.stringify(issue)}), 0); return 'ok' })()`)
     const buttonInPage = await pagePointOf(page, target, id, '#btn')
 
-    // Annotate as the holder, whose page is laid out for the panel: a mark low on the picture is matched with the element
+    // Annotate as the holder, whose page is laid out for the panel: a mark in the middle of the picture is matched with the element
     // drawn there, though the notes above the picture take room from the page
-    await inPage(page, target, id, `(() => { const low = document.createElement('p'); low.id = 'low'; low.textContent = 'Low on the page'; low.style.cssText = 'position:absolute;left:24px;margin:0;height:20px;top:' + Math.round(innerHeight * 0.8) + 'px'; document.body.appendChild(low); return 'ok' })()`)
-    const low = await pagePointOf(page, target, id, '#low')
+    await inPage(page, target, id, `(() => { const low = document.createElement('p'); low.id = 'middle'; low.textContent = 'Middle of the page'; low.style.cssText = 'position:absolute;left:360px;margin:0;height:20px;top:' + Math.round(innerHeight * 0.45) + 'px'; document.body.appendChild(low); return 'ok' })()`)
+    const middle = await pagePointOf(page, target, id, '#middle')
     await page.getByRole('button', { name: en('browser.toolbar.annotate'), exact: true }).click()
-    const picture = (await page.getByRole('img', { name: en('browser.annotate.canvas') }).boundingBox())!
-    await page.mouse.click(picture.x + low.x * (picture.width / low.w), picture.y + low.y * (picture.height / low.h))
+    const marked = (await page.getByRole('img', { name: en('browser.annotate.canvas') }).boundingBox())!
+    await page.mouse.click(marked.x + middle.x * (marked.width / middle.w), marked.y + middle.y * (marked.height / middle.h))
     await page.locator('[data-browser-annotate-bar]').getByRole('textbox').fill('Say more here')
     await page.locator('[data-browser-annotate-bar]').getByRole('button', { name: en('browser.annotate.send') }).click()
     await expect(composer).toContainText('1. Say more here (point')
-    await expect(composer).toContainText('- Element: `<p>` `#low`')
+    await expect(composer).toContainText('- Element: `<p>` `#middle`')
     await composer.fill('')
     await page.getByRole('button', { name: `${en('common.remove')}: browser-annotated.png` }).click()
-    await inPage(page, target, id, `document.getElementById('low').remove()`)
+    await inPage(page, target, id, `document.getElementById('middle').remove()`)
     await giveBack(page)
     // The issues line under the page takes room from the live view: the page is drawn smaller once it shows
     const issues = page.locator('[data-browser-issues]')
@@ -1082,7 +1082,7 @@ test.describe('what the web app leaves out, and the kill switches (WEB-08)', () 
     expect(gif.length).toBeGreaterThan(1_000)
     const gifName = (await picture.getAttribute('alt'))!
     await shot(page, 'browser-panel-gif-preview')
-    const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('button', { name: 'Download image' }).click()])
+    const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('button', { name: en('web.files.download'), exact: true }).click()])
     expect(download.suggestedFilename()).toMatch(/\.gif$/)
     expect((await readFile((await download.path())!)).equals(gif)).toBe(true)
     await page.keyboard.press('Escape')

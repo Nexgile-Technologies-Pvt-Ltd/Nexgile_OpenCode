@@ -149,11 +149,14 @@ test.describe('the editor in the web app', () => {
     await expect(editor.getByRole('tab', { name: /refund-logo\.png/ })).toHaveCount(0)
   })
 
-  test('a part of the app whose code does not arrive says so in its place, and the rest goes on (#1185)', async ({ page, org, fakeGithub, fakeModel }) => {
+  test('a part of the app whose code does not arrive says so in its place, and the rest goes on (#1185)', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
     test.setTimeout(240_000)
+    // The files of the app that this test takes away
+    consoleGuard.allow(/status of 404 \(Not Found\)/)
     await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel }, { files: { 'docs/prices.pdf': 'not a real PDF' } })
     await page.getByTestId('project-threads-button').click()
     await page.getByTestId('threads-panel-new-chat').click()
+    await expect(page.getByRole('button', { name: en('shortcuts.sendMessage') })).toBeVisible()
     const message = page.getByRole('textbox').last()
     await message.fill('a message that is not sent yet')
 
