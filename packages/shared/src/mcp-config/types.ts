@@ -48,6 +48,8 @@ export interface ProjectMcpReviewServer {
   url?: string
   transport?: 'http' | 'sse'
   headerNames?: string[]
+  /** The variables its `${NAME}` references read: the server is given their values once each is approved. */
+  variables?: string[]
   /** Tools the file marks Always allow (inert until approved). */
   alwaysAllow?: string[]
   disabled?: boolean

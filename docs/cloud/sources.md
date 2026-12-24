@@ -127,6 +127,14 @@ their changes next to yours, says so, and saves nothing until you press it again
   index (`pypi.org`, `registry.npmjs.org`) is on every workspace's list. A server that a
   folder's `mcp.json` declares runs in that folder, so it can name its script from there (`tools/prices.mjs`). An MCP server on your own computer is not offered
   in the cloud; the desktop app keeps it.
+- A server that a folder declares waits for **Review MCP servers** and **Approve** by the workspace's owner. The review
+  names what the server runs or connects to and the variables it asks for.
+- `${NAME}` in a server's `command`, `args`, `env`, `url` or `headers` takes the value of that variable, or of the
+  workspace's secret of that name, once the owner approved the name (on the review, on the source's page, or in
+  **Settings > Permissions > MCP config variables**). Until then the server gets the text as written and the source's
+  page says so. An open chat takes an approval, a changed secret or a changed command with its next message. A local
+  server is also given the workspace's secrets under their own names, like every command
+  ([organisation-settings.md](organisation-settings.md)).
 - A folder source must be a folder inside the cloud workspace; any other path is refused with "Only folders in this
   cloud workspace can be used". A source that the agent adds (**Add Source**) is tested by the same rules: a folder
   outside the workspace fails, and a host that the organisation's network refuses is named, with who can allow it.

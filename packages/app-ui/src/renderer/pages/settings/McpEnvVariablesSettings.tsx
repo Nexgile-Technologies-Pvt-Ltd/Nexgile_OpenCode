@@ -25,13 +25,7 @@ import {
 } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { useRoleAllows } from '@/host'
-
-/** Fired on window after the approved list changes, so open source pages refresh their warnings. */
-export const MCP_APPROVED_ENV_VARS_CHANGED = 'nexgile:mcp-approved-env-vars-changed'
-
-export function notifyMcpApprovedEnvVarsChanged(settings: McpApprovedEnvVarSettings): void {
-  window.dispatchEvent(new CustomEvent(MCP_APPROVED_ENV_VARS_CHANGED, { detail: settings }))
-}
+import { MCP_APPROVED_ENV_VARS_CHANGED, notifyMcpApprovedEnvVarsChanged } from '@/lib/mcp-approved-env-vars'
 
 const toText = (variables: readonly string[]) => variables.join('\n')
 

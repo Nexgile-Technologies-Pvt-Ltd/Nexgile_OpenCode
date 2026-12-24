@@ -6,6 +6,9 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { setExtraCommandEnv } from '../../agent/extra-env.ts';
+import { setCommandEnvRule } from '../../sandbox/command-env.ts';
+import { expandSourceMcpEnv } from '../mcp-env.ts';
 import { SourceServerBuilder } from '../server-builder.ts';
 import type { FolderSourceConfig, LoadedSource } from '../types.ts';
 import type { McpEnvIssue } from '../../config/mcp-env-expansion.ts';
@@ -90,5 +93,35 @@ describe('SourceServerBuilder ${VAR} expansion', () => {
     expect(warnings![0]!.sourceSlug).toBe('github');
     expect(warnings![0]!.message).toContain('approve KR113_SECRET_TOKEN in Settings > Permissions > MCP config variables');
     expect(warnings![0]!.message).not.toContain('do-not-leak');
+  });
+});
+
+describe('the workspace secrets of the cloud', () => {
+  afterEach(() => {
+    setExtraCommandEnv(null);
+    setCommandEnvRule(null);
+    delete process.env.NEXGILE_RUNNER_KR113;
+  });
+
+  test('a secret expands once its name is approved, in a local and in a remote server', () => {
+    setExtraCommandEnv(() => ({ DESK_TOKEN: 'secret-value' }));
+    const local = { transport: 'stdio' as const, command: 'node', env: { TOKEN: '${DESK_TOKEN}' } };
+    const remote = { transport: 'http' as const, url: 'https://mcp.example.test/mcp', headers: { Authorization: 'Bearer ${DESK_TOKEN}' } };
+    const approved = ['DESK_TOKEN'];
+
+    expect(expandSourceMcpEnv('desk', local, { approved, log: false })).toMatchObject({ config: { env: { TOKEN: 'secret-value' } }, issues: [] });
+    expect(expandSourceMcpEnv('desk', remote, { approved, log: false })).toMatchObject({ config: { headers: { Authorization: 'Bearer secret-value' } }, issues: [] });
+    expect(expandSourceMcpEnv('desk', local, { approved: [], log: false })).toMatchObject({
+      config: { env: { TOKEN: '${DESK_TOKEN}' } },
+      issues: [{ variable: 'DESK_TOKEN', reason: 'not-approved' }],
+    });
+  });
+
+  test("a variable the runner keeps from its commands does not expand, even with its name approved", () => {
+    process.env.NEXGILE_RUNNER_KR113 = 'session-token';
+    setCommandEnvRule(name => name.startsWith('NEXGILE_RUNNER_'));
+    const { config, issues } = expandSourceMcpEnv('desk', { command: 'node', args: ['${NEXGILE_RUNNER_KR113}'] }, { approved: ['NEXGILE_RUNNER_KR113'], log: false });
+    expect(config.args).toEqual(['${NEXGILE_RUNNER_KR113}']);
+    expect(issues.map(i => i.reason)).toEqual(['not-set']);
   });
 });

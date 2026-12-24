@@ -400,9 +400,32 @@ With environment variables:
 }
 ```
 
-**`${VAR}` references:** `command`, `args`, `env` values, `url` and `headers` values may refer to the app's environment variables as `${NAME}` (or `${NAME:-fallback}`). Only variables on the user's approved list expand (**Settings > Permissions > MCP config variables**; the default list is non-secret ones such as `HOME`, `USER`, `PATH`, `TMPDIR`, `APPDATA`). A reference to any other variable is passed to the server as written, and the source shows a warning naming the variable. So:
+**A server that a project folder declares (`mcp.json`):**
 
-- Use `"env": { "BRAVE_API_KEY": "${BRAVE_API_KEY}" }` instead of pasting a key into `config.json` only when the user keeps the key in their environment; then ask the user to approve `BRAVE_API_KEY`. You cannot approve variables yourself.
+A server that belongs to a repository goes into that folder's `.nexgile/mcp.json`, not into a source of the workspace, so everyone who works in the folder gets it. The format is the usual one:
+
+```json
+{
+  "mcpServers": {
+    "release-desk": {
+      "command": "node",
+      "args": ["tools/release-desk/server.mjs"],
+      "env": { "API_TOKEN": "${RELEASE_DESK_TOKEN}" }
+    }
+  }
+}
+```
+
+- A remote server has `"url"` (and `"type": "sse"` for the older transport, `"headers"`) instead of `command`.
+- The server runs in the folder that declares it, so name its script from there. It becomes a source by itself; do not write a `config.json` for it.
+- It does not start before the user approves the file: they press **Review** in the "Review MCP servers" notice or on the source's page, then **Approve**. A changed file asks again. You cannot approve it.
+- After the approval its tools reach an open chat with the next message; no restart is needed.
+- `.mcp.json` (Claude Code), `.cursor/mcp.json` and Kiro's file are read the same way but never changed by the app. `~/.nexgile-opencode/mcp.json` holds the servers of every folder and asks for no approval.
+
+**`${VAR}` references:** `command`, `args`, `env` values, `url` and `headers` values may refer to the app's environment variables, and in the cloud to the workspace's secrets (Settings > Secrets), as `${NAME}` (or `${NAME:-fallback}`). Only variables on the user's approved list expand (**Settings > Permissions > MCP config variables**; the default list is non-secret ones such as `HOME`, `USER`, `PATH`, `TMPDIR`, `APPDATA`). A reference to any other variable is passed to the server as written, and the source shows a warning naming the variable. So:
+
+- Use `"env": { "BRAVE_API_KEY": "${BRAVE_API_KEY}" }` instead of pasting a key into `config.json` only when the user keeps the key in their environment or in the workspace's secrets; then ask the user to approve `BRAVE_API_KEY`. You cannot approve variables yourself.
+- In the cloud a local server is started with every secret of the workspace under the secret's own name, without a reference. A reference is for another name (`"API_TOKEN": "${RELEASE_DESK_TOKEN}"`) and for a remote server's `url` and `headers`.
 - When `source_test` or `<source_issue status="unapproved_variable">` says a reference was not expanded, tell the user which variable to approve. Never replace the reference with the secret's value.
 
 **Resources and prompts:**

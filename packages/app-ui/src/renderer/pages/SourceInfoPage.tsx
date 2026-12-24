@@ -21,7 +21,7 @@ import { sourcesAtom } from '@/atoms/sources'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { findMcpEnvReferences } from '@nexgile/shared/config/mcp-env-expansion'
-import { MCP_APPROVED_ENV_VARS_CHANGED, notifyMcpApprovedEnvVarsChanged } from './settings/McpEnvVariablesSettings'
+import { useMcpApprovedEnvVars } from '@/hooks/useMcpApprovedEnvVars'
 import {
   Info_Page,
   Info_Section,
@@ -37,7 +37,7 @@ import {
   type StatePillTone,
   type ToolRow,
 } from '@/components/info'
-import type { LoadedSource, McpApprovedEnvVarSettings, McpToolWithPermission } from '../../shared/types'
+import type { LoadedSource, McpToolWithPermission } from '../../shared/types'
 import type { PermissionsConfigFile } from '@nexgile/shared/agent/modes'
 import { mcpSourceIdentity } from '@nexgile/shared/sources/managed-mcp'
 import { useMcpServerAllowed } from '@/hooks/useManagedSettings'
@@ -216,7 +216,7 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
   const [mcpToolsError, setMcpToolsError] = useState<string | null>(null)
   const [localMcpEnabled, setLocalMcpEnabled] = useState(true)
   // Approved list for ${VAR} expansion in MCP config (issue #17)
-  const [approvedEnv, setApprovedEnv] = useState<McpApprovedEnvVarSettings | null>(null)
+  const { settings: approvedEnv, approve: approveEnvVar } = useMcpApprovedEnvVars()
   const [toolsReloadKey, setToolsReloadKey] = useState(0)
 
 
@@ -324,23 +324,6 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
     }
   }, [source, workspaceId, sourceSlug, toolsReloadKey, projectMcpBlocked, t])
 
-  // Load the approved variable list, and follow changes made in Settings or here
-  useEffect(() => {
-    let isMounted = true
-    window.electronAPI.getMcpApprovedEnvVars()
-      .then((loaded) => { if (isMounted) setApprovedEnv(loaded) })
-      .catch((err) => console.error('[SourceInfoPage] Failed to load MCP config variables:', err))
-    const onChanged = (event: Event) => {
-      const detail = (event as CustomEvent<McpApprovedEnvVarSettings>).detail
-      if (detail) setApprovedEnv(detail)
-    }
-    window.addEventListener(MCP_APPROVED_ENV_VARS_CHANGED, onChanged)
-    return () => {
-      isMounted = false
-      window.removeEventListener(MCP_APPROVED_ENV_VARS_CHANGED, onChanged)
-    }
-  }, [])
-
   // ${VAR} references in this source's MCP config that are not approved, so do not expand
   const unapprovedEnvRefs = useMemo(() => {
     if (!source?.config.mcp || !approvedEnv) return []
@@ -349,19 +332,8 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
   const unapprovedEnvVars = useMemo(() => [...new Set(unapprovedEnvRefs.map((ref) => ref.variable))], [unapprovedEnvRefs])
 
   const handleApproveEnvVar = useCallback(async (variable: string) => {
-    if (!approvedEnv) return
-    try {
-      const saved = await window.electronAPI.setMcpApprovedEnvVars([...approvedEnv.variables, variable])
-      setApprovedEnv(saved)
-      notifyMcpApprovedEnvVarsChanged(saved)
-      setToolsReloadKey((key) => key + 1)
-      toast.success(t('sourceInfo.envVarApproved', { name: variable }))
-    } catch (err) {
-      toast.error(t('sourceInfo.envVarApproveFailed'), {
-        description: err instanceof Error ? err.message : undefined,
-      })
-    }
-  }, [approvedEnv, t])
+    if (await approveEnvVar(variable)) setToolsReloadKey((key) => key + 1)
+  }, [approveEnvVar])
 
   // Load workspace settings (for localMcpEnabled)
   useEffect(() => {
@@ -403,6 +375,9 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
 
   // Compute source URL
   const sourceUrl = useMemo(() => source ? getSourceUrl(source) : null, [source])
+  const localCommand = source?.config.type === 'mcp' && source.config.mcp?.transport === 'stdio'
+    ? [source.config.mcp.command, ...(source.config.mcp.args ?? [])].filter(Boolean).join(' ')
+    : ''
 
   // Build data for PermissionsDataTable
   const apiPermissionsData = useMemo(() => {
@@ -609,6 +584,11 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
                   >
                     {sourceUrl}
                   </button>
+                </Info_Table.Row>
+              )}
+              {localCommand && (
+                <Info_Table.Row label={t('sourceInfo.command')}>
+                  <code className="block font-mono text-mono-ui text-foreground [overflow-wrap:anywhere]" data-testid="source-command">{localCommand}</code>
                 </Info_Table.Row>
               )}
               <Info_Table.Row label={t('sourceInfo.lastTested')} value={formatRelativeTime(source.config.lastTestedAt, t)} />

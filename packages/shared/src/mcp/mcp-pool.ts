@@ -249,9 +249,9 @@ export function serverFolder(declaredIn: string | undefined, session: string | u
 }
 
 /**
- * Check if an MCP source's config has changed in a way that requires reconnection.
- * Compares auth headers (token refresh) and URL changes.
- * Ignores stdio sources since they don't use OAuth tokens.
+ * Whether a source's config differs from the one its running server was started with, so that the server must be
+ * started again: a new address or header (a refreshed token), another command, or another variable (one the user
+ * just approved, a secret that changed). Without this a chat keeps the old server until it is opened anew.
  */
 function mcpConfigChanged(oldConfig: SdkMcpServerConfig, newConfig: SdkMcpServerConfig): boolean {
   if (oldConfig.type !== newConfig.type) return true;
@@ -260,13 +260,22 @@ function mcpConfigChanged(oldConfig: SdkMcpServerConfig, newConfig: SdkMcpServer
     (oldConfig.type === 'http' || oldConfig.type === 'sse') &&
     (newConfig.type === 'http' || newConfig.type === 'sse')
   ) {
-    if (oldConfig.url !== newConfig.url) return true;
-    const oldAuth = oldConfig.headers?.['Authorization'];
-    const newAuth = newConfig.headers?.['Authorization'];
-    if (oldAuth !== newAuth) return true;
+    return oldConfig.url !== newConfig.url || !sameEntries(oldConfig.headers, newConfig.headers);
+  }
+
+  if (oldConfig.type === 'stdio' && newConfig.type === 'stdio') {
+    return oldConfig.command !== newConfig.command
+      || oldConfig.cwd !== newConfig.cwd
+      || !sameEntries(oldConfig.env, newConfig.env)
+      || JSON.stringify(oldConfig.args ?? []) !== JSON.stringify(newConfig.args ?? []);
   }
 
   return false;
+}
+
+function sameEntries(a: Record<string, string> = {}, b: Record<string, string> = {}): boolean {
+  const names = Object.keys(a);
+  return names.length === Object.keys(b).length && names.every(name => a[name] === b[name]);
 }
 
 /**

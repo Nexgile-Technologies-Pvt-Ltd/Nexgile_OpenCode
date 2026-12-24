@@ -6,6 +6,7 @@
 
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { findMcpEnvReferences } from '@nexgile/shared/config/mcp-env-expansion'
 import {
   addServerToMcpConfig,
   ensureMcpConfigFile,
@@ -63,6 +64,7 @@ export function toProjectMcpReview(state: ProjectMcpState, workspaceRootPath: st
     errors: state.files.flatMap(f => f.errors.map(e => `${f.path}: ${e}`)),
     servers: state.servers.map((s): ProjectMcpReviewServer => {
       const sourceSlug = sources.find(c => c.projectMcp!.name === s.name && c.projectMcp!.projectRoot === state.projectRoot)?.slug
+      const variables = [...new Set(findMcpEnvReferences(s.entry, []).map(ref => ref.variable))]
       return {
         name: s.name,
         file: s.file,
@@ -72,6 +74,7 @@ export function toProjectMcpReview(state: ProjectMcpState, workspaceRootPath: st
         ...(s.entry.command
           ? { command: s.entry.command, args: s.entry.args ?? [], envNames: Object.keys(s.entry.env ?? {}) }
           : { url: s.entry.url, transport: s.entry.type === 'sse' ? 'sse' as const : 'http' as const, headerNames: Object.keys(s.entry.headers ?? {}) }),
+        ...(variables.length ? { variables } : {}),
         ...(s.alwaysAllow?.length ? { alwaysAllow: s.alwaysAllow } : {}),
         ...(s.disabled ? { disabled: true } : {}),
         ...(sourceSlug ? { sourceSlug } : {}),

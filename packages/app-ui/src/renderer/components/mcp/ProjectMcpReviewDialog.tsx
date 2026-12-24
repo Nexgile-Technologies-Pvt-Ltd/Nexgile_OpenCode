@@ -17,7 +17,9 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useRegisterModal } from '@/context/ModalContext'
-import { useRoleAllows } from '@/host'
+import { useHostCapabilities, useRoleAllows } from '@/host'
+import { useMcpApprovedEnvVars } from '@/hooks/useMcpApprovedEnvVars'
+import { isEnvVarApproved } from '@nexgile/shared/config/mcp-env-expansion'
 import type { ProjectMcpReview } from '../../../shared/types'
 
 interface ProjectMcpReviewDialogProps {
@@ -35,6 +37,10 @@ export default function ProjectMcpReviewDialog({ workspaceId, review, onDecided,
   useRegisterModal(true, onClose)
   // Approving a folder's servers changes every member's sessions: the workspace's owner only, in the cloud (WEB-16, D11)
   const mayDecide = useRoleAllows('mcpConfig:projectDecide')
+  const { settings: approvedVariables, approve } = useMcpApprovedEnvVars()
+  const mayApproveVariables = useRoleAllows('settings:setMcpApprovedEnvVars')
+  // In the cloud a local server is started with the workspace's secrets (RUN-04)
+  const inCloud = useHostCapabilities().kind === 'web'
 
   const decide = async (decision: 'approve' | 'disable') => {
     setBusy(true)
@@ -94,6 +100,18 @@ export default function ProjectMcpReviewDialog({ workspaceId, review, onDecided,
                 {server.kind === 'remote' && !!server.headerNames?.length && (
                   <p className="mt-1 text-label-sm text-muted-foreground">{t('mcpInstall.headers', { names: server.headerNames.join(', ') })}</p>
                 )}
+                {approvedVariables && server.variables?.map((name) => (
+                  isEnvVarApproved(name, approvedVariables.variables) ? (
+                    <p key={name} className="mt-1 text-label-sm text-muted-foreground" data-testid="project-mcp-variable">{t('mcpProject.variableApproved', { name })}</p>
+                  ) : (
+                    <div key={name} className="mt-1 flex flex-wrap items-center gap-2" data-testid="project-mcp-variable">
+                      <p className="text-label-sm text-warning">{t('mcpProject.variableNotApproved', { name })}</p>
+                      {mayApproveVariables && (
+                        <Button variant="secondary" size="sm" onClick={() => { void approve(name) }}>{t('sourceInfo.approveEnvVar', { name })}</Button>
+                      )}
+                    </div>
+                  )
+                ))}
                 {!!server.alwaysAllow?.length && (
                   <p className="mt-1 text-label-sm text-muted-foreground">{t('mcpProject.alwaysAllow', { tools: server.alwaysAllow.join(', ') })}</p>
                 )}
@@ -113,7 +131,10 @@ export default function ProjectMcpReviewDialog({ workspaceId, review, onDecided,
             </ul>
           )}
 
-          <p className="text-label-sm text-muted-foreground">{t('mcpProject.trustWarning')}</p>
+          <p className="text-label-sm text-muted-foreground">
+            {t('mcpProject.trustWarning')}
+            {inCloud && review.servers.some((server) => server.kind === 'local') && <> {t('mcpProject.secretsWarning')}</>}
+          </p>
         </div>
 
         {error && <p role="alert" className="text-label text-destructive">{error}</p>}

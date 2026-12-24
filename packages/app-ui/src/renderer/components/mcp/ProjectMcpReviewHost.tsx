@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { useSetAtom } from 'jotai'
 import { toast } from 'sonner'
 import { PROJECT_MCP_REVIEW_EVENT, projectMcpReviewsAtom } from '@/atoms/project-mcp'
+import { getPathBasename } from '@/lib/platform'
 import type { ProjectMcpReview } from '../../../shared/types'
 
 const ProjectMcpReviewDialog = lazyPart(() => import('./ProjectMcpReviewDialog'))
@@ -68,7 +69,7 @@ export function ProjectMcpReviewHost({ workspaceId }: { workspaceId: string | nu
       announced.current.add(key)
       toast(t('mcpProject.notificationTitle'), {
         id: `project-mcp:${review.projectRoot}`,
-        description: t('mcpProject.notificationDesc', { count: review.servers.length, folder: review.projectRoot }),
+        description: t('mcpProject.notificationDesc', { count: review.servers.length, folder: getPathBasename(review.projectRoot) }),
         duration: Infinity,
         action: { label: t('mcpProject.review'), onClick: () => setOpen(review.projectRoot) },
       })

@@ -55,6 +55,26 @@ describe('McpClientPool.ensureConnected', () => {
     expect(pool.isConnected('craft')).toBe(true);
   });
 
+  test('reconnects when another header, the command, an argument, a variable or the folder changed', async () => {
+    const key = (value: string): SdkMcpServerConfig => ({ type: 'http', url: 'https://mcp.example.test/mcp', headers: { 'X-Api-Key': value } });
+    const local = (change: Partial<Extract<SdkMcpServerConfig, { type: 'stdio' }>> = {}): SdkMcpServerConfig =>
+      ({ type: 'stdio', command: 'node', args: ['server.mjs'], env: { TOKEN: '${DESK_TOKEN}' }, cwd: '/repo', ...change });
+    const reconnects = async (before: SdkMcpServerConfig, after: SdkMcpServerConfig) => {
+      const pool = new TestPool();
+      await pool.sync({ desk: before });
+      await pool.sync({ desk: after });
+      return pool.closedSlugs.length === 1 && pool.connectCalls.length === 2;
+    };
+    expect(await reconnects(key('a'), key('b'))).toBe(true);
+    expect(await reconnects(local(), local({ command: 'bun' }))).toBe(true);
+    expect(await reconnects(local(), local({ args: ['server.mjs', '--verbose'] }))).toBe(true);
+    expect(await reconnects(local(), local({ env: { TOKEN: 'approved-value' } }))).toBe(true);
+    expect(await reconnects(local(), local({ env: undefined }))).toBe(true);
+    expect(await reconnects(local(), local({ cwd: '/other' }))).toBe(true);
+    expect(await reconnects(local(), local())).toBe(false);
+    expect(await reconnects({ type: 'stdio', command: 'node' }, { type: 'stdio', command: 'node', args: [], env: {} })).toBe(false);
+  });
+
   test('does not touch other pool members', async () => {
     const pool = new TestPool();
     await pool.ensureConnected('one', httpConfig('a'));

@@ -18,7 +18,9 @@ import {
   type McpEnvIssue,
 } from '../config/mcp-env-expansion.ts';
 import { getMcpApprovedEnvVars } from '../config/storage/mcp-env-allowlist.ts';
+import { getExtraCommandEnv } from '../agent/extra-env.ts';
 import { appendOutputLog } from '../output-logs/store.ts';
+import { withoutDeniedEnv } from '../sandbox/command-env.ts';
 import { debug } from '../utils/debug.ts';
 
 export interface SourceMcpExpansion<T> {
@@ -31,9 +33,12 @@ export interface SourceMcpExpansion<T> {
 /**
  * Expand the `${VAR}` references in an MCP source config.
  *
+ * In the cloud the workspace's secrets are read too (RUN-04): they are never in the runner's own
+ * `process.env`, and what the runner keeps from its commands (its session token) is not read here either.
+ *
  * @param sourceName - The source's slug or name, for messages and the Output panel.
  * @param approved - The approved list; read from config.json when omitted.
- * @param env - The variables to read; process.env when omitted.
+ * @param env - The variables to read; process.env and the workspace's secrets when omitted.
  * @param log - Write the issues to the Output panel (default true).
  */
 export function expandSourceMcpEnv<T extends McpEnvExpandable>(
@@ -53,7 +58,7 @@ export function expandSourceMcpEnv<T extends McpEnvExpandable>(
   }
   const result = expandMcpConfigEnv(config, {
     approved,
-    env: options.env ?? process.env,
+    env: options.env ?? { ...withoutDeniedEnv(process.env), ...getExtraCommandEnv() },
     caseInsensitiveLookup: process.platform === 'win32',
   });
   const message = result.issues.length > 0 ? describeMcpEnvIssues(sourceName, result.issues) : '';
