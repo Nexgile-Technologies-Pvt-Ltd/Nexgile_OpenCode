@@ -87,6 +87,7 @@ export function createSuggestModeController(deps: SuggestControllerDeps): Sugges
           anchor: (state, from, to) => collabAnchor(ctx.kind, state, from, to),
           t: ctx.t,
           onRefused: refuse,
+          target,
         })
       }
       active.set(editor, off)

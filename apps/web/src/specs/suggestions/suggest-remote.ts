@@ -13,6 +13,9 @@
  * - A refused draft stays with the reason (`specs.suggestions.errors.*`) and Retry and Discard. Retry sends the same
  *   body with the same `Idempotency-Key` when nothing changed (a request that reached the server but whose answer was
  *   lost then gives the first suggestion back), else a new one.
+ * - A draft that got no answer (no connection, the service away) waits: it is sent again by itself, as a writer's
+ *   records are (`registrar.ts`), and at once when the browser is back online. The browser asks before it closes a
+ *   page with words that were not sent.
  * - Line breaks, formatting, drops and code blocks follow the writer's rules (`suggest-plugin.ts`).
  */
 import type { Editor } from '@tiptap/core'
@@ -27,6 +30,8 @@ import { N, SPEC_COLLAB_FIELD, suggestionsIn, utf8Length, yjsAdapter, type Colla
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import { flattenSlice, suggestWriterKey, type SuggestRefusal } from './suggest-plugin'
 import { suggestionErrorKey } from './errors'
+import { REGISTER_BACKOFF_MS, registerRetryable } from './registrar'
+import { statusOf } from '../../shell/errors'
 
 /** A draft is sent this long after the last keystroke in it. */
 export const DRAFT_SEND_MS = 800
@@ -46,6 +51,8 @@ export interface Draft {
   status: DraftStatus
   /** Why it was refused (an i18n key). */
   reason?: string
+  /** Refused only because nobody answered: it is sent again by itself. */
+  waits?: boolean
   /** The suggestion it became. */
   id?: string
   /** The last request, sent again by Retry while the draft is unchanged. */
@@ -174,7 +181,7 @@ export function mapDrafts(drafts: readonly Draft[], mapping: Mapping, doc: Prose
     const to = Math.max(from, mapping.map(d.to, -1))
     if (from === to && (d.status === 'editing' || d.status === 'refused')) {
       if (!d.text) continue
-      out.push({ ...d, from, to, status: 'refused', reason: 'specs.suggestions.errors.anchorNotFound' })
+      out.push({ ...d, from, to, status: 'refused', reason: 'specs.suggestions.errors.anchorNotFound', waits: false })
       continue
     }
     out.push({ ...d, from, to })
@@ -217,6 +224,17 @@ export interface SuggestRemoteOptions {
   newKey?: () => string
   setTimer?: (fn: () => void, ms: number) => unknown
   clearTimer?: (handle: unknown) => void
+  /** The window, for `online` and for asking before a page with unsent words closes. */
+  target?: Pick<Window, 'addEventListener' | 'removeEventListener'> | null
+}
+
+/** The reason of a draft that nobody answered yet. */
+export const NOT_SENT_YET = 'specs.suggestions.errors.notSentYet'
+
+/** Whether nobody answered a request: no connection, a timeout, or the service away. */
+function unanswered(error: unknown): boolean {
+  const status = statusOf(error)
+  return registerRetryable(error) && status !== 401 && status !== 429
 }
 
 interface RemoteState {
@@ -340,6 +358,8 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
   let sendTimer: unknown = null
   const sentTimers = new Map<string, unknown>()
   let removed = false
+  let resendTimer: unknown = null
+  let resendDelay: number = REGISTER_BACKOFF_MS.first
 
   const setDrafts = (drafts: Draft[], caret: number | null = null) => {
     if (removed || editor.isDestroyed) return
@@ -364,9 +384,10 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
       patch(draft.key, { status: 'refused', reason: (error as { localReason?: string }).localReason ?? 'specs.suggestions.errors.anchorNotFound' })
       return
     }
-    patch(draft.key, { status: 'sending', request })
+    patch(draft.key, { status: 'sending', waits: false, request })
     options.api.create(request.body, request.idempotencyKey).then(
       (made) => {
+        resendDelay = REGISTER_BACKOFF_MS.first
         // the server sends the marks before it answers: they may be here already
         if (suggestionsIn(view.state.doc, made.id).has(made.id)) {
           patch(draft.key, null)
@@ -382,9 +403,35 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
           }, SENT_DRAFT_MS),
         )
       },
-      (error) => patch(draft.key, { status: 'refused', reason: suggestionErrorKey(error) }),
+      (error) => {
+        if (!unanswered(error)) return patch(draft.key, { status: 'refused', reason: suggestionErrorKey(error) })
+        patch(draft.key, { status: 'refused', reason: NOT_SENT_YET, waits: true })
+        armResend()
+      },
     )
   }
+
+  const sendWaiting = () => {
+    if (resendTimer !== null) clearTimer(resendTimer)
+    resendTimer = null
+    for (const d of draftsOf(view.state)) if (d.waits) send(d)
+  }
+
+  const armResend = () => {
+    if (removed || resendTimer !== null) return
+    resendTimer = setTimer(sendWaiting, resendDelay)
+    resendDelay = Math.min(resendDelay * 2, REGISTER_BACKOFF_MS.max)
+  }
+
+  const onOnline = () => {
+    resendDelay = REGISTER_BACKOFF_MS.first
+    sendWaiting()
+  }
+  const onBeforeUnload = (event: Event) => {
+    if (draftsOf(view.state).some((d) => d.status !== 'sent' && hasContent(d))) event.preventDefault()
+  }
+  options.target?.addEventListener('online', onOnline)
+  options.target?.addEventListener('beforeunload', onBeforeUnload)
 
   const armSend = () => {
     if (sendTimer !== null) clearTimer(sendTimer)
@@ -522,6 +569,9 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
       }
     }
     removed = true
+    options.target?.removeEventListener('online', onOnline)
+    options.target?.removeEventListener('beforeunload', onBeforeUnload)
+    if (resendTimer !== null) clearTimer(resendTimer)
     if (sendTimer !== null) clearTimer(sendTimer)
     for (const h of sentTimers.values()) clearTimer(h)
     sentTimers.clear()

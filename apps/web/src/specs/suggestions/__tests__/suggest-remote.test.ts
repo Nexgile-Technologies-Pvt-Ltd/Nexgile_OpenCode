@@ -169,7 +169,7 @@ describe('collabAnchor', () => {
 })
 
 describe('installSuggestRemote', () => {
-  function setup(create: (body: CreateSuggestionBody, key: string) => Promise<{ id: string }>) {
+  function setup(create: (body: CreateSuggestionBody, key: string) => Promise<{ id: string }>, target: EventTarget | null = null) {
     const { editor, view } = fakeEditor(stateOf())
     const timers = fakeTimers()
     const calls: Array<{ body: CreateSuggestionBody; key: string }> = []
@@ -188,6 +188,7 @@ describe('installSuggestRemote', () => {
       newKey: () => `key${++k}`,
       setTimer: timers.setTimer,
       clearTimer: timers.clearTimer,
+      target: target as never,
     })
     const plugin = view.state.plugins[0] as unknown as {
       props: {
@@ -293,7 +294,7 @@ describe('installSuggestRemote', () => {
     plugin.props.handleTextInput(view, from, to, '30 minutes')
     plugin.props.handleDOMEvents.blur(view)
     await settle()
-    expect(draftsOf(view.state)).toMatchObject([{ status: 'refused', reason: 'specs.suggestions.errors.notApplied', text: '30 minutes', from, to }])
+    expect(draftsOf(view.state)).toMatchObject([{ status: 'refused', reason: 'specs.suggestions.errors.notSentYet', text: '30 minutes', from, to }])
     expect(calls[0]!.body).toMatchObject({ kind: 'replace', text: '30 minutes' })
     // Retry: the same body and key
     answer = () => Promise.reject(new PlatformApiError({ status: 409, code: 'anchor_ambiguous', message: 'x', details: { count: 2 } }))
@@ -313,6 +314,43 @@ describe('installSuggestRemote', () => {
     expect(draftsOf(view.state)).toMatchObject([{ status: 'sent', id: 'late' }])
     timers.run()
     expect(draftsOf(view.state)).toEqual([])
+  })
+
+  test('a draft nobody answered goes by itself, after 1, 2, 4 seconds and at once when the browser is back online; the page asks before it closes', async () => {
+    const page = new EventTarget()
+    const closing = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      page.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    let online = false
+    const { view, timers, calls, plugin, off } = setup(() => (online ? Promise.resolve({ id: 'made' }) : Promise.reject(new PlatformApiError({ status: 0, code: 'network', message: 'x' }))), page)
+    expect(closing()).toBe(false)
+    const p = at(view.state.doc, ' of inactivity')
+    plugin.props.handleTextInput(view, p, p, ' (Berlin)')
+    expect(closing()).toBe(true)
+    plugin.props.handleDOMEvents.blur(view)
+    await settle()
+    expect(draftsOf(view.state)).toMatchObject([{ status: 'refused', reason: 'specs.suggestions.errors.notSentYet', text: ' (Berlin)' }])
+    const waited: number[] = []
+    for (let i = 0; i < 3; i++) {
+      waited.push(...timers.pending().filter((ms) => ms !== DRAFT_SEND_MS))
+      timers.run()
+      await settle()
+    }
+    expect(waited).toEqual([1000, 2000, 4000])
+    expect(calls).toHaveLength(4)
+    // the same request each time, so an answer that was lost makes no second suggestion
+    expect(new Set(calls.map((c) => c.key)).size).toBe(1)
+    online = true
+    page.dispatchEvent(new Event('online'))
+    await settle()
+    expect(draftsOf(view.state)).toMatchObject([{ status: 'sent', id: 'made' }])
+    expect([calls.length, closing()]).toEqual([5, false])
+    off()
+    page.dispatchEvent(new Event('online'))
+    await settle()
+    expect(calls).toHaveLength(5)
   })
 
   test('Enter is a line break in a paragraph; paste is text; a drop and formatting are refused; Escape drops the draft', () => {

@@ -25694,6 +25694,7 @@
   "specs.suggestions.errors.invalid": "This change can't be suggested here.",
   "specs.suggestions.errors.limitReached": "This document has as many pending suggestions as it can hold. Accept or reject some before you suggest more.",
   "specs.suggestions.errors.notApplied": "This change could not be applied. Try again.",
+  "specs.suggestions.errors.notSentYet": "Not sent yet. It is sent by itself when the connection is back. Keep this page open until then.",
   "specs.suggestions.errors.outdated": "The text this suggestion changed was edited or removed, so it can't be applied. It's now listed as outdated.",
   "specs.suggestions.errors.paused": "Suggestions from this source are paused for this document for now. Try again later.",
   "specs.suggestions.errors.rateLimited": "You're suggesting changes faster than allowed. Wait a moment and try again.",
