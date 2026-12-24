@@ -325,6 +325,8 @@ export const DONE_WHEN_REMINDER = 'Your "Done when" checklist still shows no lin
 const STOP_SETTLE_MS = 7000
 /** How long after a step the runner checks whether the thread waits on the person. */
 const ACTIVITY_CHECK_MS = 150
+/** RUN-19: how long a report waits for the merge request that the app opens for its thread, before it is passed on without one. */
+const REQUEST_OPENED_WITHIN_MS = 20_000
 /**
  * A message the app itself writes to a thread: its chat draws no bubble of the person's for it, and
  * auto mode does not take it for their words. Its Steps list it as the project's.
@@ -459,6 +461,8 @@ export class ThreadRunner {
   /** THR-11: turns being started (where each starts is kept before its message goes), for `settled()`. */
   private readonly turnsStarting = new Set<Promise<void>>()
   private readonly startingByThread = new Map<string, Promise<void>>()
+  /** RUN-19: reports that are passed on once the app has opened the thread's merge request, for `settled()`. */
+  private readonly telling = new Set<Promise<void>>()
   /** THR-21: the working thread sessions of projects that keep the computer awake. */
   private readonly awake = new Set<string>()
   private readonly scheduling = new Map<string, Promise<void>>()
@@ -509,8 +513,8 @@ export class ThreadRunner {
 
   /** Tests: waits until no setup command runs and every turn being started has its message (THR-11). */
   async settled(): Promise<void> {
-    while (this.settingUp.size > 0 || this.prRefresh.size > 0 || this.turnsStarting.size > 0) {
-      await Promise.all([...this.settingUp.values(), ...this.prRefresh.values(), ...[...this.turnsStarting].map(p => p.catch(() => {}))])
+    while (this.settingUp.size > 0 || this.prRefresh.size > 0 || this.telling.size > 0 || this.turnsStarting.size > 0) {
+      await Promise.all([...this.settingUp.values(), ...this.prRefresh.values(), ...this.telling, ...[...this.turnsStarting].map(p => p.catch(() => {}))])
     }
   }
 
@@ -2599,6 +2603,15 @@ export class ThreadRunner {
     return by !== 'agent' && by !== 'none'
   }
 
+  /** RUN-19: settles once the merge request that the app opens for this thread is on it (`looked`), or did not come in time; at once where a thread opens its own. */
+  private async requestOpened(project: LoadedProject, thread: ThreadRecord, looked: Promise<unknown>): Promise<void> {
+    const cwd = this.prPlace(project, thread)
+    if (!cwd || !(await this.hostOpensRequest(project, thread, cwd))) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([looked, new Promise(resolve => { timer = setTimeout(resolve, REQUEST_OPENED_WITHIN_MS) })]).catch(() => undefined)
+    clearTimeout(timer)
+  }
+
   /** Puts `found` on the thread's record; a PR new to the thread gets its card (`by`: the person's Create PR opened it). */
   private adoptPr(workspaceId: string, project: LoadedProject, threadId: string, found: ThreadPr, by?: 'person'): ThreadRecord | undefined {
     const { workspaceRootPath: root, config } = project
@@ -3896,13 +3909,14 @@ export class ThreadRunner {
       const git = folder ? await folderGitState(folder, threadWorkBase(thread)?.base) : undefined
       const now = readThreadsIndex(root, config.slug).threads.find(t => t.id === thread.id) ?? thread
       const pr = now.pr
+      const appOpensRequest = !pr && !!git?.pushed && !!folder && await this.hostOpensRequest(project, thread, folder)
       const found = ask && folder
         ? await runVerifyCheck(ask, {
           asked: thread.task,
           doneWhen: thread.doneWhen,
           ...(thread.personSaid?.length ? { said: thread.personSaid.map(words => words.text) } : {}),
           files: (await folderChanges(folder, threadWorkBase(thread)?.base))?.files,
-          ...(git ? { git: { ...git, ...(pr ? { pullRequest: verifyPullRequest(pr, this.openedByPerson(root, config.slug, thread.id, pr.number)) } : {}) } } : {}),
+          ...(git ? { git: { ...git, ...(pr ? { pullRequest: verifyPullRequest(pr, this.openedByPerson(root, config.slug, thread.id, pr.number)) } : {}), ...(appOpensRequest ? { appOpensRequest } : {}) } } : {}),
           alsoIn: foldersBeside(now, folder),
           lastMessage: account,
         }, folder)
@@ -4033,9 +4047,19 @@ export class ThreadRunner {
     this.refreshWaiters(workspaceId, project)
     const thread = readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId)
     if (thread) this.tellWaiters(workspaceId, project, thread, report)
-    if (thread) this.host.onReport?.(workspaceId, project, thread, report)
     // THR-15: the PR it may have opened from its branch, or its branch pushed (THR-13: in each of its repositories).
-    if (thread?.branch || thread?.repos?.length) void this.refreshPr(workspaceId, config.id, threadId)
+    const looked = thread?.branch || thread?.repos?.length ? this.refreshPr(workspaceId, config.id, threadId) : undefined
+    if (thread && looked && report.outcome === 'finished' && !thread.pr && this.github.requestsBy) {
+      // RUN-19: where the app opens the merge request itself, it is on the thread before the coordinator hears of the report. Told
+      // before, it sent the thread back for a merge request that the thread cannot open, and which was open a second later.
+      const telling = this.requestOpened(project, thread, looked)
+        .then(() => this.host.onReport?.(workspaceId, project, readThreadsIndex(root, config.slug).threads.find(t => t.id === threadId) ?? thread, report))
+        .catch((error: unknown) => {
+          this.host.log?.warn(`[threads] ${config.slug}: the report of thread ${threadId} was not passed on: ${error instanceof Error ? error.message : String(error)}`)
+        })
+        .finally(() => { this.telling.delete(telling) })
+      this.telling.add(telling)
+    } else if (thread) this.host.onReport?.(workspaceId, project, thread, report)
     // Finished with nothing left for the person: resolved by itself, as in Claude.
     if (report.outcome === 'finished') {
       void this.resolveIfNothingLeft(workspaceId, config.id, threadId).catch((error: unknown) => {

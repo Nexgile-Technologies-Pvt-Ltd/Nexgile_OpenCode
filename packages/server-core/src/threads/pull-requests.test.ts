@@ -473,12 +473,19 @@ describe('RUN-19: a host that opens the merge requests', () => {
   let host: FakeHost
   let hostRunner: ThreadRunner
   const found: string[] = []
+  /** Each report as it was passed on (`onReport`): its outcome and the merge request the thread had by then. */
+  const told: string[] = []
+  /** What the check of a finished thread was asked, which says yes here; off unless a test turns it on. */
+  let asked = ''
+  const checks = { verify: false, secondOpinion: false }
 
   beforeEach(() => {
     sh(repo, ['remote', 'set-url', 'origin', 'https://gitlab.example.com/acme/shop.git'])
     sh(repo, ['config', `url.${join(dir, 'origin.git')}.insteadOf`, 'https://gitlab.example.com/acme/shop.git'])
     host = new FakeHost()
     found.length = 0
+    told.length = 0
+    checks.verify = false
     hostRunner = new ThreadRunner(
       {
         sessions: sessions.api,
@@ -488,9 +495,61 @@ describe('RUN-19: a host that opens the merge requests', () => {
         worktrees: new ThreadWorktrees({ base: join(dir, 'home', 'worktrees'), hooksBase: join(dir, 'home', 'thread-hooks') }),
         github: host,
         prFound: (_ws, _project, threadId) => { found.push(threadId) },
+        checks: () => checks,
+        ask: () => async ({ prompt }) => { asked = prompt; return '{"tool": "verdict", "ok": true}' },
+        onReport: (_ws, _project, thread, report) => { told.push(`${report.outcome} with ${thread.pr ? `!${thread.pr.number}` : 'none'}`) },
       },
       (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
     )
+  })
+
+  it('passes the report on once the merge request is on the thread, so nobody asks the thread for one it cannot open', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Fix login')
+    await hostRunner.schedule('ws', project.id)
+    commitAndPush(get(project.slug, th.id))
+    const create = host.prCreate.bind(host)
+    let open = () => {}
+    const answered = new Promise<void>(resolve => { open = resolve })
+    host.prCreate = async (cwd, o) => { await answered; return create(cwd, o) }
+    await getThreadReportCallbacks('s1')!.report({ outcome: 'finished', summary: 'Login works again.', did: '' })
+    sessions.end('s1', 'Login works again.')
+    while (!host.calls.some(c => c.startsWith('prForBranch'))) await new Promise(resolve => setTimeout(resolve, 5))
+    // The thread's own card says at once that it is done; who acts on the report hears of it with the merge request
+    expect(get(project.slug, th.id).lastReport?.report.outcome).toBe('finished')
+    expect(told).toEqual([])
+    open()
+    await hostRunner.settled()
+    expect(told).toEqual(['finished with !1'])
+  })
+
+  it('tells the check of a finished thread that the app opens the merge request after it, once the branch is pushed', async () => {
+    asked = ''
+    checks.verify = true
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Fix login', { doneWhen: ['A merge request is open for the branch'] })
+    await hostRunner.schedule('ws', project.id)
+    commitAndPush(get(project.slug, th.id))
+    await getThreadReportCallbacks('s1')!.report({ outcome: 'finished', summary: 'Login works again.', did: '' })
+    sessions.end('s1', 'Login works again.')
+    while (told.length === 0) await new Promise(resolve => setTimeout(resolve, 5))
+    expect(asked).toContain('the app opens the pull request (or merge request) from the pushed branch right after this check')
+    expect(told).toEqual(['finished with !1'])
+  })
+
+  it('a report of a thread that did not finish, or that pushed nothing, is passed on without a merge request', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    add(project.slug, 'Look at the login')
+    await hostRunner.schedule('ws', project.id)
+    await getThreadReportCallbacks('s1')!.report({ outcome: 'blocked', summary: 'No access.', did: '' })
+    sessions.end('s1', 'No access.')
+    expect(told).toEqual(['blocked with none'])
+    await hostRunner.settled()
+    sessions.end('s1', 'Nothing to change.')
+    await hostRunner.settled()
+    expect(told).toHaveLength(2)
+    expect(told[1]).toMatch(/ with none$/)
+    expect(host.mrs).toEqual([])
   })
 
   it('tells the thread to push only; its turn ending pushed opens the merge request once, titled after the task with its report', async () => {

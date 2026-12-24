@@ -187,6 +187,8 @@ export interface ThreadGitState {
   pushed?: boolean
   /** `#1 (open)` (`verifyPullRequest`) */
   pullRequest?: string
+  /** RUN-19: it has none yet, and the app opens it from the pushed branch once this check is done; the thread cannot. */
+  appOpensRequest?: boolean
 }
 
 export interface ThreadVerifyCheck {
@@ -235,6 +237,9 @@ const gitLines = (git: ThreadGitState | undefined): string[] => {
     ...listed(git.uncommitted, '  none'),
     ...(git.pushed === undefined ? [] : [`Pushed: ${git.pushed ? 'yes, the remote has its last commit' : 'no'}`]),
     ...(git.pullRequest ? [`Pull request: ${git.pullRequest}`] : []),
+    ...(!git.pullRequest && git.appOpensRequest
+      ? ['Pull request: none yet. The thread cannot open one here: the app opens the pull request (or merge request) from the pushed branch right after this check. So a line that asks for an open one is met when the branch is pushed.']
+      : []),
   ].join('\n')
   return [
     'What Git says of its folder, read by the app and not by the thread. The folder shows you nothing of Git, so a line about a commit, a branch, a push or a pull request is checked against this:',

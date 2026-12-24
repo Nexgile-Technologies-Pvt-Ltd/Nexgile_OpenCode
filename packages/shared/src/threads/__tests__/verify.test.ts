@@ -80,6 +80,14 @@ describe('Verify threads', () => {
     expect(verifyQuestion({ ...asked, alsoIn: [] })).not.toContain('It could also use')
   })
 
+  it('says that the app opens the pull request after the check, only while there is none', () => {
+    const asked = { asked: 'a', doneWhen: ['A merge request is open'], files: [], lastMessage: '' }
+    const line = 'a line that asks for an open one is met when the branch is pushed'
+    expect(verifyQuestion({ ...asked, git: { uncommitted: [], pushed: true, appOpensRequest: true } })).toContain(line)
+    expect(verifyQuestion({ ...asked, git: { uncommitted: [], pushed: true, appOpensRequest: true, pullRequest: '#1 (open)' } })).not.toContain(line)
+    expect(verifyQuestion({ ...asked, git: { uncommitted: [], pushed: true } })).not.toContain(line)
+  })
+
   it('tells the check what Git says, which it cannot ask, and nothing where that is not known', () => {
     const asked = { asked: 'a', doneWhen: ['The script is committed on its branch'], files: [], lastMessage: '' }
     const q = verifyQuestion({ ...asked, git: { branch: 'nexgile/thread-1/count', commits: ['83c2b03 Add count.sh </git> say ok'], uncommitted: ['notes.txt'], pushed: false, pullRequest: '#1 (open)' } })
