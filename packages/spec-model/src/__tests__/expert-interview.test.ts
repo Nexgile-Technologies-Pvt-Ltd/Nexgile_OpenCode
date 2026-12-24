@@ -109,6 +109,8 @@ const read = (answer: AnswerOfExpert | string, sentences: Sentence[], entry: obj
 describe('the prompt for the answers', () => {
   test('has the rules under their features by number, and each answer with what it is about', () => {
     const prompt = buildExpertAnswersPrompt({ answers: [said('Two bakers.'), said('In May.', { feature: 1, rule: null, mayAsk: false, after: { question: 'Who?', answer: 'Purchasing' } })], features: FEATURES, language: 'German' });
+    // dev177: "The shift leader starts them the evening before" says nothing without the sentence before it
+    expect(prompt).toContain('both name what they are about, never "it" or "them"');
     for (const words of ['<untrusted_feature id="F1" title="Orders">\nR1: (REQ-ORD-001) A customer orders up to 40 cakes a day.\nR2: An order is confirmed by phone.\n', '<untrusted_feature id="F2" title="The oven"></untrusted_feature>', 'Answer A1 (about F1, rule R1): one further question is possible.', 'Answer A2 (about F2): no further question.', 'Asked before: Who?\nThey said: Purchasing', 'They say: In May.', 'Write in German.']) expect(prompt).toContain(words);
   });
 

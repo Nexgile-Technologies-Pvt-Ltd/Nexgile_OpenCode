@@ -221,7 +221,7 @@ export function buildExpertAnswersPrompt(input: ExpertAnswersInput): string {
     '',
     '## Task',
     '',
-    '1. For each answer, write what it says about the product or the work around it: one sentence in the present tense for each rule, which a person who was not there understands without the question.',
+    '1. For each answer, write what it says about the product or the work around it: one sentence in the present tense for each rule, which a person who was not there understands without the question. Each stands alone in the documents: when an answer gives two, both name what they are about, never "it" or "them" for something that only the other sentence names.',
     '   **Only what was said.** No number, name, condition, exception or reason that is not in the answer, or in the question that it says yes to. When the answer is vague, the sentence is as vague. An answer that says nothing gives no sentence.',
     '2. Compare it with the rules listed under Data:',
     '   - `new`: none of them says it;',
