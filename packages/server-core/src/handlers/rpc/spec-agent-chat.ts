@@ -57,8 +57,10 @@ import {
   checkSpecAgentChatSteer,
   isSpecAgentChatAskTool,
   SPEC_AGENT_CHAT_IDLE_MS,
+  SPEC_AGENT_CHAT_LAST_WORDS,
   SPEC_AGENT_CHAT_REPLY_MAX_CHARS,
   SPEC_AGENT_CHAT_TOOL_PATTERNS,
+  specAgentChatLastWordsMs,
   specAgentChatSourceSlug,
   type SpecAgentChatError,
   type SpecAgentChatEvent,
@@ -373,6 +375,8 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     // AGT-9: the main agent's final text of each part of the turn, and the steers the session read after a part
     const finals: string[] = []
     let readAfter = 0
+    /** The agent writes text, and does not work with its tools. */
+    let writing = false
     let ended = false
     const flush = () => {
       if (!pending) return
@@ -384,6 +388,8 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       const e = (event ?? {}) as { type?: string; text?: unknown; parentToolUseId?: unknown; toolName?: unknown; isError?: unknown }
       // what the main agent does after its Questions card is not part of the answer
       if (e.parentToolUseId || asked) return
+      if (e.type === 'tool_start' || e.type === 'tool_result') writing = false
+      else if (e.type === 'text_delta') writing = true
       if (e.type === 'text_delta' && typeof e.text === 'string' && e.text) {
         const text = `${paragraph && wrote ? '\n\n' : ''}${e.text}`
         paragraph = false
@@ -393,6 +399,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       } else if (e.type === 'tool_start') {
         toolCalls++
         paragraph = true
+        if (timeIsShort) void askForLastWords()
       } else if (e.type === 'tool_result' && isSpecAgentChatAskTool(e.toolName, kept.slug) && e.isError !== true) {
         asked = true
         void endAfterQuestions()
@@ -403,6 +410,8 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     const flushTimer = setInterval(flush, deltaMs)
 
     let stopReason: Exclude<SpecAgentChatError, 'turn_failed'> | null = null
+    let timeIsShort = false
+    let lastWords = false
     const stop = async (reason: Exclude<SpecAgentChatError, 'turn_failed'>) => {
       if (stopReason) return
       stopReason = reason
@@ -420,6 +429,23 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         await sessions.cancelProcessing(sessionId, true)
       } catch (err) {
         log.warn(`SPECS_AGENT_CHAT: chat ${req.chatId} could not end session ${sessionId} after its questions: ${errName(err)}`)
+      }
+    }
+    /**
+     * The turn's time is nearly over and the agent is still looking things up: what it does is stopped, and the session is
+     * asked for the answer with what it has found (below). An answer that is being written is left alone; when the agent
+     * goes back to its tools after it, it is asked then. Not for a turn that has to read all of an area (RPO-7.2): what it
+     * did not get to is another try, and not a sentence in an answer.
+     */
+    const askForLastWords = async () => {
+      if (ended || stopReason || asked || lastWords || writing || req.reads) return
+      lastWords = true
+      paragraph = true
+      log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} is asked for its answer after ${Math.round((now() - started) / 1000)} s`)
+      try {
+        await sessions.cancelProcessing(sessionId, true)
+      } catch (err) {
+        log.warn(`SPECS_AGENT_CHAT: chat ${req.chatId} could not stop session ${sessionId} for its answer: ${errName(err)}`)
       }
     }
     /** AGT-9: the person's message, into the running turn (or read right after it, in the same answer). */
@@ -447,15 +473,22 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       if (costNow() >= req.maxCostUsd) void stop('cost_limit')
     }, pollMs)
     const deadline = setTimeout(() => void stop('timeout'), req.timeoutMs)
+    const lastWordsTimer = setTimeout(() => {
+      timeIsShort = true
+      void askForLastWords()
+    }, req.timeoutMs - specAgentChatLastWordsMs(req.timeoutMs))
 
     void (async () => {
       let reply: string | undefined
       let failure: unknown
+      const replyTo = (text: string) => {
+        const waitMs = req.timeoutMs + WAIT_GRACE_MS - (now() - started)
+        return waitForTurnReply(sessions, sessionId, () => sessions.sendMessage(sessionId, text), { idleMs: waitMs, maxMs: waitMs, mayGoOn: () => !stopReason && !asked })
+      }
       try {
-        reply = await waitForTurnReply(sessions, sessionId, () => sessions.sendMessage(sessionId, message), {
-          idleMs: req.timeoutMs + WAIT_GRACE_MS,
-          maxMs: req.timeoutMs + WAIT_GRACE_MS,
-          mayGoOn: () => !stopReason && !asked,
+        reply = await replyTo(message).catch((err: unknown) => {
+          if (!lastWords || stopReason || asked) throw err
+          return replyTo(SPEC_AGENT_CHAT_LAST_WORDS)
         })
       } catch (err) {
         failure = err
@@ -463,6 +496,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         ended = true
         clearInterval(poll)
         clearTimeout(deadline)
+        clearTimeout(lastWordsTimer)
         clearInterval(flushTimer)
         offActivity()
       }

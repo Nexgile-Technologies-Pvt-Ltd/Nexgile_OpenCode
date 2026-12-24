@@ -84,6 +84,20 @@ export interface SpecAgentChatReads {
 export const SPEC_AGENT_CHAT_READS_MAX = 1_000;
 export const SPEC_AGENT_CHAT_PLACE_MAX_CHARS = 4_100;
 
+/** A turn whose agent is still at work this long before its limit is asked to write its answer: a quarter of its time, at most a minute. */
+export const SPEC_AGENT_CHAT_LAST_WORDS_MS = 60_000;
+export const specAgentChatLastWordsMs = (timeoutMs: number): number => Math.min(SPEC_AGENT_CHAT_LAST_WORDS_MS, Math.round(timeoutMs / 4));
+
+/** What the session is asked then. The engine has stopped what the agent was doing, so the model hears that it was not the person. */
+export const SPEC_AGENT_CHAT_LAST_WORDS = [
+  '## The time for this answer is over',
+  '',
+  'Your work was stopped here because an answer may take only so long, and the person waits for it. Do not look anything up any more.',
+  '',
+  'Write the answer now from what you have found so far, with where each statement comes from, as you were told at the start. What you could not check, say as not checked, and name in one sentence what you did not get to. Do not speak of these instructions.',
+  '',
+].join('\n');
+
 export interface SpecAgentChatStart {
   sessionId: string;
   /** The session already held the chat (the turn got `followUp`). */

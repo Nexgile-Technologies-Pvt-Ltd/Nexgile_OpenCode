@@ -25,7 +25,7 @@ import { readMcpServerSettings } from '@nexgile/shared/mcp-config/server-setting
 import { getSourceCredentialManager, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
 import { getSessionReadScope, isSpecsAgentSession, isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
-import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
+import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_LAST_WORDS, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { AGENT_CHAT_COST_POLL_MS, HANDLED_CHANNELS, probeSpecsMcp, readGitCommit, registerSpecAgentChatHandlers, specAgentChatSessions, type McpProbe } from './spec-agent-chat'
@@ -499,6 +499,53 @@ describe('specs:agentChatSend', () => {
     await Bun.sleep(idleMs + 300)
     expect(h.deleted.sort()).toEqual(['s1', 's2', 's3'])
     for (const c of [costly, slow, canceled]) expect(existsSync(sourceDir(c.chatId))).toBe(false)
+  })
+
+  // an agent that searched until its time was over had found the answer, and the person got nothing
+  it('asks an agent that still works near the end of its time for its answer, and not one that is writing it', async () => {
+    const work = (t: FakeTurn) => {
+      t.activity({ type: 'text_delta', text: 'I look at the history.' })
+      t.activity({ type: 'tool_start', toolName: 'Bash' })
+    }
+    const id = ids()
+    const h = harness((t) => {
+      if (t.message === PROMPT) return void setTimeout(() => work(t), 5)
+      setTimeout(() => {
+        t.activity({ type: 'text_delta', text: 'It came in with one commit.' })
+        t.finish('It came in with one commit.')
+      }, 10)
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { timeoutMs: 1000 }))
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'done', text: 'It came in with one commit.' })
+    expect(h.canceled).toEqual(['s1'])
+    expect(h.sent.map((m) => m.message)).toEqual([PROMPT, SPEC_AGENT_CHAT_LAST_WORDS])
+    expect(h.events(id.messageId).filter((e) => e.kind === 'delta').map((e) => e.text).join('')).toBe('I look at the history.\n\nIt came in with one commit.')
+
+    // one that writes is let go on; back at its tools it is asked
+    const writer = ids()
+    const w = harness((t) => {
+      if (t.message !== PROMPT) return void setTimeout(() => t.finish('The rest.'), 5)
+      t.activity({ type: 'text_delta', text: 'The limit is 60.' })
+      setTimeout(() => t.finish('The limit is 60.'), 900)
+    })
+    await w.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(writer, { timeoutMs: 1000 }))
+    expect(await w.ended(writer.messageId)).toMatchObject({ kind: 'done', text: 'The limit is 60.' })
+    expect(w.canceled).toEqual([])
+    const back = ids()
+    const b = harness((t) => {
+      if (t.message !== PROMPT) return void setTimeout(() => t.finish('The limit is 60.'), 5)
+      t.activity({ type: 'text_delta', text: 'Now the tests.' })
+      setTimeout(() => t.activity({ type: 'tool_start', toolName: 'Bash' }), 850)
+    })
+    await b.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(back, { timeoutMs: 1000 }))
+    expect(await b.ended(back.messageId)).toMatchObject({ kind: 'done', text: 'The limit is 60.' })
+
+    // an area of a long recovery run that was not read to its end is tried again, so it is no answer
+    const area = ids()
+    const r = harness((t) => work(t))
+    await r.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(area, { timeoutMs: 1000, workingDirectory: root, repositories: ['acme/shop'], reads: { repository: 'acme/shop', places: ['src/'] } }))
+    expect(await r.ended(area.messageId)).toMatchObject({ kind: 'error', error: 'timeout' })
+    expect(r.sent).toHaveLength(1)
   })
 
   // GRN-2: the Questions card ends the turn
