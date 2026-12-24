@@ -40,6 +40,7 @@ describe('TaskItemChip', () => {
     expect(chipParts(workItem({ assigneeId: ME, assigneeName: 'Gone', assigneeFormer: true }), 'Former member').assignee).toEqual({ name: 'Former member', initials: 'FM' })
     expect(initialsOf('Ada')).toBe('A')
     expect(initialsOf('  ')).toBe('?')
+    expect(initialsOf('Mira Okonkwo 🔭')).toBe('MO')
   })
 })
 

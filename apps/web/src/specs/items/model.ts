@@ -10,6 +10,7 @@ import type { UpdateWorkItemBody, WorkItem, WorkItemEvent, WorkItemEventSource, 
 import { trackerName, WORK_ITEM_KEY_PATTERN, type WORK_ITEM_PR_STATES } from '@nexgile/platform-client'
 import { tasksLeftOut } from '@nexgile/spec-model/scope'
 import { trackerOfKey } from '../trackers/words'
+import { wordsForInitials } from '../../initials'
 
 type WorkItemPrState = (typeof WORK_ITEM_PR_STATES)[number]
 
@@ -264,7 +265,7 @@ export interface ChipParts {
 }
 
 export function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean)
+  const words = wordsForInitials(name)
   const letters = words.length > 1 ? [words[0]!, words[words.length - 1]!] : words
   return letters.map(w => Array.from(w)[0]?.toUpperCase() ?? '').join('') || '?'
 }

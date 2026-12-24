@@ -7,6 +7,7 @@
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { N } from '@nexgile/spec-editor'
+import { wordsForInitials } from '../../initials'
 
 export interface PresentPerson {
   id: string
@@ -46,7 +47,7 @@ export function presentPeople(states: ReadonlyMap<number, unknown>, selfClientId
 
 /** The first letters of a name for an avatar (one or two). */
 export function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean)
+  const words = wordsForInitials(name)
   if (words.length === 0) return '?'
   const first = Array.from(words[0]!)[0] ?? '?'
   const last = words.length > 1 ? Array.from(words[words.length - 1]!)[0] ?? '' : ''

@@ -8,8 +8,8 @@ import { createElement } from 'react'
 import { COMMENT_LIMITS, commentMentions } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
 import { CommentComposer, MentionPicker } from '../MentionPicker'
-import { charactersLeft, insertMention, mentionCandidates, mentionQuery } from '../model'
-import { ANA, BEN, CHEN, memoryDrafts } from './fixtures'
+import { charactersLeft, insertMention, mentionCandidates, mentionQuery, withAuthors } from '../model'
+import { ANA, BEN, CHEN, comment, memoryDrafts, thread } from './fixtures'
 
 const PEOPLE = [
   { userId: CHEN, name: 'Chen Wei' },
@@ -37,6 +37,18 @@ describe('typing a mention', () => {
     expect(mentionCandidates(PEOPLE, 'x')).toEqual([])
     const many = Array.from({ length: 20 }, (_, i) => ({ userId: `${i}`, name: `Person ${String(i).padStart(2, '0')}` }))
     expect(mentionCandidates(many, 'p')).toHaveLength(8)
+  })
+
+  test('a guest who wrote a comment can be mentioned, though no list of the project names them', () => {
+    const guest = '01a2273d-97a2-7000-9e62-00000000d0d0'
+    const threads = [
+      thread({ comments: [comment(), comment({ authorUserId: guest, authorName: 'Gina Guest' }), comment({ authorUserId: guest, authorName: 'Gina Guest' })] }),
+      // an account that is gone, and a comment nobody wrote
+      thread({ comments: [comment({ authorName: null }), comment({ authorUserId: null, authorName: null })] }),
+    ]
+    expect(withAuthors(PEOPLE, threads)).toEqual([...PEOPLE, { userId: guest, name: 'Gina Guest' }])
+    expect(withAuthors([], threads).map((p) => p.name)).toEqual(['Ana Silva', 'Gina Guest'])
+    expect(withAuthors(PEOPLE, [])).toBe(PEOPLE)
   })
 
   test('picking writes the mention the server reads, then a space, with the caret after it', () => {

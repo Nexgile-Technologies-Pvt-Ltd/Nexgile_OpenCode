@@ -42,7 +42,11 @@ describe('people in the document', () => {
     expect(initialsOf('chen')).toBe('C')
     expect(initialsOf('Ana María de la Cruz')).toBe('AC')
     expect(initialsOf('  ')).toBe('?')
-    expect(initialsOf('🙂 Emoji')).toBe('🙂E')
+    // an emoji beside the letters does not fit into the circle and pushed it out of its line
+    expect(initialsOf('🙂 Emoji')).toBe('E')
+    expect(initialsOf('Mira Okonkwo-Łuczak 🔭')).toBe('MO')
+    expect(initialsOf('لينا حداد')).toBe('لح')
+    expect(initialsOf('🙂')).toBe('🙂')
   })
 })
 

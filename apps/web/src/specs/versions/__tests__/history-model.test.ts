@@ -66,6 +66,7 @@ describe('words', () => {
     expect(initialsOf('  ana  maria lima ')).toBe('AL')
     expect(initialsOf('Ömer')).toBe('ÖM')
     expect(initialsOf('')).toBe('?')
+    expect(initialsOf('Mira Okonkwo 🔭')).toBe('MO')
     const at = (iso: string) => iso.slice(11, 16)
     expect(versionTitle({ name: 'Shared with the client', kind: 'named', createdAt: '2026-12-02T14:05:00.000Z' }, en, at)).toBe('Shared with the client')
     expect(versionTitle({ name: null, kind: 'auto', createdAt: '2026-12-02T14:05:00.000Z' }, en, at)).toBe('Automatic version, 14:05')

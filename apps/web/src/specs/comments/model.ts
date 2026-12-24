@@ -86,6 +86,22 @@ export interface MentionCandidate {
   name: string
 }
 
+/**
+ * `people` with those who wrote in `threads` beside them: a guest of the document (SGN-2) is on no list of the project's
+ * people, but may be mentioned where they read, and everybody who reads the comments sees their name already.
+ */
+export function withAuthors(people: readonly MentionCandidate[], threads: readonly Pick<SpecCommentThread, 'comments'>[]): readonly MentionCandidate[] {
+  const known = new Set(people.map((p) => p.userId))
+  const authors: MentionCandidate[] = []
+  for (const { comments } of threads)
+    for (const { authorUserId, authorName } of comments) {
+      if (!authorUserId || !authorName || known.has(authorUserId)) continue
+      known.add(authorUserId)
+      authors.push({ userId: authorUserId, name: authorName })
+    }
+  return authors.length === 0 ? people : [...people, ...authors]
+}
+
 /** The candidates whose name has a word starting with `query` (any case), at most `max`, by name. */
 export function mentionCandidates(people: readonly MentionCandidate[], query: string, max = 8): MentionCandidate[] {
   const q = query.trim().toLowerCase()

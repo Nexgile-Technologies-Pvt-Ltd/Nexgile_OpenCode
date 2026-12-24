@@ -28,7 +28,7 @@ import { showThreadText } from './attach'
 import { attachFilesToComment, ownLastComment, withAttachments } from './attach-files'
 import { parseCommentInline } from './markdown'
 import { useMentionPeople } from './MentionPicker'
-import { COMMENT_FILTERS, commentAuthor, commentErrorKey, FILTER_KEYS, inDocumentOrder, inFilter, sessionDrafts, threadLink, type CommentFilter, type DraftStore, type MentionCandidate } from './model'
+import { COMMENT_FILTERS, commentAuthor, commentErrorKey, FILTER_KEYS, inDocumentOrder, inFilter, sessionDrafts, threadLink, withAuthors, type CommentFilter, type DraftStore } from './model'
 import { NewCommentPopover } from './NewCommentPopover'
 import { commentStoreFor, type CommentStore, type NewThreadDraft } from './store'
 import { ThreadView, type ThreadViewProps } from './ThreadView'
@@ -181,7 +181,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const drafts = useMemo(() => deps.drafts ?? sessionDrafts(), [deps.drafts])
   // EDT-7: on a shared document the project's members are not the person's to read (and cannot be mentioned); KB-3: a
   // knowledge note says whom its comments mention
-  const people: readonly MentionCandidate[] = useMentionPeople(client, ctx.orgId, ctx.mentionPeople ?? (ctx.shared ? null : { projectId: ctx.projectId }))
+  const listed = useMentionPeople(client, ctx.orgId, ctx.mentionPeople ?? (ctx.shared ? null : { projectId: ctx.projectId }))
   const [filter, setFilter] = useState<CommentFilter>('open')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ key: string; values?: Record<string, string | number>; retry: () => void } | null>(null)
@@ -207,6 +207,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   }, [])
 
   const threads = store.list()
+  const people = useMemo(() => withAuthors(listed, threads), [listed, threads])
   const placedMap = store.placed()
   const positions = useMemo(() => new Map([...placedMap].map(([id, r]) => [id, r.from])), [placedMap])
   const placed = useMemo(() => new Set(placedMap.keys()), [placedMap])
