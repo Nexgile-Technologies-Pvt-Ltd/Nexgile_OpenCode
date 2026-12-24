@@ -406,12 +406,18 @@ export class OrgStore {
     return Array.isArray(hosts) ? hosts.filter((h): h is string => typeof h === 'string') : []
   }
 
-  /** Replace the egress allow list (duplicates removed, first order kept); `org.egress_changed` with what changed. */
-  async setEgressHosts(tx: OrgTx, actor: Actor, hosts: readonly string[]): Promise<string[]> {
+  /**
+   * Replace the egress allow list (duplicates removed, first order kept); `org.egress_changed` with what changed.
+   * `expected`: the list the change was made from; when somebody changed the stored one since, 409 and nothing changes.
+   */
+  async setEgressHosts(tx: OrgTx, actor: Actor, hosts: readonly string[], expected?: readonly string[]): Promise<string[]> {
     const rows = await tx.named('orgs.egress_lock')<{ hosts: unknown }>`
       select settings->'egress'->'allowedHosts' as hosts from organizations where id = ${tx.orgId} and deleted_at is null for update`
     if (rows.length === 0) throw new ApiError('not_found')
     const before = Array.isArray(rows[0]?.hosts) ? (rows[0]?.hosts as string[]) : []
+    if (expected && !(expected.length === before.length && before.every((h) => expected.includes(h)))) {
+      throw new ApiError('conflict', 'Someone else changed the allowed hosts; nothing was changed.', { details: { reason: 'list_changed', allowedHosts: before } })
+    }
     const next = [...new Set(hosts)]
     const added = next.filter((h) => !before.includes(h))
     const removed = before.filter((h) => !next.includes(h))

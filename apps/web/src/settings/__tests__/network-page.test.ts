@@ -13,10 +13,12 @@ import {
   addPreset,
   BUILT_IN_HOSTS,
   BUILT_IN_START_HOSTS,
+  changedList,
   checkHostLines,
   hostFault,
   hostsOf,
   BUILD_PRESETS,
+  mergeHosts,
   NETWORK_PRESETS,
   networkControls,
   presetListed,
@@ -142,6 +144,23 @@ describe('a refusal of the server, by entry', () => {
     expect(refusedEntries({ code: 'validation_failed', details: [{ path: 'body.allowedHosts', message: 'too big' }] })).toEqual({ indexes: [], list: true })
     expect(refusedEntries({ code: 'forbidden' })).toEqual({ indexes: [], list: false })
     expect(refusedEntries(new Error('network'))).toEqual({ indexes: [], list: false })
+  })
+})
+
+describe('two people change the list at once', () => {
+  test('their list with my additions and removals; an entry both added stays once', () => {
+    const base = ['a.example.com', 'b.example.com']
+    expect(mergeHosts(['a.example.com', 'mine.example.com', 'both.example.com'], base, ['a.example.com', 'b.example.com', 'theirs.example.com', 'both.example.com']))
+      .toEqual(['a.example.com', 'theirs.example.com', 'both.example.com', 'mine.example.com'])
+    // what they took out does not come back
+    expect(mergeHosts(['a.example.com', 'b.example.com', 'mine.example.com'], base, ['b.example.com'])).toEqual(['b.example.com', 'mine.example.com'])
+  })
+
+  test('the stored list is read from the refusal; other conflicts are none', () => {
+    expect(changedList({ code: 'conflict', details: { reason: 'list_changed', allowedHosts: ['a.example.com'] } })).toEqual(['a.example.com'])
+    expect(changedList({ code: 'conflict', details: { reason: 'slug_taken' } })).toBeNull()
+    expect(changedList({ code: 'conflict' })).toBeNull()
+    expect(changedList(new Error('network'))).toBeNull()
   })
 })
 

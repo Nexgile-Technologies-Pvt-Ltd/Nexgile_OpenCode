@@ -24,12 +24,14 @@ import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import {
   addPreset,
   BUILT_IN_HOSTS,
+  changedList,
   checkHostLines,
   HOST_FAULT_KEYS,
   hostFault,
   hostsOf,
   hostsText,
   BUILD_PRESETS,
+  mergeHosts,
   NETWORK_PRESETS,
   networkControls,
   presetListed,
@@ -107,6 +109,8 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
   // The entries (by their place in what was sent) the server refused, and whether it refused the list's length
   const [refused, setRefused] = useState<{ sent: string[]; indexes: number[]; list: boolean } | null>(null)
   const [justSaved, setJustSaved] = useState(false)
+  // Somebody else saved the list meanwhile: theirs is in the text now, with this person's edits
+  const [merged, setMerged] = useState(false)
 
   const entries = useMemo(() => checkHostLines(text), [text])
   const hosts = hostsOf(entries)
@@ -136,14 +140,21 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
     setProblem(null)
     setRefused(null)
     setJustSaved(false)
+    setMerged(false)
     try {
-      const answer = await platform.call('orgs.egress.set', { params: { orgId: org.orgId }, body: { allowedHosts: hosts } })
+      const answer = await platform.call('orgs.egress.set', { params: { orgId: org.orgId }, body: { allowedHosts: hosts, expectedHosts: saved } })
       onSaved(answer.allowedHosts)
       setText(hostsText(answer.allowedHosts))
       setJustSaved(true)
     } catch (error) {
       const found = refusedEntries(error)
-      if (found.indexes.length > 0 || found.list) {
+      const theirs = changedList(error)
+      if (theirs) {
+        onSaved(theirs)
+        setText(hostsText(mergeHosts(hosts, saved, theirs)))
+        setMerged(true)
+        hostsRef.current?.focus()
+      } else if (found.indexes.length > 0 || found.list) {
         setRefused({ sent: hosts, ...found })
         errors.show()
         hostsRef.current?.focus()
@@ -226,6 +237,7 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
         )}
       </div>
       <ProblemNotice problem={problem} />
+      {merged && <Notice tone="info">{t('web.settings.network.merged')}</Notice>}
       {justSaved && <Notice tone="info">{t('web.settings.network.saved')}</Notice>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="flex items-center gap-2 text-label-sm text-secondary">
@@ -239,6 +251,7 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
               setRefused(null)
               setProblem(null)
               setJustSaved(false)
+              setMerged(false)
               hostsRef.current?.focus()
             }}>
               {t('web.settings.general.discard')}

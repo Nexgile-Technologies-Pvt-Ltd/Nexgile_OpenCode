@@ -260,6 +260,13 @@ describe('egress settings', () => {
     await w.call(admin, 'PUT', `/api/v1/orgs/${org.id}/settings/egress`, { allowedHosts: ['*.example.org', 'git.example.net'] })
     expect((await auditRows('org.egress_changed', org.id)).at(-1)?.details).toMatchObject({ added: ['git.example.net'], removed: ['api.example.com'] })
 
+    // made from a list that somebody changed since: refused with the list as it is, and nothing changes
+    const stale = await w.call(admin, 'PUT', `/api/v1/orgs/${org.id}/settings/egress`, { allowedHosts: ['late.example.com'], expectedHosts: ['api.example.com', '*.example.org'] })
+    expect(stale.status).toBe(409)
+    expect(stale.body.error).toMatchObject({ code: 'conflict', details: { reason: 'list_changed', allowedHosts: ['*.example.org', 'git.example.net'] } })
+    expect((await w.call(admin, 'GET', `/api/v1/orgs/${org.id}/settings/egress`)).body.allowedHosts).toEqual(['*.example.org', 'git.example.net'])
+    expect((await w.call(admin, 'PUT', `/api/v1/orgs/${org.id}/settings/egress`, { allowedHosts: ['*.example.org'], expectedHosts: ['git.example.net', '*.example.org'] })).status).toBe(200)
+
     const many = Array.from({ length: 201 }, (_, i) => `h${i}.example.com`)
     for (const bad of [many, ['https://x.example.com'], ['10.0.0.1'], ['*.*.example.com'], ['API.example.com'], ['x.example.com:443'], ['x.example.com/path'], ['localhost'], ['']]) {
       const res = await w.call(admin, 'PUT', `/api/v1/orgs/${org.id}/settings/egress`, { allowedHosts: bad })

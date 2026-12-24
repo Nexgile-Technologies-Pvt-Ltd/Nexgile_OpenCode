@@ -32990,6 +32990,7 @@
   "web.settings.network.hostsHint": "Enter one host per line. A wildcard such as *.example.com matches every name that ends in .example.com, also a.b.example.com, but not example.com.",
   "web.settings.network.hostsLabel": "Extra allowed hosts",
   "web.settings.network.hostsPlaceholder": "api.example.com\n*.example.org",
+  "web.settings.network.merged": "Someone else changed this list while you were editing it. Their changes and yours are in the list above now, and nothing of yours is saved yet: check it and save again.",
   "web.settings.network.none": "No extra hosts are allowed.",
   "web.settings.network.presetConda": "conda-forge",
   "web.settings.network.presetDotnet": ".NET",

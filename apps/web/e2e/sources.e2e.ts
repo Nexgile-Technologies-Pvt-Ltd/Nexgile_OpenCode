@@ -719,6 +719,21 @@ test.describe('Settings > Network access', () => {
     expect(JSON.stringify(last)).toContain('old.example.com')
   })
 
+  test('two admins change the list at once: the second one gets the first one\'s hosts next to their own, and saves both', async ({ page, org, consoleGuard }) => {
+    consoleGuard.allow(/409/)
+    await allowFakeOAuth(org, ['old.example.com'])
+    await page.goto(networkPage(org))
+    await expect(hostsBox(page)).toHaveValue('old.example.com')
+    await allowFakeOAuth(org, ['old.example.com', 'first.example.com'])
+    await hostsBox(page).fill('second.example.com')
+    await save(page).click()
+    await expect(page.getByText(en('web.settings.network.merged'))).toBeVisible()
+    await expect(hostsBox(page)).toHaveValue('first.example.com\nsecond.example.com')
+    await save(page).click()
+    await expect(page.getByText(en('web.settings.network.saved'))).toBeVisible()
+    expect((await asOwner(org, client => client.call('orgs.egress.get', { params: { orgId: org.id } }))).allowedHosts).toEqual(['first.example.com', 'second.example.com'])
+  })
+
   test('a list sent by hand with a wrong entry answers 400 naming it, and the page shows a refusal under the entry the server names', async ({ page, org, consoleGuard }) => {
     // By hand: the typed client would refuse the list before sending it
     const { request } = await signedInRequestContext(org.owner.email)

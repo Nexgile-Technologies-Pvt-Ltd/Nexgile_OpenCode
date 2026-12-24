@@ -269,7 +269,7 @@ export function orgHandlers(
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
-        return { allowedHosts: await store.setEgressHosts(orgScope(ctx).tx, actorOf(ctx), body.allowedHosts) }
+        return { allowedHosts: await store.setEgressHosts(orgScope(ctx).tx, actorOf(ctx), body.allowedHosts, body.expectedHosts) }
       },
     },
 

@@ -88,6 +88,15 @@ export const EgressSettings = z.strictObject({
   allowedHosts: z.array(EgressHost).max(EGRESS_MAX_HOSTS),
 })
 
+/** A change of the list. */
+export const EgressSettingsChange = EgressSettings.extend({
+  /**
+   * The list the change was made from. When it is no longer the stored one, nothing changes: 409 `conflict` with
+   * `details: { reason: 'list_changed', allowedHosts }`, the list as it is now. Left out, the new list always replaces it.
+   */
+  expectedHosts: z.array(z.string().max(253)).max(EGRESS_MAX_HOSTS).optional(),
+})
+
 /**
  * AGT-8: whether the Specs agent of the organisation's Ask the agent chats may search the web (on in a new
  * organisation; owners and admins turn it off).
@@ -189,7 +198,7 @@ export const ORG_ROUTES = {
     method: 'PUT',
     path: '/api/v1/orgs/:orgId/settings/egress',
     params: OrgParams,
-    body: EgressSettings,
+    body: EgressSettingsChange,
     response: EgressSettings,
     auth: 'session',
     scope: 'org',
