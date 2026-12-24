@@ -101,6 +101,16 @@ describe('what coverage says', () => {
     expect(said(things, 'coverage', [entry('', 0, 'apps/api/orders.ts')]).calls).toEqual([0, 0, N, N, 0])
   })
 
+  test('of two files with the same end, each has its own calls', () => {
+    const twins = ['aka', 'sim'].map((name) => thing('Cleanup', { what: 'function', sort: null, file: `eap/${name}/provider/api.go` }))
+    const of = (under: string) => [entry('Cleanup', 7, `${under}aka/provider/api.go`), entry('Cleanup', 0, `${under}sim/provider/api.go`)]
+    expect(said(twins, 'coverage', of('srv/build/eap/')).calls).toEqual([7, 0])
+    expect(said(twins, 'coverage', of('')).calls).toEqual([7, 0])
+    // the end alone can be either
+    expect(said(twins, 'coverage', [entry('Cleanup', 7, 'provider/api.go')]).calls).toEqual([7, 7])
+    expect(said(twins, 'coverage', [...of('srv/build/eap/'), entry('Cleanup', 2, 'provider/api.go')]).calls).toEqual([9, 2])
+  })
+
   test('a name without its folder can be any file', () => {
     expect(said(things, 'coverage', [entry('', 0, 'island.ts')]).calls).toEqual([N, N, N, N, N])
   })

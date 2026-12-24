@@ -178,8 +178,11 @@ interface CoveredFile {
 /** The files of the list that can be this one, and whether it is sure enough to say that something in it never ran. */
 function filesFor(file: string, byBase: ReadonlyMap<string, readonly CoveredFile[]>): Array<CoveredFile & { sure: boolean }> {
   const path = file.toLowerCase().split('/')
-  return (byBase.get(path.at(-1)!) ?? []).flatMap((of) => {
-    const common = commonEnd(path, of.path)
+  const all = (byBase.get(path.at(-1)!) ?? []).map((of) => ({ of, common: commonEnd(path, of.path) }))
+  // `sim/provider/api.go` is not `aka/provider/api.go` when the list has that one too
+  const best = Math.max(0, ...all.map(({ common }) => common))
+  return all.flatMap(({ of, common }) => {
+    if (common < best && common < of.path.length) return []
     const isInside = common === Math.min(path.length, of.path.length)
     if (!isInside && common < 2) return []
     return [{ ...of, sure: common === path.length || (isInside && common >= 2) || common >= 3 }]
