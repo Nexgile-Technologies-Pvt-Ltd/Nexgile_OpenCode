@@ -70,6 +70,11 @@ const projectRows = (page: Page) => page.locator('[data-project-row]')
 const projectRow = (page: Page, key: string) => page.locator(`[data-project-row="${key}"]`)
 const notFoundHeading = (page: Page) => page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })
 const memberRow = (page: Page, userId: string) => page.locator(`[data-settings-table="project-members"] tr[data-row-key="${userId}"]`)
+/** The Repositories tab of somebody who may not connect any: who can, and nothing to connect one with. */
+async function expectRepositoriesToRead(page: Page): Promise<void> {
+  await expect(page.locator('[data-repositories-settings]')).toContainText(en('specs.project.repositories.whoManages'))
+  await expect(page.locator('[data-repository-search], [data-connect-repository]')).toHaveCount(0)
+}
 const newSpecDialog = (page: Page) => page.locator('[data-settings-dialog="new-spec"]')
 /** `GET …/spec-projects/by-key/:key` answers 404 for a free key (the New project page's check), which browsers log. */
 const KEY_CHECK = /\/api\/v1\/orgs\/[^/]+\/spec-projects\/by-key\//
@@ -277,9 +282,9 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
     .rejects.toMatchObject({ status: 403 })
   await expectNoSeriousViolations(commenter.page)
 
-  // Their settings: Repositories is the not-found page, Members has no role control and no Remove
+  // Their settings: Repositories only tells which are connected, Members has no role control and no Remove
   await commenter.page.goto(specsPaths.settings(team.orgSlug, 'TS', 'repositories'))
-  await expect(notFoundHeading(commenter.page)).toBeVisible()
+  await expectRepositoriesToRead(commenter.page)
   await commenter.page.goto(specsPaths.settings(team.orgSlug, 'TS', 'members'))
   await expect(memberRow(commenter.page, editor.userId)).toBeVisible()
   await expectSettingsTabs(commenter.page, 'commenter')
@@ -290,7 +295,7 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   await expectNoSeriousViolations(commenter.page)
 })
 
-test('settings follow each role: "Invite someone" for an organisation admin and not an editor; a Viewer has no Repositories tab', async ({ browser, specsTeam }) => {
+test('settings follow each role: "Invite someone" for an organisation admin and not an editor; a Viewer reads Repositories and has no General', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [
     { email: 'admin@acme.test', orgRole: 'admin' },
     { email: 'editor@acme.test', orgRole: 'editor' },
@@ -321,16 +326,17 @@ test('settings follow each role: "Invite someone" for an organisation admin and 
   await expect(editor.page.locator('[data-add-member]')).toBeVisible()
   await expect(editor.page.locator('[data-invite-link]')).toHaveCount(0)
 
-  // A Viewer: Members and Drift checks, read only; Repositories and General are the not-found page
+  // A Viewer: everything read only, and General is the not-found page
   await viewer.page.goto(specsPaths.settings(team.orgSlug, 'RL'))
   await expect(viewer.page).toHaveURL(`${stack.web}${specsPaths.settings(team.orgSlug, 'RL', 'members')}`)
   await expectSettingsTabs(viewer.page, 'viewer')
   await expect(viewer.page.locator('select[data-member-role]')).toHaveCount(0)
   await expect(viewer.page.locator('[data-invite-link]')).toHaveCount(0)
-  for (const tab of ['repositories', 'general'] as const) {
-    await viewer.page.goto(specsPaths.settings(team.orgSlug, 'RL', tab))
-    await expect(notFoundHeading(viewer.page)).toBeVisible()
-  }
+  await viewer.page.goto(specsPaths.settings(team.orgSlug, 'RL', 'repositories'))
+  await expectRepositoriesToRead(viewer.page)
+  await expectNoSeriousViolations(viewer.page)
+  await viewer.page.goto(specsPaths.settings(team.orgSlug, 'RL', 'general'))
+  await expect(notFoundHeading(viewer.page)).toBeVisible()
   await expectNoSeriousViolations(viewer.page)
 })
 
