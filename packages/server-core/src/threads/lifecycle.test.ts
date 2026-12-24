@@ -198,7 +198,7 @@ describe('quitting the app mid-thread', () => {
     service.coordinator.postMessage('ws', project.id, 'How is it going?')
     await until(() => sessions.sent.some(s => s.sessionId !== 'old-session'))
     const wake = sessions.sent.find(s => s.sessionId !== 'old-session')!.text
-    expect(wake).toContain('Stopped when the app closed, before reporting: "Cut off"')
+    expect(wake).toContain('Stopped when Nexgile Code stopped, before reporting: "Cut off"')
     expect(wake).toContain('How is it going?')
   })
 

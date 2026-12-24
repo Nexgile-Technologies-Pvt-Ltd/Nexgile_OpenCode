@@ -60,7 +60,7 @@ describe('status board rows (ART-47)', () => {
     expect(statusBoardFacts(stopped)).toMatchObject({ state: 'Stopped', tone: 'warn' })
     expect(statusBoardNeeds(stopped)).toBe('It stopped: resume it or tell it how to go on')
     const closed = thread('b', { stopped: { reason: 'app_closed', at: AT } })
-    expect(statusBoardFacts(closed).state).toBe('Stopped when the app closed')
+    expect(statusBoardFacts(closed).state).toBe('Stopped when Nexgile Code stopped')
     expect(statusBoardNeeds(thread('c', { stopped: { reason: 'coordinator', at: AT } }))).toBe('')
   })
 

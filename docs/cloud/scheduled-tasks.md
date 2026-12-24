@@ -26,6 +26,8 @@ Whoever changes it later, from whatever zone, leaves its zone as it is, and the 
 where it is not the reader's own: "Every day at 09:00 (Asia/Kolkata)". **Next** is always in the reader's time.
 The coordinator's answer after it makes a task names the task's zone as well, with the next run in it.
 
+The dialog says that the workspace starts for a task. On the desktop it says that a task runs while the app is open.
+
 A runner started with a `TZ` its runtime does not know exits with code 78 and the message
 `TZ must be an IANA time zone name such as Europe/Berlin or Asia/Kolkata`, before anything starts. Without `TZ` the
 runner uses the process's zone, UTC in a container.

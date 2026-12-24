@@ -146,9 +146,9 @@ test('quitting the app mid-thread and reopening resumes the thread; Pause in the
   const wakesBefore = coordinatorWakes.length
   const { app, window, pageErrors } = await launch()
   await openShop(window)
-  await expect(card(window).locator('[data-thread-state]')).toHaveText('Stopped when the app closed', { timeout: 30_000 })
-  await expect(window.getByTestId('project-app-closed')).toHaveText(/1 thread stopped when the app closed\./)
-  await expect(card(window).getByTestId('thread-resume-line')).toContainText('Stopped when the app closed, before it reported.')
+  await expect(card(window).locator('[data-thread-state]')).toHaveText('Stopped when Nexgile Code stopped', { timeout: 30_000 })
+  await expect(window.getByTestId('project-app-closed')).toHaveText(/1 thread stopped when Nexgile Code stopped\./)
+  await expect(card(window).getByTestId('thread-resume-line')).toContainText('Stopped when Nexgile Code stopped, before it reported.')
   await screenshot(window, 'thr23-2-stopped-when-the-app-closed')
   // The coordinator starts no request for it.
   await window.waitForTimeout(1_500)
@@ -178,7 +178,7 @@ test('quitting the app mid-thread and reopening resumes the thread; Pause in the
   await expect(window.getByTestId('thread-pane-pause-project')).toBeVisible()
   await window.keyboard.press('Escape')
   // The coordinator read, at its next turn, that the thread stopped when the app closed.
-  await expect.poll(() => coordinatorWakes.slice(wakesBefore).join('\n'), { timeout: 60_000 }).toContain('Stopped when the app closed, before reporting: "Long job"')
+  await expect.poll(() => coordinatorWakes.slice(wakesBefore).join('\n'), { timeout: 60_000 }).toContain('Stopped when Nexgile Code stopped, before reporting: "Long job"')
 
   // The thread's own Resume carries it on.
   await pane.getByTestId('thread-resume').click()

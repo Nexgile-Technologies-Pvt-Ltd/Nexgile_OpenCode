@@ -1616,7 +1616,7 @@ export class ThreadRunner {
     for (const th of stale) {
       this.finish(workspaceId, project, th.id, {
         ...fallbackReport(th, { reason: 'interrupted' }, true),
-        summary: 'Stopped when the app closed, before it reported.',
+        summary: 'Stopped when Nexgile Code stopped, before it reported.',
       }, 'app_closed')
     }
 
@@ -3520,7 +3520,7 @@ export class ThreadRunner {
       ? threadIds.map(id => {
         const thread = threads.find(t => t.id === id)
         if (!thread) throw new Error(`Thread not found: ${id}`)
-        if (!resumable(thread)) throw new Error(`"${thread.title}" did not stop when the app closed or the project was paused, so there is nothing to resume. Write to it instead.`)
+        if (!resumable(thread)) throw new Error(`"${thread.title}" did not stop when Nexgile Code stopped or the project was paused, so there is nothing to resume. Write to it instead.`)
         return thread
       })
       : appClosedThreads(threads)

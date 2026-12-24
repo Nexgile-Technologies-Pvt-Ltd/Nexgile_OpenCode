@@ -113,7 +113,7 @@ test('warn: High findings wait for the tick, the update marks what is new, the p
 
   // AC: the policy's notice says what it turns off, the skill it keeps out of the folder, and where it comes from
   const banner = window.getByTestId('skills-policy-banner')
-  await expect(banner).toContainText('Your organisation manages skills on this machine')
+  await expect(banner).toContainText('Your organisation manages the skills here')
   await expect(banner).toContainText('The community skills catalog is turned off.')
   await expect(banner).toContainText('Blocked skill names: docx.')
   await expect(banner).toContainText('Skills a repository brings are not loaded')

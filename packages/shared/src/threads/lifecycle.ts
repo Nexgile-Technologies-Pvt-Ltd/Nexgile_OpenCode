@@ -60,7 +60,7 @@ export function resumeText(reason: ThreadStopReason | undefined, options: { auto
 export function appClosedNoteText(threads: ReadonlyArray<Pick<ThreadRecord, 'id' | 'title'>>): string {
   const names = threads.map(th => `"${th.title}" (id ${th.id})`).join(', ')
   return [
-    `Stopped when the app closed, before reporting: ${names}.`,
+    `Stopped when Nexgile Code stopped, before reporting: ${names}.`,
     'The person resumes them with Resume in the project chat, or by writing to them. Do not start or message them for this on your own.',
   ].join('\n')
 }

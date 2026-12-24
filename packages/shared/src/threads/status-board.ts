@@ -46,7 +46,7 @@ export const STATUS_BOARD_NEEDS_MAX = 240
  */
 export interface StatusBoardRow {
   title: string
-  /** The state in words ("Needs you", "Stopped when the app closed"). */
+  /** The state in words ("Needs you", "Stopped when Nexgile Code stopped"). */
   state: string
   stateKey: ThreadState
   tone: StatusBoardTone | ''
@@ -120,7 +120,7 @@ export const STATUS_BOARD_ENGLISH: Readonly<Record<string, string>> = {
   'threads.state.resolved': 'Resolved',
   'threads.state.resolvedAuto': 'Resolved by itself',
   'threads.state.rewound': 'Rewound',
-  'threads.state.stoppedAppClosed': 'Stopped when the app closed',
+  'threads.state.stoppedAppClosed': 'Stopped when Nexgile Code stopped',
   'threads.state.stoppedArchived': 'Stopped: the workstream was archived',
   'threads.state.stoppedAtBudget': 'Stopped at its budget',
   'threads.state.stoppedByCoordinator': 'Stopped by the coordinator',
