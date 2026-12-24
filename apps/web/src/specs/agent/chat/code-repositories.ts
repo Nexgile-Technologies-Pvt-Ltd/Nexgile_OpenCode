@@ -4,7 +4,7 @@
  *
  * One source per project (the drawer and the Agent page share it). It reads `specs.codeRepositories.get` when a panel
  * shows, when an answer starts, opens a repository or ends, and every 5 s while a repository is being opened or
- * indexed, as long as the page is in front. The server allows 60 reads a minute per person.
+ * indexed (or waits for that while an answer is written), as long as the page is in front. The server allows 60 reads a minute per person.
  */
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { AgentChatCodeRead, AgentChatMessage, AgentChatOpenedRelease, AgentChatOpenedRepository, CodeReleaseError, CodeRepositories, CodeRepositoryView, PlatformClient } from '@nexgile/platform-client'
@@ -93,8 +93,12 @@ export function resetCodeRepositories(): void {
 /** How often the states are read again while one of them is on its way. */
 export const CODE_MOVING_MS = 5000
 
-/** Whether some repository's state is about to change by itself. */
-export const codeMoves = (code: CodeRepositories | null): boolean => code?.repositories.some((r) => r.state === 'opening' || r.state === 'indexing') ?? false
+/**
+ * Whether some repository's state is about to change by itself. While an answer is written, that is so for one that is
+ * not indexed yet too: the workspace the answer wakes checks it out and indexes it.
+ */
+export const codeMoves = (code: CodeRepositories | null, answering = false): boolean =>
+  code?.repositories.some((r) => r.state === 'opening' || r.state === 'indexing' || (answering && r.state === 'not_indexed')) ?? false
 
 /** What of the chat changes the states: its last answer's start, end and openings (not each per cent). */
 export function codeReadKey(messages: readonly AgentChatMessage[]): string {
@@ -108,8 +112,8 @@ export interface CodeRepositoriesPlace {
   projectId: string
 }
 
-/** The project's states, read when the view mounts and each time `readKey` changes; without a project, none. */
-export function useCodeRepositories(place: CodeRepositoriesPlace | null, readKey: string): { state: CodeRepositoriesState; refresh: (() => Promise<void>) | null } {
+/** The project's states, read when the view mounts and each time `readKey` changes; without a project, none. `answering`: the chat's answer is being written. */
+export function useCodeRepositories(place: CodeRepositoriesPlace | null, readKey: string, answering: boolean): { state: CodeRepositoriesState; refresh: (() => Promise<void>) | null } {
   const client = place?.client
   const orgId = place?.orgId
   const projectId = place?.projectId
@@ -118,7 +122,7 @@ export function useCodeRepositories(place: CodeRepositoriesPlace | null, readKey
   useEffect(() => {
     void source?.refresh()
   }, [source, readKey])
-  const moves = codeMoves(state.code)
+  const moves = codeMoves(state.code, answering)
   useEffect(() => {
     if (!source || !moves) return
     const timer = setInterval(() => {

@@ -1592,7 +1592,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   }, [modelRefused, loadModels])
   const { setup, setupDone } = useSetupCard(readiness)
   // RPO-5.1: which repositories the agent reads, read again when an answer starts, opens one or ends
-  const code = useCodeRepositories(part ? null : (readiness ?? null), codeReadKey(state.messages))
+  const code = useCodeRepositories(part ? null : (readiness ?? null), codeReadKey(state.messages), state.messages.some((m) => m.status === 'streaming'))
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<{ messageId: string; proposal: ConfirmedProposal } | null>(null)
   const onDelete = useCallback(

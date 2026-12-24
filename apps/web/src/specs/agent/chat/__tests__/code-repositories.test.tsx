@@ -238,4 +238,9 @@ describe('the source', () => {
     expect(key({ codeRead: read('opening', 90) })).not.toBe(key({ codeRead: read('open', null) }))
     expect([codeMoves(null), codeMoves(code('open')), codeMoves(code('opening')), codeMoves(code('indexing'))]).toEqual([false, false, true, true])
   })
+
+  test('one that is not indexed yet moves only while an answer is written: the workspace the answer wakes indexes it', () => {
+    expect([codeMoves(code('not_indexed')), codeMoves(code('not_indexed'), true)]).toEqual([false, true])
+    expect(codeMoves(code('ready'), true)).toBe(false)
+  })
 })
