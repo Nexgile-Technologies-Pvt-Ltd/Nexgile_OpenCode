@@ -16,7 +16,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { DESIGN_REGISTRY_LIMITS, type DesignBlockDetails, type DesignComponentDefinition, type DesignComponentEntry } from '@nexgile/platform-client'
-import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+import { credentialsInSheet } from '@nexgile/shared/artifacts/secret-patterns'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { DESIGN_BLOCK_LIMITS, designBlockNameKey, designBlocksOfMarkdown, integrationMissing, parseDesignBlock, type DesignBlock, type DesignBlockKind } from '@nexgile/spec-model/design-blocks'
 
@@ -40,7 +40,7 @@ export function registryBlocksOfMarkdown(markdown: string): RegistryBlock[] {
   const out: RegistryBlock[] = []
   for (const fence of designBlocksOfMarkdown(markdown)) {
     if (fence.index >= DESIGN_BLOCK_LIMITS.blocksPerDocument) break
-    const parsed = parseDesignBlock(fence.kind, fence.source, { secrets: findSecretsInContent })
+    const parsed = parseDesignBlock(fence.kind, fence.source, { secrets: credentialsInSheet })
     if (!parsed.ok) continue
     const nameKey = designBlockNameKey(parsed.block.name)
     // a few letters grow in lower case (`İ`): a key past the column's 64 characters is left out, as the mention is

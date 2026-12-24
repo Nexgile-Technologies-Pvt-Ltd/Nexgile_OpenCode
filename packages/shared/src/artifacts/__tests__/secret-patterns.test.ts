@@ -1,12 +1,13 @@
 /** The credential shapes on their own (`secret-patterns.ts`), as a browser runs them. */
 import { describe, expect, test } from 'bun:test';
 import { fileURLToPath } from 'node:url';
-import { credentialsInText, holdsMixedRun } from '../secret-patterns.ts';
+import { credentialsInSheet, credentialsInText, holdsMixedRun } from '../secret-patterns.ts';
 import { findSecretsInContent } from '../secret-check.ts';
 
 // made up, and put together here so that no scan of this file takes one for a key
 const AWS = ['AKIA', 'QWERTYUIOPASDFGH'].join('');
 const GITHUB = ['ghp_', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('');
+const PASSWORD = ['Sup3r', 'Guess9x'].join('');
 
 describe('credentialsInText', () => {
   test('names the rule and the line, never the value; each rule once, at its first line', () => {
@@ -28,6 +29,15 @@ describe('credentialsInText', () => {
 
   test('the kind of a sign-in and a placeholder are not credentials', () => {
     for (const text of ['', 'sign_in: OAuth client credentials', 'sign_in: a key in the setting CARDWAY_KEY', 'sign_in: Bearer token in the header', 'https://user:password@api.test/', 'https://docs.cardway.test/charges']) expect(credentialsInText(text)).toEqual([]);
+  });
+
+  test('in the sheet of an outside system a password next to its name counts too, and the kind of a sign-in does not', () => {
+    for (const text of [`sign_in: password=${PASSWORD}`, `sign_in: coral, password: ${PASSWORD}`, `sign_in: "api key: ${PASSWORD}"`]) {
+      expect([text, credentialsInText(text)]).toEqual([text, []]);
+      expect(credentialsInSheet(`name: X\r\n${text}\r\n`)).toEqual([{ rule: 'secret.named-password', label: 'a password or a key next to its name', line: 2 }]);
+    }
+    expect(credentialsInSheet(`name: X\nsign_in: ${AWS}\n`).map(f => [f.rule, f.line])).toEqual([['secret.aws-access-key', 2]]);
+    for (const text of ['sign_in: user name and password', 'sign_in: password: in the secret store', 'sign_in: API key: CARDWAY_KEY', 'sign_in: "password: ${CARDWAY_PASSWORD1}"', 'limits:\n  - 100 calls a minute']) expect([text, credentialsInSheet(text)]).toEqual([text, []]);
   });
 
   test('says of a text what the check of a document says', () => {

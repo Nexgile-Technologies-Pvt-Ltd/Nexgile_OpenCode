@@ -151,8 +151,8 @@ does not answer yet shows as a question, never as an error:
 `found` is not a question: it keeps what the team found out by trying, each with a real `date` (`YYYY-MM-DD`) and a
 `note`, shown newest first. Any other key is an error with its line, as in the other blocks.
 
-**A key never belongs in a sheet.** The service reads no sheet that holds what looks like a credential: the card says so
-at once, with the line; the document's checks name its line (`SPEC_SECRET`), an export of it is refused (`secret_in_export`), and the sheet is not in the list
+**A key never belongs in a sheet.** The service reads no sheet that holds what looks like a credential, or a password
+next to its name (`password: …`): the card says so at once, with the line; the document's checks name its line (`SPEC_SECRET`), an export of it is refused (`secret_in_export`), and the sheet is not in the list
 below until the value is gone. Say the kind of sign-in and where the key is kept, such as "a key in our secret store".
 
 **In the editor** the sheet shows as a card like the others: what it answers, then **Not answered yet** with each open

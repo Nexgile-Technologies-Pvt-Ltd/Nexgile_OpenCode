@@ -19,7 +19,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorView, NodeView, ViewMutationRecord } from '@tiptap/pm/view'
 import { DESIGN_BLOCK_LIMITS, designBlockKindOf, designBlockNameKey, integrationMissing, parseDesignBlock, type DesignBlockError, type DesignBlockKind, type DesignBlockParse, type IntegrationQuestion } from '@nexgile/spec-model/design-blocks'
 import { formatNumber } from '../../format'
-import { credentialsInText } from '@nexgile/shared/artifacts/secret-patterns'
+import { credentialsInSheet } from '@nexgile/shared/artifacts/secret-patterns'
 import { INTEGRATION_QUESTION_KEYS, integrationRows } from './integration-model'
 import { BLOCK_ERROR_KEYS, BLOCK_KIND_KEYS } from './links-model'
 
@@ -196,7 +196,7 @@ export class DesignBlockView implements NodeView {
     if (text === this.readText) return
     this.readText = text
     // the service reads no sheet that holds what looks like a key: the card says so at once
-    const parsed = parseDesignBlock(this.kind, text, { secrets: credentialsInText })
+    const parsed = parseDesignBlock(this.kind, text, { secrets: credentialsInSheet })
     const name = parsed.ok ? parsed.block.name : parsed.name
     this.name = name && name.length > 0 ? name : null
     this.key = parsed.ok ? designBlockNameKey(parsed.block.name) : null

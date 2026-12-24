@@ -44,7 +44,6 @@
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { REPO_SYNC_LIMITS, type CreateSpecExportBody, type SpecExportFile, type SpecExportFinding, type SpecExportStep } from '@nexgile/platform-client'
-import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import { parseWorkflowState, specMetaFromWorkflowState } from '@nexgile/spec-model'
 import { lintSpec, parseSpec, type SpecFiles } from '@nexgile/spec-model/grammar'
 import { ApiError } from '../../http/errors.ts'
@@ -56,6 +55,7 @@ import type { Counter, Histogram } from '../../observability/metrics.ts'
 import { recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
 import { writeDocumentVersion } from '../collab/versions.ts'
+import { secretsOfDocument } from '../design-docs/document-secrets.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import type { TermsEnv } from '../terms.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
@@ -214,7 +214,7 @@ export async function assetBytes(objects: Pick<ObjectsService, 'read'>, orgId: s
 /** 422 `secret_in_export` for the first file holding something that looks like a credential: the file and line, never the value. */
 export function assertNoSecrets(files: readonly LayoutFile[]): void {
   for (const f of files) {
-    const found = findSecretsInContent(f.content)[0]
+    const found = secretsOfDocument(f.content)[0]
     if (found) {
       throw new ApiError('secret_in_export', `${f.path} holds what looks like ${found.label}${found.line ? ` on line ${found.line}` : ''}. Remove it, then export again.`, {
         details: { path: f.path, line: found.line ?? null, kind: found.label },

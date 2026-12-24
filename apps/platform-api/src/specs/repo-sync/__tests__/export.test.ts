@@ -65,6 +65,11 @@ describe('the checks', () => {
   })
 
   test('files without credentials pass', () => {
+    // a password next to its name is one in the sheet of an outside system, and may be an example elsewhere
+    const line = ['sign_in: coral, password: ', 'Sup3r', 'Guess9x'].join('')
+    const sheet = `# Partners\n\n\`\`\`integration\nname: Cardway\n${line}\n\`\`\`\n`
+    expect(() => assertNoSecrets([file('.nexgile/steering/design-partners.md', sheet)])).toThrow('.nexgile/steering/design-partners.md holds what looks like a password or a key next to its name on line 5')
+    expect(() => assertNoSecrets([file('.nexgile/steering/design-partners.md', sheet.replace('integration', 'text'))])).not.toThrow()
     expect(() => assertNoSecrets([file('.nexgile/specs/login/tasks.md', '- [ ] 1. Add the sign-in page\n')])).not.toThrow()
   })
 

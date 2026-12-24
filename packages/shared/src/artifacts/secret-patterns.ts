@@ -100,6 +100,14 @@ export function credentialsInText(text: string): Array<{ rule: string; label: st
   return found;
 }
 
+/**
+ * The same with the lines that say a password next to its name, for a text that is about signing in and never holds an
+ * example: the sheet of an outside system (`integration`), where a person writes `sign_in: coral, password: …`.
+ */
+export function credentialsInSheet(text: string): Array<{ rule: string; label: string; line: number }> {
+  return [...credentialsInText(text), ...namedPasswordLines(text.split(/\r?\n/)).map(line => ({ rule: NAMED_PASSWORD.id, label: NAMED_PASSWORD.label, line }))];
+}
+
 /** A finding with every line it covers, both from 1. */
 export interface CredentialLines {
   rule: string;

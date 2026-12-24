@@ -8,7 +8,7 @@
  * name only: a message could quote document text).
  */
 import { runSpecChecks, type SpecCheckFile, type SpecChecksOptions } from '@nexgile/spec-model/checks'
-import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+import { secretsOfDocument } from '../design-docs/document-secrets.ts'
 
 declare const self: { onmessage: ((event: MessageEvent) => void) | null; postMessage(message: unknown): void }
 
@@ -21,7 +21,7 @@ export interface ChecksWorkerRequest {
 }
 
 function secretsOf(markdown: string) {
-  return findSecretsInContent(markdown)
+  return secretsOfDocument(markdown)
     .filter((finding) => finding.line !== undefined)
     .map((finding) => ({ line: finding.line!, rule: finding.rule, label: finding.label }))
 }

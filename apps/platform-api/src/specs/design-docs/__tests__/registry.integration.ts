@@ -281,10 +281,10 @@ describe('the sheets of outside systems (DSI-3)', () => {
     const d = await designDoc(m, 'keys')
     // made up, and put together here so that no scan of this file takes it for a key
     const key = ['AKIA', 'QWERTYUIOPASDFGH'].join('')
-    const md = `# Keys\n\n\`\`\`integration\nname: Postlane\nsign_in: ${key}\n\`\`\`\n\n\`\`\`integration\nname: Maply\ncolour: red\n\`\`\`\n\n${CARDWAY}\n`
+    const md = `# Keys\n\n\`\`\`integration\nname: Postlane\nsign_in: ${key}\n\`\`\`\n\n\`\`\`integration\nname: Maply\ncolour: red\n\`\`\`\n\n\`\`\`integration\nname: Portly\nsign_in: coral, password: ${['Sup3r', 'Guess9x'].join('')}\n\`\`\`\n\n${CARDWAY}\n`
     await write(d.id, md)
     expect(await markdownOf(d.id)).toBe(md)
-    expect((await list(m)).items.map((e) => [e.name, e.position])).toEqual([['Cardway', 2]])
+    expect((await list(m)).items.map((e) => [e.name, e.position])).toEqual([['Cardway', 3]])
     const stored = (await w.t.admin`select details::text as details from spec_design_components where document_id = ${d.id}`) as Array<{ details: string }>
     expect(stored.map((r) => r.details.includes(key))).toEqual([false])
   })
