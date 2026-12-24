@@ -1,4 +1,7 @@
-/** What a person makes of the answers to a question (SCP-6): a requirement they suggest, or a note why there is nothing more to do. */
+/**
+ * What a person makes of the answers to a question (SCP-6): a requirement they suggest, or a note why there is nothing more to do.
+ * When somebody answers meanwhile, what was typed stays, and the answers as they are now stand in the dialog.
+ */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ANSWER_PLACE, QUESTION_SET_LIMITS, type MergedQuestion, type MergedQuestions, type SettleQuestionBody } from '@nexgile/platform-client'
@@ -7,8 +10,8 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { describedBy, FIELD, Labelled, SELECT } from '../demands/parts'
 import { useOneAction } from '../hooks/useOneAction'
-import { charsOf, givenWords, oneLine, requirementText, type QuestionSetsProblem } from './model'
-import { useWords } from './parts'
+import { answerGroups, charsOf, givenWords, oneLine, requirementText, type QuestionSetsProblem } from './model'
+import { useAnswerWords, useWords } from './parts'
 
 type Outcome<K extends SettleQuestionBody['outcome']['kind']> = Extract<SettleQuestionBody['outcome'], { kind: K }>
 interface DialogProps<K extends SettleQuestionBody['outcome']['kind']> {
@@ -20,6 +23,25 @@ interface DialogProps<K extends SettleQuestionBody['outcome']['kind']> {
 const L = QUESTION_SET_LIMITS
 const INVALID = 'aria-[invalid]:border-destructive'
 
+/** The answers now, for whoever opened the dialog with older ones: a decision sends what they saw last. */
+export function NewAnswers({ question: q }: { question: MergedQuestion }) {
+  const { t } = useTranslation()
+  const words = useAnswerWords()
+  const { list } = useWords()
+  return (
+    <div role="status" className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-foreground/5 px-3 py-2 text-label-sm" data-new-answers="">
+      <p className="font-medium">{t('specs.questionSets.errors.newAnswers')}</p>
+      <ul className="flex max-h-40 min-w-0 flex-col gap-1 overflow-auto">
+        {answerGroups(q.answers.filter((a) => a.state === 'answered')).map(({ group, answers }) => (
+          <li key={group ?? 'none'} className="whitespace-pre-wrap wrap-anywhere" dir="auto">
+            {words(q, answers[0]!.given)} <span className="text-foreground/70">({list(answers.map((a) => a.personName ?? a.email ?? t('specs.members.unnamed')))})</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 /** Suggests the requirement the answers make. It waits in the document until somebody accepts it. */
 export function RequirementDialog({ question: q, documents, describe, onClose, onSave }: DialogProps<'requirement'> & { documents: MergedQuestions['documents'] }) {
   const { t } = useTranslation()
@@ -28,7 +50,11 @@ export function RequirementDialog({ question: q, documents, describe, onClose, o
   const { busy, problem, run } = useOneAction(describe)
   const [documentId, setDocumentId] = useState(() => (documents.some((d) => d.id === q.document?.id) ? q.document!.id : documents.length === 1 ? documents[0]!.id : ''))
   const [title, setTitle] = useState('')
-  const [text, setText] = useState(() => requirementText(q, (given) => givenWords(q, given, number, list) ?? ''))
+  const [opened] = useState(q.answersKey)
+  const isNew = q.answersKey !== opened
+  // until somebody writes over it, the sentence has the answer of now
+  const [typed, setText] = useState<string | null>(null)
+  const text = typed ?? requirementText(q, (given) => givenWords(q, given, number, list) ?? '')
   const [tried, setTried] = useState(false)
   const words = { title: oneLine(title), text: oneLine(text) }
   const faults = {
@@ -81,7 +107,8 @@ export function RequirementDialog({ question: q, documents, describe, onClose, o
           </Labelled>
         </>
       )}
-      <SpecsProblemNotice problem={problem} />
+      {isNew && <NewAnswers question={q} />}
+      <SpecsProblemNotice problem={isNew && problem?.stale ? null : problem} />
     </SettingsDialog>
   )
 }
@@ -90,6 +117,8 @@ export function NothingMoreDialog({ question: q, describe, onClose, onSave }: Di
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useOneAction(describe)
+  const [opened] = useState(q.answersKey)
+  const isNew = q.answersKey !== opened
   const [note, setNote] = useState('')
   const [tried, setTried] = useState(false)
   const fault = note.trim() === '' ? t('specs.questionSets.nothingMore.empty') : charsOf(note.trim()) > L.noteChars ? t('specs.questionSets.form.tooLong', { max: L.noteChars }) : null
@@ -120,7 +149,8 @@ export function NothingMoreDialog({ question: q, describe, onClose, onSave }: Di
       <Labelled id={`${id}-note`} label={t('specs.questionSets.nothingMore.why')} fault={shown}>
         <textarea id={`${id}-note`} rows={3} dir="auto" value={note} disabled={busy} onChange={(e) => setNote(e.target.value)} className={`${FIELD} ${INVALID}`} {...describedBy(`${id}-note`, { fault: shown })} data-settled-note="" />
       </Labelled>
-      <SpecsProblemNotice problem={problem} />
+      {isNew && <NewAnswers question={q} />}
+      <SpecsProblemNotice problem={isNew && problem?.stale ? null : problem} />
     </SettingsDialog>
   )
 }

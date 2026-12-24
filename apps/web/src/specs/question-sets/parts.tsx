@@ -1,10 +1,10 @@
 /** Small pieces the pages of questions for people share (SCP-6). */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { PlatformClient, QuestionSetState, QuestionSetSummary } from '@nexgile/platform-client'
+import type { MergedQuestion, PersonsAnswer, PlatformClient, QuestionSetState, QuestionSetSummary } from '@nexgile/platform-client'
 import { formatList, numberFormat } from '../../format'
 import { BADGE } from '../standards/parts'
-import { SET_STATE_WORDS } from './model'
+import { givenWords, SET_STATE_WORDS } from './model'
 
 export type SetsClient = Pick<PlatformClient, 'call'>
 export const LINK = 'rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -24,6 +24,12 @@ export function useWords() {
     number: (n: number) => numberFormat(locale, { maximumFractionDigits: 6 }).format(n),
     list: (items: string[]) => formatList(items, { locale, type: 'conjunction' }),
   }
+}
+
+/** What somebody answered, as the page writes it. */
+export function useAnswerWords() {
+  const { number, list } = useWords()
+  return (q: Pick<MergedQuestion, 'options' | 'unit'>, given: PersonsAnswer['given']) => givenWords(q, given, number, list) ?? ''
 }
 
 /** "3 of 8 people have answered everything · until 12 January 2027" */

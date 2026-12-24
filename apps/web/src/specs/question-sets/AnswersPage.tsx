@@ -28,8 +28,8 @@ import { openPointPath, questionAnswersPath, questionSetPath, questionSetsPath, 
 import { projectAllows } from '../permissions'
 import { BADGE } from '../standards/parts'
 import { SUGGESTION_WORDS } from '../what-changed/model'
-import { ANSWER_FILTERS, answerGroups, answersPlaceOf, answersSearch, givenWords, questionSetsProblem, settleActions, verdictWords, type SettleAction } from './model'
-import { LINK, useWords, type SetsClient } from './parts'
+import { ANSWER_FILTERS, answerGroups, answersPlaceOf, answersSearch, questionSetsProblem, settleActions, verdictWords, type SettleAction } from './model'
+import { LINK, useAnswerWords, useWords, type SetsClient } from './parts'
 import type { Place } from './SetFields'
 import { NothingMoreDialog, RequirementDialog } from './settle-dialogs'
 import { useOneAction } from '../hooks/useOneAction'
@@ -37,11 +37,6 @@ import { useOneAction } from '../hooks/useOneAction'
 const TONES: Readonly<Record<MergedQuestion['verdict'], string>> = { waiting: 'border-border text-foreground/70', same: 'border-success/40 bg-success-tint', differ: 'border-destructive/40 bg-destructive/10', compare: 'border-info/50 bg-info-tint', nobody: 'border-border' }
 const FILTER_WORDS = { to_settle: 'specs.questionSets.answers.filter.toSettle', all: 'specs.questionSets.answers.filter.all' } as const
 const ACTION_WORDS: Readonly<Record<SettleAction, string>> = { requirement: 'specs.questionSets.settle.requirement', open_point: 'specs.questionSets.settle.openPoint', settled: 'specs.questionSets.settle.settled' }
-
-export function useAnswerWords() {
-  const { number, list } = useWords()
-  return (q: Pick<MergedQuestion, 'options' | 'unit'>, given: PersonsAnswer['given']) => givenWords(q, given, number, list) ?? ''
-}
 
 function Person({ answer: a, withDay = false }: { answer: PersonsAnswer; withDay?: boolean }) {
   const { t } = useTranslation()
@@ -266,7 +261,6 @@ function Answers({ org, project, client }: { org: CurrentOrg; project: SpecProje
       </section>
       {dialog?.action === 'requirement' && inDialog && data && (
         <RequirementDialog
-          key={inDialog.answersKey}
           question={inDialog}
           documents={data.answers.documents}
           describe={problemOf}

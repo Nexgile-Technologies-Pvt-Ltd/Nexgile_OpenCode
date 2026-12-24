@@ -553,6 +553,19 @@ test('two people at one set, and a question that somebody hands on inside the or
     await eddie.keyboard.press('Escape')
     await expect(answersOf(eddie, HOW_LONG)).toContainText('For 24 hours')
     await expect(answersOf(eddie, HOW_LONG)).not.toContainText('Clear enough')
+
+    // what was typed stays, and the new answer stands in the dialog
+    await settle(eddie, HOW_LONG, 'requirement').click()
+    const make = dialog(eddie, 'answers-requirement')
+    await make.locator('[data-requirement-document]').selectOption({ index: 0 })
+    await make.locator('[data-requirement-title]').fill('Changing an order')
+    await make.locator('[data-requirement-text]').fill('WHEN an order is packed THEN THE shop SHALL refuse a change')
+    await asVic.call('specs.questionSets.answer', { params: { orgId: team.orgId, askId: mine!.askId }, body: { answer: 'given', other: 'Until the parcel has a label' } })
+    await expect(make.locator('[data-new-answers]')).toContainText('Until the parcel has a label', { timeout: 30_000 })
+    await expect(make.locator('[data-requirement-title]')).toHaveValue('Changing an order')
+    await expect(make.locator('[data-requirement-text]')).toHaveValue('WHEN an order is packed THEN THE shop SHALL refuse a change')
+    await make.locator('[data-requirement-save]').click()
+    await expect(said(eddie)).toHaveText(en('specs.questionSets.said.requirement'))
   })
 
   await test.step('320 px: the list, the form, the sent set and the answers', async () => {
