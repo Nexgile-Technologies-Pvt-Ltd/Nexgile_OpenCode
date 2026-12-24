@@ -648,6 +648,8 @@ function ProposalCard({
   const applied = proposal.applied
   const line = proposalLine(proposal, t)
   const href = createdHref(proposal, place)
+  // an answer can propose twenty documents: each "Create" says of which proposal it is
+  const aboutId = useId()
   const Button = proposal.kind === 'delete' ? DangerButton : PrimaryButton
   const press = () =>
     pressProposal(
@@ -657,8 +659,14 @@ function ProposalCard({
     )
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2" data-chat-proposal={proposal.id} data-proposal-kind={proposal.kind}>
-      <p className="break-words text-label-sm font-medium">{proposal.summary}</p>
-      {line !== null && <p className="break-words text-label-sm text-foreground/70">{line}</p>}
+      <p id={line === null ? aboutId : undefined} className="break-words text-label-sm font-medium">
+        {proposal.summary}
+      </p>
+      {line !== null && (
+        <p id={aboutId} className="break-words text-label-sm text-foreground/70">
+          {line}
+        </p>
+      )}
       {proposal.kind === 'work_items' && proposal.phase && (
         <p className="break-words text-label-sm text-foreground/70" data-proposal-phase={proposal.phase.id ? 'existing' : 'new'}>
           {t(proposal.phase.id ? 'specs.agent.chat.proposal.phase' : 'specs.agent.chat.proposal.newPhase', { name: proposal.phase.name })}
@@ -707,7 +715,7 @@ function ProposalCard({
           )}
         </p>
       ) : mayApply(proposal, testsWrite) ? (
-        <Button className="h-7 self-start px-2 text-label-sm" disabled={busy || message.status === 'streaming'} onClick={press} data-proposal-apply={proposal.id}>
+        <Button className="h-7 self-start px-2 text-label-sm" disabled={busy || message.status === 'streaming'} onClick={press} aria-describedby={aboutId} data-proposal-apply={proposal.id}>
           {applyLabel(proposal, t)}
         </Button>
       ) : null}

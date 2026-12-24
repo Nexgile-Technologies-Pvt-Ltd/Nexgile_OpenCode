@@ -122,6 +122,11 @@ describe('an answer that ended', () => {
     expect(textOf(html)).toContain(en('specs.agent.chat.proposal.suggestion', { count: 1, title: 'Requirements' }))
     expect(html).toContain('data-proposal-apply="p1"')
     expect(html).toContain('data-proposal-apply="p2"')
+    // two buttons can have the same words: each is described by the proposal it belongs to
+    const about = [...html.matchAll(/<button[^>]*aria-describedby="([^"]+)"[^>]*data-proposal-apply="p\d"/g)].map((m) => textOf(html.split(`id="${m[1]}"`)[1]!.replace(/^[^>]*>/, '').split('</p>')[0]!))
+    expect(about).toHaveLength(2)
+    expect(new Set(about).size).toBe(2)
+    for (const words of about) expect(words).not.toBe('')
     expect(textOf(html)).toContain(en('specs.agent.chat.proposal.suggest'))
     expect(textOf(html)).toContain(en('specs.agent.chat.proposal.create'))
 
