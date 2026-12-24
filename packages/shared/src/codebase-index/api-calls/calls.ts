@@ -471,7 +471,11 @@ export class SourceFile {
    * Calls of a generated client's methods, named after the operations of the description. A method that is handed on
    * is a call too: `useApi(client.getOrder, { id })`, `ids.map(ordersApi::getOrder)`, `const load = client.getOrder`.
    */
-  clientCalls(operations: ReadonlyMap<string, number>, { isGenerated, isProcedure }: { isGenerated(operation: string): boolean; /** gRPC has one of this name. */ isProcedure(operation: string): boolean }, routes: Routes): FoundCall[] {
+  clientCalls(
+    operations: ReadonlyMap<string, number>,
+    { clientOf, isProcedure }: { /** What the repository's generated clients say of a call of this operation on this receiver; null: they have none. */ clientOf(operation: string, owner: string): 'own' | 'other' | 'shared' | 'known' | null; /** gRPC has one of this name. */ isProcedure(operation: string): boolean },
+    routes: Routes,
+  ): FoundCall[] {
     const out: FoundCall[] = []
     const isTest = isTestPath(this.path)
     const hasClient = [...this.facts.imports].some(i => /api|client|sdk|generated|openapi/i.test(i))
@@ -485,13 +489,20 @@ export class SourceFile {
       const owner = t.text.slice(0, t.text.lastIndexOf('.')) || this.receiver(i)
       const isNamed = routes.isNamedBy(owner)
       const isClient = /api|client|sdk|stub|gateway|proxy/i.test(owner)
-      const isKnown = isGenerated(operation)
+      const client = clientOf(operation, owner)
+      // the generated client itself says that this class's method of the name has another address (#1303)
+      if (client === 'other') continue
+      const isKnown = client !== null
       const isOneWord = ONE_WORD.test(lastPart(t.text))
       if (!isKnown && !(isClient && (isNamed || (hasClient && !isOneWord && !isProcedure(operation))))) continue
-      if (isKnown && !isClient && (isOneWord || (!isNamed && !hasClient))) continue
+      if (isKnown && client !== 'own' && !isClient && (isOneWord || (!isNamed && !hasClient))) continue
+      // several classes of the client have a method of this name: the name alone does not say which route
+      if (client === 'shared' && !isClient && !isNamed) continue
       // a name alone can be a field of something else: only a client's own counts
       if (isHandedOn && !isClient) continue
-      out.push({ route, file: this.path, line: this.lines.at(t.at), routine: null, how: 'generated', isSure: isKnown || (isClient && isNamed && hasClient), through: null, isTest })
+      // certain: the receiver is the client's class for the route, or it is a client or named after the API and no other class has the name
+      const isSure = client === 'own' || (client === 'known' && (isClient || isNamed)) || (client === null && isClient && isNamed && hasClient)
+      out.push({ route, file: this.path, line: this.lines.at(t.at), routine: null, how: 'generated', isSure, through: null, isTest })
     }
     this.nameRoutines(out)
     return out

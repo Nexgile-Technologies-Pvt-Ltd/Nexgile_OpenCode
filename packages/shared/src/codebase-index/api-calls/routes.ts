@@ -203,6 +203,9 @@ export class Routes {
         return true
       })
       if (!fits || same === 0) continue
+      // one word in common, a word where the route has a value and a value where the route has a word: `/records/inFull/${id}`
+      // is not `/records/{id}/history` (#1303)
+      if (odd > 0 && open > 0 && same < odd + open) continue
       const front = this.front(segments.slice(0, before), address)
       if (front === null) continue
       // more words in common first; a route that is longer says more; what does not quite fit says less

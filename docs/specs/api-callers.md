@@ -24,6 +24,13 @@ to your Git host:
 - Where an `if` gives the address one of two values before the request, each of them is a call at the line of the request, with its method.
 - A call is marked **perhaps this route** when the code does not say for certain that it is this API: another API can have a route of
   the same name.
+- A generated client often has several classes with a method of the same name: `recordsApi.getAll()` for `/records` and
+  `webHooksApi.getAll()` for `/hooks`. The client's own code says which class has the address of the route. Only a call on that class is a
+  call of the route, and it is certain. A call on one of the other classes is none. Where the name of the variable does not say which class it
+  is (`api.getAll()`), the call is **perhaps this route**. A method of the same name in another language than the client's (`AspectPersistence.getAll(…)` in
+  Scala beside a client in TypeScript) is none, and neither is one of something that is no client (`new URLSearchParams(q).getAll("id")`).
+- An address with a word where the route has a value, and a value where the route has a word, is another route: `/records/inFull/{id}` is
+  no call of `/records/{id}/history`.
 - A program often calls the API through a function of its own that adds the start of the address: `call("GET", "/orders/" + id)` for
   `/api/2/orders/{id}`. Such a call is found too, and is marked **perhaps this route**. The start that may be left out is `api`, `rest` and the
   version, no other word.

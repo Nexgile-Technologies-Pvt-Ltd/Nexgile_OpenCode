@@ -63,6 +63,56 @@ const MAX_DEFINITIONS = 20_000
 /** A generated method, with the text on its parameters, has the address of its operation this near to its name. */
 const METHOD_CHARS = 4_000
 
+/** The first address that a generated method writes: `"/orders/{orderId}"`, `'/orders/:id'`. */
+const PATH_TEMPLATE = /["'`](\/[\w\-.~/{}:$]*)["'`]/
+const templateKey = (path: string): string => path.replace(/[?#].*$/, '').replace(/\{[^{}]*\}|:[A-Za-z_]\w*|\$\w+/g, '{}').replace(/\/+$/, '').toLowerCase()
+/** Whether a generated method's address is the route's: the same words and values, perhaps behind the API's own start. */
+const isTemplateOf = (written: string, route: string): boolean => {
+  const has = templateKey(written)
+  const wants = templateKey(route)
+  return wants !== '' && (has === wants || has.endsWith(wants.startsWith('/') ? wants : `/${wants}`))
+}
+
+/** What the generated clients say of one operation's name. */
+interface GeneratedOperation {
+  /** Classes whose method of this name has the route's own address; '' for a method outside a class. */
+  own: Set<string>
+  /** Classes whose method of this name has another address: another route of the client. */
+  other: Set<string>
+  /** The languages the clients are written in. */
+  families: Set<string>
+}
+export type GeneratedClient = 'own' | 'other' | 'shared' | 'known'
+
+/** A class as its variable is usually named: `RecordsApi`, `recordsApi`, `_records_api`, `this.recordsApi`. */
+const classKey = (name: string): string => name.slice(name.lastIndexOf('.') + 1).toLowerCase().replace(/[^a-z\d]/g, '')
+/** Where a class begins: at the start of a line and before what follows a class's name, so that "the object has" of a comment is none. */
+const CLASS = /^[ \t]*(?:(?:export|default|declare|public|private|protected|internal|abstract|final|sealed|static|partial|open|data|case|pub(?:\([a-z]+\))?)\s+)*(?:class|interface|object|trait|struct|impl|module)\s+([A-Za-z_]\w*)(?=\s*(?:[{(:<]|$|(?:extends|implements|with|where|for)\b))/gm
+const classesIn = (text: string): Array<{ at: number; name: string }> => [...text.matchAll(CLASS)].map(m => ({ at: m.index, name: classKey(m[1]!) }))
+/** The class a method stands in: Go's receiver before its name, else the class that was opened last. */
+const classAt = (classes: ReadonlyArray<{ at: number; name: string }>, text: string, at: number): string => {
+  const receiver = /\(\s*\w+\s+\*?\s*(\w+)\s*\)\s*$/.exec(text.slice(Math.max(0, at - 120), at))?.[1]
+  if (receiver) return classKey(receiver)
+  let found = ''
+  for (const c of classes) {
+    if (c.at > at) break
+    found = c.name
+  }
+  return found
+}
+/** Languages that call each other's classes: a client in TypeScript is not what a Scala file calls. */
+const FAMILIES: ReadonlyArray<readonly [string, RegExp]> = [
+  ['js', /\.(?:[cm]?[jt]sx?|vue|svelte)$/],
+  ['jvm', /\.(?:java|kts?|scala|sc|groovy)$/],
+  ['dotnet', /\.(?:cs|vb|fs|cshtml|razor)$/],
+  ['python', /\.pyi?$/],
+  ['c', /\.(?:c|cc|cpp|cxx|h|hpp|m|mm)$/],
+]
+const familyOf = (path: string): string => {
+  const name = path.toLowerCase()
+  return FAMILIES.find(([, files]) => files.test(name))?.[0] ?? name.slice(name.lastIndexOf('.') + 1)
+}
+
 const groupOf = (path: string) => {
   const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
   return fileTypeOf(name, fileExtension(name))
@@ -115,7 +165,8 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
   const hasRoute = alternatives(routes.needles, '[/"\'`]', '(?=[/"\'`?#\\s{$%:<\\\\]|$)')
   const hasOperation = operations.size > 0 ? new RegExp(`(?:[.]|->|::)(?:${[...operations.keys()].map(k => [...k].join('_?')).join('|')})(?:Async|WithHttpInfo|WithResponse|Raw|_with_http_info|_async)?(?:<[^>\\n]*>)?\\s*(?:[(,;)\\]}]|$)`, 'im') : null
   const candidates = new Set<string>()
-  const generated = new Set<string>()
+  /** What the generated clients of the repository say of an operation's name (#1303). */
+  const generated = new Map<string, GeneratedOperation>()
   const code: string[] = []
   /** Operations that a tool wrote as gRPC's procedures. */
   const procedures = new Set<string>()
@@ -129,14 +180,48 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
   }
   const noteOperations = (path: string, text: string): void => {
     const isProcedures = isProcedureCode(path, text)
+    const classes = isProcedures ? [] : classesIn(text)
+    /** Per operation: the classes of this file whose method has the route's own address, and those with another one. */
+    const seen = new Map<string, { own: Set<string>; other: Set<string> }>()
     for (const m of text.matchAll(/\b([A-Za-z]\w{3,100})\s*(?:<[^>\n]*>)?\s*\(/g)) {
       const name = operationKey(m[1]!)
       const route = operations.get(name)
-      if (route === undefined || generated.has(name)) continue
-      if (isProcedures) procedures.add(name)
+      if (route === undefined) continue
+      if (isProcedures) {
+        procedures.add(name)
+        continue
+      }
       // a generated client has the address in the method of its operation; without it the file has something else of that name
-      else if (addressOfRoute(route).test(text.slice(m.index, m.index + METHOD_CHARS))) generated.add(name)
+      const near = text.slice(m.index, m.index + METHOD_CHARS)
+      const written = PATH_TEMPLATE.exec(near)?.[1]
+      const isOwn = written === undefined ? addressOfRoute(route).test(near) : isTemplateOf(written, api.routes[route]!.path)
+      const of = seen.get(name) ?? { own: new Set<string>(), other: new Set<string>() }
+      seen.set(name, of)
+      ;(isOwn ? of.own : of.other).add(classAt(classes, text, m.index))
     }
+    for (const [name, { own, other }] of seen) {
+      // a file that has the name and never the address is no client of the API, and says nothing of the others
+      if (own.size === 0) continue
+      const known = generated.get(name) ?? { own: new Set<string>(), other: new Set<string>(), families: new Set<string>() }
+      generated.set(name, known)
+      for (const c of own) known.own.add(c)
+      for (const c of other) if (!own.has(c)) known.other.add(c)
+      known.families.add(familyOf(path))
+    }
+  }
+  /**
+   * What the repository's generated clients say of a call: `own`, its receiver is the client's class for this route;
+   * `other`, it is a class whose method of this name has another address; `shared`, the receiver is neither and several
+   * classes have a method of this name; `known`, only this route's client has it. null: no generated client of the
+   * file's language has such a method, so only the call itself can say whose it is.
+   */
+  const clientOf = (operation: string, owner: string, path: string): GeneratedClient | null => {
+    const known = generated.get(operation)
+    if (!known || !known.families.has(familyOf(path))) return null
+    const name = classKey(owner)
+    if (name !== '' && known.own.has(name)) return 'own'
+    if (name !== '' && known.other.has(name)) return 'other'
+    return [...known.other].some(c => !known.own.has(c)) ? 'shared' : 'known'
   }
   for (const path of source.generated ?? []) {
     if (!isCode(path)) continue
@@ -196,7 +281,7 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
     const { calls: direct, used } = file.calls(routes, isTestPath(path) ? namesInTests : names, words => hasRoute?.test(words) === true || named?.test(words) === true)
     for (const u of used) usedConstants.add(u)
     const lines = new Set(direct.map(({ call: c }) => `${c.route}:${c.line}`))
-    const calls = [...direct, ...file.clientCalls(operations, { isGenerated: key => generated.has(key), isProcedure: key => procedures.has(key) }, routes).filter(c => !lines.has(`${c.route}:${c.line}`)).map(call => ({ call, constant: null }))]
+    const calls = [...direct, ...file.clientCalls(operations, { clientOf: (key, owner) => clientOf(key, owner, path), isProcedure: key => procedures.has(key) }, routes).filter(c => !lines.has(`${c.route}:${c.line}`)).map(call => ({ call, constant: null }))]
     for (const { call: c } of calls) if (c.through?.file) usedSettings.add(`${c.through.file}:${c.through.line}`)
     // the generated client's own files have every route: who calls the client is what counts
     if (isGeneratedClient(path, text)) continue
