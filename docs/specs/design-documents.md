@@ -236,7 +236,8 @@ what each document points at:
   or holds a checkout of it under its full name.
 - **Outside links**: an address with a scheme (`https://…`, `mailto:`) or starting `//`. They are listed but never
   opened by the service.
-- A path that climbs above the repository root is `outside_repo`.
+- A path that climbs above the repository root is `outside_repo`, and so is a reference that starts with `/`
+  (`#[[file:/src/billing/invoice.ts]]`). The Design page says how many of a document's links lead outside.
 
 Links inside code blocks, front matter and images are not read. A document's first 1,000 distinct links are kept.
 Outside links to a work item, knowledge file, feedback item or theme of the same project are also mentions ([editing.md](editing.md#mentions)), listed under **Mentioned in** on the item.

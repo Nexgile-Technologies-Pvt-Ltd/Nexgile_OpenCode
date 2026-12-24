@@ -46,7 +46,7 @@ import { INTEGRATION_LABEL_KEYS } from './integration-model'
 import { BLOCK_KIND_KEYS, SCOPE_KEYS } from './links-model'
 import { useProjectEventsOf } from './links-store'
 import { LinkAddress, linkStatusText } from './LinksPanel'
-import { linkCodeOf } from './links-model'
+import { linkCodeOf, linkCounts } from './links-model'
 import { MissingHereNote } from './MissingHereNote'
 import { NewCodeSection } from './NewCodeSection'
 import { NewDesignDocDialog } from './NewDesignDocDialog'
@@ -244,7 +244,7 @@ function DesignRow({ orgSlug, projectKey, orgId, doc, client }: { orgSlug: strin
       <span className="break-all font-mono text-label-sm text-foreground/70">{doc.exportPath}</span>
       {doc.release && <span className="text-label-sm wrap-anywhere" data-design-doc-release={doc.release.id}>{t(doc.release.deleted ? 'specs.designDocs.release.aboutDeleted' : 'specs.designDocs.release.about', { release: doc.release.name })}</span>}
       <span className="text-label-sm" data-design-doc-counts={`${c.ok}/${c.missing}/${c.unchecked}`}>
-        {t('specs.designDocs.page.counts', { ok: c.ok, missing: c.missing, unchecked: c.unchecked, documents: c.document })}
+        {linkCounts(t, c)}
       </span>
       <span className="text-label-sm text-foreground/70">{doc.checkedAt ? t('specs.designDocs.check.lastChecked', { when: formatDateTime(doc.checkedAt) }) : t('specs.designDocs.check.never')}</span>
       {c.code + c.document + c.external > 0 && (

@@ -15,7 +15,7 @@ import { release as aRelease, uid } from '../../releases/__tests__/fixtures'
 import { DocumentReleaseField } from '../DocumentReleaseField'
 import { linkStatusText } from '../LinksPanel'
 import { linkStatusKey, linkStatusPlugin, type LinkStatusMeta } from '../LinkStatusDecorations'
-import { checkSentence, CODE_OF_TODAY, linkBadge, linkCodeOf } from '../links-model'
+import { checkSentence, CODE_OF_TODAY, linkBadge, linkCodeOf, linkCounts } from '../links-model'
 
 const SHA = 'abc1234def0000000000000000000000000000ab'
 const API = { name: 'acme/api', id: uid(2) }
@@ -24,6 +24,13 @@ const link = (o: Partial<DocumentLink> = {}): DocumentLink => ({ id: uid(9), kin
 const checked: DocumentLinkList['check'] = { checkedAt: '2027-06-01T09:00:00.000Z', attemptedAt: '2027-06-01T09:00:00.000Z', nextCheckAt: null, commitSha: SHA, error: null, paused: false } as DocumentLinkList['check']
 const other = (error: NonNullable<DocumentLinkList['check']['error']> | null) => ({ repositoryId: API.id, fullName: API.name, checkedAt: null, attemptedAt: null, commitSha: null, error }) as unknown as NonNullable<DocumentLinkList['check']['others']>[number]
 const list = (over: Partial<DocumentLinkList>): Pick<DocumentLinkList, 'release' | 'check'> => ({ release: FIVE, check: checked, ...over })
+
+test('the Design page counts the links that lead outside the repository, and says nothing of them when there are none', () => {
+  const counts = { code: 5, document: 1, external: 0, ok: 2, missing: 0, outsideRepo: 3, unchecked: 0 }
+  expect(linkCounts(en, counts)).toBe('Code links: 2 found, 0 missing, 0 not checked. Links to documents: 1. 3 code links lead outside the repository.')
+  expect(linkCounts(en, { ...counts, outsideRepo: 1 })).toEndWith('1 code link leads outside the repository.')
+  expect(linkCounts(en, { ...counts, outsideRepo: 0 })).toBe('Code links: 2 found, 0 missing, 0 not checked. Links to documents: 1.')
+})
 
 describe('what a link says', () => {
   test('found and missing are said of the release, not of main', () => {

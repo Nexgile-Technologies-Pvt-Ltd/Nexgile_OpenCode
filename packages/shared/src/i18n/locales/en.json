@@ -13776,6 +13776,8 @@
   "specs.designDocs.new.title": "Title",
   "specs.designDocs.page.components": "Components and data models",
   "specs.designDocs.page.counts": "Code links: {{ok}} found, {{missing}} missing, {{unchecked}} not checked. Links to documents: {{documents}}.",
+  "specs.designDocs.page.countsOutside_one": "{{count}} code link leads outside the repository.",
+  "specs.designDocs.page.countsOutside_other": "{{count}} code links lead outside the repository.",
   "specs.designDocs.page.decisionLog": "Decision log",
   "specs.designDocs.page.definedIn": "In {{title}}",
   "specs.designDocs.page.definedTimes_one": "Defined {{count}} time",

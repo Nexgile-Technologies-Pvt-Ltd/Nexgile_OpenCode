@@ -8,7 +8,7 @@
  */
 import { buildDesignTemplate } from '@nexgile/spec-model/flows'
 import { isSafeHref } from '@nexgile/spec-editor'
-import type { DesignScopeName, DocumentLink, DocumentLinkKind, DocumentLinkList, DocumentRelease } from '@nexgile/platform-client'
+import type { DesignScopeName, DocumentLink, DocumentLinkCounts, DocumentLinkKind, DocumentLinkList, DocumentRelease } from '@nexgile/platform-client'
 import type { DesignBlockErrorCode, DesignBlockKind } from '@nexgile/spec-model/design-blocks'
 import { hostNameKey } from '../../shell/git-host-name'
 
@@ -26,6 +26,11 @@ export const SCOPE_HINT_KEYS: Record<DesignScopeName, string> = {
   module: 'specs.designDocs.new.scopeHint.module',
   decision: 'specs.designDocs.new.scopeHint.decision',
   category: 'specs.designDocs.new.scopeHint.category',
+}
+/** What the Design page says of a document's links: how many of its code links were found, and how many lead nowhere here. */
+export function linkCounts(t: (key: string, values?: Record<string, unknown>) => string, c: DocumentLinkCounts): string {
+  const found = t('specs.designDocs.page.counts', { ok: c.ok, missing: c.missing, unchecked: c.unchecked, documents: c.document })
+  return c.outsideRepo > 0 ? `${found} ${t('specs.designDocs.page.countsOutside', { count: c.outsideRepo })}` : found
 }
 /** DOC-3: the badge of a component or model block (cards, the component page, the Design page, mention chips). */
 export const BLOCK_KIND_KEYS: Record<DesignBlockKind, string> = {
