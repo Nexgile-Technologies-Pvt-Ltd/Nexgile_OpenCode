@@ -426,7 +426,7 @@ export class ThreadsService {
     if (!this.prWatcherInstance) {
       this.prWatcherInstance = new ThreadPrWatcher(
         {
-          projects: () => [...this.openProjects.values()],
+          projects: () => this.watchedProjects(),
           resolve: (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
           pollMinutes: () => (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).prPollMinutes,
           place: (project, thread) => this.runner.prPlaceOf(project, thread),
@@ -451,7 +451,7 @@ export class ThreadsService {
     if (!this.githubEventsInstance) {
       this.githubEventsInstance = new GitHubEventWatcher(
         {
-          projects: () => [...this.openProjects.values()],
+          projects: () => this.watchedProjects(),
           resolve: (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
           tasks: (project) => githubTriggerTasks(project.workspaceRootPath, project.config.id),
           pollMinutes: (project) => projectPrPollMinutes(project.config, (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).prPollMinutes),
@@ -476,7 +476,7 @@ export class ThreadsService {
   get issues(): IssueWatcher {
     this.issuesInstance ??= new IssueWatcher(
       {
-        projects: () => [...this.openProjects.values()],
+        projects: () => this.watchedProjects(),
         resolve: (workspaceId, projectIdOrSlug) => this.project(workspaceId, projectIdOrSlug),
         setting: (project) => projectThreadSettings(project.config).issueThreads,
         pollMinutes: (project) => projectPrPollMinutes(project.config, (this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).prPollMinutes),
@@ -514,7 +514,18 @@ export class ThreadsService {
    */
   scheduleOpenProjects(): void {
     if (!this.runnerInstance) return
-    for (const { workspaceId, projectId } of this.openProjects.values()) void this.runnerInstance.schedule(workspaceId, projectId)
+    for (const { workspaceId, projectId } of this.watchedProjects()) void this.runnerInstance.schedule(workspaceId, projectId)
+  }
+
+  /**
+   * The projects the app has open that are still there. The page of a project that is being deleted
+   * reads it once more and opens it again, and its folder can go without the app: neither is watched.
+   */
+  private watchedProjects(): Array<{ workspaceId: string; projectId: string }> {
+    return [...this.openProjects.values()].filter(({ workspaceId, projectId }) => {
+      const root = this.host.resolveWorkspaceRoot(workspaceId)
+      return !!root && loadProjectById(root, projectId) !== null
+    })
   }
 
   /** THR-16: the app has the project open (its page opened it): its threads' PRs are watched from now on. */
@@ -550,7 +561,7 @@ export class ThreadsService {
     const every = this.host.idleSweepMs ?? 60 * 60_000
     if (this.idleSweep || every <= 0 || !this.host.sessions) return
     this.idleSweep = setInterval(() => {
-      for (const { workspaceId, projectId } of this.openProjects.values()) this.resolveIdleThreads(workspaceId, projectId)
+      for (const { workspaceId, projectId } of this.watchedProjects()) this.resolveIdleThreads(workspaceId, projectId)
     }, every)
     // Never keeps the app (or a test) running by itself.
     ;(this.idleSweep as { unref?: () => void }).unref?.()

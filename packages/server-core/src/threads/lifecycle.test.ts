@@ -21,7 +21,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
 import { i18n } from '@nexgile/shared/i18n'
-import { createProject, updateProject } from '@nexgile/shared/projects'
+import { createProject, deleteProject, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
@@ -312,6 +312,32 @@ describe('Archive and delete', () => {
     expect(existsSync(dirtyTree)).toBe(true)
     // Its threads' chats were let go of, and stopped.
     expect(sessions.cancelled.sort()).toEqual(['s1', 's2'])
+  })
+
+  it('Delete ends the watches of its pull requests, GitHub events and issues, also when its page opened it once more', async () => {
+    const warnings: string[] = []
+    const watching = new ThreadsService({
+      resolveWorkspaceRoot: () => root,
+      workspaceRoots: () => [root],
+      sessions: sessions.api as never,
+      settings: () => settings,
+      onChanged: () => {},
+      runScheduledTask: async () => undefined as never,
+      idleSweepMs: 0,
+      prWatchTimers: { setInterval: () => 1, clearInterval: () => {} } as never,
+      log: { info: () => {}, warn: (message: string) => { warnings.push(message) } } as never,
+    })
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    watching.watchProject('ws', project.id)
+    await watching.removeProjectThreads('ws', project.id)
+    // The page reads the project while its chats, secrets and artifacts are still being removed
+    watching.watchProject('ws', project.id)
+    deleteProject(root, project.slug)
+
+    await watching.prWatcher.tick()
+    await watching.githubEvents.tick()
+    await watching.issues.tick()
+    expect(warnings).toEqual([])
   })
 
   it('Delete with Also delete worktrees with unpushed work removes them all, and the threads\' refs go', async () => {
