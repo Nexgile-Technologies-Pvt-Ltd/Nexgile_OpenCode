@@ -287,6 +287,10 @@ describe('search', () => {
     const found = await inTurn(P.viewer, (call) => Promise.all([call('search_knowledge', { query: 'wombatword' }), call('search_knowledge', { organisation: c.orgA.slug, query: 'wombatword' }), call('search_knowledge', { query: 'nosuchword' })]))
     expect(found.out.map(names)).toEqual([[of], [of], []])
     expect(textOf(found.out[2]!)).toStartWith('No knowledge file matches.')
+    // one file found is not "no other file": the answer says that only passages with all the words are among the hits
+    const two = await inTurn(P.viewer, (call) => Promise.all([call('search_knowledge', { query: 'the wombatword' }), call('search_knowledge', { query: 'wombatword' })]))
+    expect(two.out.map(names)).toEqual([[of], [of]])
+    expect(two.out.map((r) => textOf(r).includes('search again with a single word before you say that no other file does'))).toEqual([true, false])
     // the person's own app has no project of its own: the answer says how to search one
     const own = await as(P.viewer, (call) => call('search_knowledge', { organisation: c.orgA.slug, query: 'wombatword' }))
     expect(names(own)).toEqual([])

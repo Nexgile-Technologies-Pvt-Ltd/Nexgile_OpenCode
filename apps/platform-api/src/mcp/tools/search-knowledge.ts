@@ -19,6 +19,8 @@
  * the text lists after the hits, so that a rule that is spread over a manual is read everywhere.
  * In an answer of Ask the agent a call without `project` searches the chat's project too: agents leave it out, and would tell the
  * person that nothing is written about it.
+ * Fewer hits than asked for say that only passages with every word of the query are among them: agents took one file found for the
+ * only file about a thing, and said so.
  * SRC-15: files whose label keeps them from the model that asks are left out, and counted without their names (`keptByLabel`).
  */
 import { KNOWLEDGE_SEARCH_MAX_HITS, type KnowledgeHit } from '@nexgile/platform-client'
@@ -110,7 +112,10 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
           .join('\n') + (kept.some((h) => h.match === 'meaning') ? '\n\nA passage found by meaning may hold none of the words of the query and be about something else: read it with read_knowledge_file before you quote it.' : '')
   const { replaced, withdrawn } = leftOut
   const notChecked = [...late].slice(0, KNOWLEDGE_SEARCH_MAX_HITS)
+  // an agent reads "one file found" as "no other file": a hit holds all the words, and other files may say it in fewer or other ones
+  const allWords = kept.length > 0 && hits.length < limit && input.query.trim().split(/\s+/).length > 1
   const notes = [
+    ...(allWords ? ['Found are passages with all the words of the query, or close to its meaning. Other files may write of the same thing in other words: search again with a single word before you say that no other file does.'] : []),
     ...kept.flatMap((h) => (h.moreHits ? [moreText(h.name, h.moreHits)] : [])),
     ...(replaced === 0 ? [] : [replaced === 1 ? '1 replaced copy left out: a person said that another file counts instead of it.' : `${replaced} replaced copies left out: a person said that other files count instead of them.`]),
     ...(withdrawn === 0 ? [] : [`${withdrawn === 1 ? '1 withdrawn file left out: it does not say what holds now.' : `${withdrawn} withdrawn files left out: they do not say what holds now.`} Asked for what held before, search again with includeWithdrawn, and say that it was withdrawn and when.`]),
