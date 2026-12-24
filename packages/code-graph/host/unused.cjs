@@ -27,7 +27,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { StringDecoder } = require('node:string_decoder')
 const { DATA, extensionOf, withoutComments } = require('./flags.cjs')
-const { PAGES, linksIn, routeFinder } = require('./page-links.cjs')
+const { PAGES, linksIn, linksInCode, probesIn, routeFinder } = require('./page-links.cjs')
 const { CASELESS, isTest, plain, reader, short, what } = require('./uses.cjs')
 
 const MAX_FOUND = 2_000
@@ -369,17 +369,23 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
       if (/[-#@$]/.test(found[0])) for (const part of found[0].matchAll(/[^-#@$]+/g)) yield [part[0], found.index + part.index]
     }
   }
-  // The routes, and those that something here asks for: code by a link of the graph, a page by an address in it
+  // The routes, and those that something here asks for: code by a link of the graph or by its address in a string, a page by an
+  // address in it, and a probe in the settings
   const routes = graph.getNodesByIds(db.prepare("SELECT id FROM nodes WHERE kind = 'route' ORDER BY file_path, start_line LIMIT ?").all(MAX_STARTABLE).map(one => one.id))
   const asked = new Set(routes.size === 0 ? [] : graph.getIncomingEdgesTo([...routes.keys()]).filter(link => !NO_USE.has(link.kind)).map(link => link.target))
   const routesOf = asked.size < routes.size ? routeFinder([...routes.values()].filter(node => !asked.has(node.id))) : null
+
+  /** Where a route is made, its address is no use of it. */
+  const askFor = (links, file, line) => {
+    for (const link of links) for (const node of routesOf(link)) if (node.filePath !== file || node.startLine !== line) asked.add(node.id)
+  }
 
   const lookThrough = (file, known) => {
     const extension = extensionOf(file)
     const isPage = routesOf !== null && PAGES.has(extension) && !isTest(file)
     if (PROSE.has(extension) && !isPage) return
     for (const piece of piecesOf(file)) {
-      if (isPage) for (const link of linksIn(piece.text)) for (const node of routesOf(link)) asked.add(node.id)
+      if (isPage) askFor(linksIn(piece.text))
       if (!PROSE.has(extension)) lookThroughPiece(piece, file, extension, known)
     }
   }
@@ -387,6 +393,8 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
     const isOpen = OPEN_FILES.has(extension)
     const isData = DATA.has(extension) || !known
     const isC = !isData && C_FILES.has(extension)
+    const canAsk = routesOf !== null && !isTest(file)
+    if (canAsk) askFor(probesIn(text))
     // `//` begins a line of a job, and a comment elsewhere
     const all = extension === 'jcl' || extension === 'proc' ? text.split('\n').map(line => (line.startsWith('//*') ? '' : line)) : isData || extension === 'csv' || extension === 'txt' ? text.split('\n') : withoutComments(text, extension)
     all.forEach((line, index) => {
@@ -399,6 +407,7 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
       }
       if (fileNames.size > 0) lookForFiles(line, file, at, known)
       if (isData) return
+      if (canAsk) askFor(linksInCode(line), file, at)
       for (const found of line.matchAll(QUOTED)) {
         if (/\s/.test(found[2])) continue
         for (const [word, from] of wordsOf(found[2])) if (exact.has(word)) lookForExact(word, found[2].slice(Math.max(0, from - 2), from), file, at, known)

@@ -49,6 +49,9 @@ it through an interface of its own.
 
 A route counts as used by the code when a script asks for it, or a page does: by a link, a form or an address in a template, also in a JSP,
 a Razor page or a Blade template (`<form action="${ctx}/orders/cancel">`). A link in a comment is none.
+So does code that names the address in another way: what a server goes on with (`UseExceptionHandler("/Error")`), what it hands out
+(`$"product-images/{id}"`), a menu. And so does a health probe in the settings of Kubernetes, in an image or in a script, since a gateway's list
+has none of those. The line that makes, mounts or guards a route does not count, nor does a test.
 
 A Go file that only some builds have (`scanner_darwin.go`, or one that begins with `//go:build`) is not listed either, since another
 build uses it.

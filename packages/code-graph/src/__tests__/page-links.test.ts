@@ -7,9 +7,11 @@ import { dirname, join } from 'node:path'
 import type { UnusedCode } from '../index.ts'
 import { ask, build, hasNode } from './helpers.ts'
 
-interface PageLink { parts: string[]; isWhole: boolean; method: string | null; line: number }
-const { linksIn, routeFinder } = createRequire(import.meta.url)('../../host/page-links.cjs') as {
+interface PageLink { parts: string[]; isWhole: boolean; isExact?: boolean; method: string | null; line: number }
+const { linksIn, linksInCode, probesIn, routeFinder } = createRequire(import.meta.url)('../../host/page-links.cjs') as {
   linksIn: (text: string) => Iterable<PageLink>
+  linksInCode: (line: string) => Iterable<PageLink>
+  probesIn: (text: string) => Iterable<PageLink>
   routeFinder: <T extends { name: string }>(routes: T[]) => (link: PageLink) => T[]
 }
 
@@ -44,6 +46,32 @@ href='./Seats/Plan.html'>Seats</a>
   })
 })
 
+describe('the addresses in code', () => {
+  const inCode = (line: string) => [...linksInCode(line)].map(link => `${link.isExact ? '' : '/'}${link.parts.join('/')}`)
+
+  it('are those that a string holds, with what is only known while it runs left open', () => {
+    expect(inCode('app.UseExceptionHandler("/Error", createScopeForErrors: true);')).toEqual(['/error'])
+    expect(inCode('=> $"product-images/{productId}?api-version=2.0";')).toEqual(['product-images/*'])
+    expect(inCode("const menu = [{ to: '/orders/open' }, { to: `/orders/${id}` }]; redirect('/login?next=/a b')")).toEqual(['/orders/open', '/orders/*', '/login'])
+    expect(inCode('url = String.format("/orders/%s/lines/%d", order, line);')).toEqual(['/orders/*/lines/*'])
+    expect(inCode('app.MapGet("/", () => Results.Redirect($"/docs/{version}"));')).toEqual(['/docs/*'])
+  })
+
+  it('are none of what makes, mounts or guards a route, of a single word, a text or another server', () => {
+    for (const line of ['app.MapGet("/orders", List);', 'app.MapGroup("api/orders")', "app.use('/orders', router)", "path('shop/orders', views.list)", '@GetMapping(value = "/orders")', '@RequestMapping({"/orders", "/bills"})', '.requestMatchers(HttpMethod.GET, "/orders", "/bills").hasRole("x")', 'mux.HandleFunc("/orders", list)', 'APIRouter(prefix="/orders")', 'x = "orders"', 'x = "/"', 'say("Read /orders first")', 'x = "https://example.test/orders"', 'x = "text/html" ? 1 : a / b']) {
+      expect([line, inCode(line).filter(address => address !== 'text/html')]).toEqual([line, []])
+    }
+  })
+
+  it('of a probe are found in the settings of Kubernetes, an image and a script', () => {
+    const probes = (text: string) => [...probesIn(text)].map(link => `/${link.parts.join('/')}`)
+    expect(probes('livenessProbe:\n  httpGet:\n    port: 8080\n    path: /healthz\nreadinessProbe:\n  httpGet: { path: "/ready", port: 8080 }\n')).toEqual(['/healthz', '/ready'])
+    expect(probes('HEALTHCHECK CMD curl -f http://localhost:8080/up || exit 1\n')).toEqual(['/up'])
+    expect(probes('{ "healthCheckPath": "/health" }')).toEqual(['/health'])
+    expect(probes('paths:\n  /orders:\n    get: {}\n  path: /bills\nhealth: good\n')).toEqual([])
+  })
+})
+
 const SHOP: Record<string, string> = {
   'web/index.html': '<html><body>\n<a href="orders.html">Orders</a>\n<!-- <a href="gone.html">Gone</a> -->\n</body></html>\n',
   // the graph has no JSP
@@ -62,6 +90,20 @@ public class Shop {
   'office/package.json': '{ "name": "office", "main": "app.js", "dependencies": { "express": "^4.17.0" } }\n',
   'office/app.js': "var express = require('express');\nvar router = require('./bin/router');\nvar app = express();\napp.use('/office', router);\n",
   'office/bin/router.js': "var express = require('express');\nvar router = express.Router();\nrouter.get('/regions', function(req, res, next) {\n  res.send('north');\n});\nmodule.exports = router;\n",
+  // what the server goes on with, what it hands out, and what a probe asks (#1309)
+  'cs/Program.cs': `var app = WebApplication.CreateBuilder(args).Build();
+app.UseExceptionHandler("/failed", createScopeForErrors: true);
+app.MapGet("/failed", () => "sorry");
+app.MapGet("/pictures/{id}", (int id) => id);
+app.MapGet("/healthz", () => "ok");
+app.MapGet("/forgotten", () => "nobody");
+app.MapGet("/start", () => Results.Redirect("/welcome"));
+app.MapGet("/welcome", () => "hello");
+app.Run();
+`,
+  'cs/Pictures.cs': 'public class Pictures\n{\n    public string Of(int id) => $"pictures/{id}?size=2";\n    // "/forgotten"\n}\n',
+  'tests/ForgottenTests.cs': 'public class ForgottenTests\n{\n    public string Address() => "/forgotten";\n}\n',
+  'k8s/web.yaml': 'kind: Deployment\nspec:\n  livenessProbe:\n    httpGet:\n      port: 8080\n      path: /healthz\n',
   'k8s/gateway.yaml': `apiVersion: networking.istio.io/v1alpha3
 kind: VirtualService
 metadata:
@@ -104,5 +146,11 @@ describe.if(hasNode)('a route that a page asks for', () => {
     expect(used).toMatchObject({ 'ANY /orders.html': true, 'ANY /gone.html': false, 'ANY /shop**': false, 'POST /shop/cancel': true, 'GET /shop/never': false })
     // the router's own place is nobody's address: its routes are listed
     expect(Object.keys(used).filter(name => name.includes('/office'))).toEqual(['GET /office/regions'])
+  }, 60_000)
+
+  it('is none either where code names its address or a probe asks for it; a test and the line that makes it do not count (#1309)', async () => {
+    const answer = JSON.parse((await ask(store, root, [['unused', {}]]))[0]!) as UnusedCode
+    expect(Object.fromEntries(answer.startable.filter(one => one.file === 'cs/Program.cs').map(one => [one.name, one.used])))
+      .toEqual({ 'GET /failed': true, 'GET /pictures/{id}': true, 'GET /healthz': true, 'GET /forgotten': false, 'GET /start': false, 'GET /welcome': true })
   }, 60_000)
 })
