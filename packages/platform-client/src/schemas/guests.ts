@@ -345,6 +345,8 @@ export const GuestDocumentDetail = GuestDocument.extend({
       /** What sending back does to the approvals given before (absent: the policy's default, `again_if_changed`). */
       earlierApprovals: z.enum(EARLIER_APPROVALS).optional(),
       mayWithdraw: z.boolean(),
+      /** SGN-1: a step sent the phase back, and nobody has asked for a review or approved since: it waits for its author. */
+      sentBackAt: Timestamp.optional(),
       approvals: z.array(GuestSeenApproval).max(200),
       count: z.number().int().min(0),
       required: z.number().int().min(1),

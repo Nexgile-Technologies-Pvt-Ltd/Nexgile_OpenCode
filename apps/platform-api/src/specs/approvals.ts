@@ -2008,6 +2008,8 @@ export interface GuestSigning {
   maySendBack: boolean
   earlierApprovals?: EarlierApprovals
   mayWithdraw: boolean
+  /** SGN-1: sent back, and nobody has asked for a review or approved since. */
+  sentBackAt?: string
   approvals: SpecPhaseApproval[]
   count: number
   required: number
@@ -2040,6 +2042,12 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
       (select count(*)::int from spec_comment_threads t where t.org_id = d.org_id and t.document_id = d.id and t.status = 'open') as comments,
       (select count(*)::int from spec_suggestions g where g.org_id = d.org_id and g.document_id = d.id and g.status = 'pending') as suggestions
     from spec_documents d where d.org_id = ${tx.orgId} and d.spec_id = any(${specIds}::uuid[]) and d.deleted_at is null order by lower(d.name), d.id`
+  const sentBack = await tx.named('specs.approvals.guest_sent_back')<{ specId: string; phase: string; at: Date }>`
+    select r.spec_id::text as "specId", r.phase, max(r.created_at) as at from spec_phase_reopens r
+    where r.org_id = ${tx.orgId} and r.spec_id = any(${specIds}::uuid[]) and r.cause = 'sent_back'
+      and not exists (select 1 from spec_review_requests q where q.org_id = r.org_id and q.spec_id = r.spec_id and q.phase = r.phase and q.created_at > r.created_at)
+      and not exists (select 1 from spec_phase_approvals a where a.org_id = r.org_id and a.spec_id = r.spec_id and a.phase = r.phase and a.created_at > r.created_at)
+    group by r.spec_id, r.phase`
   const contracts = Map.groupBy(texts.filter((d) => d.kind === 'contract'), (d) => d.specId)
   const blocks = specs.some((s) => policyOf(s.approvalPolicy, s.approvalSteps).blockOnChangedSources)
   const changed = blocks ? await changedSourcesOf(tx, texts.map((d) => d.documentId)) : new Map<string, number>()
@@ -2067,6 +2075,7 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
     const seen = phase === 'design' && may ? (contracts.get(spec.id) ?? []) : []
     const total = (count: 'comments' | 'suggestions') => [text, ...seen].reduce((sum, d) => sum + d[count], 0)
     const sources = spec.approvalPolicy.blockOnChangedSources ? sumOf([text, ...seen].map((d) => changed.get(d.documentId) ?? 0)) : 0
+    const back = current ? sentBack.find((r) => r.specId === spec.id && r.phase === phase) : undefined
     out.set(doc.documentId, {
       phase,
       state,
@@ -2077,6 +2086,7 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
       maySendBack: current && now.stepped && may && now.progress.steps.some((s) => s.state === 'open' && belongs(s.step)),
       ...(spec.approvalPolicy.earlierApprovals ? { earlierApprovals: spec.approvalPolicy.earlierApprovals } : {}),
       mayWithdraw: !approved && may && own.length > 0,
+      ...(back ? { sentBackAt: iso(back.at) as string } : {}),
       approvals: now.rows.map((r) => approvalJson(r, { outdated: outdated.has(r.id) })),
       count: now.count,
       required: now.required,

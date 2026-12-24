@@ -792,12 +792,15 @@ describe('approving', () => {
     expect(await one(guest, doc)).toMatchObject({ approval: 'turn', signing: { maySendBack: true } })
     const sent = await w.call(guest, 'POST', `${org()}/guest/documents/${doc}/send-back`, { reason: kept('The price is missing') })
     expect(sent.status).toBe(200)
-    expect(sent.body.signing).toMatchObject({ state: 'waiting', approvals: [], waitingFor: ['Product'] })
+    expect(sent.body.signing).toMatchObject({ state: 'waiting', approvals: [], waitingFor: ['Product'], sentBackAt: expect.stringMatching(/^20\d\d-/) })
     // the reason is a comment of theirs on the document
     const threads = (await w.call(P.ed, 'GET', `${org()}/documents/${doc}/comment-threads`)).body.items as Array<{ comments: Array<{ author: { userId: string }; body: string }> }>
     expect(threads.some((t) => t.comments.some((x) => x.body.includes('The price is missing')))).toBe(true)
     // a member's step is refused to them, and theirs to a member
+    w.clock.now += 1000
     await w.call(P.lead, 'POST', `${org()}/specs/${s.id}/phases/requirements/approve`, { revision: 1 })
+    // and with an approval after it the document is no longer one that was sent back
+    expect(await one(guest, doc)).not.toMatchObject({ signing: { sentBackAt: expect.anything() } })
     expect((await approveAs(guest, doc, { stepId: 'product' })).status).toBeGreaterThanOrEqual(403)
     expect((await approveAs(guest, doc)).body).toMatchObject({ approval: 'approved' })
   })

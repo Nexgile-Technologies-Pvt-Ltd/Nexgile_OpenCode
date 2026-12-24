@@ -69,6 +69,7 @@ export function GuestSigning(props: GuestSigningProps) {
       <p className="text-label-sm" data-guest-signing-state="">
         {signing.state === 'waiting' && signing.waitingFor.length > 0 ? t('web.guest.signing.waitingFor', { steps: signing.waitingFor.join(', ') }) : t(STATE_KEYS[signing.state])}
       </p>
+      {signing.sentBackAt && <p className="text-label-sm" data-guest-sent-back="">{t('web.guest.signing.sentBack', { date: formatDateTime(signing.sentBackAt, { locale: i18n.language || 'en' }) })}</p>}
       {signing.contracts.length > 0 && (
         <div className="text-label-sm" data-guest-contracts={signing.contracts.length}>
           <p>{t('web.guest.signing.contracts', { count: signing.contracts.length })}</p>

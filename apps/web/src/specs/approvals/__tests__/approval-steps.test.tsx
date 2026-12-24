@@ -11,7 +11,7 @@ import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { ApprovalsSettingsView, templateProblem } from '../ApprovalsSettings'
 import { ApproveSummary } from '../ApproveDialog'
 import { ChangesList } from '../ChangesSinceApproval'
-import { completesPhase, stepsOf, stepsToApprove, type NameWords } from '../model'
+import { completesPhase, stepsOf, stepsToApprove, stepWords, type NameWords } from '../model'
 import { draftOf, shortOf, type PolicyCandidate } from '../policy-draft'
 import { PolicyFields, type PolicyFieldsProps } from '../PolicyFields'
 import { WorkflowBar } from '../WorkflowBar'
@@ -165,6 +165,25 @@ describe('approving in a step', () => {
     expect(html).toContain('tabindex="0"')
     expect(html).not.toContain('<b>')
     expect(textOf(html)).toContain('The old rule.')
+  })
+})
+
+describe('a phase that was sent back', () => {
+  const back = { id: id(500), phase: 'requirements' as const, sentBy: SUE, sentByName: 'Sue Security', source: 'person' as const, stepName: 'Security', threadId: null, createdAt: '2026-12-02T11:00:00.000Z' }
+  const asked = (createdAt: string) => ({ id: id(501), phase: 'requirements' as const, requestedBy: SUE, requestedByName: 'Sue Security', requestedOf: [], createdAt, closedAt: null })
+  const words = (history: Partial<SpecApprovals['history']>) => {
+    const step = stepsOf(view({}, { history: { approvals: [], reopens: [], reviewRequests: [], sendBacks: [back], ...history } }), WORDS)[0]!
+    const { key, values } = stepWords(step, (iso) => iso.slice(0, 10))
+    return en(key, values)
+  }
+
+  test('says who sent it back until somebody asks for a review again or approves', () => {
+    const sentBack = 'Sent back by Sue Security on 2026-12-02. The reason is in the comments. Change the text, then request a review again.'
+    expect(words({})).toBe(sentBack)
+    expect(words({ reviewRequests: [asked('2026-12-02T10:00:00.000Z')], approvals: [approval(1, { createdAt: '2026-12-02T09:00:00.000Z' })] })).toBe(sentBack)
+    expect(words({ reviewRequests: [asked('2026-12-02T12:00:00.000Z')] })).not.toContain('Sent back')
+    expect(words({ approvals: [approval(1, { createdAt: '2026-12-02T12:00:00.000Z' })] })).not.toContain('Sent back')
+    expect(words({ sendBacks: [{ ...back, phase: 'design' }] })).not.toContain('Sent back')
   })
 })
 

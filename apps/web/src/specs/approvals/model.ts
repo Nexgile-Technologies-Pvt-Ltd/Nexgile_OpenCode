@@ -59,6 +59,8 @@ export interface StepView {
   /** The people whose approval was for an earlier text, and the person's own: what they approved then. */
   outdatedNames: string[]
   myOutdated: { versionId: string } | null
+  /** SGN-1: who sent the phase back, and when, until somebody asks for a review or approves: it waits for its author. */
+  sentBack: { name: string; at: string } | null
 }
 
 /** A name to show: the display name, else `someone` ("Someone"). */
@@ -151,8 +153,17 @@ export function stepsOf(approvals: SpecApprovals, words: NameWords, userId?: str
       approvedForMe: status.approvedForMe ? nameOf(status.approvedForMe.displayName, words.someone) : null,
       outdatedNames: outdated.map((a) => approverName(a, words)),
       myOutdated: mine ? { versionId: mine.versionId } : null,
+      sentBack: status.state === 'current' ? lastSentBack(approvals, status.phase, words) : null,
     }
   })
+}
+
+/** The newest time a step sent the open phase back, unless somebody asked for a review or approved after it. */
+function lastSentBack(approvals: SpecApprovals, phase: SpecPhase, words: NameWords): StepView['sentBack'] {
+  const [last] = (approvals.history.sendBacks ?? []).filter((s) => s.phase === phase).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+  if (!last) return null
+  const goneOn = [...approvals.history.reviewRequests, ...approvals.history.approvals].some((e) => e.phase === phase && e.createdAt > last.createdAt)
+  return goneOn ? null : { name: approverName({ displayName: last.sentByName, guest: last.guest, standingInFor: last.standingInFor }, words), at: last.createdAt }
 }
 
 /**
@@ -220,6 +231,7 @@ export function stepWords(step: StepView, formatDate: (iso: string) => string): 
   }
   if (step.state === 'waiting') return { key: 'specs.approvals.step.waiting' }
   if (step.state === 'current' && unwritten(step)) return { key: 'specs.approvals.step.starter' }
+  if (step.sentBack) return { key: 'specs.approvals.step.sentBack', values: { name: step.sentBack.name, date: formatDate(step.sentBack.at) } }
   if (step.state === 'current' && step.pendingSuggestions > 0) return { key: 'specs.approvals.step.suggestions', values: { count: step.pendingSuggestions } }
   // "1 of 2" while more than one approval is needed; the steps, where there are, say their own numbers
   const counted = step.required > 1 && step.steps.length === 0

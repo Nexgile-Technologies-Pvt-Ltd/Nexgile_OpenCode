@@ -177,6 +177,9 @@ describe('the approval panel', () => {
       expect(html).toContain(`data-guest-signing="${signing.state}"`)
     }
     expect(textOf(panel({ state: 'waiting', waitingFor: ['Product', 'Legal'] }))).toContain('Product, Legal')
+    // who sent it back reads that it was, and that nothing is asked of them until the text is ready again
+    expect(textOf(panel({ state: 'turn', maySendBack: true, sentBackAt: AT }))).toContain('This document was sent back on ')
+    expect(textOf(panel({ state: 'turn', maySendBack: true }))).not.toContain('sent back')
     expect(textOf(panel({ state: 'changed' }))).toContain(en('web.guest.signing.approveAgain'))
   })
 

@@ -113,7 +113,8 @@ whose step comes later reads "Your turn comes after Legal." and has no **Approve
 - One person counts in one step of a phase, so two people of Legal cannot also be the approvals of Security. An Owner
   or Admin can allow it for a spec ("One person may approve in several steps").
 - **Send back** is for the people of an open step. The reason becomes a comment on the document; the phase stays open,
-  and the spec's owner, the people who approved and those who asked for review are told.
+  and the spec's owner, the people who approved and those who asked for review are told. The workflow bar, and the page
+  of a guest who approves, say who sent it back and when, until somebody asks for a review again or approves.
 - **When the text changes** while steps are open, approvals of the earlier text do not count any more: each approver is
   told once, sees what changed since their approval, and approves again. The first of those steps opens again. The
   policy can say instead that approvals go on counting, or that sending back withdraws them at once.
