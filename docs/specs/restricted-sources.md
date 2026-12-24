@@ -38,6 +38,10 @@ Where you are asked:
 - **[Connected programs](mcp.md)** such as Claude Code. A program is told that the text waits, with the address of the same page. What a
   program writes counts as resting on every restricted file that it got words of in the last 24 hours.
 
+A suggestion or a comment is tried before it waits: when its passage is not in the document, or the text has no place there, the agent is
+told at once and corrects it. The document can still change until you send the text. A text that has no place then is not written, and the page
+says how many there were.
+
 If you may not open one of the files any more, or its source cannot say so just now, the words are not shown and cannot be sent. You can
 still cancel.
 

@@ -339,6 +339,20 @@ describe('a connected program', () => {
     expect((await suggests(p, spec.documentId, 'The shop SHALL send an invoice again.')).code).toBeNull()
   })
 
+  test('a change of a note that has no place in it says so at once too', async () => {
+    const { ids } = await filesFor({ contract: ['editor'] })
+    const it = await program(P.editor)
+    const note = await tool(it, 'create_knowledge_note', { name: 'Billing', markdown: '# Billing\n\nInvoices go out by email.\n', project: 'SYN' })
+    expect(note).toMatchObject({ code: null })
+    const file = (note.result as { note: { fileId: string } }).note.fileId
+    await reads(it, ids.contract!)
+    const change = (exact: string) => tool(it, 'suggest_knowledge_change', { file, kind: 'replace', quote: { exact }, text: `The shop ${SECRET}.`, note: 'As the contract says' })
+    expect((await change('Invoices go out by post.')).code).toBe('anchor_not_found')
+    expect(await held(P.editor)).toEqual([])
+    expect((await change('Invoices go out by email.')).code).toBe('needs_person')
+    expect((await decide(P.editor, 'send')).texts.map((t) => t.state)).toEqual(['sent'])
+  })
+
   test('a program whose access was taken away meanwhile: the person read the text and sends it, with the role they have now', async () => {
     const { ids } = await filesFor({ contract: ['editor'] })
     const spec = await aSpec()

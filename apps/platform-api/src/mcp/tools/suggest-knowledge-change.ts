@@ -15,21 +15,23 @@
  * `feature_disabled` while `specs.coding_agent_writes` or `specs.knowledge` is off, and while
  * `specs.knowledge_documents` is off for a note that has no document yet.
  */
+import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
 import { ApiError } from '../../http/errors.ts'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { openNoteDocument } from '../../knowledge/documents.ts'
 import { findFile } from '../../knowledge/files.ts'
 import { getDocument } from '../../specs/reads.ts'
-import { createSuggestion, suggestionJson } from '../../specs/suggestions.ts'
+import { createSuggestion, suggestionJson, SuggestionTrialDone, trialEnv, type SuggestionsEnv } from '../../specs/suggestions.ts'
 import { McpToolFailure } from '../errors.ts'
 import { requireCodingAgentWrites } from './coding-agent-writes.ts'
 import { personalDataPolicyFor, refusePersonalData, refuseSecrets, requireKnowledgeDocuments } from './create-knowledge-note.ts'
-import { defineSpecsTool } from './define.ts'
+import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { authorizeAction, findOne, inOrg, knowledgeNoteUrl, organisationsOf } from './lookup.ts'
 import { firstFoundForm, quoteForms } from './quote-forms.ts'
 import { changeActorOf, suggestionsEnvOf } from './services.ts'
 
-export const suggestKnowledgeChangeTool = defineSpecsTool('suggest_knowledge_change', async (deps, input, ctx) => {
+/** Makes the suggestion of a call, through `env`: the real one, or one that only tries it (`trialEnv`). */
+async function suggest(deps: McpToolDeps, input: SpecsMcpToolInput<'suggest_knowledge_change'>, ctx: McpToolContext, env: SuggestionsEnv) {
   const orgs = await organisationsOf(deps, ctx, input.organisation)
   const what = `The knowledge note ${input.file}`
   const found = await findOne(deps, ctx, orgs, 'suggest_knowledge_change', what, async (tx) => {
@@ -77,7 +79,7 @@ export const suggestKnowledgeChangeTool = defineSpecsTool('suggest_knowledge_cha
   // as suggest_spec_change: a quote copied with its Markdown marks is looked for without them too (quote-forms.ts)
   const forms = quoteForms(quote, input.kind === 'replace' ? input.text : undefined)
   const row = await firstFoundForm(forms.length > 0 ? forms : [{ quote }], (form) =>
-    createSuggestion(suggestionsEnvOf(deps), changeActorOf(ctx), found.org.id, docId, {
+    createSuggestion(env, changeActorOf(ctx), found.org.id, docId, {
       kind: input.kind,
       anchor: { quote: form.quote },
       ...(input.text !== undefined ? { text: form.text ?? input.text } : {}),
@@ -87,4 +89,19 @@ export const suggestKnowledgeChangeTool = defineSpecsTool('suggest_knowledge_cha
   const s = suggestionJson(row)
   const url = `${knowledgeNoteUrl(deps, found.org.slug, docId)}?suggestion=${s.id}`
   return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested a change (${input.kind}) to the note ${file.name}; it waits for a person to accept it: ${url}` }
+}
+
+/** What a trial says that the agent can correct (as for `suggest_spec_change`). */
+const TO_CORRECT: ReadonlySet<string> = new Set(['anchor_not_found', 'anchor_ambiguous', 'invalid_input', 'validation_failed', 'secret_found', 'personal_data_found', 'too_large'])
+
+export const suggestKnowledgeChangeTool = defineSpecsTool('suggest_knowledge_change', (deps, input, ctx) => suggest(deps, input, ctx, suggestionsEnvOf(deps)), {
+  // a call that waits for a person (AUTO-1.2's Confirm, TRC-9's restricted files) is tried first, without writing anything
+  async beforeHold(deps, input, ctx) {
+    try {
+      await suggest(deps, input, ctx, trialEnv(suggestionsEnvOf(deps)))
+    } catch (err) {
+      if (err instanceof SuggestionTrialDone) return
+      if (!(err instanceof McpToolFailure || err instanceof ApiError) || TO_CORRECT.has(err.code)) throw err
+    }
+  },
 })
