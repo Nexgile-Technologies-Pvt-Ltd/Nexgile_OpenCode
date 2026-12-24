@@ -18,8 +18,7 @@
  * already stopped, and the turn's "Review changes" button reviews it.
  */
 
-import { readFile } from 'node:fs/promises'
-import { applyReviewAction, getTurnReview, type ReviewFile, type TurnReview } from '../../review/turn-review.ts'
+import { applyReviewAction, getTurnReview, readCurrent, type ReviewFile, type TurnReview } from '../../review/turn-review.ts'
 
 /** Permission prompt type of a Supervised-mode review (rendered as its own card). */
 export const SUPERVISED_REVIEW_PERMISSION_TYPE = 'supervised_review' as const
@@ -105,15 +104,6 @@ function hasPendingChanges(file: ReviewFile): boolean {
   return file.reviewable && (file.hunks.length > 0 || file.baselineExisted !== file.currentExists)
 }
 
-async function readOnDisk(filePath: string): Promise<{ exists: boolean; content: string }> {
-  try {
-    return { exists: true, content: await readFile(filePath, 'utf-8') }
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return { exists: false, content: '' }
-    throw error
-  }
-}
-
 function describeReview(review: TurnReview, files: ReviewFile[]): string {
   const names = files.map(file => file.filePath.split(/[\\/]/).pop() ?? file.filePath)
   const shown = names.slice(0, 3).join(', ')
@@ -195,7 +185,7 @@ export async function runSupervisedReview(options: SupervisedReviewOptions): Pro
     const changedByUser: string[] = []
     for (const [filePath, before] of agentVersion) {
       try {
-        const now = await readOnDisk(filePath)
+        const now = await readCurrent(filePath)
         if (now.exists !== before.exists || now.content !== before.content) changedByUser.push(filePath)
       } catch {
         changedByUser.push(filePath)

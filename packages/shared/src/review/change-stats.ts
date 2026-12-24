@@ -6,9 +6,9 @@
  *
  * Edit calls carry their own old and new text, which the transcript already counts exactly.
  */
-import { readFile } from 'node:fs/promises'
 import { readFileBaseline } from './file-baselines.ts'
 import { computeHunks, hunkStats } from './line-diff.ts'
+import { readCurrent } from './turn-review.ts'
 
 export interface ChangeStats {
   additions: number
@@ -44,7 +44,9 @@ export async function toolCallChangeStats(
     after = input.content
   } else {
     try {
-      after = await readFile(baseline.filePath, 'utf-8')
+      const current = await readCurrent(baseline.filePath)
+      if (!current.exists || current.unreadable) return null
+      after = current.content
     } catch {
       return null
     }

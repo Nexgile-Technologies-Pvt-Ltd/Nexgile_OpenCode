@@ -24,7 +24,7 @@ afterEach(() => {
 })
 
 /** Simulate one agent tool call: snapshot (PreToolUse), then the tool writes the file. */
-async function agentWrites(toolCallId: string, relPath: string, content: string, toolName = 'Write') {
+async function agentWrites(toolCallId: string, relPath: string, content: string | Buffer, toolName = 'Write') {
   await captureFileBaselineForTool({
     workspaceRootPath: workspace,
     sessionId,
@@ -156,5 +156,54 @@ describe('turn review', () => {
       .rejects.toBeInstanceOf(ReviewActionError)
     await expect(applyReviewAction(request(['c1']), { type: 'reject', scope: 'file', filePath: '/etc/passwd' }))
       .rejects.toBeInstanceOf(ReviewActionError)
+  })
+})
+
+describe('files that are not UTF-8', () => {
+  const latin1 = (text: string) => Buffer.from(text, 'latin1')
+  const bytes = (relPath: string) => readFileSync(join(project, relPath))
+
+  it('puts a rejected file back byte for byte', async () => {
+    writeFileSync(join(project, 'a.properties'), latin1('name=Übergröße\ncity=Köln\n'))
+    await agentWrites('c1', 'a.properties', latin1('name=Übergröße\ncity=München\n'), 'Edit')
+    const review = await getTurnReview(request(['c1']))
+    expect(review.files[0]).toMatchObject({ reviewable: true, baselineContent: 'name=Übergröße\ncity=Köln\n', currentContent: 'name=Übergröße\ncity=München\n' })
+    await applyReviewAction(request(['c1']), { type: 'reject', scope: 'file', filePath: review.files[0]!.filePath })
+    expect(bytes('a.properties')).toEqual(latin1('name=Übergröße\ncity=Köln\n'))
+  })
+
+  it('puts one change back in the set of the file, also when the change took its last such character away', async () => {
+    writeFileSync(join(project, 'a.properties'), latin1('city=Köln\nb\nc\nd\ne\nf\ng\nstate=on\n'))
+    await agentWrites('c1', 'a.properties', 'city=Bonn\nb\nc\nd\ne\nf\ng\nstate=off\n', 'Edit')
+    const review = await getTurnReview(request(['c1']))
+    const file = review.files[0]!
+    expect(file.hunks).toHaveLength(2)
+    const after = await applyReviewAction(request(['c1']), { type: 'reject', scope: 'hunk', filePath: file.filePath, hunkId: file.hunks[0]!.id })
+    expect(bytes('a.properties')).toEqual(latin1('city=Köln\nb\nc\nd\ne\nf\ng\nstate=off\n'))
+    expect(after.files[0]!.hunks).toHaveLength(1)
+  })
+
+  it('keeps a file the turn turned into UTF-8 in UTF-8, and its byte order mark', async () => {
+    writeFileSync(join(project, 'a.txt'), latin1('Köln\nb\nc\nd\ne\nf\ng\non\n'))
+    await agentWrites('c1', 'a.txt', 'Köln\nb\nc\nd\ne\nf\ng\noff\n')
+    let file = (await getTurnReview(request(['c1']))).files[0]!
+    await applyReviewAction(request(['c1']), { type: 'reject', scope: 'hunk', filePath: file.filePath, hunkId: file.hunks[0]!.id })
+    expect(read('a.txt')).toBe('Köln\nb\nc\nd\ne\nf\ng\non\n')
+
+    writeFileSync(join(project, 'b.txt'), '\ufeffone\n')
+    await agentWrites('c2', 'b.txt', '\ufefftwo\n')
+    file = (await getTurnReview(request(['c2']))).files[0]!
+    await applyReviewAction(request(['c2']), { type: 'reject', scope: 'file', filePath: file.filePath })
+    expect(bytes('b.txt')).toEqual(Buffer.from('\ufeffone\n'))
+  })
+
+  it('takes an empty file as text and a binary one as not reviewable', async () => {
+    writeFileSync(join(project, 'empty.txt'), '')
+    await agentWrites('c1', 'empty.txt', 'now something\n')
+    writeFileSync(join(project, 'x.bin'), Buffer.from([0, 1, 2, 3, 0xff, 0xfe, 0]))
+    await agentWrites('c2', 'x.bin', 'text\n')
+    const [empty, binary] = (await getTurnReview(request(['c1', 'c2']))).files
+    expect(empty).toMatchObject({ reviewable: true, status: 'modified', additions: 1, deletions: 0 })
+    expect(binary).toMatchObject({ reviewable: false, notReviewableReason: 'Binary files cannot be reviewed per change.' })
   })
 })

@@ -14,6 +14,7 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import { getSessionPath } from '../sessions/storage.ts'
+import { readTextBytes, type TextForm } from '../utils/text-file.ts'
 
 /** Tools whose calls change a file named in their input. */
 export const REVIEWABLE_FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit'])
@@ -29,10 +30,12 @@ export interface FileBaseline {
   filePath: string
   /** False when the tool call created the file. */
   existed: boolean
-  /** UTF-8 content before the call (null when it did not exist or was skipped). */
+  /** The text before the call (null when it did not exist or was skipped). */
   content: string | null
+  /** The character set and byte order mark of the file, which its text goes back in; absent for plain UTF-8. */
+  form?: TextForm
   /** Set when the file could not be snapshotted; the change is then not reviewable. */
-  skipped?: 'too-large' | 'binary' | 'unreadable'
+  skipped?: 'too-large' | 'binary' | 'characters' | 'unreadable'
   capturedAt: number
 }
 
@@ -66,14 +69,15 @@ export function resolveToolFilePath(
   return resolve(filePath)
 }
 
-async function snapshotFile(filePath: string): Promise<Pick<FileBaseline, 'existed' | 'content' | 'skipped'>> {
+async function snapshotFile(filePath: string): Promise<Pick<FileBaseline, 'existed' | 'content' | 'form' | 'skipped'>> {
   try {
     const info = await stat(filePath)
     if (!info.isFile()) return { existed: true, content: null, skipped: 'unreadable' }
     if (info.size > MAX_BASELINE_BYTES) return { existed: true, content: null, skipped: 'too-large' }
-    const buffer = await readFile(filePath)
-    if (buffer.includes(0)) return { existed: true, content: null, skipped: 'binary' }
-    return { existed: true, content: buffer.toString('utf-8') }
+    const read = readTextBytes(await readFile(filePath))
+    if (!read) return { existed: true, content: null, skipped: 'binary' }
+    if (!read.exact) return { existed: true, content: null, skipped: 'characters' }
+    return { existed: true, content: read.text, ...(read.form.charset !== 'utf-8' || read.form.mark ? { form: read.form } : {}) }
   } catch (error) {
     if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return { existed: false, content: null }
     return { existed: true, content: null, skipped: 'unreadable' }

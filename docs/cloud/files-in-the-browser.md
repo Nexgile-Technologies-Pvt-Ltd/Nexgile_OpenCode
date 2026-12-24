@@ -55,6 +55,7 @@ mark. The app, on the desktop and in the browser, treats such a file like this:
 | Replace | Writes the replacement in the file's set, or leaves the file alone and says so. |
 | Source Control, previews | Show the text in the file's own set. |
 | The agent | Reads the text and is told the set. An edit keeps the set; one that would lose a character is refused. |
+| The review of a turn | Shows the changes in the file's own set. **Reject** puts the lines back in it, for one change as for the file. |
 
 EBCDIC is not among them: such a file is shown as binary. A project can name its code page for
 [the code index](code-index.md), which then reads it.

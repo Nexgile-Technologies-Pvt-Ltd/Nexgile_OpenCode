@@ -16,6 +16,7 @@
 
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { missingCharacters, readTextBytes, UTF8, writeTextBytes, type TextForm } from '../utils/text-file.ts'
 import { readFileBaseline, toolCallIdToFileName, type FileBaseline } from './file-baselines.ts'
 import { acceptHunk, computeHunks, hunkStats, revertHunk, type ReviewHunk } from './line-diff.ts'
 
@@ -32,8 +33,12 @@ export interface ReviewFile {
   notReviewableReason?: string
   baselineExisted: boolean
   baselineContent: string
+  /** The character set the baseline was in; absent for plain UTF-8. */
+  baselineForm?: TextForm
   currentExists: boolean
   currentContent: string
+  /** The character set the file is in now; absent for plain UTF-8. */
+  currentForm?: TextForm
   /** Pending (not yet accepted or rejected) change blocks. */
   hunks: ReviewHunk[]
   additions: number
@@ -64,7 +69,7 @@ export interface TurnReviewRequest {
 interface ReviewStateFile {
   version: 1
   /** Accepted baselines, by absolute file path. */
-  files: Record<string, { existed: boolean; content: string }>
+  files: Record<string, { existed: boolean; content: string; form?: TextForm }>
 }
 
 export class ReviewActionError extends Error {
@@ -98,9 +103,26 @@ async function writeReviewState(path: string, state: ReviewStateFile): Promise<v
   await writeFile(path, JSON.stringify(state), 'utf-8')
 }
 
-async function readCurrent(filePath: string): Promise<{ exists: boolean; content: string }> {
+export interface CurrentFile {
+  exists: boolean
+  content: string
+  /** Absent for plain UTF-8. */
+  form?: TextForm
+  /** The file is no text, or text that would not go back to the same bytes. */
+  unreadable?: 'binary' | 'characters'
+}
+
+/** A file as it is on disk now, in the character set it is in. */
+export async function readCurrent(filePath: string): Promise<CurrentFile> {
   try {
-    return { exists: true, content: await readFile(filePath, 'utf-8') }
+    const read = readTextBytes(await readFile(filePath))
+    if (!read) return { exists: true, content: '', unreadable: 'binary' }
+    return {
+      exists: true,
+      content: read.text,
+      ...(read.form.charset !== 'utf-8' || read.form.mark ? { form: read.form } : {}),
+      ...(read.exact ? {} : { unreadable: 'characters' as const }),
+    }
   } catch (error) {
     if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return { exists: false, content: '' }
     throw error
@@ -136,10 +158,12 @@ export async function getTurnReview(request: TurnReviewRequest): Promise<TurnRev
   const files: ReviewFile[] = []
   for (const [filePath, { first, toolCallIds: fileCallIds }] of byFile) {
     const current = await readCurrent(filePath).catch(() => null)
-    if (first.skipped || !current) {
-      const reason = first.skipped === 'too-large' ? 'The file is too large to review per change.'
-        : first.skipped === 'binary' ? 'Binary files cannot be reviewed per change.'
-          : 'The file could not be read.'
+    const problem = first.skipped ?? (current ? current.unreadable : 'unreadable')
+    if (problem || !current) {
+      const reason = problem === 'too-large' ? 'The file is too large to review per change.'
+        : problem === 'binary' ? 'Binary files cannot be reviewed per change.'
+          : problem === 'characters' ? 'The file mixes character sets, so its changes cannot be put back one by one.'
+            : 'The file could not be read.'
       files.push({
         filePath,
         toolCallIds: fileCallIds,
@@ -159,6 +183,7 @@ export async function getTurnReview(request: TurnReviewRequest): Promise<TurnRev
     const accepted = state.files[filePath]
     const baselineExisted = accepted ? accepted.existed : first.existed
     const baselineContent = accepted ? accepted.content : (first.content ?? '')
+    const baselineForm = accepted ? accepted.form : first.form
     const hunks = computeHunks(baselineContent, current.content)
     const stats = hunkStats(hunks)
     const status = statusOf(baselineExisted, current.exists, hunks)
@@ -169,8 +194,10 @@ export async function getTurnReview(request: TurnReviewRequest): Promise<TurnRev
       reviewable: true,
       baselineExisted,
       baselineContent,
+      ...(baselineForm ? { baselineForm } : {}),
       currentExists: current.exists,
       currentContent: current.content,
+      ...(current.form ? { currentForm: current.form } : {}),
       hunks,
       ...stats,
     })
@@ -184,7 +211,17 @@ function hasPending(file: ReviewFile): boolean {
   return file.reviewable && (file.hunks.length > 0 || file.baselineExisted !== file.currentExists)
 }
 
-async function restoreFile(file: ReviewFile, content: string, existed: boolean): Promise<void> {
+/**
+ * The form a file with some of its changes put back is written in: the one it is in now, when a character shows which one
+ * that is, and the one from before the turn when only ASCII is left (the change took the last "ü" of a Latin-1 file away).
+ */
+function formAfter(file: ReviewFile, content: string): TextForm {
+  const forms = [file.currentForm, file.baselineForm]
+  if (!file.currentForm && /[^\x00-\x7f]/.test(file.currentContent)) forms.unshift(UTF8)
+  return forms.find(form => form && missingCharacters(content, form, 1).length === 0) ?? UTF8
+}
+
+async function restoreFile(file: ReviewFile, content: string, existed: boolean, form: TextForm = UTF8): Promise<void> {
   if (!existed) {
     await unlink(file.filePath).catch((error: NodeJS.ErrnoException) => {
       if (error?.code !== 'ENOENT') throw error
@@ -192,7 +229,7 @@ async function restoreFile(file: ReviewFile, content: string, existed: boolean):
     return
   }
   await mkdir(dirname(file.filePath), { recursive: true })
-  await writeFile(file.filePath, content, 'utf-8')
+  await writeFile(file.filePath, writeTextBytes(content, form))
 }
 
 /**
@@ -206,11 +243,11 @@ export async function applyReviewAction(request: TurnReviewRequest, action: Revi
   let stateChanged = false
 
   const acceptWhole = (file: ReviewFile) => {
-    state.files[file.filePath] = { existed: file.currentExists, content: file.currentContent }
+    state.files[file.filePath] = { existed: file.currentExists, content: file.currentContent, ...(file.currentForm ? { form: file.currentForm } : {}) }
     stateChanged = true
   }
   const rejectWhole = async (file: ReviewFile) => {
-    await restoreFile(file, file.baselineContent, file.baselineExisted)
+    await restoreFile(file, file.baselineContent, file.baselineExisted, file.baselineForm)
   }
 
   const findFile = (filePath: string): ReviewFile => {
@@ -237,7 +274,7 @@ export async function applyReviewAction(request: TurnReviewRequest, action: Revi
     if (action.type === 'accept') {
       const content = acceptHunk(file.baselineContent, hunk)
       // Accepting any part of a file the turn created accepts its creation too.
-      state.files[file.filePath] = { existed: true, content }
+      state.files[file.filePath] = { existed: true, content, form: formAfter(file, content) }
       stateChanged = true
     } else {
       const content = revertHunk(file.currentContent, hunk)
@@ -245,7 +282,7 @@ export async function applyReviewAction(request: TurnReviewRequest, action: Revi
       if (!file.baselineExisted && content === '' && file.hunks.length === 1) {
         await restoreFile(file, '', false)
       } else {
-        await restoreFile(file, content, true)
+        await restoreFile(file, content, true, formAfter(file, content))
       }
     }
   }
