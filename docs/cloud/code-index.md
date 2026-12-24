@@ -550,7 +550,7 @@ in a polite live region, read again every 10 seconds while something changes and
 | `ready` | Ready, 12,345 files, at a1b2c3d, updated 3 minutes ago |
 | `ready`, not all files | Ready, 42,000 of 90,000 files, chosen by area, at a1b2c3d, updated 3 minutes ago |
 | `error` | The last update failed: the default branch could not be fetched (one fixed reason per error code) |
-| `idle` / `unknown` | Waiting to be indexed / Not indexed yet: the workspace indexes it when it starts |
+| `idle` / `unknown` | Waiting to be indexed / No status yet: the workspace says here what it has indexed once it runs |
 
 A failure beside a usable index adds "The previous index still answers.", and an index without all files lists the
 folders that come first with their files, such as "systems/claims: 12,000 files, all indexed", or says that those nearest

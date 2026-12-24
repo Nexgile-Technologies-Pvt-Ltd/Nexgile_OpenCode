@@ -10,7 +10,7 @@
  * | `ready` | Ready, 12,345 files, at a1b2c3d, updated 3 minutes ago |
  * | `error` (no index to answer from) | The last update failed: <reason> |
  * | `idle` | Waiting to be indexed |
- * | `unknown` | Not indexed yet: the workspace indexes it when it starts |
+ * | `unknown` | No status yet: the workspace says here what it has indexed once it runs |
  *
  * A `lastError` beside a usable index adds "The last update failed: <reason>. The previous index still answers.", and
  * a repository with more files than there is room for (`truncated`, RPO-6) says "Ready, 42,000 of 90,000 files, chosen by

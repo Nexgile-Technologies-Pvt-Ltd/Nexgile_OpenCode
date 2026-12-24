@@ -57,7 +57,7 @@ describe('the line', () => {
   test('indexing, idle and not indexed yet', () => {
     expect(say(codeIndexLine(repo({ state: 'indexing' }), format).main)).toBe('Indexing…')
     expect(say(codeIndexLine(repo({ state: 'idle', commit: null }), format).main)).toBe('Waiting to be indexed')
-    expect(say(codeIndexLine(repo({ state: 'unknown', commit: null, fileCount: 0 }), format).main)).toBe('Not indexed yet: the workspace indexes it when it starts')
+    expect(say(codeIndexLine(repo({ state: 'unknown', commit: null, fileCount: 0 }), format).main)).toBe('No status yet: the workspace says here what it has indexed once it runs')
   })
 
   test('a push while stopped: waiting, with the pushes since', () => {

@@ -10893,7 +10893,7 @@
   "specs.codeIndex.none": "This workspace checks out no repository.",
   "specs.codeIndex.notIndexed_one": "{{files}} file is not indexed:",
   "specs.codeIndex.notIndexed_other": "{{files}} files are not indexed:",
-  "specs.codeIndex.notYet": "Not indexed yet: the workspace indexes it when it starts",
+  "specs.codeIndex.notYet": "No status yet: the workspace says here what it has indexed once it runs",
   "specs.codeIndex.readyAreas": "Ready, {{files}} of {{total}} files, chosen by area, at {{commit}}, updated {{when}}",
   "specs.codeIndex.readyAreasNoTime": "Ready, {{files}} of {{total}} files, chosen by area, at {{commit}}",
   "specs.codeIndex.readyNoTime_one": "Ready, {{files}} file, at {{commit}}",
