@@ -11170,6 +11170,8 @@
   "specs.codeIndex.waiting_one": "Waiting for the workspace to start ({{count}} push since)",
   "specs.codeIndex.waiting_other": "Waiting for the workspace to start ({{count}} pushes since)",
   "specs.codeOwners.added": "{{person}} is {{owner}} now.",
+  "specs.codeOwners.againByAccount": "Nobody is chosen for {{owner}} any more, so the linked GitHub account counts again. It finds {{person}}.",
+  "specs.codeOwners.againByEmail": "Nobody is chosen for {{owner}} any more, so the email address counts again. It finds {{person}}.",
   "specs.codeOwners.area.more_one": "and {{owners}} more",
   "specs.codeOwners.area.more_other": "and {{owners}} more",
   "specs.codeOwners.area.none": "No code owner is named",

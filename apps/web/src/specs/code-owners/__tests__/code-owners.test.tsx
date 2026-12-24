@@ -8,7 +8,7 @@ import { CODE_COVERAGE_ERRORS, CODE_OWNER_LIMITS, PlatformApiError, type CodeOwn
 import { en, i18n, render, textOf } from '../../__tests__/fixtures'
 import { ConnectedRepositoriesList } from '../../components/ConnectedRepositories'
 import { uid } from '../../parity/__tests__/fixtures'
-import { canBeRead, fileText, isOwnedBy, NO_OWNER, ownersAtWork, ownersOfArea, ownersOfRun, ownersProblem, peopleByOwner, reviewOwners, shownOwners, UNREAD_KEYS } from '../model'
+import { canBeRead, fileText, isOwnedBy, NO_OWNER, ownersAtWork, ownersOfArea, ownersOfRun, ownersProblem, peopleByOwner, reviewOwners, saidOfChoice, shownOwners, UNREAD_KEYS } from '../model'
 import { OwnerList, OWNERS_SHOWN } from '../OwnerList'
 import { RunOwners } from '../RunOwners'
 import type { CodeOwnersState } from '../useCodeOwners'
@@ -23,6 +23,29 @@ const state = (v: CodeOwners | null): CodeOwnersState => ({ view: v, problem: nu
 const area = (...paths: Array<Array<[string, number]> | null>): Pick<RecoveryArea, 'paths'> => ({ paths: paths.map((owners, i) => ({ path: `p${i}/`, files: 20, ...(owners ? { owners: owners.map(([name, files]) => ({ name, files })) } : {}) })) })
 const names = (html: string) => [...html.matchAll(/data-code-owner="([^"]*)"/g)].map((m) => m[1])
 const list = (v: CodeOwners | null, run: Parameters<typeof OwnerList>[0]['run'] = null) => render(createElement(OwnerList, { state: state(v), run }))
+
+describe('what a row says after a choice', () => {
+  const removed = { key: 'specs.codeOwners.removed' as const, personId: DANA.id, person: 'Dana' }
+  const said = (o: CodeOwner, what: Parameters<typeof saidOfChoice>[1]) => {
+    const words = saidOfChoice(o, what)
+    return words && en(words.key, words.values)
+  }
+
+  test('the last chosen person is taken off and the address of the file finds the same person: it says that, not "is not … any more"', () => {
+    // found with Magda: the row went on to show the person, "Found by the email address", and said that she is not the owner any more
+    expect(said(owner('dana@shop.test', { match: 'email', people: [DANA] }), removed)).toBe('Nobody is chosen for dana@shop.test any more, so the email address counts again. It finds Dana.')
+    expect(said(owner('@dana', { match: 'account', people: [DANA] }), removed)).toBe('Nobody is chosen for @dana any more, so the linked GitHub account counts again. It finds Dana.')
+  })
+
+  test('otherwise it names who was added or taken off', () => {
+    expect(said(owner('@acme/billing', { match: 'chosen', people: [KIM] }), removed)).toBe('Dana is not @acme/billing any more.')
+    expect(said(owner('@acme/billing'), removed)).toBe('Dana is not @acme/billing any more.')
+    // the address finds somebody else
+    expect(said(owner('kim@shop.test', { match: 'email', people: [KIM] }), removed)).toBe('Dana is not kim@shop.test any more.')
+    expect(said(owner('@acme/billing', { match: 'chosen', people: [DANA] }), { key: 'specs.codeOwners.added', personId: DANA.id, person: 'Dana' })).toBe('Dana is @acme/billing now.')
+    expect(said(owner('@acme/billing'), null)).toBeNull()
+  })
+})
 
 describe('the owners of areas', () => {
   test('of one area: each once, in any case, whoever has the most files first', () => {

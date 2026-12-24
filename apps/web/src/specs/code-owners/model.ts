@@ -60,6 +60,22 @@ export function shownOwners(owners: readonly CodeOwner[], run: ReadonlyMap<strin
 }
 
 /** Who each owner is here, in a word, by the owner's name; null: nobody. */
+/** What a row says after a choice was saved: the person who was added or taken off. */
+export interface SaidOfChoice {
+  key: 'specs.codeOwners.added' | 'specs.codeOwners.removed'
+  personId: string
+  person: string
+}
+/**
+ * The words for it. When the last chosen person is taken off, the linked account or the address of the file counts again
+ * (docs/specs/code-owners.md) and can find the same person: "is not … any more" would then say what the row does not show.
+ */
+export function saidOfChoice(owner: Pick<CodeOwner, 'name' | 'match' | 'people'>, said: SaidOfChoice | null): { key: string; values: Record<string, string> } | null {
+  if (said === null) return null
+  const again = said.key === 'specs.codeOwners.removed' && (owner.match === 'account' || owner.match === 'email') && owner.people.some((p) => p.id === said.personId)
+  return { key: again ? (owner.match === 'account' ? 'specs.codeOwners.againByAccount' : 'specs.codeOwners.againByEmail') : said.key, values: { person: said.person, owner: owner.name } }
+}
+
 export const peopleByOwner = (view: CodeOwners | null): ReadonlyMap<string, CodeOwner['people']> => new Map((view?.owners ?? []).map((o) => [ownerKey(o.name), o.people]))
 
 /** For a request for review: which owners each person is, by their id, and the first owners that nobody here is known for. */

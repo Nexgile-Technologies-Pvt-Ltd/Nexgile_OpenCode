@@ -13,7 +13,7 @@ import { nameProps } from '../../shell/display'
 import { SpecsProblemNotice } from '../components/parts'
 import { useSendOf } from '../hooks/use-send'
 import { PEOPLE_SELECT } from '../rule-checks/people-parts'
-import { ownerKey, ownersProblem, shownOwners, type InRun } from './model'
+import { ownerKey, ownersProblem, saidOfChoice, shownOwners, type InRun, type SaidOfChoice } from './model'
 import type { CodeOwnersState } from './useCodeOwners'
 
 export const OWNERS_SHOWN = 20
@@ -33,7 +33,7 @@ function OwnerRow({ owner, inRun, repositories, people, onChoose, onStale }: Row
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSendOf(ownersProblem, onStale)
-  const [said, setSaid] = useState('')
+  const [said, setSaid] = useState<SaidOfChoice | null>(null)
   const field = useRef<HTMLSelectElement>(null)
   const back = useRef(false)
   // the field was off while the choice was saved, and the button that took a person off is gone with them
@@ -45,13 +45,14 @@ function OwnerRow({ owner, inRun, repositories, people, onChoose, onStale }: Row
   const nameOf = (p: { name: string | null }) => p.name ?? t('specs.members.unnamed')
   const known = new Set(owner.people.map((p) => p.id))
   const others = people.filter((p) => !known.has(p.id))
-  const choose = (ids: string[], words: string) => {
+  const choose = (ids: string[], words: SaidOfChoice) => {
     back.current = true
     void send(async () => {
       await onChoose(owner, ids)
       setSaid(words)
     })
   }
+  const words = saidOfChoice(owner, said)
   const from = owner.repositoryIds.flatMap((r) => repositories.get(r) ?? [])
   return (
     <li className="flex min-w-0 flex-col gap-2 px-4 py-3 text-label-sm @lg:flex-row @lg:items-start @lg:justify-between @lg:gap-4" data-code-owner={owner.name} data-code-owner-match={owner.match ?? 'none'}>
@@ -74,7 +75,7 @@ function OwnerRow({ owner, inRun, repositories, people, onChoose, onStale }: Row
                     disabled={busy}
                     aria-label={t('specs.codeOwners.removeOf', { person: nameOf(p), owner: owner.name })}
                     title={t('specs.codeOwners.removeOf', { person: nameOf(p), owner: owner.name })}
-                    onClick={() => choose(owner.people.filter((o) => o.id !== p.id).map((o) => o.id), t('specs.codeOwners.removed', { person: nameOf(p), owner: owner.name }))}
+                    onClick={() => choose(owner.people.filter((o) => o.id !== p.id).map((o) => o.id), { key: 'specs.codeOwners.removed', personId: p.id, person: nameOf(p) })}
                     data-code-owner-remove=""
                   >
                     <X aria-hidden="true" className="size-3.5" />
@@ -86,7 +87,7 @@ function OwnerRow({ owner, inRun, repositories, people, onChoose, onStale }: Row
         )}
         {(owner.match === 'account' || owner.match === 'email') && <p className="text-foreground/70">{t(owner.match === 'account' ? 'specs.codeOwners.byAccount' : 'specs.codeOwners.byEmail')}</p>}
         <SpecsProblemNotice problem={problem} />
-        <p aria-live="polite" className="sr-only">{said}</p>
+        <p aria-live="polite" className="sr-only">{words ? t(words.key, words.values) : ''}</p>
       </div>
       {people.length > 0 && owner.people.length < CODE_OWNER_LIMITS.people && (
         <div className="flex w-full min-w-0 flex-col gap-1 @lg:w-56 @lg:shrink-0">
@@ -99,7 +100,7 @@ function OwnerRow({ owner, inRun, repositories, people, onChoose, onStale }: Row
             disabled={busy || others.length === 0}
             onChange={(event) => {
               const person = others.find((p) => p.id === event.target.value)
-              if (person) choose([...known, person.id], t('specs.codeOwners.added', { person: nameOf(person), owner: owner.name }))
+              if (person) choose([...known, person.id], { key: 'specs.codeOwners.added', personId: person.id, person: nameOf(person) })
             }}
             data-code-owner-choose=""
           >
