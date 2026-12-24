@@ -55,6 +55,7 @@ export interface Session {
   /** Live input snapshots for renderer reload/reconnect recovery; never persisted as approvals. */
   pendingPermissions?: PermissionRequest[]
   pendingUserQuestions?: UserQuestionRequest[]
+  pendingElicitations?: McpElicitationRequest[]
   /** `sessions:get` only: the mode as `sessions:getPermissionModeState` answers it, so a list needs no call per chat. */
   permissionModeState?: PermissionModeState
   id: string

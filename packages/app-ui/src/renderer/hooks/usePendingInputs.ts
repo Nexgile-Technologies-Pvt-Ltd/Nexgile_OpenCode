@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useStore } from 'jotai'
 import type { SessionEvent } from '@nexgile/shared/protocol'
+import { pendingElicitationsAtom } from '../atoms/mcp-elicitation'
 import { pendingUserQuestionsAtom } from '../atoms/user-questions'
 import { applyPendingInputEvent, emptyPendingInputs, inputsFromSessions } from '../lib/pending-inputs'
+
+const PENDING_INPUT_EVENTS = new Set<SessionEvent['type']>([
+  'permission_request', 'permission_answered', 'user_question_request', 'user_question_closed',
+  'elicitation_request', 'elicitation_closed', 'complete', 'interrupted', 'session_deleted',
+])
 
 /** Subscribe before fetching: replay intervening events so a late snapshot cannot revive an answered ask. */
 export function usePendingInputs(enabled: boolean, workspaceId: string | null) {
@@ -10,9 +16,9 @@ export function usePendingInputs(enabled: boolean, workspaceId: string | null) {
   const [pendingPermissions, setPendingPermissions] = useState(emptyPendingInputs().permissions)
   const journal = useRef<SessionEvent[] | null>(null)
   const apply = useCallback((event: SessionEvent) => {
-    if (!['permission_request', 'permission_answered', 'user_question_request', 'user_question_closed', 'complete', 'interrupted', 'session_deleted'].includes(event.type)) return
+    if (!PENDING_INPUT_EVENTS.has(event.type)) return
     journal.current?.push(event)
-    setPendingPermissions(permissions => applyPendingInputEvent({ permissions, questions: {} }, event).permissions)
+    setPendingPermissions(permissions => applyPendingInputEvent({ ...emptyPendingInputs(), permissions }, event).permissions)
   }, [])
 
   useEffect(() => {
@@ -32,6 +38,8 @@ export function usePendingInputs(enabled: boolean, workspaceId: string | null) {
         const state = events.reduce(applyPendingInputEvent, inputsFromSessions(sessions.filter(s => s.workspaceId === workspaceId)))
         setPendingPermissions(state.permissions)
         store.set(pendingUserQuestionsAtom, state.questions)
+        // An older workspace image does not give the forms: what the events brought stays
+        if (sessions.some(s => s.pendingElicitations !== undefined)) store.set(pendingElicitationsAtom, state.elicitations)
       } catch (error) {
         console.warn('[App] Could not recover pending inputs:', error)
       } finally {

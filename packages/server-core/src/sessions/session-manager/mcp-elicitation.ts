@@ -25,6 +25,8 @@ import type { SessionManager } from '../SessionManager'
 
 export interface PendingMcpElicitation {
   sessionId: string
+  /** What the form shows: a page opened or loaded again later gets it with the session (`pendingSessionInputs`) */
+  request: McpElicitationRequest
   resolve: (answer: ElicitationAnswer) => void
 }
 
@@ -83,7 +85,6 @@ export function askMcpElicitation(
     }
     const onAbort = () => close({ action: 'cancel' }, true)
     signal.addEventListener('abort', onAbort, { once: true })
-    this.pendingMcpElicitations.set(requestId, { sessionId: managed.id, resolve: answer => close(answer, false) })
     const dto: McpElicitationRequest = {
       requestId,
       sessionId: managed.id,
@@ -94,6 +95,7 @@ export function askMcpElicitation(
       ...(request.url !== undefined ? { url: request.url } : {}),
       ...(request.requestedSchema !== undefined ? { requestedSchema: request.requestedSchema } : {}),
     }
+    this.pendingMcpElicitations.set(requestId, { sessionId: managed.id, request: dto, resolve: answer => close(answer, false) })
     sessionLog.info(`[mcp] "${request.server}" asks for input in session ${managed.id} (${requestId}, ${request.mode} mode)`)
     this.sendEvent({ type: 'elicitation_request', sessionId: managed.id, request: dto }, managed.workspace.id)
   })
