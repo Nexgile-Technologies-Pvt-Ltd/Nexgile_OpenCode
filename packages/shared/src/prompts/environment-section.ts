@@ -41,6 +41,8 @@ export interface EnvironmentFacts {
   windowsBash?: WindowsBash;
   /** A cloud workspace: the hosts its commands reach (Settings > Network access adds to them). */
   cloudHosts?: readonly string[];
+  /** A cloud workspace: its home folder and the app's own folder, as commands and file tools see them. */
+  cloudFolders?: { home: string; config: string };
 }
 
 /**
@@ -101,13 +103,18 @@ const NAMED_HOSTS = 60;
  * packages from an unknown person's copy. In step with infra/Dockerfile.runner, `TOOL_FOLDERS` (apps/cloud-runner) and
  * infra/runner/etc/commands.sh.
  */
-function cloudWorkspaceLines(hosts: readonly string[]): string[] {
+function cloudWorkspaceLines(hosts: readonly string[], folders: EnvironmentFacts['cloudFolders']): string[] {
   const named = hosts.slice(0, NAMED_HOSTS).join(', ');
   const more = hosts.length > NAMED_HOSTS ? ` and ${hosts.length - NAMED_HOSTS} more` : '';
   return [
     '- This is a cloud workspace: a Linux container without root, so there is no `sudo` and no `apt-get`. The code and what package managers and installers keep in their usual folders of the home folder (`~/.local`, `~/.cache`, `~/.cargo`, `~/.gradle`, `~/.m2`, `~/go` and others) stay; the rest of the home folder is read-only. `/tmp` is small, uses the memory, and is emptied.',
     '- Installed: Node.js 22 with npm, npx, yarn and pnpm, Bun, Python 3.12 with uv, gcc, g++, make, git, gh, curl, jq, zip, unzip, ripgrep, and a Chromium for Playwright. Not installed: Docker, Java, Go, Rust, .NET, PHP, Ruby. When the task needs one of these, install it in the home folder and link its programs into `~/.local/bin`, which is on the PATH.',
     `- Commands reach only these hosts: ${named}${more}. Every other address is refused (403 from the proxy). Do not search for a way around that, such as a mirror or someone's copy of the packages: tell the user which hosts the task needs, and that an owner or admin of the organisation adds them in Settings > Network access, after which the workspace has to be stopped and started.`,
+    // An agent asked to delete a source tried a dozen commands: `rm` in the shell met a read-only folder, and as a dev
+    // server, which does not see the folder at all, it "succeeded" while the source was still there.
+    ...(folders ? [
+      `- \`~\` is \`${folders.home}\`. \`~/.nexgile-opencode\` is \`${folders.config}\`: the app's guides, settings, sources and skills. Commands and dev servers cannot change anything there; write files there with your file tools. You cannot delete a source or a skill: do not try, and tell the user that the workspace's owner deletes it under Toolkit, with Delete in its menu.`,
+    ] : []),
   ];
 }
 
@@ -122,7 +129,7 @@ export function environmentPromptSection(facts: EnvironmentFacts): string {
   if (facts.sandboxEnabled && facts.platform === 'win32') {
     lines.push('- The command sandbox is on: where it can start, commands run in Linux inside WSL2 instead, where `C:\\` is `/mnt/c/`.');
   }
-  if (facts.cloudHosts) lines.push(...cloudWorkspaceLines(facts.cloudHosts));
+  if (facts.cloudHosts) lines.push(...cloudWorkspaceLines(facts.cloudHosts, facts.cloudFolders));
   const shell = facts.profile ? `\n\n${shellProfileNote(facts.profile)}` : '';
   return `\n## Environment\n\n${lines.join('\n')}${shell}\n`;
 }

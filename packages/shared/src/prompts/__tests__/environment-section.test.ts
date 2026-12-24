@@ -66,6 +66,14 @@ describe('## Environment', () => {
     expect(environmentPromptSection(facts(linux))).not.toContain('cloud workspace')
   })
 
+  it('says where the app keeps its files in a cloud workspace, and that a source is not deleted by a command (#1116)', () => {
+    const section = environmentPromptSection(facts({
+      platform: 'linux', release: '6.8.0', sandboxEnabled: true, cloudHosts: ['github.com'], cloudFolders: { home: '/data/home', config: '/data/config' },
+    }))
+    expect(section).toContain('`~` is `/data/home`. `~/.nexgile-opencode` is `/data/config`')
+    expect(section).toContain("You cannot delete a source or a skill: do not try, and tell the user that the workspace's owner deletes it under Toolkit")
+  })
+
   it("names Windows by its product name, and Windows 11 as 11 though its registry name says 10", () => {
     const server = environmentPromptSection(facts({ version: 'Windows Server 2025 Standard Evaluation' }))
     expect(server).toContain('- Operating system: Windows Server 2025 Standard Evaluation (10.0.26100, x64).')
