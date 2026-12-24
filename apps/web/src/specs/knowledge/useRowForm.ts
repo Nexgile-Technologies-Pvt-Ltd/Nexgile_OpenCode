@@ -16,6 +16,12 @@ export function useFocusWhenFree(busy: boolean, target: () => HTMLElement | null
   return () => setAsked(true)
 }
 
+/**
+ * A line of a file's row: as wide as the row while it says something or its form is open, else only as wide as its button.
+ * So the buttons for what nobody has said yet stand beside each other, and a list of many files stays short.
+ */
+export const rowLine = (says: boolean): string => `flex min-w-0 flex-col gap-2 text-label-sm${says ? ' w-full' : ''}`
+
 /** `onSet` saves and answers why that failed, or null. After it the focus is on what is said now (`said`), or on the button (`change`) when nothing is. */
 export function useRowForm<Body>(busy: boolean, onSet: ((body: Body) => Promise<string | null>) | undefined) {
   const [open, show] = useState(false)

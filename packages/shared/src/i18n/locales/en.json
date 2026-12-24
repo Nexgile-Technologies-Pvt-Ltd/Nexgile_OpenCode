@@ -16243,6 +16243,7 @@
   "specs.knowledge.errors.refusedLabel": "Its confidentiality label says that nothing of it is kept here, so its text and the stored file are gone. After another rule, a file from a source comes again by itself, and an uploaded one has to be uploaded again.",
   "specs.knowledge.errors.refusedSecret": "Refused: line {{line}} looks like a secret ({{rule}}). Remove it and upload the file again.",
   "specs.knowledge.errors.refusedSecretAtSource": "Refused: line {{line}} looks like a secret ({{rule}}). Remove it in the original: the next sync reads the file again.",
+  "specs.knowledge.errors.refusedSecretImage": "Refused: the description, or the text in the image, looks like it holds a secret ({{rule}}). Edit the description, or cover the secret in the image and upload it again.",
   "specs.knowledge.errors.refusedSecretNote": "Refused: line {{line}} looks like a secret ({{rule}}). Take it out of the text: searches find the note again a few seconds later.",
   "specs.knowledge.errors.refusedSecretPage": "Refused: line {{line}} on page {{page}} looks like a secret ({{rule}}). Remove it and upload the file again.",
   "specs.knowledge.errors.refusedSecretPageAtSource": "Refused: line {{line}} on page {{page}} looks like a secret ({{rule}}). Remove it in the original: the next sync reads the file again.",

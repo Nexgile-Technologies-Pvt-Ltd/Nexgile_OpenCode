@@ -129,6 +129,12 @@ describe('the rules and words', () => {
     for (const status of ['uploading', 'processing', 'held', 'ready', 'refused', 'failed'] as const) expect(en(statusWords(status).key)).not.toBe(statusWords(status).key)
     const refused = reasonWords(file({ status: 'refused', refused: { rule: 'aws-access-key', line: 12 } }))!
     expect(en(refused.key, refused.values)).toBe('Refused: line 12 looks like a secret (aws-access-key). Remove it and upload the file again.')
+    // the kind of secret in words, not by the name of its rule
+    const named = reasonWords(file({ status: 'refused', refused: { rule: 'secret.named-password', line: 5 } }))!
+    expect(en(named.key, named.values)).toBe('Refused: line 5 looks like a secret (a password or a key next to its name). Remove it and upload the file again.')
+    // an image has no lines, and its description is the first thing to look at
+    const image = reasonWords(file({ status: 'refused', contentType: 'image/png', refused: { rule: 'secret.aws-access-key', line: 3 } }))!
+    expect(en(image.key, image.values)).toBe('Refused: the description, or the text in the image, looks like it holds a secret (an AWS access key). Edit the description, or cover the secret in the image and upload it again.')
     // nobody uploads a file that a sync copies: its original is changed
     const source = { state: 'current', disconnected: false } as unknown as NonNullable<KnowledgeFile['source']>
     const synced = reasonWords(file({ status: 'refused', refused: { rule: 'aws-access-key', line: 12 }, source }))!

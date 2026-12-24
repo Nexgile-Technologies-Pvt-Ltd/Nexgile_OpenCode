@@ -1495,7 +1495,7 @@ The kill switch is `specs.knowledge_owners` ([kill-switches.md](../runbooks/kill
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| Refused: line N looks like a secret (rule) | The file holds more secrets than are hidden, or your organisation refuses every file with one ([above](#lines-that-look-like-a-secret)). The file has no searchable text and agents never see it. | Remove the secret and upload the file again under the same name. **Retry** reads it again after the organisation's setting was turned off. |
+| Refused: line N looks like a secret (what it looks like) | The file holds more secrets than are hidden, or your organisation refuses every file with one ([above](#lines-that-look-like-a-secret)). The file has no searchable text and agents never see it. | Remove the secret and upload the file again under the same name. **Retry** reads it again after the organisation's setting was turned off. |
 | Waiting for a decision | The file holds personal data, and the organisation's rules ask about it. Nobody can open or find the file. An earlier version of it stays the one that search finds. | An Editor and above press **Decide…** ([personal-data.md](personal-data.md#deciding-about-a-file)). Without a decision the file is deleted after 7 days. |
 | Refused: … which your organisation's rules don't allow | The file holds a kind of personal data that the organisation refuses. | Take it out and upload the file again. |
 | Failed: converting the file took too long | Reading the text took over a minute (of a [long file](#very-long-files): more than 20 of its pages did). | Use **Retry**, or split the file. |
@@ -1515,7 +1515,7 @@ The kill switch is `specs.knowledge_owners` ([kill-switches.md](../runbooks/kill
 | A file is larger than knowledge files may be: 50 MB, and 200 MB for a PDF or a .docx file. | The file is over the size limit. | Split or compress the file. |
 | An image is larger than the 20 MB… | The image is over the size limit for images. | Save it as a smaller JPEG or WebP. |
 | Failed: the file could not be converted to text (an image) | The image's bytes are not a PNG, JPEG, GIF or WebP, whatever its name says. | Save it again in one of these types and upload it. |
-| Refused: line N looks like a secret (an image) | The image's description, or the text in the image, holds something shaped like a key or token. | Edit the description: the image is checked again. If the image shows the secret, cover it and upload the image again. |
+| Refused: the description, or the text in the image, looks like it holds a secret… | The image's description, or the text in the image, holds something shaped like a key or token. | Edit the description: the image is checked again. If the image shows the secret, cover it and upload the image again. |
 | There are as many knowledge files here as there can be | 1,000 files per project, and 1,000 in the organisation's own list. | Delete a file first. |
 | There are as many folders here as there can be (500) | 500 folders per project, and 500 in the organisation's own list. | Delete an empty folder first. |
 | This folder still holds files or folders | Only an empty folder is deleted. | Move or delete what is in it first. |

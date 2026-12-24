@@ -10,7 +10,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { TakesContents } from './KnowledgeLabels'
 import { givenLabel, labelName, mayGive, RULES } from './label-model'
-import { useFocusWhenFree } from './useRowForm'
+import { rowLine, useFocusWhenFree } from './useRowForm'
 
 const LINK = 'rounded-sm underline underline-offset-2 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
@@ -38,7 +38,7 @@ export function FileLabels({ file, busy, locale, load, onSet }: FileLabelsProps)
     focusButton()
   }
   return (
-    <div className="flex min-w-0 flex-col gap-2 text-label-sm" data-knowledge-file-labels={labels?.rule ?? 'none'}>
+    <div className={rowLine(open || !!labels)} data-knowledge-file-labels={labels?.rule ?? 'none'}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         {labels && (
           <ul className="flex min-w-0 flex-wrap items-center gap-1" aria-label={t('specs.knowledge.labels.ofFile')}>

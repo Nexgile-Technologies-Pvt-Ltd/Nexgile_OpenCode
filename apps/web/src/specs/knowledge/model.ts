@@ -8,6 +8,7 @@
  * Admins and Owners for its files; the organisation's Owners and Admins for the organisation's own files.
  */
 import { isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_LOCKED_REASONS, knowledgePasswordAsked, knowledgeTypeOfName, type KnowledgeContentType, type KnowledgeFile, type KnowledgeHit, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
+import { secretLabel } from '@nexgile/shared/artifacts/secret-patterns'
 import { numberFormat } from '../../format'
 import { codeOf, detailNumber, detailString, retryAfterOf } from '../../shell/errors'
 import { personalDataErrorKey } from '../personal-data/model'
@@ -116,11 +117,15 @@ export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'fa
     if (file.refused?.rule === 'personal_data') return null
     // SRC-15: nothing of it is kept here, and its row says its label
     if (file.refused?.rule === 'label') return { key: 'specs.knowledge.errors.refusedLabel' }
+    // the kind in words, as the list of hidden lines says it
+    const rule = file.refused ? secretLabel(file.refused.rule) : ''
     // KB-3: a note of the editor has no file to upload
-    if (file.documentId && file.refused) return { key: 'specs.knowledge.errors.refusedSecretNote', values: { rule: file.refused.rule, line: file.refused.line } }
+    if (file.documentId && file.refused) return { key: 'specs.knowledge.errors.refusedSecretNote', values: { rule, line: file.refused.line } }
     const again = isReadAgain(file)
-    if (file.refused?.page) return { key: again ? 'specs.knowledge.errors.refusedSecretPageAtSource' : 'specs.knowledge.errors.refusedSecretPage', values: { rule: file.refused.rule, line: file.refused.line, page: file.refused.page } }
-    if (file.refused) return { key: again ? 'specs.knowledge.errors.refusedSecretAtSource' : 'specs.knowledge.errors.refusedSecret', values: { rule: file.refused.rule, line: file.refused.line } }
+    // an image has no lines: what was checked is its description and the text in it
+    if (file.refused && !again && isKnowledgeImageType(file.contentType)) return { key: 'specs.knowledge.errors.refusedSecretImage', values: { rule } }
+    if (file.refused?.page) return { key: again ? 'specs.knowledge.errors.refusedSecretPageAtSource' : 'specs.knowledge.errors.refusedSecretPage', values: { rule, line: file.refused.line, page: file.refused.page } }
+    if (file.refused) return { key: again ? 'specs.knowledge.errors.refusedSecretAtSource' : 'specs.knowledge.errors.refusedSecret', values: { rule, line: file.refused.line } }
     return { key: again ? 'specs.knowledge.errors.refusedUnknownAtSource' : 'specs.knowledge.errors.refusedUnknown' }
   }
   if (file.status !== 'failed') return null

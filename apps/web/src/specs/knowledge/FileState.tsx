@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next'
 import type { KnowledgeFile, KnowledgeStateBody, KnowledgeStateMark } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { badgeOf, markOf, reasonOf, STATE_CHOICES } from './state-model'
-import { useFocusWhenFree } from './useRowForm'
+import { rowLine, useFocusWhenFree } from './useRowForm'
 
 export function StateBadge({ mark }: { mark: KnowledgeStateMark }) {
   const { t } = useTranslation()
@@ -73,7 +73,7 @@ export function FileState({ file, busy, onSet, findFiles }: FileStateProps) {
   const answer = (body: KnowledgeStateBody) => void save(body, () => setAnswered(true))
 
   return (
-    <div className="flex flex-col gap-2 text-label-sm" data-knowledge-file-state={state.found ? `likely-${state.found.state}` : state.state}>
+    <div className={rowLine(open || !!mark || !!reason || !!error)} data-knowledge-file-state={state.found ? `likely-${state.found.state}` : state.state}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <p ref={said} id={`${id}-said`} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 outline-none empty:hidden">
           {mark && <StateBadge mark={mark} />}

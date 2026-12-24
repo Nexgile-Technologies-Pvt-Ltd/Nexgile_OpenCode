@@ -12,6 +12,7 @@ import { KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS, type KnowledgeFile, type Knowledge
 import { formatDate } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
+import { rowLine } from './useRowForm'
 import { asksLater, WITHDRAWN_CHOICES, withdrawnReasonKey } from './withdrawn-model'
 
 export function WithdrawnBadge({ mark }: { mark: KnowledgeWithdrawnMark }) {
@@ -71,7 +72,7 @@ export function FileWithdrawn({ file, busy, onSet }: FileWithdrawnProps) {
   }
 
   return (
-    <div className="flex flex-col gap-2 text-label-sm" data-knowledge-file-withdrawn={withdrawn ? '' : undefined}>
+    <div className={rowLine(open || !!withdrawn || !!error)} data-knowledge-file-withdrawn={withdrawn ? '' : undefined}>
       {withdrawn && (
         <div className="flex min-w-0 flex-col gap-1">
           <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">

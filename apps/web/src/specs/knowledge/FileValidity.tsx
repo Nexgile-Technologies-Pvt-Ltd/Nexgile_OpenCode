@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_VALIDITY_FIRST_DAY, KNOWLEDGE_VALIDITY_LAST_DAY, type KnowledgeFile, type KnowledgeValidityBody, type KnowledgeValidityFound, type KnowledgeValidityMark } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
-import { useRowForm } from './useRowForm'
+import { rowLine, useRowForm } from './useRowForm'
 import { badgeWords, isBackwards, periodWords, saidWords, type Days } from './validity-model'
 
 const FIELD_KEYS = { from: 'specs.knowledge.validity.form.from', to: 'specs.knowledge.validity.form.to' } as const
@@ -79,7 +79,7 @@ export function FileValidity({ file, busy, onSet }: FileValidityProps) {
   const found = validity?.found ?? null
 
   return (
-    <div className="flex flex-col gap-2 text-label-sm" data-knowledge-file-days={validity ? (validity.by ?? 'found') : undefined}>
+    <div className={rowLine(open || !!validity || !!error)} data-knowledge-file-days={validity ? (validity.by ?? 'found') : undefined}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <p ref={said} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 outline-none empty:hidden">
           {validity && badgeWords(validity) && <ValidityBadge mark={validity} />}

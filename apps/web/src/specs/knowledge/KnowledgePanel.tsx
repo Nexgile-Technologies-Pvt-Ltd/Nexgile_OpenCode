@@ -351,12 +351,14 @@ export function FileRow(p: FileRowProps) {
       <FileSource name={p.file.name} source={p.file.source} withdrawn={p.file.withdrawn !== null} canManage={p.canManage} locale={p.locale} openedElsewhere={p.file.atSource !== undefined} />
       {p.loadReaders && <FileReadersLine file={p.file} load={p.loadReaders} />}
       {p.loadAttached && p.onShowFile && <AttachedFiles file={p.file} load={p.loadAttached} onShow={p.onShowFile} />}
-      <FileWithdrawn file={p.file} busy={p.busy} {...(p.canManage && p.onWithdraw && (p.file.withdrawn || p.file.status === 'ready') ? { onSet: p.onWithdraw } : {})} />
-      <FileValidity file={p.file} busy={p.busy} {...(p.canManage && p.onDays && p.file.status === 'ready' ? { onSet: p.onDays } : {})} />
-      {p.owners && <FileOwner file={p.file} busy={p.busy} client={p.owners.client} orgId={p.owners.orgId} {...(p.canManage ? { onSet: p.owners.onSet } : {})} />}
-      <FileState file={p.file} busy={p.busy} {...(p.canManage && p.onState && p.file.status === 'ready' ? { onSet: p.onState } : {})} {...(p.findFiles ? { findFiles: p.findFiles } : {})} />
-      <FileLabels file={p.file} busy={p.busy} locale={p.locale} {...(p.canManage ? p.label : {})} />
-      <FileTrust file={p.file} busy={p.busy} locale={p.locale} isAdmin={p.canApprove ?? false} {...(p.canManage && p.onTrust && p.file.status === 'ready' ? { onSet: p.onTrust } : {})} />
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-5 gap-y-2 empty:hidden" data-knowledge-said="">
+        <FileWithdrawn file={p.file} busy={p.busy} {...(p.canManage && p.onWithdraw && (p.file.withdrawn || p.file.status === 'ready') ? { onSet: p.onWithdraw } : {})} />
+        <FileValidity file={p.file} busy={p.busy} {...(p.canManage && p.onDays && p.file.status === 'ready' ? { onSet: p.onDays } : {})} />
+        {p.owners && <FileOwner file={p.file} busy={p.busy} client={p.owners.client} orgId={p.owners.orgId} {...(p.canManage ? { onSet: p.owners.onSet } : {})} />}
+        <FileState file={p.file} busy={p.busy} {...(p.canManage && p.onState && p.file.status === 'ready' ? { onSet: p.onState } : {})} {...(p.findFiles ? { findFiles: p.findFiles } : {})} />
+        <FileLabels file={p.file} busy={p.busy} locale={p.locale} {...(p.canManage ? p.label : {})} />
+        <FileTrust file={p.file} busy={p.busy} locale={p.locale} isAdmin={p.canApprove ?? false} {...(p.canManage && p.onTrust && p.file.status === 'ready' ? { onSet: p.onTrust } : {})} />
+      </div>
       <ReplacedLine file={p.file} canManage={p.canManage} busy={p.busy} {...(p.onCountAgain ? { onCountAgain: p.onCountAgain } : {})} />
       {p.question && p.onAnswer && p.onCompareCopies && <CopyQuestionLine question={p.question} busy={p.busy} onAnswer={p.onAnswer} onCompare={p.onCompareCopies} />}
       {reason && (

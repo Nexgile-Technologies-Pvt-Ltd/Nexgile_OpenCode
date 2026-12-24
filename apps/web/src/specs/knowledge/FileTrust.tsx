@@ -13,7 +13,7 @@ import { KNOWLEDGE_TRUST_LEVELS, type KnowledgeFile, type KnowledgeSource, type 
 import { formatDate } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { choicesOf, chosenOf, LEVELS, levelToSend, mayChange, whyOf, type LevelChoice } from './trust-model'
-import { useFocusWhenFree } from './useRowForm'
+import { rowLine, useFocusWhenFree } from './useRowForm'
 
 const LINK = 'rounded-sm underline underline-offset-2 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
@@ -74,7 +74,7 @@ export function FileTrust({ file, busy, locale, isAdmin, onSet }: FileTrustProps
   const change = onSet && mayChange(file, isAdmin) ? onSet : undefined
   if (!trust || (!why && !change)) return null
   return (
-    <div className="flex flex-col gap-2 text-label-sm" data-knowledge-file-trust={trust.level}>
+    <div className={rowLine(form.open || !!why || !!form.error)} data-knowledge-file-trust={trust.level}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {why && <TrustBadge level={trust.level} />}
         {why && (

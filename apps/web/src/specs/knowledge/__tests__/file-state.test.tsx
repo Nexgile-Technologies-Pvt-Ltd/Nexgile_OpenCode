@@ -55,6 +55,11 @@ describe("a file's state on its row", () => {
     expect(buttons(html)).toEqual(['change'])
   })
 
+  test('a line that says something is as wide as the row, one that is only a button stands beside the others', () => {
+    expect(row(file(BY_MIA))).toMatch(/^<div class="[^"]*\bw-full\b/)
+    expect(row(file(NOTHING))).not.toMatch(/^<div class="[^"]*\bw-full\b/)
+  })
+
   test('nothing said: people who may change files get one button, others see nothing at all', () => {
     expect(textOf(row(file(NOTHING)))).toBe('Mark as draft, valid or replaced')
     expect(reader(file(NOTHING))).toBe('')

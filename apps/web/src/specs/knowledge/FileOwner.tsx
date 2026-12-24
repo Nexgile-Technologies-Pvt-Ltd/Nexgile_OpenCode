@@ -11,7 +11,7 @@ import { PersonInput } from '../components/PersonPicker'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useOrgPeople } from '../hooks/useOrgPeople'
 import { hasOwner, ownerSaidWords, ownerWords } from './owner-model'
-import { useRowForm } from './useRowForm'
+import { rowLine, useRowForm } from './useRowForm'
 
 const LINK = 'rounded-sm underline underline-offset-2 disabled:opacity-60'
 const NOBODY: ReadonlySet<string> = new Set()
@@ -33,7 +33,7 @@ export function FileOwner({ file, client, orgId, busy, onSet }: FileOwnerProps) 
   const words = ownerWords(owner, t('specs.members.unnamed'))
   const by = ownerSaidWords(owner, t('specs.knowledge.someone'))
   return (
-    <div className="flex flex-col gap-2 text-label-sm" data-knowledge-file-owner={owner.by ?? 'none'}>
+    <div className={rowLine(open || hasOwner(owner) || !!error)} data-knowledge-file-owner={owner.by ?? 'none'}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <p ref={said} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 outline-none">
           <span className="min-w-0 wrap-anywhere" dir="auto" data-knowledge-owner="">{t(words.key, words.values)}</span>
