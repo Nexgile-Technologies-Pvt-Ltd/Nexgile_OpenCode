@@ -87,11 +87,14 @@ export function validateScheduleInput(input: ScheduleInput, now?: number): void 
   }
   const cron = typeof input.cron === 'string' ? input.cron.trim() : '';
   if (cron.split(/\s+/).length !== 5) throw new Error('Use a 5-field cron schedule: minute hour day-of-month month day-of-week');
+  let next: Date | null;
   try {
-    new Cron(cron, { paused: true });
+    next = new Cron(cron, { paused: true }).nextRun();
   } catch (error) {
     throw new Error(`Invalid schedule: ${error instanceof Error ? error.message : String(error)}`);
   }
+  // `0 0 31 2 *`: a task that waits for a 31 February would stand in the list and never run
+  if (!next) throw new Error('This schedule never runs: no year has that date');
 }
 
 /** The cron of a Once time in its time zone: "M H D Mo *" (the year lives in `runAt`). */

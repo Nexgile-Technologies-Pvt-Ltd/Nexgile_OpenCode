@@ -38,6 +38,7 @@ import { AppWindow, Circle, FlaskConical, Globe, ListOrdered, Square, Maximize2,
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '@/components/ui/styled-dropdown'
 import { cn } from '@/lib/utils'
+import { filesAreHere } from '@/lib/file-place'
 import { navigate, routes } from '@/lib/navigate'
 import { bringTabBack, browserDockTabsAtom, EMPTY_DOCK_TABS, isTabInWindow, moveTabToWindow, type BrowserDockTabs } from '@/atoms/browser-dock'
 import type { BrowserInstanceInfo, BrowserPanelMenuAction, RecordedStep, RecordingMode, WorkflowRecordingStatus } from '../../../shared/types'
@@ -52,7 +53,7 @@ import { BrowserToolbar } from './BrowserToolbar'
 import { LiveBrowserView } from './LiveBrowserView'
 import { livePanelState } from './live-status'
 import { panelMenuItems } from './panel-menu'
-import { stepArtifactFile } from './step-artifact'
+import { savedFiles, stepArtifactFile } from './step-artifact'
 import { BROWSER_SWITCH_RETRY_MS, isBrowserSwitchedOff } from './browser-switch'
 import { featureOnNow, hostOffersMethod, useBrowserPageView, useFeatureOn, useMemberId, useRoleAllows, useWorkspaceAccessOrOwner } from '@/host'
 import { BrowserIssuesList } from './BrowserIssuesList'
@@ -591,6 +592,33 @@ export function BrowserDock(props: BrowserDockProps) {
     })
   }
 
+  const memberId = useMemberId()
+
+  // A file a page gives to the person who drives it stays in the workspace (the desktop asks where to save it): said here with
+  // a way to open it, because the rail that lists it is closed. The files a tab had when it came on screen are not news.
+  const iDrive = activeInfo?.ownerType === 'manual' || (!!memberId && activeInfo?.takeover?.holder?.sub === memberId)
+  const knownFiles = React.useRef<{ id: string; steps: Set<string> } | null>(null)
+  React.useEffect(() => {
+    const id = dock.active
+    if (!id || !iDrive || filesAreHere()) { knownFiles.current = null; return }
+    let cancelled = false
+    void window.electronAPI.browserPane.steps(id).then((list) => {
+      if (cancelled) return
+      const files = savedFiles(list)
+      const known = knownFiles.current?.id === id ? knownFiles.current.steps : null
+      knownFiles.current = { id, steps: new Set(files.map(file => file.stepId)) }
+      if (!known || stepsOpen) return
+      for (const file of files) {
+        if (known.has(file.stepId)) continue
+        toast.success(t('browser.steps.savedFile', { name: file.name }), {
+          description: t('browser.steps.savedFileHint'),
+          action: { label: t('browser.recording.open'), onClick: () => openStepArtifact(file.path) },
+        })
+      }
+    }, () => {})
+    return () => { cancelled = true }
+  }, [dock.active, iDrive, activeStepsRevision, stepsOpen])
+
   // GIF recording from the toolbar (BRW-08); Stop also ends the agent's GIF or video
   const [gifBusy, setGifBusy] = React.useState(false)
   const recordGif = async (op: 'start' | 'stop') => {
@@ -601,7 +629,8 @@ export function BrowserDock(props: BrowserDockProps) {
       const summary = await window.electronAPI.browserPane.record(id, op)
       if (summary) {
         toast.success(t('browser.recording.saved'), {
-          description: summary.path,
+          // The runner's path says nothing to somebody in the browser: the file's name does
+          description: filesAreHere() ? summary.path : summary.path.split('/').pop(),
           action: { label: t('browser.recording.open'), onClick: () => openStepArtifact(summary.path) },
         })
       }
@@ -760,7 +789,6 @@ export function BrowserDock(props: BrowserDockProps) {
   }
 
   // The live view (WEB-08): who has the browser, and whether this person's input goes to it
-  const memberId = useMemberId()
   const access = useWorkspaceAccessOrOwner()
   const mayInput = useRoleAllows(RPC_CHANNELS.browserPane.INPUT)
   const mayTakeOver = useRoleAllows(RPC_CHANNELS.browserPane.TAKEOVER)

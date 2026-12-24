@@ -1171,6 +1171,8 @@
   "browser.steps.open.screenshot": "Open the screenshot",
   "browser.steps.open.trace": "Replay the trace",
   "browser.steps.openFailed": "Could not open the file",
+  "browser.steps.savedFile": "{{name}} is saved",
+  "browser.steps.savedFileHint": "Kept in this workspace, listed under Steps.",
   "browser.steps.status.error": "Failed",
   "browser.steps.status.note": "Note",
   "browser.steps.status.ok": "Done",

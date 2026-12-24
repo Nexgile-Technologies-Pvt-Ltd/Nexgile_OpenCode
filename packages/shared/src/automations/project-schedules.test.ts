@@ -32,6 +32,9 @@ describe('validateProjectScheduleInput', () => {
     expect(() => validateProjectScheduleInput({ projectId: '', prompt: 'x', cron: '* * * * *' })).toThrow('needs a project')
     expect(() => validateProjectScheduleInput({ projectId: 'p', prompt: '  ', cron: '* * * * *' })).toThrow('Describe what the task should do')
     expect(() => validateProjectScheduleInput({ projectId: 'p', prompt: 'x', cron: '0 9 * *' })).toThrow('5-field')
+    // 31 February: it would stand in the list and never run; 29 February comes in a leap year
+    expect(() => validateProjectScheduleInput({ projectId: 'p', prompt: 'x', cron: '0 0 31 2 *' })).toThrow('never runs')
+    expect(() => validateProjectScheduleInput({ projectId: 'p', prompt: 'x', cron: '0 0 29 2 *' })).not.toThrow()
     expect(() => validateProjectScheduleInput({ projectId: 'p', prompt: 'x', cron: '61 9 * * *' })).toThrow('Invalid schedule')
     expect(() => validateProjectScheduleInput({ projectId: 'p', prompt: 'x', cron: '0 9 * * *', timezone: 'Mars/Base' })).toThrow('Unknown time zone')
   })

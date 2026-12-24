@@ -58,6 +58,9 @@ mouse, keys and pastes back to the page when the browser is yours to use.
   without Done or Skip.
 - **When you are not looking.** While the page's tab is hidden or the panel is closed, the runner sends it no pictures.
   Shown again, the page is back within about two seconds.
+- **Files from a page.** A file that a page downloads, and a page saved as a PDF from its print request, are kept in the
+  workspace, not on your computer. While you use the page, a message names the file and opens it; the open file can
+  be downloaded. Later it is listed under Steps.
 - **The panel's menu** (the "…" button) reloads the page, copies its address, or opens the address in a new tab of your
   own browser. A new tab works only for a public address: one inside the workspace, such as `localhost`, says that it
   opens only in the panel.
