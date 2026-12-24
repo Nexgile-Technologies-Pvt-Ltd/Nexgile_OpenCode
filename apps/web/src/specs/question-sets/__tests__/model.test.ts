@@ -3,7 +3,7 @@
  * from, an answer as somebody types it, which question comes next, the answers in words, and what a refusal says.
  */
 import { describe, expect, test } from 'bun:test'
-import { ANSWER_PLACE, PlatformApiError, QUESTION_SET_LIMITS as L, QuestionSet, QuestionSetBody, AnswerQuestionBody, type MergedQuestion, type PersonsAnswer, type PlatformErrorCode } from '@nexgile/platform-client'
+import { ANSWER_PLACE, ANSWERS_DIFFER, PlatformApiError, QUESTION_SET_LIMITS as L, QuestionSet, QuestionSetBody, AnswerQuestionBody, type MergedQuestion, type PersonsAnswer, type PlatformErrorCode } from '@nexgile/platform-client'
 import { QUESTIONS_FOR_ROLES_SOURCE } from '@nexgile/spec-model/skills/rubric-checks'
 import { en } from '../../__tests__/fixtures'
 import {
@@ -15,7 +15,9 @@ import {
   ASKED_WORDS,
   bodyOf,
   copyOf,
+  countingAnswers,
   daysToAnswer,
+  earlierAnswers,
   emptyForm,
   faultsOf,
   formOf,
@@ -162,6 +164,16 @@ describe('what a new set starts from', () => {
     expect(ofPoint({ number: 7, title: 'T', note: null, sides: [side('30 days')] }).questions[0]).toMatchObject({ kind: 'text', options: '' })
   })
 
+  test('a point that differing answers made asks the same question again, with the answers alone to choose from', () => {
+    const side = (says: string) => ({ says }) as never
+    const of = (question: string, title = `${ANSWERS_DIFFER} ${question}`) => ofPoint({ number: 9, title, note: 'x', sides: [side(`${question} 1200 calls/s`), side(`${question} 1500 calls/s`)] }).questions[0]
+    expect(of('How many calls a second?')).toMatchObject({ kind: 'choice', text: 'How many calls a second?', options: '1200 calls/s\n1500 calls/s', openPoint: 9 })
+    const long = `${'When it is late '.repeat(20)}who is called?`
+    expect(of(long, `${ANSWERS_DIFFER} ${long.slice(0, 270)}…`)).toMatchObject({ text: long, options: '1200 calls/s\n1500 calls/s' })
+    // somebody gave the point another name since
+    expect(of('How many calls a second?', 'The cap of a night')).toMatchObject({ text: 'The cap of a night', options: 'How many calls a second? 1200 calls/s\nHow many calls a second? 1500 calls/s' })
+  })
+
   test('the topics that are missing and wait nowhere else, or the one that was chosen', () => {
     const topic = (id: string, state: 'missing' | 'covered', point: { number: number; state: 'open' } | null = null) => ({ id, question: `About ${id}?`, state, point })
     const all = [topic('undo', 'missing'), topic('search', 'missing', { number: 1, state: 'open' }), topic('support', 'covered')]
@@ -259,6 +271,16 @@ describe('the answers side by side', () => {
     expect(requirementText({ ...q, answers: [...q.answers, a(3, { group: 2 })] }, words)).toBe(q.becomes)
     expect(requirementText({ ...q, answers: [q.answers[0]!] }, words)).toBe(q.becomes)
     expect(requirementText({ ...q, becomes: null }, words)).toBe('')
+  })
+
+  test('what somebody said before they were asked again counts no longer, and is told apart from what counts', () => {
+    const before = a(6, { group: null, given: given({ number: 1500 }) })
+    const now = [a(1, { given: given({ number: 1200 }) }), a(2, { given: given({ number: 1200 }) })]
+    const q = { becomes: `At most ${ANSWER_PLACE}.`, answers: [...now, before] }
+    expect(countingAnswers(q.answers)).toEqual(now)
+    expect(earlierAnswers([...q.answers, a(7, { state: 'waiting', given: null, group: null })])).toEqual([before])
+    expect(requirementText(q, (g) => givenWords({ options: [], unit: 'calls' }, g, number, list)!)).toBe('At most #1200 calls.')
+    expect(settleActions({ ...q, verdict: 'same', toSettle: true, outcome: null }, true)).toEqual(['requirement', 'settled'])
   })
 
   test('what can be done with them, what fits best first; nothing where the outcome still stands', () => {

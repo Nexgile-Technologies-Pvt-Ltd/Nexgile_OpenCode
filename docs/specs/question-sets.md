@@ -68,7 +68,8 @@ The link ends with the last day (days are UTC days). A set can be closed early, 
 
 **See the answers** has each question once, with everybody who was asked it, in whichever set of the project. Two
 questions are the same when their words, their kind, their answers to choose from and their unit are; capitals, spaces and
-the mark at the end do not count. Of somebody who was asked twice, the newest answer counts.
+the mark at the end do not count. Of somebody who was asked twice, the newest answer counts; what they said before stands
+under **Earlier answers of people who answered again**.
 
 | It says | What it means | What fits |
 |---|---|---|

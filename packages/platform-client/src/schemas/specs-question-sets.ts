@@ -86,6 +86,9 @@ const L = QUESTION_SET_LIMITS
 /** Where the answer goes in the requirement that a question makes. */
 export const ANSWER_PLACE = '{answer}'
 
+/** The open point that answers make when they differ is named by this and the question; each of its sides says the question and one answer. */
+export const ANSWERS_DIFFER = 'People answered differently:'
+
 export const QUESTION_KINDS = ['choice', 'choices', 'text', 'number'] as const
 export type QuestionKind = (typeof QUESTION_KINDS)[number]
 export const QUESTION_SET_STATES = ['proposed', 'draft', 'open', 'closed'] as const

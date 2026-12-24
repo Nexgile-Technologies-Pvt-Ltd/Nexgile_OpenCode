@@ -28,7 +28,7 @@ import { openPointPath, questionAnswersPath, questionSetPath, questionSetsPath, 
 import { projectAllows } from '../permissions'
 import { BADGE } from '../standards/parts'
 import { SUGGESTION_WORDS } from '../what-changed/model'
-import { ANSWER_FILTERS, answerGroups, answersPlaceOf, answersSearch, questionSetsProblem, settleActions, verdictWords, type SettleAction } from './model'
+import { ANSWER_FILTERS, answerGroups, answersPlaceOf, answersSearch, countingAnswers, earlierAnswers, questionSetsProblem, settleActions, verdictWords, type SettleAction } from './model'
 import { LINK, useAnswerWords, useWords, type SetsClient } from './parts'
 import type { Place } from './SetFields'
 import { NothingMoreDialog, RequirementDialog } from './settle-dialogs'
@@ -108,12 +108,17 @@ export interface QuestionAnswersProps {
   onAction(action: SettleAction, question: MergedQuestion): void
 }
 
+function Note({ answer: a }: { answer: PersonsAnswer }) {
+  return a.note ? <span className="block border-l-2 border-border pl-2 whitespace-pre-wrap wrap-anywhere" dir="auto" data-answer-note="">{a.note}</span> : null
+}
+
 /** One question with its answers (unit tests render it with `react-dom/server`). */
 export function QuestionAnswers({ question: q, at, documents, points, busy, problem, onAction }: QuestionAnswersProps) {
   const { t } = useTranslation()
   const words = useAnswerWords()
   const id = useId()
-  const groups = answerGroups(q.answers.filter((a) => a.state === 'answered'))
+  const groups = answerGroups(countingAnswers(q.answers))
+  const earlier = earlierAnswers(q.answers)
   const actions = settleActions(q, points)
   return (
     <li className="flex min-w-0 flex-col gap-3 px-4 py-4 text-label-sm sm:px-5" data-answers-of={q.key} data-verdict={q.verdict} data-to-settle={q.toSettle || undefined}>
@@ -131,13 +136,27 @@ export function QuestionAnswers({ question: q, at, documents, points, busy, prob
                   <li key={a.askId} className="min-w-0">
                     <Person answer={a} withDay />
                     {/* the same number or option, written with other words */}
-                    {a.note && <span className="block border-l-2 border-border pl-2 whitespace-pre-wrap wrap-anywhere" dir="auto" data-answer-note="">{a.note}</span>}
+                    <Note answer={a} />
                   </li>
                 ))}
               </ul>
             </li>
           ))}
         </ul>
+      )}
+      {earlier.length > 0 && (
+        <details className="min-w-0" data-earlier-answers={earlier.length}>
+          <summary className="w-fit cursor-pointer rounded-sm text-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.questionSets.answers.earlier', { count: earlier.length })}</summary>
+          <ul className="flex min-w-0 flex-col gap-2 pt-2 text-foreground/70">
+            {earlier.map((a) => (
+              <li key={a.askId} className="min-w-0">
+                <span className="block whitespace-pre-wrap wrap-anywhere" dir="auto">{words(q, a.given)}</span>
+                <Person answer={a} withDay />
+                <Note answer={a} />
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       <Silent answers={q.answers.filter((a) => a.state !== 'answered')} />
       <p className="text-foreground/70 wrap-anywhere">

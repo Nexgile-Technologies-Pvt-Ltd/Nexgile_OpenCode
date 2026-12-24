@@ -154,6 +154,14 @@ describe('the answers side by side', () => {
     expect(actions(view({ verdict: 'differ', answers: [a(1), a(2, { group: 2 })] }, { points: false }))).toEqual(['requirement', 'settled'])
   })
 
+  test('what somebody said before they were asked again stands by itself, never under the answer of now', () => {
+    const html = view({ verdict: 'same', answers: [a(1), a(2), a(3, { setId: ID(2), personName: 'Person 1', given: { chosen: [1], other: null, number: null, words: null }, group: null, note: 'Not on Mondays' })] })
+    expect(html).toContain('data-answer-groups="1"')
+    const text = textOf(html)
+    expect(text).toMatch(/Everybody agrees.*Until it is sent.*Person 1.*Person 2.*Earlier answers of people who answered again \(1\).*For 24 hours.*Person 1.*Not on Mondays/)
+    expect(actions(html)).toEqual(['requirement', 'settled'])
+  })
+
   test('who gave no answer is named with the reason', () => {
     const none = { given: null, group: null, at: null }
     const text = textOf(view({ verdict: 'waiting', toSettle: false, answers: [a(1), a(2, { ...none, state: 'waiting' }), a(3, { ...none, state: 'waiting', personName: null, email: 'dana@client.test', outside: true }), a(4, { ...none, state: 'unknown', note: 'Ask legal' }), a(5, { ...none, state: 'passed', who: 'Omar' })] }))

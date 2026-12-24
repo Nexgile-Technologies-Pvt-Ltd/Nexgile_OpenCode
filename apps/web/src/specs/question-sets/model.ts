@@ -310,7 +310,13 @@ export function givenWords(q: Pick<MergedQuestion, 'options' | 'unit'>, given: G
 
 /** What the answers say together. One answer alone agrees with nobody. */
 export const verdictWords = (q: Pick<MergedQuestion, 'verdict' | 'answers'>): string =>
-  q.verdict === 'same' && q.answers.filter((a) => a.group !== null).length === 1 ? 'specs.questionSets.verdicts.one' : VERDICT_WORDS[q.verdict]
+  q.verdict === 'same' && countingAnswers(q.answers).length === 1 ? 'specs.questionSets.verdicts.one' : VERDICT_WORDS[q.verdict]
+
+/** The answers that count: of somebody who was asked twice, only the newest. */
+export const countingAnswers = (answers: readonly PersonsAnswer[]): PersonsAnswer[] => answers.filter((a) => a.group !== null)
+
+/** What people had said before they were asked again and said something newer. It counts no longer. */
+export const earlierAnswers = (answers: readonly PersonsAnswer[]): PersonsAnswer[] => answers.filter((a) => a.state === 'answered' && a.group === null)
 
 /** The people's answers, those that say the same beside each other, and who gave none last. */
 export function answerGroups(answers: readonly PersonsAnswer[]): Array<{ group: number | null; answers: PersonsAnswer[] }> {
@@ -322,7 +328,7 @@ export function answerGroups(answers: readonly PersonsAnswer[]): Array<{ group: 
 /** The requirement that the one answer that was given makes, or what the question itself offers. */
 export function requirementText(q: Pick<MergedQuestion, 'becomes' | 'answers'>, words: (given: GivenAnswer) => string): string {
   if (!q.becomes) return ''
-  const groups = answerGroups(q.answers.filter((a) => a.state === 'answered'))
+  const groups = answerGroups(countingAnswers(q.answers))
   // also while somebody is still to answer, as long as nobody said something else
   const said = groups.length === 1 ? groups[0]!.answers[0]!.given : null
   const answer = said ? words(said) : null
@@ -335,7 +341,7 @@ export type SettleAction = QuestionOutcomeKind
  * While somebody is still to answer it can be decided early, once there is something to decide about.
  */
 export function settleActions(q: Pick<MergedQuestion, 'verdict' | 'toSettle' | 'outcome' | 'answers'>, points: boolean): SettleAction[] {
-  const groups = answerGroups(q.answers.filter((a) => a.state === 'answered')).length
+  const groups = answerGroups(countingAnswers(q.answers)).length
   const isEarly = q.verdict === 'waiting' && groups > 0 && (q.outcome === null || q.outcome.changedSince)
   if (!q.toSettle && !isEarly) return []
   const differs = groups > 1 || q.verdict === 'nobody'

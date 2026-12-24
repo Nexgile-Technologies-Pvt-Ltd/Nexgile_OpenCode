@@ -10,7 +10,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { describedBy, FIELD, Labelled, SELECT } from '../demands/parts'
 import { useOneAction } from '../hooks/useOneAction'
-import { answerGroups, charsOf, givenWords, oneLine, requirementText, type QuestionSetsProblem } from './model'
+import { answerGroups, charsOf, countingAnswers, givenWords, oneLine, requirementText, type QuestionSetsProblem } from './model'
 import { useAnswerWords, useWords } from './parts'
 
 type Outcome<K extends SettleQuestionBody['outcome']['kind']> = Extract<SettleQuestionBody['outcome'], { kind: K }>
@@ -32,7 +32,7 @@ export function NewAnswers({ question: q }: { question: MergedQuestion }) {
     <div role="status" className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-foreground/5 px-3 py-2 text-label-sm" data-new-answers="">
       <p className="font-medium">{t('specs.questionSets.errors.newAnswers')}</p>
       <ul className="flex max-h-40 min-w-0 flex-col gap-1 overflow-auto">
-        {answerGroups(q.answers.filter((a) => a.state === 'answered')).map(({ group, answers }) => (
+        {answerGroups(countingAnswers(q.answers)).map(({ group, answers }) => (
           <li key={group ?? 'none'} className="whitespace-pre-wrap wrap-anywhere" dir="auto">
             {words(q, answers[0]!.given)} <span className="text-foreground/70">({list(answers.map((a) => a.personName ?? a.email ?? t('specs.members.unnamed')))})</span>
           </li>

@@ -183,7 +183,7 @@ function QuestionFields({ question: q, index, of, faults, busy, at, documents, s
             <Labelled id={`${id}-help`} label={t('specs.questionSets.form.help')} hint={t('specs.questionSets.form.helpHint')} fault={say(faults.help)}>
               <textarea id={`${id}-help`} rows={2} dir="auto" value={q.help} onChange={(e) => onChange({ help: e.target.value })} className={`${FIELD} aria-[invalid]:border-destructive`} {...own('help')} data-question-field="help" />
             </Labelled>
-            <Labelled id={`${id}-becomes`} label={t('specs.questionSets.form.becomes')} hint={t('specs.questionSets.form.becomesHint', { place: ANSWER_PLACE })} fault={say(faults.becomes)}>
+            <Labelled id={`${id}-becomes`} label={t('specs.questionSets.form.becomes')} hint={q.kind === 'number' && q.unit.trim() !== '' ? t('specs.questionSets.form.becomesHintUnit', { place: ANSWER_PLACE, unit: q.unit.trim() }) : t('specs.questionSets.form.becomesHint', { place: ANSWER_PLACE })} fault={say(faults.becomes)}>
               <textarea id={`${id}-becomes`} rows={2} dir="auto" value={q.becomes} onChange={(e) => onChange({ becomes: e.target.value })} className={`${FIELD} aria-[invalid]:border-destructive`} {...own('becomes')} data-question-field="becomes" />
             </Labelled>
             {documents.length > 0 && (

@@ -2,7 +2,7 @@
  * What a new set of questions starts from (SCP-6), as its address says it: another set (**Copy for another role**), an
  * open point (**Ask people**), the topics nobody spoke of (**Ask people about these**, or one of them), or nothing.
  */
-import { QUESTION_SET_LIMITS, type OpenPoint, type PlatformClient, type ProjectTopic } from '@nexgile/platform-client'
+import { ANSWERS_DIFFER, QUESTION_SET_LIMITS, type OpenPoint, type PlatformClient, type ProjectTopic } from '@nexgile/platform-client'
 import { shortName } from '../../shell/display'
 import { copyOf, emptyForm, newQuestion, type SetForm } from './model'
 
@@ -29,11 +29,25 @@ export function startSearch(start: Exclude<Start, null>): string {
 
 const line = (text: string) => text.replace(/\s+/g, ' ').trim()
 
+/** The question of a point that differing answers made, and the answers alone: each side says the question and one answer. Null for any other point. */
+function answeredBefore(title: string, says: readonly string[]): { question: string; answers: string[] } | null {
+  if (!title.startsWith(ANSWERS_DIFFER) || says.length === 0) return null
+  const named = title.slice(ANSWERS_DIFFER.length).trim()
+  // a long question is cut in the title, never in what a side says
+  const begins = named.endsWith('…') ? named.slice(0, -1) : named
+  const end = named.endsWith('…') ? says[0]!.indexOf('? ', begins.length - 1) + 1 : begins.length
+  const question = says[0]!.slice(0, end)
+  if (end === 0 || !question.startsWith(begins) || !says.every((s) => s.startsWith(`${question} `))) return null
+  return { question, answers: says.map((s) => s.slice(question.length + 1)) }
+}
+
 /** A point as a question: what its sides say are the answers to choose from. */
 export function ofPoint(point: Pick<OpenPoint, 'number' | 'title' | 'note' | 'sides'>): SetForm {
-  const says = [...new Set(point.sides.flatMap((s) => (s.says ? [shortName(line(s.says), L.optionChars)] : [])))].slice(0, L.optionsMax)
+  const said = point.sides.flatMap((s) => (s.says ? [line(s.says)] : []))
+  const before = answeredBefore(line(point.title), said)
+  const says = [...new Set((before?.answers ?? said).map((s) => shortName(s, L.optionChars)))].slice(0, L.optionsMax)
   const choose = says.length >= L.optionsMin
-  return emptyForm({ questions: [newQuestion({ kind: choose ? 'choice' : 'text', text: shortName(line(point.title), L.questionChars), options: choose ? says.join('\n') : '', openPoint: point.number })] })
+  return emptyForm({ questions: [newQuestion({ kind: choose ? 'choice' : 'text', text: shortName(before?.question ?? line(point.title), L.questionChars), options: choose ? says.join('\n') : '', openPoint: point.number })] })
 }
 
 /** The questions of the topics that are missing and wait nowhere else, or of one topic. */

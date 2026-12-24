@@ -14,7 +14,7 @@
  * later is seen; a page that shows older answers is refused (409 `stale_revision`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { OPEN_POINT_LIMITS, REQUIREMENT_SOURCE_LIMITS, type MergedQuestion, type OpenPointSideBody, type SettleQuestionBody } from '@nexgile/platform-client'
+import { ANSWERS_DIFFER, OPEN_POINT_LIMITS, REQUIREMENT_SOURCE_LIMITS, type MergedQuestion, type OpenPointSideBody, type SettleQuestionBody } from '@nexgile/platform-client'
 import { proposeBlockSuggestion } from '@nexgile/spec-editor'
 import { languageOfDocument, requirementBlocks, requirementPlace } from '@nexgile/spec-editor/requirement-place'
 import type { Principal } from '../../http/context.ts'
@@ -136,7 +136,7 @@ async function writePoint(tx: OrgTx, env: QuestionSetsEnv, actor: SpecsChangeAct
   const links: PlacedLink[] = document ? [{ documentId: document.documentId! }] : []
   const body: CreatePointInput['body'] = nobody
     ? { kind: 'assumption', title: cut(question, P.titleChars), sides: [], ...(said ? { note: said } : {}), ownerId }
-    : { kind: 'contradiction', title: cut(`People answered differently: ${question}`, P.titleChars), sides: sidesOf(m), note: said, ownerId, evenIfThere: true }
+    : { kind: 'contradiction', title: cut(`${ANSWERS_DIFFER} ${question}`, P.titleChars), sides: sidesOf(m), note: said, ownerId, evenIfThere: true }
   try {
     return (await createPoint(tx, env.openPoints, reader, actor, project, { body, links, state: 'open' })).id
   } catch (err) {
