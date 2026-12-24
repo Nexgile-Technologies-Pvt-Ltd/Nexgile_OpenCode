@@ -938,6 +938,19 @@ test.describe('what the web app leaves out, and the kill switches (WEB-08)', () 
     await expect(menu).toHaveCount(0)
     await giveBack(page)
 
+    // The keyboard closes tabs one after the other: the tab shown next has the focus, so Delete closes that one too
+    const tabs = page.getByRole('tablist', { name: en('browser.panelName') }).getByRole('tab')
+    for (const count of [2, 3]) {
+      await page.locator('[data-browser-tab-row]').getByRole('button', { name: en('browser.newTab'), exact: true }).click()
+      await expect(tabs).toHaveCount(count)
+    }
+    await tabs.last().focus()
+    for (const left of [2, 1]) {
+      await page.keyboard.press('Delete')
+      await expect(tabs).toHaveCount(left)
+      await expect(tabs.last()).toBeFocused()
+    }
+
     // Settings > Browser: the runner's settings, without your own Chrome, cookie import or the separate window
     await page.goto(workspaceAddress(org, target.workspaceId, 'settings/browser'))
     const settings = page.getByRole('dialog', { name: en('sidebar.settings') })

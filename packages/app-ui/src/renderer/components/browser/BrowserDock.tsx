@@ -870,8 +870,8 @@ export function BrowserDock(props: BrowserDockProps) {
                   onClick={() => updateDock(d => ({ ...d, active: id }))}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); updateDock(d => ({ ...d, active: id })) }
-                    // Delete closes the tab (the close button is for the mouse)
-                    if (e.key === 'Delete') { e.preventDefault(); void closeTab(id) }
+                    // Delete closes the tab (the close button is for the mouse), and the tab now shown takes the focus
+                    if (e.key === 'Delete') { e.preventDefault(); void closeTab(id); requestAnimationFrame(leaveLiveView) }
                   }}
                   className="browser-tab-caption flex h-full w-full min-w-0 items-center gap-1.5 rounded-md px-2 -outline-offset-2"
                 >

@@ -160,6 +160,7 @@ test('browser tabs shrink from titles to icons without scrolling and close insid
   await tabs.last().press('Delete')
   await expect(tabs).toHaveCount(4)
   await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
+  await expect(tabs.last()).toBeFocused()
   await window.locator('[data-browser-tab-row]').getByRole('button', { name: 'Expand', exact: true }).click()
   await expect(tabs.first().getByText('New tab', { exact: true })).toBeVisible()
   await strip.screenshot({ path: test.info().outputPath('tabs-with-titles.png') })
