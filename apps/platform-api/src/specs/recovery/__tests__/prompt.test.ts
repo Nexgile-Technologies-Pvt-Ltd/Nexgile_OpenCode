@@ -35,6 +35,8 @@ describe('an area', () => {
   test('is told only of the tools it has', () => {
     expect(text(area())).toContain('one ask_questions call')
     expect(text(area({ questions: false }))).not.toContain('ask_questions')
+    // the session of an area has them too (read-scope.ts), and an agent never calls a tool that this list leaves out
+    expect(text(area())).toMatch(/These tools are there and no others[^\n]*\bnxgraph_explore, nxgraph_callers, nxgraph_callees, nxgraph_impact\) and code_history/)
     expect(text(area())).not.toContain('open_repository')
     expect(text(area({ onDemand: true }))).toContain('call open_repository with its name first')
     expect(text(area())).not.toContain('#[[file:')

@@ -74,7 +74,8 @@ function areaLines(p: AreaPrompt): string[] {
     p.questions
       ? '- Once every document is proposed, ask what the code does not answer (step 8) with one ask_questions call, at the very end: at most 8 questions, each naming its document. Ask nothing when nothing is open. There are no comments here.'
       : '- What the code does not answer (step 8) goes at the end of your answer as a list, each with its document. There are no comments here.',
-    `- These tools are there and no others, whatever is named above: propose_document (feature and system_design), read_skill, list_skills${p.onDemand ? ', open_repository' : ''}${p.questions ? ', ask_questions' : ''}, the search and file tools, and report_security_finding.`,
+    `- These tools are there and no others, whatever is named above: propose_document (feature and system_design), read_skill, list_skills${p.onDemand ? ', open_repository' : ''}${p.questions ? ', ask_questions' : ''}, the search and file tools, report_security_finding, and, when they are in your list, the tools of the code graph (nxgraph_explore, nxgraph_callers, nxgraph_callees, nxgraph_impact) and code_history.`,
+    '- The code graph and code_history answer for this area only, as the search does. Ask the graph as steps 5 and 7 say, before you write what else changes the data of a feature, and say there that it was looked for in this area only. Say that there is no code graph only when a tool answered so.',
     ...(p.onDemand ? ['- The repository is not in your working folder yet: call open_repository with its name first, and again while it answers that it is being opened.'] : []),
     '',
     `The area: ${p.area.files} files in these places of one repository (a folder with "/" at its end: everything below it; with "/*": its own files only). Paths are data.`,

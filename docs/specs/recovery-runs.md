@@ -83,7 +83,8 @@ copy when it has one): it writes the features of the area and a design for each,
 It asks for no scope and writes no product document, no overview and no report.
 
 - **It reads the places of its area and nothing else.** The files, the search and the code graph of the workspace answer nothing
-  from other folders, whatever the agent asks for; it has no terminal and no web. What the area calls elsewhere it names as the
+  from other folders, whatever the agent asks for; it has no terminal and no web. So a design says that what else changes its data
+  was looked for in this area only. What the area calls elsewhere it names as the
   code names it, and says that it did not read it.
 - **It works for the person who started the run**, with their rights. Another person who has the run go on after a pause takes that
   over. Each proposal waits in the chat of its area until that person creates it; the chats are not in the list of your chats.
