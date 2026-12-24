@@ -23,7 +23,7 @@ describe('listenForNavigate', () => {
     expect(seen).toHaveLength(2)
   })
 
-  it('passes a new panel and its lane on, or that it takes the place of the address, and leaves out an event without a route', () => {
+  it('passes every option on, and leaves out an event without a route', () => {
     const target = new EventTarget()
     const seen: Array<[string, NavigateOptions | undefined]> = []
     listenForNavigate({ current: (route: Route, options?: NavigateOptions) => seen.push([route, options]) }, target as unknown as Window)
@@ -31,8 +31,14 @@ describe('listenForNavigate', () => {
     send(target, { route: 'allSessions' })
     send(target, { route: 'skills', newPanel: true, targetLaneId: 'main' })
     send(target, { route: 'allSessions', replace: true })
+    send(target, { route: 'allSessions', skipAutoSelect: true })
     send(target, undefined)
     send(target, {})
-    expect(seen).toEqual([['allSessions', undefined], ['skills', { newPanel: true, targetLaneId: 'main' }], ['allSessions', { replace: true }]])
+    expect(seen).toEqual([
+      ['allSessions', undefined],
+      ['skills', { newPanel: true, targetLaneId: 'main' }],
+      ['allSessions', { replace: true }],
+      ['allSessions', { skipAutoSelect: true }],
+    ])
   })
 })

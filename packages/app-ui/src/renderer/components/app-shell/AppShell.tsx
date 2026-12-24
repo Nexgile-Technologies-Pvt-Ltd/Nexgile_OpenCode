@@ -789,7 +789,9 @@ function AppShellContent({
     setAllSessionsListOpen(true)
     setSearchQuery(query)
     setSearchActive(true)
-    navigate(routes.view.allSessions(isAutoCompact ? undefined : effectiveSessionId ?? undefined))
+    // One panel fits on a phone: the list, not the chat that was open
+    if (isAutoCompact) navigate(routes.view.allSessions(), { skipAutoSelect: true })
+    else navigate(routes.view.allSessions(effectiveSessionId ?? undefined))
   }
 
   // Cmd+F to activate search

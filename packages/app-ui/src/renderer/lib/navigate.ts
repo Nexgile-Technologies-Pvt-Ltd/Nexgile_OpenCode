@@ -65,10 +65,10 @@ export function listenForNavigate(
   target: Pick<Window, 'addEventListener' | 'removeEventListener'> = window,
 ): () => void {
   const onNavigate = (event: Event) => {
-    const detail = (event as CustomEvent<{ route?: Route; newPanel?: boolean; targetLaneId?: 'main'; replace?: boolean } | undefined>).detail
+    const detail = (event as CustomEvent<({ route?: Route } & NavigateOptions) | undefined>).detail
     if (!detail?.route) return
-    const { route, newPanel, targetLaneId, replace } = detail
-    void handler.current(route, newPanel ? { newPanel, targetLaneId } : replace ? { replace } : undefined)
+    const { route, ...options } = detail
+    void handler.current(route, Object.keys(options).length > 0 ? options : undefined)
   }
   target.addEventListener(NAVIGATE_EVENT, onNavigate)
   return () => target.removeEventListener(NAVIGATE_EVENT, onNavigate)
