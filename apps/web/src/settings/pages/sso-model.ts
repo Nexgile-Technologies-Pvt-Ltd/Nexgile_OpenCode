@@ -8,20 +8,22 @@ import { SIGN_IN_ERRORS, type SsoDomain, type SsoProvider } from '@nexgile/platf
 import { codeOf, reasonOf } from '../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
-export type ProviderAction = 'test' | 'activate' | 'disable' | 'remove'
+export type ProviderAction = 'test' | 'metadata' | 'activate' | 'disable' | 'remove'
 
 /**
  * The buttons of a provider: a draft is tested; a tested one is activated when no other is active; the active one can
- * be tested again and disabled; a disabled one can only be removed (add it again to use it).
+ * be tested again and disabled; a disabled one can only be removed (add it again to use it). A SAML provider takes new
+ * metadata until it is disabled: its signing certificates expire.
  */
-export function providerActions(provider: Pick<SsoProvider, 'state'>, otherActive: boolean): ProviderAction[] {
+export function providerActions(provider: Pick<SsoProvider, 'kind' | 'state'>, otherActive: boolean): ProviderAction[] {
+  const metadata: ProviderAction[] = provider.kind === 'saml' ? ['metadata'] : []
   switch (provider.state) {
     case 'draft':
-      return ['test', 'remove']
+      return ['test', ...metadata, 'remove']
     case 'tested':
-      return otherActive ? ['test', 'remove'] : ['test', 'activate', 'remove']
+      return ['test', ...(otherActive ? [] : ['activate' as const]), ...metadata, 'remove']
     case 'active':
-      return ['test', 'disable', 'remove']
+      return ['test', ...metadata, 'disable', 'remove']
     case 'disabled':
       return ['remove']
   }
@@ -111,6 +113,11 @@ export function testStartProblem(error: unknown): SettingsProblem {
   return problem.key === 'web.sso.providers.refused.issuer' ? { ...problem, key: testFailureKey('provider_unavailable') } : problem
 }
 
+/** The same for new metadata of a provider that is on, whose `provider_active` has words of its own. */
+export function metadataProblem(problem: SettingsProblem | null): SettingsProblem | null {
+  return problem?.key === SSO_CONFLICT_KEYS.provider_active ? { ...problem, key: 'web.sso.conflict.metadata_active' } : problem
+}
+
 /** A domain's state as the page names it. */
 export const DOMAIN_STATE_KEYS: Readonly<Record<SsoDomain['state'], string>> = {
   pending: 'web.sso.domains.state.pending',
@@ -140,6 +147,11 @@ export const EMPTY_DRAFT: ProviderDraft = { kind: 'oidc', displayName: '', oidcI
 
 export type DraftField = 'displayName' | 'oidcIssuer' | 'oidcClientId' | 'oidcClientSecret' | 'samlMetadataXml'
 
+/** Whether there is metadata to send: something, and at most 256 KB (the server reads it). */
+export function isMetadata(xml: string): boolean {
+  return xml.trim().length > 0 && xml.length <= 262_144
+}
+
 /** The fields of the draft that are missing or too long (the server checks them again). */
 export function draftFaults(draft: ProviderDraft): DraftField[] {
   const faults: DraftField[] = []
@@ -149,7 +161,7 @@ export function draftFaults(draft: ProviderDraft): DraftField[] {
     if (!/^https?:\/\/\S+$/.test(draft.oidcIssuer.trim()) || draft.oidcIssuer.length > 2048) faults.push('oidcIssuer')
     if (draft.oidcClientId.trim().length === 0 || draft.oidcClientId.length > 512) faults.push('oidcClientId')
     if (draft.oidcClientSecret.length === 0 || draft.oidcClientSecret.length > 512) faults.push('oidcClientSecret')
-  } else if (draft.samlMetadataXml.trim().length === 0 || draft.samlMetadataXml.length > 262_144) {
+  } else if (!isMetadata(draft.samlMetadataXml)) {
     faults.push('samlMetadataXml')
   }
   return faults

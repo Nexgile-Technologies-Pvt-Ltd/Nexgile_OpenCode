@@ -34,6 +34,8 @@ import {
   draftFaults,
   EMPTY_DRAFT,
   enforcementBlocker,
+  isMetadata,
+  metadataProblem,
   PROVIDER_STATE_KEYS,
   providerActions,
   sessionHours,
@@ -55,6 +57,7 @@ interface SsoData {
 const KIND_KEYS = { oidc: 'web.sso.providers.kind.oidc', saml: 'web.sso.providers.kind.saml' } as const
 const ACTION_KEYS: Readonly<Record<ProviderAction, string>> = {
   test: 'web.sso.providers.action.test',
+  metadata: 'web.sso.providers.action.metadata',
   activate: 'web.sso.providers.action.activate',
   disable: 'web.sso.providers.action.disable',
   remove: 'web.sso.providers.action.remove',
@@ -301,11 +304,13 @@ function ProviderRow({ provider, otherActive, onChange }: { provider: SsoProvide
   const org = useCurrentOrg()
   const write = useWrite()
   const [confirm, setConfirm] = useState<'disable' | 'remove' | null>(null)
+  const [newMetadata, setNewMetadata] = useState(false)
   const params = { orgId: org.orgId, providerId: provider.id }
   const actions = providerActions(provider, otherActive)
 
   const act = (action: ProviderAction) => {
     if (action === 'disable' || action === 'remove') return setConfirm(action)
+    if (action === 'metadata') return setNewMetadata(true)
     if (action === 'test') {
       // the provider's sign-in page in this tab; it comes back to this page with the result
       return void write.run(async () => window.location.assign((await platform.call('sso.providers.test', { params })).url), () => {}, testStartProblem)
@@ -358,6 +363,7 @@ function ProviderRow({ provider, otherActive, onChange }: { provider: SsoProvide
         </div>
       )}
       <ProblemNotice problem={write.problem} />
+      {newMetadata && <NewMetadataForm provider={provider} onDone={() => { setNewMetadata(false); onChange() }} onCancel={() => setNewMetadata(false)} />}
       <div className="flex flex-wrap gap-2">
         {actions.map(action => {
           const Button = action === 'remove' || action === 'disable' ? DangerButton : action === 'activate' ? PrimaryButton : SecondaryButton
@@ -386,6 +392,36 @@ function ProviderRow({ provider, otherActive, onChange }: { provider: SsoProvide
         />
       )}
     </li>
+  )
+}
+
+/** New metadata of a SAML provider: the way to a new signing certificate before the old one expires, while people go on signing in. */
+function NewMetadataForm({ provider, onDone, onCancel }: { provider: SsoProvider; onDone(): void; onCancel(): void }) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const id = useId()
+  const [xml, setXml] = useState('')
+  const [tried, setTried] = useState(false)
+  const write = useWrite()
+  const fault = tried && !isMetadata(xml) ? t(FAULT_KEYS.samlMetadataXml) : null
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    setTried(true)
+    if (!isMetadata(xml)) return void document.getElementById(id)?.focus()
+    void write.run(() => platform.call('sso.providers.update', { params: { orgId: org.orgId, providerId: provider.id }, body: { samlMetadataXml: xml } }), onDone)
+  }
+
+  return (
+    <form noValidate onSubmit={submit} className="flex min-w-0 flex-col gap-3 border-t border-border pt-3" data-sso-metadata-form="">
+      <p className="text-label-sm text-secondary">{t(provider.state === 'active' ? 'web.sso.providers.metadataHintOn' : 'web.sso.providers.metadataHintOff')}</p>
+      <SamlMetadataField id={id} value={xml} error={fault} onChange={setXml} />
+      <ProblemNotice problem={metadataProblem(write.problem)} />
+      <div className="flex flex-wrap gap-2">
+        <PrimaryButton type="submit" disabled={write.busy} data-sso-metadata-save="">{write.busy ? t('web.sso.saving') : t('web.sso.providers.metadataSave')}</PrimaryButton>
+        <SecondaryButton onClick={onCancel} disabled={write.busy}>{t('cloud.common.cancel')}</SecondaryButton>
+      </div>
+    </form>
   )
 }
 

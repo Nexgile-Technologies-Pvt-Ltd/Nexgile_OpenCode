@@ -12,10 +12,14 @@
  * the owner is not affected. On the sign-in page, "Continue with work email" with the member's address goes to the
  * organisation's provider too.
  *
+ * A SAML provider that is on gets its next signing certificate on the same page, before the old one expires: the
+ * metadata has to name one it has now, so nobody is locked out meanwhile.
+ *
  * Each test has its own organisation and domain; the fixture deletes the organisation and with it the domain and the
  * provider. Plans and the `.test` resolver are the local stack's: the case skips on staging.
  */
 import { randomBytes } from 'node:crypto'
+import { createTestIdp, makeKeyPair, readAuthnRequest } from '../../platform-api/src/modules/sso/__tests__/saml-idp.ts'
 import { platformScript } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
@@ -137,5 +141,55 @@ test.describe('single sign-on (PLT-18)', () => {
     await freshContext.close()
 
     await expectNoSeriousViolations(page)
+  })
+
+  test('a SAML provider takes its next certificate while it is on; metadata without a certificate it has now is refused', async ({ page, org, signInAs }) => {
+    await platformScript(['scripts/plans.ts', 'assign', '--org', org.id, '--plan', 'sso-test', '--operator', 'e2e'])
+    const idp = createTestIdp()
+    // The identity provider's page: signs the owner in at once
+    await page.route(`${idp.ssoUrl}*`, route => {
+      const asked = readAuthnRequest(route.request().url())
+      const answer = idp.response({ entityId: asked.issuer, acsUrl: asked.acsUrl }, { inResponseTo: asked.id, attributes: { email: org.owner.email, name: 'Owner' } })
+      return route.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><form method="post" action="${asked.acsUrl}"><input type="hidden" name="SAMLResponse" value="${answer}"><input type="hidden" name="RelayState" value="${asked.relayState ?? ''}"></form><script>document.forms[0].submit()</script>`,
+      })
+    })
+    await signInAs(page, org.owner.email, `/o/${org.slug}/settings/sso`, { fresh: true })
+
+    await page.locator('[data-sso-provider-new]').click()
+    await page.getByRole('radio', { name: en('web.sso.providers.kind.saml') }).check()
+    await page.getByLabel(en('web.sso.providers.form.displayName'), { exact: true }).fill('Company sign-in')
+    const metadata = page.locator('[data-sso-metadata]')
+    // What is wrong with the metadata is said, not only that something is
+    await metadata.fill('<EntityDescriptor/>')
+    await page.locator('[data-sso-provider-create]').click()
+    await expect(page.getByText(en('web.sso.providers.refused.metadata'))).toBeVisible()
+    await metadata.fill(idp.metadata())
+    await page.locator('[data-sso-provider-create]').click()
+    const row = page.locator('[data-sso-provider]')
+    await expect(row).toHaveAttribute('data-state', 'draft')
+    await row.getByRole('button', { name: en('web.sso.providers.action.test') }).click()
+    await expect(row).toHaveAttribute('data-state', 'tested', { timeout: 20_000 })
+    await row.getByRole('button', { name: en('web.sso.providers.action.activate') }).click()
+    await expect(row).toHaveAttribute('data-state', 'active')
+    await expect(row.getByText(en('web.sso.testSucceededOnly'))).toBeVisible()
+
+    // The next certificate: alone it is refused, beside the one in use it is taken and the provider stays on
+    const next = makeKeyPair({ cn: 'next' })
+    const certificates = row.getByText(/^Signing certificate/)
+    await expect(certificates).toHaveCount(1)
+    await row.getByRole('button', { name: en('web.sso.providers.action.metadata') }).click()
+    await row.locator('[data-sso-metadata-save]').click()
+    await expect(row.getByText(en('web.sso.providers.form.fault.samlMetadataXml'))).toBeVisible()
+    await metadata.fill(createTestIdp({ keys: next }).metadata())
+    await row.locator('[data-sso-metadata-save]').click()
+    await expect(row.getByText(en('web.sso.conflict.metadata_active'))).toBeVisible()
+    await expectNoSeriousViolations(page)
+    await metadata.fill(idp.metadata([next.cert]))
+    await row.locator('[data-sso-metadata-save]').click()
+    await expect(certificates).toHaveCount(2)
+    await expect(row).toHaveAttribute('data-state', 'active')
+    await expect(page.locator('[data-sso-metadata-form]')).toHaveCount(0)
   })
 })

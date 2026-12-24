@@ -282,7 +282,8 @@ sessions made afterwards.
   URI; SAML: this service's metadata URL and ACS URL, and the certificates with their expiry), its state, the result
   of its last test with the attributes the provider sent (kept 10 minutes), and the buttons its state allows: Test
   sign-in (the owner signs in at the provider and comes back with `?test=succeeded` or `?test=failed&reason=<code>`),
-  Turn on, Turn off and Remove (both confirmed).
+  Turn on, Turn off and Remove (both confirmed). A SAML provider has **Update metadata** too, for its next signing certificate
+  ([certificates](#certificates)): while it is on, the new metadata has to name one of the certificates it has now.
 - **Enforcement and sign-in**: the enforcement switch with its warning and the break-glass explanation, "Add people on
   their first sign-in" with the role for new members, and the session length in hours.
 
@@ -398,6 +399,10 @@ organisation's owners (in the app and by email, notification type `sso.certifica
 has 30 days left and again at 7 days, once each per certificate; the provider row remembers which warnings went out
 (`saml_certificate_warnings`), and new certificates start again. Each warning is also logged at `warn`
 (`sso_certificate_expiring`).
+
+To change over without a break: when the identity provider has the new certificate beside the old one, an owner presses
+**Update metadata** on the settings page and saves its metadata, which names both. Once the identity provider signs with the new
+one, they save the metadata again, which removes the old one.
 
 ## The SAML library
 

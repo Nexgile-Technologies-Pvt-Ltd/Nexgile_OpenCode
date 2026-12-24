@@ -14,6 +14,7 @@ import {
   draftFaults,
   EMPTY_DRAFT,
   enforcementBlocker,
+  metadataProblem,
   providerActions,
   PROVIDER_STATE_KEYS,
   SESSION_HOURS_MAX,
@@ -31,7 +32,7 @@ import {
 const keys = en as Record<string, string>
 
 function provider(state: SsoProvider['state'], id = `00000000-0000-4000-8000-00000000000${state.length}`): SsoProvider {
-  return { id, state } as SsoProvider
+  return { id, state, kind: 'oidc' } as SsoProvider
 }
 
 function apiError(status: number, code: PlatformErrorCode, details?: unknown) {
@@ -43,6 +44,17 @@ describe('providerActions', () => {
     expect(providerActions(provider('draft'), false)).toEqual(['test', 'remove'])
     expect(providerActions(provider('tested'), false)).toEqual(['test', 'activate', 'remove'])
     expect(providerActions(provider('tested'), true)).toEqual(['test', 'remove'])
+  })
+
+  test('a SAML one takes new metadata, also while it is on, because its certificates expire; not once it is off', () => {
+    const saml = (state: SsoProvider['state']) => ({ ...provider(state), kind: 'saml' as const })
+    expect(providerActions(saml('draft'), false)).toEqual(['test', 'metadata', 'remove'])
+    expect(providerActions(saml('tested'), false)).toEqual(['test', 'activate', 'metadata', 'remove'])
+    expect(providerActions(saml('active'), false)).toEqual(['test', 'metadata', 'disable', 'remove'])
+    expect(providerActions(saml('disabled'), false)).toEqual(['remove'])
+    expect(metadataProblem(ssoProblem(apiError(409, 'conflict', { reason: 'provider_active' })))).toEqual({ key: 'web.sso.conflict.metadata_active' })
+    expect(metadataProblem(ssoProblem(apiError(403, 'forbidden')))).toMatchObject({ key: 'web.settings.notAllowed' })
+    expect(keys['web.sso.conflict.metadata_active']).toBeString()
   })
 
   test('the active one is tested again, disabled or removed; a disabled one is only removed', () => {
