@@ -64,6 +64,9 @@ export function renderGitConfig(opts: GitConfigOptions): string {
   const q = (value: string) => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
   const lines = [
     GITCONFIG_MARKER,
+    // Names that are not ASCII as they are, not as "\346\226\207.md", in the terminal and for the agent's commands
+    '[core]',
+    '\tquotePath = false',
     '[credential]',
     '\thelper =',
     `\thelper = ${q(helper)}`,

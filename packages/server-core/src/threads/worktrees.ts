@@ -50,6 +50,7 @@ import {
   threadTrailer,
   threadWorktreeName,
 } from '@nexgile/shared/threads/worktrees'
+import { PLAIN_NAMES } from '../services/git'
 import { gitReason, resolveBase } from '../services/coding-repos/worktree'
 import { putPointersBack } from '../services/coding-repos/large-files'
 import { fillWorktreeSubmodules, submoduleWork } from '../services/coding-repos/worktree-submodules'
@@ -87,7 +88,7 @@ export function git(dir: string, args: string[], options: { timeoutMs?: number; 
   return new Promise((done) => {
     const child = execFile(
       'git',
-      ['-C', dir, ...args],
+      [...PLAIN_NAMES, '-C', dir, ...args],
       {
         timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
         maxBuffer: 16 * 1024 * 1024,

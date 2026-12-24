@@ -309,6 +309,23 @@ describe('ThreadWorktrees', () => {
     expect(() => sh(repo, ['rev-parse', '--verify', '--quiet', 'refs/nexgile/snapshots/33333333'])).toThrow()
   })
 
+  it('names a file in conflict as it is called, in any script', async () => {
+    const as = { GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@x', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@x' }
+    const save = (dir: string, text: string) => {
+      writeFileSync(join(dir, '订单.ts'), text)
+      sh(dir, ['add', '.'])
+      sh(dir, ['commit', '-qm', text.trim()], as)
+    }
+    save(repo, 'one\n')
+    sh(repo, ['push', '-q'])
+    const place = await worktrees.prepare({ projectId: 'p', threadId: 'thr_55555555aaaa', title: 'Names', folder: repo })
+    if (place.kind !== 'worktree') throw new Error('expected a worktree')
+    save(place.worktree, 'theirs\n')
+    save(repo, 'ours\n')
+    sh(repo, ['push', '-q'])
+    expect(await worktrees.updateFromBase({ worktree: place.worktree, base: place.base })).toEqual({ outcome: 'conflict', detail: '订单.ts' })
+  })
+
   it('updates from base by merging, refuses with uncommitted changes, and leaves a conflict', async () => {
     const place = await worktrees.prepare({ projectId: 'p', threadId: 'thr_44444444aaaa', title: 'Upd', folder: repo })
     if (place.kind !== 'worktree') throw new Error('expected a worktree')

@@ -63,6 +63,14 @@ describe('readChangeSet', () => {
     for (const marker of ['STAGED-CHANGE', 'UNSTAGED-CHANGE', 'UNTRACKED-FILE']) expect(set.diff).toContain(marker)
   })
 
+  it("a file's name in any script stands as it is, with its text", async () => {
+    const root = repo()
+    writeFileSync(join(root, 'src', '订单说明.md'), '优惠券\n')
+    const set = await readChangeSet(root, 'uncommitted')
+    expect(set.files).toContain('A src/订单说明.md (untracked)')
+    expect(set.diff).toContain('优惠券')
+  })
+
   it('commit, unpushed and branch', async () => {
     const root = repo()
     git(root, 'commit', '-q', '-m', 'second')

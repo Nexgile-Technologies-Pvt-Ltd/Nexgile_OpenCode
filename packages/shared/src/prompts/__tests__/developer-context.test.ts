@@ -57,6 +57,13 @@ describe('git developer context', () => {
     expect(block!).toContain('packages/shared/changed.txt');
   });
 
+  it('names a changed file in any script as it is called', () => {
+    const { packageDir } = createGitFixture();
+    writeFileSync(join(packageDir, '订单说明.md'), 'dirty');
+
+    expect(formatVolatileGitDeveloperContext(packageDir)!).toContain('packages/shared/订单说明.md');
+  });
+
   it('leaves files the agent ignore files exclude out of the changed-files sample', () => {
     const { root, packageDir } = createGitFixture();
     mkdirSync(join(root, 'secret'), { recursive: true });

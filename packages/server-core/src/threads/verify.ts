@@ -24,6 +24,7 @@ import {
   type SecondOpinionInput,
   type ThreadVerifyCheck,
 } from '@nexgile/shared/threads/verify'
+import { PLAIN_NAMES } from '../services/git'
 import type { SecondOpinionFinding } from '@nexgile/shared/threads/types'
 
 /** One plain model request for a check: its answer text. */
@@ -174,7 +175,7 @@ export async function runSecondOpinion(ask: ThreadCheckAsk, input: SecondOpinion
 
 function git(folder: string, args: string[]): Promise<string | null> {
   return new Promise(resolve => {
-    execFile('git', args, { cwd: folder, maxBuffer: 16 * 1024 * 1024, timeout: 20_000 }, (error, stdout) => resolve(error ? null : stdout))
+    execFile('git', [...PLAIN_NAMES, ...args], { cwd: folder, maxBuffer: 16 * 1024 * 1024, timeout: 20_000 }, (error, stdout) => resolve(error ? null : stdout))
   })
 }
 
@@ -201,7 +202,9 @@ export async function folderChanges(folder: string, base = 'HEAD'): Promise<{ fi
   for (const path of untracked.split('\n').map(p => p.trim()).filter(Boolean)) {
     let lines = 0
     try {
-      lines = readFileSync(join(folder, path), 'utf-8').split('\n').length
+      // As Git counts them once the file is added: the last line's end begins no line of its own
+      const text = readFileSync(join(folder, path), 'utf-8')
+      lines = text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0)
     } catch {
       // unreadable: listed with no lines
     }

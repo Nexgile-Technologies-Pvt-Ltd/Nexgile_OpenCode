@@ -22,6 +22,7 @@ import {
 import { parseSlashCommandText } from '@nexgile/shared/slash-commands'
 import { COMPUTER_USE_OFF_MESSAGE, computerUseSetupBlock, parseComputerUseCommandArgs } from '@nexgile/shared/slash-commands/computer-use-command'
 import { getComputerUseSettings } from '@nexgile/shared/computer-use'
+import { PLAIN_NAMES } from '../../services/git'
 import { resetSecurityScanCount } from './security-scan-tool'
 import { translated } from './project-usage'
 import { PROJECT_NEXGILE_SKILLS_DIR, globalNexgileSkillsDir } from '@nexgile/shared/skills'
@@ -52,7 +53,7 @@ interface GitResult { ok: boolean; stdout: string; stderr: string }
 
 function git(cwd: string, args: string[]): Promise<GitResult> {
   return new Promise(done => {
-    execFile('git', args, { cwd, timeout: GIT_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
+    execFile('git', [...PLAIN_NAMES, ...args], { cwd, timeout: GIT_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024, windowsHide: true }, (error, stdout, stderr) => {
       done({ ok: !error, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') })
     })
   })

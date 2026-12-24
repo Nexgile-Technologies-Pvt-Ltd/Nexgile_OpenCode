@@ -123,6 +123,8 @@ describe('~/.gitconfig', () => {
     expect(get(file, '--get', 'credential.useHttpPath')).toBe('true')
     expect(get(file, '--get-all', 'url.http://127.0.0.1:4110/.insteadOf').split('\n')).toEqual(['git@127.0.0.1:', 'ssh://git@127.0.0.1/'])
     expect(get(file, '--get', 'protocol.allow')).toBe('never')
+    // `git status` of a file 订单.md, in the terminal and for the agent, shows its name and not a row of numbers
+    expect(get(file, '--get', 'core.quotePath')).toBe('false')
     expect(get(file, '--get', 'protocol.https.allow')).toBe('always')
     expect(get(file, '--get', 'protocol.http.allow')).toBe('always')
     expect(get(file, '--get', 'user.name')).toBe('nexgile-dev[bot]')

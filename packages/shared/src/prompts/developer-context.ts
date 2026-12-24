@@ -199,7 +199,7 @@ export function formatVolatileGitDeveloperContext(
 }
 
 function runGit(cwd: string, args: string[]): string | null {
-  const result = spawnSync('git', ['-C', cwd, ...args], {
+  const result = spawnSync('git', ['-c', 'core.quotePath=false', '-C', cwd, ...args], {
     encoding: 'utf8',
     timeout: GIT_TIMEOUT_MS,
     maxBuffer: 128 * 1024,

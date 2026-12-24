@@ -81,9 +81,26 @@ describe('what a thread changed', () => {
     writeFileSync(join(folder, 'a.ts'), 'one\ntwo\n')
     writeFileSync(join(folder, 'b.ts'), 'new\n')
     const changes = await folderChanges(folder)
-    expect(changes?.files).toEqual([{ path: 'a.ts', added: 1, removed: 0 }, { path: 'b.ts', added: 2, removed: 0 }])
+    expect(changes?.files).toEqual([{ path: 'a.ts', added: 1, removed: 0 }, { path: 'b.ts', added: 1, removed: 0 }])
     expect(changes?.diff).toContain('+two')
     expect(changes?.diff).toContain('+++ b/b.ts\n+new')
+  })
+
+  // A new 文档/分摊.md was "\346\226\207…" with 0 lines: nobody could read the name, and the check never saw the text.
+  it('names a file as it is called, in any script, and reads it', async () => {
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: folder, encoding: 'utf-8' })
+    git('init', '-q')
+    writeFileSync(join(folder, '订单.ts'), 'one\n')
+    git('add', '.')
+    git('commit', '-q', '-m', 'base')
+    writeFileSync(join(folder, '订单.ts'), 'one\ntwo\n')
+    mkdirSync(join(folder, '文档'))
+    writeFileSync(join(folder, '文档', '分摊尾差.md'), '优惠券\n金额')
+    const changes = await folderChanges(folder)
+    expect(changes?.files).toEqual([{ path: '订单.ts', added: 1, removed: 0 }, { path: '文档/分摊尾差.md', added: 2, removed: 0 }])
+    expect(changes?.diff).toContain('+++ b/文档/分摊尾差.md\n+优惠券')
+    expect(changes?.diff).toContain('a/订单.ts')
+    expect(fileStamps(folder, changes!.files.map(f => f.path))['文档/分摊尾差.md']).not.toBe('')
   })
 
   it('takes a branch\'s work since it parted from its base, commits included, relative to the folder', async () => {
