@@ -473,6 +473,13 @@ export async function assumptionsByQuestion(tx: OrgTx, projectId: string): Promi
   return new Map(rows.map((r) => [openQuestionKey(r.title), { number: r.number, state: r.state }]))
 }
 
+/** The assumptions that the agent proposed in a chat, whatever became of them since. */
+export async function assumptionsOfChat(tx: OrgTx, projectId: string, chatId: string): Promise<Array<{ number: number; state: OpenPointState; title: string }>> {
+  return await tx.named('specs.open_points.assumptions_of_chat')<{ number: number; state: OpenPointState; title: string }>`
+    select number, state, title from open_points
+    where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'assumption' and source_ref->>'agentChatId' = ${chatId} order by number`
+}
+
 /** Who wrote the spec that a point concerns: the first of the specs and documents linked to it. Null without one, and when the author's account is gone. */
 export async function specAuthorOf(tx: OrgTx, pointId: string): Promise<string | null> {
   const [row] = await tx.named('specs.open_points.spec_author')<{ userId: string }>`

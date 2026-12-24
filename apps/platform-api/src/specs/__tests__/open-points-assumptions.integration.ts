@@ -332,6 +332,35 @@ describe('the questions of a chat', () => {
     expect(KeptQuestions.parse((await keep(P.editor, chatId)).body).created).toEqual([{ number: p.number, title }])
     expect((await get(p.number)).point.state).toBe('open')
   })
+
+  test('one that the agent proposed in this chat in fewer words is the same question; one of another chat or with other words is not', async () => {
+    const nth = ++n
+    const asked = [
+      `Tab macro ${nth}: it inserts a tab only when a block has at least two trailing blanks; a block ending in one is left. Is that threshold intended?`,
+      `Tab macro ${nth}: what permissions should a newly created file get when the panel leaves them empty?`,
+      `Tab macro ${nth}: where are the panels defined that the macro shows?`,
+      `Tab macro ${nth}: does the editor cut a line longer than the record, or should the macro cut it before?`,
+    ]
+    const chatId = await aChat(P.editor, [{ questions: asked.map((text, i) => question(`q${i}`, text)), answered: [], skipped: true }])
+    const elsewhere = await aChat(P.editor, [])
+    const agents = async (title: string, chat: string, state: 'proposed' | 'dismissed' = 'proposed') => {
+      const p = await made(P.editor, { title })
+      await w.t.admin`update open_points set state = ${state}, decided_at = ${state === 'dismissed' ? new Date() : null}, source_ref = ${JSON.stringify({ agentChatId: chat })}::text::jsonb where id = ${p.id}`
+      return p
+    }
+    const tabs = await agents(`Should the macro ${nth} insert a tab only when a block ends in at least two trailing blanks?`, chatId)
+    const dismissed = await agents(`What permissions should a newly created file ${nth} get?`, chatId, 'dismissed')
+    await agents(`Where are the panels ${nth} defined?`, elsewhere)
+    await agents(`Who reads the nightly report ${nth} of the macro?`, chatId)
+
+    const kept = KeptQuestions.parse((await keep(P.editor, chatId)).body)
+    expect(kept.created.map((x) => x.title)).toEqual([tabs.title, asked[2]!, asked[3]!])
+    expect([kept.created[0]!.number, kept.existing]).toEqual([tabs.number, [dismissed.number]])
+    expect([(await get(tabs.number)).point.state, (await get(dismissed.number)).point.state]).toEqual(['open', 'dismissed'])
+    // a second press finds them all
+    const again = KeptQuestions.parse((await keep(P.editor, chatId)).body)
+    expect([again.created, again.existing.toSorted((a, b) => a - b)]).toEqual([[], [tabs.number, dismissed.number, ...kept.created.slice(1).map((x) => x.number)].toSorted((a, b) => a - b)])
+  })
 })
 
 // ── the owner and the outcome ───────────────────────────────────────────────

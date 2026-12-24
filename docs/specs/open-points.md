@@ -82,7 +82,8 @@ it: somebody has to find out.
 - **From questions nobody answered**: when a [Questions card](ask-the-agent.md) of a chat, such as those of the guided
   start, was sent back with questions left out, the chat says how many there are and offers **Keep as assumptions**. One press
   adds them, each with the question as its title and the answer the agent recommended as what is assumed, at most 50; those
-  that have an assumption already are left alone. Where the agent recommended nothing, whoever finds out writes what is
+  that have an assumption already are left alone. One that the agent proposed in the same chat meanwhile is accepted instead,
+  also when it asks the question in fewer words. Where the agent recommended nothing, whoever finds out writes what is
   assumed.
 - **From the agent**: in a chat, for what it goes on with because nobody could tell it, and in a draft
   ([agent-jobs.md](agent-jobs.md)), where it names a missing number, date or rule as an assumption with the places that rest on it,
