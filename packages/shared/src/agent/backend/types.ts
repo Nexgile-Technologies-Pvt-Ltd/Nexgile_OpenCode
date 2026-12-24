@@ -81,6 +81,8 @@ export type PermissionCallback = (request: {
   toolName: string;
   command?: string;
   description: string;
+  /** What a connector's or an API's tool is called with (`permissionArguments`). */
+  arguments?: import('@nexgile/core/types').PermissionArgument[];
   type?: PermissionRequestType;
   appName?: string;
   reason?: string;

@@ -55,6 +55,7 @@ export type {
   ErrorCode,
   TypedError,
   PermissionRequest,
+  PermissionArgument,
   PermissionRisk,
   AgentEvent,
   HookConfirmChoice,

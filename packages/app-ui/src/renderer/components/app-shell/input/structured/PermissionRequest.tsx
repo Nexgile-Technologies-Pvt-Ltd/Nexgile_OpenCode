@@ -147,9 +147,27 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
             </div>
           )}
 
-          {/* Command preview */}
-          {request.command && (
+          {/* Command preview; a connector's tool sends its own name, which stands above already */}
+          {request.command && request.command !== request.toolName && (
             <DecisionPreview>{request.command}</DecisionPreview>
+          )}
+          {/* What the tool would be called with */}
+          {request.arguments && request.arguments.length > 0 && (
+            <DecisionPreview className="max-h-48">
+              <dl data-testid="permission-arguments" className="flex flex-col gap-1.5">
+                {request.arguments.map(({ name, value, more }, index) => (
+                  <div key={index}>
+                    <dt className="font-medium text-foreground">{name}</dt>
+                    <dd>
+                      {value === '' ? <span className="italic">{t('chat.permissionArgumentEmpty')}</span> : value}
+                      {more !== undefined && (
+                        <span className="block italic">{t('chat.permissionArgumentMore', { count: more })}</span>
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </DecisionPreview>
           )}
         </DecisionDetails>
       </DecisionBody>

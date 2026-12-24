@@ -750,6 +750,8 @@ export interface PermissionRequest {
   toolName: string;
   command?: string;  // Optional: bash commands have it, MCP tools may not
   description: string;
+  /** What a connector's or an API's tool is called with; its name alone does not say what is approved */
+  arguments?: PermissionArgument[];
   type?: PermissionRequestType;  // Type of permission request
   /** Friendly app/package label for admin approval prompts */
   appName?: string;
@@ -804,6 +806,14 @@ export interface PermissionRequest {
   skillCommands?: string[];
   skillCommandsOf?: 'skill' | 'command';
   skillName?: string;
+}
+
+/** One argument of the call a permission prompt asks about. */
+export interface PermissionArgument {
+  name: string;
+  value: string;
+  /** Characters of the value that were left out; absent when `value` is whole */
+  more?: number;
 }
 
 /** A deny rule suggested by a permission prompt (see `PermissionRequest.denyRule`). */

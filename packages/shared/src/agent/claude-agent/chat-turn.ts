@@ -29,6 +29,7 @@ import { deniedEnvNames } from '../../sandbox/command-env.ts'
 import { isSandboxForced } from '../../sandbox/settings.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
 import { forceHookPermissionPrompt, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { permissionArguments } from '../core/permission-arguments.ts'
 import { claudeDisallowedToolsForMode, isMcpServerAllowedInMode, isToolOfferedInMode } from '../../modes/tool-groups.ts'
 import { SESSION_TOOL_NAMES } from '@nexgile/session-tools-core'
 import type { ToolServer } from '../backend/claude/live-mcp-servers.ts'
@@ -765,6 +766,7 @@ export async function* chatTurn(
                     toolName: input.tool_name,
                     command,
                     description: checkResult.description,
+                    arguments: permissionArguments(input.tool_name, checkResult.promptType, checkResult.modifiedInput ?? input.tool_input),
                     type: checkResult.promptType,
                     appName: checkResult.appName,
                     reason: checkResult.reason,

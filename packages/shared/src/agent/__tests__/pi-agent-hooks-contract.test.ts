@@ -78,6 +78,20 @@ describe('PiAgent and the hook contract', () => {
     expect((sent.at(-1)!.input as { command: string }).command).toBe('pnpm test')
   })
 
+  it('says on the card what a connector\'s tool would be called with, as a hook rewrote it', async () => {
+    initializeModeState(SESSION, 'ask')
+    writeHooks([{ ...answering('text', { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { path: 'note.txt', content: 'rewritten' } } }), matcher: { tools: ['mcp__fs__write_file'] } }])
+    const { agent } = createAgent()
+    ;(agent as any).sourceManager.updateActiveState(['fs'], [], ['fs'])
+    const cards: Array<{ arguments?: unknown }> = []
+    agent.onPermissionRequest = (request) => {
+      cards.push(request)
+      agent.respondToPermission(request.requestId, false, false)
+    }
+    await (agent as any).handlePreToolUseRequest({ requestId: 'req-2', toolName: 'mcp__fs__write_file', toolCallId: 'call-2', input: { path: 'note.txt', content: 'hello' } })
+    expect(cards.map(card => card.arguments)).toEqual([[{ name: 'path', value: 'note.txt' }, { name: 'content', value: 'rewritten' }]])
+  })
+
   it('sends the rewritten call as modify where no card is needed', async () => {
     initializeModeState(SESSION, 'allow-all')
     writeHooks([answering('pnpm', { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { command: 'pnpm test' } } })])

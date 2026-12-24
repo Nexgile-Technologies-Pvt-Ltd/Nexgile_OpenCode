@@ -13,6 +13,7 @@ import { createClaudeContext, type SessionToolContext } from '../claude-context.
 import { getPermissionModeDiagnostics } from '../mode-manager.ts'
 import { getSessionDataPath, getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
 import { forceHookPermissionPrompt, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
+import { permissionArguments } from '../core/permission-arguments.ts'
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
 import { runSupervisedReview, SUPERVISED_REVIEW_PERMISSION_TYPE, SUPERVISED_REVIEW_TOOL_NAME, type SupervisedReviewPrompt } from '../core/supervised-review.ts'
@@ -398,6 +399,7 @@ export async function handlePreToolUseRequest(
         toolName,
         command: checkResult.command,
         description: checkResult.description,
+        arguments: permissionArguments(toolName, checkResult.promptType, checkResult.modifiedInput ?? input),
         type: checkResult.promptType,
         appName: checkResult.appName,
         reason: checkResult.reason,
