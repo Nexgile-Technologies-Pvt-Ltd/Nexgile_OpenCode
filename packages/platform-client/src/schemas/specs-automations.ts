@@ -462,13 +462,15 @@ export type TurnOnCodeDriftAnswer = z.infer<typeof TurnOnCodeDriftAnswer>
 /**
  * AUTO-1.2: a tool call of an `agent_prompt` run that waited for a person. `arguments` and `reason` (the agent's `note`)
  * are null for a reader who may not decide; `result` is what the tool answered once approved (its code and its short
- * text), `note` what the person who rejected it told the agent.
+ * text), `note` what the person who rejected it told the agent. `document` is the document the arguments name by its id
+ * (null without one, for a document that is gone or another project's, and for a reader who may not decide).
  */
 export const AutomationPendingCall = z.strictObject({
   id: Id,
   runId: Id,
   tool: z.string().max(64),
   arguments: z.record(z.string(), z.unknown()).nullable(),
+  document: z.strictObject({ kind: z.string().max(64), name: z.string().max(200).nullable(), title: z.string().max(400), specSlug: z.string().max(200).nullable(), specTitle: z.string().max(400).nullable() }).nullable(),
   reason: z.string().max(4000).nullable(),
   status: z.enum(AUTOMATION_PENDING_CALL_STATUSES),
   result: z.strictObject({ code: z.string().max(64), text: z.string().max(4000) }).nullable(),

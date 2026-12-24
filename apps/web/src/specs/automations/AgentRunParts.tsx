@@ -25,7 +25,7 @@ import { answerProblemKey } from '../agent/chat/model'
 import { ShellLink } from '../components/parts'
 import { askPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
-import { callArgumentLines, callIsOpen, callStatusTone, charCount, PENDING_CALL_STATUS_KEYS, runTime, toolWords, type StateTone } from './model'
+import { callArgumentLines, calledDocument, callIsOpen, callStatusTone, charCount, PENDING_CALL_STATUS_KEYS, runTime, toolWords, type StateTone } from './model'
 import { LINK_BUTTON } from './parts'
 
 const TONES: Record<StateTone, string> = {
@@ -37,6 +37,8 @@ const TONES: Record<StateTone, string> = {
 // ── calls waiting for a person ──────────────────────────────────────────────
 
 export interface PendingCallsProps {
+  orgSlug: string
+  projectKey: string
   calls: readonly AutomationPendingCall[]
   canDecide: boolean
   /** The call whose Approve or Reject is being sent. */
@@ -62,14 +64,14 @@ export function PendingCalls(p: PendingCallsProps) {
       </p>
       <ul className="flex flex-col gap-2">
         {p.calls.map((call) => (
-          <PendingCallItem key={call.id} call={call} canDecide={p.canDecide} busy={p.deciding !== null} deciding={p.deciding === call.id} problem={p.problem?.callId === call.id ? p.problem.problem : null} onApprove={p.onApprove} onReject={p.onReject} />
+          <PendingCallItem key={call.id} orgSlug={p.orgSlug} projectKey={p.projectKey} call={call} canDecide={p.canDecide} busy={p.deciding !== null} deciding={p.deciding === call.id} problem={p.problem?.callId === call.id ? p.problem.problem : null} onApprove={p.onApprove} onReject={p.onReject} />
         ))}
       </ul>
     </section>
   )
 }
 
-function PendingCallItem({ call, canDecide, busy, deciding, problem, onApprove, onReject }: { call: AutomationPendingCall; canDecide: boolean; busy: boolean; deciding: boolean; problem: SpecsProblem | null; onApprove(id: string): void; onReject(id: string, note: string): void }) {
+function PendingCallItem({ orgSlug, projectKey, call, canDecide, busy, deciding, problem, onApprove, onReject }: { orgSlug: string; projectKey: string; call: AutomationPendingCall; canDecide: boolean; busy: boolean; deciding: boolean; problem: SpecsProblem | null; onApprove(id: string): void; onReject(id: string, note: string): void }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
@@ -77,6 +79,7 @@ function PendingCallItem({ call, canDecide, busy, deciding, problem, onApprove, 
   const [note, setNote] = useState('')
   const deleted = t('specs.automations.person.deleted')
   const args = callArgumentLines(call.arguments)
+  const document = calledDocument(call.document, orgSlug, projectKey, (k) => t(k))
   const noteChars = charCount(note)
   const noteOver = noteChars > AUTOMATION_LIMITS.pendingCallNoteChars
   const decidable = canDecide && callIsOpen(call)
@@ -120,7 +123,17 @@ function PendingCallItem({ call, canDecide, busy, deciding, problem, onApprove, 
             {args.map((a) => (
               <div key={a.name} className="grid grid-cols-1 gap-x-3 sm:grid-cols-[10rem_1fr]">
                 <dt className="break-all font-mono text-label-sm text-foreground/70">{a.name}</dt>
-                <dd className="min-w-0 whitespace-pre-wrap break-words">{a.value}</dd>
+                <dd className="min-w-0 whitespace-pre-wrap break-words">
+                  {a.name !== 'document' || !document ? (
+                    a.value
+                  ) : document.href ? (
+                    <ShellLink href={document.href} className="underline underline-offset-2" data-run-call-document="">
+                      {document.label}
+                    </ShellLink>
+                  ) : (
+                    document.label
+                  )}
+                </dd>
               </div>
             ))}
           </dl>

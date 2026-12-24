@@ -72,7 +72,7 @@ import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
 import { BUG_STATUS_KEYS } from '../tests/bugs-model'
 import { STATUS_KEYS as TEST_CASE_STATUS_KEYS } from '../tests/model'
-import { testBugPath, testCasePath, testRunPath } from '../paths'
+import { isDocumentKind, ownDocPath, specPath, testBugPath, testCasePath, testRunPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export interface Words {
@@ -1269,7 +1269,24 @@ export function callStatusTone(status: AutomationPendingCallStatus): StateTone {
 /** The longest text of one argument shown (the rest is cut, with an ellipsis). */
 export const CALL_ARGUMENT_CHARS = 2000
 
-/** The arguments of a call as lines (name and value as text), without the agent's note (its reason) and its request id. */
+/** Where the document of a call opens, and what it is called: its spec and kind, or its own title. */
+export function calledDocument(document: AutomationPendingCall['document'], orgSlug: string, projectKey: string, t: (key: string) => string): { label: string; href: string | null } | null {
+  if (!document) return null
+  const { kind, name, title, specSlug, specTitle } = document
+  if (specSlug !== null) {
+    const words = kind !== 'contract' && Object.hasOwn(DOCUMENT_KIND_KEYS, kind) ? t(DOCUMENT_KIND_KEYS[kind as DocumentKind]) : title
+    return { label: `${specTitle ?? specSlug} · ${words}`, href: specPath(orgSlug, projectKey, specSlug, isDocumentKind(kind) ? kind : null) }
+  }
+  return { label: title, href: name !== null && Object.hasOwn(DOCUMENT_KIND_KEYS, kind) ? ownDocPath(orgSlug, projectKey, { kind, name }) : null }
+}
+
+/** The text a call quotes (`quote.exact`); null for another argument. */
+const quotedText = (name: string, value: unknown): string | null => {
+  const exact = name === 'quote' && typeof value === 'object' && value !== null ? (value as { exact?: unknown }).exact : null
+  return typeof exact === 'string' ? exact : null
+}
+
+/** The arguments of a call as lines (name and value as text; a quote as the words it quotes), without the agent's note (its reason) and its request id. */
 export function callArgumentLines(args: Readonly<Record<string, unknown>> | null): Array<{ name: string; value: string }> {
   if (!args) return []
   const cut = (text: string) => (charCount(text) > CALL_ARGUMENT_CHARS ? `${[...text].slice(0, CALL_ARGUMENT_CHARS).join('')}…` : text)
@@ -1277,7 +1294,9 @@ export function callArgumentLines(args: Readonly<Record<string, unknown>> | null
     .filter(([name]) => name !== 'note' && name !== 'requestId')
     .map(([name, value]) => {
       let text: string
+      const quoted = quotedText(name, value)
       if (typeof value === 'string') text = value
+      else if (quoted !== null) text = quoted
       else {
         try {
           text = JSON.stringify(value) ?? String(value)

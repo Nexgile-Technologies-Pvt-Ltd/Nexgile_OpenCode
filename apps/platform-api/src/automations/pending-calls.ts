@@ -210,17 +210,42 @@ export async function mayDecide(tx: OrgTx, userId: string, run: Pick<RunRow, 'ef
 
 const iso = (d: Date) => d.toISOString()
 
+/** The document a call's arguments name by its id. */
+const documentIdOf = (row: Pick<PendingCallRow, 'arguments'>): string | null => {
+  const id = row.arguments.document
+  return typeof id === 'string' && UUID.test(id) ? id.toLowerCase() : null
+}
+
+type CalledDocument = NonNullable<z.input<typeof AutomationPendingCall>['document']>
+
+/** What the calls' documents are, by id: a person who decides reads a name, not an id. Only those of the run's own project. */
+async function calledDocuments(tx: OrgTx, rows: readonly PendingCallRow[]): Promise<Map<string, CalledDocument>> {
+  const ids = [...new Set(rows.map(documentIdOf).filter((id): id is string => id !== null))]
+  if (ids.length === 0) return new Map()
+  const found = await tx.named('automations.pending_call_documents')<CalledDocument & { id: string }>`
+    select d.id::text as id, d.kind, case when d.spec_id is null or d.kind = 'contract' then d.name end as name,
+      left(coalesce(nullif(d.title, ''), d.name, d.kind), 400) as title, s.slug as "specSlug", left(s.title, 400) as "specTitle"
+    from spec_documents d
+    left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where d.org_id = ${tx.orgId} and d.id = any(${`{${ids.join(',')}}`}::uuid[]) and d.deleted_at is null and s.deleted_at is null
+      and d.project_id in (select a.project_id from automation_runs r join automations a on a.org_id = r.org_id and a.id = r.automation_id
+        where r.org_id = ${tx.orgId} and r.id = any(${`{${[...new Set(rows.map((r) => r.runId))].join(',')}}`}::uuid[]))`
+  return new Map(found.map(({ id, ...document }) => [id, document]))
+}
+
 /** A call as the API shows it; its arguments and reason only to those who may decide. */
 export async function pendingCallsJson(tx: OrgTx, rows: readonly PendingCallRow[], showArguments: boolean): Promise<z.input<typeof AutomationPendingCall>[]> {
   const names = await peopleNames(
     tx,
     rows.map((r) => r.decidedBy),
   )
+  const documents = showArguments ? await calledDocuments(tx, rows) : new Map<string, CalledDocument>()
   return rows.map((r) => ({
     id: r.id,
     runId: r.runId,
     tool: r.tool,
     arguments: showArguments ? r.arguments : null,
+    document: documents.get(documentIdOf(r) ?? '') ?? null,
     reason: showArguments ? r.reason : null,
     status: r.status,
     result: r.result,

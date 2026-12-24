@@ -296,6 +296,8 @@ function RunScreen({ org, project, runId, client }: { org: CurrentOrg; project: 
           calls={
             loaded.automation.action.type === 'agent_prompt' || loaded.pendingCalls.length > 0
               ? {
+                  orgSlug: org.slug,
+                  projectKey: project.key,
                   calls: loaded.pendingCalls,
                   canDecide: loaded.canDecide,
                   deciding,

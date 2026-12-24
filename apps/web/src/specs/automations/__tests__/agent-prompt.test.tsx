@@ -37,6 +37,7 @@ import {
   automationProblem,
   bodyOf,
   callArgumentLines,
+  calledDocument,
   CALL_ARGUMENT_CHARS,
   defaultToolPolicy,
   draftOf,
@@ -144,6 +145,7 @@ function call(overrides: Partial<AutomationPendingCall> = {}): AutomationPending
     runId: RUN,
     tool: 'suggest_spec_change',
     arguments: { document: '00000000-0000-4000-8000-0000000000e1', kind: 'replace', quote: { exact: 'ten minutes' }, text: 'fifteen minutes', note: 'The lock is 15 minutes now.', requestId: 'r-1' },
+    document: { kind: 'design', name: null, title: 'Design', specSlug: 'lock-accounts', specTitle: 'Lock accounts' },
     reason: 'The lock is 15 minutes now.',
     status: 'pending',
     result: null,
@@ -421,20 +423,33 @@ describe('the editor of an agent prompt', () => {
 // ── the run page ────────────────────────────────────────────────────────────
 
 describe("a run's calls that waited for a person", () => {
-  const calls = (over: Partial<PendingCallsProps> = {}) => render(<PendingCalls calls={[call()]} canDecide deciding={null} problem={null} onApprove={() => undefined} onReject={() => undefined} {...over} />)
+  const calls = (over: Partial<PendingCallsProps> = {}) => render(<PendingCalls orgSlug={ORG_SLUG} projectKey="BIL" calls={[call()]} canDecide deciding={null} problem={null} onApprove={() => undefined} onReject={() => undefined} {...over} />)
 
   test('the arguments as text, without the note (the reason) and the request id; a long value is cut; objects as JSON', () => {
     const lines = callArgumentLines(call().arguments)
     expect(lines).toEqual([
       { name: 'document', value: '00000000-0000-4000-8000-0000000000e1' },
       { name: 'kind', value: 'replace' },
-      { name: 'quote', value: '{"exact":"ten minutes"}' },
+      { name: 'quote', value: 'ten minutes' },
       { name: 'text', value: 'fifteen minutes' },
     ])
+    expect(callArgumentLines({ newTheme: { title: 'Export' } })).toEqual([{ name: 'newTheme', value: '{"title":"Export"}' }])
     const long = callArgumentLines({ text: '🙂'.repeat(CALL_ARGUMENT_CHARS + 5) })[0]!.value
     expect([...long]).toHaveLength(CALL_ARGUMENT_CHARS + 1)
     expect(long.endsWith('…')).toBe(true)
     expect(callArgumentLines(null)).toEqual([])
+  })
+
+  test('the document a call is about is named and linked, not shown as an id; one that is gone keeps the id', () => {
+    const html = calls()
+    expect(textOf(html)).toContain('document Lock accounts · Design')
+    expect(html).toContain('href="/o/acme-dev/specs/BIL/s/lock-accounts/design"')
+    expect(html).not.toContain('0000000000e1')
+    expect(textOf(calls({ calls: [call({ document: null })] }))).toContain('00000000-0000-4000-8000-0000000000e1')
+    const own = calledDocument({ kind: 'system_design', name: 'billing-service', title: SCRIPT, specSlug: null, specTitle: null }, ORG_SLUG, 'BIL', tr)
+    expect(own).toEqual({ label: SCRIPT, href: '/o/acme-dev/specs/BIL/design/billing-service' })
+    const contract = calledDocument({ kind: 'contract', name: 'invoices.openapi.yaml', title: 'invoices.openapi.yaml', specSlug: 'invoices', specTitle: null }, ORG_SLUG, 'BIL', tr)
+    expect(contract).toEqual({ label: 'invoices · invoices.openapi.yaml', href: '/o/acme-dev/specs/BIL/s/invoices' })
   })
 
   test('who may decide: a waiting call with Approve and Reject, its reason and arguments', () => {
@@ -587,7 +602,7 @@ describe('the run page of an agent prompt', () => {
         automation={automation()}
         orgPause={null}
         work={{ job: null, specSlug: null, cloudRun: null }}
-        calls={{ calls: [call()], canDecide: true, deciding: null, problem: null, onApprove: () => undefined, onReject: () => undefined }}
+        calls={{ orgSlug: ORG_SLUG, projectKey: 'NEX', calls: [call()], canDecide: true, deciding: null, problem: null, onApprove: () => undefined, onReject: () => undefined }}
         conversation={{ orgSlug: ORG_SLUG, projectKey: 'NEX', chatId: CHAT, isOwner: true, ownerName: 'Ann Editor', chat: { status: 'ready', messages: [message()] }, onRetry: () => undefined }}
       />,
     )

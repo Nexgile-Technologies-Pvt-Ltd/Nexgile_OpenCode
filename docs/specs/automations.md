@@ -276,7 +276,7 @@ A run's page then shows, between what the run did and what it was allowed:
 
 - **Calls waiting for a person**: each call with its status (**Waiting**, **Running**, **Approved**, **Approved,
   then refused**, **Rejected**, **Expired**, **Canceled**), when it was asked and when it expires. The person it runs
-  as, and the project's Admins and Owners, also see why the agent asked and what it would send, and press **Approve**
+  as, and the project's Admins and Owners, also see why the agent asked and what it would send (a document by its name, with a link to it), and press **Approve**
   or **Reject** (which asks once more, with an optional note for the agent, up to 1,000 characters). While one
   decision is sent, the other buttons wait. A call someone decided meanwhile, one that expired, or a run that ended
   says so, and the page shows the call as it is now.

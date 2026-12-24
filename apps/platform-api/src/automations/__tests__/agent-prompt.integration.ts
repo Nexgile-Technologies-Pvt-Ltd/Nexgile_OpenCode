@@ -1210,6 +1210,9 @@ describe('pending calls (AUTO-1.2)', () => {
 
     // a viewer sees that a call waits, not its arguments, and may not decide; a commenter neither; another organisation finds nothing
     const viewed = await runPage(run.runId, P.viewer)
+    // who decides reads which document the call is about; others see neither it nor the arguments
+    expect(live.body.pendingCalls[0].document).toMatchObject({ kind: 'design', name: null, specSlug: expect.any(String), specTitle: expect.any(String) })
+    expect(viewed.body.pendingCalls[0].document).toBeNull()
     expect([viewed.body.canDecide, viewed.body.pendingCalls[0].arguments, viewed.body.pendingCalls[0].reason, viewed.body.pendingCalls[0].status]).toEqual([false, null, null, 'pending'])
     for (const who of [P.viewer, P.commenter]) {
       const refused = await approve(run.runId, callId, who)
