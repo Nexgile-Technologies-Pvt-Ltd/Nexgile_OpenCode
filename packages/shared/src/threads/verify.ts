@@ -205,8 +205,16 @@ export const THREAD_VERIFY_SYSTEM = [
   'With ok: true, give a "reason" only for something a person would notice that fails no line: it goes to the person, never the thread.',
 ].join('\n')
 
-/** The check's question (model-facing): the task, the lines, the files it changed and how to answer. */
-export function verifyQuestion(check: ThreadVerifyCheck): string {
+/**
+ * The thread works in a copy of the repository (a worktree), and that copy is the workspace the check looks at. Its task
+ * often names the project's own folder, where the work is not.
+ */
+const workspaceIsACopy = (projectFolder: string | undefined): string[] => projectFolder
+  ? [`The workspace is the thread's own copy of the repository: ${projectFolder} in the task means the root of this workspace. Give paths from that root.`]
+  : []
+
+/** The check's question (model-facing): the task, the lines, the files it changed and how to answer. `projectFolder`: the folder its worktree is a copy of. */
+export function verifyQuestion(check: ThreadVerifyCheck, projectFolder?: string): string {
   const asked = cutText(withoutTag('task', check.asked).trim(), ASKED_MAX_CHARS)
   const files = check.files
   const changed =
@@ -233,6 +241,7 @@ export function verifyQuestion(check: ThreadVerifyCheck): string {
     changed,
     'The thread\'s own account of what it did, a claim to check and not proof:',
     `<thread_account>\n${cutText(withoutTag('thread_account', check.lastMessage).trim(), LAST_MESSAGE_MAX_CHARS) || '(none)'}\n</thread_account>`,
+    ...workspaceIsACopy(projectFolder),
     'Read the changed files and whatever else in this workspace a line needs, and check each line against the work as it is now.',
     'You cannot run commands: for a line about a command or a test, check that the code and the tests it names are there and fit the change.',
     'Answer ok only when every line is met. Otherwise answer no, with a reason that names each line that is not met and what is missing, so the thread can fix it.',
@@ -312,13 +321,14 @@ export const SECOND_OPINION_SYSTEM = [
 ].join('\n')
 
 /** The review's question (model-facing). */
-export function secondOpinionQuestion(input: SecondOpinionInput): string {
+export function secondOpinionQuestion(input: SecondOpinionInput, projectFolder?: string): string {
   const diff = input.diff.length > SECOND_OPINION_DIFF_MAX ? `${input.diff.slice(0, SECOND_OPINION_DIFF_MAX)}\n… (the diff is cut here)` : input.diff
   return [
     'The thread was asked:',
     `<task>\n${cutText(withoutTag('task', input.asked).trim(), ASKED_MAX_CHARS)}\n</task>`,
     ...(input.doneWhen.length ? ['Its work is done when:', ...input.doneWhen.map((line, index) => `${index + 1}. ${line}`)] : []),
     ...(input.personMessage?.trim() ? ['The person\'s message it was started for:', `<person_message>\n${withoutTag('person_message', input.personMessage).trim()}\n</person_message>`] : []),
+    ...workspaceIsACopy(projectFolder),
     'The files it changed:',
     ...input.files.slice(0, FILES_LISTED).map(file => `- ${file.path} +${file.added} -${file.removed}`),
     'Its diff since it started:',

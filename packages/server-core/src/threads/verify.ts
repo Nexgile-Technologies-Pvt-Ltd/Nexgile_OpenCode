@@ -24,6 +24,7 @@ import {
   type SecondOpinionInput,
   type ThreadVerifyCheck,
 } from '@nexgile/shared/threads/verify'
+import { mainCheckoutFolder } from '@nexgile/shared/mcp-config/project-files'
 import { PLAIN_NAMES } from '../services/git'
 import type { SecondOpinionFinding } from '@nexgile/shared/threads/types'
 
@@ -115,7 +116,7 @@ export async function lookThenAnswer<T>({
       }
       let answer: string
       if (spent >= VERIFIER_RUN_MAX_CHARS) answer = 'This check has read as much as it may; answer with your verdict.'
-      else if (step.tool === 'grep') answer = verifierGrep(tools, step.pattern, step.path)
+      else if (step.tool === 'grep') answer = await verifierGrep(tools, step.pattern, step.path)
       else if (step.tool === 'glob') answer = verifierGlob(tools, step.pattern)
       else answer = verifierRead(tools, step.path, step.start, step.end)
       const room = Math.max(0, VERIFIER_RUN_MAX_CHARS - spent)
@@ -140,8 +141,8 @@ export async function runVerifyCheck(ask: ThreadCheckAsk, check: ThreadVerifyChe
   const result = await lookThenAnswer({
     ask,
     system: THREAD_VERIFY_SYSTEM,
-    question: verifyQuestion(check),
-    tools: { projectRoot: folder },
+    question: verifyQuestion(check, mainCheckoutFolder(folder) ?? undefined),
+    tools: { projectRoot: folder, changed: check.files?.map(file => file.path) },
     accept: (value) => {
       if (typeof value.ok !== 'boolean') return undefined
       const reason = typeof value.reason === 'string' && value.reason.trim() ? value.reason.trim() : undefined
@@ -162,8 +163,8 @@ export async function runSecondOpinion(ask: ThreadCheckAsk, input: SecondOpinion
   const result = await lookThenAnswer({
     ask,
     system: SECOND_OPINION_SYSTEM,
-    question: secondOpinionQuestion(input),
-    tools: { projectRoot: folder },
+    question: secondOpinionQuestion(input, mainCheckoutFolder(folder) ?? undefined),
+    tools: { projectRoot: folder, changed: input.files.map(file => file.path) },
     accept: (value) => parseFindings(value.findings),
     ...(timeoutMs ? { timeoutMs } : {}),
   })

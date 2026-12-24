@@ -282,12 +282,12 @@ describe('verifier hooks (MSH-13)', () => {
     expect(outcome.notices.join()).toContain('reached no verdict');
   });
 
-  it('its tools stay read-only inside the project, away from secrets', () => {
+  it('its tools stay read-only inside the project, away from secrets', async () => {
     const ctx = { projectRoot: ROOT };
     expect(verifierPath(ctx, '../outside.txt').ok).toBe(false);
     expect(verifierPath(ctx, '.env').ok).toBe(false);
     expect(verifierRead(ctx, 'src/app.ts', 2, 2)).toContain('TODO');
-    expect(verifierGrep(ctx, 'SECRET')).not.toContain('.env');
+    expect(await verifierGrep(ctx, 'SECRET')).not.toContain('.env');
     expect(parseVerifierReply('{"tool": "read", "path": "a.ts", "start": 1}')).toEqual({ tool: 'read', path: 'a.ts', start: 1 });
   });
 });

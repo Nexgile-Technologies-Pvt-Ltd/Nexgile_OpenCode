@@ -6,17 +6,22 @@
  * hold secrets. Each answer is capped, and so is a whole run.
  */
 
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync, type Dirent } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { matchesAnyGlob } from '../utils/glob-match.ts';
+import { matchesAnyGlob, normalizeGlobPath } from '../utils/glob-match.ts';
 import { getAgentIgnoreChecker } from '../ignore/loader.ts';
+import { mainCheckoutFolder } from '../mcp-config/project-files.ts';
 
 /** Characters one tool answer may hand the model. */
 export const VERIFIER_TOOL_MAX_CHARS = 8_000;
 /** Characters all the tool answers of one run may hand the model. */
 export const VERIFIER_RUN_MAX_CHARS = 40_000;
-/** Files a search looks at, at most. */
-const MAX_FILES_SCANNED = 5_000;
+/** Files a search by name goes through, at most. */
+const MAX_FILES_LISTED = 50_000;
+/** Files a search of contents reads, at most. */
+const MAX_FILES_SEARCHED = 20_000;
+/** After this many files a search lets the app's other work go on. */
+const FILES_AT_A_TIME = 200;
 /** Files larger than this are not searched or read. */
 const MAX_FILE_BYTES = 1_000_000;
 /** Lines one read returns, at most. */
@@ -34,6 +39,8 @@ export interface VerifierToolContext {
   projectRoot: string;
   /** Whether a path is hidden from the agent (default: the agent ignore files of the project). */
   isIgnored?: (absolutePath: string) => boolean;
+  /** Files the work changed, from the root: a search of contents reads them before all others. */
+  changed?: readonly string[];
 }
 
 function ignoredBy(ctx: VerifierToolContext): (absolutePath: string) => boolean {
@@ -59,10 +66,21 @@ function inside(root: string, path: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
 
+/**
+ * Where a path is in the workspace. In a git worktree, a path of the repository's main checkout means the worktree's own
+ * file: a task often names the project's folder, and the work is in the worktree.
+ */
+function absoluteIn(root: string, path: string): string {
+  const absolute = resolve(root, path);
+  if (inside(root, absolute)) return absolute;
+  const main = mainCheckoutFolder(root);
+  return main && inside(main, absolute) ? resolve(root, relative(main, absolute)) : absolute;
+}
+
 /** The file a tool may open, or the reason it may not. */
 export function verifierPath(ctx: VerifierToolContext, path: string): { ok: true; absolute: string; relative: string } | { ok: false; message: string } {
   const root = realRoot(ctx.projectRoot);
-  const absolute = resolve(root, path);
+  const absolute = absoluteIn(root, path);
   if (!inside(root, absolute)) return { ok: false, message: `${path} is outside the workspace` };
   if (!existsSync(absolute)) return { ok: false, message: `${path} does not exist` };
   let real: string;
@@ -79,42 +97,54 @@ export function verifierPath(ctx: VerifierToolContext, path: string): { ok: true
   return { ok: true, absolute: real, relative: rel };
 }
 
-/** The workspace's files (relative, forward slashes), skipping what a verifier may not see. */
-function walkFiles(ctx: VerifierToolContext, under = ''): string[] {
+/** A glob as written for the workspace's own paths, and the folder it can only match in. */
+function globInWorkspace(ctx: VerifierToolContext, written: string): { glob: string; under: string } {
+  const root = realRoot(ctx.projectRoot);
+  const folders = (glob: string) => {
+    const parts = glob.split('/');
+    const at = parts.findIndex(part => /[*?[\]{}]/.test(part));
+    return parts.slice(0, at === -1 ? -1 : at);
+  };
+  let glob = normalizeGlobPath(written.trim());
+  if (isAbsolute(glob)) {
+    const fixed = folders(glob).join('/') || '/';
+    const from = absoluteIn(root, fixed);
+    if (inside(root, from)) glob = [relative(root, from).split(sep).join('/'), glob.slice(fixed.length).replace(/^\/+/, '')].filter(Boolean).join('/');
+  }
+  return { glob, under: folders(glob).join('/') };
+}
+
+/** The workspace's files under a folder (relative, forward slashes), skipping what a verifier may not see. */
+function walkFiles(ctx: VerifierToolContext, under = ''): { files: string[]; complete: boolean } {
   const root = realRoot(ctx.projectRoot);
   const isIgnored = ignoredBy(ctx);
   const files: string[] = [];
-  const start = under ? resolve(root, under) : root;
-  if (!inside(root, start)) return files;
-  const stack = [start];
-  while (stack.length > 0 && files.length < MAX_FILES_SCANNED) {
-    const dir = stack.pop()!;
-    let entries: string[];
+  const start = resolve(root, under);
+  // A symbolic link is never followed: it could lead out of the workspace
+  if (!inside(root, start) || !existsSync(start) || realpathSync(start) !== start) return { files, complete: true };
+  // Folder by folder from the top, so a workspace too large to list gives its own files first
+  const queue = [start];
+  for (let next = 0; next < queue.length; next++) {
+    const dir = queue[next]!;
+    let entries: Dirent[];
     try {
-      entries = readdirSync(dir).sort();
+      entries = readdirSync(dir, { withFileTypes: true });
     } catch {
       continue;
     }
     for (const entry of entries) {
-      const path = join(dir, entry);
-      let stats;
-      try {
-        stats = lstatSync(path);
-      } catch {
+      if (entry.isSymbolicLink()) continue;
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!SKIPPED_DIRS.has(entry.name) && !isIgnored(path)) queue.push(path);
         continue;
       }
-      // A symbolic link is never followed: it could lead out of the workspace
-      if (stats.isSymbolicLink()) continue;
-      if (stats.isDirectory()) {
-        if (!SKIPPED_DIRS.has(entry) && !isIgnored(path)) stack.push(path);
-        continue;
-      }
-      if (!stats.isFile() || isSecretFileName(entry) || isIgnored(path)) continue;
+      if (!entry.isFile() || isSecretFileName(entry.name) || isIgnored(path)) continue;
+      if (files.length >= MAX_FILES_LISTED) return { files: files.sort(), complete: false };
       files.push(relative(root, path).split(sep).join('/'));
-      if (files.length >= MAX_FILES_SCANNED) break;
     }
   }
-  return files.sort();
+  return { files: files.sort(), complete: true };
 }
 
 function cap(text: string): string {
@@ -124,14 +154,17 @@ function cap(text: string): string {
 /** Files whose workspace-relative path matches a glob (`src/**\/*.ts`). */
 export function verifierGlob(ctx: VerifierToolContext, pattern: string): string {
   if (!pattern.trim()) return 'glob needs a pattern, such as "src/**/*.ts".';
-  const matches = walkFiles(ctx).filter(file => matchesAnyGlob(file, [pattern.trim()]));
-  if (matches.length === 0) return `No file matches ${pattern}.`;
+  const { glob, under } = globInWorkspace(ctx, pattern);
+  const { files, complete } = walkFiles(ctx, under);
+  const matches = files.filter(file => matchesAnyGlob(file, [glob]));
+  const rest = complete ? '' : `\nOnly ${files.length} files were gone through, not all: a pattern that starts with a folder looks in that folder alone.`;
+  if (matches.length === 0) return `No file matches ${pattern}.${rest}`;
   const shown = matches.slice(0, 200);
-  return cap(`${matches.length} file${matches.length === 1 ? '' : 's'} match ${pattern}:\n${shown.join('\n')}${matches.length > shown.length ? `\n… and ${matches.length - shown.length} more` : ''}`);
+  return cap(`${matches.length} file${matches.length === 1 ? '' : 's'} match ${pattern}:\n${shown.join('\n')}${matches.length > shown.length ? `\n… and ${matches.length - shown.length} more` : ''}${rest}`);
 }
 
 /** Lines that match a regular expression (or the text as written, when it is not one), in files matching an optional glob. */
-export function verifierGrep(ctx: VerifierToolContext, pattern: string, pathGlob?: string): string {
+export async function verifierGrep(ctx: VerifierToolContext, pattern: string, pathGlob?: string): Promise<string> {
   if (!pattern) return 'grep needs a pattern.';
   let regex: RegExp;
   try {
@@ -140,10 +173,15 @@ export function verifierGrep(ctx: VerifierToolContext, pattern: string, pathGlob
     regex = new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   }
   const root = realRoot(ctx.projectRoot);
-  const files = walkFiles(ctx).filter(file => !pathGlob || matchesAnyGlob(file, [pathGlob]) || file.startsWith(pathGlob.replace(/\/+$/, '') + '/'));
+  const scope = pathGlob?.trim() ? globInWorkspace(ctx, pathGlob) : { glob: '', under: '' };
+  const listed = walkFiles(ctx, scope.under);
+  const inScope = listed.files.filter(file => !scope.glob || matchesAnyGlob(file, [scope.glob]) || file.startsWith(scope.glob.replace(/\/+$/, '') + '/'));
+  const changed = new Set(ctx.changed);
+  const files = [...inScope.filter(file => changed.has(file)), ...inScope.filter(file => !changed.has(file))].slice(0, MAX_FILES_SEARCHED);
   const lines: string[] = [];
   let total = 0;
-  for (const file of files) {
+  for (const [searched, file] of files.entries()) {
+    if (searched > 0 && searched % FILES_AT_A_TIME === 0) await new Promise(resume => setImmediate(resume));
     const absolute = join(root, file);
     try {
       if (statSync(absolute).size > MAX_FILE_BYTES) continue;
@@ -159,8 +197,10 @@ export function verifierGrep(ctx: VerifierToolContext, pattern: string, pathGlob
       continue;
     }
   }
-  if (total === 0) return `No line matches ${pattern}${pathGlob ? ` in ${pathGlob}` : ''}.`;
-  return cap(`${total} line${total === 1 ? '' : 's'} match:\n${lines.join('\n')}${total > lines.length ? `\n… and ${total - lines.length} more` : ''}`);
+  // A search that did not reach every file never says that there is nothing
+  const rest = files.length === inScope.length && listed.complete ? '' : `\nOnly ${files.length} files were searched, not all: give the "path" of a folder to search all of it.`;
+  if (total === 0) return `No line matches ${pattern}${pathGlob ? ` in ${pathGlob}` : ''}.${rest}`;
+  return cap(`${total} line${total === 1 ? '' : 's'} match:\n${lines.join('\n')}${total > lines.length ? `\n… and ${total - lines.length} more` : ''}${rest}`);
 }
 
 /** A range of lines of one file (1-based, inclusive). */

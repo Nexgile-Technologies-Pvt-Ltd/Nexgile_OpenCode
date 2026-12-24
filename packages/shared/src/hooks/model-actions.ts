@@ -289,7 +289,7 @@ export async function runVerifierHook(run: ModelHookRun & { tools: VerifierToolC
       }
       let answer: string;
       if (spentChars >= VERIFIER_RUN_MAX_CHARS) answer = 'This run has read as much as it may; answer with your verdict.';
-      else if (step.tool === 'grep') answer = verifierGrep(run.tools, step.pattern, step.path);
+      else if (step.tool === 'grep') answer = await verifierGrep(run.tools, step.pattern, step.path);
       else if (step.tool === 'glob') answer = verifierGlob(run.tools, step.pattern);
       else answer = verifierRead(run.tools, step.path, step.start, step.end);
       const room = Math.max(0, VERIFIER_RUN_MAX_CHARS - spentChars);

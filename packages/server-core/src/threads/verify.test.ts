@@ -44,6 +44,22 @@ describe('lookThenAnswer', () => {
     expect(prompts[1]).toContain('sum.test.js')
   })
 
+  it('in a worktree, says that the project folder a task names is this workspace', async () => {
+    const main = join(folder, 'shop')
+    const worktree = join(folder, 'worktree')
+    mkdirSync(main)
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Dev', '-c', 'user.email=dev@example.test', ...args], { cwd: main })
+    git('init', '-q', '-b', 'main')
+    git('commit', '-qm', 'init', '--allow-empty')
+    git('worktree', 'add', '-q', worktree)
+    writeFileSync(join(worktree, 'notes.md'), 'written by the thread\n')
+    const task = `In ${main}, write notes.md`
+    const { ask, prompts } = scripted(JSON.stringify({ tool: 'read', path: join(main, 'notes.md') }), '{"tool": "verdict", "ok": true}')
+    expect(await runVerifyCheck(ask, { asked: task, doneWhen: ['notes.md is there'], lastMessage: 'Done.' }, worktree)).toEqual({ state: 'passed' })
+    expect(prompts[0]).toContain('shop in the task means the root of this workspace')
+    expect(prompts[1]).toContain('written by the thread')
+  })
+
   it('stops after its last turn, and says why when there is no verdict', async () => {
     const { ask, prompts } = scripted(...Array.from({ length: 10 }, () => '{"tool": "glob", "pattern": "*"}'))
     const result = await lookThenAnswer({ ask, system: 's', question: 'q', tools: { projectRoot: folder }, accept: v => v })
