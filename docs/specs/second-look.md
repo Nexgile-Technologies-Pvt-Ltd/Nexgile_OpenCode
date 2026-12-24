@@ -37,7 +37,8 @@ shows the price afterwards. **Stop** ends it.
 
 **Nothing in the document changes by itself.** What you take over is a [suggestion](suggestions.md) that somebody accepts or
 rejects. A new rule goes after the last one of its section. In a document that has only one of the two sections of rules, it goes there. Once it is accepted, the lines of code the second look named are the evidence of the new words. An approved document takes none until it is opened for changes. The page shows what became of each: accepted,
-rejected, or that the rule has other words since. A suggestion that still waits is not made again by the next look.
+rejected, or that the rule has other words since. A suggestion that still waits is not made again by the next look. Words that another
+suggestion wants to change already get no second one: the page says that the rule was left; decide on the other one first.
 
 ### Rules that people confirmed
 
