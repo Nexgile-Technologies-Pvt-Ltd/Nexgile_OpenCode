@@ -1,0 +1,87 @@
+/**
+ * Keeps the values of secrets out of what an agent's tools answer.
+ *
+ * A workspace's secrets and a project's reach every command as environment variables, so `env`, a build that prints its
+ * settings or a failing `curl -v` puts their values into the tool's result: into the chat, its file on disk, what the
+ * AI provider is sent, and in front of everyone who can open the workspace. They are replaced by `[secret NAME]` there,
+ * which still tells the agent which value stood in that place.
+ *
+ * - The tools that read and change files are left as they are (`answersWithFileText`): an edit must match the file's
+ *   text. A command that prints a file is masked.
+ * - A value that ordinary text could hold is not masked (`isMaskable`): with `postgres` as a database password every
+ *   mention of PostgreSQL would become a placeholder.
+ * - This is against accidents. A command that wants to send a value somewhere can encode it first; what stops that is
+ *   the network allow-list (RUN-09).
+ *
+ * The names of the variables that are secret travel in `SECRET_ENV_NAMES_ENV` with the variables themselves.
+ */
+import { getExtraCommandEnv } from './extra-env.ts'
+
+/** Comma-separated names of the variables that hold secrets, in a session's `envOverrides` and the Pi subprocess. */
+export const SECRET_ENV_NAMES_ENV = 'NEXGILE_SECRET_ENV_NAMES'
+
+export type SecretMask = (text: string) => string
+
+const FILE_TOOLS = new Set(['Read', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'Grep', 'Glob', 'LS', 'Ls', 'Find'])
+
+/** Whether a tool answers with the text of files, which an edit has to match, or with their names. */
+export function answersWithFileText(toolName: string | undefined): boolean {
+  return FILE_TOOLS.has(toolName ?? '')
+}
+
+/** At least 8 characters, and not just a word: only letters count from 16. */
+function isMaskable(value: string): boolean {
+  return value.length >= 8 && (value.length >= 16 || !/^\p{L}+$/u.test(value))
+}
+
+/** The ways a value is printed: as it is, in JSON, in a URL, and line by line when it has several (a key file). */
+function formsOf(value: string): string[] {
+  const text = value.trim()
+  if (!isMaskable(text)) return []
+  const lines = text.includes('\n') ? text.split('\n').map(line => line.trim()).filter(line => line.length >= 16 && !line.startsWith('-----')) : []
+  return [value, text, JSON.stringify(text).slice(1, -1), encodeURIComponent(text.replace(/\p{Surrogate}/gu, '\uFFFD')), ...lines]
+}
+
+/** Replaces the values of `secrets` (name to value) in a text; null when there is nothing to replace. */
+export function createSecretMask(secrets: Readonly<Record<string, string>>): SecretMask | null {
+  const names = new Map<string, string>()
+  for (const [name, value] of Object.entries(secrets)) {
+    for (const form of formsOf(value)) if (!names.has(form)) names.set(form, name)
+  }
+  if (names.size === 0) return null
+  // The longest first: a value that holds another one is replaced as a whole
+  const forms = [...names].sort(([a], [b]) => b.length - a.length)
+  return (text) => {
+    let masked = text
+    for (const [form, name] of forms) if (masked.includes(form)) masked = masked.replaceAll(form, () => `[secret ${name}]`)
+    return masked
+  }
+}
+
+/** The variables of `env` that `SECRET_ENV_NAMES_ENV` names. */
+export function namedSecrets(env: Readonly<Record<string, string | undefined>> | undefined): Record<string, string> {
+  const secrets: Record<string, string> = {}
+  for (const name of (env?.[SECRET_ENV_NAMES_ENV] ?? '').split(',')) {
+    const value = env?.[name]
+    if (name && value) secrets[name] = value
+  }
+  return secrets
+}
+
+/** The mask of a session: the workspace's secrets (the cloud's; none on the desktop) and the project's, from its `envOverrides`. */
+export function sessionSecretMask(envOverrides: Readonly<Record<string, string | undefined>> | undefined): SecretMask | null {
+  return createSecretMask({ ...getExtraCommandEnv(), ...namedSecrets(envOverrides) })
+}
+
+/** `value` with `mask` applied to every text in it, however deep; the same object when nothing changed. */
+export function maskTexts<T>(value: T, mask: SecretMask): T {
+  if (typeof value === 'string') return mask(value) as T
+  if (Array.isArray(value)) {
+    const next = value.map(item => maskTexts(item, mask))
+    return next.some((item, i) => item !== value[i]) ? next as T : value
+  }
+  if (value === null || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return value
+  const entries = Object.entries(value)
+  const next = entries.map(([key, item]) => [key, maskTexts(item, mask)] as const)
+  return next.some(([, item], i) => item !== entries[i]![1]) ? Object.fromEntries(next) as T : value
+}

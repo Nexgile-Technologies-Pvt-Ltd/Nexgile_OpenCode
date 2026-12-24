@@ -51,6 +51,7 @@ import { artifactPromptPlace } from '../../artifacts/provenance'
 import { getArtifactsPolicy, getArtifactsPolicyState } from '@nexgile/shared/config/storage'
 import { artifactTypeRefusal } from '@nexgile/shared/artifacts/policy'
 import { getSessionReadScope, isThreadSession } from '@nexgile/shared/agent'
+import { SECRET_ENV_NAMES_ENV } from '@nexgile/shared/agent/secret-output'
 import { buildPrWatchToolCallbacks } from '../../pr-watch/tool-callbacks'
 import { getPrAutoFixMonitor, getPrWatchRegistry } from '../../handlers/rpc/pr-watch'
 import { buildDecisionToolCallbacks } from '../../decisions/tool-callbacks'
@@ -219,6 +220,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     // can't be set by a project, so the app's own entries below always win. Values are
     // never logged.
     let projectEnv: Record<string, string> = {}
+    let projectSecretNames: string[] = []
     // ART-35: the project's own "Create artifacts automatically" (undefined inherits the app's)
     let projectArtifactsAutoCreate: boolean | undefined
     if (managed.projectId) {
@@ -229,6 +231,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         if (project?.config.environment) {
           const { getCredentialManager } = await import('@nexgile/shared/credentials')
           projectEnv = await loadProjectEnv(getCredentialManager(), managed.workspace.id, project.config)
+          projectSecretNames = (project.config.environment.secretNames ?? []).filter(name => name in projectEnv)
           sessionLog.info(`Project environment for ${managed.id}: ${Object.keys(projectEnv).length} variable(s)`)
         }
       } catch (error) {
@@ -241,6 +244,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     const threadEnv = getThreadCommandEnv(managed.id) ?? {}
     const envOverrides: Record<string, string> = {
       ...projectEnv,
+      // Their values stay out of what the agent's tools answer (secret-output.ts)
+      ...(projectSecretNames.length > 0 ? { [SECRET_ENV_NAMES_ENV]: projectSecretNames.join(',') } : {}),
       ...threadEnv,
       NEXGILE_WORKSPACE_PATH: managed.workspace.rootPath,
       // Pass mini model to SDK subprocess so built-in tools like WebFetch

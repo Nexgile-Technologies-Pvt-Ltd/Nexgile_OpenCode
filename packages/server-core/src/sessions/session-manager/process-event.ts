@@ -36,6 +36,7 @@ import { lastUserMessageContent, buildActivationRetryMessage, labelSystemNotice 
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
 import { isAutoModel } from '@nexgile/shared/agent/model-router'
+import { answersWithFileText, sessionSecretMask } from '@nexgile/shared/agent/secret-output'
 import { artifactRefFromDelete, artifactRefFromToolResult, referenceArtifactCardVersion } from '../../artifacts/tool-callbacks'
 
 export async function processEvent(this: SessionManager, managed: ManagedSession, event: AgentEvent): Promise<void> {
@@ -347,7 +348,10 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
       const toolName = event.toolName || 'unknown'
 
       // Format absolute paths to relative paths for better readability
-      const rawFormattedResult = event.result ? formatPathsToRelative(event.result, managed.workingDirectory) : ''
+      // The values of secrets by their names: also in a failed command's output, which the Claude engine cannot replace
+      const mask = event.result && !answersWithFileText(toolName) ? sessionSecretMask(managed.envOverrides) : null
+      const result = mask ? mask(event.result) : event.result
+      const rawFormattedResult = result ? formatPathsToRelative(result, managed.workingDirectory) : ''
 
       // Safety net: prevent massive tool results from bloating session JSONL (protects all backends)
       const MAX_PERSISTED_RESULT_CHARS = 200_000 // ~50K tokens

@@ -170,6 +170,12 @@ the browser or language servers.
 
 - A new, replaced or deleted secret reaches new commands within about 30 seconds, and every command after a workspace
   starts. A command already running keeps the value it started with.
+- When a command prints a secret (`env`, a build that lists its settings), the agent, the chat and everyone who reads it
+  get `[secret NAME]` in place of the value. The agent can still use the variable. Three things to know: a value of
+  fewer than 8 characters, or of fewer than 16 with only letters, is not replaced, because ordinary text could hold it;
+  a file the agent opens is shown as it is, so do not write a secret into one; and your own terminal shows everything
+  you print. An agent that means to can still disguise a value: the workspace's
+  [allowed hosts](#network-access) decide where it could send it.
 - A workspace's own secret wins over an organisation secret with the same name.
 - A secret named like an AI provider variable (for example `ANTHROPIC_API_KEY`) is ignored, so a secret cannot replace
   the workspace's AI connection. The Name field warns you. Set the key in AI connections instead.

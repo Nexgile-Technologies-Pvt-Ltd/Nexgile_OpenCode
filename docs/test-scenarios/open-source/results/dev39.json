@@ -14,6 +14,13 @@
       "checked": "Shared connection with a dead key, last error, model removed during a chat, allowed models, starting permission, no own connections, delete, as a member. Not checked: 51 connections, two admins at once by hand, Nexgile's own model",
       "commit": "3dd95fa68",
       "at": "2026-12-24T12:45:22.674Z"
+    },
+    "cloud/scheduled-tasks": {
+      "outcome": "fixed",
+      "checked": "Clock-change nights (02:30 left out in spring, quarter-hourly paused in autumn, next run in the past), access level of a /schedule task; roles, time zone, wake, run now, history, failure, once, delete by hand",
+      "issue": 1111,
+      "commit": "38ba784c5",
+      "at": "2026-12-24T13:31:20.575Z"
     }
   },
   "unreachable": {},
@@ -45,6 +52,7 @@
       "handover.project.people",
       "handover.requests.list",
       "health.live",
+      "health.ready",
       "invitations.accept",
       "invitations.lookup",
       "keys.jwks",
@@ -135,8 +143,14 @@
       "artifacts:getPolicy",
       "artifacts:list",
       "artifacts:listForProject",
+      "automations:createSchedule",
+      "automations:delete",
       "automations:get",
+      "automations:getHistory",
       "automations:getLastExecuted",
+      "automations:runScheduleNow",
+      "automations:setEnabled",
+      "automations:updateSchedule",
       "browser-pane:answer-page-card",
       "browser-pane:capture-for-annotate",
       "browser-pane:create",

@@ -52,6 +52,7 @@ import { withStartupManagedAuthEnv } from '../config/llm-connections.ts'
 import { COMMAND_ENV_DENY_ENV, withoutDeniedEnv } from '../sandbox/command-env.ts'
 import { isSandboxForced } from '../sandbox/settings.ts'
 import { getExtraCommandEnv } from './extra-env.ts'
+import { SECRET_ENV_NAMES_ENV } from './secret-output.ts'
 import { PiSteerTracker } from './pi-agent/steer-tracker.ts'
 
 export { PI_BACKEND_SESSION_TOOL_NAMES } from './pi-agent/helpers.ts'
@@ -74,13 +75,17 @@ export function buildPiSubprocessEnv(input: {
   sessionDir?: string;
 }): NodeJS.ProcessEnv {
   const providerEnv = input.providerEnv ?? {};
+  const workspaceSecrets = getExtraCommandEnv();
+  const secretNames = [...Object.keys(workspaceSecrets), input.envOverrides?.[SECRET_ENV_NAMES_ENV]].filter(Boolean).join(',');
   return {
     // Without the runner's variables and the AI connections' credentials in the cloud (RUN-16); as is on the desktop
     ...withoutDeniedEnv(withStartupManagedAuthEnv(process.env)),
     ...getProxyEnvVars(),
     // The cloud runner's workspace secrets (RUN-04); empty on the desktop
-    ...getExtraCommandEnv(),
+    ...workspaceSecrets,
     ...input.envOverrides,
+    // Which of these are secret: the subprocess keeps their values out of what its tools answer
+    ...(secretNames ? { [SECRET_ENV_NAMES_ENV]: secretNames } : {}),
     ...input.awsEnv,
     ...providerEnv,
     // RUN-16: the subprocess needs the connection's provider variables, its Bash commands must not get them

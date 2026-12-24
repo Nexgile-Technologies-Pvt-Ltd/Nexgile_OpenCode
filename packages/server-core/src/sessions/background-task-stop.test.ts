@@ -71,6 +71,11 @@ describe('background tasks: stop from the chip, and live output', () => {
     managed.messages.push({ id: 'm1', role: 'tool', content: '', timestamp: 1, toolName: 'Bash', toolUseId: 'tu5', toolResult: `Command running in background with ID: b2. Output is being written to: ${out}. You will be notified when it completes.`, toolStatus: 'completed' })
     expect(await sm.getBackgroundTaskOutput('s5', 'b2', 'shell')).toEqual({ kind: 'text', text: 'line1\nline2\n', truncated: false })
     expect(await sm.getBackgroundTaskOutput('s5', 'unknown', 'shell')).toBeNull()
+
+    // A project secret the command printed is shown by its name
+    writeFileSync(out, 'password northwind-demo-2\n')
+    managed.envOverrides = { DB_PASSWORD: 'northwind-demo-2', NEXGILE_SECRET_ENV_NAMES: 'DB_PASSWORD' }
+    expect(await sm.getBackgroundTaskOutput('s5', 'b2', 'shell')).toMatchObject({ text: 'password [secret DB_PASSWORD]\n' })
   })
 
   it('forwards activity only for tasks with a chip', async () => {

@@ -820,8 +820,9 @@ export async function* chatTurn(
             }
           })))],
         }],
-        // Large MCP tool results (external servers, session tools) are saved to a file and
-        // summarized or previewed BEFORE the model sees them. API tools (api_*) are guarded in
+        // The values of secrets are replaced by their names (replaceToolOutput), and large MCP tool
+        // results (external servers, session tools) are saved to a file and summarized or previewed,
+        // BEFORE the model sees them. API tools (api_*) are guarded in
         // api-tools.ts already and come through unchanged.
         // No matcher on purpose: a PostToolUse hook that matches a tool also stops the CLI
         // (>=0.3.287) from detaching that call to the background when the user sends a message
@@ -835,7 +836,8 @@ export async function* chatTurn(
         // parallel on the original output; they act on different tools.
         PostToolUse: [{
           hooks: [
-            async (input) => this.guardLargeMcpToolOutput(input),
+            // Secrets by their names, large MCP outputs by a summary or preview
+            async (input) => this.replaceToolOutput(input),
             async (input) => this.pinCreatedPrHook(input),
             async (input) => this.enforceCommandTimeoutHook(input),
             // Agent ignore files (E6-4): Glob / Grep results without excluded paths

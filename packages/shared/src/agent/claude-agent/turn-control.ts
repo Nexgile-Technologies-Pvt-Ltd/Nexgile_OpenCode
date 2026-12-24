@@ -21,6 +21,7 @@ import { expandPath } from '../../utils/paths.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { getTerminalCommandTimeoutSeconds } from '../../config/storage.ts'
 import { commandTimeoutNote, isCommandTimeoutMessage } from '../core/command-timeout.ts'
+import { answersWithFileText, maskTexts, sessionSecretMask } from '../secret-output.ts'
 
 export function clearHistory(this: ClaudeAgent): void {
   this.pendingSteers.pause();
@@ -115,6 +116,25 @@ export async function enforceCommandTimeoutHook(this: ClaudeAgent, input: SdkAut
     if (hitLimit && isCommandTimeoutMessage(output)) note = commandTimeoutNote(limitSeconds, { canRunInBackground: true });
   }
   return note ? { continue: true, hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: note } } : { continue: true };
+}
+
+/**
+ * PostToolUse: what the model and the chat get of a tool's output. The values of the workspace's and the project's
+ * secrets are replaced by their names (`secret-output.ts`), and a large MCP output by its saved-file form. One hook,
+ * because the SDK runs hooks in parallel on the original output and two replacements would not add up.
+ * The output of a failed command cannot be replaced here; the chat's copy is masked when it is stored.
+ */
+export async function replaceToolOutput(this: ClaudeAgent, input: SdkAutomationInput): Promise<{
+  continue: boolean;
+  hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput: unknown };
+}> {
+  if (input.hook_event_name !== 'PostToolUse') return { continue: true };
+  const mask = answersWithFileText(input.tool_name) ? null : sessionSecretMask(this.config.envOverrides);
+  const response: unknown = input.tool_response;
+  const masked = mask ? maskTexts(response, mask) : response;
+  const guarded = await this.guardLargeMcpToolOutput(masked === response ? input : { ...input, tool_response: masked } as SdkAutomationInput);
+  if (guarded.hookSpecificOutput || masked === response) return guarded;
+  return { continue: true, hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: masked } };
 }
 
 /**

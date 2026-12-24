@@ -7,6 +7,7 @@ import { existsSync, readFileSync, writeFileSync, unlinkSync, readdirSync } from
 import { debug } from "../utils/debug";
 import { getProxyEnvVars } from "../config/proxy-env.ts";
 import { getExtraCommandEnv } from "./extra-env.ts";
+import { SECRET_ENV_NAMES_ENV } from "./secret-output.ts";
 import { withoutDeniedEnv } from "../sandbox/command-env.ts";
 import { SANDBOX_BASH_ENV_ENV } from "../sandbox/settings.ts";
 import { MANAGED_ANTHROPIC_AUTH_ENV_KEYS } from "../config/llm-connections.ts";
@@ -215,6 +216,8 @@ export function buildClaudeSubprocessEnv(
         // Propagate debug mode from argv flag OR existing env var
         NEXGILE_DEBUG: (process.argv.includes('--debug') || process.env.NEXGILE_DEBUG === '1') ? '1' : '0',
     };
+    // For this process, which masks the secrets in the tools' answers (`maskSecretsInToolOutput`)
+    delete env[SECRET_ENV_NAMES_ENV];
     // The cloud runner's start file of a command's bash (PATH of the tools in the home folder, Java's proxy). The CLI
     // reads it before each command of its Bash tool, inside the sandbox; BASH_ENV would reach what it starts outside too.
     const commandsFile = process.env[SANDBOX_BASH_ENV_ENV];

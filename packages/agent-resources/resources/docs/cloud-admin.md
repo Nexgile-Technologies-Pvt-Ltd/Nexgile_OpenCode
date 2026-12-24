@@ -53,6 +53,8 @@ workspace's own ones on **Workspaces** > **Secrets**.
 - An organisation secret reaches workspaces only when **Give to every workspace in this organisation** is on.
 - Workspaces get secrets as environment variables for the agent's commands, terminals and hooks, within about 30
   seconds of a change.
+- When a command prints a secret's value, the agent and the chat get `[secret NAME]` instead (values of 8 characters or
+  more). Your own terminal shows it, and so does a file it was written to.
 - Never put an AI provider's key in a secret: set it in the workspace's **Settings > AI**
   ([AI connections](./cloud-ai-connections.md)).
 

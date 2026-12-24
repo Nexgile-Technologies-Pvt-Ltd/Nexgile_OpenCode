@@ -629,6 +629,13 @@ export class ClaudeAgent extends BaseAgent {
     return turnControl.enforceCommandTimeoutHook.call(this, input)
   }
 
+  replaceToolOutput(input: SdkAutomationInput): Promise<{
+    continue: boolean;
+    hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput: unknown };
+  }> {
+    return turnControl.replaceToolOutput.call(this, input)
+  }
+
   guardLargeMcpToolOutput(input: SdkAutomationInput): Promise<{
     continue: boolean;
     hookSpecificOutput?: { hookEventName: 'PostToolUse'; updatedToolOutput: unknown };

@@ -6,6 +6,7 @@
  */
 
 import type { BackgroundTaskOutput, StopBackgroundTaskResult } from '@nexgile/shared/protocol'
+import { maskTexts, sessionSecretMask } from '@nexgile/shared/agent/secret-output'
 import { launchOutputFile, readBackgroundTaskOutput } from '../background-task-output'
 import { sessionLog } from './runtime'
 import type { RunningBackgroundTask, ManagedSession } from './managed-session'
@@ -53,7 +54,8 @@ export async function stopBackgroundTask(this: SessionManager, sessionId: string
  * What a background task of the session has written so far, digested for the chip's card: a
  * shell's output tail, or an agent's latest message and recent steps. The file is the one the SDK
  * reported on completion, else the `<taskId>.output` named in the launching tool call's result
- * (see launchOutputFile). Null when there is nothing to read yet.
+ * (see launchOutputFile). The values of secrets are replaced by their names, as in the
+ * chat. Null when there is nothing to read yet.
  */
 export async function getBackgroundTaskOutput(this: SessionManager, sessionId: string, taskId: string, kind?: 'agent' | 'shell' | 'workflow'): Promise<BackgroundTaskOutput | null> {
   const managed = this.sessions.get(sessionId)
@@ -61,7 +63,9 @@ export async function getBackgroundTaskOutput(this: SessionManager, sessionId: s
   const path = this.backgroundTaskOutputFile(managed, taskId)
   if (!path) return null
   try {
-    return await readBackgroundTaskOutput(path, kind)
+    const output = await readBackgroundTaskOutput(path, kind)
+    const mask = sessionSecretMask(managed.envOverrides)
+    return mask ? maskTexts(output, mask) : output
   } catch (error) {
     sessionLog.debug(`[bg-lifecycle] no readable output for task ${taskId} (${path}):`, error)
     return null

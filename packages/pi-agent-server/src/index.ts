@@ -140,6 +140,7 @@ import { createSandboxedBashOperations } from './sandboxed-bash.ts';
 import { createProfileBashToolDefinition } from './profile-shell.ts';
 import { withHookCommandEnv } from './hook-env-bash.ts';
 import { hookEnvDir } from '../../shared/src/hooks/env-file.ts';
+import { answersWithFileText, createSecretMask, maskTexts, namedSecrets, SECRET_ENV_NAMES_ENV } from '../../shared/src/agent/secret-output.ts';
 import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
 import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
 import { regionalProviderBaseUrl, toPiProviderId } from '../../shared/src/config/pi-provider-ids.ts';
@@ -1032,6 +1033,10 @@ async function toolHookText(
   return text ? `\n\n<tool_hooks>\n${text}\n</tool_hooks>` : null;
 }
 
+/** Keeps the values of the workspace's and the project's secrets out of the tools' answers; null when there are none. */
+const secretMask = createSecretMask(namedSecrets(process.env));
+delete process.env[SECRET_ENV_NAMES_ENV];
+
 function wrapToolsWithHooks(tools: ToolDefinition<any, any>[]): ToolDefinition<any, any>[] {
   return tools.map(tool => wrapSingleTool(tool));
 }
@@ -1079,10 +1084,13 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
     // timeout set (or lowered) bash's `timeout` and the command ran past it, Pi has killed it and
     // fails the call with "Command timed out after N seconds"; add which setting that was.
     const appliedTimeout = appliedCommandTimeout(sdkToolName, params as Record<string, unknown>, inputObj);
+    const mask = answersWithFileText(sdkToolName) ? null : secretMask;
     let rawResult: Awaited<ReturnType<typeof originalExecute>>;
     try {
-      rawResult = await originalExecute(toolCallId, inputObj, signal, onUpdate, ctx);
+      rawResult = await originalExecute(toolCallId, inputObj, signal, mask && onUpdate ? partial => onUpdate(maskTexts(partial, mask)) : onUpdate, ctx);
+      if (mask) rawResult = maskTexts(rawResult, mask);
     } catch (error) {
+      if (mask && error instanceof Error) error.message = mask(error.message);
       const failure = addCommandTimeoutNote(error, appliedTimeout);
       // Post Tool Use hooks (E7-2) also run on a failed call; their output joins the error.
       const hookText = await toolHookText(toolHooks, sdkToolName, inputObj, failure instanceof Error ? failure.message : String(failure), true, toolCallId);

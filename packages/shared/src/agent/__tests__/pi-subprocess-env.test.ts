@@ -4,6 +4,8 @@
  */
 import { afterEach, describe, expect, it } from 'bun:test'
 import { buildPiSubprocessEnv } from '../pi-agent.ts'
+import { setExtraCommandEnv } from '../extra-env.ts'
+import { SECRET_ENV_NAMES_ENV } from '../secret-output.ts'
 
 const KEYS = ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'AWS_ACCESS_KEY_ID', 'OPENAI_API_KEY']
 // What the app started with (the test runner's environment, read when the modules loaded).
@@ -44,5 +46,16 @@ describe('buildPiSubprocessEnv', () => {
     // A Bedrock connection's own IAM keys go in after the reset.
     expect(env.AWS_ACCESS_KEY_ID).toBe('AKIA_BEDROCK_CONNECTION')
     expect(env.NEXGILE_SESSION_DIR).toBe('/ws/sessions/s1')
+  })
+
+  it("names the workspace's and the project's secrets, whose values its tools do not answer with", () => {
+    expect(SECRET_ENV_NAMES_ENV in buildPiSubprocessEnv({ awsEnv: {} })).toBe(false)
+    setExtraCommandEnv(() => ({ DEPLOY_TOKEN: 'northwind-demo-1' }))
+    try {
+      const env = buildPiSubprocessEnv({ awsEnv: {}, envOverrides: { DB_PASSWORD: 'northwind-demo-2', [SECRET_ENV_NAMES_ENV]: 'DB_PASSWORD' } })
+      expect(env[SECRET_ENV_NAMES_ENV]).toBe('DEPLOY_TOKEN,DB_PASSWORD')
+    } finally {
+      setExtraCommandEnv(null)
+    }
   })
 })

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ClaudeAgent } from '../claude-agent.ts'
+import { SECRET_ENV_NAMES_ENV } from '../secret-output.ts'
 
 // Large MCP results used to be guarded only in the app's copy of the event, after the model had
 // already read the full result; the PostToolUse hook now replaces them before the model sees them.
@@ -62,5 +63,34 @@ describe('ClaudeAgent large MCP tool results', () => {
     expect(await agent().guardLargeMcpToolOutput(postToolUse('mcp__craft-kb__get_block', [{ type: 'text', text: smallJsonWithImage }]))).toEqual({ continue: true })
     expect(await agent().guardLargeMcpToolOutput(postToolUse('Bash', big))).toEqual({ continue: true })
     expect(summaries).toEqual([])
+  })
+
+  describe("the values of the project's secrets", () => {
+    const secretAgent = () => {
+      const instance = agent()
+      instance.config.envOverrides = { DB_PASSWORD: 'northwind-demo-2', [SECRET_ENV_NAMES_ENV]: 'DB_PASSWORD' }
+      return instance
+    }
+
+    it("are replaced by the secret's name in a command's output, which keeps its shape", async () => {
+      const response = { stdout: 'DB_PASSWORD=northwind-demo-2\nHOME=/root', stderr: '', interrupted: false }
+      expect(await secretAgent().replaceToolOutput(postToolUse('Bash', response))).toEqual({
+        continue: true,
+        hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: { ...response, stdout: 'DB_PASSWORD=[secret DB_PASSWORD]\nHOME=/root' } },
+      })
+    })
+
+    it('stay in the text of a file, which an edit has to match, and nothing is replaced without a secret in it', async () => {
+      expect(await secretAgent().replaceToolOutput(postToolUse('Read', { file: { content: 'pw=northwind-demo-2' } }))).toEqual({ continue: true })
+      expect(await secretAgent().replaceToolOutput(postToolUse('Bash', { stdout: 'HOME=/root' }))).toEqual({ continue: true })
+      expect(await agent().replaceToolOutput(postToolUse('Bash', { stdout: 'northwind-demo-2' }))).toEqual({ continue: true })
+    })
+
+    it('do not reach the summary of a large result either', async () => {
+      const output = await secretAgent().replaceToolOutput(postToolUse('mcp__github__list_issues', [{ type: 'text', text: `northwind-demo-2\n${big}` }]))
+      expect(JSON.stringify(output)).toContain('THE SUMMARY')
+      expect(summaries[0]).toContain('[secret DB_PASSWORD]')
+      expect(summaries[0]).not.toContain('northwind-demo-2')
+    })
   })
 })
