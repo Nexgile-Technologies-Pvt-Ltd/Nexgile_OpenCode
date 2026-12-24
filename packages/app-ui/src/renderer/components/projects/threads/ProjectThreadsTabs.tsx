@@ -670,7 +670,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         return (
           <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="coordinator-restarted">
             <RotateCcw className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>{t('threads.chat.coordinatorRestarted')}</span>
+            <span>{t(entry.running === false ? 'threads.chat.coordinatorRestartedIdle' : 'threads.chat.coordinatorRestarted')}</span>
           </li>
         )
       }

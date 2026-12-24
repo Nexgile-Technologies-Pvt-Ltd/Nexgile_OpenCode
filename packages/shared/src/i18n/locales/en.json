@@ -29424,6 +29424,7 @@
   "threads.chat.coordinator": "Coordinator",
   "threads.chat.coordinatorFailed": "The coordinator could not answer: {{detail}}",
   "threads.chat.coordinatorRestarted": "The coordinator was restarted. Its reply in progress was lost; threads are not affected.",
+  "threads.chat.coordinatorRestartedIdle": "The coordinator was restarted. It was writing no reply; threads are not affected.",
   "threads.chat.coordinatorStopped": "The coordinator's reply was stopped. Threads are not affected.",
   "threads.chat.delete": "Delete",
   "threads.chat.deleteConfirm": "Delete this message? Threads already started for it go on.",

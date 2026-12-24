@@ -656,6 +656,7 @@ export class ProjectCoordinator {
       at: new Date().toISOString(),
       kind: 'event',
       event: 'coordinator_restarted',
+      ...(turn ? {} : { running: false }),
     })
     this.host.log?.info(`[threads] coordinator of ${config.slug} restarted`)
     this.host.changed(workspaceId, config.id)

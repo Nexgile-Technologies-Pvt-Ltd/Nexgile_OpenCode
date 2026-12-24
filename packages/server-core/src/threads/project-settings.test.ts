@@ -276,6 +276,8 @@ describe('The coordinator on the project\'s settings (THR-21)', () => {
     expect(sessions.wakes.filter(w => w.sessionId === second).at(-1)!.text).toContain('Plan the release')
     const chat = readProjectChat(root, project.slug)
     expect(chat.map(e => e.kind === 'event' ? e.event : e.kind)).toEqual(['thread_card', 'user_message', 'coordinator_restarted', 'coordinator_message'])
+    // It was writing one, which the line in the chat says is lost
+    expect(chat.find(e => e.kind === 'event')).not.toHaveProperty('running')
     expect(chat.some(e => e.kind === 'event' && e.event === 'coordinator_failed')).toBe(false)
     // Threads are not affected.
     expect(states(project.slug)).toEqual({ Working: 'working' })
@@ -288,6 +290,8 @@ describe('The coordinator on the project\'s settings (THR-21)', () => {
     coordinator.postMessage('ws', project.slug, 'Hi')
     await coordinator.idle('ws', project.id)
     await coordinator.restart('ws', project.slug)
+    // No reply was lost, and the line in the chat does not say so
+    expect(readProjectChat(root, project.slug).at(-1)).toMatchObject({ kind: 'event', event: 'coordinator_restarted', running: false })
     expect(readThreadsIndex(root, project.slug).coordinatorSessionId).toBeUndefined()
     coordinator.postMessage('ws', project.slug, 'Again')
     await coordinator.idle('ws', project.id)

@@ -174,6 +174,15 @@ describe('thread events and first messages (THR-04)', () => {
   })
 })
 
+describe('a restarted coordinator (THR-21)', () => {
+  it('is told that its reply was lost only when it was writing one', () => {
+    const restarted = (running?: false): ProjectChatEntry => ({ id: 'e1', at: '2026-11-10T09:59:00.000Z', kind: 'event', event: 'coordinator_restarted', ...(running === false ? { running } : {}) })
+    const wake = (entry: ProjectChatEntry) => buildCoordinatorWake(input({ chat: [entry, person('msg_3', 'Next')], events: [{ kind: 'person', entry: person('msg_3', 'Next') }] }))
+    expect(wake(restarted())).toContain('the person restarted the coordinator; your reply in progress was lost')
+    expect(wake(restarted(false))).toContain('the person restarted the coordinator\n')
+  })
+})
+
 describe('a reply in the project chat', () => {
   const answer: ProjectChatEntry = { id: 'c1', at: '2026-11-10T09:59:00.000Z', kind: 'coordinator_message', text: 'I suggest Postgres or SQLite.' }
   const replying = (inReplyTo: NonNullable<Extract<ProjectChatEntry, { kind: 'user_message' }>['inReplyTo']>) =>

@@ -52,6 +52,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
+import { ProjectGoalLine } from './ProjectGoalLine'
 import { isProjectPinned } from '@/components/app-shell/SidebarHistory'
 import { Info_Alert, Info_Badge } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
@@ -570,6 +571,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
           )}
         </StyledDropdownMenuContent>
       </DropdownMenu>
+      <ProjectGoalLine goal={goal} />
       {archived && <Info_Badge>{t('projectArchive.archivedBadge')}</Info_Badge>}
     </div>
   )

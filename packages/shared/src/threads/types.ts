@@ -1034,7 +1034,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     /**
      * THR-24: `daily_cap` (the cap, in `count`), `idle_wake` (how long the thread sat idle, in
      * `minutes`, and about how many `tokens` it reads again), `continued_from_chat` (the chat's
-     * `title`, and whether it still `running`).
+     * `title`, and whether it still `running`). `coordinator_restarted`: `running` is false when the
+     * coordinator was writing no reply, so that none was lost.
      */
     count: z.number().int().nonnegative().optional(),
     minutes: z.number().int().nonnegative().optional(),
