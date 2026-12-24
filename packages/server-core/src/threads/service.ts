@@ -979,6 +979,9 @@ export class ThreadsService {
         return
       }
       th.doneWhen = lines
+      // Their lines stay, whatever is rewound after this, or was before and is undone
+      th.doneWhenTurns = undefined
+      if (th.rewound?.undo) th.rewound = { ...th.rewound, undo: { ...th.rewound.undo, doneWhen: undefined, doneWhenTurns: undefined } }
       th.verification = undefined
       // A report from before answers only the lines it names from now on (not by their place).
       if (th.lastReport) th.doneWhenSetAt = new Date().toISOString()
@@ -1126,7 +1129,9 @@ export class ThreadsService {
   /** The chat restored itself: what the thread noted since the message goes too (`ThreadRunner.chatCutBack`). */
   private async chatCut(workspaceId: string, chat: { slug: string; thread: ThreadRecord; messages: StepMessage[] }, messageId: string): Promise<void> {
     const message = chat.messages.find(m => m.id === messageId) as Message | undefined
-    if (message) await this.runner.chatCutBack(workspaceId, chat.slug, chat.thread.id, new Date(message.timestamp).toISOString())
+    if (!message) return
+    const kept = chat.messages.slice(0, chat.messages.indexOf(message as StepMessage)).findLast(m => m.role === 'user')
+    await this.runner.chatCutBack(workspaceId, chat.slug, chat.thread.id, new Date(message.timestamp).toISOString(), kept && new Date(kept.timestamp).toISOString())
   }
 
   // ─── A thread's app and recordings (THR-14) ───────────────────────────────

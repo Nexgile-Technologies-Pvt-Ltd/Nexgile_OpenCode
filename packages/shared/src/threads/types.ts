@@ -374,6 +374,8 @@ export type ThreadInboxMessage = z.infer<typeof threadInboxMessageSchema>
 /** What the person wrote in a thread's pane, or what the coordinator told it: kept on its record. */
 export const threadSaidSchema = z.object({ text: z.string(), at: isoTime })
 export type ThreadSaid = z.infer<typeof threadSaidSchema>
+/** A thread's "Done when" lines, and those met, as a turn of it began. */
+export const threadDoneWhenTurnSchema = z.object({ at: isoTime, lines: z.array(nonEmpty), met: z.array(z.string()) })
 /** The person's words a thread's record keeps (`personSaid`), and the longest each one is kept. */
 export const THREAD_PERSON_SAID_KEPT = 10
 export const THREAD_PERSON_SAID_MAX = 2_000
@@ -457,6 +459,10 @@ export const threadRewoundSchema = z.object({
     verification: threadVerificationSchema.optional(),
     secondOpinion: threadSecondOpinionSchema.optional(),
     doneWhenProgress: z.object({ working: z.string().optional(), met: z.array(z.string()), at: isoTime }).optional(),
+    /** Its lines and the person's words, with what the messages the rewind took away had added. */
+    doneWhen: z.array(nonEmpty).optional(),
+    doneWhenTurns: z.array(threadDoneWhenTurnSchema).optional(),
+    personSaid: z.array(threadSaidSchema).optional(),
     turnStart: threadTurnStartSchema.optional(),
     stopped: z.object({ reason: threadStopReasonSchema, at: isoTime, why: z.string().optional() }).optional(),
   }).optional().catch(undefined),
@@ -538,6 +544,11 @@ export const threadRecordSchema = z.object({
    * `done_when_progress` with `lines`): a report from before then answers only the lines it names.
    */
   doneWhenSetAt: isoTime.optional(),
+  /**
+   * THR-12: its lines, and which of them were met, as its turns began (oldest first, one entry until something changes, at
+   * most `REWIND_MAX_POINTS`): a rewind goes back to them. The person's Edit starts it over: their lines stay.
+   */
+  doneWhenTurns: z.array(threadDoneWhenTurnSchema).optional().catch(undefined),
   labels: z.array(nonEmpty),
   /** Working: its session has a turn running. Cleared when the turn ends. */
   running: z.boolean().optional(),

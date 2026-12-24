@@ -75,6 +75,43 @@ export function rewindRefusalNow(thread: Pick<ThreadRecord, 'running' | 'needsYo
   return undefined
 }
 
+type AskedOfThread = Pick<ThreadRecord, 'doneWhen' | 'doneWhenProgress' | 'doneWhenTurns' | 'personSaid'>
+const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((item, i) => item === b[i])
+
+/** A turn of the thread begins: where its "Done when" lines stand, for a rewind to before it. */
+export function noteDoneWhenTurn(thread: AskedOfThread, at: string): void {
+  const turn = { at, lines: [...thread.doneWhen], met: [...(thread.doneWhenProgress?.met ?? [])] }
+  const last = thread.doneWhenTurns?.at(-1)
+  if (last && sameList(last.lines, turn.lines) && sameList(last.met, turn.met)) return
+  thread.doneWhenTurns = [...(thread.doneWhenTurns ?? []), turn].slice(-REWIND_MAX_POINTS)
+}
+
+/**
+ * What was asked of the thread from its message of `messageAt` on goes with that message: the lines it added to its "Done
+ * when" for it, the lines it met since, and the person's words themselves. Kept, they would send the thread back for work
+ * that the person took back. `keptAt`: when the last message arrived that stays. Returns what an undo puts back.
+ */
+export function takeBackAsked(thread: AskedOfThread, messageAt: string, keptAt?: string): Partial<AskedOfThread> {
+  const before: Partial<AskedOfThread> = {
+    doneWhen: thread.doneWhen,
+    ...(thread.doneWhenProgress ? { doneWhenProgress: thread.doneWhenProgress } : {}),
+    ...(thread.doneWhenTurns ? { doneWhenTurns: thread.doneWhenTurns } : {}),
+    ...(thread.personSaid ? { personSaid: thread.personSaid } : {}),
+  }
+  const turn = thread.doneWhenTurns?.findLast(t => t.at <= messageAt)
+  if (turn) {
+    thread.doneWhen = turn.lines
+    thread.doneWhenProgress = turn.met.length ? { met: turn.met, at: turn.at } : undefined
+    thread.doneWhenTurns = thread.doneWhenTurns!.filter(t => t.at <= turn.at)
+  } else if (thread.doneWhenProgress && thread.doneWhenProgress.at >= messageAt) {
+    thread.doneWhenProgress = undefined
+  }
+  // The person's words are noted a moment before their message is in the chat
+  const said = keptAt ? thread.personSaid?.filter(words => words.at <= keptAt) : undefined
+  thread.personSaid = said?.length ? said : undefined
+  return before
+}
+
 /** A message of the thread's session, as far as rewinding needs it. */
 export interface RewindMessage {
   id: string

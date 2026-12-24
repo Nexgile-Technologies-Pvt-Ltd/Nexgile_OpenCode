@@ -283,6 +283,13 @@ export async function restoreCheckpoint(this: SessionManager, sessionId: string,
     managed.branchFromSdkTurnId = undefined
   }
 
+  // What the context holds was counted with the part that is gone: old until the next turn counts again, and no warning
+  if (managed.tokenUsage?.contextUsage) {
+    const contextUsage = { ...managed.tokenUsage.contextUsage, isStale: true }
+    managed.tokenUsage = { ...managed.tokenUsage, contextUsage }
+    this.sendEvent({ type: 'usage_update', sessionId, tokenUsage: { inputTokens: managed.tokenUsage.inputTokens, contextWindow: managed.tokenUsage.contextWindow, contextUsage } }, managed.workspace.id)
+  }
+
   clearActiveCheckpointTurn(managed.id)
   if (undo) {
     // The dropped turns' checkpoints stay until the undo is let go of (an undo brings them back).

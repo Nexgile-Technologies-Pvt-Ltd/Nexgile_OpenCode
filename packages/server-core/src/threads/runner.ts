@@ -58,7 +58,7 @@ import { replyPreviewText } from '@nexgile/shared/sessions/reply-to'
 import { LONG_SIDE_REQUEST_MAX_TOKENS, setThreadApprovals, setThreadBranches, setThreadCommandEnv, setThreadFolderAccess, setThreadMergeGrant, setThreadReportCallbacks, setThreadReviewRequest } from '@nexgile/shared/agent'
 import type { ThreadApprovalGrant } from '@nexgile/shared/agent/core/thread-approval-rules'
 import type { ThreadReviewRequest } from '@nexgile/shared/agent'
-import { conversationRewoundNote, REWIND_MAX_POINTS, RewindRefusal, rewindRefusalNow, rewindPointsByMessage, rewindsFiles, type RewindMessage } from '@nexgile/shared/threads/rewind'
+import { conversationRewoundNote, noteDoneWhenTurn, REWIND_MAX_POINTS, RewindRefusal, rewindRefusalNow, rewindPointsByMessage, rewindsFiles, takeBackAsked, type RewindMessage } from '@nexgile/shared/threads/rewind'
 import type { ThreadRewindMode } from '@nexgile/shared/threads/types'
 import { askCoveredByAllowForThread, sameAsks, THREAD_QUESTION_SUGGESTIONS_MAX, threadOwnBranches, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
 import { getModeBySlug, COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
@@ -484,6 +484,8 @@ export class ThreadRunner {
   private readonly coordinatorStops = new Map<string, string>()
   /** THR-07: the person's messages to a thread being taken in, one after another (by thread id). */
   private readonly personSends = new Map<string, Promise<unknown>>()
+  /** Chats of threads that condense themselves now (`/compact`), and when each is done: no turn of the thread. */
+  private readonly compacting = new Map<string, Promise<unknown>>()
   /**
    * A thread's turn that has started but not yet handed its message to the thread's chat (its
    * worktree comes back and is set up first; `handOver`): the person's words written meanwhile go
@@ -1558,6 +1560,7 @@ export class ThreadRunner {
         const at = new Date(this.host.now?.() ?? Date.now()).toISOString()
         this.patch(project, threadId, th => { th.doneWhenProgress = carried.length ? { met: carried, at } : undefined })
       }
+      this.patch(project, threadId, th => noteDoneWhenTurn(th, new Date().toISOString()))
       const live = thread.sessionId ? this.bySession.get(thread.sessionId) : undefined
       if (live) live.checklist = undefined
       const dir = thread.worktree && !thread.worktreeRemovedAt
@@ -2068,6 +2071,34 @@ export class ThreadRunner {
     }
   }
 
+  /**
+   * `/compact` in a thread's chat, also from its context meter: the chat condenses itself. It asks nothing of the thread,
+   * so what the thread came to (its report, its checks, how it stands) stays, and nobody is told.
+   */
+  private async compactChat(workspaceId: string, project: LoadedProject, thread: ThreadRecord): Promise<void> {
+    const refusal = rewindRefusalNow(thread)
+    if (refusal) {
+      const why = { working: 'It is working: compact its chat once its turn is over.', waiting: 'It waits on your answer: answer it first.', resolved: 'It is resolved: reopen it first.', no_session: 'It has not started yet.' } as Record<string, string>
+      throw new Error(why[refusal] ?? refusal)
+    }
+    const sessionId = thread.sessionId!
+    if (this.compacting.has(sessionId)) return
+    // Its agent starts in its worktree
+    await this.roomToComeBack(workspaceId, project, thread)
+    await this.worktreeBack(workspaceId, project, thread.id)
+    if (thread.rewound) {
+      // The conversation moves on: the rewind can no longer be undone
+      const top = thread.worktree ? await this.review.topOf(this.threadOf(project, thread.id).worktree!).catch(() => null) : null
+      await this.letGoOfRewind(top, thread)
+      this.patch(project, thread.id, th => { th.rewound = undefined })
+      this.host.changed(workspaceId, project.config.id)
+    }
+    const done = this.host.sessions.sendMessage(sessionId, '/compact').catch((error: unknown) => {
+      this.host.log?.warn(`[threads] ${project.config.slug}: the chat of thread ${thread.id} was not compacted: ${error instanceof Error ? error.message : String(error)}`)
+    }).finally(() => { this.compacting.delete(sessionId) })
+    this.compacting.set(sessionId, done)
+  }
+
   private async takePersonWords(
     workspaceId: string,
     projectIdOrSlug: string,
@@ -2091,6 +2122,12 @@ export class ThreadRunner {
     if (thread.movedToFolderAt) throw new Error('This thread moved back to your folder as a chat. Write to it there.')
     let words = text.trim()
     if (!words) throw new Error('A message needs words.')
+    if (/^\/compact$/i.test(words)) {
+      await this.compactChat(workspaceId, project, thread)
+      return 'resumed'
+    }
+    // Words that follow a /compact start their turn once it is done
+    if (thread.sessionId) await this.compacting.get(thread.sessionId)?.catch(() => undefined)
     const at = new Date().toISOString()
     // Its record keeps what the person wrote: the coordinator's table shows it, Verify threads weighs it.
     const said = keepPersonSaid(thread.personSaid, words, at)
@@ -2908,6 +2945,7 @@ export class ThreadRunner {
     const gone = (thread.rewindPoints ?? []).filter(p => p.at >= cutoff).map(p => p.commit)
     const at = new Date().toISOString()
     const messageAt = new Date(message.timestamp).toISOString()
+    const keptAt = new Date(prompts[prompts.indexOf(message) - 1]!.timestamp).toISOString()
     const rewound = this.patch(project, threadId, th => {
       th.running = undefined
       th.needsYou = undefined
@@ -2919,15 +2957,13 @@ export class ThreadRunner {
         ...(gone.length ? { droppedPoints: gone } : {}),
         ...(th.verification ? { verification: th.verification } : {}),
         ...(th.secondOpinion ? { secondOpinion: th.secondOpinion } : {}),
-        ...(th.doneWhenProgress && th.doneWhenProgress.at >= messageAt ? { doneWhenProgress: th.doneWhenProgress } : {}),
+        ...takeBackAsked(th, messageAt, keptAt),
         ...(th.turnStart ? { turnStart: th.turnStart } : {}),
         ...(th.stopped && th.stopped.reason !== 'rewound' ? { stopped: th.stopped } : {}),
       }
       th.stopped = { reason: 'rewound', at }
       th.rewound = { at, messageAt, mode, ...(undo ? { ref: undo.ref, point: point!.commit } : {}), undo: before }
       if (th.lastReport && th.lastReport.at >= messageAt) th.lastReport = undefined
-      // What it said it had met in the part that is gone is not met any more
-      if (th.doneWhenProgress && th.doneWhenProgress.at >= messageAt) th.doneWhenProgress = undefined
       th.verification = undefined
       th.secondOpinion = undefined
       th.turnStart = undefined
@@ -2995,7 +3031,7 @@ export class ThreadRunner {
    * that message's checkpoint knew. What the thread noted from then on goes with it (its report, its
    * checks, the lines it said are met), and the project chat and the coordinator are told.
    */
-  async chatCutBack(workspaceId: string, projectIdOrSlug: string, threadId: string, messageAt: string): Promise<void> {
+  async chatCutBack(workspaceId: string, projectIdOrSlug: string, threadId: string, messageAt: string, keptAt?: string): Promise<void> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     const before = this.threadOf(project, threadId)
@@ -3006,7 +3042,7 @@ export class ThreadRunner {
     const at = new Date().toISOString()
     const cut = this.patch(project, threadId, th => {
       if (th.lastReport && th.lastReport.at >= messageAt) th.lastReport = undefined
-      if (th.doneWhenProgress && th.doneWhenProgress.at >= messageAt) th.doneWhenProgress = undefined
+      takeBackAsked(th, messageAt, keptAt)
       th.verification = undefined
       th.secondOpinion = undefined
       th.turnStart = undefined
@@ -3094,6 +3130,9 @@ export class ThreadRunner {
       if (before.verification) th.verification = before.verification
       if (before.secondOpinion) th.secondOpinion = before.secondOpinion
       if (before.doneWhenProgress) th.doneWhenProgress = before.doneWhenProgress
+      if (before.doneWhen) th.doneWhen = before.doneWhen
+      if (before.doneWhenTurns) th.doneWhenTurns = before.doneWhenTurns
+      if (before.personSaid) th.personSaid = before.personSaid
       if (before.turnStart) th.turnStart = before.turnStart
       if (rewound.mode === 'conversation' && th.pendingNotes) {
         const note = conversationRewoundNote()
@@ -3147,7 +3186,7 @@ export class ThreadRunner {
 
   private ended(evt: Pick<SessionCompletionEvent, 'sessionId' | 'workspaceId' | 'reason' | 'finalText' | 'backgroundWorkRunning' | 'refused'>): void {
     const live = this.bySession.get(evt.sessionId)
-    if (!live) return
+    if (!live || this.compacting.has(evt.sessionId)) return
     // Background agents still running wake the session for another turn: not done yet.
     if (evt.reason === 'complete' && (evt.backgroundWorkRunning ?? 0) > 0 && !live.report) return
     let project: LoadedProject

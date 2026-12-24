@@ -97,6 +97,16 @@ describe('session checkpoints', () => {
     expect(userIds(managed)).toEqual([brief!])
   })
 
+  it('calls the count of the context old once a part of the conversation is gone', async () => {
+    const managed = await session('meter')
+    await sm.sendMessage(managed.id, 'write a.txt one')
+    await sm.sendMessage(managed.id, 'write a.txt two')
+    managed.tokenUsage = { inputTokens: 5, outputTokens: 0, totalTokens: 5, contextTokens: 0, costUsd: 0, contextUsage: { usedTokens: 92_000, limitTokens: 115_000, limitKind: 'compaction', isEstimate: true, isStale: false, canCompact: true } }
+    await sm.restoreCheckpoint(managed.id, userIds(managed)[1]!)
+    expect(managed.tokenUsage.contextUsage).toMatchObject({ usedTokens: 92_000, isStale: true })
+    expect(events.findLast(e => e.type === 'usage_update')).toMatchObject({ sessionId: managed.id, tokenUsage: { contextUsage: { isStale: true } } })
+  })
+
   it('offers nothing to revert after an edit that wrote nothing', async () => {
     const managed = await session('failed-edit')
     await sm.sendMessage(managed.id, 'write a.txt one')

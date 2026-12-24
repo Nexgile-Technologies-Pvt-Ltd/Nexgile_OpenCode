@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'bun:test'
 import {
-  REWIND_REFUSALS, rewindOptions, rewindPointsByMessage, rewindRefusalNow, threadPointRef, threadRewindRef, type RewindMessage,
+  noteDoneWhenTurn, REWIND_REFUSALS, rewindOptions, rewindPointsByMessage, rewindRefusalNow, takeBackAsked, threadPointRef, threadRewindRef, type RewindMessage,
 } from '../rewind.ts'
 import { needsYouKeys } from '../overview.ts'
 import { orderProjectChat, threadState } from '../state.ts'
@@ -133,5 +133,29 @@ describe('the project chat after a rewind', () => {
       report('later', 12),
     ] as unknown as ProjectChatEntry[]
     expect(orderProjectChat(chat).map(e => e.id)).toEqual(['card', 'before', 'later', 'other', 'ev'])
+  })
+})
+
+describe('what was asked of a thread, through a rewind (#1112)', () => {
+  type Asked = Parameters<typeof noteDoneWhenTurn>[0]
+
+  it('notes the lines as a turn begins, once until they change', () => {
+    const th: Asked = { doneWhen: ['a'] }
+    noteDoneWhenTurn(th, iso(0))
+    noteDoneWhenTurn(th, iso(5))
+    th.doneWhenProgress = { met: ['a'], at: iso(6) }
+    noteDoneWhenTurn(th, iso(10))
+    expect(th.doneWhenTurns).toEqual([{ at: iso(0), lines: ['a'], met: [] }, { at: iso(10), lines: ['a'], met: ['a'] }])
+  })
+
+  it('goes back to the lines of that moment; without a note of it (the person edited them) they stay', () => {
+    const said = [{ text: 'first', at: iso(4) }, { text: 'second', at: iso(9) }]
+    const th: Asked = { doneWhen: ['a', 'b'], doneWhenProgress: { met: ['a'], at: iso(11) }, doneWhenTurns: [{ at: iso(10), lines: ['a'], met: [] }, { at: iso(15), lines: ['a', 'b'], met: [] }], personSaid: said }
+    const edited: Asked = { ...structuredClone(th), doneWhenTurns: undefined }
+    const before = takeBackAsked(th, iso(12), iso(5))
+    expect(th).toEqual({ doneWhen: ['a'], doneWhenProgress: undefined, doneWhenTurns: [{ at: iso(10), lines: ['a'], met: [] }], personSaid: [said[0]!] })
+    expect(before).toMatchObject({ doneWhen: ['a', 'b'], personSaid: said })
+    takeBackAsked(edited, iso(11), iso(5))
+    expect(edited).toMatchObject({ doneWhen: ['a', 'b'], doneWhenProgress: undefined })
   })
 })

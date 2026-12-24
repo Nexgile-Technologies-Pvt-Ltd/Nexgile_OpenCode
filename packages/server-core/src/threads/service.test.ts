@@ -130,7 +130,10 @@ describe('Done when (THR-06)', () => {
   it('saves the lines from the card, clears the check, and tells a started thread', () => {
     const project = createProject(root, { name: 'Shop' })
     const thread = addThread(project.slug, { doneWhen: ['npm test passes'], verification: { state: 'passed', rounds: 0, at: new Date().toISOString() } })
+    updateThreads(root, project.slug, threads => { threads.find(t => t.id === thread.id)!.doneWhenTurns = [{ at: '2026-11-10T10:00:00.000Z', lines: ['Old'], met: [] }] })
     const saved = service().setDoneWhen('ws', project.id, thread.id, '- npm test passes\n\n2. GET /health returns 200 \n')
+    // A rewind after this does not bring the old lines back
+    expect(saved.doneWhenTurns).toBeUndefined()
     expect(saved.doneWhen).toEqual(['npm test passes', 'GET /health returns 200'])
     const after = readThreadsIndex(root, project.slug).threads[0]!
     expect(after.verification).toBeUndefined()

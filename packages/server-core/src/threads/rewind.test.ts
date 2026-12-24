@@ -431,6 +431,52 @@ describe('Rewind to here', () => {
     expect(get(th.id).rewound).toBeDefined()
   })
 
+  // A thread rewound to before "and add a second sentence" kept the line it had made of it, and the person's words: the
+  // check before review would have sent it back for work that was taken back (#1112)
+  it('what the message had asked for goes with it: the lines it added, those it met, and the person\'s words', async () => {
+    const { id } = add()
+    updateThreads(root, project.slug, threads => { threads.find(t => t.id === id)!.doneWhen = ['It is two'] })
+    await runner.schedule('ws', project.id)
+    const session = get(id).sessionId!
+    const callbacks = () => getThreadReportCallbacks(session)!
+    await callbacks().progress!({ met: [1] })
+    await callbacks().report({ outcome: 'finished', summary: 'Made it two.', did: '', done_when: [{ line: 'It is two', met: true, how: 'read it' }] })
+    sessions.end(session)
+    await runner.settled()
+    await Bun.sleep(5)
+    const ask = async (words: string) => {
+      await runner.sendFromPerson('ws', project.id, id, words)
+      await settle()
+      const message = messagesOf(get(id)).filter(m => m.role === 'user').at(-1)!.id
+      await callbacks().progress!({ lines: ['It is two', words], working_on: 2 })
+      sessions.end(session)
+      await runner.settled()
+      await Bun.sleep(5)
+      return message
+    }
+    const second = await ask('It names the rope')
+    const asked = get(id)
+    expect(asked.doneWhen).toEqual(['It is two', 'It names the rope'])
+    expect(asked.personSaid?.map(said => said.text)).toEqual(['It names the rope'])
+
+    const rewound = await runner.rewindThread('ws', project.id, id, second, 'conversation', messagesOf(asked))
+    expect(rewound.doneWhen).toEqual(['It is two'])
+    expect(rewound.doneWhenProgress?.met).toEqual(['It is two'])
+    expect(rewound.personSaid).toBeUndefined()
+
+    const undone = await runner.undoRewind('ws', project.id, id)
+    expect(undone.doneWhen).toEqual(['It is two', 'It names the rope'])
+    expect(undone.personSaid?.map(said => said.text)).toEqual(['It names the rope'])
+
+    // The chat's own restore, and an earlier message of the person's that stays
+    const third = messagesOf(get(id)).length
+    await ask('It names the knot')
+    const [kept, gone] = messagesOf(get(id)).filter((m, index) => m.role === 'user' && index >= third - 2).map(m => new Date(m.timestamp).toISOString())
+    await runner.chatCutBack('ws', project.id, id, gone!, kept)
+    expect(get(id).doneWhen).toEqual(['It is two', 'It names the rope'])
+    expect(get(id).personSaid?.map(said => said.text)).toEqual(['It names the rope'])
+  })
+
   it('resolving the thread lets go of its checkpoints', async () => {
     const { th, place } = await twoTurns()
     expect(sh(place, ['for-each-ref', '--format=%(refname)', threadPointRefs(th.id)]).split('\n')).toHaveLength(2)
@@ -541,5 +587,39 @@ describe('Restore and Edit in the chat of a thread', () => {
     expect(threadState(get(th.id))).toBe('working')
     expect(sh(place, ['log', '--format=%s', '-1'])).toBe('one')
     sessions.end(th.sessionId!)
+  })
+})
+
+// The context meter's "Compact context" sends /compact. In a finished thread's chat it was taken for work: the thread's
+// report was replaced by "Ended without a report", it stood as Blocked and its coordinator was woken (#1112)
+describe('/compact in the chat of a thread', () => {
+  it('condenses the chat and leaves the thread as it was', async () => {
+    const { th, second } = await twoTurns()
+    const reports = () => readProjectChat(root, project.slug).filter(e => e.kind === 'thread_report').length
+    const before = { thread: get(th.id), reports: reports() }
+    await runner.sendFromPerson('ws', project.id, th.id, '/compact')
+    expect(sessions.texts.get(th.sessionId!)!.at(-1)).toBe('/compact')
+    expect(sessions.turnNotes.get(th.sessionId!)!.at(-1)).toBeUndefined()
+    // Words that come meanwhile are the thread's next turn, and it is theirs that ends
+    const next = runner.sendFromPerson('ws', project.id, th.id, 'Now four')
+    await settle()
+    expect(get(th.id)).toEqual(before.thread)
+    sessions.end(th.sessionId!, 'complete', '')
+    expect(await next).toBe('resumed')
+    await settle()
+    expect(threadState(get(th.id))).toBe('working')
+    expect(reports()).toBe(before.reports)
+    await expect(runner.sendFromPerson('ws', project.id, th.id, '/compact')).rejects.toThrow('It is working')
+    sessions.end(th.sessionId!, 'complete', 'Four.')
+    await runner.settled()
+    expect(reports()).toBe(before.reports + 1)
+
+    // A rewind can no longer be undone once the conversation is condensed
+    await runner.rewindThread('ws', project.id, th.id, second, 'files', messagesOf(th))
+    await runner.sendFromPerson('ws', project.id, th.id, '/compact')
+    sessions.end(th.sessionId!, 'complete', '')
+    await settle()
+    expect(get(th.id).rewound).toBeUndefined()
+    expect(threadStateLabelKey(get(th.id))).toBe('threads.state.rewound')
   })
 })
