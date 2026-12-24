@@ -44,7 +44,7 @@ import { FiltersBar, type ContextTargetsSource } from './FiltersBar'
 import { BOARD_FOLDED, BOARD_PAGE, boardField, CARD_FIELDS, foldedColumns } from './model/board-model'
 import { createLiveBatcher, eventKind } from './model/live'
 import { COLUMNS, DEFAULT_COLUMNS, fieldsFor, MY_WORK_CHOICES, MY_WORK_COLUMNS, nextSort, TABLE_COLUMNS, toggleColumn, type CellEdit, type ColumnChoice } from './model/columns'
-import { BUILT_IN_KINDS, builtInState, DEFAULT_BUILT_IN, EMPTY_VIEW_STATE, isBuiltIn, MY_WORK_DEFAULT, readViewSearch, sameQuery, savedQueryOf, viewSearch, type ViewKind, type ViewState } from './model/query-url'
+import { BUILT_IN_KINDS, builtInState, DEFAULT_BUILT_IN, EMPTY_VIEW_STATE, isBuiltIn, MY_WORK_DEFAULT, readViewSearch, sameQuery, savedQueryOf, unscheduledFilters, viewSearch, type ViewKind, type ViewState } from './model/query-url'
 import { shiftAnchor, todayOf, windowFilter, windowOf } from './model/roadmap-layout'
 import { hasOwnQuery, layoutOf, openSaved, viewChanged } from './model/saved-views'
 import { rowsOf, withProjectRows } from './model/sections'
@@ -352,7 +352,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     else if (kind === 'roadmap') {
       // a window outside the view's own dates filter shows nothing: an impossible range reads nothing
       store.setQuery({ filters: state.filters, sort: ['start_date'], group: null, fields: ROADMAP_FIELDS, extra: { dates: dates ?? '1970-01-01..1970-01-01' } }, new Set())
-      side?.setQuery({ filters: state.filters, sort: [], group: null, fields: ['title', 'status', 'phaseId'], extra: { dated: false } }, new Set())
+      side?.setQuery({ filters: unscheduledFilters(state.filters), sort: [], group: null, fields: ['title', 'status', 'phaseId'], extra: { dated: false } }, new Set())
     } else store.setQuery({ filters: state.filters, sort: state.sort, group, fields: tableFields }, collapsed)
   }, [store, side, kind, state.filters, state.sort, group, tableFields, boardFields, dates, collapsed, pending])
   const queryKey = `${viewSearch({ ...state, view: null })}`

@@ -112,10 +112,21 @@ export function builtInState(view: BuiltInView): ViewState {
   }
 }
 
+/** The statuses of an item that is still to do. */
+const OPEN_STATUSES: NonNullable<ViewState['filters']['status']> = ['backlog', 'ready', 'blocked', 'in_progress', 'in_review']
+
+/**
+ * What the roadmap's Unscheduled list reads: what is left to plan. An item that is Done or Canceled needs no dates any
+ * more, so it is there only when the person's own status filter asks for it.
+ */
+export function unscheduledFilters(filters: ViewState['filters']): ViewState['filters'] {
+  return filters.status?.length ? filters : { ...filters, status: OPEN_STATUSES }
+}
+
 /** "My work"'s own default: items assigned to me that are not Done or Canceled, project by project. */
 export const MY_WORK_DEFAULT: ViewState = {
   view: null,
-  filters: { status: ['backlog', 'ready', 'blocked', 'in_progress', 'in_review'] },
+  filters: { status: OPEN_STATUSES },
   sort: [],
   group: null,
 }

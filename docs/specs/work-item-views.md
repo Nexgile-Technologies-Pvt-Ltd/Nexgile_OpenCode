@@ -212,7 +212,8 @@ The roadmap (`/o/<org>/specs/<KEY>/items/roadmap`) shows the items with dates as
   to type its dates (and pick its phase).
 - **Dependency lines** go from an item to the items that wait for it. A line is red and dashed when the waiting item
   starts before the item it waits for is due.
-- **Unscheduled** beside the chart lists the items without dates. Drag one onto the chart to give it dates (five days
+- **Unscheduled** beside the chart lists the items without dates that are still to do (Done and Canceled ones only when
+  the status filter asks for them). Drag one onto the chart to give it dates (five days
   from where you drop it, and the lane's phase in phase lanes), or use its **Schedule…** button.
 - Only the items whose dates fall in the time shown are read and only the bars in view are drawn, so a project with
   thousands of dated items stays smooth. The chart scrolls inside its own frame.

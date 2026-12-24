@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { WorkItemExportQuery, WorkItemQuery } from '@nexgile/platform-client'
-import { builtInState, EMPTY_VIEW_STATE, exportFileName, exportQuery, listQuery, readViewSearch, sameQuery, savedQueryOf, viewerTimeZone, viewSearch, withFilter, withTimeZone, type ViewState } from '../model/query-url'
+import { builtInState, EMPTY_VIEW_STATE, exportFileName, exportQuery, listQuery, readViewSearch, sameQuery, savedQueryOf, unscheduledFilters, viewerTimeZone, viewSearch, withFilter, withTimeZone, type ViewState } from '../model/query-url'
 
 const ME = '00000000-0000-4000-8000-0000000000e1'
 
@@ -133,5 +133,13 @@ describe('WI-6: the CSV export of a view', () => {
     expect(exportFileName('NEX', lateUtc, 'UTC')).toBe('NEX-work-items-2027-03-14.csv')
     expect(exportFileName('NEX', lateUtc, 'Asia/Kolkata')).toBe('NEX-work-items-2027-03-15.csv')
     expect(exportFileName('NEX', lateUtc, null)).toBe('NEX-work-items-2027-03-14.csv')
+  })
+})
+
+describe("the roadmap's Unscheduled list", () => {
+  test('holds what is still to do; Done and Canceled items only when the status filter asks for them', () => {
+    expect(unscheduledFilters({})).toEqual({ status: ['backlog', 'ready', 'blocked', 'in_progress', 'in_review'] })
+    expect(unscheduledFilters({ assignee: ['me'] })).toEqual({ assignee: ['me'], status: ['backlog', 'ready', 'blocked', 'in_progress', 'in_review'] })
+    expect(unscheduledFilters({ status: ['done'] })).toEqual({ status: ['done'] })
   })
 })
