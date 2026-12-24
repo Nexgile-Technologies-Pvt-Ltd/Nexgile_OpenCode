@@ -212,5 +212,5 @@ describe('many rules', () => {
     expect(found).toBe(0);
     // 3.6 seconds on the machine this was written on
     expect(performance.now() - from).toBeLessThan(30_000);
-  });
+  }, 60_000);
 });

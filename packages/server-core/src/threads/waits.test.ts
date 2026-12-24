@@ -208,7 +208,7 @@ describe('waits between threads', () => {
     expect(refused.worktree).toBeUndefined()
     // No half-made branch is left behind.
     expect(sh(repo, ['branch', '--list', 'nexgile/thread-*'])).not.toContain('both')
-  })
+  }, 30_000) // six threads, each with a worktree and its Git commands: about four seconds, more on a busy machine
 
   it('waits on the person when a thread it waits for fails, and as before once that one works again', async () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: repo })
