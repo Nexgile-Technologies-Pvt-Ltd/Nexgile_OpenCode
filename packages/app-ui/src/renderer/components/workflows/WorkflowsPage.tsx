@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Markdown } from '@/components/markdown'
+import { formatMessageTime } from '@nexgile/ui'
 import { PanelHeaderRow } from '@/components/app-shell/PanelHeaderRow'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
 import { resolveNodeStatePill } from '@/components/app-shell/kanban/node-state-pill'
@@ -339,18 +340,20 @@ function WorkflowCard({
 function RunRow({ run, active, onOpen }: { run: WorkflowRunSummaryDto; active: boolean; onOpen: () => void }) {
   const { t } = useTranslation()
   const params = formatParams(run.params)
+  // The id is the start in milliseconds, which says nothing to a person; it stands in the run's own pane.
+  const started = (run.startedAt && formatMessageTime(run.startedAt)) || run.runId
   return (
     <li>
       <button
         type="button"
         onClick={onOpen}
-        aria-label={`${t('workflows.runLabel', { title: run.workflowTitle, runId: run.runId })}`}
         aria-current={active ? 'true' : undefined}
         className={cn('flex w-full items-center gap-2 rounded px-2 py-1 text-left hover:bg-fill-hover', active && 'bg-fill-hover')}
       >
+        <span className="sr-only">{run.workflowTitle}</span>
         <StatusPill status={run.status} />
         <span className="min-w-0 flex-1 truncate text-label-sm">
-          <span className="font-mono">{run.runId}</span>
+          <span className="tabular-nums">{started}</span>
           {params && <span className="text-tertiary"> · {params}</span>}
         </span>
         {run.waitingApproval && <span className="size-1.5 shrink-0 rounded-full bg-info" title={t('workflows.waitingApproval')} />}
@@ -377,6 +380,7 @@ function RunDetail({
 }) {
   const { t } = useTranslation()
   const params = formatParams(run.params)
+  const started = run.startedAt && formatMessageTime(run.startedAt)
   return (
     <div className="flex flex-col gap-3 p-4" aria-label={t('workflows.runDetail')} role="region">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -386,7 +390,7 @@ function RunDetail({
             <StatusPill status={run.status} />
           </div>
           <div className="truncate font-mono text-label-sm text-tertiary">
-            {run.slug} · {run.runId}
+            {run.slug} · {run.runId}{started && <> · <span className="font-sans">{t('workflows.startedAt', { time: started })}</span></>}
           </div>
           {params && (
             <div className="mt-1 text-label-sm text-secondary">
