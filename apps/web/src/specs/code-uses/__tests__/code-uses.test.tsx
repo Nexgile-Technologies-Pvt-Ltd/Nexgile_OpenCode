@@ -190,7 +190,7 @@ describe('a name', () => {
   test('that nothing has is said, with the names close to it', () => {
     const none = { target: null, matches: [], matchesTotal: 0, uses: [], total: 0 }
     expect(textOf(result(answered({ ...none, name: 'employes', similar: [thing()] })))).toContain('Nothing here is called employes These names are close to it. Did you mean one of them?')
-    expect(textOf(result(answered({ ...none, name: 'zzz' })))).toContain('No code of this repository declares or names it.')
+    expect(textOf(result(answered({ ...none, name: 'zzz' })))).toContain('The code graph has no table, file of code, program or routine of this name. A word inside a text of the code and a file of settings are not in it')
   })
 })
 

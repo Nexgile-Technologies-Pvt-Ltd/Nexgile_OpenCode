@@ -69,6 +69,8 @@ large repository takes longer; the page says how many files are read.
 ## What it does not find
 
 - SQL that a program puts together while it runs, and SQL inside a string of a TypeScript, Java or C# program.
+- A word inside a text, such as the name of a header or of an event, and a file of settings, such as `things.conf`.
+  [Ask the agent](ask-the-agent.md) for those: it searches the text of the files.
 - What another repository does with the table. Ask in each repository.
 - Files the agent does not read: those named in `.nexgileignore`, and files that hold secrets. Nothing is followed through
   them either, and the page does not name them.

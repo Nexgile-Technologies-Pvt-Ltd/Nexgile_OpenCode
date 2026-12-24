@@ -11105,7 +11105,7 @@
   "specs.codeUses.noneLeft": "No use is left with these filters.",
   "specs.codeUses.notFetched": "This repository was connected after the agent started, so the agent does not have its code yet.",
   "specs.codeUses.nothing": "Nothing here is called {{name}}",
-  "specs.codeUses.nothingHint": "No code of this repository declares or names it. Check the spelling, or choose another repository. Files that the agent does not read, such as those named in .nexgileignore, are not searched.",
+  "specs.codeUses.nothingHint": "The code graph has no table, file of code, program or routine of this name. A word inside a text of the code and a file of settings are not in it: the agent finds those when you ask. Check the spelling, or choose another repository. Files that the agent does not read, such as those named in .nexgileignore, are not in it either.",
   "specs.codeUses.of": "Uses of {{name}}",
   "specs.codeUses.ofColumn": "Uses of {{column}} in {{name}}",
   "specs.codeUses.off": "Looking up uses is turned off for now.",
