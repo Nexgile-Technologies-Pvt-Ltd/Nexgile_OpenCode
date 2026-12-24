@@ -243,12 +243,17 @@ function genericRepo(cloneUrl: string, path: string, probe: RepositoryProbe, ins
 }
 
 /** Probes each clone URL (in turn: one server, no fan-out); the first refusal names its URL. */
-export async function probeAll(urls: readonly string[], base: NormalisedBase, credentials: { username: string; token: string }, rules: FetchRules): Promise<Array<{ cloneUrl: string; path: string; probe: RepositoryProbe }>> {
+/** A wrong password is not tried at each of 50 repositories: a server may lock the account. */
+const REFUSALS_MAX = 3
+
+export async function probeAll(urls: readonly string[], base: NormalisedBase, credentials: { username: string; token: string }, rules: FetchRules, opts: { thoseThatAnswer?: boolean } = {}): Promise<Array<{ cloneUrl: string; path: string; probe: RepositoryProbe }>> {
   if (urls.length === 0) throw new ConnectionInputError('cloneUrls', 'give at least one clone URL', 'no_clone_urls')
   if (urls.length > CLONE_URLS_MAX) throw new ConnectionInputError('cloneUrls', `at most ${CLONE_URLS_MAX} clone URLs at once`, 'too_many_clone_urls')
   const out: Array<{ cloneUrl: string; path: string; probe: RepositoryProbe }> = []
   const seen = new Set<string>()
+  const refused: string[] = []
   for (const raw of urls) {
+    if (out.length === 0 && refused.length >= REFUSALS_MAX) break
     const n = normaliseCloneUrl(raw, base)
     if ('problem' in n) throw new ConnectionInputError('cloneUrls', `${raw.slice(0, 200)} ${n.problem}`, 'clone_url_invalid', raw.slice(0, 200))
     if (seen.has(n.cloneUrl)) continue
@@ -257,7 +262,12 @@ export async function probeAll(urls: readonly string[], base: NormalisedBase, cr
       out.push({ ...n, probe: await probeRepository(n.cloneUrl, credentials, rules) })
     } catch (err) {
       if (err instanceof SmartHttpError) {
-        if (err.reason === 'unauthorized') throw new ConnectionInputError('token', `the server refused the credentials for ${n.cloneUrl}`, 'token_refused')
+        // many servers answer so for a repository that this user may not see: the others say whether the sign-in is right
+        if (err.reason === 'unauthorized') {
+          refused.push(n.cloneUrl)
+          continue
+        }
+        if (opts.thoseThatAnswer && err.reason === 'not_found') continue
         if (err.reason === 'not_found') throw new ConnectionInputError('cloneUrls', `no repository at ${n.cloneUrl}`, 'clone_url_not_found', n.cloneUrl)
         if (err.status !== undefined && (err.status >= 500 || err.status === 429)) throw new HostUnavailableError(`the server answered ${err.status}`, `http_${err.status}`)
         throw new ConnectionInputError('cloneUrls', `${n.cloneUrl} does not answer Git smart HTTP`, 'not_smart_http', n.cloneUrl)
@@ -265,6 +275,8 @@ export async function probeAll(urls: readonly string[], base: NormalisedBase, cr
       return hostProblem(err)
     }
   }
+  if (refused.length > 0 && out.length === 0) throw new ConnectionInputError('token', `the server refused the credentials for ${refused[0]}`, 'token_refused')
+  if (refused.length > 0 && !opts.thoseThatAnswer) throw new ConnectionInputError('cloneUrls', `no repository at ${refused[0]} for this user`, 'clone_url_not_found', refused[0])
   return out
 }
 
@@ -798,7 +810,8 @@ export async function syncConnection(
       checked = { base, bitbucket: await inspectPlace(bitbucketApi(deps, rules, base, read.token, 'job'), place, read.atBitbucket, deps.now(), 'job') } as Checked
     } else {
       if (read.cloneUrls.length === 0) return { removed: [], total: 0 }
-      checked = { generic: await probeAll(read.cloneUrls, base, { username: read.credential.username, token: read.token }, rules) } as Checked
+      // one that was deleted or closed keeps nothing of the others from being read again
+      checked = { generic: await probeAll(read.cloneUrls, base, { username: read.credential.username, token: read.token }, rules, { thoseThatAnswer: true }) } as Checked
     }
   } catch (err) {
     const { onRefused } = opts

@@ -82,7 +82,9 @@ POST /api/v1/orgs/:orgId/git/connections
 Each clone URL (at most 50 a request, on the same host and port as `baseUrl`) is proven readable with
 `GET <url>/info/refs?service=git-upload-pack`; the `symref=HEAD:` capability gives its default branch (none for an
 empty repository). `service=git-receive-pack` answering with an advertisement means the token may push to that
-repository (`canPush` is per repository for generic servers). More repositories are added with
+repository (`canPush` is per repository for generic servers). Many servers answer 401 for a repository that the user may not see:
+when others of the list answer, that one is named (`repository_unknown`), and the token counts as right; when none does, the token is
+refused (`token_refused`), after three tries at most. More repositories are added with
 `POST …/git/connections/:installationId/repositories` `{ cloneUrls }` and one is removed with
 `DELETE …/git/connections/:installationId/repositories/:repositoryId`.
 
@@ -117,8 +119,6 @@ the customer's administrator does, what the check needs and what each refusal me
 - **Limits of Azure DevOps.** `Retry-After` is honoured also when the answer has status 200, and calls are spread out when
   `X-RateLimit-Remaining` is under a tenth of the limit. A person's request waits 15 seconds in all, a job 2 minutes; past that
   it is 503 with `Retry-After`, or the job's next try.
-- **What does not work yet** says so: a workspace leaves such a repository out, and no push or pull request starts anything
-  (RPO-3.3 brings the events).
 
 The code is `apps/platform-api/src/modules/git/azure-devops/`: `entra.ts` (the sign-in), `api.ts` (calls and waits),
 `organisation.ts` (names, checks, repositories, branches), `connection.ts` (what `connections.ts` and the jobs use), `webhooks.ts`
@@ -480,8 +480,8 @@ refused as `too_large` once that much of it has come. The refusals of a connecti
 
 | Function | The token needs one of | Webhook |
 |---|---|---|
-| Workspaces clone and pull | `read_repository`, `write_repository`, `api` | |
-| Workspaces push branches | `write_repository`, `api` | |
+| Workspaces clone and pull | `read_repository` | |
+| Workspaces push branches | `write_repository` (`api` alone does not make the connection say that it can push) | |
 | Specs check code links, count the coverage, search for files (RPO-2.1) | `read_api`, `api` | |
 | A push refreshes the code index, checks code links again and starts automations (RPO-2.2) | `read_api`, `api` | faster with it: [pushes](#pushes) |
 | Specs are exported as merge requests | `api` | |

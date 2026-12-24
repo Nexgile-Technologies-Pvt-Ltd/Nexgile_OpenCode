@@ -101,6 +101,8 @@ export function repositoriesProblem(text: string, host?: string): FieldProblem |
   if (lines.length > REPOSITORIES_MAX) return { key: 'web.settings.git.server.repositoriesTooMany', values: { max: REPOSITORIES_MAX } }
   let server = host
   for (const line of lines) {
+    // copied from a clone, an address can have the sign-in in it, which is not repeated on the screen
+    if (/^https:\/\/[^/\s]*@/i.test(line)) return { key: 'web.settings.git.server.problem.repositoryHasSignIn' }
     const url = httpsUrl(line)
     if (!url || withoutSlash(url.pathname).length < 2) return { key: 'web.settings.git.server.problem.repositoryInvalid', values: { url: line.slice(0, 200) } }
     server ??= url.host

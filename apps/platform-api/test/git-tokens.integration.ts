@@ -16,7 +16,7 @@ import { testConfig, type PlatformConfig } from '../src/config.ts'
 import { JobRegistry } from '../src/jobs/registry.ts'
 import { startWorker, type WorkerHandle } from '../src/jobs/worker.ts'
 import { Lifecycle } from '../src/lifecycle.ts'
-import { createGitTokenDeps, type GitTokenDeps } from '../src/modules/git/connections.ts'
+import { createGitTokenDeps, syncConnection, type GitTokenDeps } from '../src/modules/git/connections.ts'
 import { registerTokenValidateJobs, validateConnection } from '../src/modules/git/token-validate.ts'
 import { registerTokenJobs } from '../src/modules/git/token-jobs.ts'
 import { tokenOf } from '../src/modules/git/token-store.ts'
@@ -395,6 +395,30 @@ describe('generic connections', () => {
     expect(byName['team/lib']).toMatchObject({ defaultBranch: 'main', canPush: false, cloneUrl: 'https://git.test/team/lib' })
     expect(byName['team/empty']).toMatchObject({ defaultBranch: null, canPush: true })
     expect(g.server.requests.every((q) => q.user === 'ci-bot')).toBe(true)
+  })
+
+  test('a repository that the user may not see is named, and its refusal says nothing about the sign-in or the others', async () => {
+    const s = await setup()
+    const g = aGenericServer(s)
+    g.server.addRepository('team/secret.git', { branches: { main: '2'.repeat(40) }, head: 'main' })
+    const at = (name: string) => `https://git.test/team/${name}.git`
+    const unknown = [{ path: 'cloneUrls', message: `no repository at ${at('secret')} for this user`, reason: 'repository_unknown', url: at('secret') }]
+    for (const urls of [[at('app'), at('secret')], [at('secret'), at('app')]]) expect((await create(s, genericBody(g, urls))).body.error.details).toEqual(unknown)
+    // a password that is wrong is not tried at every address
+    const before = g.server.requests.length
+    const wrong = await create(s, genericBody({ user: g.user, token: newToken('gitea-') }, ['app', 'lib', 'empty', 'secret'].map(at)))
+    expect(wrong.body.error.details).toEqual([{ path: 'token', message: `the server refused the credentials for ${at('app')}`, reason: 'token_refused' }])
+    expect(g.server.requests.length - before).toBe(3)
+
+    // the user loses one of two: the connection stays, and what changed in the other is still read
+    const id = (await create(s, genericBody(g, [at('app'), at('lib')]))).body.installation.id as string
+    g.server.addRepository('team/lib.git', { branches: { main: '1'.repeat(40) }, head: 'main' })
+    expect(await validateConnection(withNotifier(s), s.org.id, id)).toEqual({ result: 'unreachable', state: 'valid' })
+    expect((await credentialRow(id)).last_error).toBe(`no repository at ${at('lib')} for this user`)
+    g.server.addRepository('team/app.git', { branches: { next: '3'.repeat(40) }, head: 'next' })
+    g.server.grant('team/app.git', g.user, g.token, { push: true })
+    expect(await syncConnection(s.gitTokens, s.org.id, id)).toEqual({ removed: [], total: 1 })
+    expect((await w.t.admin`select full_name, default_branch from repositories where installation_id = ${id} and removed_at is null order by 1`).map((r: Record<string, unknown>) => ({ ...r }))).toEqual([{ full_name: 'team/app', default_branch: 'next' }, { full_name: 'team/lib', default_branch: 'main' }])
   })
 
   test('more repositories and one less: added after a probe, removed with the hook queued; GitLab connections refuse both', async () => {

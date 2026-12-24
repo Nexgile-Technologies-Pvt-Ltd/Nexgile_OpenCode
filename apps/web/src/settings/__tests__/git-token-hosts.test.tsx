@@ -62,8 +62,10 @@ describe('another Git server', () => {
     const problem = (repositories: string, host?: string) => repositoriesProblem(repositories, host)
     expect(problem(server.repositories)).toBeNull()
     expect(problem(' \n ')?.key).toBe('web.settings.git.server.repositoriesMissing')
-    for (const url of ['git@git.example.com:team/app.git', 'http://git.example.com/team/app.git', 'https://git.example.com/', 'https://ann@git.example.com/team/app.git', 'team/app'])
+    for (const url of ['git@git.example.com:team/app.git', 'http://git.example.com/team/app.git', 'https://git.example.com/', 'team/app'])
       expect(problem(`https://git.example.com/team/app.git\n${url}`)).toEqual({ key: 'web.settings.git.server.problem.repositoryInvalid', values: { url } })
+    // the password in it is not shown again
+    for (const signIn of ['ann', 'ann:a-made-up-word']) expect(problem(`https://${signIn}@git.example.com/team/app.git`)).toEqual({ key: 'web.settings.git.server.problem.repositoryHasSignIn' })
     const other = 'https://elsewhere.example.com/team/app.git'
     expect(problem(`${server.repositories}\n${other}`)).toEqual({ key: 'web.settings.git.server.problem.otherServer', values: { url: other, host: 'git.example.com' } })
     expect(problem(other, 'git.example.com')?.key).toBe('web.settings.git.server.problem.otherServer')
