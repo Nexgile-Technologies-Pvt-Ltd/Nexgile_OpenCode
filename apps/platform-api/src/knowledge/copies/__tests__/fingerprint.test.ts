@@ -1,6 +1,8 @@
 /** REG-2: fingerprints of texts, names of versions, and the groups they make. */
 import { describe, expect, test } from 'bun:test'
 import { chunkMarkdown } from '../../chunker.ts'
+import { notionColumns, rowText } from '../../connectors/notion-values.ts'
+import { writeThread } from '../../threads/render.ts'
 import { agreementOf, BANDS, fingerprintOf, HASHES, piecesOf } from '../fingerprint.ts'
 import { groupsOf, isNearCopy, LEAST_PERCENT, SAME_TEXT_PERCENT, type SimilarPair } from '../groups.ts'
 import { namedWords, namesAlike } from '../names.ts'
@@ -58,6 +60,21 @@ describe('the fingerprint of a text', () => {
     for (const text of ['', '   \n\n', '# Agenda', 'Call the landlord back about the boiler before the end of the week, please.']) expect(print(text)).toBeNull()
     // the same line over and over is not a text either
     expect(print('Yes No Maybe\n\n'.repeat(200))).toBeNull()
+  })
+
+  test('leaves out what the service writes itself: rows of one table and short threads of one channel are no copies of each other', () => {
+    const columns = notionColumns({ Name: { type: 'title' }, 'Days at most': { type: 'number', number: { format: 'number' } }, 'In the window': { type: 'checkbox' }, 'Kept in the cellar': { type: 'checkbox' } })
+    const row = (n: number, body = '') =>
+      `${rowText({ page: { properties: { Name: { type: 'title', title: [{ plain_text: `Telescope ${n}` }] }, 'Days at most': { type: 'number', number: n }, 'In the window': { type: 'checkbox', checkbox: true }, 'Kept in the cellar': { type: 'checkbox', checkbox: false } } }, table: 'Telescopes to lend', columns, titleOf: () => null })}${body && `\n\n${body}`}`
+    expect(row(1)).toContain('- Days at most: 1')
+    expect([print(row(1)), print(row(2))]).toEqual([null, null])
+    // what somebody wrote on the page of a row counts
+    expect(agreement(row(1, prose('dobson', 80)), row(2, prose('dobson', 80)))).toBeGreaterThan(90)
+    expect(agreement(row(1, prose('dobson', 80)), row(2, prose('newton', 80)))).toBeLessThan(10)
+    const thread = (words: string) =>
+      writeThread({ app: 'Slack', channel: 'telescopes', url: 'https://fabrikam.slack.com/archives/C0000000F/p1798128425000017', cut: false, messages: [{ at: new Date('2026-12-24T16:07:00Z'), by: { key: 'a', name: 'Aiko Tanaka' }, parts: [words] }, { at: new Date('2026-12-24T16:08:00Z'), by: { key: 'j', name: 'Jonas' }, parts: ['Fine.'] }] })!.markdown
+    expect(thread('No deposit under 300 euros.')).toContain('Times are UTC.')
+    expect([print(thread('No deposit under 300 euros.')), print(thread('Who calls the supplier?'))]).toEqual([null, null])
   })
 
   test('works for tables, and sees a changed column', () => {

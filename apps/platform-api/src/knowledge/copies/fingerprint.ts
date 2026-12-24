@@ -16,7 +16,7 @@
 import { createHash } from 'node:crypto'
 
 /** Raised when the same text gives other numbers: every file is then compared again (`compare-job.ts`). */
-export const FINGERPRINT_VERSION = 1
+export const FINGERPRINT_VERSION = 2
 export const HASHES = 128
 export const BANDS = HASHES / 2
 export const GROUP_WORDS = 5
@@ -100,11 +100,24 @@ export interface Passage {
 }
 
 /**
- * A file's passages as the pieces to read: the text of each, the first one of a section after its heading (`after`: the
+ * What the service itself writes into a copied text (`connectors/notion-values.ts`, `connectors/sharepoint-list-text.ts`,
+ * `threads/render.ts`). It is the same in every row of a table and in every thread of a channel, so two files that have
+ * only this in common say nothing alike. Of a row the values go too: rows of one table share the names of its columns.
+ */
+const OURS = [
+  /^This is a row of the Notion table[^\n]*(?:\n+- [^\n]*)*/gm,
+  /^(?:This is a Notion table|This is a SharePoint list|This file has the rows )[^\n]* People are shown by their initials, and times in UTC\.[^\n]*/gm,
+  /^Thread in [^\n]* Times are UTC\.[^\n]*/gm,
+  /^\*\*[^*\n]{1,40}\*\* \(\d{1,2} [A-Z][a-z]+ \d{4}, \d\d:\d\d\):/gm,
+]
+const ownWords = (text: string): string => OURS.reduce((left, ours) => left.replace(ours, ''), text)
+
+/**
+ * A file's passages as the pieces to read: the text of each without what the service wrote into it, the first one of a section after its heading (`after`: the
  * passage read before these). Passages of one section repeat the end of the one before (`CHUNK_OVERLAP_CHARS`), so every
  * group of words is in one of them, wherever the text was cut.
  */
 export function piecesOf(passages: readonly Passage[], after?: Passage): string[] {
   const section = (p: Passage | undefined) => p?.headingPath.join('\n')
-  return passages.map((p, i) => (section(p) === section(passages[i - 1] ?? after) ? p.text : `${p.headingPath.at(-1) ?? ''}\n${p.text}`))
+  return passages.map((p, i) => (section(p) === section(passages[i - 1] ?? after) ? ownWords(p.text) : `${p.headingPath.at(-1) ?? ''}\n${ownWords(p.text)}`))
 }

@@ -1280,7 +1280,8 @@ a person can say which one counts.
 
 Which files come together: those whose texts agree to about 60 in 100 or more, or to 40 in 100 when their names are alike too
 (without the year, "final", "copy" or a version number). Two policies made from one template stay apart when most of their words
-differ. Empty files, scans without text, images and texts of a few lines are never compared.
+differ. Empty files, scans without text, images and texts of a few lines are never compared. What the service writes into a copy itself counts
+for nothing: the values at the top of a Notion row, the line above a table, and who wrote a message of a thread and when.
 
 - On a project's page the files of the project are compared with each other and with the organisation's own files. A project's file
   can only replace files of the same project, because other projects could not find it. Copies in two different projects are not
