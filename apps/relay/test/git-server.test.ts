@@ -235,6 +235,17 @@ describe('the repositories of the file', () => {
     expect(new Set(got.repositories.map((r) => r.externalId)).size).toBe(2)
   })
 
+  test('another server: a repository that this account may not see takes nothing from the others; a sign-in that opens none is refused', async () => {
+    const there = () => new Response('0000', { headers: { 'content-type': 'application/x-git-upload-pack-advertisement' } })
+    const one = of({ kind: 'generic', repositories: [{ path: 'team/secret.git', push: false }, { path: 'team/app.git', push: true }] })
+    answer = (path) => (path.startsWith('/team/app.git/') ? there() : new Response('', { status: 401 }))
+    expect((await one.repositories(never)).repositories.map((r) => r.fullName)).toEqual(['team/app'])
+    expect(await one.check(never)).toBeNull()
+    answer = (path) => new Response('', { status: path.startsWith('/team/app.git/') ? 404 : 401 })
+    expect(await failed(one.repositories(never))).toBe('credential_refused')
+    expect(await one.check(never)).toBe('credential_refused')
+  })
+
   test('the lines that nothing was found for are named, whatever the letters; one of a group is found with any repository of it', async () => {
     const lines = (...paths: string[]) => paths.map((path) => ({ path, push: false }))
     answer = (path) => (path.startsWith('/api/v4/projects/Plant%2FControl') ? json({ id: 7, path_with_namespace: 'plant/control', visibility: 'private' }) : path.startsWith('/api/v4/user') ? json({ username: 'relay' }) : path.startsWith('/api/v4/groups/') ? json([]) : new Response('', { status: 404 }))

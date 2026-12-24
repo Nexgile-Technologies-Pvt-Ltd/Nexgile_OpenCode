@@ -215,13 +215,16 @@ export function gitServer(config: GitServerConfig, network: Network, now: () => 
     const found = new Map<string, RelayRepository>()
     const max = RELAY_LIMITS.gitRepositories
     if (kind === 'generic') {
+      let refused = false
       await atOnce(rules, async ({ path, push }) => {
         const { status, branch } = await lookOf(path, signal)
-        if (status === 401 || status === 403) throw new GitFailure('credential_refused')
+        if (status === 401 || status === 403) refused = true
         if (status !== 200) return
         const fullName = path.replace(/\.git$/, '')
         found.set(path, { externalId: createHash('sha256').update(path).digest('hex'), fullName, clonePath: clonePathOf(kind, path), webPath: `/${encodedPath(path)}`, defaultBranch: branch, private: true, archived: false, pushedAt: null, push })
       })
+      // many servers refuse the sign-in also for a single repository that this account may not see: the others stay
+      if (refused && found.size === 0) throw new GitFailure('credential_refused')
     } else {
       if (kind === 'gitlab') account = text(obj(jsonOf(await ask(`${api}/user`, signal))).username)
       reading: for (const { path } of rules) {
@@ -242,13 +245,14 @@ export function gitServer(config: GitServerConfig, network: Network, now: () => 
     try {
       if (kind === 'generic') {
         // the first ones: a file with a mistake in one line is no server that is away
+        let refused = false
         for (const { path } of rules.slice(0, 5)) {
           const { status } = await lookOf(path, signal)
           if (status === 200) return null
-          if (status === 401 || status === 403) return 'credential_refused'
+          if (status === 401 || status === 403) refused = true
           if (status >= 500) return 'unreachable'
         }
-        return 'places_closed'
+        return refused ? 'credential_refused' : 'places_closed'
       }
       const res = await ask(kind === 'gitlab' ? `${api}/user` : `${api}/repos?limit=1`, signal)
       const answer = res.status === 200 ? obj(jsonOf(res)) : {}
