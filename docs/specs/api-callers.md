@@ -24,6 +24,9 @@ to your Git host:
 - Where an `if` gives the address one of two values before the request, each of them is a call at the line of the request, with its method.
 - A call is marked **perhaps this route** when the code does not say for certain that it is this API: another API can have a route of
   the same name.
+- The code says it when the call goes to a server of the contract. A contract that a build writes often names none (.NET, for one). Then it
+  is certain when the address is the whole route and the file that calls is named after the API: `CatalogService` for
+  `api/catalog/items/{id}` of the Catalog API. A call to another host that is written there stays **perhaps this route**.
 - A generated client often has several classes with a method of the same name: `recordsApi.getAll()` for `/records` and
   `webHooksApi.getAll()` for `/hooks`. The client's own code says which class has the address of the route. Only a call on that class is a
   call of the route, and it is certain. A call on one of the other classes is none. Where the name of the variable does not say which class it

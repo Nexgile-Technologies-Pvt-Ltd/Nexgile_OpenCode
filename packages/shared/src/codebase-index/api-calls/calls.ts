@@ -542,7 +542,7 @@ export class SourceFile {
     const offered = new Set<number>()
     const guarded = new Set<string>()
     /** Addresses that were found as a whole: `join(base,\n  "/orders")` is not found once more by its second line. */
-    let covers: Array<{ route: number; line: number; end: number }> = []
+    let covers: Array<{ route: number; line: number; end: number; within: Definition | null }> = []
     // the notes above the interface say what all of its routes start with, those in it name one each
     const type = client ? Math.max(0, this.tokens.findIndex(t => t.kind === 'name' && (t.text === 'interface' || t.text === 'class'))) : 0
     const prefix = client ? this.notePrefix(type, names) : ''
@@ -587,11 +587,13 @@ export class SourceFile {
             const line = this.lines.at(t.at)
             if (isOffered) offered.add(route)
             else if (!covers.some(c => c.route === route && c.line !== line)) {
-              covers.push({ route, line, end: this.tokens[end - 1]!.end })
+              // a part of an address belongs to the constant that holds the whole one
+              const within = byValue.get(i) ?? covers.find(c => c.route === route)?.within ?? null
+              covers.push({ route, line, end: this.tokens[end - 1]!.end, within })
               hits.push({
                 call: { route, file: this.path, line, routine: null, how, isSure, through, isTest },
                 definitions: got.definitions,
-                within: byValue.get(i) ?? null,
+                within,
               })
             }
           }
@@ -858,12 +860,13 @@ export class SourceFile {
       }
     }
     const from = through ?? base?.through ?? null
-    const isNamed = from !== null && routes.isNamedBy(from.key)
+    // `CatalogService` that asks `api/catalog/items/facets`, at a host that is not written: a contract that a build writes names no server
+    const isNamed = (from !== null && routes.isNamedBy(from.key)) || ((isDeclared || address.host === null || address.host.includes(UNKNOWN)) && this.isNamed(routes))
     // a method that is not known leaves every route of the path possible
     const isOne = matched.length === 1
     return matched.map(m => ({
       route: m.route,
-      isSure: isOne && m.isWhole && (isCall || isOffered) && (m.isOwn || isNamed || (isDeclared && this.isNamed(routes))),
+      isSure: isOne && m.isWhole && (isCall || isOffered) && (m.isOwn || isNamed),
       how: from !== null ? ('configured' as const) : ('address' as const),
       through: from,
       isOffered,

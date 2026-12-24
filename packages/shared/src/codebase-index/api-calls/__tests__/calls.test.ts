@@ -552,6 +552,27 @@ describe('what is no call', () => {
   })
 })
 
+describe('a contract that names no server, as a build writes it (#1317)', () => {
+  const BUILT: ApiDescription = { names: ['Shop - Orders HTTP API', 'Orders.API.json'], servers: [], routes: ORDERS.routes.map(r => ({ ...r, path: `/api${r.path}`, operationId: null })) }
+  const service = (address: string) => `class C(HttpClient http) {\n  ${address.includes('{root}') ? 'readonly string root = "api/orders/"' : ''};\n  Task<Order> One(int id) {\n    var uri = $"${address}";\n    return http.GetFromJsonAsync<Order>(uri);\n  }\n}`
+  test.each([
+    // the caller is named after the API, and its address is the whole route
+    ['src/Services/OrderService.cs', '{root}{id}', 'GET /api/orders/{orderId} address :5'],
+    ['src/Services/OrderService.cs', '{gateway}/{root}{id}', 'GET /api/orders/{orderId} address :5'],
+    // any other caller can mean another API with a route of the same name
+    ['src/Services/PageService.cs', '{root}{id}', 'GET /api/orders/{orderId} address? :5'],
+    // so can one that names a host of its own, and one in other capitals
+    ['src/Services/OrderService.cs', 'https://partner.example.test/{root}{id}', 'GET /api/orders/{orderId} address? :5'],
+    ['src/Services/OrderService.cs', 'api/Orders/{id}', 'GET /api/orders/{orderId} address? :5'],
+  ])('%s: %s', async (path, address, call) => {
+    expect(await callsIn(path, service(address), {}, BUILT)).toEqual([call])
+  })
+
+  test('an address that is put together in a constant is listed once, where the request is sent', async () => {
+    expect(await callsIn('OrderService.cs', 'class C {\n  const string Root = "api/orders";\n  Task<Order> One(int id) {\n    var uri = Uris.CombineUri(_settings.Gateway, $"{Root}/{id}?{Version}");\n    return _http.GetAsync<Order>(uri);\n  }\n}', {}, BUILT)).toEqual(['GET /api/orders/{orderId} address :5'])
+  })
+})
+
 describe('a constant, a small function and a gateway (#1313)', () => {
   test('a constant that is named in a text alone', async () => {
     expect(await callsIn('a.ts', "const ROOT = 'https://api.shop.test/v2/orders'\nexport const one = (id: string) => fetch(`${ROOT}/${id}`)\nexport const lines = (id: string) => fetch(`${ROOT}//${id}/lines?all=1`)")).toEqual(['GET /orders/{orderId} address :2', 'GET /orders/{orderId}/lines address :3'])

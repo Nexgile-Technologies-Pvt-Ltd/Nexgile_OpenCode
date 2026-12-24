@@ -81,7 +81,7 @@ describe('a CSV file', () => {
     for (const between of [',', ';', '\t', '|', ' , ']) {
       for (const [kind, value] of Object.entries(values)) {
         const text = ['Order,Note,Amount', ...Array.from({ length: 9 }, (_, i) => `${i},${i === 4 ? value : 'sent'},12`)].join('\n').replaceAll(',', between);
-        expect({ between, found: csv(text) }).toEqual({ between, found: [{ kind, count: 1, columns: [], lines: [6] }] });
+        expect({ between, found: csv(text) }).toEqual({ between, found: [{ kind: kind as 'card', count: 1, columns: [], lines: [6] }] });
         expect(maskPersonalData(text, { format: 'csv' }).text).toBe(text.replace(value, PERSONAL_DATA_MARKERS[kind as 'card']));
       }
     }
