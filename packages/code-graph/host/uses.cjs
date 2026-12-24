@@ -35,6 +35,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { SYSTEM_CARD, dataFiles } = require('./data-files.cjs')
+const { tableNameOf } = require('./entities.cjs')
 const { messages } = require('./messages.cjs')
 const { openCalls } = require('./open-calls.cjs')
 
@@ -113,13 +114,26 @@ function what(node) {
   return { dataset: 'data_set', struct: 'type', union: 'type', type_alias: 'type', trait: 'interface', protocol: 'interface' }[kind] ?? kind
 }
 
+/** The arguments of a mark up to its closing bracket. In Java without what stands in brackets among them: an index has a name of its own. */
+function ownArguments(text, isJava) {
+  let own = ''
+  let depth = 0
+  for (const [part] of text.matchAll(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\/\/[^\n]*|[^]/g)) {
+    if (/^[)\]}]$/.test(part) && --depth < 0) return own
+    if ((depth === 0 || !isJava) && !part.startsWith('//')) own += part
+    if (/^[([{]$/.test(part)) depth++
+  }
+  return own
+}
+
 /** The table and its schema that the mark at the start of `text` names, or null: it may be left to the class's name. */
 function tableOfMark(text, language) {
   const quoted = String.raw`["'\u0060]([^"'\u0060\n]{1,200})["'\u0060]`
   const said = (pattern, from = text) => new RegExp(pattern, 's').exec(from)?.[1] ?? null
   if (language === 'python') return named(said(String.raw`^\s*(?:__tablename__|db_table)\s*(?::[^=\n]*)?=\s*` + quoted))
-  const inside = said(String.raw`^[\s\[@\w.:]*?\b(?:Table|TableAttribute|TableName|Entity)\s*\((.*?)\)`)
-  if (inside === null) return null
+  const start = /^[\s\[@\w.:]*?\b(?:Table|TableAttribute|TableName|Entity)\s*\(/.exec(text)
+  if (!start) return null
+  const inside = ownArguments(text.slice(start[0].length), ['java', 'kotlin'].includes(language))
   const name = said(String.raw`^\s*` + quoted, inside) ?? said(String.raw`\b(?:name|value)\s*[:=]\s*` + quoted, inside)
   return named(name, said(String.raw`\b[sS]chema\s*[:=]\s*` + quoted, inside))
 
@@ -281,6 +295,8 @@ function reader({ graph, db }, view, hiddenFiles) {
     for (const mapped of mappedClasses()) {
       const name = mapped.schema ? `${mapped.schema}.${mapped.name}` : mapped.name
       if (![mapped.name, name].includes(wanted) || !seen(graph.getNode(mapped.source))) continue
+      // Who asks for the class `Limit` does not mean the table `limit`
+      if (mapped.byName && text !== lower(text)) continue
       const isIt = other => other === name || other === mapped.name || (!mapped.schema && other.endsWith(`.${mapped.name}`))
       if (declared.some(thing => ['table', 'view'].includes(what(thing.first)) && isIt(plain(thing.first.qualifiedName))) || [...refs.keys()].some(isIt)) continue
       refs.set(name, [{ name }])
@@ -294,8 +310,9 @@ function reader({ graph, db }, view, hiddenFiles) {
     if (classesRead) return classesRead
     const marks = db.prepare(`SELECT from_node_id AS source, line, file_path AS file, name_tail AS mark, language FROM unresolved_refs
       WHERE reference_kind = 'decorates' AND name_tail IN (${TABLE_MARKS.map(() => '?').join(',')}) ORDER BY file_path, line LIMIT ?`).all(...TABLE_MARKS, MAX_MARKS)
-      // An entity of Java is not named after its table
-      .filter(ref => ref.mark !== 'Entity' || ['typescript', 'javascript', 'tsx', 'jsx'].includes(ref.language))
+    // An entity of Java and Kotlin: `@Entity(name = "…")` names the class for queries, and not its table
+    const persisted = new Set(db.prepare("SELECT DISTINCT file_path AS file FROM unresolved_refs WHERE reference_kind = 'imports' AND (reference_name LIKE 'javax.persistence%' OR reference_name LIKE 'jakarta.persistence%')").all().map(row => row.file))
+    const ofJava = ref => ref.mark === 'Entity' && ['java', 'kotlin'].includes(ref.language)
     const texts = new Map()
     const until = Date.now() + MAX_READ_MS
     const linesOf = file => {
@@ -319,8 +336,15 @@ function reader({ graph, db }, view, hiddenFiles) {
     }
     classesRead = []
     for (const mark of marks) {
+      if (ofJava(mark)) continue
       const table = tableOfMark(linesOf(mark.file).slice(mark.line - 1, mark.line - 1 + MARK_LINES).join('\n'), mark.language)
       if (table) classesRead.push({ source: mark.source, line: mark.line, ...table })
+    }
+    // One whose mark names no table has the name that Hibernate makes of the class's: `PriceConfig` is `price_config`
+    const named = new Set(classesRead.map(mapped => mapped.source))
+    const left = new Map(marks.filter(mark => ofJava(mark) && persisted.has(mark.file) && !named.has(mark.source)).map(mark => [mark.source, mark.line]))
+    for (const node of nodesOf(left.keys())) {
+      if (node.kind === 'class') classesRead.push({ source: node.id, line: left.get(node.id), name: tableNameOf(node.name), schema: null, byName: true })
     }
     return classesRead
   }
@@ -569,7 +593,7 @@ function reader({ graph, db }, view, hiddenFiles) {
     }))
   }
 
-  return { graph, db, hiddenFiles: hidden, files, seen, things, thingOf, holders, withParts, matchOf, listed, usesNow, pick, usersOf, naming, said }
+  return { graph, db, hiddenFiles: hidden, files, seen, readLines, mappedClasses, things, thingOf, holders, withParts, matchOf, listed, usesNow, pick, usersOf, naming, said }
 }
 
 /** Code that calls something of the thing's name without a link, as rows: each once, and none that is a use already. */

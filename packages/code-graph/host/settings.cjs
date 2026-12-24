@@ -4,7 +4,8 @@
  *
  * A table is one when code reads it and none writes it, or when its name (`T_LIMITS`, `tax_rates`) or its columns (a key
  * and a value; a limit or a rate with the day from which it holds) say so. What a script of the database writes outside of
- * any routine is what the table was filled with, not code that writes it. Tables of what the business does are left out:
+ * any routine is what the table was filled with, not code that writes it. A class of Java that Hibernate keeps a table for
+ * is read with its repositories (`entities.cjs`). Tables of what the business does are left out:
  * those with a column for whose they are (`customer_id`), and logs, archives and the like. What belongs to the database
  * itself, such as Db2's `SYSIBM.SYSDUMMY1` and its catalogue, is nobody's table.
  *
@@ -12,6 +13,7 @@
  */
 'use strict'
 
+const { entities } = require('./entities.cjs')
 const { isTest, plain, reader, short, what } = require('./uses.cjs')
 
 const SQL = new Set(['sql', 'plsql', 'tsql'])
@@ -39,14 +41,14 @@ const DATABASE_TABLE = /^(?:dual|sysdummy[0-9a-z]?|sys(?:objects|columns|indexes
 const isOfDatabase = name => OF_DATABASE.test(name) || DATABASE_TABLE.test(name.split('.').pop())
 
 function settingsOf(entry, view, args) {
-  const { graph, db, seen, said } = reader(entry, view, args.hidden)
+  const { graph, db, seen, said, mappedClasses, readLines } = reader(entry, view, args.hidden)
 
   // Tables by the end of their name: one script may write `shop.t_limits`, and the code `T_LIMITS`
   const tables = new Map()
   const tableOf = name => {
     const key = plain(name).split('.').pop()
     let table = tables.get(key)
-    if (!table && tables.size < MAX_TABLES) tables.set(key, (table = { name, declared: [], links: [] }))
+    if (!table && tables.size < MAX_TABLES) tables.set(key, (table = { name, declared: [], links: [], classes: [] }))
     return table
   }
   const declared = [...graph.getNodesByIds(db.prepare("SELECT id FROM nodes WHERE kind = 'struct' AND language IN ('sql', 'plsql', 'tsql') ORDER BY file_path, start_line LIMIT ?").all(MAX_TABLES).map(row => row.id)).values()]
@@ -65,6 +67,12 @@ function settingsOf(entry, view, args) {
     // one that a script here makes is the company's own, whatever its name is
     if (isOfDatabase(plain(ref.name)) && !tables.has(plain(ref.name).split('.').pop())) continue
     tableOf(ref.name)?.links.push(ref)
+  }
+  // Those that Hibernate and the like keep for a class: its repositories read and change them, and no SQL says so
+  const ofClasses = entities({ graph, db, seen, readLines })
+  for (const mapped of mappedClasses()) {
+    const node = graph.getNode(mapped.source)
+    if (node && seen(node) && !isTest(node.filePath)) tableOf(mapped.name)?.classes.push(node)
   }
 
   const sources = graph.getNodesByIds([...new Set([...tables.values()].flatMap(table => table.links.map(link => link.source)))])
@@ -95,25 +103,41 @@ function settingsOf(entry, view, args) {
       const held = readers.get(node.id)
       if (!held || line < held.line) readers.set(node.id, { node, how: 'reads', line, step: 1, through: null })
     }
+    // Whether code may change it that is not seen here: another language's class, or one whose repository was not found
+    let isUnsure = false
+    for (const entity of table.classes) {
+      isTable = true
+      const users = ['java', 'kotlin'].includes(entity.language) ? ofClasses.usersOf(entity) : null
+      if (!users?.known) isUnsure = true
+      const nodes = graph.getNodesByIds((users ? [...users.reads, ...users.changes] : []).map(use => use.source))
+      const isCode = use => seen(nodes.get(use.source)) && !isTest(nodes.get(use.source).filePath)
+      writes += users?.changes.filter(isCode).length ?? 0
+      for (const { source, line } of users?.reads.filter(isCode) ?? []) {
+        const node = nodes.get(source)
+        const held = readers.get(source)
+        if (!held || line < held.line) readers.set(source, { node, how: 'reads', line: line || node.startLine, step: 1, through: null })
+      }
+    }
     if (!isTable) continue
     total++
     const first = table.declared.find(node => !isTest(node.filePath)) ?? table.declared[0] ?? null
+    const made = first ?? table.classes[0] ?? null
 
     const nodes = first ? (columnsOf.get(first.id) ?? []).sort((a, b) => a.startLine - b.startLine || a.startColumn - b.startColumn) : []
-    const columns = [...new Set(nodes.map(node => node.name))].slice(0, MAX_COLUMNS)
+    const columns = [...new Set(first ? nodes.map(node => node.name) : made ? ofClasses.columnsOf(made) : [])].slice(0, MAX_COLUMNS)
     const all = columns.map(words)
     const some = test => all.some(name => test.test(name))
     const name = words(table.name)
     const isOwned = some(OWNER)
     const byName = SETTING_NAME.test(name)
     const byColumns = columns.length > 0 && ((some(VALUE) && some(KEY)) || (some(FROM) && some(AMOUNT)) || all.filter(column => AMOUNT.test(column)).length >= 2)
-    const neverWritten = readers.size > 0 && writes === 0
+    const neverWritten = readers.size > 0 && writes === 0 && !isUnsure
     if (NOT_SETTINGS.test(name) || isOwned || !(neverWritten || (readers.size > 0 && (byName || byColumns)) || (byName && byColumns))) continue
     found.push({
       name: short(table.name),
       why: [...(neverWritten ? ['never_written'] : []), ...(byName ? ['name'] : []), ...(byColumns ? ['columns'] : [])],
-      file: first?.filePath ?? null,
-      line: first?.startLine ?? null,
+      file: made?.filePath ?? null,
+      line: made?.startLine ?? null,
       columns: columns.map(short),
       readers: readers.size,
       rows: [...readers.values()],

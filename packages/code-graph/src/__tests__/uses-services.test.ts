@@ -152,6 +152,17 @@ public class Delay {
   private int minutes;
 }
 `,
+  'delays/DelayReason.java': `package delays;
+
+import jakarta.persistence.*;
+
+@Entity(name = "why")
+@Table(indexes = {@Index(name = "reason_idx", columnList = "words")}) // name = "old_reasons"
+public class DelayReason {
+  @Id private String id;
+  private String words;
+}
+`,
   'delays/DelayService.java': `package delays;
 
 public class DelayService {
@@ -246,6 +257,14 @@ describe.skipIf(!hasNode)('what uses a table of a mapped class, and a topic', ()
     expect(lines(whole!)).toEqual(lines(bare!))
     expect(lines(minutes!)).toEqual(['1 uses class Delay delays/Delay.java:9'])
     expect(other!.target).toBeNull()
+  }, 60_000)
+
+  it('a class of Java whose mark names no table has the one that Hibernate makes of its name, and not the name of an index', async () => {
+    const [table, asClass, index, comment, forQueries] = await uses({ symbol: 'delay_reason' }, { symbol: 'DelayReason' }, { symbol: 'reason_idx' }, { symbol: 'old_reasons' }, { symbol: 'why' })
+    expect(table!.target).toMatchObject({ name: 'delay_reason', what: 'undeclared', file: null })
+    expect(lines(table!)).toEqual(['1 uses class DelayReason delays/DelayReason.java:5'])
+    expect(asClass!.target).toMatchObject({ name: 'DelayReason', what: 'class' })
+    for (const none of [index!, comment!, forQueries!]) expect(none).toMatchObject({ target: null, matchesTotal: 0 })
   }, 60_000)
 
   it('the route of a proxy for everything below an address ends the chain: who calls it may want any of what is behind it', async () => {

@@ -42,7 +42,8 @@ program the `DISP` counts.
 
 A class that stands for a table uses it, although no SQL names the table: `[Table("orders")]` of C#, `@Table(name = "orders")` of
 Java and Kotlin, `@TableName("orders")` of MyBatis-Plus, `@Entity('orders')` of TypeScript, `__tablename__` and `db_table` of
-Python. The code that works with the class follows as a use through it.
+Python. A class with `@Entity` of Java or Kotlin whose mark names no table stands for the one that Hibernate makes of its name:
+`PriceConfig` for `price_config`. The code that works with the class follows as a use through it.
 
 A Java system with **MyBatis** or iBATIS keeps its SQL in XML files, or in annotations such as `@Select("…")`. Each statement is
 listed as code that changes or reads the table, at the line that names it, and the Java that runs the statement follows as a use

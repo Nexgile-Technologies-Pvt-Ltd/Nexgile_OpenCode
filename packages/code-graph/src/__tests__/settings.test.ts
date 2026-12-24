@@ -64,6 +64,61 @@ END api;
 `,
 }
 
+/** Tables that Hibernate keeps for classes: no file makes them, and SQL names only one of them, in one of its uses. */
+const OF_CLASSES: Record<string, string> = {
+  'fares/FareRate.java': `package fares;
+import javax.persistence.*;
+@Entity
+@Table(indexes = {@Index(name = "fare_idx", columnList = "zone")})
+public class FareRate {
+  private static final long serialVersionUID = 1L;
+  @Id
+  private String id;
+  @Column(name = "zone_code", length = 4)
+  private String zone;
+  private double basicRate;
+  private double firstClassRate;
+  @Transient
+  private String shown;
+}
+`,
+  'fares/FareRateRepository.java': `package fares;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+public interface FareRateRepository extends JpaRepository<FareRate, String> {
+  @Query(value = "SELECT * FROM fare_rate WHERE zone_code = ?1", nativeQuery = true)
+  FareRate ofZone(String zone);
+}
+`,
+  'fares/FareService.java': `package fares;
+public class FareService {
+  private FareRateRepository rates;
+  private OpeningOptionRepository options;
+  private TripRepository trips;
+  public FareRate rate(String zone) { return rates.ofZone(zone); }
+  public void change(FareRate rate) { rates.save(rate); }
+  public Object option(String name) { return options.findByOptionName(name); }
+  public Object all() { return trips.findAll(); }
+}
+`,
+  'fares/OpeningOption.java': `package fares;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+@Entity
+public class OpeningOption {
+  @Id private String optionName;
+  private String optionValue;
+}
+`,
+  'fares/OpeningOptionRepository.java': 'package fares;\nimport org.springframework.data.repository.CrudRepository;\npublic interface OpeningOptionRepository extends CrudRepository<OpeningOption, String> {\n  OpeningOption findByOptionName(String optionName);\n}\n',
+  // What the business does: a customer's row
+  'fares/Trip.java': 'package fares;\nimport jakarta.persistence.*;\n@Entity(name = "journey")\npublic class Trip {\n  @Id private String id;\n  @ManyToOne private Customer customer;\n}\n',
+  'fares/TripRepository.java': 'package fares;\nimport org.springframework.data.repository.CrudRepository;\npublic interface TripRepository extends CrudRepository<Trip, String> {\n}\n',
+  // Read by SQL; the class that stands for it may be changed by code that is not seen here
+  'fares/models.py': 'from django.db import models\nclass Discount(models.Model):\n    class Meta:\n        db_table = "t_discounts"\n    percent = models.IntegerField()\n',
+  'fares/Report.java': 'package fares;\npublic class Report {\n  static final String TOP = "SELECT percent FROM t_discounts";\n}\n',
+}
+
 describe.skipIf(!hasNode)('tables that look like settings', () => {
   let dir: string
   const settings = async (name: string, hidden: number[] = []) => JSON.parse((await ask(join(dir, `${name}-store`), join(dir, name), [['settings', { hidden }]]))[0]!) as SettingTables
@@ -71,7 +126,7 @@ describe.skipIf(!hasNode)('tables that look like settings', () => {
 
   beforeAll(() => {
     dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-settings-')))
-    for (const [name, system] of [['shop', SHOP_SYSTEM], ['other', OTHER], ['database', OF_THE_DATABASE]] as const) {
+    for (const [name, system] of [['shop', SHOP_SYSTEM], ['other', OTHER], ['database', OF_THE_DATABASE], ['classes', OF_CLASSES]] as const) {
       for (const [path, text] of Object.entries(system)) {
         mkdirSync(dirname(join(dir, name, path)), { recursive: true })
         writeFileSync(join(dir, name, path), text)
@@ -117,6 +172,17 @@ describe.skipIf(!hasNode)('tables that look like settings', () => {
     const noTables = await settings('shop', await at('shop', 'db/tables.sql'))
     expect(noTables.candidates.every(c => c.file === null && c.columns.length === 0)).toBe(true)
     expect((await settings('other', await at('other', 'cobol/LIMCHK.cbl'))).candidates.map(c => c.name)).toEqual(['app_parameters'])
+  }, 60_000)
+
+  it('those that Hibernate keeps for a class: with its columns, and changed when its repository changes them', async () => {
+    const { candidates, tables } = await settings('classes')
+    expect(tables).toBe(4)
+    expect(candidates.map(c => [c.name, c.why.join(' '), c.file, c.columns.join(' '), c.readBy.map(r => r.name).join(' ')])).toEqual([
+      ['opening_option', 'never_written name columns', 'fares/OpeningOption.java', 'option_name option_value', 'option'],
+      ['fare_rate', 'name columns', 'fares/FareRate.java', 'id zone_code basic_rate first_class_rate', 'ofZone'],
+      // no word of "never changed": nobody looked at what Django changes
+      ['t_discounts', 'name', 'fares/models.py', '', 'TOP'],
+    ])
   }, 60_000)
 
   it('none of the database itself: its dummy table and its catalogue', async () => {
