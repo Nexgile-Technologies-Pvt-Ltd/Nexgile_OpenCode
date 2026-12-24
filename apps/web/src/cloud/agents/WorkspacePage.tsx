@@ -19,8 +19,9 @@
  *    watch reads the workspace again on every reconnect: a changed role redraws the banner, and once the shared app
  *    runs, loads the page again so its screens get the new role too.
  *
- * 6. When the preferences name no time zone, the time zone notice offers the browser's, once per workspace (WEB-12,
- *    `TimeZoneNotice`), to an owner or editor (the runner refuses a viewer's changes), not in a creation's tab.
+ * 6. When the preferences name no time zone, the time zone notice offers the browser's unless it is the workspace's,
+ *    once per workspace (WEB-12, `TimeZoneNotice`), to an owner or editor (the runner refuses a viewer's changes), not
+ *    in a creation's tab.
  *
  * `document.title` is `<workspace name> · <organisation name>`.
  *
@@ -383,7 +384,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     return (
       <div className="relative flex h-full w-full flex-col">
         {access === 'viewer' && <ViewOnlyBanner />}
-        {(access === 'owner' || access === 'editor') && !creation && <TimeZoneNotice api={host.api} workspaceId={workspaceId} />}
+        {(access === 'owner' || access === 'editor') && !creation && <TimeZoneNotice api={host.api} workspaceId={workspaceId} clock={workspace?.timeZone} />}
         <AppBox>
           <WorkspaceAppPage
             connection={() => { throw new Error('the workspace page passes its host') }}

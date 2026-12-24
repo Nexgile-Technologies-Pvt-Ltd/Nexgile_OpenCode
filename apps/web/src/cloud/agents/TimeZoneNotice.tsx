@@ -12,7 +12,14 @@ import { answeredWorkspaces, markAnswered, offersTimeZone, withTimeZone } from '
 
 type NoticeState = { kind: 'hidden' } | { kind: 'offered' | 'saving' | 'failed'; zone: string }
 
-export function TimeZoneNotice({ api, workspaceId }: { api: Pick<ElectronAPI, 'readPreferences' | 'writePreferences'>; workspaceId: string }) {
+interface TimeZoneNoticeProps {
+  api: Pick<ElectronAPI, 'readPreferences' | 'writePreferences'>
+  workspaceId: string
+  /** The workspace's time zone: a browser in the same one is offered nothing. */
+  clock: string | undefined
+}
+
+export function TimeZoneNotice({ api, workspaceId, clock }: TimeZoneNoticeProps) {
   const { t } = useTranslation()
   const page = useMemo(() => browserPage(), [])
   const [state, setState] = useState<NoticeState>({ kind: 'hidden' })
@@ -23,14 +30,14 @@ export function TimeZoneNotice({ api, workspaceId }: { api: Pick<ElectronAPI, 'r
     const zone = browserTimeZone()
     let current = true
     api.readPreferences().then(({ content }) => {
-      if (current && offersTimeZone(content, zone)) setState({ kind: 'offered', zone })
+      if (current && offersTimeZone(content, zone, clock)) setState({ kind: 'offered', zone })
     }, () => {
       // Without the preferences there is nothing to offer
     })
     return () => {
       current = false
     }
-  }, [api, workspaceId, page])
+  }, [api, workspaceId, clock, page])
 
   if (state.kind === 'hidden') return null
   const { zone } = state

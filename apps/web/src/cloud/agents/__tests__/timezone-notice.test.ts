@@ -32,6 +32,18 @@ describe('offersTimeZone', () => {
   })
 })
 
+describe('offersTimeZone beside the workspace’s clock', () => {
+  it('offers nothing when the clock is in the browser’s zone already', () => {
+    expect(offersTimeZone('', 'UTC', 'UTC')).toBe(false)
+    expect(offersTimeZone('{}', 'Asia/Kolkata', 'Asia/Kolkata')).toBe(false)
+  })
+
+  it('offers the browser’s zone when the clock is in another one or not known yet', () => {
+    expect(offersTimeZone('', 'Asia/Kolkata', 'UTC')).toBe(true)
+    expect(offersTimeZone('', 'Asia/Kolkata', undefined)).toBe(true)
+  })
+})
+
 describe('withTimeZone', () => {
   it('sets timezone and updatedAt and keeps every other field', () => {
     const before = JSON.stringify({ name: 'Ada', location: { city: 'Pune' }, notes: 'n', diffViewer: { diffStyle: 'split' }, uiLanguage: 'en', includeCoAuthoredBy: false, updatedAt: 1 })
