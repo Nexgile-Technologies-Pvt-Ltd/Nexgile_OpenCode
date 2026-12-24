@@ -128,7 +128,8 @@ with the same day.
 
 - Nexgile lists the repositories of the chosen projects with their branches, and you can add them to a project in Specs.
 - The list is read again every 6 hours, and when somebody presses **Refresh list**. A repository or project that got another
-  name stays the same one in Nexgile.
+  name stays the same one in Nexgile. With the [service hooks](#5-let-azure-devops-tell-nexgile-what-happens), a new default
+  branch counts from the first push after the change.
 
 - Specs go to a repository as a pull request, with one commit on a new branch whose name starts with `nexgile/specs/`. While
   that pull request is open, the next export adds a commit to it. Specs that were changed in the repository come back with

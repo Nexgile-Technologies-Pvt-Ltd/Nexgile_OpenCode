@@ -32,6 +32,7 @@ import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
 import { AZURE_WEBHOOK_JOB, registerAzureWebhookJob } from '../src/modules/git/azure-devops/webhooks.ts'
 import type { GitEvent } from '../src/modules/git/event-bus.ts'
 import { PUSH_FOUND_JOB, PUSH_LOOK_JOB, PUSH_SWEEP_JOB, registerPushLook } from '../src/modules/git/push-look.ts'
+import { TOKEN_SYNC_JOB } from '../src/modules/git/token-jobs.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { MetricsRegistry } from '../src/observability/metrics.ts'
 import { materializeInTx, runMaterializedHandlers } from '../src/specs/collab/materialize.ts'
@@ -207,6 +208,9 @@ async function runs(automationId: string): Promise<Array<{ skipped: string | nul
 const row = async (repo: Repo) =>
   ((await w.t.admin`
     select head_branch as branch, head_commit as commit, head_source as source, push_reported_at as "reportedAt" from repositories where id = ${repo.gitRepositoryId}`) as Array<{ branch: string | null; commit: string | null; source: string | null; reportedAt: Date | null }>)[0]!
+const defaultBranchOf = async (repo: Repo) => (await w.t.admin`select default_branch as branch from repositories where id = ${repo.gitRepositoryId}`)[0]!.branch as string | null
+/** How often the connection's list was asked to be read again. */
+const syncs = async (repo: Repo) => (await w.t.admin`select id from jobs where kind = ${TOKEN_SYNC_JOB} and payload->>'installation_id' = ${repo.installationId}`).length
 /** The questions for the branches of the repository since the last call. */
 const asked = (repo: Repo) => azure.asked().filter((r) => r.includes(`/${repo.organisationName}/`) && r.includes('/refs')).length
 const eventsOf = (repo: Repo) => published.filter((e) => e.repositoryId === repo.gitRepositoryId)
@@ -230,6 +234,21 @@ describe('a service hook', () => {
     expect(await runs(u.automationId)).toEqual([{ skipped: null, commit: after, before }])
     expect(eventsOf(repo)).toHaveLength(1)
     expect(await row(repo)).toEqual({ branch: 'main', commit: after, source: `${repo.installationId}:${id}`, reportedAt: new Date(w.clock.now) })
+  })
+
+  test('the default branch is another one now: the push that says so is checked on the new one at once, and the list is refreshed once', async () => {
+    const repo = await repository('hook')
+    const u = await used(repo)
+    const first = repo.repository.write('trunk', { 'src/orders.ts': 'export const orders = 4\n' }, { from: 'main' })
+    repo.repository.defaultBranch = 'trunk'
+    await pushed(repo, [{ name: 'refs/heads/trunk', before: headOf(repo), after: first }])
+    expect(await defaultBranchOf(repo)).toBe('trunk')
+    expect([await refreshes(u), await rechecks(u)]).toEqual([[first], [first]])
+    expect(await syncs(repo)).toBe(1)
+    const second = repo.repository.write('trunk', { 'src/orders.ts': 'export const orders = 5\n' })
+    await pushed(repo, [{ name: 'refs/heads/trunk', before: first, after: second }])
+    expect(await rechecks(u)).toEqual([first, second])
+    expect(await syncs(repo)).toBe(1)
   })
 
   test('one push of the default branch, two others and a tag: each branch starts its own, and a deleted one starts nothing', async () => {
@@ -364,6 +383,22 @@ describe('without a service hook: the look every 15 minutes', () => {
     await look()
     expect(asked(repo)).toBe(1)
     expect(await runs(u.automationId)).toHaveLength(1)
+  })
+
+  test('the default branch is gone: nothing is started, and the list is refreshed, once a day', async () => {
+    const repo = await repository('none')
+    const u = await used(repo)
+    await look()
+    const { git } = repo.repository
+    expect(git.setRef('refs/heads/trunk', headOf(repo), null)).toBe(true)
+    expect(git.setRef('refs/heads/main', null, headOf(repo))).toBe(true)
+    repo.repository.defaultBranch = 'trunk'
+    for (let i = 0; i < 2; i++) {
+      w.clock.now += QUARTER
+      await look()
+    }
+    expect(await syncs(repo)).toBe(1)
+    expect(await runs(u.automationId)).toEqual([])
   })
 
   test('the look and a service hook see the same push: one thing starts; a day after a hook was heard the look leaves the repository out', async () => {

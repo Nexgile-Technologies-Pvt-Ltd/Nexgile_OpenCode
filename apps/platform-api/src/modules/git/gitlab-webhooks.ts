@@ -31,6 +31,7 @@ import type { GitServices } from './index.ts'
 import { checkSecretToken, checkSignature } from './gitlab-webhook-signature.ts'
 import { defaultBranchCommit, pushOf } from './push.ts'
 import { keepPushReported, reportHead } from './repository-heads.ts'
+import { enqueueTokenSync } from './token-jobs.ts'
 import { webhookSecretOf } from './token-store.ts'
 
 export const GITLAB_WEBHOOK_JOB = 'gitlab.webhook'
@@ -163,7 +164,7 @@ export async function runGitLabWebhookJob(deps: GitLabWebhookJobDeps, bus: GitEv
           if (!r || !push) return r?.id ?? null
           // not kept as reported while off: the look goes on from the head known before, once it is on again
           if (!deps.pushesEnabled(inst.orgId)) return null
-          await keepPushReported(tx, r.id, row.receivedAt)
+          if (await keepPushReported(tx, r.id, row.receivedAt, push.defaultBranch)) await enqueueTokenSync(ctx.queue, tx, inst.id, `default-branch:${deliveryId}`)
           const commit = defaultBranchCommit(push, r.defaultBranch)
           if (commit !== null && push.branch !== null && !(await reportHead(tx, r.id, { branch: push.branch, commit, source: deliveryId, at: row.receivedAt }))) {
             ctx.log.info('This push of a GitLab repository was noticed before', { event: 'gitlab_push_known', delivery_id: deliveryId, repository_id: r.id })

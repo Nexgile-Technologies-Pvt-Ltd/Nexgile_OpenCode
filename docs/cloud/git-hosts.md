@@ -605,6 +605,10 @@ pushed** ([automations](../specs/automations.md)).
   webhook that the host turned off loses no push of the default branch. A push that both see starts everything once.
 - **When the host refuses.** A rate limit (429) ends the look, and the rest goes first in the next one. So do three answers in a
   row that say "not now". A refused token ends it too, and the [daily validation](#the-daily-validation) tells the owners.
+- **Another default branch.** The message of GitLab, Azure DevOps and Bitbucket Cloud names the default branch. When that is another one than Nexgile
+  knows, it counts at once, and the connection's list is refreshed. Without a webhook, a look that finds no such branch any more
+  refreshes the list, at most once a day for one branch. A new default branch beside the old one shows with the next refresh of
+  the list, as on a Bitbucket server, whose message does not name it.
 - **Which files changed.** GitLab's message lists at most the newest 20 commits of a push, and a renamed file only under its new
   name. So where the changed files count, Nexgile asks GitLab to compare the commit before with the one after. If
   GitLab cuts that short (3,000 files on GitLab.com, 1,000 by default elsewhere), the push counts as "may have changed anything".

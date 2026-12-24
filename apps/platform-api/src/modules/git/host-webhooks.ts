@@ -26,6 +26,7 @@ import type { GitServices } from './index.ts'
 import { defaultBranchCommit } from './push.ts'
 import { objectOf, refPushes, type HostEvent, type Obj } from './ref-updates.ts'
 import { keepPushReported, reportHead } from './repository-heads.ts'
+import { enqueueTokenSync } from './token-jobs.ts'
 import { webhookSecretOf } from './token-store.ts'
 
 /** A connection's webhook secret as it is stored: a hash, or the key itself for a host that signs with it. */
@@ -171,7 +172,7 @@ async function eventsOf(deps: HostWebhookJobDeps, host: WebhookHost, inst: { id:
   return deps.db.withOrg(
     inst.orgId,
     async (tx) => {
-      await keepPushReported(tx, repo.id, row.receivedAt)
+      if (await keepPushReported(tx, repo.id, row.receivedAt, content.defaultBranch)) await enqueueTokenSync(ctx.queue, tx, inst.id, `default-branch:${row.deliveryId}`)
       const out: GitEvent[] = []
       for (const [i, push] of refPushes(content, repo.defaultBranch).entries()) {
         const commit = defaultBranchCommit(push, repo.defaultBranch)

@@ -20,11 +20,18 @@ interface HeadRow {
   checkedAt: Date | null
 }
 
-/** Keeps that a webhook reported a push of the repository, to any branch or tag. */
-export async function keepPushReported(tx: OrgTx, repositoryId: string, at: Date): Promise<void> {
-  await tx.named('git.heads.reported')`
-    update repositories set push_reported_at = greatest(push_reported_at, ${at}), pushed_at = greatest(pushed_at, ${at})
-    where org_id = ${tx.orgId} and id = ${repositoryId}`
+/**
+ * Keeps that a webhook reported a push of the repository, to any branch or tag, and the default branch its message names
+ * (null when the host does not say it). Tells whether that is another one than before: what the push starts then reads the
+ * new branch at once, and the caller has the list refreshed, since a message that comes late can name an old one.
+ */
+export async function keepPushReported(tx: OrgTx, repositoryId: string, at: Date, defaultBranch: string | null): Promise<boolean> {
+  const [row] = await tx.named('git.heads.reported')<{ changed: boolean }>`
+    update repositories r set push_reported_at = greatest(r.push_reported_at, ${at}), pushed_at = greatest(r.pushed_at, ${at}), default_branch = coalesce(${defaultBranch}::text, r.default_branch)
+    from (select id, default_branch from repositories where org_id = ${tx.orgId} and id = ${repositoryId} for update) before
+    where r.org_id = ${tx.orgId} and r.id = before.id
+    returning r.default_branch is distinct from before.default_branch as changed`
+  return row?.changed ?? false
 }
 
 /**

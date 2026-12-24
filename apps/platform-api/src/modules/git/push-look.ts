@@ -17,7 +17,8 @@
  * webhook on some of its projects only. After a silent day it is looked at again, so a webhook that the host turned off loses
  * no push of the default branch.
  *
- * Only the default branch is looked at: a push to another branch is noticed through the webhook only.
+ * Only the default branch is looked at: a push to another branch is noticed through the webhook only. When there is no such
+ * branch any more, the connection's list is refreshed, which knows the new one.
  *
  * The host's rate limit ends a look; the rest goes first in the next one. So do three answers in a row that say "not now", and
  * a token that is refused (the daily validation tells the organisation). With the host's kill switch off for the organisation
@@ -33,6 +34,7 @@ import { BITBUCKET_PUSH_EVENT } from './bitbucket/events.ts'
 import type { GitEventBus } from './event-bus.ts'
 import { allAttachedInstallations } from './github/store.ts'
 import { keepLook, keepNoHead, type HeadToLookAt } from './repository-heads.ts'
+import { enqueueTokenSync } from './token-jobs.ts'
 
 /** The hosts that are looked at: GitHub tells of every push through the App. */
 export const LOOKED_AT_HOSTS = ['gitlab', 'azure_devops', 'bitbucket'] as const
@@ -121,6 +123,11 @@ export async function lookForPushes(deps: Pick<PushLookDeps, 'headOf' | 'failure
   const repos = await db.withOrg(orgId, (tx) => repositoriesToLookAt(tx, connection.id, now()), { name: 'git.pushes.to_look_at' })
   const out: LookResult = { looked: 0, found: 0, stopped: null }
   let notNow = 0
+  /** The branch, or the repository, is not there: the list says what is there now. Once a day, since an empty repository has no branch. */
+  const noBranch = async (tx: OrgTx, repo: HeadToLookAt, at: Date) => {
+    await enqueueTokenSync(queue, tx, connection.id, `no-branch:${repo.id}:${repo.defaultBranch}:${at.toISOString().slice(0, 10)}`)
+    await keepNoHead(tx, repo.id, at)
+  }
   for (let i = 0; i < repos.length && !out.stopped; i += LOOK_AT_ONCE) {
     await Promise.all(
       repos.slice(i, i + LOOK_AT_ONCE).map(async (repo) => {
@@ -136,7 +143,7 @@ export async function lookForPushes(deps: Pick<PushLookDeps, 'headOf' | 'failure
           }
           if (f === 'not_now' && ++notNow >= NOT_NOW_MAX) out.stopped ??= 'not_now'
           // it goes to the end of the line, so that a few repositories that always fail keep no others from their turn
-          await db.withOrg(orgId, (tx) => keepNoHead(tx, repo.id, now()), { name: 'git.pushes.no_head' })
+          await db.withOrg(orgId, (tx) => (f === 'gone' ? noBranch(tx, repo, now()) : keepNoHead(tx, repo.id, now())), { name: 'git.pushes.no_head' })
           return
         }
         notNow = 0
@@ -146,7 +153,7 @@ export async function lookForPushes(deps: Pick<PushLookDeps, 'headOf' | 'failure
         const kept = await db.withOrg(
           orgId,
           async (tx) => {
-            if (commit === null) return keepNoHead(tx, repo.id, at)
+            if (commit === null) return noBranch(tx, repo, at)
             const r = await keepLook(tx, repo, { commit, source, at })
             if (r !== 'moved') return r
             const payload = { repository_id: repo.id, branch: repo.defaultBranch, before: repo.headCommit, commit, delivery_id: source }
