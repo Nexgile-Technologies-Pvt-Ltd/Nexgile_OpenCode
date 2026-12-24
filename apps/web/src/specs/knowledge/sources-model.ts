@@ -89,19 +89,21 @@ export function newsOf(before: ConnectedSource | undefined, after: ConnectedSour
 
 /**
  * Whether the files of a source are other ones than when the page read it last, so that the list below has to be read again: a
- * sync ended, also one that began since, or SRC-11 what is kept of them changed.
+ * sync ended, also one that began since, SRC-11 what is kept of them changed, or, while no sync runs, there are more or fewer of
+ * them: SRC-19's rule deletes copies minutes or days after a sync, and a legal deletion does so at any time.
  */
 export function filesDiffer(before: ConnectedSource | undefined, after: ConnectedSource): boolean {
   if (!before) return false
   const ended = (s: ConnectedSource) => (s.sync.run?.finishedAt ? s.sync.run.id : null)
-  return (ended(after) !== null && ended(after) !== ended(before)) || before.originals !== after.originals || before.size?.stored !== after.size?.stored
+  const counts = (s: ConnectedSource) => `${s.fileCount} ${s.withdrawnCount}`
+  return (ended(after) !== null && ended(after) !== ended(before)) || (!openRun(after) && counts(after) !== counts(before)) || before.originals !== after.originals || before.size?.stored !== after.size?.stored
 }
 
-/** Whether the page has to look again soon: a sync runs or became due just now, or copies are still being deleted (SRC-11). */
+/** Whether the page has to look again soon: a sync runs or became due just now, or copies are still being deleted (SRC-11, SRC-19). */
 export function changesSoon(source: ConnectedSource, now: number): boolean {
   if (openRun(source)) return waitingUntil(source, now) === null
   const { nextAt } = source.sync
-  return source.state === 'active' && ((source.size?.stored ?? 0) > 0 || (nextAt !== null && Date.parse(nextAt) <= now && now - Date.parse(nextAt) < SOURCES_DUE_MS))
+  return source.state === 'active' && ((source.size?.stored ?? 0) > 0 || (source.deleteAfterDays === 0 && source.withdrawnCount > 0) || (nextAt !== null && Date.parse(nextAt) <= now && now - Date.parse(nextAt) < SOURCES_DUE_MS))
 }
 
 const PHASES: Readonly<Record<SourcePhase, { key: string; tone: StatusTone }>> = {

@@ -111,6 +111,18 @@ describe('the list of files below the sources', () => {
     expect(filesDiffer(source({ size: { originals: 10, text: 5, stored: 7 } }), before)).toBe(true)
   })
 
+  test('is read again when the rule of a source or a legal deletion took files away after the sync', () => {
+    const gone = source({ fileCount: 6, withdrawnCount: 2, deleteAfterDays: 0 })
+    const after = source({ fileCount: 4, withdrawnCount: 0, deleteAfterDays: 0 })
+    expect([changesSoon(gone, NOW), changesSoon(after, NOW)]).toEqual([true, false])
+    expect([filesDiffer(gone, after), filesDiffer(after, source({ fileCount: 4, withdrawnCount: 0, deleteAfterDays: 0 }))]).toEqual([true, false])
+    // the days of the others are not over, and a source that is paused deletes nothing
+    expect(changesSoon(source({ fileCount: 6, withdrawnCount: 2, deleteAfterDays: 7 }), NOW)).toBe(false)
+    expect(changesSoon(source({ fileCount: 6, withdrawnCount: 2, deleteAfterDays: 0, state: 'paused' }), NOW)).toBe(false)
+    // while a sync runs its end says it once, not each file
+    expect(filesDiffer(after, source({ fileCount: 900, withdrawnCount: 0 }, { run: run('2', null, 'copying') }))).toBe(false)
+  })
+
   test('the page looks again soon while a sync runs or just became due, and while copies are deleted', () => {
     const at = (ms: number) => new Date(NOW + ms).toISOString()
     expect(changesSoon(before, NOW)).toBe(false)
