@@ -74,6 +74,8 @@ async function pick(page: Page, text: string, path: string): Promise<void> {
   await expect(page.locator('[data-link-picker-choice]').first()).toHaveAttribute('data-link-picker-choice', path)
   await query(page).press('Enter')
   await expect(picker(page)).toHaveCount(0)
+  // the editor has the caret back: what is typed next goes there
+  await expect(editorContent(page)).toBeFocused()
 }
 
 test('the picker: one repository as before; with two, a path of the second goes in with its name; the Links tab, the marks and coverage; a file moved by a push', async ({ page, browser, specsTeam, fakeGithub }) => {

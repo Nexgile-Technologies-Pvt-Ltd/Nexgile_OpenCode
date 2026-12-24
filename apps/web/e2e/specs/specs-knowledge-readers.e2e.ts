@@ -83,6 +83,8 @@ const NOTHING = { found: false, files: 0 }
 /** What the page's person finds with a search for the word, and what the list of files has. */
 async function seen(page: Page, team: SpecsTeam, word: string): Promise<{ found: boolean; files: number }> {
   await reloadShown(page, team, row(page))
+  // the list of files is read beside the sources: it shows either its files or that there is none
+  await expect(page.locator('[data-knowledge-file], [data-knowledge-empty]').first()).toBeVisible()
   const files = await page.locator('[data-knowledge-file]').count()
   await page.locator('[data-knowledge-search]').fill(word)
   await page.locator('[data-knowledge-search-submit]').click()

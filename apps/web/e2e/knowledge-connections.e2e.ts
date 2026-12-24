@@ -305,7 +305,8 @@ test('files name the connection they came through; removing it asks what happens
   // the first Specs page of a development server takes its time to load
   const openKnowledge = () => gotoReady(page, `/o/${org.slug}/specs/HAN/knowledge`, () => expect(page.getByText('Chapter 1.md').first()).toBeVisible({ timeout: 45_000 }))
   await openKnowledge()
-  await expect(page.locator('[data-knowledge-source-connection]')).toHaveText(Array.from({ length: 3 }, () => en('specs.knowledge.source.through', { connection: 'Company SharePoint' })))
+  // with its tenant, which tells two connections of one name apart (SRC-8)
+  await expect(page.locator('[data-knowledge-source-connection]')).toHaveText(Array.from({ length: 3 }, () => en('specs.knowledge.source.through', { connection: 'Company SharePoint (fabrikam.onmicrosoft.test)' })))
   await expect(page.locator('[data-knowledge-source-disconnected]')).toHaveCount(0)
 
   await openPage(page, org)

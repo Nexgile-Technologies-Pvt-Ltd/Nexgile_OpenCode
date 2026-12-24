@@ -167,6 +167,8 @@ test('two sets go out in one step; what people differ on is an open point, what 
     // Eddie asks nothing of himself about who may cancel: that question is Mia's alone
     await nthQuestion(eddie, 2).locator('[data-question-remove]').click()
     await expect(eddie.locator('[data-question]')).toHaveCount(2)
+    // the focus goes to the question that is left; before that, it would leave the list of people again
+    await expect(questionField(eddie, 2, 'text')).toBeFocused()
     await addMember(eddie, 'Victor Viewer')
     await eddie.locator('[data-set-save]').click()
     await expect(said(eddie)).toHaveText(en('specs.questionSets.said.saved'))

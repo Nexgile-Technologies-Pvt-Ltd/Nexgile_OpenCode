@@ -76,8 +76,11 @@ test('a PDF and an Excel file with a password are read once somebody enters it, 
   await expect(row(editor, 'Limits.pdf')).toBeFocused()
   await expect(reason(editor, 'Limits.pdf')).toHaveText(WRONG, { timeout: READ_MS })
   await expect(panel(editor).locator('[aria-live="polite"]').filter({ hasText: WRONG })).toHaveCount(1)
-  // Tab from the row leads to the button again
-  await editor.keyboard.press('Tab')
+  // Tab from the row leads to the button again, after those of what the file is (its owner, its labels)
+  for (let press = 0; press < 6; press++) {
+    await editor.keyboard.press('Tab')
+    if (await ask.evaluate((button) => button === document.activeElement)) break
+  }
   await expect(ask).toBeFocused()
 
   for (const name of ['Limits.pdf', 'Pricing.xlsx']) {

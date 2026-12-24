@@ -380,8 +380,8 @@ test('two people at once: a 409 keeps the change and applies it again; a case de
   // without the project's events the page does not read the case again by itself
   await editor.route('**/spec-projects/*/events', (route) => route.abort())
   team.people[EDITOR]!.consoleGuard.allow(/events|ERR_FAILED|net::/)
-  // the 409 of the change made meanwhile and the 404 of the deleted case, which the page answers
-  team.people[EDITOR]!.consoleGuard.allow(/\/test-cases\/[0-9a-f-]+$/)
+  // the 409 of the change made meanwhile, and the 404 of the deleted case and of its comments, which the page may still read then
+  team.people[EDITOR]!.consoleGuard.allow(/\/test-cases\/[0-9a-f-]+(?:\/comments\?limit=100)?$/)
 
   await openCase(editor, team, target.project.key, 1)
   await expect(editor.locator('[data-test-case="TC-1"]')).toHaveAttribute('data-case-version', '1')

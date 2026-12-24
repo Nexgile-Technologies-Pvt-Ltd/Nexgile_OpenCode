@@ -17,6 +17,7 @@
  * Axe on each state, at 320 px too.
  */
 import type { Page, Route } from '@playwright/test'
+import type { KnowledgeSource, KnowledgeSync, KnowledgeSyncRun } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { addProjectMember, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -28,7 +29,7 @@ const HTML_NAME = '<img src=x onerror=alert(1)> Team site'
 const NONE = { listed: 0, added: 0, changed: 0, updated: 0, unchanged: 0, withdrawn: 0, leftOut: 0, failed: 0 }
 
 const minutes = (n: number) => new Date(Date.now() + n * 60_000).toISOString()
-const run = (state: string, counts: Partial<typeof NONE> = {}, more: Record<string, unknown> = {}) => ({
+const run = (state: KnowledgeSyncRun['state'], counts: Partial<typeof NONE> = {}, more: Partial<KnowledgeSyncRun> = {}): KnowledgeSyncRun => ({
   id: '00000000-0000-4000-8000-000000000e01',
   kind: 'changes',
   state,
@@ -42,9 +43,9 @@ const run = (state: string, counts: Partial<typeof NONE> = {}, more: Record<stri
 
 /** One connected source as the server would tell it, changed by the test and by what the page sends. */
 class FakeSources {
-  source = {
+  source: KnowledgeSource & { sync: KnowledgeSync } = {
     id: SOURCE,
-    projectId: null as string | null,
+    projectId: null,
     kind: 'sharepoint',
     name: 'Team site',
     state: 'active',
@@ -56,8 +57,10 @@ class FakeSources {
     connectionAt: null,
     shared: false,
     sharedWith: null,
-    deleteAfterDays: null as number | null,
+    deleteAfterDays: null,
     filterable: true,
+    originals: 'copied',
+    size: null,
     // SRC-6: everyone who opens the place reads the files (./specs-knowledge-readers.e2e.ts has the other answers)
     readers: { rule: 'everyone', people: null, you: 'known', all: null },
     createdAt: minutes(-9000),
@@ -66,11 +69,11 @@ class FakeSources {
       everyMinutes: 60,
       nextAt: minutes(10),
       syncedAt: minutes(-50),
-      waitUntil: null as string | null,
+      waitUntil: null,
       failedRuns: 0,
       notCopied: 0,
-      withdrawal: null as null | { id: string; files: number; of: number; askedAt: string },
-      run: run('done', { listed: 4, added: 3, changed: 1 }) as ReturnType<typeof run>,
+      withdrawal: null,
+      run: run('done', { listed: 4, added: 3, changed: 1 }),
     },
   }
   notCopied: Array<{ externalId: string; name: string; url: string | null; folderPath: string[]; state: string; reason: string }> = []
