@@ -312,6 +312,8 @@ export async function repositoryByExternalId(tx: OrgTx, provider: string, extern
 /**
  * Inserts or updates the installation's repositories as GitHub describes them (a repository that was removed comes
  * back). Returns how many rows were added and how many changed (rows whose fields are the same count as neither).
+ * A host whose list does not say when a repository was pushed to (Azure DevOps, a Git server) gives none: the time a
+ * webhook or the look reported (repository-heads.ts) stays then.
  */
 export async function upsertRepositories(tx: OrgTx, installationId: string, provider: string, repos: readonly GitHubRepoInput[], at: Date): Promise<{ added: number; updated: number; ids: string[] }> {
   if (repos.length === 0) return { added: 0, updated: 0, ids: [] }
@@ -340,7 +342,7 @@ export async function upsertRepositories(tx: OrgTx, installationId: string, prov
     on conflict (provider, external_id, org_id) do update set
       installation_id = excluded.installation_id, full_name = excluded.full_name, default_branch = excluded.default_branch,
       private = excluded.private, archived = excluded.archived, html_url = excluded.html_url, clone_url = excluded.clone_url,
-      pushed_at = excluded.pushed_at, synced_at = excluded.synced_at, removed_at = null
+      pushed_at = coalesce(excluded.pushed_at, t.pushed_at), synced_at = excluded.synced_at, removed_at = null
     returning t.id, t.external_id, (xmax = 0) as inserted,
       exists (select 1 from old o where o.external_id = t.external_id and (o.full_name, o.default_branch, o.private, o.archived, o.html_url, o.clone_url, o.pushed_at, o.installation_id)
         is not distinct from (t.full_name, t.default_branch, t.private, t.archived, t.html_url, t.clone_url, t.pushed_at, t.installation_id) and o.removed_at is null) as same`

@@ -423,7 +423,8 @@ describe('the daily check', () => {
       await validateConnection(s.deps, s.org.id, id)
     }
     const told = await notices(s, 'git.token_expiring')
-    expect(told.map((n) => n.dedupe_key.split(':').at(-1))).toEqual(['14', '14', '3', '3'])
+    // the key is git-token-expiring:<connection>:<days>:<the day it ends>
+    expect(told.map((n) => n.dedupe_key.split(':')[2])).toEqual(['14', '14', '3', '3'])
     expect(told[0]!.payload).toEqual({ installationId: id, host: 'bitbucket.org', label: 'Contoso', expiresAt: ends.toISOString() })
     w.clock.now = start + 21 * DAY
     s.server.forget()

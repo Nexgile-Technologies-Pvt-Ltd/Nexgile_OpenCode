@@ -14,6 +14,7 @@ import { createAuditSink } from '../src/audit/sink.ts'
 import { testConfig } from '../src/config.ts'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { createGitTokenDeps, syncConnection, type GitTokenDeps } from '../src/modules/git/connections.ts'
+import { keepPushReported } from '../src/modules/git/repository-heads.ts'
 import { tokenCredential } from '../src/modules/git/token-credentials.ts'
 import { tokenOf } from '../src/modules/git/token-store.ts'
 import { validateConnection } from '../src/modules/git/token-validate.ts'
@@ -403,6 +404,18 @@ describe('repositories and branches', () => {
     ])
   })
 
+  test('a sync keeps when a repository was last pushed to: the list of Azure DevOps does not say it, a service hook or the look did', async () => {
+    const s = await setup()
+    const id = (await create(s)).body.installation.id as string
+    const web = (await repoList(s)).find((r) => r.fullName === 'contoso/Shop/web')!
+    expect(web.pushedAt).toBeNull()
+    const at = new Date('2026-12-24T09:00:00.000Z')
+    await w.t.db.withOrg(s.org.id, (tx) => keepPushReported(tx, web.id, at, null))
+    expect((await repoList(s)).find((r) => r.id === web.id)!.pushedAt).toBe(at.toISOString())
+    await syncConnection(s.deps, s.org.id, id)
+    expect((await repoList(s)).find((r) => r.id === web.id)!.pushedAt).toBe(at.toISOString())
+  })
+
   test('a sync brings the connection\'s right to push up to date, given or taken since the check', async () => {
     const s = await setup()
     s.contoso.user(s.clientId, { projects: { Shop: 'reader' } })
@@ -500,7 +513,8 @@ describe('the daily check', () => {
     w.clock.now = start + 18 * DAY
     await validateConnection(s.deps, s.org.id, id)
     const told = await notices(s, 'git.token_expiring')
-    expect(told.map((n) => n.dedupe_key.split(':').at(-1))).toEqual(['14', '14', '3', '3'])
+    // the key is git-token-expiring:<connection>:<days>:<the day it ends>
+    expect(told.map((n) => n.dedupe_key.split(':')[2])).toEqual(['14', '14', '3', '3'])
     expect(told[0]!.payload).toEqual({ installationId: id, host: 'dev.azure.com', label: 'Contoso', expiresAt: ends.toISOString() })
     w.clock.now = start + 21 * DAY
     s.server.forget()
