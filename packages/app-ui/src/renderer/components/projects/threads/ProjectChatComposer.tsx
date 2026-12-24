@@ -34,6 +34,7 @@ import { cn } from '@/lib/utils'
 import { parseBtwQuestion } from '@nexgile/shared/threads/chat-edits'
 import { parseProjectCommand, projectCommandSends, type ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
 import { attachedFileName } from './attached-file-name'
+import { listenForInserts, type ComposerInserts } from './composer-inserts'
 import { PROJECT_COMMAND_TEXT, projectChatMenu, type ProjectChatMenuItem } from './project-chat-menu'
 import { DRAFTS_LOADED_EVENT } from '@/lib/drafts'
 import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
@@ -53,7 +54,7 @@ function readAsBase64(file: File): Promise<string> {
   })
 }
 
-export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted, onSideQuestion, onCommand, paused, runningElsewhere, leading, toolbar, working, onStop, replyKey }: {
+export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTrusted, onSideQuestion, onCommand, paused, runningElsewhere, leading, toolbar, working, onStop, replyKey, browserDockId, coordinatorSessionId }: {
   workspaceId: string
   projectSlug: string
   folder: string | null
@@ -78,6 +79,9 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   runningElsewhere?: boolean
   /** Where this box's reply and its unsent text are kept (`projectReplyKey`); neither without it. */
   replyKey?: string
+  /** The workstream's Browser panel and its coordinator's chat: what is sent to chat from the panel comes into this box. */
+  browserDockId?: string
+  coordinatorSessionId?: string
 }) {
   const { t } = useTranslation()
   const locked = !!paused || !!runningElsewhere
@@ -113,6 +117,25 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   const cancelReply = () => {
     if (replyKey) setReplyDrafts(drafts => withReplyDraft(drafts, replyKey, null))
   }
+  // The Browser panel's "Send to chat": its words after what is typed already, its picture saved in the project first
+  const onInserts = useRef<ComposerInserts | null>(null)
+  useEffect(() => {
+    onInserts.current = {
+      onText: (inserted, append) => {
+        const typed = append ? text.trimEnd() : ''
+        setText(typed ? `${typed}\n\n${inserted}` : inserted)
+        inputRef.current?.focus()
+      },
+      onFiles: attachments => { void attachContents(attachments.flatMap(a => (a.base64 ? [{ name: a.name, base64: a.base64 }] : []))) },
+    }
+  })
+  useEffect(() => {
+    const insertsFor = [browserDockId, coordinatorSessionId]
+    return listenForInserts(window, insertsFor, {
+      onText: (inserted, append) => onInserts.current?.onText(inserted, append),
+      onFiles: attachments => onInserts.current?.onFiles(attachments),
+    })
+  }, [browserDockId, coordinatorSessionId])
   // A new reply puts the caret in the box, ready for the answer
   useEffect(() => {
     if (replyTo) inputRef.current?.focus()
@@ -181,6 +204,18 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
     } catch (err) {
       toast.error(t('threads.chat.attachFailed'), { description: err instanceof Error ? err.message : String(err) })
     }
+  }
+  /** Files without a path of their own are saved in the project, so the coordinator can read them. */
+  const attachContents = async (contents: ReadonlyArray<{ name: string; base64: string }>) => {
+    const paths: string[] = []
+    for (const { name, base64 } of contents) {
+      try {
+        paths.push(await window.electronAPI.threads.savePastedFile(workspaceId, projectSlug, name, base64))
+      } catch (err) {
+        toast.error(t('threads.chat.attachFailed'), { description: err instanceof Error ? err.message : String(err) })
+      }
+    }
+    if (paths.length > 0) setFiles(current => [...current, ...paths.filter(p => !current.includes(p))])
   }
   // A pasted file is attached, as in a chat: one copied in the file manager by its own path, a
   // screenshot (no path) saved in the project first. Text pastes go in as usual.

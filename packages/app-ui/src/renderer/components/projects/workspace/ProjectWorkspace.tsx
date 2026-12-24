@@ -101,6 +101,7 @@ import { ArtifactPanelContext, type ArtifactPanelOpener } from '@/components/art
 import { ProjectLinksSection } from '@/components/projects/ProjectLinks'
 import { ProjectSchedulesSection } from '@/components/projects/ProjectSchedules'
 import { LoadError, ProjectChatColumn, stopThread, useProjectThreads } from '@/components/projects/threads/ProjectThreadsTabs'
+import { projectBrowserDockId } from '@/components/projects/threads/composer-inserts'
 import { ProjectThreadsPanel, type ProjectChatRow } from '@/components/projects/threads/ProjectOverview'
 import { ThreadPane } from '@/components/projects/threads/ThreadPane'
 import { ThreadsSideBySide } from '@/components/projects/threads/ProjectAttempts'
@@ -160,7 +161,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const { onCreateSession, onOpenUrl, isCompactMode } = useAppShellContext()
   const browserSessions = useAtomValue(browserDockSessionsAtom)
-  const browserDockId = `project:${workspaceId}:${project.config.id}`
+  const browserDockId = projectBrowserDockId(workspaceId, project.config.id)
   const browserExpanded = useAtomValue(browserDockTabsAtom)[browserDockId]?.expanded
   const toggleBrowserDock = useSetAtom(toggleBrowserDockAtom)
   const closeBrowser = useCallback(() => {

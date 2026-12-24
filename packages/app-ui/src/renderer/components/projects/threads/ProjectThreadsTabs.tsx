@@ -46,6 +46,7 @@ import { ReportPictures, ThreadAppLine, ThreadAppsProvider } from './ThreadApp'
 import { ReportArtifacts } from '@/components/projects/ProjectArtifacts'
 import { CoordinatorChatMessage } from './CoordinatorChatMessage'
 import { useFollowNewest } from './follow-newest'
+import { projectBrowserDockId } from './composer-inserts'
 import { updateFromBaseText, updateFromBaseWentWell } from './update-from-base'
 import { DeliveredFiles } from '@/components/deliverables/DeliveredFiles'
 import { CoordinatorModelPicker, ProjectFolderChip } from './ComposerSelect'
@@ -362,6 +363,8 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
             />
           ) : undefined}
           replyKey={replyKey}
+          browserDockId={project && projectBrowserDockId(workspaceId, project.config.id)}
+          coordinatorSessionId={state.coordinatorSessionId}
         />
       </div>
     </div>
