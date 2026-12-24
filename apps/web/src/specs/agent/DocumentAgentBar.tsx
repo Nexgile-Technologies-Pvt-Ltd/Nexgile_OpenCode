@@ -3,6 +3,8 @@
  *
  * - The document waiting for approval still holds the template it started with: it says so and offers **Draft with
  *   agent**, the toolbar's action of that name. It goes once the document is written, by the agent or by hand.
+ * - The agent wrote that document, and its text rests on restricted sources and waits for this person (TRC-9): it says
+ *   that and leads to it, so that nobody has a draft written twice.
  * - The agent has a job on the document, and the page is narrow: the job's status with **Show the job**. On a wide page
  *   the Agent tab beside the document says it; on a narrow one that tab is below the whole document.
  */
@@ -23,6 +25,8 @@ const WRITTEN_POLL_MS = 5_000
 export interface DocumentAgentBarViewProps {
   /** The file of a document nobody wrote yet, else null. */
   emptyFile: string | null
+  /** The agent's draft of it waits for this person's answer in the Agent tab. */
+  draftWaits?: boolean
   /** The status of the job that works on the document now, else null. */
   jobStatus: string | null
   onDraft(): void
@@ -31,7 +35,7 @@ export interface DocumentAgentBarViewProps {
 
 const BAR = 'flex flex-wrap items-center justify-between gap-3 rounded-md px-3 py-2 text-label-sm'
 
-export function DocumentAgentBarView({ emptyFile, jobStatus, onDraft, onShowJob }: DocumentAgentBarViewProps) {
+export function DocumentAgentBarView({ emptyFile, draftWaits = false, jobStatus, onDraft, onShowJob }: DocumentAgentBarViewProps) {
   const { t } = useTranslation()
   if (jobStatus !== null) {
     return (
@@ -42,6 +46,14 @@ export function DocumentAgentBarView({ emptyFile, jobStatus, onDraft, onShowJob 
     )
   }
   if (emptyFile === null) return null
+  if (draftWaits) {
+    return (
+      <div className={`${BAR} bg-accent/10 ring-1 ring-accent/40`} data-draft-waits="">
+        <p>{t('specs.agent.bar.waits', { file: emptyFile })}</p>
+        <PrimaryButton className="h-8 px-3 text-label-sm" onClick={onShowJob} data-draft-waits-show="">{t('specs.agent.bar.showDraft')}</PrimaryButton>
+      </div>
+    )
+  }
   return (
     <div className={`${BAR} bg-accent/10 ring-1 ring-accent/40`} data-start-draft="">
       <p>{t('specs.agent.bar.empty', { file: emptyFile })}</p>
@@ -82,6 +94,7 @@ export function DocumentAgentBar({ ctx, client, onDraft, onShowJob }: { ctx: Spe
   return (
     <DocumentAgentBarView
       emptyFile={starter && !typed && !composing ? file : null}
+      draftWaits={job?.textWaits === true}
       jobStatus={active && job ? statusLine(job, t) : null}
       onDraft={onDraft}
       onShowJob={onShowJob}

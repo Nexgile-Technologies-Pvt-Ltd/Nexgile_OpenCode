@@ -51,7 +51,8 @@ or status proposals that a person accepts or rejects. The editor side is
   suggestions only. To decide one at a time, use the **Suggestions** tab.
 - **When the agent read a file that not everybody of the project may read**, or one with a confidentiality label, its text
   waits for you in the **Agent** tab before anybody else sees it: **Send anyway**, **Leave out this source's content**, which starts the job
-  again without the file, or **Cancel** ([restricted-sources.md](restricted-sources.md)).
+  again without the file, or **Cancel** ([restricted-sources.md](restricted-sources.md)). Above a document that is not written yet,
+  **Show the draft** leads to it. The others see that the run left no suggestions in the document.
 - Text someone edits while the agent works is left alone: that change is not suggested, and the Agent tab says how
   many were skipped. A bulk accept also leaves out an agent's suggestion that someone typed in after it was proposed
   ([suggestions.md](suggestions.md#the-suggestions-panel)).

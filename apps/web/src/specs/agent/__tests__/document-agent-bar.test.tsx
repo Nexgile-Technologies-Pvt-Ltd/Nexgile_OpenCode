@@ -8,13 +8,22 @@ import { render, textOf } from '../../__tests__/fixtures'
 import { DocumentAgentBarView } from '../DocumentAgentBar'
 
 const noop = () => {}
-const view = (o: { emptyFile?: string | null; jobStatus?: string | null }) => render(<DocumentAgentBarView emptyFile={o.emptyFile ?? null} jobStatus={o.jobStatus ?? null} onDraft={noop} onShowJob={noop} />)
+const view = (o: { emptyFile?: string | null; draftWaits?: boolean; jobStatus?: string | null }) => render(<DocumentAgentBarView emptyFile={o.emptyFile ?? null} draftWaits={o.draftWaits} jobStatus={o.jobStatus ?? null} onDraft={noop} onShowJob={noop} />)
 
 describe('the bar above a document', () => {
   test('a document nobody wrote yet says so and offers Draft with agent', () => {
     const html = view({ emptyFile: 'design.md' })
     expect(textOf(html)).toContain('design.md is not written yet')
     expect(html).toMatch(/<button[^>]*data-start-draft-button=""[^>]*>Draft with agent/)
+  })
+
+  test("a draft that waits for the person's answer is said and shown, and no second one is offered", () => {
+    const html = view({ emptyFile: 'requirements.md', draftWaits: true })
+    expect(textOf(html)).toContain("The agent's draft of requirements.md waits for your answer.")
+    expect(html).toMatch(/<button[^>]*data-draft-waits-show=""[^>]*>Show the draft/)
+    expect(html).not.toContain('Draft with agent')
+    // written by hand meanwhile: the Agent tab says it, the bar is gone
+    expect(textOf(view({ draftWaits: true }))).toBe('')
   })
 
   test("while the agent works, a narrow page shows the job's status and the way to it instead", () => {

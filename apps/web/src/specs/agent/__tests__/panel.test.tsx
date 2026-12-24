@@ -57,6 +57,7 @@ function props(o: Partial<AgentJobPanelViewProps> = {}): AgentJobPanelViewProps 
     instruction: '',
     busy: false,
     problem: null,
+    asked: true,
     canCancel: false,
     canStart: true,
     canDecide: true,
@@ -164,6 +165,11 @@ describe('the Agent tab', () => {
     // it wrote something that could not be put into the text: that is not "nothing to change"
     const lost = textOf(view({ job: job({ status: 'succeeded', skippedCount: 2, finishedAt: '2026-12-02T10:00:47.000Z' }) }))
     expect([lost.includes('2 changes were not suggested'), lost.includes('The agent found nothing to change.')]).toEqual([true, false])
+  })
+
+  test("somebody else's run without suggestions is not said to have found nothing: its text may wait for the person who asked (TRC-9)", () => {
+    const others = textOf(view({ asked: false, job: job({ status: 'succeeded', finishedAt: '2026-12-02T10:00:47.000Z' }) }))
+    expect([others.includes('This run left no suggestions in the document.'), others.includes('nothing to change')]).toEqual([true, false])
   })
 
   test('the words of each error, with the cost when the runner reported one (A21)', () => {

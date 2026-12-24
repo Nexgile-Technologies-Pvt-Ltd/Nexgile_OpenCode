@@ -47,6 +47,8 @@ export interface AgentJobPanelViewProps {
   instruction: string
   busy: boolean
   problem: AgentProblem | null
+  /** The person asked for the job shown. To the others a job whose text waits for that person looks like one without a change (TRC-9). */
+  asked: boolean
   /** The person may cancel the job shown (they asked for it, or they are an Admin). */
   canCancel: boolean
   /** The person may start a job here (Draft and Refine with agent show in the toolbar). */
@@ -216,7 +218,7 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
               {t(errorKey)}
             </p>
           )}
-          {job.status === 'succeeded' && !props.held && job.suggestionCount === 0 && job.skippedCount === 0 && <p className="text-label-sm text-foreground/80" data-agent-no-change="">{t('specs.agent.panel.noChange')}</p>}
+          {job.status === 'succeeded' && !props.held && job.suggestionCount === 0 && job.skippedCount === 0 && <p className="text-label-sm text-foreground/80" data-agent-no-change="">{t(props.asked ? 'specs.agent.panel.noChange' : 'specs.agent.panel.noSuggestions')}</p>}
           {job.status === 'succeeded' && job.guessCount > 0 && (
             <div className="flex flex-col items-start gap-1" data-agent-guesses={job.guessCount}>
               <p className="text-label-sm text-foreground/80">{t('specs.agent.panel.guesses', { count: job.guessCount })}</p>
@@ -428,6 +430,7 @@ export function AgentJobPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: A
       instruction={instruction}
       busy={state.busy || deciding}
       problem={namedSourceProblem(state.problem, sent)}
+      asked={job !== null && job.requestedBy === userId}
       canCancel={job !== null && canCancel(job, userId, ctx.allowed)}
       canStart={canStart}
       setup={setup}
