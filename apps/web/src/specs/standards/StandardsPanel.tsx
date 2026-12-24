@@ -25,7 +25,7 @@ import { RuleLine, useDay } from './parts'
 
 /** A text is stored 2 s after its last change, and every 10 s while somebody types. */
 const STORED_AFTER_MS = 5_000
-const LINK = 'rounded text-label-sm underline underline-offset-2 hover:bg-foreground/[0.06]'
+const LINK = 'min-h-6 rounded text-label-sm underline underline-offset-2 hover:bg-foreground/[0.06]'
 
 /** Selects `passage` in the editor and goes there; false when the words are not there once (changed, or twice). */
 export function revealPassage(editor: SpecDocumentContext['editor'], passage: string): boolean {

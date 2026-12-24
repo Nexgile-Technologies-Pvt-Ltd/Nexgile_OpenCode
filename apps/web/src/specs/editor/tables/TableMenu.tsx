@@ -202,7 +202,7 @@ export function TableMenu({ editor, area, enabled }: { editor: Editor | null; ar
     >
       <button
         type="button"
-        className={`border border-border bg-background px-2 py-0.5 text-label-sm hover:bg-foreground/[0.06] ${state.above ? 'rounded-t border-b-0' : 'rounded-b border-t-0'}`}
+        className={`min-h-6 border border-border bg-background px-2 py-0.5 text-label-sm hover:bg-foreground/[0.06] ${state.above ? 'rounded-t border-b-0' : 'rounded-b border-t-0'}`}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
