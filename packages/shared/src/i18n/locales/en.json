@@ -4022,7 +4022,7 @@
   "projectEnvironment.secrets": "Secrets",
   "projectEnvironment.secretsHint": "Kept in the credential store, never in the workstream's files. A value can be replaced but not shown again.",
   "projectEnvironment.setupCommand": "Setup command",
-  "projectEnvironment.setupCommandHint": "Prepares the workstream's folder, for example installs dependencies. Run it with Run setup at the top of the page.",
+  "projectEnvironment.setupCommandHint": "Prepares the workstream's folder, for example installs dependencies. Run it with Run setup at the top of the page. It also runs in the worktree of each new thread before the thread starts.",
   "projectEnvironment.title": "Environment",
   "projectEnvironment.valueLabel": "Value of variable {{index}}",
   "projectEnvironment.valuePlaceholder": "value",
