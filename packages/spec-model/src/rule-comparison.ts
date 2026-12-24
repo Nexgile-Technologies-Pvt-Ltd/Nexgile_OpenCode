@@ -63,6 +63,8 @@ const LINES_COUNT = 0.5;
 const PART_OF = 0.8;
 /** With a "not" on one side only, this much of the rest is the same: they contradict each other. */
 const SAME_BUT_NOT = 0.75;
+/** Of two rules that could be the partner, "is valid" and "is not valid", the one that says "not" as well is chosen. */
+const NOT_ON_ONE_SIDE = 0.1;
 /** So many of all their words, small ones too, are the same: another word in one of them is no accident of style. */
 const SAME_SENTENCE = 0.65;
 /** A rule with a number and one without are less likely to be the same. */
@@ -273,17 +275,20 @@ export function compareRules(first: readonly ComparedRule[], second: readonly Co
   const y = second.slice(0, COMPARED_RULES_MAX);
   const read = readAll([...x, ...y].map((r) => r.text));
   const [a, b] = [read.slice(0, x.length), read.slice(x.length)];
-  const candidates: Array<{ i: number; j: number; words: number; code: number; score: number }> = [];
+  const candidates: Array<{ i: number; j: number; words: number; code: number; same: boolean; score: number }> = [];
   x.forEach((rule, i) => {
     y.forEach((other, j) => {
       const same = ruleKey(rule.text) === ruleKey(other.text);
       const words = same ? 1 : likeness(a[i]!, b[j]!);
       const lines = codeShared(rule, other);
       const code = lines >= LINES_SHARED ? lines : 0;
-      if (words >= SAME_WORDS || code > 0) candidates.push({ i, j, words, code, score: words + code * LINES_COUNT });
+      if (words >= SAME_WORDS || code > 0) {
+        const turned = a[i]!.not !== b[j]!.not ? NOT_ON_ONE_SIDE : 0;
+        candidates.push({ i, j, words, code, same, score: words + code * LINES_COUNT - turned });
+      }
     });
   });
-  candidates.sort((p, q) => q.score - p.score || p.i - q.i || p.j - q.j);
+  candidates.sort((p, q) => q.score - p.score || Number(q.same) - Number(p.same) || p.i - q.i || p.j - q.j);
   const pairs: RulePair[] = [];
   const partner = new Map<number, number>();
   const taken = new Set<number>();

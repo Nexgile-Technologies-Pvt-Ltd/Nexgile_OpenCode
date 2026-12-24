@@ -78,6 +78,19 @@ describe('a pair that says something else', () => {
   });
 });
 
+test('a rule and its opposite case each find their own wording, in whatever order they stand', () => {
+  const valid = said('When the card is valid, the shop takes the payment.');
+  const refused = said('When the card is not valid, the shop does not take the payment.');
+  const swapped = said('The shop takes the payment before it sends the parcel.');
+  const sends = said('The shop sends the parcel before it takes the payment.');
+  const places = (first: ComparedRule[], second: ComparedRule[]) => compareRules(first, second).map((p) => [p.first, p.second, p.difference]);
+  expect(places([valid, refused], [refused, valid])).toEqual([[0, 1, null], [1, 0, null]]);
+  expect(places([valid, refused], [said('The payment is not taken by the shop when the card is not valid.'), said('The shop takes a payment when the card is valid.')])).toEqual([[0, 1, null], [1, 0, null]]);
+  expect(places([swapped, sends], [sends, swapped])).toEqual([[0, 1, null], [1, 0, null]]);
+  // with no better one there, the two still stand beside each other
+  expect(places([valid], [refused])).toEqual([[0, 0, 'negation']]);
+});
+
 describe('the lines of code', () => {
   const LIMIT = 'if (order.total > 500 && !user.isManager) return needsApproval(order)';
 

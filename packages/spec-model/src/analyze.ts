@@ -137,6 +137,33 @@ function jaccardOfSets(A: ReadonlySet<string>, B: ReadonlySet<string>): number {
 /** How alike two conditions must be (Jaccard of their words) for their criteria to be compared. */
 const LOOSE_CONDITION = 0.75;
 
+/** What turns a condition round, as `words` reads it (`isn't` is "isn" and "t", `n'est` is "n" and "est"). */
+const NEGATIONS: ReadonlySet<string> = new Set([
+  ...'not no never none nor cannot without t'.split(' '),
+  ...'nicht nie niemals kein keine keinen keinem keiner keines ohne'.split(' '),
+  ...'ne n pas jamais aucun aucune sans'.split(' '),
+]);
+
+/** The words that a condition denies: `stored` of "is in the list and is not stored". */
+function deniedWords(found: readonly string[]): ReadonlySet<string> {
+  const denied = new Set<string>();
+  found.forEach((w, i) => {
+    if (NEGATIONS.has(w)) denied.add(found.slice(i + 1).find((next) => !NEGATIONS.has(next)) ?? '');
+  });
+  return denied;
+}
+
+/**
+ * Whether two conditions that are much alike are the same one. "Differs in a field" and "equals in every field" are not,
+ * nor are "is stored" and "is not stored": there one criterion with SHALL and one with SHALL NOT belong together. One
+ * that only says more ("cancels an order", "cancels an order online") is, since both hold then.
+ */
+function holdTogether(a: PreparedCriterion, b: PreparedCriterion): boolean {
+  if (a.denied.size !== b.denied.size || [...a.denied].some((w) => !b.denied.has(w))) return false;
+  const saysMore = (x: ReadonlySet<string>, y: ReadonlySet<string>) => [...x].some((w) => !y.has(w));
+  return !(saysMore(a.condition, b.condition) && saysMore(b.condition, a.condition));
+}
+
 /** What the pair checks read of a criterion, worked out once. */
 export interface PreparedCriterion {
   /** The normalised text: equal texts say the same thing. */
@@ -147,6 +174,8 @@ export interface PreparedCriterion {
   /** The trigger, condition, state and feature, each normalised: equal keys are the same condition. */
   conditionKey: string;
   condition: Set<string>;
+  /** The words of the condition that a "not" stands before. */
+  denied: ReadonlySet<string>;
   response: Set<string>;
   quantities: Array<{ value: number; unit: string }>;
 }
@@ -155,12 +184,14 @@ export interface PreparedCriterion {
 export function prepareCriterion(c: AcceptanceCriterion, document: SpecLanguage = 'en'): PreparedCriterion {
   const e = c.ears;
   const language = c.language ?? document;
+  const condition = e ? words([e.trigger, e.condition, e.state].join(' '), language) : [];
   return {
     text: norm(c.text, language),
     ears: Boolean(e),
     negative: Boolean(e?.negative),
     conditionKey: e ? [norm(e.trigger, language), norm(e.condition, language), norm(e.state, language), norm(e.feature, language)].join('\u0000') : '',
-    condition: new Set(e ? words([e.trigger, e.condition, e.state].join(' '), language) : []),
+    condition: new Set(condition),
+    denied: deniedWords(condition),
     response: new Set(e ? words(e.response, language) : []),
     quantities: quantities(c.text, language),
   };
@@ -338,7 +369,7 @@ function judgePair(a: JudgedCriterion, b: JudgedCriterion, documentLanguage: Spe
   if (pa.text && pa.text === pb.text) return 'same';
   if (!pa.ears || !pb.ears) return null;
   const sameCondition = pa.conditionKey === pb.conditionKey;
-  const looseCondition = sameCondition || jaccardOfSets(pa.condition, pb.condition) >= LOOSE_CONDITION;
+  const looseCondition = sameCondition || (jaccardOfSets(pa.condition, pb.condition) >= LOOSE_CONDITION && holdTogether(pa, pb));
   if (!looseCondition) return null;
   const overlap = jaccardOfSets(pa.response, pb.response);
   if (pa.negative !== pb.negative && overlap >= 0.6) return 'contradiction';

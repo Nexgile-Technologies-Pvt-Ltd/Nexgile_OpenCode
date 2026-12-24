@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { analyzeRequirements, buildAnalyzeRequirementsPrompt, formatRequirementsAnalysis } from '../analyze.ts';
+import { analyzeRequirements, buildAnalyzeRequirementsPrompt, compareCriteria, formatRequirementsAnalysis } from '../analyze.ts';
+import type { SpecLanguage } from '../ears-languages.ts';
 import { builtInTemplate } from '../templates.ts';
 
 const DOC = `# Requirements Document: Uploads
@@ -158,5 +159,24 @@ Personal notes.
     expect(p).toContain('Missing edge cases');
     expect(p).toContain('Do not edit requirements.md yet');
     expect(p).toContain('different limits');
+  });
+});
+
+describe('criteria that belong together are no contradiction', () => {
+  const pairs: Array<[string, SpecLanguage, string, string]> = [
+    ['valid, and not valid', 'en', 'WHEN the card of the customer is valid THEN THE shop SHALL take the payment', 'WHEN the card of the customer is not valid THEN THE shop SHALL NOT take the payment'],
+    ['another word in each', 'en', 'WHEN a subscriber is stored before the resync, its ID is in the supplied list and its stored record differs from the supplied record in a field other than state THEN THE store SHALL count the subscriber', 'WHEN a subscriber is stored before the resync, its ID is in the supplied list and its stored record equals the supplied record in every field other than state THEN THE store SHALL NOT count the subscriber'],
+    ['the "not" at another word', 'en', 'WHEN a subscriber is in the list and is not stored THEN THE store SHALL add the subscriber', 'WHEN a subscriber is not in the list and is stored THEN THE store SHALL NOT add the subscriber'],
+    ['two limits, one for each case', 'en', 'WHEN the answer for the start page of a signed-in customer is stored THEN THE shop SHALL answer within 1 s', "WHEN the answer for the start page of a signed-in customer isn't stored THEN THE shop SHALL answer within 5 s"],
+    ['in German', 'de', 'WENN die Karte des Kunden an der Kasse gültig ist DANN MUSS DER Shop die Zahlung annehmen', 'WENN die Karte des Kunden an der Kasse nicht gültig ist DANN DARF DER Shop die Zahlung NICHT annehmen'],
+  ];
+  for (const [name, language, a, b] of pairs) it(name, () => expect(compareCriteria(a, b, language)).toBeNull());
+
+  it('the same condition in other words, or with one word more, still is', () => {
+    const refund = 'THEN THE shop SHALL refund the payment';
+    const keep = 'THEN THE shop SHALL NOT refund the payment';
+    expect(compareCriteria(`WHEN a customer cancels an order ${refund}`, `WHEN the customer cancels the order ${keep}`)).toBe('contradiction');
+    expect(compareCriteria(`WHEN a customer cancels an order ${refund}`, `WHEN a customer cancels an order online ${keep}`)).toBe('contradiction');
+    expect(compareCriteria(`WHEN an order is not paid and not sent ${refund}`, `WHEN an order is not sent and not paid ${keep}`)).toBe('contradiction');
   });
 });
