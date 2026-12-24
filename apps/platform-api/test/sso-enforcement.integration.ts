@@ -317,6 +317,13 @@ describe('with enforcement on (acceptance criterion 4)', () => {
     // an owner's token gets in, recorded once as break-glass through a token
     for (let i = 0; i < 2; i++) expect((await app.call(null, 'GET', `/api/v1/orgs/${p.org.id}/members`, undefined, bearer(ownerToken.body.token))).status).toBe(200)
     expect((await orgAudit(p.org.id, 'sso.break_glass_used')).map((r) => [r.actor_type, r.details])).toEqual([['api_token', { via: 'api_token' }]])
+    // and a member who came through the provider is told so instead of getting a token that nothing accepts
+    const viaProvider = await ssoSignIn(p.member.email)
+    const create = (who: Person) => app.call(who, 'POST', `/api/v1/orgs/${p.org.id}/me/api-tokens`, { name: 'after', scopes: ['org:read'] })
+    const none = await create(viaProvider)
+    expect([none.status, none.body.error?.code, none.body.error?.details]).toEqual([409, 'conflict', { reason: 'sso_enforced' }])
+    // an owner's works, and so does that of a contractor, whom enforcement does not concern
+    expect([(await create(p.owner)).status, (await create(p.contractor)).status]).toEqual([201, 201])
   })
 
   test('a lapsed domain stops enforcement for its addresses', async () => {

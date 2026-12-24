@@ -101,6 +101,9 @@ The token routes are session-only: a token cannot list, create or revoke tokens,
 - 20 active personal tokens per person and organisation: the 21st answers 409 `conflict`,
   `details.reason: 'token_limit'`.
 - A name is unique among one's active tokens there: 409 `name_taken`.
+- Where the organisation enforces its single sign-on for the person, a personal token of theirs would be refused on every
+  route ([single-sign-on.md](single-sign-on.md#enforcement)), so none is made: 409 `conflict`, `details.reason:
+  'sso_enforced'`. An owner or an admin can create a service token instead.
 - Active service tokens follow the plan's `api_tokens.service.max`: 50 on `default`, then 402 `quota_exceeded`
   ([usage-and-quotas.md](usage-and-quotas.md)).
 - A service token's role may not be above its creator's: 403 `forbidden`, `role_above_creator`.

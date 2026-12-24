@@ -5,7 +5,8 @@
  * - `me.apiTokens.*`: a person's own personal tokens (list across their organisations; create and revoke in one).
  *   Creating needs a sign-in within the last 15 minutes (`reauth_required`); at most 20 active personal tokens per
  *   person and organisation (409 `token_limit`); the name is unique among the person's active tokens there (409
- *   `name_taken`).
+ *   `name_taken`). Where the company's sign-in is enforced for the person, a token of theirs would be refused on every
+ *   route (PLT-18), so none is made (409 `sso_enforced`).
  * - `orgs.apiTokens.*`: owners and admins (`api_token.service.manage`) list the organisation's service tokens and its
  *   members' personal tokens, create service tokens with a role no higher than their own (403 `role_above_creator`),
  *   at most the plan's `api_tokens.service.max` active ones (PLT-11; 402 `quota_exceeded`), and revoke any of them.
@@ -121,7 +122,7 @@ function signedInUserId(ctx: RequestContext): string {
 }
 
 const notFound = () => new ApiError('not_found', 'There is no such API token.')
-const conflict = (reason: 'token_limit' | 'name_taken', message: string) => new ApiError('conflict', message, { details: { reason } })
+const conflict = (reason: 'token_limit' | 'name_taken' | 'sso_enforced', message: string) => new ApiError('conflict', message, { details: { reason } })
 
 export function apiTokenHandlers(deps: AppDeps): {
   'me.apiTokens.list': HandlerDef<Routes['me.apiTokens.list']>
@@ -239,6 +240,11 @@ export function apiTokenHandlers(deps: AppDeps): {
         requireRecentAuth(ctx, RECENT_AUTH_SECONDS)
         const userId = signedInUserId(ctx)
         const { tx } = orgScope(ctx)
+        const asToken = { kind: 'api_token', tokenId: '', orgId: tx.orgId, tokenKind: 'personal', userId, scopes: body.scopes, serviceRole: null } as const
+        const use = await deps.authorizer.check(tx, asToken, 'org.read', { orgId: tx.orgId })
+        if (!use.allow && use.reason === 'sso_required') {
+          throw conflict('sso_enforced', 'This organisation requires signing in through its single sign-on provider, so a personal token of yours would be refused there. Ask an owner or an admin for a service token.')
+        }
         await lockFor(tx, userId)
         return create(ctx, tx, { kind: 'personal', userId, name: body.name, scopes: body.scopes, role: null, expiresInDays: body.expiresInDays ?? API_TOKEN_EXPIRY_DAYS.default, createdBy: userId })
       },

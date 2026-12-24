@@ -40,6 +40,11 @@ describe('tokenProblem', () => {
     expect(problem).toEqual({ key: 'web.apiTokens.error.nameTaken', field: 'name' })
   })
 
+  test('409 sso_enforced: the company asks for its own sign-in, so the token would open nothing', async () => {
+    const { problem } = await refusal(errorAnswer(409, 'conflict', { reason: 'sso_enforced' }))
+    expect(problem).toEqual({ key: 'web.apiTokens.error.ssoEnforced' })
+  })
+
   test('400 validation_failed on scopes: under the scopes', async () => {
     const { problem } = await refusal(errorAnswer(400, 'validation_failed', [{ path: 'body.scopes.0', message: 'Unknown scope.' }]))
     expect(problem).toEqual({ key: 'web.apiTokens.error.scopeUnknown', field: 'scopes' })

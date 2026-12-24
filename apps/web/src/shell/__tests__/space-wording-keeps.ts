@@ -127,6 +127,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.account.gitAccounts.notLinked': 'organisations',
   'web.account.gitAccounts.unlinkBody': 'organisations',
   'web.account.name.hint': 'organisations',
+  'web.apiTokens.error.ssoEnforced': 'team',
   'web.apiTokens.noOrganisation': 'organisations',
   'web.invite.missing': 'organisations',
   'web.invite.orgFull': 'organisations',

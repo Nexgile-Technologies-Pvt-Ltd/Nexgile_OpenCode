@@ -30082,6 +30082,7 @@
   "web.apiTokens.error.notAllowed_personalSpace": "You are not allowed to do this in your personal space.",
   "web.apiTokens.error.reauth": "For your safety, sign in again before creating a token. You will come back to this page; then create the token again.",
   "web.apiTokens.error.scopeUnknown": "One of the scopes is not known. Reload the page and choose again.",
+  "web.apiTokens.error.ssoEnforced": "Your company asks its people to sign in through its own sign-in, and a personal token is no such sign-in, so it would be refused. Ask an owner or an admin for a service token.",
   "web.apiTokens.error.tokenLimit": "You have {{max}} active tokens in this organisation. Revoke one to create a new one.",
   "web.apiTokens.error.tokenLimit_personalSpace": "You have {{max}} active tokens in your personal space. Revoke one to create a new one.",
   "web.apiTokens.heading": "Personal API tokens",

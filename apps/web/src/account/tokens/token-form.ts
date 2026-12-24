@@ -160,6 +160,7 @@ export function tokenProblem(error: unknown): TokenProblem {
     const reason = reasonOf(error)
     if (reason === 'token_limit') return { key: 'web.apiTokens.error.tokenLimit', values: { max: PERSONAL_TOKENS_MAX } }
     if (reason === 'name_taken') return { key: 'web.apiTokens.error.nameTaken', field: 'name' }
+    if (reason === 'sso_enforced') return { key: 'web.apiTokens.error.ssoEnforced' }
   }
   if (code === 'validation_failed') {
     const fields = invalidFields(error)

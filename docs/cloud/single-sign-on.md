@@ -237,7 +237,7 @@ PLT-04's `decide()` checks it for every request to the organisation's routes and
 |---|---|
 | A member at a verified domain, signed in through the organisation's provider (`user_sessions.identity_provider_id` is that provider) | allowed |
 | A member at a verified domain, signed in through the default provider or another organisation's | 403 `sso_required` with `details.signInUrl` |
-| A member at a verified domain, with a personal API token | 403 `sso_required` (a token is never a single sign-on sign-in) |
+| A member at a verified domain, with a personal API token | 403 `sso_required` (a token is never a single sign-on sign-in); a new one is not made: 409 `sso_enforced` ([api-tokens.md](api-tokens.md)) |
 | A member at any other domain (a contractor) | allowed: they keep the default provider |
 | An owner at a verified domain, not through the provider | allowed: the break-glass, below |
 | Service tokens, PLT-12's notifier and other system principals | not affected |
