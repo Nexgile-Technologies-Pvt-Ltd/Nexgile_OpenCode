@@ -34,7 +34,7 @@ shows the price afterwards. **Stop** ends it.
 | **Both say the same** (closed) | | nothing |
 
 **Nothing in the document changes by itself.** What you take over is a [suggestion](suggestions.md) that somebody accepts or
-rejects. An approved document takes none until it is opened for changes. The page shows what became of each: accepted,
+rejects. Once it is accepted, the lines of code the second look named are the evidence of the new words. An approved document takes none until it is opened for changes. The page shows what became of each: accepted,
 rejected, or that the rule has other words since. A suggestion that still waits is not made again by the next look.
 
 ### Rules that people confirmed

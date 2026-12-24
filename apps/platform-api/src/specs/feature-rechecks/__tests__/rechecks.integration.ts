@@ -721,6 +721,24 @@ test('the prompt: what changed and nothing else; findings become suggestions, wi
   expect((await latest(s)).recheck!.items[0]!.findings.map((x) => x.suggestion!.status)).toEqual(['accepted', 'accepted', 'accepted'])
 })
 
+test('a rule that gets other words keeps its evidence when the agent names lines it had already and that did not change', async () => {
+  const s = await scene()
+  const path = `${s.dir}/fee.ts`
+  await commit('github', { [path]: code('fee') })
+  const f = await aFeature(s, { rules: [...RULES] })
+  await evidence(f.id, f.ref(1), path, 3)
+  await evidence(f.id, f.ref(1), path, 11, 12)
+  await push('github', { [path]: code('fee', 700) })
+  script = () => answer({ rules: [{ rule: 1, verdict: 'changed', text: changedText, why: 'The limit is 700.', code: { path, from: 11, to: 12 } }] })
+  await start(s, await look(s))
+  const [changed] = await suggestionsOf(f.id)
+  await decide(changed!.id, 'accept')
+  const rules = (await app.call(P.viewer, 'GET', `${org()}/documents/${f.id}/rules`)).body.items as Array<{ ref: string; text: string; certainty: { state: string } }>
+  expect(rules.map((r) => [r.ref, r.text, r.certainty.state])).toContainEqual([f.ref(1), changedText, 'read'])
+  // the lines count once
+  expect([...(await states(f.id)).values()].sort()).toEqual(['changed fee.ts:3', 'checked fee.ts:11'])
+})
+
 test('rules that are right although their lines changed: the new lines are taken over with one press', async () => {
   const s = await scene()
   const { features, recheck } = await changedFeatures(s, 1)

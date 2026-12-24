@@ -383,6 +383,9 @@ test('a run with one rule more, one missing and one different: both sides beside
   // the lines are the new rule's evidence
   const sources = RequirementSourceList.parse((await app.call(P.viewer, 'GET', `${documentsUrl(s.id)}/sources`)).body).items
   expect(sources.filter((x) => x.anchor.startsWith('REQ-CHE-004')).map((x) => [x.kind, x.code!.path, x.code!.lineFrom, x.code!.state])).toEqual([['code', 'src/checkout/stock.ts', 2, 'checked']])
+  // and those of the rule that has other words now, although the document had named the same ones
+  const certain = (await app.call(P.viewer, 'GET', `${documentsUrl(s.id)}/rules`)).body.items as Array<{ ref: string; certainty: { state: string } }>
+  expect(certain.map((r) => [r.ref, r.certainty.state])).toEqual([['REQ-CHE-001', 'read'], ['REQ-CHE-002', 'read'], ['REQ-CHE-003', 'without_evidence'], ['REQ-CHE-004', 'read']])
   expect((await read(s)).result!.pairs.map((p) => [p.first?.now ?? null, p.suggestion?.status ?? null])).toEqual([['same', null], ['changed', 'accepted'], ['same', null], [null, 'accepted']])
   // looked at again, only what the code never says is left
   expect(pairs(await look(s))).toEqual([

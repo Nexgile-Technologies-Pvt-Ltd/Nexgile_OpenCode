@@ -12,8 +12,8 @@ const second = (over: object = {}) => ({ section: 'requirements', text: 'Refunds
 const pair = (over: object = {}): SecondLookPair => SecondLookPair.parse({ n: 0, first: null, second: null, by: null, difference: null, elsewhere: false, suggestion: null, point: null, may: [], ...over })
 const different = (over: object = {}) => pair({ first: first(), second: second(), by: 'code', difference: 'number', may: ['suggestion', 'point'], ...over })
 const more = (over: object = {}) => pair({ n: 1, second: second({ text: 'A refund is sent to the card that paid.' }), may: ['suggestion'], ...over })
-const less = (over: object = {}) => pair({ n: 2, first: first({ ref: null, text: 'Gift cards are never refunded.' }), ...over })
-const same = (over: object = {}) => pair({ n: 3, first: first({ ref: 'REQ-REF-002', text: 'A refund needs a reason.' }), second: second({ text: 'Every refund needs a reason.' }), by: 'words', ...over })
+const less = (over: object = {}) => pair({ n: 2, first: first({ ruleId: id(8), ref: null, text: 'Gift cards are never refunded.' }), ...over })
+const same = (over: object = {}) => pair({ n: 3, first: first({ ruleId: id(10), ref: 'REQ-REF-002', text: 'A refund needs a reason.' }), second: second({ text: 'Every refund needs a reason.' }), by: 'words', ...over })
 const result = (pairs: SecondLookPair[], over: object = {}) => ({ jobId: id(9), at: T0, repository: 'acme/shop', commit: 'c'.repeat(40), otherRepositories: [], pairs, left: 0, ...over })
 const look = (over: object = {}): SecondLook => SecondLook.parse({ state: 'none', jobId: null, startedAt: null, startedBy: null, errorCode: null, costUsd: 0, result: null, approved: false, enabled: true, mayStart: true, mayStop: false, ...over })
 const done = (pairs: SecondLookPair[], over: object = {}, of: object = {}) => look({ state: 'done', jobId: id(9), startedAt: T0, startedBy: 'Eddie Editor', costUsd: 0.42, result: result(pairs, of), ...over })
@@ -54,6 +54,8 @@ describe('what was found', () => {
     expect([...html.matchAll(/<(section|details)[^>]*data-look-group="(\w+)"/g)].map((m) => `${m[1]} ${m[2]}`)).toEqual(['section different', 'section more', 'section less', 'section elsewhere', 'details same'])
     // the rule whose code nobody read is not counted as one that was not found
     expect(foundAgain(pairs)).toEqual({ found: 2, of: 3 })
+    // and one that the second look wrote as two rules is one rule of the document
+    expect(foundAgain([...pairs, same({ n: 6, second: second({ text: 'The reason of a refund is kept.' }) })])).toEqual({ found: 2, of: 3 })
     expect(textOf(html)).toContain(en('specs.secondLook.found.again_other', { found: '2', number: '3' }))
     expect(textOf(html)).toContain(en('specs.secondLook.readBy', { name: 'Eddie Editor', date: 'Dec 20, 2026' }).split(' on ')[0]!)
   })

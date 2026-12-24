@@ -29,10 +29,11 @@ export function groupsOf(pairs: readonly SecondLookPair[]): Array<{ group: Group
   })
 }
 
-/** How many of the document's rules the second look found again, of those whose code it read. */
+/** How many of the document's rules the second look found again, of those whose code it read. One that it wrote as two rules counts once. */
 export function foundAgain(pairs: SecondLookResult['pairs']): { found: number; of: number } {
   const compared = pairs.filter((p) => p.first && groupOf(p) !== 'elsewhere')
-  return { found: compared.filter((p) => p.second).length, of: compared.length }
+  const rules = (of: readonly SecondLookPair[]) => new Set(of.map((p) => p.first!.ruleId)).size
+  return { found: rules(compared.filter((p) => p.second)), of: rules(compared) }
 }
 
 /** The rules one press takes over together: those only the second look has, as many as one call takes. */

@@ -309,7 +309,8 @@ async function suggestRules(env: SecondLookEnv, asked: LookAsked, places: readon
         requestedBy: actor.userId,
         model: undefined,
         document,
-        rules: known,
+        // the lines it read are of today: none of them waits for a person, as those of a recheck do
+        rules: new Map([...known].map(([line, rule]) => [line, { ...rule, pieces: [] }])),
         findings: findings.map((f) => f.finding),
         commits: new Map([[repository.fullName, found.report.commit ?? '']]),
       })

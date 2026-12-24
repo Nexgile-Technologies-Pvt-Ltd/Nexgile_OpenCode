@@ -90,8 +90,13 @@ const mask = (text: string) => cutText(redactSecretsInText(text), FEATURE_RULE_L
 export const sourcesOf = (rule: KnownRule | undefined): RightSource[] =>
   (rule?.pieces ?? []).flatMap((p) => (p.state === 'changed' && p.changedAt ? [{ sourceId: p.sourceId, changedAt: p.changedAt.toISOString() }] : []))
 
-const isThere = (rule: KnownRule | undefined, code: RecheckCode): boolean =>
+/**
+ * The rule has these lines already. Evidence counts for the words it was named for (rule-certainty.ts): for a rule that
+ * gets other words the lines that still stand are named again, those that changed wait for a person (`sourcesOf`).
+ */
+const isThere = (rule: KnownRule | undefined, code: RecheckCode, reworded: boolean): boolean =>
   (rule?.pieces ?? []).some((p) => {
+    if (reworded && p.state === 'checked') return false
     const [path, from, to] = p.state === 'changed' ? [p.nowPath, p.nowFrom, p.nowTo] : [p.path, p.lineFrom, p.lineTo]
     return p.state !== 'gone' && path === code.path && from! <= code.to && to! >= code.from
   })
@@ -141,7 +146,7 @@ export async function writeFindings(env: FindingsEnv, input: FindingsInput): Pro
     { ...user, name: 'specs.feature_rechecks.findings_read' },
   )
 
-  const withCode = input.findings.map((f) => (f.verdict === 'gone' || !evidenceOn ? [] : [...(f.code ? [f.code] : []), ...(f.more ?? [])].filter((c) => !isThere(ruleOf(f), c))))
+  const withCode = input.findings.map((f) => (f.verdict === 'gone' || !evidenceOn ? [] : [...(f.code ? [f.code] : []), ...(f.more ?? [])].filter((c) => !isThere(ruleOf(f), c, f.verdict === 'changed'))))
   const asked = withCode.flat().map((c) => ({ repository: c.repository, path: c.path, lineFrom: c.from, lineTo: c.to, commit: commits.get(c.repository) ?? null }))
   const outcomes = document.approved ? [] : await checkCodeSources(env.evidence, { orgId, projectId, userId: requestedBy }, asked)
   const sourceFor = (index: number, ref: string | null): SuggestedSources | undefined => {
