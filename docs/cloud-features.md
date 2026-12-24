@@ -20,9 +20,9 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | Answered by | Works today | Planned |
 | --- | --- | --- |
 | Served by runner | 743 | 0 |
-| Served by web host | 48 | 0 |
+| Served by web host | 49 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 148 | |
+| Not offered | 147 | |
 
 ### Planned, by issue
 
@@ -374,19 +374,14 @@ Not offered:
 
 ### deeplink
 
-2 channels: 1 work, 1 not offered.
+2 channels: 2 work.
 
 Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `deeplink:listenerReady` | Served by web host | any signed-in member | Answers no waiting links: nexgilecode:// links open the desktop app (WEB-02). |
-
-Not offered:
-
-| Channel | Why |
-| --- | --- |
-| `deeplink:navigate` | nexgilecode:// links open the desktop app. |
+| `deeplink:navigate` | Served by web host | sent to clients | A nexgilecode:// link clicked in the web app navigates there; one the system opens is the desktop app's. |
+| `deeplink:listenerReady` | Served by web host | any signed-in member | Answers the action a new tab was opened for ("New" in a new window), once; else no waiting links (WEB-02). |
 
 ### docs
 
