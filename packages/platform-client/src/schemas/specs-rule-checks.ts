@@ -238,7 +238,7 @@ export const RuleCheckProgress = z.strictObject({
   /** By person, the ones with the most waiting first. `id` null: accounts that were deleted. `active` false: they can no longer answer, and what waits for them is passed on. */
   people: z.array(z.strictObject({ id: Id.nullable(), name: z.string().max(200).nullable(), active: z.boolean(), counts: RuleCheckCounts })).max(10_000),
   areas: z.array(z.strictObject({ feature: Feature, rules: Count, confirmed: Count, counts: RuleCheckCounts })).max(5_000),
-  /** Rules that need the sender: `nobody` could answer, `wrong` without what is right, `disagree`: answers that contradict each other. */
+  /** Rules that need the sender: `nobody` who was asked can answer any more, `wrong` without what is right, `disagree`: answers that contradict each other, until their open point is decided. */
   attention: z.strictObject({ nobody: Count, wrong: Count, disagree: Count }),
 })
 export type RuleCheckProgress = z.infer<typeof RuleCheckProgress>
@@ -265,6 +265,8 @@ export const CheckedRule = z.strictObject({
   confirmed: z.boolean(),
   needed: z.number().int().min(1).max(L.needed),
   openPoint: z.number().int().min(1).nullable(),
+  /** The open point is decided or dismissed. */
+  pointDecided: z.boolean().optional(),
   checks: z
     .array(
       z.strictObject({

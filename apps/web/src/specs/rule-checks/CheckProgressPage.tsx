@@ -215,7 +215,7 @@ export function CheckedRuleRow({ item, place }: { item: CheckedRule; place: Prog
       <p className="flex min-w-0 flex-wrap gap-x-3 text-foreground/70">
         <span className={item.confirmed ? 'font-medium text-foreground' : ''}>{t(item.confirmed ? 'specs.ruleChecks.rules.confirmed' : item.needed > 1 ? 'specs.ruleChecks.rules.needsTwo' : 'specs.ruleChecks.rules.notConfirmed')}</span>
         <ShellLink href={featurePath(place.orgSlug, place.projectKey, item.feature.name)} className="min-w-0 underline underline-offset-2 wrap-anywhere"><span dir="auto">{item.feature.title}</span></ShellLink>
-        {item.openPoint !== null && <ShellLink href={openPointPath(place.orgSlug, place.projectKey, item.openPoint)} className="underline underline-offset-2" data-checked-rule-point={item.openPoint}>{t(codeDoubted(item) ? 'specs.ruleChecks.rules.codePoint' : 'specs.ruleChecks.rules.disagree')}</ShellLink>}
+        {item.openPoint !== null && <ShellLink href={openPointPath(place.orgSlug, place.projectKey, item.openPoint)} className="underline underline-offset-2" data-checked-rule-point={item.openPoint}>{t(item.pointDecided ? 'specs.ruleChecks.rules.decided' : codeDoubted(item) ? 'specs.ruleChecks.rules.codePoint' : 'specs.ruleChecks.rules.disagree')}</ShellLink>}
       </p>
       <ul role="list" className="flex min-w-0 flex-col gap-1.5">
         {item.checks.map((check) => {

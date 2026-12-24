@@ -181,6 +181,8 @@ interface LightCheck extends Said, Placed {
   confirmedKey: string | null
   confirmedBy: string | null
   suggestionStatus: CheckRow['suggestionStatus']
+  /** Its answer went into an open point, and that is decided or dismissed. */
+  settled: boolean
   /** RUL-7: the agent proposes other words for the rule, and nobody has decided yet. */
   proposed: boolean
 }
@@ -188,12 +190,14 @@ interface LightCheck extends Said, Placed {
 const lightChecks = (tx: OrgTx, projectId: string) => tx.named('specs.rule_checks.light')<LightCheck>`
   select c.document_id as "documentId", c.rule_id as "ruleId", c.expert_user_id as "expertId", left(u.display_name, 200) as "expertName", c.state, c.needed, c.wording_key as "wordingKey", c.right_key as "rightKey",
          c.sent_by as "sentBy", r.position, r.text_key as "textKey", r.confirmed_key as "confirmedKey", r.confirmed_by as "confirmedBy", s.status as "suggestionStatus",
+         coalesce(o.state not in ('proposed', 'open'), false) as settled,
          exists (select 1 from spec_suggestions p where p.org_id = c.org_id and p.id = c.proposal_id and p.status = 'pending') as proposed
   from rule_checks c
   join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id and r.gone_at is null
   join spec_documents d on d.org_id = c.org_id and d.id = c.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature'
   left join users u on u.id = c.expert_user_id
   left join spec_suggestions s on s.org_id = c.org_id and s.id = c.suggestion_id
+  left join open_points o on o.org_id = c.org_id and o.id = c.open_point_id
   where c.org_id = ${tx.orgId} and c.project_id = ${projectId} order by c.created_at, c.id`
 
 const isConfirmed = (c: Pick<LightCheck, 'confirmedKey' | 'textKey'>) => c.confirmedKey === c.textKey
@@ -218,6 +222,8 @@ async function askedRules(tx: OrgTx, projectId: string, by: 'me' | 'everyone', u
     const rule = checks[0]!
     const verdict = verdictOf(rule, checks)
     const confirmed = isConfirmed(rule)
+    // their open point is decided: nobody has to do anything until somebody answers anew
+    const settled = [...verdict.right, ...verdict.wrong].every((c) => c.settled)
     return [
       {
         documentId: rule.documentId,
@@ -226,10 +232,11 @@ async function askedRules(tx: OrgTx, projectId: string, by: 'me' | 'everyone', u
         checks,
         confirmed,
         waiting: checks.some(waits),
-        nobody: !confirmed && checks.every((c) => c.state === 'unknown' || c.state === 'not_mine'),
+        // too few said right, and everybody else who was asked cannot say
+        nobody: !confirmed && !verdict.enough && checks.every((c) => c.state === 'unknown' || c.state === 'not_mine' || verdict.right.includes(c)),
         // nobody said what is right, or what they said is not waiting in the document
-        wrong: !confirmed && verdict.wrong.length > 0 && !verdict.wrong.some((c) => c.suggestionStatus === 'pending'),
-        disagree: verdict.disagree,
+        wrong: !confirmed && !settled && verdict.wrong.length > 0 && !verdict.wrong.some((c) => c.suggestionStatus === 'pending'),
+        disagree: verdict.disagree && !settled,
       },
     ]
   })
@@ -303,7 +310,8 @@ export async function rulesList(tx: OrgTx, project: SpecsProjectRef, userId: str
           feature: featureJson(feature),
           confirmed: r.confirmed,
           needed: Math.max(...mine.map((c) => c.needed)),
-          openPoint: mine.find((c) => c.openPointWaits)?.openPoint ?? mine.find((c) => c.openPoint !== null)?.openPoint ?? null,
+          openPoint: (mine.find((c) => c.openPointWaits) ?? mine.find((c) => c.openPoint !== null))?.openPoint ?? null,
+          pointDecided: mine.some((c) => c.openPoint !== null) && !mine.some((c) => c.openPointWaits),
           checks: mine.slice(0, 200).map((c) => ({
             id: c.id,
             person: person(c.expertId, c.expertName),

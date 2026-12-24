@@ -648,14 +648,19 @@ describe('two people', () => {
     const project = await aProject()
     const doc = await aFeature(project)
     await sent(project, { areas: [to(doc, P.anna, P.ben)], needed: 2 })
+    const others = async () => [(await progress(project)).attention.nobody, (await rulesOf(project, '?show=nobody')).items.map((i) => i.rule.ref)]
     expect((await sayOf(project, P.anna, 'REQ-BIL-001', { answer: 'right' })).confirmed).toBe(false)
     expect((await certainties(doc))[0]!.state).toBe('without_evidence')
+    expect(await others()).toEqual([0, []])
     expect((await sayOf(project, P.ben, 'REQ-BIL-001', { answer: 'right' })).confirmed).toBe(true)
     expect((await certainties(doc))[0]).toMatchObject({ state: 'confirmed', by: 'Ben Beck' })
     // one of them changes their mind
     expect((await sayOf(project, P.anna, 'REQ-BIL-001', { answer: 'unknown' })).confirmed).toBe(false)
     expect((await certainties(doc))[0]!.state).toBe('without_evidence')
+    // nobody is asked any more and one of two said right: the sender has to find somebody else
+    expect(await others()).toEqual([1, ['REQ-BIL-001']])
     expect((await sayOf(project, P.anna, 'REQ-BIL-001', { answer: 'right' })).confirmed).toBe(true)
+    expect(await others()).toEqual([0, []])
 
     // Anna says right, Ben corrects it, and an editor accepts: Anna is asked about the new words
     await sayOf(project, P.anna, 'REQ-BIL-002', { answer: 'right' })
@@ -709,7 +714,11 @@ describe('two people', () => {
     expect(await points()).toHaveLength(2)
     // once it is decided the same answers ask nothing anew; another answer does
     const second = (await points()).find((p) => p.number === 2)!
+    const needsSender = async () => [(await progress(project)).attention.disagree, (await rulesOf(project, '?show=disagree')).items.map((i) => i.rule.ref), (await rulesOf(project)).items.map((i) => [i.openPoint, i.pointDecided])]
+    expect(await needsSender()).toEqual([1, ['REQ-BIL-003'], [[1, false], [null, false], [2, false]]])
     expect((await w.call(P.editor, 'POST', `${org()}/spec-projects/${project.id}/open-points/2/decisions`, { outcome: 'decided', decision: 'By post', reason: 'We asked', updatedAt: second.updatedAt })).status).toBe(200)
+    // the sender has nothing left to do about it
+    expect(await needsSender()).toEqual([0, [], [[1, false], [null, false], [2, true]]])
     await sayOf(project, P.ben, 'REQ-BIL-003', { answer: 'wrong', right: `The ${SECRET} is never told.` })
     expect((await points()).map((p) => p.number)).not.toContain(3)
     expect((await sayOf(project, P.cleo, 'REQ-BIL-003', { answer: 'right' })).check.openPoint).toBe(3)
