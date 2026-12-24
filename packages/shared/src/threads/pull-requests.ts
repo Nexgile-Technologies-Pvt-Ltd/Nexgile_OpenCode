@@ -321,6 +321,12 @@ export function requestName(url: string, number: number): string {
   return host ? `${HOST_WORDS[host].request} ${HOST_WORDS[host].sign}${number}` : `pull request #${number}`
 }
 
+/** The host's own name, for a button that opens a request there. */
+export function requestHostName(url: string): string {
+  const host = requestHostOf(url)
+  return host ? HOST_WORDS[host].name : 'GitHub'
+}
+
 /**
  * RUN-19: the card's names for a request by its address: "!12" and "Merge request !12" for a GitLab merge request,
  * RPO-3.3: "!12" and "Pull request !12" for a pull request of Azure DevOps, else "#12" and "Pull request #12" (each with
@@ -403,4 +409,11 @@ export const THREAD_PR_BUTTON_KEYS: Record<ThreadPrButton, { label: string; hint
   merge_it: { label: 'threads.pr.button.mergeIt', hint: 'threads.pr.button.mergeItHint' },
   review_pr: { label: 'threads.pr.button.reviewPr', hint: 'threads.pr.button.reviewPrHint' },
   create_pr: { label: 'threads.pr.button.createPr', hint: 'threads.pr.button.createPrHint' },
+}
+
+/** A button's label and hint for the request at `url`: GitLab has merge requests to review, every other host pull requests. */
+export function threadPrButtonKeys(action: ThreadPrButton, url: string | undefined): { label: string; hint: string } {
+  return action === 'review_pr' && url && isMergeRequestUrl(url)
+    ? { label: 'threads.pr.button.reviewMr', hint: 'threads.pr.button.reviewMrHint' }
+    : THREAD_PR_BUTTON_KEYS[action]
 }

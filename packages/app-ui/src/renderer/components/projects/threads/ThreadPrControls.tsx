@@ -14,8 +14,9 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import type { ProjectChatEntry, ThreadPr, ThreadRecord } from '@nexgile/shared/threads/types'
 import { threadState } from '@nexgile/shared/threads/state'
-import { THREAD_PR_BUTTON_KEYS, threadPrButtons, threadPrLabelKeys, threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
-import { THREAD_PR_BADGE_KEYS, isPrWatched, prNewsKey, threadPrBadge, type ThreadPrBadge } from '@nexgile/shared/threads/pr-watch'
+import { requestHostName, threadPrButtonKeys, threadPrButtons, threadPrLabelKeys, threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
+import { THREAD_PR_BADGE_KEYS, isPrWatched, threadPrBadge, type ThreadPrBadge } from '@nexgile/shared/threads/pr-watch'
+import { prNewsText } from './pr-news-text'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -79,12 +80,12 @@ export function ThreadPrButtons({ thread, onAction }: { thread: ThreadRecord; on
           size="sm"
           variant={action === 'merge_it' || action === 'create_pr' ? 'secondary' : 'ghost'}
           disabled={busy !== null}
-          title={t(THREAD_PR_BUTTON_KEYS[action].hint)}
+          title={t(threadPrButtonKeys(action, thread.pr?.url).hint, { host: requestHostName(thread.pr?.url ?? '') })}
           onClick={() => run(action)}
           data-pr-action={action}
         >
           {busy === action && <Loader2 className="size-3 animate-spin" aria-hidden="true" />}
-          {t(THREAD_PR_BUTTON_KEYS[action].label)}
+          {t(threadPrButtonKeys(action, thread.pr?.url).label)}
         </Button>
       ))}
     </div>
@@ -189,22 +190,13 @@ export function PrCard({ entry, thread, workspaceId, projectSlug, onAction }: {
 export function PrWatchLine({ entry, thread }: { entry: Extract<ProjectChatEntry, { kind: 'event' }>; thread?: ThreadRecord }) {
   const { t } = useTranslation()
   if (!entry.news || !entry.number) return null
-  // THR-16: a PR of one of its other repositories names that repository, and its own base.
-  const repo = entry.folder ? thread?.repos?.find(r => r.folder === entry.folder) : undefined
   const repoName = entry.folder ? entry.folder.split(/[\\/]/).filter(Boolean).pop() : undefined
-  const values = {
-    pr: entry.number,
-    title: thread?.title ?? '',
-    base: (repo ? repo.base : thread?.base)?.replace(/^origin\//, '') ?? t('threads.pr.theBase'),
-    method: entry.method ? t(`threads.pr.method.${entry.method}`) : '',
-    detail: entry.detail ?? '',
-  }
   const warn = entry.news === 'conflict' || entry.news === 'merge_failed' || entry.news === 'repair_stopped' || entry.news === 'closed'
   return (
     <li className="ml-4 flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="pr-watch" data-thread-id={entry.threadId} data-pr-news={entry.news} data-pr-number={entry.number}>
       {warn ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" /> : <GitMerge className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
       <span>
-        {t(prNewsKey({ news: entry.news, detail: entry.detail }), values)}
+        {prNewsText(entry, thread, t)}
         {repoName && <span className="text-tertiary" data-testid="pr-watch-repo"> · {repoName}</span>}
       </span>
     </li>
