@@ -61,6 +61,8 @@ const RunnerAnswer = z.discriminatedUnion('state', [
     counts: z.object({ writes: count, reads: count, calls: count, runs: count, uses: count }),
     inTests: count,
     more: z.boolean(),
+    /** A runner of before does not say it. */
+    maybe: z.object({ uses: listOf(Use, CODE_USES_LIMITS.maxMaybe), total: count }).default({ uses: [], total: 0 }).catch({ uses: [], total: 0 }),
   }),
   GraphBuilding,
   z.object({ state: z.literal('failed'), code: z.enum(CODE_USES_NO_GRAPH).catch('engine_error') }),
@@ -91,5 +93,6 @@ export function codeUsesAnswer(raw: unknown, source: UsesSource): CodeUsesAnswer
     matches: a.matches.map(thing),
     similar: a.similar.map(thing),
     uses: a.uses.map(use),
+    maybe: { uses: a.maybe.uses.map(use), total: a.maybe.total },
   }
 }

@@ -141,6 +141,11 @@ export interface UsesOfThing {
   similar: UsesThing[]
   /** Nearest first, at most 5,000 (`more`: there are others). */
   rows: Array<{ name: string; what: string; file: string; line: number; how: 'writes' | 'reads' | 'calls' | 'runs' | 'uses'; steps: number; through: string | null; in: string | null; test: boolean }>
+  /**
+   * Code that calls something of the thing's name on what has no type in the code: it may be the thing, and the graph has
+   * no link. The nearest first, tests last; empty for a column.
+   */
+  maybe: UsesOfThing['rows']
   more: boolean
 }
 

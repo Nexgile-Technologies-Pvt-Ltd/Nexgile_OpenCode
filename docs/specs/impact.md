@@ -70,6 +70,10 @@ The report names every part that is missing, and shows the rest:
 | The code is newer than its graph | The next report after the graph was built has the rest. |
 | There is more than a report holds | More than 200 starts, or more code than one answer takes. |
 
+One thing the report does not name: a call on something whose type the code does not say, as is usual in Python
+(`self._tariffs.tariff_of(line)`), has no link in the code graph and is not followed. The [Uses page](code-uses.md) of the routine lists
+such calls.
+
 ## Looked at, or not affected
 
 Whoever may edit the spec marks each entry:

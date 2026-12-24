@@ -73,6 +73,7 @@ const answered = (o: Partial<Extract<RunnerAnswer, { state: 'answered' }>> = {})
   counts: { writes: 1, reads: 0, calls: 0, runs: 1, uses: 0 },
   inTests: 0,
   more: false,
+  maybe: { uses: [], total: 0 },
   ...o,
 })
 
@@ -207,6 +208,19 @@ describe('an answer', () => {
       `https://github.com/acme/${p.tag}/blob/${COMMIT}/hr/payroll%20api.pkb#L14`,
       `https://github.com/acme/${p.tag}/blob/${COMMIT}/jcl/NIGHT.jcl#L5`,
     ])
+  })
+
+  test('what may use it is apart, with its addresses; a runner of before does not say it', async () => {
+    const p = await running()
+    const call = { name: 'pay', what: 'method', file: 'web/pay.py', line: 7, how: 'calls' as const, steps: 1, through: null, in: 'Pay', test: false }
+    runner.onCall('codeGraph:uses', () => answered({ maybe: { uses: [call, { ...call, file: '../outside.py' }], total: 73 } }))
+    const res = await uses(p)
+    expect(CodeUsesAnswer.parse(res.body)).toEqual(res.body)
+    expect(res.body.maybe).toEqual({ uses: [{ ...call, url: `https://github.com/acme/${p.tag}/blob/${COMMIT}/web/pay.py#L7` }], total: 73 })
+    expect(res.body.total).toBe(2)
+    const { maybe: _, ...before } = answered() as Extract<RunnerAnswer, { state: 'answered' }>
+    runner.onCall('codeGraph:uses', () => before)
+    expect((await uses(p)).body.maybe).toEqual({ uses: [], total: 0 })
   })
 
   test('every part of the question reaches the runner', async () => {

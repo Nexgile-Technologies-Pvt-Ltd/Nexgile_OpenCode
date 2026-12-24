@@ -60,6 +60,11 @@ service or a routine, or the path of the file:
   that name the thing, also when the made code is not in the repository and when a header brings it in. Code that only passes a
   message on and never writes its name is not listed.
 
+Some calls have no link in the code graph, because the code does not say what it calls them on: `self._tariffs.tariff_of(line)` in
+Python may be the `tariff_of` you ask about, or another one. The page lists them under **Calls that may be of it**, below the uses
+and in none of the numbers, and does not say that nothing uses a routine that has such calls. The nearest 50 are listed. Look at the
+line before you rely on one.
+
 What names the thing itself comes first; after it what uses that code, up to five steps away, each with what it goes
 through ("through SALARY_OF"). The buttons above the list leave one kind of use, and a box leaves out what is in tests. 200
 uses are shown at first, with the full number; **Show more** adds the next 200, up to 5,000.
@@ -119,7 +124,7 @@ large repository takes longer; the page says how many files are read.
 
 ## How the agent uses it
 
-The agent asks the same graph with its tool `nxgraph_callers`. [Reverse engineering](reverse-engineering.md) asks it about
+The agent asks the same graph with its tool `nxgraph_callers`, whose answer names the calls without a link too. [Reverse engineering](reverse-engineering.md) asks it about
 each table, view and data file of a feature before it writes the feature's document.
 
 ## Limits and the kill switch

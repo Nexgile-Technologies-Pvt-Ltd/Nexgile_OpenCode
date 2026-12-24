@@ -148,6 +148,19 @@ describe('the uses', () => {
     expect(textOf(result(answered({ ...nothing, inTests: 3 })))).toContain('No use is left with these filters.')
     expect(textOf(result(answered({ uses: [], total: 0, counts: { writes: 0, reads: 0, calls: 2, runs: 0, uses: 0 } })))).toContain('No use is left with these filters.')
   })
+  test('calls that only may be of it are apart, and then it is not said that nothing uses it', () => {
+    const routine = thing({ match: 'billing/tariffs.py:5', name: 'tariff_of', what: 'method', file: 'billing/tariffs.py', line: 5 })
+    const call = (name: string, line: number) => oneUse({ name, what: 'method', file: 'billing/invoice.py', line, how: 'calls', in: 'Invoice' })
+    const none = { uses: [], total: 0, inTests: 0, counts: { writes: 0, reads: 0, calls: 0, runs: 0, uses: 0 }, target: routine, name: 'tariff_of' }
+    const markup = result(answered({ ...none, maybe: { uses: [call('total', 9), call('print_it', 12)], total: 14 } }))
+    const said = textOf(markup)
+    for (const part of ['No code in this repository is known for sure to use it.', 'Calls that may be of it (14)', 'This code calls something named tariff_of, but does not say what kind of thing it calls it on.', 'total method in Invoice billing/invoice.py:9', 'The nearest 2 of 14 are listed.']) expect(said).toContain(part)
+    expect(said).not.toContain('Nothing in this repository uses it.')
+    // For who does not see the list: the same in the sentence that is read out
+    expect(said).toContain('14 more calls may be of it.')
+    const sure = textOf(result(answered()))
+    expect(sure).not.toContain('may be of it')
+  })
   test('of a field are not known, which is not the same as none', () => {
     const field = thing({ match: 'pkg/compactor.go:271', name: 'CompactionInterval', what: 'field', file: 'pkg/compactor.go', line: 271, in: 'Config' })
     const none = { uses: [], total: 0, inTests: 0, counts: { writes: 0, reads: 0, calls: 0, runs: 0, uses: 0 } }

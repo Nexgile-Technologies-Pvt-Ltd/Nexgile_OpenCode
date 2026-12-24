@@ -69,10 +69,10 @@ function Things({ things, name, pick }: { things: readonly CodeUsesThing[]; name
 
 export type UsesPick = (thing: CodeUsesThing, name: ReactNode, label: string) => ReactNode
 
-/** One use. Under a folder's heading its file has no folder; `how` is said where no heading does. */
-function UseRow({ use, how }: { use: CodeUse; how?: string }) {
+/** One use. Under a folder's heading its file has no folder (`full`: with it); `how` is said where no heading does. */
+function UseRow({ use, how, full = how !== undefined }: { use: CodeUse; how?: string; full?: boolean }) {
   const { t } = useTranslation()
-  const place = `${how ? use.file : fileName(use.file)}:${use.line}`
+  const place = `${full ? use.file : fileName(use.file)}:${use.line}`
   return (
     <li className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 px-3 py-2 text-label-sm" data-uses-row={`${use.how}/${use.steps}`} data-uses-test={use.test ? '' : undefined}>
       {how && <span className="w-full text-foreground/70">{how}</span>}
@@ -118,6 +118,28 @@ export function NearestUses({ uses, what }: { uses: readonly CodeUse[]; what: st
     <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-uses-nearest={uses.length}>
       {uses.map((use) => <UseRow key={`${use.file}:${use.line}:${use.name}:${use.how}`} use={use} how={t(howKey(use.how, use.steps <= 1, what))} />)}
     </ul>
+  )
+}
+
+/**
+ * Code that calls something of that name on what has no type in the code, as in Python: it may be the thing, and the code
+ * graph has no link. Said apart from the uses, and before anybody reads "Nothing uses it".
+ */
+function MaybeUses({ maybe, name, limit, heading: Heading }: { maybe: CodeUsesAnswered['maybe']; name: string; limit: number; heading: 'h3' | 'h4' | 'h5' }) {
+  const { t } = useTranslation()
+  if (maybe.total === 0) return null
+  const shown = maybe.uses.slice(0, limit)
+  return (
+    <section className="flex min-w-0 flex-col gap-2" data-uses-maybe={maybe.total}>
+      <Heading className="text-label font-semibold">
+        {t('specs.codeUses.maybe')} <span className="font-normal text-foreground/70 tabular-nums">({formatNumber(maybe.total)})</span>
+      </Heading>
+      <p className="max-w-3xl text-label-sm">{t('specs.codeUses.maybeHint', { name })}</p>
+      <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+        {shown.map((use) => <UseRow key={`${use.file}:${use.line}:${use.name}`} use={use} full />)}
+      </ul>
+      {shown.length < maybe.total && <p className="text-label-sm text-foreground/70">{t('specs.codeUses.maybeCut', { shown: formatNumber(shown.length), total: formatNumber(maybe.total) })}</p>}
+    </section>
   )
 }
 
@@ -191,8 +213,9 @@ export function answerInWords({ answer, uses, asking }: UsesSnapshot, limit: num
   if (asking) return t('specs.codeUses.asking')
   if (answer?.state !== 'answered') return ''
   if (!answer.target) return answer.matchesTotal > 0 ? t('specs.codeUses.which', { name: answer.name }) : t('specs.codeUses.nothing', { name: answer.name })
-  if (answer.total === 0) return t(noneKey(answer))
-  return t('specs.codeUses.shown', { count: answer.total, shown: formatNumber(Math.min(limit, uses.length)), total: formatNumber(answer.total) })
+  const maybe = answer.maybe.total > 0 ? ` ${t('specs.codeUses.maybeSaid', { count: answer.maybe.total, calls: formatNumber(answer.maybe.total) })}` : ''
+  if (answer.total === 0) return t(noneKey(answer)) + maybe
+  return t('specs.codeUses.shown', { count: answer.total, shown: formatNumber(Math.min(limit, uses.length)), total: formatNumber(answer.total) }) + maybe
 }
 /** A field of a class or an entry of a list of values: the code graph links no code to one, so "nothing uses it" would be a guess. */
 const isMember = (thing: Pick<CodeUsesThing, 'what'>): boolean => ['field', 'enum_member'].includes(thing.what)
@@ -203,6 +226,7 @@ const isMember = (thing: Pick<CodeUsesThing, 'what'>): boolean => ['field', 'enu
 const noneKey = (answer: CodeUsesAnswered): string => {
   if (answer.inTests > 0 || CODE_USE_KINDS.some((kind) => answer.counts[kind] > 0)) return 'specs.codeUses.noneLeft'
   if (answer.target && isMember(answer.target)) return 'specs.codeUses.noneOfField'
+  if (answer.maybe.total > 0) return 'specs.codeUses.noneSure'
   return ['table', 'view'].includes(usedThing(answer.target?.what)) ? 'specs.codeUses.noneOfTable' : 'specs.codeUses.none'
 }
 
@@ -282,6 +306,7 @@ function Answer({ snapshot, pick, onStart, onAsk, heading: Heading = 'h2', limit
         {answer.more && <span className="font-normal"> {t('specs.codeUses.more', { max: formatNumber(CODE_USES_LIMITS.maxUses) })}</span>}
       </p>
       {children(answer, uses)}
+      <MaybeUses maybe={answer.maybe} name={target.name} limit={limit} heading={Heading === 'h2' ? 'h3' : Heading === 'h3' ? 'h4' : 'h5'} />
       {refused}
     </div>
   )

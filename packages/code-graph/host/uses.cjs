@@ -24,6 +24,9 @@
  *
  * What a Protobuf file declares is used through the code that is made of it, in each language another (`messages.cjs`).
  *
+ * A call on something whose type the code does not say (`self.store.load()`) has no link, so it is no row: those that may be
+ * of the thing are apart (`maybe`, `open-calls.cjs`).
+ *
  * Names, files and lines only, never source or a signature. `hidden` are positions in the graph's list of files (the
  * answer to `files`): what is in them is neither answered nor followed.
  */
@@ -33,6 +36,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { SYSTEM_CARD, dataFiles } = require('./data-files.cjs')
 const { messages } = require('./messages.cjs')
+const { openCalls } = require('./open-calls.cjs')
 
 /** How a use is said. Any other link is `uses`: it names the thing, extends it, returns it, imports it. */
 const HOW = { writes: 'writes', publishes_to: 'writes', reads: 'reads', consumes_from: 'reads', calls: 'calls', instantiates: 'calls', executes: 'runs' }
@@ -553,11 +557,19 @@ function reader({ graph, db }, view, hiddenFiles) {
   return { graph, db, hiddenFiles: hidden, files, seen, things, thingOf, holders, withParts, matchOf, listed, usesNow, pick, usersOf, naming, said }
 }
 
+/** Code that calls something of the thing's name without a link, as rows: each once, and none that is a use already. */
+function mayUse({ graph, db }, seen, thing, rows) {
+  const known = new Set(rows.filter(row => row.step === 1).map(row => row.node.id))
+  const calls = openCalls(db, isTest).to(thing.nodes).filter(ref => !known.has(ref.source) && known.add(ref.source))
+  const sources = graph.getNodesByIds(calls.map(ref => ref.source))
+  return calls.flatMap(ref => (seen(sources.get(ref.source)) ? [{ node: sources.get(ref.source), how: 'calls', line: ref.line, step: 1, through: null }] : []))
+}
+
 function usesOf(entry, view, args) {
   const { graph, seen, thingOf, matchOf, listed, usesNow, pick, usersOf, said } = reader(entry, view, args.hidden)
   const symbol = typeof args.symbol === 'string' ? args.symbol.trim().slice(0, 500) : ''
   const steps = Math.min(MAX_STEPS, Math.max(1, Math.round(Number(args.steps)) || 3))
-  const answer = { name: short(symbol), target: null, column: null, matches: [], matchesTotal: 0, similar: [], rows: [], more: false }
+  const answer = { name: short(symbol), target: null, column: null, matches: [], matchesTotal: 0, similar: [], rows: [], maybe: [], more: false }
   if (!symbol) return answer
 
   const wanted = typeof args.column === 'string' && args.column.trim() ? args.column.trim().slice(0, 200) : null
@@ -592,6 +604,7 @@ function usesOf(entry, view, args) {
   answer.column = found.column
   answer.more = found.more
   answer.rows = said(found.rows)
+  if (!column) answer.maybe = said(mayUse(entry, seen, thing, found.rows))
   return answer
 }
 

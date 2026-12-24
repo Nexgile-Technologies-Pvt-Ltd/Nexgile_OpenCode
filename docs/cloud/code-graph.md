@@ -32,6 +32,14 @@ callers, so the helper process adds them (`dataLinks` in `host.cjs`), each with 
 "RAISE_SALARY (method) - hr/payroll_api.pkb:4 — via writes, in PAYROLL_API". A name in another case is found when the code has
 only one spelling of it, and the answer says how it is spelled: SQL, PL/SQL and COBOL do not tell the cases apart.
 
+Some calls have no link, because the code does not say what it calls them on (`self._store.read_plan(line)`), which is usual in Python
+and JavaScript. A list without them reads as complete: "nothing in production calls it, the risk is low". So the helper process
+names them below the engine's answer (`open-calls.cjs`): for `nxgraph_callers` and `nxgraph_impact` the calls of that name in the same
+family of languages, the nearest file first and tests last, with the code before the name; for `nxgraph_callees` the calls whose name this
+repository declares, with where. Ten are listed. A name that more than 50 calls have (`get`, `close`) has three of them and the
+advice to search, and one that more than 20 things have is left out of the callees. Calls on a module from outside of the
+repository (`json.dumps`) are not counted.
+
 An answer is always a normal result. When there is no graph yet, or none can be built, it says so in a sentence and names
 the search and read tools instead: an error would teach the model to stop using the tool. The last line of an answer
 says which commit or time the graph is from. Files that `.nexgileignore` hides from the agent, and files that hold

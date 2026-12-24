@@ -24,6 +24,8 @@ export const CODE_USES_LIMITS = {
   maxUses: 5_000,
   /** Things of one name that are listed. */
   maxMatches: 50,
+  /** Code that may use the thing that is listed. */
+  maxMaybe: 50,
 } as const
 
 /** How code uses a thing, in the order they are listed: what changes it comes first. `uses` is any other mention. */
@@ -111,6 +113,11 @@ export type CodeUsesAnswer =
     inTests: number
     /** There are more than `maxUses`: the counts are of the nearest ones. */
     more: boolean
+    /**
+     * Code that calls something of the thing's name on what has no type in the code (`self.store.load()`): it may be the
+     * thing, and the graph has no link. In no count above; the nearest first, tests last. Only of calls, never of a column.
+     */
+    maybe: { uses: CodeUse[]; total: number }
   }
   | { state: 'building'; phase: 'waiting' | 'starting' | 'scanning' | 'parsing' | 'resolving' | 'linking' | 'finishing'; current: number; total: number }
   | { state: 'failed'; code: CodeUsesFailure }

@@ -32,6 +32,8 @@ export const CODE_USES_LIMITS = {
   maxUses: 5_000,
   /** Things of one name that are listed. */
   maxMatches: 50,
+  /** Code that may use the thing that is listed. */
+  maxMaybe: 50,
   /** Characters of a name and of a file's path in an answer. */
   nameChars: 500,
   fileChars: 1_024,
@@ -130,6 +132,11 @@ export const CodeUsesAnswered = z.strictObject({
   inTests: count,
   /** There are more than `maxUses`: the counts are of the nearest ones. */
   more: z.boolean(),
+  /**
+   * Code that calls something of the thing's name on what has no type in the code (`self.store.load()`): it may be the
+   * thing, and the graph has no link. In no count above; the nearest first, tests last.
+   */
+  maybe: z.strictObject({ uses: z.array(CodeUse).max(CODE_USES_LIMITS.maxMaybe), total: count }),
 })
 export type CodeUsesAnswered = z.output<typeof CodeUsesAnswered>
 

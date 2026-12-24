@@ -40,5 +40,6 @@ export const answered = (over: Partial<CodeUsesAnswered> = {}): CodeUsesAnswered
   counts: { writes: 1, reads: 3, calls: 1, runs: 1, uses: 1 },
   inTests: 1,
   more: false,
+  maybe: { uses: [], total: 0 },
   ...over,
 })

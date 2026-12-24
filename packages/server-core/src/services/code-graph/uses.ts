@@ -6,7 +6,7 @@
  * nothing is followed through them. Columns are looked for in the folder the graph was built from.
  */
 import type { UsesArguments, UsesOfThing } from '@nexgile/code-graph'
-import { CODE_USE_KINDS, type CodeUse, type CodeUseKind, type CodeUsesAnswer, type CodeUsesFailure, type CodeUsesRequest } from '@nexgile/shared/protocol'
+import { CODE_USE_KINDS, CODE_USES_LIMITS, type CodeUse, type CodeUseKind, type CodeUsesAnswer, type CodeUsesFailure, type CodeUsesRequest } from '@nexgile/shared/protocol'
 import { hiddenFiles, type CodeGraphAccess } from './answers.ts'
 import type { CodeGraphFailure } from './code-graphs.ts'
 
@@ -75,8 +75,14 @@ export async function answerCodeUses(access: CodeGraphAccess, { request, folder,
   }
   const answer = await askForData<UsesOfThing>(access, 'uses', args, { repository: request.repository, folder, workspaceRootPath })
   if (answer.state !== 'answered') return answer
-  const { rows, ...thing } = answer.found
-  return { state: 'answered', graph: answer.graph, ...thing, ...pageOf(rows, request) }
+  const { rows, maybe, ...thing } = answer.found
+  return { state: 'answered', graph: answer.graph, ...thing, ...pageOf(rows, request), maybe: maybeOf(maybe, request) }
+}
+
+/** The first of the calls that may be of the thing, in the host's order. They are calls, so another kind has none. */
+function maybeOf(rows: readonly CodeUse[], { tests, kind }: Pick<CodeUsesQuestion['request'], 'tests' | 'kind'>): { uses: CodeUse[]; total: number } {
+  const wanted = kind !== undefined && kind !== 'calls' ? [] : tests ? rows : rows.filter(row => !row.test)
+  return { uses: wanted.slice(0, CODE_USES_LIMITS.maxMaybe), total: wanted.length }
 }
 
 const folderOf = (file: string) => file.slice(0, file.lastIndexOf('/') + 1)

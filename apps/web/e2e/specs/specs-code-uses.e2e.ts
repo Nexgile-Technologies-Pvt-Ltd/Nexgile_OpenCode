@@ -71,6 +71,7 @@ function answered(uses: readonly CodeUse[], query: URLSearchParams, over: Partia
     counts: Object.fromEntries(CODE_USE_KINDS.map((kind) => [kind, kept.filter((u) => u.how === kind).length])) as CodeUsesAnswered['counts'],
     inTests,
     more: false,
+    maybe: { uses: [], total: 0 },
     ...over,
   }
 }

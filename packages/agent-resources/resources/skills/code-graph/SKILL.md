@@ -50,6 +50,9 @@ returned, finishes it.
   files or re-check them with `Grep`: the graph comes from a full parse.
 - Read a file only for what the graph does not cover: configuration, documentation, data
   files, generated code, or a language it cannot parse.
+- When a response ends with calls that **may be of** the symbol, or calls **without a link**, the code does
+  not say the type of what it calls them on (`self._store.load()`). They are in no number and in no
+  risk level: read those lines before you say who calls it, that nothing does, or that a change is safe.
 - If a response says that files changed since they were indexed, their source is current but the
   links to and from them may not be: search for what you wrote in this chat.
 

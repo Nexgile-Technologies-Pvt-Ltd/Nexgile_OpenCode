@@ -38,11 +38,12 @@ const { flagsOf } = require('./flags.cjs')
 const { jobsOf } = require('./jobs.cjs')
 const { linkMappers } = require('./mappers.cjs')
 const { linkSqlStrings } = require('./sql-strings.cjs')
+const { fromText, openCalls, toText } = require('./open-calls.cjs')
 const { findPackageSources } = require('./packages.cjs')
 const { reachOf } = require('./reach.cjs')
 const { settingsOf } = require('./settings.cjs')
 const { unusedOf } = require('./unused.cjs')
-const { usesOf } = require('./uses.cjs')
+const { isTest, usesOf } = require('./uses.cjs')
 
 const ENGINE = '@nexgile-technologies-pvt-ltd/nxgraph'
 const BUILD_FOLDER = '.nxgraph-nexgile'
@@ -491,13 +492,17 @@ function dataLinks(findAllSymbols) {
 
   return {
     lookUp,
-    /** The engine's answer about one symbol, with these links. */
+    /** The engine's answer about one symbol, with these links and the calls that have none (`open-calls.cjs`). */
     aboutSymbol(entry, tool, found, args, answer) {
-      // An impact follows them by itself, but not to what is not declared here
-      if (tool === 'nxgraph_impact' && !NOTHING_FOUND.test(answer)) return answer
       const inFile = typeof args.file === 'string' ? found.nodes.filter(node => node.filePath === args.file || node.filePath.endsWith(`/${args.file}`)) : []
       const wanted = inFile.length > 0 ? { ...found, nodes: inFile } : found
-      return join(answer, [list(entry, wanted, tool === 'nxgraph_callees' ? 'outgoing' : 'incoming', args)].filter(Boolean))
+      const isImpact = tool === 'nxgraph_impact'
+      // An impact follows the links by itself, but not to what is not declared here
+      const linked = isImpact && !NOTHING_FOUND.test(answer) ? '' : list(entry, wanted, tool === 'nxgraph_callees' ? 'outgoing' : 'incoming', args)
+      // The next page of a list has them no second time
+      const calls = args.offset ? null : (entry.calls ??= openCalls(entry.db, isTest))
+      const open = !calls ? '' : tool === 'nxgraph_callees' ? fromText(calls, found.name, wanted.nodes) : toText(calls, lastPart(found.name), wanted.nodes, { risk: isImpact })
+      return join(answer, [linked, open].filter(Boolean))
     },
     /** The engine's answer to an exploration, with what reads, writes or runs the tables, files and programs it names. */
     aboutNames(entry, query, answer) {

@@ -15,6 +15,7 @@ const use = (over: Partial<CodeUse>): CodeUse => ({ name: 'x', what: 'function',
 const FOUND: UsesOfThing = {
   name: 'employees', target: { match: 'db/pay.sql:1', name: 'employees', what: 'table', file: 'db/pay.sql', line: 1, in: null, places: 1 }, column: null, matches: [], matchesTotal: 1, similar: [], more: false,
   rows: [use({ name: 'load' }), use({ name: 'save', how: 'writes', file: 'src/b.ts' })],
+  maybe: [],
 }
 
 describe('a question about uses', () => {
@@ -53,6 +54,17 @@ describe('a question about uses', () => {
     expect(answer).toMatchObject({ state: 'answered', graph: { commit: 'c1', builtAt: 1_000, files: 5, newer: false }, target: { name: 'employees' }, total: 2, counts: { writes: 1, reads: 1, calls: 0, runs: 0, uses: 0 }, inTests: 0 })
     expect(answer.state === 'answered' && answer.uses.map(row => row.name)).toEqual(['save', 'load'])
     expect(answer).not.toHaveProperty('rows')
+  })
+
+  it('hands on what may use it as well: the first 50, by the same filters', async () => {
+    const maybe = [...Array.from({ length: 60 }, (_, at) => use({ name: `m${at}`, how: 'calls' })), use({ name: 't', how: 'calls', file: 'src/a.test.ts', test: true })]
+    const ask = async (request = {}) => {
+      const answer = await answerCodeUses(access([{ ...answered(), text: JSON.stringify({ ...FOUND, maybe }) } as CodeGraphReply], [manifest()]), question(request))
+      return answer.state === 'answered' ? `${answer.maybe.uses.length} of ${answer.maybe.total}, ${answer.total} sure` : answer.state
+    }
+    expect(await ask()).toBe('50 of 61, 2 sure')
+    expect(await ask({ tests: false, kind: 'calls' })).toBe('50 of 60, 0 sure')
+    expect(await ask({ kind: 'reads' })).toBe('0 of 0, 1 sure')
   })
 
   it('says when the code is newer than the graph', async () => {
