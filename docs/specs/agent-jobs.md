@@ -265,6 +265,8 @@ one, or a new one it names with a short description.
   item.
 - A proposal whose item someone triaged after the run started (another status, or a theme already) is **Stale**: its
   Accept is disabled with the reason. Two people accepting at once give the item its theme once.
+- **When every proposal is decided** the list is folded, so that the inbox stands at the top again: **Show the decided
+  proposals** opens it. The next run takes its place.
 - Viewers and Commenters see the proposals without the buttons, and the server refuses their requests (403).
 - The agent sees no file, repository or tool for this: everything it needs is in its prompt. It never sees who sent
   an item (an outsider's name or email, the token or the MCP client), the item's metadata or its files.

@@ -2,7 +2,8 @@
  * Suggest themes' panel on the inbox (SAG-05 step 6): the newest run (working, its counts, or why it ended without
  * proposals) and its proposals grouped by theme, with Accept, Reject and Accept all for people who may triage.
  * Nothing changes until someone accepts; a proposal whose item was triaged after the run started is Stale and offers
- * no Accept. Viewers and Commenters see the proposals without the buttons (the server refuses them anyway).
+ * no Accept. Viewers and Commenters see the proposals without the buttons (the server refuses them anyway). Once every
+ * proposal is decided the list is folded: up to 200 rows would keep everybody from the inbox below it until the next run.
  *
  * The agent named the new themes: their titles and descriptions are plain text, as every item's title is.
  */
@@ -36,7 +37,7 @@ const STATE_KEYS: Readonly<Record<ThemeProposal['state'], string>> = {
   stale: 'specs.feedback.proposals.state.stale',
 }
 
-function RunLine({ job }: { job: AgentJob }) {
+function RunLine({ job, decided }: { job: AgentJob; decided: boolean }) {
   const { t } = useTranslation()
   const counts = suggestCounts(job)
   if (job.status === 'queued' || job.status === 'dispatched' || job.status === 'running') {
@@ -48,7 +49,7 @@ function RunLine({ job }: { job: AgentJob }) {
   }
   return (
     <div role="status" className="flex flex-col gap-0.5 text-label-sm" data-suggest-done="">
-      <p>{t('specs.feedback.suggest.done', { count: counts?.proposals ?? job.suggestionCount, themes: counts?.newThemes ?? 0 })}</p>
+      <p>{t(decided ? 'specs.feedback.suggest.decided' : 'specs.feedback.suggest.done', { count: counts?.proposals ?? job.suggestionCount, themes: counts?.newThemes ?? 0 })}</p>
       {(counts?.skipped ?? job.skippedCount) > 0 && <p className="text-foreground/70">{t('specs.feedback.suggest.skipped', { count: counts?.skipped ?? job.skippedCount })}</p>}
       {counts && counts.more > 0 && <p className="text-foreground/70" data-suggest-more="">{t('specs.feedback.suggest.more', { count: counts.more })}</p>}
     </div>
@@ -114,12 +115,20 @@ export function ThemeProposalsPanel({ orgSlug, projectKey, state, canTriage, can
   const open = openProposals(proposals)
   const groups = groupProposals(proposals)
   const all = state.deciding.has('all')
+  const decided = !active && proposals.length > 0 && open.length === 0
+  const list = (
+    <div className="flex flex-col gap-2" data-proposal-groups="">
+      {groups.map((group) => (
+        <Group key={group.id} group={group} orgSlug={orgSlug} projectKey={projectKey} canTriage={canTriage} busy={all || state.deciding.size > 0} onAccept={onAccept} onReject={onReject} />
+      ))}
+    </div>
+  )
   return (
     <section className="flex flex-col gap-3 rounded-lg border border-border p-4" aria-labelledby="suggest-themes-title" data-theme-proposals={job.id}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-col gap-1">
           <h3 id="suggest-themes-title" className="text-label-lg font-semibold">{t('specs.feedback.suggest.title')}</h3>
-          <RunLine job={job} />
+          <RunLine job={job} decided={decided} />
         </div>
         <div className="flex flex-wrap gap-2">
           {active && canCancel && (
@@ -132,16 +141,17 @@ export function ThemeProposalsPanel({ orgSlug, projectKey, state, canTriage, can
           )}
         </div>
       </div>
-      <p className="text-label-sm text-foreground/70">{t('specs.feedback.suggest.nothingUntil')}</p>
+      {!decided && <p className="text-label-sm text-foreground/70">{t('specs.feedback.suggest.nothingUntil')}</p>}
       <div aria-live="polite">
         <FeedbackProblemNotice problem={state.problem} />
       </div>
-      {groups.length > 0 && (
-        <div className="flex flex-col gap-2" data-proposal-groups="">
-          {groups.map((group) => (
-            <Group key={group.id} group={group} orgSlug={orgSlug} projectKey={projectKey} canTriage={canTriage} busy={all || state.deciding.size > 0} onAccept={onAccept} onReject={onReject} />
-          ))}
-        </div>
+      {decided ? (
+        <details className="min-w-0" data-proposals-decided={proposals.length}>
+          <summary className="w-fit cursor-pointer text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.feedback.suggest.showDecided', { count: proposals.length })}</summary>
+          <div className="mt-2">{list}</div>
+        </details>
+      ) : (
+        groups.length > 0 && list
       )}
     </section>
   )

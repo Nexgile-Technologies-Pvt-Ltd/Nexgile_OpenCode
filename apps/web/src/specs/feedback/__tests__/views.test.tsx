@@ -183,6 +183,35 @@ describe("Suggest themes' panel", () => {
     expect(textOf(html)).toContain('Accept the open proposal')
   })
 
+  test('once every proposal is decided the list is folded, so that the inbox below it is not a scroll away', () => {
+    const panel = (states: Array<'open' | 'accepted' | 'rejected' | 'stale'>) =>
+      render(
+        <ThemeProposalsPanel
+          orgSlug="acme"
+          projectKey="NEX"
+          state={suggest({
+            job: job(1, { status: 'succeeded', result: { kind: 'group_feedback', counts: { items: 3, more: 0, proposals: 3, newThemes: 1, skipped: 0 } } } as never),
+            proposals: states.map((state, i) => proposal(i + 1, { state })),
+          })}
+          canTriage
+          canCancel={false}
+          onAccept={noop}
+          onReject={noop}
+          onAcceptAll={noop}
+          onCancel={noop}
+        />,
+      )
+    const decided = panel(['accepted', 'rejected', 'stale'])
+    expect(decided).toMatch(/<details[^>]*data-proposals-decided="3"[^>]*>.*data-proposal=/s)
+    expect(decided).not.toMatch(/<details[^>]*\sopen/)
+    expect(textOf(decided)).toContain('3 proposals (new themes: 1), all decided.')
+    expect(textOf(decided)).toContain('Show the 3 decided proposals')
+    expect(textOf(decided)).not.toContain('Nothing changes until someone accepts')
+    const waiting = panel(['accepted', 'open', 'stale'])
+    expect(waiting).not.toContain('<details')
+    expect(textOf(waiting)).toContain('Nothing changes until someone accepts')
+  })
+
   test('a run going shows its count and Stop for the person who started it; the counts after it; why it ended without proposals', () => {
     const running = render(<ThemeProposalsPanel orgSlug="acme" projectKey="NEX" state={suggest({ job: job(1, { status: 'running' }), proposals: null })} canTriage canCancel onAccept={noop} onReject={noop} onAcceptAll={noop} onCancel={noop} />)
     expect(textOf(running)).toContain('The agent is grouping the new feedback…')
