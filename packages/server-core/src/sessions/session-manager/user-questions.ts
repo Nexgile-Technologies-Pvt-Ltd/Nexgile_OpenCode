@@ -9,7 +9,7 @@
  */
 
 import { isThreadSession } from '@nexgile/shared/agent'
-import { getModeBySlug } from '@nexgile/shared/modes'
+import { DEFAULT_MODE_SLUG, getModeBySlug } from '@nexgile/shared/modes'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import type { UserQuestionAnswer as WireAnswer, UserQuestionRequest } from '@nexgile/shared/protocol'
 import type { UserQuestion, UserQuestionAnswer } from '@nexgile/session-tools-core'
@@ -44,8 +44,10 @@ export function askUserQuestion(this: SessionManager, managed: ManagedSession, q
       kind: 'followup',
       question: question.question,
       suggestions: question.suggestions.map(s => {
-        const mode = s.mode ? getModeBySlug(s.mode, modes) : undefined
-        return { answer: s.answer, ...(s.mode ? { mode: s.mode } : {}), ...(mode ? { modeName: mode.name } : {}) }
+        // An answer that names the mode the chat is in switches nothing: it is shown and taken without a mode
+        const slug = s.mode && s.mode !== (managed.modeSlug || DEFAULT_MODE_SLUG) ? s.mode : undefined
+        const mode = slug ? getModeBySlug(slug, modes) : undefined
+        return { answer: s.answer, ...(slug ? { mode: slug } : {}), ...(mode ? { modeName: mode.name } : {}) }
       }),
       // Orchestrator decisions must wait for the person even if the model omits
       // approval (or sends null/false). Other modes retain their existing policy.

@@ -37,7 +37,8 @@ describe('questions to the user in a session', () => {
   }
 
   it('a follow-up question: the picked suggestion comes back as the user\'s words and switches the mode it names', async () => {
-    const { sm, events, ctx, switched } = setUp()
+    // The chat plans (Architect), so an answer that names Code switches it
+    const { sm, events, ctx, switched } = setUp({ modeSlug: 'architect' })
     const result = handleAskFollowupQuestion(ctx, {
       question: 'Implement it now?',
       follow_up: [{ text: 'Yes, implement it now', mode: 'code' }, { text: 'No, just plan it out', mode: null }],
@@ -58,6 +59,21 @@ describe('questions to the user in a session', () => {
     expect(sm.respondToUserQuestion('s1', request.requestId, { action: 'answer', text: 'again' })).toBe(false)
   })
 
+
+  it('an answer that names the mode the chat is in switches nothing and does not say so', async () => {
+    const { sm, events, ctx, switched } = setUp({ modeSlug: 'code' })
+    const result = handleAskFollowupQuestion(ctx, {
+      question: 'Shall I turn the source on?',
+      follow_up: [{ text: 'Yes, turn it on', mode: 'code' }, { text: 'Plan it first', mode: 'architect' }],
+      approval: null,
+    })
+    const request = await shown(events)
+    expect(request.suggestions[0]).toEqual({ answer: 'Yes, turn it on' })
+    expect(request.suggestions[1].mode).toBe('architect')
+    expect(sm.respondToUserQuestion('s1', request.requestId, { action: 'answer', text: 'Yes, turn it on' })).toBe(true)
+    expect((await result).content[0]!.text).not.toContain('switched this chat')
+    expect(switched).toEqual([])
+  })
   it("what the app adds after an answer (a spec created for the workflow picked) follows the user's words", async () => {
     const ctx = { askUser: async () => ({ action: 'answer' as const, text: 'Design-First', note: '<spec_request type="feature" flow="design-first">' }) } as never
     expect((await handleAskFollowupQuestion(ctx, { question: 'Which workflow?', follow_up: [{ text: 'Design-First', mode: null }], approval: null })).content[0]!.text)
