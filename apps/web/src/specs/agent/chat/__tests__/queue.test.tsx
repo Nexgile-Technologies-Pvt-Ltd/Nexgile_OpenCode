@@ -343,7 +343,7 @@ describe('as drawn', () => {
     // steered while another message waits: the newest is said, and a second one of a kind is said again
     const LATER = '2026-12-19T10:00:05.000Z'
     const steer = msg({ id: Q2, role: 'person', status: 'done', steeredInto: A1, createdAt: LATER })
-    expect(queueWords([first, answering, queued(Q1, 'x'), steer], t).trim()).toBe(`${en('specs.agent.chat.queue.steeredLive')}\u00a0`)
+    expect(queueWords([first, answering, queued(Q1, 'x'), steer], t).trim()).toBe(en('specs.agent.chat.queue.steeredLive'))
     expect(queueWords([first, answering, queued(Q1, 'x'), { ...queued(Q2, 'y'), createdAt: LATER }], t)).not.toBe(queueWords([first, answering, queued(Q1, 'x')], t))
   })
 })

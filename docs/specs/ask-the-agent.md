@@ -409,7 +409,7 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
 - **New work items** (GRN-1.3), in a spec or the backlog: **Create** makes them as you. A proposal may name the phase
   they go in, which the card says: "In the phase …", or "In a new phase, …, made when you press Create" (a phase of
   that name made in the meantime is used instead of a second one). An item may name the person who takes it, "(for
-  …)": the agent names a member by email or name, and the tool refuses anyone of the project who may not take work
+  …)": the agent names a member by email or name (whole words of it are enough while one member has them), and the tool refuses anyone of the project who may not take work
   items (a Viewer or Commenter), anyone outside it, and a name two members share. **Create** assigns the items to
   them; someone who lost the right since is refused, with nothing made. The Get started skill proposes its work items
   this way, one proposal per phase.

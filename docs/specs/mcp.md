@@ -1597,7 +1597,7 @@ the backlog or in `spec` (a slug or id of the chat's project). **Create** makes 
 above. GRN-1.3: optional `phase`, the name of the phase the items go in (one line, 1 to 100 characters): one of the
 project's phases (by its name, in any case), or a new phase that **Create** makes (and joins, by name, when someone
 made it meanwhile); and each item's optional `assignee`, the project member who takes it, by email or name (in any
-case), who must be allowed to take work items (an Editor or above). The proposal card shows the phase ("In a new
+case; "Aiko Tanaka" finds the one member named "Aiko Tanaka 田中愛子"), who must be allowed to take work items (an Editor or above). The proposal card shows the phase ("In a new
 phase, … made when you press Create") and each item's person. Errors: `forbidden`, `not_found` (the spec),
 `invalid_input` (an `assignee` nobody of the project who may take work items has, or one that two members share: the
 message says to use the email; a phase over 100 characters or on two lines), `limit_reached`, `request_id_reused`.

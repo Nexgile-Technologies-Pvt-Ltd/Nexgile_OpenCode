@@ -946,6 +946,29 @@ describe('AGT-2.2: the proposal tools', () => {
     expect(await w.t.admin`select 1 from spec_project_phases where org_id = ${f.orgA.id} and name = 'Launch 🚀'`).toHaveLength(0)
   })
 
+  test('GRN-1.3: a name that a person or the agent shortened is the one member whose name has all of its words; half a word is no name, and a word that several have names nobody', async () => {
+    const own = f.people.owner.userId
+    const nameOf = async () => ((await w.t.admin`select display_name as name from users where id = ${own}`) as Array<{ name: string }>)[0]!.name
+    const real = await nameOf()
+    await w.t.admin`update users set display_name = 'Spec Owner 田中愛子' where id = ${own}`
+    try {
+      const turn = await turnOf(f.people.editor)
+      await withTurn(turn, async (c) => {
+        const short = await call(c, 'propose_work_items', { items: [{ title: 'Shortened', assignee: 'spec  Owner' }], summary: 'Short' })
+        expect(short.isError ? short.structuredContent : null).toBeNull()
+        for (const [who, says] of [
+          ['Spec Own', 'items[0].assignee: no member of this project who may take work items is named "Spec Own". Ask the person, or leave the assignee out.'],
+          ['Spec', 'items[0].assignee: more than one member is named "Spec". Use their email.'],
+        ] as const) {
+          expect(messageOf(await call(c, 'propose_work_items', { items: [{ title: 'Theirs', assignee: who }], summary: 's' }))).toBe(says)
+        }
+      })
+      expect((await proposalsOf(turn.messageId)).map((p) => (p as { items: Array<{ assignee?: unknown }> }).items[0]!.assignee)).toEqual([{ id: own, name: 'Spec Owner 田中愛子' }])
+    } finally {
+      await w.t.admin`update users set display_name = ${real} where id = ${own}`
+    }
+  })
+
   test('the checks of each kind: names in use, a note without its text or with a bad name, too many sections, an item under itself, a target twice', async () => {
     const turn = await turnOf(f.people.owner)
     const taken = await productDoc('Taken')

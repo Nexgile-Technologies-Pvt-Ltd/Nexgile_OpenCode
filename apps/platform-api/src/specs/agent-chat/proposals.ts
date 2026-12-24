@@ -273,17 +273,29 @@ export async function phaseNamed(tx: OrgTx, projectId: string, name: string): Pr
 
 /**
  * GRN-1.3: the one person `who` names (their email, or their name, case aside) among the organisation's members who
- * may take work items in the project (`workItem.write`, as an assignee must); `none` or `ambiguous` otherwise.
+ * may take work items in the project (`workItem.write`, as an assignee must); `none` or `ambiguous` otherwise. A name
+ * nobody has whole is found by its words: "Aiko Tanaka", or "Aiko", is the one member named "Aiko Tanaka 田中愛子",
+ * as an agent or a person shortens it.
  */
 export async function assigneeNamed(tx: OrgTx, projectId: string, who: string): Promise<{ id: string; name: string } | 'none' | 'ambiguous'> {
   const project = await findLiveProject(tx, projectId)
   if (!project) return 'none'
-  const rows = await tx.named('specs.agent_chat.assignee_named')<{ id: string; name: string }>`
+  const named = await tx.named('specs.agent_chat.assignee_named')<{ id: string; name: string }>`
     select u.id::text as id, coalesce(nullif(u.display_name, ''), u.primary_email) as name
     from memberships m join users u on u.id = m.user_id
     where m.org_id = ${tx.orgId} and (lower(u.primary_email) = lower(${who.trim()}) or lower(u.display_name) = lower(${who.trim()}))
     order by u.id
     limit 5`
+  const words = who.trim().toLowerCase().split(/\s+/)
+  const rows =
+    named.length > 0 || words[0] === ''
+      ? named
+      : await tx.named('specs.agent_chat.assignee_named_in_part')<{ id: string; name: string }>`
+          select u.id::text as id, u.display_name as name
+          from memberships m join users u on u.id = m.user_id
+          where m.org_id = ${tx.orgId} and regexp_split_to_array(lower(btrim(u.display_name)), '[[:space:]]+') @> string_to_array(${words.join(' ')}, ' ')
+          order by u.id
+          limit 50`
   const may: Array<{ id: string; name: string }> = []
   for (const r of rows) if ((await allowedSpecsActions(tx, { userId: r.id }, project)).allowed.includes('workItem.write')) may.push(r)
   return may.length === 1 ? may[0]! : may.length === 0 ? 'none' : 'ambiguous'
