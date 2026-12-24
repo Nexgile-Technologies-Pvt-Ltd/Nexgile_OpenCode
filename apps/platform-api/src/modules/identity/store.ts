@@ -118,6 +118,8 @@ export interface SessionRow extends SessionTimes {
   signInWay: SignInWay | null
   /** The organisation provider the session came from (PLT-18); null: the default provider. */
   identityProviderId: string | null
+  /** The URL name of that provider's organisation while the provider is active, else null: where to sign in again. */
+  signInOrgSlug: string | null
 }
 
 /** PLT-18: a sign-in through an organisation's own provider. */
@@ -520,9 +522,11 @@ export class IdentityStore {
         identity_provider_id: string | null
         proved_at: Date | null
         sign_in_method: SignInWay | null
+        provider_org_slug: string | null
       }>`
         select s.id, s.user_id, s.csrf_token_hash, s.created_at, s.last_seen_at, s.idle_expires_at, s.absolute_expires_at, s.revoked_at,
-          s.authenticated_at, coalesce(u.disabled_at, u.suspended_at) as disabled_at, u.deleted_at, s.identity_provider_id, s.proved_at, s.sign_in_method
+          s.authenticated_at, coalesce(u.disabled_at, u.suspended_at) as disabled_at, u.deleted_at, s.identity_provider_id, s.proved_at, s.sign_in_method,
+          (select o.slug from org_identity_providers p join organizations o on o.id = p.org_id where p.id = s.identity_provider_id and p.state = 'active') as provider_org_slug
         from user_sessions s join users u on u.id = s.user_id
         where s.token_hash = ${bytes(tokenHash)}`,
       { name: 'identity.session_lookup' },
@@ -542,6 +546,7 @@ export class IdentityStore {
       userDisabledAt: r.disabled_at,
       userDeletedAt: r.deleted_at,
       identityProviderId: r.identity_provider_id,
+      signInOrgSlug: r.provider_org_slug,
       provedAt: r.proved_at,
       signInWay: r.sign_in_method,
     }

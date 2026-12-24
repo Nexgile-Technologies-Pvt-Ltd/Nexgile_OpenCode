@@ -37,6 +37,7 @@ function fakeStore() {
       userDisabledAt: null,
       userDeletedAt: null,
       identityProviderId: null,
+      signInOrgSlug: null,
       ...newSessionLimits(limits, NOW),
     }
     sessions.set(Buffer.from(sha256(token)).toString('hex'), row)

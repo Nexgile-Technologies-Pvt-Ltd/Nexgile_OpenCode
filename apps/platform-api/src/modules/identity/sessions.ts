@@ -33,6 +33,8 @@ export interface SessionInfo {
   /** When and how they proved who they are for this session (`SessionRow`): what a signature stands on (SGN-11). */
   provedAt: Date | null
   signInWay: SignInWay | null
+  /** Single sign-on: the URL name of the organisation whose active provider made the session (`SessionRow`). */
+  signInOrgSlug: string | null
   /** The clock the session was checked with (fake in tests). */
   now: () => number
 }
@@ -91,6 +93,7 @@ export function createSessionAuthenticator(options: SessionAuthenticatorOptions)
         authenticatedAt: session.authenticatedAt,
         provedAt: session.provedAt,
         signInWay: session.signInWay,
+        signInOrgSlug: session.signInOrgSlug,
         now,
       })
       return principal

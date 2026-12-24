@@ -286,7 +286,11 @@ describe('signing up and signing in', () => {
     }
   })
 
-  test('a sign-in in a browser that has a session ends that session and starts a new one, which counts as a recent sign-in', async () => {
+  test.each([
+    ['without an account server', null],
+    // an account made by email cannot sign in at the account server (account_exists), so it is never sent there
+    ['with an account server beside it', undefined],
+  ] as const)('a sign-in in a browser that has a session ends that session and starts a new one, which counts as a recent sign-in (%s)', async (_, provider) => {
     const recent = defineRoute({ id: 'test.sensitive', method: 'GET', path: '/api/v1/test/sensitive', response: z.strictObject({ ok: z.literal(true) }), auth: 'session', scope: 'user' })
     const sensitive: HandlerDef = {
       authz: async (ctx) => (ctx.principal.kind === 'user' ? 'allow' : 'deny'),
@@ -297,7 +301,7 @@ describe('signing up and signing in', () => {
         return { ok: true }
       },
     } as HandlerDef
-    const a = app({ provider: null, routes: { ...ROUTES, [recent.id]: recent }, extraHandlers: () => ({ [recent.id]: sensitive }) })
+    const a = app({ provider, routes: { ...ROUTES, [recent.id]: recent }, extraHandlers: () => ({ [recent.id]: sensitive }) })
     const email = person('recent')
     const first = await a.signInByEmail(email)
     expect((await a.get('/api/v1/test/sensitive', first.session)).status).toBe(200)
@@ -306,8 +310,8 @@ describe('signing up and signing in', () => {
     expect(stale.status).toBe(401)
     const { code, details } = await errorOf(stale)
     expect(code).toBe('reauth_required')
-    // The sign-in start it names leads to the email form, kept for someone who is signed in
-    expect((await a.get(String(details!.signInUrl), first.session)).headers.get('location')).toBe('/sign-in?returnTo=%2Faccount&again=1')
+    // The email form, kept for someone who is signed in
+    expect(details!.signInUrl).toBe('/sign-in?returnTo=%2Faccount&again=1')
 
     const second = await a.signInByEmail(email, { cookies: first.session, returnTo: '/account' })
     expect(await second.res.json()).toEqual({ returnTo: '/account' })

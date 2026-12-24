@@ -11,10 +11,9 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Notice, PageColumn, SecondaryButton } from '../pages/page-parts'
-import { signInStartUrl } from '../pages/SignInPage'
 import { LoadingScreen } from '../shell/LoadingScreen'
 import { usePageHeadingFocus } from '../shell/page-heading'
-import { currentReturnTo } from '../shell/return-to'
+import { currentReturnTo, signInPathFor } from '../shell/return-to'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { sessionStore, useSession } from '../shell/session'
@@ -79,7 +78,7 @@ export function NothingShared({ email }: { email: string | null }) {
           disabled={leaving}
           onClick={() => {
             setLeaving(true)
-            void sessionStore.signOut({ next: signInStartUrl(currentReturnTo(), 'select_account') })
+            void sessionStore.signOut({ next: signInPathFor(currentReturnTo()) })
           }}
         >
           {t('web.invite.useAnotherAccount')}

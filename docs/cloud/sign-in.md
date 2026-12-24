@@ -99,9 +99,16 @@ from `me.get` and fetches it again once after a 403 `csrf_invalid`. Requests wit
 
 A route that needs a recent sign-in calls `requireRecentAuth(ctx, maxAgeSeconds)`
 (`modules/identity/recent-auth.ts`). When the person signed in longer ago (`user_sessions.authenticated_at`, the ID
-token's `auth_time`) it answers 401 `reauth_required` with `details.signInUrl`
-(`/api/v1/auth/sign-in?prompt=login&returnTo=<the page>`): the web app sends the person there, the account server asks
-them to sign in again, and they come back with a new session. Used by account deletion (OPS-07, 5 minutes),
+token's `auth_time`) it answers 401 `reauth_required` with `details.signInUrl`: the web app sends the person there, they
+sign in again, and they come back with a new session. The address is the way they signed in to this session:
+
+| Signed in | `details.signInUrl` |
+|---|---|
+| at the account server | `/api/v1/auth/sign-in?prompt=login&returnTo=<the page>` |
+| by a code sent to their email address | `/sign-in?returnTo=<the page>&again=1` |
+| through an organisation's own provider that is still active | `/api/v1/auth/sso/<the organisation>?prompt=login&returnTo=<the page>` |
+
+Used by account deletion (OPS-07, 5 minutes),
 organisation deletion and ownership transfer (PLT-04, 5 minutes), API token creation (PLT-14, 15 minutes) and single
 sign-on settings (PLT-18, 5 minutes).
 

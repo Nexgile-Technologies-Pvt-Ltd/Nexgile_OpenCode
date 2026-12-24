@@ -447,6 +447,27 @@ describe('membership, linking and the session (step 6; acceptance criteria 4, 6 
     expect(await orgAudit(o.org.id, 'auth.sso.sign_in.failed')).toHaveLength(21)
   })
 
+  test('what needs a recent sign-in sends them back to the provider they came from; an owner from the account server goes back there', async () => {
+    const o = await ssoOrg()
+    const p = await activated(o, { jitEnabled: true, defaultRole: 'editor' })
+    const { person } = await ssoSignIn(`recent@${o.domain}`)
+    const newToken = () => app.call(person!, 'POST', `/api/v1/orgs/${o.org.id}/me/api-tokens`, { name: 'ci', scopes: ['org:read'], expiresInDays: 30 })
+    await later(20 * 60_000, async () => {
+      const stale = await newToken()
+      expect(error(stale)).toEqual([401, 'reauth_required', undefined])
+      const signInUrl = String(stale.body.error!.details!.signInUrl)
+      expect(signInUrl).toBe(`/api/v1/auth/sso/${o.org.slug}?prompt=login&returnTo=%2F`)
+      const start = await app.fetch(`${BASE}${signInUrl}`, { redirect: 'manual' })
+      const at = new URL(start.headers.get('location')!)
+      expect([at.origin, at.searchParams.get('client_id'), at.searchParams.get('prompt')]).toEqual([idp.issuer, idp.clientId, 'login'])
+    })
+    // An owner signed in at the account server goes back there
+    await later(20 * 60_000, async () => {
+      const stale = await app.call(o.owner, 'POST', `${providers(o)}/${p.id}/disable`, undefined)
+      expect(stale.body.error?.details?.signInUrl).toBe('/api/v1/auth/sign-in?prompt=login&returnTo=%2F')
+    })
+  })
+
   test('a single sign-on session ends after session_max_hours (fake clock): 401', async () => {
     const o = await ssoOrg()
     await activated(o, { sessionMaxHours: 1 })
