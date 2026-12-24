@@ -7,7 +7,7 @@
  */
 
 import { Globe } from 'lucide-react'
-import { BrowserControls } from '@nexgile/ui'
+import { BrowserControls, readableUrl } from '@nexgile/ui'
 import type { BrowserInstanceInfo } from '../../../shared/types'
 
 interface BrowserToolbarProps {
@@ -32,7 +32,7 @@ export function BrowserToolbar({
   readOnly = false,
 }: BrowserToolbarProps) {
   if (readOnly) {
-    const url = instanceInfo?.url ?? ''
+    const url = readableUrl(instanceInfo?.url ?? '')
     return (
       <div data-browser-address="" className="flex h-auto shrink-0 items-center gap-2 border-b border-border bg-background/80 px-3 py-1.5">
         <Globe className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />

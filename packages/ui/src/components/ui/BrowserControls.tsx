@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect, forwardRef, type ReactNode } 
 import { ChevronLeft, ChevronRight, RotateCw, X, Globe } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { cn } from '../../lib/utils'
+import { readableUrl } from '../../lib/readable-url'
 import { useTranslation } from 'react-i18next'
 import { Spinner } from './LoadingIndicator'
 import { TWEEN } from '../../motion/presets'
@@ -166,14 +167,14 @@ export function BrowserControls({
   className,
 }: BrowserControlsProps) {
   const { t } = useTranslation()
-  const [localUrl, setLocalUrl] = useState(controlledUrl ?? '')
+  const [localUrl, setLocalUrl] = useState(readableUrl(controlledUrl ?? ''))
   const [isFocused, setIsFocused] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   // Sync with controlled url when not focused
   useEffect(() => {
     if (!isFocused && controlledUrl != null) {
-      setLocalUrl(controlledUrl === 'about:blank' ? '' : controlledUrl)
+      setLocalUrl(controlledUrl === 'about:blank' ? '' : readableUrl(controlledUrl))
     }
   }, [controlledUrl, isFocused])
 
@@ -212,7 +213,7 @@ export function BrowserControls({
     (e: React.KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (controlledUrl != null) {
-          setLocalUrl(controlledUrl === 'about:blank' ? '' : controlledUrl)
+          setLocalUrl(controlledUrl === 'about:blank' ? '' : readableUrl(controlledUrl))
         }
         inputRef.current?.blur()
       }

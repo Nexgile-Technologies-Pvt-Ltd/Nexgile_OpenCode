@@ -305,6 +305,7 @@ export { inlinePreviewAssets, previewAssetBudget, type InlinedPreview, type Prev
 export { IsolatedFrame, isolatedFrameHost, setIsolatedFrameHost, type FrameProblem, type FrameProblemReport, type IsolatedFrameHost, type IsolatedFrameProps } from './components/frames'
 
 // How a delivered file opens: rendered, previewed, or as today (ART-02 #235)
+export { readableUrl } from './lib/readable-url'
 export { classifyDeliverable, deliverableExtension, type DeliverableKind } from './lib/deliverable-classification'
 
 // File classification (for link interceptor)
