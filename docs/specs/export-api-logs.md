@@ -30,6 +30,7 @@ GET,/orders/{id},Warehouse handhelds,120044,2026-12-23
 - A file has at most 50,000 rows and 10 MB. So let the query add up the calls. A log with one row for each call works too, as
   long as it is not longer than that.
 - Replace the numbers and ids in the paths in the query, as the examples below do: otherwise each order has a row of its own.
+  When a number is part of the API's own address, `/api/2/orders`, the examples replace it too. Nexgile still finds the route.
 
 ## Which days to take
 

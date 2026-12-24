@@ -153,7 +153,10 @@ export class RouteTable {
 }
 
 /** A route's word is there as a word; its parameter takes anything. */
-const fits = (want: string | null, has: string): boolean => want === null || (want === has && !PARAMETER.test(has))
+const fits = (want: string | null, has: string): boolean => want === null || (want === has && !PARAMETER.test(has)) || isMasked(want, has)
+
+/** The `2` of `/api/2/orders`, where the query that made the table replaced every number by `{id}`. */
+const isMasked = (want: string, has: string): boolean => /^\d+$/.test(want) && PARAMETER.test(has)
 
 /** What stands in front of the routes: a path the person gave, or those of the contract's own addresses. */
 export const prefixesOf = (servers: readonly string[], given: string | undefined): string[][] =>
@@ -161,7 +164,7 @@ export const prefixesOf = (servers: readonly string[], given: string | undefined
     .map(segmentsOf)
     .filter((p, i, all) => all.findIndex((q) => q.join('/') === p.join('/')) === i)
 
-const startsWith = (segments: readonly string[], prefix: readonly string[]) => prefix.length <= segments.length && prefix.every((p, i) => p === '*' || p === segments[i])
+const startsWith = (segments: readonly string[], prefix: readonly string[]) => prefix.length <= segments.length && prefix.every((p, i) => p === '*' || p === segments[i] || isMasked(p, segments[i]!))
 
 /** A value in an address that nobody needs to see: a number, an id, anything with an @. */
 const VALUE = /\d|@|%|^.{33,}$/

@@ -196,6 +196,20 @@ describe('the rows of a log', () => {
     expect(read(rows, { prefix: '/other' })).toMatchObject({ prefix: '/other', counts: { matched: 0 } })
   })
 
+  test('a number in the address of the API itself, which the query of an export replaced as well, still is the route', () => {
+    const rows = ['method,route,caller,calls,last_seen', 'GET,/api/{id}/lamps/{id},Shop,2,2026-12-01', 'GET,/api/2/lamps/47,Shop,1,2026-12-02', 'GET,/api/{id}/lamps/export,Shop,1,2026-12-02', 'GET,/api/{id}/chairs,Shop,1,2026-12-02']
+    const inPaths = apiSurface('lamps.yaml', 'openapi: 3.1.0\ninfo: {title: Lamps, version: "2"}\npaths:\n  /api/2/lamps/{id}: {get: {}}\n  /api/2/lamps/export: {get: {}}\n')!
+    const inServer = apiSurface('lamps.yaml', 'openapi: 3.1.0\ninfo: {title: Lamps, version: "2"}\nservers: [{url: https://lamps.example.test/api/2}]\npaths:\n  /lamps/{id}: {get: {}}\n  /lamps/export: {get: {}}\n')!
+    for (const [api, start] of [[inPaths, '/api/2'], [inServer, '']] as const) {
+      const got = read(rows, {}, api)
+      expect(got.counts).toMatchObject({ rows: 4, matched: 3, unmatched: 1 })
+      expect(got.callers).toEqual([
+        { route: `GET ${start}/lamps/export`, caller: 'Shop', calls: 1, lastSeen: '2026-12-02' },
+        { route: `GET ${start}/lamps/{}`, caller: 'Shop', calls: 3, lastSeen: '2026-12-02' },
+      ])
+    }
+  })
+
   test('more pairs of a route and a caller than are kept are refused', () => {
     const rows = Array.from({ length: 5_001 }, (_, i) => `/orders,GET,client ${i},2026-12-01`)
     expect(fault(() => read(['route,method,consumer,last_seen', ...rows]))).toEqual({ fault: 'too_many_callers', count: 5_001, max: 5_000 })
