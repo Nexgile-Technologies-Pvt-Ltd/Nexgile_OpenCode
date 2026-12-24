@@ -16,6 +16,7 @@ import type {
   SourceControlSyncResult,
 } from '@nexgile/shared/protocol'
 import { readTextBytes } from '@nexgile/shared/utils/text-file'
+import { workTreesBelow } from '../coding-repos/discover'
 import { git, gitError, gitOrThrow, NETWORK_TIMEOUT_MS } from './git-exec'
 import { parsePorcelainV2, toStatus } from './status'
 
@@ -124,6 +125,22 @@ async function isMerging(root: string): Promise<boolean> {
   return (await git(root, ['rev-parse', '--quiet', '--verify', 'MERGE_HEAD'])).ok
 }
 
+/** The pane asks for the status every three seconds: the folders are read again after this time only */
+const INSIDE_TTL_MS = 20_000
+const MAX_INSIDE = 50
+const insideCache = new Map<string, { until: number; repositories: Promise<string[]> }>()
+
+/** The work trees below a folder that is not in a repository itself, by path. */
+function repositoriesInside(dir: string): Promise<string[]> {
+  const now = Date.now()
+  for (const [key, entry] of insideCache) if (entry.until <= now) insideCache.delete(key)
+  const known = insideCache.get(dir)
+  if (known) return known.repositories
+  const repositories = workTreesBelow(dir).then(found => found.slice(0, MAX_INSIDE)).catch(() => [])
+  insideCache.set(dir, { until: now + INSIDE_TTL_MS, repositories })
+  return repositories
+}
+
 export async function getStatus(dir: string): Promise<SourceControlStatusResult> {
   assertFolder(dir)
   if (!(await isDirectory(dir))) return { kind: 'unavailable', reason: 'The folder does not exist' }
@@ -133,7 +150,10 @@ export async function getStatus(dir: string): Promise<SourceControlStatusResult>
   } catch (error) {
     return { kind: 'unavailable', reason: error instanceof Error ? error.message : String(error) }
   }
-  if (!root) return { kind: 'not-a-repo' }
+  if (!root) {
+    const repositories = await repositoriesInside(dir)
+    return { kind: 'not-a-repo', ...(repositories.length > 0 ? { repositories } : {}) }
+  }
   return { kind: 'repo', status: await readStatus(root) }
 }
 

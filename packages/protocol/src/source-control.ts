@@ -56,7 +56,11 @@ export interface SourceControlStatus {
 export type SourceControlStatusResult =
   | { kind: 'repo'; status: SourceControlStatus }
   /** The folder is not inside a git repository (the view offers to initialize one) */
-  | { kind: 'not-a-repo' }
+  /**
+   * `repositories`: work trees below the folder (their whole paths), when there are any. A cloud workspace keeps its
+   * repositories in `<owner>/<name>` and its chats start above them.
+   */
+  | { kind: 'not-a-repo'; repositories?: string[] }
   /** git is not installed, or the folder does not exist */
   | { kind: 'unavailable'; reason: string }
 

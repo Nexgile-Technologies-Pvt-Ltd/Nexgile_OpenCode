@@ -3,6 +3,7 @@
  * - The path rule: absolute, already normal, below `NEXGILE_WORKSPACE_ROOT` after links (never the root itself), for
  *   every `lsp` channel, `debug:launchConfigs`, `debug:setBreakpoints` and the program, folder and breakpoint files
  *   of `debug:start`; a refusal starts nothing and logs `rpc.path_refused` with channel and sub.
+ * - A chat in the workspace's own folder: each file's servers run in its repository, never above it.
  * - The limits: 2 debug sessions, a document's size, a program's output per second, a paused session with no client.
  * - `lsp.server_state` and `debug.session` (never a path), the gauges, launch.json's `${env:…}`, the stop.
  * - A Node program starts through the launcher with an inbound socket, and its inspector is reached through that
@@ -16,7 +17,7 @@ import { connect, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
-import { CodedError, RPC_CHANNELS, type DebugLaunchConfig, type DebugOutput, type DebugSessionState, type LspServerStatus, type PushTarget } from '@nexgile/shared/protocol'
+import { CodedError, RPC_CHANNELS, type DebugLaunchConfig, type DebugLaunchConfigsResult, type DebugOutput, type DebugSessionState, type LspFileDiagnostics, type LspOpenResult, type LspServerStatus, type PushTarget } from '@nexgile/shared/protocol'
 import { getCommandEnvRule, setCommandEnvRule } from '@nexgile/shared/sandbox/command-env'
 import type { CommandLauncher, LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import type { AdapterFactory } from '@nexgile/server-core/debug/adapters'
@@ -367,7 +368,6 @@ describe('the channels refuse a path outside the workspace before anything start
     await refused(RPC_CHANNELS.debug.START, 's1', startRequest({}, { [join(outside, 'secret.ts')]: [{ line: 1 }] }))
     await refused(RPC_CHANNELS.debug.START, 's1', startRequest({ program: 'app.js' }))
     await refused(RPC_CHANNELS.debug.LAUNCH_CONFIGS, outside)
-    await refused(RPC_CHANNELS.debug.LAUNCH_CONFIGS, ws)
     await refused(RPC_CHANNELS.debug.SET_BREAKPOINTS, 's1', join(outside, 'secret.ts'), [{ line: 1 }])
     expect(t.configs).toEqual([])
     expect(t.logs.filter(l => l.event === 'debug.session')).toEqual([])
@@ -604,6 +604,72 @@ describe('launch.json', () => {
     } finally {
       setCommandEnvRule(before)
     }
+  })
+})
+
+// ── A chat above the repositories ───────────────────────────────────
+
+describe('a chat in the workspace\'s own folder', () => {
+  const repositories = () => ['acme/web', 'acme/api'].map((name) => {
+    const folder = join(ws, name)
+    mkdirSync(join(folder, '.git'), { recursive: true })
+    mkdirSync(join(folder, 'src'), { recursive: true })
+    return folder
+  }) as [string, string]
+
+  it('each file is opened in the servers of its repository, which the answer names; edits, close and pushes follow', async () => {
+    const t = setup()
+    const [web, api] = repositories()
+    const open = (path: string, text?: string) => t.call<LspOpenResult>('c1', RPC_CHANNELS.lsp.DID_OPEN, document(path, text, ws))
+    expect(await open(join(web, 'src', 'a.ts'))).toEqual({ serverIds: ['typescript'], root: web })
+    expect(await open(join(api, 'src', 'b.ts'))).toEqual({ serverIds: ['typescript'], root: api })
+    expect(t.services.languageServers().typescript).toBe(2)
+    const reported = (folder: string) => t.pushed
+      .filter(p => p.channel === RPC_CHANNELS.lsp.DIAGNOSTICS)
+      .map(p => p.args[0] as LspFileDiagnostics)
+      .find(report => report.root === folder)
+    await waitFor(() => reported(web) && reported(api), 'both repositories to report')
+    // Nothing ran in, or reported for, the folder above them
+    expect(t.pushed.filter(p => p.channel === RPC_CHANNELS.lsp.STATUS).map(p => (p.args[0] as LspServerStatus).root).filter(root => root !== web && root !== api)).toEqual([])
+    expect(await t.call<unknown>('c1', RPC_CHANNELS.lsp.GET_STATE, ws)).toEqual({ servers: [], diagnostics: [] })
+    // The editor may still name the folder it asked for
+    const before = t.pushed.length
+    await t.call('c1', RPC_CHANNELS.lsp.DID_CHANGE, ws, join(web, 'src', 'a.ts'), 2, [{ text: 'const a = 2\n' }])
+    await waitFor(() => t.pushed.slice(before).some(p => p.channel === RPC_CHANNELS.lsp.DIAGNOSTICS), 'the edit to be checked')
+    await t.call('c1', RPC_CHANNELS.lsp.DID_CLOSE, ws, join(web, 'src', 'a.ts'))
+    expect(t.registered.lsp.attachedClients(web)).toEqual([])
+    expect(t.registered.lsp.attachedClients(api)).toEqual(['c1'])
+    expect(t.logs.filter(l => l.event === 'rpc.path_refused')).toEqual([])
+  })
+
+  it('a file in no repository, or a link out of one, is refused as before, and nothing starts', async () => {
+    const t = setup()
+    const [web] = repositories()
+    symlinkSync(outside, join(web, 'link-out'))
+    for (const path of [join(ws, 'a.ts'), join(repo, 'src', 'a.ts'), join(web, 'link-out', 'secret.ts'), join(outside, 'secret.ts')]) {
+      await expect(t.call('c1', RPC_CHANNELS.lsp.DID_OPEN, document(path, 'x', ws))).rejects.toThrow(PATH_OUTSIDE_WORKSPACE)
+    }
+    expect(t.services.languageServers()).toEqual({ typescript: 0, python: 0, other: 0 })
+  })
+
+  it('launch.json is read from every repository, and names say which when several have one', async () => {
+    const t = setup()
+    const [web, api] = repositories()
+    const read = () => t.call<DebugLaunchConfigsResult>('c1', RPC_CHANNELS.debug.LAUNCH_CONFIGS, ws)
+    const write = (folder: string, text: string) => {
+      mkdirSync(join(folder, '.vscode'), { recursive: true })
+      writeFileSync(join(folder, '.vscode', 'launch.json'), text)
+    }
+    const run = JSON.stringify({ configurations: [{ name: 'Run', type: 'node', request: 'launch', program: '${workspaceFolder}/app.js' }] })
+    expect(await read()).toEqual({ configs: [] })
+    write(web, run)
+    expect((await read()).configs.map(config => [config.name, config.program])).toEqual([['Run', `${web}/app.js`]])
+    write(api, run)
+    expect((await read()).configs.map(config => [config.name, config.program])).toEqual([['Run (acme/api)', `${api}/app.js`], ['Run (acme/web)', `${web}/app.js`]])
+    write(api, '{ broken')
+    const broken = await read()
+    expect(broken.configs.map(config => config.name)).toEqual(['Run'])
+    expect(broken.error).toStartWith('acme/api: .vscode/launch.json could not be read')
   })
 })
 

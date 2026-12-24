@@ -71,6 +71,11 @@ export interface LspServerStatus {
 /** The servers that took a document (none when no server handles its language). */
 export interface LspOpenResult {
   serverIds: string[]
+  /**
+   * The folder the servers run in, when it is not the document's `root`: in a cloud workspace, whose own folder is above
+   * its repositories, the repository the file is in. Diagnostics and states name this folder.
+   */
+  root?: string
 }
 
 /** What is known for a folder: its servers and the diagnostics they reported. */

@@ -19,6 +19,9 @@
  *   written without `.` or `..` parts, and resolve (after `realpath`, or the nearest folder that exists for a file not
  *   saved yet) to a path below `NEXGILE_WORKSPACE_ROOT`, not the root itself. Anything else is refused with
  *   {@link PATH_OUTSIDE_WORKSPACE} before a server or program starts, and logged as `rpc.path_refused`.
+ * - **The workspace's own folder:** a new chat works in the root, above the repositories. A server never runs there: an
+ *   `lsp` call with it as `root` goes to the repository its `path` is in (`lsp:didOpen` answers which, and the editor asks
+ *   for that one's state), and `debug:launchConfigs` reads each repository's launch.json.
  * - **Limits:** {@link EDITOR_LIMITS}: 2 debug sessions ({@link TOO_MANY_DEBUG_SESSIONS}), servers stopped 10 minutes
  *   after their last file closes, a document at most 5 MiB (`DOCUMENT_TOO_LARGE`), the TypeScript server's heap at
  *   2048 MiB, a program's output at most 1 MiB a second per session (then one {@link OUTPUT_TRUNCATED} line; the
@@ -45,9 +48,12 @@ import {
   CodedError,
   RPC_CHANNELS,
   type DebugLaunchConfig,
+  type DebugLaunchConfigsResult,
   type DebugOutput,
   type DebugSessionState,
   type DebugStartRequest,
+  type LspOpenResult,
+  type LspRootState,
   type LspServerStatus,
   type LspTextDocument,
 } from '@nexgile/shared/protocol'
@@ -62,6 +68,7 @@ import { findOnPath } from '@nexgile/server-core/debug/runtimes'
 import { connectThroughInbound } from '@nexgile/server-core/dev-servers/port-router'
 import { HANDLED_CHANNELS as DEBUG_CHANNELS, registerDebugHandlers, type DebugHandlerManager, type DebugHandlers } from '@nexgile/server-core/handlers/rpc/debug'
 import { HANDLED_CHANNELS as LSP_CHANNELS, registerLspHandlers, type LspHandlerManager, type LspHandlers } from '@nexgile/server-core/handlers/rpc/lsp'
+import { workTreesBelow } from '@nexgile/server-core/services/coding-repos/discover'
 import { LspManager, type LspManagerOptions } from '@nexgile/server-core/lsp/lsp-manager'
 import { findPackageDir, PYTHON_SERVER_ID, resolveServerSpecs, TYPESCRIPT_SERVER_ID } from '@nexgile/server-core/lsp/servers'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
@@ -200,6 +207,29 @@ export async function isWorkspacePath(value: unknown, workspaceRoot: string): Pr
   } catch {
     return false
   }
+}
+
+/** Whether `value` names the workspace's own folder. */
+async function isWorkspaceRoot(value: unknown, workspaceRoot: string): Promise<boolean> {
+  if (typeof value !== 'string' || !isAbsolute(value)) return false
+  const trimmed = value.length > 1 && value.endsWith('/') ? value.slice(0, -1) : value
+  if (trimmed === workspaceRoot) return true
+  if (normalize(trimmed) !== trimmed) return false
+  try {
+    return await realpath(trimmed) === await realpath(workspaceRoot)
+  } catch {
+    return false
+  }
+}
+
+/** The repository below `workspaceRoot` that `path` is in: its nearest folder with a `.git`. Null: it is in none. */
+export async function repositoryOf(path: unknown, workspaceRoot: string): Promise<string | null> {
+  if (typeof path !== 'string' || !(await isWorkspacePath(path, workspaceRoot))) return null
+  const root = await realpath(workspaceRoot)
+  for (let folder = dirname(await realOrNearest(path)); isInside(folder, root); folder = dirname(folder)) {
+    if (existsSync(join(folder, '.git'))) return folder
+  }
+  return null
 }
 
 /** The paths a call names, by channel (null: the channel names none). */
@@ -506,22 +536,53 @@ export function createRunnerEditorServices(options: RunnerEditorServicesOptions)
 
   const subOf = (ctx: RequestContext): string | null => ctx.principal?.sub ?? null
 
+  /** An `lsp` call that names the workspace's own folder, with the file's repository in its place. */
+  const atRepository = async (channel: string, args: unknown[]): Promise<{ args: unknown[]; repository: string | null }> => {
+    if (channel === RPC_CHANNELS.lsp.DID_OPEN) {
+      const document = args[0] as Partial<LspTextDocument> | null | undefined
+      if (!(await isWorkspaceRoot(document?.root, workspaceRoot))) return { args, repository: null }
+      const repository = await repositoryOf(document?.path, workspaceRoot)
+      return repository ? { args: [{ ...document, root: repository }, ...args.slice(1)], repository } : { args, repository }
+    }
+    if (channel === RPC_CHANNELS.lsp.DID_CHANGE || channel === RPC_CHANNELS.lsp.DID_CLOSE) {
+      const repository = await isWorkspaceRoot(args[0], workspaceRoot) ? await repositoryOf(args[1], workspaceRoot) : null
+      return { args: repository ? [repository, ...args.slice(1)] : args, repository }
+    }
+    return { args, repository: null }
+  }
+
   /** The path check of step 7 in front of each channel that names a path. */
   const wrapHandler = (channel: string, handler: HandlerFn): HandlerFn => {
     if (pathsOfCall(channel, []) === null) return handler
-    return async (ctx, ...args: unknown[]) => {
+    return async (ctx, ...given: unknown[]) => {
+      if (channel === RPC_CHANNELS.lsp.GET_STATE && await isWorkspaceRoot(given[0], workspaceRoot)) {
+        return { servers: [], diagnostics: [] } satisfies LspRootState
+      }
+      if (channel === RPC_CHANNELS.debug.LAUNCH_CONFIGS && await isWorkspaceRoot(given[0], workspaceRoot)) return allLaunchConfigs()
+      const { args, repository } = await atRepository(channel, given)
       for (const value of pathsOfCall(channel, args) ?? []) {
         if (!(await isWorkspacePath(value, workspaceRoot))) {
           log('rpc.path_refused', { channel, sub: subOf(ctx) }, 'warn')
           throw new Error(PATH_OUTSIDE_WORKSPACE)
         }
       }
-      return handler(ctx, ...args)
+      if (channel !== RPC_CHANNELS.lsp.DID_OPEN || !repository) return handler(ctx, ...args)
+      return { ...(await handler(ctx, ...args) as LspOpenResult), root: repository }
     }
   }
 
   // launch.json's ${env:NAME}: the commands' environment, never the runner's own variables
   const launchConfigs = (root: string) => readLaunchConfigs(root, withoutDeniedEnv(env()))
+
+  /** Every repository's launch configurations, named with their repository when more than one has some. */
+  const allLaunchConfigs = async (): Promise<DebugLaunchConfigsResult> => {
+    const root = await realpath(workspaceRoot)
+    const found = await Promise.all((await workTreesBelow(root)).map(async folder => ({ name: folder.slice(root.length + 1), ...(await launchConfigs(folder)) })))
+    const filled = found.filter(each => each.configs.length > 0)
+    const configs = filled.flatMap(each => (filled.length > 1 ? each.configs.map(config => ({ ...config, name: `${config.name} (${each.name})` })) : each.configs))
+    const failed = found.find(each => each.error)
+    return { configs, ...(failed ? { error: `${failed.name}: ${failed.error}` } : {}) }
+  }
 
   return {
     lsp,

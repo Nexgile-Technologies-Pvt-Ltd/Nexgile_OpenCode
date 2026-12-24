@@ -8,6 +8,8 @@
  *
  * The servers run per folder: the focused chat's working directory (use-workbench-root.ts).
  * Switching folders closes the files in the old folder's servers and opens them in the new one's.
+ * A cloud workspace's own folder is above its repositories: there `lsp:didOpen` answers which
+ * repository the file's servers run in, and what those report belongs to the folder too.
  */
 
 import * as React from 'react'
@@ -28,8 +30,11 @@ interface TrackedModel {
 
 const tracked = new Map<string, TrackedModel>()
 let root: string | null = null
+/** Repositories below `root` in which servers run for its files (`LspOpenResult.root`) */
+const repositories = new Set<string>()
 /** path → server id → diagnostics, for the current folder */
 const diagnostics = new Map<string, Map<string, LspDiagnostic[]>>()
+/** By folder and server: two repositories of one workspace each have a server of their own */
 const statuses = new Map<string, LspServerStatus>()
 const statusListeners = new Set<() => void>()
 let statusSnapshot: LspServerStatus[] = []
@@ -92,8 +97,13 @@ function applyMarkers(path: string, serverId: string): void {
   monaco.editor.setModelMarkers(model, LSP_OWNER_PREFIX + serverId, markersFromDiagnostics(diagnostics.get(path)?.get(serverId) ?? []))
 }
 
+/** Whether a report is about the current folder. */
+function isOurs(folder: string): boolean {
+  return root !== null && (folder === root || repositories.has(folder))
+}
+
 function applyDiagnostics(report: LspFileDiagnostics): void {
-  if (!root || report.root !== root) return
+  if (!isOurs(report.root)) return
   let byServer = diagnostics.get(report.path)
   if (report.diagnostics.length === 0) {
     byServer?.delete(report.serverId)
@@ -114,6 +124,7 @@ function clearFolder(): void {
   }
   diagnostics.clear()
   clearProblems(LSP_OWNER_PREFIX)
+  repositories.clear()
   statuses.clear()
   publishStatuses()
 }
@@ -127,8 +138,8 @@ function publishStatuses(): void {
 }
 
 function applyStatus(status: LspServerStatus): void {
-  if (!root || status.root !== root) return
-  statuses.set(status.serverId, status)
+  if (!isOurs(status.root)) return
+  statuses.set(`${status.root}\n${status.serverId}`, status)
   publishStatuses()
 }
 
@@ -164,9 +175,24 @@ function updateBuiltInDiagnostics(): void {
 function sendOpen(entry: TrackedModel): void {
   const lsp = api()
   if (!lsp || !root || entry.model.isDisposed()) return
-  entry.openIn = root
-  void lsp.didOpen({ root, path: entry.path, languageId: entry.model.getLanguageId(), version: entry.model.getVersionId(), text: entry.model.getValue() })
-    .catch((error: unknown) => console.warn('[lsp] didOpen failed:', error))
+  const folder = root
+  entry.openIn = folder
+  lsp.didOpen({ root, path: entry.path, languageId: entry.model.getLanguageId(), version: entry.model.getVersionId(), text: entry.model.getValue() })
+    .then((opened) => {
+      if (opened?.root && root === folder) void joinRepository(opened.root)
+    })
+    .catch((error: unknown) => {
+      // Not open there, so its edits have nowhere to go
+      if (entry.openIn === folder) entry.openIn = null
+      console.warn('[lsp] didOpen failed:', error)
+    })
+}
+
+/** Takes in what the servers of a repository below the folder report, and what they reported before this was known. */
+async function joinRepository(repository: string): Promise<void> {
+  if (repositories.has(repository)) return
+  repositories.add(repository)
+  await showKnown(repository)
 }
 
 function sendClose(entry: TrackedModel): void {
@@ -242,12 +268,16 @@ async function openInFolder(): Promise<void> {
   if (!next) return
   startListening()
   for (const entry of tracked.values()) sendOpen(entry)
+  await showKnown(next)
+}
+
+/** What a folder's servers already know (another window, or before a reload). */
+async function showKnown(folder: string): Promise<void> {
   const lsp = api()
   if (!lsp) return
   try {
-    // What the folder's servers already know (another window, or before a reload)
-    const state = await lsp.getState(next)
-    if (root !== next) return
+    const state = await lsp.getState(folder)
+    // The folder may have been switched meanwhile: `isOurs` leaves out what is not the new one's
     for (const status of state.servers) applyStatus(status)
     for (const report of state.diagnostics) applyDiagnostics(report)
   } catch (error) {

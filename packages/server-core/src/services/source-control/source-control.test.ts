@@ -132,6 +132,20 @@ describe('status, staging and commits', () => {
     expect(result.kind).toBe('repo')
   })
 
+  it('names the repositories below a folder that is not one itself, as in a cloud workspace', async () => {
+    const dir = join(base, 'cloud')
+    for (const path of ['acme/web', 'acme/api', 'globex/api', 'acme/notes', 'a/b/too-deep', 'node_modules/pkg']) {
+      mkdirSync(join(dir, path), { recursive: true })
+    }
+    for (const path of ['acme/web', 'acme/api', 'globex/api', 'a/b/too-deep', 'node_modules/pkg']) {
+      await initRepository(join(dir, path))
+    }
+    expect(await getStatus(dir)).toEqual({
+      kind: 'not-a-repo',
+      repositories: ['acme/api', 'acme/web', 'globex/api'].map(path => join(dir, path)),
+    })
+  })
+
   it('lists changes, stages and unstages files, and commits the staged ones', async () => {
     const dir = freshRepo('basic')
     writeFileSync(join(dir, 'a.txt'), 'one\n')

@@ -10,7 +10,8 @@
  * Lists: merge conflicts, staged changes and changes; a row opens the file's diff, its buttons
  * stage, unstage or discard it; "Open" shows the file in the code editor beside the chat.
  * Multi-root sessions (E2-10): a folder picker under the header chooses which of the session's
- * folders' repository the pane shows.
+ * folders' repository the pane shows. A folder that only holds repositories, such as a cloud
+ * workspace's own with `<owner>/<name>` in it, is replaced by those.
  */
 
 import * as React from 'react'
@@ -63,12 +64,12 @@ import {
   StyledDropdownMenuSeparator,
 } from '@/components/ui/styled-dropdown'
 import { useTheme } from '@/hooks/useTheme'
-import { getPathBasename, isMac } from '@/lib/platform'
+import { isMac } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { isEditorTextFile } from '@/components/workbench/editor-files'
 import { CREATE_BRANCH_VALUE, rankBranchRow } from './branch-match'
-import { useSourceControl } from './use-source-control'
+import { choiceName, repositoryChoices, shownFolder, useSourceControl, type RepositoriesInside } from './use-source-control'
 
 export interface SourceControlPanelProps {
   sessionId: string
@@ -140,11 +141,20 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
   const { t } = useTranslation()
   const { isDark } = useTheme()
   // Multi-root: the folder whose repository is shown (the working directory until another is picked)
-  const choices = folders && folders.length > 0 ? folders : workingDirectory ? [workingDirectory] : []
+  const roots = folders && folders.length > 0 ? folders : workingDirectory ? [workingDirectory] : []
   const [picked, setPicked] = React.useState<string | null>(null)
-  const dir = picked && choices.includes(picked) ? picked : workingDirectory ?? choices[0]
-  const { result, busy, refresh, run } = useSourceControl(dir)
+  // A folder that only holds repositories (a cloud workspace's own) is replaced by them
+  const [inside, setInside] = React.useState<RepositoriesInside>({})
+  const choices = repositoryChoices(roots, inside)
+  const dir = shownFolder(roots, inside, picked)
+  const { result, busy, refresh, run } = useSourceControl(dir, (folder, repositories) => {
+    setInside(known => ((known[folder] ?? []).join('\n') === repositories.join('\n') ? known : { ...known, [folder]: repositories }))
+  })
   const [message, setMessage] = React.useState('')
+  const pick = (folder: string) => {
+    setPicked(folder)
+    setMessage('')
+  }
   const [discardTarget, setDiscardTarget] = React.useState<DiscardTarget | null>(null)
   const [diff, setDiff] = React.useState<OpenDiff | null>(null)
 
@@ -264,27 +274,27 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
       </div>
 
       {/* Multi-root: which folder's repository */}
-      {choices.length > 1 && dir && (
+      {choices.length > 1 && dir && choices.includes(dir) && (
         <div className="flex h-9 shrink-0 items-center border-b border-subtle px-2">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
                 data-testid="source-control-folder"
-                aria-label={t('sourceControl.folderPicker', { name: getPathBasename(dir) || dir })}
+                aria-label={t('sourceControl.folderPicker', { name: choiceName(dir, roots) })}
                 title={dir}
                 className="flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-md px-1.5 text-label text-foreground hover:bg-fill-hover data-[state=open]:bg-fill-hover"
               >
                 <Folder className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-                <span className="truncate">{getPathBasename(dir) || dir}</span>
+                <span className="truncate">{choiceName(dir, roots)}</span>
                 <ChevronDown className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
               </button>
             </DropdownMenuTrigger>
             <StyledDropdownMenuContent align="start" minWidth="min-w-52">
               {choices.map(folder => (
-                <StyledDropdownMenuItem key={folder} onClick={() => { setPicked(folder); setMessage('') }} title={folder}>
+                <StyledDropdownMenuItem key={folder} onClick={() => pick(folder)} title={folder}>
                   <Folder />
-                  <span className="flex-1 truncate">{getPathBasename(folder) || folder}</span>
+                  <span className="flex-1 truncate">{choiceName(folder, roots)}</span>
                   {folder === dir && <Check />}
                 </StyledDropdownMenuItem>
               ))}
@@ -300,6 +310,18 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
         <div className="flex flex-1 items-center justify-center"><Spinner className="text-label" /></div>
       ) : result.kind === 'unavailable' ? (
         <EmptyState>{t('sourceControl.unavailable', { reason: result.reason })}</EmptyState>
+      ) : result.kind === 'not-a-repo' && result.repositories?.length ? (
+        <EmptyState>
+          <p>{t('sourceControl.pickRepository')}</p>
+          <div className="mt-3 flex w-full flex-col items-stretch gap-1.5">
+            {result.repositories.map(folder => (
+              <Button key={folder} variant="secondary" className="min-w-0 justify-start gap-2" title={folder} onClick={() => pick(folder)}>
+                <GitBranch className="size-4 shrink-0 text-secondary" aria-hidden="true" />
+                <span className="truncate">{choiceName(folder, roots)}</span>
+              </Button>
+            ))}
+          </div>
+        </EmptyState>
       ) : result.kind === 'not-a-repo' ? (
         <EmptyState>
           <p>{t('sourceControl.notARepo')}</p>

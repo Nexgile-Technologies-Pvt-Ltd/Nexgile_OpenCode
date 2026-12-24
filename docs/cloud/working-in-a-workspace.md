@@ -28,6 +28,17 @@ and its coordinator, threads (their chat, questions, Review changes, Apply to my
 the source control panel, the Tasks board, scheduled tasks and settings. Where the browser does something differently
 (uploads, downloads, links), [Features in the browser](features-in-the-browser.md) says how.
 
+A new chat works in the workspace's own folder, above the repositories, so its agent sees all of them. The panels beside
+it find the repositories by themselves:
+
+- **Source Control** shows the repository at once when the workspace has one, and asks which when it has several. The
+  picker at its top changes to another.
+- **The editor** checks each file with the language server of the repository the file is in.
+- **Run and Debug** lists the configurations of every repository's `.vscode/launch.json`, with the repository's name when
+  more than one has some.
+
+To let the agent work in one repository only, choose it with the folder button under the message box.
+
 ## Opening a workspace
 
 **Open** on the Agents page goes to the workspace's page, `/o/<organisation>/agents/w/<workspace>`. If the workspace is

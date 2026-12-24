@@ -31,12 +31,37 @@ function errorMessage(error: unknown): string {
   return message.replace(/^Error invoking remote method '[^']*':\s*(?:Error:\s*)?/, '')
 }
 
-export function useSourceControl(dir: string | undefined): UseSourceControl {
+/** Below each folder that is not in a repository: the repositories the server found there */
+export type RepositoriesInside = Readonly<Record<string, readonly string[]>>
+
+/** What the pane can show: the chat's folders, and in place of one that only holds repositories, those. */
+export function repositoryChoices(folders: readonly string[], inside: RepositoriesInside): string[] {
+  return [...new Set(folders.flatMap(folder => (inside[folder]?.length ? [...inside[folder]] : [folder])))]
+}
+
+/** The folder the pane shows: the picked one while it is a choice, else the first, or the only repository below it. */
+export function shownFolder(folders: readonly string[], inside: RepositoriesInside, picked: string | null): string | undefined {
+  if (picked && repositoryChoices(folders, inside).includes(picked)) return picked
+  const first = folders[0]
+  const below = first === undefined ? undefined : inside[first]
+  return below?.length === 1 ? below[0] : first
+}
+
+/** A choice's name: its folder's name, or its path below the chat's folder (`acme/web`), as two owners can have a `web`. */
+export function choiceName(choice: string, folders: readonly string[]): string {
+  const parent = folders.find(folder => choice.startsWith(folder) && /^[\\/]/.test(choice.slice(folder.length)))
+  const name = parent ? choice.slice(parent.length + 1).replace(/\\/g, '/') : choice.split(/[\\/]/).filter(Boolean).at(-1)
+  return name || choice
+}
+
+export function useSourceControl(dir: string | undefined, onRepositoriesInside?: (folder: string, repositories: readonly string[]) => void): UseSourceControl {
   const [result, setResult] = React.useState<SourceControlStatusResult | null>(null)
   const [busy, setBusy] = React.useState<SourceControlOperation | null>(null)
   const dirRef = React.useRef(dir)
   dirRef.current = dir
   const inFlight = React.useRef(false)
+  const onInside = React.useRef(onRepositoriesInside)
+  onInside.current = onRepositoriesInside
 
   const refresh = React.useCallback(async () => {
     const current = dirRef.current
@@ -44,7 +69,10 @@ export function useSourceControl(dir: string | undefined): UseSourceControl {
     inFlight.current = true
     try {
       const next = await window.electronAPI.sourceControlStatus(current)
-      if (dirRef.current === current) setResult(next)
+      if (dirRef.current === current) {
+        setResult(next)
+        if (next.kind === 'not-a-repo') onInside.current?.(current, next.repositories ?? [])
+      }
     } catch (error) {
       if (dirRef.current === current) setResult({ kind: 'unavailable', reason: errorMessage(error) })
     } finally {

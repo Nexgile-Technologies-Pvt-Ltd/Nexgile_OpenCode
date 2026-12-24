@@ -170,6 +170,16 @@ export async function findRepoDirs(roots: readonly ScanRoot[], skipDirs: readonl
   return found
 }
 
+/**
+ * The work trees below `dir`, by path: `<owner>/<name>` in a cloud workspace is two levels down. The user's home folder
+ * and a disk root are looked at one level deep, and a bare repository is left out (it has no files of its own).
+ */
+export async function workTreesBelow(dir: string, depth = 2): Promise<string[]> {
+  const roots = scanRoots({ workspaceFolder: dir, recentGitDirs: [], skipDirs: [] })
+    .map(root => ({ dir: root.dir, depth: Math.min(root.depth, depth) }))
+  return (await findRepoDirs(roots)).filter(folder => existsSync(join(folder, '.git'))).sort((a, b) => a.localeCompare(b))
+}
+
 async function mapLimited<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const results: R[] = new Array(items.length)
   let next = 0
