@@ -149,7 +149,7 @@ describe('for who asks', () => {
   })
   test('a sentence without a place asks for one; one that was left out does not', () => {
     const lost = became({ state: 'confirmed', feature: null, outcome: { kind: 'waiting', problem: 'no_feature' } })
-    expect(lost).toEndWith('It belongs to no feature yet. Feature Choose a feature Orders Try again Leave it out')
+    expect(lost).toEndWith('It belongs to no feature yet. Feature Choose a feature Orders Put it there Leave it out')
     expect(became({ state: 'confirmed', what: 'change', rule: LIMIT, outcome: { kind: 'waiting', problem: 'reworded' } })).toEndWith('The rule reads otherwise by now. Orders Try again Leave it out')
     expect(became({ state: 'confirmed', outcome: { kind: 'waiting', problem: 'left' } })).toEndWith('Left out Orders')
   })

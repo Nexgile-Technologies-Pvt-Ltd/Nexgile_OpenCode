@@ -99,7 +99,7 @@ function StatementRow({ statement, place, actions }: { statement: ExpertStatemen
               </select>
             </label>
           )}
-          <SecondaryButton className="min-h-9" disabled={busy || (feature === '' && !statement.feature)} onClick={() => actions.onPlace(statement, feature ? { documentId: feature } : {})} data-place-again="">{t(feature ? 'specs.expertInterviews.place.put' : 'specs.expertInterviews.place.again')}</SecondaryButton>
+          <SecondaryButton className="min-h-9" disabled={busy || (feature === '' && !statement.feature)} onClick={() => actions.onPlace(statement, feature ? { documentId: feature } : {})} data-place-again="">{t(feature || !statement.feature ? 'specs.expertInterviews.place.put' : 'specs.expertInterviews.place.again')}</SecondaryButton>
           <SecondaryButton className="min-h-9" disabled={busy} onClick={() => actions.onPlace(statement, { leave: true })} data-place-leave="">{t('specs.expertInterviews.place.leave')}</SecondaryButton>
         </div>
       )}
