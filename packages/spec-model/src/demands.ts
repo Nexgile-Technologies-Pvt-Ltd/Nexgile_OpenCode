@@ -108,8 +108,13 @@ export function splitDemandNumber(line: string): { number: string | null; text: 
 // ── tables ──────────────────────────────────────────────────────────────────
 
 const RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
-/** What the converter calls the column with the number of the sheet's row. */
-const ROW_HEADING = 'Row';
+/** What the converter calls the column with the number of the sheet's row; it says beside a heading or a row that Excel hides it. */
+const ROW_HEADING = /^Row(?: \([^()]*hidden\))?$/;
+const ROW_CELL = /^(\d+)(?: \(hidden\))?$/;
+const rowOf = (cell: string | undefined): number | null => {
+  const found = ROW_CELL.exec(cell?.trim() ?? '');
+  return found ? Number(found[1]) : null;
+};
 
 /** The cells of a table's row, without their bars. */
 export function tableCells(line: string): string[] {
@@ -138,8 +143,9 @@ interface Table {
 }
 
 /** The rows of a table that are demands: those with a number, or with a sentence that asks for something. */
-function placesInTable({ headings, rows }: Table): DemandPlace[] {
-  const rowColumn = headings[0] === ROW_HEADING && rows.every((r) => /^\d*$/.test(r[0] ?? '')) ? 0 : -1;
+function placesInTable({ headings: written, rows }: Table): DemandPlace[] {
+  const headings = written.map((heading) => heading.replace(/ \(hidden\)$/, ''));
+  const rowColumn = ROW_HEADING.test(headings[0] ?? '') && rows.every((r) => !r[0] || rowOf(r[0]) !== null) ? 0 : -1;
   const columns = headings.map((_, i) => i).filter((i) => i !== rowColumn);
   const cellsOf = (column: number) => rows.map((r) => r[column] ?? '').filter((cell) => cell !== '');
   const looksNumbered = (column: number) => {
@@ -150,8 +156,7 @@ function placesInTable({ headings, rows }: Table): DemandPlace[] {
   const others = columns.filter((i) => i !== numbers);
   const lengthOf = (column: number) => cellsOf(column).reduce((n, cell) => n + cell.length, 0);
   const longest = [...others].sort((a, b) => lengthOf(b) - lengthOf(a))[0];
-  const named = others.filter((i) => TEXT_HEADING.test(headings[i]!) && lengthOf(i) * 3 >= lengthOf(longest ?? i));
-  const texts = named[0] ?? longest;
+  const texts = others.find((i) => TEXT_HEADING.test(headings[i]!) && lengthOf(i) * 3 >= lengthOf(longest ?? i)) ?? longest;
   if (texts === undefined) return [];
   const kinds = others.find((i) => i !== texts && KIND_HEADING.test(headings[i]!) && cellsOf(i).some((cell) => kindInCell(cell)));
   /** A row with a name alone, in a table whose rows say more, is the heading of the rows below it. */
@@ -166,7 +171,7 @@ function placesInTable({ headings, rows }: Table): DemandPlace[] {
     // a table of names with numbers (a list of ports, of people) asks for nothing
     if (!asks && kinds === undefined && !TEXT_HEADING.test(headings[texts]!)) return [];
     const kind = (kinds === undefined ? null : kindInCell(r[kinds] ?? '')) ?? asks ?? 'must';
-    return [{ number: number || null, text, kind, row: rowColumn === 0 && r[0] ? Number(r[0]) : null }];
+    return [{ number: number || null, text, kind, row: rowColumn === 0 ? rowOf(r[0]) : null }];
   });
 }
 
@@ -352,9 +357,8 @@ function linesOf(section: Pick<DemandSection, 'headingPath' | 'text'>): Line[] {
     const heading = HEADING.exec(text);
     if (heading) path = [...path.slice(0, /#+/.exec(text)![0].length - 1), heading[1]!.trim()];
     if (!text.includes('|')) hasRows = false;
-    else if (RULE.test(lines[i + 1] ?? '')) hasRows = tableCells(text)[0] === ROW_HEADING;
-    const row = hasRows ? /^\|\s*(\d+)\s*\|/.exec(text) : null;
-    return { headingPath: path, text, row: row ? Number(row[1]) : null };
+    else if (RULE.test(lines[i + 1] ?? '')) hasRows = ROW_HEADING.test(tableCells(text)[0] ?? '');
+    return { headingPath: path, text, row: hasRows ? rowOf(tableCells(text)[0]) : null };
   });
 }
 

@@ -94,6 +94,23 @@ describe('the places that look like a demand', () => {
     ]);
   });
 
+  test('a row or a column that Excel hides is a demand like the others, with its row', () => {
+    const rows = ['| 3 | F-1 | Export of all invoices as PDF | M |', '| 4 (hidden) | F-2 | A report per region | S |', '| 5 | F-3 | Contact: see annex 4 | I |'];
+    const expected: ReturnType<typeof demandPlaces> = [
+      { number: 'F-1', kind: 'must', text: 'Export of all invoices as PDF', row: 3 },
+      { number: 'F-2', kind: 'should', text: 'A report per region', row: 4 },
+      { number: 'F-3', kind: 'information', text: 'Contact: see annex 4', row: 5 },
+    ];
+    for (const head of ['| Row | No. | Requirement | Priority |', '| Row (the headings are hidden) | No. (hidden) | Requirement | Priority (hidden) |']) {
+      const text = [head, '| --- | --- | --- | --- |', ...rows].join('\n');
+      expect(demandPlaces(text)).toEqual(expected);
+      const [section] = demandSections([{ headingPath: ['Functions'], headings: [{ depth: 1, text: 'Functions' }], text }]);
+      expect(demandFinder(section!).find('A report per region', null)).toMatchObject({ number: 'F-2', row: 4 });
+    }
+    // without a number of its own, the row of the sheet is not taken for one
+    expect(demandPlaces('| Row | Requirement | Priority |\n| --- | --- | --- |\n| 2 (hidden) | The system must print. | M |\n| 3 | The system must save. | M |').map(({ number, row }) => [number, row])).toEqual([[null, 2], [null, 3]]);
+  });
+
   test('a priority "May" or "Could" is a wish and "Won\'t" is no demand; the title of a tender with its year is none either', () => {
     const table = ['| No. | Requirement | Priority |', '|---|---|---|', ...['Must', 'May', 'Could', "Won't", 'kann'].map((priority, i) => `| L-${i} | Telescopes go to the Moon. | ${priority} |`)].join('\n');
     expect(demandPlaces(table).map((p) => p.kind)).toEqual(['must', 'should', 'should', 'information', 'should']);

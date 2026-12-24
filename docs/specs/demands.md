@@ -183,7 +183,8 @@ An API token of a person reads what that person reads; a service token reads no 
   chooses for each sheet. The page suggests the columns by their headings and what the states are called by the choices the
   file offers. Only these cells change: formats, formulas, hidden rows and columns, other sheets and the choices stay. A cell
   with a formula is never written over; a cell with something else in it is, when the demand has an answer, and the page says
-  how many before. A demand that has no row of its own in this version of the file is counted and left out.
+  how many before. A demand of a row that Excel hides is written like the others. One that has no row of its own in this
+  version of the file is counted and left out.
 
 No answer can start a formula in either file, whatever it begins with. When the Excel file has formulas, Excel is asked to
 work them out again as it opens. LibreOffice may go on showing a sum it stored itself until Ctrl+Shift+F9.
