@@ -8,8 +8,12 @@ import type { MessageAuthor } from '@nexgile/core'
 import type { SendMessageOptions } from '@nexgile/shared/protocol'
 import type { Principal } from '../transport/types'
 
+/** The role each person had at their latest call. In memory only: after a restart it is known again with their next one. */
+const roles = new Map<string, Principal['role']>()
+
 export function authorOf(principal: Principal | undefined): MessageAuthor | undefined {
   if (principal?.kind !== 'person') return undefined
+  roles.set(principal.sub, principal.role)
   return { id: principal.sub, name: principal.name.trim() || principal.sub }
 }
 
@@ -19,4 +23,9 @@ export function withAuthor(options: SendMessageOptions | undefined, principal: P
   if (!author && !options?.author) return options
   const { author: _claimed, ...rest } = options ?? {}
   return author ? { ...rest, author } : rest
+}
+
+/** Whether a person is the owner of this workspace, by their latest call. False for somebody who made none. */
+export function isWorkspaceOwner(personId: string): boolean {
+  return roles.get(personId) === 'owner'
 }

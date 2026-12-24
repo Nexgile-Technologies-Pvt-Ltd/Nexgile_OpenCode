@@ -154,6 +154,9 @@ import { runScheduleTool } from './schedule-tool'
 import { hiddenStatusBoardId, shownStatusBoard } from './status-board-id'
 import { coordinatorTurnArtifacts } from './coordinator-artifacts'
 import { newWorkRefusal } from '@nexgile/shared/utils/new-work-guard'
+import { OWNER_SETTINGS_REFUSAL } from '@nexgile/shared/agent/owner-settings-guard'
+import { isSandboxForced } from '@nexgile/shared/sandbox/settings'
+import { isWorkspaceOwner } from '../handlers/message-author'
 
 /** THR-20: a thread the Daily cap refused to start: a scheduled run is skipped with the reason, not failed. */
 export class ThreadStartRefusal extends Error {}
@@ -234,6 +237,8 @@ interface Binding {
   projectId: string
   /** The person's message the current turn answers, if any. */
   replyTo?: string
+  /** The workspace's owner wrote every message the current turn answers. */
+  fromOwner?: boolean
 }
 
 const DEFAULT_IDLE_MS = 15 * 60_000
@@ -774,6 +779,8 @@ export class ProjectCoordinator {
       // THR-20: the project's scheduled tasks, from the person's words in the project chat.
       scheduleTask: async (input) => {
         const project = this.resolve(binding.workspaceId, binding.projectId)
+        // In a cloud workspace the scheduled tasks are its owner's, on the page and here
+        if (input?.action !== 'list' && !binding.fromOwner && isSandboxForced()) throw new Error(OWNER_SETTINGS_REFUSAL)
         if (input?.action !== 'list' && project.config.archivedAt) throw new Error('The project is archived: unarchive it to change its scheduled tasks.')
         const result = await runScheduleTool(project.workspaceRootPath, project.config.id, input)
         if (input?.action !== 'list') this.host.log?.info(`[threads] ${project.config.slug}: schedule_task ${input.action}${result.task ? ` ${result.task.id}` : ''}`)
@@ -860,7 +867,9 @@ export class ProjectCoordinator {
       const sessionId = await this.ensureSession(workspaceId, project)
       turn.sessionId = sessionId
       if (turn.restarted || turn.stopped) throw new Error('restarted')
-      this.bindings.set(sessionId, { workspaceId, projectId: config.id, replyTo })
+      const authors = persons.map(event => event.entry.author?.id)
+      const fromOwner = authors.length > 0 && authors.every(id => !!id && isWorkspaceOwner(id))
+      this.bindings.set(sessionId, { workspaceId, projectId: config.id, replyTo, fromOwner })
       const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
       const settings = this.host.settings()
       const wake = buildCoordinatorWake({

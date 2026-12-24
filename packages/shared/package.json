@@ -24,6 +24,7 @@
     "./account/types": "./src/account/types.ts",
     "./agent/command-timeout": "./src/agent/core/command-timeout.ts",
     "./agent/cloud-path-guard": "./src/agent/core/cloud-path-guard.ts",
+    "./agent/owner-settings-guard": "./src/agent/core/owner-settings-guard.ts",
     "./agent/folder-scope": "./src/agent/core/folder-scope.ts",
     "./terminal/profiles": "./src/terminal/profiles.ts",
     "./terminal/default-profile": "./src/terminal/default-profile.ts",

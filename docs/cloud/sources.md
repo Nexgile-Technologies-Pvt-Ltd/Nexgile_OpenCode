@@ -18,7 +18,9 @@ The workspace role decides (D11; [working-in-a-workspace.md](working-in-a-worksp
 | Add or delete a source, change a tool's permission, install from the catalog or an MCP config | | | yes |
 | Change registries and marketplaces, sign a source out, approve environment variables for MCP servers | | | yes |
 
-A call the role does not allow is refused (`FORBIDDEN_ROLE`), whatever the screen shows. The screens follow the same
+A call the role does not allow is refused (`FORBIDDEN_ROLE`), whatever the screen shows. The agent keeps to it too: it
+adds, changes or repairs a source's files only in a chat turn that the workspace's owner alone wrote, and tells anybody
+else to ask them (`packages/shared/src/agent/core/owner-settings-guard.ts`). The screens follow the same
 table: an editor sees **Sign in** but no **Delete**, install or approve buttons, and a viewer sees the sources read
 only, without **Sign in**. Organisation owners and admins have no workspace role unless the workspace's owner adds them.
 

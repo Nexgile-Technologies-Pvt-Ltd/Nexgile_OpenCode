@@ -83,7 +83,7 @@ function inside(path: string, root: string): boolean {
  * `path` with symbolic links resolved, also a link whose target does not exist (yet) and a path below one; for a
  * path that does not exist, its nearest existing folder's.
  */
-function canonical(path: string, depth = 0): string {
+export function canonical(path: string, depth = 0): string {
   try {
     return realpathSync.native(path);
   } catch {
@@ -145,7 +145,7 @@ const FILE_TOOLS: Record<string, { field: 'file_path' | 'notebook_path' | 'path'
   Find: { field: 'path', search: true },
 };
 
-function expandHome(path: string, home: string): string {
+export function expandHome(path: string, home: string): string {
   if (path === '~') return home;
   if (path.startsWith('~/')) return join(home, path.slice(2));
   return path;

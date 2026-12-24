@@ -151,7 +151,10 @@ others send within a moment, in the project chat and in each thread. There is no
 Its owner adds people under the organisation's **Settings > Workspaces**, with **Who can open it** in the workspace's row.
 They work in it the same way, each with their own role:
 
-- **Owner** and **editors** use everything: chats, threads, tasks, source control and settings.
+- The **owner** uses everything, and is the only one who changes the settings that all members share: sources, permissions,
+  scheduled tasks, hooks, modes, agents, plugins and preferences.
+- **Editors** use everything else: chats, threads, tasks and source control. When an editor asks the agent to change one of
+  the owner's settings, the agent says that the owner has to do it.
 - **Viewers** read everything (see below).
 
 What you write in a chat's message box is yours until you send it: the others do not see it, and it is there again when

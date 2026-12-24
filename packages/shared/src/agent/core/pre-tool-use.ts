@@ -109,6 +109,7 @@ import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
 import { getSessionPath } from '../../sessions/storage.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
 import { CLOUD_PATH_REFUSAL, cloudFileToolRefusal } from './cloud-path-guard.ts';
+import { ownerSettingsRefusal } from './owner-settings-guard.ts';
 
 // ============================================================
 // TYPES
@@ -1126,6 +1127,10 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (cloudFileToolRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, sessionId })) {
     return { type: 'block', reason: CLOUD_PATH_REFUSAL };
   }
+  // What only the workspace's owner may change (its sources, scheduled tasks, permissions) stays theirs
+  // when somebody else asks the agent for it (#1116)
+  const ownersOnly = ownerSettingsRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, workspaceRootPath, sessionId });
+  if (ownersOnly) return { type: 'block', reason: ownersOnly };
 
   // ============================================================
   // 0. PERMISSION RULES: deny (issue #13)

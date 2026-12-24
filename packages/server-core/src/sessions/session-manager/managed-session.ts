@@ -434,6 +434,8 @@ export interface ManagedSession {
    * background-task wake-up). Source-activation and auth retries keep it.
    */
   turnFromUser?: boolean
+  /** Who wrote the current request, by user id; null for a message no known person wrote (turn-authors.ts). */
+  turnAuthors?: Set<string | null>
   /** Smart intent detection's read of the current request; a retry keeps it (turn-intent.ts). */
   turnIntent?: IntentDetection | null
   /** Suggestion hint sent with the current request; an auth retry sends it again. */

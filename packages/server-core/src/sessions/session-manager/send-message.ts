@@ -66,6 +66,7 @@ import { releaseSelectionGuardUnless } from '../../artifacts/selection-guards'
 import { artifactQuickstartTurnNote } from '@nexgile/shared/artifacts/quickstart-note'
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
 import { personReactionsTurnNote, wantsAgentReactionTo } from './reactions'
+import { noteSteerAuthor, noteTurnAuthors } from './turn-authors'
 
 /**
  * A person's reply to an earlier message: the checked reference stored on their message (never on
@@ -385,6 +386,7 @@ export async function sendAdmittedMessage(
     }
     if (steered) {
       (managed.turnSteers ??= []).push(message)
+      noteSteerAuthor(managed, options)
       // Part of the running turn, not a prompt: the turn's Undo stays with the prompt that started it
       userMessage.steered = true
     }
@@ -610,6 +612,8 @@ export async function sendAdmittedMessage(
   if (existingMessageId) managed.replayMergedIds?.delete(existingMessageId)
   const sentMessageIds = replayedIds ?? [userMessage.id]
   managed.lastSentMessageIds = sentMessageIds
+  // A retry goes on with the same request, whoever wrote it
+  if (!_isAuthRetry && !activationResend) noteTurnAuthors(managed, sentMessageIds, options)
 
   // Capture the generation to detect if a new request supersedes this one.
   // This prevents the finally block from clobbering state when a follow-up message arrives.

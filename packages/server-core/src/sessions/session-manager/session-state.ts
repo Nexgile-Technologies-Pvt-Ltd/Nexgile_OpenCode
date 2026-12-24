@@ -40,6 +40,7 @@ import { isAutoModel, withoutAutoModel } from '@nexgile/shared/agent/model-route
 import { getManagedSettings, isModelAllowed, modelNotAllowedMessage } from '@nexgile/shared/managed-settings'
 import { normalizeAdditionalDirectories } from '@nexgile/shared/protocol'
 import { sourcesOnForSession, sourceSlugsOnForSession } from './project-tools'
+import { setTurnFromOwner } from '@nexgile/shared/agent/owner-settings-guard'
 
 export async function flagSession(this: SessionManager, sessionId: string): Promise<void> {
   const managed = this.sessions.get(sessionId)
@@ -675,6 +676,7 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
 
   // Clean up session-scoped tool callbacks to prevent memory accumulation
   unregisterSessionScopedToolCallbacks(sessionId)
+  setTurnFromOwner(sessionId, undefined)
   clearActiveCheckpointTurn(sessionId)
 
   // Destroy browser instances bound to this session

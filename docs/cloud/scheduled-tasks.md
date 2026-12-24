@@ -10,8 +10,9 @@ platform's in [workspaces-and-runners.md](workspaces-and-runners.md), "Idle stop
 
 In a workspace that several people use, only its **owner** makes, changes, switches and deletes a scheduled task, and
 only the owner is offered `/schedule` in a chat, which opens the form for a new one. In a workstream's own chat
-`/schedule` shows the workstream's tasks, to everybody. An **editor** can press **Run now**. A **viewer** reads the tasks,
-their next run and their history.
+`/schedule` shows the workstream's tasks, to everybody. In a workstream's project chat the coordinator makes or changes
+one when the owner asks for it, and tells anybody else to ask the owner. An **editor** can press **Run now**. A
+**viewer** reads the tasks, their next run and their history.
 
 ## What a run may do
 

@@ -28,6 +28,8 @@ import { SessionManager, type SessionCompletionEvent } from '../sessions/Session
 import { setSessionRuntimeHooks, sessionRuntimeHooks } from '../sessions/session-manager/runtime'
 import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
 import { localTimeZone, nextRunOf, runScheduleTool, scheduleTaskRow } from './schedule-tool'
+import { OWNER_SETTINGS_REFUSAL } from '@nexgile/shared/agent/owner-settings-guard'
+import { authorOf } from '../handlers/message-author'
 import { ThreadsService } from './service'
 import { reportFromTool } from './runner'
 
@@ -128,6 +130,31 @@ describe('schedule_task from the project chat (THR-20)', () => {
     expect(result!.task!.nextRun).toEndWith(`, 09:00 (${zone})`)
     // The coordinator tells the person.
     expect(readProjectChat(root, project.slug).at(-1)).toMatchObject({ kind: 'coordinator_message', text: expect.stringContaining('Every weekday at 09:00') })
+  })
+
+  it('in a cloud workspace, makes one only when its owner alone asked (#1116)', async () => {
+    const before = process.env.NEXGILE_SANDBOX_REQUIRED
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+    try {
+      const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+      const answers: string[] = []
+      const coordinator = coordinatorWith(async (sessionId) => {
+        const tools = coordinator.toolCallbacksFor(sessionId)!
+        const made = await tools.scheduleTask!({ action: 'create', name: 'Audit', instructions: 'Check it.', schedule: 'daily', time: '09:00' }).then(() => 'made', (error: Error) => error.message)
+        const listed = await tools.scheduleTask!({ action: 'list' }).then(r => r.tasks!.length)
+        answers.push(`${made} ${listed}`)
+        return 'Done.'
+      })
+      const person = (id: string, role: 'owner' | 'editor') => authorOf({ sub: id, orgId: 'org', workspaceId: 'ws', role, name: id, kind: 'person', tokenId: 't' })
+      for (const author of [person('sched-ben', 'editor'), undefined, person('sched-ana', 'owner')]) {
+        coordinator.postMessage('ws', project.slug, 'Every day at 9, check the audit', [], undefined, author)
+        await coordinator.idle('ws', project.id)
+      }
+      expect(answers).toEqual([`${OWNER_SETTINGS_REFUSAL} 0`, `${OWNER_SETTINGS_REFUSAL} 0`, 'made 1'])
+    } finally {
+      if (before === undefined) delete process.env.NEXGILE_SANDBOX_REQUIRED
+      else process.env.NEXGILE_SANDBOX_REQUIRED = before
+    }
   })
 
   it('numbers a name the project has, lists only its own tasks, and updates, pauses, resumes and deletes them', async () => {
