@@ -9,6 +9,7 @@
 import { CraftMcpClient } from './client.js';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { mcpServerNotAllowedMessage } from '../managed-settings/match.ts';
+import { isSignInError } from '../mcp-config/server-error.ts';
 import { debug } from '../utils/debug.ts';
 import { appendOutputLog, createLineSplitter } from '../output-logs/store.ts';
 import { normalizeMcpUrl } from '../sources/server-builder.ts';
@@ -137,7 +138,9 @@ export interface McpValidationConfig {
 function classifyConnectionError(err: unknown): McpValidationResult {
   const message = err instanceof Error ? err.message : String(err);
   let errorType: McpValidationResult['errorType'] = 'failed';
-  if (/\b401\b|\b403\b|unauthorized|forbidden|authentication/i.test(message)) {
+  // The SDK keeps the answer's status in `code`: its message holds the body alone, often `{"error":"invalid_token"}`
+  const status = (err as { code?: unknown } | null | undefined)?.code;
+  if (status === 401 || status === 403 || isSignInError(message) || /\b403\b|forbidden|authentication/i.test(message)) {
     errorType = 'needs-auth';
   }
   return {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { validateStdioMcpConnection } from '../validation.ts'
+import { validateMcpConnection, validateStdioMcpConnection } from '../validation.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const FIXTURE = (name: string) => join(HERE, 'fixtures', name)
@@ -118,4 +118,20 @@ describe('validateStdioMcpConnection', () => {
     },
     15000,
   )
+})
+
+describe('validateMcpConnection', () => {
+  it('a refused token is a missing sign-in, although the answer names no 401 in its words', async () => {
+    const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Response.json({ error: 'invalid_token', error_description: 'Missing Authorization header' }, { status: 401 }) })
+    const down = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Response.json({ error: 'maintenance' }, { status: 503 }) })
+    try {
+      const refused = await validateMcpConnection({ mcpUrl: `http://127.0.0.1:${server.port}/mcp` })
+      expect(refused.success).toBe(false)
+      expect(refused.errorType).toBe('needs-auth')
+      expect((await validateMcpConnection({ mcpUrl: `http://127.0.0.1:${down.port}/mcp` })).errorType).toBe('failed')
+    } finally {
+      await server.stop(true)
+      await down.stop(true)
+    }
+  })
 })

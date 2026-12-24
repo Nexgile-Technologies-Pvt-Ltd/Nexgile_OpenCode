@@ -67,6 +67,7 @@ import {
 import { isGoogleOAuthConfigured as isGoogleOAuthConfiguredImpl } from '../auth/google-oauth.ts';
 import { isMicrosoftOAuthConfigured as isMicrosoftOAuthConfiguredImpl } from '../auth/microsoft-oauth.ts';
 import { debug } from '../utils/debug.ts';
+import { workspaceFolderName } from '../utils/workspace-slug.ts';
 import { getSessionPlansPath, getSessionPath, getSessionDataPath } from '../sessions/storage.ts';
 import { updatePreferences as updatePreferencesImpl } from '../config/preferences.ts';
 
@@ -139,43 +140,20 @@ export function createClaudeContext(options: ClaudeContextOptions): SessionToolC
     validateSkill: (wsPath: string, slug: string) => validateSkill(wsPath, slug),
   };
 
-  // Credential manager adapter
+  // Credential manager adapter. The handlers build a source from the workspace's path; the key its credentials are
+  // stored under is the one every other reader derives (workspaceFolderName), not the path's last part: that is
+  // `.nexgile` for each workspace that keeps its data in its folder, where no token is ever found.
+  const withStoredKey = (source: LoadedSource): SharedLoadedSource => ({
+    config: source.config as unknown as FolderSourceConfig,
+    guide: null, // not needed for credential operations
+    folderPath: source.folderPath,
+    workspaceRootPath: source.workspaceRootPath,
+    workspaceId: workspaceFolderName(source.workspaceRootPath),
+  });
   const credentialManager: CredentialManagerInterface = {
-    hasValidCredentials: async (source: LoadedSource): Promise<boolean> => {
-      const mgr = getSourceCredentialManager();
-      // Convert to shared type (guide not needed for credential operations)
-      const sharedSource: SharedLoadedSource = {
-        config: source.config as unknown as FolderSourceConfig,
-        guide: null,
-        folderPath: source.folderPath,
-        workspaceRootPath: source.workspaceRootPath,
-        workspaceId: source.workspaceId,
-      };
-      const token = await mgr.getToken(sharedSource);
-      return !!token;
-    },
-    getToken: async (source: LoadedSource): Promise<string | null> => {
-      const mgr = getSourceCredentialManager();
-      const sharedSource: SharedLoadedSource = {
-        config: source.config as unknown as FolderSourceConfig,
-        guide: null,
-        folderPath: source.folderPath,
-        workspaceRootPath: source.workspaceRootPath,
-        workspaceId: source.workspaceId,
-      };
-      return mgr.getToken(sharedSource);
-    },
-    refresh: async (source: LoadedSource): Promise<string | null> => {
-      const mgr = getSourceCredentialManager();
-      const sharedSource: SharedLoadedSource = {
-        config: source.config as unknown as FolderSourceConfig,
-        guide: null,
-        folderPath: source.folderPath,
-        workspaceRootPath: source.workspaceRootPath,
-        workspaceId: source.workspaceId,
-      };
-      return mgr.refresh(sharedSource);
-    },
+    hasValidCredentials: async source => !!(await getSourceCredentialManager().getToken(withStoredKey(source))),
+    getToken: source => getSourceCredentialManager().getToken(withStoredKey(source)),
+    refresh: source => getSourceCredentialManager().refresh(withStoredKey(source)),
   };
 
   // MCP validation

@@ -19,6 +19,7 @@ import type {
   SourceGuide,
   LoadedSource,
   CreateSourceInput,
+  SourceConnectionStatus,
 } from './types.ts';
 import { validateSourceConfig } from '../config/validators.ts';
 import { debug } from '../utils/debug.ts';
@@ -62,6 +63,9 @@ export function ensureSourcesDir(workspaceRootPath: string): void {
 // Config Operations
 // ============================================================
 
+/** What the agent's source_test writes as a source's connection, in the words every reader of a source knows. */
+const TESTED_STATUS: Readonly<Record<string, SourceConnectionStatus>> = { error: 'failed', disconnected: 'failed', unknown: 'untested' };
+
 /**
  * Load source config.json
  */
@@ -79,6 +83,9 @@ export function loadSourceConfig(
     if (config.type === 'local' && config.local?.path) {
       config.local.path = expandPath(config.local.path);
     }
+
+    const status = config.connectionStatus as string | undefined;
+    if (status && Object.hasOwn(TESTED_STATUS, status)) config.connectionStatus = TESTED_STATUS[status];
 
     return config;
   } catch {

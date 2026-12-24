@@ -697,6 +697,22 @@ describe('source_test HTTP MCP probe credential forwarding (regression for #720)
     expect(cred.refreshCalls).toBe(1);
   });
 
+  it('a server that asks for a sign-in is written down as waiting for one, not as connected', async () => {
+    writeHttpMcpSource(tempDir, 'signed-out');
+    const cred = makeCredentialManager({ cachedToken: null, refreshedToken: null });
+    const ctx = createCtx(tempDir, {
+      credentialManager: cred.manager,
+      validateMcpConnection: async () => ({ success: false, needsAuth: true, error: '{"error":"invalid_token"}' }),
+    });
+
+    const result = await handleSourceTest(ctx, { sourceSlug: 'signed-out', autoEnable: false });
+
+    expect(result.content[0]?.text).toContain('requires authentication');
+    const persisted = JSON.parse(readFileSync(join(tempDir, 'sources', 'signed-out', 'config.json'), 'utf-8')) as SourceConfig;
+    expect(persisted.connectionStatus).toBe('needs_auth');
+    expect(persisted.connectionError).toBeUndefined();
+  });
+
   it('Bearer MCP without headerNames forwards accessToken (defense-in-depth)', async () => {
     writeHttpMcpSource(tempDir, 'bearer-cached', {
       mcp: {

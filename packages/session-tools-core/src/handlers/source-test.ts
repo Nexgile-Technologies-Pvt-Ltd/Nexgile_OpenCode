@@ -161,7 +161,8 @@ export async function handleSourceTest(
     const updatedSource: SourceConfig = {
       ...source,
       lastTestedAt: Date.now(),
-      connectionStatus,
+      // A server that answered and asks for a sign-in is reachable, so the test goes on; the source is not connected
+      connectionStatus: connectionResult.needsAuth ? 'needs_auth' : connectionStatus,
       connectionError,
       // Fold enabled flip into the same save — one write, not two.
       ...(willFlipEnabled ? { enabled: true } : {}),
@@ -396,10 +397,11 @@ async function testConnection(
   ctx: SessionToolContext,
   source: SourceConfig,
   sourceSlug: string
-): Promise<{ lines: string[]; success: boolean; hasError: boolean; error?: string }> {
+): Promise<{ lines: string[]; success: boolean; hasError: boolean; error?: string; needsAuth: boolean }> {
   const lines: string[] = [];
   let success = false;
   let hasError = false;
+  let needsAuth = false;
   let error: string | undefined;
 
   // The probe of a host the network refuses only says "cannot reach": say what is in the way, and who can change it
@@ -423,6 +425,7 @@ async function testConnection(
     success = result.success;
     hasError = result.hasError;
     error = result.error;
+    needsAuth = result.needsAuth;
   } else if (source.type === 'local') {
     const result = await testLocalConnection(ctx, source);
     lines.push(...result.lines);
@@ -434,7 +437,7 @@ async function testConnection(
     success = true;
   }
 
-  return { lines, success, hasError, error };
+  return { lines, success, hasError, error, needsAuth };
 }
 
 /** The host of an API or a remote MCP server that this host's network refuses, or null. */
@@ -762,17 +765,18 @@ async function testMcpConnection(
   ctx: SessionToolContext,
   source: SourceConfig,
   sourceSlug: string
-): Promise<{ lines: string[]; success: boolean; hasError: boolean; error?: string }> {
+): Promise<{ lines: string[]; success: boolean; hasError: boolean; error?: string; needsAuth: boolean }> {
   const lines: string[] = [];
   let success = false;
   let hasError = false;
   let error: string | undefined;
+  let needsAuth = false;
 
   // A server a project folder declares never starts before the user approves it (MCP-03).
   if (source.projectMcp && !(ctx.isProjectMcpApproved?.(source.projectMcp.projectRoot) ?? false)) {
     const message = `Not started: ${source.projectMcp.file} in ${source.projectMcp.projectRoot} is waiting for the user's approval. Ask the user to review the folder's MCP servers in Sources (Review → Approve).`;
     lines.push(`✗ ${message}`);
-    return { lines, success: false, hasError: true, error: message };
+    return { lines, success: false, hasError: true, error: message, needsAuth };
   }
 
   // ${VAR} references expand for approved variables only (issue #17). Test what will really run,
@@ -905,6 +909,7 @@ async function testMcpConnection(
             lines.push(`  Server: ${result.serverName} v${result.serverVersion || 'unknown'}`);
           }
         } else if (result.needsAuth) {
+          needsAuth = true;
           lines.push(`⚠ MCP server requires authentication`);
           if (source.mcp.authType === 'oauth') {
             lines.push('  Use source_oauth_trigger to authenticate');
@@ -932,7 +937,7 @@ async function testMcpConnection(
     lines.push('✗ No MCP URL or command configured');
   }
 
-  return { lines, success, hasError, error };
+  return { lines, success, hasError, error, needsAuth };
 }
 
 async function testLocalConnection(
