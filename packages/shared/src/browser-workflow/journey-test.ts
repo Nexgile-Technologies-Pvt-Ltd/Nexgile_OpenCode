@@ -132,6 +132,12 @@ function originOf(url: string): string | undefined {
   }
 }
 
+/** The address a recording started at (`http://localhost:5173`): what a rerun of its test needs as the base URL. */
+export function recordedOrigin(steps: readonly RecordedStep[]): string | undefined {
+  const start = steps.find((s): s is Extract<RecordedStep, { type: 'navigate' }> => s.type === 'navigate')
+  return start ? originOf(start.url) : undefined
+}
+
 /** `url` relative to `origin` (`/login?next=1`), or the whole address on another origin. */
 function addressFor(url: string, origin: string | undefined): string {
   try {
@@ -187,8 +193,7 @@ function identities(steps: readonly RecordedStep[], accounts: readonly JourneyAc
 /** The test file for a recording. Never holds a value typed into a password field (none is recorded). */
 export function buildJourneyTest(input: BuildJourneyTestInput): JourneyTest {
   const steps = input.steps
-  const start = steps.find((s): s is Extract<RecordedStep, { type: 'navigate' }> => s.type === 'navigate')
-  const origin = start ? originOf(start.url) : undefined
+  const origin = recordedOrigin(steps)
   const named = identities(steps, input.accounts ?? [])
   const variables: string[] = []
   const noteVariable = (variable: string) => { if (!variables.includes(variable)) variables.push(variable) }

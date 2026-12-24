@@ -23,7 +23,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import type { IncomingHttpHeaders } from 'node:http'
 import type { BrowserLocalAnswer, BrowserRequestScreen } from '@nexgile/browser-host'
-import { createPortRouter, type InboundSocketSource, type PortRouter, type PortRouterOptions } from '@nexgile/server-core/dev-servers/port-router'
+import { connectThroughInbound, createPortRouter, type InboundSocketSource, type PortRouter, type PortRouterOptions } from '@nexgile/server-core/dev-servers/port-router'
 import type { EgressPortRoute, EgressPortRouteAnswer } from '@nexgile/shared/sandbox/egress-proxy'
 import { logEvent } from './log.ts'
 
@@ -185,6 +185,30 @@ export function devServerRoute(options: DevServerRouteOptions): EgressPortRoute 
         return nothingListensPage(port)
       }
       return stream
+    },
+  }
+}
+
+/**
+ * The route of a command that asked for the dev servers (`LaunchRequest.devServers`: a rerun of recorded tests). As the
+ * browser's: the same names, and nothing for a request of a page on another origin. Its own sandbox is asked first.
+ */
+export function commandDevServerRoute(options: { ports: PortRouter; sessionId: string | null; ownSockets: () => readonly string[]; refused: DevServerRouteOptions['refused'] }): EgressPortRoute {
+  return {
+    matches: host => isDevServerHost(host),
+    open: async ({ port, kind, req }) => {
+      if (kind === 'http' && fromAnotherOrigin(req.headers)) {
+        options.refused(port, 'origin', options.sessionId)
+        return { ...nothingListensPage(port), reason: 'origin' }
+      }
+      for (const socket of options.ownSockets()) {
+        const own = await connectThroughInbound(socket, port).catch(() => null)
+        if (own) return own
+      }
+      const stream = await options.ports.connect(port, { preferOwner: options.sessionId })
+      if (stream) return stream
+      options.refused(port, 'no_listener', options.sessionId)
+      return nothingListensPage(port)
     },
   }
 }

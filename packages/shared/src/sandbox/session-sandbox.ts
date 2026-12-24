@@ -16,7 +16,7 @@ import { homedir, tmpdir } from 'os';
 import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
-import { startEgressProxy, type EgressDecision, type EgressProxy } from './egress-proxy.ts';
+import { startEgressProxy, type EgressDecision, type EgressPortRoute, type EgressProxy } from './egress-proxy.ts';
 import { applyForcedSandboxSettings, egressPortAllowed, isHostAllowed, isSandboxForced, readSandboxSettings, SANDBOX_BASH_ENV_ENV, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { gitWriteFolders } from './git-folders.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
@@ -130,6 +130,11 @@ export interface SessionSandboxOptions {
    * every command. Default: `NEXGILE_SANDBOX_NPROC`; none on the desktop.
    */
   nproc?: () => number | undefined;
+  /**
+   * Targets the commands' egress proxy reaches itself, whatever the allow-list says (RUN-17's port router: the
+   * workspace's dev servers, for a command that asked for them). Only where the proxy is the command's one way out.
+   */
+  route?: EgressPortRoute;
   onEgress?(decision: EgressDecision): void;
   log?(message: string): void;
 }
@@ -375,6 +380,7 @@ export class SessionSandbox {
       const base = this.ensureBaseDir();
       const listen = backend === 'bwrap' ? { socketPath: join(base, 'bridge', 'egress.sock') } : { port: 0 };
       this.proxyStarting = startEgressProxy(listen, {
+        ...(this.options.route ? { route: this.options.route } : {}),
         isAllowed: (host, port) => this.egressAllowed(host, port),
         onDecision: (decision) => {
           this.options.onEgress?.(decision);

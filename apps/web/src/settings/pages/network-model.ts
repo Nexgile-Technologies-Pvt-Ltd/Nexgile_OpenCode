@@ -39,7 +39,7 @@ export const BUILT_IN_START_HOSTS: readonly string[] = [
 export const BUILT_IN_HOSTS: readonly string[] = [...new Set([...BUILT_IN_START_HOSTS, ...providerHostsFile.hosts])]
 
 export interface NetworkPreset {
-  id: 'google' | 'microsoft' | 'slack' | 'java' | 'dotnet' | 'go' | 'rust' | 'php' | 'ruby' | 'conda'
+  id: 'google' | 'microsoft' | 'slack' | 'java' | 'dotnet' | 'go' | 'rust' | 'php' | 'ruby' | 'conda' | 'browsers'
   labelKey: string
   hosts: readonly string[]
 }
@@ -71,6 +71,11 @@ export const BUILD_PRESETS: readonly NetworkPreset[] = [
   { id: 'php', labelKey: 'web.settings.network.presetPhp', hosts: ['repo.packagist.org', 'packagist.org', 'getcomposer.org'] },
   { id: 'ruby', labelKey: 'web.settings.network.presetRuby', hosts: ['rubygems.org', 'index.rubygems.org'] },
   { id: 'conda', labelKey: 'web.settings.network.presetConda', hosts: ['conda.anaconda.org'] },
+  {
+    id: 'browsers',
+    labelKey: 'web.settings.network.presetBrowsers',
+    hosts: ['cdn.playwright.dev', 'playwright.download.prss.microsoft.com', 'storage.googleapis.com', 'googlechromelabs.github.io', 'download.cypress.io', 'cdn.cypress.io'],
+  },
 ]
 
 export type HostFault = 'scheme' | 'address' | 'wildcard' | 'tooLong' | 'invalid' | 'duplicate' | 'tooMany'

@@ -114,7 +114,7 @@ describe('presets for the built-in sources', () => {
 
 describe('presets to build code', () => {
   test('name hosts that can be listed and that no workspace reaches without them', () => {
-    expect(BUILD_PRESETS.map(preset => preset.id)).toEqual(['java', 'dotnet', 'go', 'rust', 'php', 'ruby', 'conda'])
+    expect(BUILD_PRESETS.map(preset => preset.id)).toEqual(['java', 'dotnet', 'go', 'rust', 'php', 'ruby', 'conda', 'browsers'])
     for (const preset of BUILD_PRESETS) {
       for (const host of preset.hosts) {
         expect(hostFault(host)).toBeUndefined()

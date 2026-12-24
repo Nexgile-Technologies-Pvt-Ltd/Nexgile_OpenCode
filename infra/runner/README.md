@@ -31,6 +31,7 @@ amd64 machine, QEMU: `docker run --privileged --rm tonistiigi/binfmt --install a
 | uv 0.10.6 and Python 3.12 | `/usr/local/bin/uv`, `/opt/uv/python` | the document tools (`pdf-tool`, `docx-tool`, `xlsx-tool` and the others run `"$NEXGILE_UV" run --python 3.12 "$NEXGILE_SCRIPTS/<tool>.py"`) |
 | The document tools' packages | `/opt/uv/cache` (a seed), locks next to the scripts | so the tools work with no network; see "Document tools" |
 | Chromium from Playwright 1.63.0 | `/opt/ms-playwright` | RUN-06's browser host; `/opt/ms-playwright/chromium-executable` holds the path Playwright resolves |
+| Playwright Test 1.63.0 | `/opt/nexgile/playwright` (`NEXGILE_PLAYWRIGHT_DIR`) | `run_journeys` reruns a recorded test with it in a repository that has none of its own |
 | Node.js 22.23.5 (LTS) | `/opt/node` (the official build without its C headers), `node` linked as `/usr/local/bin/node` (`NEXGILE_PTY_NODE`) | the terminal's PTY host (RUN-07): node-pty cannot run an interactive shell under Bun 1.3.10, so one Node.js child process of the runner owns every terminal (`apps/cloud-runner/src/terminal/pty-host.mjs`). `/usr/local/bin` comes before the base image's Bun shim (`/usr/local/bun-node-fallback-bin/node`) on `PATH`, so `node` is Node.js for commands too |
 | `LICENSE`, `NOTICE`, `TRADEMARK.md`, `THIRD_PARTY_LICENSES.txt` | `/app` (the first three) and `/usr/share/doc/nexgile` | the licence notices and the third-party list: every npm package of the production install with its licence texts (scripts/licenses/collect.ts) and the image's Debian packages (infra/notices/debian-packages.sh), OPS-14 |
 
@@ -83,11 +84,15 @@ What the image carries for a project's own build, and what it leaves to the work
 
 - **A C and C++ compiler and make**, because native add-ons (node-gyp, Python's wheels without a build for this
   platform, Go's cgo, Rust's linker) need them and nobody can run `apt` in a workspace. `/opt/node` keeps the headers of
-  this Node.js; `npm_config_nodedir` names it, since a workspace does not reach nodejs.org.
-- **Python under its usual names** (`python`, `python3`, `python3.12`): uv's Python, which the document tools use.
+  this Node.js, and the runner links them into node-gyp's cache (`~/.cache/node-gyp`, from `/opt/nexgile/node-gyp`),
+  since a workspace does not reach nodejs.org. A project that runs another Node.js needs that host allowed.
+- **Python under its usual names** (`python`, `python3`, `python3.12`, `pip`, `pip3`): uv's Python, which the document
+  tools use. The image's folders are read-only, so `pip install` outside a virtual environment writes to `~/.local`.
 - **npm, npx, yarn and pnpm as one small script** (`infra/runner/bin/npm`, under each name in `/usr/local/bin`). The
   image has none of them: npm's own dependencies failed the image scan. Bun fetches the one asked for once from the npm
   registry and keeps it in the workspace's `~/.bun`.
+- **`node` without a warning at every start** (`infra/runner/bin/node`, for commands only): Node.js 22 calls the setting
+  that takes it through the workspace's proxy experimental each time it starts.
 - **No Java, Go, Rust, .NET, PHP or Ruby.** Each unpacks into the home folder's tool folders
   (`apps/cloud-runner/src/tool-folders.ts`) without an administrator, in the version the project wants.
 - **`/opt/nexgile/etc/commands.sh`**, which every bash of the agent's commands and of a terminal reads: the workspace's

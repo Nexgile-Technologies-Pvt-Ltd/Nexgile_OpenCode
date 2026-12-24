@@ -94,6 +94,19 @@ The page reconnects by itself and says what is going on:
 
 If sending is turned off for a while (an operator's switch), a message says so and your text stays in the box.
 
+## Building a project
+
+The agent's commands and your terminal have the same programs. Ready to use are Node.js 22 with `npm`, `npx`, `yarn` and
+`pnpm`, Bun, Python 3.12 with `pip` and `uv`, a C and C++ compiler with `make`, Git and `gh`. Nothing else needs an
+administrator: what you or the agent install goes into the workspace's home folder and is there again after a stop.
+
+- **Python**: `pip install` works in a virtual environment and outside one, where it writes to `~/.local`. An old project
+  that asks for `distutils` needs `pip install setuptools`, since Python 3.12 no longer has it.
+- **Java, .NET, Go, Rust, PHP, Ruby**: ask the agent to install the version your project needs. An owner or admin first
+  allows the download hosts, a button for each language under Settings > Network access; a workspace gets them when it
+  next starts.
+- **A server** you or the agent start is reached in the Browser panel ([browser and terminal](browser-and-terminal.md)).
+
 ## When the disk is full
 
 A workspace's disk has the size it was made with. Once it is 95% full, a notice above the app says so, and the workspace

@@ -170,7 +170,7 @@ docker volume create "$volume" > /dev/null
 sandbox_args=(--security-opt "seccomp=$root/infra/runner/security/seccomp-runner.json" --security-opt systempaths=unconfined)
 if grep -qs '^nexgile-runner ' /sys/kernel/security/apparmor/profiles; then sandbox_args+=(--security-opt apparmor=nexgile-runner); fi
 if ! docker run -d --name "$run_id" --network host --read-only "${sandbox_args[@]}" \
-  --tmpfs /tmp:rw,size=1g --tmpfs /run/nexgile:rw,size=1m,uid=10001,gid=10001 \
+  --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g --tmpfs /run/nexgile:rw,noexec,nosuid,nodev,size=1m,uid=10001,gid=10001 \
   -v "$volume:/data" -v "$work/cred:/run/nexgile-cred" \
   -e NEXGILE_RUNNER_MODE=platform -e NEXGILE_ENV=development \
   -e NEXGILE_RPC_HOST=127.0.0.1 -e "NEXGILE_RPC_PORT=$rpc_port" -e NEXGILE_HEALTH_HOST=127.0.0.1 -e "NEXGILE_HEALTH_PORT=$health_port" \

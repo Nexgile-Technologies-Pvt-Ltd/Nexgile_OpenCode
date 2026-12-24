@@ -227,8 +227,9 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_EGRESS_BROWSE_SECRET` | none | `public` mode, or `NEXGILE_SPECS_WEB_SEARCH=on`, with a gateway: the gateway's `browse` listener secret (at least 32 characters, one random value; exits 78 otherwise), read only then, removed from the environment before any agent command starts and never logged |
 | `NEXGILE_SPECS_WEB_SEARCH` | `off` | `on` in a Specs agent workspace (platform-api sets it, with the two variables above): the Specs agent's web reader (AGT-8, below). Exits 78 unless `NEXGILE_EGRESS_BROWSE_APPROVED` is `D12`, or with a gateway and no browse secret. The agent's own browser keeps `NEXGILE_EGRESS_BROWSE_MODE` |
 | `NEXGILE_EGRESS_BROWSE_PORT` | `3129` | The gateway's `browse` listener port, on the gateway's host |
-| `PLAYWRIGHT_BROWSERS_PATH` | Playwright's cache | Where Playwright's Chromium is (`/opt/ms-playwright` in RUN-02's image) |
-| `NEXGILE_CHROMIUM_EXECUTABLE_FILE` | `/opt/ms-playwright/chromium-executable` | For the Chromium wrapper (`bin/chromium`) only: the file whose first line is the real Chromium |
+| `PLAYWRIGHT_BROWSERS_PATH` | Playwright's cache | Where Playwright's Chromium is (`/opt/ms-playwright` in RUN-02's image). A command gets `~/.cache/ms-playwright` instead, which it can write; the runner links the image's browsers into it at start (`linkImageBrowsers`) |
+| `NEXGILE_CHROMIUM_EXECUTABLE_FILE` | `/opt/ms-playwright/chromium-executable` | For the Chromium wrapper (`bin/chromium`) and `run_journeys`: the file whose first line is the real Chromium |
+| `NEXGILE_PLAYWRIGHT_DIR` | none (`/opt/nexgile/playwright` in the image) | The folder of the Playwright Test that `run_journeys` uses in a project without its own; with it, a project whose Playwright has no Chromium reruns in the image's |
 | `NEXGILE_SANDBOX_REQUIRED` | `1` in the image | `1`: every command runs in bubblewrap and the sandbox settings are locked ("Commands in the cloud"). Any other value in `platform` mode on `staging` or `production` exits 78 (`NEXGILE_SANDBOX_REQUIRED: must be 1 in staging and production`); elsewhere the start logs a `runner.config_warning` and commands run as the sandbox settings say, as on a desktop |
 | `NEXGILE_SANDBOX_EXTRA_HIDDEN`, `NEXGILE_SANDBOX_EXTRA_BINDS` | set by the runner | Not for you to set: with the forced mode the runner writes its own paths here at start (hidden in every sandbox, and the credential socket bound back in), so the Pi subprocess's sandboxes hide the same |
 | `NEXGILE_PIDS_LIMIT` | set by the runner host | Not for you to set: the runner's PID limit where its container's cgroup does not show it (Kubernetes, whose limit is the pod's: the binding sets the resource class's), which the process caps are worked out from (see "Processes"); a value that is not a whole number from 1 is ignored |
@@ -257,7 +258,8 @@ The runner process always runs with its working folder set to `apps/cloud-runner
 `WORKDIR /app/apps/cloud-runner` in RUN-02's image), never the repository root: Bun reads `bunfig.toml` only from the
 current folder, so the root `bunfig.toml`'s preload of `packages/shared/src/unified-network-interceptor.ts` does not
 patch the runner's own `fetch` (as on the desktop, where only SDK subprocesses load it). The runner logs its working
-folder at start (`runner.start`, `workingFolder`).
+folder at start (`runner.start`, `workingFolder`). The folder has a `bunfig.toml` of its own, which turns off Bun's
+installing of a missing package while a program runs: a lookup in a person's checkout never downloads one.
 
 ### Client tokens
 
@@ -1864,6 +1866,11 @@ desktop:
    the terminal list and every time the router asks. Whatever the shell started ends with it (the sandbox's PID
    namespace goes, so `setsid nohup … & disown` too), so the port closes. A process in the shell could answer on
    that socket itself instead of the bridge; it would only get what this workspace's browser sends to `localhost`.
+8. **Recorded tests.** `run_journeys` runs Playwright Test in the chat's sandbox, whose own `localhost` has nothing, so it
+   asks the launcher for the dev servers (`LaunchRequest.devServers`): that sandbox's egress proxy gets
+   `commandDevServerRoute`, and the rerun's config sends `localhost` to the proxy too. A server the test starts itself is
+   asked first, through the rerun's own inbound socket; then the router, with the chat's dev servers first. The origin
+   rule of item 5 holds for plain HTTP. No other command gets the route.
 
 Logs: `port_router.connect` (debug) and `port_router.refused` ("Logs"). Metrics:
 `runner_port_router_connects_total{result}` and `runner_port_router_connect_seconds` ("Metrics").

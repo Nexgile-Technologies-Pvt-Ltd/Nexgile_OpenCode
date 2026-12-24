@@ -12,7 +12,7 @@ import type { AddressInfo } from 'net'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import { pathToFileURL } from 'url'
-import { attachJourneyPictures, buildRerunConfig, checkJourneyFiles, JOURNEY_PICTURE_MODES, RUN_JOURNEYS_PICTURES_MAX, findPlaywrightTest, journeyLanguage, journeyProjectName, journeyVariableName, pageHealthFromTraceLines, picturesOfRun, RERUN_SECRET_VARIABLES, runJourneys } from '../index.ts'
+import { attachJourneyPictures, buildRerunConfig, checkJourneyFiles, CHROMIUM_FILE_VARIABLE, JOURNEY_PICTURE_MODES, PLAYWRIGHT_DIR_VARIABLE, RUN_JOURNEYS_PICTURES_MAX, findPlaywrightTest, findSharedPlaywrightTest, journeyLanguage, journeyProjectName, journeyVariableName, pageHealthFromTraceLines, picturesOfRun, RERUN_SECRET_VARIABLES, runJourneys } from '../index.ts'
 import { isFileSuite } from '../run.ts'
 
 const REPO = join(import.meta.dir, '..', '..', '..', '..', '..')
@@ -197,6 +197,51 @@ describe('run_journeys (BRW-09)', () => {
     if (!none.ok) throw new Error(none.error)
     expect(none.text).toContain('Nothing ran: @playwright/test is not installed in this folder')
   })
+
+  it('reruns with the workspace\'s Playwright Test in a folder that has none, and says so', async () => {
+    const shared = mkdtempSync(join(tmpdir(), 'nexgile-journeys-shared-'))
+    mkdirSync(join(shared, 'node_modules', '@playwright'), { recursive: true })
+    symlinkSync(join(REPO, 'node_modules', '@playwright', 'test'), join(shared, 'node_modules', '@playwright', 'test'), 'junction')
+    const bare = mkdtempSync(join(tmpdir(), 'nexgile-journeys-java-'))
+    mkdirSync(join(bare, 'e2e'))
+    writeFileSync(join(bare, 'build.gradle'), '')
+    writeFileSync(join(bare, 'e2e', 'home.spec.ts'), JOURNEYS['e2e/home.spec.ts'])
+    expect(findPlaywrightTest(bare)).toBeNull()
+    expect(findSharedPlaywrightTest({})).toBeNull()
+    process.env[PLAYWRIGHT_DIR_VARIABLE] = shared
+    try {
+      const run = await runJourneys({ files: ['e2e/home.spec.ts'], base_url: origin }, { cwd: bare, runsDir: join(bare, '.runs') })
+      if (!run.ok) throw new Error(run.error)
+      expect(run.result.couldNotRun).toEqual([])
+      expect(run.result.journeys[0]?.cells.local?.status).toBe('pass')
+      expect(run.text).toMatch(/This folder has no @playwright\/test of its own: the workspace's ran the journeys \(\d+\.\d+\.\d+\)/)
+    } finally {
+      delete process.env[PLAYWRIGHT_DIR_VARIABLE]
+    }
+  }, 180_000)
+
+  it('reruns in the workspace\'s Chromium while the project\'s Playwright has none, and says so', async () => {
+    const { chromium } = await import('@playwright/test')
+    const installed = chromium.executablePath()
+    const browsers = mkdtempSync(join(tmpdir(), 'nexgile-journeys-browsers-'))
+    writeFileSync(join(browsers, 'chromium-executable'), `${installed}\n`)
+    const folder = project({ 'e2e/home.spec.ts': JOURNEYS['e2e/home.spec.ts'] })
+    const saved = process.env.PLAYWRIGHT_BROWSERS_PATH
+    Object.assign(process.env, { PLAYWRIGHT_BROWSERS_PATH: browsers, [PLAYWRIGHT_DIR_VARIABLE]: join(browsers, 'none'), [CHROMIUM_FILE_VARIABLE]: join(browsers, 'chromium-executable') })
+    try {
+      const run = await runJourneys({ files: ['e2e/home.spec.ts'], base_url: origin }, { cwd: folder, runsDir: join(folder, '..', `${folder.split(/[\\/]/).pop()}-runs`) })
+      if (!run.ok) throw new Error(run.error)
+      // Its ffmpeg is missing with it, so a video would have failed the journey
+      expect(run.result.journeys[0]?.cells.local).toMatchObject({ status: 'pass', screenshot: expect.any(String), trace: expect.any(String) })
+      expect(run.result.journeys[0]?.cells.local?.video).toBeUndefined()
+      expect(run.text).toContain('the workspace\'s own Chromium ran the journeys, without a video')
+    } finally {
+      if (saved === undefined) delete process.env.PLAYWRIGHT_BROWSERS_PATH
+      else process.env.PLAYWRIGHT_BROWSERS_PATH = saved
+      delete process.env[PLAYWRIGHT_DIR_VARIABLE]
+      delete process.env[CHROMIUM_FILE_VARIABLE]
+    }
+  }, 180_000)
 
   it('gives an approved environment\'s accounts as E2E_ variables and scrubs their values', () => {
     const configDir = mkdtempSync(join(tmpdir(), 'nexgile-journeys-config-'))

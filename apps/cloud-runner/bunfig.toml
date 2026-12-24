@@ -1,0 +1,6 @@
+# Read by the runner, which starts in this folder (the Dockerfile's WORKDIR; README.md, "Working folder").
+#
+# Without it Bun answers a package it cannot find with one it downloads on the spot, for a file outside any `node_modules`:
+# a lookup in a person's checkout (`require.resolve`) then found a package that the project does not have.
+[install]
+auto = "disable"

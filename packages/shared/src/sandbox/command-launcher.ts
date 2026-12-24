@@ -37,6 +37,11 @@ export interface LaunchRequest {
   /** RUN-17: an inbound socket for the command (a dev server), as `SessionSandbox.wrapSpawn` makes it. */
   inbound?: { id: string }
   /**
+   * The command's proxy also reaches the workspace's dev servers, at `localhost`, `127.0.0.1` and `[::1]` (`run_journeys`:
+   * each command has a network of its own, so a dev server's `localhost` is not the command's).
+   */
+  devServers?: boolean
+  /**
    * RUN-21: the working directory stays read-only (the runner's own Git runs where the runner was started, with
    * `-C` naming the checkout): only `writable` is writable. Without it the working directory is writable.
    */
@@ -53,6 +58,8 @@ export interface LaunchPlan {
   env: Record<string, string>
   /** RUN-17: the inbound socket's host path, when one was asked for and made. */
   inboundSocket?: string
+  /** The plan's proxy reaches the workspace's dev servers (`LaunchRequest.devServers`). */
+  devServers?: true
 }
 
 /** Turns a request into what to spawn. It throws when the command must not run (no sandbox where one is required). */

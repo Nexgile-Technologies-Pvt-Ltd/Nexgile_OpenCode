@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setCommandLauncher, type LaunchRequest } from '../../sandbox/command-launcher.ts'
 import { SANDBOX_REQUIRED_ENV } from '../../sandbox/settings.ts'
-import { buildRerunConfig, defaultExecute, JOURNEY_PROXY_VARIABLE, JOURNEYS_NO_LAUNCHER, runJourneys } from '../index.ts'
+import { buildRerunConfig, defaultExecute, JOURNEY_PROXY_LOCALHOST_VARIABLE, JOURNEY_PROXY_VARIABLE, JOURNEYS_NO_LAUNCHER, runJourneys } from '../index.ts'
 
 const REPO = join(import.meta.dir, '..', '..', '..', '..', '..')
 const scratch = mkdtempSync(join(tmpdir(), 'nexgile-journeys-sandbox-'))
@@ -58,6 +58,30 @@ describe('the rerun\'s command in the cloud\'s sandbox (RUN-18)', () => {
     // Only set variables reach the launcher
     expect(Object.keys(seen[0]!.env)).not.toContain('UNSET')
     expect(seen[0]!.env.E2E_ADMIN_EMAIL).toBe('admin@example.com')
+  })
+
+  it('asks for the dev servers; localhost goes to the proxy too where the plan reaches them', async () => {
+    const PRINT = `console.log(JSON.stringify([process.env.${JOURNEY_PROXY_VARIABLE}, process.env.${JOURNEY_PROXY_LOCALHOST_VARIABLE}].map(v => v ?? null)))`
+    const asked: Array<boolean | undefined> = []
+    const outcomeOf = async (devServers: boolean, proxy: boolean) => {
+      setCommandLauncher(async (req) => {
+        asked.push(req.devServers)
+        return { file: process.execPath, args: ['-e', PRINT], env: { ...req.env, ...(proxy ? { HTTPS_PROXY: 'http://127.0.0.1:3999' } : {}) }, ...(devServers ? { devServers: true as const } : {}) }
+      })
+      return JSON.parse((await defaultExecute({ command: 'node', args: [], cwd: scratch, env: { PATH: process.env.PATH }, timeoutMs: 30_000 })).stdout)
+    }
+    expect(await outcomeOf(true, true)).toEqual(['http://127.0.0.1:3999', '1'])
+    expect(await outcomeOf(false, true)).toEqual(['http://127.0.0.1:3999', null])
+    expect(await outcomeOf(true, false)).toEqual([null, null])
+    expect(asked).toEqual([true, true, true])
+    const config = buildRerunConfig({ playwrightDir: '/pw', testDir: '/p', outputDir: '/out', reportFile: '/out/report.json', devices: ['desktop'], updateBaselines: false })
+    const use = (env: Record<string, string>) => {
+      const module = { exports: {} as { use: { proxy?: unknown } } }
+      new Function('require', 'module', 'process', config)(() => ({ devices: {} }), module, { env })
+      return module.exports.use.proxy
+    }
+    expect(use({ [JOURNEY_PROXY_VARIABLE]: 'http://p', [JOURNEY_PROXY_LOCALHOST_VARIABLE]: '1' })).toEqual({ server: 'http://p', bypass: '<-loopback>' })
+    expect(use({ [JOURNEY_PROXY_VARIABLE]: 'http://p' })).toEqual({ server: 'http://p', bypass: 'localhost,127.0.0.1,[::1],*.localhost' })
   })
 
   it('a plan with no proxy hands none on', async () => {

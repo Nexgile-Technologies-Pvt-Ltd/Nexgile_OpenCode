@@ -183,7 +183,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 # SHASUMS256.txt (README, "Node.js"), in /opt/node, with `node` linked into /usr/local/bin, which is on PATH before
 # the base image's Bun shim (/usr/local/bun-node-fallback-bin/node). RUN-13 runs the TypeScript language server and
 # the programs it debugs on it too, and Playwright's installer below runs on it. Its C headers stay for projects that
-# build native add-ons (npm_config_nodedir in infra/runner/etc/commands.sh), but for OpenSSL's of other platforms (55
+# build native add-ons (linkNodeHeaders in apps/cloud-runner/src/tool-folders.ts), but for OpenSSL's of other platforms (55
 # of 65 MB). The npm, npx and corepack it ships go: npm's own dependencies (cross-spawn 7.0.6, CVE-2026-137199) failed
 # the image scan of OPS-03 on their own; infra/runner/bin/npm fetches them at their first use.
 RUN --mount=type=secret,id=extra_ca,required=false \
@@ -269,6 +269,33 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     rm -rf /tmp/doc-scripts /root/.cache; \
     chmod -R a+rX,go-w /opt/uv /app
 
+# The headers of Node.js as node-gyp keeps them, for the runner to link into a workspace's cache (linkNodeHeaders). The
+# number is the layout's, which node-gyp asks for at least (`installVersion` of its package.json).
+RUN set -eu; \
+    folder="/opt/nexgile/node-gyp/$(/usr/local/bin/node -p process.versions.node)"; \
+    mkdir -p "$folder"; \
+    ln -s /opt/node/include "$folder/include"; \
+    echo 11 > "$folder/installVersion"; \
+    test -s "$folder/include/node/node.h"; \
+    test -s "$folder/include/node/common.gypi"
+
+# Playwright Test at the same version, which run_journeys reruns a recorded test with in a repository that has none of its
+# own (packages/shared/src/journeys/run.ts). Its packages keep their licences beside them.
+ENV NEXGILE_PLAYWRIGHT_DIR=/opt/nexgile/playwright
+RUN --mount=type=secret,id=extra_ca,required=false \
+    set -eu; \
+    if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
+    mkdir -p "$NEXGILE_PLAYWRIGHT_DIR"; \
+    cd "$NEXGILE_PLAYWRIGHT_DIR"; \
+    echo '{"private":true}' > package.json; \
+    bun add --exact "@playwright/test@${PLAYWRIGHT_VERSION}"; \
+    /usr/local/bin/node node_modules/@playwright/test/cli.js --version | grep -qF "${PLAYWRIGHT_VERSION}"; \
+    test -x "$(/usr/local/bin/node -e 'console.log(require("@playwright/test").chromium.executablePath())')"; \
+    test -s node_modules/@playwright/test/LICENSE; \
+    chmod -R go-w "$NEXGILE_PLAYWRIGHT_DIR"; \
+    cd /; \
+    rm -rf /root/.bun /root/.cache
+
 # The application: sources and the build's output from `build`, the production install from `prod-deps`.
 COPY --from=build /app /app
 COPY --from=prod-deps /prod/ /app/
@@ -284,14 +311,18 @@ COPY --chmod=0644 infra/runner/gitconfig /etc/gitconfig
 # What building a project needs besides the compiler above: npm, npx, yarn and pnpm, which Bun fetches at their first use
 # (infra/runner/bin/npm says why the image has none), Python under its usual names, and the PATH of a command's bash.
 COPY --chmod=0755 infra/runner/bin/npm /opt/nexgile/libexec/npm
+COPY --chmod=0755 infra/runner/bin/node /opt/nexgile/node/node
 # 0755, since the folder made for it gets the same mode
 COPY --chmod=0755 infra/runner/etc/commands.sh /opt/nexgile/etc/commands.sh
 RUN set -eu; \
     for name in npm npx yarn yarnpkg pnpm pnpx; do ln -s /opt/nexgile/libexec/npm "/usr/local/bin/$name"; done; \
     python="$(uv python find "${PYTHON_VERSION}")"; \
     for name in python python3 "python${PYTHON_VERSION}"; do ln -s "$python" "/usr/local/bin/$name"; done; \
+    for name in pip pip3; do ln -s "$(dirname "$(readlink -f "$python")")/pip3" "/usr/local/bin/$name"; done; \
+    pip --version | grep -qF "(python ${PYTHON_VERSION})"; \
     test "$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')" = "${PYTHON_VERSION}"; \
     ln -s /opt/nexgile/etc/commands.sh /etc/profile.d/nexgile.sh; \
+    test "$(env -i HOME=/data/home NODE_USE_ENV_PROXY=1 bash -lc 'command -v node; node -p 40+2' 2>&1 | tr '\n' ' ')" = "/opt/nexgile/node/node 42 "; \
     test "$(env -i HOME=/data/home bash -lc 'command -v gh; echo ":$PATH:" | grep -c ":/data/home/.local/bin:"' | tr '\n' ' ')" = "/opt/nexgile/bin/gh 1 "
 
 # Every import in the code the runner loads (its entry, the network interceptor, the Pi agent server's bundle)

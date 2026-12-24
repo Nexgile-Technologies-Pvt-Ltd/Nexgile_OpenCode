@@ -61,6 +61,18 @@ mouse, keys and pastes back to the page when the browser is yours to use.
 - **Files from a page.** A file that a page downloads, and a page saved as a PDF from its print request, are kept in the
   workspace, not on your computer. While you use the page, a message names the file and opens it; the open file can
   be downloaded. Later it is listed under Steps.
+- **Recording a test and running it again.** Record test (the flask button) writes what you do on a page as a Playwright
+  test in the chat's `e2e` folder, and "Rerun in chat" asks the agent to run it. It works in every repository: where the
+  project has no `@playwright/test` of its own, the workspace's runs the test, and where the project's Playwright has no
+  browser installed, the workspace's Chromium does. The answer says when one of the two was used; in place of a
+  project's own browser, the workspace's Chromium makes no video, and a picture can differ from a baseline made
+  elsewhere. A rerun reaches the workspace's dev servers at `localhost`, as the panel does, and otherwise the hosts the
+  workspace may reach.
+- **A project's own browser tests.** Playwright, run in the terminal or by the agent, keeps the browsers it installs in
+  the workspace's home folder, and the workspace's Chromium is there already for a project with the same Playwright
+  version. For another version `npx playwright install chromium` needs the download hosts: an owner or admin adds "Browsers
+  for tests" under Settings > Network access, and the workspace gets them when it next starts. The system libraries are
+  Chromium's; Firefox and WebKit may ask for more, which needs an administrator that a workspace does not have.
 - **The panel's menu** (the "…" button) reloads the page, copies its address, or opens the address in a new tab of your
   own browser. A new tab works only for a public address: one inside the workspace, such as `localhost`, says that it
   opens only in the panel.

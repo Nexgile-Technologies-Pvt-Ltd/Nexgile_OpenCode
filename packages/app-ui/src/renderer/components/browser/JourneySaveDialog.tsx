@@ -20,7 +20,7 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { useRegisterModal } from '@/context/ModalContext'
 import { describeStep } from '../../../shared/browser-workflow-steps'
-import { journeyFileName } from '../../../shared/browser-journey-test'
+import { journeyFileName, recordedOrigin } from '../../../shared/browser-journey-test'
 import type { RecordedStep, SaveJourneyTestResult } from '../../../shared/types'
 
 interface JourneySaveDialogProps {
@@ -67,7 +67,12 @@ export function JourneySaveDialog({ steps: recordedSteps, defaultName, sessionId
 
   const rerunInChat = () => {
     if (!saved) return
-    window.dispatchEvent(new CustomEvent('craft:insert-text', { detail: { text: t('browser.journey.rerunPrompt', { file: saved.relative }), sessionId } }))
+    // Without the address the agent had to ask for it, or guess: the file names pages without their host
+    const address = recordedOrigin(steps)
+    const text = address
+      ? t('browser.journey.rerunPromptAt', { file: saved.relative, address })
+      : t('browser.journey.rerunPrompt', { file: saved.relative })
+    window.dispatchEvent(new CustomEvent('craft:insert-text', { detail: { text, sessionId } }))
     onClose()
   }
 

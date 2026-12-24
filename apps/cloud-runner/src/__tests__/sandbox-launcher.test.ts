@@ -6,13 +6,14 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { spawn } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { join } from 'node:path'
 import { SandboxUnavailableError, detectSandboxBackend } from '@nexgile/shared/sandbox'
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
+import { commandDevServerRoute, createRunnerPortRouter } from '../dev-server-ports.ts'
 import { commandEnv, createSandboxLauncher, runnerHiddenPaths, sandboxEnv, type LaunchOutcome } from '../sandbox-launcher.ts'
-import { COMMANDS_BASH_ENV, makeToolFolders, toolFolders } from '../tool-folders.ts'
+import { browsersFolder, COMMANDS_BASH_ENV, linkImageBrowsers, linkNodeHeaders, makeToolFolders, toolFolders } from '../tool-folders.ts'
 
 const dropped = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'])
 const rules = { dropped, workspaceSecrets: () => ({ NPM_TOKEN: 'npm-secret', STRIPE_KEY: 'sk_test_x', ANTHROPIC_API_KEY: 'never-from-secrets', NEXGILE_RUNNER_X: 'never' }) }
@@ -79,6 +80,63 @@ describe('makeToolFolders', () => {
   })
 })
 
+describe('linkImageBrowsers', () => {
+  it('links the image\'s browsers beside a project\'s own, and takes away links of an earlier image', () => {
+    const root = mkdtempSync('/tmp/nx-browsers-')
+    try {
+      const image = join(root, 'image')
+      const home = join(root, 'home')
+      const folder = browsersFolder(home)
+      for (const name of ['chromium-1243', 'ffmpeg-1011', '.links']) mkdirSync(join(image, name), { recursive: true })
+      writeFileSync(join(image, 'chromium-executable'), '/x')
+      mkdirSync(join(folder, 'chromium-1260'), { recursive: true })
+      symlinkSync(join(image, 'chromium-1200'), join(folder, 'chromium-1200'))
+      symlinkSync('/somewhere/else', join(folder, 'firefox-1'))
+      const failed: string[] = []
+      linkImageBrowsers(home, image, f => failed.push(f))
+      linkImageBrowsers(home, image, f => failed.push(f))
+      expect(readdirSync(folder).sort()).toEqual(['chromium-1243', 'chromium-1260', 'ffmpeg-1011', 'firefox-1'])
+      expect(readlinkSync(join(folder, 'chromium-1243'))).toBe(join(image, 'chromium-1243'))
+      // Not where a command put a link in the folder's place
+      rmSync(folder, { recursive: true })
+      mkdirSync(join(root, 'other'))
+      symlinkSync(join(root, 'other'), folder)
+      linkImageBrowsers(home, image, f => failed.push(f))
+      expect(readdirSync(join(root, 'other'))).toEqual([])
+      // Outside the image there is no folder to link
+      linkImageBrowsers(join(root, 'home-2'), join(root, 'none'), f => failed.push(f))
+      expect(existsSync(join(root, 'home-2'))).toBe(false)
+      expect(failed).toEqual([])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('links the headers of the image\'s Node.js into node-gyp\'s cache, beside another version\'s', () => {
+    const root = mkdtempSync('/tmp/nx-headers-')
+    try {
+      const image = join(root, 'image')
+      const cache = join(root, 'home', '.cache', 'node-gyp')
+      mkdirSync(join(image, '22.23.5'), { recursive: true })
+      mkdirSync(join(cache, '24.1.0'), { recursive: true })
+      symlinkSync(join(image, '22.10.0'), join(cache, '22.10.0'))
+      linkNodeHeaders(join(root, 'home'), image)
+      expect(readdirSync(cache).sort()).toEqual(['22.23.5', '24.1.0'])
+      expect(readlinkSync(join(cache, '22.23.5'))).toBe(join(image, '22.23.5'))
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('a command gets the folder it can write in place of the image\'s, and a workspace\'s own value over both', () => {
+    const replaced = { PLAYWRIGHT_BROWSERS_PATH: '/data/home/.cache/ms-playwright' }
+    const env = { PLAYWRIGHT_BROWSERS_PATH: '/opt/ms-playwright' }
+    expect(commandEnv(env, 'other', { dropped: new Set(), workspaceSecrets: () => ({}), replaced })).toEqual(replaced)
+    expect(commandEnv({}, 'other', { dropped: new Set(), workspaceSecrets: () => ({}), replaced })).toEqual({})
+    expect(commandEnv(env, 'other', { dropped: new Set(), workspaceSecrets: () => ({ PLAYWRIGHT_BROWSERS_PATH: '0' }), replaced })).toEqual({ PLAYWRIGHT_BROWSERS_PATH: '0' })
+  })
+})
+
 describe('createSandboxLauncher with a stand-in sandbox', () => {
   const paths = { dataDir: '/data', configDir: '/data/config', homeDir: '/data/home', workspaceRoot: '/data/workspace' }
   const req = (over: Partial<LaunchRequest> = {}): LaunchRequest => ({ command: 'npm ci', shell: true, cwd: '/', env: { PATH: '/usr/bin', NEXGILE_RUNNER_MODE: 'platform' }, purpose: 'setup', ...over })
@@ -141,6 +199,28 @@ describe('createSandboxLauncher with a stand-in sandbox', () => {
     const hook = await launcher.launch(req({ purpose: 'hook' }))
     expect(hook.inboundSocket).toBeUndefined()
     expect(extras).toEqual([{ writable: [], inbound: { id: 'a1b2c3d4e5f6' } }, { writable: [] }])
+  })
+
+  it('a command that asks for the dev servers gets a sandbox with their route, and the plan says so', async () => {
+    const extras: Array<{ inbound?: { id: string } } | undefined> = []
+    const routed: Array<{ sessionId: string | null; own: () => readonly string[] }> = []
+    const createSandbox = () => ({
+      wrapSpawn: async (f: string, a: string[], _cwd: string, extra?: { inbound?: { id: string } }) => {
+        extras.push(extra)
+        return { file: 'bwrap', args: ['--', f, ...a], env: {}, sandboxed: true, ...(extra?.inbound ? { inboundSocket: `/run/${extra.inbound.id}` } : {}) }
+      },
+      dispose: async () => {},
+    })
+    const devServerRoute = (sessionId: string | null, own: () => readonly string[]) => { routed.push({ sessionId, own }); return { matches: () => false, open: async () => { throw new Error('unused') } } }
+    const launcher = createSandboxLauncher({ paths, env: rules, limitRun: () => [], createSandbox, devServerRoute })
+    expect((await launcher.launch(req({ purpose: 'other', sessionId: 's1', devServers: true }))).devServers).toBe(true)
+    expect(extras[0]?.inbound?.id).toMatch(/^[0-9a-f]{12}$/)
+    expect((await launcher.launch(req({ purpose: 'other', sessionId: 's1' }))).devServers).toBeUndefined()
+    expect(extras[1]?.inbound).toBeUndefined()
+    // Where the runner has no route the command runs as any other
+    const without = createSandboxLauncher({ paths, env: rules, limitRun: () => [], createSandbox })
+    expect((await without.launch(req({ purpose: 'other', sessionId: 's1', devServers: true }))).devServers).toBeUndefined()
+    expect(extras[2]?.inbound).toBeUndefined()
   })
 
   it('keeps one sandbox per purpose and session (and per PTY), and disposes them all', async () => {
@@ -251,6 +331,33 @@ linux('createSandboxLauncher for real (bubblewrap)', () => {
     expect(outcomes).toEqual([{ purpose: 'hook', result: 'sandboxed' }])
     await launcher.dispose()
   })
+
+  it('a command that asked for them reaches another sandbox\'s server at localhost through its proxy; any other command does not', async () => {
+    const cwd = join(paths.workspaceRoot, 'repo')
+    const env = { PATH: process.env.PATH ?? '/usr/bin:/bin' }
+    const sockets: Array<{ owner: string; terminalId: string; socket: string; startedAt: number }> = []
+    const ports = createRunnerPortRouter({ inboundSockets: () => sockets })
+    const launcher = createSandboxLauncher({
+      paths, env: rules, limitRun: () => [],
+      devServerRoute: (sessionId, ownSockets) => commandDevServerRoute({ ports, sessionId, ownSockets, refused: () => {} }),
+    })
+    const serve = `${process.execPath} -e 'Bun.serve({ port: 8123, hostname: "127.0.0.1", fetch: () => new Response("from the dev server") }); setTimeout(() => process.exit(0), 15000)'`
+    const server = await launcher.launch({ command: serve, shell: true, cwd, env, purpose: 'terminal', sessionId: 's1', inbound: { id: 'a1b2c3d4e5f6' } })
+    const child = spawn(server.file, server.args, { cwd, env: server.env, stdio: 'ignore' })
+    try {
+      sockets.push({ owner: 's1', terminalId: 't1', socket: server.inboundSocket!, startedAt: Date.now() })
+      for (let i = 0; i < 100 && !(await ports.answers(8123)); i++) await new Promise(done => setTimeout(done, 100))
+      const get = 'curl -s -m 5 --noproxy "" -x "$HTTP_PROXY" http://localhost:8123/ || echo refused'
+      const asks = await launcher.launch({ command: get, shell: true, cwd, env, purpose: 'other', sessionId: 's1', devServers: true })
+      expect(asks.devServers).toBe(true)
+      expect(await run(asks, cwd)).toContain('from the dev server')
+      const plain = await launcher.launch({ command: get, shell: true, cwd, env, purpose: 'other', sessionId: 's1' })
+      expect(await run(plain, cwd)).not.toContain('from the dev server')
+    } finally {
+      child.kill('SIGKILL')
+      await launcher.dispose()
+    }
+  }, 30_000)
 
   it('without the workspace secrets for a language server', async () => {
     const launcher = createSandboxLauncher({ paths, env: rules, limitRun: () => [] })

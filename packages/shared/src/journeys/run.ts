@@ -23,15 +23,16 @@
  * launcher): Playwright Test runs the project's own code, so it gets the chat's sandbox, without the runner's
  * variables, with the run's folder writable and the sandbox's egress proxy as its browsers' only way out
  * (`JOURNEY_PROXY_VARIABLE`; Playwright's browsers never read `HTTPS_PROXY`). With the forced mode on and no
- * launcher it does not run. The desktop sets neither, so its reruns are unchanged.
+ * launcher it does not run. The image also brings a Playwright Test and a Chromium (`PLAYWRIGHT_DIR_VARIABLE`): a
+ * project without a Playwright of its own reruns with them, and one whose Playwright has no Chromium yet reruns in that
+ * Chromium; the answer says so. The desktop sets none of this, so its reruns are unchanged.
  *
  * Node-only. Every text that leaves is scrubbed of the account values the run was given.
  */
 
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { ACCOUNT_FIELDS, nameSegment, parseSecretRef, type AccountField, type BrowserEnvironment, type ParsedBrowserProjectFile } from '../config/browser-project-file.ts'
 import { browserProjectApprovalState, readBrowserProjectFile } from '../config/browser-project-approval.ts'
 import { redactFilledValues, resolveAccountValue } from '../config/browser-test-accounts.ts'
@@ -232,17 +233,65 @@ async function environmentVariables(
   return { variables, missing }
 }
 
-/** The project's `@playwright/test`, or null when it is not installed there. */
-export function findPlaywrightTest(cwd: string): { dir: string; cli: string; version: string } | null {
+export interface PlaywrightTest {
+  dir: string
+  cli: string
+  version: string
+  /** The one the computer brings (`PLAYWRIGHT_DIR_VARIABLE`), not the project's: the folder its packages are found in. */
+  modules?: string
+}
+
+/**
+ * The folder of a Playwright Test that the computer brings for projects without their own: the cloud's image sets it, so
+ * that a journey recorded in a Java or Python repository can be rerun there. The desktop sets none.
+ */
+export const PLAYWRIGHT_DIR_VARIABLE = 'NEXGILE_PLAYWRIGHT_DIR'
+
+/** The file whose first line is the Chromium the computer brings (the cloud's image). */
+export const CHROMIUM_FILE_VARIABLE = 'NEXGILE_CHROMIUM_EXECUTABLE_FILE'
+const CHROMIUM_FILE = '/opt/ms-playwright/chromium-executable'
+
+function playwrightTestIn(modules: string): PlaywrightTest | null {
+  const dir = join(modules, '@playwright', 'test')
+  const cli = join(dir, 'cli.js')
+  if (!existsSync(cli)) return null
   try {
-    const require = createRequire(join(cwd, 'package.json'))
-    const manifest = require.resolve('@playwright/test/package.json', { paths: [cwd] })
-    const dir = dirname(manifest)
-    const version = String((JSON.parse(readFileSync(manifest, 'utf8')) as { version?: string }).version ?? '')
-    const cli = join(dir, 'cli.js')
-    return existsSync(cli) ? { dir, cli, version } : null
+    return { dir, cli, version: String((JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { version?: string }).version ?? '') }
   } catch {
     return null
+  }
+}
+
+/**
+ * The project's `@playwright/test`, or null when it is not installed there: in `node_modules` of the folder or of one
+ * above it, looked up here and not with `require.resolve`. In a folder without any `node_modules` Bun answers that with
+ * a package it downloads on the spot, without what the package needs, and Playwright Test then failed at its start.
+ */
+export function findPlaywrightTest(cwd: string): PlaywrightTest | null {
+  for (let folder = resolve(cwd); ; folder = dirname(folder)) {
+    const found = playwrightTestIn(join(folder, 'node_modules'))
+    if (found) return { ...found, dir: realPathOr(found.dir), cli: join(realPathOr(found.dir), 'cli.js') }
+    if (dirname(folder) === folder) return null
+  }
+}
+
+/** The Playwright Test the computer brings (`PLAYWRIGHT_DIR_VARIABLE`), or null. */
+export function findSharedPlaywrightTest(env: NodeJS.ProcessEnv = process.env): PlaywrightTest | null {
+  const root = env[PLAYWRIGHT_DIR_VARIABLE]
+  if (!root) return null
+  const modules = join(root, 'node_modules')
+  const found = playwrightTestIn(modules)
+  return found ? { ...found, modules } : null
+}
+
+/** The Chromium the computer brings beside its Playwright Test, for a project whose own one is not installed. */
+function sharedChromium(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  if (!env[PLAYWRIGHT_DIR_VARIABLE]) return undefined
+  try {
+    const file = readFileSync(env[CHROMIUM_FILE_VARIABLE] || CHROMIUM_FILE, 'utf8').split('\n')[0]!.trim()
+    return file && existsSync(file) ? file : undefined
+  } catch {
+    return undefined
   }
 }
 
@@ -274,6 +323,12 @@ export const JOURNEYS_NO_LAUNCHER = 'Journeys rerun only in the sandbox in the c
  */
 export const JOURNEY_PROXY_VARIABLE = 'NEXGILE_JOURNEY_PROXY'
 
+/**
+ * Set beside it when that proxy also reaches the workspace's dev servers: `localhost` then goes to the proxy too, because
+ * in the sandbox's own network nothing listens there.
+ */
+export const JOURNEY_PROXY_LOCALHOST_VARIABLE = 'NEXGILE_JOURNEY_PROXY_LOCALHOST'
+
 function definedEnv(env: Record<string, string | undefined>): Record<string, string> {
   const out: Record<string, string> = {}
   for (const [name, value] of Object.entries(env)) if (typeof value === 'string') out[name] = value
@@ -297,13 +352,14 @@ export async function defaultExecute(request: ExecuteRequest): Promise<ExecuteOu
         cwd: request.cwd,
         env: definedEnv(request.env),
         purpose: 'other',
+        devServers: true,
         ...(request.sessionId ? { sessionId: request.sessionId } : {}),
         ...(request.writable?.length ? { writable: request.writable } : {}),
       })
       file = plan.file
       args = plan.args
       const proxy = plan.env.HTTPS_PROXY || plan.env.https_proxy || plan.env.HTTP_PROXY || plan.env.http_proxy
-      env = { ...plan.env, ...(proxy ? { [JOURNEY_PROXY_VARIABLE]: proxy } : {}) }
+      env = { ...plan.env, ...(proxy ? { [JOURNEY_PROXY_VARIABLE]: proxy } : {}), ...(proxy && plan.devServers ? { [JOURNEY_PROXY_LOCALHOST_VARIABLE]: '1' } : {}) }
     } catch (error) {
       return { code: null, stdout: '', stderr: error instanceof Error ? error.message : String(error), timedOut: false }
     }
@@ -313,6 +369,7 @@ export async function defaultExecute(request: ExecuteRequest): Promise<ExecuteOu
     // Only a launcher's plan names the rerun's proxy
     env = { ...env }
     delete env[JOURNEY_PROXY_VARIABLE]
+    delete env[JOURNEY_PROXY_LOCALHOST_VARIABLE]
   }
   return new Promise((resolve) => {
     const child = execFile(file, args, {
@@ -388,6 +445,8 @@ export function buildRerunConfig(input: {
   browsers?: readonly JourneyBrowser[]
   updateBaselines: boolean
   network?: EnvironmentNetwork
+  /** The computer's own Chromium: what runs the journeys while this Playwright's is not installed. */
+  sharedChromium?: string
 }): string {
   const browsers = input.browsers?.length ? input.browsers : ['chromium' as const]
   const projects = browsers.flatMap(browser => input.devices
@@ -398,11 +457,18 @@ export function buildRerunConfig(input: {
         : device === 'tablet'
           ? `...devices['Galaxy Tab S9'], `
           : 'viewport: { width: 1280, height: 720 }, '
-      return `    { name: ${JSON.stringify(journeyProjectName(browser, device))}, use: { ${emulation}browserName: ${JSON.stringify(browser)} } },`
+      return `    { name: ${JSON.stringify(journeyProjectName(browser, device))}, ${input.sharedChromium && browser === 'chromium' ? '...shared, ' : ''}use: { ${emulation}browserName: ${JSON.stringify(browser)}${input.sharedChromium && browser === 'chromium' ? ', ...shared.use' : ''} } },`
     }))
   return [
     '// Written by run_journeys for one rerun; the project\'s own playwright.config is not used.',
-    `const { devices } = require(${JSON.stringify(input.playwrightDir)})`,
+    `const { devices${input.sharedChromium ? ', chromium' : ''} } = require(${JSON.stringify(input.playwrightDir)})`,
+    ...(input.sharedChromium
+      ? [
+          `const installed = require('node:fs').existsSync(chromium.executablePath())`,
+          // No video then: Playwright installs its ffmpeg together with its Chromium, and takes only the one it names
+          `const shared = installed ? {} : { metadata: { sharedChromium: true }, use: { launchOptions: { executablePath: ${JSON.stringify(input.sharedChromium)} }, video: 'off' } }`,
+        ]
+      : []),
     'module.exports = {',
     `  testDir: ${JSON.stringify(input.testDir)},`,
     `  outputDir: ${JSON.stringify(input.outputDir)},`,
@@ -419,7 +485,7 @@ export function buildRerunConfig(input: {
     "    video: 'on',",
     ...networkUseLines(input.network),
     // In the cloud's sandbox (RUN-18) its egress proxy is the browsers' only way out, unless the environment names one
-    ...(input.network?.proxy ? [] : [`    ...(process.env.${JOURNEY_PROXY_VARIABLE} ? { proxy: { server: process.env.${JOURNEY_PROXY_VARIABLE}, bypass: 'localhost,127.0.0.1,[::1],*.localhost' } } : {}),`]),
+    ...(input.network?.proxy ? [] : [`    ...(process.env.${JOURNEY_PROXY_VARIABLE} ? { proxy: { server: process.env.${JOURNEY_PROXY_VARIABLE}, bypass: process.env.${JOURNEY_PROXY_LOCALHOST_VARIABLE} ? '<-loopback>' : 'localhost,127.0.0.1,[::1],*.localhost' } } : {}),`]),
     '  },',
     '  projects: [',
     ...projects,
@@ -661,7 +727,8 @@ export async function runJourneys(args: RunJourneysArgs, context: RunJourneysCon
     ...(browsers.length === 1 && browser === 'chromium' ? [] : [browser]),
   ].join(' · ')
 
-  const playwright = findPlaywrightTest(context.cwd)
+  const playwright = findPlaywrightTest(context.cwd) ?? findSharedPlaywrightTest()
+  const chromiumFile = sharedChromium()
   const resolved = resolveEnvironments(environmentNames, read?.parsed ?? null, baseUrl)
   for (const environment of resolved) {
     for (const browser of browsers) {
@@ -682,6 +749,7 @@ export async function runJourneys(args: RunJourneysArgs, context: RunJourneysCon
   if (!playwright) {
     result.couldNotRun.push({ column: 'all', reason: `@playwright/test is not installed in this folder. The user installs it (npm install -D @playwright/test, then npx playwright install chromium); never install it yourself.` })
   } else {
+    if (playwright.modules) result.leftOut.push(`This folder has no @playwright/test of its own: the workspace's ran the journeys (${playwright.version}).`)
     const node = findNode()
     for (const environment of resolved) {
       if ('error' in environment) {
@@ -714,6 +782,7 @@ export async function runJourneys(args: RunJourneysArgs, context: RunJourneysCon
         browsers,
         updateBaselines,
         ...(network ? { network } : {}),
+        ...(chromiumFile ? { sharedChromium: chromiumFile } : {}),
       }))
       const { variables, missing } = read
         ? await environmentVariables(environment.environment, { cwd: context.cwd, parsed: read.parsed, approved: read.approved }, values)
@@ -731,6 +800,8 @@ export async function runJourneys(args: RunJourneysArgs, context: RunJourneysCon
       }
 
       const env: Record<string, string | undefined> = { ...process.env, ...node.env, ...variables, FORCE_COLOR: '0', PLAYWRIGHT_HTML_OPEN: 'never' }
+      // The journeys import '@playwright/test', which only the workspace's folder has
+      if (playwright.modules) env.NODE_PATH = [playwright.modules, process.env.NODE_PATH].filter(Boolean).join(delimiter)
       if (!node.env.ELECTRON_RUN_AS_NODE) delete env.ELECTRON_RUN_AS_NODE
       if (environment.baseUrl) env.BASE_URL = environment.baseUrl
       if (network?.basicAuth) {
@@ -755,7 +826,7 @@ export async function runJourneys(args: RunJourneysArgs, context: RunJourneysCon
       })
       if (context.signal?.aborted) return { ok: false, error: 'The rerun was stopped.' }
 
-      let report: { suites?: ReportSuite[]; errors?: Array<{ message?: string }> } | null = null
+      let report: { suites?: ReportSuite[]; errors?: Array<{ message?: string }>; config?: { projects?: Array<{ metadata?: { sharedChromium?: boolean } }> } } | null = null
       try {
         report = JSON.parse(readFileSync(reportFile, 'utf8'))
       } catch {
@@ -766,6 +837,8 @@ export async function runJourneys(args: RunJourneysArgs, context: RunJourneysCon
         result.couldNotRun.push({ column: environment.name, reason: outcome.timedOut ? `the rerun took longer than ${RUN_JOURNEYS_TIMEOUT_MS / 60_000} minutes and was stopped.` : `Playwright Test wrote no report (exit ${outcome.code ?? 'unknown'}). ${tail}` })
         continue
       }
+      const note = 'The Chromium of this project\'s Playwright is not installed: the workspace\'s own Chromium ran the journeys, without a video. A picture can differ from a baseline made elsewhere.'
+      if (!playwright.modules && report.config?.projects?.some(p => p.metadata?.sharedChromium) && !result.leftOut.includes(note)) result.leftOut.push(note)
       cellsFromReport(context.cwd, context.cwd, report, project => columnKey(environment.name, deviceOfProject(project), browserOfProject(project)), rows, order)
       const reportErrors = (report.errors ?? []).map(e => (e.message ?? '').replace(ANSI, '').trim()).filter(Boolean)
       if (reportErrors.length) result.couldNotRun.push({ column: environment.name, reason: reportErrors.join('\n').slice(0, 2000) })

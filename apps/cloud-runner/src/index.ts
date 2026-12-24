@@ -526,7 +526,7 @@ const [
   { worktreeTrustRule },
   { workspaceRootTrustRule },
   { createHeadlessBrowserHost },
-  { createRunnerPortRouter },
+  { commandDevServerRoute, createRunnerPortRouter, refusalLog },
   { createRunnerSealedPages, installRunnerArtifactHosts, setRunnerSealedPages },
   { createRunnerTerminals, exportTerminalMetrics, SHELL_INPUT_KEEPS_BUSY_MS },
   { PtyHostClient },
@@ -753,6 +753,7 @@ if (workspaceSecrets) {
 // both hide the runner's files and bind in only the Git credential socket. The agents' file tools are refused the
 // runner's paths (`cloud-path-guard.ts`).
 let sandboxLauncher: { dispose(): Promise<void> } | null = null
+const refusedDevServers = refusalLog()
 if (sandboxForced) {
   const [
     { createSandboxLauncher, sandboxEnv },
@@ -761,7 +762,7 @@ if (sandboxForced) {
     { getSandboxBackend },
     { cloudDenyList, setCloudDenyList, setCloudPathGuardObserver },
     { getExtraCommandEnv },
-    { makeToolFolders, toolFolders, COMMANDS_BASH_ENV },
+    { browsersFolder, linkImageBrowsers, linkNodeHeaders, makeToolFolders, toolFolders, COMMANDS_BASH_ENV },
     { setHostHomeFolders },
   ] = await Promise.all([
     import('./sandbox-launcher.ts'),
@@ -773,7 +774,10 @@ if (sandboxForced) {
     import('./tool-folders.ts'),
     import('@nexgile/shared/agent/folder-scope'),
   ])
-  makeToolFolders(cfg.homeDir, (folder, error) => logEvent('runner.tool_folder', { result: 'error', folder, reason: error instanceof Error ? error.message : String(error) }, 'warn'))
+  const folderFailed = (folder: string, error: unknown) => logEvent('runner.tool_folder', { result: 'error', folder, reason: error instanceof Error ? error.message : String(error) }, 'warn')
+  makeToolFolders(cfg.homeDir, folderFailed)
+  if (process.env.PLAYWRIGHT_BROWSERS_PATH) linkImageBrowsers(cfg.homeDir, process.env.PLAYWRIGHT_BROWSERS_PATH, folderFailed)
+  linkNodeHeaders(cfg.homeDir, undefined, folderFailed)
   const tokenFiles = [cfg.credentialFile, cfg.devTokenFile, cfg.devDataKeyFile].filter((p): p is string => !!p)
   const paths = {
     dataDir: cfg.dataDir,
@@ -793,8 +797,10 @@ if (sandboxForced) {
   setCommandEnvRule(name => name.startsWith('NEXGILE_RUNNER_') || dropped.has(name))
   const launcher = createSandboxLauncher({
     paths,
-    env: { dropped, workspaceSecrets: () => getExtraCommandEnv(), pathDropped: () => (gitSandbox ? [gitSandbox.binDir] : []) },
+    env: { dropped, workspaceSecrets: () => getExtraCommandEnv(), pathDropped: () => (gitSandbox ? [gitSandbox.binDir] : []), replaced: { PLAYWRIGHT_BROWSERS_PATH: browsersFolder(cfg.homeDir) } },
     limitRun: () => wrapper.argv ?? [],
+    // `portRouter` is made below; a command asks only once the runner serves
+    devServerRoute: (sessionId, ownSockets) => commandDevServerRoute({ ports: portRouter, sessionId, ownSockets, refused: refusedDevServers }),
     onLaunch: (outcome) => {
       incrementCounter('runner_sandbox_launch_total', 1, { purpose: outcome.purpose, result: outcome.result })
       if (outcome.result !== 'sandboxed') logEvent('sandbox.launch_refused', { purpose: outcome.purpose, reason: outcome.reason }, 'error')

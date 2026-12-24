@@ -318,8 +318,10 @@ The code they share with the desktop moved into server-core and shared in M1 (`b
   through RUN-16's command launcher in the runner (purpose `other`, the chat's sandbox, the run
   folder writable), so a journey sees none of the runner's variables or files. Playwright's browsers
   ignore `HTTPS_PROXY`, so the generated config sets `use.proxy` from `NEXGILE_JOURNEY_PROXY` (the
-  sandbox's egress proxy) and the journey reaches only the allow-listed hosts. With the sandbox forced
-  and no launcher, nothing runs. The desktop runs journeys as before.
+  sandbox's egress proxy) and the journey reaches only the allow-listed hosts and, at `localhost`, the
+  workspace's dev servers (apps/cloud-runner README, "Dev servers and the browser", item 8). A project
+  without `@playwright/test`, or without its Chromium, reruns with the image's (`NEXGILE_PLAYWRIGHT_DIR`).
+  With the sandbox forced and no launcher, nothing runs. The desktop runs journeys as before.
 
 ## Artifact hosts
 

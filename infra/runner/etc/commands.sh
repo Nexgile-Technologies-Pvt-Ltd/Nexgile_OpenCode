@@ -4,7 +4,7 @@
 # come first; what a person or the agent installed in the home folder (tool-folders.ts) comes last, so nothing there can
 # stand in for a program of the image. The runner itself never has those folders on its PATH.
 nexgile_path=":$PATH:"
-for nexgile_dir in /app/apps/electron/dist/resources/bin /opt/nexgile/bin; do
+for nexgile_dir in /app/apps/electron/dist/resources/bin /opt/nexgile/bin /opt/nexgile/node; do
   case "$nexgile_path" in *":$nexgile_dir:"*) ;; *) PATH="$nexgile_dir:$PATH" ;; esac
 done
 for nexgile_dir in .local/bin .cargo/bin go/bin .dotnet .dotnet/tools .bun/bin .pixi/bin .local/share/pnpm; do
@@ -12,10 +12,13 @@ for nexgile_dir in .local/bin .cargo/bin go/bin .dotnet .dotnet/tools .bun/bin .
 done
 unset nexgile_path nexgile_dir
 export PATH
-# The image keeps the runner's own Python out of ~/.local/lib; what `pip install --user` puts there is for commands
+# The image keeps the runner's own Python out of ~/.local/lib; what `pip install` puts there is for commands. pip would ask
+# for a virtual environment first, since uv marks its Python as its own; the image's folders cannot be written anyway.
 unset PYTHONNOUSERSITE
-# node-gyp builds native add-ons with the headers of the image's Node.js; a workspace does not reach nodejs.org
-export npm_config_nodedir="${npm_config_nodedir:-/opt/node}"
+export PIP_BREAK_SYSTEM_PACKAGES=1
+# Playwright installs a project's browsers in the home folder; the image's own folder is read-only, and its browsers are
+# linked in there (linkImageBrowsers in tool-folders.ts)
+if [ "${PLAYWRIGHT_BROWSERS_PATH:-}" = /opt/ms-playwright ]; then export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"; fi
 # Go fetches a module that its proxy keeps at storage.googleapis.com, which a workspace does not reach, from the module's
 # own repository instead (GO_PROXY in sandbox/backends.ts)
 export GOPROXY="${GOPROXY:-https://proxy.golang.org|direct}"

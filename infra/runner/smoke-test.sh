@@ -91,7 +91,9 @@ redact() {
   done
 }
 
-common=(--read-only --tmpfs /tmp:rw,size=1g --tmpfs /run/nexgile:rw,size=1m,uid=10001,gid=10001
+# The two mounts as the product makes them (docker-security.ts): programs built in /tmp run, which Docker's default for a
+# tmpfs refuses.
+common=(--read-only --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g --tmpfs /run/nexgile:rw,noexec,nosuid,nodev,size=1m,uid=10001,gid=10001
   -v "$token_file:/run/nexgile-dev/token:ro"
   -e NEXGILE_RUNNER_MODE=dev -e NEXGILE_ENV=development -e NEXGILE_RUNNER_DEV_TOKEN_FILE=/run/nexgile-dev/token)
 # RUN-16: the image sets NEXGILE_SANDBOX_REQUIRED=1, so the runner is ready only once bubblewrap works: RUN-09's seccomp
@@ -220,13 +222,17 @@ tool_ok bun "bun --version" "1.4.4"
 # What building a project needs: Python under its usual name, a C and a C++ compiler, npm (fetched by Bun at its first
 # use), and the PATH a command's bash gets, whose file the runner's user must be able to read
 tool_ok python3 "python3 --version" "Python 3.12"
+tool_ok pip "pip --version" "(python 3.12)"
+quiet_node="$(exsh 'HOME=/data/home NODE_USE_ENV_PROXY=1 BASH_ENV=/opt/nexgile/etc/commands.sh bash -c "node -p 40+2"' 2>&1)"
+if [ "$quiet_node" = 42 ]; then pass "a command's Node.js starts without a warning"; else fail "a command's node -p 40+2 answered: $quiet_node"; fi
 if [ "$(exsh 'cd /tmp && echo "int main(){return 0;}" > smoke.c && cp smoke.c smoke.cc && gcc -o smoke-c smoke.c && g++ -o smoke-cc smoke.cc && ./smoke-c && ./smoke-cc && echo built' 2>&1)" = built ]; then pass "gcc and g++ build a program that runs"; else fail "gcc or g++ could not build a program"; fi
 tool_ok npm "HOME=/tmp npm --version" "11."
 build_path="$(exsh 'HOME=/data/home BASH_ENV=/opt/nexgile/etc/commands.sh bash -c "command -v gh; echo \"\$PATH\"" 2>&1' | tr '\n' ' ')"
 if [[ "$build_path" == "/opt/nexgile/bin/gh "*":/data/home/.cargo/bin"* ]]; then pass "a command's bash has the workspace's helpers first and the home folder's tools last"; else fail "PATH of a command's bash: $build_path"; fi
-# RUN-09: limit-run runs a command at nice 10, OOM score 1000 and the given process cap; the runner applies it
-limited="$(exsh '/opt/nexgile/bin/limit-run --nproc=100 sh -c "echo \$(nice) \$(cat /proc/self/oom_score_adj) \$(grep \"^Max processes\" /proc/self/limits | tr -s \" \" | cut -d \" \" -f 3,4)"' 2>&1)"
-if [ "$limited" = "10 1000 100 100" ]; then pass "limit-run: nice 10, oom_score_adj 1000, 100 processes"; else fail "limit-run gave '$limited', not '10 1000 100 100'"; fi
+# RUN-09: limit-run runs a command at nice 10, OOM score 1000 and the given process cap (a high one: the kernel counts the
+# processes of uid 10001 in every container of this machine); the runner applies it
+limited="$(exsh '/opt/nexgile/bin/limit-run --nproc=4000 sh -c "echo \$(nice) \$(cat /proc/self/oom_score_adj) \$(grep \"^Max processes\" /proc/self/limits | tr -s \" \" | cut -d \" \" -f 3,4)"' 2>&1)"
+if [ "$limited" = "10 1000 4000 4000" ]; then pass "limit-run: nice 10, oom_score_adj 1000, 4000 processes"; else fail "limit-run gave '$limited', not '10 1000 4000 4000'"; fi
 if docker logs "$run_id" 2>&1 | grep '"event":"runner.process_limits"' | grep -q '"applied":"limit-run"'; then pass "the runner puts limit-run in front of what it starts (runner.process_limits)"; else fail "runner.process_limits does not say applied limit-run"; fi
 
 setuid="$(exsh 'find / -xdev -perm /6000 -type f 2> /dev/null')"
@@ -268,6 +274,11 @@ if [ -n "$chromium" ] && exsh "test -x '$chromium'"; then
 else
   fail "no Chromium executable recorded in /opt/ms-playwright/chromium-executable"
 fi
+
+playwright_test="$(exsh 'node "$NEXGILE_PLAYWRIGHT_DIR/node_modules/@playwright/test/cli.js" --version' 2>&1)"
+if [ "$playwright_test" = "Version 1.63.0" ]; then pass "Playwright Test for recorded tests ($playwright_test)"; else fail "Playwright Test in \$NEXGILE_PLAYWRIGHT_DIR answered: $playwright_test"; fi
+browsers="$(exsh 'HOME=/data/home BASH_ENV=/opt/nexgile/etc/commands.sh bash -c "echo \$PLAYWRIGHT_BROWSERS_PATH; ls \$PLAYWRIGHT_BROWSERS_PATH"' 2>&1 | tr '\n' ' ')"
+if [[ "$browsers" == "/data/home/.cache/ms-playwright "*chromium-* ]]; then pass "a command's Playwright has a folder it can write, with the image's Chromium in it"; else fail "a command's Playwright browsers: $browsers"; fi
 
 # RUN-15: the generic families resolve to Liberation (infra/runner/fonts/52-nexgile-generic.conf), not to WenQuanYi
 # Zen Hei. fc-match reads a bare '-' as the start of a size, hence system\-ui.

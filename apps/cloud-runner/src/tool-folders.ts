@@ -7,7 +7,7 @@
  * runner makes these folders at start and every sandbox binds them. None of them is on the runner's own PATH or read by
  * its programs; `commands.sh` of the image adds their `bin` folders to a command's PATH, last.
  */
-import { mkdirSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, symlinkSync, unlinkSync } from 'node:fs'
 import { posix } from 'node:path'
 
 /** `infra/runner/etc/commands.sh` in the image; a runner outside it has none. */
@@ -42,5 +42,58 @@ export function makeToolFolders(homeDir: string, onError: (folder: string, error
     } catch (error) {
       onError(folder, error)
     }
+  }
+}
+
+/** Where Playwright keeps the browsers it installs when nothing names another folder: the one a workspace's commands use. */
+export function browsersFolder(homeDir: string): string {
+  return posix.join(homeDir, '.cache', 'ms-playwright')
+}
+
+/**
+ * Links the image's browsers (`/opt/ms-playwright/chromium-1243`) into {@link browsersFolder}. The image's folder is
+ * read-only, so `npx playwright install` failed there for every project whose Playwright is not the image's version; and
+ * a project of the same version need not download what the image has.
+ */
+export function linkImageBrowsers(homeDir: string, imageFolder: string, onError?: FolderError): void {
+  linkImageFolders(browsersFolder(homeDir), imageFolder, /^[a-z_]+-\d+$/, onError)
+}
+
+/** The headers of the image's Node.js in the form of node-gyp's own cache, one folder for each version (Dockerfile.runner). */
+export const NODE_HEADERS = '/opt/nexgile/node-gyp'
+
+/**
+ * Links the headers of the image's Node.js into node-gyp's cache, where every version of node-gyp looks before it
+ * downloads them from nodejs.org, which a workspace does not reach. The setting that names a folder instead
+ * (`npm_config_nodedir`) made npm 11 warn at every command, and gave a project with another Node.js the wrong headers.
+ */
+export function linkNodeHeaders(homeDir: string, imageFolder: string = NODE_HEADERS, onError?: FolderError): void {
+  linkImageFolders(posix.join(homeDir, '.cache', 'node-gyp'), imageFolder, /^\d+\.\d+\.\d+$/, onError)
+}
+
+type FolderError = (folder: string, error: unknown) => void
+
+/**
+ * Links the image's folders with such a name into `folder`, beside what a project put there itself. Links of an earlier
+ * image that lead nowhere go.
+ *
+ * Commands write in this folder, so nothing in it is ever run by the runner, and only links are made and removed.
+ */
+function linkImageFolders(folder: string, imageFolder: string, names: RegExp, onError: FolderError = () => {}): void {
+  try {
+    if (!existsSync(imageFolder)) return
+    mkdirSync(folder, { recursive: true, mode: 0o700 })
+    // A command may have put a link to somewhere else in its place
+    if (!lstatSync(folder).isDirectory()) return
+    for (const name of readdirSync(folder)) {
+      const path = posix.join(folder, name)
+      if (lstatSync(path).isSymbolicLink() && readlinkSync(path).startsWith(`${imageFolder}/`) && !existsSync(path)) unlinkSync(path)
+    }
+    const present = new Set(readdirSync(folder))
+    for (const name of readdirSync(imageFolder)) {
+      if (names.test(name) && !present.has(name)) symlinkSync(posix.join(imageFolder, name), posix.join(folder, name))
+    }
+  } catch (error) {
+    onError(folder, error)
   }
 }

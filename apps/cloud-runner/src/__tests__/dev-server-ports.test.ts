@@ -10,16 +10,18 @@
  * refusals are logged once a minute with port, reason and session only, and every attempt as a debug line (C15).
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import net from 'node:net'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { BrowserMetrics } from '@nexgile/browser-host'
 import type { PortRouter } from '@nexgile/server-core/dev-servers/port-router'
+import { startEgressProxy } from '@nexgile/shared/sandbox/egress-proxy'
 import { startRunnerBrowserNetwork, type RunnerBrowserNetwork } from '../browser.ts'
 import type { RunnerBrowserConfig } from '../config.ts'
 import {
-  BrowserProxyUsers, createRunnerPortRouter, DEV_SERVER_HOSTS, devServerRoute, devServerScreen, fromAnotherOrigin, isDevServerHost,
+  BrowserProxyUsers, commandDevServerRoute, createRunnerPortRouter, DEV_SERVER_HOSTS, devServerRoute, devServerScreen, fromAnotherOrigin, isDevServerHost,
   isLoopbackAddress, NOTHING_LISTENS_ENGLISH, NOTHING_LISTENS_KEY, nothingListensPage, nothingListensText, refusalLog, REFUSAL_LOG_EVERY_MS,
 } from '../dev-server-ports.ts'
 import { clearSecretValues, setLogWriters } from '../log.ts'
@@ -234,6 +236,53 @@ describe('the route and the screen, on their own', () => {
     expect(screen.answer(facts({ url: new URL('https://localhost/'), headers: { origin: 'null' } }))?.body).toContain('port 443')
     expect(refusals).toEqual([[5173, 'origin', 'chat-1'], [5173, 'origin', 'chat-1'], [5173, 'origin', 'chat-1'], [5173, 'origin', 'chat-1'], [443, 'origin', 'chat-1']])
   })
+})
+
+describe('the route of a command that asked for the dev servers', () => {
+  it('asks the command\'s own sandbox, then the workspace\'s dev servers; the allow-list and the origin rule hold', async () => {
+    const own = await devServer('a server the test started')
+    const terminal = await devServer('the dev server')
+    const folder = mkdtempSync(join(tmpdir(), 'nx-own-'))
+    // The bridge of the command's own sandbox: something listens there on 4000 only
+    const bridge = net.createServer((client) => {
+      client.once('data', (line: Buffer) => {
+        if (line.toString() !== 'PORT 4000\n') return void client.end('ERR\n')
+        client.write('OK\n')
+        const up = net.connect(own.port, '127.0.0.1')
+        client.pipe(up).pipe(client)
+      })
+      client.on('error', () => undefined)
+    })
+    const socket = join(folder, 'in.sock')
+    await new Promise<void>(resolve => bridge.listen(socket, resolve))
+    const { router, asked } = fakeRouter(new Map([[8123, terminal.port], [4000, terminal.port]]))
+    const refused: unknown[] = []
+    const route = commandDevServerRoute({ ports: router, sessionId: 's1', ownSockets: () => [join(folder, 'gone.sock'), socket], refused: (...args) => refused.push(args) })
+    const proxy = await startEgressProxy({ port: 0 }, { isAllowed: () => false, route, upstream: null })
+    const get = (url: string, headers = '') => new Promise<string>((resolve) => {
+      const client = net.connect(proxy.port!, '127.0.0.1', () => client.write(`GET ${url} HTTP/1.1\r\nHost: ${new URL(url).host}\r\nConnection: close\r\n${headers}\r\n`))
+      let out = ''
+      client.on('data', (d: Buffer) => { out += d.toString('latin1') })
+      client.on('close', () => resolve(out))
+    })
+    try {
+      expect(await get('http://localhost:4000/')).toContain('a server the test started')
+      expect(asked).toEqual([])
+      expect(await get('http://localhost:8123/')).toContain('the dev server')
+      expect(asked).toEqual([{ port: 8123, preferOwner: 's1' }])
+      expect(await get('http://localhost:9999/')).toContain('listens on port 9999')
+      expect(await get('http://localhost:8123/', 'Origin: https://example.com\r\n')).toContain('listens on port 8123')
+      expect(refused).toEqual([[9999, 'no_listener', 's1'], [8123, 'origin', 's1']])
+      expect(await get('http://example.com/')).toContain('403')
+      expect(terminal.requests).toHaveLength(1)
+    } finally {
+      await proxy.close()
+      bridge.close()
+      own.close()
+      terminal.close()
+      rmSync(folder, { recursive: true, force: true })
+    }
+  }, 15_000)
 })
 
 describe('the browser proxy with a port router', () => {

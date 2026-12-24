@@ -21,9 +21,11 @@
  * which the forced settings turn on, with the same hidden paths and bind from `NEXGILE_SANDBOX_EXTRA_*`
  * (`sandboxEnv`, set in the runner's environment at start so the Pi subprocess inherits them).
  */
+import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 // Paths inside the Linux sandbox (bubblewrap): POSIX on every OS the tests run on (DSK-06)
 import { posix } from 'node:path'
+import type { EgressPortRoute } from '@nexgile/shared/sandbox/egress-proxy'
 import { shellArgv, type CommandLauncher, type LaunchPurpose, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { SANDBOX_BASH_ENV_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
 
@@ -87,6 +89,8 @@ export interface CommandEnvRules {
    * use; it is hidden from commands anyway).
    */
   pathDropped?: () => readonly string[]
+  /** What a command gets in place of the runner's own value (`PLAYWRIGHT_BROWSERS_PATH`: a folder it can write). */
+  replaced?: Readonly<Record<string, string>>
 }
 
 /** `PATH` without the folders in `dropped` (and without empty entries). */
@@ -102,6 +106,7 @@ export function commandEnv(env: Record<string, string>, purpose: LaunchPurpose, 
     if (name.startsWith('NEXGILE_RUNNER_') || rules.dropped.has(name)) continue
     out[name] = value
   }
+  for (const [name, value] of Object.entries(rules.replaced ?? {})) if (out[name] !== undefined) out[name] = value
   const pathDropped = rules.pathDropped?.() ?? []
   if (out.PATH !== undefined && pathDropped.length) out.PATH = pathWithout(out.PATH, pathDropped)
   // RUN-04 step 3: language servers never get the workspace's secrets
@@ -130,9 +135,18 @@ export interface SandboxLauncherOptions {
    * stops the runner's own fetches.
    */
   loadSettings?: () => SandboxSettings
+  /**
+   * How a command that asks for them (`LaunchRequest.devServers`) reaches the workspace's dev servers: the route its
+   * sandbox's proxy gets. `ownSockets` are the inbound sockets of that sandbox's own commands, newest first: a test may
+   * start a server itself.
+   */
+  devServerRoute?: (sessionId: string | null, ownSockets: () => readonly string[]) => EgressPortRoute
   /** The prefix of each sandbox's id (default: the purpose). */
   idPrefix?: string
 }
+
+/** Commands of one sandbox whose own servers are asked for a port: more than run at once there. */
+const OWN_SOCKETS_KEPT = 4
 
 export interface SandboxLauncher {
   launch: CommandLauncher
@@ -142,10 +156,14 @@ export interface SandboxLauncher {
 
 export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLauncher {
   const sandboxes = new Map<string, Pick<SessionSandbox, 'wrapSpawn' | 'dispose'>>()
+  /** The inbound sockets of the commands that reach dev servers, by their sandbox's key, newest first. */
+  const ownSockets = new Map<string, string[]>()
   const hidden = runnerHiddenPaths(opts.paths)
+  const reachesDevServers = (req: LaunchRequest) => req.devServers === true && opts.devServerRoute !== undefined
+  const keyOf = (req: LaunchRequest) => `${req.purpose}:${req.sessionId ?? 'runner'}:${req.interactive === true ? 'pty' : 'pipe'}${reachesDevServers(req) ? ':dev' : ''}`
   const sandboxFor = (req: LaunchRequest) => {
     const interactive = req.interactive === true
-    const key = `${req.purpose}:${req.sessionId ?? 'runner'}:${interactive ? 'pty' : 'pipe'}`
+    const key = keyOf(req)
     let sandbox = sandboxes.get(key)
     if (!sandbox) {
       const id = `${opts.idPrefix ?? req.purpose}-${(req.sessionId ?? 'runner').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24)}`
@@ -159,6 +177,7 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
         // Paths that do not exist are left out by the sandbox
         extraBinds: () => [opts.paths.gitCredentialSocket, ...(opts.paths.toolFolders ?? [])].flatMap(path => (path ? [{ path, writable: true }] : [])),
         ...(interactive ? { interactive: true } : {}),
+        ...(reachesDevServers(req) ? { route: opts.devServerRoute!(req.sessionId ?? null, () => ownSockets.get(key) ?? []) } : {}),
       })
       sandboxes.set(key, sandbox)
     }
@@ -167,11 +186,13 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
 
   const launch: CommandLauncher = async (req) => {
     const inner = shellArgv(req)
+    const devServers = reachesDevServers(req)
+    const inbound = req.inbound ?? (devServers ? { id: randomBytes(6).toString('hex') } : undefined)
     let wrapped: Awaited<ReturnType<SessionSandbox['wrapSpawn']>>
     try {
       wrapped = await sandboxFor(req).wrapSpawn(inner.file, inner.args, req.cwd, {
         writable: [...(req.writable ?? [])].filter(p => existsSync(p)),
-        ...(req.inbound ? { inbound: req.inbound } : {}),
+        ...(inbound ? { inbound } : {}),
         ...(req.cwdReadOnly ? { cwdReadOnly: true } : {}),
         ...(req.readable?.length ? { readable: [...req.readable] } : {}),
         ...(req.network === 'blocked' ? { network: 'blocked' as const } : {}),
@@ -188,6 +209,10 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
       throw error
     }
     opts.onLaunch?.({ purpose: req.purpose, result: 'sandboxed' })
+    if (devServers && wrapped.inboundSocket) {
+      const key = keyOf(req)
+      ownSockets.set(key, [wrapped.inboundSocket, ...(ownSockets.get(key) ?? [])].slice(0, OWN_SOCKETS_KEPT))
+    }
     // The stdio MCP transports put limit-run in front themselves (`wrapChildCommand`)
     const prefix = req.limitsApplied ? [] : [...opts.limitRun()]
     const argv = [...prefix, wrapped.file, ...wrapped.args]
@@ -196,6 +221,7 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
       args: argv.slice(1),
       env: { ...commandEnv(req.env, req.purpose, opts.env), ...wrapped.env },
       ...(wrapped.inboundSocket ? { inboundSocket: wrapped.inboundSocket } : {}),
+      ...(devServers ? { devServers: true as const } : {}),
     }
   }
 
@@ -204,6 +230,7 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
     async dispose() {
       const all = [...sandboxes.values()]
       sandboxes.clear()
+      ownSockets.clear()
       await Promise.all(all.map(s => s.dispose().catch(() => undefined)))
     },
   }

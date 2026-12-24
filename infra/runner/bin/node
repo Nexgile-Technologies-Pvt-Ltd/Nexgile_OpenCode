@@ -1,0 +1,6 @@
+#!/bin/sh
+# Node.js for a workspace's commands (etc/commands.sh puts this folder first; the runner does not use it). A command's
+# network needs NODE_USE_ENV_PROXY (proxyEnv in packages/shared/src/sandbox/backends.ts), and Node.js 22 then warns on
+# stderr at every start that this is experimental: noise for whoever reads the output, and a failure for a test that
+# expects a quiet program. An option of this Node.js and not NODE_OPTIONS, which Node.js before 20.11 refuses with it.
+exec /opt/node/bin/node --disable-warning=UNDICI-EHPA "$@"
