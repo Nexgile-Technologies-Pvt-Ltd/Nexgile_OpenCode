@@ -121,7 +121,9 @@ export function personalColumns(table: Pick<LogTable, 'columns' | 'rows'>, colum
       // one of many is enough where each value is somebody who calls
       const addresses = share(isWholeAddress)
       if (isCaller ? addresses > 0 : addresses >= 0.5) return 'ip_address'
-      if (isCaller && share((v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) > 0) return 'email'
+      // also of two people: `personalColumn` waits for a third value
+      const emails = share((v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))
+      if (isCaller ? emails > 0 : emails >= 0.5) return 'email'
       const kind = name === columns.route || name === columns.calls || name === columns.lastSeen ? null : personalColumn(name, values)
       // `Partner Portal` under `Client name` looks like a person's name and is none: who calls has to have a name
       if (kind && !(isCaller && kind === 'person_name')) return KINDS[kind] ?? (kind as ApiLogPersonal)

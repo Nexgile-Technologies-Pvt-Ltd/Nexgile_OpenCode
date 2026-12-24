@@ -10,7 +10,7 @@ import type { ContractOutline, ContractRouteDetails } from '@nexgile/spec-model/
 import { compareContracts } from '@nexgile/spec-model/contracts/compare'
 import { ASYNCAPI_PAIRS, OPENAPI_PAIRS } from '../../../../../../packages/spec-model/src/contracts/__tests__/pairs'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { Comparison, ContractChanges, firstBase } from '../ContractChanges'
+import { baseTextOf, Comparison, ContractChanges, firstBase } from '../ContractChanges'
 import { ContractReading, ContractRouteBody, ROUTES_SHOWN, type OutlineState } from '../ContractReading'
 import { runContractTask } from '../contract-tasks'
 import { changePlace, changeText } from '../model'
@@ -179,6 +179,18 @@ describe('the comparison', () => {
     expect(firstBase({ approved, repository }, false)).toBe('approved')
     expect(firstBase({ approved: null, repository }, false)).toBe('repository')
     expect(firstBase({ approved: null, repository: null }, false)).toBe('')
+  })
+
+  test('another file or another approval is compared with at once, also while the base is what clients have', () => {
+    const file = (path: string, versionId?: string) => ({ approved: versionId ? ({ versionId } as never) : null, repository: { repositoryId: 'r', path } as never })
+    for (const base of ['last', 'repository']) {
+      expect(baseTextOf(base, file('b.yaml'))).not.toBe(baseTextOf(base, file('a.yaml')))
+      expect(baseTextOf(base, file('a.yaml'))).toBe(baseTextOf(base, file('a.yaml')))
+      expect(baseTextOf(base, file('a.yaml'))).not.toBe(baseTextOf(base, { approved: null, repository: null }))
+    }
+    for (const base of ['last', 'approved']) expect(baseTextOf(base, file('a.yaml', 'v2'))).not.toBe(baseTextOf(base, file('a.yaml', 'v1')))
+    // a version that was chosen never changes
+    expect(baseTextOf('01a2', file('b.yaml', 'v2'))).toBe(baseTextOf('01a2', file('a.yaml', 'v1')))
   })
 
   test('IMP-4: under each breaking change stands whom it touches, and never under a note', () => {

@@ -41,6 +41,16 @@ export function firstBase(contract: Pick<SpecContract, 'approved' | 'repository'
   return callersOn ? 'last' : contract.approved ? 'approved' : contract.repository ? 'repository' : ''
 }
 
+/**
+ * What the text of a base depends on, for a comparison that is made again when it changes. What clients have is the
+ * approved version or the repository's file as well, while no release has the API.
+ */
+export function baseTextOf(base: string, { approved, repository }: Pick<SpecContract, 'approved' | 'repository'>): string | null {
+  const version = approved?.versionId ?? null
+  const file = repository ? `${repository.repositoryId}:${repository.path}` : null
+  return base === 'repository' ? file : base === 'approved' ? version : base === 'last' ? `${version} ${file}` : null
+}
+
 export function ContractChanges({ client, orgId, contract, callersOn, mayPlan, callersHref, onShowLine, onChooseFile }: ContractChangesProps) {
   const { t } = useTranslation()
   const id = useId()
@@ -75,9 +85,7 @@ export function ContractChanges({ client, orgId, contract, callersOn, mayPlan, c
     },
     [client, contract.id, orgId],
   )
-  const file = contract.repository ? `${contract.repository.repositoryId}:${contract.repository.path}` : null
-  const approved = contract.approved?.versionId ?? null
-  const baseText = base === 'repository' ? file : base === 'approved' ? approved : null
+  const baseText = baseTextOf(base, contract)
   useEffect(() => {
     if (base) void compare(base)
     return () => {

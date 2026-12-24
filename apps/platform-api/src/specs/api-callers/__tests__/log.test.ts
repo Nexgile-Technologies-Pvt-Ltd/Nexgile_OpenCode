@@ -85,6 +85,9 @@ describe('what may not be in the file', () => {
     expect(found(`${H},Contact`, `${R},Mara Lindqvist`)).toEqual([{ column: 'Contact', kind: 'person' }])
     expect(found(`${H},E-Mail`, `${R},mara@example.test`)).toEqual([{ column: 'E-Mail', kind: 'email' }])
     expect(found(`${H},Phone`, `${R},+49 30 901820`)).toEqual([{ column: 'Phone', kind: 'phone' }])
+    // the values count as well as the heading, also where the same two people stand in every row
+    expect(found(`${H},Who`, ...Array.from({ length: 10 }, (_, i) => `${R},${i % 2 ? 'mara' : 'omar'}@example.test`))).toEqual([{ column: 'Who', kind: 'email' }])
+    expect(found(`${H},Who`, `${R},night batch`, `${R},mara@example.test`, `${R},`)).toEqual([{ column: 'Who', kind: 'email' }])
   })
 
   test('a whole network address is refused, a range is a caller', () => {

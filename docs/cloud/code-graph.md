@@ -83,7 +83,7 @@ the files of the checkout beside the graph, at most 50,000 of up to 1 MB each an
 (`codeGraph:unused`, `packages/code-graph/host/unused.cjs`): at most 2,000 pieces, by file, each with a reason. For most languages that
 is the engine's own report of functions, classes and files that nothing reaches; it knows what a framework, a test runner and an entry
 point start. It says nothing of a database's routines and of mainframe programs, so those have a rule of their own: nothing is linked to
-one, and its name is written nowhere else. Then every file of the checkout is searched for the names, at most 50,000 of up to 1 MB each and
+one, and its name is written nowhere else. Then every file of the checkout is searched for the names, at most 50,000, the largest last, and
 for a minute, counted from when the engine's report is made (half a minute for 6,000 files): what a row of data, a file of settings or a string names is not claimed and is listed apart with the place (`named`, at
 most 100). What only unused code uses is unused too, up to twelve steps deep. Triggers, tables and paragraphs are never listed. The answer also has the
 routes, jobs, programs and routines that are not claimed (`startable`, at most 3,000), so that a list of what production called can say
