@@ -4194,6 +4194,7 @@
   "projectRun.setupFailed": "Couldn't run the setup command",
   "projectRun.setupRunning": "Setting up…",
   "projectRun.showOutput": "Output",
+  "projectRun.silentPort": "Started. Nothing answers on port {{port}} yet.",
   "projectRun.starting": "Starting…",
   "projectRun.stop": "Stop",
   "projectRun.stopFailed": "Couldn't stop the command",

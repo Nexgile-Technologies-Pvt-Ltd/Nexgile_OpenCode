@@ -93,6 +93,8 @@ export interface DevServerHost {
    * running. Asked at each call, because the sandbox is set up after the host.
    */
   separateNetworks?(): boolean;
+  /** Whether a dev server answers on `port` now. The cloud runner's are on networks of their own; without this, localhost is asked. */
+  answers?(port: number): Promise<boolean>;
 }
 
 /** One session's dev servers (what the `dev_server` tool calls). */

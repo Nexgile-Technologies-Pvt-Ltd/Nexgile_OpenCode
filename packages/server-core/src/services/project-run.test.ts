@@ -63,12 +63,23 @@ describe('project Run (PRJ-07)', () => {
     }
   })
 
-  it('falls back to the base port while running when the output names no address', async () => {
+  it('names the base port once something answers there, when the output names no address (#1260)', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'project-run-'))
     try {
-      const { host } = fakeHost(() => 'compiling...')
-      const status = await startProjectRun(host, { id: 'p', workingDirectory: folder, environment: { runCommand: 'make serve', basePort: 8080 } }, 'run', {})
-      expect(status.address).toBe('http://localhost:8080')
+      const { host } = fakeHost(() => 'login on 5045')
+      const config = { id: 'p', workingDirectory: folder, environment: { runCommand: 'make serve', basePort: 8080 } }
+      const asked: number[] = []
+      let up = false
+      host.answers = async port => { asked.push(port); return up }
+      // The program ignores PORT and listens elsewhere: "Running at http://localhost:8080" was a dead link
+      const status = await startProjectRun(host, config, 'run', {})
+      expect(status.address).toBeUndefined()
+      expect(status.silentPort).toBe(8080)
+      up = true
+      const [later] = await getProjectRunStatus(host, config)
+      expect(later!.address).toBe('http://localhost:8080')
+      expect(later!.silentPort).toBeUndefined()
+      expect(asked).toEqual([8080, 8080])
     } finally {
       rmSync(folder, { recursive: true, force: true })
     }

@@ -110,6 +110,8 @@ export interface RunnerTerminalsOptions {
   isSwitchedOff?: () => boolean
   /** The environment the shells start from (default: the runner's, `process.env`, without what commands never get). */
   env?: () => Readonly<Record<string, string | undefined>>
+  /** Whether a dev server answers on a port (the port router's answer: each is on a network of its own). */
+  portAnswers?: (port: number) => Promise<boolean>
   appVersion?: string
   limits?: TerminalLimits
   flushIntervalMs?: number
@@ -485,6 +487,7 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     },
     // In the launcher's sandbox each command has a network of its own; without one (a developer's machine) they share it
     separateNetworks: () => launcher() !== null,
+    ...(options.portAnswers ? { answers: options.portAnswers } : {}),
   }
 
   const applySwitch = async (): Promise<number> => {

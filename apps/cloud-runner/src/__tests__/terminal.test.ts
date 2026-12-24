@@ -300,7 +300,7 @@ describe('dev servers through the launcher', () => {
   const BASH = process.platform === 'darwin' ? '/bin/bash' : 'bash'
 
   it('runs the command in bash -c through the launcher (not interactive) and counts the start', async () => {
-    const { terminals, launched, pty, logged } = setup()
+    const { terminals, launched, pty, logged } = setup({ portAnswers: async port => port === 5173 })
     const started = await terminals.devServers.start('s1', { command: 'bun --version && sleep 600' })
     expect(started.reused).toBe(false)
     expect(started.server).toMatchObject({ sessionId: 's1', running: true, sandboxed: true, cwd: workingDir, name: 'Nexgile: bun --version && sleep 600' })
@@ -311,6 +311,9 @@ describe('dev servers through the launcher', () => {
     expect(pty.ptys[0]!.options.env).toMatchObject({ NEXGILE_SANDBOX: 'bwrap', WORKSPACE_SECRET: 's3cret', NEXGILE_SESSION_ID: 's1' })
     // Its tool tells the agent that a command in Bash does not see the ports of servers and terminals
     expect(terminals.devServers.separateNetworks!()).toBe(true)
+    // and a workstream's Run asks the port router for them, not the runner's own localhost (#1260)
+    expect(await terminals.devServers.answers!(5173)).toBe(true)
+    expect(await terminals.devServers.answers!(5046)).toBe(false)
     // The same command again reuses its terminal
     const again = await terminals.devServers.start('s1', { command: 'bun --version && sleep 600' })
     expect(again.reused).toBe(true)

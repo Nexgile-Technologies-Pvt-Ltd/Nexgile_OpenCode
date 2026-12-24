@@ -15,6 +15,7 @@ import type { DevServerHost, DevServerInfo } from '@nexgile/shared/dev-servers'
 import type { ProjectConfig, ProjectRunKind, ProjectRunStatus } from '@nexgile/shared/projects/types'
 import { findServerAddress } from '@nexgile/shared/projects/environment'
 import { expandPath } from '@nexgile/shared/utils'
+import { portAnswers } from '../threads/apps'
 
 /** Lines of output the page shows */
 const OUTPUT_LINES = 40
@@ -70,7 +71,9 @@ async function statusOf(
   const kind = kindOf(config, latest)
   const found = full ? findServerAddress(full.text) : null
   const port = config.environment?.basePort
-  const address = found ?? (latest.running && kind === 'run' && port ? `http://localhost:${port}` : undefined)
+  const expected = !found && latest.running && kind === 'run' ? port : undefined
+  const answers = expected ? await (host.answers ? host.answers(expected) : portAnswers(expected)) : false
+  const address = found ?? (answers ? `http://localhost:${expected}` : undefined)
   return {
     kind,
     command: latest.command,
@@ -79,6 +82,7 @@ async function statusOf(
     exitCode: latest.exitCode,
     startedAt: latest.startedAt,
     ...(address ? { address } : {}),
+    ...(expected && !answers ? { silentPort: expected } : {}),
     output,
   }
 }

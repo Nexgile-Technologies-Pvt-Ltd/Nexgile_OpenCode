@@ -1052,6 +1052,7 @@ const terminals = createRunnerTerminals({
         }
       : null
   },
+  portAnswers: port => portRouter.answers(port),
   appVersion: version,
   inputKeepsBusyMs: Math.max(1_000, Math.round(SHELL_INPUT_KEEPS_BUSY_MS * cfg.timeScale)),
 })

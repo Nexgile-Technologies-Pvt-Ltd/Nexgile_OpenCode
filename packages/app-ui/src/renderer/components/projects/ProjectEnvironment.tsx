@@ -335,7 +335,7 @@ export function ProjectRunBar({ workspaceId, project }: SectionProps) {
     ) : (
       <span className="flex items-center gap-1.5">
         <span className="size-2 shrink-0 animate-pulse rounded-full bg-accent" aria-hidden />
-        {current.kind === 'setup' ? t('projectRun.setupRunning') : t('projectRun.starting')}
+        {current.kind === 'setup' ? t('projectRun.setupRunning') : current.silentPort ? t('projectRun.silentPort', { port: current.silentPort }) : t('projectRun.starting')}
       </span>
     )
   } else if (current) {

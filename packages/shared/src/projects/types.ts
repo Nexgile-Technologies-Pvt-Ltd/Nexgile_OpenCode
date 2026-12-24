@@ -202,8 +202,10 @@ export interface ProjectRunStatus {
   running: boolean;
   exitCode: number | null;
   startedAt: number;
-  /** The app's address, read from its output (else from the base port while it runs). */
+  /** The app's address, read from its output (else the base port, once something answers there). */
   address?: string;
+  /** The base port of an app that runs, names no address and does not answer there (yet): it may ignore PORT. */
+  silentPort?: number;
   /** The last lines of output. */
   output: string;
 }
