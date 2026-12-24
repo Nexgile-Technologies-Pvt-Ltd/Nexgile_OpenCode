@@ -172,8 +172,9 @@ function fromTable(table: ReadTable): { said: Said[]; format: ConfigFlagsFormat;
   })
   if (wide.length === 0) throw new ConfigTableRefused('flags_no_state')
   const said = rows.flatMap(({ number, cells }) => {
-    // the one day of a row is of no environment in particular, unless there is only one
+    // the one day of a row is of no environment in particular, unless there is only one: it is left out, and counted
     const days = wide.length === 1 ? day(cells) : ''
+    if (wide.length > 1 && since >= 0 && cells[since] !== '') unread++
     return wide.map((column): Said => ({ number, flag: cells[flag]!, environment: columns[column]!, ...stateOfWord(cells[column]!), since: days }))
   })
   return { said, format: 'columns', unread }

@@ -67,6 +67,9 @@ describe('a table', () => {
     // the day of the row is that of its only environment, and of none in particular when there are several
     expect(cells(readText('flag,production,since\na,on,2026-03-03\n'))).toEqual([['a', 'production', 'on', '2026-03-03', '']])
     expect(cells(readText('flag,production,test,since\na,on,off,2026-03-03\n'))).toEqual([['a', 'production', 'on', '', ''], ['a', 'test', 'off', '', '']])
+    // and it is said how many were left out for that
+    expect(readText('flag,production,test,since\na,on,off,2026-03-03\nb,on,off,\n').facts.unreadDays).toBe(1)
+    expect(readText('flag,production,since\na,on,2026-03-03\n').facts.unreadDays).toBe(0)
   })
 
   test('a file without environments: the person names one', () => {
