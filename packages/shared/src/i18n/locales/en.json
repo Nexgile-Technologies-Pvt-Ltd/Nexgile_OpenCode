@@ -33105,7 +33105,7 @@
   "web.settings.secrets.openAiSettings": "Open AI settings",
   "web.settings.secrets.priorityHelp": "If a workspace secret and a shared secret have the same name, the workspace uses its own value. Other workspaces are unaffected.",
   "web.settings.secrets.priorityTitle": "Which value takes priority",
-  "web.settings.secrets.providerHelp": "Set provider keys in AI connections. Workspaces ignore secrets that use AI provider variable names.",
+  "web.settings.secrets.providerHelp": "Set provider keys in AI connections. Workspaces ignore secrets named like the variables of an Anthropic, Bedrock, Vertex AI or Foundry connection, such as ANTHROPIC_API_KEY or AWS_ACCESS_KEY_ID.",
   "web.settings.secrets.providerVariable": "A secret named like an AI provider variable (for example ANTHROPIC_API_KEY) is ignored: set the key in AI connections.",
   "web.settings.secrets.replaceConfirm": "{{name}} already exists. Its old value is lost and workspaces get the new one.",
   "web.settings.secrets.replaceDescription": "The new value replaces the old one for every workspace that gets this secret. Neither can be read back.",

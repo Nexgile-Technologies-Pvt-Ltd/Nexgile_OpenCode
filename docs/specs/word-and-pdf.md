@@ -69,15 +69,14 @@ A PDF also has:
 - the same content each time: the same version of the same documents with the same choices gives the same file, byte for
   byte, apart from the date on its first page.
 
-Known limits of both: the words in a diagram can be in Latin, Greek, Cyrillic, Devanagari, Arabic and Japanese letters. The service
-has no font for others, such as Korean, Hebrew and Thai, so a diagram with these is there as its source, and a Chinese
-character that Japanese does not use is an empty box in a diagram. In the text of a Word file
-every script works, because Word brings the fonts.
+Known limits of both: the words in a diagram can be in Latin, Greek, Cyrillic, Devanagari, Arabic, Japanese and Chinese letters. The service
+has no font for others, such as Korean, Hebrew and Thai, so a diagram with these is there as its source. In the text of
+a Word file every script works, because Word brings the fonts.
 
 Known limits of a PDF:
 
-- Its fonts have Latin, Greek, Cyrillic, Devanagari, Arabic and Japanese letters. A document with others, such as Hebrew,
-  Thai, Korean or a Chinese character that Japanese does not use, makes no PDF: the dialog says so, and the Word file can
+- Its fonts have Latin, Greek, Cyrillic, Devanagari, Arabic, Japanese and Chinese letters (simplified and traditional).
+  A document with others, such as Hebrew, Thai or Korean, makes no PDF: the dialog says so, and the Word file can
   still be made. A sign that no font has is a box (□).
 - About 500 pages fit in one: a larger one runs out of memory, and the dialog asks for fewer documents.
 - Headings that leave out a level (a third level right under a first) get the next level for screen readers and

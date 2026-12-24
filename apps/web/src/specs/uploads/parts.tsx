@@ -30,6 +30,17 @@ export function UploadFacts({ version }: { version: CodeImportVersion }) {
   )
 }
 
+/** The name of an upload in documents, answers and every list of repositories. "老系统" is `upload/code-2` there, which nobody guesses. */
+export function UploadFullName({ item }: { item: Pick<CodeImport, 'fullName'> }) {
+  const { t } = useTranslation()
+  if (!item.fullName) return null
+  return (
+    <p className="text-label-sm wrap-anywhere text-foreground/70">
+      {t('specs.uploads.namedAs')} <code className="font-mono" data-upload-full-name="">{item.fullName}</code>
+    </p>
+  )
+}
+
 /** The newest file while it is no version: on its way, being read, or why it was not taken and which of its files that is about. */
 export function PendingCode({ item, sending = false }: { item: Pick<CodeImport, 'latest' | 'current'>; sending?: boolean }) {
   const { t } = useTranslation()

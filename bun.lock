@@ -236,6 +236,7 @@
         "@expo-google-fonts/noto-sans-arabic": "0.4.3",
         "@expo-google-fonts/noto-sans-jp": "0.4.4",
         "@expo-google-fonts/noto-sans-mono": "0.4.2",
+        "@expo-google-fonts/noto-sans-sc": "0.4.4",
         "@expo-google-fonts/noto-sans-symbols-2": "0.4.1",
         "@huggingface/tokenizers": "0.2.0",
         "@hyzyla/pdfium": "3.0.1",
@@ -1080,6 +1081,8 @@
     "@expo-google-fonts/noto-sans-jp": ["@expo-google-fonts/noto-sans-jp@0.4.4", "", {}, "sha512-1vl2U7uYG5JAXGERZaLMXtfOSgyOU4Qhq30OOPrbAHjOu8AW9Pral/qN9Anta9fjd6eVRTijiNqcgy2TowzrDA=="],
 
     "@expo-google-fonts/noto-sans-mono": ["@expo-google-fonts/noto-sans-mono@0.4.2", "", {}, "sha512-Am5TeZeLlqPiDbWH71OprS/LZTuWwvpZ0cEObA9I3/FO2uhZEHgbp+fm/3aDPbEiMNr7xN8YpUAnuyBGuEeHoQ=="],
+
+    "@expo-google-fonts/noto-sans-sc": ["@expo-google-fonts/noto-sans-sc@0.4.4", "", {}, "sha512-LF4+p6xdtgUArufW0K+l9/FeDiXrW8FcEkEbOPIUC5ZnPupeFVA6yY9qCZ0sBrdAeLdlusDhv0R7q2x3onXo3w=="],
 
     "@expo-google-fonts/noto-sans-symbols-2": ["@expo-google-fonts/noto-sans-symbols-2@0.4.1", "", {}, "sha512-jFymG5s4OLlXpy9E9FQvSXpSnf43BIYcJiPXEHSw6LFNvbahkjmUWb/cj4vsX/KdUksGLTPbjB9iRuu8L3yJ8A=="],
 

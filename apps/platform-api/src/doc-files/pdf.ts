@@ -12,13 +12,13 @@ import type { TreeBlock } from '@nexgile/spec-editor'
 import init, { get_font_info, TypstCompilerBuilder } from '@myriaddreamin/typst-ts-web-compiler'
 import type { DocFileHead } from './content.ts'
 import { fontBytes, NoFont, PDF_FONTS } from './fonts.ts'
-import { appendixHeadings, headingsOf, levelShift, type FileItem } from './items.ts'
+import { appendixHeadings, headingsOf, levelShift, textOfTree, type FileItem } from './items.ts'
 import { A4 } from './page-layout.ts'
 import { PdfBody } from './pdf-body.ts'
 import { finishPdf } from './pdf-finish.ts'
 import { builtInEdges, INK, lookSource, type PdfLook } from './pdf-look.ts'
 import { lookOfTemplate } from './pdf-template.ts'
-import { isRightToLeft } from './scripts.ts'
+import { eastAsianLanguage, isRightToLeft } from './scripts.ts'
 import { block, str } from './typst.ts'
 
 export interface PdfResult {
@@ -85,18 +85,22 @@ export async function makePdf(head: DocFileHead, items: readonly FileItem[], tem
   })
   const add = (path: string, code: string) => compiler.add_source(path, shown(code, fonts))
   const start = '#import "/look.typ": *\n'
-  add('/look.typ', lookSource(look))
 
   const shift = levelShift(items)
   const files: string[] = []
   let headings = appendixHeadings(head).length
+  let eastAsian: ReturnType<typeof eastAsianLanguage> = null
   for (const [i, item] of items.entries()) {
     const blocks: readonly TreeBlock[] = await item.blocks()
     headings += headingsOf(item, blocks, shift).length
+    // kana anywhere in the file make its titles Japanese too
+    if (eastAsian !== 'ja') eastAsian = eastAsianLanguage(textOfTree(blocks)) ?? eastAsian
     files.push(`/document${i + 1}.typ`)
     add(files.at(-1)!, `${start}#{\n${body.write(item, i + 1, shift, blocks, await item.parts(blocks))}\n}\n`)
   }
   add('/end.typ', `${start}#{\n${[...head.appendices.map((a) => body.appendix(a)), body.notes()].join('\n')}\n}\n`)
+
+  add('/look.typ', lookSource(look, eastAsian ?? eastAsianLanguage([head.title, ...head.subtitles, head.project].join(' '))))
 
   const [language, region] = head.language.split('-') as [string, string?]
   const line = (text: string, content: string) => (isRightToLeft(text) ? `to-left(${str(language)}, ${content})` : content)

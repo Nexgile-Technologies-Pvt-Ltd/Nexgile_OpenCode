@@ -306,6 +306,14 @@ describe('around the text', () => {
     expect(made.text).toMatch(/abc\ufffdd □ soft\u00adhyphen 🛡/)
   })
 
+  test('Chinese has its own characters, which Japanese writes otherwise or not at all, in the title, a heading, the text and a table', async () => {
+    const made = await make('# 取消未付款订单\n\n系统在三十分钟后关闭订单，并退回优惠券。\n\n| 状态 | 说明 |\n| --- | --- |\n| 已关闭 | 订单超时，買家未付款 |\n', { head: { title: '取消未付款订单' } })
+    const { text } = await pdfFile(made.bytes)
+    // the reader gives a wide comma as a plain one
+    for (const words of ['取消未付款订单', '系统在三十分钟后关闭订单,并退回优惠券。', '状态', '已关闭', '订单超时,買家未付款']) expect(text).toContain(words)
+    expect(text).not.toContain('□')
+  })
+
   test('the appendices are tables under headings, with a line where there is nothing', async () => {
     const made = await pdf('x', { head: EVERYTHING.head! })
     expect(textsOf(made, 'TH').concat(textsOf(made, 'TD'))).toEqual(['Phase', 'Person', 'Design', 'Mia & Co'])

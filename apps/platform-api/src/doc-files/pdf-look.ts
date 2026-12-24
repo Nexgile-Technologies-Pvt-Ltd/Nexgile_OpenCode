@@ -4,6 +4,7 @@
  * used for it (`pdf-template.ts`).
  */
 import type { DocFileHead } from './content.ts'
+import { eastAsianFirst } from './fonts.ts'
 import { textWidthOf, type PageSetup } from './page-layout.ts'
 import { pt, str } from './typst.ts'
 
@@ -26,8 +27,7 @@ export const INK = '1f2937'
 const MUTED = '4b5563'
 
 /** The families in the order a letter is looked for (`fonts.ts`). */
-const FAMILIES = '("Noto Sans", "Amiri", "Noto Sans JP", "Noto Sans Symbols 2", "Noto Emoji")'
-const MONO = '("Noto Sans Mono", "Noto Sans", "Amiri", "Noto Sans JP", "Noto Sans Symbols 2", "Noto Emoji")'
+const families = (eastAsian: 'ja' | 'ko' | 'zh' | null, ...first: string[]): string => `(${[...first, 'Noto Sans', 'Amiri', ...eastAsianFirst(eastAsian), 'Noto Sans Symbols 2', 'Noto Emoji'].map(str).join(', ')})`
 
 /** Type sizes in points of the headings' levels, as in the Word file. */
 const HEADING_SIZES = [16, 14, 12, 11, 11, 11, 10, 10, 10]
@@ -57,14 +57,16 @@ function edge(lines: readonly EdgeLine[]): string {
   return `context { set text(size: 9pt, dir: ltr, fill: rgb("#${MUTED}")); set par(leading: 0.5em, spacing: 0.6em); ${lines.map(row).join('; ')} }`
 }
 
-/** `look.typ`: what every file of the source starts with. */
-export function lookSource(look: PdfLook): string {
+/** `look.typ`: what every file of the source starts with. `eastAsian`: the language of its Han characters, for the title and the header. */
+export function lookSource(look: PdfLook, eastAsian: 'ja' | 'ko' | 'zh' | null = null): string {
   return `
 #let ink = rgb("#${look.ink}")
 #let muted = rgb("#${MUTED}")
 #let line-colour = rgb("#d1d5db")
 #let shade = rgb("#f3f4f6")
-#let mono = ${MONO}
+#let mono = ${families(eastAsian, 'Noto Sans Mono')}
+#let japanese = ${families('ja')}
+#let chinese = ${families('zh')}
 #let sizes = (${HEADING_SIZES.map((n) => `${n}pt`).join(', ')})
 
 #let anchor(name) = [#metadata(none)#label(name)]
@@ -94,7 +96,7 @@ export function lookSource(look: PdfLook): string {
 
 #let look(name, tag, region, dir, body) = {
   set document(title: name, author: (), date: none)
-  set text(font: ${FAMILIES}, size: 10.5pt, lang: tag, region: region, dir: dir, kerning: dir == ltr, fill: ink)
+  set text(font: ${families(eastAsian)}, size: 10.5pt, lang: tag, region: region, dir: dir, kerning: dir == ltr, fill: ink)
   set page(width: ${pt(look.page.width)}, height: ${pt(look.page.height)},
     margin: (top: ${pt(look.page.margins.top)}, right: ${pt(look.page.margins.right)}, bottom: ${pt(look.page.margins.bottom)}, left: ${pt(look.page.margins.left + look.page.margins.gutter)}),
     header-ascent: 35%, footer-descent: 35%,

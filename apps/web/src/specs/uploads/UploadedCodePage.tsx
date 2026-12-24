@@ -37,7 +37,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { designPath, uploadedCodePath, uploadedFilePath, type ImportedFilePlace } from '../paths'
 import { projectAllows } from '../permissions'
 import { comparedVersions, LEFT_OUT_KEYS, readyVersions, uploadProblem } from './model'
-import { DeleteUploadDialog, formatDay, PendingCode, UploadCode } from './parts'
+import { DeleteUploadDialog, formatDay, PendingCode, UploadCode, UploadFullName } from './parts'
 
 interface PageProps {
   org: CurrentOrg
@@ -104,7 +104,7 @@ function CodeView({ org, project, item, asked, client, onChanged }: { org: Curre
       <section aria-labelledby={`${id}-about`} className={SECTION}>
         <h2 id={`${id}-about`} className="text-label-lg font-semibold">{t('specs.uploads.about')}</h2>
         <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.uploads.readOnly')}</p>
-        {item.fullName && <p className="text-label-sm wrap-anywhere">{t('specs.uploads.namedAs')} <code className="font-mono" data-upload-full-name="">{item.fullName}</code></p>}
+        <UploadFullName item={item} />
         {!on && <OffNotice>{t('specs.uploads.off')}</OffNotice>}
         <PendingCode item={item} sending={sending} />
         <div className="flex min-w-0 flex-wrap items-start gap-2 empty:hidden">

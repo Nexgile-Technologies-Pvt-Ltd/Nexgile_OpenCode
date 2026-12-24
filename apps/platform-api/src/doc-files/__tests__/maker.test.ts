@@ -156,6 +156,10 @@ test('a diagram is drawn once; one that is too long, too slow or in letters no f
     expect(drawn!.width).toBeGreaterThan(50)
     expect([...drawn!.bytes.subarray(1, 4)]).toEqual([0x50, 0x4e, 0x47])
     expect(await drawer.draw('flowchart TD\n  A[Zahlung läuft] --> B[支払い]\n  B --> C[مرحبا]\n  C --> D[Оплата ✓ नमस्ते]')).toBe(drawn)
+    // two words of the same length: as empty boxes they would be the same picture
+    const [order, coupon] = [await drawer.draw('flowchart TD\n  A[订单]'), await drawer.draw('flowchart TD\n  A[优惠]')]
+    expect(order!.width).toBe(coupon!.width)
+    expect(Buffer.from(order!.bytes).equals(coupon!.bytes)).toBe(false)
     for (const source of ['flowchart TD\n  A[결제]', 'flowchart TD\n  A[שלום]', 'flowchart TD\n  A[ชำระเงิน]', 'gantt\n  title Plan', '', `flowchart TD\n  A[${'x'.repeat(DIAGRAM_LIMITS.sourceChars)}]`]) {
       expect([source.slice(0, 30), await drawer.draw(source)]).toEqual([source.slice(0, 30), null])
     }

@@ -87,7 +87,8 @@ export class PdfBody {
   /** One document: what it adds above itself, and its blocks. */
   write(item: Pick<FileItem, 'group' | 'title' | 'line'>, index: number, shift: number, blocks: readonly TreeBlock[], parts: DocumentParts): string {
     this.parts = parts
-    this.eastAsian = eastAsianLanguage(textOfTree(blocks)) ?? 'ja'
+    // a document without any keeps the language of the one before: the tables at the end follow the last
+    this.eastAsian = eastAsianLanguage(textOfTree(blocks)) ?? this.eastAsian
     this.take(parts.comments, blocks, item.title)
     const out: string[] = ['pagebreak(weak: true)']
     if (item.group !== null) out.push(this.plainHeading(item.group, 1))
@@ -182,7 +183,7 @@ export class PdfBody {
         const words = this.breakable(run.text)
         if (tag === this.tag) return [str(words)]
         const [, before, inside, after] = /^([^\p{L}\p{N}]*)([\s\S]*?)([^\p{L}\p{M}\p{N}]*)$/u.exec(words)!
-        return [...(before ? [str(before)] : []), ...(inside ? [`text(lang: ${str(tag)}, region: none, ${run.script === 'right_to_left' ? 'kerning: false, ' : ''}${str(inside!)})`] : []), ...(after ? [str(after)] : [])]
+        return [...(before ? [str(before)] : []), ...(inside ? [`text(lang: ${str(tag)}, region: none, ${tag === 'zh' ? 'font: chinese, ' : tag === 'ja' ? 'font: japanese, ' : ''}${run.script === 'right_to_left' ? 'kerning: false, ' : ''}${str(inside!)})`] : []), ...(after ? [str(after)] : [])]
       }),
     )
   }

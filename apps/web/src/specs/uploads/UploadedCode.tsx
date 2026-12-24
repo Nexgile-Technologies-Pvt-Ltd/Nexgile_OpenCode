@@ -25,7 +25,7 @@ import { OffNotice } from '../database/parts'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import { uploadedCodePath } from '../paths'
 import { CODE_UPLOAD_GUIDE_URL, uploadProblem, uploadsOf } from './model'
-import { DeleteUploadDialog, PendingCode, UploadCode, UploadFacts, type UploadsClient } from './parts'
+import { DeleteUploadDialog, PendingCode, UploadCode, UploadFacts, UploadFullName, type UploadsClient } from './parts'
 
 const LINK = 'font-medium text-accent underline underline-offset-4'
 
@@ -87,6 +87,7 @@ export function UploadedCode({ orgId, orgSlug, projectId, projectKey, client, on
                   <span {...nameProps(item.name, 200)} />
                 </ShellLink>
                 {item.current && <UploadFacts version={item.current} />}
+                <UploadFullName item={item} />
               </div>
               <PendingCode item={item} sending={sending === item.id} />
               <div className="flex min-w-0 flex-wrap items-start gap-2">
@@ -151,6 +152,7 @@ export function UploadedCodePanel({ orgId, orgSlug, projectId, projectKey, clien
           <li key={item.id} className="flex min-w-0 flex-col gap-1 px-4 py-3 sm:px-5" data-uploads-panel-item={item.id}>
             <ShellLink href={uploadedCodePath(orgSlug, projectKey, item.id)} className={`w-fit max-w-full text-label-sm wrap-anywhere ${LINK}`}><span {...nameProps(item.name, 200)} /></ShellLink>
             <UploadFacts version={item.current!} />
+            <UploadFullName item={item} />
           </li>
         ))}
       </ul>

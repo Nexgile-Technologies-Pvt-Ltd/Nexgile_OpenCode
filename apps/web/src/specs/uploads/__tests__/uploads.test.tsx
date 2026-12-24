@@ -28,7 +28,7 @@ import {
   uploadsOf,
   versionOfTag,
 } from '../model'
-import { PendingCode, SendingLine, UploadFacts } from '../parts'
+import { PendingCode, SendingLine, UploadFacts, UploadFullName } from '../parts'
 import { PART_RETRIES_MS, uploadCode, UploadPickError } from '../upload'
 
 const words = enWords as Record<string, string>
@@ -236,6 +236,13 @@ describe('words', () => {
     expect(at('uploading')).toContain('The upload of shop-3.zip is not finished.')
     expect(at('uploading', true)).toBe('')
     expect(render(<PendingCode item={CODE} />)).toBe('')
+  })
+
+  test('the name it has in documents and lists, which its own name does not tell when it is Chinese; none before a version is ready', () => {
+    const at = (fullName: string | null) => render(<UploadFullName item={{ fullName }} />)
+    expect(at('upload/code-2')).toContain('Documents and answers name it')
+    expect(at('upload/code-2')).toContain('data-upload-full-name="">upload/code-2</code>')
+    expect(at(null)).toBe('')
   })
 
   test('a version in a line: its number, name and day, the same day in every time zone', () => {
