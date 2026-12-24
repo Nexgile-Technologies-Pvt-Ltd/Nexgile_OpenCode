@@ -1231,8 +1231,8 @@ the same in other words, or in another language. It does this on our own servers
 company for it.
 
 - A new file is found by its words as soon as it is Ready. What its passages are about is ready within a minute for a
-  file of up to about 60 passages (some 20 pages), later for a longer one: about a second a passage. Files from
-  before the update follow in the background.
+  file of up to about 60 passages (some 20 pages), later for a longer one: about a second a passage. Short files go before
+  long ones that were uploaded with them. Files from before the update follow in the background.
 - Nothing has to be set, and a file never fails because of it. Deleting a file, or a version replacing it, removes these
   readings with the text.
 

@@ -729,7 +729,8 @@ Lines that look like a secret are hidden and the rest of the file is read (DRD-9
 
 The job `knowledge.embed` runs on the worker every 15 seconds, for up to 50. It computes the passages of the file that
 changed last and still misses vectors, 16 at a time, and marks the file (`knowledge_files.vectors_model`) when it has all
-of them. Files older than 15 minutes get `KNOWLEDGE_EMBED_FILL_PERCENT` of the time. The model runs in processes of its own,
+of them. Of the files of the last day those with up to 64 passages come first, then those with up to 256 and 1,024, so that
+nothing short waits behind a manual. Files older than 15 minutes get `KNOWLEDGE_EMBED_FILL_PERCENT` of the time. The model runs in processes of its own,
 at most two beside a service that has it: one for passages, at a low priority and ended a minute after the last one, and
 one for questions.
 

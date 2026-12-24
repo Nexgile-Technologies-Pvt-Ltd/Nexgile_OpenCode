@@ -13,7 +13,7 @@ import { createProject, DEFAULT_SPECS_LIMITS, type SpecsContext } from '../../..
 import { chunkMarkdown } from '../../chunker.ts'
 import { replaceChunks } from '../../ingest.ts'
 import { EmbedUnavailable, type KnowledgeEmbedder } from '../embedder.ts'
-import { createEmbedFiller, EMBED_BATCH, type EmbedFillDeps } from '../fill.ts'
+import { createEmbedFiller, EMBED_BATCH, SIZES, type EmbedFillDeps } from '../fill.ts'
 
 setDefaultTimeout(60_000)
 const vector = await serverHasVector()
@@ -133,6 +133,16 @@ describe.skipIf(!vector)('knowledge.embed', () => {
     const order = model.asked.map((t) => t.split(' ')[0]!).filter((x, i, all) => x !== all[i - 1])
     expect(order).toEqual(['Older', 'New', 'Older', 'Oldest'])
     expect((await state()).every((s) => s.vectors === s.chunks && s.model !== null)).toBe(true)
+  })
+
+  test('a short file uploaded with a long one does not wait behind it, and the long one goes on after it', async () => {
+    await aFile('B', 'policy.md', sections('Policy', 1), 3)
+    await aFile('A', 'last-week.md', sections('Week', 1), 7 * 24 * 60)
+    await aFile('A', 'manual.md', sections('Manual', SIZES[0] + EMBED_BATCH), 1)
+    const model = pretend()
+    expect(await filler(model).run()).toMatchObject({ files: 3, ended: 'done' })
+    const order = model.asked.map((t) => t.split(' ')[0]!).filter((x, i, all) => x !== all[i - 1])
+    expect(order).toEqual(['Policy', 'Manual', 'Week'])
   })
 
   test('stopped after any batch and started again, no passage is computed twice', async () => {

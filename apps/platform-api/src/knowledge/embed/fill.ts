@@ -3,7 +3,8 @@
  * `knowledge.embed` on the worker. One job serves new files and those from before the search by meaning: a look takes the
  * file changed last that still misses vectors (`vectors_model` null), computes a few of its passages, stores them, and
  * looks again. So a file just uploaded comes next, whatever else is waiting, and what is stored is never computed again,
- * after a restart either. A file is `ready` and found by words all the while.
+ * after a restart either. A file is `ready` and found by words all the while. Of the files of the last day the short ones
+ * go first (SIZES): a manual of 900 pages takes most of an hour, and what was uploaded with it would wait behind it.
  *
  * - The job runs every 15 seconds and goes on for up to 50; one run at a time in an instance. Several workers share the
  *   files: each holds one for a few minutes (`vectors_until`), and one that died gives it back by that.
@@ -32,6 +33,8 @@ export const EMBED_RUN_MS = 50_000
 export const EMBED_BATCH = 16
 /** A file that became ready within this time is computed without a rest. */
 export const FRESH_MINUTES = 15
+/** Passages up to which files of the last day are of one size: they go by size, and the newest of a size comes first. */
+export const SIZES = [64, 256, 1024] as const
 /** A worker holds a file for this long at most. */
 const HOLD_MINUTES = 5
 /** While resting, a newer file is looked for this often. */
@@ -66,7 +69,7 @@ interface Claimed {
 
 type RunContext = Pick<JobContext, 'db' | 'signal' | 'log'>
 
-/** Takes the newest file that misses vectors for this worker, or null when there is none. */
+/** Takes the next file that misses vectors for this worker, the short ones of the last day first, or null when there is none. */
 async function claimFile(db: Pick<Db, 'system'>, input: { freshOnly: boolean; without: readonly string[] }): Promise<Claimed | null> {
   const rows = await db.system(
     'knowledge.embed',
@@ -78,7 +81,10 @@ async function claimFile(db: Pick<Db, 'system'>, input: { freshOnly: boolean; wi
           and (f.vectors_until is null or f.vectors_until < now())
           and (not ${input.freshOnly} or f.updated_at > now() - make_interval(mins => ${FRESH_MINUTES}))
           and not (f.org_id = any(${`{${input.without.join()}}`}::uuid[]))
-        order by f.updated_at desc limit 1 for update skip locked
+        order by case when f.updated_at < now() - interval '1 day' then ${SIZES.length + 1}
+            else width_bucket(coalesce((select c.ordinal from knowledge_chunks c where c.file_id = f.id order by c.version desc, c.ordinal desc limit 1), 0), ${`{${SIZES.join()}}`}::int[]) end,
+          f.updated_at desc
+        limit 1 for update skip locked
       )
       returning org_id as "orgId", id as "fileId", updated_at > now() - make_interval(mins => ${FRESH_MINUTES}) as fresh`,
     { name: 'knowledge.embed.claim' },
