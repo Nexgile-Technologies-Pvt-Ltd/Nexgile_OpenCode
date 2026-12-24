@@ -7,6 +7,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { LOST_PROGRAM_LIMITS as L, PlatformApiError, PROGRAM_FIELD_KINDS, PROGRAM_SESSION_ERRORS, WANTED_KINDS, type LostProgram, type ProgramScreenJson } from '@nexgile/platform-client'
+import { wantedThings } from '@nexgile/spec-model/program-screens'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { source } from '../../sources/__tests__/fixtures'
 import { observationHref, SourceItem } from '../../sources/SourceList'
@@ -32,7 +33,7 @@ describe('in words', () => {
     const of = (over: Parameters<typeof want>[0]) => said(wantedWords(want(over), 'New invoice'))
     expect(of({ kind: 'start', screenId: null, name: null, missing: null })).toBe('The first screen of the program')
     expect(of({ kind: 'screen', name: 'Refund', missing: null })).toBe('The screen “Refund”, which “New invoice” leads to')
-    expect(of({ kind: 'leads', name: null, button: 'Cancel', missing: null })).toBe('Where the button “Cancel” on “New invoice” leads')
+    expect(of({ kind: 'leads', name: 'Cancel', missing: null })).toBe('Where the button “Cancel” on “New invoice” leads')
     expect(of({ missing: 'both' })).toBe('The limit of “Amount” on “New invoice”: a value it takes, and one it refuses')
     expect(of({ missing: 'taken' })).toBe('The limit of “Amount” on “New invoice”: a value it takes')
     expect(of({ missing: 'refused' })).toBe('The limit of “Amount” on “New invoice”: a value it refuses')
@@ -40,6 +41,16 @@ describe('in words', () => {
     expect(of({ kind: 'picture', name: null, missing: null })).toBe('A picture of “New invoice”')
     // a name with markup is text
     expect(said(wantedWords(want({ name: '<b>&</b>' }), 'A “B”'))).toContain('“<b>&</b>” on “A “B””')
+  })
+  test('the list that is made from the screens names every button, field and screen that it is about', () => {
+    const seen = { id: id(1), name: '主菜单', fields: [{ name: '金额', kind: 'number' as const, maxLength: 6, options: [] }], buttons: [{ name: '1 开票 Invoice', leadsTo: null }, { name: '2 退票', leadsTo: '退票 Refund' }], messages: [], hasPicture: false, tries: [] }
+    expect(wantedThings([seen]).map((w) => said(wantedWords(w, seen.name)))).toEqual([
+      'Where the button “1 开票 Invoice” on “主菜单” leads',
+      'The screen “退票 Refund”, which “主菜单” leads to',
+      'The limit of “金额” on “主菜单”: a value it takes, and one it refuses',
+      'What happens when “金额” on “主菜单” is left empty',
+      'A picture of “主菜单”',
+    ])
   })
   test('every way a session ends has a sentence, and who stopped it is named', () => {
     const sentences = PROGRAM_SESSION_ERRORS.map((error) => said(sessionWords(session({ status: error === 'stopped' ? 'stopped' : 'failed', error })))!)
