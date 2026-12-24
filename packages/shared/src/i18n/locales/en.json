@@ -29983,6 +29983,8 @@
   "threads.pr.checks.passing": "Checks pass",
   "threads.pr.checks.pending": "Checks running",
   "threads.pr.conflict": "Conflicts with its base",
+  "threads.pr.created": "{{requestTitle}} is open",
+  "threads.pr.createdHint": "Its card is below the thread's last report in the chat.",
   "threads.pr.gone": "Its thread is no longer in this workstream.",
   "threads.pr.inRepo": "In {{repo}}",
   "threads.pr.line": "#{{pr}} · {{status}}",

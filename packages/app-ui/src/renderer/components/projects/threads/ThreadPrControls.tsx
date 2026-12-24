@@ -6,6 +6,7 @@
 
 import * as React from 'react'
 import { useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, GitMerge, GitPullRequest, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -51,12 +52,23 @@ function cleanError(err: unknown): string {
 
 /**
  * THR-15: a button of a thread's pull request. **Review PR** opens the address the app gives back
- * (only a PR's https address); the others act in the app.
+ * (only a PR's https address); the others act in the app. **Create PR** says which one it opened: its
+ * card stands below the thread's last report, often far from the button that was pressed.
  */
-export async function threadPrAction(action: ThreadPrButton, workspaceId: string, projectSlug: string, threadId: string, t: (key: string) => string): Promise<void> {
+export async function threadPrAction(action: ThreadPrButton, workspaceId: string, projectSlug: string, threadId: string, t: TFunction): Promise<void> {
   try {
     const result = await window.electronAPI.threads.prAction(workspaceId, projectSlug, threadId, action)
     if (result.openUrl) await window.electronAPI.openUrl(result.openUrl)
+    if (action === 'create_pr' && result.pr) {
+      const { number, url } = result.pr
+      toast.success(t('threads.pr.created', { requestTitle: t(threadPrLabelKeys(url).title, { pr: number }) }), {
+        description: t('threads.pr.createdHint'),
+        action: {
+          label: t(threadPrButtonKeys('review_pr', url).label),
+          onClick: () => { void threadPrAction('review_pr', workspaceId, projectSlug, threadId, t) },
+        },
+      })
+    }
   } catch (err) {
     toast.error(t('threads.pr.actionFailed'), { description: cleanError(err) })
   }
