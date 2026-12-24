@@ -20,4 +20,10 @@ describe('languageIdForPath', () => {
     expect(languageIdForPath('copy/PAYROLL.CPY', LANGUAGES)).toBe('plaintext')
     expect(languageIdForPath('copy/PAYROLL.CPY', [...LANGUAGES, { id: 'cobol', extensions: ['.cbl', '.cpy'] }])).toBe('cobol')
   })
+
+  test('a page of Grails is HTML, unless an extension brings its language', () => {
+    expect(languageIdForPath('grails-app/views/order/show.gsp', LANGUAGES)).toBe('html')
+    expect(languageIdForPath('order/show.gsp', [...LANGUAGES, { id: 'gsp', extensions: ['.gsp'] }])).toBe('gsp')
+    expect(languageIdForPath('order/show.gsp', [{ id: 'python', extensions: ['.py'] }])).toBe('plaintext')
+  })
 })

@@ -86,7 +86,7 @@ const COMMENTS: ReadonlyArray<{ of: ReadonlySet<string>; line: RegExp | null; bl
   { of: languages('js jsx mjs cjs ts tsx mts cts vue svelte java kt kts scala groovy go rs c h cc cpp cxx hpp cs swift dart php m mm proto sol css scss less apex cls trigger'), line: /^\s*\/\//, block: ['/*', '*/'] },
   { of: languages('py rb sh bash zsh pl pm r ex exs jl ps1 yml yaml toml tf php conf properties graphql'), line: /^\s*#(?:\s|$)/, block: null },
   { of: languages('sql pls plsql pks pkb pck pkg tps tpb typ trg plb prc fnc ddl dml psql lua hs adb ads'), line: /^\s*--(?:\s|$)/, block: ['/*', '*/'] },
-  { of: languages('html htm xml xhtml jsp aspx cshtml vue svelte'), line: null, block: ['<!--', '-->'] },
+  { of: languages('html htm xml xhtml jsp gsp aspx cshtml vue svelte'), line: null, block: ['<!--', '-->'] },
   { of: languages('vb vbs bas frm'), line: /^\s*'/, block: null },
 ]
 

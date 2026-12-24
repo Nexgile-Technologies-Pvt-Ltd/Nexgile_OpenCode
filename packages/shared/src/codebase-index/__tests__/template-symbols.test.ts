@@ -53,6 +53,28 @@ describe('two files of each type', () => {
     ['tags/b.tagx', `<form:form modelAttribute="order"><form:input path="total"/></form:form>`, ['1 form order [total]']],
     ['tags/a.tagf', `<c:if test="\${user.admin}">x</c:if>`, ['1 condition user.admin']],
     ['tags/b.tagf', `<c:if test="\${user.name != null}">x</c:if>`, []],
+    ['grails-app/views/order/show.gsp', `<%@ page import="com.acme.OrderState" %>
+%{-- <g:if test="\${order.total > 900}">an old rule</g:if> --}%
+<g:if test="\${order.total > 500 && order.state == OrderState.OPEN}">needs a second name</g:if>
+<g:elseif test="\${editable}">edit</g:elseif>
+<g:if test="\${flash.message}">said</g:if>
+<sec:ifAnyGranted roles="ROLE_MANAGER,ROLE_OWNER">
+  <g:form controller="order" action="approve" method="post">
+    <g:hiddenField name="id" value="\${order.id}"/>
+    <g:textField name="comment"/>
+  </g:form>
+</sec:ifAnyGranted>
+<g:form class="validate">
+  <g:select name="reason" from="\${reasons}"/>
+  <g:actionSubmit action="cancel" value="Cancel the order"/>
+  <g:actionSubmit action="hold" value="Hold it"/>
+</g:form>
+<g:form action="search"><input type="text" name="q"></g:form>
+<% if (order.customer.blocked && order.total > 0) { %>blocked<% } %>`,
+      ['3 condition order.total > 500 && order.state == OrderState.OPEN', '4 condition editable', '6 condition ifAnyGranted ROLE_MANAGER,ROLE_OWNER',
+        '7 form order/approve [id comment]', '12 form cancel [reason hold]', '17 form search [q]', '18 condition order.customer.blocked && order.total > 0']],
+    ['grails-app/views/order/_row.gsp', `<g:each in="\${orders}" var="o"><tr class="\${o.odd ? 'odd' : 'even'}"><td>\${o.name}</td></tr></g:each>
+<g:uploadForm controller="import" action="save"><input type="file" name="sheet"/></g:uploadForm><g:textField name="outside"/>`, ['2 form import/save [sheet]']],
     ['WEB-INF/shop.tld', `<taglib>
   <short-name>shop</short-name>
   <tag>
@@ -209,7 +231,7 @@ function money($cents) {`,
   }
 
   it('names every language of the reader', () => {
-    expect(TEMPLATE_LANGUAGES.length).toBe(19)
+    expect(TEMPLATE_LANGUAGES.length).toBe(20)
   })
 })
 

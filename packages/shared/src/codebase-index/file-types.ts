@@ -133,6 +133,8 @@ export const FILE_TYPES: readonly FileType[] = [
   { language: 'HTML', group: 'page', extensions: ['html', 'htm'], index: true, graph: 'html' },
   { language: 'HTML template', group: 'page', extensions: ['tmpl', 'gohtml'], index: false, graph: 'html' },
   { language: 'JSP', group: 'page', extensions: ['jsp', 'jspx', 'jspf', 'tag', 'tagx', 'tagf'], index: true },
+  // The pages of Grails
+  { language: 'GSP', group: 'page', extensions: ['gsp'], index: true },
   { language: 'JSP tag library', group: 'page', extensions: ['tld'], index: true },
   { language: 'Facelets', group: 'page', extensions: ['xhtml'], index: true },
   { language: 'FreeMarker', group: 'page', extensions: ['ftl', 'ftlh', 'ftlx'], index: true, graph: 'html' },

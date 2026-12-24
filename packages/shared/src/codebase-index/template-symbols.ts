@@ -1,5 +1,5 @@
 /**
- * The definitions in pages and templates (CIX-3): JSP and its tag files, FreeMarker, Velocity and Facelets, the
+ * The definitions in pages and templates (CIX-3): JSP and its tag files, GSP, FreeMarker, Velocity and Facelets, the
  * templates of Ruby, JavaScript, PHP, Python, Liquid and ColdFusion, and the pages of Salesforce (CIX-7).
  *
  * Three things are kept of a page, because people ask for them and a page has no other names:
@@ -166,6 +166,11 @@ class Page {
     if (fields.length < FIELDS_MAX && !fields.includes(wanted)) fields.push(wanted)
   }
 
+  /** What else a form can do, by a button of it that names an action. */
+  button(action: string | undefined): void {
+    if (action !== this.form?.name) this.field(action)
+  }
+
   result(): CodeSymbol[] {
     return this.out.map((s, i) => [s, i] as const).sort((a, b) => a[0].line - b[0].line || a[1] - b[1]).map(([s]) => s)
   }
@@ -195,22 +200,41 @@ function target(raw: string): string {
 // ── tags ────────────────────────────────────────────────────────────────────
 
 const localName = (tag: Tag): string => tag.name.slice(tag.name.lastIndexOf(':') + 1).toLowerCase()
-const FIELD_TAG_RE = /^(?:cf)?(?:input\w*|select\w*|text|textarea|textfield|inputtext\w*|checkbox\w*|radio\w*|password|hidden|file|multibox)$/
+const FIELD_TAG_RE = /^(?:cf)?(?:input\w*|select\w*|text|textarea|textfield|inputtext\w*|checkbox\w*|radio\w*|password(?:field)?|hidden(?:field)?|file|multibox)$/
 /** A tag of a library that shows its content to some people only: Spring Security, Shiro, and what a team wrote alike. */
-const SECURITY_TAG_RE = /^(?:(?:has|lacks|if|is|not|check)?(?:any|all)?(?:roles?|permissions?|privileges?|authority|authorized|authenticated)|has(?:any|all)(?:roles|permissions)|authorize\w*|accesscontrollist|secured?|restricted|guest|user)$/
+const SECURITY_TAG_RE = /^(?:if(?:any|all|not)granted|(?:has|lacks|if|is|not|check)?(?:any|all)?(?:roles?|permissions?|privileges?|authority|authorized|authenticated)|has(?:any|all)(?:roles|permissions)|authorize\w*|accesscontrollist|secured?|restricted|guest|user)$/
 const SECURITY_ATTRIBUTES = ['access', 'ifanygranted', 'ifallgranted', 'ifnotgranted', 'url', 'haspermission', 'role', 'roles', 'permission', 'permissions', 'name', 'code', 'value'] as const
 /** Struts' `<logic:equal name="user" property="role" value="MANAGER">`. */
 const LOGIC_TAGS: Record<string, string> = { equal: '==', notequal: '!=', greaterthan: '>', greaterequal: '>=', lessthan: '<', lessequal: '<=' }
 
+/** A button of Grails, or of the tags a team wrote like it, that names the action its form is sent to. */
+const GRAILS_BUTTON_RE = /^g:\w*submit\w*$/i
+
+/** Grails sends a form to an action of a controller: `<g:form controller="order" action="approve">` is `order/approve`. */
+const grailsAction = (tag: Tag): string | undefined => [tag.get('controller'), tag.get('action')].filter(Boolean).join('/') || undefined
+
+/** `<g:form><g:actionSubmit action="approve"/>`: only the button says where the form goes. */
+function firstButton(form: string): string | undefined {
+  let action: string | undefined
+  eachTag(form, tag => {
+    if (GRAILS_BUTTON_RE.test(tag.name)) action ??= grailsAction(tag)
+  })
+  return action
+}
+
 /** The conditions, forms and fields that the tags of a page hold. */
 function readTags(page: Page, coldFusion = false): void {
-  const closed = [...page.text.matchAll(/<\/(?:[\w.-]{1,40}:)?(?:cf)?form\s*>/gi)].map(m => m.index)
+  const closed = [...page.text.matchAll(/<\/(?:[\w.-]{1,40}:)?(?:cf|upload)?form\s*>/gi)].map(m => m.index)
   let next = 0
   page.endForm()
   eachTag(page.text, tag => {
     for (; next < closed.length && closed[next]! < tag.end; next++) page.endForm()
     const name = localName(tag)
     const named = tag.name.includes(':')
+    if (named && /^(?:upload)?form$/.test(name) && tag.name.toLowerCase().startsWith('g:')) {
+      page.startForm(tag.line, grailsAction(tag) ?? firstButton(page.text.slice(tag.end, closed[next])), tag.get('url'), tag.get('id'), tag.get('name'))
+      return
+    }
     if (name === 'form' || name === 'cfform') {
       // `action="<c:url value="/orders/approve"/>"`: the quotes inside end the attribute early
       const inner = /\baction\s*=\s*"<\w+:url\s[^<>"]*\bvalue\s*=\s*"([^"<>]*)"/i.exec(tag.source)?.[1]
@@ -220,6 +244,7 @@ function readTags(page: Page, coldFusion = false): void {
     if (FIELD_TAG_RE.test(name)) page.field(tag.get('name') ?? tag.get('path') ?? tag.get('property') ?? tag.get('id'))
     // JSF names what a form does on its button
     else if (named && /^command(?:button|link)$/.test(name)) page.field(conditionText(tag.get('action') ?? ''))
+    else if (GRAILS_BUTTON_RE.test(tag.name)) page.button(grailsAction(tag))
     if (coldFusion && (name === 'cfif' || name === 'cfelseif')) page.condition(tag.source.replace(/^<\w+\s*/, '').replace(/\/?>$/, ''), tag.line)
     else if (coldFusion && name === 'cffunction' && tag.get('name')) page.define(tag.get('name')!, tag.line)
     else if (tag.name.toLowerCase() === 'aura:method' && tag.get('name')) page.define(tag.get('name')!, tag.line)
@@ -321,6 +346,14 @@ function readJava(page: Page, codeOf: CodeReader): void {
   // the same in a page that is XML
   eachBlock(page.text, '<jsp:declaration>', '</jsp:declaration>', (code, at) => readDeclaration(page, code, at, codeOf))
   eachBlock(page.text, '<jsp:scriptlet>', '</jsp:scriptlet>', (code, at) => readBraceCode(page, code, at))
+  readTags(page)
+}
+
+/** Groovy Server Pages (Grails): JSP's marks, with Groovy between them. */
+function readGroovyPage(page: Page): void {
+  eachBlock(page.text, '<%', '%>', (code, at) => {
+    if (code[0] !== '@' && code[0] !== '=') readBraceCode(page, code, at)
+  })
   readTags(page)
 }
 
@@ -472,12 +505,14 @@ interface TemplateLanguage {
 
 const HTML_COMMENT = ['<!--', '-->'] as const
 const JSP_COMMENTS = [['<%--', '--%>'], HTML_COMMENT] as const
+const GSP_COMMENTS = [['%{--', '--}%'], ...JSP_COMMENTS] as const
 const PERCENT_TAGS: TemplateLanguage = { comments: [['{#', '#}'], ['{% comment %}', '{% endcomment %}'], HTML_COMMENT], read: readPercentTags }
 const MUSTACHE: TemplateLanguage = { comments: [['{{!--', '--}}'], ['{{!', '}}'], HTML_COMMENT], read: readMustache }
 
 /** By the language's name in the table of file types. */
 const LANGUAGES: Record<string, TemplateLanguage> = {
   'JSP': { comments: JSP_COMMENTS, notes: JSP_COMMENTS, read: readJava },
+  'GSP': { comments: GSP_COMMENTS, notes: GSP_COMMENTS, read: readGroovyPage },
   'JSP tag library': { comments: [HTML_COMMENT], notes: [HTML_COMMENT], read: readTagLibrary },
   'Facelets': { comments: [HTML_COMMENT], notes: [HTML_COMMENT], read: page => readTags(page) },
   'Visualforce': { comments: [HTML_COMMENT], notes: [HTML_COMMENT], read: page => readTags(page) },

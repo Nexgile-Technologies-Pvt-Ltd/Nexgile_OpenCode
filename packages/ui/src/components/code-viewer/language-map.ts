@@ -54,7 +54,7 @@ const HIGHLIGHTED: Record<string, string> = {
   R: 'r', Julia: 'julia', Elixir: 'elixir', Erlang: 'erlang', 'Erlang application': 'erlang', Clojure: 'clojure', Elm: 'elm', Haskell: 'haskell', OCaml: 'ocaml',
   Zig: 'zig', Nim: 'nim', 'V or Verilog': 'v', Solidity: 'solidity', Shell: 'shell', PowerShell: 'powershell', 'Windows batch': 'bat',
   'Pascal and Delphi': 'pascal', COBOL: 'cobol', Assembler: 'asm', ABAP: 'abap', Apex: 'apex', SAS: 'sas',
-  'Protocol Buffers': 'proto', GraphQL: 'graphql', HTML: 'html', 'HTML template': 'html', JSP: 'html', 'JSP tag library': 'xml',
+  'Protocol Buffers': 'proto', GraphQL: 'graphql', HTML: 'html', 'HTML template': 'html', JSP: 'html', GSP: 'html', 'JSP tag library': 'xml',
   Facelets: 'html', ERB: 'erb', EJS: 'html', Haml: 'haml', Pug: 'pug', Handlebars: 'handlebars', Mustache: 'handlebars',
   Jinja: 'jinja', Twig: 'twig', Liquid: 'liquid', 'ASP.NET Web Forms': 'html', Razor: 'razor', XAML: 'xml', CSS: 'css', SVG: 'xml',
   SQL: 'sql', 'PL/SQL': 'plsql', Prisma: 'prisma', XML: 'xml', 'XML Schema': 'xml', JSON: 'json', Jupyter: 'json', YAML: 'yaml', TOML: 'toml',
