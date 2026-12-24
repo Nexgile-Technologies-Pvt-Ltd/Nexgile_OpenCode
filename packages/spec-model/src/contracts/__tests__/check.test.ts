@@ -250,3 +250,31 @@ describe('names and paths', () => {
     expect(sniffContractFormat('name: openapi\n')).toBeNull();
   });
 });
+
+describe('a contract in a .json file', () => {
+  const json = (text: string, path = 'checkout/api/orders.json') => checkContract(path, text).problems.map((p) => `${p.line}:${p.column} ${p.code}`);
+  const HEAD_JSON = '{\n  "openapi": "3.1.0",\n  "info": {"title": "a \\"b\\" \\u00e9", "version": "1"},\n';
+
+  it('has to be JSON: what only YAML takes is an error where it stands', () => {
+    expect(json(`${HEAD_JSON}  "paths": {}\n}\n`)).toEqual([]);
+    expect(json(`${HEAD_JSON}  "paths": {},\n}\n`)).toEqual(['5:1 CONTRACT_JSON']);
+    expect(json(`${HEAD_JSON}  "paths": {}, # none yet\n  "x-a": [1, -2.5e3, true, null]\n}\n`)).toEqual(['4:16 CONTRACT_JSON']);
+    expect(json(`${HEAD_JSON}  "paths": {},\n  'x-a': 1\n}\n`)).toEqual(['5:3 CONTRACT_JSON']);
+    expect(json(`${HEAD_JSON}  "paths": {},\n  "x-a": 01\n}\n`)).toEqual(['5:10 CONTRACT_JSON']);
+    expect(json(`${HEAD_JSON}  "paths": {},\n  "x-a": plain\n}\n`)).toEqual(['5:10 CONTRACT_JSON']);
+    expect(json(`${HEAD_JSON}  "paths": {},\n  "x-a": "two\n   lines"\n}\n`)).toEqual(['5:14 CONTRACT_JSON']);
+    expect(json(HEAD.concat('paths: {}\n'))).toEqual(['1:1 CONTRACT_JSON']);
+  });
+
+  it('is not looked at so when the file is YAML, starts with a byte order mark, or cannot be read at all', () => {
+    expect(json(`${HEAD_JSON}  "paths": {},\n}\n`, PATH)).toEqual([]);
+    expect(json(`\ufeff${HEAD_JSON}  "paths": {}\n}\n`)).toEqual([]);
+    expect(json('{"openapi": "3.1.0", "info": {')).toEqual([expect.stringContaining('CONTRACT_SYNTAX')]);
+  });
+
+  it('finds a mistake at the end of a text of 1 MB in well under a second', () => {
+    const started = performance.now();
+    expect(json(`${HEAD_JSON}  "paths": {},\n  "x-a": "${'a\\n'.repeat(350_000)}",\n}\n`)).toEqual(['6:1 CONTRACT_JSON']);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+});

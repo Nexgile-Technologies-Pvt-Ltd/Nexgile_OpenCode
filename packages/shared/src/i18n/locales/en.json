@@ -12244,6 +12244,7 @@
   "specs.contracts.problems.CONTRACT_DUPLICATE_ROUTE": "\"{{path}}\" is the same route as \"{{other}}\".",
   "specs.contracts.problems.CONTRACT_EMPTY": "The file is empty.",
   "specs.contracts.problems.CONTRACT_FORMAT": "The file does not describe an API: it has no \"openapi\" or \"asyncapi\" line.",
+  "specs.contracts.problems.CONTRACT_JSON": "This is not JSON from here on, and the name of the file ends in .json. Correct it, or rename the file to .yaml.",
   "specs.contracts.problems.CONTRACT_NOT_CHECKED": "This API contract was not checked: checking it took too long.",
   "specs.contracts.problems.CONTRACT_PATH_PARAMETER": "The path names \"{{name}}\", but {{route}} declares no path parameter with this name.",
   "specs.contracts.problems.CONTRACT_PATH_PARAMETER_UNUSED": "The path parameter \"{{name}}\" is not in the path \"{{route}}\".",

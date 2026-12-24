@@ -28,6 +28,7 @@ export interface JsonObject {
 
 export type ContractProblemCode =
   | 'CONTRACT_SYNTAX'
+  | 'CONTRACT_JSON'
   | 'CONTRACT_DUPLICATE_KEY'
   | 'CONTRACT_ALIAS_LOOP'
   | 'CONTRACT_ALIAS_UNKNOWN'
@@ -83,6 +84,8 @@ export interface ContractSource {
   lineOf(keys: readonly (string | number)[]): number;
   /** Where the value of `parent[key]` starts in the text; null when the reading did not find it there. */
   offsetAt(parent: object, key: string | number): number | null;
+  /** The 1-based line and column of an offset of the text. */
+  placeOf(offset: number): { line: number; column: number };
 }
 
 const SEVERITY = 'error' as const;
@@ -120,9 +123,12 @@ export function readContract(text: string): ContractSource {
   const lines = new LineCounter();
   const places = new WeakMap<object, { self: number; fields: Map<string | number, Place> }>();
   const lineAtOffset = (offset: number) => Math.max(1, lines.linePos(Math.max(0, offset)).line);
-  const problem = (code: ContractProblemCode, offset: number, message: string, values: Record<string, string | number> = {}, length?: number) => {
+  const placeOf = (offset: number) => {
     const at = lines.linePos(Math.max(0, offset));
-    problems.push({ code, severity: SEVERITY, line: Math.max(1, at.line), column: Math.max(1, at.col), ...(length ? { length } : {}), message, values });
+    return { line: Math.max(1, at.line), column: Math.max(1, at.col) };
+  };
+  const problem = (code: ContractProblemCode, offset: number, message: string, values: Record<string, string | number> = {}, length?: number) => {
+    problems.push({ code, severity: SEVERITY, ...placeOf(offset), ...(length ? { length } : {}), message, values });
   };
 
   const source = (root: JsonObject | null): ContractSource => {
@@ -151,6 +157,7 @@ export function readContract(text: string): ContractSource {
         return line;
       },
       offsetAt: (parent, key) => places.get(parent)?.fields.get(key)?.value ?? null,
+      placeOf,
     };
   };
 

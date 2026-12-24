@@ -92,7 +92,7 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
     : null
   const count = groups.reduce((sum, group) => sum + group.findings.length, 0)
   return (
-    <div className="flex flex-col gap-3" data-checks-panel="" data-checks-status={view.status}>
+    <div className="flex flex-col gap-3 [overflow-wrap:anywhere]" data-checks-panel="" data-checks-status={view.status}>
       {view.status === 'unavailable' ? (
         <div role="alert" className="flex flex-col items-start gap-2" data-checks-unavailable={view.failure ?? ''}>
           <p className="text-label-sm">{t('specs.productDocs.checks.unavailable')}</p>

@@ -5,6 +5,8 @@
  */
 import { CONTRACT_VERSIONS, checkStandard, standardKey } from './standard.ts';
 import { contractResolver, refsOf, type ContractResolver, type ContractTexts, type RefFailure } from './refs.ts';
+import { contractLanguage } from './files.ts';
+import { notJsonAt } from './json-text.ts';
 import { HTTP_METHODS, pathTemplate } from './routes.ts';
 import { field, listOf, objectOf, readContract, textOf, type ContractProblem, type ContractProblemCode, type ContractSource, type Json, type JsonObject } from './source.ts';
 
@@ -42,6 +44,10 @@ export function checkContract(path: string, text: string, others: ContractTexts 
   };
 
   if (source.root) {
+    const mistake = contractLanguage(path) === 'json' ? notJsonAt(text) : null;
+    if (mistake !== null) {
+      problems.push({ code: 'CONTRACT_JSON', severity: 'error', ...source.placeOf(mistake), message: 'This is not JSON from here on, and the file name ends in .json.', values: {} });
+    }
     if (!source.format) {
       const swagger = field(source.root, 'swagger');
       if (swagger !== undefined) say('CONTRACT_VERSION', source.lineAt(source.root, 'swagger'), `Swagger ${short(String(swagger))} is not supported. Use OpenAPI, one of: ${CONTRACT_VERSIONS.openapi}.`, { name: 'Swagger', version: short(String(swagger)), allowed: CONTRACT_VERSIONS.openapi });

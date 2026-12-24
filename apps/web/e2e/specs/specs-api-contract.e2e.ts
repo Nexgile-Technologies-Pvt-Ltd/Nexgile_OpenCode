@@ -146,11 +146,13 @@ test('an Editor adds a file of 100 routes; a mistake is shown at its line, and a
 
   // a reference to a web address, in the first route
   await selectText(page, '#/components/schemas/Order')
-  await page.keyboard.type('https://contracts.example/order.yaml#/Order')
+  await page.keyboard.type('https://contracts.example/a-folder-with-a-long-name/another-one/order.yaml#/Order')
   const refused = checksPanel(page).locator('[data-check-code="CONTRACT_REF_NETWORK"]')
   await expect(refused).toHaveCount(1, { timeout: 15_000 })
   await expect(refused).toHaveAttribute('data-check-line', '15')
-  await untilStored(team, contract.id, (md) => md.includes('https://contracts.example/order.yaml'), 'the reference')
+  // an address has no place for a line break of its own: it wraps, and none of it is cut off at the panel's edge
+  expect(await checksPanel(page).evaluate((panel) => [...panel.querySelectorAll('*')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').length)).toBe(0)
+  await untilStored(team, contract.id, (md) => md.includes('https://contracts.example/a-folder-with-a-long-name/another-one/order.yaml'), 'the reference')
   expect(elsewhere, 'nothing is fetched').toEqual([])
   // the line ends of the file are those it came with
   expect((await storedMarkdown(team, contract.id)).split('\r\n').length).toBe(text.split('\r\n').length)

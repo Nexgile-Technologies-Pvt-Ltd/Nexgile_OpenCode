@@ -60,7 +60,8 @@ path, `[the orders API](api/orders.openapi.yaml)`, as a design links to an image
 
 The **Checks** tab reads the file while you type. An error stands at its line:
 
-- YAML or JSON that cannot be read, a key that is there twice;
+- YAML or JSON that cannot be read, a key that is there twice, and text that is not JSON in a file whose name ends in `.json`
+  (a comma too many, a comment);
 - everything the OpenAPI or AsyncAPI standard asks for: a missing or unknown field, a wrong type or value;
 - a reference that leads to nothing, or only back to itself;
 - two routes that are the same, two operations with one `operationId`, a path that names a parameter nobody declares.
