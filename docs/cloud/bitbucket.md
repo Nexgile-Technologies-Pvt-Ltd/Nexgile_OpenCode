@@ -236,6 +236,9 @@ need Nexgile. Delete the webhook as well: Bitbucket goes on sending events until
 In Nexgile, an Owner or Admin can remove the connection under **Settings**, **Git**. That deletes the token there. Revoke it in
 Bitbucket as well: Nexgile shows the page for it.
 
+Connect the same place again, and its repositories are back in the projects and workspaces that used them. To give a
+connection another token, press **Replace sign-in** instead: then nothing is interrupted.
+
 ## For your firewall and your logs
 
 The Nexgile service, and the workspaces that have a repository of Bitbucket, call two hosts, both with HTTPS on port 443:

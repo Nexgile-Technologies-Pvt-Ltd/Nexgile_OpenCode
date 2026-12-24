@@ -93,7 +93,7 @@ const identityPath = (credential: AzureCredential) => (isPrincipal(credential) ?
 function refusal(credential: AzureCredential, organisation: string): AzureOrganisationError {
   return isPrincipal(credential)
     ? new AzureOrganisationError('not_in_organisation', 'signIn.clientId', `The service principal is not a user of the organisation ${organisation}, or the organisation belongs to another tenant of Microsoft Entra ID. Add it in the organisation's settings under Users.`)
-    : new AzureOrganisationError('token_refused', 'signIn.token', `Azure DevOps refused the token for the organisation ${organisation}: it is wrong, it has ended or was revoked, it is for another organisation, or it lacks the scope "Code (Read)".`)
+    : new AzureOrganisationError('token_refused', 'signIn.token', `Azure DevOps refused the token for the organisation ${organisation}: it is wrong, it has ended or was revoked, its person has left the organisation, it is for another organisation, or it lacks the scope "Code (Read)".`)
 }
 
 /** Who the credential is in the organisation; the errors say what is missing. */

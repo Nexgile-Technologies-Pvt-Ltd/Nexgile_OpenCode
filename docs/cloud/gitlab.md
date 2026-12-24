@@ -149,6 +149,9 @@ need Nexgile. Delete the webhook as well: GitLab goes on sending events until yo
 In Nexgile, an Owner or Admin can remove the connection under **Settings**, **Git**. That deletes the token there. Revoke it in
 GitLab as well.
 
+Connect the same place again, and its repositories are back in the projects and workspaces that used them. To give a
+connection another token, press **Replace sign-in** instead: then nothing is interrupted.
+
 ## For your firewall and your logs
 
 - The Nexgile service, and the workspaces that have a project of your GitLab, call it with HTTPS at the address you entered: `/api/v4/`

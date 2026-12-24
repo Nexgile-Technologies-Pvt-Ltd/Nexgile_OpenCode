@@ -235,6 +235,9 @@ Any one of these is enough, and none of them needs Nexgile:
 In Nexgile, an Owner or Admin can remove the connection under **Settings**, **Git**. That deletes the credential there. The
 application stays in your Microsoft Entra ID until you delete it.
 
+Connect the same place again, and its repositories are back in the projects and workspaces that used them. To give a
+connection another sign-in, press **Replace sign-in** instead: then nothing is interrupted.
+
 ## For your firewall and your logs
 
 Nexgile calls three hosts, all with HTTPS on port 443:

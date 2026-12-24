@@ -600,13 +600,45 @@ async function storePushRights(tx: OrgTx, installationId: string, provider: Toke
     where r.installation_id = ${installationId} and r.provider = ${provider} and r.external_id = i.external_id and r.can_push is distinct from i.can_push`
 }
 
+/**
+ * Repositories that this connection has, and one that was removed had: their rows come back with this connection, so what
+ * uses them (projects of Specs, workspaces) goes on, as after a GitHub App was installed again. A host's id holds within one
+ * address only; another Git server has none, and there it is the clone address. Of several removed ones the one in use counts.
+ */
+async function bringBack(tx: OrgTx, installationId: string, provider: TokenProvider, base: NormalisedBase, repos: readonly GitHubRepoInput[]): Promise<void> {
+  const rows = repos.map((r) => ({ external_id: r.externalId, clone_url: r.cloneUrl }))
+  await tx.named('git_tokens.bring_back')`
+    update repositories r set installation_id = ${installationId}, external_id = back.external_id
+    from (
+      select distinct on (i.external_id) i.external_id, o.id
+      from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as i(external_id text, clone_url text)
+      join repositories o on o.org_id = ${tx.orgId} and o.provider = ${provider} and o.removed_at is not null
+        and case when ${provider} = 'generic' then o.clone_url = i.clone_url
+          else split_part(o.external_id, '@', 1) = split_part(i.external_id, '@', 1) and starts_with(lower(o.clone_url), lower(${`${base.baseUrl}/`})) end
+      join git_installations g on g.org_id = o.org_id and g.id = o.installation_id and g.removed_at is not null
+      where not exists (select 1 from repositories t where t.org_id = o.org_id and t.provider = o.provider and t.external_id = i.external_id)
+      order by i.external_id, (
+        exists (select 1 from spec_project_repositories c where c.org_id = o.org_id and c.git_repository_id = o.id)
+        or exists (
+          select 1 from workspace_repositories wr join workspaces w on w.org_id = wr.org_id and w.id = wr.workspace_id
+          where wr.org_id = o.org_id and wr.repository_id = o.id and w.deleted_at is null
+        )
+      ) desc, o.removed_at desc, o.id desc
+    ) back
+    where r.org_id = ${tx.orgId} and r.id = back.id`
+}
+
 /** Upserts the checked repositories of a connection; a host that lists them itself also marks the ones no longer listed removed. */
 async function storeRepositories(tx: OrgTx, installationId: string, provider: TokenProvider, checked: Checked, base: NormalisedBase, at: Date, warnings: Set<ConnectionWarning>, opts: { removeMissing?: boolean } = {}): Promise<{ ids: string[]; removed: number }> {
+  const upsert = async (repos: readonly GitHubRepoInput[]) => {
+    await bringBack(tx, installationId, provider, base, repos)
+    return upsertRepositories(tx, installationId, provider, repos, at)
+  }
   if (checked.relayed) {
     const { relayed } = checked
     if (relayed.limitReached) warnings.add('project_limit_reached')
     const repos = relayed.repositories.map((r) => relayedRepo(r, relayed, installationId))
-    const { ids } = await upsertRepositories(tx, installationId, provider, repos, at)
+    const { ids } = await upsert(repos)
     await storePushRights(tx, installationId, provider, repos)
     const removed = opts.removeMissing ? await removeMissingRepositories(tx, installationId, repos.map((r) => r.externalId), at) : []
     return { ids, removed: removed.length }
@@ -620,7 +652,7 @@ async function storeRepositories(tx: OrgTx, installationId: string, provider: To
       if (r) repos.push(r)
       else warnings.add('clone_url_skipped')
     }
-    const { ids } = await upsertRepositories(tx, installationId, 'gitlab', repos, at)
+    const { ids } = await upsert(repos)
     // the list ends at the limit with the newest activity first, so one that is not in it may only be quiet: those in use stay
     const inUse = opts.removeMissing && list.limitReached ? await idsInUse(tx, installationId) : []
     const removed = opts.removeMissing ? await removeMissingRepositories(tx, installationId, [...repos.map((r) => r.externalId), ...inUse], at) : []
@@ -632,7 +664,7 @@ async function storeRepositories(tx: OrgTx, installationId: string, provider: To
     const organisation = base.baseUrl.split('/').at(-1)!
     const repos = repositories.map((r) => azureRepo(r, organisation, installationId))
     // the list shows the newest push first and then the newest id; Azure DevOps tells no push, so the first name gets the last id
-    const { ids } = await upsertRepositories(tx, installationId, 'azure_devops', [...repos].reverse(), at)
+    const { ids } = await upsert([...repos].reverse())
     await storePushRights(tx, installationId, 'azure_devops', repos)
     const removed = opts.removeMissing ? await removeMissingRepositories(tx, installationId, repos.map((r) => r.externalId), at) : []
     return { ids, removed: removed.length }
@@ -645,12 +677,12 @@ async function storeRepositories(tx: OrgTx, installationId: string, provider: To
     const known = limitReached ? await knownIds(tx, installationId) : null
     let free = known ? BITBUCKET_REPOSITORIES_MAX - known.size : 0
     const repos = known ? listed.filter((r) => known.has(r.externalId.split('@')[0]!) || free-- > 0) : listed
-    const { ids } = await upsertRepositories(tx, installationId, 'bitbucket', repos, at)
+    const { ids } = await upsert(repos)
     const removed = opts.removeMissing && !limitReached ? await removeMissingRepositories(tx, installationId, repos.map((r) => r.externalId), at) : []
     return { ids, removed: removed.length }
   }
   const repos = checked.generic!.map((g) => genericRepo(g.cloneUrl, g.path, g.probe, installationId, base))
-  const { ids } = await upsertRepositories(tx, installationId, 'generic', repos, at)
+  const { ids } = await upsert(repos)
   for (const r of repos) {
     await tx.named('git_tokens.repository_push')`update repositories set can_push = ${r.canPush} where installation_id = ${installationId} and provider = 'generic' and external_id = ${r.externalId}`
   }

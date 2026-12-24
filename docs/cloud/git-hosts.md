@@ -369,6 +369,11 @@ Detaching (`git.installations.detach`) deletes the credential with the connectio
 organisation. Revoke the token on the host as well: Nexgile no longer has it, but the host still accepts it until it
 expires.
 
+**Connected again.** A repository of a new connection that a removed connection of the organisation had is the same row (the
+host's id at the same `base_url`, or the clone URL on another Git server): `bringBack` in `modules/git/connections.ts` gives it
+the new connection's `external_id`, so projects of Specs and workspaces go on with it. Of several removed rows the one in use
+counts. A repository that a connection lost while the connection stayed keeps its row there.
+
 ## Runners
 
 A runner asks PLT-15's `POST /internal/v1/runner/git-credentials` for its workspace's credentials

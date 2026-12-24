@@ -571,6 +571,43 @@ test('detaching deletes the credential and says where the application is taken o
   expect((await audits(s, 'git.installation.detached')).length).toBe(1)
 })
 
+test('an organisation that is connected again: its repositories are the ones that projects have, also after a second time; one of another organisation is not', async () => {
+  const s = await setup()
+  s.contoso.repository('Shop', 'api')
+  const other = s.fake.organisation('tailspin')
+  other.project('Shop')
+  other.repository('Shop', 'web')
+  other.user(s.clientId, { projects: { Shop: 'contributor' } })
+  const detach = async (id: string, confirm = 'contoso') => expect((await call(s, s.owner, 'DELETE', `/git/installations/${id}`, { confirm })).status).toBe(200)
+  const ids = async () => Object.fromEntries((await repoList(s)).map((r) => [r.fullName, r.id]))
+
+  let id = (await create(s)).body.installation.id as string
+  const before = await ids()
+  const project = (await call(s, s.owner, 'POST', '/spec-projects', { name: 'Shop', key: 'SHOP', visibility: 'organisation' })).body.id as string
+  const at = `/spec-projects/${project}/repositories`
+  const connected = (await call(s, s.owner, 'POST', at, { gitRepositoryId: before['contoso/Shop/web'] })).body.id as string
+  const removed = async () => ((await call(s, s.owner, 'GET', at)).body.items as Array<{ id: string; removed: boolean }>).map((r) => [r.id, r.removed])
+
+  await detach(id)
+  expect(await removed()).toEqual([[connected, true]])
+  // another organisation with a repository of the same name brings nothing back
+  const tailspin = (await create(s, bySecret(s), { baseUrl: 'https://dev.azure.com/tailspin' })).body.installation.id as string
+  expect([await removed(), Object.keys(await ids())]).toEqual([[[connected, true]], ['tailspin/Shop/web']])
+  await detach(tailspin, 'tailspin')
+
+  s.contoso.repository('Shop', 'new')
+  for (const _ of [1, 2]) {
+    id = (await create(s, bySecret(s), { baseUrl: 'https://dev.azure.com/Contoso' })).body.installation.id as string
+    expect(await removed()).toEqual([[connected, false]])
+    const now = await ids()
+    expect(Object.keys(now)).toHaveLength(3)
+    expect(Object.entries(before).filter(([, repository]) => !Object.values(now).includes(repository))).toEqual([])
+    // a refresh of the list keeps them
+    expect(await syncConnection(s.deps, s.org.id, id)).toMatchObject({ removed: [], total: 3 })
+    await detach(id, (await call(s, s.owner, 'GET', '/git/installations')).body.items[0].accountLogin)
+  }
+})
+
 test('no secret, key or token is in an answer, a log line, an audit row, a job, a notice or a dump of the database', async () => {
   expect(secrets.size).toBeGreaterThan(25)
   const logs = [...capture.lines, ...apps.flatMap((a) => a.logs().map((e) => JSON.stringify(e)))].join('\n')

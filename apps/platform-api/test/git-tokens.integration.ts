@@ -194,6 +194,22 @@ describe('GitLab connections', () => {
     expect((await create(s, gitlabBody(other))).status).toBe(201)
   })
 
+  test('a project that is connected again is the repository it was; the same id at another GitLab is not', async () => {
+    const s = await setup()
+    const { token, projectId } = aProject(s)
+    const elsewhere = createFakeGitLab({ baseUrl: 'https://gitlab.example' })
+    fakes.push(elsewhere)
+    s.net.route('gitlab.example', { addresses: PUBLIC, port: elsewhere.port })
+    const foreign = aProject({ ...s, gitlab: elsewhere }, undefined, { id: projectId }).token
+    const detach = async (id: string) => expect((await call(s, s.admin, 'DELETE', `/api/v1/orgs/${s.org.id}/git/installations/${id}`, { confirm: `acme/app-${projectId}` })).status).toBe(200)
+    const first = (await create(s, gitlabBody(token))).body
+    await detach(first.installation.id)
+    const other = (await create(s, gitlabBody(foreign, { baseUrl: 'https://gitlab.example' }))).body
+    expect(other.repositories[0].id).not.toBe(first.repositories[0].id)
+    const again = (await create(s, gitlabBody(token))).body
+    expect([again.repositories[0].id, again.installation.id === first.installation.id]).toEqual([first.repositories[0].id, false])
+  })
+
   test('a token with only read_repository: 400 validation_failed naming read_api, nothing stored, the refusal audited', async () => {
     const s = await setup()
     const { token } = aProject(s, ['read_repository'])
@@ -465,6 +481,17 @@ describe('generic connections', () => {
     // its own repository once more changes nothing
     expect((await more('https://git.test/team/lib.git')).status).toBe(201)
     expect((await repoList(s)).map((x) => x.fullName).sort()).toEqual(['team/app', 'team/lib'])
+  })
+
+  test('a server that is connected again: its repository is the one it was, by its address', async () => {
+    const s = await setup()
+    const g = aGenericServer(s)
+    const first = (await create(s, genericBody(g, ['https://git.test/team/app.git']))).body
+    expect((await call(s, s.owner, 'DELETE', `/api/v1/orgs/${s.org.id}/git/installations/${first.installation.id}`, { confirm: first.installation.accountLogin })).status).toBe(200)
+    const again = (await create(s, genericBody(g, ['https://git.test/team/lib.git', 'https://git.test/team/app.git']))).body
+    const id = (body: typeof again, name: string) => (body.repositories as Array<{ id: string; fullName: string }>).find((r) => r.fullName === name)?.id
+    expect(id(again, 'team/app')).toBe(id(first, 'team/app')!)
+    expect(again.repositories).toHaveLength(2)
   })
 
   test('more repositories and one less: added after a probe, removed with the hook queued; GitLab connections refuse both', async () => {
