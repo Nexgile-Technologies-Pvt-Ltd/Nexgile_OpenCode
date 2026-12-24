@@ -21,7 +21,7 @@ const words = (list: string): string[] => list.split(' ')
 /** Words that make sentences, by language: articles, pronouns, prepositions, conjunctions, auxiliaries. */
 const FUNCTION_WORDS: Readonly<Record<'en' | 'de' | 'fr' | 'es' | 'it' | 'nl' | 'pt', readonly string[]>> = {
   en: words(
-    'the of and to in is that for it as with be by on not are this from or an at which have has had was were will would can could should must may all any each only their they them he she his her we our you your its but if when where who what how there these those been being than then into out up no do does after before under over between within without about also more most other such per one two',
+    'the of and to in is that for it as with be by on not are this from or an at which have has had was were will would can could should must may all any each only their they them he she his her we our you your its but if when where who what how there these those been being than then into out up no do does after before under over between within without about also more most other such per one two a i am so me my',
   ),
   de: words(
     'der die das den dem des und ist in zu mit von für auf im nicht ein eine einen einem einer eines als auch es an werden wird wurde sind war aus bei nach oder kann können muss müssen soll sollen darf dürfen hat haben sich durch über unter wenn wie nur noch vor bis zum zur am vom ohne sowie jeder jede jedes alle aller diese dieser dieses sein seine ihr ihre wir sie er man dass aber so um gegen zwischen innerhalb mehr keine kein nach',
@@ -82,8 +82,12 @@ const count = (text: string, re: RegExp): number => {
   return n
 }
 
-/** What is not prose: fenced and inline code, addresses, HTML tags, and codes such as `RE-2024-17` or `AB1DE-7`. */
-const NOT_PROSE = /```[\s\S]*?(?:```|$)|`[^`\n]*`|\bhttps?:\/\/\S+|<[^>\n]{1,200}>|\b(?=[A-Z0-9-]*\d)[A-Z][A-Z0-9-]{2,}\b/g
+/**
+ * What is not prose: fenced and inline code, links to files, addresses, HTML tags, paths (`shop/src/orders.go`), names of
+ * code (`read_all`, `S6a`) and codes such as `RE-2024-17` or `AB1DE-7`.
+ */
+const NOT_PROSE =
+  /```[\s\S]*?(?:```|$)|`[^`\n]*`|#\[\[[^\]\n]*\]\]|\bhttps?:\/\/\S+|<[^>\n]{1,200}>|(?<!\S)[^\s/]*\/[^\s/]*\/\S*|\b\w+_\w*|\b(?=[a-z\d-]*\d)[a-z\d][a-z\d-]+\b/gi
 
 /** The language of `text`, or null when it is not one of `TEXT_LANGUAGES` or the text does not say. */
 export function detectLanguage(text: string): TextLanguage | null {
