@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/button'
 import { ErrorNote } from '@/components/ui/error-note'
 import { SIDE_PANE_EDGE_CLASS, SidePaneEdgeLine } from '@/components/app-shell/SidePaneEdge'
 import { useResizeGradient } from '@/hooks/useResizeGradient'
+import { cn } from '@/lib/utils'
 
 export interface BtwPaneProps {
   sessionId: string
@@ -172,8 +173,12 @@ export function BtwPane({ sessionId }: BtwPaneProps) {
       role="region"
       aria-label={t('btw.title')}
       data-btw-width={width}
-      style={{ width }}
-      className="relative flex h-full shrink-0 flex-col border-l border-subtle bg-background"
+      style={{ '--btw-pane-width': `${width}px` } as React.CSSProperties}
+      className={cn(
+        'relative flex h-full w-[var(--btw-pane-width)] shrink-0 flex-col border-l border-subtle bg-background',
+        // A narrow chat page (a phone, a thread's pane): over the transcript, which would be left a few letters wide beside it
+        '@max-[719px]/chatpage:absolute @max-[719px]/chatpage:inset-0 @max-[719px]/chatpage:z-20 @max-[719px]/chatpage:w-full @max-[719px]/chatpage:border-l-0',
+      )}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation()
@@ -195,7 +200,7 @@ export function BtwPane({ sessionId }: BtwPaneProps) {
         onMouseMove={edge.handlers.onMouseMove}
         onMouseLeave={edge.handlers.onMouseLeave}
         onKeyDown={resizeByKey}
-        className={SIDE_PANE_EDGE_CLASS}
+        className={cn(SIDE_PANE_EDGE_CLASS, '@max-[719px]/chatpage:hidden')}
       >
         <SidePaneEdgeLine style={edge.gradientStyle} />
       </div>
