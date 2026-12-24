@@ -9,6 +9,9 @@
  * outside a task list other than fenced code, ends every open task; fenced code is transparent. Ids
  * follow `parseTasksMd`, so every task can be named: the id as written, `t<line>` for a task without
  * one, `<id>@<line>` for a later task whose id is already taken.
+ *
+ * A task list that a pending suggestion adds is not in the Markdown yet, so its lines are no tasks of the plan: the
+ * reader gives them with `waiting`, takes no id from a line of the plan for them, and puts no new line among them.
  */
 
 import type { JSONContent } from '@tiptap/core'
@@ -21,10 +24,14 @@ import { indentOf, metaLine, splitLines, taskLine } from './lines.ts'
 import { END_OF_DOCUMENT, N, TASK_STATES, type TaskStateChar } from './nodes.ts'
 import { specSchema } from './schema.ts'
 import { serializeDocumentLines, taskLineIndent } from './serialize.ts'
+import { blockSuggestionOf } from './suggestions.ts'
 
 /** A task of a spec document, as `readSpecTasks` reads it. */
 export interface SpecTaskNode {
-  /** The id `parseTasksMd` gives it: as written; `t<line>` without one; `<id>@<line>` when an earlier task has that id. */
+  /**
+   * The id `parseTasksMd` gives it: as written; `t<line>` without one; `<id>@<line>` when an earlier task has that id.
+   * A waiting task without an id of its own, or with one of the plan's: `s<position>`.
+   */
   id: string
   /** The id as written, or null. */
   writtenId: string | null
@@ -50,6 +57,8 @@ export interface SpecTaskNode {
   itemKey: string | null
   /** The 1-based line of the task in the Markdown the document serializes to. */
   line: number
+  /** It is in a list that a pending suggestion adds: not in the Markdown, so not a task until the suggestion is accepted. */
+  waiting: boolean
   /** The ProseMirror position of the task's line node. */
   pos: number
   /** The position after the last line of its task list that it owns (its meta and detail lines and its sub-tasks). */
@@ -129,6 +138,8 @@ interface TaskEntry {
   indent: number
   optional: boolean
   parent: TaskEntry | undefined
+  /** Its list is one that a pending suggestion adds. */
+  waiting: boolean
   children: TaskEntry[]
   meta: MetaEntry[]
   /** The detail lines it owns. */
@@ -163,10 +174,31 @@ function isCheckboxLike(line: ProseMirrorNode): boolean {
 function walkTasks(doc: ProseMirrorNode): TaskWalk {
   const cached = walks.get(doc)
   if (cached) return cached
-  const tasks: TaskEntry[] = []
   const seen = new Set<string>()
+  const tasks = walkLists(doc, false, seen)
+  let waits = false
+  doc.forEach((block) => (waits ||= isWaiting(block)))
+  // after the plan's own, so that a line of the plan keeps its id when a suggestion writes the same one
+  if (waits) tasks.push(...walkLists(doc, true, seen))
+  tasks.sort((a, b) => a.pos - b.pos)
+  const walk = { tasks, byPos: new Map(tasks.map((task) => [task.pos, task])) }
+  walks.set(doc, walk)
+  return walk
+}
+
+/** Whether a pending suggestion adds this whole block. */
+const isWaiting = (block: ProseMirrorNode): boolean => blockSuggestionOf(block)?.kind === 'insert'
+
+/** The tasks of the plan's own lists, read as if no suggestion waited (`waiting` false), or of the lists that suggestions add. */
+function walkLists(doc: ProseMirrorNode, waiting: boolean, seen: Set<string>): TaskEntry[] {
+  const tasks: TaskEntry[] = []
   let stack: TaskEntry[] = []
   doc.forEach((block, offset, b) => {
+    if (isWaiting(block) !== waiting) {
+      // the plan's lists go on after a block that is not in the Markdown; a suggested list ends at any other block
+      if (waiting) stack = []
+      return
+    }
     const type = block.type.name
     if (type === N.specTaskList) {
       const listPos = offset
@@ -203,6 +235,7 @@ function walkTasks(doc: ProseMirrorNode): TaskWalk {
             indent,
             optional: line.attrs.optional === true || parent?.optional === true,
             parent,
+            waiting,
             children: [],
             meta: [],
             details: [],
@@ -233,9 +266,7 @@ function walkTasks(doc: ProseMirrorNode): TaskWalk {
     if (type === N.paragraph && block.childCount === 0) return
     stack = []
   })
-  const walk = { tasks, byPos: new Map(tasks.map((task) => [task.pos, task])) }
-  walks.set(doc, walk)
-  return walk
+  return tasks
 }
 
 /** The line (0-based) each task-list line starts on, and the lines themselves, of the Markdown the document serializes to. */
@@ -266,9 +297,10 @@ function linesOf(doc: ProseMirrorNode, json?: JSONContent): DocLines {
 /** Every task's id: the ones `walkTasks` could not give need line numbers. */
 function idsOf(doc: ProseMirrorNode, walk: TaskWalk, json?: JSONContent): Map<TaskEntry, string> {
   const ids = new Map<TaskEntry, string>()
-  const lines = walk.tasks.some((task) => task.id === undefined) ? linesOf(doc, json) : undefined
+  const lines = walk.tasks.some((task) => task.id === undefined && !task.waiting) ? linesOf(doc, json) : undefined
   for (const task of walk.tasks) {
     if (task.id !== undefined) ids.set(task, task.id)
+    else if (task.waiting) ids.set(task, `s${task.pos}`)
     else {
       const number = lines!.lineOf(task) + 1
       ids.set(task, task.writtenId === null ? `t${number}` : `${task.writtenId}@${number}`)
@@ -289,7 +321,7 @@ function toNode(doc: JSONContent | ProseMirrorNode): ProseMirrorNode {
 // ─────────────────────────────────────────────────────────────────────────────
 // The reader
 
-/** The tasks of a spec document's task lists, in document order (SPC-10, SPC-13). */
+/** The tasks of a spec document's task lists, in document order (SPC-10, SPC-13), with those of pending suggestions (`waiting`). */
 export function readSpecTasks(doc: JSONContent | ProseMirrorNode): SpecTaskNode[] {
   // JSON the caller gave is written as given; a node's JSON is made only when its lines are not cached.
   const json = isProseMirrorNode(doc) ? undefined : doc
@@ -298,8 +330,9 @@ export function readSpecTasks(doc: JSONContent | ProseMirrorNode): SpecTaskNode[
   if (!walk.tasks.length) return []
   const lines = linesOf(node, json)
   const ids = idsOf(node, walk, json)
-  const text = (line: LineRef) => lines.texts[lines.lineOf(line)] ?? ''
   return walk.tasks.map((task) => {
+    // a waiting line has no line in the Markdown: what it says is read from the document
+    const text = (line: LineRef) => (task.waiting ? node.child(line.block).child(line.index).textContent : (lines.texts[lines.lineOf(line)] ?? ''))
     const meta: Record<string, string[]> = {}
     const requirements: string[] = []
     const depends: string[] = []
@@ -324,7 +357,7 @@ export function readSpecTasks(doc: JSONContent | ProseMirrorNode): SpecTaskNode[
       writtenId: task.writtenId,
       state: (TASK_STATES as readonly string[]).includes(String(task.node.attrs.state)) ? (task.node.attrs.state as TaskStateChar) : ' ',
       optional: task.optional,
-      title: (taskLine(text(task))?.title ?? '').trim(),
+      title: (task.waiting ? text(task) : (taskLine(text(task))?.title ?? '')).trim(),
       parentId: task.parent ? ids.get(task.parent)! : null,
       children: task.children.map((child) => ids.get(child)!),
       meta,
@@ -333,6 +366,7 @@ export function readSpecTasks(doc: JSONContent | ProseMirrorNode): SpecTaskNode[
       details: task.details.map((line) => text(line).replace(DETAIL_BULLET, '').trim()),
       itemKey: item ?? null,
       line: lines.lineOf(task) + 1,
+      waiting: task.waiting,
       pos: task.pos,
       end,
     }
@@ -346,7 +380,7 @@ export function readSpecTasks(doc: JSONContent | ProseMirrorNode): SpecTaskNode[
 function taskById(doc: ProseMirrorNode, taskId: string): TaskEntry | undefined {
   const walk = walkTasks(doc)
   if (TASK_ID.test(taskId)) return walk.tasks.find((task) => task.id === taskId)
-  if (!/^t\d+$|^\d+(?:\.\d+)*@\d+$/.test(taskId) || !walk.tasks.some((task) => task.id === undefined)) return undefined
+  if (!/^[ts]\d+$|^\d+(?:\.\d+)*@\d+$/.test(taskId) || !walk.tasks.some((task) => task.id === undefined)) return undefined
   const ids = idsOf(doc, walk)
   return walk.tasks.find((task) => ids.get(task) === taskId)
 }
@@ -428,8 +462,9 @@ export function setTaskMeta(tr: Transaction, taskId: string, key: string, value:
 /**
  * Write a new task line (and its meta lines): after `afterId`'s sub-tasks, else at the end of
  * `parentId`'s, else with `first` before the plan's first task, else at the end of the plan (a new task list at the end of the document when there is
- * none). Its id is `id`, or the next free id at its level; its marker and indentation are its
- * siblings'. Returns its id as `readSpecTasks` of the transaction's document gives it, or null when
+ * none). A list that a pending suggestion adds or takes out is no place for it unless `parentId` or `afterId` names a task
+ * there: the line would come and go with the suggestion. Its id is `id`, or the next free id at its level; its marker and
+ * indentation are its siblings'. Returns its id as `readSpecTasks` of the transaction's document gives it, or null when
  * `parentId` or `afterId` names no task, or `afterId` is not under `parentId`.
  */
 export function insertTask(tr: Transaction, task: NewSpecTask): string | null {
@@ -446,11 +481,12 @@ export function insertTask(tr: Transaction, task: NewSpecTask): string | null {
   const parent = after ? after.parent : named
 
   const walk = walkTasks(tr.doc)
-  const siblings = parent ? parent.children : walk.tasks.filter((entry) => !entry.parent)
+  const level = parent ? parent.children : walk.tasks.filter((entry) => !entry.parent)
+  const siblings = parent || after ? level : level.filter((entry) => blockSuggestionOf(tr.doc.child(entry.block)) === null)
   const before = task.first && !after && !parent ? siblings[0] : undefined
   const reference = before ?? after ?? siblings[siblings.length - 1]
   const schema = tr.doc.type.schema
-  const id = task.id ?? nextFreeId(walk, parent, siblings)
+  const id = task.id ?? nextFreeId(walk, parent, level)
   const indentText = reference ? leadingWhitespaceOf(reference.node) : parent ? leadingWhitespaceOf(parent.node) + '  ' : ''
   // A sibling's marker (the next number of an ordered one, but not before it); a first sub-task's parent's bullet.
   const marker = before ? String(before.node.attrs.marker) : reference ? nextMarker(reference.node.attrs.marker) : /^[-*+]$/.test(String(parent?.node.attrs.marker)) ? String(parent!.node.attrs.marker) : '-'

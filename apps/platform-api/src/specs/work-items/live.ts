@@ -121,10 +121,10 @@ export async function planItemsOf(tx: OrgTx, spec: SpecTasks): Promise<PlanItem[
   return rows.map(({ ticketOwners, ...r }) => ({ ...r, statusInTicket: ticketOwners !== null && ownersOf(ticketOwners).status === 'jira', key: `${spec.projectKey}-${r.number}`, requirementIds: r.requirementIds ?? [], requests: (r.requests ?? []).map((n) => projectRequestKey(spec.projectKey, Number(n))) }))
 }
 
-/** The task lines of the live document (null when it is gone). */
+/** The task lines of the live document, without those of a suggestion nobody has accepted yet (null when it is gone). */
 export async function liveTasks(env: WorkItemsEnv, orgId: string, documentId: string): Promise<SpecTaskNode[] | null> {
   const read = env.readLiveDocument ?? readLiveDocument
-  return read(orgId, documentId, ({ doc, adapter, kind }) => readSpecTasks(adapter.read(doc, kind)))
+  return read(orgId, documentId, ({ doc, adapter, kind }) => readSpecTasks(adapter.read(doc, kind)).filter((task) => !task.waiting))
 }
 
 /** One server change of the document carrying out `ops` (source `work_items`); what was written. */

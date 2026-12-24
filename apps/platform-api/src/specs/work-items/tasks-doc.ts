@@ -166,7 +166,7 @@ export interface DocOpsResult {
  */
 export function applyDocOps(tr: DocTransaction, ops: readonly DocOp[]): DocOpsResult {
   const result: DocOpsResult = { inserted: new Map(), linked: new Set(), marked: new Map() }
-  const tasks = readSpecTasks(tr.doc)
+  const tasks = readSpecTasks(tr.doc).filter((task) => !task.waiting)
   const lineOfKey = new Map<string, SpecTaskNode>()
   for (const task of tasks) {
     const key = lineKey(task)
@@ -206,7 +206,7 @@ export function applyDocOps(tr: DocTransaction, ops: readonly DocOp[]): DocOpsRe
       return under.writtenId !== null && op.id.startsWith(`${under.writtenId}.`) && !op.id.slice(under.writtenId.length + 1).includes('.')
     }
     const base = { title: op.title, state: op.mark, meta }
-    const at = op.before && !parent ? startOfPlan(readSpecTasks(tr.doc), op.before) : {}
+    const at = op.before && !parent ? startOfPlan(readSpecTasks(tr.doc).filter((t) => !t.waiting), op.before) : {}
     const id = (parent ? insertTask(tr, { ...base, parentId: parent.id, ...(fits(parent) ? { id: op.id } : {}) }) : null) ?? insertTask(tr, { ...base, ...('first' in at ? {} : { parentId: null }), ...at, ...(fits(undefined) ? { id: op.id } : {}) })
     if (id) result.inserted.set(op.itemId, id)
   }

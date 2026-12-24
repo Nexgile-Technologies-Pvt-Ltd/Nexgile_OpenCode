@@ -14,6 +14,7 @@ import { parseSpecMarkdown } from '../codec.ts'
 import type { SpecDocumentKind } from '../kinds.ts'
 import { specSchema } from '../schema.ts'
 import { blockSuggestionOf, decideSuggestion, ownInsertedText, proposeBlockSuggestion, proposeInsertions, proposeSuggestion, suggestionsIn, SuggestionTargetError } from '../suggestions.ts'
+import { insertTask, readSpecTasks } from '../tasks.ts'
 
 /** The top-level blocks of `markdown` as nodes of `kind`'s schema. */
 function blocksOf(markdown: string, kind: SpecDocumentKind): ProseMirrorNode[] {
@@ -330,4 +331,53 @@ describe('where a whole-block suggestion can go', () => {
     // the emptied paragraph goes with its text (#1121): an empty list item or heading would be written to the Markdown
     expect(tr.doc.childCount).toBe(1)
   })
+})
+
+describe('the plan of a tasks document while suggestions wait', () => {
+  const SUGGESTED = '- [ ] 1. Build the empty service\n  - It answers its health check\n  - _Requirements: 1.1_\n- [ ] 2. Send the messages\n'
+  const add = (doc: Y.Doc, title: string, key: string, more: { first?: boolean } = {}) => {
+    let id = null as string | null
+    A.edit(doc, 'tasks', (tr) => (id = insertTask(tr, { title, meta: [['Item', key]], ...more })), 'test')
+    return id
+  }
+  const tasks = (doc: Y.Doc) => readSpecTasks(A.read(doc, 'tasks'))
+
+  it('gives the lines a suggestion adds as waiting, with their text, and leaves the ids of the plan to the plan', () => {
+    const doc = A.fromMarkdown('# Implementation Plan\n\n- [x] 1. Choose the name\n', 'tasks')
+    propose(doc, 'tasks', 's1', offsets(doc, 'tasks').starts[1]!, offsets(doc, 'tasks').starts[1]!, SUGGESTED)
+    expect(tasks(doc).map((t) => [t.waiting, t.writtenId, t.title, t.requirements])).toEqual([
+      [true, '1', 'Build the empty service', ['1.1']],
+      [true, '2', 'Send the messages', []],
+      [false, '1', 'Choose the name', []],
+    ])
+    expect(tasks(doc).find((t) => !t.waiting)).toMatchObject({ id: '1', state: 'x', line: 3 })
+    expect(new Set(tasks(doc).map((t) => t.id)).size).toBe(3)
+  })
+
+  for (const decision of ['accept', 'reject'] as const) {
+    it(`a new line is no part of a suggested list, so it keeps its title and stays when that is ${decision}ed`, () => {
+      const doc = A.fromMarkdown('# Implementation Plan\n', 'tasks')
+      propose(doc, 'tasks', 's1', offsets(doc, 'tasks').end, offsets(doc, 'tasks').end, SUGGESTED)
+      expect(add(doc, 'Call the crew', 'WN-1')).toBe('3')
+      expect(add(doc, 'Tell the press', 'WN-2')).toBe('4')
+      expect(tasks(doc).filter((t) => !t.waiting).map((t) => [t.id, t.title, t.itemKey])).toEqual([['3', 'Call the crew', 'WN-1'], ['4', 'Tell the press', 'WN-2']])
+      expect(A.toMarkdown(doc, 'tasks')).toBe('# Implementation Plan\n\n- [ ] 3. Call the crew\n  - _Item: WN-1_\n- [ ] 4. Tell the press\n  - _Item: WN-2_\n')
+      decide(doc, 'tasks', 's1', decision)
+      expect(tasks(doc).map((t) => [t.id, t.waiting])).toEqual((decision === 'accept' ? ['1', '2', '3', '4'] : ['3', '4']).map((id) => [id, false]))
+      expect(A.toMarkdown(doc, 'tasks')).toContain('- [ ] 3. Call the crew\n  - _Item: WN-1_\n- [ ] 4. Tell the press\n')
+    })
+
+    it(`a new line is no part of a list that a suggestion writes anew, so it stays when that is ${decision}ed`, () => {
+      const doc = A.fromMarkdown('# Implementation Plan\n\n- [ ] 1. Old way\n', 'tasks')
+      const { starts, end } = offsets(doc, 'tasks')
+      propose(doc, 'tasks', 's1', starts[1]!, end, SUGGESTED)
+      expect(add(doc, 'Call the crew', 'WN-1')).toBe('3')
+      expect(add(doc, 'Before all', 'WN-2', { first: true })).toBe('4')
+      decide(doc, 'tasks', 's1', decision)
+      const left = tasks(doc).map((t) => t.title)
+      expect(left).toEqual(expect.arrayContaining(['Call the crew', 'Before all']))
+      expect(left.includes('Old way')).toBe(decision === 'reject')
+      expect(left.includes('Send the messages')).toBe(decision === 'accept')
+    })
+  }
 })

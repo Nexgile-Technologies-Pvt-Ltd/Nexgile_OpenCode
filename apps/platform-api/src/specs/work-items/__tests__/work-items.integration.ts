@@ -11,7 +11,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { WorkItemDetail, WorkItemEventsPage, WorkItemsPage } from '@nexgile/platform-client'
-import { readSpecTasks, parseSpecMarkdown } from '@nexgile/spec-editor'
+import { decideSuggestion, parseSpecMarkdown, proposeBlockSuggestion, readSpecTasks, specSchema } from '@nexgile/spec-editor'
 import { parseTasksMd, selectRunnableTasks } from '@nexgile/spec-model'
 import { parseTasks } from '@nexgile/spec-model/grammar'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
@@ -1015,6 +1015,30 @@ describe('tasks.md', () => {
     expect(takeOver).toMatchObject({ status: 'in_progress', assigneeId: P.editor.userId })
     await runJobs(RECONCILE_JOB)
     expect(await boxOf(s.documentId, k2)).toBe('-')
+  })
+
+  test('while a suggestion for the plan waits, only its own lines are items, and an item made on the record keeps its title and its line', async () => {
+    const s = await aPlan('# Implementation Plan\n')
+    const suggested = (parseSpecMarkdown('- [ ] 1. Build the service\n  - _Requirements: 1.1_\n- [ ] 2. Send the messages\n', 'tasks').doc.content ?? []).map((json) => specSchema('tasks').nodeFromJSON(json))
+    const change = (fn: (tr: Parameters<typeof decideSuggestion>[0]) => void) => applyServerChange(A, s.documentId, { kind: 'api', actorUserId: P.editor.userId }, ({ doc, adapter, kind }) => adapter.edit(doc, kind, fn, 'test'))
+    await change((tr) => proposeBlockSuggestion(tr, { id: 'agents-plan', from: tr.doc.content.size, to: tr.doc.content.size, blocks: suggested }))
+    const first = await create(P.editor, s.id, { title: 'Call the crew', specId: s.planId })
+    await runJobs(RECONCILE_JOB)
+    const second = await create(P.editor, s.id, { title: 'Tell the press', specId: s.planId })
+    await runJobs(RECONCILE_JOB)
+    await generate(s.planId)
+    await settle()
+    const items = async () => (await api(P.viewer, 'GET', `${org()}/spec-projects/${s.id}/work-items?specId=${s.planId}`)).body.items.map((it: { key: string; title: string }) => [it.key, it.title]).sort()
+    const theirs = [[first.body.key, 'Call the crew'], [second.body.key, 'Tell the press']]
+    expect(await items()).toEqual(theirs)
+    const lines = `- [ ] 3. Call the crew\n  - _Item: ${first.body.key}_\n- [ ] 4. Tell the press\n  - _Item: ${second.body.key}_\n`
+    expect(await markdown(s.documentId)).toBe(`# Implementation Plan\n\n${lines}`)
+
+    await change((tr) => void decideSuggestion(tr, 'agents-plan', 'reject'))
+    await settle()
+    expect(await markdown(s.documentId)).toBe(`# Implementation Plan\n\n${lines}`)
+    expect(await items()).toEqual(theirs)
+    expect((await getItem(first.body.key)).status).not.toBe('canceled')
   })
 
   test("SPC-06's restore of a tasks.md version without an item's line detaches the item; the other items keep theirs (#476 AC9)", async () => {

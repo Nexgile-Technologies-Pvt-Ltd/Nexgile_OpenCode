@@ -117,6 +117,10 @@ neither does a line that has only such lines under it; the bar says how many. An
 refused everywhere else too (409 `requirement_not_now`). Once the requirement is wanted again, the next **Create work items**
 makes them.
 
+A task line that is only suggested is no line of the plan yet: it gets its item once the suggestion is accepted. An item
+made for the spec while such a suggestion waits has its own line outside the suggested list, so the line and the item stay
+whatever the team decides about the suggestion.
+
 Each new item takes the line's title, its parent from the nesting, its requirement ids, its detail lines as Purpose and
 its status from the checkbox (below; an empty box gives Ready). Making them again never makes an item twice.
 

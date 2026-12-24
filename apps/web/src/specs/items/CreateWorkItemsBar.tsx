@@ -66,9 +66,9 @@ export function CreateWorkItemsBar({ count, notNow = 0, busy, problem, done, onC
   )
 }
 
-/** The task lines of the editor's document, with the key of each `_Item:` line and what each is for. */
+/** The task lines of the editor's document, with the key of each `_Item:` line and what each is for; a suggested line counts once it is accepted. */
 export function taskLinesOf(doc: ProseMirrorNode | JSONContent): TaskLine[] {
-  return readSpecTasks(doc).map(task => ({ id: task.id, itemKey: task.itemKey ?? null, parentId: task.parentId, requirements: task.requirements }))
+  return readSpecTasks(doc).filter(task => !task.waiting).map(task => ({ id: task.id, itemKey: task.itemKey ?? null, parentId: task.parentId, requirements: task.requirements }))
 }
 
 async function readItems(client: SpecsClient, orgId: string, projectId: string, specId: string): Promise<WorkItem[]> {
