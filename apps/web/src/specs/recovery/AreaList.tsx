@@ -15,7 +15,7 @@ import { isOwnedBy, NO_OWNER, ownerKey, type InRun } from '../code-owners/model'
 import { ShellLink } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
 import type { AreaChange } from './dialogs'
-import { AREA_FILTERS, areaErrorKey, canChange, canReview, FILTER_KEYS, shownAreas, usd, waitsForReview, type AreaFilter, type RecoveryQuery } from './model'
+import { AREA_FILTERS, areaErrorKey, canChange, canReview, commitKey, FILTER_KEYS, shownAreas, usd, waitsForReview, type AreaFilter, type RecoveryQuery } from './model'
 import { AreaBadge, PlaceName, usePersonName } from './parts'
 
 export const AREAS_SHOWN = 100
@@ -94,7 +94,7 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
             </ul>
             {(area.startedAt || area.commitSha) && (
               <p className="text-foreground/70">
-                {[...(area.startedAt ? [t('specs.recovery.area.started', { time: formatDateTime(area.startedAt) })] : []), ...(area.finishedAt ? [t('specs.recovery.area.finished', { time: formatDateTime(area.finishedAt) })] : []), ...(area.commitSha ? [t('specs.recovery.area.commit', { sha: area.commitSha.slice(0, 7) })] : [])].join(' ')}
+                {[...(area.startedAt ? [t('specs.recovery.area.started', { time: formatDateTime(area.startedAt) })] : []), ...(area.finishedAt ? [t('specs.recovery.area.finished', { time: formatDateTime(area.finishedAt) })] : []), ...(area.commitSha ? [t(commitKey(area), { sha: area.commitSha.slice(0, 7) })] : [])].join(' ')}
               </p>
             )}
             {changes && (

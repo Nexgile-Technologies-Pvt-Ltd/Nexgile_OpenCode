@@ -41,6 +41,15 @@ A class that stands for a table uses it, although no SQL names the table: `[Tabl
 Java and Kotlin, `@Entity('orders')` of TypeScript, `__tablename__` and `db_table` of Python. The code that works with the class
 follows as a use through it.
 
+What a **Protobuf** file declares is used through the code that is made of it, in each language another. Type the name of a
+message, an enumeration, one of its values (`net.Subscription.State.ACTIVE`), a service or a routine, or the path of the file:
+
+- the Go made of the file (`orders.pb.go`) counts as a second place where the thing is declared, so its uses are the message's; what
+  stands in the made file itself is not listed;
+- Python, C, C++, TypeScript and JavaScript files that bring in the made code (`orders_pb2`, `orders.pb.h`, `orders_pb`) are read for lines
+  that name the thing, also when the made code is not in the repository and when a header brings it in. Code that only passes a
+  message on and never writes its name is not listed.
+
 What names the thing itself comes first; after it what uses that code, up to five steps away, each with what it goes
 through ("through SALARY_OF"). The buttons above the list leave one kind of use, and a box leaves out what is in tests. 200
 uses are shown at first, with the full number; **Show more** adds the next 200, up to 5,000.
@@ -89,6 +98,7 @@ large repository takes longer; the page says how many files are read.
 - A word inside a text, such as the name of a header or of an event, and a file of settings, such as `things.conf`.
   [Ask the agent](ask-the-agent.md) for those: it searches the text of the files.
 - What another repository does with the table. Ask in each repository.
+- Java, Kotlin and C# code made of a Protobuf file: it names the package that the file asks for and not the file.
 - A data file that a job names only in its control statements (`DELETE`, `DEFINE CLUSTER`, `OUTDATASET`), a name that is made up while a
   program runs, and a `SELECT` or an `OPEN` that stands in a copy member. `ACCTDAT` of the online programs and the data set behind it are
   two names: what joins them stands in the definitions of CICS, which are not in the graph.

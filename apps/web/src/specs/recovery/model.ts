@@ -135,6 +135,9 @@ const AREA_ERROR_KEYS: Readonly<Record<string, string>> = {
 }
 export const areaErrorKey = (code: string): string => (Object.hasOwn(AREA_ERROR_KEYS, code) ? AREA_ERROR_KEYS[code]! : 'specs.recovery.failed.other')
 
+/** What the commit of an area says: that its files were read there, or only that they were counted for the plan. */
+export const commitKey = (area: Pick<RecoveryArea, 'startedAt'>) => (area.startedAt ? 'specs.recovery.area.commit' : 'specs.recovery.area.planned')
+
 /** Why a repository could not be read. */
 export const REPOSITORY_ERROR_KEYS = {
   paused: 'specs.recovery.repository.paused',

@@ -110,6 +110,10 @@ each job. `host/data-files.cjs` asks the COBOL programs of the step (`SELECT …
 copies and sorts of the system. It reads at most 2,000 files in 2 seconds; without an answer the `DISP` counts. `uses` and `jobs` have it, and take a
 data set for one thing of the repository. The engine's own tools, which the agent asks, do not have it yet.
 
+**Protobuf.** The engine links Protobuf files with each other and with the code that offers and calls their services.
+`host/messages.cjs` adds who names a message or an enumeration: it takes the Go made of a file for the same thing and reads the files
+of other languages that bring in what is made of it, at most 2,000 in 2 seconds. `uses` has it.
+
 **What has links.** SQL and PL/SQL files, SQL embedded in COBOL, RPG and Python, the programs and datasets of JCL steps, and
 the calls from one COBOL, PL/I or RPG program to another of the same language (CIX-6). A member of a library without an
 extension is read as what its first 40 lines say it is. A call into another language, such as COBOL that calls RPG, has no

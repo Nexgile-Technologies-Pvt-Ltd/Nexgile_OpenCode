@@ -22,6 +22,8 @@
  *
  * A topic or a queue that messages go through is a thing too. It is in no file, so it is answered without one.
  *
+ * What a Protobuf file declares is used through the code that is made of it, in each language another (`messages.cjs`).
+ *
  * Names, files and lines only, never source or a signature. `hidden` are positions in the graph's list of files (the
  * answer to `files`): what is in them is neither answered nor followed.
  */
@@ -30,6 +32,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { SYSTEM_CARD, dataFiles } = require('./data-files.cjs')
+const { messages } = require('./messages.cjs')
 
 /** How a use is said. Any other link is `uses`: it names the thing, extends it, returns it, imports it. */
 const HOW = { writes: 'writes', publishes_to: 'writes', reads: 'reads', consumes_from: 'reads', calls: 'calls', instantiates: 'calls', executes: 'runs' }
@@ -137,6 +140,17 @@ function reader({ graph, db }, view, hiddenFiles) {
   const seen = node => node && !hidden.has(node.filePath)
   const nodesOf = ids => [...graph.getNodesByIds([...ids]).values()]
   const files = dataFiles({ graph, db, seen }, view)
+  /** The lines of a file of the project; null for one that is gone, undefined for one that is too large or outside of it. */
+  const readLines = file => {
+    try {
+      const at = fs.realpathSync(path.join(view, file))
+      if (path.relative(fs.realpathSync(view), at).startsWith('..') || fs.statSync(at).size > MAX_READ_BYTES) return undefined
+      return fs.readFileSync(at, 'utf8').split('\n')
+    } catch {
+      return null // gone since: nothing is found in it
+    }
+  }
+  const protobuf = messages({ graph, db, seen }, readLines)
 
   /** What holds each of `ids`: its program, package or class, and theirs, up to the file. */
   const holders = ids => {
@@ -179,12 +193,13 @@ function reader({ graph, db }, view, hiddenFiles) {
     const wanted = plain(text)
     const tail = wanted.split('.').pop()
     const byName = name => db.prepare('SELECT id FROM nodes WHERE lower(name) = lower(?) LIMIT ?').all(name, MAX_PLACES).map(row => row.id)
-    let found = nodesOf(byName(text))
-    if (found.length === 0 && text.includes('/')) found = nodesOf(db.prepare("SELECT id FROM nodes WHERE kind = 'file' AND file_path = ?").all(text).map(row => row.id))
+    // The import of a file goes by the file's path, and is no thing (`#include "shop/order.hpp"`)
+    const thingsOf = ids => nodesOf(ids).filter(node => seen(node) && !NOT_A_THING.has(node.kind))
+    let found = thingsOf(byName(text))
+    if (found.length === 0 && text.includes('/')) found = thingsOf(db.prepare("SELECT id FROM nodes WHERE kind = 'file' AND file_path = ?").all(text).map(row => row.id))
     if (found.length === 0 && tail && tail !== wanted) {
-      found = nodesOf(byName(tail)).filter(node => plain(node.qualifiedName) === wanted || plain(node.qualifiedName).endsWith(`.${wanted}`))
+      found = thingsOf(byName(tail)).filter(node => plain(node.qualifiedName) === wanted || plain(node.qualifiedName).endsWith(`.${wanted}`))
     }
-    found = found.filter(node => seen(node) && !NOT_A_THING.has(node.kind))
     // `user` is not `User`, unless nothing is written like that
     const last = text.split(/::|\./).pop()
     const exact = found.filter(node => CASELESS.has(node.language) || node.name === text || node.name === last)
@@ -206,8 +221,8 @@ function reader({ graph, db }, view, hiddenFiles) {
   }
 
   const thingOf = nodes => {
-    // A body says more than its specification, and a file that is no test more than one that is
-    const first = [...nodes].sort((a, b) => Number(isTest(a.filePath)) - Number(isTest(b.filePath)) || Number(a.kind === 'interface') - Number(b.kind === 'interface') || a.filePath.localeCompare(b.filePath) || a.startLine - b.startLine)[0]
+    // The Protobuf file says more than what is made of it, a body more than its specification, and a file that is no test more than one that is
+    const first = [...nodes].sort((a, b) => Number(protobuf.isOne(b)) - Number(protobuf.isOne(a)) || Number(isTest(a.filePath)) - Number(isTest(b.filePath)) || Number(a.kind === 'interface') - Number(b.kind === 'interface') || a.filePath.localeCompare(b.filePath) || a.startLine - b.startLine)[0]
     return { name: first.name, first, nodes, refs: [] }
   }
 
@@ -220,6 +235,18 @@ function reader({ graph, db }, view, hiddenFiles) {
         ? `${node.kind === 'struct' ? 'data' : node.kind === 'field' ? 'column' : 'code'}\0${plain(node.qualifiedName)}`
         : `${node.filePath}\0${node.qualifiedName}\0${node.kind}`
       groups.set(key, [...(groups.get(key) ?? []), node])
+    }
+    // What was made of a Protobuf file declares nothing of its own
+    for (const [key, nodes] of [...groups]) {
+      const made = nodes.flatMap(node => (protobuf.isOne(node) ? protobuf.madeOf(node) : []))
+      if (made.length === 0) continue
+      const ids = new Set(made.map(node => node.id))
+      for (const [other, held] of [...groups]) if (other !== key && held.every(node => ids.has(node.id))) groups.delete(other)
+      groups.set(key, [...nodes, ...made])
+    }
+    // A field or a client in it is the same again under another name (`Order.Customer`)
+    if (found.some(node => node.language === 'protobuf')) {
+      for (const [key, nodes] of [...groups]) if (nodes.every(node => node.language === 'go' && protobuf.isMadeOfAny(node.filePath))) groups.delete(key)
     }
     const declared = [...groups.values()].map(thingOf)
     // What the code names and no file here declares: a table of the database, a program of another repository
@@ -236,17 +263,6 @@ function reader({ graph, db }, view, hiddenFiles) {
       refs.set(name, [...(refs.get(name) ?? []), ref])
     }
     return [...declared, ...[...refs.values()].map(list => ({ name: list[0].name, first: null, nodes: [], refs: list }))]
-  }
-
-  /** The lines of a file of the project; null for one that is gone, too large or outside of it. */
-  const readLines = file => {
-    try {
-      const at = fs.realpathSync(path.join(view, file))
-      if (path.relative(fs.realpathSync(view), at).startsWith('..') || fs.statSync(at).size > MAX_READ_BYTES) return undefined
-      return fs.readFileSync(at, 'utf8').split('\n')
-    } catch {
-      return null // gone since: nothing is found in it
-    }
   }
 
   let classesRead = null
@@ -334,7 +350,8 @@ function reader({ graph, db }, view, hiddenFiles) {
     for (let step = 1; step <= depth && (targets.size > 0 || step === 1); step++) {
       let links = graph.getIncomingEdgesTo([...targets.keys()]).filter(link => !NOT_A_USE.has(link.kind))
       if (step === 1 && thing.first?.kind === 'dataset') links = opened(links)
-      if (step === 1) links.push(...thing.refs, ...written, ...standFor(thing), ...messagesOf(thing))
+      if (step === 1) links = links.filter(link => !protobuf.isAlike(link, thing.nodes))
+      if (step === 1) links.push(...thing.refs, ...written, ...standFor(thing), ...messagesOf(thing), ...protobuf.linksTo(thing.nodes))
       // The program that a paragraph is in is what others call and run
       const parts = step === 1 ? [] : step === 2 ? [...own, ...targets.keys()] : [...targets.keys()]
       const over = holders(parts)
@@ -363,10 +380,14 @@ function reader({ graph, db }, view, hiddenFiles) {
           found.set(key, { node, how, line, step, through, ends: ENDS_HERE.has(link.kind), imported: link.kind === 'imports' })
         }
       }
+      // The same line said twice says it once, in the words that tell more
+      const lines = new Set([...found.values()].filter(row => row.how !== 'uses').map(row => `${row.node.id}\0${row.line}`))
       const next = new Map()
       for (const row of found.values()) {
+        if (row.how === 'uses' && lines.has(`${row.node.id}\0${row.line}`)) continue
         if (rows.length >= MAX_ROWS) { more = true; break }
-        rows.push(row)
+        // The Go that was made of a Protobuf file is followed, and is nobody's use
+        if (!protobuf.isMade(row.node.filePath, thing.nodes)) rows.push(row)
         known.add(row.node.id)
         if (!row.ends) next.set(row.node.id, row.node.name)
       }
@@ -376,6 +397,7 @@ function reader({ graph, db }, view, hiddenFiles) {
     // A file that imports the thing and uses it further down says it once
     const nearest = new Map()
     for (const row of rows) if (!row.imported) nearest.set(row.node.filePath, Math.min(row.step, nearest.get(row.node.filePath) ?? Infinity))
+    if (protobuf.cut) more = true
     return { rows: rows.filter(row => !row.imported || (nearest.get(row.node.filePath) ?? Infinity) > row.step), more }
   }
 

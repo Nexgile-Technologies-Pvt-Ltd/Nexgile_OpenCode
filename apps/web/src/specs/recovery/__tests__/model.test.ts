@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, RECOVERY_AREA_STATES, RECOVERY_ERRORS, RECOVERY_LEFT_OUT_REASONS, RECOVERY_PAUSES, RECOVERY_REFUSALS, RECOVERY_RUN_STATES, type RecoveryDocument } from '@nexgile/platform-client'
 import { en, i18n } from '../../__tests__/fixtures'
 import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
-import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenFirst, createDocuments, createProblem, documentKey, FILTER_KEYS, isComparing, kept, leftOutWords, openedRun, PAUSE_KEYS, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
+import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenFirst, commitKey, createDocuments, createProblem, documentKey, FILTER_KEYS, isComparing, kept, leftOutWords, openedRun, PAUSE_KEYS, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
 import { area, BANK, document, done, run } from './fixtures'
 
 const refused = (code: string, status = 409, details: Record<string, unknown> = {}) => new PlatformApiError({ code, status, message: 'for the log', details, requestId: 'r' } as never)
@@ -95,6 +95,11 @@ describe('words', () => {
 })
 
 describe('the areas', () => {
+  test('one that nobody read yet was planned at a commit, not read', () => {
+    expect(en(commitKey(area(1)), { sha: 'aaaaaaa' })).toBe('Planned at aaaaaaa.')
+    expect(en(commitKey(done(1)), { sha: 'aaaaaaa' })).toBe('Read at aaaaaaa.')
+  })
+
   const areas = [done(1), done(2, { created: 2 }), area(3, { state: 'running', documents: 1 }), area(4, { repository: BANK }), area(5, { state: 'failed', documents: 1, repository: BANK }), area(6, { state: 'left_out' })]
   const shown = (show: (typeof AREA_FILTERS)[number], repository: string | null = null, state: 'running' | 'stopped' = 'running') => shownAreas({ state }, areas, { show, repository, owner: null }).map((a) => a.position)
 

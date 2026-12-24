@@ -80,7 +80,7 @@ describe('the words', () => {
     ]
     for (const key of keys) expect(words[key], key).toBeTruthy()
     // the machine of a project's agent is small until an admin changes it: the page says so where that helps
-    for (const reason of ['memory', 'no_memory', 'too_large'] as const) expect(words[NO_GRAPH_KEYS[reason]]).toContain('An admin can give it a larger size in Settings > Workspaces.')
+    for (const reason of ['memory', 'no_memory', 'too_large'] as const) expect(words[NO_GRAPH_KEYS[reason]]).toContain('An admin can give it a larger size in Settings > Workspaces, under Specs agent.')
     expect(whatWord('data_set', en)).toBe('data set')
     expect(whatWord('enum_member', en)).toBe('enum member')
     expect(whatWord('toString', en)).toBe('toString')
