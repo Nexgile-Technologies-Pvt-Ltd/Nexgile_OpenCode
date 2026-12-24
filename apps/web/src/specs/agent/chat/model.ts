@@ -179,3 +179,18 @@ export function waitingProblemKey(message: Pick<AgentChatMessage, 'role' | 'stat
 export function toolsNoteKey(message: Pick<AgentChatMessage, 'role' | 'status' | 'toolsUnreachable'>): string | null {
   return message.role === 'agent' && message.status !== 'streaming' && message.toolsUnreachable ? 'specs.agent.chat.errors.toolsUnreachable' : null
 }
+
+/** Whether a refusal belongs to this proposal's button. */
+export function problemIsAt(problem: AgentProblem | null, messageId: string, proposalId: string): boolean {
+  const at = problem?.at
+  return typeof at === 'object' && at.messageId === messageId && at.proposalId === proposalId
+}
+
+/**
+ * Where the chat shows why the last action was refused: at the question box, at the proposal whose button was pressed,
+ * or above the chat (its name, its menu and its history; a proposal the chat no longer shows).
+ */
+export function problemPlace(problem: AgentProblem | null, messages: readonly Pick<AgentChatMessage, 'id' | 'proposals'>[]): 'top' | 'question' | 'proposal' {
+  if (problem?.at === 'question') return 'question'
+  return messages.some((m) => m.proposals.some((p) => problemIsAt(problem, m.id, p.id))) ? 'proposal' : 'top'
+}

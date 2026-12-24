@@ -180,6 +180,11 @@ export interface AgentProblem {
   retryable?: boolean
   /** A 401 and the like: the session shows what happens next. */
   silent?: boolean
+  /**
+   * The chat: where the person pressed what was refused, so that the sentence stands there and not above a chat of
+   * several screens: at the question box, or at the proposal with that button. Absent: above the chat.
+   */
+  at?: 'question' | { messageId: string; proposalId: string }
 }
 
 /** ACC-2: the sentences of 409 `agent_not_ready`, which the setup card says in its own words. */

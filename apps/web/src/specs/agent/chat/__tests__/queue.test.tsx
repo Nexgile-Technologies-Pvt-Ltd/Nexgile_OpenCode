@@ -245,7 +245,7 @@ describe('the store', () => {
     await store.open(CHAT)
     removeAnswer = apiError('not_queued', 409)
     expect(await store.removeQueued(Q2)).toBe(false)
-    expect(store.snapshot().problem).toEqual({ key: 'specs.agent.chat.errors.notQueued' })
+    expect(store.snapshot().problem).toEqual({ key: 'specs.agent.chat.errors.notQueued', at: 'question' })
     expect(store.snapshot().busy).toBe(false)
     store.stop()
   })

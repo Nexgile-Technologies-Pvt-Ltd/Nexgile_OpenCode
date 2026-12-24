@@ -584,6 +584,8 @@ describe('WI-1: a proposal applied in another tab', () => {
     expect(calls.filter((c) => c.route === 'specs.agentChats.get')).toHaveLength(2)
     expect(store.snapshot().messages[0]!.proposals[0]!.applied?.workItems).toEqual([{ id: Q, key: 'SHOP-1' }])
     expect(store.snapshot().problem?.key).toBe('specs.agent.chat.errors.proposalApplied')
+    // it belongs to the proposal whose button was pressed, not to the whole chat
+    expect(store.snapshot().problem?.at).toEqual({ messageId: A, proposalId: 'p1' })
     expect(store.snapshot().busy).toBe(false)
   })
 

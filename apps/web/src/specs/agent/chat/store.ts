@@ -426,9 +426,9 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     for (const listener of [...listeners]) listener()
     if (patch.messages) askTestsRights()
   }
-  const problemOf = (error: unknown, of: (error: unknown) => AgentProblem = chatProblem) => {
+  const problemOf = (error: unknown, of: (error: unknown) => AgentProblem = chatProblem, at?: AgentProblem['at']): AgentProblem | null => {
     const p = of(error)
-    return p.silent ? null : p
+    return p.silent ? null : at ? { ...p, at } : p
   }
 
   const replaceMessage = (m: AgentChatMessage) => {
@@ -941,7 +941,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         if (stopped) return false
         // ACC-2: the agent has no AI connection it can use now: the setup card reads why
         noteAgentRefusal(o.client, o.orgId, o.projectId, error)
-        set({ busy: false, problem: problemOf(error, sendProblem) })
+        set({ busy: false, problem: problemOf(error, sendProblem, 'question') })
         if (chatId) markRefused(chatId, refs, error)
         return false
       }
@@ -960,7 +960,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       } catch (error) {
         if (stopped) return false
         noteAgentRefusal(o.client, o.orgId, o.projectId, error)
-        set({ busy: false, problem: problemOf(error, sendProblem) })
+        set({ busy: false, problem: problemOf(error, sendProblem, 'question') })
         return false
       }
     },
@@ -978,7 +978,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       } catch (error) {
         if (stopped) return false
         noteAgentRefusal(o.client, o.orgId, o.projectId, error)
-        set({ busy: false, problem: problemOf(error) })
+        set({ busy: false, problem: problemOf(error, chatProblem, 'question') })
         // answered or closed meanwhile (another tab, another message), or answered there with its next turn still
         // running (GRN-3.1's test found that tab's card left open): show the chat as it is now
         if ((codeOf(error) === 'questions_closed' || codeOf(error) === 'turn_in_progress') && state.chatId === chatId) {
@@ -1007,7 +1007,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         }
       } catch (error) {
         if (stopped) return
-        set({ busy: false, problem: problemOf(error) })
+        set({ busy: false, problem: problemOf(error, chatProblem, 'question') })
       }
     },
 
@@ -1029,8 +1029,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         // it started meanwhile, or is gone (another tab): the chat as it is now, with why
         if (code === 'not_queued' || code === 'not_found' || statusOf(error) === 404) {
           if (state.chatId === chatId) await open(chatId)
-          if (!stopped) set({ problem: { key: 'specs.agent.chat.errors.notQueued' } })
-        } else set({ problem: problemOf(error, sendProblem) })
+          if (!stopped) set({ problem: { key: 'specs.agent.chat.errors.notQueued', at: 'question' } })
+        } else set({ problem: problemOf(error, sendProblem, 'question') })
         return false
       }
     },
@@ -1070,7 +1070,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         if (stopped) return null
         // TST-2: a role that lost tests.write meanwhile: Create drafts goes away
         const lostTests = codeOf(error) === 'forbidden' && state.messages.some((m) => m.id === messageId && m.proposals.some((p) => p.id === proposalId && p.kind === 'test_cases'))
-        set({ busy: false, problem: problemOf(error, applyProblem), ...(lostTests ? { testsWrite: false } : {}) })
+        set({ busy: false, problem: problemOf(error, applyProblem, { messageId, proposalId }), ...(lostTests ? { testsWrite: false } : {}) })
         // WI-1's hand test: applied meanwhile in another tab, which this tab still showed with its button: show the
         // chat as it is now, with what was made, and keep the sentence that says so
         if (codeOf(error) === 'proposal_applied' && state.chatId === chatId) {
@@ -1128,7 +1128,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       } catch (error) {
         if (stopped) return
         noteAgentRefusal(o.client, o.orgId, o.projectId, error)
-        set({ problem: problemOf(error) })
+        set({ problem: problemOf(error, chatProblem, 'question') })
         return
       }
       if (!chatId || stopped) return
@@ -1167,7 +1167,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       } catch (error) {
         // gone already (refused, swept, or the chat deleted): nothing to undo; sent meanwhile: it stays with the chat
         if (stopped || codeOf(error) === 'not_found' || statusOf(error) === 404 || detailString(error, 'reason') === 'attachment_sent') return
-        set({ problem: problemOf(error) })
+        set({ problem: problemOf(error, chatProblem, 'question') })
       }
     },
 

@@ -242,7 +242,7 @@ describe('the chat store', () => {
     await store.chooseModel(fast)
     store.setDraft('Keep me')
     expect(await store.send()).toBe(false)
-    expect([store.snapshot().draft, store.snapshot().problem, store.snapshot().chatId]).toEqual(['Keep me', { key: 'specs.agent.chat.model.notAllowed' }, null])
+    expect([store.snapshot().draft, store.snapshot().problem, store.snapshot().chatId]).toEqual(['Keep me', { key: 'specs.agent.chat.model.notAllowed', at: 'question' }, null])
     store.stop()
   })
 })

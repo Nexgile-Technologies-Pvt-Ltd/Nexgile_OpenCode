@@ -519,6 +519,34 @@ describe('an answer that ended', () => {
   })
 })
 
+describe('why an action was refused stands where the person pressed it', () => {
+  const change: AgentChatProposal = { id: 'p1', kind: 'suggestion', documentId: DOC, documentTitle: null, summary: 'S', changes: [{ find: 'a', replace: 'b' }], applied: null }
+  const messages = [question, answer({ proposals: [change, { ...change, id: 'p2' }] })]
+  const shown = 'data-chat-problem="specs.agent.chat.errors.applyStale"'
+  const stale = { key: 'specs.agent.chat.errors.applyStale' }
+
+  test("a proposal's refusal is inside that proposal, below its button, once", () => {
+    const html = view({ messages, problem: { ...stale, at: { messageId: messages[1]!.id, proposalId: 'p2' } } })
+    expect(html.split(shown)).toHaveLength(2)
+    expect(html.indexOf(shown)).toBeGreaterThan(html.indexOf('data-proposal-apply="p2"'))
+    expect(html.indexOf(shown)).toBeLessThan(html.indexOf('data-chat-form=""'))
+    // the first proposal has none
+    expect(html.slice(html.indexOf('data-chat-proposal="p1"'), html.indexOf('data-chat-proposal="p2"'))).not.toContain('data-chat-problem')
+  })
+
+  test("the question's refusal is right above the box; the chat's own, and one of a proposal that is gone, above the chat", () => {
+    const asked = view({ messages, problem: { ...stale, at: 'question' } })
+    expect(asked.split(shown)).toHaveLength(2)
+    expect(asked.indexOf(shown)).toBeGreaterThan(asked.indexOf('data-proposal-apply="p2"'))
+    expect(asked.indexOf(shown)).toBeLessThan(asked.indexOf('data-chat-form=""'))
+    for (const problem of [stale, { ...stale, at: { messageId: messages[1]!.id, proposalId: 'p9' } }]) {
+      const html = view({ messages, problem })
+      expect(html.split(shown)).toHaveLength(2)
+      expect(html.indexOf(shown)).toBeLessThan(html.indexOf('data-chat-messages=""'))
+    }
+  })
+})
+
 describe('the chat', () => {
   test('Delete chat asks first', () => {
     expect(view()).toContain('data-chat-delete=""')

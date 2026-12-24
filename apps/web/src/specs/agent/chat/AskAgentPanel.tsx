@@ -70,7 +70,7 @@ import { moveToHeading } from './cited-heading'
 import { AgentSetupCard } from '../AgentSetupCard'
 import { NOT_READY_PROBLEMS, type AgentProblem } from '../model'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
-import { answerProblemKey, questionToAskAgain, toolsNoteKey, waitingProblemKey } from './model'
+import { answerProblemKey, problemIsAt, problemPlace, questionToAskAgain, toolsNoteKey, waitingProblemKey } from './model'
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from './answer-changes'
 import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, mayApply, pressProposal, proposalLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
@@ -624,12 +624,23 @@ function ProposedContract({ proposal, applied }: { proposal: ContractProposal; a
   )
 }
 
+/** Why the chat's last action was refused, where the person pressed it. */
+function ChatProblem({ problem }: { problem: AgentProblem }) {
+  const { t } = useTranslation()
+  return (
+    <div data-chat-problem={problem.key}>
+      <Notice>{t(problem.key, problem.values)}</Notice>
+    </div>
+  )
+}
+
 function ProposalCard({
   message,
   proposal,
   busy,
   place,
   testsWrite,
+  problem,
   onApply,
   onAskConfirm,
   onFollow,
@@ -637,6 +648,8 @@ function ProposalCard({
   message: AgentChatMessage
   proposal: AgentChatProposal
   busy: boolean
+  /** Why this proposal's button was refused just now. */
+  problem?: AgentProblem | null
   place: ChatPlace | null
   /** TST-2: the person may create test cases (Create drafts). */
   testsWrite?: boolean | null | undefined
@@ -719,6 +732,8 @@ function ProposalCard({
           {applyLabel(proposal, t)}
         </Button>
       ) : null}
+      {/* a long answer is several screens high: above the chat nobody who pressed this button would see the sentence */}
+      {problem && <ChatProblem problem={problem} />}
     </div>
   )
 }
@@ -925,6 +940,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           busy={props.state.busy}
           place={props.place}
           testsWrite={props.state.testsWrite}
+          problem={problemIsAt(props.state.problem, message.id, p.id) ? props.state.problem : null}
           onApply={props.onApply}
           onAskConfirm={props.onAskConfirm}
           {...(props.onFollow ? { onFollow: props.onFollow } : {})}
@@ -1154,6 +1170,9 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   }
   const onChooseSkill = props.onChooseSkill
   const offer: SkillOffer | null = onChooseSkill ? (props.skills ?? null) : null
+  // the setup card says in its own words that the agent is not ready
+  const problem = props.setup && state.problem && NOT_READY_PROBLEMS.has(state.problem.key) ? null : state.problem
+  const where = problemPlace(state.problem, state.messages)
   return (
     <>
       {props.setup}
@@ -1162,11 +1181,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
           <Notice tone="info">{t('specs.agent.setup.ready')}</Notice>
         </div>
       )}
-      {state.problem !== null && !(props.setup && NOT_READY_PROBLEMS.has(state.problem.key)) && (
-        <div data-chat-problem={state.problem.key}>
-          <Notice>{t(state.problem.key, state.problem.values)}</Notice>
-        </div>
-      )}
+      {problem !== null && where === 'top' && <ChatProblem problem={problem} />}
       {state.chatId !== null && (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="min-w-0 flex-1 truncate text-label-sm font-medium" data-chat-title="">
@@ -1235,6 +1250,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
       {!props.setup && props.code && <CodeRepositoriesLine state={props.code} locale={props.locale} onRetry={props.onRetryCode} />}
       {props.keepQuestions}
       {!props.setup && props.chip}
+      {problem !== null && where === 'question' && <ChatProblem problem={problem} />}
       {!props.setup && (
         <form
           className={`flex min-w-0 flex-col gap-1.5 ${props.layout === 'split' ? 'rounded-md' : 'rounded-xl border border-border bg-raised p-3'} ${dropping ? 'outline-dashed outline-2 outline-offset-4 outline-accent' : ''}`}
@@ -1628,7 +1644,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           setSaid(choice ? t('specs.agent.chat.model.said', { model: choice.model }) : t('specs.agent.chat.model.saidDefault'))
           return
         }
-        if (out.problem) showActionProblem(out.problem)
+        if (out.problem) showActionProblem({ ...out.problem, at: 'question' })
       })
     },
     [store, t, clearActionProblem, showActionProblem],
