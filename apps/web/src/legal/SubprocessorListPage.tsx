@@ -13,6 +13,7 @@ import { usePageHeadingFocus } from '../shell/page-heading'
 import { useShellTitle } from '../shell/titles'
 import { platform } from '../shell/platform'
 import type { ShellPageProps } from '../shell/routes'
+import { useFragmentLinks } from '../shell/fragment-link'
 import { isListAction, sendListToken, SUBPROCESSOR_NOTICE_DAYS, takeListToken, type ListAction, type ListPageState } from './subprocessor-list'
 
 export default function SubprocessorListPage({ params }: ShellPageProps) {
@@ -35,6 +36,12 @@ function ListLinkPage({ action }: { action: ListAction }) {
   if (token.current === undefined) token.current = pageToken(action)
   const [state, setState] = useState<ListPageState>(token.current ? { step: 'ask' } : { step: 'expired' })
   const sending = useRef(false)
+  // Another email's link opened in this tab: that one from here on
+  useFragmentLinks(() => {
+    token.current = pageToken(action)
+    sending.current = false
+    setState(token.current ? { step: 'ask' } : { step: 'expired' })
+  })
 
   async function press() {
     if (sending.current || (state.step !== 'ask' && state.step !== 'failed') || !token.current) return

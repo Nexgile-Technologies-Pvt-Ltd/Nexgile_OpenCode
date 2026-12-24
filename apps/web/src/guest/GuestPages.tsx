@@ -10,10 +10,13 @@
  */
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { loadSignInMethods } from '../pages/email-sign-in'
+import { otherAccountUrl } from '../pages/invitation-link'
 import { Notice, PageColumn, SecondaryButton } from '../pages/page-parts'
 import { LoadingScreen } from '../shell/LoadingScreen'
 import { usePageHeadingFocus } from '../shell/page-heading'
-import { currentReturnTo, signInPathFor } from '../shell/return-to'
+import { platform } from '../shell/platform'
+import { currentReturnTo } from '../shell/return-to'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { sessionStore, useSession } from '../shell/session'
@@ -76,9 +79,9 @@ export function NothingShared({ email }: { email: string | null }) {
       <div data-guest-nothing="">
         <SecondaryButton
           disabled={leaving}
-          onClick={() => {
+          onClick={async () => {
             setLeaving(true)
-            void sessionStore.signOut({ next: signInPathFor(currentReturnTo()) })
+            await sessionStore.signOut({ next: otherAccountUrl(currentReturnTo(), await loadSignInMethods(platform)) })
           }}
         >
           {t('web.invite.useAnotherAccount')}

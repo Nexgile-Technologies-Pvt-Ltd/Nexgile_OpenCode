@@ -23,7 +23,7 @@ import { restoreTargetOf } from '../privacy/restore-target'
 import { isHandledBySession, statusOf } from './errors'
 import { LoadingScreen } from './LoadingScreen'
 import NotFoundPage from './NotFoundPage'
-import { navigateShell, useShellPath } from './router'
+import { navigateShell, useShellHash, useShellPath } from './router'
 import { sessionStore, useSession, type SessionStore } from './session'
 import { SessionErrorScreen } from './SignedInRoute'
 import { SpaceWording } from './space-wording'
@@ -58,6 +58,13 @@ export function useCurrentOrg(): CurrentOrg {
 
 /** The project whose page is at `path` (`/o/<slug>/specs/<KEY>…`): its key in capitals; null for a page of the organisation. */
 export const projectKeyOfPath = (path: string): string | null => /^\/o\/[^/]+\/specs\/([A-Za-z][A-Za-z0-9]{1,9})(?:\/|$)/.exec(path)?.[1]?.toUpperCase() ?? null
+
+/** No organisation of the person's: the restore page at the address of the deletion email's link, also one opened in this tab. */
+function NotMine({ slug, children }: { slug: string; children: ReactNode }) {
+  useShellHash()
+  const restore = typeof window === 'undefined' ? null : restoreTargetOf(window.location)
+  return restore && restore.slug === slug ? <RestoreOrgPage target={restore} /> : <NotAMember slug={slug}>{children}</NotAMember>
+}
 
 /** An organisation the person does not belong to: its guest goes to the guest's page or their project's, anyone else finds nothing. */
 function NotAMember({ slug, children }: { slug: string; children: ReactNode }) {
@@ -121,8 +128,7 @@ export function OrgRoute({ slug, children, store = sessionStore }: { slug: strin
   const value = useMemo<CurrentOrg | null>(() => (org ? { orgId: org.orgId, slug: org.slug, name: org.name, role: org.role, personal: org.personal === true } : null), [orgKey])
 
   if (!org || !value) {
-    const restore = typeof window === 'undefined' ? null : restoreTargetOf(window.location)
-    return restore && restore.slug === slug ? <RestoreOrgPage target={restore} /> : <NotAMember slug={slug}>{children}</NotAMember>
+    return <NotMine slug={slug}>{children}</NotMine>
   }
   if (suspended) {
     return (
