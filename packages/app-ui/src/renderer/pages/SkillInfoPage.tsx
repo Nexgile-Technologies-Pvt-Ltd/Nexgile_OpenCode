@@ -14,6 +14,7 @@ import { EditPopover, EditButton, getEditConfig } from '@/components/ui/EditPopo
 import { toast } from 'sonner'
 import { SkillMenu } from '@/components/app-shell/SkillMenu'
 import { SkillAvatar } from '@/components/ui/skill-avatar'
+import { confirmDelete } from '@/lib/confirm-delete'
 import { routes, navigate } from '@/lib/navigate'
 import { getFileManagerName } from '@/lib/platform'
 import {
@@ -100,8 +101,8 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
   const handleDelete = useCallback(async () => {
     if (!skill) return
 
+    if (skill.source !== 'workspace' || !await confirmDelete('skill', skill.metadata.name)) return
     try {
-      if (skill.source !== 'workspace') return
       await window.electronAPI.deleteSkill(workspaceId, skillSlug)
       toast.success(t('skillInfo.deletedSkill', { name: skill.metadata.name }))
       navigate(routes.view.skills())

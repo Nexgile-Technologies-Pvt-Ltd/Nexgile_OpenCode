@@ -56,6 +56,7 @@ import { sidebarPositionAtom, editorPositionAtom, toggleSidebarPositionAtom, tog
 import { SquarePenRounded } from "../icons/SquarePenRounded"
 import { McpIcon } from "../icons/McpIcon"
 import { cn } from "@/lib/utils"
+import { confirmDelete } from "@/lib/confirm-delete"
 import { isMac } from "@/lib/platform"
 import { Button } from "@/components/ui/button"
 import { HeaderIconButton } from "@/components/ui/HeaderIconButton"
@@ -2184,13 +2185,13 @@ function AppShellContent({
   // Handler for "Delete Label" context menu action
   // Deletes the label and all its descendants, stripping from sessions
   const handleDeleteLabel = useCallback(async (labelId: string) => {
-    if (!activeWorkspace?.id) return
+    if (!activeWorkspace?.id || !await confirmDelete('label', getLabelDisplayName(labelConfigs, labelId))) return
     try {
       await window.electronAPI.deleteLabel(activeWorkspace.id, labelId)
     } catch (err) {
       console.error('[AppShell] Failed to delete label:', err)
     }
-  }, [activeWorkspace?.id])
+  }, [activeWorkspace?.id, labelConfigs])
 
   // Handler for "Add Source" context menu action
   // Opens the EditPopover for adding a new source
@@ -2318,7 +2319,9 @@ function AppShellContent({
   const handleDeleteSource = useCallback(async (sourceSlug: string) => {
     if (!activeWorkspace) return
     // An MCP server is named a server, never a "source" (MCP-12)
-    const isMcpServer = sources.find(source => source.config.slug === sourceSlug)?.config.type === 'mcp'
+    const deleted = sources.find(source => source.config.slug === sourceSlug)?.config
+    const isMcpServer = deleted?.type === 'mcp'
+    if (!await confirmDelete(isMcpServer ? 'server' : 'source', deleted?.name ?? sourceSlug)) return
     try {
       await window.electronAPI.deleteSource(activeWorkspace.id, sourceSlug)
       toast.success(t(isMcpServer ? 'toast.deletedServer' : 'toast.deletedSource'))
@@ -2330,7 +2333,7 @@ function AppShellContent({
 
   // Delete Skill
   const handleDeleteSkill = useCallback(async (skillSlug: string) => {
-    if (!activeWorkspace) return
+    if (!activeWorkspace || !await confirmDelete('skill', skills.find(skill => skill.slug === skillSlug)?.metadata.name ?? skillSlug)) return
     try {
       await window.electronAPI.deleteSkill(activeWorkspace.id, skillSlug)
       toast.success(t('toast.deletedSkill', { slug: skillSlug }))
@@ -2338,7 +2341,7 @@ function AppShellContent({
       console.error('[Chat] Failed to delete skill:', error)
       toast.error(t('toast.failedToDeleteSkill'))
     }
-  }, [activeWorkspace])
+  }, [activeWorkspace, skills])
 
   // Respond to menu bar "New Chat" trigger
   const menuTriggerRef = useRef(menuNewChatTrigger)

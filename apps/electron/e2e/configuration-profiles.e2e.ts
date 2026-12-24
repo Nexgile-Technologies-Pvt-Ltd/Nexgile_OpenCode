@@ -119,9 +119,10 @@ test('PRV-03: profiles carry their reasoning effort, can be added and renamed, a
   // Delete: the copy can go (the original keeps its sign-in); the only profile cannot
   await openSettingsPage(window, 'AI Provider')
   await chooseRowMenuItem(window, settings, 'Deep thinker', 'Delete')
+  await window.getByRole('dialog', { name: 'Delete Deep thinker?' }).getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(profileRow(settings, 'Deep thinker')).toHaveCount(0)
   await chooseRowMenuItem(window, settings, original.name, 'Delete')
-  await expect(window.getByText('Cannot delete the only profile')).toBeVisible()
+  await expect(window.getByText('This is the only connection, so it can\'t be deleted.')).toBeVisible()
   await expect(profileRow(settings, original.name)).toBeVisible()
   expect(JSON.parse(readFileSync(configPath, 'utf-8')).llmConnections).toHaveLength(1)
   expect(pageErrors).toEqual([])

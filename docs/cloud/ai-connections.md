@@ -117,10 +117,11 @@ in the open form only; it is not written to the browser's storage meanwhile.
 
 ## Removing a key
 
-In **Settings > AI**, the connection's **···** menu > **Remove** (owner only) deletes the connection and its key from
-the workspace. The audit log records `llm_connection.deleted`. To change a key without removing the connection, use
-**Edit** > **Replace key**. Removing a connection stops the workspace using the key; the key itself keeps working
-wherever else you use it, so revoke it at the provider too if you no longer want it.
+In **Settings > AI**, the connection's **···** menu > **Delete** (owner only) asks once, then deletes the connection and
+its key from the workspace. The only connection can't be deleted: add another one first. The audit log records
+`llm_connection.deleted`. To change a key without removing the connection, use **Edit** > **Replace key**. Removing a
+connection stops the workspace using the key; the key itself keeps working wherever else you use it, so revoke it at
+the provider too if you no longer want it.
 
 ## Limits
 

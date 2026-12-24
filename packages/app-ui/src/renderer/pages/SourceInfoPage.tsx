@@ -13,6 +13,7 @@ import { EditPopover, EditButton, getEditConfig } from '@/components/ui/EditPopo
 import { SourceAvatar } from '@/components/ui/source-avatar'
 import { deriveConnectionStatus } from '@/components/ui/source-status-indicator'
 import { SourceMenu } from '@/components/app-shell/SourceMenu'
+import { confirmDelete } from '@/lib/confirm-delete'
 import { routes, navigate } from '@/lib/navigate'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { useAtomValue } from 'jotai'
@@ -442,7 +443,7 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
 
   // Handle deleting source (navigates to source list, preserving current filter)
   const handleDelete = useCallback(async () => {
-    if (!source) return
+    if (!source || !await confirmDelete(source.config.type === 'mcp' ? 'server' : 'source', source.config.name)) return
     try {
       await window.electronAPI.deleteSource(workspaceId, sourceSlug)
       toast.success(t(source.config.type === 'mcp' ? 'sourceInfo.deletedServer' : 'sourceInfo.deletedSource', { name: source.config.name }))

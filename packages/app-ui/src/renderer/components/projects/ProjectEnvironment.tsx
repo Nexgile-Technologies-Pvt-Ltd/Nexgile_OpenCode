@@ -19,6 +19,7 @@ import type { LoadedProject, ProjectRunKind, ProjectRunStatus } from '@nexgile/s
 import { Info_Section } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { confirmDelete } from '@/lib/confirm-delete'
 import { cn } from '@/lib/utils'
 import {
   basePortProblem,
@@ -102,6 +103,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
   }
 
   const handleRemoveSecret = async (name: string) => {
+    if (!await confirmDelete('secret', name)) return
     try {
       await window.electronAPI.deleteProjectSecret(workspaceId, slug, name)
       toast.success(t('projectEnvironment.secretRemoved', { name }))

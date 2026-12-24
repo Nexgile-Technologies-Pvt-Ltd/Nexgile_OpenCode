@@ -37,6 +37,7 @@ import {
   StyledDropdownMenuSubTrigger,
   StyledDropdownMenuSubContent,
 } from '@/components/ui/styled-dropdown'
+import { confirmDelete } from '@/lib/confirm-delete'
 import { cn } from '@/lib/utils'
 import { ConnectionIcon } from '@/components/icons/ConnectionIcon'
 
@@ -1381,8 +1382,9 @@ export default function AiSettingsPage() {
     apiSetupOnboarding.jumpToCredentials(method)
   }, [apiSetupOnboarding, openApiSetup])
 
-  const handleDeleteConnection = useCallback(async (slug: string) => {
-    if (!window.electronAPI) return
+  const handleDeleteConnection = useCallback(async ({ slug, name, credentialsFrom }: LlmConnectionWithStatus) => {
+    // The only connection stays (the answer says so): nothing to ask then
+    if (!window.electronAPI || (llmConnections.length > 1 && !await confirmDelete(credentialsFrom ? 'profile' : 'connection', name))) return
     try {
       const result = await window.electronAPI.deleteLlmConnection(slug)
       if (result.success) {
@@ -1395,7 +1397,7 @@ export default function AiSettingsPage() {
     } catch (error) {
       console.error('Failed to delete connection:', error)
     }
-  }, [refreshLlmConnections, profileErrorMessage])
+  }, [llmConnections.length, refreshLlmConnections, profileErrorMessage])
 
   const handleValidateConnection = useCallback(async (slug: string) => {
     if (!window.electronAPI) return
@@ -1949,7 +1951,7 @@ export default function AiSettingsPage() {
                 connection={conn}
                 isLastConnection={false}
                 onRenameClick={() => handleRenameClick(conn)}
-                onDelete={() => handleDeleteConnection(conn.slug)}
+                onDelete={() => handleDeleteConnection(conn)}
                 onSetDefault={() => handleSetDefaultConnection(conn.slug)}
                 onValidate={() => handleValidateConnection(conn.slug)}
                 onReauthenticate={() => handleReauthenticateConnection(conn)}

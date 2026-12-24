@@ -280,6 +280,7 @@ test('discovers plugins and connectors in the directory and turns a connector on
 
   // Removing a connector deletes its source
   await window.getByRole('button', { name: 'Remove Acme Docs' }).click()
+  await window.getByRole('dialog', { name: 'Delete Acme Docs?' }).getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(window.getByRole('button', { name: 'Add Acme Docs' })).toBeVisible()
   expect(findUnder(profile.configDir, join('sources', 'acme-docs', 'config.json'))).toBeNull()
 

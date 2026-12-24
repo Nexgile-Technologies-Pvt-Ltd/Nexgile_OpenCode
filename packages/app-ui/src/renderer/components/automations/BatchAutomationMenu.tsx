@@ -15,6 +15,7 @@ import { useAtomValue } from 'jotai'
 import { Power, PowerOff, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useMenuComponents } from '@/components/ui/menu-context'
+import { confirmDeleteAutomations } from '@/lib/confirm-delete'
 import { automationSelection } from '@/hooks/useEntitySelection'
 import { automationsAtom } from '@/atoms/automations'
 import { useAppShellContext } from '@/context/AppShellContext'
@@ -72,6 +73,7 @@ export function BatchAutomationMenu() {
   const handleBatchDelete = useCallback(async () => {
     if (!activeWorkspaceId) return
     const count = selectedIds.size
+    if (!await confirmDeleteAutomations(count)) return
     clearMultiSelect()
     const sorted = [...selectedAutomations].sort((a, b) => b.matcherIndex - a.matcherIndex)
     for (const a of sorted) {

@@ -39,6 +39,7 @@ import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { navigate, routes } from '@/lib/navigate'
 import { useDirectoryFilter, type DirectoryFilter } from '@/lib/directory-navigation'
 import { useReviewedInstall } from '@/components/settings/SecurityScanReview'
+import { confirmDelete } from '@/lib/confirm-delete'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type {
@@ -137,11 +138,15 @@ function EntryRow({ item, workspaceId, onChanged }: { item: CatalogListingEntry;
     else toast.error(t('settings.plugins.updateFailed'), { description: result.error })
   })
 
-  const remove = () => run(async () => {
+  const remove = async () => {
+    if (await confirmDelete(entry.kind === 'plugin' ? 'plugin' : entry.kind === 'mcp' ? 'server' : 'source', entry.name)) await run(uninstall)
+  }
+
+  const uninstall = async () => {
     if (entry.kind === 'plugin') await window.electronAPI.uninstallPlugin(workspaceId, item.installedAs!)
     else await window.electronAPI.deleteSource(workspaceId, item.installedAs!)
     toast.success(t('settings.directory.removed', { name: entry.name }))
-  })
+  }
 
   return (
     <div className={cn(settingsUI.cardPadding, 'flex items-start gap-3')} role="group" aria-label={entry.name}>
