@@ -1197,54 +1197,65 @@ export type SpecAgentReplyParse = { ok: true; markdown: string } | { ok: false; 
 const OPEN_FENCE = /^( {0,3})(`{3,}|~{3,})(.*)$/;
 const CLOSE_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 
-/**
- * The last top-level fenced code block tagged `markdown` (or `md`) in the reply, with CommonMark's fence rules: the
- * closing fence uses the same character and is at least as long as the opening one, so shorter fences inside the
- * document are content. A block the reply never closes (a cut-off answer), an empty one and one over
- * `SPEC_AGENT_REPLY_MAX_CHARS` are refused, each with its reason.
- */
-export function explainSpecAgentDocumentReply(text: string): SpecAgentReplyParse {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n');
-  let last: SpecAgentReplyParse | null = null;
-  for (let i = 0; i < lines.length; i++) {
-    const open = OPEN_FENCE.exec(lines[i]!);
-    if (!open) continue;
-    const indent = open[1]!.length;
-    const fence = open[2]!;
-    const info = open[3]!.trim();
-    if (fence[0] === '`' && info.includes('`')) continue;
-    let close = -1;
-    for (let j = i + 1; j < lines.length; j++) {
-      const c = CLOSE_FENCE.exec(lines[j]!);
-      if (c && c[1]![0] === fence[0] && c[1]!.length >= fence.length) {
-        close = j;
-        break;
-      }
-    }
-    const isMarkdown = /^(markdown|md)$/i.test(info.split(/\s+/)[0] ?? '');
-    if (close < 0) {
-      // An unclosed fence runs to the end of the reply: a cut-off answer when it is the document's
-      if (isMarkdown) last = { ok: false, problem: 'unclosed' };
-      break;
-    }
-    if (isMarkdown) {
-      const body = lines.slice(i + 1, close).map((line) => (indent > 0 ? line.replace(new RegExp(`^ {0,${indent}}`), '') : line)).join('\n');
-      if (!body.trim()) last = { ok: false, problem: 'empty' };
-      else if (body.length > SPEC_AGENT_REPLY_MAX_CHARS) last = { ok: false, problem: 'too_large' };
-      else last = { ok: true, markdown: `${body}\n` };
-    }
-    i = close;
+interface ReplyBlock {
+  /** The first word of the opening fence's info string. */
+  tag: string;
+  body: string;
+}
+
+const isDocumentTag = (tag: string) => /^(markdown|md)$/i.test(tag);
+
+/** The tags of the blocks an answer has after its document: a block with one of them ends the document before it. */
+const isAnswerTag = (tag: string) =>
+  [RULE_CHANGES_LANGUAGE, SPEC_AGENT_ASSUMPTIONS_LANGUAGE, SPEC_AGENT_GUESSES_LANGUAGE, SPEC_AGENT_NAMED_SOURCES_LANGUAGE, SPEC_AGENT_OPEN_POINTS_LANGUAGE].includes(tag.toLowerCase());
+
+/** The line that closes the block opened with `fence` before line `from`, with CommonMark's rules; -1 when none does. */
+function closingLine(lines: readonly string[], from: number, fence: string): number {
+  for (let i = from; i < lines.length; i++) {
+    const close = CLOSE_FENCE.exec(lines[i]!)?.[1];
+    if (close && close[0] === fence[0] && close.length >= fence.length) return i;
   }
-  return last ?? { ok: false, problem: 'missing' };
+  return -1;
 }
 
 /**
- * The body of the last top-level fenced code block whose tag (the first word of its info string) passes `test`, with
- * the fence rules of `explainSpecAgentDocumentReply`; a block never closed ends the search. Null when there is none.
+ * The line that closes the document. The prompt asks for a fence longer than any fence inside the document, and by
+ * CommonMark's rules a document in ```` ```markdown ```` ends where its first diagram does. A model forgets that, and the
+ * rest of the document would be read as removed. So a block inside the document whose fence is as long as the document's
+ * is read as a pair: one with a tag up to the next bare fence, and bare fences two by two, so that the document's own is
+ * the last of an odd number of them. An even number is a document that was cut off.
  */
-function lastFencedBlock(text: string, test: (tag: string) => boolean): string | null {
+function documentClosingLine(lines: readonly string[], from: number, fence: string): number {
+  let bare = 0;
+  let last = -1;
+  for (let i = from; i < lines.length; i++) {
+    const open = OPEN_FENCE.exec(lines[i]!);
+    if (!open || open[2]![0] !== fence[0] || open[2]!.length < fence.length) continue;
+    const info = open[3]!.trim();
+    if (!info) {
+      bare++;
+      last = i;
+      continue;
+    }
+    if (fence[0] === '`' && info.includes('`')) continue;
+    const tag = info.split(/\s+/)[0]!;
+    if (bare % 2 === 1 && (isDocumentTag(tag) || isAnswerTag(tag))) break;
+    // a bare block's text, such as a line of a shell session: not a block of its own
+    const close = closingLine(lines, i + 1, open[2]!);
+    if (close < 0) return bare % 2 === 1 ? last : -1;
+    i = close;
+  }
+  return bare % 2 === 1 ? last : -1;
+}
+
+/**
+ * The top-level fenced code blocks of an answer, with CommonMark's fence rules (the closing fence uses the same
+ * character and is at least as long as the opening one, so shorter fences inside a block are content) and, for the
+ * document, `documentClosingLine`'s. A block never closed runs to the end of the answer: `unclosed` has its tag.
+ */
+function replyBlocks(text: string): { blocks: ReplyBlock[]; unclosed?: string } {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
-  let last: string | null = null;
+  const blocks: ReplyBlock[] = [];
   for (let i = 0; i < lines.length; i++) {
     const open = OPEN_FENCE.exec(lines[i]!);
     if (!open) continue;
@@ -1252,19 +1263,35 @@ function lastFencedBlock(text: string, test: (tag: string) => boolean): string |
     const fence = open[2]!;
     const info = open[3]!.trim();
     if (fence[0] === '`' && info.includes('`')) continue;
-    let close = -1;
-    for (let j = i + 1; j < lines.length; j++) {
-      const c = CLOSE_FENCE.exec(lines[j]!);
-      if (c && c[1]![0] === fence[0] && c[1]!.length >= fence.length) {
-        close = j;
-        break;
-      }
-    }
-    if (close < 0) break;
-    if (test(info.split(/\s+/)[0] ?? '')) last = lines.slice(i + 1, close).map((line) => (indent > 0 ? line.replace(new RegExp(`^ {0,${indent}}`), '') : line)).join('\n');
+    const tag = info.split(/\s+/)[0] ?? '';
+    const close = isDocumentTag(tag) ? documentClosingLine(lines, i + 1, fence) : closingLine(lines, i + 1, fence);
+    if (close < 0) return { blocks, unclosed: tag };
+    blocks.push({ tag, body: lines.slice(i + 1, close).map((line) => (indent > 0 ? line.replace(new RegExp(`^ {0,${indent}}`), '') : line)).join('\n') });
     i = close;
   }
-  return last;
+  return { blocks };
+}
+
+/**
+ * The last top-level fenced code block tagged `markdown` (or `md`) in the reply. A block the reply never closes (a
+ * cut-off answer), an empty one and one over `SPEC_AGENT_REPLY_MAX_CHARS` are refused, each with its reason.
+ */
+export function explainSpecAgentDocumentReply(text: string): SpecAgentReplyParse {
+  const { blocks, unclosed } = replyBlocks(text);
+  if (unclosed !== undefined && isDocumentTag(unclosed)) return { ok: false, problem: 'unclosed' };
+  const body = blocks.findLast((block) => isDocumentTag(block.tag))?.body;
+  if (body === undefined) return { ok: false, problem: 'missing' };
+  if (!body.trim()) return { ok: false, problem: 'empty' };
+  if (body.length > SPEC_AGENT_REPLY_MAX_CHARS) return { ok: false, problem: 'too_large' };
+  return { ok: true, markdown: `${body}\n` };
+}
+
+/**
+ * The body of the last top-level fenced code block whose tag (the first word of its info string) passes `test`; a block
+ * never closed ends the search. Null when there is none.
+ */
+function lastFencedBlock(text: string, test: (tag: string) => boolean): string | null {
+  return replyBlocks(text).blocks.findLast((block) => test(block.tag))?.body ?? null;
 }
 
 /** The document of an agent job reply, or null when there is no usable one (see `explainSpecAgentDocumentReply`). */

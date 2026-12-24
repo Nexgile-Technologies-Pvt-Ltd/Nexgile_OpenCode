@@ -729,6 +729,19 @@ describe('parseSpecAgentDocumentReply', () => {
     expect(explainSpecAgentDocumentReply('```markdown\n# A\n``` trailing')).toEqual({ ok: false, problem: 'unclosed' });
   });
 
+  it('reads a document whose fence is no longer than the ones inside it, so that nothing after its first diagram is lost', () => {
+    const doc = '# Design\n\n## Architecture\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n## Data models\n\n```\nplain\n```\n\n```sql\ncreate table a ();\n```\n\n## Testing\n\nWith tests.\n';
+    const guesses = '```guesses\n{"quote":"With tests.","text":"JUnit"}\n```';
+    for (const after of ['', '\n', `\n\n${guesses}\n`, '\nAnd the JSON:\n```json\n{}\n```\n']) expect(parseSpecAgentDocumentReply(`Done.\n\`\`\`markdown\n${doc}\`\`\`${after}`)).toEqual({ markdown: doc });
+    expect(parseSpecAgentGuesses(`\`\`\`markdown\n${doc}\`\`\`\n${guesses}`)).toHaveLength(1);
+    // the last of two documents, also when the first has a diagram
+    expect(parseSpecAgentDocumentReply(`\`\`\`markdown\n${doc}\`\`\`\nBetter:\n\`\`\`markdown\n# B\n\`\`\``)).toEqual({ markdown: '# B\n' });
+    // cut off after a diagram or a plain block, or inside one: refused, never a document without its second half
+    expect(explainSpecAgentDocumentReply(`\`\`\`markdown\n${doc}`)).toEqual({ ok: false, problem: 'unclosed' });
+    expect(explainSpecAgentDocumentReply('```markdown\n# A\n\n```mermaid\nflowchart LR\n```\n\n## B')).toEqual({ ok: false, problem: 'unclosed' });
+    expect(explainSpecAgentDocumentReply('```markdown\n# A\n\n```mermaid\nflowchart LR')).toEqual({ ok: false, problem: 'unclosed' });
+  });
+
   it('refuses an empty block', () => {
     expect(explainSpecAgentDocumentReply('```markdown\n```')).toEqual({ ok: false, problem: 'empty' });
     expect(explainSpecAgentDocumentReply('```markdown\n  \n\t\n```')).toEqual({ ok: false, problem: 'empty' });
