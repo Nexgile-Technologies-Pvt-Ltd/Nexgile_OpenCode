@@ -144,7 +144,8 @@ ARG NODE_SHA256_ARM64=2babb9eb5264860d540849f4b064a6fbdebcdc323657d9d382ce23d313
 
 # First Debian's security and point-release updates of the base image's own packages (the pinned base is
 # older than their fixes: util-linux, zlib and others had fixed high findings, README "Vulnerabilities").
-# Then the system tools: Git, ripgrep (the engine's search falls back to rg on PATH), bubblewrap and socat
+# Then the system tools: Git, ripgrep (the engine's search falls back to rg on PATH), fd (Debian's
+# fdfind: Pi's Find tool takes it from PATH, and would download it from GitHub otherwise), bubblewrap and socat
 # (RUN-09's sandbox), tini (PID 1: forwards SIGTERM, reaps agent subprocesses), curl (HEALTHCHECK), xz-utils
 # (Node.js's tarball below), vim (an editor in the workspace's terminal, RUN-07), nftables (on Fly.io the Machine's
 # root init loads the runner's or the gateway's firewall with it before it drops to uid 10001, ADR 0015; the runner
@@ -161,7 +162,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     esac; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends; \
-    apt-get install -y --no-install-recommends ca-certificates git ripgrep bubblewrap socat tini curl xz-utils vim nftables; \
+    apt-get install -y --no-install-recommends ca-certificates git ripgrep fd-find bubblewrap socat tini curl xz-utils vim nftables; \
     curl -fsSL --retry 3 -o /tmp/gh.deb "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${arch}.deb"; \
     echo "${gh_sha}  /tmp/gh.deb" | sha256sum -c -; \
     apt-get install -y --no-install-recommends /tmp/gh.deb; \

@@ -209,6 +209,8 @@ else
   fail "git-credential-nexgile without a socket: $helper_out"
 fi
 tool_ok ripgrep "rg --version"
+# Pi's Find tool (its getToolPath takes fd or fdfind from PATH, and downloads fd where neither is)
+tool_ok fd "fdfind --version"
 tool_ok bubblewrap "bwrap --version"
 tool_ok socat "socat -V | grep -m1 'socat version'"
 tool_ok uv "uv --version" "uv 0.10.6"

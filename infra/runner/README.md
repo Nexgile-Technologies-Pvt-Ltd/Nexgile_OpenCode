@@ -25,7 +25,7 @@ amd64 machine, QEMU: `docker run --privileged --rm tonistiigi/binfmt --install a
 | The Pi agent server | `/app/packages/pi-agent-server/dist` | the Pi agent subprocess, built in the image (`server:build:subprocess`) |
 | The Claude Code native binary | `/app/node_modules/@anthropic-ai/claude-agent-sdk-linux-<arch>/claude` | the Claude agent subprocess; the glibc build, which is why the base is Debian and never Alpine (the musl builds are removed) |
 | The bundled resources | `/app/apps/electron/dist/resources` (`NEXGILE_BUNDLED_ASSETS_ROOT=/app/apps/electron/dist`) | the document tool wrappers (`resources/bin`), their Python scripts, the artifact kit with its built app modules, and the rest of what the desktop app ships, made by `copy-assets.ts --resources-only` from `apps/electron/resources` and `packages/agent-resources/resources` (no desktop licence collection: the image carries its own notices); the package's own folder is then removed, so the files are in the image once |
-| Git, ripgrep, bubblewrap, socat, curl | Debian 13 packages | Git for clones and commits; ripgrep for the engine's search (it falls back to `rg` on `PATH`); bubblewrap and socat for RUN-09's sandbox; curl for the `HEALTHCHECK` |
+| Git, ripgrep, fd, bubblewrap, socat, curl | Debian 13 packages | Git for clones and commits; ripgrep for the engine's search (it falls back to `rg` on `PATH`); fd (Debian's `fdfind`) for the Pi agent's Find tool, which would download it otherwise; bubblewrap and socat for RUN-09's sandbox; curl for the `HEALTHCHECK` |
 | tini | `/usr/bin/tini`, PID 1 | forwards `SIGTERM` to the runner and reaps the agents' subprocesses |
 | The GitHub CLI 2.106.0 | `/usr/bin/gh` | pull requests from a session |
 | uv 0.10.6 and Python 3.12 | `/usr/local/bin/uv`, `/opt/uv/python` | the document tools (`pdf-tool`, `docx-tool`, `xlsx-tool` and the others run `"$NEXGILE_UV" run --python 3.12 "$NEXGILE_SCRIPTS/<tool>.py"`) |
@@ -52,7 +52,7 @@ in the code the runner loads resolves from the production install
 | Python | 3.12 (3.12.12 at the time of writing) | `PYTHON_VERSION` | `uv python install` (uv's managed builds, checked by uv against its own hashes) |
 | Node.js | 22.23.5, `node-v22.23.5-linux-{x64,arm64}.tar.xz` | `NODE_VERSION`, `NODE_SHA256_{AMD64,ARM64}` | see "Node.js"; the build runs `sha256sum -c`, `node --version` and `apps/cloud-runner/scripts/pty-check.mjs` |
 | Claude Code | 2.1.354, from `@anthropic-ai/claude-agent-sdk` 0.3.354 | `bun.lock` | the smoke test runs `claude --version` |
-| Debian packages | git 2.47.3, ripgrep 14.1.1, bubblewrap 0.12.0, socat 1.8.0.3, tini 0.19.0, vim 9.1 (the terminal's editor, RUN-07) | Debian 13's archive at build time | apt's signed archive; the smoke test prints each version |
+| Debian packages | git 2.47.3, ripgrep 14.1.1, fd 10.2.0, bubblewrap 0.12.0, socat 1.8.0.3, tini 0.19.0, vim 9.1 (the terminal's editor, RUN-07) | Debian 13's archive at build time | apt's signed archive; the smoke test prints each version |
 
 ### GitHub CLI
 
