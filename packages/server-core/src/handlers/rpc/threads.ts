@@ -336,7 +336,7 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
   server.handle(RPC_CHANNELS.threads.SEND_MESSAGE, async (ctx, workspaceId: string, projectIdOrSlug: string, text: string, files?: unknown, replyTo?: unknown) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
-    if (typeof text !== 'string' || !text.trim()) throw new Error('The message is empty')
+    if (typeof text !== 'string') throw new Error('The message is empty')
     getThreadsService().refuseElsewhere(workspace.id, projectIdOrSlug, ctx.clientId)
     const { attachedFilesOf } = await import('../../threads/attached-files')
     return getThreadsService().coordinator.postMessage(workspace.id, projectIdOrSlug, text, attachedFilesOf(files), replyTo, authorOf(ctx.principal))

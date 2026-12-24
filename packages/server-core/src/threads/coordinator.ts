@@ -339,7 +339,8 @@ export class ProjectCoordinator {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     const trimmed = text.trim()
-    if (!trimmed) throw new Error('The message is empty')
+    // As an edited one: words or a file
+    if (!trimmed && files.length === 0) throw new Error('The message is empty')
     // THR-09: a side question is asked in the side pane and never reaches the coordinator.
     if (parseBtwQuestion(trimmed) !== undefined) throw new Error('A /btw side question is asked in the side pane, not sent to the coordinator.')
     // The project chat's own commands (/memory, /usage, …) run in the app and never reach it either.

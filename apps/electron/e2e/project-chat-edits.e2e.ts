@@ -109,6 +109,8 @@ test('Edit resends a message marked edited, an empty edit is refused, Delete ask
   await expect(box).toHaveValue('Fix the login bug')
   await box.press('Escape')
   await expect(box).toHaveCount(0)
+  // The keyboard goes on where it was, not at the top of the window
+  await expect(message.getByTestId('chat-message-edit')).toBeFocused()
   await message.hover()
   await message.getByTestId('chat-message-edit').click()
   await box.fill('   ')
@@ -154,6 +156,11 @@ test('Edit resends a message marked edited, an empty edit is refused, Delete ask
   await message.hover()
   await message.getByTestId('chat-message-delete').click()
   await expect(window.getByTestId('chat-delete-confirm')).toBeVisible()
+  // Esc keeps the message, and the keyboard is back on Delete
+  await window.keyboard.press('Escape')
+  await expect(window.getByTestId('chat-delete-confirm')).toHaveCount(0)
+  await expect(message.getByTestId('chat-message-delete')).toBeFocused()
+  await window.keyboard.press('Enter')
   await window.getByTestId('chat-delete-confirm-yes').click()
   await expect(window.locator('[data-chat-kind="user"][data-deleted="true"]')).toHaveText('You deleted this message.')
   await screenshot(window, 'thr09-4-deleted')

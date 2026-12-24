@@ -15,7 +15,7 @@
  */
 
 import * as React from 'react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileText, Terminal, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -24,7 +24,7 @@ import { buildReplyRef } from '@nexgile/shared/sessions/reply-to'
 import { Button } from '@/components/ui/button'
 import type { ProjectChatEntry } from '@nexgile/shared/threads/types'
 import { parseBtwQuestion } from '@nexgile/shared/threads/chat-edits'
-import { fileName } from './ProjectChatComposer'
+import { attachedFileName } from './attached-file-name'
 import { ReactButton, ReactionBar } from '@/components/reactions/Reactions'
 import { personGave, useToggleChatReaction } from '@/components/reactions/use-session-reactions'
 import { useMemberId, useWorkspaceAccessOrOwner } from '@/host'
@@ -41,6 +41,13 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
 }) {
   const { t } = useTranslation()
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const deleteButton = useRef<HTMLButtonElement>(null)
+  // Deleted from here just now: the keyboard stays at its place in the chat
+  const [deletedHere, setDeletedHere] = useState(false)
+  const placeholder = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (deletedHere && entry.deletedAt) placeholder.current?.focus()
+  }, [deletedHere, entry.deletedAt])
   // The files that go with the edited message (one can be taken off while editing)
   const [files, setFiles] = useState<string[]>(entry.files)
   const [busy, setBusy] = useState(false)
@@ -53,11 +60,17 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
   const other = otherAuthor(entry.author, useMemberId())
   const access = useWorkspaceAccessOrOwner()
 
+  const keep = () => {
+    setConfirmDelete(false)
+    deleteButton.current?.focus()
+  }
+
   const remove = async () => {
     setBusy(true)
     try {
       await window.electronAPI.threads.deleteMessage(workspaceId, projectSlug, entry.id)
       setConfirmDelete(false)
+      setDeletedHere(true)
     } catch (err) {
       toast.error(t('threads.chat.deleteFailed'), { description: err instanceof Error ? err.message : String(err) })
     } finally {
@@ -67,7 +80,7 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
 
   if (entry.deletedAt) {
     return (
-      <li className="ml-auto max-w-[85%] rounded-lg px-3 py-2 text-label text-tertiary italic inset-ring inset-ring-border" data-chat-kind="user" data-entry-id={entry.id} data-deleted="true">
+      <li ref={placeholder} tabIndex={-1} className="ml-auto max-w-[85%] rounded-lg px-3 py-2 text-label text-tertiary italic outline-none inset-ring inset-ring-border" data-chat-kind="user" data-entry-id={entry.id} data-deleted="true">
         {other ? t('threads.chat.deletedOther', { name: other }) : t('threads.chat.deleted')}
       </li>
     )
@@ -90,8 +103,8 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
             {files.map(file => (
               <li key={file} className="flex max-w-60 items-center gap-1 rounded-md bg-background py-0.5 pr-0.5 pl-1.5 text-label-sm" title={file}>
                 <FileText className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-                <span className="min-w-0 truncate">{fileName(file)}</span>
-                <Button type="button" size="icon" variant="ghost" className="size-5" aria-label={t('threads.chat.removeFile', { name: fileName(file) })} onClick={() => setFiles(current => current.filter(f => f !== file))}>
+                <span className="min-w-0 truncate">{attachedFileName(file)}</span>
+                <Button type="button" size="icon" variant="ghost" className="size-5" aria-label={t('threads.chat.removeFile', { name: attachedFileName(file) })} onClick={() => setFiles(current => current.filter(f => f !== file))}>
                   <X className="size-3" aria-hidden="true" />
                 </Button>
               </li>
@@ -117,7 +130,7 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
           {entry.files.map(file => (
             <li key={file} className="flex max-w-60 items-center gap-1 rounded-md bg-background px-1.5 py-0.5 text-label-sm" title={file}>
               <FileText className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-              <span className="min-w-0 truncate">{fileName(file)}</span>
+              <span className="min-w-0 truncate">{attachedFileName(file)}</span>
             </li>
           ))}
         </ul>
@@ -151,6 +164,7 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
         } : undefined}
         actions={(!other || access === 'owner') && (
           <UserMessageAction
+            ref={deleteButton}
             icon={<Trash2 aria-hidden />}
             label={t('threads.chat.delete')}
             aria-label={other ? t('threads.chat.deleteLabelOther', { name: other }) : t('threads.chat.deleteLabel')}
@@ -162,10 +176,22 @@ export function ProjectChatMessage({ entry, workspaceId, projectSlug, threadsSta
         )}
       />
       {confirmDelete && (
-        <div className="mt-1 flex flex-wrap items-center justify-end gap-2 text-label-sm" role="alertdialog" aria-label={t('threads.chat.deleteConfirm')} data-testid="chat-delete-confirm">
+        <div
+          className="mt-1 flex flex-wrap items-center justify-end gap-2 text-label-sm"
+          role="alertdialog"
+          aria-label={t('threads.chat.deleteConfirm')}
+          data-testid="chat-delete-confirm"
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return
+            event.preventDefault()
+            // The app's own Esc stops the chat
+            event.stopPropagation()
+            keep()
+          }}
+        >
           <span className="text-secondary">{t('threads.chat.deleteConfirm')}</span>
           <Button size="sm" variant="destructive" disabled={busy} onClick={() => void remove()} data-testid="chat-delete-confirm-yes">{t('threads.chat.delete')}</Button>
-          <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>{t('common.cancel')}</Button>
+          <Button size="sm" variant="ghost" autoFocus onClick={keep}>{t('common.cancel')}</Button>
         </div>
       )}
     </li>

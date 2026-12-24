@@ -96,6 +96,25 @@ function held(): { release(text?: string): void; script: Script } {
   }
 }
 
+describe('a message that is only a file (#1115)', () => {
+  it('reaches the coordinator with its file, as an edited one without words does', async () => {
+    const coordinator = coordinatorWith()
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const picture = join(folder, 'error.png')
+    const entry = coordinator.postMessage('ws', project.slug, '  ', [picture])
+    await coordinator.idle('ws', project.id)
+    expect(entry).toMatchObject({ kind: 'user_message', text: '', files: [picture] })
+    expect(sessions.wakes).toHaveLength(1)
+    expect(sessions.wakes[0]).toContain(picture)
+  })
+
+  it('needs words when it has no file', () => {
+    const coordinator = coordinatorWith()
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    expect(() => coordinator.postMessage('ws', project.slug, '  ')).toThrow('The message is empty')
+  })
+})
+
 describe('Edit and Delete (THR-09)', () => {
   it('Edit resends the message to the coordinator, marked edited, in its place', async () => {
     const coordinator = coordinatorWith()

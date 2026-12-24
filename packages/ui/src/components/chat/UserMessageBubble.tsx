@@ -440,7 +440,8 @@ export function UserMessageBubble({
   const { copied, copy } = useCopyToClipboard()
   const { onOpenImages } = usePlatform()
   const hasAttachments = attachments && attachments.length > 0
-  const [editing, setEditing] = useState(false)
+  // 'left': the box closed again, so the keyboard goes back to Edit
+  const [editing, setEditing] = useState<'no' | 'now' | 'left'>('no')
 
   // Show the queued chip while `isQueued` is true AND for at least
   // QUEUED_MIN_VISIBLE_MS after it first became true — even if the backend
@@ -514,14 +515,14 @@ export function UserMessageBubble({
 
   const sentAt = timestamp !== undefined ? formatMessageTime(timestamp) : ''
 
-  if (editing && edit) {
+  if (editing === 'now' && edit) {
     return (
       <div className={cn("flex w-full flex-col items-end", className)}>
         <UserMessageEditor
           initial={displayContent}
           edit={edit}
           className={maxWidth}
-          onDone={() => setEditing(false)}
+          onDone={() => setEditing('left')}
         />
       </div>
     )
@@ -682,7 +683,8 @@ export function UserMessageBubble({
               aria-label={t('chat.userMessage.editLabel')}
               title={t('chat.userMessage.editLabel')}
               disabled={edit.disabled}
-              onClick={() => { edit.onStart?.(); setEditing(true) }}
+              autoFocus={editing === 'left'}
+              onClick={() => { edit.onStart?.(); setEditing('now') }}
               data-testid="chat-message-edit"
             />
           )}

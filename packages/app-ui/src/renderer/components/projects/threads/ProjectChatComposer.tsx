@@ -33,6 +33,7 @@ import { useSlashMenuSources } from '@/hooks/useSlashMenuSources'
 import { cn } from '@/lib/utils'
 import { parseBtwQuestion } from '@nexgile/shared/threads/chat-edits'
 import { parseProjectCommand, projectCommandSends, type ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
+import { attachedFileName } from './attached-file-name'
 import { PROJECT_COMMAND_TEXT, projectChatMenu, type ProjectChatMenuItem } from './project-chat-menu'
 import { DRAFTS_LOADED_EVENT } from '@/lib/drafts'
 import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
@@ -41,11 +42,6 @@ import type { LoadedSkill, LoadedSource } from '../../../../shared/types'
 const NO_SKILLS: LoadedSkill[] = []
 
 const NO_SOURCES: LoadedSource[] = []
-
-/** The last part of a path, for a file's chip. */
-export function fileName(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
-}
 
 /** A pasted file's contents as base64 (without the data URL's prefix). */
 function readAsBase64(file: File): Promise<string> {
@@ -212,7 +208,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   }
   const send = async () => {
     const message = text.trim()
-    if (!message || sending) return
+    if ((!message && files.length === 0) || sending) return
     // THR-09: a side question goes to the side pane; the attached files stay with the draft.
     const question = parseBtwQuestion(message)
     if (question !== undefined && onSideQuestion) {
@@ -358,7 +354,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
         trailing={
           <SendButton
             isProcessing={!!working && !!onStop && !text.trim()}
-            disabled={!text.trim() || sending || locked}
+            disabled={(!text.trim() && files.length === 0) || sending || locked}
             onStop={() => onStop?.()}
             sendLabel={t('threads.chat.send')}
             stopLabel={t('threads.chat.stop')}
@@ -392,13 +388,13 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
             {files.map(file => (
               <li key={file} className="flex max-w-60 items-center gap-1 rounded-md bg-fill-hover py-0.5 pr-0.5 pl-2 text-label-sm" title={file} data-file={file}>
                 <FileText className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
-                <span className="min-w-0 truncate">{fileName(file)}</span>
+                <span className="min-w-0 truncate">{attachedFileName(file)}</span>
                 <Button
                   type="button"
                   size="icon"
                   variant="ghost"
                   className="size-5"
-                  aria-label={t('threads.chat.removeFile', { name: fileName(file) })}
+                  aria-label={t('threads.chat.removeFile', { name: attachedFileName(file) })}
                   onClick={() => setFiles(current => current.filter(f => f !== file))}
                 >
                   <X className="size-3" aria-hidden="true" />
