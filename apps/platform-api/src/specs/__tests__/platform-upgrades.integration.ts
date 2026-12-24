@@ -329,6 +329,20 @@ describe('what a project has', () => {
     expect((await inventory(q)).inventory).toMatchObject({ objects: 0, repositories: [{ files: 0, others: 2, note: null }], platforms: [] })
   })
 
+  test('code that was uploaded as an archive is read like that of a Git host; an imported database is not looked at', async () => {
+    const [crm, database] = [await repository('crm', filesOf(KNOWN_SALESFORCE)), await repository('database', { 'schema.sql': 'create table zorder (id int);\n' })]
+    const p = await aProject(crm.id, database.id)
+    for (const [r, name] of [[crm, `upload/crm-${n}`], [database, `database/shop-${n}`]] as const) {
+      await w.t.admin`update repositories set provider = 'import', full_name = ${name} where id = ${r.id}`
+      hosts.set(name, r.host)
+    }
+    const read = (await inventory(p)).inventory!
+    expect(read.repositories.map((r) => [r.fullName, r.note])).toEqual([[expect.stringContaining('upload/crm-'), null]])
+    expect(read.platforms.map((x) => x.platform)).toEqual(['salesforce'])
+    expect((await objects(p)).total).toBe(read.objects)
+    expect(read.objects).toBeGreaterThan(0)
+  })
+
   test('the risk of a way, changed with a reason and back', async () => {
     const p = await aProject((await repository('crm', ORG_FILES)).id)
     await inventory(p)

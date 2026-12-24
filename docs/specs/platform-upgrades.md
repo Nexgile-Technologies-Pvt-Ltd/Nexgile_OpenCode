@@ -12,7 +12,7 @@ and it reads neither your SAP system nor your Salesforce org.
 
 ## What the project has
 
-Connect the repository with your files, then choose **Read the repositories**. Two kinds of files are known:
+Connect the repository with your files, or [upload them as an archive](../cloud/code-upload.md), then choose **Read the repositories**. Two kinds of files are known:
 
 - **Salesforce**: what Salesforce's command line retrieves (`force-app/main/default/…`), and the older format (`src/classes/…`);
 - **SAP**: what [abapGit](https://abapgit.org) writes (`zcl_order.clas.abap`, `zorder.tabl.xml`), and plain `.abap` files.

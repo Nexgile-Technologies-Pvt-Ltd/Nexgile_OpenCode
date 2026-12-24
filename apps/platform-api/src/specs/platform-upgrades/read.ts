@@ -5,6 +5,8 @@
  *
  * - **One row of a project waits, runs or failed.** An upgrade that asks while one runs takes its place with a new row, so the
  *   job of the old one finds nothing to write to and stops; what it had read is kept for the next.
+ * - Uploaded code (RPO-17) is read like that of a Git host: SAP and Salesforce code often comes as an archive. An imported
+ *   database is no code.
  * - A repository that cannot be read is named with a note. When none can, the reading failed, and the inventory of before stays.
  * - A host that asks for time gets it: the job goes on from what is kept.
  */
@@ -13,6 +15,7 @@ import { PLATFORM_LIMITS, type PlatformReadNote } from '@nexgile/platform-client
 import { FACTS_VERSION, factsKind, INVENTORY_FILE_BYTES, placeOf, type FileFacts, type InventoryFile, type PlatformObject } from '@nexgile/shared/platform-inventory'
 import { RetryJobAt, type JobContext } from '../../jobs/registry.ts'
 import { createThreadRunner, type ThreadRunner } from '../checks/runner.ts'
+import { isDatabaseCopy } from '../code-imports/kinds.ts'
 import { projectRepositories, unreadable, type CoverageEnv } from '../design-docs/coverage.ts'
 import { defaultBranchTree, failureOf } from '../design-docs/link-check.ts'
 import { knownBlob, TreeReadingError } from '../design-docs/tree-store.ts'
@@ -135,7 +138,7 @@ export async function readPlatform(env: PlatformEnv, orgId: string, inventoryId:
   const start = await inOrg('start', async (tx) => {
     const row = await store.claimInventory(tx, inventoryId)
     if (!row) return null
-    return { ...row, repositories: row.state === 'ready' ? [] : (await projectRepositories(tx, row.projectId)).filter((r) => r.provider !== 'import' && !r.removed) }
+    return { ...row, repositories: row.state === 'ready' ? [] : (await projectRepositories(tx, row.projectId)).filter((r) => !isDatabaseCopy(r) && !r.removed) }
   })
   if (!start) return
   const { projectId } = start
