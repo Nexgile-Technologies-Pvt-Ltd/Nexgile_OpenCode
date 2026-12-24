@@ -2008,6 +2008,7 @@
   "cloud.browser.switchedOff": "The browser is turned off for now.",
   "cloud.browser.takeOverFirst": "Take over to use the page here. The agent waits until you press Done or Skip.",
   "cloud.browser.testAccountEnv": "From {{detail}}: a secret of this workspace or its organisation, or this folder's .env files",
+  "cloud.browser.testAccountEnv_personalSpace": "From {{detail}}: a secret of this workspace or your personal space, or this folder's .env files",
   "cloud.browser.testAccountKeyRefused": "The cloud cannot keep the name {{detail}}: it takes letters, digits, dots, dashes and underscores, but no slash. Write secret:{{suggestion}} in .nexgile/browser.json and approve the file again.",
   "cloud.browser.testAccountNotInCloud": "Not usable in the cloud: {{detail}}. Write secret:<name> in .nexgile/browser.json instead, approve the file again and save the value here.",
   "cloud.browser.testAccountSecret": "Kept in this workspace as {{detail}}, not on your computer",
