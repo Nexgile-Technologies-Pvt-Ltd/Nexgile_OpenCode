@@ -98,11 +98,16 @@ export function loadSourceConfig(
  * Mark a source as authenticated and connected.
  * Updates isAuthenticated, connectionStatus, and clears any connection error.
  *
+ * `signedIn`: a person just signed in to it, so it is turned on too. The agent writes a source it could not
+ * reach yet as `enabled: false`; signed in, its page said "Connected" and a chat could choose it, but its
+ * tools never came. A token's refresh leaves the switch as it is.
+ *
  * @returns true if the source was found and updated, false otherwise
  */
 export function markSourceAuthenticated(
   workspaceRootPath: string,
-  sourceSlug: string
+  sourceSlug: string,
+  { signedIn = false }: { signedIn?: boolean } = {}
 ): boolean {
   const config = loadSourceConfig(workspaceRootPath, sourceSlug);
   if (!config) {
@@ -113,6 +118,7 @@ export function markSourceAuthenticated(
   config.isAuthenticated = true;
   config.connectionStatus = 'connected';
   config.connectionError = undefined;
+  if (signedIn) config.enabled = true;
 
   saveSourceConfig(workspaceRootPath, config);
   debug(`[markSourceAuthenticated] Marked ${sourceSlug} as authenticated`);

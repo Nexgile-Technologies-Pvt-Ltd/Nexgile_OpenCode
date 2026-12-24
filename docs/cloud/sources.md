@@ -30,8 +30,8 @@ only, without **Sign in**. Organisation owners and admins have no workspace role
 3. The provider sends your browser back to Nexgile at `/api/v1/oauth/source-callback`. Nexgile checks the sign-in and
    hands the provider's code to your workspace's runner, which exchanges it for the source's tokens and keeps them in
    the workspace.
-4. The popup lands on `/oauth/done`, which says how it ended and closes itself; the source shows as connected, and a
-   chat that asked for the sign-in carries on.
+4. The popup lands on `/oauth/done`, which says how it ended and closes itself; the source shows as connected and is on
+   (also one the agent left off because it could not reach it yet), and a chat that asked for the sign-in carries on.
 
 If your browser blocks the popup, the page shows **Continue sign-in** instead: it opens the provider's page in a new
 tab, and the source connects the same way (the tab then says you can close it). **Start over** replaces a sign-in

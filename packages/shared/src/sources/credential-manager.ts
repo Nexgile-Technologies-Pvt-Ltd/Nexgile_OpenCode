@@ -637,7 +637,7 @@ export class SourceCredentialManager {
     });
 
     // Mark source as authenticated in config.json
-    markSourceAuthenticated(source.workspaceRootPath, source.config.slug);
+    markSourceAuthenticated(source.workspaceRootPath, source.config.slug, { signedIn: true });
 
     debug(`[SourceCredentialManager] OAuth exchange+store complete for ${source.config.slug}`);
     return { success: true, email: result.email };
@@ -730,7 +730,7 @@ export class SourceCredentialManager {
       });
 
       // Mark source as authenticated in config.json
-      markSourceAuthenticated(source.workspaceRootPath, source.config.slug);
+      markSourceAuthenticated(source.workspaceRootPath, source.config.slug, { signedIn: true });
 
       return { success: true };
     } catch (error) {
@@ -805,7 +805,7 @@ export class SourceCredentialManager {
       });
 
       // Mark source as authenticated in config.json
-      markSourceAuthenticated(source.workspaceRootPath, source.config.slug);
+      markSourceAuthenticated(source.workspaceRootPath, source.config.slug, { signedIn: true });
 
       callbacks.onStatus(`${serviceName} authentication successful`);
       return { success: true, email: result.email };
@@ -870,7 +870,7 @@ export class SourceCredentialManager {
       });
 
       // Mark source as authenticated in config.json
-      markSourceAuthenticated(source.workspaceRootPath, source.config.slug);
+      markSourceAuthenticated(source.workspaceRootPath, source.config.slug, { signedIn: true });
 
       callbacks.onStatus(`${serviceName} authentication successful`);
       // Use teamName as the identifier (similar to email for Google)
@@ -928,7 +928,7 @@ export class SourceCredentialManager {
       });
 
       // Mark source as authenticated in config.json
-      markSourceAuthenticated(source.workspaceRootPath, source.config.slug);
+      markSourceAuthenticated(source.workspaceRootPath, source.config.slug, { signedIn: true });
 
       callbacks.onStatus(`${serviceName} authentication successful`);
       return { success: true, email: result.email };
