@@ -267,6 +267,17 @@ describe('a file with personal data waits', () => {
     expect((await decide(P.editor, u.fileId, { decision: 'discard', version: 1 })).status).toBe(409)
   })
 
+  test('some kinds hidden and others kept: the file says which of them it still has', async () => {
+    const csv = new TextEncoder().encode(['Name,Email', ...['Anna Vogel', 'Bernd Kranz', 'Clara Weiss', 'Dora Lenz'].map((n) => `${n},${n.split(' ')[0]!.toLowerCase()}@fabrikam-mail.de`)].join('\n'))
+    const d = await read('partly.csv', csv, 'text/csv')
+    expect(d.outcome).toEqual(['held'])
+    expect((await decide(P.editor, d.fileId, { decision: 'store', version: 1, hide: ['email'], leaveOut: [], reason: 'They asked to be named' })).status).toBe(202)
+    expect(await run(d.fileId)).toEqual(['ready'])
+    const personalData = { state: 'hidden', found: [{ kind: 'email', count: 4 }], kept: [{ kind: 'person_name', count: 4 }], deleteAt: null }
+    const detail = (await w.call(P.viewer, 'GET', file(d.fileId))).body
+    expect([detail.file.personalData, detail.versions[0].personalData]).toEqual([personalData, personalData])
+  })
+
   test('a Word file is hidden the same way and opens', async () => {
     const d = await read('letter.docx', fixture('letter.docx'), DOCX)
     expect(d.outcome).toEqual(['held'])
@@ -312,7 +323,8 @@ describe('kept, or not stored', () => {
     expect((await keep('Made-up people of the training shop')).status).toBe(202)
     expect(await run(k.fileId)).toEqual(['ready'])
     expect((await stored(k.fileId)).map((v) => [v.objectId, v.state])).toEqual([[k.objectId, 'kept']])
-    expect(await hits('Brandtner')).toEqual([k.fileId])
+    // the addresses that were kept in orders.csv have the name in them, and are found by it too
+    expect(await hits('Brandtner')).toContain(k.fileId)
     const [row] = await audit(k.fileId, 'specs.knowledge.personal_data_decided')
     expect(row!.details).toMatchObject({ decision: 'keep', kept: ['person_name', 'email'], reason: 'Made-up people of the training shop', found: [{ kind: 'person_name', count: 3 }, { kind: 'email', count: 3 }] })
   })

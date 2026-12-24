@@ -147,6 +147,7 @@ export interface FileRow extends RecordingColumn, StateRow, WithdrawnRow, Validi
   /** DSI-6: the current version's personal data. */
   personalData: string | null
   personalDataFound: unknown
+  personalDataDecision: unknown
   personalDataAt: Date | null
   /** DRD-11: the saved email it was attached to, while that is here. */
   attachedTo: string | null
@@ -261,7 +262,7 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
       f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", ${connectionAt(tx)} as "connectionAt", case when f.access_state = 'mirrored' and ${careOn(tx.orgId)} then ${endedAt(tx)} end as "notCheckedSince", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
       f.source_state as "sourceState", ${DELETES_AT(tx)} as "deletesAt", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy",
       f.languages, f.language,
-      v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
+      v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_decision as "personalDataDecision", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
       v.original_ref is not null as "isAtSource", coalesce(f.source_url, m.source_url) as "atSourceUrl",
       (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
       w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}, ${TRUST_COLUMNS(tx)}, ${RECORDING_COLUMN(tx)}, ${LABEL_COLUMNS(tx)}
@@ -449,6 +450,12 @@ export function checkUploadFile(f: KnowledgeUploadBody['files'][number], i: numb
   if (image && f.sizeBytes > IMAGE_MAX_BYTES) throw new ApiError('payload_too_large', `An image may be at most ${IMAGE_MAX_BYTES} bytes.`, { details: { maxBytes: IMAGE_MAX_BYTES } })
 }
 
+/** Which file of a request a refusal is about (`details.file`, its position), so that whoever uploads can leave that one out and send the others. */
+function aboutFile(err: unknown, file: number): unknown {
+  if (!(err instanceof ApiError) || (err.code !== 'payload_too_large' && err.code !== 'unsupported_media_type')) return err
+  return new ApiError(err.code, err.message, { details: { ...(err.details as Record<string, unknown> | undefined), file } })
+}
+
 /**
  * Step 3's upload: a file row (or a new version) and a PLT-17 upload for each named file, in the route's
  * transaction. The browser sends the bytes to each signed URL and completes the object; PLT-17's `storage.verify`
@@ -459,7 +466,11 @@ export async function createUploads(tx: OrgTx, ctx: KnowledgeContext, objects: P
   files.forEach((f, i) => {
     if (seen.has(f.name)) throw new ApiError('validation_failed', undefined, { details: [{ path: `body.files.${i}.name`, message: 'names must differ within one request' }] })
     seen.add(f.name)
-    checkUploadFile(f, i)
+    try {
+      checkUploadFile(f, i)
+    } catch (err) {
+      throw aboutFile(err, i)
+    }
   })
   // DSI-6: a description is a text a person typed, checked as a comment is
   files = await Promise.all(files.map(async (f) => (f.description === undefined ? f : { ...f, description: await enforceText(tx, f.description, KNOWLEDGE_DESCRIPTION_MAX_CHARS) })))
@@ -482,20 +493,24 @@ export async function createUploads(tx: OrgTx, ctx: KnowledgeContext, objects: P
     addBytes: files.reduce((n, f) => n + f.sizeBytes, 0),
   })
   const out: UploadResult = { files: [], uploads: [] }
-  for (const f of files) {
+  for (const [i, f] of files.entries()) {
     const { fileId, version } = await nextVersion(tx, actor, projectId, f.name, 'file', existing.get(f.name) ?? null, f.description ?? null, folderId)
     // PLT-17 refuses another type (415), a size above KNOWLEDGE_FILE_MAX_BYTES (413) or past the quota (402).
     const isRecording = isKnowledgeRecordingType(mediaTypeOf(f))
-    const { object, upload } = await objects.createUpload(tx, {
-      orgId: tx.orgId,
-      class: isRecording ? 'knowledge_recording' : 'knowledge',
-      fileName: f.name,
-      contentType: f.contentType,
-      sizeBytes: f.sizeBytes,
-      sha256: f.sha256,
-      createdBy: actor.userId,
-      ownerRef: ownerRefOf(fileId),
-    })
+    const { object, upload } = await objects
+      .createUpload(tx, {
+        orgId: tx.orgId,
+        class: isRecording ? 'knowledge_recording' : 'knowledge',
+        fileName: f.name,
+        contentType: f.contentType,
+        sizeBytes: f.sizeBytes,
+        sha256: f.sha256,
+        createdBy: actor.userId,
+        ownerRef: ownerRefOf(fileId),
+      })
+      .catch((err: unknown) => {
+        throw aboutFile(err, i)
+      })
     const contentType = object.contentType as KnowledgeFileContentType
     await insertVersion(tx, actor, { fileId, version, objectId: object.id, contentType, sizeBytes: f.sizeBytes, sha256: f.sha256, uploadedBy: actor.userId })
     if (isRecording) {
@@ -657,7 +672,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
       f.source_id as "sourceId", s.name as "sourceName", s.kind as "sourceKind", c.name as "connectionName", ${connectionAt(tx)} as "connectionAt", case when f.access_state = 'mirrored' and ${careOn(tx.orgId)} then ${endedAt(tx)} end as "notCheckedSince", s.state = ${SOURCE_DISCONNECTED} as disconnected, f.external_id as "externalId", f.source_url as "sourceUrl",
       f.source_state as "sourceState", ${DELETES_AT(tx)} as "deletesAt", v.source_version as "sourceVersion", v.source_modified_at as "sourceModifiedAt", v.source_modified_by as "sourceModifiedBy",
       f.languages, f.language,
-      v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
+      v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_decision as "personalDataDecision", v.personal_data_at as "personalDataAt", m.id as "attachedTo", m.name as "attachedToName",
       v.original_ref is not null as "isAtSource", coalesce(f.source_url, m.source_url) as "atSourceUrl",
       (select count(*)::int from knowledge_files a where a.attached_to = f.id and a.org_id = f.org_id and a.status <> 'deleted') as "attachedFiles",
       w.id as "replacedBy", w.name as "replacedByName", ${STATE_COLUMNS(tx)}, ${WITHDRAWN_COLUMNS(tx)}, ${VALIDITY_COLUMNS(tx)}, ${OWNER_COLUMNS(tx)}, ${TRUST_COLUMNS(tx)}, ${RECORDING_COLUMN(tx)}, ${LABEL_COLUMNS(tx)}
@@ -682,7 +697,7 @@ export async function fileDetail(tx: OrgTx, fileId: string): Promise<KnowledgeFi
   const file = await requireFile(tx, fileId)
   const versions = await tx.named('knowledge.versions.detail')<{ version: number; contentType: KnowledgeFileContentType; sizeBytes: number; sha256: string; uploadedBy: string | null; uploadedAt: Date; state: string | null; comparable: boolean; atSource: boolean } & PersonalDataColumns>`
     select v.version, v.content_type as "contentType", v.size_bytes::float8 as "sizeBytes", v.sha256, v.uploaded_by as "uploadedBy", v.uploaded_at as "uploadedAt", o.state,
-      v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_at as "personalDataAt",
+      v.personal_data as "personalData", v.personal_data_found as "personalDataFound", v.personal_data_decision as "personalDataDecision", v.personal_data_at as "personalDataAt",
       (exists (select 1 from knowledge_version_texts t where t.org_id = v.org_id and t.file_id = v.file_id and t.version = v.version)
         or exists (select 1 from knowledge_chunks c where c.org_id = v.org_id and c.file_id = v.file_id and c.version = v.version)) as comparable,
       v.original_ref is not null as "atSource"

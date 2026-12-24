@@ -191,6 +191,13 @@ describe("a file's row", () => {
     expect(row({ expanded: true, versions: [version(2, null), version(1, 'kept')] })).not.toContain('data-knowledge-version-delete')
     expect(textOf(row({ expanded: true, versions: [version(2, 'held'), version(1, null)] }))).toContain('Not stored yet: personal data')
   })
+
+  test('some kinds hidden and others kept: the row says which of them are still there', () => {
+    const [name, email] = [{ kind: 'person_name' as const, count: 4 }, { kind: 'email' as const, count: 4 }]
+    const line = (personalData: KnowledgeFile['personalData']) => textOf(render(<PersonalDataLine file={{ name: 'people.csv', personalData }} canManage={false} locale="en" busy={false} />))
+    expect(line({ state: 'hidden', found: [email], kept: [name], deleteAt: null })).toContain('Personal data was hidden: 4 email addresses. Kept on purpose: 4 names.')
+    expect(line({ state: 'hidden', found: [name, email], deleteAt: null })).toContain('Personal data was hidden: 4 names and 4 email addresses.')
+  })
 })
 
 describe('the hint and the errors', () => {

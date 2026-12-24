@@ -104,7 +104,7 @@ import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { OpenAtSource } from './OpenAtSource'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
 import { addedByWords, canRetry, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, passageWords, readingWords, reasonWords, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
-import { isBeingWrittenDown, KNOWLEDGE_RECORDINGS_FLAG, RECORDINGS_ACCEPT, recordingStatus, recordingTypeOf, recordingUploadProblem, speakersProblem } from './recordings-model'
+import { isBeingWrittenDown, KNOWLEDGE_RECORDINGS_FLAG, RECORDINGS_ACCEPT, recordingStatus, recordingTypeOf, recordingUploadProblem, refusedFileProblem, speakersProblem } from './recordings-model'
 import { RecordingsAgreedDialog } from './RecordingsAgreedDialog'
 import { SpeakersDialog } from './SpeakersDialog'
 import { KnowledgePickError, sortPick, uploadKnowledgeFiles, type KnowledgePickReason, type KnowledgeUploadDeps, type KnowledgeUploadProgress, type PickedFile } from './upload'
@@ -968,11 +968,17 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     setActionProblem(null)
     setAnnouncement(t('specs.knowledge.announce.uploading', { count: picked.length }))
     try {
-      const added = await uploadKnowledgeFiles({ client, ...uploadDeps }, scope, picked, { onProgress: setProgress, folderId, recordingsAgreed })
+      const added = await uploadKnowledgeFiles({ client, ...uploadDeps }, scope, picked, {
+        onProgress: setProgress,
+        onRefused: (file, error) => setLeftOut((l) => ({ ...l, problems: [...l.problems, refusedFileProblem(error, file, locale)] })),
+        folderId,
+        recordingsAgreed,
+      })
+      setLeftOut((l) => ({ ...l, others: added.length > 0 }))
       // a new version of a file of another folder keeps its folder: only the files of the folder shown join the list
       setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, added.filter((f) => folderId === null || f.folderId === folderId)) } : l))
       if (folderId !== null) void loadFolders()
-      setAnnouncement(t('specs.knowledge.announce.uploaded', { count: added.length }))
+      setAnnouncement(added.length > 0 ? t('specs.knowledge.announce.uploaded', { count: added.length }) : t('specs.knowledge.announce.uploadFailed'))
     } catch (error) {
       if (error instanceof KnowledgePickError) setActionProblem(pickProblem(error.reason, picked[error.index]?.name ?? ''))
       else setActionProblem(recordingUploadProblem(error, picked, locale))

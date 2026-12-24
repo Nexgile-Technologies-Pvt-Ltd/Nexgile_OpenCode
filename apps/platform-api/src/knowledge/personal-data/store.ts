@@ -42,6 +42,7 @@ const SHOWN: ReadonlySet<string> = new Set<KnowledgePersonalDataState>(['held', 
 export interface PersonalDataColumns {
   personalData: string | null
   personalDataFound: unknown
+  personalDataDecision: unknown
   personalDataAt: Date | null
 }
 
@@ -53,7 +54,12 @@ export function summaryOf(row: PersonalDataColumns): KnowledgePersonalDataSummar
   if (!row.personalData || !SHOWN.has(row.personalData)) return null
   const found = countsOf(parseFindings(row.personalDataFound))
   if (found.length === 0) return null
-  return { state: row.personalData as KnowledgePersonalDataState, found, deleteAt: row.personalData === 'held' ? heldUntil(row.personalDataAt) : null }
+  const deleteAt = row.personalData === 'held' ? heldUntil(row.personalDataAt) : null
+  // a person may hide some kinds and keep others: what was kept is still in the file
+  const kept = row.personalData === 'hidden' ? new Set(parseDecision(row.personalDataDecision)?.kept) : new Set()
+  const [still, hidden] = [found.filter((f) => kept.has(f.kind)), found.filter((f) => !kept.has(f.kind))]
+  if (still.length === 0 || hidden.length === 0) return { state: row.personalData as KnowledgePersonalDataState, found, deleteAt }
+  return { state: 'hidden', found: hidden, kept: still, deleteAt }
 }
 
 /**
@@ -273,7 +279,7 @@ async function versionRow(tx: OrgTx, fileId: string, version: number): Promise<D
 /** What the dialog shows of the current version's personal data, or null when there is none to show. */
 export async function personalDataOf(tx: OrgTx, file: { id: string; currentVersion: number; documentId: string | null }): Promise<KnowledgePersonalData | null> {
   const row = await versionRow(tx, file.id, file.currentVersion)
-  const summary = row && summaryOf({ personalData: row.state, personalDataFound: row.found, personalDataAt: row.at })
+  const summary = row && summaryOf({ personalData: row.state, personalDataFound: row.found, personalDataDecision: row.decision, personalDataAt: row.at })
   if (!row || !summary) return null
   const earlier = (await versionsOf(tx, file.id)).filter((v) => v.version < file.currentVersion && undecided(v)).length
   return {

@@ -41,6 +41,13 @@ export const isBeingWrittenDown = (file: Recorded): boolean => recordingStatus(f
 /** Whether people can name who speaks in it: its text is there, and was written down from a recording. */
 export const hasSpeakers = (file: Recorded): boolean => file.status === 'ready' && file.recording?.state === 'written'
 
+/** Why the platform refused one file of a pick: with its name, and with the size a file of its kind may have. */
+export function refusedFileProblem(error: unknown, file: { name: string; type: string; size: number }, locale: string): SpecsProblem {
+  const maxBytes = detailNumber(error, 'maxBytes')
+  if (codeOf(error) !== 'payload_too_large' || maxBytes === undefined) return recordingUploadProblem(error, [file], locale)
+  return { key: recordingTypeOf(file) ? 'specs.knowledge.recordings.errors.tooLarge' : 'specs.knowledge.pick.size', values: { name: file.name, size: sizeWords(maxBytes, locale) } }
+}
+
 /** The sentence of a refused upload with recordings in it; every other refusal is worded as for any file. */
 export function recordingUploadProblem(error: unknown, picked: readonly { name: string; type: string; size: number }[], locale: string): SpecsProblem {
   const code = codeOf(error)
@@ -48,9 +55,8 @@ export function recordingUploadProblem(error: unknown, picked: readonly { name: 
   if (code === 'unsupported_media_type' && detailString(error, 'reason') === 'cannot_write_down_here') return { key: 'specs.knowledge.recordings.errors.notHere' }
   if (code === 'limit_reached' && detailString(error, 'limit') === 'knowledge_recordings_waiting') return { key: 'specs.knowledge.recordings.errors.waiting', values: { max: detailNumber(error, 'max') ?? 0 } }
   const maxBytes = detailNumber(error, 'maxBytes')
-  if (code === 'payload_too_large' && maxBytes !== undefined && picked.some((f) => recordingTypeOf(f) && f.size > maxBytes)) {
-    return { key: 'specs.knowledge.recordings.errors.tooLarge', values: { size: sizeWords(maxBytes, locale) } }
-  }
+  const large = maxBytes === undefined ? undefined : picked.find((f) => recordingTypeOf(f) && f.size > maxBytes)
+  if (code === 'payload_too_large' && large) return { key: 'specs.knowledge.recordings.errors.tooLarge', values: { name: large.name, size: sizeWords(maxBytes!, locale) } }
   return knowledgeProblem(error)
 }
 

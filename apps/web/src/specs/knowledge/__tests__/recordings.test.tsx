@@ -148,7 +148,7 @@ describe('the words of a refusal', () => {
     expect(problem(415, 'unsupported_media_type', { reason: 'cannot_read_here' })).toStartWith('Old Office')
     expect(problem(422, 'limit_reached', { limit: 'knowledge_recordings_waiting', max: 20 })).toStartWith('20 recordings wait')
     expect(problem(422, 'limit_reached', { limit: 'knowledge_files' })).toStartWith('There are as many knowledge files')
-    expect(problem(413, 'payload_too_large', { maxBytes: 512 })).toStartWith('A recording is larger than the 512 B it may be.')
+    expect(problem(413, 'payload_too_large', { maxBytes: 512 })).toStartWith('a.mp4 is larger than the 512 B a recording may be.')
     // another file of the pick is too large
     expect(problem(413, 'payload_too_large', { maxBytes: 700 })).toBe('A file is larger than the 50 MB knowledge files may be.')
   })

@@ -348,8 +348,14 @@ describe('input limits', () => {
     // a PDF may be larger than other files (DRD-12); the answer names the limit of its own kind
     for (const [name, contentType, max] of [['huge.pdf', 'application/pdf', 200 * 1024 * 1024], ['huge.md', 'text/markdown', 50 * 1024 * 1024]] as const) {
       const huge = await w.call(P.editor, 'POST', projectFiles(), one({ name, contentType, sizeBytes: max + 1 }))
-      expect([huge.status, huge.body.error?.code, huge.body.error?.details]).toEqual([413, 'payload_too_large', { maxBytes: max }])
+      expect([huge.status, huge.body.error?.code, huge.body.error?.details]).toEqual([413, 'payload_too_large', { maxBytes: max, file: 0 }])
     }
+    // which file of several it is, so that the others can be sent without it
+    const ok = describeFile('ok.md', text('x'), 'text/markdown')
+    const several = async (o: Partial<typeof ok>) => (await w.call(P.editor, 'POST', projectFiles(), { files: [ok, { ...ok, name: 'second.md', ...o }] })).body.error
+    expect((await several({ sizeBytes: 50 * 1024 * 1024 + 1 }))?.details).toEqual({ maxBytes: 50 * 1024 * 1024, file: 1 })
+    expect((await several({ contentType: 'image/png', sizeBytes: 20 * 1024 * 1024 + 1 }))?.details).toEqual({ maxBytes: 20 * 1024 * 1024, file: 1 })
+    expect((await several({ contentType: 'application/x-msdownload' }))?.details).toMatchObject({ file: 1 })
     // Nothing was kept of the refused requests
     expect(await w.t.admin`select 1 from knowledge_files where name in ('setup.exe', 'huge.pdf', 'huge.md', 'ok.md')`).toHaveLength(0)
   })

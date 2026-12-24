@@ -23,6 +23,7 @@ import { noteFileName } from '../KnowledgeNotePage'
 import { eventsProjectOf } from '../../editor/registries'
 import { KnowledgePreview, loadPreview, PREVIEW_TEXT_MAX_CHARS, PreviewBody, previewOffered, previewProblemOf, previewText } from '../KnowledgePreview'
 import { ReadingNoteLine, ReadingNoteList, readingNoteKeys } from '../ReadingNotes'
+import { refusedFileProblem } from '../recordings-model'
 import { checkPick, KnowledgePickError, sortPick, uploadKnowledgeFiles, type PickedFile } from '../upload'
 
 const ORG = '00000000-0000-4000-8000-0000000000a1'
@@ -255,6 +256,58 @@ describe('the upload', () => {
     const alone = textOf(render(<LeftOutFiles problems={problems.slice(0, 1)} others={false} />))
     expect(alone).toContain(en('specs.knowledge.pick.empty', { name: 'empty.md' }))
     expect(alone).not.toContain(en('specs.knowledge.pick.othersTaken'))
+  })
+})
+
+describe('a file the platform refuses for what it is', () => {
+  const refusal = (code: string, status: number, details: object) => new PlatformApiError({ status, code, message: 'x', details } as never)
+  /** A platform where a file may have 50 bytes, and which reads no .doc now. */
+  function platform() {
+    const asked: string[][] = []
+    const keys: unknown[] = []
+    const client = {
+      call: async (id: string, input: { body: { files: { name: string; sizeBytes: number }[] } }, options: { idempotencyKey?: string }) => {
+        if (id === 'objects.complete') return { object: {} }
+        const { files } = input.body
+        asked.push(files.map((f) => f.name))
+        keys.push(options.idempotencyKey)
+        const large = files.findIndex((f) => f.sizeBytes > 50)
+        if (large >= 0) throw refusal('payload_too_large', 413, { maxBytes: 50, file: large })
+        const old = files.findIndex((f) => f.name.endsWith('.doc'))
+        if (old >= 0) throw refusal('unsupported_media_type', 415, { reason: 'cannot_read_here', file: old })
+        return { files: files.map((f) => file({ name: f.name })), uploads: files.map((f, i) => ({ fileId: `f${i}`, objectId: f.name, version: 1, url: `https://store.test/${f.name}`, method: 'PUT', headers: {}, expiresAt: '2026-12-03T12:00:00.000Z' })) }
+      },
+    }
+    const puts: [string, string][] = []
+    let n = 0
+    return { asked, keys, puts, deps: { client: client as never, hash: async () => '0'.repeat(64), put: async (url: string, _headers: object, f: { size: number }) => void puts.push([url, (f as PickedFile).name]), newKey: () => `key-${++n}` } }
+  }
+  const scope = { orgId: ORG, projectId: PROJECT }
+
+  test('is left out with its name and its limit, and the others are sent to their own addresses', async () => {
+    const { asked, keys, puts, deps } = platform()
+    const refused: string[] = []
+    const onRefused = (f: PickedFile, error: unknown) => {
+      const problem = refusedFileProblem(error, f, 'en')
+      refused.push(en(problem.key, problem.values))
+    }
+    const added = await uploadKnowledgeFiles(deps, scope, [picked('large.csv', 51), picked('a.md', 5), picked('old.doc', 5), picked('larger.csv', 900), picked('b.md', 50)], { onRefused })
+    expect(added.map((f) => f.name)).toEqual(['a.md', 'b.md'])
+    expect(puts).toEqual([['https://store.test/a.md', 'a.md'], ['https://store.test/b.md', 'b.md']])
+    expect(asked.map((names) => names.length)).toEqual([5, 4, 3, 2])
+    // another body is another request
+    expect(new Set(keys).size).toBe(4)
+    expect(refused).toEqual(['large.csv is larger than the 50 B a file of its type may be.', 'larger.csv is larger than the 50 B a file of its type may be.', expect.stringContaining('Old Office')])
+  })
+
+  test('alone, nothing is sent; any other refusal ends the upload', async () => {
+    const { puts, deps } = platform()
+    const refused: string[] = []
+    expect(await uploadKnowledgeFiles(deps, scope, [picked('large.csv', 51)], { onRefused: (f) => void refused.push(f.name) })).toEqual([])
+    expect([refused, puts]).toEqual([['large.csv'], []])
+    const full = { ...deps, client: { call: async () => Promise.reject(refusal('quota_exceeded', 402, {})) } as never }
+    await expect(uploadKnowledgeFiles(full, scope, [picked('a.md', 5)], { onRefused: (f) => void refused.push(f.name) })).rejects.toBeInstanceOf(PlatformApiError)
+    expect(refused).toEqual(['large.csv'])
   })
 })
 

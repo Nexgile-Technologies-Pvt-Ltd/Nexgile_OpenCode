@@ -263,6 +263,8 @@ export const KnowledgePersonalDataSummary = z.strictObject({
   state: z.enum(KNOWLEDGE_PERSONAL_DATA_STATES),
   /** Kinds and how many, never a value. */
   found: z.array(PersonalDataCount).max(PERSONAL_DATA_KINDS.length),
+  /** `hidden`: the kinds that a person kept while others were hidden (`found`). They are still in the file. */
+  kept: z.array(PersonalDataCount).max(PERSONAL_DATA_KINDS.length).optional(),
   /** `held`: when the file is deleted if nobody decides. */
   deleteAt: Timestamp.nullable(),
 })

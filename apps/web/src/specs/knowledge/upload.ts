@@ -11,6 +11,7 @@
 import { createIdempotencyKey, isKnowledgeImageType, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeUploadResult, type PlatformClient } from '@nexgile/platform-client'
 import { hashInWorker } from '../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../host/files/large-files'
+import { detailNumber } from '../../shell/errors'
 import { knowledgeContentTypeOf, type KnowledgeScope } from './model'
 import { recordingTypeOf } from './recordings-model'
 
@@ -90,34 +91,49 @@ export async function uploadKnowledgeFiles(
   files: readonly PickedFile[],
   /**
    * KB-2: `folderId`, the folder new files go in (a new version keeps its file's). DRD-14: `recordingsAgreed`, the person said
-   * that everyone in the recordings of the pick agreed; without it no recording is sent.
+   * that everyone in the recordings of the pick agreed; without it no recording is sent. `onRefused`: a file the platform
+   * refuses for what it is (its size, its type) is told here, and the others are sent; without it the refusal is thrown.
    */
-  options: { onProgress?: (progress: KnowledgeUploadProgress) => void; signal?: AbortSignal; folderId?: string | null; recordingsAgreed?: boolean } = {},
+  options: { onProgress?: (progress: KnowledgeUploadProgress) => void; onRefused?: (file: PickedFile, error: unknown) => void; signal?: AbortSignal; folderId?: string | null; recordingsAgreed?: boolean } = {},
 ): Promise<KnowledgeFile[]> {
   const recordings = options.recordingsAgreed === true
   checkPick(files, { recordings })
   const hash = deps.hash ?? ((file: UploadFile) => hashInWorker(file))
   const put = deps.put ?? ((url, headers, file, putOptions) => xhrPut(url, headers, file, putOptions))
-  const total = files.reduce((sum, f) => sum + f.size, 0)
   options.onProgress?.({ phase: 'hashing', percent: 0 })
-  const sha256: string[] = []
-  for (const file of files) sha256.push(await hash(file))
-  const body = {
-    files: files.map((file, i) => {
-      const recording = recordings ? recordingTypeOf(file) : null
-      return { name: file.name.trim(), contentType: recording ?? knowledgeContentTypeOf(file)!, sizeBytes: file.size, sha256: sha256[i]!, ...(recording ? { recordingAgreed: true as const } : {}) }
-    }),
-    ...(options.folderId ? { folderId: options.folderId } : {}),
+  let left: { file: PickedFile; sha256: string }[] = []
+  for (const file of files) left.push({ file, sha256: await hash(file) })
+  const ask = (): Promise<KnowledgeUploadResult> => {
+    const body = {
+      files: left.map(({ file, sha256 }) => {
+        const recording = recordings ? recordingTypeOf(file) : null
+        return { name: file.name.trim(), contentType: recording ?? knowledgeContentTypeOf(file)!, sizeBytes: file.size, sha256, ...(recording ? { recordingAgreed: true as const } : {}) }
+      }),
+      ...(options.folderId ? { folderId: options.folderId } : {}),
+    }
+    // a pick without the file that was refused is another request
+    const idempotencyKey = (deps.newKey ?? createIdempotencyKey)()
+    return scope.projectId === null
+      ? deps.client.call('specs.knowledge.org.upload', { params: { orgId: scope.orgId }, body }, { idempotencyKey, signal: options.signal })
+      : deps.client.call('specs.knowledge.project.upload', { params: { orgId: scope.orgId, projectId: scope.projectId }, body }, { idempotencyKey, signal: options.signal })
   }
-  const idempotencyKey = (deps.newKey ?? createIdempotencyKey)()
-  const answer: KnowledgeUploadResult =
-    scope.projectId === null
-      ? await deps.client.call('specs.knowledge.org.upload', { params: { orgId: scope.orgId }, body }, { idempotencyKey, signal: options.signal })
-      : await deps.client.call('specs.knowledge.project.upload', { params: { orgId: scope.orgId, projectId: scope.projectId }, body }, { idempotencyKey, signal: options.signal })
+  let answer: KnowledgeUploadResult | null = null
+  while (!answer) {
+    try {
+      answer = await ask()
+    } catch (error) {
+      const refused = left[detailNumber(error, 'file') ?? -1]
+      if (!refused || !options.onRefused) throw error
+      options.onRefused(refused.file, error)
+      left = left.filter((one) => one !== refused)
+      if (left.length === 0) return []
+    }
+  }
+  const total = left.reduce((sum, { file }) => sum + file.size, 0)
   let sent = 0
   options.onProgress?.({ phase: 'uploading', percent: 0 })
   for (const [i, upload] of answer.uploads.entries()) {
-    const file = files[i]!
+    const { file } = left[i]!
     await put(upload.url, upload.headers, file, {
       signal: options.signal,
       onProgress: (done) => options.onProgress?.({ phase: 'uploading', percent: total > 0 ? Math.min(100, Math.floor(((sent + done) / total) * 100)) : 100 }),

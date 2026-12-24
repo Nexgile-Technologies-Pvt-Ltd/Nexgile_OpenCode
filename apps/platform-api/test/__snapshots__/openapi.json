@@ -2312,6 +2312,39 @@
                                       "additionalProperties": false
                                     }
                                   },
+                                  "kept": {
+                                    "maxItems": 9,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "person_name",
+                                            "email",
+                                            "phone",
+                                            "address",
+                                            "birth_date",
+                                            "iban",
+                                            "card",
+                                            "national_id",
+                                            "ip_address"
+                                          ]
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "count"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
                                   "deleteAt": {
                                     "anyOf": [
                                       {
@@ -3679,6 +3712,39 @@
                                     ]
                                   },
                                   "found": {
+                                    "maxItems": 9,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "person_name",
+                                            "email",
+                                            "phone",
+                                            "address",
+                                            "birth_date",
+                                            "iban",
+                                            "card",
+                                            "national_id",
+                                            "ip_address"
+                                          ]
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "count"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "kept": {
                                     "maxItems": 9,
                                     "type": "array",
                                     "items": {
@@ -10182,6 +10248,39 @@
                                     "additionalProperties": false
                                   }
                                 },
+                                "kept": {
+                                  "maxItems": 9,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "person_name",
+                                          "email",
+                                          "phone",
+                                          "address",
+                                          "birth_date",
+                                          "iban",
+                                          "card",
+                                          "national_id",
+                                          "ip_address"
+                                        ]
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "count"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "deleteAt": {
                                   "anyOf": [
                                     {
@@ -11125,6 +11224,39 @@
                                       "additionalProperties": false
                                     }
                                   },
+                                  "kept": {
+                                    "maxItems": 9,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "person_name",
+                                            "email",
+                                            "phone",
+                                            "address",
+                                            "birth_date",
+                                            "iban",
+                                            "card",
+                                            "national_id",
+                                            "ip_address"
+                                          ]
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "count"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
                                   "deleteAt": {
                                     "anyOf": [
                                       {
@@ -11778,6 +11910,39 @@
                                   ]
                                 },
                                 "found": {
+                                  "maxItems": 9,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "person_name",
+                                          "email",
+                                          "phone",
+                                          "address",
+                                          "birth_date",
+                                          "iban",
+                                          "card",
+                                          "national_id",
+                                          "ip_address"
+                                        ]
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "count"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "kept": {
                                   "maxItems": 9,
                                   "type": "array",
                                   "items": {
@@ -13405,6 +13570,39 @@
                                     "additionalProperties": false
                                   }
                                 },
+                                "kept": {
+                                  "maxItems": 9,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "person_name",
+                                          "email",
+                                          "phone",
+                                          "address",
+                                          "birth_date",
+                                          "iban",
+                                          "card",
+                                          "national_id",
+                                          "ip_address"
+                                        ]
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "count"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "deleteAt": {
                                   "anyOf": [
                                     {
@@ -14948,6 +15146,39 @@
                                   ]
                                 },
                                 "found": {
+                                  "maxItems": 9,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "person_name",
+                                          "email",
+                                          "phone",
+                                          "address",
+                                          "birth_date",
+                                          "iban",
+                                          "card",
+                                          "national_id",
+                                          "ip_address"
+                                        ]
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "count"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "kept": {
                                   "maxItems": 9,
                                   "type": "array",
                                   "items": {
@@ -21832,6 +22063,39 @@
                                       "additionalProperties": false
                                     }
                                   },
+                                  "kept": {
+                                    "maxItems": 9,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "person_name",
+                                            "email",
+                                            "phone",
+                                            "address",
+                                            "birth_date",
+                                            "iban",
+                                            "card",
+                                            "national_id",
+                                            "ip_address"
+                                          ]
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "count"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
                                   "deleteAt": {
                                     "anyOf": [
                                       {
@@ -23209,6 +23473,39 @@
                                     ]
                                   },
                                   "found": {
+                                    "maxItems": 9,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "person_name",
+                                            "email",
+                                            "phone",
+                                            "address",
+                                            "birth_date",
+                                            "iban",
+                                            "card",
+                                            "national_id",
+                                            "ip_address"
+                                          ]
+                                        },
+                                        "count": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "count"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "kept": {
                                     "maxItems": 9,
                                     "type": "array",
                                     "items": {
@@ -26535,6 +26832,39 @@
                                   ]
                                 },
                                 "found": {
+                                  "maxItems": 9,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "person_name",
+                                          "email",
+                                          "phone",
+                                          "address",
+                                          "birth_date",
+                                          "iban",
+                                          "card",
+                                          "national_id",
+                                          "ip_address"
+                                        ]
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "count"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "kept": {
                                   "maxItems": 9,
                                   "type": "array",
                                   "items": {
