@@ -15,6 +15,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { DocumentCodeFiles, FeatureRetirement, RequirementSource, RequirementSourceList } from '@nexgile/platform-client'
@@ -877,5 +878,32 @@ describe('the files of a document', () => {
     expect((await app.call(P.editor, 'DELETE', `${org()}/documents/${f.documentId}/sources/${fee}`)).status).toBe(204)
     expect((await one())[0]!.withEvidence).toBe(1)
     for (const [who, status] of [[P.outsider, 404], [null, 401]] as const) expect((await files(who)).status).toBe(status)
+  })
+})
+
+/** The repository of the fake GitHub gets so many files that GitHub names only some of them in one call (7 MB): the last test. */
+describe('a repository that GitHub does not name whole', () => {
+  test('400 files move in one push, more than its comparison has: the evidence of each goes along', async () => {
+    const f = await aFeature('github')
+    const dir = gh.state.gitDir(GITHUB)
+    const long = Array.from({ length: 4 }, (_, i) => String(i).repeat(200)).join('/')
+    const rules = (i: number) => `export function rule${i}(days: number): number {\n  const freeDays = ${100 + i}\n  return Math.max(0, days - freeDays) * ${i + 3}\n}\n`
+    const write = (files: Iterable<readonly [string, string | null]>): string => {
+      const parts = [...files].map(([path, text]) => (text === null ? `D ${path}\n` : `M 100644 inline ${path}\ndata ${Buffer.byteLength(text)}\n${text}\n`))
+      const input = `commit refs/heads/main\ncommitter Dev <dev@example.test> 1798000000 +0000\ndata 5\nfiles\nfrom refs/heads/main^0\n${parts.join('')}\n`
+      const run = spawnSync('git', ['fast-import', '--quiet', '--force'], { cwd: dir, input, maxBuffer: 1 << 28 })
+      if (run.status !== 0) throw new Error(`git fast-import: ${run.stderr.toString()}`)
+      return spawnSync('git', ['rev-parse', 'refs/heads/main'], { cwd: dir }).stdout.toString().trim()
+    }
+    const moved = Array.from({ length: 400 }, (_, i) => i)
+    const from = (i: number) => `${f.dir}/old/rule-${String(i).padStart(3, '0')}.ts`
+    const to = (i: number) => `${f.dir}/services/rule-${String(i).padStart(3, '0')}.ts`
+    // the names of these alone are more than GitHub gives in one call, and they come before the feature's
+    const before = write([...Array.from({ length: 9_000 }, (_, i) => [`all/${long}/${i}.txt`, `${i}\n`] as const), ...moved.map((i) => [from(i), rules(i)] as const)])
+    const ids = [await name(f.documentId, 1, from(0), 2), await name(f.documentId, 2, from(200), 2), await name(f.documentId, 3, from(399), 2)]
+    write([...moved.map((i) => [from(i), null] as const), ...moved.map((i) => [to(i), `// moved\n${rules(i)}`] as const)])
+    // the job of this project alone: every project of the tests before has evidence in this repository
+    await followEvidence(codeCheckEnv(deps), A, { projectId: f.projectId, repositoryId: f.repositoryId, before })
+    expect(await states(f.documentId, ids)).toEqual([0, 200, 399].map((i) => `checked ${to(i).slice(f.dir.length + 1)}:3`))
   })
 })

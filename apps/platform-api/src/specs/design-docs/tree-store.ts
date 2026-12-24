@@ -34,7 +34,7 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { RetryJobAt, type JobPlaces, type JobRegistry } from '../../jobs/registry.ts'
 import type { Logger } from '../../observability/logger.ts'
-import type { ChangedTreeFile, GitHostClient, GitTreeEntry, KnownTree, RepoRef } from '../repo-sync/git-host.ts'
+import type { ChangedTreeFile, GitHostClient, GitTreeEntry, KnownTree, RepoRef, TreePage } from '../repo-sync/git-host.ts'
 import { hostFailureOf } from '../repo-sync/host-errors.ts'
 import { connectedRepository, type ConnectedRepository } from '../repo-sync/store.ts'
 import type { RepositoryTree, TreeFile } from './tree-cache.ts'
@@ -58,6 +58,8 @@ export const TREE_STORE_LIMITS = {
   leaseMs: 90_000,
   /** The lists kept of one repository. */
   kept: 2,
+  /** Folders of a commit that is not kept, read one by one before its list counts as cut (`listOfCommit`). */
+  commitParts: 300,
   /** After so many comparisons in a row the whole tree is read again. */
   patches: 500,
   /** A list that could not be read is not tried again before. */
@@ -196,7 +198,7 @@ async function lastReady(tx: OrgTx, gitRepositoryId: string): Promise<{ commitSh
 }
 
 /** The entries of a complete list, or null when it is not there (any more). */
-export async function loadTree(db: Db, k: TreeKey): Promise<{ entries: GitTreeEntry[]; truncated: boolean } | null> {
+export async function loadTree(db: Pick<Db, 'withOrg'>, k: TreeKey): Promise<{ entries: GitTreeEntry[]; truncated: boolean } | null> {
   const rows = await db.withOrg(
     k.orgId,
     (tx) => tx.named('specs.trees.load')<{ data: Uint8Array; truncated: boolean }>`
@@ -207,8 +209,53 @@ export async function loadTree(db: Db, k: TreeKey): Promise<{ entries: GitTreeEn
   return rows[0] ? { entries: unpackEntries(rows[0].data), truncated: rows[0].truncated } : null
 }
 
+/**
+ * The list of a commit that is not the default branch's head now, from a host that gives a tree in one call; it is not
+ * kept. RPO-6: where the host stops early at a large repository, the tree is read folder by folder. A folder that the last
+ * kept list has with the same tree is taken from there, so a commit of last week costs a few calls. `truncated`: it has
+ * more than `TREE_STORE_LIMITS.commitParts` such folders, or the host cuts one of them too.
+ */
+export async function listOfCommit(
+  db: Pick<Db, 'withOrg'>,
+  host: GitHostClient,
+  ref: RepoRef,
+  gitRepositoryId: string,
+  at: { commitSha: string; treeSha: string },
+  limit: number = TREE_STORE_LIMITS.commitParts,
+): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
+  // one that was too large for one call is not asked for in one again (link-check.ts does the same for the head)
+  const large = host.readTreePart !== undefined && (await keepsTrees(db, ref.orgId, gitRepositoryId))
+  if (large) {
+    const kept = await loadTree(db, { orgId: ref.orgId, gitRepositoryId, commitSha: at.commitSha })
+    if (kept) return kept
+  } else {
+    const listing = await host.readTreeListing(ref, at.treeSha)
+    if (!listing.truncated || !host.readTreePart) return listing
+  }
+  let last: Promise<KnownTree | null> | undefined
+  const lastList = () =>
+    (last ??= (async () => {
+      const ready = await db.withOrg(ref.orgId, (tx) => lastReady(tx, gitRepositoryId), { name: 'specs.trees.last' })
+      const list = ready && (await loadTree(db, { orgId: ref.orgId, gitRepositoryId, commitSha: ready.commitSha }))
+      return list && !list.truncated ? knownTree(list.entries) : null
+    })())
+  const entries: GitTreeEntry[] = []
+  let truncated = false
+  let cursor: string | null = null
+  for (let part = 0; part < limit; part++) {
+    const page: TreePage | null = await host.readTreePart!(ref, at.commitSha, cursor, lastList)
+    // a commit without a tree has no files
+    if (!page) return { entries, truncated: cursor !== null }
+    entries.push(...page.entries)
+    truncated ||= page.truncated === true
+    cursor = page.next
+    if (cursor === null) return { entries, truncated }
+  }
+  return { entries, truncated: true }
+}
+
 /** Whether the lists of a repository are kept here: its host gives them in parts, or it was too large for one call. */
-export async function keepsTrees(db: Db, orgId: string, gitRepositoryId: string): Promise<boolean> {
+export async function keepsTrees(db: Pick<Db, 'withOrg'>, orgId: string, gitRepositoryId: string): Promise<boolean> {
   const rows = await db.withOrg(orgId, (tx) => tx.named('specs.trees.kept')`select 1 from repository_trees where org_id = ${tx.orgId} and repository_id = ${gitRepositoryId} limit 1`, { name: 'specs.trees.kept' })
   return rows.length > 0
 }

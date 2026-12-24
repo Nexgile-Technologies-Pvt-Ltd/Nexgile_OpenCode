@@ -48,6 +48,7 @@ import type { CommitChanges, ComparedFileChanges } from '../../modules/git/githu
 import { defaultBranchCommit, PUSH_EVENTS, pushOf } from '../../modules/git/push.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { treeOf } from '../design-docs/tree-cache.ts'
+import { listOfCommit } from '../design-docs/tree-store.ts'
 import { rememberFirstCommits } from '../feature-rechecks/commits.ts'
 import { changesOfTrees, renamesOf } from '../new-code/changes.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
@@ -355,7 +356,8 @@ async function wholeList(run: Run, base: string, changes: CommitChanges | null):
   }
   const commit = await host.getCommit(ref, base)
   if (!commit) return null
-  const [old, now] = [await host.readTreeListing(ref, commit.treeSha), await host.readTreeListing(ref, run.head.treeSha)]
+  const list = (at: { commitSha: string; treeSha: string }) => listOfCommit(run.env.db, host, ref, run.repo.gitRepositoryId, at)
+  const [old, now] = [await list(commit), await list(run.head)]
   if (old.truncated || now.truncated) return null
   const before = treeOf(run.repo.id, base, old).files
   const after = treeOf(run.repo.id, run.head.commitSha, now).files
@@ -372,7 +374,7 @@ async function wholeList(run: Run, base: string, changes: CommitChanges | null):
 async function differing(run: Run, pieces: readonly Piece[]): Promise<((p: Piece) => boolean) | null> {
   const { host, ref } = run.files
   if (host.readTreePage || !pieces.some((p) => p.state === 'checked' && p.blob)) return null
-  const tree = await host.readTreeListing(ref, run.head.treeSha)
+  const tree = await listOfCommit(run.env.db, host, ref, run.repo.gitRepositoryId, run.head)
   const blobs = new Map(tree.entries.filter((e) => e.type === 'blob').map((e) => [e.path, e.sha]))
   return (p) => p.state !== 'checked' || p.blob === null || blobs.get(p.path) !== p.blob
 }

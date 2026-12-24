@@ -30,7 +30,7 @@ import { repositoryCode, type ProjectRepository } from '../design-docs/code-rule
 import { exclusionsOf, isCodeFile, readProject, unreadable, type CoverageEnv, type ProjectLinks } from '../design-docs/coverage.ts'
 import { defaultBranchTree } from '../design-docs/link-check.ts'
 import { treeOf, type RepositoryTree } from '../design-docs/tree-cache.ts'
-import { applyChanges, loadTree } from '../design-docs/tree-store.ts'
+import { applyChanges, listOfCommit, loadTree } from '../design-docs/tree-store.ts'
 import type { GitHostClient, GitTreeEntry, TreePage, RepoRef } from '../repo-sync/git-host.ts'
 import { hostFailureOf } from '../repo-sync/host-errors.ts'
 import { changesOfComparison, changesOfTrees, renamesOf, type BranchChanges } from './changes.ts'
@@ -79,7 +79,7 @@ export async function earlierFiles(host: GitHostClient, ref: RepoRef, env: Cover
   if (known) return known
   if (!host.readTreePage) {
     const found = await host.getCommit(ref, commit)
-    return found ? treeOf(repo.id, commit, await host.readTreeListing(ref, found.treeSha)) : null
+    return found ? treeOf(repo.id, commit, await listOfCommit(env.db, host, ref, repo.gitRepositoryId, found)) : null
   }
   const kept = await loadTree(env.db, { orgId: ref.orgId, gitRepositoryId: repo.gitRepositoryId, commitSha: commit })
   if (kept) return treeOf(repo.id, commit, kept)

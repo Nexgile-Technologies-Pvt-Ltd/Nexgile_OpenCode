@@ -16,6 +16,7 @@
  *
  * Nothing is read but lists of files, the rule files and CODEOWNERS (RPO-12). Logs hold ids, codes and counts, never a path or a repository's name.
  */
+import type { Db } from '@nexgile/db'
 import { PROJECT_REPOSITORIES_MAX, RECOVERY_LIMITS, type RecoveryError, type RecoveryRepository } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../jobs/registry.ts'
@@ -24,6 +25,7 @@ import { coverageErrorOf, exclusionsOf, headCode, isFile, leftOutOf, readProject
 import type { ProjectRepository } from '../design-docs/code-rules.ts'
 import { failureOf } from '../design-docs/link-check.ts'
 import type { RepositoryTree } from '../design-docs/tree-cache.ts'
+import { listOfCommit } from '../design-docs/tree-store.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { unusedFiles } from '../unused-code/service.ts'
 import { areaFinder, LeftOutFiles, planRepository, type PlanFile } from './plan.ts'
@@ -144,7 +146,7 @@ async function endPlanning(env: RecoveryPlanEnv, orgId: string, runId: string, e
 // ---- once a run ended ----
 
 /** The files that differ between a commit and the head's tree; null when one of the two lists is not there whole. */
-async function changedSince(host: GitHostClient, ref: RepoRef, commitSha: string, head: RepositoryTree): Promise<string[] | null> {
+async function changedSince(db: Db, host: GitHostClient, ref: RepoRef, gitRepositoryId: string, commitSha: string, head: RepositoryTree): Promise<string[] | null> {
   if (commitSha === head.commitSha) return []
   if (host.changedFiles) {
     const c = await host.changedFiles(ref, commitSha, head.commitSha)
@@ -152,7 +154,7 @@ async function changedSince(host: GitHostClient, ref: RepoRef, commitSha: string
   }
   const commit = await host.getCommit(ref, commitSha)
   if (!commit || head.truncated) return null
-  const then = await host.readTreeListing(ref, commit.treeSha)
+  const then = await listOfCommit(db, host, ref, gitRepositoryId, commit)
   if (then.truncated) return null
   const before = new Map(then.entries.filter((e) => e.type === 'blob').map((e) => [e.path, e.sha]))
   const changed = [...before].filter(([path, sha]) => head.files.get(path)?.sha !== sha).map(([path]) => path)
@@ -188,7 +190,7 @@ export async function compareRun(env: RecoveryPlanEnv, orgId: string, runId: str
       const areaOf = areaFinder<AreaRow>(of)
       const commits = new Set(of.filter((a) => a.state === 'done').map((a) => a.commitSha!))
       for (const commit of commits) {
-        const changed = await changedSince(env.host(orgId, repo), { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }, commit, tree)
+        const changed = await changedSince(env.db, env.host(orgId, repo), { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }, repo.gitRepositoryId, commit, tree)
         if (!changed) continue
         const files = new Map<string, number>()
         for (const path of changed) {

@@ -4,7 +4,8 @@
  *
  * - The code coverage counts all 90,000 files but the tests among them: the list is read folder by folder once, also
  *   over GitHub failing in the middle, and kept; a push costs a few calls. Switched off, it is counted as far as one
- *   call goes, and says so. A small repository is read in one call and kept nowhere.
+ *   call goes, and says so. A small repository is read in one call and kept nowhere. An earlier commit, which documents
+ *   are compared with, is known whole too.
  * - The list of areas: read by every project role, saved by the project's owners and admins; the files of each, how many
  *   are indexed, and the folders proposed from the documents' links and what changed. Two people who save at once: the
  *   second is told. Folders that are not there, never read, or no folder are refused; one that went since is not.
@@ -28,13 +29,17 @@ import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
 import { workspaceRecord } from '../../../modules/runners/control.ts'
 import { materializeInTx, runMaterializedHandlers } from '../../collab/materialize.ts'
+import { earlierFiles } from '../../new-code/look.ts'
+import type { GitHostClient, RepoRef } from '../../repo-sync/git-host.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { saveWorkflowRun } from '../../workflow-runs.ts'
-import { keepContentReport } from '../code-rules.ts'
+import { keepContentReport, type ProjectRepository } from '../code-rules.ts'
+import { readProject } from '../coverage.ts'
 import { startDesignDocs } from '../index.ts'
 import { sharedTrees } from '../link-check.ts'
-import { treeReadDeps } from '../routes.ts'
-import { registerTreeReadJobs, TREE_READ_JOB } from '../tree-store.ts'
+import { coverageEnv, treeReadDeps } from '../routes.ts'
+import { treeOf } from '../tree-cache.ts'
+import { listOfCommit, registerTreeReadJobs, TREE_READ_JOB } from '../tree-store.ts'
 
 setDefaultTimeout(120_000)
 
@@ -69,6 +74,9 @@ function commit(repo: string, files: Iterable<readonly [string, string | null]>,
   return spawnSync('git', ['rev-parse', 'refs/heads/main'], { cwd: dir }).stdout.toString().trim()
 }
 let commits = 0
+const git = (repo: string, ...args: string[]) => spawnSync('git', args, { cwd: gh.state.gitDir(repo) }).stdout.toString().trim()
+const headCommit = (repo: string) => git(repo, 'rev-parse', 'refs/heads/main')
+const treeOfCommit = (repo: string, commitSha: string) => git(repo, 'rev-parse', `${commitSha}^{tree}`)
 
 const treeCalls = (repo: string) => gh.requests.filter((r) => r.path.startsWith(`/repos/${repo}/git/trees/`)).length
 
@@ -191,6 +199,12 @@ async function countedWhole(p: Project) {
   return r
 }
 
+/** The host of a project's only repository, as the looks at its code use it. */
+async function connected(p: Project): Promise<[GitHostClient, RepoRef, ProjectRepository]> {
+  const [repo] = (await w.t.db.withOrg(A, (tx) => readProject(tx, p.projectId))).repositories
+  return [coverageEnv(w.deps).host(A, repo!), { orgId: A, repositoryId: repo!.id, owner: repo!.owner, name: repo!.name }, repo!]
+}
+
 /** A workspace that has the repositories, the project's agent workspace or a person's; what its runner said of the index. */
 async function workspace(repos: readonly string[], o: { projectId?: string; status?: Record<string, unknown>; heard?: Date } = {}): Promise<string> {
   const id = Bun.randomUUIDv7()
@@ -248,6 +262,42 @@ describe('the list of a repository that GitHub cuts', () => {
     expect(r.files).toBeGreaterThan(10_000)
     expect(r.files).toBeLessThan(COUNTED)
     expect(treeCalls(BIG)).toBe(calls + 1)
+  })
+
+  test('a commit before the head is known whole too: folder by folder, and only the folders that are others by now', async () => {
+    const p = await aProject()
+    await countedWhole(p)
+    const old = headCommit(BIG)
+    const head = commit(BIG, [[paths[5]!, 'changed\n'], [`${CLAIMS}/new/file.ts`, 'new\n'], [paths[7]!, null]])
+    const [host, ref, repo] = await connected(p)
+    const env = coverageEnv(w.deps)
+    const at = (commitSha: string) => ({ commitSha, treeSha: treeOfCommit(BIG, commitSha) })
+    const files = async (commitSha: string) => {
+      const list = await listOfCommit(w.t.db, host, ref, big, at(commitSha))
+      expect(list.truncated).toBe(false)
+      return new Map(list.entries.filter((e) => e.type === 'blob').map((e) => [e.path, e.sha]))
+    }
+    // the head of before is kept: nothing is asked
+    let calls = treeCalls(BIG)
+    const before = await files(old)
+    expect(before.size).toBe(FILES)
+    expect(treeCalls(BIG)).toBe(calls)
+    // the one of now is not kept yet: what differs is read
+    const after = await files(head)
+    expect(treeCalls(BIG) - calls).toBeLessThan(12)
+    expect([...before].filter(([path, sha]) => after.get(path) !== sha).map(([path]) => path).sort()).toEqual([paths[5]!, paths[7]!].sort())
+    expect([...after.keys()].filter((path) => !before.has(path))).toEqual([`${CLAIMS}/new/file.ts`])
+    // with no list kept at all, as "What changed?" asks for the commit a feature was read at
+    await w.t.admin`delete from repository_trees where repository_id = ${big}`
+    calls = treeCalls(BIG)
+    const now = treeOf(p.connections[0]!, head, { entries: [], truncated: false })
+    const earlier = await earlierFiles(host, ref, env, repo, old, now)
+    expect(earlier).toMatchObject({ commitSha: old, truncated: false })
+    expect(earlier!.files.size).toBe(FILES)
+    expect(treeCalls(BIG) - calls).toBeLessThan(40)
+    // no more folders than allowed, and it says so
+    expect((await listOfCommit(w.t.db, host, ref, big, at(old), 2)).truncated).toBe(true)
+    commit(BIG, [[paths[5]!, 'file 5\n'], [`${CLAIMS}/new/file.ts`, null], [paths[7]!, 'file 7\n']])
   })
 
   test('a small repository is read in one call, and its list is kept nowhere', async () => {

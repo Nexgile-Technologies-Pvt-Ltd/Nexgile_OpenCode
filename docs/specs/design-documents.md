@@ -272,7 +272,8 @@ A line anchor reads the file once to count its lines; the file's text is never s
 
 **The list of files.** GitHub gives a branch's whole list in one call; it is kept 10 minutes. It cuts a list at 100,000
 files and folders or 7 MB, so the list of a larger repository is read folder by folder (RPO-6), some 20 calls for 90,000
-files, and kept in the database like GitLab's; after a push only the folders that changed are read again. GitLab gives 100 entries a
+files, and kept in the database like GitLab's; after a push only the folders that changed are read again. An earlier commit that
+the documents are compared with is read in the same way: only its folders that differ from the last list. GitLab gives 100 entries a
 call, so a list is read once and kept in the database (RPO-2.1): the first 2,000 entries at once, the rest of a larger
 repository in the background, which takes about a second for every 100 files. Until the list is complete the document and
 the code coverage say that it is being read, links keep their last status, and the links are checked as soon as it is
