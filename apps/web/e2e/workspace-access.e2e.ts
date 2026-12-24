@@ -247,9 +247,13 @@ test.describe('the person added in Settings opens the workspace', () => {
       await window.getByRole('switch', { name: new RegExp(en('settings.input.spellCheck')) }).click()
       const refused = editor.locator('[data-sonner-toast]').filter({ hasText: en('cloud.workspace.ownerOnlyRefused') }).first()
       await expect(refused).toBeVisible()
-      await expect.poll(() => refused.evaluate(toast => {
+      // (a modal window takes the pointer from everything outside it, and with it `elementFromPoint`)
+      await expect.poll(() => refused.evaluate((toast: HTMLElement) => {
+        toast.style.pointerEvents = 'auto'
         const box = toast.getBoundingClientRect()
-        return toast.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+        const onTop = toast.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+        toast.style.pointerEvents = ''
+        return onTop
       })).toBe(true)
       await window.getByRole('button', { name: en('common.close'), exact: true }).click()
 
@@ -288,7 +292,7 @@ test.describe('the person added in Settings opens the workspace', () => {
   })
 })
 
-test('owners and admins also list specs agent workspaces, with Stop and Delete only; editors have no such choice', async ({ page, org, addMember, signInAs }) => {
+test('owners and admins also list specs agent workspaces, with Settings, Stop and Delete only; editors have no such choice', async ({ page, org, addMember, signInAs }) => {
   const at = new Date().toISOString()
   const agent: Workspace = {
     id: randomUUID(),
@@ -315,7 +319,7 @@ test('owners and admins also list specs agent workspaces, with Stop and Delete o
   await expect(page.getByText(en('web.settings.workspaces.specsAgentHelp'))).toBeVisible()
   const agentRow = row(page, agent.id, 'specs-agent-workspaces')
   await expect(agentRow).toContainText(agent.name)
-  await expect(agentRow.getByRole('button')).toHaveText([en('cloud.agents.action.stop'), en('cloud.agents.action.delete')])
+  await expect(agentRow.getByRole('button')).toHaveText([en('cloud.agents.action.settings'), en('cloud.agents.action.stop'), en('cloud.agents.action.delete')])
   await expectNoSeriousViolations(page)
   await page.getByRole('radio', { name: en('web.settings.workspaces.viewInteractive'), exact: true }).check()
   await expect(page.locator('[data-settings-table="workspaces"]')).toBeVisible()

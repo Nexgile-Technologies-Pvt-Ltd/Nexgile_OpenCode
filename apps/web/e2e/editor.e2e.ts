@@ -13,7 +13,7 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
-import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
+import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
 
@@ -84,10 +84,10 @@ test.describe('the editor in the web app', () => {
     await page.keyboard.type('// R\u00fcckgabe \u{1f4b3} "why"')
     await page.keyboard.press('Control+s')
     await expect.poll(async () => {
-      const path = await editor.getByTestId('workbench-code-editor').getAttribute('data-path')
-      const read = await runnerCall(page, { orgId: org.id, workspaceId: workspace.id }, 'workbench:readTextFile', [path])
-      return read.kind === 'result' ? JSON.stringify(read.result) : read.kind
-    }, { timeout: 15_000, message: 'the runner\'s file has the change' }).toContain(JSON.stringify('// R\u00fcckgabe \u{1f4b3} "why"').slice(1, -1))
+      const path = (await editor.getByTestId('workbench-code-editor').getAttribute('data-path'))!
+      const { content } = await page.evaluate(file => (globalThis as unknown as { electronAPI: { workbenchReadTextFile(path: string): Promise<{ content: string }> } }).electronAPI.workbenchReadTextFile(file), path)
+      return content.slice(-200)
+    }, { timeout: 15_000, message: 'the runner\'s file has the change' }).toContain('// R\u00fcckgabe \u{1f4b3} "why"')
 
     // The diff of the change: the path's first slash is drawn before its folders, not after the file's name
     await page.getByRole('button', { name: en('sourceControl.title'), exact: true }).click()

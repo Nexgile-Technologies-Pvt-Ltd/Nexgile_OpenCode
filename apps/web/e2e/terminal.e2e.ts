@@ -310,7 +310,7 @@ test.describe('the terminal in the web app (WEB-08)', () => {
     await openTerminal(page)
     await expect(lastLine).toBeInViewport()
     // Read further up, the chat stays where the person left it
-    const firstLine = page.getByText('flag 1', { exact: true })
+    const firstLine = page.getByRole('list').getByText('flag 1', { exact: true })
     await firstLine.scrollIntoViewIfNeeded()
     await page.getByRole('button', { name: en('terminal.togglePane'), exact: true }).click()
     await expect(page.locator('[data-terminal]')).toHaveCount(0)

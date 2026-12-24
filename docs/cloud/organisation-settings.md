@@ -19,7 +19,7 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 | Data | export, download your own exports | as owner | not shown | not shown |
 | Members | invite, change roles, remove, pass on | invite, change roles, remove, pass on (not owners) | read only | read only |
 | Guests | who is a guest, end an access, the rules for guests | as owner | not shown | not shown |
-| Workspaces | the workspaces you own or were added to; Stop and Delete for any workspace | as owner | the workspaces you were added to | as editor |
+| Workspaces | the workspaces you own or were added to; Settings, Stop and Delete for any workspace | as owner | the workspaces you were added to | as editor |
 | Git | install, remove, refresh | as owner | read only | read only |
 | Secrets | add, replace, delete | as owner | not shown | not shown |
 | AI | shared AI connections, the rules for AI | as owner | read only | read only |
@@ -117,11 +117,12 @@ The table lists the workspaces you can see, with their repositories, owner, stat
   of each repository's default branch is ("Ready, 12,345 files, at a1b2c3d, updated 3 minutes ago", "Indexing…",
   "Waiting for the workspace to start (2 pushes since)", or why the last update failed). The workspace's owner and
   organisation owners and admins can **Rebuild index** while the workspace runs ([code index](code-index.md)).
-- **Stop** and **Delete**: the workspace's owner, and organisation owners and admins for any workspace.
+- **Settings** (name, size, idle time and time zone), **Stop** and **Delete**: the workspace's owner, and organisation
+  owners and admins for any workspace.
 - **Transfer** (organisation owners and admins): shown only when a workspace's owner has left the organisation. Pick a
   member who is an owner, admin or editor.
 - **Specs agent workspaces** (organisation owners and admins): the workspaces the Specs agent works in. Nobody opens
-  them, so they have Code index, Stop and Delete only.
+  them, so they have Code index, Settings, Stop and Delete only.
 
 ## Git
 
