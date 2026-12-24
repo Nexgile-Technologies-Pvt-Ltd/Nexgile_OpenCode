@@ -406,9 +406,15 @@ export async function removeMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   await touchProject(tx, projectId, at)
 }
 
-/** Moves the project's `updated_at` to `at` (never back). */
+/**
+ * Moves the project's `updated_at` to `at` (never back). It never waits for the project's row: whoever touches holds a
+ * spec's or a document's row by now, and somebody who holds the project's row (a creation, a restore) may be waiting
+ * for that very row, which would be a deadlock. Who holds it changes the project at this moment too and writes the time.
+ */
 export async function touchProject(tx: OrgTx, projectId: string, at: Date): Promise<void> {
-  await tx.named('specs.project.touch')`update spec_projects set updated_at = greatest(updated_at, ${at}) where id = ${projectId}`
+  await tx.named('specs.project.touch')`
+    update spec_projects set updated_at = greatest(updated_at, ${at})
+    where id = (select id from spec_projects where id = ${projectId} for no key update skip locked)`
 }
 
 // ---- specs ----
