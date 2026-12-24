@@ -258,6 +258,9 @@ export const SpecsSearchAnchor = z.strictObject({
   threadId: Id.optional(),
   resolved: z.boolean().optional(),
   key: z.string().max(20).optional(),
+  /** Of an API contract: the route or channel, or the component (`schemas/Order`). */
+  route: z.string().max(300).optional(),
+  component: z.string().max(300).optional(),
 })
 export type SpecsSearchAnchor = z.infer<typeof SpecsSearchAnchor>
 

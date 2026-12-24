@@ -27,6 +27,20 @@ export function contractViewOf(search: string, views: readonly ContractViewName[
   return params.has('thread') ? 'source' : (view ?? 'source')
 }
 
+/** The part of a contract that an address of the search opens; `turn` counts the results chosen while it is open. */
+export interface ContractPart {
+  kind: 'route' | 'component'
+  /** `GET /orders/{id}`, `schemas/Order`. */
+  name: string
+  turn: number
+}
+
+export function contractPartOf(search: string, view: ContractViewName, turn = 0): ContractPart | null {
+  const kind = view === 'read' ? 'route' : view === 'source' ? 'component' : null
+  const name = kind && new URLSearchParams(search).get(kind)
+  return kind && name ? { kind, name, turn } : null
+}
+
 // ── a picked file ───────────────────────────────────────────────────────────
 
 export type PickedFile = { ok: true; text: string } | { ok: false; key: string; values?: Record<string, number> }

@@ -77,3 +77,14 @@ export function gutterText(block: ProseMirrorNode): string {
   })
   return labels.join('\n')
 }
+
+/** The most of a line that is shown for a part of the file: a file without lines is one line. */
+const PART_CHARS = 200
+
+/** The editor's range of what stands at `offset`, up to the end of its line. */
+export function rangeAt(settled: SettledText, offset: number): { from: number; to: number } {
+  const start = Math.min(offset, settled.text.length)
+  const end = settled.text.indexOf('\n', start)
+  const words = settled.text.slice(start, Math.min(end < 0 ? settled.text.length : end, start + PART_CHARS))
+  return { from: settled.posAt(start + words.length - words.trimStart().length), to: settled.posAt(start + words.trimEnd().length) }
+}

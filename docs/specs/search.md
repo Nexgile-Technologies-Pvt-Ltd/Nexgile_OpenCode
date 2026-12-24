@@ -11,6 +11,7 @@ The index landed with M1; the query, the API and the MCP tool with M2; the searc
 | Searched | How it is cut | Opens at |
 |---|---|---|
 | Spec documents (requirements, bugfix, design, tasks) and product, steering and system design documents | Top-level blocks (SPC-15's `splitSpecBlocks`) grouped under their nearest heading, at most 2,000 characters a chunk; a longer block is cut at line ends | The section: its heading path (such as "Requirement 2 > Acceptance Criteria") and the block it starts at (its number among the document's top-level blocks, from 0, as the editor counts them); a task list also keeps its first task's id |
+| API contracts (DSI-1) | One chunk for the file (its name, title, version, description, servers and groups), one for each route or channel, and one for each component; a longer one is cut at 2,000 characters | A route or channel: open in the contract's Read view (`?view=read&route=`). A component: its line in the source text (`?component=`). The file: the contract |
 | Comments | One chunk per comment: its body, with mentions written as `@Name`, then the quote of its thread | The thread (resolved threads stay searchable, marked resolved) |
 | Work items | One chunk per item: key, title, purpose, acceptance lines, out of scope and label names | The item |
 | Test cases (TST-1) | One chunk per case: its key (`TC-2`) and title; typing a key finds that case first | The case |
@@ -21,6 +22,14 @@ fenced code are indexed as text. HTML comments (`<!-- … -->`) are not.
 
 A heading path has the headings' words without Markdown's marks. A name in it stays whole, with or without code marks:
 `TENANT_USAGE_EXPORT`, `customer_orders`.
+
+**Of an API contract** the words that people wrote are searched, and the names that callers use, not its JSON or YAML: a
+route by its method, path, summary, description, operation id, tags, parameters, headers and answers; a component by its name, its
+description, and its fields with their descriptions and allowed values. What a `$ref` leads to counts with its name
+there, and with everything it says at the component itself. So `/api/orders/{id}`, `refundOrder`, `RefundReceipt` and
+`voucherNumber` are each found where they are written, and `schema` or `required` finds no contract. Examples,
+security schemes and extensions (`x-…`) are left out, and so is what comes after the first 5,000 parts. A text that cannot be read as
+a contract (a mistake in its YAML), or not within 10 seconds, is searched as it is written until it can.
 
 Not searched:
 
@@ -92,11 +101,11 @@ What a person types is read in two parts: the filters, then the words.
 Filters that cannot all hold (`in:documents status:done`) find nothing.
 
 **Order.** A work item key typed alone (`NEX-12`) puts that item first; a spec slug typed alone (`sign-in`) puts that
-spec's documents first (their opening section is found even when the slug is not in the text). A spec, a feature or
-another document of the project (Design, Product, Steering) whose name holds every typed word, each from the beginning
+spec's documents first (their opening section is found even when the slug is not in the text). A spec, a feature,
+another document of the project (Design, Product, Steering) or an API contract whose name holds every typed word, each from the beginning
 of a word on, comes first too: at most three of them, the shortest name first, each with its first passage. So a new
 document is found while it is still empty, and an exact name stands above texts that only mention it. With `kind:` only
-the project's own documents of that kind count, and the built-in skills come first only with `kind:skill`. Then come chunks whose
+the project's own documents and the contracts of that kind count, and the built-in skills come first only with `kind:skill`. Then come chunks whose
 heading path, or work item title, holds the words, then the rest by `ts_rank_cd` (a heading counts more than the body,
 an exact word more than a stemmed one).
 
@@ -107,8 +116,8 @@ from `ts_headline` (two fragments around the matched words): plain text, with th
 `marks`, so the web app draws `<mark>` from the ranges and never renders HTML from a document. In a text without
 spaces, and for a question in one, `text-search/highlight.ts` finds the matched characters instead of `ts_headline`, and
 takes at most two pieces of the text around them. `url` opens the result
-in the web app: the document at the section's block (`?block=`), the document with the thread open (`?thread=`), or
-the item.
+in the web app: the document at the section's block (`?block=`), a contract at its route or component, the document with the thread open
+(`?thread=`), or the item.
 
 **Who sees what.** The projects the person can view are read first, in the same transaction (SPC-01's rule:
 organisation owners and admins see every live project, other members the organisation-wide ones and those they have a
@@ -225,12 +234,13 @@ Rows live in `spec_search_chunks` (migration `0075_specs_search.sql`, [../cloud/
   work item, removes its chunks (the trigger function `spec_search_forget`). A purge removes them through the foreign
   keys. A deleted thing never shows in search, even for a moment.
 - **New documents** are indexed as soon as they are made, before anybody edits them: a spec's, a design or product document, a
-  skill and an API contract, also those the agent or an import made.
+  skill and an API contract, also those the agent or an import made. A contract that gets another name is indexed again.
 - **Restores**: a restored spec is indexed again by its `specs.spec.restored` activity, and in any case by its next
   revision.
 - **Catch-up**: `specs.search.verify` runs every 10 minutes. It indexes again whatever changed in the last hour, one
   organisation at a time, and writes only chunks that differ from their source. A handler or job that failed is
-  repaired within 10 minutes once the cause is gone.
+  repaired within 10 minutes once the cause is gone. API contracts without any chunk, and the comments on them, are
+  indexed too: those of before contracts were searched.
 
 Timings measured on the platform's test database (Intel Xeon @ 2.10 GHz, 4 cores):
 

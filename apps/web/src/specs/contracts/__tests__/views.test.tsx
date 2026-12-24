@@ -81,6 +81,24 @@ describe('the reading view', () => {
     expect(html).toContain('data-contract-count="2"')
   })
 
+  test('the route that the address names is open, also far down in a long file; a name that is not there opens none', () => {
+    const at = (state: OutlineState, name: string) => render(<ContractReading state={state} client={client} part={{ kind: 'route', name, turn: 0 }} requirementsHref={null} onRetry={noop} onShowLine={noop} />)
+    const openOnes = (html: string) => [...html.matchAll(/data-contract-route="([^"]+)"><button[^>]*aria-expanded="true"/g)].map((m) => m[1])
+    expect(openOnes(at(ready(API), 'GET /health'))).toEqual(['GET /health'])
+    expect(openOnes(at(ready(API), 'GET /gone'))).toEqual([])
+    const long = `openapi: 3.1.0\ninfo: { title: Long, version: "1" }\npaths:\n${Array.from({ length: ROUTES_SHOWN + 60 }, (_, i) => `  /p${i}: { get: { responses: { "200": { description: ok } } } }`).join('\n')}\n`
+    const html = at(ready(long), `GET /p${ROUTES_SHOWN + 49}`)
+    expect(openOnes(html)).toEqual([`GET /p${ROUTES_SHOWN + 49}`])
+    expect(html.match(/data-contract-route="/g)).toHaveLength(ROUTES_SHOWN + 50)
+  })
+
+  test('a component is found where the text has it now', () => {
+    const place = (component: string, text = API) => runContractTask({ task: 'component', component, text }) as number | null
+    expect(API.slice(place('schemas/Order')!)).toStartWith('    Order:\n      type: object')
+    expect(place('responses/Order')).toBeNull()
+    expect(place('schemas/Order', 'paths: [')).toBeNull()
+  })
+
   test('one route: what goes in, what comes out, the fields by name for who hears them, an example', () => {
     const html = render(<ContractRouteBody details={runContractTask({ task: 'route', route: 'GET /orders/{id}', ...texts(API) }) as ContractRouteDetails} />)
     expect(html).toContain('data-contract-input="id"')

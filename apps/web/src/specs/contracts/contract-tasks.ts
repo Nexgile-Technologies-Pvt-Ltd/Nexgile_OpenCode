@@ -1,10 +1,11 @@
 /**
  * What the API contracts worker does with a task (DSI-1, `contract-worker.ts`), without the worker: checks a contract,
- * lists its routes and writes one out. The rules are those of platform-api (`@nexgile/spec-model/contracts`). Nothing
+ * lists its routes, writes one out and finds a component. The rules are those of platform-api (`@nexgile/spec-model/contracts`). Nothing
  * is fetched: a contract gets the texts it refers to with the task.
  */
 import { checkContract } from '@nexgile/spec-model/contracts/check'
 import { contractFindings } from '@nexgile/spec-model/contracts/findings'
+import { contractPlaces } from '@nexgile/spec-model/contracts/places'
 import { contractFilesIn } from '@nexgile/spec-model/contracts/refs'
 import { readContract, type ContractSource } from '@nexgile/spec-model/contracts/source'
 import { contractOutline, contractRoute } from '@nexgile/spec-model/contracts/view'
@@ -46,5 +47,9 @@ export function runContractTask(task: ContractTask): ContractTaskResult<Contract
     }
     case 'route':
       return contractRoute(task.path, sourceOf(task.text), task.route, new Map(task.others))
+    case 'component': {
+      const { components } = contractPlaces(task.text)
+      return components.flatMap(({ kind, places }) => places.filter((place) => `${kind}/${place.name}` === task.component)).at(0)?.offset ?? null
+    }
   }
 }

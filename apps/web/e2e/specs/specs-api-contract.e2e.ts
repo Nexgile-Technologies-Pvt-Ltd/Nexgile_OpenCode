@@ -7,6 +7,8 @@
  *   a reference to a web address is refused at its line, and nobody is asked for it. axe on the dialog and the page.
  * - The reading view: the routes by group, one opened by keyboard with its inputs, answers and example, a search, the
  *   way to a route's line; it follows what someone else types; 320 px without a sideways scroll. axe on it.
+ * - The search finds a route, a field and a comment of a contract (SPC-14): the route opens unfolded in Read, the field's
+ *   schema at its line of the source, and the same result chosen again shows it again.
  * - The Design phase is approved with its contract. Two clients' fields are then taken away: Changes lists both with
  *   their lines, the Approve dialog says "2 breaking changes", and with the policy on Approve asks for a reason for
  *   each; the history keeps the reasons. The approved file can not be edited until Design is reopened.
@@ -203,6 +205,58 @@ test('the reading view: a person who reads no YAML finds a route, what goes in a
   await reader.goBack()
   await expect(reading(reader)).toBeVisible()
   await reloadShown(reader, team, reading(reader))
+})
+
+test('the search finds a contract by a route, a field and a comment, and opens each at its place', async ({ browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
+  const { spec } = await aSpec(team)
+  const lines = (from: number, count: number) => Array.from({ length: count }, (_, i) => `    Filler${from + i}: { type: string }`).join('\n')
+  const contract = await addContract(team, spec, SMALL.replace('    Order:\n', `${lines(0, 150)}\n    Order:\n`).replace('total: { type: number }', 'total: { type: number, description: With the deposit of the crate }'))
+  const reader = team.people[VIEWER]!.page
+  await openSpec(reader, team, KEY, spec.slug)
+  const box = reader.locator('[data-search-input]')
+  const option = reader.locator('[data-search-option]').filter({ hasText: NAME })
+  const search = async (words: string) => {
+    await expect(async () => {
+      await box.fill('')
+      await box.fill(words)
+      await expect(option.first()).toBeVisible({ timeout: 2_000 })
+    }).toPass({ timeout: 30_000 })
+  }
+
+  // the words of a route: it is open, on the screen, with the focus on it
+  await search('read an order')
+  await option.first().click()
+  const order = reading(reader).locator('[data-contract-route="GET /orders/{id}"]')
+  await expect(order.locator('[data-contract-output="200"]')).toBeVisible()
+  await expect(order.getByRole('button').first()).toBeFocused()
+  await expect(reading(reader).locator('[data-contract-route] [aria-expanded="true"]')).toHaveCount(1)
+
+  // the words of a field: its schema, far down in the source
+  await search('deposit crate')
+  await option.first().click()
+  await expect(view(reader, 'source')).toHaveAttribute('aria-current', 'page')
+  const selected = () => reader.evaluate(() => window.getSelection()?.toString())
+  await expect.poll(selected).toBe('Order:')
+  const shown = () => reader.evaluate(() => {
+    const rect = window.getSelection()!.getRangeAt(0).getBoundingClientRect()
+    return rect.top >= 0 && rect.bottom <= window.innerHeight
+  })
+  await expect.poll(shown).toBe(true)
+  // scrolled away, the same result shows it again
+  await reader.evaluate(() => window.getSelection()?.removeAllRanges())
+  await search('deposit crate')
+  await option.first().click()
+  await expect.poll(selected).toBe('Order:')
+
+  // a comment on it
+  await clientOf(team).call('specs.comments.createThread', { params: { orgId: team.orgId, documentId: contract.id }, body: { anchor: { type: 'document' }, body: 'Is the crate returnable by post?' } })
+  await search('returnable')
+  await expect(option.first()).toHaveAttribute('data-search-option', 'comment')
+  await option.first().click()
+  await expect(reader).toHaveURL(new RegExp(`/contract/${contract.id}\\?thread=`))
+  await expect(reader.getByText('Is the crate returnable by post?').first()).toBeVisible()
 })
 
 test('two breaking changes: listed since the approval, named by the Approve dialog, and each asks for a reason where the policy does', async ({ browser, specsTeam }) => {

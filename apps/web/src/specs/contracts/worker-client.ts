@@ -21,13 +21,17 @@ export type ContractTask =
   | ({ task: 'check'; name: string } & ContractTexts)
   | ({ task: 'outline' } & ContractTexts)
   | ({ task: 'route'; route: string } & ContractTexts)
+  /** Where a component (`schemas/Order`) begins in the text; null for one that is not there. */
+  | { task: 'component'; component: string; text: string }
 
 /** `missing`: the files it, or one of the others, refers to that did not come with the task (`references.ts` reads them). */
 export type ContractTaskResult<T extends ContractTask> = T extends { task: 'check' }
   ? { findings: SpecCheckFinding[]; omitted: number; missing: string[] }
   : T extends { task: 'outline' }
     ? { outline: ContractOutline | null; missing: string[] }
-    : ContractRouteDetails | null
+    : T extends { task: 'component' }
+      ? number | null
+      : ContractRouteDetails | null
 
 export interface ContractRequest {
   id: number

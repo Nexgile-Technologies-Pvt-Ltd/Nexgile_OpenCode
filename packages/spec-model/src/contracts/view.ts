@@ -176,6 +176,21 @@ export function routePlaces(resolver: ContractResolver): Map<string, { holder: J
   return places;
 }
 
+/** What the file writes about each route (by its id): its operation, and what its path or its channel says of it. */
+export function routeParts(resolver: ContractResolver): Map<string, Json[]> {
+  const parts = new Map<string, Json[]>();
+  const put = (id: string, ...of: Json[]) => {
+    if (!parts.has(id)) parts.set(id, of);
+  };
+  if (resolver.source.format === 'asyncapi') for (const one of asyncOperations(resolver)) put(one.label, ...(one.operation ? [one.operation.value] : []), one.channel.value);
+  else
+    for (const { summary, item, operation } of httpRoutes(resolver)) {
+      const shared = Object.fromEntries(['summary', 'description', 'parameters'].flatMap((key) => (field(item.value, key) === undefined ? [] : [[key, field(item.value, key)!]])));
+      put(summary.id, operation, shared);
+    }
+  return parts;
+}
+
 /** The list of a contract's routes; null for a file that cannot be read. */
 export function contractOutline(path: string, source: ContractSource, others: ContractTexts = new Map()): ContractOutline | null {
   if (!source.root || !source.format) return null;

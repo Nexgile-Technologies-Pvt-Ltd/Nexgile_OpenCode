@@ -2,7 +2,8 @@
  * An API contract of a spec (DSI-1) on its page: the file's text in the collaborative editor (`SpecDocumentEditor`),
  * and other views of it, chosen in the address (`?view=`): **Read** (`ContractReading`), **Changes**
  * (`ContractChanges`) and **Callers** (IMP-4, `ApiCallersView`). The editor stays connected under them. Its checks run while it is open (`checks.ts`), each
- * problem at its line; a line named in another view, in the Checks tab or by a comment opens in the source text.
+ * problem at its line; a line named in another view, in the Checks tab or by a comment opens in the source text. A result
+ * of the search opens at its part (SPC-14): a route unfolded in Read (`&route=`), a component in the source (`?component=`).
  *
  * Editors rename it, replace its text with a file, choose the repository's file it is compared with, and delete it.
  */
@@ -23,13 +24,14 @@ import { revealRange } from '../editor/reveal'
 import { SpecDocumentEditor, type EditorParts, type SpecDocumentEditorProps } from '../editor/SpecDocumentEditor'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specContractPath, specPath } from '../paths'
+import { onSearchJump } from '../search/jump'
 import { startContractChecks } from './checks'
 import { ContractChanges } from './ContractChanges'
 import { DeleteContractDialog, RenameContractDialog, ReplaceContractDialog, RepositoryFileDialog } from './ContractDialogs'
 import { ContractReading, useContractOutline } from './ContractReading'
-import { contractViewOf, contractViews, type ContractViewName } from './model'
+import { contractPartOf, contractViewOf, contractViews, type ContractPart, type ContractViewName } from './model'
 import { createContractLibrary, type ContractLibrary } from './references'
-import { lineStarts, rangeOfLine, settledText } from './text'
+import { lineStarts, rangeAt, rangeOfLine, settledText } from './text'
 import { contractClient } from './worker-client'
 
 /** What to show once the source text is on the page: a range of it, or a comment thread's words. */
@@ -62,11 +64,16 @@ export function ContractDocument({ client, orgSlug, projectKey, spec, contract, 
   // IMP-4: who calls the API is nothing for people with a part of the project
   const callersOn = useFlag('specs.api_callers', editorProps.orgId) && !editorProps.part
   const views = contractViews({ callersOn, part: editorProps.part === true })
-  const view = contractViewOf(useShellSearch(), views)
+  const search = useShellSearch()
+  const view = contractViewOf(search, views)
   const [place, setPlace] = useState<Place | null>(null)
   const [dialog, setDialog] = useState<DialogName | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   const { orgId, projectId } = editorProps
+  // the same result chosen again changes no address, and is shown again
+  const [turn, setTurn] = useState(0)
+  useEffect(() => onSearchJump((jump) => jump.documentId === contract.id && setTurn((n) => n + 1)), [contract.id])
+  const part = useMemo(() => contractPartOf(search, view, turn), [search, turn, view])
   const library = useMemo(() => createContractLibrary(client, orgId, projectId), [client, orgId, projectId])
   const listed = contracts.map((c) => `${c.name}:${c.revision}`).join('|')
   useEffect(() => library.forget(), [library, listed])
@@ -88,7 +95,7 @@ export function ContractDocument({ client, orgSlug, projectKey, spec, contract, 
 
   const above = (parts: EditorParts) => (
     <div className="flex flex-col gap-3">
-      <ContractWork parts={parts} view={view} contract={contract} specSlug={spec.slug} client={client} library={library} place={place} onPlace={show} onShown={() => setPlace(null)} />
+      <ContractWork parts={parts} view={view} contract={contract} specSlug={spec.slug} client={client} library={library} place={place} part={part} onPlace={show} onShown={() => setPlace(null)} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav aria-label={t('specs.contracts.view.label')}>
           <ul className="flex flex-wrap gap-1">
@@ -115,7 +122,7 @@ export function ContractDocument({ client, orgSlug, projectKey, spec, contract, 
   )
   const instead = (parts: EditorParts) =>
     view === 'source' ? null : view === 'read' ? (
-      <ReadView parts={parts} contract={contract} specSlug={spec.slug} library={library} requirementsHref={hasRequirements ? specPath(orgSlug, projectKey, spec.slug, 'requirements') : null} onShowLine={(line) => showLine(parts.ctx.editor, line)} />
+      <ReadView parts={parts} contract={contract} specSlug={spec.slug} library={library} part={part} requirementsHref={hasRequirements ? specPath(orgSlug, projectKey, spec.slug, 'requirements') : null} onShowLine={(line) => showLine(parts.ctx.editor, line)} />
     ) : view === 'callers' ? (
       <ApiCallersView client={client} orgId={orgId} contract={contract} />
     ) : (
@@ -142,7 +149,7 @@ export function ContractDocument({ client, orgSlug, projectKey, spec, contract, 
 }
 
 /** What runs beside the text whatever is shown: the checks, and going to a place in it once it is on the page. */
-function ContractWork({ parts, view, contract, specSlug, client, library, place, onPlace, onShown }: {
+function ContractWork({ parts, view, contract, specSlug, client, library, place, part, onPlace, onShown }: {
   parts: EditorParts
   view: ContractViewName
   contract: SpecContract
@@ -150,6 +157,7 @@ function ContractWork({ parts, view, contract, specSlug, client, library, place,
   client: SpecsClient
   library: ContractLibrary
   place: Place | null
+  part: ContractPart | null
   onPlace(place: Place): void
   onShown(): void
 }) {
@@ -198,11 +206,29 @@ function ContractWork({ parts, view, contract, specSlug, client, library, place,
     else revealRange(editor, place)
     onShown()
   }, [client, editor, id, onShown, orgId, place, ready, view])
+
+  useEffect(() => {
+    if (part?.kind !== 'component' || !editor || editor.isDestroyed || !ready) return
+    let current = true
+    const { text } = settledText(editor.state.doc)
+    contractClient()
+      .run({ task: 'component', component: part.name, text }, `component:${id}`)
+      .then(
+        (offset) => {
+          if (current && !editor.isDestroyed && typeof offset === 'number') revealRange(editor, rangeAt(settledText(editor.state.doc), offset))
+        },
+        // the text is open without it
+        () => {},
+      )
+    return () => {
+      current = false
+    }
+  }, [editor, id, part, ready])
   return null
 }
 
-function ReadView({ parts, contract, specSlug, library, requirementsHref, onShowLine }: { parts: EditorParts; contract: SpecContract; specSlug: string; library: ContractLibrary; requirementsHref: string | null; onShowLine(line: number): void }) {
+function ReadView({ parts, contract, specSlug, library, part, requirementsHref, onShowLine }: { parts: EditorParts; contract: SpecContract; specSlug: string; library: ContractLibrary; part: ContractPart | null; requirementsHref: string | null; onShowLine(line: number): void }) {
   const work = contractClient()
   const { state, reload } = useContractOutline(parts.ready ? parts.ctx.editor : null, { documentId: contract.id, specSlug, name: contract.name }, work, library)
-  return <ContractReading state={state} client={work} requirementsHref={requirementsHref} onRetry={reload} onShowLine={onShowLine} />
+  return <ContractReading state={state} client={work} part={part} requirementsHref={requirementsHref} onRetry={reload} onShowLine={onShowLine} />
 }

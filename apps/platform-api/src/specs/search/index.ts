@@ -22,8 +22,8 @@ export const SEARCH_HANDLER = 'search.index'
 /** Imported test cases that one transaction indexes. */
 const IMPORT_BATCH = 200
 
-/** Activity about one new document that is no spec's own: its object is the document. */
-const NEW_DOCUMENT_VERBS = ['specs.project_document.created', 'specs.design_document.created', 'specs.contract.created'] as const
+/** Activity about one document, whose object it is: a new one that no spec brings with it, and a contract with another name. */
+const DOCUMENT_VERBS = ['specs.project_document.created', 'specs.design_document.created', 'specs.contract.created', 'specs.contract.updated'] as const
 
 /** The activity that changes what search finds (full names: SPC-01 allows no wildcard). */
 export const SEARCH_ACTIVITY_VERBS = [
@@ -55,7 +55,7 @@ export const SEARCH_ACTIVITY_VERBS = [
   'specs.spec.restored',
   // a new document has its text from the start (a template's, a file's, the agent's): its first edit may never come
   'specs.spec.created',
-  ...NEW_DOCUMENT_VERBS,
+  ...DOCUMENT_VERBS,
 ] as const
 
 /**
@@ -157,7 +157,7 @@ export async function indexForActivity(env: SearchIndexEnv, entry: SpecsActivity
         objectType = 'open_point'
         objectId = entry.objectId
         write = await indexOpenPoint(tx, objectId)
-      } else if ((NEW_DOCUMENT_VERBS as readonly string[]).includes(entry.verb)) {
+      } else if ((DOCUMENT_VERBS as readonly string[]).includes(entry.verb)) {
         objectType = 'document'
         objectId = entry.objectId
         write = await indexDocument(tx, objectId)

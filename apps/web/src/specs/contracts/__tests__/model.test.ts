@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { MAX_CONTRACT_BYTES, MAX_CONTRACT_NAME_CHARS } from '@nexgile/spec-model/contracts/files'
 import type { ContractRouteSummary } from '@nexgile/spec-model/contracts/view'
 import { en } from '../../__tests__/fixtures'
-import { changePlace, changeText, contractProblem, contractViewOf, contractViews, filterRoutes, groupRoutes, nameFault, nameOfFile, pathFault, readPickedFile, rowPrefixes } from '../model'
+import { changePlace, changeText, contractPartOf, contractProblem, contractViewOf, contractViews, filterRoutes, groupRoutes, nameFault, nameOfFile, pathFault, readPickedFile, rowPrefixes } from '../model'
 
 const refused = (status: number, code: string, details?: Record<string, unknown>) => ({ status, code, message: `${code} in English`, requestId: 'req_1', ...(details ? { details } : {}) })
 const bytes = (...values: number[]) => new Blob([new Uint8Array(values)])
@@ -22,6 +22,18 @@ describe('the view of an address', () => {
     // a view that the person does not have
     expect(contractViewOf('?view=changes', ['source', 'read'])).toBe('source')
     expect(contractViewOf('?view=read', ['source', 'read'])).toBe('read')
+  })
+})
+
+describe('the part that an address opens', () => {
+  test('a route in the reading view, a component in the source; none in another view, and none without a name', () => {
+    const route = encodeURIComponent('GET /orders/{id}')
+    expect(contractPartOf(`?view=read&route=${route}`, 'read', 2)).toEqual({ kind: 'route', name: 'GET /orders/{id}', turn: 2 })
+    expect(contractPartOf('?component=schemas%2FOrder', 'source')).toEqual({ kind: 'component', name: 'schemas/Order', turn: 0 })
+    expect(contractPartOf(`?view=read&route=${route}`, 'source')).toBeNull()
+    expect(contractPartOf('?view=read&component=schemas%2FOrder', 'read')).toBeNull()
+    expect(contractPartOf(`?view=changes&route=${route}`, 'changes')).toBeNull()
+    expect(contractPartOf('?view=read&route=', 'read')).toBeNull()
   })
 })
 

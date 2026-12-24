@@ -151,8 +151,10 @@ interface DocumentRow {
 const enc = encodeURIComponent
 
 /** The web app's address of a document (SPC-16's paths): a spec's, a product or steering one, a system design one, a skill, a feature. */
-export function documentPath(org: string, key: string, doc: Pick<DocumentRow, 'specId' | 'kind' | 'name'>, specSlug: string | undefined): string | null {
+export function documentPath(org: string, key: string, doc: Pick<DocumentRow, 'id' | 'specId' | 'kind' | 'name'>, specSlug: string | undefined): string | null {
   const base = `/o/${enc(org)}/specs/${enc(key)}`
+  // DSI-1: a spec has many contracts, each at its id
+  if (doc.specId && doc.kind === 'contract') return specSlug ? `${base}/s/${enc(specSlug)}/contract/${doc.id}` : null
   if (doc.specId) return specSlug ? `${base}/s/${enc(specSlug)}/${enc(doc.kind)}` : null
   if (!doc.name) return null
   if (doc.kind === 'system_design') return `${base}/design/${enc(doc.name)}`
@@ -161,6 +163,15 @@ export function documentPath(org: string, key: string, doc: Pick<DocumentRow, 's
   // DOC-1: a feature document
   if (doc.kind === 'feature') return `${base}/features/${enc(doc.name)}`
   return `${base}/product/${enc(doc.name)}`
+}
+
+/** The longest address of a result (`SpecsSearchResult.url`). */
+const URL_CHARS = 1000
+
+/** A route opens in the contract's reading view, a component at its line of the source (DSI-1); a name that makes the address too long opens the contract. */
+function contractPlace(anchor: HitRow['anchor'], path: string): string {
+  const where = typeof anchor.route === 'string' ? `?view=read&route=${enc(anchor.route)}` : typeof anchor.component === 'string' ? `?component=${enc(anchor.component)}` : ''
+  return path.length + where.length <= URL_CHARS ? where : ''
 }
 
 /** The page of results for `input`, as `viewer` may see them, in `tx` (a `withOrg` transaction). */
@@ -305,10 +316,11 @@ export function namesSpec(name: string, typed: string): boolean {
 }
 
 /**
- * The first document of the specs, and the project's own documents (a feature, a system design, a steering or product
- * document), whose name holds what was typed: the shortest names first, so a whole name before a longer one. Every project
- * has the built-in skills, whose names hold many usual words: they come first only when `kinds` asks for skills. With
- * `kinds`, only the project's own documents of these kinds: a spec's name is not that of its design.
+ * The first document of the specs, the project's own documents (a feature, a system design, a steering or product
+ * document) and the API contracts of specs, whose name holds what was typed: the shortest names first, so a whole name
+ * before a longer one. Every project has the built-in skills, whose names hold many usual words: they come first only
+ * when `kinds` asks for skills. With `kinds`, only documents of these kinds with a name of their own: a spec's name is
+ * not that of its design.
  */
 async function documentsNamed(tx: OrgTx, projectIds: readonly string[], text: string, kinds: readonly SpecsSearchDocumentKind[] | null): Promise<HitRow[]> {
   const typed = plainName(text)
@@ -319,24 +331,26 @@ async function documentsNamed(tx: OrgTx, projectIds: readonly string[], text: st
       select id, true as "ofSpec", title, slug, updated_at from specs
       where org_id = ${tx.orgId} and project_id = any(${uuids(projectIds)}::uuid[]) and deleted_at is null and ${kinds === null}
       union all
-      select id, false, title, name, updated_at from spec_documents
-      where org_id = ${tx.orgId} and project_id = any(${uuids(projectIds)}::uuid[]) and deleted_at is null and spec_id is null
-        and case when ${kinds === null} then kind <> 'skill' else kind = any(${texts(kinds ?? [])}::text[]) end
+      select d.id, false, d.title, d.name, d.updated_at from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+      where d.org_id = ${tx.orgId} and d.project_id = any(${uuids(projectIds)}::uuid[]) and d.deleted_at is null
+        and (d.spec_id is null or (d.kind = 'contract' and s.deleted_at is null))
+        and case when ${kinds === null} then d.kind <> 'skill' else d.kind = any(${texts(kinds ?? [])}::text[]) end
     ) n
     where position(${longest} in lower(normalize(title, NFC))) > 0 or slug = ${typed}
     order by length(title), updated_at desc, id limit ${NAMES_READ}`
   const lead = named.filter((n) => n.slug === typed || namesSpec(n.title, typed)).slice(0, NAME_LEAD)
   if (lead.length === 0) return []
   const idsOf = (ofSpec: boolean) => uuids(lead.filter((n) => n.ofSpec === ofSpec).map((n) => n.id))
-  const rows = await tx.named('specs.search.named_documents')<HitRow>`
-    select distinct on (coalesce(d.spec_id, d.id)) coalesce(c.id::text, d.id::text) as id, 'document' as "objectType", d.id as "objectId", d.project_id as "projectId",
+  // a contract stands for itself, also when its spec is named too
+  const rows = await tx.named('specs.search.named_documents')<HitRow & { namedId: string }>`
+    select distinct on ("namedId") case when d.id = any(${idsOf(false)}::uuid[]) then d.id else d.spec_id end as "namedId", coalesce(c.id::text, d.id::text) as id, 'document' as "objectType", d.id as "objectId", d.project_id as "projectId",
       d.id as "documentId", d.spec_id as "specId", c.heading_path as "headingPath", coalesce(c.anchor, '{}'::jsonb) as anchor,
       left(coalesce(c.text, ''), ${SPECS_SEARCH_LIMITS.snippetChars * 2}) as snippet, true as whole, d.updated_at as "updatedAt"
     from spec_documents d
     left join spec_search_chunks c on c.org_id = d.org_id and c.document_id = d.id and c.object_type = 'document' and c.chunk_index = 0
     where d.org_id = ${tx.orgId} and (d.spec_id = any(${idsOf(true)}::uuid[]) or d.id = any(${idsOf(false)}::uuid[])) and d.deleted_at is null
-    order by coalesce(d.spec_id, d.id), array_position(array['requirements', 'bugfix', 'design', 'tasks'], d.kind)`
-  return lead.flatMap((n) => rows.filter((r) => (n.ofSpec ? r.specId : r.documentId) === n.id))
+    order by "namedId", array_position(array['requirements', 'bugfix', 'design', 'tasks'], d.kind)`
+  return lead.flatMap((n) => rows.filter((r) => r.namedId === n.id))
 }
 
 /** Each result of a feature document with the feature's state in the place. */
@@ -415,14 +429,7 @@ async function resultsOf(tx: OrgTx, hits: HitRow[], projects: ReadonlyMap<string
     const specSlug = doc.specId ? slugById.get(doc.specId) : undefined
     const path = documentPath(orgSlug, projectKey, doc, specSlug)
     if (!path) continue
-    const where =
-      h.objectType === 'comment'
-        ? h.anchor.threadId
-          ? `?thread=${enc(h.anchor.threadId)}`
-          : ''
-        : typeof h.anchor.block === 'number'
-          ? `?block=${h.anchor.block}`
-          : ''
+    const where = h.objectType === 'comment' ? (h.anchor.threadId ? `?thread=${enc(h.anchor.threadId)}` : '') : typeof h.anchor.block === 'number' ? `?block=${h.anchor.block}` : contractPlace(h.anchor, path)
     const anchor: SpecsSearchAnchor =
       h.objectType === 'comment'
         ? { ...(h.anchor.threadId ? { threadId: h.anchor.threadId } : {}), resolved: h.anchor.resolved === true }
@@ -430,6 +437,8 @@ async function resultsOf(tx: OrgTx, hits: HitRow[], projects: ReadonlyMap<string
             ...(typeof h.anchor.block === 'number' ? { block: h.anchor.block } : {}),
             ...(typeof h.anchor.part === 'number' ? { part: h.anchor.part } : {}),
             ...(typeof h.anchor.taskId === 'string' ? { taskId: h.anchor.taskId.slice(0, 32) } : {}),
+            ...(typeof h.anchor.route === 'string' ? { route: h.anchor.route } : {}),
+            ...(typeof h.anchor.component === 'string' ? { component: h.anchor.component } : {}),
           }
     out.push({
       ...base,

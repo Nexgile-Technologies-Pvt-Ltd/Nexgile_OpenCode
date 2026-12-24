@@ -284,14 +284,14 @@ while the kill switch `specs.releases` is off every one answers `feature_disable
 ### `search_specs`
 
 Read (SPC-14). The search of the web app's box ([search.md](search.md)): spec documents, product, steering and system
-design documents, comments and work items, with the person's own permissions (the projects they can view, decided
+design documents, API contracts, comments and work items, with the person's own permissions (the projects they can view, decided
 before the search runs), so a client finds exactly what its person finds for the same words. With `project` (key or
 id), that project; without it, every project the person can view, in `organisation` or in each of their organisations.
 `query` is 1 to 200 characters, read as a web search (every word must match, `"a phrase"`, `or`, `-word`), with the
 filters of the box (`in:`, `project:`, `spec:`, `kind:`, `status:`, `assignee:me`, `is:open|resolved`); `type` keeps
 documents, comments or work items; `limit` is 1 to 50, default 10. Each result has `organisation`, `objectType`,
 `objectId`, `projectKey`, `documentKind`, `specSlug` and `headingPath` where they apply, `title`, `snippet` (`text`
-and the `marks` of the matched words), `anchor` (the block, the comment thread or the item key) and `url` (the whole
+and the `marks` of the matched words), `anchor` (the block, the `route` or `component` of an API contract, the comment thread or the item key) and `url` (the whole
 address in the web app). The text lists each result on a line with the id of its document (and a project document's name)
 for a document or a comment, so an agent can read the document or comment on it (BRN-1.3). 120 searches a minute per
 sign-in, shared with the REST route. A document or comment of a spec that changes rules of a feature and is not finished
@@ -2429,6 +2429,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1320):** `search_specs` finds API contracts by their routes, schemas and fields; `anchor` then has `route` or
+  `component`. Comments on a contract are found too.
 - **2026-12 (#1213):** the reasons why code could not be looked at have `fetch_failed` too, in the answers of `read_config_tables` and
   `get_spec_impact`: the repository's Git host did not give the agent's machine the code.
 - **2026-12 (AGT-2.2):** a document that `propose_document` proposes again in the same answer replaces the earlier proposal,

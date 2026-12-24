@@ -27,7 +27,8 @@ A contract describes an API. Nexgile does not run it, does not call it, and neve
   A paste of up to 900 KB can also go straight into the text.
 
 A contract is a document like the others: people edit it together, comment on a line, suggest a change, see its
-versions and restore one, mention it, share it, find it in the search. A file with the name `orders.openapi.yaml` in the
+versions and restore one, mention it, share it. The [search](search.md#what-is-searched) finds it by its name, and its
+routes, its fields and the comments on it. A file with the name `orders.openapi.yaml` in the
 spec `checkout` has the address `…/specs/<KEY>/s/checkout/contract/<id>`.
 
 ## Four ways to look at it

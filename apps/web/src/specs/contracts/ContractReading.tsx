@@ -5,7 +5,7 @@
  * (`contract-worker.ts`); what one route holds is read when it is opened, so a file of 1,000 routes opens as fast as
  * one of ten.
  */
-import { useDeferredValue, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
@@ -13,7 +13,7 @@ import type { ContractBody, ContractInput, ContractOutline, ContractRouteDetails
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink, SkeletonRows } from '../components/parts'
-import { filterRoutes, groupRoutes, rowPrefixes } from './model'
+import { filterRoutes, groupRoutes, rowPrefixes, type ContractPart } from './model'
 import { runWithReferences, TooManyReferences, type ContractLibrary } from './references'
 import { settledText } from './text'
 import type { ContractClient, ContractTexts } from './worker-client'
@@ -86,6 +86,8 @@ export function useContractOutline(editor: Editor | null, target: ReadingTarget,
 export interface ContractReadingProps {
   state: OutlineState
   client: ContractClient
+  /** The route that the page's address opens. */
+  part?: ContractPart | null
   /** Where a requirement's number leads; null without a requirements document. */
   requirementsHref: string | null
   onRetry(): void
@@ -93,7 +95,7 @@ export interface ContractReadingProps {
   onShowLine(line: number): void
 }
 
-export function ContractReading({ state, client, requirementsHref, onRetry, onShowLine }: ContractReadingProps) {
+export function ContractReading({ state, client, part = null, requirementsHref, onRetry, onShowLine }: ContractReadingProps) {
   const { t } = useTranslation()
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.contracts.read.loading')} />
   if (state.status === 'unreadable') return <Notice tone="info">{t('specs.contracts.read.unreadable')}</Notice>
@@ -105,15 +107,26 @@ export function ContractReading({ state, client, requirementsHref, onRetry, onSh
         <SecondaryButton onClick={onRetry}>{t('specs.project.retry')}</SecondaryButton>
       </div>
     )
-  return <Routes outline={state.outline} texts={state.texts} client={client} requirementsHref={requirementsHref} onShowLine={onShowLine} />
+  return <Routes outline={state.outline} texts={state.texts} client={client} part={part} requirementsHref={requirementsHref} onShowLine={onShowLine} />
 }
 
-function Routes({ outline, texts, client, requirementsHref, onShowLine }: Omit<ContractReadingProps, 'state' | 'onRetry'> & { outline: ContractOutline; texts: ContractTexts }) {
+function Routes({ outline, texts, client, part, requirementsHref, onShowLine }: Omit<ContractReadingProps, 'state' | 'part' | 'onRetry'> & { part: ContractPart | null; outline: ContractOutline; texts: ContractTexts }) {
   const { t } = useTranslation()
   const id = useId()
   const [query, setQuery] = useState('')
-  const [shown, setShown] = useState(ROUTES_SHOWN)
-  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
+  const wantedAt = part ? outline.routes.findIndex((route) => route.id === part.name) : -1
+  const [shown, setShown] = useState(() => Math.max(ROUTES_SHOWN, wantedAt + 1))
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(part ? [part.name] : []))
+  const [opened, setOpened] = useState(part)
+  // a result of this contract chosen while it is open
+  if (part !== opened) {
+    setOpened(part)
+    if (part) {
+      setQuery('')
+      setShown((n) => Math.max(n, wantedAt + 1))
+      setOpen((now) => new Set(now).add(part.name))
+    }
+  }
   const wanted = useDeferredValue(query)
   const found = useMemo(() => filterRoutes(outline.routes, wanted), [outline, wanted])
   const groups = useMemo(() => groupRoutes(found.slice(0, shown)), [found, shown])
@@ -169,7 +182,7 @@ function Routes({ outline, texts, client, requirementsHref, onShowLine }: Omit<C
               {(group.tag !== null || groups.length > 1) && <h3 className="break-words text-label-sm font-semibold text-foreground/70">{group.tag ?? t('specs.contracts.read.ungrouped')}</h3>}
               <ul className="flex flex-col gap-1.5">
                 {group.routes.map((route) => (
-                  <RouteRow key={route.id} route={route} texts={texts} client={client} open={open.has(route.id)} requirementsHref={requirementsHref} onToggle={() => toggle(route.id)} onShowLine={onShowLine} />
+                  <RouteRow key={route.id} route={route} texts={texts} client={client} open={open.has(route.id)} wanted={part?.name === route.id ? part : null} requirementsHref={requirementsHref} onToggle={() => toggle(route.id)} onShowLine={onShowLine} />
                 ))}
               </ul>
             </section>
@@ -191,6 +204,8 @@ interface RouteRowProps {
   texts: ContractTexts
   client: ContractClient
   open: boolean
+  /** Not null for the route that the address opens: it is brought into view, with the focus on it. */
+  wanted: ContractPart | null
   requirementsHref: string | null
   onToggle(): void
   onShowLine(line: number): void
@@ -203,12 +218,18 @@ function Method({ method }: { method: string }) {
   return <span className="inline-block min-w-14 shrink-0 rounded border border-border bg-foreground/[0.04] px-1.5 py-0.5 text-center font-mono text-label-sm font-medium">{words}</span>
 }
 
-function RouteRow({ route, texts, client, open, requirementsHref, onToggle, onShowLine }: RouteRowProps) {
+function RouteRow({ route, texts, client, open, wanted, requirementsHref, onToggle, onShowLine }: RouteRowProps) {
   const { t } = useTranslation()
   const id = useId()
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!wanted) return
+    button.current?.focus({ preventScroll: true })
+    button.current?.scrollIntoView({ block: 'start' })
+  }, [wanted])
   return (
     <li className="rounded-md border border-border" data-contract-route={route.id}>
-      <button type="button" aria-expanded={open} aria-controls={open ? `${id}-route` : undefined} onClick={onToggle} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-3 py-2 text-left outline-none hover:bg-foreground/[0.03] focus-visible:ring-2 focus-visible:ring-accent">
+      <button ref={button} type="button" aria-expanded={open} aria-controls={open ? `${id}-route` : undefined} onClick={onToggle} className="flex w-full scroll-mt-4 flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-3 py-2 text-left outline-none hover:bg-foreground/[0.03] focus-visible:ring-2 focus-visible:ring-accent">
         <Method method={route.method} />
         <span className={`min-w-0 break-all font-mono text-label-sm ${route.deprecated ? 'line-through' : ''}`}>{route.path}</span>
         {route.summary && <span className="min-w-0 break-words text-label-sm text-foreground/70">{route.summary}</span>}

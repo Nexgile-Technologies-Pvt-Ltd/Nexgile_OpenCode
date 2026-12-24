@@ -11,8 +11,8 @@
  * short one, else English and the organisation's other languages). A chunk whose text did not change but whose
  * languages did, or that was never read this way (`search_configs` null), has only its words written again.
  *
- * - `indexDocument`: a spec document, or a product, steering or system design document (not deleted, and its spec
- *   not deleted).
+ * - `indexDocument`: a spec document, an API contract of a spec, or a product, steering or system design document (not
+ *   deleted, and its spec not deleted).
  * - `indexThread`: every comment of a thread (not deleted), each with the thread's quote and `resolved` flag.
  * - `indexWorkItem`: a work item, with its project key and label names.
  * - `indexTestCase`: a test case (TST-1), by its key (`TC-2`) and title only.
@@ -20,11 +20,15 @@
 import type { OrgTx } from '@nexgile/db'
 import { openPointKey } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import { contractPath } from '@nexgile/spec-model/contracts/files'
+import type { ContractPassage } from '@nexgile/spec-model/contracts/passages'
 import { DETECT_MAX_CHARS, detectLanguage, type TextLanguage } from '../../text-search/language.ts'
 import { plainEnglish, readPassage, type SearchConfig } from '../../text-search/passage.ts'
 import { orgSearchConfigs, rememberConfigs } from '../../text-search/store.ts'
 import { runVector } from '../../text-search/words.ts'
-import { commentChunk, documentChunks, openPointChunk, testCaseChunk, workItemChunk, type SearchChunk } from './chunking.ts'
+import { ChecksStopped, ChecksUnavailable } from '../checks/runner.ts'
+import { contractWork } from '../contracts/runner.ts'
+import { commentChunk, contractChunks, documentChunks, openPointChunk, testCaseChunk, workItemChunk, type SearchChunk } from './chunking.ts'
 
 export type SearchObjectType = 'document' | 'comment' | 'work_item' | 'test_case' | 'open_point'
 
@@ -168,19 +172,37 @@ async function forget(tx: OrgTx, name: string, where: 'document' | 'thread' | 'w
   return { ...NO_WRITE, deleted: rows.length }
 }
 
-/** A document's chunks, from its current Markdown (none when it or its spec is deleted; none for a knowledge note, which the knowledge search finds (KB-3), nor for an API contract, which is no prose (DSI-1)). */
+/**
+ * What is searched of an API contract (DSI-1), read on the contracts' own threads. Null for a file that is no contract, and
+ * for one whose reading was stopped or failed: it is then searched as it is written. No free thread is an error, and the
+ * object is indexed later.
+ */
+async function passagesOf(path: string, name: string, text: string): Promise<ContractPassage[] | null> {
+  try {
+    return await contractWork().runner.run({ task: 'passages', path, name, text })
+  } catch (error) {
+    if (error instanceof ChecksStopped || (error instanceof ChecksUnavailable && error.reason === 'failed')) return null
+    throw error
+  }
+}
+
+/** A document's chunks, from its current text (none when it or its spec is deleted; none for a knowledge note, which the knowledge search finds (KB-3)). */
 export async function indexDocument(tx: OrgTx, documentId: string): Promise<IndexWrite> {
   await lockObject(tx, documentId)
-  const [doc] = await tx.named('specs.search.document')<{ projectId: string; specId: string | null; kind: SpecDocumentKind; markdown: string }>`
-    select d.project_id as "projectId", d.spec_id as "specId", d.kind, d.markdown
+  const [doc] = await tx.named('specs.search.document')<{ projectId: string; specId: string | null; specSlug: string | null; kind: SpecDocumentKind; name: string | null; markdown: string }>`
+    select d.project_id as "projectId", d.spec_id as "specId", s.slug as "specSlug", d.kind, d.name, d.markdown
     from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-    where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) and d.kind not in ('knowledge', 'contract')`
+    where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) and d.kind <> 'knowledge'`
   if (!doc) return forget(tx, 'specs.search.forget_document', 'document', documentId)
   const stored = await tx.named('specs.search.stored_document')<Stored>`
     select id::text as id, object_id as "objectId", chunk_index as "chunkIndex", text_hash as "textHash", search_configs as configs
     from spec_search_chunks where org_id = ${tx.orgId} and object_type = 'document' and object_id = ${documentId}`
-  const desired = documentChunks(doc.markdown, doc.kind).map((chunk) => ({ objectType: 'document' as const, objectId: documentId, documentId, specId: doc.specId, chunk }))
-  return applyChunks(tx, doc.projectId, stored, desired, detectLanguage(doc.markdown))
+  const contract = doc.kind === 'contract' && doc.name !== null && doc.specSlug !== null ? { name: doc.name, passages: await passagesOf(contractPath(doc.specSlug, doc.name), doc.name, doc.markdown) } : null
+  const chunks = contract ? contractChunks(contract.name, doc.markdown, contract.passages) : documentChunks(doc.markdown, doc.kind)
+  const desired = chunks.map((chunk) => ({ objectType: 'document' as const, objectId: documentId, documentId, specId: doc.specId, chunk }))
+  // the language of a contract is that of what people wrote in it, and not of its keys
+  const prose = contract?.passages ? contract.passages.map((p) => p.text).join('\n') : doc.markdown
+  return applyChunks(tx, doc.projectId, stored, desired, detectLanguage(prose))
 }
 
 interface ThreadSource {
@@ -193,7 +215,7 @@ interface ThreadSource {
   markdown: string
 }
 
-/** Every comment of a thread (none when the thread, its document or its spec is gone, or on a knowledge note or an API contract: see `indexDocument`). */
+/** Every comment of a thread (none when the thread, its document or its spec is gone, or on a knowledge note: see `indexDocument`). */
 export async function indexThread(tx: OrgTx, threadId: string): Promise<IndexWrite> {
   await lockObject(tx, threadId)
   const [thread] = await tx.named('specs.search.thread')<ThreadSource>`
@@ -202,7 +224,7 @@ export async function indexThread(tx: OrgTx, threadId: string): Promise<IndexWri
     from spec_comment_threads t
     join spec_documents d on d.org_id = t.org_id and d.id = t.document_id
     left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-    where t.org_id = ${tx.orgId} and t.id = ${threadId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) and d.kind not in ('knowledge', 'contract')`
+    where t.org_id = ${tx.orgId} and t.id = ${threadId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null) and d.kind <> 'knowledge'`
   if (!thread) return forget(tx, 'specs.search.forget_thread', 'thread', threadId)
   const comments = await tx.named('specs.search.thread_comments')<{ id: string; body: string }>`
     select id, body from spec_comments where org_id = ${tx.orgId} and thread_id = ${threadId} and deleted_at is null order by seq`

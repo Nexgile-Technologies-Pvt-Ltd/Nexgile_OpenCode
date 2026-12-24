@@ -6,6 +6,8 @@
  *   line ends (then at spaces). `headingPath` is the headings above the chunk joined with " > ", without the
  *   document's title (an H1 that opens the document). Front matter and fenced code are text like the rest; HTML
  *   comments are not indexed.
+ * - **An API contract** is cut by its passages (`@nexgile/spec-model/contracts/passages`): the file, each route or channel
+ *   and each component, in the words written there. One that cannot be read as a contract is cut as it is written.
  * - **A comment** is one chunk: its body with mentions written as `@Name`, then the quote of its thread.
  * - **A work item** is one chunk: key, title, purpose, acceptance lines, out of scope and label names.
  *
@@ -20,6 +22,7 @@
 import { createHash } from 'node:crypto'
 import { COMMENT_MENTION } from '@nexgile/platform-client'
 import { splitSpecBlocks, type SpecDocumentKind } from '@nexgile/spec-editor'
+import type { ContractPassage } from '@nexgile/spec-model/contracts/passages'
 import { plainHeading } from '@nexgile/spec-model/plain-heading'
 import { breakTags as withBreaks } from '../../text-search/breaks.ts'
 
@@ -168,6 +171,24 @@ export function documentChunks(markdown: string, kind: SpecDocumentKind): Search
       text += b.text
     }
     flush()
+  }
+  return out
+}
+
+/** Longer names are found, but nothing opens at them: a chunk's anchor and a result's address have a limit. */
+const CONTRACT_PLACE_CHARS = 300
+
+/** An API contract's chunks; `passages` is null for a text that cannot be read as one. */
+export function contractChunks(name: string, text: string, passages: readonly ContractPassage[] | null): SearchChunk[] {
+  const out: SearchChunk[] = []
+  const whole: ContractPassage = { heading: '', text: `${name}\n${text}` }
+  for (const { heading, route, component, text: words } of passages ?? [whole]) {
+    const path = cleanSearchText(heading).replace(/\s+/g, ' ').trim().slice(0, SEARCH_HEADING_PATH_CHARS) || null
+    const place: ChunkAnchor = {
+      ...(route !== undefined && route.length <= CONTRACT_PLACE_CHARS ? { route } : {}),
+      ...(component !== undefined && component.length <= CONTRACT_PLACE_CHARS ? { component } : {}),
+    }
+    for (const [part, piece] of cutText(cleanSearchText(words), SEARCH_CHUNK_CHARS).entries()) if (piece.trim() !== '') out.push(chunk(out.length, path, part > 0 ? { ...place, part } : place, piece))
   }
   return out
 }

@@ -5,7 +5,7 @@
 import { expect, test } from 'bun:test'
 import { specSchema } from '@nexgile/spec-editor'
 import { N } from '@nexgile/spec-editor/nodes'
-import { gutterText, lineStarts, rangeOfLine, settledText } from '../text'
+import { gutterText, lineStarts, rangeAt, rangeOfLine, settledText } from '../text'
 
 const schema = specSchema('contract')
 type Part = string | { text: string; mark: string }
@@ -51,6 +51,20 @@ test('a line has its place; one with nothing in it, and one past the end, too', 
   expect(at(2, 3, 1)).toBe('c')
   expect(at(2, 6, 400)).toBe('3  ')
   expect(at(2, 90, 4)).toBe('c: 3')
+})
+
+test('a place in the text: the words of its line, not all of a file without lines', () => {
+  const doc = docOf('a: 1\n', added('b: 2\n'), '    Order:\n      type: object')
+  const at = (of: typeof doc, offset: number) => {
+    const { from, to } = rangeAt(settledText(of), offset)
+    return of.textBetween(from, to)
+  }
+  expect(at(doc, 5)).toBe('Order:')
+  expect(at(doc, 16)).toBe('type: object')
+  expect(at(doc, 9999)).toBe('')
+  const packed = docOf(`{"components":{"schemas":{"Order":{"description":"${'x'.repeat(500)}"}}}}`)
+  expect(at(packed, 26)).toStartWith('"Order":')
+  expect(at(packed, 26)).toHaveLength(200)
 })
 
 test('the gutter counts the lines of the file; a line only a suggestion would add has no number', () => {

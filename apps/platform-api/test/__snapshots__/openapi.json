@@ -39309,6 +39309,14 @@
                               "key": {
                                 "type": "string",
                                 "maxLength": 20
+                              },
+                              "route": {
+                                "type": "string",
+                                "maxLength": 300
+                              },
+                              "component": {
+                                "type": "string",
+                                "maxLength": 300
                               }
                             },
                             "additionalProperties": false
