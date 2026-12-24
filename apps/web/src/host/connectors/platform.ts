@@ -16,6 +16,7 @@
 import { PlatformApiError, workspaceRpcUrl, type Workspace, type WorkspaceState } from '@nexgile/platform-client'
 import type { AgentsClient } from '../../cloud/agents/workspaces-store'
 import type { RunnerConnection } from '../create-web-host'
+import { workspaceAccessOf } from '../shared-app-host'
 
 export const CONNECT_POLL_MS = 2_000
 /** A failed workspace is read less often: only the person's Try again (or another tab's) moves it on. */
@@ -137,7 +138,7 @@ export async function connectToCloudWorkspace(args: ConnectArgs): Promise<CloudR
       args.onWorkspace?.(ws)
       if (ws.state === 'running') {
         tell({ kind: 'ready' })
-        return { url: workspaceRpcUrl(args.origin ?? window.location.origin, orgId, workspaceId), label: ws.name, kind: 'cloud-runner', workspace: ws, platform: { orgId, workspaceId } }
+        return { url: workspaceRpcUrl(args.origin ?? window.location.origin, orgId, workspaceId), label: ws.name, kind: 'cloud-runner', workspace: ws, platform: { orgId, workspaceId }, role: workspaceAccessOf(ws.myAccess) }
       }
       if (ws.state === 'failed') {
         tell({ kind: 'failed', code: ws.stateReason ?? 'failed' })

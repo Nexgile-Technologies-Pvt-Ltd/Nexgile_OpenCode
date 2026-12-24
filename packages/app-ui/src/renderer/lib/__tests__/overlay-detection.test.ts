@@ -40,6 +40,14 @@ describe('hasOpenOverlay', () => {
     expect(hasOpenOverlay()).toBe(true)
   })
 
+  it('returns true when a menu without a slot is open (the shared StyledDropdown: Export, a chat\'s menus)', () => {
+    ;(globalThis as unknown as { document: { querySelector: (selector: string) => object | null } }).document = {
+      querySelector: (selector: string) => (selector.split(', ').includes('[role="menu"][data-state="open"]') ? {} : null),
+    }
+
+    expect(hasOpenOverlay()).toBe(true)
+  })
+
   it('returns false when no overlays are open', () => {
     ;(globalThis as unknown as { document: { querySelector: (_selector: string) => null } }).document = {
       querySelector: () => null,

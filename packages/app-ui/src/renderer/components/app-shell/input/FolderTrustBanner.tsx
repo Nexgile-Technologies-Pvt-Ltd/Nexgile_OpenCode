@@ -1,6 +1,8 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ShieldAlert } from 'lucide-react'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { useRoleAllows } from '@/host'
 import { ComposerNotice } from './ComposerNotice'
 
 export interface FolderTrustBannerProps {
@@ -21,22 +23,25 @@ export interface FolderTrustBannerProps {
  * Shown just above the message box while the folder is not trusted (issue #15, KR-130): project
  * skills, context files, agents, steering and hooks from it are off, and shell commands ask
  * first, also in Guarded and Execute mode. The project chat shows it too, with its own words
- * (threads run only in a trusted folder).
+ * (threads run only in a trusted folder). In a cloud workspace only its owner may trust a
+ * folder: the others read who can instead of getting an action that is refused.
  */
 export function FolderTrustBanner({ folder, onTrust, message, busy, className, ...rest }: FolderTrustBannerProps) {
   const { t } = useTranslation()
   const name = folderName(folder)
+  const mayTrust = useRoleAllows(RPC_CHANNELS.trust.ADD)
   return (
     <ComposerNotice
       icon={<ShieldAlert />}
       actionLabel={t('chat.folderTrust.action')}
-      onAction={onTrust}
+      onAction={mayTrust ? onTrust : undefined}
       actionDisabled={busy}
       title={folder}
       className={className}
       data-testid={rest['data-testid'] ?? 'folder-trust-banner'}
     >
       {message ?? t('chat.folderTrust.title', { folder: name })}
+      {!mayTrust && ` ${t('chat.folderTrust.ownerOnly')}`}
     </ComposerNotice>
   )
 }

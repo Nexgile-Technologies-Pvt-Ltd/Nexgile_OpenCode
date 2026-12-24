@@ -21,8 +21,10 @@ const OVERLAY_SELECTORS = [
   // Drawers (slide-in panels)
   '[data-slot="drawer-content"]',
 
-  // Dropdown menus
+  // Dropdown menus. Those of the shared `StyledDropdown` (Export, a chat's menus) have no slot, only the menu's role:
+  // without it the first Escape warned that the agent will be stopped, and the menu stayed open
   '[data-slot="dropdown-menu-content"]',
+  '[role="menu"][data-state="open"]',
 
   // Context menus (right-click)
   '[data-slot="context-menu-content"]',

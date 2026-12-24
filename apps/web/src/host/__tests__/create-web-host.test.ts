@@ -466,6 +466,10 @@ describe('a call refused for the workspace role', () => {
       () => api.sessionCommand('s', { type: 'editorCommand', request: { kind: 'goalGet' } }),
       () => api.sessionCommand('s', { type: 'editorCommand', request: { kind: 'mcpPrompts' } }),
       () => api.setDraft('s', { text: '' }),
+      // The editor's, when it opens and when a file is opened in it
+      () => api.debug.getState('w'),
+      () => api.debug.launchConfigs('/data/workspace/repo'),
+      () => api.lsp.didOpen({ root: '/data/workspace/repo', path: '/data/workspace/repo/a.ts', languageId: 'typescript', version: 1, text: 'let a' }),
     ]) {
       await expect(send()).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
     }
@@ -473,6 +477,32 @@ describe('a call refused for the workspace role', () => {
     await expect(api.sessionCommand('s', { type: 'rename', name: 'New' })).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
     await expect(api.sessionCommand('s', { type: 'editorCommand', request: { kind: 'goalClear' } })).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
     expect(page.toasts).toHaveLength(2)
+  })
+
+  test('a call the role does not reach is refused here and never sent: the gateway ends a page that sends 20 of them in a minute', async () => {
+    const page = new FakePage()
+    const { api, client } = setupHost({ kind: 'cloud-runner', page, conn: { role: 'viewer' } })
+    for (let opened = 0; opened < 20; opened++) {
+      await expect(api.sessionCommand('s', { type: 'setActiveViewing', workspaceId: 'w' })).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
+    }
+    expect(page.toasts).toEqual([])
+    await expect(api.sessionCommand('s', { type: 'rename', name: 'New' })).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
+    await expect(api.setSandboxSettings({ network: 'open' })).rejects.toMatchObject({ message: 'Only the workspace\'s owner can change this, so that change was not made.' })
+    expect(page.toasts.map(toast => toast.message)).toEqual([
+      'You can only view this workspace, so that change was not made.',
+      'Only the workspace\'s owner can change this, so that change was not made.',
+    ])
+    expect(client.invoked).toEqual([])
+    await api.getWorkspaces()
+    expect(client.invoked).toHaveLength(1)
+  })
+
+  test('an editor\'s and an owner\'s calls are sent as before, and those of a page that knows no role', async () => {
+    for (const role of ['editor', 'owner', undefined] as const) {
+      const { api, client } = setupHost({ kind: 'cloud-runner', conn: { role } })
+      await api.sessionCommand('s', { type: 'rename', name: 'New' })
+      expect(client.invoked).toHaveLength(1)
+    }
   })
 
   test('other refusals and failures show no toast', async () => {

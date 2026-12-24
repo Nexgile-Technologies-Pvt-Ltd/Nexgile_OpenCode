@@ -6,9 +6,9 @@ export interface ComposerNoticeProps {
   icon: React.ReactNode
   /** What the notice says, on one line beside the icon */
   children: React.ReactNode
-  /** The action at the end of the line ("Trust folder", "Review hooks") */
+  /** The action at the end of the line ("Trust folder", "Review hooks"); none for who may not do it */
   actionLabel: string
-  onAction: () => void
+  onAction?: () => void
   actionDisabled?: boolean
   /** Tooltip for the whole notice (e.g. the folder's full path) */
   title?: string
@@ -32,14 +32,16 @@ export function ComposerNotice({ icon, children, actionLabel, onAction, actionDi
     >
       <span aria-hidden className="flex shrink-0 text-info [&_svg]:size-3.5">{icon}</span>
       <span className="min-w-0 flex-1">{children}</span>
-      <button
-        type="button"
-        onClick={onAction}
-        disabled={actionDisabled}
-        className="min-h-control-sm shrink-0 font-medium text-foreground underline underline-offset-2 disabled:opacity-50"
-      >
-        {actionLabel}
-      </button>
+      {onAction && (
+        <button
+          type="button"
+          onClick={onAction}
+          disabled={actionDisabled}
+          className="min-h-control-sm shrink-0 font-medium text-foreground underline underline-offset-2 disabled:opacity-50"
+        >
+          {actionLabel}
+        </button>
+      )}
     </div>
   )
 }

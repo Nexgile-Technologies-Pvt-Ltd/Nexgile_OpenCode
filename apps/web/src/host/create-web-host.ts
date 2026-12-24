@@ -64,11 +64,11 @@ import { browserPage, browserPickFiles } from './page'
 import { webCrashReporter } from './shell-host'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { FileStat } from '@nexgile/shared/protocol'
-import { hostRoleAllows, peekAppHost } from '@/host'
+import { hostRoleAllows, peekAppHost, type WorkspaceAccess } from '@/host'
 import { downloadBytes } from '@/lib/browser-download'
 import { isForbiddenRole } from '@/lib/feature-disabled'
 import { isConnectionLoss } from '@/lib/file-error'
-import { roleRefusalKey } from './role-refusal'
+import { refusedForRole, roleRefusalKey } from './role-refusal'
 import { isScreenCommand } from './screen-commands'
 import type { PlatformClient } from '@nexgile/platform-client'
 import { createLargeFiles, type LargeFiles, type LargeFilesDeps, type PlatformWorkspace } from './files/large-files'
@@ -96,6 +96,13 @@ export interface RunnerConnection {
    * one message's limit go through object storage (WEB-14). A development runner has none.
    */
   platform?: PlatformWorkspace
+  /**
+   * The person's role in a cloud workspace. A call it does not reach is refused here with the gateway's own words and
+   * never sent: the gateway counts refused calls and ends the connection of a page that makes 20 in a minute
+   * (`too_many_refusals`), which a viewer's screens did by opening a few chats and typing. The page loads again when the
+   * role changes, so it is right for as long as the host is.
+   */
+  role?: WorkspaceAccess
 }
 
 export interface WebHost {
@@ -219,9 +226,13 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   // In development and test builds the calls are counted (call-counter.ts). The condition is written
   // out here so a production build folds it and leaves the counter out of the workspace page's chunk
   // (`build/guards.ts` fails a build that has it).
+  const send = (channel: string, args: unknown[]): Promise<unknown> => {
+    const refused = refusedForRole(channel, conn.role)
+    return refused ? Promise.reject(refused) : client.invoke(channel, ...args)
+  }
   const settled: Parameters<typeof buildClientApi>[0] = {
     invoke: (channel, ...args) =>
-      client.invoke(channel, ...args).catch((error: unknown) => {
+      send(channel, args).catch((error: unknown) => {
         if (goingAway(error)) return new Promise<never>(() => {})
         if (isForbiddenRole(error) && !isScreenCommand(channel, args)) {
           const ai = isAiConnectionChannel(channel)

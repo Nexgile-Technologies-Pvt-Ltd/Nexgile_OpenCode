@@ -4,6 +4,16 @@
  * the runner's guard (`apps/cloud-runner/src/channel-guard.ts`) both name the role the call needs.
  */
 
+import { FORBIDDEN_ROLE_CODE } from '@/lib/feature-disabled'
+import { hostRoleAllows, type WorkspaceAccess } from '@/host'
+import { channelMinRole } from './shared-app-host'
+
+/** The gateway's refusal of a call on `channel` for this role, without asking it; null where the role may call it. */
+export function refusedForRole(channel: string, role: WorkspaceAccess | undefined): Error | null {
+  if (!role || hostRoleAllows({ workspaceAccess: role, minRoleOf: channelMinRole }, channel)) return null
+  return Object.assign(new Error(`Your workspace role cannot use this channel (it needs ${channelMinRole(channel)}).`), { code: FORBIDDEN_ROLE_CODE })
+}
+
 /** "…(it needs owner)." from the gateway, "…needs the owner role in this workspace" from the runner. */
 const NEEDED_ROLE = /\bneeds (?:the )?(editor|owner)\b/
 

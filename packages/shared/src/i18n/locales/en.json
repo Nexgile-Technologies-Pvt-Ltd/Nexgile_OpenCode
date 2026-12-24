@@ -1438,6 +1438,7 @@
   "chat.filesCount_other": "{{count}} files",
   "chat.filterFolders": "Filter folders...",
   "chat.folderTrust.action": "Trust folder",
+  "chat.folderTrust.ownerOnly": "The workspace's owner can trust it.",
   "chat.folderTrust.title": "\"{{folder}}\" isn't trusted yet: its folder skills, AGENTS.md and agent settings are off, and commands ask first.",
   "chat.followUp": "Follow-up",
   "chat.followUpSaveAndSend": "Save & Send",
