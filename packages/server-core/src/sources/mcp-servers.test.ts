@@ -72,6 +72,18 @@ describe('McpServersService', () => {
     expect(rowOf('docs')).toMatchObject({ status: 'connected', toolCount: 1, enabledToolCount: 1, promptCount: 1, sessionCount: 0 })
   }, 30_000)
 
+  it('says which mcp.json cannot be read, so that a missing comma does not look like no servers at all', () => {
+    expect(service.list(workspace, tmp).fileErrors).toEqual([])
+    const folderFile = join(tmp, '.nexgile', 'mcp.json')
+    mkdirSync(join(tmp, '.nexgile'), { recursive: true })
+    writeFileSync(folderFile, '{ "mcpServers": {} } }')
+    writeFileSync(getWorkspaceMcpConfigPath(workspace), '{ "mcpServers": { "empty": {} } }')
+    const errors = service.list(workspace, tmp).fileErrors ?? []
+    expect(errors).toHaveLength(2)
+    expect(errors[0]).toStartWith(`${getWorkspaceMcpConfigPath(workspace)}: `)
+    expect(errors[1]).toStartWith(`${folderFile}: Not valid JSON: `)
+  })
+
   it('shows a server that ran before as cached ("starts on first use") with its counts', async () => {
     writeWorkspaceMcp({ docs: docsServer })
     // A session's pool runs it once: the observer caches what it listed.

@@ -28,6 +28,7 @@ import {
   syncMcpJsonSources,
   syncProjectMcpSources,
   isSourceForProject,
+  readMcpConfig,
   readRawServerEntry,
   updateServerEntryInMcpConfig,
 } from '@nexgile/shared/mcp-config'
@@ -254,6 +255,11 @@ export class McpServersService {
       .filter(s => s.config.type === 'mcp' && isSourceForProject(s, projectRoot))
     const servers = sources.map(source => this.row(source, mcpOn))
     servers.sort((a, b) => a.name.localeCompare(b.name))
+    const files = [
+      readMcpConfig(getUserMcpConfigPath()),
+      readMcpConfig(getWorkspaceMcpConfigPath(workspaceRootPath)),
+      ...readProjectMcpState(projectRoot).files,
+    ]
     return {
       enabled: mcpOn,
       toolSettings: getMcpToolSettings(),
@@ -261,6 +267,7 @@ export class McpServersService {
       userConfigPath: getUserMcpConfigPath(),
       projectRoot,
       projectConfigPath: getProjectMcpConfigPath(projectRoot),
+      fileErrors: files.flatMap(file => file.errors.map(error => `${file.path}: ${error}`)),
     }
   }
 

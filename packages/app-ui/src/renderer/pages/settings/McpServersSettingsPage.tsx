@@ -489,6 +489,15 @@ export default function McpServersSettingsPage() {
               </div>
             )}
           >
+            {!!view.fileErrors?.length && (
+              <div className="mb-3 flex flex-col gap-1 rounded-md border border-warning/40 bg-warning/5 px-4 py-3" role="status" data-testid="mcp-file-errors">
+                <span className="flex items-center gap-1.5 text-label font-medium text-warning">
+                  <AlertTriangle className="size-3.5" aria-hidden />
+                  {t('mcpServers.fileErrors.title')}
+                </span>
+                {view.fileErrors.map(error => <span key={error} className="text-caption text-secondary [overflow-wrap:anywhere]">{error}</span>)}
+              </div>
+            )}
             {servers.length === 0 ? (
               <SettingsCard>
                 <div className="flex flex-col items-center gap-2 px-6 py-8 text-center" data-testid="mcp-servers-empty">

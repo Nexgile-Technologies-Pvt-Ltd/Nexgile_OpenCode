@@ -87,6 +87,8 @@ export interface McpServersView {
   /** The project folder Edit Project MCP opens (`<folder>/.nexgile/mcp.json`). */
   projectRoot: string
   projectConfigPath: string
+  /** What is wrong in the mcp.json files read for this list ("<file>: Not valid JSON: …"); their servers are missing. A runner older than the page sends none. */
+  fileErrors?: string[]
 }
 
 /**

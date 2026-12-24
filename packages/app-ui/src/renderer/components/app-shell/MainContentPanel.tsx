@@ -59,6 +59,8 @@ import { WorkflowsPage } from '../workflows/WorkflowsPage'
 import { WorkItemsPage } from '@/pages/work-items/WorkItemsPage'
 import type { ExecutionEntry } from '../automations/types'
 import { automationsAtom } from '@/atoms/automations'
+import { skillsAtom } from '@/atoms/skills'
+import { sourcesAtom } from '@/atoms/sources'
 import { SendResourceToWorkspaceDialog, type SendResourceType } from './SendResourceToWorkspaceDialog'
 import { sharedProjectId } from '@/lib/project-move'
 
@@ -124,6 +126,8 @@ export function MainContentPanel({
   const { clearMultiSelect } = useSessionSelection()
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const automations = useAtomValue(automationsAtom)
+  const sources = useAtomValue(sourcesAtom)
+  const skills = useAtomValue(skillsAtom)
 
   // Execution history for the selected automation
   const selectedAutomationId = isAutomationsNavigation(navState) ? navState.details?.automationId : undefined
@@ -317,7 +321,7 @@ export function MainContentPanel({
     // No source selected - empty state
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
-        <DetailEmptyState message={t("sourcesList.noSourcesConfigured")} />
+        <DetailEmptyState message={t(sources.length > 0 ? "sourcesList.selectSource" : "sourcesList.noSourcesConfigured")} />
       </Panel>
     )
   }
@@ -370,7 +374,7 @@ export function MainContentPanel({
     // No skill selected - empty state
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
-        <DetailEmptyState message={t("skillsList.noSkillsConfigured")} />
+        <DetailEmptyState message={t(skills.length > 0 ? "skillsList.selectSkill" : "skillsList.noSkillsConfigured")} />
       </Panel>
     )
   }
