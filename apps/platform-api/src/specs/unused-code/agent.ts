@@ -26,26 +26,30 @@ const nameOf = ({ thing }: Classified) => (thing.in === null ? thing.name : `${t
 const placeOf = (of: Classified) => ({ name: nameOf(of), path: of.thing.file, line: of.thing.line })
 const byPath = (a: { path: string; line?: number }, b: { path: string; line?: number }) => (a.path < b.path ? -1 : a.path > b.path ? 1 : (a.line ?? 0) - (b.line ?? 0))
 
+/** The period that says least of them: when that is long enough, so are the others. */
+const shortestOf = (list: readonly Classified[]): OfRepository['period'] =>
+  list.map((of) => of.notSeen!).sort((a, b) => Date.parse(a.to) - Date.parse(a.from) - (Date.parse(b.to) - Date.parse(b.from)))[0] ?? null
+
 /** What is known of one repository. Pure. */
 export function repositoryForAgent(repository: string, { look: { commit, lookedAt }, lists, all }: Pick<KnownCode, 'lists' | 'all'> & { look: Pick<KnownCode['look'], 'commit' | 'lookedAt'> }): OfRepository {
   const files = filesLeftOut(all).map(({ file, lines, names }) => ({ path: file, lines, names })).sort(byPath)
   const unused = all.filter((of) => of.class === 'probably_unused' && !of.isKept)
-  const parts = unused.filter((of) => !of.leftOut).map(placeOf).sort(byPath)
+  const inFilesThatStay = unused.filter((of) => !of.leftOut)
+  const parts = inFilesThatStay.map(placeOf).sort(byPath)
   const unconfirmed = all.filter((of) => of.class === 'candidate' && !of.isKept).map(placeOf).sort(byPath)
-  // the one that says least: when that is long enough, so are the others
-  const [period = null] = unused.map((of) => of.notSeen!).sort((a, b) => Date.parse(a.to) - Date.parse(a.from) - (Date.parse(b.to) - Date.parse(b.from)))
   return {
     repository,
     state: 'known',
     commit,
     lookedAt: lookedAt.toISOString(),
     lists: lists.length,
-    period,
+    period: shortestOf(all.filter((of) => of.leftOut)),
     files: files.slice(0, LISTED).map((f) => ({ ...f, names: f.names.slice(0, SPECS_MCP_LIMITS.unusedCodeNames) })),
     filesTotal: files.length,
     linesTotal: files.reduce((sum, f) => sum + f.lines, 0),
     parts: parts.slice(0, LISTED),
     partsTotal: parts.length,
+    partsPeriod: shortestOf(inFilesThatStay),
     unconfirmed: unconfirmed.slice(0, LISTED),
     unconfirmedTotal: unconfirmed.length,
     kept: all.filter((of) => of.isKept).length,
@@ -53,7 +57,7 @@ export function repositoryForAgent(repository: string, { look: { commit, lookedA
 }
 
 const notKnown = (repository: string, state: Exclude<OfRepository['state'], 'known'>): OfRepository => ({
-  repository, state, commit: null, lookedAt: null, lists: 0, period: null, files: [], filesTotal: 0, linesTotal: 0, parts: [], partsTotal: 0, unconfirmed: [], unconfirmedTotal: 0, kept: 0,
+  repository, state, commit: null, lookedAt: null, lists: 0, period: null, files: [], filesTotal: 0, linesTotal: 0, parts: [], partsTotal: 0, partsPeriod: null, unconfirmed: [], unconfirmedTotal: 0, kept: 0,
 })
 
 /** `repositories`: those that the person may read. `until`: when the last look must have answered. */
@@ -93,6 +97,8 @@ const WHY_NOT: Record<Exclude<OfRepository['state'], 'known'>, string> = {
 const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 const places = (list: OfRepository['parts'], total: number) => `${list.map((p) => `${codeSpan(p.name)} (${codeSpan(`${p.path}:${p.line}`)})`).join(', ')}${total > list.length ? `, and ${total - list.length} more on the page` : ''}`
 
+const SHORT = (say: string) => `Those days are less than 13 months: what runs once a year may be missing in them. ${say}`
+
 function repositoryLines(r: OfRepository): string[] {
   if (r.state !== 'known') return [`- ${r.repository}: ${WHY_NOT[r.state]}.`]
   const head = `- ${r.repository}, looked at on ${r.lookedAt!.slice(0, 10)}:`
@@ -102,8 +108,11 @@ function repositoryLines(r: OfRepository): string[] {
     lines.push(...r.files.map((f) => `  - ${codeSpan(f.path)} (${counted(f.lines, 'line')}): ${f.names.map(codeSpan).join(', ')}`))
     if (r.filesTotal > r.files.length) lines.push(`  - And ${r.filesTotal - r.files.length} more on the page.`)
   }
-  if (r.partsTotal > 0) lines.push(`  Probably never used as well, in files that stay in the run since other code in them is used; write nothing of it: ${places(r.parts, r.partsTotal)}.`)
-  if (r.period?.short) lines.push(`  The lists of production cover ${r.period.from} to ${r.period.to}, less than 13 months: what runs once a year may be missing in them. Say so with the list.`)
+  if (r.period?.short) lines.push(`  ${SHORT('Say so with the list.')}`)
+  if (r.partsTotal > 0) {
+    lines.push(`  Probably never used as well, in files that stay in the run since other code in them is used; write nothing of it: ${places(r.parts, r.partsTotal)}. Production did not see it from ${r.partsPeriod!.from} to ${r.partsPeriod!.to}.`)
+    if (r.partsPeriod!.short) lines.push(`  ${SHORT('Say so when you name it.')}`)
+  }
   if (r.unconfirmedTotal > 0) lines.push(`  Not confirmed, so it stays in the run: nothing in the code uses it, and ${r.lists === 0 ? 'nobody imported what production called' : 'no list of production says anything of it'}. Mark what you write of it, and ask whether it still runs: ${places(r.unconfirmed, r.unconfirmedTotal)}.`)
   if (r.kept > 0) lines.push(`  A person put ${counted(r.kept, 'piece')} of code back: read ${r.kept === 1 ? 'it' : 'them'} like any other.`)
   return lines.length === 0 ? [`${head} nothing.`] : [head, ...lines]

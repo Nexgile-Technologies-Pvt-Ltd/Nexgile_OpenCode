@@ -4390,6 +4390,7 @@ const MergeFeedbackThemesOutput = z.strictObject({
 })
 
 /** BRN-2: what the Design page's Code coverage panel shows (`specs.designDocs.coverage`), with the page's address. */
+const UnseenPeriod = z.strictObject({ from: z.iso.date(), to: z.iso.date(), short: z.boolean() })
 const UnusedCodePlace = z.strictObject({ name: z.string().max(1000), path: z.string().max(4096), line: z.number().int().min(0) })
 
 const GetCodeCoverageOutput = z.strictObject({
@@ -4452,14 +4453,16 @@ const GetCodeCoverageOutput = z.strictObject({
           lookedAt: Timestamp.nullable(),
           /** The lists of production that the project has. */
           lists: z.number().int().min(0),
-          /** The days in which production did not see it; the shortest when they differ. `short`: less than 13 months. */
-          period: z.strictObject({ from: z.iso.date(), to: z.iso.date(), short: z.boolean() }).nullable(),
+          /** The days in which production did not see `files`; the shortest when they differ. `short`: less than 13 months. */
+          period: UnseenPeriod.nullable(),
           files: z.array(z.strictObject({ path: z.string().max(4096), lines: z.number().int().min(0), names: z.array(z.string().max(1000)).max(SPECS_MCP_LIMITS.unusedCodeNames) })).max(SPECS_MCP_LIMITS.unusedCode),
           filesTotal: z.number().int().min(0),
           linesTotal: z.number().int().min(0),
           /** Probably never used too, in files that stay in the run. */
           parts: z.array(UnusedCodePlace).max(SPECS_MCP_LIMITS.unusedCode),
           partsTotal: z.number().int().min(0),
+          /** The same of `parts`. */
+          partsPeriod: UnseenPeriod.nullable(),
           /** Nothing in the code uses it, and no list says anything of it: it stays in the run, with a question. */
           unconfirmed: z.array(UnusedCodePlace).max(SPECS_MCP_LIMITS.unusedCode),
           unconfirmedTotal: z.number().int().min(0),

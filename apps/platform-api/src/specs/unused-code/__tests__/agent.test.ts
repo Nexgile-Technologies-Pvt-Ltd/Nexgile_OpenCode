@@ -39,11 +39,15 @@ describe('the code that is probably never used, for an agent', () => {
     expect(text(r)).not.toContain('Leave out')
   })
 
-  test('a period of 30 days is said to be short; the shortest counts', () => {
+  test('a period of 30 days is said to be short, of the files or of the parts that rest on it; the shortest counts', () => {
     const month = { from: '2026-11-01', to: '2026-11-30' }
     const r = known([OLD, PART], [said([0, -1]), said([-1, 0], month)])
-    expect(r.period).toEqual({ ...month, short: true })
-    expect(text(r)).toContain('cover 2026-11-01 to 2026-11-30, less than 13 months')
+    expect(r).toMatchObject({ period: { ...YEAR, short: false }, partsPeriod: { ...month, short: true } })
+    expect(text(r)).toContain('production did not see it from 2025-01-01 to 2026-06-30.\n  - `cobol/OLDPROG.cbl` (40 lines): `OLDPROG`\n  Probably never used')
+    expect(text(r)).toContain('Production did not see it from 2026-11-01 to 2026-11-30.\n  Those days are less than 13 months')
+    const other = known([OLD, thing('OLDER', 'cobol/OLDER.cbl')], [said([0, -1]), said([-1, 0], month)])
+    expect(other).toMatchObject({ filesTotal: 2, period: { ...month, short: true }, partsPeriod: null })
+    expect(text(other)).toContain('from 2026-11-01 to 2026-11-30.\n  - `cobol/OLDER.cbl` (40 lines): `OLDER`\n  - `cobol/OLDPROG.cbl` (40 lines): `OLDPROG`\n  Those days are less than 13 months')
   })
 
   test('what a person put back is in none of the lists, only counted', () => {

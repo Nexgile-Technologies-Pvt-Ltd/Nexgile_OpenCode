@@ -1195,9 +1195,9 @@ project's documents gets it, while a run goes on or no document covers 500 files
 
 `unused` (DBR-8, `true`) adds what is known of [code that is probably never used](unused-code.md): the page's `url` and, for each repository
 that the person may read, its `state`. `known` comes with the `commit` and the time of the last look (`lookedAt`), the number of `lists` of what
-production called, and the shortest `period` that the answer rests on, with `short` when it is less than 13 months. `files` are the files
-that a run leaves out (`path`, `lines`, the first 10 `names`), `parts` are unused pieces of code in files that stay in a run, and
-`unconfirmed` is code that nothing uses but that no list says anything about, each with `name`, `path` and `line`; at most 100 of each, with
+production called. `files` are the files that a run leaves out (`path`, `lines`, the first 10 `names`), `period` the shortest time in which
+production did not see one of them, with `short` when it is less than 13 months. `parts` are unused pieces of code in files that stay in a run,
+with a `partsPeriod` of their own, and `unconfirmed` is code that nothing uses but that no list says anything about, each with `name`, `path` and `line`; at most 100 of each, with
 `filesTotal`, `linesTotal`, `partsTotal` and `unconfirmedTotal`. `kept` counts what people put back. When the last look is more than a day old,
 the project's agent machine looks again for a person who may edit the project's documents, unless it sleeps: any other `state` says why nothing is
 known. Absent while the kill switch `specs.unused_code` is off.
