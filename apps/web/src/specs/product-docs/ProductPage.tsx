@@ -14,6 +14,7 @@ import { formatNumber } from '../../format'
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectDocumentSummary, SpecProjectDetail } from '@nexgile/platform-client'
+import { reachesChatsUnnamed, STEERING_FILE_MAX_CHARS } from '@nexgile/spec-model/project-docs'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -49,7 +50,12 @@ export const INCLUSION_KEYS: Record<ProjectDocumentSummary['frontMatter']['inclu
 
 /** The characters every chat gets: the `always` documents' bodies, each as the desktop cuts it. */
 export function alwaysChars(docs: readonly Pick<ProjectDocumentSummary, 'promptChars' | 'frontMatter'>[]): number {
-  return docs.reduce((sum, doc) => sum + (doc.frontMatter.inclusion === 'always' ? doc.promptChars : 0), 0)
+  return docs.reduce((sum, doc) => sum + (doc.frontMatter.inclusion === 'always' ? charsSent(doc) : 0), 0)
+}
+
+/** What a chat gets of one document: a longer `always` or `fileMatch` one is cut (its page says so too). */
+export function charsSent(doc: Pick<ProjectDocumentSummary, 'promptChars' | 'frontMatter'>): number {
+  return reachesChatsUnnamed(doc.frontMatter.inclusion) ? Math.min(doc.promptChars, STEERING_FILE_MAX_CHARS) : doc.promptChars
 }
 
 type ListState = { status: 'loading' } | { status: 'ready'; items: ProjectDocumentSummary[]; error: unknown } | { status: 'error'; error: unknown }
@@ -144,7 +150,9 @@ export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, setti
                   </td>
                   <td className={cell}>
                     <span className="md:hidden">{t('specs.productDocs.page.columnChars')}: </span>
-                    {formatNumber(doc.promptChars, { locale })}
+                    {charsSent(doc) < doc.promptChars
+                      ? t('specs.productDocs.page.charsCut', { sent: formatNumber(charsSent(doc), { locale }), chars: formatNumber(doc.promptChars, { locale }) })
+                      : formatNumber(doc.promptChars, { locale })}
                   </td>
                   <td className={`${cell} text-foreground/70`}>
                     <span className="md:hidden">{t('specs.productDocs.page.columnUpdated')}: </span>

@@ -74,6 +74,10 @@ describe('the Product page', () => {
   test('the two lists, each document with its file, inclusion and characters; the Always total; no set-up button once a product document exists', () => {
     const items = [doc('tech', 'steering', 'always', 1200), doc('product', 'steering', 'always', 800), doc('problem', 'product', 'manual', 5000), doc('api', 'steering', 'fileMatch', 300)]
     expect(alwaysChars(items)).toBe(2000)
+    // a longer document is cut in a chat, and counts as what the chat gets
+    expect(alwaysChars([...items, doc('long', 'steering', 'always', 20_030)])).toBe(18_000)
+    expect(textOf(render(createElement(ProductLists, props({ state: { status: 'ready', items: [doc('long', 'steering', 'always', 20_030)], error: null } }))))).toContain('16,000 of 20,030')
+    expect(textOf(render(createElement(ProductLists, props({ state: { status: 'ready', items: [doc('long', 'product', 'manual', 20_030)], error: null } }))))).not.toContain('16,000')
     const markup = render(createElement(ProductLists, props({ state: { status: 'ready', items, error: null } })))
     const text = textOf(markup)
     expect(markup).toContain('data-product-list="product"')

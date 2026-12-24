@@ -20250,6 +20250,7 @@
   "specs.productDocs.new.titleTooLong": "Use at most {{max}} characters.",
   "specs.productDocs.page.alwaysChars_one": "The Always documents add {{chars}} character to every chat.",
   "specs.productDocs.page.alwaysChars_other": "The Always documents add {{chars}} characters to every chat.",
+  "specs.productDocs.page.charsCut": "{{sent}} of {{chars}}",
   "specs.productDocs.page.columnChars": "Characters in a chat",
   "specs.productDocs.page.columnTitle": "Title",
   "specs.productDocs.page.columnUpdated": "Updated",
