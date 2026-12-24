@@ -42,6 +42,8 @@ Larger files go through the platform's storage instead (below, "Large files").
 A Word, Excel or PowerPoint file attached to a message reaches the agent as text beside the file. An Excel workbook has each
 value in its column, with Excel's own letters and row numbers, so an answer can name the cell; an empty cell leaves its place
 empty, days and money read as Excel shows them, and an empty or hidden sheet says so. A table of a Word document stays a table.
+A PowerPoint deck has its slides in the order they are shown, with their tables and speaker notes. A `.doc` or `.ppt` (the older
+formats), a damaged file, one with a password and one without any text are not sent, and a warning in the chat says why.
 
 ## Unsaved changes
 

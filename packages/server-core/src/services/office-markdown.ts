@@ -1,19 +1,21 @@
 /**
  * An Office file attached to a chat, as the Markdown the agent reads beside it (Claude cannot read the file itself).
  *
- * Excel and Word are read here and not by markitdown-js, which reads the other formats: it leaves out an empty cell and
- * moves the values after it one column to the left, refuses a workbook in which one sheet is empty, and writes a Word
- * table as a list of its cells. The agent then answers with the wrong amount and nothing says so.
+ * Read here and not by markitdown-js: it leaves out an empty cell and moves the values after it one column to the left,
+ * refuses a workbook in which one sheet is empty, writes a Word table as a list of its cells, and calls a slide by the
+ * number of its file, which is not its place once slides were moved. The agent then answers with the wrong amount or
+ * the wrong slide and nothing says so.
  */
 import { readFile } from 'fs/promises'
 import { extname } from 'path'
 import mammoth from 'mammoth'
-import { MarkItDown } from 'markitdown-js'
 import { parse, type HTMLElement } from 'node-html-parser'
 // @ts-ignore turndown has no types of its own, and a declaration here would clash with the ones platform-api has
 import Turndown from 'turndown'
 import * as XLSX from 'xlsx'
+import { pptxToSlides } from '@nexgile/shared/artifact-types/office'
 import { xlsxToMarkdown } from '@nexgile/shared/artifact-types/sheet'
+import { convertOfficeBytes } from './office-preview.ts'
 
 /** What this file uses of turndown. */
 interface HtmlToMarkdown {
@@ -21,10 +23,30 @@ interface HtmlToMarkdown {
   turndown(html: string): string
 }
 
-/** The text of an Office file. Throws when there is none to read. */
+/** Why a file has no text for the agent, in words for the person who attached it (they stand after "was not sent:"). */
+export class OfficeTextError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'OfficeTextError'
+  }
+}
+
+/** The older formats nothing here reads, and what to save such a file as. */
+const OLDER: Record<string, { app: string; saveAs: string }> = {
+  '.doc': { app: 'Word', saveAs: '.docx' },
+  '.ppt': { app: 'PowerPoint', saveAs: '.pptx' },
+}
+
+/** The text of an Office file. Throws `OfficeTextError` when there is none to read. */
 export async function officeToMarkdown(filePath: string): Promise<string> {
-  const text = (await converted(filePath)).trim()
-  if (!text) throw new Error('The file has no text')
+  const ext = extname(filePath).toLowerCase()
+  const older = OLDER[ext]
+  if (older) throw new OfficeTextError(`${older.app}'s older format (${ext}) cannot be read, save it as ${older.saveAs} and attach it again`)
+  const text = (await converted(filePath).catch((error: unknown) => {
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new OfficeTextError(/password|encrypt/i.test(reason) ? 'it is protected with a password' : 'it is damaged, or not the kind of file its name says')
+  })).trim()
+  if (!text) throw new OfficeTextError('there is no text in it')
   return text
 }
 
@@ -40,7 +62,7 @@ async function converted(filePath: string): Promise<string> {
     case '.docx':
       return wordHtmlToMarkdown((await mammoth.convertToHtml({ buffer: await readFile(filePath) })).value)
     default:
-      return (await new MarkItDown().convert(filePath))?.textContent ?? ''
+      return deckToMarkdown(await readFile(filePath))
   }
 }
 
@@ -88,4 +110,23 @@ function tableMarkdown(table: HTMLElement, service: HtmlToMarkdown): string {
   const lines = grid.map(row => `| ${Array.from({ length: width }, (_, i) => row[i] ?? '').join(' | ')} |`)
   lines.splice(1, 0, `| ${Array.from({ length: width }, () => '---').join(' | ')} |`)
   return lines.join('\n')
+}
+
+/** The slides of a PowerPoint deck in the order they are shown, with their tables and what the speaker wrote below them. */
+function deckToMarkdown(bytes: Uint8Array): string {
+  const slides = parse(convertOfficeBytes(bytes, 'pptx').html).querySelectorAll('section.slide')
+  const notes = pptxToSlides(bytes).content.slides.map(slide => slide.notes)
+  const service = htmlToMarkdown()
+  let withText = false
+  const texts = slides.map((slide, index) => {
+    const title = slide.querySelector('h2')?.text.trim()
+    const blocks = slide.querySelectorAll('li, p, table').filter(block => !block.classList.contains('empty'))
+    withText ||= Boolean(title || blocks.length || notes[index])
+    const body = blocks.map(block => {
+      if (block.tagName === 'TABLE') return `\n${tableMarkdown(block, service)}\n`
+      return block.tagName === 'LI' ? `* ${block.text.trim()}` : block.text.trim()
+    }).join('\n')
+    return [`## Slide ${index + 1}${title ? `: ${title}` : ''}`, body, notes[index] && `Speaker notes: ${notes[index]}`].filter(Boolean).join('\n\n')
+  })
+  return withText ? texts.join('\n\n') : ''
 }

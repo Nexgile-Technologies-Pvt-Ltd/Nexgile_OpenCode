@@ -483,11 +483,10 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
           filesToCleanup.push(mdPath)
           deps.platform.logger.info(`Converted Office file to markdown: ${mdPath}`)
         } catch (convertError) {
-          // Conversion failed - throw so user knows the file can't be processed
-          // Claude can't read raw Office binary, so a failed conversion = unusable file
+          // The agent cannot read the file itself, so one without its text is not sent, and the person is told why
           const errorMsg = convertError instanceof Error ? convertError.message : String(convertError)
           deps.platform.logger.error('Office to markdown conversion failed:', errorMsg)
-          throw new Error(`Failed to convert "${attachment.name}" to readable format: ${errorMsg}`)
+          throw convertError
         }
       }
 

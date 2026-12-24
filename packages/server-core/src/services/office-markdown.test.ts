@@ -1,9 +1,10 @@
 import { afterAll, describe, expect, it } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import * as XLSX from 'xlsx'
-import { officeToMarkdown, wordHtmlToMarkdown } from './office-markdown'
+import { officeToMarkdown, OfficeTextError, wordHtmlToMarkdown } from './office-markdown'
 
 const dir = mkdtempSync(join(tmpdir(), 'office-markdown-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -28,10 +29,40 @@ describe('officeToMarkdown', () => {
     expect(text).toContain('## Sheet2')
   })
 
-  it('refuses a file that is no Office file', async () => {
-    const path = join(dir, 'broken.xlsx')
-    writeFileSync(path, 'no workbook')
-    await expect(officeToMarkdown(path)).rejects.toThrow('not an Excel workbook')
+  it('says in words for the person who attached it why a file is refused, without its place on the machine', async () => {
+    const refused = async (name: string, bytes: Uint8Array) => {
+      const path = join(dir, name)
+      writeFileSync(path, bytes)
+      const error = await officeToMarkdown(path).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(OfficeTextError)
+      return (error as Error).message
+    }
+    const older = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0])
+    expect(await refused('letter.DOC', older)).toBe("Word's older format (.doc) cannot be read, save it as .docx and attach it again")
+    expect(await refused('old.ppt', older)).toBe("PowerPoint's older format (.ppt) cannot be read, save it as .pptx and attach it again")
+    for (const name of ['broken.docx', 'broken.xlsx', 'broken.pptx']) {
+      expect(await refused(name, strToU8('not an office file'))).toBe('it is damaged, or not the kind of file its name says')
+    }
+  })
+
+  it('a deck has its slides in the order they are shown, with titles, points, tables and speaker notes', async () => {
+    const deck = unzipSync(new Uint8Array(readFileSync(join(import.meta.dir, '__fixtures__', 'office', 'deck.pptx'))))
+    const change = (part: string, edit: (xml: string) => string) => { deck[part] = strToU8(edit(strFromU8(deck[part]!))) }
+    // The last slide was moved to the front
+    change('ppt/presentation.xml', xml => {
+      const ids = xml.match(/<p:sldId\b[^>]*\/>/g)!
+      return ids.slice(0, -1).reduce((text, id) => text.replace(id, ''), xml).replace(ids.at(-1)!, [ids.at(-1), ...ids.slice(0, -1)].join(''))
+    })
+    const cell = (text: string) => `<a:tc><a:txBody><a:p><a:r><a:t>${text}</a:t></a:r></a:p></a:txBody></a:tc>`
+    const table = `<p:graphicFrame><a:graphic><a:graphicData><a:tbl><a:tr>${cell('Host')}${cell('State')}</a:tr><a:tr>${cell('')}${cell('open')}</a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>`
+    change('ppt/slides/slide3.xml', xml => xml.replace('</p:spTree>', `${table}</p:spTree>`))
+    change('ppt/slides/_rels/slide3.xml.rels', xml => xml.replace('</Relationships>', '<Relationship Id="rIdN" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide1.xml"/></Relationships>'))
+    deck['ppt/notesSlides/notesSlide1.xml'] = strToU8('<p:notes><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="body"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Say it slowly</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>')
+    const path = join(dir, 'moved.pptx')
+    writeFileSync(path, zipSync(deck))
+    const text = await officeToMarkdown(path)
+    expect(text.split('\n## ')[0]).toBe('## Slide 1: Slide 3 title\n\n* Point A2\n* Point B2\n\n| Host | State |\n| --- | --- |\n|  | open |\n\n\nSpeaker notes: Say it slowly\n')
+    expect(text).toContain('## Slide 2: Slide 1 title')
   })
 })
 
