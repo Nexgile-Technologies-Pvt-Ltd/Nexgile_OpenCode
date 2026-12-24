@@ -15,8 +15,8 @@
  *    which go into the pull request body and do not stop the export;
  * 3. `committed`: the base branch head and the target paths' blobs read again (a push since the route's check stops
  *    the export with `repository_changed`), then blobs, a tree and one commit. When the project's last export pull
- *    request for this base branch is still open and its branch head is still the commit made for it, the commit goes
- *    on that branch (its head is the parent); otherwise on `nexgile/specs/<project key>-<yyyymmdd-hhmm>`;
+ *    request for this base branch can take the commit (open-branch.ts), it goes on that branch (its head is the
+ *    parent); otherwise on `nexgile/specs/<project key>-<yyyymmdd-hhmm>`;
  * 4. `branch`: the branch is made, or moved without force (`not_fast_forward`: someone pushed to it meanwhile, so the
  *    export stops with `repository_changed` instead of overwriting their commit);
  * 5. `pull_request`: the pull request is opened, or its body updated, and the export is `opened` or `updated`.
@@ -67,6 +67,7 @@ import { HOST_NAMES, HostAccessError, HostRateLimitError, HostRequestError, Host
 import { FEATURES_ROOT } from '@nexgile/spec-model/features'
 import { SKILLS_ROOT } from '@nexgile/spec-model/skills'
 import { isExportedGlossary } from '@nexgile/spec-model/terms'
+import { branchToContinue } from './open-branch.ts'
 import { exportedDocuments, layoutOf, LayoutClashError, SPEC_FILE_KINDS, specFilePath, type LayoutFile, type LayoutSpec } from './layout.ts'
 import { assertExportPath, type ExportRoots } from './paths.ts'
 import type { SourcesFileEnv } from './sources-file.ts'
@@ -531,25 +532,20 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
         const changed = await waitingOutRateLimits(env, () => changedInRepository(host, ref, head.treeSha, files, states, ours, rootsOfRepo(repo)))
         if (changed.length > 0) throw repositoryChanged(changed)
       }
-      // the open export pull request's branch, when its head is still the commit made for it
-      const open = await env.db.withOrg(orgId, (tx) => openExportFor(tx, row.projectId, row.repositoryId, row.baseBranch, row.id), { name: 'specs.repo_sync.export.open' })
-      let branch: string
-      let parent = head
-      let reused = false
-      const openHead = open?.branch ? await waitingOutRateLimits(env, () => host.getBranchHead(ref, open.branch!)) : null
-      if (open && openHead && openHead.commitSha === open.commitSha) {
-        branch = open.branch!
-        parent = openHead
-        reused = true
-      } else {
-        branch = await freeBranchName(env, host, ref, sel.project.key, new Date(env.now()))
-      }
       const names = sel.specs.map((s) => s.slug)
       const message = `Specs: update ${names.length > 0 ? names.join(', ') : 'project documents'} from Nexgile Specs (export ${row.id})`
       // the images' bytes (SPC-17), read once the repository check passed
       const bytes = assets.length > 0 ? await assetBytes(env.objects!, orgId, assets) : []
       const changes = [...files.map((f) => ({ path: f.path, content: f.content as string | Uint8Array })), ...assets.map((a, i) => ({ path: a.path, content: bytes[i]! }))]
       const records = [...files.map(fileRecord), ...assets.map((a, i) => ({ path: a.path, blobSha: gitBlobSha(bytes[i]!), documentId: null, specId: a.specId, revision: null }))]
+      // the open export pull request's branch, when it can take this commit (open-branch.ts)
+      const open = await env.db.withOrg(orgId, (tx) => openExportFor(tx, row.projectId, row.repositoryId, row.baseBranch, row.id), { name: 'specs.repo_sync.export.open' })
+      const openHead = open
+        ? await branchToContinue(host, ref, { branch: open.branch!, commitSha: open.commitSha!, prNumber: open.prNumber! }, { ...head, branch: row.baseBranch }, changes, rootsOfRepo(repo), (call) => waitingOutRateLimits(env, call))
+        : null
+      const reused = openHead !== null
+      const parent = openHead ?? head
+      const branch = openHead ? open!.branch! : await freeBranchName(env, host, ref, sel.project.key, new Date(env.now()))
       // The branch has every file already: a second press of Export. No commit, and no request for a merge that changes nothing
       const same = await waitingOutRateLimits(env, () => allInRepository(host, ref, parent.treeSha, records, rootsOfRepo(repo)))
       if (same && !reused) throw alreadyInRepository(row.baseBranch)
@@ -584,12 +580,15 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
     // 5. pull request
     const summaries = await env.db.withOrg(orgId, (tx) => specSummaries(tx, sel.specs.map((s) => s.id)), { name: 'specs.repo_sync.export.summaries' })
     const fresh = (await env.db.withOrg(orgId, (tx) => getExport(tx, exportId), { name: 'specs.repo_sync.export.read' }))!
-    const body = pullRequestBody({ project: sel.project, publicUrl: env.publicUrl, exportId, repository: repo.fullName, files: fresh.files, specs: sel.specs, summaries, findings })
     const title = row.title ?? `Specs: ${sel.specs.length > 0 ? sel.specs.map((s) => s.slug).join(', ').slice(0, 180) : 'project documents'}`
     let pr: { number: number; url: string }
     let status: 'opened' | 'updated'
-    const previous = fresh.reusedBranch ? await env.db.withOrg(orgId, (tx) => openExportFor(tx, fresh.projectId, fresh.repositoryId, fresh.baseBranch, fresh.id), { name: 'specs.repo_sync.export.open' }) : null
-    if (fresh.reusedBranch && previous?.prNumber && previous.branch === fresh.branch) {
+    const previous = await env.db.withOrg(orgId, (tx) => openExportFor(tx, fresh.projectId, fresh.repositoryId, fresh.baseBranch, fresh.id), { name: 'specs.repo_sync.export.open' })
+    const continues = fresh.reusedBranch && previous?.branch === fresh.branch
+    // a pull request that could not take the commit stays open until a person closes it: the new one names it
+    const left = previous && !continues ? await waitingOutRateLimits(env, () => host.findOpenPullRequest(ref, previous.branch!, fresh.baseBranch)) : null
+    const body = pullRequestBody({ project: sel.project, publicUrl: env.publicUrl, exportId, repository: repo.fullName, files: fresh.files, specs: sel.specs, summaries, findings, ...(left ? { left: { url: left.url, baseBranch: fresh.baseBranch, mergeRequest: repo.provider === 'gitlab' } } : {}) })
+    if (continues && previous?.prNumber) {
       await waitingOutRateLimits(env, () => host.updatePullRequestBody(ref, previous.prNumber!, body))
       pr = { number: previous.prNumber, url: previous.prUrl ?? '' }
       status = 'updated'
@@ -686,22 +685,28 @@ export interface PullRequestBodyInput {
   specs: readonly LayoutSpec[]
   summaries: ReadonlyMap<string, SpecSummary>
   findings: readonly SpecExportFinding[]
+  /** The pull request of the export before, when it is still open and could not take this export's commit. */
+  left?: { url: string; baseBranch: string; mergeRequest: boolean }
 }
 
 const PHASE_NAMES: Record<string, string> = { requirements: 'Requirements', bugfix: 'Bugfix', design: 'Design', tasks: 'Tasks' }
 const md = (s: string) => s.replace(/[\\`*_[\]<>|]/g, (c) => `\\${c}`)
 
+const PULL_REQUEST_BODY_MAX = 60_000
+
 /**
- * The pull request's body: each file with the revision it holds, the phases approved and by whom (display names, never
- * email addresses), the number of work items with their keys, the grammar's findings and a link back to the project.
- * Comment text is never in it.
+ * The pull request's body: a link back to the project, the phases approved and by whom (display names, never email
+ * addresses), the number of work items with their keys, the grammar's findings, and each file with the revision it
+ * holds. The files come last, because a project's skills alone are about fifty and a host may cut the text (Azure
+ * DevOps after 4,000 characters): the pull request itself shows its files, but not who approved them. Comment text is
+ * never in it.
  */
 export function pullRequestBody(i: PullRequestBodyInput): string {
   const lines: string[] = []
   const link = `${i.publicUrl.replace(/\/+$/, '')}/o/${encodeURIComponent(i.project.orgSlug)}/specs/${encodeURIComponent(i.project.key)}`
-  lines.push(`Exported from Nexgile Specs: project [${md(i.project.name)} (${i.project.key})](${link}), export \`${i.exportId}\`.`, '')
-  lines.push('### Files', '')
-  for (const f of i.files) lines.push(`- \`${f.path}\`${f.revision !== null ? ` (revision ${f.revision})` : ''}`)
+  lines.push(`Exported from Nexgile Specs: project [${md(i.project.name)} (${i.project.key})](${link}), export \`${i.exportId}\`.`)
+  if (i.left)
+    lines.push('', `The [${i.left.mergeRequest ? 'merge' : 'pull'} request of the export before](${i.left.url}) is still open. It could not take these documents, because somebody pushed to its branch or the same files changed on \`${i.left.baseBranch}\` since. Close it when this one replaces it.`)
   for (const spec of i.specs) {
     const s = i.summaries.get(spec.id)
     lines.push('', `### ${md(spec.title)} (\`${spec.slug}\`)`, '')
@@ -716,5 +721,16 @@ export function pullRequestBody(i: PullRequestBodyInput): string {
     for (const f of i.findings.slice(0, 50)) lines.push(`- ${f.severity === 'error' ? 'Error' : f.severity === 'warning' ? 'Warning' : 'Note'} \`${f.code}\` in \`${f.path}\`${f.line ? ` line ${f.line}` : ''}: ${md(f.message)}`)
     if (i.findings.length > 50) lines.push(`- … and ${i.findings.length - 50} more`)
   }
-  return lines.join('\n').slice(0, 60_000)
+  lines.push('', '### Files', '')
+  let length = lines.join('\n').length
+  for (const [n, f] of i.files.entries()) {
+    const line = `- \`${f.path}\`${f.revision !== null ? ` (revision ${f.revision})` : ''}`
+    length += line.length + 1
+    if (length > PULL_REQUEST_BODY_MAX - 40) {
+      lines.push(`- … and ${i.files.length - n} more`)
+      break
+    }
+    lines.push(line)
+  }
+  return lines.join('\n').slice(0, PULL_REQUEST_BODY_MAX)
 }

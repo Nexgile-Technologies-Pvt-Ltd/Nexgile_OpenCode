@@ -137,13 +137,17 @@ branch (the repository's default branch unless changed) and the pull request's t
 4. While the project's last export pull request for that base branch is still open and nobody pushed to its branch,
    the next export adds its commit to that branch and updates the pull request's description instead of opening
    another. If someone pushed to the branch, the export never writes over their commit: it opens a new branch and
-   pull request.
+   pull request. It does the same when the base branch changed one of the files since that branch began, because the
+   older pull request could no longer be merged: that is so after an import that took in a change of the base branch.
+   The host is asked each time whether the older one is still open, so a merge that Nexgile has not heard of yet
+   counts. An older pull request that stays open is named in the new one's description, for a person to close.
 5. When nothing changed since then, no commit is added. When the base branch has every file already as it is here, no
    pull request opens, and the export says so (`already_in_repository`).
 
 The pull request's description lists each file with the document revision it holds, the phases approved and who
 approved them (display names, never email addresses), the number of work items and their keys, the spec grammar's
-findings (they do not stop the export) and a link back to the project. It never holds comments.
+findings (they do not stop the export) and a link back to the project. It never holds comments. The files come last,
+because Azure DevOps takes 4,000 characters of a description and the skills of a project alone can fill them.
 
 **What an export publishes.** The documents' text, the workflow (phases and approval state), approvers' display names
 and work item keys go into the customer's repository on GitHub, GitLab, Azure DevOps or Bitbucket, where everyone with access to that repository can

@@ -10,6 +10,7 @@ import { ApiError } from '../../../http/errors.ts'
 import { GitHubAuthError, GitHubRateLimitError, GitHubRequestError, type GitHubClient, type GitHubRequest } from '../../../modules/git/github/client.ts'
 import { GitHubInstallationUnavailableError } from '../../../modules/git/github/tokens.ts'
 import { glossaryMarkdown } from '@nexgile/spec-model/terms'
+import { AZURE_DESCRIPTION_MAX, shortened } from '../azure-host-client.ts'
 import { assertNoSecrets, changedInRepository, exportBranchName, exportFiles, lintFindings, pullRequestBody, refusalOf } from '../export.ts'
 import { gitBlobSha, GitHubHostClient, INLINE_TREE_BYTES, type RepoRef } from '../git-host.ts'
 import type { LayoutFile, LayoutSpec } from '../layout.ts'
@@ -174,7 +175,7 @@ describe('the branch and the pull request', () => {
     })
     expect(body).toContain('[Auth \\*service\\* (AUTH)](https://app.nexgile.test/o/acme/specs/AUTH)')
     expect(body).toContain('`.nexgile/specs/login/requirements.md` (revision 4)')
-    expect(body).toContain('- `.nexgile/specs/login/workflow.json`\n')
+    expect(body).toEndWith('- `.nexgile/specs/login/workflow.json`')
     expect(body).toContain('Approved: Requirements by Ana Lee, Ben')
     expect(body).toContain('Work items: 2 (AUTH-1, AUTH-2)')
     expect(body).toContain('Warning `ears.missing_shall` in `.nexgile/specs/login/requirements.md` line 7')
@@ -185,6 +186,27 @@ describe('the branch and the pull request', () => {
     const files = Array.from({ length: 2000 }, (_, i) => ({ path: `.nexgile/specs/s${i}/requirements.md`, blobSha: 'a'.repeat(40), documentId: 'd', specId: 's', revision: i }))
     const body = pullRequestBody({ project: { id: 'p', key: 'K', name: 'K', orgSlug: 'o' }, publicUrl: 'https://x.test', exportId: 'e', repository: 'a/b', files, specs: [], summaries: new Map(), findings: [] })
     expect(body.length).toBeLessThanOrEqual(60_000)
+    const listed = body.split('\n').filter((l) => l.startsWith('- `')).length
+    expect(body).toEndWith(`\n- … and ${2000 - listed} more`)
+  })
+
+  test('who approved what stands before the files: Azure DevOps cuts the text, and the skills alone fill most of it', () => {
+    const files = Array.from({ length: 80 }, (_, i) => ({ path: `.nexgile/skills/one-of-the-skills-of-the-project-${i}/SKILL.md`, blobSha: 'a'.repeat(40), documentId: `d${i}`, specId: null, revision: 1 }))
+    const body = pullRequestBody({
+      project: { id: 'p', key: 'AUTH', name: 'Auth', orgSlug: 'acme' },
+      publicUrl: 'https://app.nexgile.test',
+      exportId: 'e-1',
+      repository: 'acme/specs',
+      files,
+      specs: [spec()],
+      summaries: new Map([['spec-1', { specId: 'spec-1', approvals: [{ phase: 'requirements', by: ['Ana Lee'] }], workItems: { count: 1, keys: ['AUTH-1'] } }]]),
+      findings: [{ path: files[0]!.path, line: 7, code: 'ears.missing_shall', message: 'A criterion has no SHALL.', severity: 'warning' }],
+    })
+    expect(body.length).toBeGreaterThan(AZURE_DESCRIPTION_MAX)
+    const cut = shortened(body, AZURE_DESCRIPTION_MAX, '_cut_')
+    expect(cut).toContain('Approved: Requirements by Ana Lee')
+    expect(cut).toContain('Warning `ears.missing_shall`')
+    expect(cut).toEndWith('_cut_')
   })
 })
 

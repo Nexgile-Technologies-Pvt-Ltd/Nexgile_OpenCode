@@ -244,6 +244,53 @@ describe('an export', () => {
     expect(host.fileAt(branch, 'notes.md')).toBe('a reviewer pushed this\n')
   })
 
+  test('the pull request was merged and no webhook said so yet: the next export opens another, and none on the merged branch', async () => {
+    const m = await newProject()
+    const first = await start(m)
+    await runExport(env(), A, first.exportId)
+    const branch = (await exportRow(first.exportId)).branch!
+    const merged = host.branches.get(branch)
+    host.merge(1)
+    expect((await exportRow(first.exportId)).status).toBe('opened')
+
+    await edit(m.docs.design!, '# Design Document\n\n## Overview\n\nWritten after the merge.\n')
+    const second = await start(m)
+    await runExport(env(), A, second.exportId)
+    const row = await exportRow(second.exportId)
+    expect(row).toMatchObject({ status: 'opened', prNumber: 2 })
+    expect(row.branch).not.toBe(branch)
+    expect(host.branches.get(branch)).toBe(merged)
+    expect(host.pulls[1]).toMatchObject({ head: row.branch, state: 'open' })
+    expect(host.pulls[1]!.body).not.toContain('is still open')
+  })
+
+  test('the base branch changed the same file since: the open pull request could not be merged, so a new one from there is opened and names it', async () => {
+    const m = await newProject()
+    const first = await start(m)
+    await runExport(env(), A, first.exportId)
+    const branch = (await exportRow(first.exportId)).branch!
+    const design = `.nexgile/specs/${m.slug}/design.md`
+
+    // a file of another part of the repository changes nothing for it
+    host.push('main', { 'src/app.ts': 'one\n' })
+    await edit(m.docs.design!, '# Design Document\n\n## Overview\n\nSecond take.\n')
+    const second = await start(m)
+    await runExport(env(), A, second.exportId)
+    expect(await exportRow(second.exportId)).toMatchObject({ status: 'updated', branch, prNumber: 1 })
+
+    host.push('main', { [design]: '# Design Document\n\n## Overview\n\nWritten on main.\n' })
+    await edit(m.docs.design!, '# Design Document\n\n## Overview\n\nBoth takes in one.\n')
+    const third = await start(m, { overwriteRepositoryChanges: true })
+    await runExport(env(), A, third.exportId)
+    const row = await exportRow(third.exportId)
+    expect(row).toMatchObject({ status: 'opened', prNumber: 2 })
+    expect(row.branch).not.toBe(branch)
+    // it begins at the head of main, so it can be merged
+    expect(host.fileAt(row.branch!, 'src/app.ts')).toBe('one\n')
+    expect(host.commits.get(row.commitSha!)!.parents).toEqual([host.branches.get('main')!])
+    expect(host.pulls[1]!.body).toContain(`The [pull request of the export before](${host.pulls[0]!.url}) is still open.`)
+  })
+
   test('nothing changed since the last export: no empty commit, and no pull request that would change nothing', async () => {
     const m = await newProject()
     const first = await start(m)
