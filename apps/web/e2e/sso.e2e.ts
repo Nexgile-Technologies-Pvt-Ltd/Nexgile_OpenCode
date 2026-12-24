@@ -143,10 +143,14 @@ test.describe('single sign-on (PLT-18)', () => {
     await expectNoSeriousViolations(page)
   })
 
-  test('a SAML provider takes its next certificate while it is on; metadata of another identity provider is refused', async ({ page, org, signInAs }) => {
+  test('a SAML provider takes its next certificate while it is on; metadata of another identity provider is refused', async ({ page, org, signInAs, consoleGuard, requestGuard }) => {
+    // The two metadata that are refused
+    consoleGuard.allow('the server responded with a status of 400')
+    consoleGuard.allow('the server responded with a status of 409')
     await platformScript(['scripts/plans.ts', 'assign', '--org', org.id, '--plan', 'sso-test', '--operator', 'e2e'])
     const idp = createTestIdp()
     // The identity provider's page: signs the owner in at once
+    requestGuard.allow(new URL(idp.ssoUrl).origin)
     await page.route(`${idp.ssoUrl}*`, route => {
       const asked = readAuthnRequest(route.request().url())
       const answer = idp.response({ entityId: asked.issuer, acsUrl: asked.acsUrl }, { inResponseTo: asked.id, attributes: { email: org.owner.email, name: 'Owner' } })
