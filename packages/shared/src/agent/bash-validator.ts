@@ -17,6 +17,9 @@
 import { parseBash } from './bash-parse.ts';
 import { debug } from '../utils/debug.ts';
 import type { CompiledBashPattern } from './mode-types.ts';
+import {
+  READ_ONLY_ARGUMENT_INSPECTORS, getChangingGitReason, getUnsafeHelpReason, isHelpPattern, isLongOption, type ArgumentInspector,
+} from './read-only-arguments.ts';
 
 // ============================================================
 // Types
@@ -124,48 +127,6 @@ interface ScriptNode extends ASTNode {
 // ============================================================
 
 /**
- * Program-level argument inspectors. Some read-only tools gain write or execute
- * powers through their own arguments (`find -exec`, awk `system()`, `sed -i`,
- * `sort -o`, `gh api -X DELETE`). The shell AST cannot see these, so each
- * inspector reads the parsed argv and returns a reason when the invocation is
- * not read-only.
- *
- * Checked BEFORE the regex allowlist pattern match in validateCommand(). They
- * live in code rather than in default.json because an installed default.json
- * only ever gains patterns on upgrade (ensureDefaultPermissions), so a narrowed
- * pattern would never reach existing installs.
- */
-type ArgumentInspector = (commandParts: string[]) => string | null;
-
-const FIND_DANGEROUS_ARGS = new Set(['-exec', '-execdir', '-ok', '-okdir', '-delete']);
-
-function getDangerousFindReason(commandParts: string[]): string | null {
-  const arg = commandParts.slice(1).find(part => FIND_DANGEROUS_ARGS.has(part));
-  return arg ? `"${arg}" allows arbitrary command execution or file modification within "find"` : null;
-}
-
-function getDangerousAwkReason(commandParts: string[]): string | null {
-  // commandParts[0] is awk/gawk/mawk/nawk - inspect script/args only
-  const scriptText = commandParts.slice(1).join(' ');
-
-  if (/\bsystem\s*\(/i.test(scriptText)) {
-    return 'awk system() executes arbitrary shell commands';
-  }
-
-  // command | getline executes an external command and reads from it
-  if (/\|\s*getline\b/i.test(scriptText)) {
-    return 'awk command pipes to getline execute external commands';
-  }
-
-  // print ... | "cmd" (or with quoted command forms) executes external commands
-  if (/\bprint\b[^\n]*\|\s*["'`]/i.test(scriptText)) {
-    return 'awk print-to-command pipes execute external commands';
-  }
-
-  return null;
-}
-
-/**
  * `s<d>pattern<d>replacement<d>flags` with any delimiter; the flags are captured.
  * Bodies may contain newlines: bash-parser turns `\n` inside quotes into a real one.
  */
@@ -229,9 +190,9 @@ export function getDangerousSedReason(commandParts: string[]): string | null {
       const eq = arg.indexOf('=');
       const name = eq === -1 ? arg : arg.slice(0, eq);
       const inlineValue = eq === -1 ? undefined : arg.slice(eq + 1);
-      if (name === '--in-place') return 'sed --in-place edits files';
-      if (name === '--file') return 'sed --file runs a script that cannot be inspected';
-      if (name === '--expression') {
+      if (isLongOption(arg, 'in-place')) return 'sed --in-place edits files';
+      if (isLongOption(arg, 'file')) return 'sed --file runs a script that cannot be inspected';
+      if (isLongOption(arg, 'expression')) {
         scriptFromOption = true;
         scripts.push(inlineValue ?? args[++i] ?? '');
       } else if (name === '--line-length' && inlineValue === undefined && /^\d+$/.test(args[i + 1] ?? '')) {
@@ -274,9 +235,8 @@ function getDangerousSortReason(commandParts: string[]): string | null {
     const arg = args[i]!;
     if (arg === '--') break;
     if (arg.startsWith('--')) {
-      const name = arg.split('=', 1)[0];
-      if (name === '--output') return 'sort --output writes to a file';
-      if (name === '--compress-program') return 'sort --compress-program runs an external program';
+      if (isLongOption(arg, 'output')) return 'sort --output writes to a file';
+      if (isLongOption(arg, 'compress-program')) return 'sort --compress-program runs an external program';
       continue;
     }
     if (arg.startsWith('-') && arg.length > 1) {
@@ -304,6 +264,7 @@ const GIT_OUTPUT_ONLY_SETTING = /^(color\.[\w.-]+|core\.quotepath|i18n\.[\w.-]+)
  * configuration override before the subcommand runs what it names (`-c diff.external=…`,
  * `-c core.pager=…`, `--config-env`, `--exec-path=`); `--output` writes the diff or log to a
  * file; `git grep -O` / `--open-files-in-pager` opens the matches in the program it names.
+ * `git branch -D`, `git tag v9` and `git remote add` change what the same words list.
  * Overrides that only change the look of the output (`-c color.ui=never`) stay read-only.
  */
 function getDangerousGitReason(commandParts: string[]): string | null {
@@ -314,7 +275,9 @@ function getDangerousGitReason(commandParts: string[]): string | null {
     const name = arg.split('=', 1)[0]!;
     if (subcommand === undefined) {
       if (!arg.startsWith('-')) {
-        subcommand = arg;
+        subcommand = arg.toLowerCase();
+        const changing = getChangingGitReason(subcommand, args.slice(i + 1));
+        if (changing) return changing;
         continue;
       }
       if (arg === '-c' || (arg.startsWith('-c') && !arg.startsWith('--'))) {
@@ -329,7 +292,7 @@ function getDangerousGitReason(commandParts: string[]): string | null {
     }
     if (arg === '--') break;
     if (name === '--output') return `git ${subcommand} --output writes to a file`;
-    if (subcommand === 'grep' && (name === '--open-files-in-pager' || /^-[^-]*O/.test(arg))) {
+    if (subcommand === 'grep' && (isLongOption(arg, 'open-files-in-pager') || /^-[^-]*O/.test(arg))) {
       return 'git grep -O opens the matching files in a program';
     }
   }
@@ -411,12 +374,20 @@ function getDangerousGhReason(commandParts: string[]): string | null {
   return null;
 }
 
+/**
+ * Program-level argument inspectors. Some read-only tools gain write or execute
+ * powers through their own arguments (`find -exec`, awk `system()`, `sed -i`,
+ * `sort -o`, `gh api -X DELETE`). The shell AST cannot see these, so each
+ * inspector reads the parsed argv and returns a reason when the invocation is
+ * not read-only.
+ *
+ * Checked BEFORE the regex allowlist pattern match in validateCommand(). They
+ * live in code rather than in default.json because an installed default.json
+ * only ever gains patterns on upgrade (ensureDefaultPermissions), so a narrowed
+ * pattern would never reach existing installs.
+ */
 const ARGUMENT_INSPECTORS: Record<string, ArgumentInspector> = {
-  find: getDangerousFindReason,
-  awk: getDangerousAwkReason,
-  gawk: getDangerousAwkReason,
-  mawk: getDangerousAwkReason,
-  nawk: getDangerousAwkReason,
+  ...READ_ONLY_ARGUMENT_INSPECTORS,
   sed: getDangerousSedReason,
   gsed: getDangerousSedReason,
   sort: getDangerousSortReason,
@@ -672,15 +643,25 @@ function validateCommand(
   // Build the command string and check against patterns
   const commandStr = commandParts.join(' ');
 
-  // Check if command matches any safe pattern
-  const matchesPattern = patterns.some(pattern => pattern.regex.test(commandStr));
+  // Check if command matches any safe pattern. A command that is only allowed because it asks for its help
+  // (`--help` anywhere in it) must do no more than that: `bash -c "…" --help` runs its script.
+  const matching = patterns.filter(pattern => pattern.regex.test(commandStr));
+  const matchesPattern = matching.length > 0;
+  const helpReason = matchesPattern && matching.every(pattern => isHelpPattern(pattern.source)) ? getUnsafeHelpReason(commandParts) : null;
 
   const subResult: SubcommandResult = {
     command: commandStr,
-    allowed: matchesPattern,
-    reason: matchesPattern ? undefined : 'Not in read-only allowlist',
+    allowed: matchesPattern && !helpReason,
+    reason: matchesPattern ? helpReason ?? undefined : 'Not in read-only allowlist',
   };
   results.push(subResult);
+
+  if (helpReason) {
+    return {
+      allowed: false,
+      reason: { type: 'unsafe_command', command: commandStr, explanation: helpReason },
+    };
+  }
 
   if (!matchesPattern) {
     return {

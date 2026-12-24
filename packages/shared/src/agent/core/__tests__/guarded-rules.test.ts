@@ -105,6 +105,20 @@ describe('shellPaths: sed', () => {
   });
 });
 
+describe('shellPaths: readers that can write', () => {
+  it('counts the files of an awk that only prints as reads, and of one that writes as writes', () => {
+    expect(shellPaths("awk 'NR>1' /proc/net/tcp", '/w', 'linux')).toEqual([{ path: '/proc/net/tcp', access: 'read' }]);
+    expect(shellPaths("awk -i inplace '{print}' /opt/kit/a.css", '/w', 'linux')).toContainEqual({ path: '/opt/kit/a.css', access: 'write' });
+  });
+
+  it('counts the files of yq -i, find -fprint and fd -x as writes', () => {
+    expect(shellPaths('yq .a /opt/kit/a.yaml', '/w', 'linux')).toEqual([{ path: '/opt/kit/a.yaml', access: 'read' }]);
+    for (const command of ['yq -i .a=1 /opt/kit/a.yaml', 'find /opt/kit/a.yaml -fprint /opt/kit/a.yaml', 'fd -x rm . /opt/kit/a.yaml']) {
+      expect(shellPaths(command, '/w', 'linux')).toContainEqual({ path: '/opt/kit/a.yaml', access: 'write' });
+    }
+  });
+});
+
 describe('screenShellCommand', () => {
   it('lets ordinary development commands through', () => {
     for (const command of ['npm test', 'bun run build', 'make', 'git commit -m "x"', 'git add -A', 'mkdir -p src/new', 'touch src/a.ts',
