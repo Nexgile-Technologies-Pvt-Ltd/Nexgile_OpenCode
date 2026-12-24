@@ -394,6 +394,9 @@ describe('the public form (A2, A5, A12, A13, A14, C3, C4)', () => {
     const p = await project({ anonymous: false })
     const page = await call(null, 'GET', formPath(p))
     expect(page.body.allowAnonymous).toBe(false)
+    // whoever could not send it does not get to write it: the page answers as the post would
+    expect((await call(P.viewer, 'GET', formPath(p))).status).toBe(200)
+    for (const nobody of [P.stranger, P.outsider]) expect((await call(nobody, 'GET', formPath(p))).status).toBe(404)
     expect((await formPost(p, item(1))).status).toBe(401)
     const noCsrf = await formPost(p, item(2), { headers: { cookie: P.viewer.cookie } })
     expect([noCsrf.status, noCsrf.body.error.code]).toEqual([403, 'csrf_invalid'])

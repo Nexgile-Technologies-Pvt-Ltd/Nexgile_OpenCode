@@ -12,7 +12,7 @@
  * 5. A form without anonymous posts needs a signed-in member: 401 without a session, 403 `csrf_invalid` without the
  *    session's `X-CSRF-Token` (reason `csrf`), 404 for a person without a role on the project (reason `sign_in`).
  *    PLT-03's authenticator gives public routes no session, so this file reads the session cookie itself, as a
- *    session route would, only for such a form.
+ *    session route would, only for such a form. Reading such a form answers that 404 too, so nobody writes for nothing.
  * 6. 5 posts per address an hour and 2,000 per organisation a day, counted here with PLT-01's rate limit store, then
  *    500 items per form a UTC day, counted from the project's `web_form` items under the form's row lock: 429
  *    `rate_limited` with `Retry-After` (reason `rate_limited`).
@@ -101,6 +101,12 @@ export function publicFormHandlers(deps: AppDeps): Pick<Handlers<typeof SPECS_FE
           if (off) throw new ApiError('feature_disabled', undefined, { details: { flag: off } })
           const form = await deps.db.withOrg(params.orgId, (tx) => formByToken(tx, params.token), { name: 'feedback.public_form' })
           if (!open(form)) throw new ApiError('not_found')
+          // a form for the project's people: who is signed in and has no role there is told now, not after they wrote their text
+          if (!form.allowAnonymous) {
+            const person = await sessionPerson(deps, ctx, new Request(new URL(ctx.route.path, deps.config.publicUrl).toString(), { headers: ctx.headers }))
+            const actions = person && (await deps.db.withOrg(params.orgId, (tx) => feedbackActionsOn(tx, person.userId, form.projectId), { name: 'feedback.public_form' }))
+            if (person && !actions?.has('feedback.submit')) throw new ApiError('not_found')
+          }
           return { projectName: form.projectName, intro: form.intro, allowAnonymous: form.allowAnonymous }
         } finally {
           seconds('read', started)

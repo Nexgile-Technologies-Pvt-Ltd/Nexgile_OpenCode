@@ -261,7 +261,8 @@ feedback: `/f/<organisation id>/<token>`.
 - **Form is on**: off, the link reads "This form does not exist, or its link has changed", as a wrong link does.
   Feedback from the API, MCP and members still arrives.
 - **Accept feedback without a sign-in**: on, anyone with the link can send, and may leave a name and email. Off,
-  only people with a role on the project can send, after signing in (for a form shared inside the organisation).
+  only people with a role on the project can send, after signing in (for a form shared inside the organisation). Whoever is
+  signed in without a role reads "This form does not exist", as with a wrong link.
 - **Intro text**: shown above the form as plain text, at most 2,000 characters.
 - **Rotate link** makes a new link. The old link stops working at once ("This form does not exist"); use it when a
   link attracts spam.
