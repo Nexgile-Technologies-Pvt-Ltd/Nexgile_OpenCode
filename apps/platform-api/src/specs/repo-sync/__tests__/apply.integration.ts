@@ -454,6 +454,40 @@ describe('what an import refuses', () => {
     expect((audit as { details: unknown }).details).toEqual({ repository_id: m.repositoryId, files: 2, specs_created: 1, approvals: 1 })
   })
 
+  test('an approval in workflow.json does not go past the approval settings here: other people, several approvals and named steps are waited for', async () => {
+    const workflow = JSON.stringify({ version: 1, flow: 'requirements-first', approvals: { requirements: { approvedAt: '2026-11-30T10:00:00.000Z' }, design: { approvedAt: '2026-11-30T10:00:00.000Z' } }, createdAt: '2026-11-30T09:00:00.000Z', updatedAt: '2026-11-30T10:00:00.000Z' }, null, 2) + '\n'
+    const m = await newProject()
+    const path = `.nexgile/specs/${m.slug}/workflow.json`
+    const step = (approver: string, id: string, order: number) => ({ id, name: id, order, required: 1, approvers: [approver], approverRoles: [] })
+    const rule = (over: Record<string, unknown>) => ({ required: 1, approvers: [], approverRoles: ['owner', 'admin'], ...over })
+    const owner = P.owner.userId
+    const editor = P.editor.userId
+    const [stored] = (await w.t.admin`select approval_policy as policy, approval_steps as steps from specs where id = ${m.specId}`) as Array<{ policy: Record<string, unknown>; steps: Record<string, unknown> }>
+    const policies: Array<[what: string, phase: Record<string, unknown>]> = [
+      ['two approvals', rule({ required: 2 })],
+      ['somebody else', rule({ approverRoles: [], approvers: [editor] })],
+      ['two steps, the first of which the importing person could take', { required: 2, approverRoles: [], approvers: [owner, editor], steps: [step(owner, 'product', 1), step(editor, 'customer', 2)] }],
+    ]
+    host.push('main', { [path]: workflow })
+    const approvals = () => w.t.admin`select phase, source, step_id as step from spec_phase_approvals where spec_id = ${m.specId} order by phase desc`
+    for (const [what, requirements] of policies) {
+      await w.t.admin`update specs set approval_steps = ${{ ...stored!.steps, phases: { requirements } }}::jsonb where id = ${m.specId}`
+      const imp = await preview(m)
+      const file = imp.files.find((f) => f.path === path)!
+      expect([what, file.status, file.approvals, file.approvalsHeld]).toEqual([what, 'unchanged', [], ['requirements', 'design']])
+      await apply(imp.id)
+      expect([what, await approvals()]).toEqual([what, []])
+    }
+    // the importing person alone may approve the requirements, in a step of its own; the design waits for the editor
+    const phases = { requirements: { required: 1, approverRoles: [], approvers: [owner], steps: [step(owner, 'product', 1)] }, design: rule({ approverRoles: [], approvers: [editor] }) }
+    await w.t.admin`update specs set approval_steps = ${{ ...stored!.steps, phases }}::jsonb where id = ${m.specId}`
+    const imp = await preview(m)
+    const file = imp.files.find((f) => f.path === path)!
+    expect([file.status, file.approvals, file.approvalsHeld]).toEqual(['fast_forward', ['requirements'], ['design']])
+    await apply(imp.id)
+    expect(await approvals()).toEqual([{ phase: 'requirements', source: 'import', step: 'product' }])
+  })
+
   test('more than 2,000 files: 422 import_too_large, and nothing is stored or read', async () => {
     const m = await newProject()
     host.push('main', Object.fromEntries(Array.from({ length: 2001 }, (_, i) => [`.nexgile/steering/doc-${i}.md`, `# Doc ${i}\n`])))

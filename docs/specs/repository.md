@@ -255,7 +255,10 @@ before and after the change (see [versions](versions.md)); the change goes throu
 editing it see it arrive and keep their own edits. Phases that `workflow.json` approved and that are not approved here
 become approvals of the person who imports, marked "imported from the repository", which lock their documents as any
 approval does. One that is older than the last time the phase was reopened or sent back here does not come back: it is
-the approval that was withdrawn, still in the file of the last export. If a file cannot be applied (a document was approved or deleted meanwhile), the files before it stay
+the approval that was withdrawn, still in the file of the last export. A phase is approved only where the spec's
+approval settings here ask for one approval and that person may give it. A phase that waits for other people, several
+approvals, named steps or a signature stays open, and so do the phases after it: the preview says which. If a file
+cannot be applied (a document was approved or deleted meanwhile), the files before it stay
 applied, the import is marked failed with the reason, and applying again carries on from that file.
 
 An import reads the repository with read-only access (contents and metadata); it never writes to it.

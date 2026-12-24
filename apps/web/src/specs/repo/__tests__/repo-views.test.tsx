@@ -201,6 +201,13 @@ describe('refusals', () => {
     expect(p).toEqual({ key: 'specs.repo.errors.repositoryChanged', values: { count: 1 }, paths: ['.nexgile/specs/demo/tasks.md'], changedInRepository: true })
   })
 
+  test('a branch that no repository can have is named as such, not as text with control characters', () => {
+    const refused = (path: string) => repoProblem({ code: 'validation_failed', status: 400, details: [{ path, message: 'is not a branch name Git accepts' }] })
+    expect(refused('body.baseBranch').key).toBe('specs.repo.errors.invalidBranch')
+    expect(refused('ref').key).toBe('specs.repo.errors.invalidBranch')
+    expect(refused('body.title').key).not.toBe('specs.repo.errors.invalidBranch')
+  })
+
   test('the secret names the file and line, never the value; who is exporting; an import being applied', () => {
     expect(repoProblem(err('secret_in_export', { path: 'a/tasks.md', line: 4, kind: 'an AWS key' }, 422))).toEqual({ key: 'specs.repo.errors.secretInExportLine', values: { path: 'a/tasks.md', line: 4 } })
     expect(en('specs.repo.errors.secretInExportLine', { path: 'a/tasks.md', line: 4 })).toBe('a/tasks.md looks like it holds a password, key or token on line 4. Remove it, then export again.')

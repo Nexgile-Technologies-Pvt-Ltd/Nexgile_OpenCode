@@ -8,7 +8,7 @@ import type { SpecExport, SpecImport, SpecImportChunk, SpecImportFile, SpecImpor
 import { hasConflictMarkers } from '@nexgile/shared/artifacts/merge3'
 import { diffLines, sideBySideRows, type SideBySideRow } from '@nexgile/shared/artifacts/version-diff'
 import { isAzurePullRequestUrl, isMergeRequestUrl } from '@nexgile/shared/threads/pull-requests'
-import { codeOf, detailString, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { codeOf, detailString, invalidFields, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export const shortSha = (sha: string): string => sha.slice(0, 7)
@@ -150,6 +150,7 @@ export function repoProblem(error: unknown): RepoProblem {
   if (code === 'unresolved_conflicts') return { key: CODE_KEYS[code]!, paths: pathsOf(error) }
   if (code === 'not_found' && reason === 'base_branch_not_found') return { key: 'specs.repo.errors.baseBranchNotFound', values: { branch: detailString(error, 'branch') ?? '' } }
   if (code === 'not_found' && reason === 'ref_not_found') return { key: 'specs.repo.errors.refNotFound', values: { ref: detailString(error, 'ref') ?? '' } }
+  if (invalidFields(error).some((field) => field === 'baseBranch' || field === 'ref')) return { key: 'specs.repo.errors.invalidBranch' }
   if (reason === 'repository_removed') {
     const provider = detailString(error, 'provider')
     return { key: provider && Object.hasOwn(REMOVED_KEYS, provider) ? REMOVED_KEYS[provider]! : 'specs.repo.errors.repositoryRemoved' }

@@ -96,7 +96,7 @@ import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
 import { recordSpecsEvent } from '../activity.ts'
-import { recordImportedApproval, type ApprovalsEnv } from '../approvals.ts'
+import { importApprovals, recordImportedApproval, type ApprovalsEnv } from '../approvals.ts'
 import { addImportedImage } from '../attachments.ts'
 import { applyServerChange, ServerChangeStoredError } from '../collab/index.ts'
 import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
@@ -529,6 +529,8 @@ export interface PlanTargets {
   reservedFeatureNames?: ReadonlySet<string>
   /** DSI-1: false while API contracts are switched off: a new or changed one is refused. */
   contractsOpen?: boolean
+  /** Whether the import approves a phase of a spec here, or with null of one it makes (`importApprovals`); absent: every one. */
+  approves?: (specId: string | null, phase: SpecPhase) => boolean
   /** TRC-1: what the `sources.json` of each spec here would do, by the spec's slug. */
   sources?: ReadonlyMap<string, SourcesTarget>
   /** RUL-1: how many sources of the features' `sources.json` the features here do not have. */
@@ -671,8 +673,20 @@ export function buildPlan(listing: Listing, texts: ReadonlyMap<string, string | 
           continue
         }
         const ours = existing ? parseWorkflowState(existing.workflow) : null
-        const approvals = approvalsToImport(theirs, ours, existing?.reopened)
-        out.push({ ...refusedFile(f.path, 'invalid_workflow'), status: existing ? (approvals.length > 0 ? 'fast_forward' : 'unchanged') : 'new', reason: null, spec: slug, kind: 'workflow', blobSha, approvals })
+        const approved = approvalsToImport(theirs, ours, existing?.reopened)
+        // a phase is approved after the one before it: the first that waits for its people here holds the later ones
+        const held = approved.findIndex((phase) => targets.approves?.(existing?.id ?? null, phase) === false)
+        const approvals = held === -1 ? approved : approved.slice(0, held)
+        out.push({
+          ...refusedFile(f.path, 'invalid_workflow'),
+          status: existing ? (approvals.length > 0 ? 'fast_forward' : 'unchanged') : 'new',
+          reason: null,
+          spec: slug,
+          kind: 'workflow',
+          blobSha,
+          approvals,
+          ...(held === -1 ? {} : { approvalsHeld: approved.slice(held) }),
+        })
         continue
       }
       if (name === SOURCES_FILE) {
@@ -916,7 +930,7 @@ export async function previewImport(env: ImportEnv, input: PreviewImport): Promi
       async (tx) => {
         const found = await importTargets(tx, input.projectId, [...listing.specs.keys()])
         const documentIds = [...found.specs.values()].flatMap((s) => s.documents.map((d) => d.id))
-        return { ...found, states: await syncStates(tx, repo.id), repositoryId: repo.id, images: await documentImages(tx, input.projectId, linkedImageIds(listing, read)), counts: await imageCounts(tx, documentIds), held: await imagesOfSpecs(tx, input.projectId, [...found.specs.keys()]), sources: await sourcesTargets(tx, input, listing, read, found.specs), featureSources: await featureSourcesTarget(tx, input, listing, read, env.sources) }
+        return { ...found, states: await syncStates(tx, repo.id), repositoryId: repo.id, images: await documentImages(tx, input.projectId, linkedImageIds(listing, read)), counts: await imageCounts(tx, documentIds), held: await imagesOfSpecs(tx, input.projectId, [...found.specs.keys()]), approves: await importApprovals(tx, input.actor, input.projectId, [...found.specs.values()].map((s) => s.id)), sources: await sourcesTargets(tx, input, listing, read, found.specs), featureSources: await featureSourcesTarget(tx, input, listing, read, env.sources) }
       },
       { userId: input.actor.userId, name: 'specs.repo_sync.import.targets' },
     )
@@ -1250,11 +1264,7 @@ async function applyNewSpec(c: ApplyContext, slug: string, files: SpecImportFile
       }
       // before the approvals: one of the Design phase takes the spec's contracts with it (DSI-1)
       for (const f of contracts) await addContract(c, tx, created.spec.id, f)
-      for (const phase of theirs ? approvalsToImport(theirs, null) : []) {
-        const approved = await recordImportedApproval(env.approvals, tx, created.spec.id, phase, actor)
-        if (approved) c.after.push(...approved.materialized)
-        if (approved) c.approvals += 1
-      }
+      if (theirs) await importApprovedPhases(c, tx, created.spec.id, approvalsToImport(theirs, null))
       c.applied.push(...files.map((f) => f.path))
       await updateImport(tx, row.id, { applied: c.applied })
     },
@@ -1299,6 +1309,16 @@ async function applySources(c: ApplyContext, f: SpecImportFile): Promise<void> {
   )
 }
 
+/** The phases the repository approved, in the flow's order, up to the first that this import may not approve here. */
+async function importApprovedPhases(c: ApplyContext, tx: OrgTx, specId: string, phases: readonly SpecPhase[]): Promise<void> {
+  for (const phase of phases) {
+    const approved = await recordImportedApproval(c.env.approvals, tx, specId, phase, c.actor)
+    if (!approved) return
+    c.after.push(...approved.materialized)
+    c.approvals += 1
+  }
+}
+
 /** A spec's `workflow.json`: the phases the repository approved, as imported approvals. */
 async function applyWorkflow(c: ApplyContext, f: SpecImportFile): Promise<void> {
   const { env, row, actor } = c
@@ -1310,11 +1330,7 @@ async function applyWorkflow(c: ApplyContext, f: SpecImportFile): Promise<void> 
         select id, workflow from specs where org_id = ${tx.orgId} and project_id = ${row.projectId} and slug = ${f.spec} and deleted_at is null`
       if (!spec) throw new ApiError('not_found', `The spec ${f.spec} was deleted meanwhile.`, { details: { path: f.path } })
       const reopened = (await lastReopens(tx, [spec.id])).get(spec.id)
-      for (const phase of theirs ? approvalsToImport(theirs, parseWorkflowState(spec.workflow), reopened) : []) {
-        const approved = await recordImportedApproval(env.approvals, tx, spec.id, phase, actor)
-        if (approved) c.after.push(...approved.materialized)
-        if (approved) c.approvals += 1
-      }
+      if (theirs) await importApprovedPhases(c, tx, spec.id, approvalsToImport(theirs, parseWorkflowState(spec.workflow), reopened))
       c.applied.push(f.path)
       await updateImport(tx, row.id, { applied: c.applied })
     },

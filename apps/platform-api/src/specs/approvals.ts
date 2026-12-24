@@ -134,7 +134,7 @@ import {
   withoutPerson,
   type PolicyPatch,
 } from './approval-policy.ts'
-import { forgetPersonInTemplates } from './approval-templates.ts'
+import { forgetPersonInTemplates, newSpecPolicy } from './approval-templates.ts'
 import { approverOf, belongsTo, deputyMayApprove, deputyNeeds, ROLE_RANK, roleMayApprove, sourceMayApprove, type Acting, type ApprovingRole, type Who } from './approver-rules.ts'
 import { combineRoles, effectiveRole, findLiveProject, specsCheckOf, type SpecsActor, type SpecsCheck, type SpecsRole } from './authz.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, runMaterializedHandlers, type DocumentMaterialized } from './collab/materialize.ts'
@@ -848,18 +848,42 @@ async function completePhase(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeAct
 }
 
 /**
+ * SPC-13: whether an import approves `phase`: the approval is the importing person's, so it is taken over only where the
+ * policy asks for one approval in all and that person may give it. Named steps, several approvals, other people and
+ * signatures are waited for here, whatever a file in the repository says. Pure.
+ */
+export function importApproves(policy: ApprovalPolicy, phase: SpecPhase, userId: string | null, role: ApprovingRole | null): boolean {
+  const steps = stepsOfPhase(policy, phase)
+  return userId !== null && !policy.signature && steps.length === 1 && steps[0]!.required <= 1 && roleMayApprove(steps[0]!, userId, role)
+}
+
+/** `importApproves` for an import by `actor` into a project: of a spec by its id, and with null of one the import makes. */
+export async function importApprovals(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, projectId: string, specIds: readonly string[]): Promise<(specId: string | null, phase: SpecPhase) => boolean> {
+  const role = await roleOn(tx, actor, projectId)
+  const rows = await tx.named('specs.approvals.import_policies')<Pick<SpecRow, 'id' | 'approvalPolicy' | 'approvalSteps'>>`
+    select id, approval_policy as "approvalPolicy", approval_steps as "approvalSteps" from specs where org_id = ${tx.orgId} and id = any(${uuidArray(specIds)}::uuid[])`
+  const policies = new Map(rows.map((r) => [r.id, policyOf(r.approvalPolicy, r.approvalSteps)]))
+  const ofNew = await newSpecPolicy(tx, projectId)
+  return (specId, phase) => {
+    const policy = specId === null ? ofNew : policies.get(specId)
+    return policy !== undefined && importApproves(policy, phase, actor.userId, role)
+  }
+}
+
+/**
  * SPC-13: a phase the repository's `workflow.json` approved, recorded by an import as an approval of the person who
  * imported it with source `import`, in the caller's transaction: the `approval` version, the row and the activity, then
  * the phase approved as `completeIfReady` does it (workflow, the document's lock, live editors told, open review
- * requests closed, `specs.phase.approved`, which SPC-10 subscribes to). The policy, its `required` count and the
- * revision, suggestion and comment checks of a person's approval are not applied: the repository's team approved it.
- * Null when the phase is approved here already, the spec has no document of it, or its policy asks for a signature,
- * which nobody gives by importing a file (SGN-11); 409 `not_current_phase` while an
- * earlier phase is not approved here.
+ * requests closed, `specs.phase.approved`, which SPC-10 subscribes to). The revision, suggestion and comment checks of
+ * a person's approval are not applied: the repository's team approved it. Null when the phase is approved here already,
+ * the spec has no document of it, or its policy asks for more than the importing person's approval (`importApproves`):
+ * a signature, which nobody gives by importing a file (SGN-11), named steps, more approvals or other people; 409
+ * `not_current_phase` while an earlier phase is not approved here.
  */
 export async function recordImportedApproval(env: ApprovalsEnv, tx: OrgTx, specId: string, phase: SpecPhase, actor: SpecsChangeActor): Promise<{ versionId: string; materialized: DocumentMaterialized[] } | null> {
   const spec = await lockSpec(tx, specId)
-  if (isPhaseApproved(spec.workflow, phase) || spec.approvalPolicy.signature) return null
+  if (isPhaseApproved(spec.workflow, phase)) return null
+  if (!importApproves(spec.approvalPolicy, phase, actor.userId, await roleOn(tx, actor, spec.projectId))) return null
   requireCurrent(spec.workflow, phase, new Date(env.now()).toISOString())
   const doc = await phaseDocument(tx, specId, phase, true)
   if (!doc) return null
@@ -867,9 +891,10 @@ export async function recordImportedApproval(env: ApprovalsEnv, tx: OrgTx, specI
   const materialized = version.materialized ? [version.materialized] : []
   const contracts = await writeContractVersions(env, tx, actor, specId, phase, materialized)
   const approvalId = Bun.randomUUIDv7()
+  const step = stepsOfPhase(spec.approvalPolicy, phase)[0]
   await tx.named('specs.approvals.insert_imported')`
-    insert into spec_phase_approvals (id, org_id, project_id, spec_id, phase, user_id, source, version_id, revision, created_at)
-    values (${approvalId}, ${tx.orgId}, ${spec.projectId}, ${specId}, ${phase}, ${actor.userId}, 'import', ${version.versionId}, ${version.revision}, ${new Date(env.now())})
+    insert into spec_phase_approvals (id, org_id, project_id, spec_id, phase, user_id, source, version_id, revision, step_id, step_name, created_at)
+    values (${approvalId}, ${tx.orgId}, ${spec.projectId}, ${specId}, ${phase}, ${actor.userId}, 'import', ${version.versionId}, ${version.revision}, ${step?.id ?? DEFAULT_STEP_ID}, ${step?.name ?? null}, ${new Date(env.now())})
     on conflict do nothing`
   const now = await standingOf(tx, spec, phase)
   await recordSpecsEvent(tx, env.events, {

@@ -203,6 +203,12 @@ export async function putApprovalDefault(tx: OrgTx, ctx: SpecsContext, actor: Sp
   return { templateId }
 }
 
+/** The policy a spec made now would get (`copyApprovalDefault`). */
+export async function newSpecPolicy(tx: OrgTx, projectId: string): Promise<ApprovalPolicy> {
+  const row = await chosenTemplate(tx, projectId)
+  return row ? templatePolicy(row) : DEFAULT_APPROVAL_POLICY
+}
+
 /** `createSpec`: the new spec gets the policy its project chose (nothing to do for Standard, which it was made with). */
 export async function copyApprovalDefault(tx: OrgTx, projectId: string, specId: string): Promise<void> {
   const row = await chosenTemplate(tx, projectId)

@@ -267,6 +267,8 @@ export const SpecImportFile = z.strictObject({
   chunks: z.array(SpecImportChunk),
   /** For `workflow.json`: the phases the repository approved that are not approved here (recorded as imported approvals). */
   approvals: z.array(z.enum(SPEC_PHASES)),
+  /** For `workflow.json`: the phases it approved that stay open here, as their approval settings ask for more than the importing person's approval. */
+  approvalsHeld: z.array(z.enum(SPEC_PHASES)).min(1).optional(),
   /** For `sources.json` (TRC-1): how many of its sources are not here yet. */
   sources: z.number().int().min(0).optional(),
   /** For the features' `sources.json` (RUL-2): how many rules it says a person confirmed, that are not confirmed here. */
