@@ -1915,6 +1915,25 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     expect((await appliedOf(P.extract, third.chatId, 'p1'))!.workItems).toHaveLength(1)
   })
 
+  test('items the agent proposes again in one chat are not made twice: what an earlier card made for the same spec is left out and named; another chat, or another spec, still makes its own', async () => {
+    const { specId: sid } = await designOf('Water notices')
+    const other = await designOf('Water notices by post')
+    const items = (specIdOf: string, titles: string[]): NewAgentChatProposal => ({ kind: 'work_items', summary: 'The work', specId: specIdOf, items: titles.map((title) => ({ title, type: 'feature' as const })) })
+    const { chatId, messageId } = await proposed(P.extract, [items(sid, ['Build the service', 'Send the notices']), items(sid, ['build  the Service', 'Send the notices', 'Remind people']), items(other.specId, ['Build the service'])])
+    expect((await apply(P.extract, chatId, messageId, 'p1')).status).toBe(200)
+    const made = (await appliedOf(P.extract, chatId, 'p1'))!.workItems!
+    expect(made).toHaveLength(2)
+    expect((await apply(P.extract, chatId, messageId, 'p2')).status).toBe(200)
+    const again = await appliedOf(P.extract, chatId, 'p2')
+    expect(again!.workItems).toHaveLength(1)
+    expect(again!.duplicates).toEqual([{ key: made[0]!.key, title: 'build  the Service' }, { key: made[1]!.key, title: 'Send the notices' }])
+    expect((await apply(P.extract, chatId, messageId, 'p3')).status).toBe(200)
+    expect((await appliedOf(P.extract, chatId, 'p3'))!.workItems).toHaveLength(1)
+    const elsewhere = await proposed(P.extract, [items(sid, ['Build the service'])])
+    expect((await apply(P.extract, elsewhere.chatId, elsewhere.messageId, 'p1')).status).toBe(200)
+    expect((await appliedOf(P.extract, elsewhere.chatId, 'p1'))!.workItems).toHaveLength(1)
+  })
+
   test('WI-1: Create in two chats at once with the same item from one design makes it once; the later names it as left out', async () => {
     const { specId: sid, designId } = await designOf('Race')
     const one = await proposed(P.extract, [extracted(sid, designId, ['Pay with a gift card', 'Show the receipt'])])

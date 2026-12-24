@@ -437,7 +437,8 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   you, each with the document in its Context and, for a spec's design, in that spec with a line in its `tasks.md`. An
   item whose title an item linked to the document has by then (made from another chat or tab) is left out, and the
   chat names it by key ("Created SHOP-7. SHOP-1 is there for the same work already, so that item was left out."). So is
-  one for a copied ticket that got its work item meanwhile. A document deleted since answers "What this proposal changes is no longer there, or you can
+  one for a copied ticket that got its work item meanwhile, and one an earlier card of the same chat made for the
+  same spec: an agent that proposes its items again leaves its first card there. A document deleted since answers "What this proposal changes is no longer there, or you can
   no longer open it." and nothing is made.
   **What is left to build** (BRN-5, the built-in skill [What is left to build](skills.md#what-is-left-to-build)) in
   the toolbar of a spec's design or a feature document makes the same kind of proposal without the card: it checks

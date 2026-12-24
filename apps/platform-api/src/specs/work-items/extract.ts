@@ -9,6 +9,8 @@
  *   links the source, has the same title, compared without case, accents' composition, or repeated spaces
  *   (`titleKey`). `propose_work_items` refuses such an item (the agent leaves it out); **Create** leaves out one that
  *   became a duplicate after the proposal (another tab, another chat) and says so (`applied.duplicates`).
+ * - **Proposed twice in one chat:** an agent that proposes the same items again (after a correction, say) leaves its
+ *   earlier card there. **Create** leaves out an item this chat made already for the same spec, too (`chatTitles`).
  */
 import type { OrgTx } from '@nexgile/db'
 import { workItemKey } from '@nexgile/platform-client'
@@ -61,9 +63,24 @@ export async function lockExtraction(tx: OrgTx, documentId: string): Promise<voi
   await tx.named('specs.work_items.extract_lock')`select pg_advisory_xact_lock(hashtextextended(${`work_items_extract:${tx.orgId}:${documentId}`}, 0))`
 }
 
+/** The items this chat's cards made for the spec (null: for none), not Canceled: by `titleKey`, the first one's key. */
+export async function chatTitles(tx: OrgTx, projectId: string, chatId: string, specId: string | null): Promise<Map<string, string>> {
+  const rows = await tx.named('specs.work_items.chat_made')<TitleRow>`
+    select w.title, w.number, p.key as "projectKey"
+    from spec_agent_chat_messages m
+    cross join lateral jsonb_array_elements(case when jsonb_typeof(m.proposals) = 'array' then m.proposals else '[]' end) card
+    cross join lateral jsonb_array_elements(coalesce(card -> 'applied' -> 'workItems', '[]')) made
+    join work_items w on w.id = (made ->> 'id')::uuid and w.org_id = m.org_id
+    join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
+    where m.org_id = ${tx.orgId} and m.chat_id = ${chatId} and w.project_id = ${projectId}
+      and w.spec_id is not distinct from ${specId}::uuid and w.status <> 'canceled'
+    order by w.number`
+  return byTitle(rows)
+}
+
 /** The items of the project, not Canceled, whose Context links the document: by `titleKey`, the first one's key. */
 export async function linkedTitles(tx: OrgTx, projectId: string, documentId: string): Promise<Map<string, string>> {
-  const rows = await tx.named('specs.work_items.extract_linked')<{ title: string; number: number; projectKey: string }>`
+  const rows = await tx.named('specs.work_items.extract_linked')<TitleRow>`
     select w.title, w.number, p.key as "projectKey"
     from work_item_context_links cl
     join work_items w on w.id = cl.item_id and w.org_id = cl.org_id
@@ -71,6 +88,16 @@ export async function linkedTitles(tx: OrgTx, projectId: string, documentId: str
     where cl.org_id = ${tx.orgId} and cl.project_id = ${projectId} and cl.kind = 'document' and cl.document_id = ${documentId}
       and w.status <> 'canceled'
     order by w.number`
+  return byTitle(rows)
+}
+
+interface TitleRow {
+  title: string
+  number: number
+  projectKey: string
+}
+
+function byTitle(rows: readonly TitleRow[]): Map<string, string> {
   const out = new Map<string, string>()
   for (const r of rows) {
     const k = titleKey(r.title)
