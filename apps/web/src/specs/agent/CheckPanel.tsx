@@ -51,7 +51,7 @@ export function checkStatusLine(job: AgentJob | null | undefined, t: T): string 
   const report = isCheckReport(job.result) ? job.result : null
   if (!report) return t('specs.agent.check.cleared')
   const s = checkSummary(report)
-  return t('specs.agent.check.summary', { items: s.items, done: s.done ?? 0, partial: s.partial ?? 0, notDone: s.notDone ?? 0 })
+  return t('specs.agent.check.summary', { count: s.items, done: s.done ?? 0, partial: s.partial ?? 0, notDone: s.notDone ?? 0 })
 }
 
 export function CheckPanelView(p: CheckPanelViewProps) {

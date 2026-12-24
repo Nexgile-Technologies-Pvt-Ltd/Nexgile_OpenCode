@@ -356,7 +356,7 @@ test.describe('agent checks with runner containers', () => {
     const done = await finalJob(team, job!.id)
     expect(done).toMatchObject({ kind: 'check_against_code', status: 'succeeded' })
     expect(done.baseCommit).toMatch(/^[0-9a-f]{40}$/)
-    await expect(checkStatus(editor)).toContainText(en('specs.agent.check.summary', { items: 5, done: 3, partial: 1, notDone: 1 }), { timeout: 15_000 })
+    await expect(checkStatus(editor)).toContainText(en('specs.agent.check.summary_other', { count: 5, done: 3, partial: 1, notDone: 1 }), { timeout: 15_000 })
     await expect(checkStatus(editor).locator('[data-check-commit]')).toHaveAttribute('data-check-commit', done.baseCommit!)
     await expect(checkPanel(editor).locator('[data-proposal-id]')).toHaveCount(4)
     expect((await itemsOf(team, target.project.id)).filter(i => i.status === 'done').map(i => i.title)).toEqual(['Define the to-do type'])

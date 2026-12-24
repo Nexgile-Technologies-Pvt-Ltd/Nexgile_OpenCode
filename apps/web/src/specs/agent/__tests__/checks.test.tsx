@@ -304,6 +304,8 @@ describe('the Check against code panel', () => {
   test('the status line: none yet, running, failed with its reason; the start button waits while one runs', () => {
     expect(checkStatusLine(null, t)).toBe(en('specs.agent.check.none'))
     expect(checkStatusLine(job(6, { status: 'running' }), t)).toBe(en('specs.agent.check.statusLine', { status: en('specs.agent.status.running') }))
+    const one = checkStatusLine({ ...done, result: { ...(done.result as CheckReport), counts: { items: 1, done: 0, partial: 0, notDone: 1 } } } as AgentJob, t)
+    expect(one).toContain('Checked 1 work item: 0 done, 0 partly done, 1 not done.')
     expect(checkStatusLine(job(6, { status: 'failed', errorCode: 'checkout_failed' }), t)).toBe(en('specs.agent.check.failed', { reason: en('specs.agent.errors.checkoutFailed') }))
     expect(render(<CheckPanelView {...checkProps({ job: job(6, { status: 'running' }) })} />)).toMatch(/<button[^>]*disabled=""[^>]*data-check-start=""/)
   })
