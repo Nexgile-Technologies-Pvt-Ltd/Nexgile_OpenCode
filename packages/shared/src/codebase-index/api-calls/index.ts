@@ -113,7 +113,7 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
 
   // a word of a route as a part of an address: `/orders/`, `"orders"`, never the word in a sentence
   const hasRoute = alternatives(routes.needles, '[/"\'`]', '(?=[/"\'`?#\\s{$%:<\\\\]|$)')
-  const hasOperation = operations.size > 0 ? new RegExp(`[.](?:${[...operations.keys()].map(k => [...k].join('_?')).join('|')})(?:Async|WithHttpInfo|WithResponse|Raw|_with_http_info|_async)?(?:<[^>\\n]*>)?\\s*\\(`, 'i') : null
+  const hasOperation = operations.size > 0 ? new RegExp(`(?:[.]|->|::)(?:${[...operations.keys()].map(k => [...k].join('_?')).join('|')})(?:Async|WithHttpInfo|WithResponse|Raw|_with_http_info|_async)?(?:<[^>\\n]*>)?\\s*(?:[(,;)\\]}]|$)`, 'im') : null
   const candidates = new Set<string>()
   const generated = new Set<string>()
   const code: string[] = []

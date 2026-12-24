@@ -239,6 +239,12 @@ export class OrdersApi extends BaseAPI {
     ['A.java', 'import com.shop.orders.client.OrdersApi;\nclass A {\n  Order load(String id) { return ordersApi.getOrderWithHttpInfo(id).getData(); }\n}', ['GET /orders/{orderId} generated :3']],
     ['a.py', 'from orders_client import OrdersApi\ndef load(i):\n    return orders_api.get_order(i)', ['GET /orders/{orderId} generated :3']],
     ['A.cs', 'using Shop.Orders.Client;\nvar o = await _ordersClient.GetOrderAsync(id);', ['GET /orders/{orderId} generated :2']],
+    ['a.php', '<?php\nuse Shop\\OrdersClient\\OrdersApi;\n$o = $ordersApi->getOrder($id);', ['GET /orders/{orderId} generated :3']],
+    // the method is handed on, and something else calls it
+    ['A.tsx', "import { api } from './client'\nconst { isLoading } = useApi(\n  api.orders.getOrder,\n  { orderId },\n)", ['GET /orders/{orderId} generated :3']],
+    ['a.ts', "import { OrdersApi } from '@shop/orders-client'\nconst load = ordersApi.getOrder\nexport const all = (ids: string[]) => ids.map(load)", ['GET /orders/{orderId} generated :2']],
+    ['A.java', 'import com.shop.orders.client.OrdersApi;\nclass A {\n  List<Order> all(List<String> ids) { return ids.stream().map(ordersApi::getOrder).toList(); }\n}', ['GET /orders/{orderId} generated :3']],
+    ['a.ts', "import { shop } from './api'\nconst { getOrder } = props\nrow(order.getOrder, props.getOrder, getOrder)", []],
     // no operationId: openapi-generator makes a name from the path
     ['a.ts', "import { OrdersApi } from '@shop/orders-client'\nawait ordersApi.ordersOrderIdLinesLinePut(id, line, body)", ['PUT /orders/{orderId}/lines/{line} generated :2']],
     // a method of the same name that belongs to something else

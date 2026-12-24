@@ -364,13 +364,18 @@ export class SourceFile {
     return { calls: [...kept.values()], used: [...new Set(hits.flatMap(h => h.definitions.map(definitionKey)))] }
   }
 
-  /** Calls of a generated client's methods, named after the operations of the description. */
+  /**
+   * Calls of a generated client's methods, named after the operations of the description. A method that is handed on
+   * is a call too: `useApi(client.getOrder, { id })`, `ids.map(ordersApi::getOrder)`, `const load = client.getOrder`.
+   */
   clientCalls(operations: ReadonlyMap<string, number>, { isGenerated, isProcedure }: { isGenerated(operation: string): boolean; /** gRPC has one of this name. */ isProcedure(operation: string): boolean }, routes: Routes): FoundCall[] {
     const out: FoundCall[] = []
     const isTest = isTestPath(this.path)
     const hasClient = [...this.facts.imports].some(i => /api|client|sdk|generated|openapi/i.test(i))
     for (const [i, t] of this.tokens.entries()) {
-      if (t.kind !== 'name' || !t.text.includes('.') || !isSign(this.tokens[i + 1], '(')) continue
+      if (t.kind !== 'name' || !t.text.includes('.')) continue
+      const isHandedOn = !isSign(this.tokens[i + 1], '(')
+      if (isHandedOn && !this.isGiven(i, i + 1)) continue
       const operation = operationKey(lastPart(t.text))
       const route = operations.get(operation)
       if (route === undefined) continue
@@ -381,6 +386,8 @@ export class SourceFile {
       const isOneWord = ONE_WORD.test(lastPart(t.text))
       if (!isKnown && !(isClient && (isNamed || (hasClient && !isOneWord && !isProcedure(operation))))) continue
       if (isKnown && !isClient && (isOneWord || (!isNamed && !hasClient))) continue
+      // a name alone can be a field of something else: only a client's own counts
+      if (isHandedOn && !isClient) continue
       out.push({ route, file: this.path, line: this.lines.at(t.at), routine: null, how: 'generated', isSure: isKnown || (isClient && isNamed && hasClient), through: null, isTest })
     }
     this.nameRoutines(out)

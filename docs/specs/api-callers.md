@@ -17,7 +17,7 @@ seconds, or a few minutes when the machine has to start first. For each route it
 | The address in the code | `` fetch(`/orders/${id}`) ``, `requests.get("/orders/" + id)`, an `<a>` to a download, a `<form method="post" action="/orders">` |
 | The address on a command line | `curl -X DELETE $BASE/orders/42`, with or without quotes, in a script, a Dockerfile or a Makefile |
 | An address that a setting completes | `client.get(ordersUrl + "/" + id)`, with `orders.url` in `application.yml` or `ORDERS_URL` in `.env`, Docker or Kubernetes files. It names the setting and its line, never its value |
-| A method of a generated client | `ordersApi.getOrder(id)`, after the `operationId` of the route |
+| A method of a generated client | `ordersApi.getOrder(id)`, after the `operationId` of the route. The same when the code hands the method on: `useApi(ordersApi.getOrder, { id })` |
 
 - A call is marked **perhaps this route** when the code does not say for certain that it is this API: another API can have a route of
   the same name.
