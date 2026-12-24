@@ -125,6 +125,7 @@ export const PROBLEM_KEYS: Readonly<Record<FormProblem['code'], string>> = {
   blank_unknown: 'specs.quality.entry.problem.blankUnknown',
   blank_unused: 'specs.quality.entry.problem.blankUnused',
   blank_twice: 'specs.quality.entry.problem.blankTwice',
+  brace_open: 'specs.quality.entry.problem.braceOpen',
   not_ears: 'specs.quality.entry.problem.notARequirement',
   vague: 'specs.quality.entry.problem.vague',
   finding: 'specs.quality.entry.problem.finding',

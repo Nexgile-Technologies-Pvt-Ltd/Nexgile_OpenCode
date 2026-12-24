@@ -21793,6 +21793,7 @@
   "specs.quality.entry.problem.blankTwice": "{{blank}} is there twice.",
   "specs.quality.entry.problem.blankUnknown": "{{language}}: {{blank}} cannot be the name of a blank. Use small letters, digits and _.",
   "specs.quality.entry.problem.blankUnused": "{{language}}: the sentence does not use {{blank}}.",
+  "specs.quality.entry.problem.braceOpen": "{{language}}: a brace is not closed, or closes nothing. Write each blank as in {people}.",
   "specs.quality.entry.problem.exampleMissing": "{{language}}: {{blank}} needs an example.",
   "specs.quality.entry.problem.exampleWrong": "{{language}}: the example of {{blank}} does not fit its kind or its range.",
   "specs.quality.entry.problem.finding": "{{language}}: {{message}}",

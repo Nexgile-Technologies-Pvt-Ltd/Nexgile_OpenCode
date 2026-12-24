@@ -297,6 +297,8 @@ export type QualityEntryProblem =
   | { code: 'blank_unknown'; language: SpecLanguage; blank: string }
   | { code: 'blank_unused'; language: SpecLanguage; blank: string }
   | { code: 'blank_twice'; blank: string }
+  /** A brace that belongs to no blank, such as `{share of 100`. */
+  | { code: 'brace_open'; language: SpecLanguage }
   | { code: 'not_ears'; language: SpecLanguage }
   | { code: 'vague'; language: SpecLanguage; word: string }
   /** What another check of the criteria says about it, in English. */
@@ -322,6 +324,10 @@ export function qualityEntryProblems(entry: Omit<QualityEntry, 'id'>): QualityEn
     else if (/[_*<>{}:]/.test(name)) out.push({ code: 'name_marks', language });
     const used = new Set([...sentence.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]!));
     let whole = true;
+    if (/[{}]/.test(sentence.replace(/\{[^{}]*\}/g, ''))) {
+      out.push({ code: 'brace_open', language });
+      whole = false;
+    }
     for (const id of used) {
       if (id === 'system' || ids.has(id)) continue;
       out.push({ code: 'blank_unknown', language, blank: id });

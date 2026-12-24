@@ -97,6 +97,8 @@ function problemDetail(problem: QualityEntryProblem): { path: string; code: stri
       return { path: at, code: problem.code, message: `does not use the blank ${blank}` }
     case 'blank_twice':
       return { path: 'entry.blanks', code: problem.code, message: `${blank} is there twice, or is the name of the system` }
+    case 'brace_open':
+      return { path: at, code: problem.code, message: 'has a { or } that belongs to no blank' }
     case 'not_ears':
       return { path: at, code: problem.code, message: 'is not written in the form of a requirement' }
     case 'vague':

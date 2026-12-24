@@ -228,6 +228,8 @@ describe('an organisation’s entries', () => {
     expect(codes({ sentence: { en: 'The office answers letters within {days} days' } })).toEqual(['not_ears']);
     expect(codes({ sentence: { en: 'WHEN a customer writes a letter THEN THE office SHALL answer quickly within {days} days' } })).toEqual(['vague:quickly']);
     expect(codes({ sentence: { en: 'WHEN a customer writes {what} THEN THE office SHALL answer' } })).toEqual(['blank_unknown:what', 'blank_unused:days']);
+    expect(codes({ sentence: { en: 'WHEN a customer writes a {letter THEN THE office SHALL answer within {days} days' } })).toEqual(['brace_open']);
+    expect(codes({ sentence: { en: 'WHEN a customer writes a letter} THEN THE office SHALL answer within {days} days' } })).toEqual(['brace_open']);
     expect(codes({ blanks: [...own.blanks, ...own.blanks] })).toEqual(['blank_twice:days']);
     expect(codes({ blanks: [{ ...own.blanks[0]!, example: '500' }] })).toEqual(['example_wrong:days']);
     expect(codes({ blanks: [{ id: 'days', label: 'Days', kind: 'text', example: { de: 'zehn' } }] })).toEqual(['example_missing:days']);
