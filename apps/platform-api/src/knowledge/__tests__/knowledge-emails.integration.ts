@@ -149,7 +149,9 @@ describe('an email with attached files', () => {
       expect(attached.attachments).toEqual([])
     }
     const list = (await w.call(P.viewer, 'GET', files())).body.items as Array<{ name: string; attachedFiles: number; attachedTo: unknown }>
-    expect(list.map((f) => [f.name, f.attachedFiles, f.attachedTo])).toEqual([['Offer - limits.pdf', 0, { id: email, name: 'Offer.msg' }], ['Offer - terms.txt', 0, { id: email, name: 'Offer.msg' }], ['Offer.msg', 2, null]])
+    // by name: whether a space or a dot comes first is the database's own order
+    const byName = list.map((f) => [f.name, f.attachedFiles, f.attachedTo] as const).sort(([a], [b]) => (a < b ? -1 : 1))
+    expect(byName).toEqual([['Offer - limits.pdf', 0, { id: email, name: 'Offer.msg' }], ['Offer - terms.txt', 0, { id: email, name: 'Offer.msg' }], ['Offer.msg', 2, null]])
 
     expect(await found('vermilion tier')).toEqual(['Offer.msg'])
     expect(await found('burst allowance')).toEqual(['Offer - limits.pdf'])

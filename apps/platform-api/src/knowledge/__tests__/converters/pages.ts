@@ -8,7 +8,8 @@ const print = (value: unknown) => Bun.write(Bun.stdout, `${JSON.stringify(value)
 const kept: Uint8Array[] = []
 for (const page of pages) {
   const has = (trouble: Trouble) => plan[trouble]?.includes(page) ?? false
-  if (has('crash')) process.kill(process.pid, 'SIGSEGV')
+  // SIGKILL and not SIGSEGV: Ubuntu's crash collector may hold a process with that one longer than the page's limit
+  if (has('crash')) process.kill(process.pid, 'SIGKILL')
   if (has('sleep') || has('crash')) await Bun.sleep(600_000)
   if (has('slow')) await Bun.sleep(700)
   while (has('allocate')) {

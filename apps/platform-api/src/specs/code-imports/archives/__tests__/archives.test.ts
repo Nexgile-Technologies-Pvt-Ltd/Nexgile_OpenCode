@@ -452,8 +452,10 @@ describe('Git itself takes what comes out', () => {
     expect(readlinkSync(join(folder, 'latest'))).toBe('src/main.c')
     expect(statSync(join(folder, 'run.sh')).mode & 0o111).not.toBe(0)
     expect(await run(folder, 'git', 'status', '--porcelain', '--untracked-files=no')).toBe('')
-    expect(await run(folder, 'git', 'log', '--format=%s %aI %cI %an', second.commitSha)).toBe(
-      ['Delivery “April” 2026-04-01T12:00:00+00:00 2026-12-23T10:00:00+00:00 Nexgile', 'Delivery “March” 🚀 2026-03-01T12:00:00+00:00 2026-12-23T10:00:00+00:00 Nexgile'].join('\n'),
+    // in seconds: Git writes the zone of an ISO date as Z or +00:00, by its version
+    const seconds = (date: string) => Date.parse(date) / 1000
+    expect(await run(folder, 'git', 'log', '--format=%s %at %ct %an', second.commitSha)).toBe(
+      [`Delivery “April” ${seconds('2026-04-01T12:00:00Z')} ${seconds('2026-12-23T10:00:00Z')} Nexgile`, `Delivery “March” 🚀 ${seconds('2026-03-01T12:00:00Z')} ${seconds('2026-12-23T10:00:00Z')} Nexgile`].join('\n'),
     )
     expect(await run(folder, 'git', 'diff', '--name-status', first.commitSha, second.commitSha)).toBe(['D\tempty', 'D\tlatest', 'D\tsrc.txt', 'M\tsrc/main.c', 'D\t"\\303\\274/\\350\\250\\255\\350\\250\\210.md"'].join('\n'))
   })

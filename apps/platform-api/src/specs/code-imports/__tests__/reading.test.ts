@@ -52,7 +52,7 @@ function throughGit(objects: GitObject[], commit: string): { files: Record<strin
   git(['update-ref', 'refs/heads/main', commit])
   const files: Record<string, string> = {}
   for (const path of git(['-c', 'core.quotepath=off', 'ls-tree', '-r', '-z', '--name-only', commit]).split('\0').filter(Boolean)) files[path] = git(['cat-file', 'blob', `${commit}:${path}`])
-  return { files, fsck: git(['fsck', '--strict', '--no-dangling']), log: git(['log', '--format=%an <%ae> %aI%n%B', commit]) }
+  return { files, fsck: git(['fsck', '--strict', '--no-dangling']), log: git(['log', '--format=%an <%ae> %at%n%B', commit]) }
 }
 
 describe('a repository that Git accepts', () => {
@@ -66,7 +66,7 @@ describe('a repository that Git accepts', () => {
       expect(Object.keys(files).length).toBe(r.facts.objects + OWN_FILES.size)
       expect(files['README.md']).toContain('Nobody can push to it')
       expect(JSON.parse(files['manifest.json']!).database).toBe(r.facts.database)
-      expect(log).toContain('Nexgile <import@nexgile.invalid> 2026-12-22T10:00:00+00:00')
+      expect(log).toContain(`Nexgile <import@nexgile.invalid> ${at.getTime() / 1000}`)
       expect(log).toContain('Version 1: ')
       for (const [path, text] of Object.entries(files)) expect({ path, same: text === textOf(r, path) }).toEqual({ path, same: true })
     })
