@@ -398,7 +398,7 @@ test('SPJ-2: an owner archives "Gap check" after confirming, it leaves the home 
   expect(archived).toMatchObject({ key: 'GC', name: 'Gap check', specsCount: 1 })
   expect(Date.parse(archived!.purgeAfter) - Date.parse(archived!.archivedAt)).toBe(30 * 86_400_000)
   await expect(row.locator('time')).toHaveAttribute('datetime', archived!.purgeAfter)
-  await expect(row.locator('time')).toContainText(/^Deleted on /)
+  await expect(row.locator('time')).toContainText(/^Scheduled for deletion on /)
   await expect(row).toContainText('1 spec')
   await expectNoSeriousViolations(page)
   await shot(page, 'spj2-archived-on-home')

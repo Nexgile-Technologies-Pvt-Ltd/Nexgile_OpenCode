@@ -15,13 +15,13 @@
  *
  * Names and descriptions other people chose are React text, never HTML.
  */
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ClipboardCheck, FolderOpen, Gauge, GitCompare, Library, ListChecks, ListTodo, Plug, Scale, Plus } from 'lucide-react'
+import { Archive, CalendarClock, ChevronRight, ClipboardCheck, Clock, FileText, FolderOpen, Gauge, GitCompare, Library, ListChecks, ListTodo, Plug, RotateCcw, Scale, Plus, type LucideIcon } from 'lucide-react'
 import type { SpecArchivedProjectItem, SpecProjectListItem } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { formatDate } from '../../settings/format'
+import { formatDate, formatShortDateTime } from '../../settings/format'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -41,8 +41,41 @@ import { SpecsSearchBar } from '../search/SearchBox'
 import { SharedWithMe } from '../shares/SharedWithMe'
 import { SPECS_CONFLICT_KEYS, specsProblem, type SpecsProblem } from '../specs-errors'
 
-const SHORTCUT = 'inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-raised px-2.5 py-1.5 text-start text-label-sm font-medium hover:bg-fill-hover max-sm:min-h-11 sm:px-3'
-const SHORTCUT_ICON = 'hidden size-4 shrink-0 text-muted-foreground min-[24rem]:block'
+const iconColors = {
+  accent: 'bg-accent-tint text-accent',
+  success: 'bg-success-tint text-success',
+  neutral: 'bg-sunken text-secondary',
+  info: 'bg-info-tint text-info',
+}
+
+interface PageLinkProps {
+  href: string
+  icon: LucideIcon
+  color: keyof typeof iconColors
+  label: string
+  description: string
+}
+
+function PageLink({ icon: Icon, color, label, description, ...props }: PageLinkProps) {
+  const descriptionId = useId()
+  return (
+    <ShellLink
+      {...props}
+      aria-label={label}
+      aria-describedby={descriptionId}
+      className="group flex min-w-0 items-center gap-3 rounded-xl border border-border bg-raised p-3 shadow-lift-1 transition-colors hover:border-accent/40 hover:bg-accent-tint/30 focus-visible:border-accent 2xl:px-4"
+    >
+      <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${iconColors[color]}`}>
+        <Icon aria-hidden="true" className="size-5" strokeWidth={1.75} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 [overflow-wrap:anywhere]">
+        <span className="text-label font-semibold group-hover:text-accent group-focus-visible:text-accent">{label}</span>
+        <span id={descriptionId} className="text-label-sm text-muted-foreground">{description}</span>
+      </span>
+      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-hover:text-accent group-focus-visible:text-accent motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5 rtl:rotate-180 rtl:motion-safe:group-hover:-translate-x-0.5" />
+    </ShellLink>
+  )
+}
 
 /** SPJ-2's Archived section's state: the row being restored, and a refusal under one row. */
 export interface ArchivedProps {
@@ -56,27 +89,28 @@ function ArchivedRow({ item, restoring, busy, problem, onRestore }: { item: Spec
   const { t, i18n } = useTranslation()
   const date = formatDate(item.purgeAfter, i18n.language || 'en') ?? item.purgeAfter
   return (
-    <li className="flex flex-col gap-2 rounded-xl border border-border bg-raised p-4 shadow-lift-1" data-archived-project={item.key}>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+    <li className="flex flex-col gap-2 px-4 py-3 sm:px-5" data-archived-project={item.key}>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="min-w-0 text-label-lg font-semibold [overflow-wrap:anywhere]" {...nameProps(item.name, PROJECT_NAME_MAX)} />
+            <span className="min-w-0 text-label font-semibold [overflow-wrap:anywhere]" {...nameProps(item.name, PROJECT_NAME_MAX)} />
             <KeyBadge projectKey={item.key} />
           </div>
-          <p className="text-label-sm text-muted-foreground">
-            <time dateTime={item.purgeAfter} data-purge-after={item.purgeAfter}>{t('specs.project.archived.deletesOn', { date })}</time>
-            {' · '}
-            {t('specs.project.home.specsCount', { count: item.specsCount })}
-          </p>
+          <p className="text-label-sm text-muted-foreground">{t('specs.project.home.specsCount', { count: item.specsCount })}</p>
         </div>
+        <time className="inline-flex max-w-full items-center gap-2 self-start rounded-lg bg-info-tint px-2.5 py-1.5 text-label-sm font-medium text-info sm:self-center" dateTime={item.purgeAfter} data-purge-after={item.purgeAfter}>
+          <CalendarClock aria-hidden="true" className="size-4 shrink-0" />
+          {t('specs.project.archived.deletesOn', { date })}
+        </time>
         <SecondaryButton
-          className="min-h-10 self-start sm:self-auto"
+          className="min-h-10 shrink-0 gap-2 rounded-lg border-accent/30 text-accent enabled:hover:bg-accent-tint"
           onClick={onRestore}
           disabled={busy}
           aria-disabled={busy}
           aria-label={t('specs.project.archived.restoreOf', { name: item.name })}
           data-restore-project={item.key}
         >
+          <RotateCcw aria-hidden="true" className="size-4 shrink-0" />
           {restoring ? t('specs.project.archived.restoring') : t('specs.project.archived.restore')}
         </SecondaryButton>
       </div>
@@ -90,12 +124,20 @@ export function ArchivedProjects({ snapshot, restoringId, problem, onRestore }: 
   const { t } = useTranslation()
   if (snapshot.status !== 'ready' || snapshot.items.length === 0) return null
   return (
-    <section aria-labelledby="specs-archived-heading" className="flex flex-col gap-3" data-archived-projects="">
-      <div className="flex flex-col gap-1">
-        <h2 id="specs-archived-heading" className="text-label-lg font-semibold">{t('specs.project.archived.title')}</h2>
-        <p className="text-label-sm text-muted-foreground">{t('specs.project.archived.description')}</p>
+    <section aria-labelledby="specs-archived-heading" className="rounded-xl border border-border bg-raised shadow-lift-1" data-archived-projects="">
+      <div className="flex items-start gap-3 p-4 sm:px-5">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-sunken text-secondary">
+          <Archive aria-hidden="true" className="size-5" />
+        </span>
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <h2 id="specs-archived-heading" className="text-label-lg font-semibold">{t('specs.project.archived.title')}</h2>
+            {snapshot.complete && !snapshot.truncated && snapshot.error === null && <span className="rounded-full bg-sunken px-2 py-0.5 text-caption text-secondary">{snapshot.items.length}</span>}
+          </div>
+          <p className="text-label-sm text-muted-foreground">{t('specs.project.archived.description')}</p>
+        </div>
       </div>
-      <ul className="flex flex-col gap-2" data-archived-list="">
+      <ul className="divide-y divide-border border-t border-border" data-archived-list="">
         {snapshot.items.map(item => (
           <ArchivedRow
             key={item.id}
@@ -133,33 +175,46 @@ export interface SpecsHomeViewProps {
   compareOn?: boolean
 }
 
+const PROJECT_COLUMNS = 'md:grid-cols-[minmax(0,1fr)_minmax(6rem,12%)_minmax(7rem,14%)_minmax(10rem,18%)_1rem] md:gap-x-4 md:px-5'
+
 function ProjectRow({ project, orgSlug, now }: { project: SpecProjectListItem; orgSlug: string; now: number }) {
   const { t, i18n } = useTranslation()
   const href = projectPath(orgSlug, project.key)
   const nameId = `project-${project.id}-name`
   const last = relativeTime(project.lastActivityAt, now, i18n.language || 'en')
+  const activityDate = formatShortDateTime(project.lastActivityAt, i18n.language || 'en')
   return (
-    <li className="flex min-w-0 flex-col gap-3 px-4 py-3 [overflow-wrap:anywhere] md:flex-row md:items-center md:justify-between md:gap-6 md:px-5 md:py-4" data-project-row={project.key}>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <ShellLink href={href} id={nameId} className="min-w-0 text-label-lg font-semibold underline-offset-4 hover:text-accent hover:underline" data-project-link="">
-            <span {...nameProps(project.name, PROJECT_NAME_MAX)} />
-          </ShellLink>
-          <KeyBadge projectKey={project.key} />
-          {project.switchedOff && <SwitchedOffBadge switchedOff={project.switchedOff} />}
+    <li className={`group relative grid grid-cols-[minmax(0,1fr)_1rem] items-center gap-3 px-4 py-3 transition-colors hover:bg-accent-tint/30 focus-within:bg-accent-tint/30 ${PROJECT_COLUMNS}`} data-project-row={project.key}>
+      <div className="flex min-w-0 items-center gap-3 [overflow-wrap:anywhere]">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-tint text-accent">
+          <FolderOpen aria-hidden="true" className="size-5" strokeWidth={1.75} />
+        </span>
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <ShellLink href={href} id={nameId} title={activityDate ? `${t('specs.project.home.columnActivity')} · ${activityDate}` : undefined} className="min-w-0 text-label font-semibold after:absolute after:inset-0 group-hover:text-accent focus-visible:text-accent" data-project-link="">
+              <span {...nameProps(project.name, PROJECT_NAME_MAX)} />
+            </ShellLink>
+            <KeyBadge projectKey={project.key} />
+            {project.switchedOff && <SwitchedOffBadge switchedOff={project.switchedOff} />}
+          </div>
+          {project.description && <p className="line-clamp-2 text-label-sm text-muted-foreground" {...nameProps(project.description, 200)} />}
         </div>
-        {project.description && <p className="line-clamp-2 text-label-sm text-muted-foreground" {...nameProps(project.description, 200)} />}
       </div>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-label-sm max-md:border-t max-md:border-border max-md:pt-2 md:w-60 md:shrink-0 md:grid-cols-3">
-        <dt className="text-muted-foreground md:sr-only">{t('specs.project.home.columnSpecs')}</dt>
-        <dd data-specs-count={project.specsCount}>{t('specs.project.home.specsCount', { count: project.specsCount })}</dd>
-        <dt className="text-muted-foreground md:sr-only">{t('specs.project.home.columnRole')}</dt>
+      <dl className="col-span-2 row-start-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-label-sm md:contents">
+        <dt className="sr-only">{t('specs.project.home.columnSpecs')}</dt>
+        <dd className="flex items-center gap-1.5" data-specs-count={project.specsCount}>
+          <FileText aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          {t('specs.project.home.specsCount', { count: project.specsCount })}
+        </dd>
+        <dt className="sr-only">{t('specs.project.home.columnRole')}</dt>
         <dd><RoleBadge role={project.myRole} /></dd>
-        <dt className="text-muted-foreground md:sr-only">{t('specs.project.home.columnActivity')}</dt>
-        <dd className="text-muted-foreground">
+        <dt className="sr-only">{t('specs.project.home.columnActivity')}</dt>
+        <dd className="flex items-center gap-1.5 text-muted-foreground">
+          <Clock aria-hidden="true" className="size-4 shrink-0" />
           <time dateTime={project.lastActivityAt}>{last ?? ''}</time>
         </dd>
       </dl>
+      <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground group-hover:text-accent rtl:rotate-180" />
     </li>
   )
 }
@@ -171,7 +226,7 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
   const projects = sortProjects(snapshot.items)
   const problem = snapshot.error ? specsProblem(snapshot.error) : null
   const newButton = (
-    <PrimaryButton className="min-h-11 gap-2 rounded-[0.625rem] font-semibold transition-[filter] enabled:hover:brightness-95" onClick={() => navigateShell(newProjectPath(orgSlug))} data-new-project="">
+    <PrimaryButton className="min-h-10 max-w-full shrink-0 gap-2 rounded-lg font-semibold [overflow-wrap:anywhere] transition-[filter] enabled:hover:brightness-95 max-[30rem]:min-h-11" onClick={() => navigateShell(newProjectPath(orgSlug))} data-new-project="">
       <Plus aria-hidden="true" className="size-4 shrink-0" />
       {t('specs.project.home.newProject')}
     </PrimaryButton>
@@ -179,53 +234,27 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
   return (
     <div className="flex w-full flex-col gap-4 px-4 pt-3 pb-4 font-sans text-foreground sm:gap-7 sm:px-8 sm:pt-6 sm:pb-10" data-specs-home="">
       <div>
-        <div className="flex flex-col gap-3 sm:gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-8">
-          <div className="flex min-w-0 flex-col gap-2">
-            <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none">{t('specs.project.home.title')}</h1>
-            <p className="text-label text-muted-foreground [overflow-wrap:anywhere] sm:text-copy">{t('specs.project.home.description', { org: orgName })}</p>
-          </div>
-          <div className="flex min-w-0 flex-col gap-3 lg:items-end">
-            {search}
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center lg:justify-end">
-              <ShellLink href={myWorkPath(orgSlug)} className={SHORTCUT} data-my-work-link="">
-                <ListTodo aria-hidden="true" className={SHORTCUT_ICON} />
-                {t('specs.views.myWork.title')}
-              </ShellLink>
-              <ShellLink href={connectAgentPath(orgSlug)} className={SHORTCUT} data-connect-agent-link="">
-                <Plug aria-hidden="true" className={SHORTCUT_ICON} />
-                {t('specs.connectAgent.title')}
-              </ShellLink>
-              <ShellLink href={skillsLibraryPath(orgSlug)} className={SHORTCUT} data-skills-library-link="">
-                <Library aria-hidden="true" className={SHORTCUT_ICON} />
-                {t('specs.skillsLibrary.title')}
-              </ShellLink>
-              <ShellLink href={standardsPath(orgSlug)} className={SHORTCUT} data-standards-link="">
-                <Scale aria-hidden="true" className={SHORTCUT_ICON} />
-                {t('specs.standards.title')}
-              </ShellLink>
-              <ShellLink href={orgQualityPath(orgSlug)} className={SHORTCUT} data-quality-questions-link="">
-                <Gauge aria-hidden="true" className={SHORTCUT_ICON} />
-                {t('specs.quality.entries.title')}
-              </ShellLink>
-              <ShellLink href={orgTopicsPath(orgSlug)} className={SHORTCUT} data-org-topics-link="">
-                <ListChecks aria-hidden="true" className={SHORTCUT_ICON} />
-                {t('specs.topics.own.title')}
-              </ShellLink>
-              {controlsOn && (
-                <ShellLink href={orgControlsPath(orgSlug)} className={SHORTCUT} data-org-controls-link="">
-                  <ClipboardCheck aria-hidden="true" className={SHORTCUT_ICON} />
-                  {t('specs.controls.org.title')}
-                </ShellLink>
-              )}
-              {compareOn && (
-                <ShellLink href={compareSystemsPath(orgSlug)} className={SHORTCUT} data-compare-systems-link="">
-                  <GitCompare aria-hidden="true" className={SHORTCUT_ICON} />
-                  {t('specs.compareSystems.title')}
-                </ShellLink>
-              )}
+        <div className="flex flex-col gap-3 sm:gap-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-6">
+            <div className="flex min-w-0 flex-col gap-1 lg:max-w-[50%]">
+              <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold tracking-tight outline-none">{t('specs.project.home.title')}</h1>
+              <p className="text-label text-muted-foreground [overflow-wrap:anywhere] sm:text-copy">{t('specs.project.home.description', { org: orgName })}</p>
+            </div>
+            <div className="flex min-w-0 flex-col gap-2 min-[30rem]:flex-row min-[30rem]:items-center sm:gap-3 lg:flex-1 lg:justify-end">
+              {search && <div className="min-w-0 max-w-md min-[30rem]:flex-1">{search}</div>}
               {mayCreate && projects.length > 0 && newButton}
             </div>
           </div>
+          <nav aria-label={t('specs.project.home.title')} className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none xl:grid-rows-2">
+            <PageLink href={myWorkPath(orgSlug)} icon={ListTodo} color="accent" label={t('specs.views.myWork.title')} description={t('specs.project.home.pages.myWork')} data-my-work-link="" />
+            <PageLink href={connectAgentPath(orgSlug)} icon={Plug} color="neutral" label={t('specs.connectAgent.title')} description={t('specs.project.home.pages.connect')} data-connect-agent-link="" />
+            <PageLink href={skillsLibraryPath(orgSlug)} icon={Library} color="success" label={t('specs.skillsLibrary.title')} description={t('specs.project.home.pages.skills')} data-skills-library-link="" />
+            <PageLink href={standardsPath(orgSlug)} icon={Scale} color="info" label={t('specs.standards.title')} description={t('specs.project.home.pages.standards')} data-standards-link="" />
+            <PageLink href={orgQualityPath(orgSlug)} icon={Gauge} color="success" label={t('specs.quality.entries.title')} description={t('specs.project.home.pages.quality')} data-quality-questions-link="" />
+            <PageLink href={orgTopicsPath(orgSlug)} icon={ListChecks} color="accent" label={t('specs.topics.own.title')} description={t('specs.project.home.pages.topics')} data-org-topics-link="" />
+            {controlsOn && <PageLink href={orgControlsPath(orgSlug)} icon={ClipboardCheck} color="info" label={t('specs.controls.org.title')} description={t('specs.project.home.pages.controls')} data-org-controls-link="" />}
+            {compareOn && <PageLink href={compareSystemsPath(orgSlug)} icon={GitCompare} color="neutral" label={t('specs.compareSystems.title')} description={t('specs.project.home.pages.compare')} data-compare-systems-link="" />}
+          </nav>
         </div>
         <div aria-live="polite" data-home-notice="">
           {notice && (
@@ -251,9 +280,17 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
         </section>
       )}
       {snapshot.status === 'ready' && projects.length > 0 && (
-        <section aria-labelledby="specs-projects-heading" className="flex min-w-0 flex-col gap-3">
-          <h2 id="specs-projects-heading" className="text-label-lg font-semibold">{t('specs.project.home.listLabel')}</h2>
-          <ul className="divide-y divide-border rounded-xl border border-border bg-raised shadow-lift-1" data-projects-list="" data-ready={snapshot.complete ? '' : undefined}>
+        <section aria-labelledby="specs-projects-heading" className="min-w-0 overflow-hidden rounded-xl border border-border bg-raised shadow-lift-1">
+          <div className={`grid items-center border-b border-border bg-sunken/60 px-4 py-3 text-label-sm font-medium text-muted-foreground ${PROJECT_COLUMNS}`}>
+            <div className="flex items-center gap-2">
+              <h2 id="specs-projects-heading" className="text-label-lg font-semibold text-foreground">{t('specs.project.home.listLabel')}</h2>
+              {snapshot.complete && !snapshot.truncated && snapshot.error === null && <span className="rounded-full bg-accent-tint px-2 py-0.5 text-caption text-accent">{projects.length}</span>}
+            </div>
+            <span aria-hidden="true" className="hidden md:block">{t('specs.project.home.columnSpecs')}</span>
+            <span aria-hidden="true" className="hidden md:block">{t('specs.project.home.columnRole')}</span>
+            <span aria-hidden="true" className="hidden md:block">{t('specs.project.home.columnActivity')}</span>
+          </div>
+          <ul className="divide-y divide-border" data-projects-list="" data-ready={snapshot.complete ? '' : undefined}>
             {projects.map(project => <ProjectRow key={project.id} project={project} orgSlug={orgSlug} now={now} />)}
           </ul>
         </section>

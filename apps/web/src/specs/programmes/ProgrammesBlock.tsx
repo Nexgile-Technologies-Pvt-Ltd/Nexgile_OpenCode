@@ -5,7 +5,7 @@
  */
 import { useMemo, useSyncExternalStore, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Network, Plus } from 'lucide-react'
+import { ChevronRight, Network, Plus } from 'lucide-react'
 import type { ProgrammeListItem } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -25,33 +25,43 @@ export function ProgrammesView({ orgSlug, snapshot, mayCreate, onRetry }: { orgS
   if (snapshot.status === 'loading') return null
   if (items.length === 0 && snapshot.error === null && !mayCreate) return null
   return (
-    <section aria-labelledby="specs-programmes-heading" className="flex min-w-0 flex-col gap-3" data-programmes={items.length}>
-      <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 id="specs-programmes-heading" className="text-label-lg font-semibold">{t('specs.programmes.title')}</h2>
-          <p className="max-w-2xl text-label-sm text-muted-foreground">{t('specs.programmes.intro')}</p>
+    <section aria-labelledby="specs-programmes-heading" className="min-w-0 rounded-xl border border-border bg-raised shadow-lift-1" data-programmes={items.length}>
+      <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-4 sm:px-5">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-success-tint text-success">
+            <Network aria-hidden="true" className="size-5" />
+          </span>
+          <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <h2 id="specs-programmes-heading" className="text-label-lg font-semibold">{t('specs.programmes.title')}</h2>
+              {snapshot.complete && !snapshot.truncated && snapshot.error === null && <span className="rounded-full bg-success-tint px-2 py-0.5 text-caption text-success">{items.length}</span>}
+            </div>
+            <p className="text-label-sm text-muted-foreground">{t('specs.programmes.intro')}</p>
+          </div>
         </div>
         {mayCreate && (
-          <SecondaryButton className="min-h-10 gap-2" onClick={() => navigateShell(newProgrammePath(orgSlug))} data-new-programme="">
+          <SecondaryButton className="min-h-10 shrink-0 gap-2 rounded-lg" onClick={() => navigateShell(newProgrammePath(orgSlug))} data-new-programme="">
             <Plus aria-hidden="true" className="size-4 shrink-0" />
             {t('specs.programmes.new.open')}
           </SecondaryButton>
         )}
       </div>
-      <SpecsProblemNotice problem={snapshot.error === null ? null : programmeProblem(snapshot.error)} onRetry={onRetry} />
+      {snapshot.error !== null && <div className="px-4 pb-4 sm:px-5"><SpecsProblemNotice problem={programmeProblem(snapshot.error)} onRetry={onRetry} /></div>}
       {items.length > 0 && (
-        <ul className="divide-y divide-border rounded-xl border border-border bg-raised shadow-lift-1" data-programmes-list="">
+        <ul className="divide-y divide-border border-t border-border" data-programmes-list="">
           {items.map(p => (
-            <li key={p.id} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 md:px-5" data-programme-row={p.key}>
-              <Network aria-hidden="true" className="size-4 shrink-0 text-accent" />
-              <div className="flex min-w-0 flex-1 basis-48 flex-wrap items-center gap-2">
-                <ShellLink href={programmePath(orgSlug, p.key)} className="min-w-0 text-label-lg font-semibold underline-offset-4 wrap-anywhere hover:text-accent hover:underline" data-programme-link="">
+            <li key={p.id} className="group relative grid min-w-0 grid-cols-[minmax(0,1fr)_1rem] items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors hover:bg-accent-tint/30 focus-within:bg-accent-tint/30 sm:grid-cols-[minmax(0,1fr)_auto_1rem] sm:px-5" data-programme-row={p.key}>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <ShellLink href={programmePath(orgSlug, p.key)} className="min-w-0 text-label font-semibold wrap-anywhere after:absolute after:inset-0 group-hover:text-accent focus-visible:text-accent" data-programme-link="">
                   <span {...nameProps(p.name, PROJECT_NAME_MAX)} />
                 </ShellLink>
                 <KeyBadge projectKey={p.key} />
               </div>
-              <span className="text-label-sm" data-programme-projects={p.projectsCount}>{t('specs.programmes.projectsCount', { count: p.projectsCount })}</span>
-              <RoleBadge role={p.myRole} />
+              <div className="flex flex-wrap items-center gap-3 max-sm:col-span-2 max-sm:row-start-2 sm:gap-6">
+                <span className="text-label-sm text-muted-foreground" data-programme-projects={p.projectsCount}>{t('specs.programmes.projectsCount', { count: p.projectsCount })}</span>
+                <RoleBadge role={p.myRole} />
+              </div>
+              <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground group-hover:text-accent rtl:rotate-180" />
             </li>
           ))}
         </ul>

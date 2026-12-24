@@ -51,7 +51,7 @@ describe('the Archived section of the Specs home', () => {
     expect(html).toContain('aria-labelledby="specs-archived-heading"')
     expect(text).toContain(en('specs.project.archived.title'))
     expect(text).toContain('Gap check')
-    expect(text).toContain('Deleted on Dec 31, 2026')
+    expect(text).toContain('Scheduled for deletion on Dec 31, 2026')
     expect(html).toContain('dateTime="2026-12-31T10:00:00.000Z"')
     expect(text).toContain('2 specs')
     expect(text).toContain('1 spec')
