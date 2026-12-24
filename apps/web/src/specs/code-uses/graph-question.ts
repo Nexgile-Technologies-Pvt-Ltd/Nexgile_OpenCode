@@ -88,13 +88,18 @@ export abstract class GraphQuestion<A extends GraphAnswer, S extends GraphSnapsh
       if (mine !== this.round) return
       this.late = quiet && answer.state === 'unavailable' && answer.reason === 'timeout' ? this.late + 1 : 0
       if (this.late > 0 && this.late <= LATE_ANSWERS) return this.waitFor()
+      // The machine still looks: for the person it is one question, and nothing of it is refused
+      if (answer.state === 'looking') {
+        this.set({ asking: true, problem: null }, this.shown(null))
+        return this.waitFor()
+      }
       this.set({ asking: false, problem: null }, this.shown(answer))
       if (answer.state === 'starting' || answer.state === 'building') this.waitFor()
     } catch (error) {
       if (mine !== this.round) return
       const problem = usesProblem(error)
       // While it waits for the machine, a question that did not get through is asked again
-      if (quiet && problem.retryable && this.snap.answer) return this.waitFor()
+      if (quiet && problem.retryable && (this.snap.answer || this.snap.asking)) return this.waitFor()
       this.set({ problem, asking: false }, this.shown(null))
     }
   }

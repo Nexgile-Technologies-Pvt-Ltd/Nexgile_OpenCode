@@ -70,6 +70,7 @@ describe('looking at a repository', () => {
       return looked()
     }
     expect(await seen(() => ({ state: 'building', current: 3, total: 9 }))).toEqual({ state: 'building', current: 3, total: 9 })
+    expect(await seen(() => ({ state: 'building', phase: 'looking', current: 0, total: 0 }))).toEqual({ state: 'looking' })
     expect(await seen(() => ({ state: 'failed', code: 'too_large' }))).toEqual({ state: 'no_graph', reason: 'too_large' })
     expect(await seen(() => ({ state: 'error', code: 'timeout' }))).toEqual({ state: 'unavailable', reason: 'timeout' })
     expect(await seen(() => { throw new RunnerCallError('timeout', 'made up') })).toEqual({ state: 'unavailable', reason: 'timeout' })

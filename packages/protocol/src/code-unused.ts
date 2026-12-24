@@ -6,6 +6,9 @@
  *
  * As `codeGraph:uses` (code-uses.ts): names, files and lines, never source, and no graph is an answer too. The runner checks
  * the request first (`checkCodeUnusedRequest`). Browser-safe: types and checks only.
+ *
+ * A look takes seconds for a small repository and a minute for one of 6,000 files. The runner does not keep the caller waiting
+ * for that: it answers `building` with the phase `looking`, goes on, and has the answer for whoever asks again.
  */
 import { record, repositoryOf } from './code-request'
 import type { CodeSettingsAnswer } from './code-settings'
@@ -54,6 +57,7 @@ export type CodeUnusedAnswer =
     /** Not everything was looked at, or the lists have more. */
     cut: boolean
   }
+  | { state: 'building'; phase: 'looking'; current: 0; total: 0 }
   | Exclude<CodeSettingsAnswer, { state: 'answered' }>
 
 /** Checks a `codeGraph:unused` request. */

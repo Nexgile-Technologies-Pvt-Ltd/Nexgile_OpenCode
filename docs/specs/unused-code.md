@@ -40,8 +40,9 @@ string. Before anything is listed, every file of the repository is searched for 
 **Named somewhere, so not claimed**, with the place, and stays in a run. Comments and texts for people do not count. A name that is put
 together while the code runs, or that is only in the data of the real database, cannot be found: import a list from production.
 
-Triggers, tables and paragraphs of a COBOL program are never listed. A repository with more than 50,000 files, or one that takes longer
-than a few seconds to search, is looked at in part, and the page says so.
+Triggers, tables and paragraphs of a COBOL program are never listed. A look takes seconds for a small repository and a minute or two for
+one of thousands of files; the page waits for it and shows what it found. A repository with more than 50,000 files, or one whose files
+take longer than a minute to search, is looked at in part, and the page says so.
 
 ## Say what production called
 
@@ -121,7 +122,7 @@ look is more than a day old, its machine is awake, and you may edit the project'
 | Route | |
 | --- | --- |
 | `GET /api/v1/orgs/:orgId/spec-projects/:projectId/unused-code?repository=&view=&search=&offset=` | what is known of one repository: the last look, the lists, the counts, what a run leaves out, and 50 pieces of code of a `view` (`probably_unused`, `candidate`, `not_seen`, `used`, `kept`) |
-| `POST …/unused-code/look` with `repository` | looks at the code; the answer says why there is none (`asleep`, `building`, `no_graph`, …) |
+| `POST …/unused-code/look` with `repository` | looks at the code; the answer says why there is none (`asleep`, `building`, `no_graph`, …), or that a large repository is still being looked through (`looking`): ask again |
 | `PUT …/unused-code/kept` with `repository`, `file`, `name`, `in`, `kept` | puts a piece of code back, or takes that back |
 | `POST …/unused-code/lists/check` with `file` | what the file holds; stores nothing |
 | `POST …/unused-code/lists` with `file`, `name`, `kind`, `from`, `to` | imports it; takes an `Idempotency-Key` |

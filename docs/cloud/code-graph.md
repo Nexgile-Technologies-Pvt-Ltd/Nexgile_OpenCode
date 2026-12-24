@@ -84,10 +84,12 @@ the files of the checkout beside the graph, at most 50,000 of up to 1 MB each an
 is the engine's own report of functions, classes and files that nothing reaches; it knows what a framework, a test runner and an entry
 point start. It says nothing of a database's routines and of mainframe programs, so those have a rule of their own: nothing is linked to
 one, and its name is written nowhere else. Then every file of the checkout is searched for the names, at most 50,000 of up to 1 MB each and
-for 9 seconds: what a row of data, a file of settings or a string names is not claimed and is listed apart with the place (`named`, at
+for a minute, counted from when the engine's report is made (half a minute for 6,000 files): what a row of data, a file of settings or a string names is not claimed and is listed apart with the place (`named`, at
 most 100). What only unused code uses is unused too, up to twelve steps deep. Triggers, tables and paragraphs are never listed. The answer also has the
 routes, jobs, programs and routines that are not claimed (`startable`, at most 3,000), so that a list of what production called can say
-of them that they did not run. Names, files and lines only ([unused-code.md](../specs/unused-code.md)).
+of them that they did not run. Names, files and lines only ([unused-code.md](../specs/unused-code.md)). It has a reading process of its own,
+so that other questions do not wait behind it, and at most 10 minutes. A caller waits 8 seconds: then the runner answers `building` with the
+phase `looking`, goes on, and keeps the answer 10 minutes for whoever asks again.
 
 **Batch jobs.** The page of a plan of batch jobs (DBR-6) and the agent ask for the jobs of the code (`codeGraph:jobs`,
 `packages/code-graph/host/jobs.cjs`): each JCL job with the data files that its steps read and write and the programs that they

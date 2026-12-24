@@ -87,6 +87,8 @@ export interface CodeGraphsOptions {
   readerIdleMs?: number
   readerHeapMb?: number
   answerTimeoutMs?: number
+  /** How long a look through a whole repository (`unused`) may take. */
+  lookTimeoutMs?: number
   /** Graphs nobody asked about for this long are deleted. */
   unusedMs?: number
   /** Free space a build must leave on the store's disk. */
@@ -130,6 +132,10 @@ const USED_FILE = 'used'
 const DAY = 24 * 60 * 60_000
 /** A folder that could not be deleted is tried again after this long, then after twice as long each time. */
 const FIRST_DELETE_RETRY_MS = 50
+/** A minute for a repository of 6,000 files on a machine that does other work as well. */
+const LOOK_TIMEOUT_MS = 10 * 60_000
+/** Looks are rare, and the memory of their process is needed for other work. */
+const LOOKER_IDLE_MS = 10_000
 const LAST_DELETE_RETRY_MS = 15_000
 const FIRST_RETRY_MS = 10 * 60_000
 /** `follow` keeps a graph up to date for this long after the last question. */
@@ -152,20 +158,26 @@ export class CodeGraphs {
   private working = false
   private disposed = false
   private readonly reader: GraphReader
+  /** Looks through a whole repository, in a process of its own: a question is answered in order, and one here takes a minute. */
+  private readonly looker: GraphReader
   private readonly now: () => number
 
   constructor(private readonly options: CodeGraphsOptions) {
     this.now = options.now ?? Date.now
     mkdirSync(options.storeDir, { recursive: true, mode: 0o700 })
-    this.reader = new GraphReader({
+    const reader = {
       runtime: options.runtime,
       ...(options.launcher !== undefined ? { launcher: options.launcher } : {}),
       cwd: options.storeDir,
       ...(options.readerHeapMb ? { heapMb: options.readerHeapMb } : {}),
+      onExit: () => this.options.log?.('code_graph.reader', { result: 'ended' }, 'warn'),
+    }
+    this.reader = new GraphReader({
+      ...reader,
       ...(options.readerIdleMs ? { idleMs: options.readerIdleMs } : {}),
       ...(options.answerTimeoutMs ? { answerTimeoutMs: options.answerTimeoutMs } : {}),
-      onExit: () => this.options.log?.('code_graph.reader', { result: 'ended' }, 'warn'),
     })
+    this.looker = new GraphReader({ ...reader, idleMs: LOOKER_IDLE_MS, answerTimeoutMs: options.lookTimeoutMs ?? LOOK_TIMEOUT_MS })
   }
 
   private graph(root: CodeGraphRoot): Graph {
@@ -302,7 +314,8 @@ export class CodeGraphs {
       this.updateWhenOld(graph, manifest)
     }
     this.touch(graph)
-    const once = () => this.reader.ask({ database: graphDatabase(graph.store, manifest!), view, tool, args })
+    const reader = tool === 'unused' ? this.looker : this.reader
+    const once = () => reader.ask({ database: graphDatabase(graph.store, manifest!), view, tool, args })
     let answer = await once()
     if (!answer.ok && answer.code === 'engine_error') {
       // A newer graph may have replaced the file between the two steps, or the process ended: once more, afresh
@@ -525,6 +538,7 @@ export class CodeGraphs {
   /** Deletes every graph and stops what runs: the person turned code graphs off. A later question starts anew. */
   clear(): void {
     this.reader.rest()
+    this.looker.rest()
     for (const path of [...this.graphs.keys()]) this.remove(path)
     this.listed.clear()
     this.deleteStores(this.storeNames())
@@ -549,7 +563,7 @@ export class CodeGraphs {
     if (this.leftOverTimer) clearTimeout(this.leftOverTimer)
     this.leftOverTimer = setTimeout(() => {
       // The reader keeps graphs open between questions, and one that was on its way may have opened it again
-      if (this.graphs.size === 0 || !this.reader.busy) this.reader.rest()
+      for (const reader of [this.reader, this.looker]) if (this.graphs.size === 0 || !reader.busy) reader.rest()
       this.deleteStores([...this.leftOver], retryMs * 2)
     }, retryMs)
     this.leftOverTimer.unref?.()
@@ -560,10 +574,10 @@ export class CodeGraphs {
     this.disposed = true
     if (this.leftOverTimer) clearTimeout(this.leftOverTimer)
     this.queue.length = 0
-    const readerEnded = this.reader.close()
+    const readersEnded = [this.reader.close(), this.looker.close()]
     const running = [...this.graphs.values()].flatMap(graph => (graph.build ? [graph] : []))
     for (const graph of running) graph.build?.cancel()
-    await Promise.all([readerEnded, ...running.map(graph => this.finished(graph, 5_000))])
+    await Promise.all([...readersEnded, ...running.map(graph => this.finished(graph, 5_000))])
     for (const graph of this.graphs.values()) for (const waiter of [...graph.waiters]) waiter.done()
   }
 }

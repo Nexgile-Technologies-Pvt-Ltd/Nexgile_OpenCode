@@ -34,3 +34,42 @@ it('asks with the hidden files left out, and answers the code with the graph it 
   expect(await ask({ state: 'failed', code: 'too_large' })).toEqual({ state: 'failed', code: 'too_large' })
   expect(await ask({ state: 'error', code: 'timeout' })).toEqual({ state: 'error', code: 'timeout' })
 })
+
+/** A repository of thousands of files: the look takes longer than a caller waits. */
+function slow() {
+  const looks: Array<(reply: CodeGraphReply) => void> = []
+  const access = {
+    graphs: {
+      status: () => ({ manifest }),
+      files: async () => ['src/a.ts'],
+      ask: () => new Promise<CodeGraphReply>(resolve => looks.push(resolve)),
+    } as unknown as CodeGraphs,
+    locate: () => ({ root: { path: '/index/shop', commit: 'c1' }, view: '/nowhere/acme/shop' }),
+  } as CodeGraphAccess
+  const ask = () => answerCodeUnused(access, { request: { repository: 'acme/shop' }, folder: '/nowhere', workspaceRootPath: '/nowhere' }, { waitMs: 20, keptMs: 10_000, sharedMs: 60 })
+  return { looks, ask }
+}
+
+it('says that a long look goes on, and answers whoever asks again from that same look', async () => {
+  const { looks, ask } = slow()
+  const looking = { state: 'building', phase: 'looking', current: 0, total: 0 } as const
+  expect(await ask()).toEqual(looking)
+  expect(await Promise.all([ask(), ask()])).toEqual([looking, looking])
+  expect(looks).toHaveLength(1)
+  looks[0]!({ state: 'answered', text: JSON.stringify(FOUND), manifest, updating: false })
+  expect((await ask()).state).toBe('answered')
+  expect((await ask()).state).toBe('answered')
+  expect(looks).toHaveLength(1)
+  // Once it was told, it is looked at anew
+  await Bun.sleep(80)
+  expect(await ask()).toEqual(looking)
+  expect(looks).toHaveLength(2)
+})
+
+it('tells who asks again that a long look failed, instead of starting it over', async () => {
+  const { looks, ask } = slow()
+  expect((await ask()).state).toBe('building')
+  looks[0]!({ state: 'error', code: 'timeout' })
+  expect(await ask()).toEqual({ state: 'error', code: 'timeout' })
+  expect(looks).toHaveLength(1)
+})

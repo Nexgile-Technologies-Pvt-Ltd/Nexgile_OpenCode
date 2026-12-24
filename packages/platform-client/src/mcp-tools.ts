@@ -4445,7 +4445,7 @@ const GetCodeCoverageOutput = z.strictObject({
         z.strictObject({
           repository: z.string().max(512),
           /** `known`, or why nothing is known: the states of `specs.unusedCode.look`, and `not_looked`. */
-          state: z.enum(['known', 'not_looked', 'asleep', 'starting', 'not_fetched', 'building', 'no_graph', 'unavailable']),
+          state: z.enum(['known', 'not_looked', 'asleep', 'looking', 'starting', 'not_fetched', 'building', 'no_graph', 'unavailable']),
           commit: z.string().max(64).nullable(),
           lookedAt: Timestamp.nullable(),
           /** The lists of production that the project has. */

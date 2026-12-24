@@ -54,7 +54,7 @@ describe('the code that is probably never used, for an agent', () => {
 
   test('nothing found, and every reason why nothing is known', () => {
     expect(text(known([], []))).toEndWith('- acme/shop, looked at on 2026-12-23: nothing.')
-    for (const state of ['not_looked', 'asleep', 'starting', 'not_fetched', 'building', 'no_graph', 'unavailable'] as const) expect(text({ ...known([], []), state })).toMatch(/\n- acme\/shop: [^:]+(?:: [^:]+)?\.$/)
+    for (const state of ['not_looked', 'asleep', 'looking', 'starting', 'not_fetched', 'building', 'no_graph', 'unavailable'] as const) expect(text({ ...known([], []), state })).toMatch(/\n- acme\/shop: [^:]+(?:: [^:]+)?\.$/)
   })
 
   test('long lists are cut and say how many more there are; a name of the code cannot close its code span', () => {

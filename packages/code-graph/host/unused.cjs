@@ -31,7 +31,8 @@ const MAX_THINGS = 20_000
 const MAX_FILES = 50_000
 const MAX_BESIDE = 20_000
 const MAX_FILE_BYTES = 1024 * 1024
-const MAX_MS = 9_000
+/** For reading the files, once the engine's reports are made: those take half a minute for 6,000 files. */
+const MAX_MS = 60_000
 const MAX_LINE_CHARS = 4_000
 /** Places of one name; what is named more often is used. */
 const MAX_MENTIONS = 50
@@ -58,7 +59,7 @@ const isTelling = name => /[a-z][A-Z]|[A-Za-z][_-][A-Za-z\d]|[A-Za-z]\d/.test(na
 /** `report`: the engine's `buildDeadCodeReport` and `buildUnreachedFilesReport`. */
 function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesReport }) {
   const { graph, db, hiddenFiles, seen, thingOf, withParts } = reader(entry, view, args.hidden)
-  const until = Date.now() + (Number(args.maxMs) || MAX_MS)
+  let until = Infinity
   let cut = false
   const root = (() => { try { return fs.realpathSync(view) } catch { return null } })()
   const textOf = file => {
@@ -227,6 +228,8 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
     })
   }
   const inGraph = new Set(graph.getFiles().map(file => file.path))
+  // Counted from here: a report of a large repository would use it up, and a name that stands in a file be claimed
+  until = Date.now() + (Number(args.maxMs) || MAX_MS)
   if (anyCase.size + exact.size > 0) {
     const listed = [...inGraph].filter(file => !hiddenFiles.has(file))
     if (listed.length > MAX_FILES) cut = true

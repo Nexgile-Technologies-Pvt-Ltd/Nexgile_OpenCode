@@ -13,8 +13,8 @@ import { countOfAnswer as count, fileOfAnswer as file, filesRead, GraphBuilding,
 import { machineOf, notAnswered, onDemandFor, type ConnectedCode, type NotAnswered } from '../code-uses/machine.ts'
 
 const L = UNUSED_CODE_LIMITS
-/** The code graph's helper answers within 45 seconds or not at all: 8 seconds for a repository of 2,000 files. */
-const LOOK_TIMEOUT_MS = 50_000
+/** The runner answers within 10 seconds, also that it still looks: a repository of 6,000 files takes it a minute. */
+const LOOK_TIMEOUT_MS = 13_000
 
 export type LookDeps = Pick<AppDeps, 'db' | 'flags' | 'logger'> & Parameters<typeof callCodeIndex>[0]
 
@@ -23,6 +23,11 @@ const own = { name: name.refine((s) => s.trim() !== ''), what: textOfAnswer(40),
 const Found = z.object({ ...own, lines: count, why: z.enum(REASONS as [(typeof REASONS)[number], ...typeof REASONS]), by: name.nullable(), whole: z.boolean() })
 const Startable = z.object({ ...own, used: z.boolean(), runs: z.object({ name, file, line: count }).nullable().catch(null) })
 const Named = z.object({ name: own.name, what: own.what, in: own.in, file, line: count, at: z.object({ file: file.nullable(), line: count.nullable() }) })
+
+/** The look goes on, and its answer is there for the next question. */
+export interface StillLooking {
+  state: 'looking'
+}
 
 const RunnerAnswer = z.discriminatedUnion('state', [
   z.object({
@@ -59,11 +64,11 @@ export interface LookAnswer {
 }
 
 /** The runner's answer, checked; null when it does not read. */
-export function lookAnswer(raw: unknown): LookAnswer | NotAnswered | null {
+export function lookAnswer(raw: unknown): LookAnswer | StillLooking | NotAnswered | null {
   const read = RunnerAnswer.safeParse(raw)
   if (!read.success) return null
   const a = read.data
-  if (a.state === 'building') return filesRead(a)
+  if (a.state === 'building') return a.phase === 'looking' ? { state: 'looking' } : filesRead(a)
   if (a.state === 'failed') return { state: 'no_graph', reason: a.code }
   if (a.state === 'error') return { state: 'unavailable', reason: a.code === 'timeout' ? 'timeout' : 'no_answer' }
   const { graph, ...rest } = a
@@ -71,7 +76,7 @@ export function lookAnswer(raw: unknown): LookAnswer | NotAnswered | null {
 }
 
 /** `repo`: a repository that is connected to the project, and that the person may read. No transaction is open while the runner is asked. */
-export async function askUnused(deps: LookDeps, of: { orgId: string; projectId: string; userId: string }, repo: ConnectedCode, opts: { timeoutMs?: number } = {}): Promise<LookAnswer | NotAnswered> {
+export async function askUnused(deps: LookDeps, of: { orgId: string; projectId: string; userId: string }, repo: ConnectedCode, opts: { timeoutMs?: number } = {}): Promise<LookAnswer | StillLooking | NotAnswered> {
   const { orgId, projectId, userId } = of
   if (!deps.flags.isEnabled('cloud.code_graph', { orgId })) return { state: 'no_graph', reason: 'off' }
   const machine = await deps.db.withOrg(orgId, (tx) => machineOf(tx, projectId, repo.gitRepositoryId, onDemandFor(deps, orgId)), { userId, name: 'specs.unused_code.machine' })

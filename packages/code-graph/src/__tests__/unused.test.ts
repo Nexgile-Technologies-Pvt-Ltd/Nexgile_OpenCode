@@ -1,10 +1,11 @@
 /** Code that nothing uses (`../host/unused.cjs`, DBR-8), from a graph that the packed engine built of a made-up system. */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import type { UnusedCode } from '../index.ts'
-import { ask, build, hasNode } from './helpers.ts'
+import { ENGINE, graphDatabase, hostFlags, readGraphManifest, type UnusedCode } from '../index.ts'
+import { ask, build, hasNode, host } from './helpers.ts'
 import { UNUSED_SYSTEM } from './unused-system.ts'
 
 const temp = realpathSync(mkdtempSync(join(tmpdir(), 'code-graph-unused-')))
@@ -91,6 +92,24 @@ describe.if(hasNode)('code that nothing uses', () => {
   })
 
   it('says when it had no time to look through everything', async () => {
-    expect((await question({ maxMs: 1 })).cut).toBe(true)
+    expect((await question({ maxMs: -1 })).cut).toBe(true)
   })
+
+  it('still looks through the files when the reports of a large repository took long: what is named there is not claimed', () => {
+    const slowReports = `
+      const path = require('node:path')
+      const load = require('node:module').createRequire(process.argv[1])
+      const engine = path.dirname(load.resolve(process.argv[2] + '/package.json'))
+      const lib = load(engine)
+      const reports = load(path.join(engine, 'dist', 'graph', 'dead-code.js'))
+      const late = report => (...args) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2_000); return report(...args) }
+      const connection = lib.DatabaseConnection.open(process.argv[3], { readOnly: true })
+      const graph = lib.default.fromReadOnly(connection, process.argv[4], { mode: 'shared', readOnly: true })
+      const found = load('./unused.cjs').unusedOf({ graph, db: connection.getDb() }, process.argv[4], { maxMs: 1_900 }, { buildDeadCodeReport: late(reports.buildDeadCodeReport), buildUnreachedFilesReport: reports.buildUnreachedFilesReport })
+      process.stdout.write(JSON.stringify(found))`
+    const run = spawnSync('node', [...hostFlags(512), '-e', slowReports, host, ENGINE.package, graphDatabase(store, readGraphManifest(store)!), root], { encoding: 'utf8', env: { ...process.env, NXGRAPH_WASM_RELAUNCHED: '1', NXGRAPH_NO_DAEMON: '1', NXGRAPH_NO_WATCH: '1' } })
+    const late = JSON.parse(run.stdout) as UnusedCode
+    expect(late.cut).toBe(false)
+    expect(late.found.map(one => one.name.toLowerCase())).not.toContain('from_the_loader')
+  }, 30_000)
 })

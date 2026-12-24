@@ -237,8 +237,12 @@ export const UnusedCode = z.strictObject({
 })
 export type UnusedCode = z.infer<typeof UnusedCode>
 
-/** What came of a look: how much nothing uses, or why there is no answer. */
-export const UnusedCodeLooked = z.discriminatedUnion('state', [z.strictObject({ state: z.literal('answered'), commit: z.string().max(64).nullable(), found: count }), ...CODE_NOT_ANSWERED])
+/** What came of a look: how much nothing uses, that a large repository is still being looked through (ask again), or why there is no answer. */
+export const UnusedCodeLooked = z.discriminatedUnion('state', [
+  z.strictObject({ state: z.literal('answered'), commit: z.string().max(64).nullable(), found: count }),
+  z.strictObject({ state: z.literal('looking') }),
+  ...CODE_NOT_ANSWERED,
+])
 export type UnusedCodeLooked = z.infer<typeof UnusedCodeLooked>
 
 export const KeepUnusedCodeBody = z.strictObject({

@@ -260,4 +260,22 @@ describe('the look', () => {
     expect([store.getSnapshot().answer?.state, looked, waiting.length]).toEqual(['answered', 1, 0])
     expect(asked).toEqual(['specs.unusedCode.look', 'specs.codeUses.start', 'specs.unusedCode.look', 'specs.unusedCode.look'])
   })
+
+  test('at a large repository stays one question for the person until it is answered, also when the network fails for a moment', async () => {
+    const answers: Array<UnusedCodeLooked | Error> = [{ state: 'building', current: 3, total: 9 }, { state: 'looking' }, new PlatformApiError({ status: 0, code: 'network', message: 'gone', routeId: 'r' }), { state: 'looking' }, { state: 'answered', commit: null, found: 3 }]
+    const waiting: Array<() => void> = []
+    let looked = 0
+    const client = { call: async () => { const next = answers.shift()!; if (next instanceof Error) throw next; return next } }
+    const store = new LookStore(client as never, { orgId: 'o', projectId: 'p' }, REPOSITORY, () => looked++, { now: () => 0, after: (_ms, run) => (waiting.push(run), noop), hidden: () => false })
+    await store.ask()
+    expect(store.getSnapshot()).toMatchObject({ answer: { state: 'building' }, asking: false })
+    for (let round = 0; round < 3; round++) {
+      waiting.shift()!()
+      await Bun.sleep(0)
+      expect([store.getSnapshot(), looked]).toEqual([{ answer: null, asking: true, starting: false, problem: null }, 0])
+    }
+    waiting.shift()!()
+    await Bun.sleep(0)
+    expect([store.getSnapshot().asking, looked, waiting.length]).toEqual([false, 1, 0])
+  })
 })

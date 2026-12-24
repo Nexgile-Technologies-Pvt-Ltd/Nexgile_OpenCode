@@ -67,7 +67,7 @@ export async function unusedForAgent(
   for (const repo of repositories) {
     const read = () => deps.db.withOrg(of.orgId, (tx) => knownCode(tx, of.projectId, repo.connectionId), { userId: of.userId, name: 'specs.unused_code.agent' })
     let known = await read()
-    let state: NotAnswered['state'] | 'not_looked' = 'not_looked'
+    let state: Exclude<OfRepository['state'], 'known'> = 'not_looked'
     const timeoutMs = Math.floor(opts.until - performance.now())
     if (opts.mayLook && timeoutMs >= LOOK_LEAST_MS && (!known || deps.now() - known.look.lookedAt.getTime() > DAY_MS)) {
       const looked = await look(deps, of, repo, { timeoutMs })
@@ -83,6 +83,7 @@ const WHY_NOT: Record<Exclude<OfRepository['state'], 'known'>, string> = {
   not_looked: 'nobody looked for such code yet: a person who may edit the documents does it on the page',
   asleep: "the project's agent machine is not running, so the code was not searched",
   not_fetched: "the project's agent machine does not have this repository yet: ask again in some minutes",
+  looking: 'the code is still being looked through: ask again in a minute',
   starting: "the project's agent machine is starting: ask again in a minute",
   building: 'the code graph of this repository is being built: ask again in some minutes',
   no_graph: 'this repository has no code graph, so it is not known',

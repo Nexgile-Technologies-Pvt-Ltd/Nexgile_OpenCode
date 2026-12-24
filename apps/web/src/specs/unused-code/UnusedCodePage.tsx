@@ -183,7 +183,7 @@ export function Summary({ code: { look, leftOut, short, counts }, snapshot, mayL
   const { t } = useTranslation()
   const { answer, asking, starting } = snapshot
   const problem = snapshot.problem && { ...snapshot.problem, key: MACHINE_WORDS[snapshot.problem.key] ?? snapshot.problem.key }
-  const waits = answer !== null && answer.state !== 'answered'
+  const waits = answer !== null && answer.state !== 'answered' && answer.state !== 'looking'
   const LookButton = look ? SecondaryButton : PrimaryButton
   return (
     <section aria-labelledby="unused-summary" aria-busy={asking} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-unused-summary={look ? 'looked' : 'none'}>
@@ -198,6 +198,7 @@ export function Summary({ code: { look, leftOut, short, counts }, snapshot, mayL
       <SpecsProblemNotice problem={problem} />
       {!graphOn && <Notice tone="info">{t('specs.unusedCode.graphOff')}</Notice>}
       <div role="status" className="flex min-w-0 flex-col gap-1 text-label-sm">
+        {asking && !waits && <p data-unused-looking="">{t('specs.unusedCode.look.going')}</p>}
         {look ? (
           <>
             <p data-unused-left-out={leftOut.files}>
