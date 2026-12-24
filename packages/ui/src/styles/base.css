@@ -257,6 +257,10 @@ html[data-font="inter"] {
     animation: ca-fade-out var(--dur-exit) var(--ease-out-subtle) forwards;
   }
 
+  /* A tooltip only names what the pointer is on: a click goes through it, to what lies under it. */
+  [data-radix-popper-content-wrapper]:has(> [data-slot="tooltip-content"]) {
+    pointer-events: none;
+  }
   /* Tooltips: 120ms after the delay; instant inside the skip window (data-state=instant-open). */
   .motion-tooltip[data-state="delayed-open"] {
     animation: ca-pop-in calc(var(--dur-fast) * 0.8) var(--ease-out);

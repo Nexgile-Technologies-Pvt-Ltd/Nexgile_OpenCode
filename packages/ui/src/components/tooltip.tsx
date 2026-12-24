@@ -40,17 +40,35 @@ function Tooltip({ onOpenChange, ...props }: React.ComponentProps<typeof Tooltip
   )
 }
 
+/**
+ * Focus shows the tooltip to a person on the keyboard only. A menu or dialog that closes puts the focus back on
+ * the button that opened it: after a click that would lay the button's name over what was just chosen, and it
+ * stays there until the focus goes elsewhere.
+ */
+export function focusShowsTooltip(el: Pick<Element, "matches">): boolean {
+  try {
+    return el.matches(":focus-visible")
+  } catch {
+    return true
+  }
+}
+
 const TooltipTrigger = React.forwardRef<
   React.ElementRef<typeof TooltipPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Trigger>
->(function TooltipTrigger(props, ref) {
+>(function TooltipTrigger({ onFocus, ...props }, ref) {
   const context = React.useContext(TriggerContext)
   const setRef = React.useCallback((el: HTMLButtonElement | null) => {
     if (context) context.trigger.current = el
     if (typeof ref === "function") ref(el)
     else if (ref) ref.current = el
   }, [context?.trigger, ref])
-  return <TooltipPrimitive.Trigger ref={setRef} {...props} />
+  const handleFocus = (e: React.FocusEvent<HTMLButtonElement>) => {
+    onFocus?.(e)
+    // Radix leaves a focus event alone that was prevented
+    if (!focusShowsTooltip(e.currentTarget)) e.preventDefault()
+  }
+  return <TooltipPrimitive.Trigger ref={setRef} onFocus={handleFocus} {...props} />
 })
 
 /** Room between the edge of the area layers keep clear of and a tooltip opened under it */
