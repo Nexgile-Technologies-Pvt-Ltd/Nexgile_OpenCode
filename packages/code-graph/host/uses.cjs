@@ -270,7 +270,15 @@ function reader({ graph, db }, view, hiddenFiles) {
       if (declared.length > 0 && !(name.includes('.') && name !== wanted && !['calls', 'instantiates'].includes(ref.kind) && !declared.some(thing => plain(thing.first.qualifiedName).endsWith(name)))) continue
       refs.set(name, [...(refs.get(name) ?? []), ref])
     }
-    return [...declared, ...[...refs.values()].map(list => ({ name: list[0].name, first: null, nodes: [], refs: list }))]
+    // A table that only the classes name which stand for it: Hibernate or Entity Framework makes it when the program starts
+    for (const mapped of mappedClasses()) {
+      const name = mapped.schema ? `${mapped.schema}.${mapped.name}` : mapped.name
+      if (![mapped.name, name].includes(wanted) || !seen(graph.getNode(mapped.source))) continue
+      const isIt = other => other === name || other === mapped.name || (!mapped.schema && other.endsWith(`.${mapped.name}`))
+      if (declared.some(thing => ['table', 'view'].includes(what(thing.first)) && isIt(plain(thing.first.qualifiedName))) || [...refs.keys()].some(isIt)) continue
+      refs.set(name, [{ name }])
+    }
+    return [...declared, ...[...refs.values()].map(list => ({ name: list[0].name, first: null, nodes: [], refs: list.filter(ref => ref.source) }))]
   }
 
   let classesRead = null

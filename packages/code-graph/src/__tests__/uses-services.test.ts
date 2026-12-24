@@ -70,6 +70,23 @@ public class Loan {
   private String loanId;
 }
 `,
+  'delays/Delay.java': `package delays;
+
+import jakarta.persistence.*;
+
+@Table(name = "trip_delays", schema = "rail")
+@Entity
+public class Delay {
+  @Id private String id;
+  private int minutes;
+}
+`,
+  'delays/DelayService.java': `package delays;
+
+public class DelayService {
+  public Delay late() { return new Delay(); }
+}
+`,
   'web/member.ts': `import { Entity } from 'typeorm'
 
 @Entity({ name: 'members' })
@@ -146,6 +163,18 @@ describe.skipIf(!hasNode)('what uses a table of a mapped class, and a topic', ()
     expect(lines(members!)).toEqual(['1 uses class Member web/member.ts:3'])
     expect(lines(stars!)).toEqual(['1 uses class Star stars/models.py:6'])
     expect(lines(planets!)).toEqual(['1 uses class Planet stars/models.py:11'])
+  }, 60_000)
+
+  it('a table that no script creates and no SQL names is found by the class that stands for it', async () => {
+    const [bare, whole, minutes, other] = await uses({ symbol: 'trip_delays' }, { symbol: 'RAIL.Trip_Delays' }, { symbol: 'trip_delays', column: 'minutes', steps: 1 }, { symbol: 'archive.trip_delays' })
+    expect(bare!.target).toMatchObject({ name: 'rail.trip_delays', what: 'undeclared', file: null })
+    expect(lines(bare!)).toEqual([
+      '1 uses class Delay delays/Delay.java:5',
+      '2 calls method late delays/DelayService.java:4 through Delay',
+    ])
+    expect(lines(whole!)).toEqual(lines(bare!))
+    expect(lines(minutes!)).toEqual(['1 uses class Delay delays/Delay.java:9'])
+    expect(other!.target).toBeNull()
   }, 60_000)
 
   it('a column of such a table: the class whose lines hold its name', async () => {
