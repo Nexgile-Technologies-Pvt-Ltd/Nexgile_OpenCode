@@ -331,11 +331,14 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
       )}
       <div ref={containerRef} className={status === 'ready' ? 'flex-1 min-h-0' : 'hidden'} />
       {status !== 'ready' && (
-        <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-sm text-muted-foreground text-center">
-          {status === 'loading' && t('workbench.loading')}
-          {status === 'binary' && t('workbench.binaryFile')}
-          {status === 'tooLarge' && t('workbench.fileTooLarge')}
-          {status === 'error' && t('workbench.openFailed', { error: fileErrorText(t, entry?.error ?? '', path) })}
+        <div className="flex-1 min-w-0 flex flex-col items-center justify-center gap-3 p-6 text-sm text-muted-foreground text-center">
+          {/* The error names the file's whole path: broken anywhere, so it stays inside a narrow editor */}
+          <p className="max-w-full wrap-anywhere">
+            {status === 'loading' && t('workbench.loading')}
+            {status === 'binary' && t('workbench.binaryFile')}
+            {status === 'tooLarge' && t('workbench.fileTooLarge')}
+            {status === 'error' && t('workbench.openFailed', { error: fileErrorText(t, entry?.error ?? '', path) })}
+          </p>
           {status === 'error' && <Button type="button" variant="secondary" size="md" onClick={() => { void fileModels.open(path) }}>{t('common.retry')}</Button>}
           {(status === 'binary' || status === 'tooLarge') && onOpenFileExternal && (
             <OpenOutsideButton filePath={path} onOpenExternal={onOpenFileExternal} testId="workbench-open-outside" />

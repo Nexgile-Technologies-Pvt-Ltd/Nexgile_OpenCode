@@ -2566,6 +2566,8 @@ function AppShellContent({
     switch (sessionFilter.kind) {
       case 'flagged':
         return t("sidebar.flagged")
+      case 'archived':
+        return t("sidebar.archived")
       case 'state': {
         const state = effectiveSessionStatuses.find(s => s.id === sessionFilter.stateId)
         return state ? t(`status.${state.id}`, state.label) : t("sidebar.allSessions")
