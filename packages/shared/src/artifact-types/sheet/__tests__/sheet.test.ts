@@ -4,6 +4,8 @@ import {
   applySheetToolEdits,
   isSheetCellPath,
   cellFromInput,
+  cellFromTyping,
+  cellInputText,
   computeSheetContent,
   describeSheetForAgent,
   fillDown,
@@ -74,6 +76,20 @@ describe('input and display', () => {
     expect(cellFromInput('')).toBeUndefined()
     expect(cellFromInput('42', { fmt: 'currency' })).toEqual({ v: 42, fmt: 'currency' })
     expect(cellFromInput('007', { fmt: 'text' })).toEqual({ v: '007', fmt: 'text' })
+  })
+  it('reads a decimal comma in a cell that shows a number, and 25 in a percent cell as 25%', () => {
+    expect(cellFromInput('12,50', { v: 1, fmt: 'currency', cur: 'EUR' })).toEqual({ v: 12.5, fmt: 'currency', cur: 'EUR' })
+    expect(cellFromInput('-1.234,5', { v: 1, fmt: 'number' })).toEqual({ v: -1234.5, fmt: 'number' })
+    expect(cellFromInput('1,2')).toEqual({ v: '1,2' })
+    const share = { v: 0.07, fmt: 'percent' as const }
+    expect(cellInputText(share)).toBe('7%')
+    expect(cellFromTyping(cellInputText(share), share)).toEqual(share)
+    expect(cellFromTyping('25', share)).toEqual({ v: 0.25, fmt: 'percent' })
+    expect(cellFromTyping('12,5', share)).toEqual({ v: 0.125, fmt: 'percent' })
+    expect(cellFromTyping('0.3', share)).toEqual({ v: 0.3, fmt: 'percent' })
+    expect(cellFromTyping('25', { v: 1, fmt: 'number' })).toEqual({ v: 25, fmt: 'number' })
+    // The agent writes the value itself: 1.5 is 150%
+    expect(cellFromInput('1.5', share)).toEqual({ v: 1.5, fmt: 'percent' })
   })
   it('formats values', () => {
     expect(formatCellValue(1650, 'currency', { locale: 'en-US' })).toBe('$1,650.00')

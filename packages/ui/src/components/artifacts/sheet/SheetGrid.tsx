@@ -14,11 +14,12 @@
  */
 
 import * as React from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ArrowDownAZ, ArrowDownZA, ArrowDownToLine, FileSpreadsheet, FileText, Plus } from 'lucide-react'
 import {
   addSheet,
-  cellFromInput,
+  cellFromTyping,
   cellInputText,
   cellKey,
   clearRange,
@@ -178,6 +179,16 @@ interface Editing {
   text: string
   /** Where the person types: in the cell, or in the formula bar */
   in: 'cell' | 'bar'
+  /** Opened for an input method and nothing has arrived yet: leaving the cell keeps what is in it */
+  untouched?: boolean
+}
+
+/** A key that types a character: also € and @ where they are typed with Option (Mac) or AltGr. */
+function typesText(e: React.KeyboardEvent): boolean {
+  if ([...e.key].length !== 1) return false
+  if (e.getModifierState('AltGraph')) return true
+  if (e.metaKey || e.ctrlKey) return false
+  return !e.altKey || !/[a-z0-9 ]/i.test(e.key)
 }
 
 export function SheetGrid({
@@ -331,7 +342,7 @@ export function SheetGrid({
     if (!editing) return
     const key = cellKey(focus.row, focus.col)
     const previous = sheet.cells[key]
-    if (editing.text !== cellInputText(previous)) change(setCell(content, activeIndex, key, cellFromInput(editing.text, previous)))
+    if (!editing.untouched && editing.text !== cellInputText(previous)) change(setCell(content, activeIndex, key, cellFromTyping(editing.text, previous)))
     setEditing(null)
     if (move) select({ row: focus.row + move.dRow, col: focus.col + move.dCol })
     gridRef.current?.focus({ preventScroll: true })
@@ -417,7 +428,10 @@ export function SheetGrid({
       setFocus({ row: extent.rows - 1, col: extent.cols - 1 })
       return
     }
-    if (!mod && !e.altKey && e.key.length === 1 && !readOnly) {
+    if (readOnly) return
+    // An input method (Chinese, Japanese …) begins here: the cell is open before its first letters arrive in it
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return flushSync(() => setEditing({ text: '', in: 'cell', untouched: true }))
+    if (typesText(e)) {
       e.preventDefault()
       startEdit(e.key)
     }

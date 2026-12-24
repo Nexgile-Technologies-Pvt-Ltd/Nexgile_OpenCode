@@ -187,13 +187,14 @@ export function formatCellValue(value: CellValue | undefined, fmt: SheetFormat =
   }
 }
 
-/** What the formula bar and an edit start with: `=formula` or the raw value. */
+/** What the formula bar and an edit start with: `=formula` or the raw value (a share as its percentage). */
 export function cellInputText(cell: SheetCell | undefined): string {
   if (!cell) return ''
   if (cell.f !== undefined) return `=${cell.f}`
   if (cell.v === undefined || cell.v === null) return ''
   if (typeof cell.v === 'boolean') return cell.v ? 'TRUE' : 'FALSE'
   if (typeof cell.v === 'number' && cell.fmt === 'date') return formatCellValue(cell.v, 'date')
+  if (typeof cell.v === 'number' && cell.fmt === 'percent') return `${Number((cell.v * 100).toPrecision(15))}%`
   return String(cell.v)
 }
 
@@ -224,12 +225,23 @@ export function cellFromInput(text: string, previous?: SheetCell): SheetCell | u
   if (/^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?(e[+-]?\d+)?$/i.test(trimmed) || /^-?\.\d+$/.test(trimmed)) {
     return keep({ v: Number(trimmed.replace(/,/g, '')) })
   }
+  // `12,50` may be a text ("chapters 1,2"), but not in a cell that is to show a number
+  const comma = fmt === 'number' || fmt === 'currency' || fmt === 'percent' ? /^(-?)([\d.]+,\d{1,2})$/.exec(trimmed) : null
+  const amount = comma ? parseTypedNumber(comma[2]!) : undefined
+  if (comma && amount !== undefined) return keep({ v: comma[1] ? -amount : amount })
   const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed)
   if (iso) {
     const d = new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])))
     if (!Number.isNaN(d.getTime())) return { v: dateToSerial(d), fmt: fmt ?? 'date' }
   }
   return keep({ v: text })
+}
+
+/** As `cellFromInput`, for the grid: 25 typed into a percent cell is 25%, not 2500% (a share below 1 stays one, as in Excel). */
+export function cellFromTyping(text: string, previous?: SheetCell): SheetCell | undefined {
+  const cell = cellFromInput(text, previous)
+  if (previous?.fmt !== 'percent' || typeof cell?.v !== 'number' || text.includes('%') || Math.abs(cell.v) < 1) return cell
+  return { ...cell, v: Number((cell.v / 100).toPrecision(15)) }
 }
 
 // ── Edits ────────────────────────────────────────────────────────────────────
