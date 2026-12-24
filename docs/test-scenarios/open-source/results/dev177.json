@@ -311,6 +311,21 @@
       "checked": "All six EARS patterns inserted, a new requirement, findings by line with their underlines, words at the caret, a vague word with 'Set a target', German chosen and undone, a commenter sees the language only. Repaired: 'IF the mail server does not answer' and 'a person who does not have the role' now count as covered in English, German and French, lines of the template are no copies of each other, and a key typed as the last thing is warned about without another change (it never was).",
       "commit": "d7ceb8496",
       "at": "2026-12-24T19:20:31.976Z"
+    },
+    "specs/api-contracts": {
+      "outcome": "pass",
+      "checked": "With the real files of the property service: a Swagger 2.0 file, one with 11 references to a web address, plain words, 2 MB, a binary file, a wrong path and a name in other scripts, each with its own words at its line. For the tax dispute the agent wrote the contract from requirements and design: 9 routes with the criteria each is for, no finding, and its three 'existing' routes and the shape of requests and answers are as in the code; it ran out of its 3 minutes the first time, said so, and proposed it in the next answer. Source, Read, Changes, Callers; two breaking changes made on purpose were both found and nothing else, the approval asked a reason for each, an earlier version was restored by the owner (an editor cannot) and approved. Not tried: AsyncAPI, a contract in a release, a drift check.",
+      "at": "2026-12-24T19:28:06.356Z"
+    },
+    "specs/product-documents": {
+      "outcome": "pass",
+      "checked": "Set up the seven documents (pressed twice, made once), a new one with empty, taken, long and wrong names. Front matter: file patterns, Auto with quotes and a # in its description, a wrong name kept with its error, typing over it refused, read only in Suggesting. Words over 256 KB refused in a paste. Renamed and deleted a document on its page. A commenter sees no button. Not tried: 200 documents, two people changing one field offline.",
+      "at": "2026-12-24T19:28:07.084Z"
+    },
+    "specs/getting-started": {
+      "outcome": "pass",
+      "checked": "New project made as an editor with an empty name, 120+ characters, an emoji, a key that is taken and one that is not allowed; project home read as owner, editor, commenter, viewer, somebody without access (not found) and on a phone; checklist hidden, reloaded and shown again; Copy project with a taken key and a double click (one copy made, documents, skills, terms there, repository not); Start with the agent carried on over three steps with DeepSeek: 8 good questions, five product documents, three features with specs; the kinds of the five documents were exchanged, which is repaired",
+      "at": "2026-12-24T19:35:19.862Z"
     }
   },
   "unreachable": {},
@@ -525,7 +540,9 @@
       "specs.changeRequests.send",
       "specs.changeRequests.update",
       "specs.checks.get",
+      "specs.cloudRuns.create",
       "specs.cloudRuns.list",
+      "specs.cloudRuns.options",
       "specs.codeAreas.get",
       "specs.codeImports.changes",
       "specs.codeImports.delete",
@@ -697,6 +714,7 @@
       "specs.projectDocs.starterSet",
       "specs.projectDocs.update",
       "specs.projectRequests.list",
+      "specs.projects.copy",
       "specs.projects.create",
       "specs.projects.get",
       "specs.projects.getByKey",
@@ -796,6 +814,7 @@
       "specs.specs.get",
       "specs.specs.getBySlug",
       "specs.specs.list",
+      "specs.specs.listDeleted",
       "specs.standards.add",
       "specs.standards.ask",
       "specs.standards.check",
@@ -848,8 +867,10 @@
       "specs.workItems.create",
       "specs.workItems.events",
       "specs.workItems.get",
+      "specs.workItems.groups",
       "specs.workItems.list",
       "specs.workItems.ticketTargets",
+      "specs.workItems.update",
       "specs.workflows.get",
       "specs.writingStandard.get",
       "sso.auth.discover",

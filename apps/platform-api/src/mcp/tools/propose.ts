@@ -86,7 +86,7 @@ import { SPECS_MCP_LIMITS, type SpecsMcpToolInput } from '@nexgile/platform-clie
 import { holdsMixedRun } from '@nexgile/shared/artifacts/secret-patterns'
 import { agentChatDocumentSections, agentChatProposalLinkProblem } from '@nexgile/shared/specs/agent-chat-prompt'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
-import { projectDocNameOf } from '@nexgile/spec-model/project-docs'
+import { projectDocNameOf, starterProjectDoc } from '@nexgile/spec-model/project-docs'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { isAmbiguousAnchor, resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model'
 import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
@@ -410,7 +410,9 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
     }
     return {
       ...base,
-      documentType: input.type,
+      // a document of the starter set is what it is there, whichever of the two the agent took it for: `users` as a
+      // steering document would go with every chat, and `product` as a product document with none
+      documentType: input.type === 'product' || input.type === 'steering' ? (starterProjectDoc(name)?.kind ?? input.type) : input.type,
       name,
       specType: null,
       flow: null,

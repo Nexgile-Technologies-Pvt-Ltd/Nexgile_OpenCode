@@ -810,6 +810,39 @@ describe('AGT-2: with specs.agent_writes on', () => {
     expect(((await w.t.admin`select turn_writes as w from spec_agent_chat_messages where id = ${s.messageId}`) as Array<{ w: unknown }>)[0]!.w).toEqual({ suggestions: 200, comments: 0, documents: { [docId]: 1 } })
   })
 
+  // #1121: Get started proposed Product as a product document and the four others as steering documents, which every chat reads
+  test('a document of the starter set is proposed as the kind it has there, whichever the agent says', async () => {
+    flags.writes = true
+    let token = ''
+    let release: () => void = () => {}
+    script = (t) => {
+      token = t.req.mcp!.token
+      release = () => t.push({ kind: 'done', text: 'Proposed.', usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 3 } })
+    }
+    const s = await sent(P.owner, await newChat(P.owner), 'Write the product documents.')
+    await until(() => token, Boolean, 5000, 'the token')
+    const client = await mcpClient(token)
+    try {
+      for (const asked of [
+        { type: 'steering', title: 'Users and journeys', name: 'users' },
+        { type: 'product', title: 'Product', name: 'product' },
+        { type: 'steering', title: 'House rules', name: 'house-rules' },
+      ]) {
+        const made = (await client.callTool({ name: 'propose_document', arguments: { ...asked, markdown: '## Kinds of users\n\nCitizens.\n', summary: 'From the answers' } })) as { structuredContent?: unknown }
+        expect(made.structuredContent).toMatchObject({ proposal: { kind: 'document' } })
+      }
+    } finally {
+      await client.close()
+      release()
+    }
+    const done = await ended(s.messageId)
+    expect((done.proposals as Array<{ name: string; documentType: string }>).map((p) => [p.name, p.documentType])).toEqual([
+      ['users', 'product'],
+      ['product', 'steering'],
+      ['house-rules', 'steering'],
+    ])
+  })
+
   test('AGT-2.2: a scripted model proposes a document and a delete through its tools; nothing changes until the person creates the one and confirms the other', async () => {
     flags.writes = true
     const owner = { userId: P.owner.userId, source: 'person' as const }

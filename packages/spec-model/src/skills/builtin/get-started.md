@@ -2,7 +2,7 @@
 name: get-started
 description: "Use when the person starts a new product in a project that has no specs yet, asks how to begin, or says \"continue Get started\": walks the team from the knowledge base and the product documents to the first release's features, their specs, the design and the work items. For a product that is partly built, partly new, and when they want to change the answers about its areas, asks what happens with each area and says its next step. Asks before each step and writes only suggestions and proposals."
 category: general
-version: 4
+version: 5
 ---
 
 # Get started
@@ -68,6 +68,7 @@ Ask what the notes do not already answer, in one card of at most 8 questions, mo
 
 When the card is answered, suggest the text of each of the five product documents with `suggest_spec_change`:
 
+- **A document that the project does not have** is proposed with `propose_document` under its own name: `product` with the type `steering` (every chat reads it), and `problem`, `users`, `measures` and `constraints` with the type `product` (a chat reads one when it names it).
 - One suggestion for each section: replace its line of guidance, quoted as `read_spec_document` shows it, with the section's text from the answers and the notes. Give each a `note` that names where the text comes from (an answer, or a note by its name).
 - **Measures of success** holds a table whose one row is an example, and a quote never spans two cells: replace each of the row's four cells on its own (the measure, its value today, the target, how it is measured) with the most important measure, and list the other measures in your answer for a person to add as rows.
 - Write only what the answers and the notes support. Leave a section nothing supports as it is, and say so.
