@@ -118,7 +118,10 @@ export function proofFault(form: ProofForm, today: string): FormFault | null {
 
 /** A document or a file has a name of its own; a person can give the proof another one. */
 export const proofTitle = (form: ProofForm): string =>
-  form.title.trim() || (form.kind === 'document' ? (form.document?.title ?? '') : form.kind === 'file' ? Array.from((form.file?.name ?? '').trim()).slice(0, CONTROL_LIMITS.proofTitleChars).join('') : '')
+  form.title.trim() || Array.from((form.kind === 'document' ? (form.document?.title ?? '') : form.kind === 'file' ? (form.file?.name ?? '') : '').trim()).slice(0, CONTROL_LIMITS.proofTitleChars).join('')
+
+/** What a proof calls a document that was chosen: "Design" alone says nothing to an auditor where each spec has one, so the spec or the file stands with it. */
+export const documentName = ({ text, note }: { text: string; note: string }): string => (note === '' || note.toLowerCase() === text.trim().toLowerCase() ? text : `${text} (${note})`)
 
 export function proofBody(form: ProofForm): CreateControlProofBody {
   const common = { title: proofTitle(form), goodUntil: form.goodUntil }

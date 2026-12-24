@@ -16,7 +16,7 @@ import { useOneAction } from '../hooks/useOneAction'
 import { ChoiceList, useChoices } from '../sources/SourceTarget'
 import { documentChoices } from '../sources/choices'
 import { Submitter } from '../submission'
-import { lastDay, NO_PROOF, proofBody, proofFault, PROOF_KIND_KEYS, proofTitle, todayUtc, type ProofForm } from './model'
+import { documentName, lastDay, NO_PROOF, proofBody, proofFault, PROOF_KIND_KEYS, proofTitle, todayUtc, type ProofForm } from './model'
 
 export interface ControlParams {
   orgId: string
@@ -132,7 +132,7 @@ function DocumentField({ id, client, params, chosen, busy, fault, onChoose }: { 
         onQuery={setQuery}
         onChoose={(documentId) => {
           const found = state.items.find((i) => i.id === documentId)
-          if (found) onChoose({ id: documentId, title: found.text })
+          if (found) onChoose({ id: documentId, title: documentName(found) })
         }}
         onRetry={retry}
       />

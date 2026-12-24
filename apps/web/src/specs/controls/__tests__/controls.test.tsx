@@ -12,7 +12,7 @@ import { controlQuery, demandQuery, NO_FILTERS, placeOf, viewsOf } from '../../d
 import type { DemandsClient } from '../../demands/parts'
 import { ReleaseControls } from '../../releases/ReleaseControls'
 import { ControlMatrix, GapList, GapNumbers, StateNumbers } from '../ControlViews'
-import { CONTROL_REASON_KEYS, CONTROL_STATE_KEYS, dayFault, GAP_STEP_KEYS, gapReasons, lastDay, NO_PROOF, officialFault, proofBody, proofFault, PROOF_KIND_KEYS, testedOf, testsOf, totalOf, type ProofForm } from '../model'
+import { CONTROL_REASON_KEYS, CONTROL_STATE_KEYS, dayFault, documentName, GAP_STEP_KEYS, gapReasons, lastDay, NO_PROOF, officialFault, proofBody, proofFault, PROOF_KIND_KEYS, testedOf, testsOf, totalOf, type ProofForm } from '../model'
 import { OrgLists } from '../OrgControlsPage'
 import { OrgMatrixTable } from '../OrgMatrix'
 import { OfficialText } from '../parts'
@@ -127,6 +127,9 @@ describe('a proof', () => {
   })
   test('a document and a file have a name of their own', () => {
     expect(proofBody({ ...link, title: '', kind: 'document', document: { id: id(5), title: 'Backup policy' } })).toEqual({ kind: 'document', documentId: id(5), title: 'Backup policy', goodUntil: '2027-01-01' })
+    // each spec has a "Design": the name says of which one
+    expect([documentName({ text: 'Design', note: 'telemetry-gaps' }), documentName({ text: 'Rules', note: 'rules' }), documentName({ text: 'Rules', note: '' })]).toEqual(['Design (telemetry-gaps)', 'Rules', 'Rules'])
+    expect(proofFault({ ...link, title: '', kind: 'document', document: { id: id(5), title: 'x'.repeat(CONTROL_LIMITS.proofTitleChars + 5) } }, TODAY)).toBeNull()
     const body = proofBody({ ...link, title: '', kind: 'file', file })
     expect(proofFault({ ...link, title: '', kind: 'file', file }, TODAY)).toBeNull()
     expect(body.title).toHaveLength(CONTROL_LIMITS.proofTitleChars)
