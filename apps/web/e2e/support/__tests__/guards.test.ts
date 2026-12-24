@@ -140,6 +140,19 @@ describe('ConsoleGuard', () => {
     expect(guard.problems()).toHaveLength(2)
   })
 
+  it('allows Firefox\'s report of a font of the app that a navigation cancelled, not of one that failed', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    const font = (status: number, source: string) => `[JavaScript Error: "downloadable font: download failed (font-family: "JetBrains Mono" style:normal weight:400 width:100 src index:0): status=${status} source: ${source}"]`
+    const own = 'http://localhost:5180/@fs/repo/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2'
+    p.emit('console', message('error', font(2152398850, own)))
+    expect(guard.problems()).toEqual([])
+    // a font that is not there (another status), and one of another site, still fail
+    p.emit('console', message('error', font(2147746065, own)))
+    p.emit('console', message('error', font(2152398850, 'https://evil.example/x.woff2')))
+    expect(guard.problems()).toHaveLength(2)
+  })
+
   it('allows WebKit\'s report of a cancelled import of the app\'s own module, not another failure', () => {
     const p = page()
     const guard = new ConsoleGuard().attach(p)

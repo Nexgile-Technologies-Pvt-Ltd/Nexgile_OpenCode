@@ -114,6 +114,13 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     reason: 'Playwright\'s Firefox instrumentation (Juggler) logs a cancelled load of its own script',
   },
   {
+    // A font of the app still loading when the page navigates: Firefox reports the cut load as "download failed" with
+    // status 2152398850 (0x804B0002, NS_BINDING_ABORTED), and the next page loads the font again. A font that is
+    // missing or refused has another status and stays caught. Only the app's own origin.
+    pattern: /^\[JavaScript Error: "downloadable font: download failed \(font-family: .+\): status=2152398850 source: https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/\S+"(?: \{[^}]*\})?\]$/,
+    reason: 'Firefox reports a font of the app that a navigation cancelled as a failed download',
+  },
+  {
     // Chromium fails the requests in flight whenever a network on this machine is added or taken off, and the e2e
     // stack does that all the time: each runner starts and stops behind RUN-09's egress gateway, whose Docker
     // networks come and go with the workspace (support/workspace.ts), in this test's organisation or in another
