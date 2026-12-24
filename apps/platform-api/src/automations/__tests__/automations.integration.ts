@@ -218,6 +218,8 @@ describe('create and read', () => {
       // a webhook whose host is not in the list could only be refused in each of its runs
       [{ action: WEBHOOK }, 'restrictions.webhookAllowedHosts'],
       [{ action: WEBHOOK, restrictions: { webhookAllowedHosts: ['example.test', 'other.example.test'] } }, 'restrictions.webhookAllowedHosts'],
+      // #1123: an address no run may ever call, the machine's own and the cloud's metadata among them
+      ...['169.254.169.254', '127.0.0.1', '10.1.2.3'].map((host) => [{ action: { ...WEBHOOK, url: `https://${host}/hook` }, restrictions: { webhookAllowedHosts: [host] } }, 'action.url'] as [Record<string, unknown>, string]),
     ]
     for (const [over, path] of cases) {
       const [status, code, details] = await field(over)

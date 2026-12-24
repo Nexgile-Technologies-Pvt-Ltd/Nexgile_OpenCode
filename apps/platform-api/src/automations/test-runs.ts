@@ -97,7 +97,8 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
         where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and s.deleted_at is null
           and (${id}::uuid is null or d.id = ${id}::uuid)
           and (${kinds}::text[] is null or d.kind = any(${kinds}::text[]))
-          and (${like}::text is null or coalesce(nullif(d.title, ''), d.name) ilike ${like})
+          -- every requirements document has the same title, so the spec's title beside it is searched too, before and after it
+          and (${like}::text is null or concat_ws(' ', s.title, coalesce(nullif(d.title, ''), d.name), s.title) ilike ${like})
         order by d.updated_at desc, d.id desc
         limit ${f.limit}`
     }
@@ -122,14 +123,14 @@ async function findRecords(tx: OrgTx, row: AutomationRow, trigger: AutomationTri
     case 'feedback': {
       const themeId = f.filters && trigger.type === 'feedback_created' ? (trigger.themeId ?? null) : null
       return tx.named('automations.test_feedback')<RecordRow>`
-        select f.id::text as id, left('#' || f.number::text || ' ' || f.title, 400) as label, null::text as kind, left(t.title, 300) as context, f.updated_at as at,
+        select f.id::text as id, left('FB-' || f.number::text || ' ' || f.title, 400) as label, null::text as kind, left(t.title, 300) as context, f.updated_at as at,
           jsonb_build_object('number', f.number) as data
         from feedback_items f
         left join feedback_themes t on t.org_id = f.org_id and t.id = f.theme_id
         where f.org_id = ${tx.orgId} and f.project_id = ${projectId}
           and (${id}::uuid is null or f.id = ${id}::uuid)
           and (${themeId}::uuid is null or f.theme_id = ${themeId}::uuid)
-          and (${like}::text is null or ('#' || f.number::text || ' ' || f.title) ilike ${like})
+          and (${like}::text is null or ('FB-' || f.number::text || ' ' || f.title) ilike ${like})
         order by f.updated_at desc, f.id desc
         limit ${f.limit}`
     }

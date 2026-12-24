@@ -17,6 +17,7 @@
  * a run ends: the status and code, the `automations.run_finished` audit row, the failure count (five failures or
  * refusals in a row pause the automation `failing`; a success resets it), the log line and the metrics.
  */
+import { isIP } from 'node:net'
 import type { OrgTx } from '@nexgile/db'
 import {
   AUTOMATION_LIMITS,
@@ -33,12 +34,14 @@ import {
   type CreateAutomationBody,
   type UpdateAutomationBody,
   jobFieldsMissing,
+  webhookHost,
   webhookHostNotAllowed,
 } from '@nexgile/platform-client'
 import { entryOf, RECOMMENDED_AUTOMATIONS } from '@nexgile/spec-model/automations/recommended'
 import type { z } from 'zod'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
+import { blockedRange } from '../http/safe-fetch.ts'
 import { mayOnKnowledgeFile, type WhenUnchecked } from '../knowledge/authz.ts'
 import { filesInProject } from '../knowledge/shared/rule.ts'
 import type { Notifier } from '../notifications/notify.ts'
@@ -259,10 +262,13 @@ function checkRestrictions(env: AutomationsEnv, r: AutomationRestrictions): void
   if (r.maxCostUsdPerRun > env.limits.jobMaxCostUsd) throw invalid('body.restrictions.maxCostUsdPerRun', `must be at most ${env.limits.jobMaxCostUsd} (the cost limit of one agent job)`)
 }
 
-/** A webhook whose host the restrictions do not name could only be refused in each of its runs. */
+/** A webhook whose host the restrictions do not name, or that is an address of a private network, could only be refused in each of its runs. */
 function checkWebhookHost(action: AutomationAction, restrictions: AutomationRestrictions): void {
   const host = webhookHostNotAllowed(action, restrictions)
   if (host !== null) throw invalid('body.restrictions.webhookAllowedHosts', `must name the host of the webhook's address (${host})`)
+  if (action.type !== 'webhook') return
+  const address = webhookHost(action.url)
+  if (isIP(address) !== 0 && blockedRange(address) !== null) throw invalid('body.action.url', 'is an address inside a network that webhooks are never sent to')
 }
 
 /** 403 when the caller may not set the risky settings this change sets (step 13). */

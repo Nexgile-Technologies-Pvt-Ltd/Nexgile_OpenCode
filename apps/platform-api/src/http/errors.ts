@@ -101,7 +101,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   skill_protected: "This is one of the project's writing-rules skills: it can be edited and renamed, but not deleted.",
   tree_invalid: 'The feature cannot go there.',
   folder_not_empty: 'This folder holds files or folders: move or delete them first.',
-  skill_present: 'This project has this built-in skill already.',
+  skill_present: 'This project has this skill already.',
   skill_up_to_date: 'This skill holds the newest built-in version already, or its team chose to keep it as it is.',
   invalid_target: 'The agent job names no document it can work on.',
   document_too_large: 'This document is too long for the agent to return whole: select the passage to change.',

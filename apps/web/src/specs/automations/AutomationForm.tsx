@@ -64,6 +64,7 @@ import {
   type TriggerDraft,
   type TriggerField,
   hostToAllow,
+  webhookIpAddress,
 } from './model'
 
 export interface FormPerson {
@@ -375,6 +376,9 @@ export function AutomationForm(p: AutomationFormProps) {
     // the webhook's own host is not in the list: say which one
     const host = field === 'webhookAllowedHosts' ? hostToAllow(d) : null
     if (host !== null) return t('specs.automations.editor.hostMissing', { host })
+    // the address itself is fine, but it is one of a private network: say so
+    const address = field === 'url' ? webhookIpAddress(d) : null
+    if (address !== null) return t('specs.automations.editor.urlPrivate', { host: address })
     const label = t(FIELD_LABEL_KEYS[field])
     return index === 0 || !(TRIGGER_FIELDS as readonly string[]).includes(field) ? t('specs.automations.editor.invalid', { field: label }) : t('specs.automations.editor.invalidTrigger', { field: label, n: index + 1 })
   }

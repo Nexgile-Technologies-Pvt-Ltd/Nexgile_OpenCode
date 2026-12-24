@@ -1232,6 +1232,14 @@ export function hostToAllow(d: AutomationDraft): string | null {
   return lines(d.webhookAllowedHosts).some((h) => h.toLowerCase() === host) ? null : host
 }
 
+/** The IP address a webhook draft goes to, or null for a host with a name: the service refuses only an address of a private network. */
+export function webhookIpAddress(d: AutomationDraft): string | null {
+  const url = WebhookUrl.safeParse(d.url.trim())
+  if (d.actionType !== 'webhook' || !url.success) return null
+  const host = new URL(url.data).hostname.toLowerCase()
+  return /^\d+(\.\d+){3}$/.test(host) ? host : null
+}
+
 /** The body the draft sends, checked with platform-client's shapes, or the fields that fail (in the form's order). */
 export function bodyOf(d: AutomationDraft): DraftCheck {
   const bad = new Set<FieldKey>()

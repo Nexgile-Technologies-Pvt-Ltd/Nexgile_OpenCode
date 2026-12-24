@@ -9840,6 +9840,7 @@
   "specs.automations.editor.triggersFull": "An automation has at most {{max}} triggers.",
   "specs.automations.editor.url": "Address",
   "specs.automations.editor.urlHint": "An https address whose host is in the allowed webhook hosts.",
+  "specs.automations.editor.urlPrivate": "{{host}} is inside a private network. A webhook is only sent to an address on the internet.",
   "specs.automations.editor.useTriggerWorkItem": "Work on the work item that fired it",
   "specs.automations.editor.useTriggerWorkItemHint": "The task starts on that work item, and may change its status when that is allowed.",
   "specs.automations.editor.webhookAdminOnly": "Only owners and admins can choose a webhook.",

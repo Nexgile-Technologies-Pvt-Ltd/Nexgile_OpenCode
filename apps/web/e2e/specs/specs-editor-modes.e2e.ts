@@ -329,6 +329,7 @@ test('AC9: axe finds nothing serious in Editing, Suggesting and Viewing; modes, 
   await seedDocument(team, target.documents.design!, Array.from({ length: 40 }, (_, i) => `## Part ${i + 1}\n\nWords.\n`).join('\n'))
   await openDocument(page, team, target, 'design')
   await expect(page.locator('[data-outline] [data-outline-entry]')).toHaveCount(40)
+  await page.locator('[data-outline]').evaluate(outline => outline.scrollIntoView({ block: 'start' }))
   await expect(page.locator('[data-side-panel-tab="comments"]')).toBeInViewport()
   await page.locator('[data-outline] [data-outline-entry]').last().focus()
   await expect(page.locator('[data-outline] [data-outline-entry]').last()).toBeInViewport()

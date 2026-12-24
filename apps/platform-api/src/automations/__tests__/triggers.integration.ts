@@ -1019,9 +1019,13 @@ describe('Test on a real record (AUTO-3)', () => {
       { type: 'document_edited', kinds: ['design'] },
     ])
     const ids = async (i: number, q?: string) => (await records(auto.id, i, q)).body.items.map((r: { id: string }) => r.id)
-    expect((await records(auto.id, 0)).body).toEqual({ type: 'feedback', items: [{ id: billed, label: '#1 Invoices are late', kind: null, context: 'Billing', at: expect.any(String) }] })
+    expect((await records(auto.id, 0)).body).toEqual({ type: 'feedback', items: [{ id: billed, label: 'FB-1 Invoices are late', kind: null, context: 'Billing', at: expect.any(String) }] })
     expect(await ids(1)).toEqual([kept])
     expect(await ids(3)).toEqual([spec.doc('design')])
+    // #1123: by the words a person sees: the key of a feedback item, and the spec a document is of (all designs have one title)
+    expect(await ids(0, 'fb-1')).toEqual([billed])
+    for (const words of ['docs', 'design docs', 'Docs Design']) expect(await ids(3, words)).toEqual([spec.doc('design')])
+    expect(await ids(3, 'Pause')).toEqual([])
 
     // no push yet: none to pick; a push that reached the automation is one, once, with its repository
     expect((await records(auto.id, 2)).body).toEqual({ type: 'push', items: [] })

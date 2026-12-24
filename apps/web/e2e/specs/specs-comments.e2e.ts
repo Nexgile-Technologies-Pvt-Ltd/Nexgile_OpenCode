@@ -323,3 +323,19 @@ test('#1121: Retry sends what stands in the box and empties it; a comment or rep
   await expect(view.locator('[data-comment-error]')).toHaveCount(0)
   expect(await bodies()).toEqual([['Is 15 minutes long enough?', 'I think so.']])
 })
+
+test('#1123: the mark of a comment in a table stands beside the words of the cell, not on them', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const target = await editorSpec(team, {})
+  const documentId = target.documents.design!
+  await seedDocument(team, documentId, '# Design\n\n| Route | Answer |\n| --- | --- |\n| GET /pause | 200 PauseView |\n')
+  await clientOf(team).call('specs.comments.createThread', { params: { orgId: team.orgId, documentId }, body: { anchor: { type: 'quote', quote: { exact: '200 PauseView', prefix: '', suffix: '' } }, body: 'Which fields?' } })
+  await openDocument(page, team, target, 'design')
+  await expect(highlighted(page)).toHaveText('200 PauseView')
+  const room = await editorContent(page).locator('.spec-comment-marker').evaluate((marker) => {
+    const mark = getComputedStyle(marker, '::before')
+    const end = marker.getBoundingClientRect().left + parseFloat(mark.left) + parseFloat(mark.width)
+    return marker.closest('td')!.querySelector('.spec-comment-range')!.getBoundingClientRect().left - end
+  })
+  expect(room).toBeGreaterThanOrEqual(-1)
+})

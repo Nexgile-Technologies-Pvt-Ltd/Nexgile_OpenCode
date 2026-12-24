@@ -330,6 +330,9 @@
 .spec-editor .spec-text-block .spec-comment-marker,
 .spec-editor .spec-suggest-block .spec-comment-marker { inset-inline-start: -1.4rem; }
 .spec-editor .spec-editor-content :is(ol, ul):not([data-type]) > li > .spec-suggest-block .spec-comment-marker { inset-inline-start: -2.9rem; }
+/* A cell has half a rem beside its text: the mark is narrower there, so that it does not stand on the first letter */
+.spec-editor :is(td, th) .spec-comment-marker { inset-inline-start: -0.2rem; }
+.spec-editor :is(td, th) .spec-comment-marker::before { inset-inline: 0.25rem 0.8rem; }
 
 /*
  * DSI-1: the text of an API contract with its line gutter (nodes/SourceBlockView.ts). Lines do not wrap: the block

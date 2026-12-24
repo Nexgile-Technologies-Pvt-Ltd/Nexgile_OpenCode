@@ -68,7 +68,7 @@ const frontMatterTab = (page: Page) => page.locator('[data-side-panel-tab="front
 const finding = (page: Page, code: string, line?: number) => page.locator(`[data-checks-panel] [data-check-code="${code}"]${line === undefined ? '' : `[data-check-line="${line}"]`}`)
 const underline = (page: Page, code: string) => page.locator(`[data-spec-editor-content] .spec-check[data-check-code~="${code}"]`)
 
-test('the Front matter tab: File match keeps unknown keys and comments; Auto needs a description; typing over it is refused; a Commenter only reads', async ({ page, browser, specsTeam }) => {
+test('the Front matter tab: File match keeps unknown keys and comments; Auto needs a description; typing over everything leaves it; a Commenter only reads', async ({ page, browser, specsTeam }) => {
   test.setTimeout(120_000)
   const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
   const project = await createProject(team, { name: 'Product docs', key: 'PD' })
@@ -113,17 +113,20 @@ test('the Front matter tab: File match keeps unknown keys and comments; Auto nee
   expect(auto).not.toContain('fileMatchPattern')
   expect(auto).toContain('owner: platform-team\n')
 
-  // Select all and type: the front matter would go, so nothing changes, and the page says where to change it
+  // Select all and type: the text is replaced and the front matter stays as it was
   await editorContent(page).focus()
   await page.keyboard.press('ControlOrMeta+a')
-  await page.keyboard.type('x')
-  await expect(page.locator('[data-edit-refused="specs.productDocs.frontMatter.usePanel"]')).toHaveText(en('specs.productDocs.frontMatter.usePanel'))
-  await holds(() => storedMarkdown(team, doc.id), auto, 3_000, 'the stored Markdown')
+  await page.keyboard.type('Our own text')
+  const replaced = await untilStored(team, doc.id, md => md.includes('Our own text'), 'the text that was typed over everything')
+  expect(replaced).toBe(`${auto.slice(0, auto.indexOf('\n---\n') + 5)}\n# Our own text\n`)
+  await expect(page.locator('[data-edit-refused]')).toHaveCount(0)
 
   // With the keyboard alone: whoever comes into the document stands in its text, not in the front matter
   await page.reload()
   await expect(editorContent(page)).toHaveAttribute('contenteditable', 'true')
   await editorContent(page).focus()
+  // the editor sets the caret a moment after the focus arrives (ProseMirror waits 20 ms), which no person outruns
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.anchorNode?.parentElement?.closest('h1')?.textContent ?? null)).toBe('Our own text')
   await page.keyboard.type('Typed first. ')
   await page.keyboard.press('ControlOrMeta+End')
   await page.keyboard.type(' Typed last.')

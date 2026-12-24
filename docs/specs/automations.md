@@ -150,7 +150,8 @@ An automation has one action.
   allow it, and it never merges one: merging stays with people.
 - **Send a webhook** (Admins and Owners only): a `POST` or `PUT` to an `https` address whose host is in the allowed
   webhook hosts. A webhook whose host is not in that list is not saved (400 `validation_failed` at
-  `restrictions.webhookAllowedHosts`), as none of its runs could send it. A body that is not JSON once filled in is sent as plain text, which the editor says under the field. The body is a JSON template whose `{{event.runId}}`, `{{event.automationId}}`, `{{event.projectId}}`
+  `restrictions.webhookAllowedHosts`), as none of its runs could send it. The same goes for an address that is a private, loopback
+  or link-local IP address (400 at `action.url`). A body that is not JSON once filled in is sent as plain text, which the editor says under the field. The body is a JSON template whose `{{event.runId}}`, `{{event.automationId}}`, `{{event.projectId}}`
   and `{{event.trigger}}` are filled in when it sends. A header can name one of the organisation's secrets instead of a
   value: the secret is read when the webhook sends and is never shown, stored on the run or logged. The guard refuses
   private, loopback and link-local addresses, also after a redirect. Only the status code the endpoint answered is
@@ -595,7 +596,8 @@ you pick, as the person it runs as, also while it is turned off, to try it befor
 
 1. With several triggers, choose the trigger to test.
 2. Pick a record of the project that trigger fires for, newest first (up to 50; type words of its name to narrow the
-   list): a document of its kinds, a work item of its spec and labels, a feedback item of its theme, a knowledge file,
+   list): a document of its kinds (by its own name or its spec's), a work item of its spec and labels, a feedback item of
+   its theme (`FB-3`), a knowledge file,
    a push of its repository, or for a Tests trigger a test case (by its key, `TC-12`), a test run that has ended or a
    bug (`BUG-3`). A push can be picked only once it has started a run of an automation of the organisation, since
    GitHub's pushes are kept only as runs. A schedule or a once time needs no record: the test runs as if its time had
