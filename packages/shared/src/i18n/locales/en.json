@@ -18547,6 +18547,8 @@
   "specs.oddities.impact.sameFile": "It is in a file that is touched",
   "specs.oddities.impact.undecided": "Not decided yet",
   "specs.oddities.intro": "What the product does that looks wrong, and that somebody may rely on. Each entry says who relies on it, and whether it stays or is fixed. Who changes the code later is warned.",
+  "specs.oddities.item.fixedHere": "Fixed by this item",
+  "specs.oddities.item.fixes": "This item fixes what looks wrong in its code. The agent is told what is right, and who relies on how it is today:",
   "specs.oddities.item.heading": "Looks wrong in its code, and somebody may rely on it",
   "specs.oddities.item.run": "The code of this item does things that look wrong and that somebody may rely on. The agent is told to leave them as they are:",
   "specs.oddities.keep.intro": "The product goes on doing this on purpose. The reason stands with the entry, and whoever changes its files is told.",

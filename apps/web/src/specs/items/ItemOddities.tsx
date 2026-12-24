@@ -28,7 +28,7 @@ export function OddityList({ orgSlug, projectKey, oddities }: OddityListProps) {
             <span className="shrink-0 font-mono">{o.project ? `${o.project} ${o.key}` : o.key}</span>
             <span className="min-w-0 break-words font-medium" {...nameProps(o.title, 200)} />
           </ShellLink>
-          <span className="text-foreground/70">{t(VERDICT_KEYS[o.verdict ?? 'unknown'])}</span>
+          <span className="text-foreground/70">{t(o.fixedHere ? 'specs.oddities.item.fixedHere' : VERDICT_KEYS[o.verdict ?? 'unknown'])}</span>
         </li>
       ))}
     </ul>

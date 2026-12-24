@@ -275,6 +275,17 @@ describe('the dialog', () => {
     expect(form()).not.toContain('data-run-oddities')
   })
 
+  test('IMP-7: what the item itself fixes is not among what the agent is told to leave as it is', () => {
+    const fixed = { number: 7, key: 'OP-7', title: 'A wrong password is answered with status 200', verdict: 'fix' as const, project: null, fixedHere: true as const }
+    const only = textOf(form({ oddities: [fixed] }))
+    expect(only).toContain(en('specs.oddities.item.fixes'))
+    expect(only).toContain('Fixed by this item')
+    expect(only).not.toContain('leave them as they are')
+    const both = form({ oddities: [fixed, { number: 12, key: 'OP-12', title: 'The order export', verdict: 'keep', project: null }] })
+    expect(both).toContain('data-run-fixes="1"')
+    expect(both).toContain('data-run-oddities="1"')
+  })
+
   test('refusals read as words with the way on', () => {
     expect(createProblem({ status: 409, code: 'run_active', details: { runId: RUN_ID } })).toEqual({ key: 'specs.cloudRun.errors.runActive', next: 'view', runId: RUN_ID })
     expect(createProblem({ status: 409, code: 'run_active' })).toEqual({ key: 'specs.cloudRun.errors.runActive', next: 'view' })

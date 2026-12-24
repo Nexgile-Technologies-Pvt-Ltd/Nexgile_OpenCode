@@ -473,6 +473,8 @@ export const WorkItemOddity = z.strictObject({
   verdict: z.enum(RULE_VERDICTS).nullable(),
   /** The key of the project it is in, when that is another one than the item's. */
   project: z.string().nullable(),
+  /** This item is the one that fixes it: the bug of the decision "to be fixed" is planned in it. Absent otherwise. */
+  fixedHere: z.literal(true).optional(),
 })
 export type WorkItemOddity = z.infer<typeof WorkItemOddity>
 

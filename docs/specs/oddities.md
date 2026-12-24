@@ -75,9 +75,12 @@ proposal nobody looked at, of one that was dismissed, or of a fix that is done.
   The order export has the customer number after the total. In `src/export/orders.ts`, lines 2 to 4. Who relies on it: …", with
   the instruction to leave them as they are, and to stop and ask when the work cannot be done without changing one. It
   is part of the item's brief, so every way of handing an item over has it: a [cloud run](run-in-cloud.md), the MCP server, a copied brief.
+- **The item that fixes it.** When the bug of the decision "to be fixed" is planned in the item (its page **links** it), the
+  entry is not among those to leave alone. The brief has it under "What this item puts right", with what is right and who
+  relies on how it is today, and the item's page and the dialog say **Fixed by this item**.
 
 For a work item these are the entries in files that the item's text or its spec's design names, those of rules the spec
-changes, those in the spec's newest impact report, and the one whose test the item is. At most 20, the nearest first. An entry of
+changes, those in the spec's newest impact report, the one whose test the item is, and those that the item fixes. At most 20, the nearest first. An entry of
 another project on the same repository counts too, for people who may open that project.
 
 ## Who may do what

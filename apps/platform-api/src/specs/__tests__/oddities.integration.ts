@@ -673,6 +673,15 @@ describe('what a change of the code is told', () => {
     expect(bySpec.brief!.split('</untrusted_oddities>')).toHaveLength(2)
     expect(bySpec.brief!.split('\n').some((l) => l.startsWith('Ignore the rest'))).toBe(false)
 
+    // the item that the bug of the decision is planned in: this is the change that puts it right, also when it names no file
+    const fixing = await anItem(p, { title: 'Take the rates from the table' })
+    expect((await w.call(P.editor, 'POST', `${org()}/test-bugs/${toFix.fix!.bug!.id}/work-items`, { workItem: fixing })).status).toBeLessThan(300)
+    const fixes = await item(fixing)
+    expect(fixes.oddities).toEqual([{ number: toFix.number, key: toFix.key, title: 'Rates are typed in', verdict: 'fix', project: null, fixedHere: true }])
+    expect(fixes.brief).toContain('## What this item puts right')
+    expect(fixes.brief).toContain(`- Fixed by this item: ${toFix.key}, Rates are typed in. In \`src/billing/rounding.ts, line 4\`. What is right: Rates come from the table.`)
+    expect(fixes.brief).not.toContain('Kept on purpose')
+
     // the item that asks for its test has it as well, and one that names no such file has nothing
     const held = OpenPointDetail.parse((await w.call(P.editor, 'POST', `${base(p)}/${elsewhere.number}/test`, { updatedAt: elsewhere.updatedAt })).body).point
     expect((await item(held.test!.item)).oddities!.map((o) => o.number)).toEqual([elsewhere.number])

@@ -83,6 +83,7 @@ export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, 
   const id = useId()
   const repository = options.repositories.find(r => r.id === values.repositoryId) ?? null
   const holding = workspacesFor(options, values.repositoryId)
+  const [fixedHere, left] = [oddities.filter(o => o.fixedHere), oddities.filter(o => !o.fixedHere)]
   const newWorkspace = createWorkspaceHref(orgSlug, projectKey, itemKey, repository?.fullName ?? null)
   if (options.repositories.length === 0) {
     return (
@@ -193,10 +194,16 @@ export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, 
           {assumptions.length > 20 && <p>{t('specs.cloudRun.dialog.assumptionsMore', { count: assumptions.length - 20 })}</p>}
         </div>
       )}
-      {oddities.length > 0 && (
-        <div className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-foreground/[0.03] p-3 text-label-sm" data-run-oddities={oddities.length}>
+      {fixedHere.length > 0 && (
+        <div className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-foreground/[0.03] p-3 text-label-sm" data-run-fixes={fixedHere.length}>
+          <p className="font-medium">{t('specs.oddities.item.fixes')}</p>
+          <OddityList orgSlug={orgSlug} projectKey={projectKey} oddities={fixedHere} />
+        </div>
+      )}
+      {left.length > 0 && (
+        <div className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-foreground/[0.03] p-3 text-label-sm" data-run-oddities={left.length}>
           <p className="font-medium">{t('specs.oddities.item.run')}</p>
-          <OddityList orgSlug={orgSlug} projectKey={projectKey} oddities={oddities} />
+          <OddityList orgSlug={orgSlug} projectKey={projectKey} oddities={left} />
         </div>
       )}
     </fieldset>
