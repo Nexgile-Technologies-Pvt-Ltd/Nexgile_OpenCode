@@ -229,7 +229,7 @@ export function ComparisonView({ read, names, backLabel, problemOf, onBack }: Co
   return (
     <div className="flex min-w-0 flex-col gap-2" data-knowledge-comparison="">
       {(both.from.cut || both.to.cut) && <p role="note" className="text-label-sm text-foreground/70">{t('specs.knowledge.copies.cut', { max: KNOWLEDGE_COMPARE_MAX_CHARS })}</p>}
-      <CompareBody compare={{ hunks: both.hunks, stats: both.stats }} names={names ?? { from: both.from.name, to: both.to.name }} onBack={onBack} backLabel={backLabel} />
+      <CompareBody compare={{ hunks: both.hunks, stats: both.stats }} names={names ?? { from: both.from.name, to: both.to.name }} files={!names} onBack={onBack} backLabel={backLabel} />
     </div>
   )
 }

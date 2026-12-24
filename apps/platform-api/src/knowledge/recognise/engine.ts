@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { languageFile, ORIENTATION, readingOrder } from './languages.ts'
+import { hasInk } from './ink.ts'
 import { HARD_TO_READ_BELOW } from './pages.ts'
 import { tidyText } from './text.ts'
 
@@ -19,7 +20,7 @@ export type PageImage = { grey: Uint8Array; width: number; height: number; dotsP
 export interface PageText {
   /** Empty when nothing that looks like text was found. */
   text: string
-  /** 0 to 100; 0 with an empty text. */
+  /** 0 to 100. With an empty text 0, or 100 for a page that is blank: there it is sure that nothing is missing. */
   confidence: number
 }
 
@@ -91,7 +92,8 @@ export async function openEngine(languages: readonly string[], dir: string | nul
       const dotsPerInch = isFile ? null : image.dotsPerInch
       core.FS.writeFile('/input', isFile ? image.file : pgm(image.grey, image.width, image.height))
       const upright = readHeld(exif, dotsPerInch)
-      if (upright.text === '' || upright.confidence >= HARD_TO_READ_BELOW) return upright
+      if (upright.text === '') return isFile || hasInk(image) ? upright : { text: '', confidence: 100 }
+      if (upright.confidence >= HARD_TO_READ_BELOW) return upright
       const turned = readHeld(UPSIDE_DOWN[exif]!, dotsPerInch)
       return turned.confidence > upright.confidence ? turned : upright
     },

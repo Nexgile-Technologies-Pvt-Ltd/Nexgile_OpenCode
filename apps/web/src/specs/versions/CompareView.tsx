@@ -67,6 +67,8 @@ export interface CompareBodyProps {
   onBack(): void
   initialMode?: CompareMode
   names?: { from: string; to: string }
+  /** The two texts are two files: the page says which of them each colour is of. */
+  files?: boolean
   backLabel?: string
 }
 
@@ -74,7 +76,7 @@ export interface CompareBodyProps {
  * The compare itself (separate so the view tests render it with `react-dom/server`). `names` and `backLabel` say what
  * the two sides are and where Back goes when they are not versions of the open document (a release's, SCP-4).
  */
-export function CompareBody({ compare, onBack, initialMode = 'rendered', names, backLabel }: CompareBodyProps) {
+export function CompareBody({ compare, onBack, initialMode = 'rendered', names, files = false, backLabel }: CompareBodyProps) {
   const { t } = useTranslation()
   const { dateTime } = useVersionTimes()
   const [mode, setMode] = useState<CompareMode>(initialMode)
@@ -105,7 +107,8 @@ export function CompareBody({ compare, onBack, initialMode = 'rendered', names, 
         <h2 className="text-label font-medium" data-compare-title="">
           {t('specs.versions.compare.title', { from, to })}
         </h2>
-        <p className="text-label-sm" role="status" data-compare-stats="">{t(stats.key, stats.values)}</p>
+        <p className="text-label-sm" role="status" data-compare-stats="">{t(files && count === 0 ? 'specs.knowledge.copies.same' : stats.key, stats.values)}</p>
+        {files && count > 0 && <p className="text-label-sm" data-compare-sides="">{t('specs.knowledge.copies.sides', { from, to })}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <PrimaryButton onClick={onBack} data-version-back="">{backLabel ?? t('specs.versions.preview.back')}</PrimaryButton>
           <div role="radiogroup" aria-label={t('specs.versions.compare.viewLabel')} className="flex gap-1">

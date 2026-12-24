@@ -79,6 +79,8 @@ export const wordsOf = (p: KnowledgePage): string | null => p.correctedText ?? p
 /** Whether the text is the engine's and it was unsure of it. */
 export const isUnsure = (p: KnowledgePage): boolean => !isCorrected(p) && p.confidence !== null && p.confidence < HARD_TO_READ_BELOW
 const hasWords = (text: string) => /[\p{L}\p{N}]/u.test(text.replace(UNREAD_PICTURES, ''))
+/** Something is on the picture of the page, and no word of it was read: it is blurred, or a signature or a drawing (recognise/ink.ts). */
+const isWordless = (p: KnowledgePage): boolean => p.state === 'read' && isUnsure(p) && !hasWords(p.readText ?? '') && !hasWords(p.text)
 /** The pages on which text from a picture is part of the file's text. */
 export const readPages = (pages: readonly KnowledgePage[]) => pages.filter((p) => hasWords(wordsOf(p) ?? ''))
 
@@ -145,7 +147,7 @@ export function reportOfPages(report: readonly KnowledgeReadingNote[], contentTy
     ...(hidden.length > 0 ? [hiddenNote(hidden)] : []),
     ...pageNote('waiting_pages', numbers(left.filter((p) => p.state === 'waiting')), !isImage),
     ...(!isKnown ? others.filter((n) => NO_TEXT_CODES.has(n.code)) : isEmpty ? [{ code: 'no_text', count: 1, places: [] } satisfies KnowledgeReadingNote] : []),
-    ...pageNote('unread_pages', isImage ? [] : numbers(left.filter((p) => p.state === 'failed' || p.state === 'left_out'))),
+    ...pageNote('unread_pages', isImage ? [] : numbers(left.filter((p) => p.state === 'failed' || p.state === 'left_out' || (!isEmpty && isWordless(p))))),
     ...pageNote('corrections_dropped', dropped, !isImage),
     ...pageNote('unsure_pages', numbers(read.filter(isUnsure)), !isImage),
     ...pageNote('recognised_pages', numbers(read), !isImage),

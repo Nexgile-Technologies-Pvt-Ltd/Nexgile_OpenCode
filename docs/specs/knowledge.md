@@ -1126,7 +1126,7 @@ An operator can turn the map off (`specs.knowledge_outline`), or only the senten
 A long runbook often holds one line with a password or a key. Nexgile hides that line and reads the rest of the file.
 
 - **What is hidden**: a line with something shaped like a key, a token, or a password in an address; a line that names a password
-  or a key and then says it, such as `Password: …` or `API key = …`; and a private key from its first line to its last. The
+  or a key and then says it, such as `Password: …`, `DB_PASSWORD_PROD=…` or `API key = …`; and a private key from its first line to its last. The
   text says `[line hidden: looks like a secret]` in its place. Search, the agent and coding agents get the text without the
   line; so do the audit log and our own logs.
 - **What the file says**: it is **Ready** and has the note **Places in this file that look like a secret are hidden (1)**. **Details**
@@ -1167,7 +1167,7 @@ to a chat with the agent, show the same words.
 | A computer wrote this down from a recording. | The file was a [recorded meeting](#recorded-meetings). Names, numbers and single words can be wrong, and so can who said something. | Name the speakers, and compare what matters with somebody who was there. |
 | Text in this file was read from pictures of it (5). | That many scanned pages, or this image, were read by a computer; the note names the pages. Single letters, digits and signs can be wrong. | Open the preview, compare what matters with the page and [correct it](#check-and-correct-what-was-read). |
 | Some scanned pages were hard to read (1). | The computer was unsure of the words on them, for example because they are blurred. The agent is told so. | Open the preview and correct them, or scan these pages again, straight and at 300 dots an inch, and upload the file again. |
-| Some scanned pages have no text (2). | They could not be read, or the file has more than 300 scanned pages. | Open the preview and type what matters, or split the file and upload the pages that matter as a file of their own. |
+| Some scanned pages have no text (2). | Something is on them and no word of it could be read (a blurred page, a signature, a drawing), or the file has more than 300 scanned pages. A blank page is not named. | Open the preview and type what matters, or split the file and upload the pages that matter as a file of their own. |
 | A person corrected text that was read from pictures (1). | The note names the pages. Search and the agent use the corrected text. | Nothing. |
 | Pages corrected in the version before were read anew in this one (1). | Corrections belong to one version of a file. | Open the preview, compare these pages and correct them again where it matters. |
 | Part of this file is missing (2). | These pages of a PDF, or parts of a Word file or a text, are damaged, took over a minute to read, or come after the 10 million characters that are kept of one file. The note names them (`page 7`, `pages 801 to 900`). | Open the file at these pages. When they matter, save them as a file of their own and upload it. |
@@ -1508,7 +1508,7 @@ The kill switch is `specs.knowledge_owners` ([kill-switches.md](../runbooks/kill
 | 20 recordings wait to be written down already | That many wait in your organisation. | Try again when some are done. |
 | Failed: the stored copy did not match the file | The upload was cut or changed on the way. | Upload the file again. |
 | Old Office, OpenDocument and RTF files and saved emails can't be read here now | The server has no part that reads old Office files, or an operator turned these types off (`specs.knowledge_old_files`). | Save the file as `.docx`, `.xlsx`, `.pptx` or PDF and upload that. |
-| A file is larger than the 50 MB… (200 MB for a PDF or a `.docx`) | The file is over the size limit. | Split or compress the file. |
+| A file is larger than knowledge files may be: 50 MB, and 200 MB for a PDF or a .docx file. | The file is over the size limit. | Split or compress the file. |
 | An image is larger than the 20 MB… | The image is over the size limit for images. | Save it as a smaller JPEG or WebP. |
 | Failed: the file could not be converted to text (an image) | The image's bytes are not a PNG, JPEG, GIF or WebP, whatever its name says. | Save it again in one of these types and upload it. |
 | Refused: line N looks like a secret (an image) | The image's description, or the text in the image, holds something shaped like a key or token. | Edit the description: the image is checked again. If the image shows the secret, cover it and upload the image again. |

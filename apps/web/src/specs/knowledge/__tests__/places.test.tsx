@@ -97,8 +97,8 @@ describe('what is copied', () => {
     expect(dayOf(null)).toBe('')
     expect(dayOf('never')).toBe('')
     // a size a script set is among the choices
-    expect(sizeChoices(3 * MB)).toEqual([MB, 3 * MB, 5 * MB, 10 * MB, 25 * MB])
-    expect(sizeChoices(null)).toEqual([MB, 5 * MB, 10 * MB, 25 * MB])
+    expect(sizeChoices(3 * MB)).toEqual([MB, 3 * MB, 5 * MB, 10 * MB, 25 * MB, 50 * MB, 100 * MB])
+    expect(sizeChoices(null)).toEqual([MB, 5 * MB, 10 * MB, 25 * MB, 50 * MB, 100 * MB])
   })
 
   test('a folder is left out and put back, 100 at most', () => {

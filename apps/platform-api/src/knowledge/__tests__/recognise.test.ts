@@ -222,17 +222,21 @@ describe('the engine', () => {
       { lines: sentence, damaged: true },
       { lines: sentence, width: 3000, height: 4200 },
       { lines: ['Pump 7: out of order'], turned: 180 },
+      { lines: Array.from({ length: 4 }, () => '_'.repeat(40)) },
     ])
-    const results = await all(reader.recognise(file, PDF, [1, 2, 3, 4, 5, 6, 7, 8, 9]))
-    expect(results.map((r) => r.page)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    const results = await all(reader.recognise(file, PDF, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]))
+    expect(results.map((r) => r.page)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     for (const page of [1, 2, 3, 4]) expect([page, textOf(results[page - 1])]).toEqual([page, sentence.join('\n')])
-    expect(results[4]).toEqual({ page: 5, text: '', confidence: 0 })
+    // blank: sure that nothing is missing
+    expect(results[4]).toEqual({ page: 5, text: '', confidence: 100 })
     expect(results[5]).toEqual({ page: 6, failed: 'convert_error' })
     // 14 point letters on a page of over a metre: drawn at fewer dots, and still read
     expect(textOf(results[6])).toContain('garden gate')
     expect(textOf(results[7])).toBe('Pump 7: out of order')
-    // the file has eight pages
-    expect(results[8]).toEqual({ page: 9, failed: 'convert_error' })
+    // something is on it, and no word of it was read
+    expect(results[8]).toEqual({ page: 9, text: '', confidence: 0 })
+    // the file has nine pages
+    expect(results[9]).toEqual({ page: 10, failed: 'convert_error' })
     expect(readdirSync(temp)).toEqual([])
   }, 60_000)
 

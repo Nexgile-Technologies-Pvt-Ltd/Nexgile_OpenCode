@@ -167,13 +167,23 @@ describe('the comparison and the errors', () => {
       <CompareBody
         compare={{ hunks: [HUNK], stats: { addedLines: 0, removedLines: 0, changedLines: 1, changedBlocks: 1 } }}
         names={{ from: 'Policy a.docx', to: 'Policy c.docx' }}
+        files
         backLabel="Back to the similar files"
         onBack={none}
       />,
     )
     expect(textOf(html)).toContain('Policy a.docx compared with Policy c.docx')
+    expect(textOf(html)).toContain('Removed is what only Policy a.docx says. Added is what only Policy c.docx says.')
     expect(textOf(html)).toContain('Changed: 1.')
     expect(textOf(html)).toContain('Back to the similar files')
+  })
+
+  test('two files that say the same are called files, and two versions of one are not told apart as files', () => {
+    const body = (files: boolean, hunks: VersionCompareHunk[]) => textOf(render(<CompareBody compare={{ hunks, stats: { addedLines: 0, removedLines: 0, changedLines: hunks.length, changedBlocks: hunks.length } }} names={{ from: 'A', to: 'B' }} files={files} onBack={none} />))
+    expect(body(true, [])).toContain('The two files have the same text.')
+    expect(body(true, [])).not.toContain('Removed is')
+    expect(body(false, [])).toContain('The two versions have the same text.')
+    expect(body(false, [HUNK])).not.toContain('Removed is')
   })
 
   test('the words for what the server refuses', () => {

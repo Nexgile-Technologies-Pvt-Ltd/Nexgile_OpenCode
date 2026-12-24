@@ -166,6 +166,18 @@ describe('the notes', () => {
     expect(reportOfPages([noText], PDF, [page(1, { state: 'failed' })])).toEqual([noText, { code: 'unread_pages', count: 1, places: ['page 1'] }])
   })
 
+  test('a page with something on it and no word that was read is named; a blank one, and one whose picture was described, are not', () => {
+    expect(reportOfPages([noText], PDF, [read(1, 'One'), read(2, '', 0), read(3, '', 100), { ...read(4, '', 0), text: '[Picture 1, described by a person: A seal]' }])).toEqual([
+      { code: 'unread_pages', count: 1, places: ['page 2'] },
+      { code: 'recognised_pages', count: 1, places: ['page 1'] },
+    ])
+    expect(reportOfPages([noText], PDF, [read(1, '', 0), read(2, '', 100)])).toEqual([noText])
+    expect(reportOfPages([noText], PDF, [read(1, 'One'), { ...corrected(2, 'Signed by K. Weber', 0), readText: '' }])).toEqual([
+      { code: 'recognised_pages', count: 1, places: ['page 1'] },
+      { code: 'corrected_pages', count: 1, places: ['page 2'] },
+    ])
+  })
+
   test('a scan between pages of text is named before it was read; other notes stay, and a second look changes nothing', () => {
     const pages = [page(1, { text: 'Text' }), page(2, { state: 'waiting' })]
     const first = reportOfPages([pictures], PDF, pages)

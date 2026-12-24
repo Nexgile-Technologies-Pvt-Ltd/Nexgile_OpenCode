@@ -1,7 +1,7 @@
 /** What text recognition answers for the pages of a file (DRD-5), and the checks of an answer from outside this process. */
 import { EXTRACT_FAILURES, type ExtractFailure } from '../converter-process.ts'
 
-/** A page that was read: its text (empty when it has none) and how sure the engine is of it, 0 to 100. */
+/** A page that was read: its text (empty when it has none) and how sure the engine is of it, 0 to 100 (of a blank page 100, of one with ink but no words 0). */
 export interface RecognisedPage {
   page: number
   text: string

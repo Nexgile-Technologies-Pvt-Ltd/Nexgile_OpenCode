@@ -32,7 +32,7 @@ export const groupOf = (type: string): TypeGroup => TYPE_GROUPS.find((g) => (g.t
 
 const MB = 1024 * 1024
 /** The choices of the largest file, in bytes. */
-export const SIZE_CHOICES: readonly number[] = [1, 5, 10, 25].map((mb) => mb * MB)
+export const SIZE_CHOICES: readonly number[] = [1, 5, 10, 25, 50, 100].map((mb) => mb * MB)
 export const sizeChoices = (now: number | null): number[] => [...new Set([...SIZE_CHOICES, ...(now === null ? [] : [now])])].sort((a, b) => a - b)
 
 /** What the person wants copied, as the form holds it. */

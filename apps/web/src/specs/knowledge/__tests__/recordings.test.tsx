@@ -150,7 +150,7 @@ describe('the words of a refusal', () => {
     expect(problem(422, 'limit_reached', { limit: 'knowledge_files' })).toStartWith('There are as many knowledge files')
     expect(problem(413, 'payload_too_large', { maxBytes: 512 })).toStartWith('a.mp4 is larger than the 512 B a recording may be.')
     // another file of the pick is too large
-    expect(problem(413, 'payload_too_large', { maxBytes: 700 })).toBe('A file is larger than the 50 MB knowledge files may be.')
+    expect(problem(413, 'payload_too_large', { maxBytes: 700 })).toBe('A file is larger than knowledge files may be: 50 MB, and 200 MB for a PDF or a .docx file.')
   })
 
   test('of the names of speakers', () => {
