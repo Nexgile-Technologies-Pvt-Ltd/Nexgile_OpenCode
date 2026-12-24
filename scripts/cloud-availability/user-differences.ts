@@ -59,7 +59,7 @@ export const USER_DIFFERENCES: readonly UserDifference[] = [
   {
     what: 'Links that open the app (`nexgilecode://`), and a thread\'s wake link for scripts',
     instead: 'They open the desktop app on your computer. In Cloud, copy the page\'s address: it opens the same screen for anyone who can open the workspace.',
-    match: ['deeplink', 'threads:getWakeLink'],
+    match: ['threads:getWakeLink'],
   },
   {
     what: 'Opening a thread\'s recording in the trace viewer',
