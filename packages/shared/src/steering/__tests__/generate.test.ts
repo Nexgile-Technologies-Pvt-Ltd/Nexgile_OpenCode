@@ -54,6 +54,16 @@ describe('analyzeProject', () => {
     expect(a.tree).toContain('  components/');
   });
 
+  it('counts sources in deep folders: a Java repository of many services is a Java project', () => {
+    const root = project();
+    for (const service of ['orders', 'seats', 'fares']) {
+      write(root, `services/${service}/src/main/java/com/example/rail/${service}/controller/Api.java`, 'class Api {}');
+      write(root, `services/${service}/src/main/java/com/example/rail/${service}/service/impl/Work.java`, 'class Work {}');
+    }
+    write(root, 'site/menu.js', '');
+    expect(analyzeProject(root).languages).toEqual([{ language: 'Java', files: 6 }, { language: 'JavaScript', files: 1 }]);
+  });
+
   it('reads Python projects', () => {
     const root = project();
     write(root, 'pyproject.toml', '[project]\nname = "ml-tool"\ndescription = "Trains models"\ndependencies = ["fastapi>=0.1", "pydantic"]\n');

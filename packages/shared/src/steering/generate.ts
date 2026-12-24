@@ -103,18 +103,21 @@ export function readmeSummary(markdown: string): string | undefined {
   return undefined;
 }
 
-/** Count source files by language (bounded walk). */
+/**
+ * Count source files by language. The walk is bounded by what it visits, not by depth: Java sources lie
+ * eight and more folders deep, and a count without them named the wrong main language.
+ */
 function countLanguages(root: string): Array<{ language: string; files: number }> {
   const counts = new Map<string, number>();
   let visited = 0;
-  const stack: Array<{ dir: string; depth: number }> = [{ dir: root, depth: 0 }];
+  const stack = [root];
   while (stack.length > 0 && visited < 20_000) {
-    const { dir, depth } = stack.pop()!;
+    const dir = stack.pop()!;
     for (const entry of listDir(dir)) {
+      visited++;
       if (entry.isDirectory()) {
-        if (depth < 8 && !SKIPPED_DIRS.has(entry.name) && !entry.name.startsWith('.')) stack.push({ dir: join(dir, entry.name), depth: depth + 1 });
+        if (!SKIPPED_DIRS.has(entry.name) && !entry.name.startsWith('.')) stack.push(join(dir, entry.name));
       } else if (entry.isFile()) {
-        visited++;
         const language = LANGUAGE_BY_EXTENSION[extname(entry.name).toLowerCase()];
         if (language) counts.set(language, (counts.get(language) ?? 0) + 1);
       }
