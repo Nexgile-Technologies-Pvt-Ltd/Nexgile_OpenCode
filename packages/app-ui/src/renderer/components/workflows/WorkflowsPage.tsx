@@ -6,6 +6,7 @@ import { ArrowLeft, Check, ChevronRight, CirclePause, CirclePlay, GitBranch, Pla
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
+import { oneAtATime } from '@/lib/one-at-a-time'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -64,16 +65,19 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
     return () => clearInterval(timer)
   }, [refresh])
 
+  // A double click asks once: a recipe is added, a run is started one time.
+  const [once] = React.useState(oneAtATime)
   const act = React.useCallback(
-    async (action: () => Promise<unknown>) => {
-      try {
-        await action()
-      } catch (err) {
-        toast.error(t('workflows.actionFailed'), { description: err instanceof Error ? err.message : String(err) })
-      }
-      await refresh()
-    },
-    [refresh, t],
+    (action: () => Promise<unknown>) =>
+      once(async () => {
+        try {
+          await action()
+        } catch (err) {
+          toast.error(t('workflows.actionFailed'), { description: err instanceof Error ? err.message : String(err) })
+        }
+        await refresh()
+      }),
+    [once, refresh, t],
   )
 
   const openRun = React.useCallback(
