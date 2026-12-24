@@ -1,0 +1,68 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createAgentError } from '@nexgile/shared/agent'
+import { SessionManager, createManagedSession } from './SessionManager.ts'
+
+// Found on 24 Dec 2026 in a cloud workspace: a chat on a connection with a wrong API key said "Token expired,
+// refreshing session…" and kept that line above the error, though a key neither expires nor is refreshed.
+describe('the second attempt after refused credentials', () => {
+  let folder: string
+  let sm: SessionManager
+  let events: Array<Record<string, unknown>>
+  let turns: number
+
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'sm-credential-retry-'))
+    sm = new SessionManager()
+    ;(sm as any).decisionFeatureActive = () => false
+    ;(sm as any).persistSession = () => {}
+    ;(sm as any).flushSession = async () => {}
+    ;(sm as any).applyTurnOutcome = async () => {}
+    ;(sm as any).refreshTitleIfDrifted = async () => {}
+    events = []
+    turns = 0
+    sm.setEventSink((_channel, _target, event) => { events.push(event as Record<string, unknown>) })
+  })
+
+  afterEach(() => rmSync(folder, { recursive: true, force: true }))
+
+  async function refusedChat(authType: string) {
+    const workspace = { id: 'ws-test', name: 'Test Workspace', rootPath: folder, createdAt: Date.now() }
+    const managed = createManagedSession({ id: `chat-${authType}`, name: 'Services' }, workspace as never, { messagesLoaded: true })
+    ;(sm as unknown as { sessions: Map<string, unknown> }).sessions.set(managed.id, managed)
+    ;(sm as any).resolveAutoModelConnection = () => ({ slug: 'release-model', authType })
+    ;(sm as any).getOrCreateAgent = async () => ({
+      getModel: () => 'deepseek-flash',
+      setAllSources: () => {},
+      getSessionId: () => 'sdk-session',
+      forceAbort: () => {},
+      chat: async function* () {
+        turns += 1
+        yield { type: 'typed_error', error: createAgentError('invalid_api_key', '401 invalid') }
+        yield { type: 'complete' }
+      },
+    })
+    await sm.sendMessage(managed.id, 'Which services make up Spinnaker?')
+    const end = Date.now() + 5_000
+    while (!events.some(e => e.type === 'typed_error') && Date.now() < end) await Bun.sleep(5)
+    return managed
+  }
+
+  it('says that the key was refused, tries once more, and leaves only the message and the error in the chat', async () => {
+    const managed = await refusedChat('api_key')
+    expect(turns).toBe(2)
+    // `retry` is what the chat shows beside its spinner and takes away with the outcome
+    const progress = events.filter(e => e.type === 'retry')
+    expect(progress).toHaveLength(1)
+    expect(progress[0]).toMatchObject({ phase: 'backoff', message: 'The provider refused the credentials. Trying once more...' })
+    expect(events.filter(e => e.type === 'info')).toEqual([])
+    expect(managed.messages.map(m => m.role)).toEqual(['user', 'error'])
+  })
+
+  it('names the sign-in where the connection has one', async () => {
+    await refusedChat('oauth')
+    expect(events.find(e => e.type === 'retry')).toMatchObject({ message: 'The sign-in expired. Refreshing it...' })
+  })
+})

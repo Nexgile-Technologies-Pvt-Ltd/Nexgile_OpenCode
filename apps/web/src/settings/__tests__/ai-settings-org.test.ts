@@ -20,6 +20,7 @@ import {
 } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { orgConnectionProblems } from '@nexgile/shared/config/org-ai-connections'
+import { PI_PREFERRED_DEFAULTS } from '@nexgile/shared/config/preferred-models'
 import { orgSettingsRegistry } from '../pages/index'
 import { pageAllowed, PENDING_PAGES } from '../registry'
 import {
@@ -139,9 +140,18 @@ describe('the presets an organisation can share', () => {
     expect(withPreset(form({ providerType: 'anthropic' }), 'deepseek').providerType).toBe('pi')
   })
 
-  test('a catalog provider with its own list offers its models; labels come from the setup screen', () => {
+  test('a catalog provider offers its own list, another provider its current models, best first', () => {
     expect(of('sambanova')?.knownModels.length).toBeGreaterThan(0)
-    expect(of('openai')?.knownModels).toEqual([])
+    expect(of('deepseek')?.knownModels).toEqual(PI_PREFERRED_DEFAULTS.deepseek!)
+    expect(of('anthropic')?.knownModels).toEqual(PI_PREFERRED_DEFAULTS.anthropic!.slice(0, 8))
+    // A region's preset has the provider's models
+    expect(of('openai-eu')?.knownModels).toEqual(of('openai')!.knownModels)
+    expect(of('openai')?.knownModels.length).toBe(8)
+    // Nobody else knows the names on a server or in an Azure account of one's own
+    for (const id of ['custom', 'litellm', 'azure-openai-responses']) expect(of(id)?.knownModels, id).toEqual([])
+  })
+
+  test('labels come from the setup screen', () => {
     expect(presetLabel('openai', options)).toBe('OpenAI')
     expect(presetLabel('gone-preset', options)).toBe('gone-preset')
   })

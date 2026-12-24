@@ -300,7 +300,7 @@ export async function handleCredentialInput(
 }
 
 /**
- * Attempt auth retry: refresh token, destroy agent, resend last message.
+ * Attempt auth retry: refresh the credentials, destroy the agent, resend the last message.
  * Shared by both typed_error and plain error auth-retry paths.
  * Returns true if retry was initiated, false if conditions not met.
  */
@@ -317,12 +317,14 @@ export function attemptAuthRetry(
   managed.authRetryAttempted = true
   managed.authRetryInProgress = true
 
-  // Emit lightweight info so the user sees progress instead of a scary red error
+  // Shown beside the spinner until the second attempt ends, and never part of the chat. Only a sign-in expires and is
+  // refreshed; for a key the second attempt picks up one that was replaced meanwhile.
+  const signIn = this.resolveAutoModelConnection(managed)?.authType === 'oauth'
   this.sendEvent({
-    type: 'info',
+    type: 'retry',
+    phase: 'backoff',
     sessionId,
-    message: 'Token expired, refreshing session…',
-    timestamp: this.monotonic(),
+    message: signIn ? 'The sign-in expired. Refreshing it...' : 'The provider refused the credentials. Trying once more...',
   }, workspaceId)
 
   setImmediate(async () => {

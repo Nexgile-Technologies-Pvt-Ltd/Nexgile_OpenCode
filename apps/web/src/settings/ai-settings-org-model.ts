@@ -52,6 +52,8 @@ import {
 } from '@nexgile/shared/config/org-ai-connections'
 import { API_KEY_PRESETS } from '@nexgile/shared/config/provider-presets'
 import { getCatalogProvider } from '@nexgile/shared/config/provider-catalog'
+import { PI_PREFERRED_DEFAULTS } from '@nexgile/shared/config/preferred-models'
+import { toPiProviderId } from '@nexgile/shared/config/pi-provider-ids'
 import { codeOf, detailString, reasonOf, statusOf } from '../shell/errors'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
 
@@ -85,13 +87,19 @@ export interface OrgPresetOption {
   problem: string | null
   /** The provider types its connections use; more than one: the form asks which API the address speaks. */
   providerTypes: readonly AiProviderType[]
-  /** Model ids the app knows for it (a catalog provider's own list), offered as buttons. */
+  /** Model ids the app knows for it (a catalog provider's own list, else the ones Nexgile prefers), offered as buttons. */
   knownModels: readonly string[]
 }
 
-function knownModelsOf(presetId: string): string[] {
+/** At most this many of the preferred models: they come best first, and the rest are older generations. */
+const MOST_PREFERRED = 8
+
+function knownModelsOf(presetId: string): readonly string[] {
   const catalog = getCatalogProvider(presetId)
-  return catalog?.models.kind === 'static' ? catalog.models.models.map(model => model.id) : []
+  if (catalog) return catalog.models.kind === 'static' ? catalog.models.models.map(model => model.id) : []
+  // Azure's are the customer's own deployment names
+  if (presetId === 'azure-openai-responses') return []
+  return (PI_PREFERRED_DEFAULTS[toPiProviderId(presetId)] ?? []).slice(0, MOST_PREFERRED)
 }
 
 /**
