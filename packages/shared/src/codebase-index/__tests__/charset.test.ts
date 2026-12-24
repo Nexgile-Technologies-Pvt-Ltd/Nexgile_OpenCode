@@ -52,6 +52,33 @@ describe('the character set of a source file (CIX-9)', () => {
     expect(decodeSource(bytes('* ', [0xc3, 0xde, 0xb0, 0xc0, 0xc3, 0xde, 0xb0, 0xc0], '\n'))).toEqual({ text: '* ﾃﾞｰﾀﾃﾞｰﾀ\n', charset: 'shift_jis' })
   })
 
+  it('reads GB18030, GBK and GB2312 by the characters that Chinese uses most', () => {
+    const gbk = (hex: string) => Uint8Array.from(Buffer.from(hex.replaceAll(' ', ''), 'hex'))
+    // 订单超时 (order timeout), whose bytes are all half-width kana too, in a comment and as the whole file
+    expect(decodeSource(gbk('b6a9b5a5b3accab1'))).toEqual({ text: '订单超时', charset: 'gb18030' })
+    expect(decodeSource(bytes('// ', [0xb6, 0xa9, 0xb5, 0xa5], '\nint a;\n'))).toEqual({ text: '// 订单\nint a;\n', charset: 'gb18030' })
+    // 取消超时未付款的订单，释放库存。(cancel unpaid orders after the time, give the stock back), with signs of its own
+    const line = gbk('c8a1cffbb3accab1ceb4b8b6bfeeb5c4b6a9b5a5a3accacdb7c5bfe2b4e6a1a3')
+    expect(decodeSource(bytes('/** ', [...line], ' */\npublic void cancelTimeOutOrder() {}\n'))).toEqual({
+      text: '/** 取消超时未付款的订单，释放库存。 */\npublic void cancelTimeOutOrder() {}\n',
+      charset: 'gb18030',
+    })
+    // 产品分类名称 (name of the product's class) twice: no character of the second half of the common ones
+    expect(decodeSource(gbk('b2fac6b7b7d6c0e0c3fbb3c62c20b8b8b7d6c0e0c3fbb3c6'))?.text).toBe('产品分类名称, 父分类名称')
+    // 镕 is in GBK and not in GB2312, and 㐂 has four bytes in GB18030
+    expect(decodeSource(bytes('// ', [...gbk('d6ece946bbf9b5c4b6a9b5a5b1edbcc7c2bc8139ef31')], '\n'))).toEqual({ text: '// 朱镕基的订单表记录㐂\n', charset: 'gb18030' })
+  })
+
+  it('takes no other language for Chinese', () => {
+    // Korean (EUC-KR: orders that nobody pays are cancelled after an hour), Russian (KOI8-R: отмена заказа), Japanese (EUC-JP: 注文をキャンセルする)
+    for (const hex of [
+      'c1d6b9aec0bb20c3ebbcd2c7cfb0ed20c0e7b0edb8a620b5b9b7c1c1d8b4d92e20b0e1c1a6c7cfc1f620becac0ba20c1d6b9aec0ba20c7d120bdc3b0a320c8c4bfa120c0dab5bfc0b8b7ce20c3ebbcd2b5c8b4d9',
+      'cfd4cdc5cec120dac1cbc1dac1',
+      'c3edcab8a4f2a5ada5e3a5f3a5bba5eba4b9a4eb',
+    ]) expect({ hex, charset: decodeSource(bytes('// ', [...Buffer.from(hex, 'hex')], '\n'))?.charset }).not.toEqual({ hex, charset: 'gb18030' })
+    for (const words of ['ÄÖÜ äöü ß', 'créée à l’été, où « ça » va', 'ÅÄÖ åäö', '§ 5 Abs. 2, 20 °C, ½']) expect(decodeSource(latin(`// ${words}\n`))?.charset).toBe('windows-1252')
+  })
+
   it('reads UTF-8 with a broken byte as UTF-8, as before', () => {
     const cut = bytes('// Größe, Fläche, Höhe, Länge ', [0xc3], '\nint a;\n')
     expect(decodeSource(cut)).toEqual({ text: '// Größe, Fläche, Höhe, Länge \ufffd\nint a;\n', charset: 'utf-8' })
@@ -121,7 +148,7 @@ describe('the character set of a source file (CIX-9)', () => {
 
   it('names each set', () => {
     expect([...CHARSETS, ...CODE_PAGES].map(charsetLabel)).toEqual([
-      'UTF-8', 'UTF-16', 'UTF-16 (big-endian)', 'Windows-1252', 'ISO 8859-1', 'Shift JIS',
+      'UTF-8', 'UTF-16', 'UTF-16 (big-endian)', 'Windows-1252', 'ISO 8859-1', 'Shift JIS', 'GB18030 (Chinese)',
       ...CODE_PAGES.map(page => `EBCDIC (IBM-${page.slice(3)})`),
     ])
     expect([isCodePage('ibm273'), isCodePage('IBM273'), isCodePage(''), isCodePage(undefined), isCodePage('utf-8')]).toEqual([true, false, false, false, false])

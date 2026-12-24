@@ -578,7 +578,7 @@ describe('a yes first', () => {
     expect([(await answer(alex, asked[0]!.id, true)).status, (await answer(alex, asked[1]!.id, false)).status]).toEqual([204, 204])
     expect(refusal(await answer(alex, asked[1]!.id, true))).toEqual([404, 'not_found'])
     expect([countsOf(await thingsOf(P.owner, alex.userId)), countsOf(await thingsOf(P.owner, kim.userId)).connection]).toEqual([{ connection: 1 }, 2])
-    expect((await notices(P.owner, 'handover.passed_on')).at(-1)!.payload).toEqual({ kind: 'declined', projectId: null, projectKey: null, personName: 'Kim Example', actorName: 'Alex Example', count: 1 })
+    expect((await notices(P.owner, 'handover.passed_on')).at(-1)!.payload).toEqual({ kind: 'declined', projectId: null, projectKey: null, personName: 'Kim Example', actorName: 'Alex Example', count: 1, connectionName: asked[1]!.title })
     expect((await audited('member.handover_answered', kim.userId)).map((r) => r.details.accepted)).toEqual([true, false])
     // no admin any more: a yes would be worth nothing
     await w.t.admin`update memberships set role = 'editor' where org_id = ${A} and user_id = ${alex.userId}`

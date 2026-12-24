@@ -401,7 +401,7 @@ with the number of folders and never their names. The switch `specs.code_areas` 
 
 ### Mainframe files
 
-The code index works out the character set of a file from its bytes: UTF-8, UTF-16, Windows-1252, ISO 8859-1 and Shift JIS need no
+The code index works out the character set of a file from its bytes: UTF-8, UTF-16, Windows-1252, ISO 8859-1, Shift JIS and GB18030 (GBK, GB2312) need no
 setting ([character sets](../cloud/code-index.md#character-sets)). Source files copied from a mainframe without conversion
 are in EBCDIC, which has a code page for each country, and the bytes do not say which one. **Mainframe files**, on the
 **Repositories** tab of the project's settings (Admins and Owners), has a list for each connected repository: **None**, or

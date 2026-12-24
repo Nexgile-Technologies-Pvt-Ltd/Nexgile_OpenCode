@@ -161,7 +161,8 @@ these that holds decides:
 3. **Valid UTF-8**, which nearly no text in another set is.
 4. **The repository's code page**, where the project named one and the file reads as a text with it (below). A file that
    looks like EBCDIC without a page is `binary`.
-5. **A guess**: UTF-8 with a few broken bytes; Shift JIS, when the bytes are its pairs and make Japanese text; else
+5. **A guess**: UTF-8 with a few broken bytes; GB18030, which has every character of GBK and GB2312, when the bytes are its
+   pairs and nearly all the characters that Chinese uses most; Shift JIS, when they are its pairs and make Japanese text; else
    Windows-1252, or ISO 8859-1 for a byte that Windows-1252 does not have. With too many control characters the file is
    `binary`.
 

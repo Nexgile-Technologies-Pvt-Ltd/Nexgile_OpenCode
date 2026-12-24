@@ -660,6 +660,9 @@ describe('approving', () => {
     await w.t.admin`update org_guests set created_at = created_at - interval '1 year' where user_id = ${guest.userId}`
     const { items } = SpecActivityPage.parse((await w.call(P.ed, 'GET', `${org()}/spec-projects/${s.projectId}/activity`)).body)
     expect(items.filter((e) => e.verb === 'specs.phase.approval_added').map((e) => [e.actorName, e.guest])).toEqual([[(await w.t.admin`select display_name as name from users where id = ${P.lead.userId}`)[0]!.name, undefined], ['Gina Customer', { domain: 'client.test' }]])
+    // which spec each is about, for the page to name it; what is of the project alone has none
+    expect(new Set(items.filter((e) => e.verb.startsWith('specs.phase.')).map((e) => e.specId))).toEqual(new Set([s.id]))
+    expect(items.find((e) => e.verb === 'specs.project.created')).not.toHaveProperty('specId')
   })
 
   test('RPL-9: of a project whose system was switched off a guest reads what they were invited to, and neither approves nor comments', async () => {

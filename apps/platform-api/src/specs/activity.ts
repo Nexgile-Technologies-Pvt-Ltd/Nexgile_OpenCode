@@ -84,6 +84,7 @@ export interface ShownActivity extends ActivityEntry {
   actorName: string | null
   /** SGN-2: the mail domain of who was a guest then. */
   guestDomain: string | null
+  specId: string | null
 }
 
 /** The audit actor of an event: a person (directly, or through an agent, automation or MCP client), a token, GitHub or the system. */
@@ -193,7 +194,7 @@ export async function listActivity(tx: OrgTx, projectId: string, page: { limit: 
   const before = decodeActivityCursor(page.cursor)
   const rows = await tx.named('specs.activity.list')<ShownActivity>`
     select a.id::text as id, a.verb, a.object_type as "objectType", a.object_id as "objectId", a.source, a.source_ref as "sourceRef",
-           a.chain_depth as "chainDepth", a.actor_user_id as "actorUserId", a.data, a.at, nullif(left(u.display_name, 200), '') as "actorName",
+           a.chain_depth as "chainDepth", a.actor_user_id as "actorUserId", a.spec_id as "specId", a.data, a.at, nullif(left(u.display_name, 200), '') as "actorName",
            (select g.email_domain from org_guests g
              where g.org_id = a.org_id and g.user_id = a.actor_user_id and g.created_at <= a.at and (g.ended_at is null or g.ended_at >= a.at)
              order by g.created_at desc limit 1) as "guestDomain"
@@ -228,6 +229,7 @@ export function activityHandlers(): Pick<Handlers<typeof SPECS_ROUTES>, 'specs.a
             actorUserId: e.actorUserId,
             ...(e.actorName ? { actorName: e.actorName } : {}),
             ...(e.guestDomain ? { guest: { domain: e.guestDomain } } : {}),
+            ...(e.specId ? { specId: e.specId } : {}),
             data: e.data,
             at: e.at.toISOString(),
           })),

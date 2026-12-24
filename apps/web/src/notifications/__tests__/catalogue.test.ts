@@ -133,6 +133,9 @@ describe('linesOf', () => {
 
   test('an item about a number of things says how many, and about a person who', () => {
     expect(said('handover.passed_on', { projectKey: 'PAY', personName: 'Kim', count: 3, kind: 'passed', actorName: null })).toEqual([null, 'email.handover.passed.subject', { count: 3, actorName: 'somebody' }])
+    const no = { projectKey: null, personName: 'Kim', count: 1, kind: 'declined', actorName: 'Alex' }
+    expect(said('handover.passed_on', { ...no, connectionName: 'fabrikam' })).toEqual([null, 'email.handover.declined.subjectOf', { connectionName: 'fabrikam', actorName: 'Alex' }])
+    expect(said('handover.passed_on', no)).toEqual([null, 'email.handover.declined.subject', { count: 1, actorName: 'Alex' }])
     expect(said('handover.left', { projectKey: null, personName: 'Kim', count: 2 })).toEqual([null, 'email.handover.left.subject', { count: 2, name: 'Kim' }])
     expect(said('guest.access_ending', { projectKey: 'PAY', guestName: null, domain: 'auditor.test', endsOn: '2027-01-07', days: 14 })).toEqual(['auditor.test', 'email.guest.access_ending.subject', { name: 'auditor.test', projectKey: 'PAY', date: 'Jan 7, 2027' }])
     expect(said('member.access_ending', { memberName: 'Eli', endsOn: '2027-01-15' })).toEqual(['Eli', 'inbox.lastDay', { date: 'Jan 15, 2027' }])

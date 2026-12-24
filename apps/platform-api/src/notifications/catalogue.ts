@@ -1247,11 +1247,11 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
   },
   // SGN-9: somebody passed things on to the recipient (`passed`), asks them to look after a connection, which waits for
-  // their yes (`asked`), or the one they asked said no (`declined`).
+  // their yes (`asked`), or the one they asked said no (`declined`, with the connection's name: they asked for it by name).
   'handover.passed_on': {
     category: 'specs',
     owner: 'SGN-9',
-    payload: HandoverPayload.extend({ kind: z.enum(['passed', 'asked', 'declined']), actorName: Display.nullable() }),
+    payload: HandoverPayload.extend({ kind: z.enum(['passed', 'asked', 'declined']), actorName: Display.nullable(), connectionName: Display.optional() }),
     defaults: { inApp: true, email: true },
   },
 } as const satisfies Record<string, NotificationTypeSpec>

@@ -149,7 +149,7 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.spec.updated', objectType: 'spec', objectId: SPEC }))).toBe('Alice renamed Dark mode toggle')
     expect(say(entry({ verb: 'specs.spec.deleted', objectType: 'spec', objectId: SPEC }))).toBe('Alice deleted Dark mode toggle')
     expect(say(entry({ verb: 'specs.spec.restored', objectType: 'spec', objectId: SPEC }))).toBe('Alice restored Dark mode toggle')
-    expect(say(entry({ verb: 'specs.document.changed', objectType: 'document', data: { spec_id: SPEC } }))).toBe('Alice changed a document of Dark mode toggle')
+    expect(say(entry({ verb: 'specs.document.changed', objectType: 'spec_document', specId: SPEC }))).toBe('Alice changed a document of Dark mode toggle')
   })
 
   test('imported databases (DBR-1.2): neither the database nor a file is named', () => {
@@ -340,6 +340,8 @@ describe('activityWords', () => {
 
   test('product, steering and feature documents (SPC-08, DOC-1), named by kind', () => {
     const doc = (verb: string, kind: unknown) => say(entry({ verb, objectType: 'spec_document', objectId: 'd', data: { project_id: 'p', kind } }))
+    expect(doc('specs.document.changed', 'steering')).toBe('Alice changed a document of the project')
+    expect(doc('specs.project_document.created', 'skill')).toBe('Alice added a skill')
     expect(doc('specs.project_document.created', 'steering')).toBe('Alice added a steering document')
     expect(doc('specs.project_document.created', 'product')).toBe('Alice added a product document')
     expect(doc('specs.project_document.renamed', 'product')).toBe('Alice renamed a product document')
@@ -369,7 +371,7 @@ describe('activityWords', () => {
     expect(say(entry({ verb: 'specs.spec.deleted', objectType: 'spec', objectId: 'gone' }))).toBe('Alice deleted a spec')
     expect(say(entry({ source: 'agent', verb: 'specs.spec.created', objectType: 'spec', objectId: SPEC }))).toBe('An agent created Dark mode toggle')
     expect(say(entry({ source: 'automation' }))).toBe('An automation created the project')
-    expect(say(entry({ source: 'github', verb: 'specs.document.changed', objectType: 'document', data: {} }))).toBe('GitHub changed a document of a spec')
+    expect(say(entry({ source: 'github', verb: 'specs.document.changed', objectType: 'spec_document', specId: '00000000-0000-4000-8000-0000000000fe', data: {} }))).toBe('GitHub changed a document of a spec')
   })
 
   test('approvals (SPC-07), named by the phase\'s file and the spec', () => {

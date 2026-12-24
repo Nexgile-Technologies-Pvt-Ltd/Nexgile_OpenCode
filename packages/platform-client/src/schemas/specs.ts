@@ -479,6 +479,8 @@ export const SpecActivityEntry = z.strictObject({
   actorName: z.string().max(200).optional(),
   /** SGN-2: they did it as a guest. */
   guest: z.strictObject({ domain: z.string().max(255) }).optional(),
+  /** The spec it is about; absent for what is of the project, such as its product documents and skills. */
+  specId: Id.optional(),
   /** Ids, codes and counts (the event's details); never names or document text. */
   data: z.record(z.string().max(100), z.unknown()),
   at: Timestamp,

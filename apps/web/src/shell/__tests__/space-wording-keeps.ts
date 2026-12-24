@@ -79,6 +79,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // SGN-9: nobody else to pass things on to
   'specs.handover.leaving': 'team',
   'specs.handover.stayed.notOrgAdmin': 'team',
+  'specs.handover.stayed.roleTooLow': 'team',
   // SGN-8: nobody else to stand in
   'specs.deputies.errors.notAllowed': 'team',
   'specs.deputies.errors.roleMissing': 'team',

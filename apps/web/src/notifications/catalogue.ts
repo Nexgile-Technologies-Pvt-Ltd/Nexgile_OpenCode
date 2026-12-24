@@ -195,6 +195,10 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'quota.warning': ({ limitKey, percent }) => typeof percent === 'number' && typeof limitKey === 'string' && Object.hasOwn(QUOTA_KEYS, limitKey) ? { key: QUOTA_KEYS[limitKey]!, values: { percent } } : null,
   'handover.left': (payload, { somebody }) => typeof payload.count === 'number' ? { key: 'web.notifications.email.handover.left.subject', values: { count: payload.count, name: personName(payload.personName, somebody) } } : null,
   'handover.passed_on': (payload, { somebody }) => {
+    // of several somebody was asked for, a no says which one it is about
+    const connectionName = payload.kind === 'declined' ? textOf(payload, 'connectionName') : null
+    const declined: NotificationDetail | null = connectionName ? { key: 'web.notifications.email.handover.declined.subjectOf', values: { connectionName, actorName: personName(payload.actorName, somebody) } } : null
+    if (declined) return declined
     const key = HANDOVER_KEYS.get(payload.kind)
     return key && typeof payload.count === 'number' ? { key, values: { count: payload.count, actorName: personName(payload.actorName, somebody) } } : null
   },

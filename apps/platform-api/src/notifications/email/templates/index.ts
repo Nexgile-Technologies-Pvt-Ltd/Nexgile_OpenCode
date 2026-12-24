@@ -563,7 +563,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.programme.joined': programmeJoinedEmail,
   'specs.programme.week_sent': programmeWeekEmail,
   'handover.left': (data, ctx) => handoverEmail('left', data, null, ctx),
-  'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx),
+  'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx, data.kind === 'declined' ? data.connectionName : undefined),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
     const subject: Msg = { key: `${P}.automations.paused.subject`, params: { projectKey: data.projectKey } }
@@ -1040,11 +1040,11 @@ function deputyEmail(data: NotificationPayload<'specs.deputy.changed'>, ctx: Ren
   }
 }
 
-/** SGN-9: how much and whose it was; what it is, the page says. */
-function handoverEmail(kind: 'left' | NotificationPayload<'handover.passed_on'>['kind'], data: NotificationPayload<'handover.left'>, actorName: string | null, ctx: RenderContext): EmailBody {
+/** SGN-9: how much and whose it was; what it is, the page says. A no names the connection, as several can be asked about at once. */
+function handoverEmail(kind: 'left' | NotificationPayload<'handover.passed_on'>['kind'], data: NotificationPayload<'handover.left'>, actorName: string | null, ctx: RenderContext, connectionName?: string): EmailBody {
   const someone = String(ctx.t(`${P}.specs.suggestion.someone`))
-  const params = { count: data.count, name: data.personName ?? someone, actorName: actorName ?? someone, projectKey: data.projectKey ?? '' }
-  const subject: Msg = { key: `${P}.handover.${kind}.subject`, params }
+  const params = { count: data.count, name: data.personName ?? someone, actorName: actorName ?? someone, projectKey: data.projectKey ?? '', connectionName: connectionName ?? '' }
+  const subject: Msg = { key: `${P}.handover.${kind}.${connectionName ? 'subjectOf' : 'subject'}`, params }
   const place = data.projectKey ? `/specs/${enc(data.projectKey)}` : kind === 'passed' ? '/specs/my-work' : '/settings/members'
   return {
     subject,

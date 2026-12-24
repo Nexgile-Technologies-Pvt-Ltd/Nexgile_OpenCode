@@ -511,6 +511,7 @@ const PROJECT_DOC_KEYS: Readonly<Record<string, string>> = {
   product: 'specs.project.activity.aProductDoc',
   steering: 'specs.project.activity.aSteeringDoc',
   feature: 'specs.project.activity.aFeatureDoc',
+  skill: 'specs.project.activity.aSkill',
 }
 
 const SOURCE_KEYS: Readonly<Record<string, string>> = {
@@ -566,7 +567,7 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   const aboutPhase = entry.verb.startsWith('specs.phase.') && !PLAN_PHASE_VERBS.has(entry.verb)
   const aboutApproval = aboutPhase || entry.verb === 'specs.approval_policy.changed'
   if (entry.objectType === 'spec' || entry.verb === 'specs.document.changed' || entry.verb.startsWith('specs.contract.') || entry.verb.startsWith('specs.overlap.') || entry.verb.startsWith('specs.impact.') || entry.verb.startsWith('specs.rule_change.') || aboutApproval) {
-    const specId = entry.objectType === 'spec' ? entry.objectId : typeof entry.data.spec_id === 'string' ? entry.data.spec_id : typeof entry.data.specId === 'string' ? entry.data.specId : null
+    const specId = entry.objectType === 'spec' ? entry.objectId : entry.specId ?? (typeof entry.data.spec_id === 'string' ? entry.data.spec_id : typeof entry.data.specId === 'string' ? entry.data.specId : null)
     values.spec = shortName((specId && lookup.spec(specId)) || t('specs.project.activity.aSpec'))
   }
   const phase = entry.data.phase
@@ -600,6 +601,8 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
     const from = typeof entry.data.from_user_id === 'string' ? lookup.person(entry.data.from_user_id) : null
     return from ? { key, values: { ...values, person: shortName(from) } } : { key: 'specs.project.activity.handoverPassedOnLeft', values }
   }
+  // a product, steering or design document, a skill or a feature: it is of no spec
+  if (entry.verb === 'specs.document.changed' && !entry.specId) return { key: 'specs.project.activity.projectDocChanged', values }
   if (entry.verb === 'specs.document_file.made' && entry.data.format === 'pdf') return { key: 'specs.project.activity.documentPdfMade', values }
   return { key, values }
 }

@@ -438,7 +438,7 @@ export async function answerRequest(tx: OrgTx, c: HandoverContext, actor: SpecsC
         orgId: tx.orgId,
         recipients: [entry.changedBy],
         actorId: actor.userId,
-        payload: { kind: 'declined', projectId: null, projectKey: null, personName: entry.fromName, actorName, count: 1 },
+        payload: { kind: 'declined', projectId: null, projectKey: null, personName: entry.fromName, actorName, count: 1, ...(thing.title ? { connectionName: thing.title.slice(0, 200) } : {}) },
         dedupeKey: `handover:declined:${id}:${at.getTime()}`,
       })
     }

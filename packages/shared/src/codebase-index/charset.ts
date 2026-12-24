@@ -8,13 +8,13 @@
  * 3. valid UTF-8, which nearly no text in another set is;
  * 4. the EBCDIC code page that the project named for the repository, when what it gives reads as text. Without a name
  *    nothing is read as EBCDIC: a file that looks like it is no text;
- * 5. a guess between what is left: UTF-8 with a few broken bytes, Shift JIS, and Windows-1252 (or ISO 8859-1, which
- *    differs from it in 32 characters that sources do not use).
+ * 5. a guess between what is left: UTF-8 with a few broken bytes, GB18030 (which has every character of GBK and GB2312),
+ *    Shift JIS, and Windows-1252 (or ISO 8859-1, which differs from it in 32 characters that sources do not use).
  *
  * Nothing here is written back: files are only read.
  */
 
-export const CHARSETS = ['utf-8', 'utf-16le', 'utf-16be', 'windows-1252', 'iso-8859-1', 'shift_jis'] as const
+export const CHARSETS = ['utf-8', 'utf-16le', 'utf-16be', 'windows-1252', 'iso-8859-1', 'shift_jis', 'gb18030'] as const
 
 /** The EBCDIC code pages for Latin scripts. From 1140 on, each is one of the others with the euro sign. */
 export const CODE_PAGES = [
@@ -39,6 +39,7 @@ const LABELS: Record<(typeof CHARSETS)[number], string> = {
   'windows-1252': 'Windows-1252',
   'iso-8859-1': 'ISO 8859-1',
   'shift_jis': 'Shift JIS',
+  'gb18030': 'GB18030 (Chinese)',
 }
 
 /** The character set as people write it. */
@@ -137,7 +138,7 @@ const MAX_CONTROL_SHARE = 0.02
 const MIN_ZERO_SHARE = 0.1
 
 /** Decodes strictly; null when the bytes are not in the character set. */
-function strictly(label: 'utf-8' | 'utf-16le' | 'utf-16be' | 'shift_jis', bytes: Uint8Array): string | null {
+function strictly(label: 'utf-8' | 'utf-16le' | 'utf-16be' | 'shift_jis' | 'gb18030', bytes: Uint8Array): string | null {
   try {
     return new TextDecoder(label, { fatal: true }).decode(bytes)
   } catch {
@@ -190,6 +191,35 @@ function isBrokenUtf8(bytes: Uint8Array): boolean {
   return whole > broken * 2
 }
 
+/**
+ * Whether bytes that are valid GB18030 are Chinese. A text is mostly the 3,755 characters that people use most, whose two bytes
+ * are both high (0xB0 to 0xD7, then from 0xA1). Western text has one high byte between low ones, Cyrillic text the
+ * letters after them. Korean text has its syllables at the first half of those characters alone, and Japanese text in
+ * EUC-JP its kana before them. Half-width kana in Shift JIS can be the same bytes: they have a voiced mark or a long vowel in
+ * nearly every word, `ﾞ`, `ﾟ` or `ｰ`.
+ */
+function isChinese(bytes: Uint8Array): boolean {
+  let common = 0
+  let commonLater = 0
+  let other = 0
+  let marks = 0
+  let highest = 0
+  for (let i = 0; i < bytes.length; i++) {
+    const first = bytes[i]!
+    if (first < 0x80) continue
+    const second = bytes[++i] ?? 0
+    highest = Math.max(highest, first, second)
+    for (const byte of [first, second]) if (byte === 0xb0 || byte === 0xde || byte === 0xdf) marks++
+    // four bytes: a rare character
+    if (second < 0x40) i += 2
+    if (second >= 0xa1 && first >= 0xb0 && first <= 0xd7) {
+      common++
+      if (first > 0xc8) commonLater++
+    } else if (second < 0xa1 || first < 0xa1 || first > 0xa3) other++ // the others are signs, such as `，` and `。`
+  }
+  return common >= 2 && common >= other * 3 && (common < 24 || commonLater > 0) && !(highest <= 0xdf && marks * 5 >= common)
+}
+
 /** Whether what decodes as Shift JIS is Japanese: a text in it has kana, and Windows-1252 has other signs at their bytes. */
 function isJapanese(text: string): boolean {
   let kana = 0
@@ -229,6 +259,8 @@ export function decodeSource(bytes: Uint8Array, codePage?: CodePage | null): Dec
   }
   if (looksLikeEbcdic(bytes)) return null
   if (isBrokenUtf8(bytes)) return { text: new TextDecoder().decode(bytes), charset: 'utf-8' }
+  const chinese = isChinese(bytes) ? strictly('gb18030', bytes) : null
+  if (chinese !== null) return { text: chinese, charset: 'gb18030' }
   const japanese = strictly('shift_jis', bytes)
   if (japanese !== null && isJapanese(japanese)) return { text: japanese, charset: 'shift_jis' }
   const latin = new TextDecoder('windows-1252').decode(bytes)
