@@ -13,6 +13,12 @@ import { runGitResult } from '../git'
 
 const LIST = 'nexgile-large-files'
 const GIT_TIMEOUT_MS = 30_000
+/**
+ * The commands below work on pointers, so Git LFS, where a machine has it, has no part in them. It would fetch the content
+ * again in place of the pointer, and when it cannot, Git has removed the file by then and writes nothing. And a command
+ * that writes the index may pass other files through it, and fails with it.
+ */
+const WITHOUT_LFS = ['clean=', 'smudge=', 'process=', 'required=false'].flatMap(setting => ['-c', `filter.lfs.${setting}`])
 
 async function listFile(worktree: string): Promise<string | null> {
   const at = await runGitResult(worktree, ['rev-parse', '--git-path', LIST], GIT_TIMEOUT_MS)
@@ -39,7 +45,7 @@ export async function noteFetchedLargeFile(worktree: string, path: string): Prom
   if (!file) return false
   // First the list: a file that Git was told to pass over and that no list names would stay so
   writeFileSync(file, [...new Set([...listed(file), path])].join('\0'))
-  return (await runGitResult(worktree, ['update-index', '--assume-unchanged', '--', path], GIT_TIMEOUT_MS)).ok
+  return (await runGitResult(worktree, [...WITHOUT_LFS, 'update-index', '--assume-unchanged', '--', path], GIT_TIMEOUT_MS)).ok
 }
 
 /** Puts the pointers back in `worktree`, except of files that someone changed since. Never throws. */
@@ -48,12 +54,12 @@ export async function putPointersBack(worktree: string): Promise<void> {
     const file = await listFile(worktree)
     if (!file || !existsSync(file)) return
     for (const path of listed(file)) {
-      if (!(await runGitResult(worktree, ['update-index', '--no-assume-unchanged', '--', path], GIT_TIMEOUT_MS)).ok) continue
+      if (!(await runGitResult(worktree, [...WITHOUT_LFS, 'update-index', '--no-assume-unchanged', '--', path], GIT_TIMEOUT_MS)).ok) continue
       const pointer = lfsPointerOf((await runGitResult(worktree, ['cat-file', 'blob', `:${path}`], GIT_TIMEOUT_MS)).stdout)
       const at = join(worktree, path)
       const stat = lstatSync(at, { throwIfNoEntry: false })
       if (!pointer || !stat?.isFile() || stat.size !== pointer.size || (await sha256OfFile(at)) !== pointer.oid) continue
-      await runGitResult(worktree, ['checkout-index', '--force', '--', path], GIT_TIMEOUT_MS)
+      await runGitResult(worktree, [...WITHOUT_LFS, 'checkout-index', '--force', '--', path], GIT_TIMEOUT_MS)
     }
     rmSync(file, { force: true })
   } catch { /* what is left is a change that Git shows */ }

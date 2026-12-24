@@ -131,6 +131,13 @@ describe('fetch_large_file on the runner', () => {
     expect(git(checkout, 'status', '--porcelain')).toBe('')
   })
 
+  test('the pointer comes back on a machine whose Git LFS cannot fetch', async () => {
+    for (const [key, value] of [['process', ''], ['smudge', 'false'], ['required', 'true']] as const) git(checkout, 'config', `filter.lfs.${key}`, value)
+    expect(await make().fetch({ folder: checkout, path: ORDERS })).toMatchObject({ ok: true })
+    await putPointersBack(checkout)
+    expect(readFileSync(join(checkout, ORDERS), 'utf8')).toBe(pointer(sha(CSV), CSV.length))
+  })
+
   test('a fetched file that someone changed is a change again, and stays', async () => {
     await make().fetch({ folder: checkout, path: ORDERS })
     writeFileSync(join(checkout, ORDERS), 'mine\n')
