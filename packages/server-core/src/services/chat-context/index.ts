@@ -13,7 +13,8 @@ import type {
 } from '@nexgile/shared/protocol'
 import { sessionFolders } from '@nexgile/shared/protocol'
 import { basename } from 'node:path'
-import { isDirectory, resolveUserPath } from './files'
+import { workTreesBelow } from '../coding-repos/discover'
+import { gitTopLevel, isDirectory, resolveUserPath } from './files'
 import { resolveFolderContext } from './folder'
 import { resolveGitDiffContext } from './git-diff'
 import { resolveRepositoryContext } from './repository'
@@ -101,9 +102,22 @@ export async function folderBase(argument: string | undefined, env: ChatContextE
   return env.workingDirectory
 }
 
+/** Most repositories below one folder that a token puts together. */
+const MAX_REPOSITORIES_BELOW = 10
+
+/** Each folder, or, where it is in no repository but holds some (a cloud workspace's folder), those: the changes are in them. */
+async function withRepositoriesBelow(folders: string[]): Promise<string[]> {
+  const all = await Promise.all(folders.map(async (folder) => {
+    if (!(await isDirectory(folder)) || await gitTopLevel(folder)) return [folder]
+    const below = (await workTreesBelow(folder)).slice(0, MAX_REPOSITORIES_BELOW)
+    return below.length > 0 ? below : [folder]
+  }))
+  return [...new Set(all.flat())]
+}
+
 /**
  * Run a provider on every folder of the session (multi-root, E2-10) and put the results together,
- * one per repository. With one folder (or one repository) it is the provider's own result; when
+ * one per repository, also of a folder that only holds repositories. With one folder (or one repository) it is the provider's own result; when
  * no folder gives a result, the first folder's error stands.
  */
 async function acrossSessionFolders(
@@ -111,8 +125,8 @@ async function acrossSessionFolders(
   resolve: (dir: string | undefined) => Promise<ResolvedChatContext>,
   label: (items: ResolvedChatContext[]) => string,
 ): Promise<ResolvedChatContext> {
-  const folders = sessionFolders(env.workingDirectory, env.additionalDirectories)
-  if (folders.length <= 1) return resolve(env.workingDirectory)
+  const folders = await withRepositoriesBelow(sessionFolders(env.workingDirectory, env.additionalDirectories))
+  if (folders.length <= 1) return resolve(folders[0] ?? env.workingDirectory)
   const items: ResolvedChatContext[] = []
   let firstError: unknown = null
   for (const folder of folders) {

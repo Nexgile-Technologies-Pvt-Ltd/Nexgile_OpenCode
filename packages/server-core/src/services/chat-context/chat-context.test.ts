@@ -231,6 +231,38 @@ describe('multi-root sessions (E2-10)', () => {
     expect(await folderBase('.', env)).toBe(plain)
   })
 
+  it('in a folder that only holds repositories, as a cloud workspace\'s does, both take the repositories below it', async () => {
+    const workspace = join(base, 'workspace')
+    for (const [name, value] of [['timetable', 5], ['tickets', 7]] as const) {
+      const dir = join(workspace, 'acme', 'platform', name)
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'a.ts'), 'export const a = 1\n')
+      gitIn(dir, 'init', '-q', '-b', 'main')
+      gitIn(dir, 'add', '.')
+      gitIn(dir, 'commit', '-q', '-m', 'First')
+      writeFileSync(join(dir, 'a.ts'), `export const a = ${value}\n`)
+    }
+    const env = { workingDirectory: workspace }
+    const diff = await resolveChatContext({ provider: 'git', argument: 'diff' }, env)
+    if (!diff.ok) throw new Error(diff.error)
+    expect(diff.item.label).toBe('git diff (2 repositories)')
+    expect(diff.item.body).toContain('a = 5')
+    expect(diff.item.body).toContain('a = 7')
+    const overview = await resolveChatContext({ provider: 'repository' }, env)
+    expect(overview.ok && overview.item.body).toContain(`Repository: ${join(workspace, 'acme', 'platform', 'tickets')} `.trimEnd())
+
+    // Changes in one of them only: that one, as in a chat of its own
+    gitIn(join(workspace, 'acme', 'platform', 'tickets'), 'checkout', '-q', '--', 'a.ts')
+    const one = await resolveChatContext({ provider: 'git', argument: 'diff' }, env)
+    expect(one.ok && one.item.label).toBe('git diff (1 file)')
+    gitIn(join(workspace, 'acme', 'platform', 'timetable'), 'checkout', '-q', '--', 'a.ts')
+    expect(await resolveChatContext({ provider: 'git', argument: 'diff' }, env)).toEqual({ ok: false, error: 'No uncommitted changes' })
+
+    // A folder without any keeps its own words
+    const none = await resolveChatContext({ provider: 'git', argument: 'diff' }, { workingDirectory: plain })
+    expect(none).toEqual({ ok: false, error: `Not a git repository: ${plain}` })
+  })
+
   it('#git diff and #repository cover every repository of the session', async () => {
     const env = { workingDirectory: repo, additionalDirectories: [plain, second] }
     const diff = await resolveChatContext({ provider: 'git', argument: 'diff' }, env)
