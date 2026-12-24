@@ -525,6 +525,8 @@ describe('Restore and Edit in the chat of a thread', () => {
     expect((await service.previewChatRestore('ws', th.sessionId!, second))?.changes.map(c => c.displayPath)).toEqual(['app.ts', 'draft.ts', 'later.ts'])
 
     expect(await service.editChat('ws', th.sessionId!, second, 'Now make it four')).toEqual({ written: [], deleted: [], skipped: [], failed: [] })
+    // The answer comes before the words are sent, which waits for git
+    for (let tries = 0; sessions.texts.get(th.sessionId!)?.at(-1) !== 'Now make it four' && tries < 200; tries++) await new Promise(resolve => setTimeout(resolve, 25))
     await settle()
     expect(own).toEqual([])
     // The box stays as it is: the edited words are sent, not given back
