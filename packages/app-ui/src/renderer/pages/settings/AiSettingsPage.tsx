@@ -78,7 +78,7 @@ import { getDuplicateAnthropicConnectionSlugs } from './anthropic-connection-ide
 import { hostRoleAllows, peekAppHost, useDevEndpointHosts, useProviderHost, useWorkspaceAccess } from '@/host'
 import { connectionCloudProblem, connectionNameTooLong, isOrgManagedConnection, TOO_LONG_KEY, useCloudProviderPolicy } from '@/components/apisetup/cloud-setup'
 import { aiSettingsControls, connectionRowActions, hasAnyAction, type ConnectionRowActions } from './ai-settings-roles'
-import { compatibleLabel } from './compatible-label'
+import { compatibleLabel, connectionKindLabel, shownWorkspaceOverrides } from './compatible-label'
 
 /** Checks with an outcome after which a feature that changed nothing is pointed out. */
 const DECISION_NO_CHANGE_MIN_CHECKS = 30
@@ -542,7 +542,9 @@ function WorkspaceOverrideCard({ workspace, llmConnections, onSettingsChange }: 
   const allowedModels = useAllowedModels()
   const { t } = useTranslation()
   const [isExpanded, setIsExpanded] = useState(false)
-  const [settings, setSettings] = useState<WorkspaceSettings | null>(null)
+  const [loadedSettings, setSettings] = useState<WorkspaceSettings | null>(null)
+  // An override whose connection was deleted is gone on the server too: never show its slug
+  const settings = useMemo(() => shownWorkspaceOverrides(loadedSettings, llmConnections), [loadedSettings, llmConnections])
   const [isLoading, setIsLoading] = useState(true)
 
   // Fetch workspace icon as data URL (file:// URLs don't work in renderer)
@@ -693,9 +695,7 @@ function WorkspaceOverrideCard({ workspace, llmConnections, onSettingsChange }: 
                   ...llmConnections.map((conn) => ({
                     value: conn.slug,
                     label: conn.name,
-                    description: conn.providerType === 'anthropic' ? 'Anthropic' :
-                                 conn.providerType === 'pi' ? 'Nexgile Code Backend' :
-                                 conn.providerType || 'Unknown',
+                    description: connectionKindLabel(conn, t),
                   })),
                 ]}
               />
@@ -1888,10 +1888,7 @@ export default function AiSettingsPage() {
             options={llmConnections.filter(conn => conn.isDefault || !cloudProblems.get(conn.slug)).map((conn) => ({
               value: conn.slug,
               label: conn.name,
-              description: conn.providerType === 'anthropic' ? 'Anthropic API' :
-                           conn.providerType === 'pi' ? 'Nexgile Code Backend' :
-                           conn.providerType === 'pi_compat' ? compatibleLabel(conn, t) :
-                           conn.providerType || 'Unknown',
+              description: connectionKindLabel(conn, t),
             }))}
           />
           <SettingsMenuSelectRow
