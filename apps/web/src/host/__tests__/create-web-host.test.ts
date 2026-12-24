@@ -339,6 +339,9 @@ describe('dispose while the shared app waits for an answer', () => {
       expect((error as Error).message).toBe('The connection to the workspace was interrupted. Try again in a moment.')
       expect(isConnectionLoss(error)).toBe(true)
     }
+    // #1116: offline, a call fails with the reason of the close, and "offline" was all that a form said
+    client.invoke = (() => Promise.reject(Object.assign(new Error('offline'), { kind: 'network', code: 'WS_CLOSE_1006' }))) as typeof client.invoke
+    await expect(api.getWorkspaces()).rejects.toThrow('The connection to the workspace was interrupted. Try again in a moment.')
   })
 
   test('isConnectionLoss knows the client\'s connection errors only', () => {

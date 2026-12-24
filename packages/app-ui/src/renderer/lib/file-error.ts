@@ -9,6 +9,9 @@ import { ipcErrorMessage } from './ipc-error'
 /** The client's errors for a connection that dropped or is not there (`packages/server-core/src/transport/client.ts`). */
 export function isConnectionLoss(error: unknown): boolean {
   if (error instanceof Error && (error as { connectionLoss?: unknown }).connectionLoss === true) return true
+  // A call while there is no connection fails with the close's own reason ("offline", or none): its code says what it was
+  const code = error instanceof Error ? (error as { code?: unknown }).code : undefined
+  if (typeof code === 'string' && /^WS_(?:ERROR|CLOSE_(?:1001|1006|4001))$/.test(code)) return true
   return /^(?:Connection lost\b|Not connected \(channel: |WebSocket error during connection setup\b|Connection timeout after )/.test(ipcErrorMessage(error))
 }
 
