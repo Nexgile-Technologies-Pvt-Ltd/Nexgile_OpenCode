@@ -36,7 +36,8 @@ evidence has no such commit: the first look says that, and the next one compares
 ### What counts as the same
 
 - Spaces, tabs, line ends, empty lines, comments (also behind the code of a line) and the way lines are broken do not count; in JavaScript and TypeScript
-  neither do the kind of quotes and semicolons at the end of a line. In languages where the indentation says what belongs
+  neither do the kind of quotes and semicolons at the end of a line. In COBOL, JCL, PL/I, RPG and assembler neither do the
+  numbers beside the lines (columns 1 to 6 and 73 to 80 of a card). In languages where the indentation says what belongs
   together, such as Python and YAML, a line that now stands in another block is a difference; steps of another width are not.
 - A block of lines that stands in another file now is found there, also when a file was cut into several ones or two were
   joined. Imports that follow a moved file do not count.

@@ -160,6 +160,25 @@ export function refund(
     expect(silentLines(['# 1', '// 1'], 'a.unknown')).toEqual([false, false])
   })
 
+  test('comments of old systems, and the numbers beside their lines', () => {
+    const cobol = (...code: string[]) => ['       PROCEDURE DIVISION.', ...code]
+    expect(silentLines(cobol('      * RATE', '      / PAGE', '           COMPUTE A = B', '              * RATE.', '000100* RATE', '      *> RATE', '000200'), 'a.CBL')).toEqual([false, true, true, false, false, true, true, true])
+    // written freely, a line may begin with a star and go on with a calculation
+    expect(silentLines(['PROCEDURE DIVISION.', 'COMPUTE A = B', '* RATE.', '*> RATE'], 'a.cob')).toEqual([false, false, false, true])
+    expect(silentLines(['//* LOAD', '//STEP1 EXEC PGM=A', '/*'], 'a.jcl')).toEqual([true, false, true])
+    expect(silentLines(['/* RATE', '   5 */', ' LIMIT = 5;'], 'a.pli')).toEqual([true, true, false])
+    expect(silentLines(['     C* RATE', '     C     RATE      MULT 5', '// RATE'], 'a.rpg')).toEqual([true, false, true])
+    expect(silentLines(['* RATE', '.* RATE', '         LA    1,5'], 'a.asm')).toEqual([true, true, false])
+    expect(silentLines(['     A* RATE', '     A          R ORDER'], 'a.dds')).toEqual([true, false])
+
+    const code = ['IDENTIFICATION DIVISION.', 'PROCEDURE DIVISION.', '    COMPUTE WS-INT = WS-BAL * WS-RATE / 1200', '    ADD WS-INT TO WS-TOTAL.']
+    const cards = (step: number, by = '1200') => code.map((line, i) => `${String((i + 1) * step).padStart(6, '0')} ${line.replace('1200', by)}`.padEnd(72) + `V${step}`.padEnd(8)).join('\n')
+    expect(differencesOf([same('INT.cbl', cards(10), cards(100))]).changed).toEqual([])
+    expect(said(differencesOf([same('INT.cbl', cards(10), cards(100, '1000'))])).join('\n')).toContain('1000')
+    expect(differencesOf([same('INT.cbl', cards(10), `${cards(10)}\n      * NOTHING`)]).changed).toEqual([])
+    expect(differencesOf([same('INT.cbl', cards(10), cards(10).replace('WS-TOTAL.', 'WS-TOTAL. *> SUM'))]).changed).toEqual([])
+  })
+
   test('imports of other languages', () => {
     expect(silentLines(['from app.pay import (', '  refund,', ')', 'refund(5)'], 'a.py')).toEqual([true, true, true, false])
     expect(silentLines(['import (', '  "fmt"', ')', 'package pay'], 'a.go')).toEqual([true, true, true, true])

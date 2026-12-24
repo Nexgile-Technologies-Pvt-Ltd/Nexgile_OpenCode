@@ -6,7 +6,8 @@
  *
  * 1. Each file is compared with itself of before, line by line, without spaces (`blockScript`).
  * 2. Lines that say nothing about what the product does (`silentLines`): imports, comments, brackets alone, empty lines.
- *    A comment behind the code of a line does not count either (`withoutEndComment`).
+ *    A comment behind the code of a line does not count either (`withoutEndComment`), nor do the columns of a card that
+ *    hold no code: the numbers of the lines of COBOL, JCL and the other languages of old systems.
  * 3. **Format**: lines that were taken out and lines that came at one place with the same signs are the same code. In
  *    JavaScript and TypeScript the kind of quotes and a semicolon at a line's end are format too. Where the indentation
  *    says what belongs together (Python, YAML), two lines that follow each other as before keep their steps.
@@ -19,6 +20,7 @@
  * `others`: files that are not the feature's. They are looked at only for lines that went there or came from there; of one
  * that took lines over, what changed beside them is the feature's too.
  */
+import { languageIn, wordColumns } from '@nexgile/shared/codebase-index/mainframe-code'
 import { codeSigns } from '@nexgile/spec-model/code-evidence'
 import { blockScript } from '../versions/compare.ts'
 
@@ -83,10 +85,35 @@ const languages = (list: string): ReadonlySet<string> => new Set(list.split(' ')
 const COMMENTS: ReadonlyArray<{ of: ReadonlySet<string>; line: RegExp | null; block: readonly [string, string] | null }> = [
   { of: languages('js jsx mjs cjs ts tsx mts cts vue svelte java kt kts scala groovy go rs c h cc cpp cxx hpp cs swift dart php m mm proto sol css scss less apex cls trigger'), line: /^\s*\/\//, block: ['/*', '*/'] },
   { of: languages('py rb sh bash zsh pl pm r ex exs jl ps1 yml yaml toml tf php conf properties graphql'), line: /^\s*#(?:\s|$)/, block: null },
-  { of: languages('sql pls plsql pks pkb prc fnc lua hs adb ads'), line: /^\s*--(?:\s|$)/, block: ['/*', '*/'] },
+  { of: languages('sql pls plsql pks pkb pck pkg tps tpb typ trg plb prc fnc ddl dml psql lua hs adb ads'), line: /^\s*--(?:\s|$)/, block: ['/*', '*/'] },
   { of: languages('html htm xml xhtml jsp aspx cshtml vue svelte'), line: null, block: ['<!--', '-->'] },
   { of: languages('vb vbs bas frm'), line: /^\s*'/, block: null },
 ]
+
+/**
+ * The languages of old systems, whose files are known by their ending or by what is in them. `line`: a comment, in the
+ * columns that hold code (`wordColumns`: the numbers of the lines beside a card's code say nothing). The first column of
+ * a card of COBOL that is left is the seventh, where a star or a slash makes the line a comment; in COBOL written
+ * freely a line that begins with a star may go on with a calculation.
+ */
+const OLD_COMMENTS: Readonly<Record<string, { line: RegExp | null; block?: readonly [string, string]; begins?: RegExp }>> = {
+  COBOL: { line: /^[*/]|^\s*\*>/, begins: /^\*>/ },
+  'COBOL, free': { line: /^\s*\*>/, begins: /^\*>/ },
+  JCL: { line: /^\/\/\*/ },
+  'PL/I': { line: null, block: ['/*', '*/'], begins: /^\/\*(?:(?!\*\/).)*\*\/\s*$/ },
+  RPG: { line: /^.{6}\*|^\s*\/\//, begins: /^\/\// },
+  DDS: { line: /^.{6}\*/ },
+  Assembler: { line: /^\.?\*/ },
+  BMS: { line: /^\*/ },
+}
+
+/** What of a file's lines is code, and how a comment is written in it. */
+function codeOf(lines: readonly string[], path: string): { code: readonly string[]; old: (typeof OLD_COMMENTS)[string] | undefined } {
+  const language = languageIn(path, lines)
+  if (!(language in OLD_COMMENTS)) return { code: lines, old: undefined }
+  const code = wordColumns(language, lines) as readonly string[]
+  return { code, old: OLD_COMMENTS[language === 'COBOL' && code === lines ? 'COBOL, free' : language] }
+}
 
 const endingOf = (path: string): string => /\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? ''
 
@@ -113,9 +140,10 @@ function withoutEndComment(line: string, begins: RegExp | undefined): string {
 }
 
 /** Which lines of a file say nothing about what the product does. */
-export function silentLines(lines: readonly string[], path: string): boolean[] {
+export function silentLines(all: readonly string[], path: string): boolean[] {
   const ending = endingOf(path)
-  const comments = COMMENTS.filter((c) => c.of.has(ending))
+  const { code: lines, old } = codeOf(all, path)
+  const comments = old ? [{ line: old.line, block: old.block ?? null }] : COMMENTS.filter((c) => c.of.has(ending))
   let importing = false
   let until: string | null = null
   return lines.map((line, i) => {
@@ -213,9 +241,10 @@ function sideOf(lines: readonly string[] | null, path: string): Side {
   const all = lines ?? []
   const silent = silentLines(all, path)
   const ending = endingOf(path)
-  const comment = END_COMMENTS.find((c) => c.of.has(ending))?.begins
+  const { code, old } = codeOf(all, path)
+  const comment = old ? old.begins : END_COMMENTS.find((c) => c.of.has(ending))?.begins
   const signs = LOOSE.has(ending) ? looseSignsOf : signsOf
-  return { lines: all, signs: all.map((line) => signs(withoutEndComment(line, comment))), states: silent.map((s) => (s ? 'silent' : 'same')), depths: INDENTED.has(ending) ? depthsOf(all, silent) : null }
+  return { lines: all, signs: code.map((line) => signs(withoutEndComment(line, comment))), states: silent.map((s) => (s ? 'silent' : 'same')), depths: INDENTED.has(ending) ? depthsOf(all, silent) : null }
 }
 
 /** Of lines that are the same and follow each other as before, those that now belong to another block than the ones before them count as other lines. */
