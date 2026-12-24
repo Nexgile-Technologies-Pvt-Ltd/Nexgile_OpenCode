@@ -45,6 +45,11 @@ describe('activityWords', () => {
   test('SGN-2: somebody in no list of the project (a guest, a person who left) reads by the name in the entry; a guest as one', () => {
     const approved = { verb: 'specs.phase.approval_added', objectType: 'spec', objectId: SPEC, data: { phase: 'requirements' }, actorUserId: '00000000-0000-4000-8000-0000000000e9' }
     expect(say(entry({ ...approved, actorName: 'Cora Customer', guest: { domain: 'client.test' } }))).toBe('Cora Customer (guest, client.test) approved requirements.md of Dark mode toggle')
+    // the list of the project's people knows a guest with the domain, or by it alone: it is said once
+    const people = (name: string) => ({ ...lookup, person: () => name })
+    const guest = (name: string, over: Partial<SpecActivityEntry>) => activityWords(entry({ ...approved, guest: { domain: 'client.test' }, ...over }), people(name), (key, values) => en(key, values)).values.actor
+    expect(guest('Cora Customer (client.test)', { actorName: 'Cora Customer' })).toBe('Cora Customer (guest, client.test)')
+    expect(guest('client.test', {})).toBe('Guest from client.test')
     expect(say(entry({ ...approved, actorName: 'Lena Left' }))).toBe('Lena Left approved requirements.md of Dark mode toggle')
     expect(say(entry(approved))).toBe('Someone approved requirements.md of Dark mode toggle')
   })

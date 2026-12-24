@@ -561,7 +561,9 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   // SGN-8: what a deputy approved, sent back or reopened reads with both names
   const forWhom = typeof entry.data.forUserId === 'string' ? entry.data.forUserId : null
   const name = forWhom ? t('specs.deputies.nameFor', { name: own, person: shortName(lookup.person(forWhom) || someone) }) : own
-  const actor = sourceKey ? t(sourceKey) : entry.guest ? t('specs.guests.nameWithMark', { name, domain: entry.guest.domain }) : name
+  // A guest by the name in the entry: `lookup` knows them as "Katja Brandt (example.org)", which would say the domain twice
+  const guest = entry.guest && (entry.actorName ? t('specs.guests.nameWithMark', { name: shortName(entry.actorName), domain: entry.guest.domain }) : t('specs.guests.from', { domain: entry.guest.domain }))
+  const actor = sourceKey ? t(sourceKey) : (guest ?? name)
   const values: Record<string, string> = { actor }
   if (entry.objectType === 'user') values.person = shortName(lookup.person(entry.objectId) || someone)
   const aboutPhase = entry.verb.startsWith('specs.phase.') && !PLAN_PHASE_VERBS.has(entry.verb)
