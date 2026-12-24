@@ -10,7 +10,7 @@ import { PlatformApiError, type Workspace, type WorkspaceState } from '@nexgile/
 import { RPC_CHANNELS, type CloudRepositoryStatus, type CloudWorkspaceStatus, type TrustSummary } from '@nexgile/shared/protocol'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { IDS } from '../../../shell/__tests__/fake-fetch'
-import { allReady, isTrustSummary, isWorkspaceStatus, needsTrust, openedAsItIs, platformPhaseOf, rememberOpened, runnerProblem, STARTUP_POLL_MS, STARTUP_SLOW_MS, WorkspaceStartup, type StartupRunner } from '../startup-phases'
+import { allReady, isTrustSummary, isWorkspaceStatus, needsTrust, openedAsItIs, platformPhaseOf, rememberOpened, runnerProblem, STARTUP_POLL_MS, STARTUP_SETTLED_POLL_MS, STARTUP_SLOW_MS, WorkspaceStartup, type StartupRunner } from '../startup-phases'
 import type { AgentsClient } from '../workspaces-store'
 import { workspace } from './fixtures'
 
@@ -160,12 +160,12 @@ describe('platform phase', () => {
     expect(seen.map(w => w.state)).toEqual(['pending', 'provisioning', 'starting', 'running'])
   })
 
-  test('failed: its reason stays shown, polling stops, Try again starts it and polling resumes', async () => {
+  test('failed: its reason stays shown, Try again starts it and it is read every 2 s again', async () => {
     const { model, timers, p } = startup([inState('failed', { stateReason: 'start_timeout' }), inState('starting'), inState('running')])
     await model.start()
     expect(model.getSnapshot().platform).toBe('failed')
     expect(model.getSnapshot().workspace?.stateReason).toBe('start_timeout')
-    expect(timers.planned()).toEqual([])
+    expect(timers.planned()).toEqual([STARTUP_SETTLED_POLL_MS])
     p.setStart(inState('pending'))
     await model.startWorkspace()
     expect(p.calls.at(-1)).toEqual({ id: 'workspaces.start', input: { params: { orgId: IDS.acme, workspaceId: WS.id } } })
@@ -180,7 +180,6 @@ describe('platform phase', () => {
     const { model, timers, p } = startup([at('stopped', 0), at('starting', 1), at('running', 9)])
     await model.start()
     expect(model.getSnapshot().platform).toBe('stopped')
-    expect(timers.planned()).toEqual([])
     model.seen(at('starting', 1))
     expect(model.getSnapshot().platform).toBe('starting')
     // the answer to Stop or an older read that comes late does not take it back
@@ -192,6 +191,19 @@ describe('platform phase', () => {
     // another workspace's answer is not this view's
     model.seen({ ...at('failed', 20), id: IDS.acme })
     expect(model.getSnapshot().platform).toBe('running')
+  })
+
+  test('a stopped or failed workspace is read on: somebody else may start it', async () => {
+    for (const settled of ['stopped', 'failed'] as const) {
+      const { model, timers } = startup([inState(settled), inState(settled), inState('starting'), inState('running')])
+      await model.start()
+      expect(timers.planned()).toEqual([STARTUP_SETTLED_POLL_MS])
+      await timers.advance(STARTUP_SETTLED_POLL_MS)
+      expect(model.getSnapshot().platform).toBe(settled)
+      await timers.advance(STARTUP_SETTLED_POLL_MS + STARTUP_POLL_MS)
+      expect(model.getSnapshot().platform).toBe('running')
+      expect(timers.planned()).toEqual([])
+    }
   })
 
   test('stopped offers Start; deleting, deleted or desired deleted is gone', () => {

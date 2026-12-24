@@ -242,6 +242,8 @@ export function ActionRegistryProvider({ children }: { children: React.ReactNode
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (suspendCountRef.current > 0) return
+      // The page's own words cover the app (a stopped cloud workspace): its keys are the page's, Tab included
+      if (document.querySelector('[data-app-covered]')) return
       // Keys that start or finish a code editor chord (Cmd/Ctrl+K Cmd/Ctrl+C, ...) belong to the editor
       if (isEditorChordKey(e)) return
 

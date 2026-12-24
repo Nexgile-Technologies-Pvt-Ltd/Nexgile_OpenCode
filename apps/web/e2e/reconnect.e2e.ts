@@ -369,7 +369,7 @@ test.describe('offline and other tabs', () => {
     expect(Date.now() - signedOutAt).toBeLessThan(5_000)
   })
 
-  test('stopping the workspace from the Agents home in another tab offers Start here; pressed, the page comes back on the same screen', async ({ page, context, org, fakeGithub, fakeModel }) => {
+  test('stopping the workspace from the Agents home in another tab offers Start here; started here or there, the page comes back on the same screen', async ({ page, context, org, fakeGithub, fakeModel }) => {
     const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
     const other = await context.newPage()
     await other.goto(`/o/${org.slug}/agents`)
@@ -382,10 +382,24 @@ test.describe('offline and other tabs', () => {
     const start = stopped.getByRole('button', { name: en('cloud.agents.action.start') })
     await expect(start).toBeVisible({ timeout: 60_000 })
     await expectNoSeriousViolations(page)
+    // Nothing of the app behind the words can be reached: the first Tab is on Start
+    await page.bringToFront()
+    await page.keyboard.press('Tab')
+    await expect(start).toBeFocused()
 
     // Start, and the shared app comes back on the same screen
-    await start.click()
+    await start.press('Enter')
     await expect(stopped).toHaveCount(0, { timeout: 180_000 })
+    await expect(projectHeading(page)).toBeVisible()
+    expect(new URL(page.url()).searchParams.get('route')).toBe(route)
+
+    // Somebody else stops it and starts it: this page asks for no start, and goes on by itself
+    const calls = recordWorkspaceCalls(page, workspace.id)
+    await row.getByRole('button', { name: en('cloud.agents.action.stop') }).click()
+    await expect(start).toBeVisible({ timeout: 60_000 })
+    await row.getByRole('button', { name: en('cloud.agents.action.start') }).click()
+    await expect(stopped).toHaveCount(0, { timeout: 180_000 })
+    expect(calls.starts()).toBe(0)
     await expect(projectHeading(page)).toBeVisible()
     expect(new URL(page.url()).searchParams.get('route')).toBe(route)
     await page.reload()

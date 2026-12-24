@@ -96,10 +96,14 @@ const watchCrash: NonNullable<WatchDeps['crash']> = {
   addBreadcrumb: crumb => webCrashReporter.addBreadcrumb(crumb),
 }
 
-/** The page's own words over the shared app: announced, with Retry focused when there is one. */
+/** The page's own words over the shared app: announced, with the focus on Retry when there is one, else on the words. */
 function Overlay({ children, kind }: { children: ReactNode; kind: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (box.current && !box.current.contains(document.activeElement)) box.current.focus()
+  }, [])
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/85 px-4 font-sans text-foreground backdrop-blur-sm" data-workspace-overlay={kind}>
+    <div ref={box} tabIndex={-1} className="absolute inset-0 z-50 flex items-center justify-center bg-background/85 px-4 font-sans text-foreground outline-none backdrop-blur-sm" data-workspace-overlay={kind}>
       {children}
     </div>
   )
@@ -141,9 +145,25 @@ function ViewOnlyBanner() {
  * The box the shared app fills, below the page's banners. The app's top bar is position: fixed at the top (a desktop
  * window's own top), so this box tells it where it starts (--host-top-inset), kept current as a banner comes, goes or
  * wraps. Only the bar moves: the menus and drag clones the app places by viewport coordinates stay where they are.
+ *
+ * While the page's own words cover the app (`covered`), the app is inert: no key and no screen reader reaches what cannot
+ * be seen. Whoever wrote in it writes on where they were once it is back.
  */
-function AppBox({ children }: { children: ReactNode }) {
+function AppBox({ children, covered }: { children: ReactNode; covered: boolean }) {
   const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const element = box.current
+    if (!element || !covered) return
+    const focused = element.contains(document.activeElement) ? document.activeElement : null
+    element.inert = true
+    // The app's shortcuts listen on the window, where `inert` does not count
+    element.toggleAttribute('data-app-covered', true)
+    return () => {
+      element.inert = false
+      element.toggleAttribute('data-app-covered', false)
+      if (focused instanceof HTMLElement && focused.isConnected) focused.focus()
+    }
+  }, [covered])
   useLayoutEffect(() => {
     const element = box.current
     if (!element) return
@@ -387,7 +407,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
       <div className="relative flex h-full w-full flex-col">
         {access === 'viewer' && <ViewOnlyBanner />}
         {mayKeepTimeZone(access) && !creation && <TimeZoneNotice api={host.api} workspaceId={workspaceId} clock={workspace?.timeZone} />}
-        <AppBox>
+        <AppBox covered={overlay !== null}>
           <WorkspaceAppPage
             connection={() => { throw new Error('the workspace page passes its host') }}
             host={host}

@@ -26,6 +26,8 @@ import { shownState } from './state-labels'
 import type { AgentsClient } from './workspaces-store'
 
 export const STARTUP_POLL_MS = 2_000
+/** How often a stopped or failed workspace is read: somebody else may start it. */
+export const STARTUP_SETTLED_POLL_MS = 5_000
 /** Not running after this long: one `workspace_startup_slow` breadcrumb. */
 export const STARTUP_SLOW_MS = 5 * 60_000
 
@@ -209,7 +211,7 @@ export class WorkspaceStartup {
     return () => this.listeners.delete(listener)
   }
 
-  /** Reads the workspace now, then every 2 s until it is running, stopped, failed or gone. */
+  /** Reads the workspace now, then every 2 s until it runs or is gone, every 5 s while it is stopped or failed. */
   start(): Promise<void> {
     return this.poll()
   }
@@ -341,17 +343,17 @@ export class WorkspaceStartup {
     if (platform === 'running' && this.runner && this.snapshot.repositories === null) void this.readStatus()
   }
 
-  /** The next read: every 2 s while the workspace is on its way (or the last read failed), never once it settled. */
+  /** The next read: every 2 s while the workspace is on its way (or the last read failed), every 5 s while it waits for somebody to start it. */
   private plan(): void {
     this.cancelTimer()
     if (this.disposed) return
     const { platform, platformProblem } = this.snapshot
-    if (platform === 'gone') return
-    if (platform !== 'starting' && platform !== 'loading' && !platformProblem) return
+    if (platform === 'gone' || (platform === 'running' && !platformProblem)) return
+    const waits = (platform === 'stopped' || platform === 'failed') && !platformProblem
     this.timer = this.setTimer(() => {
       this.timer = null
       void this.poll()
-    }, STARTUP_POLL_MS)
+    }, waits ? STARTUP_SETTLED_POLL_MS : STARTUP_POLL_MS)
   }
 
   private async readStatus(): Promise<void> {
