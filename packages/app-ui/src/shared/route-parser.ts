@@ -123,7 +123,8 @@ export function parseCompoundRoute(route: string): ParsedCompoundRoute | null {
       // Bare `settings` route — navigator-only view (compact) / App fallback (desktop).
       return { navigator: 'settings', details: null }
     }
-    if (!isValidSettingsSubpage(subpage)) return null
+    // A page that is not there (an old link, a slip in the address) opens the settings themselves, not an empty window
+    if (!isValidSettingsSubpage(subpage)) return { navigator: 'settings', details: null }
     return {
       navigator: 'settings',
       details: { type: subpage, id: subpage },
