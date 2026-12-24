@@ -187,6 +187,21 @@ describe('a phase that was sent back', () => {
   })
 })
 
+describe('a review that was asked for', () => {
+  const asked = { id: id(501), phase: 'requirements' as const, requestedBy: SUE, requestedByName: 'Sue Security', requestedOf: [{ userId: LENA, displayName: 'Lena Legal' }, { userId: SAM, displayName: 'Sam Safe' }], createdAt: AT, closedAt: null }
+  const words = (approvals: SpecPhaseApproval[]) => {
+    const { key, values } = stepWords(stepsOf(view({ reviewRequests: [asked], approvals }), WORDS)[0]!, (iso) => iso.slice(0, 10))
+    return en(key, values)
+  }
+
+  test('names who has not approved the text yet, and nobody once all of them have', () => {
+    expect(words([])).toBe('In review: asked Lena Legal, Sam Safe')
+    expect(words([approval(1)])).toBe('In review: asked Sam Safe')
+    expect(words([approval(1, { outdated: true })])).toBe('In review: asked Lena Legal, Sam Safe')
+    expect(words([approval(1), approval(2, { userId: SUE, displayName: 'Sue Security', standingInFor: { userId: SAM, displayName: 'Sam Safe' } })])).toBe('Waiting for approval')
+  })
+})
+
 describe('the Approvals panel with steps', () => {
   test('the policy as its steps in order, by phase where they differ', () => {
     expect(textOf(render(<PolicySummary policy={POLICY} phases={['requirements', 'design', 'tasks']} />))).toBe('Legal (1), then Security (2), then Business (1)')

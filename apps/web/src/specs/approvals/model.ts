@@ -30,7 +30,7 @@ export interface StepView {
   /** Their names, in the order they approved ("Someone" for a deleted account). */
   names: string[]
   approvedAt: string | null
-  /** The people asked to review (open requests), without repeats. */
+  /** The people asked to review (open requests) who have not approved yet, without repeats. */
   reviewers: string[]
   /** What the person may do on this step now, in the bar's order. */
   actions: StepAction[]
@@ -90,7 +90,13 @@ export function approverName(person: { displayName: string | null; guest?: { dom
 function stepState(status: SpecPhaseStatus): StepState {
   if (status.state === 'approved') return 'approved'
   if (status.state === 'waiting') return 'waiting'
-  return status.reviewRequests.length > 0 ? 'inReview' : 'current'
+  return stillAsked(status).length > 0 ? 'inReview' : 'current'
+}
+
+/** The people asked to review who have not approved the text as it is now: a request stays open until the phase is approved. */
+function stillAsked(status: SpecPhaseStatus): SpecPhaseStatus['reviewRequests'][number]['requestedOf'] {
+  const given = new Set(status.approvals.filter((a) => !a.outdated).flatMap((a) => [a.userId, a.standingInFor?.userId]))
+  return status.reviewRequests.flatMap((request) => request.requestedOf).filter((person) => !given.has(person.userId))
 }
 
 /** The document still holds its template, and no suggestion would fill it. */
@@ -116,13 +122,7 @@ function actionsOf(status: SpecPhaseStatus, approvals: SpecApprovals): StepActio
 export function stepsOf(approvals: SpecApprovals, words: NameWords, userId?: string): StepView[] {
   if (!approvals.gated) return []
   return approvals.phases.map((status, index) => {
-    const reviewers: string[] = []
-    for (const request of status.reviewRequests) {
-      for (const person of request.requestedOf) {
-        const name = approverName(person, words)
-        if (!reviewers.includes(name)) reviewers.push(name)
-      }
-    }
+    const reviewers = [...new Set(stillAsked(status).map((person) => approverName(person, words)))]
     const steps = status.state === 'current' ? (status.steps ?? []) : []
     const outdated = status.state === 'current' ? status.approvals.filter((a) => a.outdated) : []
     const mine = userId === undefined ? undefined : outdated.find((a) => (a.standingInFor?.userId ?? a.userId) === userId) ?? outdated.find((a) => a.userId === userId)
