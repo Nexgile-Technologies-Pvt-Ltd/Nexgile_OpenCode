@@ -213,7 +213,7 @@ describe('.sql files', () => {
     write('db/002_items.sql', 'create table items (order_id bigint);\ncreate unique index items_order on items (order_id);\n')
     const { hits } = await open().search('touch_orders on orders')
     // taken from the index of 22 December 2026, before this change
-    expect(hits.map(({ text: _text, ...h }) => h)).toMatchInlineSnapshot(`
+    expect(hits.map(({ text: _text, symbolLines: _lines, ...h }) => h)).toMatchInlineSnapshot(`
       [
         {
           "endLine": 23,

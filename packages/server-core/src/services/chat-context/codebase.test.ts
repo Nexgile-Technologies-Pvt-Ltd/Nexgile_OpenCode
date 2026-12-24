@@ -65,15 +65,15 @@ describe('#codebase in an Oracle repository (CIX-4)', () => {
 
   it('shows a specification and its body as related, and a trigger with its table', async () => {
     const { body } = await resolveCodebaseContext('settle_overtime', undefined, oracle)
-    expect(body).toContain('### hr/pay_api.pkb:1-5 (pay_api, settle_overtime)\nThe specification of pay_api: hr/pay_api.pks:1\n```sql\nCREATE OR REPLACE PACKAGE BODY')
-    expect(body).toContain('### hr/pay_api.pks:1-4 (pay_api, settle_overtime)\nThe body of pay_api: hr/pay_api.pkb:1\n```sql\n')
-    expect((await resolveCodebaseContext('overtime_hours', undefined, oracle)).body).toContain('### hr/hours_bi.trg:1-3 (hours_bi on overtime_hours)\n```sql')
+    expect(body).toContain('### hr/pay_api.pkb:1-5 (line 1: pay_api, line 2: settle_overtime)\nThe specification of pay_api: hr/pay_api.pks:1\n```sql\nCREATE OR REPLACE PACKAGE BODY')
+    expect(body).toContain('### hr/pay_api.pks:1-4 (line 1: pay_api, line 2: settle_overtime)\nThe body of pay_api: hr/pay_api.pkb:1\n```sql\n')
+    expect((await resolveCodebaseContext('overtime_hours', undefined, oracle)).body).toContain('### hr/hours_bi.trg:1-3 (line 1: hours_bi on overtime_hours)\n```sql')
   })
 
   it('shows a JSP page as HTML with the rule and the form in it, and offers both by name (CIX-3)', async () => {
     const desk = join(import.meta.dir, '../../../../../infra/dev/fixtures/jsp-demo')
     const { body } = await resolveCodebaseContext('approve manager', undefined, desk)
-    expect(body).toMatch(/### src\/main\/webapp\/WEB-INF\/views\/orders\/approve\.jsp:\d+-\d+ \(if hasRole\('MANAGER'\), form \/orders\/\{order\.id\}\/approve, if order\.total > 5000, if !hasRole\('MANAGER'\)\)\n```html\n/)
+    expect(body).toMatch(/### src\/main\/webapp\/WEB-INF\/views\/orders\/approve\.jsp:\d+-\d+ \(line 18: if hasRole\('MANAGER'\), line 19: form \/orders\/\{order\.id\}\/approve, line 23: if order\.total > 5000, line 30: if !hasRole\('MANAGER'\)\)\n```html\n/)
     expect(body).toContain('Only managers can approve an order.')
     expect((await suggestCodebaseArguments(desk, 'hasRole')).map(s => [s.value, s.detail])).toContainEqual(["hasRole('MANAGER')", 'condition · src/main/webapp/WEB-INF/views/orders/approve.jsp:18'])
     expect((await suggestCodebaseArguments(desk, 'returnForm')).map(s => s.detail)).toEqual(['form · src/main/webapp/returns.xhtml:7'])
@@ -82,7 +82,7 @@ describe('#codebase in an Oracle repository (CIX-4)', () => {
   it('shows a rule of Salesforce and a message of SAP in words, and offers both by name (CIX-7)', async () => {
     const desk = join(import.meta.dir, '../../../../../infra/dev/fixtures/platforms-demo')
     const { body } = await resolveCodebaseContext('why does an order need a reason for its rebate?', undefined, desk)
-    expect(body).toContain('/Discount_Needs_Reason.validationRule-meta.xml:1-11 (Discount_Needs_Reason (Order__c): AND( Discount__c > 0.15, ISBLANK(Discount_Reason__c) ) → "Please say why the customer gets a rebate above fifteen per cent.")\n```xml\n')
+    expect(body).toContain('/Discount_Needs_Reason.validationRule-meta.xml:1-11 (line 2: Discount_Needs_Reason (Order__c): AND( Discount__c > 0.15, ISBLANK(Discount_Reason__c) ) → "Please say why the customer gets a rebate above fifteen per cent.")\n```xml\n')
     expect((await suggestCodebaseArguments(desk, 'Discount_Needs')).map(s => [s.value, s.detail])).toEqual([
       ['Discount_Needs_Reason', 'rule in Order__c · force-app/main/default/objects/Order__c/validationRules/Discount_Needs_Reason.validationRule-meta.xml:2'],
     ])
@@ -126,7 +126,7 @@ describe('#codebase in an Oracle repository (CIX-4)', () => {
     expect(body).toContain('The code file of Order.aspx: Shop.Web/Orders/Order.aspx.vb:16\n```html\n')
     expect(body).toContain('The page of Order.aspx.vb: Shop.Web/Orders/Order.aspx:39\n```vb\n')
     const settings = (await resolveCodebaseContext('ShopDb', undefined, SHOP)).body
-    expect(settings).toMatch(/### Shop\.Web\/Web\.config:1-\d+ \(ShopDb, [^\n]*\n```xml\n/)
+    expect(settings).toMatch(/### Shop\.Web\/Web\.config:1-\d+ \(line 4: ShopDb, [^\n]*\n```xml\n/)
     expect(settings).toContain('Password=[REDACTED];MultipleActiveResultSets=True')
     expect(settings).not.toContain('example-only')
     expect((await suggestCodebaseArguments(SHOP, 'btnSave_Click')).map(s => s.detail).sort()).toEqual([
@@ -142,12 +142,12 @@ describe('#codebase in an Oracle repository (CIX-4)', () => {
     const large = largeSource('java', 900_000, 300)
     writeFileSync(join(old, 'Large.java'), large)
     const { body } = await resolveCodebaseContext('Größe', undefined, old)
-    expect(body).toContain('### Maße.vb:1-5 (Maße, Größe)\nThe file is in Windows-1252, not in UTF-8. Keep that when you change it.\n```vb\nPublic Class Maße')
+    expect(body).toContain('### Maße.vb:1-5 (line 1: Maße, line 2: Größe)\nThe file is in Windows-1252, not in UTF-8. Keep that when you change it.\n```vb\nPublic Class Maße')
     expect((await resolveCodebaseContext('Weight', undefined, old)).body).not.toContain('UTF-8')
     const line = large.split('\n').findIndex(l => l.includes('premiumOfTariff291x(')) + 1
     expect(line).toBeGreaterThan(5_000)
     const found = (await resolveCodebaseContext('premiumOfTariff291x', undefined, old)).body
-    expect(found).toMatch(new RegExp(`### Large\\.java:${line}-\\d+ \\(premiumOfTariff291x\\)\\n`))
+    expect(found).toMatch(new RegExp(`### Large\\.java:${line}-\\d+ \\(line ${line}: premiumOfTariff291x\\)\\n`))
   })
 
   it('does not name a half that the ignore rules hide', async () => {
@@ -178,7 +178,7 @@ describe('#codebase', () => {
     )
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    expect(result.item.body).toContain('### src/cart/discount.ts:1-7 (Cart, applyDiscountCode)')
+    expect(result.item.body).toContain('### src/cart/discount.ts:1-7 (line 1: Cart, line 4: applyDiscountCode)')
     expect(result.item.body).toContain("const rate = code === 'WELCOME10' ? 0.1 : 0")
     expect(result.item.body).not.toContain('IGNORED_BUILD_OUTPUT')
     expect(result.item.label).toMatch(/^codebase \(\d+ snippets?, \d+ files?\)$/)

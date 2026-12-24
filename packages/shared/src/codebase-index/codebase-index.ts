@@ -116,6 +116,8 @@ export interface CodebaseSearchHit {
   score: number
   /** Symbols defined in this chunk. */
   symbols: string[]
+  /** The line of the file each of `symbols` is defined on, in their order; absent without any. */
+  symbolLines?: number[]
   text: string
   /** The character set the file is in, as people write it; absent for UTF-8 (CIX-9). */
   charset?: string
@@ -1031,7 +1033,7 @@ export class CodebaseIndex {
       }
       if (rel === CODE_GRAPH_WORK_FOLDER || rel.startsWith(`${CODE_GRAPH_WORK_FOLDER}/`)) continue
       const base = rel.slice(rel.lastIndexOf('/') + 1)
-      if (this.ignores && (base === '.gitignore' || rel === '.git/info/exclude')) {
+      if (this.ignores && (base === '.gitignore' || base === '.ignore' || rel === '.git/info/exclude')) {
         this.ignores.clear()
         needsFullCheck = true
         continue
@@ -1450,16 +1452,21 @@ export class CodebaseIndex {
       }
       chars += text.length
       perFile.set(candidate.file.rel, count + 1)
+      /** What this passage defines, by its label: the line of the first one of each. */
+      const defined = new Map<string, number>()
+      for (const symbol of candidate.file.symbols) {
+        if (symbol.line < candidate.chunk.start || symbol.line > candidate.chunk.end || symbol.kind === 'heading') continue
+        const label = symbolLabel(symbol)
+        if (!defined.has(label)) defined.set(label, symbol.line)
+      }
       const related = [...this.relatedHalves(candidate.file, candidate.chunk), ...this.relatedFiles(candidate.file, candidate.chunk)]
       hits.push({
         path: candidate.file.rel,
         startLine: candidate.chunk.start,
         endLine: end,
         score: Math.round(candidate.score * 100) / 100,
-        symbols: candidate.file.symbols
-          .filter(s => s.line >= candidate.chunk.start && s.line <= candidate.chunk.end && s.kind !== 'heading')
-          .map(symbolLabel)
-          .filter((label, i, all) => all.indexOf(label) === i),
+        symbols: [...defined.keys()],
+        ...(defined.size > 0 ? { symbolLines: [...defined.values()] } : {}),
         text,
         ...(candidate.file.charset ? { charset: charsetLabel(candidate.file.charset) } : {}),
         ...(file?.rules ? { inWords: file.rules.language } : {}),

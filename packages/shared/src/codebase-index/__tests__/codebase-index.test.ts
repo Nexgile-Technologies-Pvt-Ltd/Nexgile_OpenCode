@@ -84,6 +84,13 @@ describe('walkIndexableFiles', () => {
     expect(walk.truncated).toBe(false)
   })
 
+  it('leaves out what .ignore names, as the searches do: a workspace keeps its own copies of the code there', async () => {
+    write('.ignore', '/.index/\n')
+    write('.index/acme__shop/src/payments/charge.ts', PAYMENTS)
+    const walk = await walkIndexableFiles(root, new IgnoreRules(root))
+    expect(walk.paths.filter(p => p.endsWith('charge.ts'))).toEqual(['src/payments/charge.ts'])
+  })
+
   it('reports truncation at the folder limit', async () => {
     const walk = await walkIndexableFiles(root, new IgnoreRules(root), { maxFiles: 2, maxFileBytes: 1e6, maxDirs: 2 })
     expect(walk.paths).toEqual(['README.md'])
@@ -156,6 +163,25 @@ describe('CodebaseIndex', () => {
     await index.applyChanges(['src/payments'])
     expect((await index.search('chargeCustomerCard')).hits).toEqual([])
     expect(index.status().fileCount).toBe(5)
+  })
+
+  it('gives the line of each symbol of a passage, which begins before them', async () => {
+    write('src/night.py', 'import logging\n\n\nLOG = logging.getLogger(__name__)\n\n\nclass NightFilter(object):\n    def matches(self):\n        return True\n')
+    const index = open()
+    await index.ensureReady()
+    const hit = (await index.search('NightFilter')).hits[0]!
+    const lines = Object.fromEntries(hit.symbols.map((symbol, i) => [symbol, hit.symbolLines![i]]))
+    expect(hit.startLine).toBeLessThan(7)
+    expect(lines).toMatchObject({ NightFilter: 7, matches: 8 })
+  })
+
+  it('re-applies ignore rules when the .ignore of the searches changes', async () => {
+    const index = open()
+    await index.ensureReady()
+    expect((await index.search('sendWelcomeEmail')).hits).not.toEqual([])
+    write('.ignore', 'src/mail/\n')
+    await index.applyChanges(['.ignore'])
+    expect((await index.search('sendWelcomeEmail')).hits).toEqual([])
   })
 
   it('re-applies ignore rules when a .gitignore changes', async () => {

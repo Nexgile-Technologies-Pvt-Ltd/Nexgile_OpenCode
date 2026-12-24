@@ -76,7 +76,9 @@ function fenceFor(text: string): string {
 const HALF_WORDS = { spec: 'specification', body: 'body', page: 'page', code: 'code file' } as const
 
 function formatHit(hit: CodebaseSearchHit): string {
-  const symbols = hit.symbols.length > 0 ? ` (${hit.symbols.slice(0, 4).join(', ')})` : ''
+  // A passage begins before what it defines (imports, comments): without its own line a symbol is said to be on the passage's first
+  const line = (i: number) => (hit.symbolLines?.[i] === undefined || hit.inWords ? '' : `line ${hit.symbolLines[i]}: `)
+  const symbols = hit.symbols.length > 0 ? ` (${hit.symbols.slice(0, 4).map((symbol, i) => line(i) + symbol).join(', ')})` : ''
   const fence = fenceFor(hit.text)
   // A package's specification and body, a page and its code are two halves: where the one that was not found is
   const related = (hit.related ?? []).map(r => `The ${HALF_WORDS[r.half]} of ${r.name}: ${r.path}:${r.line}\n`).join('')

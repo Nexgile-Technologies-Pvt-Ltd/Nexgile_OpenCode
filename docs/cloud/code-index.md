@@ -11,8 +11,9 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
 - The default branch of each repository the workspace checks out (PLT-07's `workspace_repositories`), in a checkout of
   its own on the workspace volume (`<workspace root>/.index/<owner>__<repo>`, detached, hooks off). No session works
   in that folder, so what an agent or a person changes in their working copy is not in the index. A search over the whole
-  workspace does not enter it (`<workspace root>/.ignore` names it, with the code graph's and the releases' folders), and
-  the editor's explorer does not show it.
+  workspace does not enter it (`<workspace root>/.ignore` names it, with the code graph's and the releases' folders);
+  neither does the local index behind `#codebase`, which follows a `.ignore` as the searches do. The editor's explorer
+  does not show it.
 - The same files the desktop's `#codebase` indexes (`walkIndexableFiles`): text files, without the folders and files
   Git ignores, binaries, lock files, and without the copied libraries and generated files someone committed
   ([its own code](#which-files-are-the-repositorys-own-code)). How many files of a repository are

@@ -2,7 +2,8 @@
  * Lists the files of a workspace folder that belong in the codebase index.
  *
  * The whole folder is listed first, by name: without VCS and dependency folders, symbolic links and what a
- * `.gitignore` at any level (with negation, as git does) or `.git/info/exclude` names. `RepositoryRules`
+ * `.gitignore` at any level (with negation, as git does), a `.ignore` (what the searches leave out: a cloud workspace names
+ * its own copies of the repositories there) or `.git/info/exclude` names. `RepositoryRules`
  * (repository-rules.ts) then says from that list which files are the repository's own code; only those use up the
  * index's room. When there is not room for all of them, the project's areas come first (`areas`). In a folder that holds
  * nothing but a commit's files (the hosted index's worktree) no `.gitignore` is read: what is committed is the
@@ -59,6 +60,9 @@ export interface WalkResult {
   rules: RepositoryRules
 }
 
+/** The files whose rules a local folder's index follows, the later over the earlier (`.ignore` as ripgrep reads it). */
+export const LOCAL_IGNORE_FILES: readonly string[] = ['.gitignore', '.ignore', '.nexgileignore']
+
 interface IgnoreLayer {
   /** Relative folder the rules apply to ('' for root). */
   base: string
@@ -83,7 +87,7 @@ export class IgnoreRules {
     if (this.layers.has(dirRel)) return this.layers.get(dirRel) ?? null
     const contents: string[] = []
     const abs = dirRel ? join(this.root, dirRel) : this.root
-    for (const name of ['.gitignore', '.nexgileignore']) {
+    for (const name of LOCAL_IGNORE_FILES) {
       try {
         contents.push(await readFile(join(abs, name), 'utf8'))
       } catch {
