@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import { Command as CommandPrimitive } from 'cmdk'
 import { ArrowRightLeft, Bot, Brain, CalendarClock, Check, Download, FilePlus2, FileSearch, FileText, Gauge, Layers, MessageCircleQuestion, Minimize2, MousePointerClick, Puzzle, Shapes, ShieldCheck, Sparkles, SquareSlash, Target, WandSparkles, Workflow } from 'lucide-react'
 import { matchModesForSlash } from '@nexgile/shared/modes'
+import { useHostCapabilities } from '@/host'
 import { cn } from '@/lib/utils'
 import { fuzzyMatch } from '@/lib/fuzzy-match'
 import {
@@ -744,6 +745,8 @@ export interface SlashSectionsInput {
   steering: SlashSteeringItem[]
   editorCommands?: boolean
   mcpPrompts?: McpPromptGroup[]
+  /** Offer `/computer-use`: only a host with a desktop can run it (default true) */
+  computerUse?: boolean
 }
 
 const EDITOR_COMMAND_ICONS: Record<EditorCommandId, React.ComponentType<{ className?: string }>> = {
@@ -782,9 +785,9 @@ const PROMPT_COMMAND_ICONS: Record<PromptCommandId, React.ComponentType<{ classN
   'computer-use': MousePointerClick,
 }
 
-/** The prompt commands as `/` menu entries (descriptions from `slash.prompt.<id>.description`) */
-export function promptSlashCommands(t: (key: string, options?: Record<string, unknown>) => string): SlashCommand[] {
-  return PROMPT_SLASH_COMMANDS.map((command): SlashCommand => {
+/** The prompt commands as `/` menu entries (descriptions from `slash.prompt.<id>.description`); `/computer-use` only where the host has a desktop */
+export function promptSlashCommands(t: (key: string, options?: Record<string, unknown>) => string, computerUse = true): SlashCommand[] {
+  return PROMPT_SLASH_COMMANDS.filter(command => computerUse || command.id !== 'computer-use').map((command): SlashCommand => {
     const Icon = PROMPT_COMMAND_ICONS[command.id]
     return {
       id: `prompt:${command.id}`,
@@ -879,7 +882,7 @@ const TRAILING_EDITOR_COMMANDS: readonly string[] = ['memory']
  * out. Exported for tests.
  */
 export function buildSlashSections(
-  { sessionModes = [], workflowsEnabled, agents, invocations, steering: allSteering, editorCommands = false, mcpPrompts = [] }: SlashSectionsInput,
+  { sessionModes = [], workflowsEnabled, agents, invocations, steering: allSteering, editorCommands = false, mcpPrompts = [], computerUse = true }: SlashSectionsInput,
   t: (key: string, options?: Record<string, unknown>) => string,
 ): SlashSection[] {
   const result: SlashSection[] = []
@@ -931,7 +934,7 @@ export function buildSlashSections(
       { ...compactCommand, label: t('slash.compact.label'), description: t('slash.compact.description') },
       ...editor.filter(item => ![...LEADING_EDITOR_COMMANDS, ...TRAILING_EDITOR_COMMANDS].some(name => item.id === `editor:${name}`)),
       // A global command file can replace a prompt command (MSH-10): then only the file is listed
-      ...promptSlashCommands(t).filter(item => !custom.used.some(file => file.label === item.label)),
+      ...promptSlashCommands(t, computerUse).filter(item => !custom.used.some(file => file.label === item.label)),
       ...custom.used,
       ...invocations.filter(item => item.kind === 'skill' && !item.folder).map(item => invocationItem(item, <Sparkles className={MENU_ICON_SIZE} />, 'skill')),
       ...invocations.filter(item => item.kind === 'command').map(item => invocationItem(item, <Puzzle className={MENU_ICON_SIZE} />, 'command')),
@@ -1054,10 +1057,12 @@ export function useInlineSlashCommand({
   // A `/name` is being typed that nothing matched yet (skills and steering load asynchronously)
   const unmatchedSlashRef = React.useRef(false)
 
+  const computerUse = useHostCapabilities().isMethodAvailable('getComputerUseSettings')
+
   // Build sections from commands and modes
   const sections = React.useMemo(
-    () => buildSlashSections({ sessionModes, workflowsEnabled, agents, invocations, steering, editorCommands, mcpPrompts }, t),
-    [sessionModes, workflowsEnabled, agents, invocations, steering, editorCommands, mcpPrompts, t],
+    () => buildSlashSections({ sessionModes, workflowsEnabled, agents, invocations, steering, editorCommands, mcpPrompts, computerUse }, t),
+    [sessionModes, workflowsEnabled, agents, invocations, steering, editorCommands, mcpPrompts, computerUse, t],
   )
 
   const handleInputChange = React.useCallback((value: string, cursorPosition: number) => {

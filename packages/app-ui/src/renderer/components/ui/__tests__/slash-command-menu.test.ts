@@ -166,6 +166,13 @@ describe('slash menu sections (E8-6, MSH-18)', () => {
     expect(items('steering', sections).map(c => c.id)).toEqual(['steering:api-style'])
   })
 
+  it('offers /computer-use only where the host has a desktop: not in a cloud workspace', () => {
+    const offered = (computerUse?: boolean) => items('commands', buildSlashSections(input({ computerUse }), t)).map(c => c.id)
+    expect(offered()).toContain('prompt:computer-use')
+    expect(offered(true)).toContain('prompt:computer-use')
+    expect(offered(false)).toEqual(offered(true).filter(id => id !== 'prompt:computer-use'))
+  })
+
   // MSH-08: the prompt commands, offered in every composer (they are sent like a message)
   it('lists /init, /review, /security-review and /create-skill with hints; steering cannot shadow them', () => {
     const commands = items('commands')

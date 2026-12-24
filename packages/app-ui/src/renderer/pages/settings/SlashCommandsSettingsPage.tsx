@@ -43,6 +43,7 @@ import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { useCustomModes } from '@/hooks/useCustomModes'
 import { routes } from '@/lib/navigate'
+import { useHostCapabilities } from '@/host'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 
@@ -187,10 +188,12 @@ function CommandGroup({ icon, title, empty, rows, files, onDelete, testId }: {
 /** The built-in commands: the app's own (never replaced) and the prompt commands a global file may replace */
 function BuiltInCommands({ files }: { files: readonly CommandFileInfo[] }) {
   const { t } = useTranslation()
+  // A cloud workspace has no desktop to use
+  const computerUse = useHostCapabilities().isMethodAvailable('getComputerUseSettings')
   const replacedBy = (name: string) => files.find(file => file.scope === 'global' && !file.unused && file.name.toLowerCase() === name)
   const rows = [
     ...EDITOR_COMMAND_IDS.map(id => ({ name: id, description: t(`slash.editor.${id}.description`) })),
-    ...PROMPT_COMMAND_IDS.map(id => ({ name: id, description: t(`slash.prompt.${id}.description`), replaced: replacedBy(id) })),
+    ...PROMPT_COMMAND_IDS.filter(id => computerUse || id !== 'computer-use').map(id => ({ name: id, description: t(`slash.prompt.${id}.description`), replaced: replacedBy(id) })),
   ]
   return (
     <SettingsSection title={t('settings.slashCommands.builtInCommands')} action={<span className="text-muted-foreground"><Wrench className="size-4" aria-hidden /></span>}>
