@@ -61,6 +61,25 @@ export function shouldOpenDefaultRoute({
 }
 
 /**
+ * Brings the browser's address up to date once a view is drawn. A navigation adds its history entry a moment after the
+ * click (`pushPending`), but React may draw the new view first, when the click changed something else as well. The entry
+ * is then added here: bringing the current entry up to date before it would write the new address over the page the
+ * person came from, and Back would stay where they are.
+ */
+export function writeHistoryAfterRender({
+  pushPending,
+  push,
+  replace,
+}: {
+  pushPending: boolean
+  push: () => void
+  replace: () => void
+}): void {
+  if (pushPending) push()
+  replace()
+}
+
+/**
  * How the app shell leaves a settings route on a wide screen, where Settings is a window over the current view: `back` to
  * the view before it, or `replace` it with the chats when the address was the first one. `null`: nothing to do, or not
  * yet. Before the address is restored a navigation does not hold: the restore would put the settings page back.

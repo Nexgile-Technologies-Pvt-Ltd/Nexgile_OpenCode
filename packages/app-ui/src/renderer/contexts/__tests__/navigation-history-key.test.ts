@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { buildSemanticHistoryKey, canRunInitialRestore, settingsRedirect, shouldFollowNewSession, shouldOpenDefaultRoute } from '../navigation-history'
+import { buildSemanticHistoryKey, canRunInitialRestore, settingsRedirect, shouldFollowNewSession, shouldOpenDefaultRoute, writeHistoryAfterRender } from '../navigation-history'
 
 describe('buildSemanticHistoryKey', () => {
   it('changes when focused panel index changes even if routes are identical', () => {
@@ -102,5 +102,25 @@ describe('settingsRedirect (#1198)', () => {
   it('leaves the narrow layout\'s settings page and every other view alone', () => {
     expect(settingsRedirect({ ...visit, isCompact: true })).toBeNull()
     expect(settingsRedirect({ ...visit, isOnSettings: false })).toBeNull()
+  })
+})
+
+describe('writeHistoryAfterRender', () => {
+  const visit = (pushPending: boolean) => {
+    const entries = ['projects']
+    writeHistoryAfterRender({
+      pushPending,
+      push: () => { entries.push('projects/project/ganglia') },
+      replace: () => { entries[entries.length - 1] = 'projects/project/ganglia' },
+    })
+    return entries
+  }
+
+  it('keeps the page the person came from when the new view is drawn before its history entry is added', () => {
+    expect(visit(true)).toEqual(['projects', 'projects/project/ganglia'])
+  })
+
+  it('updates the current entry when no navigation waits', () => {
+    expect(visit(false)).toEqual(['projects/project/ganglia'])
   })
 })

@@ -73,6 +73,14 @@ test.describe('links and questions of the workspace app', () => {
     await openLink(`nexgilecode://action/delete-session/${id}`)
     await expect(page.getByText(en('toast.linkActionRefused'))).toBeVisible()
 
+    // Back from a workstream opened in the list shows the list again
+    await go('projects')
+    await expect.poll(() => routeOf(page.url())).toBe('projects')
+    await page.getByRole('button', { name: /^hello-world/ }).filter({ hasText: en('threads.line.noThreads') }).click()
+    await expect.poll(() => routeOf(page.url())).toMatch(/^projects\/project\//)
+    await page.goBack()
+    await expect.poll(() => routeOf(page.url()), { message: 'the list of workstreams' }).toBe('projects')
+
     // The only AI connection stays; with a second one Delete asks first: Cancel keeps it, the answer Delete takes it away
     await go('settings/ai')
     // The connection's row: the page's own ··· menu stands in none

@@ -56,7 +56,7 @@ import { parsePermissionMode } from '@nexgile/shared/agent/mode-types'
 import { listenForNavigate, type NavigateOptions } from '../lib/navigate'
 import { ARTIFACT_WINDOW, staysInArtifactWindow } from '../lib/artifact-window'
 import { normalizePanelRouteForReconcile } from './navigation-reconcile'
-import { buildSemanticHistoryKey, canRunInitialRestore, shouldFollowNewSession, shouldOpenDefaultRoute } from './navigation-history'
+import { buildSemanticHistoryKey, canRunInitialRestore, shouldFollowNewSession, shouldOpenDefaultRoute, writeHistoryAfterRender } from './navigation-history'
 import * as storage from '@/lib/local-storage'
 import type {
   DeepLinkNavigation,
@@ -351,13 +351,27 @@ export function NavigationProvider({
     lastSemanticHistoryKeyRef.current = currentSemanticKey
   }, [getSemanticHistoryKey])
 
+  // Right sidebar changes: push history. Before the sync below, which would write them into the entry of the view before
+  const prevSidebarTypeRef = useRef(rightSidebar?.type)
+  useEffect(() => {
+    if (rightSidebar?.type === prevSidebarTypeRef.current) return
+    prevSidebarTypeRef.current = rightSidebar?.type
+    if (suppressPushRef.current) return
+    if (!initialRouteRestoredRef.current) return
+    maybePushHistoryForSemanticChange()
+  }, [rightSidebar, maybePushHistoryForSemanticChange])
+
   // replaceState sync when panel stack, focus, or sidebar changes (catches resize, etc.)
   const panelStack = useAtomValue(panelStackAtom)
   const focusedPanelId = useAtomValue(focusedPanelIdAtom)
   useEffect(() => {
     if (!initialRouteRestoredRef.current) return
-    syncUrlRef.current(false)
-  }, [panelStack, focusedPanelId, rightSidebar])
+    writeHistoryAfterRender({
+      pushPending: pendingPushRef.current,
+      push: maybePushHistoryForSemanticChange,
+      replace: () => syncUrlRef.current(false),
+    })
+  }, [panelStack, focusedPanelId, rightSidebar, maybePushHistoryForSemanticChange])
 
   // =========================================================================
   // ATOM SUBSCRIPTIONS FOR pushState (meaningful navigation)
@@ -400,16 +414,6 @@ export function NavigationProvider({
     })
     return unsub
   }, [store, maybePushHistoryForSemanticChange])
-
-  // Right sidebar changes: push history
-  const prevSidebarTypeRef = useRef(rightSidebar?.type)
-  useEffect(() => {
-    if (rightSidebar?.type === prevSidebarTypeRef.current) return
-    prevSidebarTypeRef.current = rightSidebar?.type
-    if (suppressPushRef.current) return
-    if (!initialRouteRestoredRef.current) return
-    maybePushHistoryForSemanticChange()
-  }, [rightSidebar, maybePushHistoryForSemanticChange])
 
   // =========================================================================
   // RECONCILE PANELS FROM URL PARAMS
