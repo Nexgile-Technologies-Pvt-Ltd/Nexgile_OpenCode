@@ -16,7 +16,7 @@ import { FEATURE_RULE_LIMITS, SUGGESTION_LIMITS } from '@nexgile/platform-client
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { RecheckCode, RecheckFinding } from '@nexgile/spec-model/feature-recheck'
 import { ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
-import type { FeatureRule, FeatureRuleSection } from '@nexgile/spec-model/feature-rules'
+import { FEATURE_RULE_SECTIONS, featureRuleSectionOf, type FeatureRule, type FeatureRuleSection } from '@nexgile/spec-model/feature-rules'
 import { isStableRequirementId } from '@nexgile/spec-model/requirement-ids'
 import { applyUrgentFixChanges } from '@nexgile/spec-model/urgent-fix'
 import { ApiError } from '../../http/errors.ts'
@@ -102,9 +102,15 @@ const isThere = (rule: KnownRule | undefined, code: RecheckCode, reworded: boole
     return p.state !== 'gone' && path === code.path && from! <= code.to && to! >= code.from
   })
 
+/** The section a new rule goes to: where a document has the other one of the two only, that one, since each rule is a suggestion of its own and would bring the missing section along. */
+function sectionFor(markdown: string, section: FeatureRuleSection): FeatureRuleSection {
+  const there = new Set(markdown.split(/\r?\n/).map(featureRuleSectionOf))
+  return there.has(section) ? section : (FEATURE_RULE_SECTIONS.find((s) => there.has(s)) ?? section)
+}
+
 /** The document with a new rule in a block of its own, so that it is one suggestion. */
 export function withNewRule(markdown: string, section: FeatureRuleSection, text: string): string {
-  const added = applyUrgentFixChanges(markdown, [{ action: 'add', feature: 0, section, text, why: '' }])
+  const added = applyUrgentFixChanges(markdown, [{ action: 'add', feature: 0, section: sectionFor(markdown, section), text, why: '' }])
   const before = textBlocks(markdown, 'feature')
   const hunk = diffBlocks(before, textBlocks(added, 'feature'))[0]
   if (!hunk || hunk.baseTo === hunk.baseFrom) return added

@@ -327,8 +327,7 @@ export function applyUrgentFixChanges(markdown: string, changes: readonly Urgent
       edits.push({ from: c.rule.line, to: c.rule.endLine, with: [`${marker.trimStart().startsWith('#') ? '' : marker}${removedRuleNote(c.why)}`] });
       continue;
     }
-    const own = splitRuleRef(rest);
-    const ref = own.ref ? rest.slice(0, rest.length - own.rest.length) : '';
+    const ref = splitRuleRef(rest).lead;
     edits.push({ from: c.rule.line, to: c.rule.endLine, with: [`${marker}${ref}${ref || marker ? c.text : asLine(c.text)}`] });
   }
   for (const section of ['requirements', 'behaviour'] as const) {

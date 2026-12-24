@@ -80,14 +80,18 @@ export function ruleKey(text: string): string {
 /** A whole line in italics: a section's guidance, or the note the agent left for a removed requirement (DOC-1.2). */
 const isItalicNote = (line: string): boolean => /^_[^_](?:.*[^_])?_\.?$/s.test(line) || /^\*[^*](?:.*[^*])?\*\.?$/s.test(line);
 
-/** `REQ-BIL-014: Refunds …` as its id and the rest. Of `**REQ-BIL-014: Refunds.** They …` the rest is bold up to where it was. */
-export function splitRuleRef(source: string): { ref: string | null; rest: string } {
+/**
+ * `REQ-BIL-014: Refunds …` as its id and the rest, with what stands before the rest (`lead`). Of `**REQ-BIL-014: Refunds.**
+ * They …` the rest is bold up to where it was, and the lead is bold on its own.
+ */
+export function splitRuleRef(source: string): { ref: string | null; lead: string; rest: string } {
   const m = LEADING_ID.exec(source);
-  if (!m) return { ref: null, rest: source };
-  const rest = source.slice(m[0].length);
+  if (!m) return { ref: null, lead: '', rest: source };
+  const ref = m[1]!.toUpperCase();
+  const [lead, rest] = [m[0], source.slice(m[0].length)];
   const bold = /^(?:\*\*|__)/.exec(source)?.[0];
-  const open = bold !== undefined && !m[0].slice(bold.length).includes(bold) && rest.includes(bold);
-  return { ref: m[1]!.toUpperCase(), rest: open ? bold + rest : rest };
+  if (bold === undefined || lead.slice(bold.length).includes(bold) || !rest.includes(bold)) return { ref, lead, rest };
+  return { ref, lead: `${lead.trimEnd()}${bold} `, rest: bold + rest };
 }
 
 /**

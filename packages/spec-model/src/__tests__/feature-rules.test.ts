@@ -15,6 +15,7 @@ import {
   wordingLanded,
   type FeatureRule,
 } from '../feature-rules.ts';
+import { applyUrgentFixChanges } from '../urgent-fix.ts';
 import { buildFeatureUpdatePrompt, newFeatureMarkdown, type FinishItemStatus, type FinishWorkflow } from '../features.ts';
 
 const text = (rules: readonly FeatureRule[]) => rules.map((r) => r.text);
@@ -120,10 +121,13 @@ test('an id in bold together with a title: the words have no stars left over (#1
   const rules = (line: string) => parseFeatureRules(`## Requirements\n\n${line}\n`).map((r) => [r.ref, r.text])
   for (const line of ['- **REQ-INT-001 — Job invocation.** The job runs at night.', '- **REQ-INT-001: Job invocation.** The job runs at night.', '- __REQ-INT-001 Job invocation.__ The job runs at night.', '- **REQ-INT-001** — **Job invocation.** The job runs at night.', '### **REQ-INT-001: Job invocation.** The job runs at night.'])
     expect(rules(line)).toEqual([['REQ-INT-001', 'Job invocation. The job runs at night.']])
-  expect(splitRuleRef('**REQ-INT-001: Job invocation.** The job runs.')).toEqual({ ref: 'REQ-INT-001', rest: '**Job invocation.** The job runs.' })
+  expect(splitRuleRef('**REQ-INT-001: Job invocation.** The job runs.')).toEqual({ ref: 'REQ-INT-001', lead: '**REQ-INT-001:** ', rest: '**Job invocation.** The job runs.' })
   // nothing is opened that the line does not close, and what is closed already stays as it is
   expect(splitRuleRef('**REQ-INT-001: The job runs.').rest).toBe('The job runs.')
   expect(splitRuleRef('**REQ-INT-001:** The job runs **at night**.').rest).toBe('The job runs **at night**.')
+  // other words for the rule: its id stays, and is bold on its own
+  const [rule] = parseFeatureRules('## Requirements\n\n- **REQ-INT-001 — Job invocation.** The job runs at night.\n')
+  expect(applyUrgentFixChanges('## Requirements\n\n- **REQ-INT-001 — Job invocation.** The job runs at night.\n', [{ action: 'change', feature: 0, rule: rule!, text: 'The job runs at noon.', why: '' }])).toBe('## Requirements\n\n- **REQ-INT-001 —** The job runs at noon.\n')
 })
 
 test('plainRuleText: names with underscores and stars that are no marks stay', () => {
