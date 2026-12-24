@@ -83,11 +83,14 @@ export function dismissSelectOnScroll() {
     if (!select || getComputedStyle(select).appearance !== 'base-select') return null
     return event.type === 'scroll' && inItsPlace(select) ? null : select
   }, select => {
-    // The browser owns ::picker(select). Blur alone doesn't close it, and selects have
-    // no hidePicker(). Reset its appearance for one layout without changing the value.
-    select.setAttribute('data-dismiss-picker', '')
-    void select.offsetHeight
-    select.removeAttribute('data-dismiss-picker')
+    // The browser owns ::picker(select), and selects have no hidePicker(). The list is a popover, so another one that opens
+    // closes it. (Safari takes its `:open` away when its appearance changes, but leaves the list on the screen.) This one is
+    // the field's neighbour, so a popover around the field stays open.
+    const other = document.createElement('div')
+    other.popover = 'auto'
+    select.after(other)
+    other.showPopover()
+    other.remove()
     select.focus({ preventScroll: true })
   })
   return () => {

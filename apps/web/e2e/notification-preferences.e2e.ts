@@ -52,10 +52,11 @@ async function chooseScope(page: Page, name: string) {
 
 /**
  * A styled dropdown (`shell/select.css`) opened by key stays open when a scroll from before it opened is told late, and
- * closes when the page is scrolled under it. Where the browser draws its own list (Firefox), there is nothing to check.
+ * closes when the page is scrolled under it, to be opened again. Where the browser draws its own list (Firefox), there is nothing to check.
  */
 async function dropdownAndScroll(page: Page, select: Locator) {
-  const open = () => select.evaluate(el => el.contains(document.activeElement) && el !== document.activeElement)
+  // Whether the list is on the screen: neither the focus nor `:open` says so in WebKit
+  const open = () => select.evaluate((el: HTMLSelectElement) => el.options[0]!.getBoundingClientRect().height > 0)
   if (!(await page.evaluate(() => CSS.supports('selector(select:open)') && CSS.supports('appearance: base-select')))) return
   const chosen = await select.inputValue()
   await select.focus()
@@ -68,6 +69,10 @@ async function dropdownAndScroll(page: Page, select: Locator) {
   await expect(select).toBeFocused()
   await expect(select).toHaveValue(chosen)
   await page.locator('main').evaluate(el => el.scrollTo(0, 0))
+  await page.keyboard.press('Space')
+  await expect.poll(open, { message: 'the list opened once more' }).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect.poll(open, { message: 'the list after Escape' }).toBe(false)
 }
 
 async function preferences(page: Page) {

@@ -7,10 +7,6 @@
         appearance: base-select;
       }
 
-      &[data-dismiss-picker] {
-        appearance: none;
-      }
-
       align-items: center;
       gap: 0.625rem;
       cursor: pointer;
