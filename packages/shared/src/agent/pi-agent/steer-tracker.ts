@@ -6,7 +6,8 @@
  * SDK reports that queue with `queue_update` events: on queueing, when the loop takes a message,
  * and when the queue is cleared. A steer seen in the queue and gone from it later was delivered;
  * one still there, or not seen yet, was not. A Stop hands the undelivered ones back to the host,
- * which returns them to the person's message box, as the Claude backend's PendingSteers does.
+ * which returns them to the person's message box, and the end of the turn does too (chat.ts), after
+ * which the host starts a turn with them, as the Claude backend's PendingSteers does.
  */
 
 import type { PendingSteer } from '../backend/types.ts'

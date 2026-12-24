@@ -3,8 +3,11 @@
  * Stop (takePendingSteers), and leave the subprocess's queue so a later prompt does not carry them.
  * Found in QA (2026-11-28): with DeepSeek, a message sent while the agent wrote and then Stop was
  * neither answered nor returned to the box, and reached the model only with the next message.
+ * They come back at the normal end of a turn too (`steer_undelivered`, #846): a message sent while the
+ * model gave its last reply was forgotten, and the thread was never answered.
  */
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeAll, describe, expect, it } from 'bun:test'
+import { ensureConfigDir } from '../../config/storage.ts'
 import { PiAgent } from '../pi-agent.ts'
 import { PiSteerTracker } from '../pi-agent/steer-tracker.ts'
 import { midTurnMessagesText } from '../core/mid-turn-messages.ts'
@@ -110,5 +113,53 @@ describe('PiAgent steering and Stop', () => {
     sent.length = 0
     expect(agent.takePendingSteers()).toEqual([])
     expect(sent).toEqual([])
+  })
+})
+
+describe('PiAgent steering and the end of a turn', () => {
+  // A turn reads the default settings (config-defaults.json) before its prompt goes out
+  beforeAll(() => ensureConfigDir())
+
+  // Worded for the model as a message of the app, not of the person
+  const text = midTurnMessagesText([{ message: 'The build failed', sender: 'app' }])
+
+  /** One turn in which "The build failed" is steered in; `queues` is the SDK's steering queue as it changes after that. */
+  async function turnWithSteer(queues: string[][]) {
+    const agent = makeAgent()
+    const sent: any[] = []
+    agent.subprocess = { kill: () => true } as any
+    agent.send = (msg: any) => {
+      sent.push(msg)
+      if (msg.type !== 'prompt') return
+      agent.handleSubprocessEvent({ type: 'agent_start' })
+      expect(agent.redirect('The build failed', { messageId: 'm1', sender: 'app' })).toBe(true)
+      for (const steering of queues) agent.handleSubprocessEvent({ type: 'queue_update', steering, followUp: [] })
+      agent.handleSubprocessEvent({ type: 'agent_end', messages: [], willRetry: false })
+    }
+    const events: any[] = []
+    for await (const event of agent.chat('Say hello')) events.push(event)
+    return { events, dropped: sent.filter(msg => msg.type === 'drop_steers') }
+  }
+
+  it('hands back a steer the model did not read any more, before the turn is complete', async () => {
+    const { events, dropped } = await turnWithSteer([[text]])
+    expect(events.slice(-2)).toEqual([
+      { type: 'steer_undelivered', message: 'The build failed', messageId: 'm1', sender: 'app' },
+      { type: 'complete' },
+    ])
+    // The subprocess forgets it, or the next prompt would carry it a second time
+    expect(dropped).toEqual([{ type: 'drop_steers', texts: [text] }])
+  })
+
+  it('hands back a steer that was still on its way to the subprocess', async () => {
+    const { events } = await turnWithSteer([])
+    expect(events.map(event => event.type).slice(-2)).toEqual(['steer_undelivered', 'complete'])
+  })
+
+  it('hands back nothing when the model read the steer', async () => {
+    const { events, dropped } = await turnWithSteer([[text], []])
+    expect(events.at(-1)).toEqual({ type: 'complete' })
+    expect(events.some(event => event.type === 'steer_undelivered')).toBe(false)
+    expect(dropped).toEqual([])
   })
 })

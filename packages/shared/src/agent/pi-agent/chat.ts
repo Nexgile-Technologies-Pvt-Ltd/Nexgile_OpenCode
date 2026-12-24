@@ -290,6 +290,11 @@ export async function* chatImpl(
         continue;
       }
 
+      // A message steered in while the model gave its last reply was not read any more. It goes back to
+      // the host before `complete`, as with the Claude backend, and the host starts a turn with it.
+      if (event.type === 'complete') {
+        for (const steer of this.takePendingSteers()) yield { type: 'steer_undelivered', ...steer };
+      }
       yield event;
     }
 
