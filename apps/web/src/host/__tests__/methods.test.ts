@@ -308,10 +308,18 @@ describe('read-only and placeholder answers', () => {
     expect(await api.restoreArtifactFrameFormState('frame-1', {} as never)).toBeNull()
   })
 
-  test('openFolderDialog answers no folder and logs; deepLinkListenerReady answers none waiting', async () => {
+  test('openFolderDialog answers with the page\'s own folder dialog; without one, no folder and a log line', async () => {
     const { api, logged } = setupHost()
     expect(await api.openFolderDialog()).toBeNull()
     expect(logged).toHaveLength(1)
+    api.setFolderDialogHandler!(async () => '/data/workspace/acme/shop')
+    expect(await api.openFolderDialog()).toBe('/data/workspace/acme/shop')
+    api.setFolderDialogHandler!(null)
+    expect(await api.openFolderDialog()).toBeNull()
+  })
+
+  test('deepLinkListenerReady answers none waiting', async () => {
+    const { api } = setupHost()
     expect(await api.deepLinkListenerReady()).toEqual([])
   })
 

@@ -565,6 +565,11 @@ export interface ElectronAPI {
   getRuntimeEnvironment(): 'electron' | 'web'
   /** Preload-local: the page answers the server's confirmations with its own dialog; null gives them back to the system's message box. */
   setConfirmDialogHandler?(handler: ((spec: import('@nexgile/server-core/transport/client').ConfirmDialogSpec) => Promise<{ response: number }>) | null): void
+  /**
+   * In a host without the system's folder dialog (the browser): the page answers `openFolderDialog` with its own browser
+   * of the server's folders. Absent where the system's dialog is there.
+   */
+  setFolderDialogHandler?(handler: (() => Promise<string | null>) | null): void
   getHomeDir(): Promise<string>
   isDebugMode(): Promise<boolean>
 

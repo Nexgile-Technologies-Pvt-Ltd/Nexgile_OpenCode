@@ -5,17 +5,4 @@
  * the session's Browser panel, where the runner's browser routes it to the sandbox that runs the server (RUN-17).
  * Every other address is unchanged: a public one still opens in a new tab of the person's browser (WEB-02).
  */
-import { isLoopbackHost } from '@nexgile/shared/config/browser-site-policy'
-
-/** Whether `url` is an `http:` or `https:` address of a loopback host. */
-export function isLoopbackUrl(url: string): boolean {
-  let parsed: URL
-  try {
-    parsed = new URL(url.trim())
-  } catch {
-    return false
-  }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
-  const host = parsed.hostname.toLowerCase().replace(/\.$/, '')
-  return host === '0.0.0.0' || isLoopbackHost(host)
-}
+export { isLoopbackUrl } from '@nexgile/shared/config/browser-site-policy'

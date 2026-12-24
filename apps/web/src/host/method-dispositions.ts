@@ -539,6 +539,7 @@ export const PRELOAD_ONLY_DISPOSITIONS = {
   getFilePath: BROWSER,
   getDefaultZoomLevel: BROWSER,
   setConfirmDialogHandler: BROWSER,
+  setFolderDialogHandler: BROWSER,
   setDefaultZoomLevel: { kind: 'hidden', reason: 'desktop-only', note: 'The browser\'s own zoom applies to the page.' },
   // Source sign-ins (WEB-16): a popup on the provider, back to platform-api's hosted callback (`source-oauth.ts`)
   performOAuth: BROWSER,

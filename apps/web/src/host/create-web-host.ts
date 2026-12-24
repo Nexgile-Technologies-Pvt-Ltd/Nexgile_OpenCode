@@ -398,7 +398,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     systemThemeMethods,
     colorThemeMethods(),
     frameThemeMethods,
-    dialogMethods,
+    dialogMethods(),
     () => ({ openFileDialog: openFileDialogMethod(capabilityDeps, refuseViewerPick) }),
     openUrlMethods,
     notifications.methods,

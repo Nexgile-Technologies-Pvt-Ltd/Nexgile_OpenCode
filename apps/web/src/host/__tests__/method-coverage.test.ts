@@ -38,7 +38,7 @@ import { setupHost } from './fakes'
 /** The parity test's list (`packages/app-ui/src/transport/__tests__/channel-map-parity.test.ts`). */
 const PRELOAD_ONLY = [
   'performOAuth', 'submitOAuthCode', 'getTransportConnectionState', 'getRuntimeEnvironment', 'revealSessionPopup',
-  'showBrowserPanelMenu', 'setConfirmDialogHandler', 'onTransportConnectionStateChanged', 'reconnectTransport',
+  'showBrowserPanelMenu', 'setConfirmDialogHandler', 'setFolderDialogHandler', 'onTransportConnectionStateChanged', 'reconnectTransport',
   'isChannelAvailable', 'getSystemWarnings', 'getWindowVibrancy', 'removeWorkspace', 'getDefaultZoomLevel',
   'setDefaultZoomLevel', 'transferSessionToWorkspace', 'onTransferProgress', 'changeLanguage', 'getFilePath',
   // HND-05: the desktop window's cloud workspace
@@ -187,6 +187,6 @@ describe('method coverage (WEB-02)', () => {
     console.log(`[web-02] ${channelMapMethods.length} channel map methods, ${localOnlyMethods.length} local-only and ${PRELOAD_ONLY.length} preload-only classified, ${Object.keys(table).length} in all`)
     for (const [key, count] of [...counts].sort()) console.log(`[web-02]   ${key}: ${count}`)
     expect(localOnlyMethods.length).toBeGreaterThanOrEqual(321)
-    expect(PRELOAD_ONLY).toHaveLength(21)
+    expect(PRELOAD_ONLY).toHaveLength(22)
   })
 })

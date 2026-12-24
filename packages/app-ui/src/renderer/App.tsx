@@ -24,6 +24,7 @@ import { ModalProvider } from '@/context/ModalContext'
 import { ExtensionPrompts } from '@/components/extensions/ExtensionPrompts'
 import { DismissibleLayerProvider } from '@/context/DismissibleLayerContext'
 import { useWindowCloseHandler } from '@/hooks/useWindowCloseHandler'
+import { FolderDialogHost } from '@/components/ui/folder-dialog'
 import { useOnboarding } from '@/hooks/useOnboarding'
 import { useNotifications } from '@/hooks/useNotifications'
 import { useSession } from '@/hooks/useSession'
@@ -124,6 +125,7 @@ import { toast } from 'sonner'
 import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
 import { peekAppHost, useHostCapabilities, useSharedWorkspace } from '@/host'
 import { setBrowserPanelOpener } from '../shared/browser-panel-opener'
+import { opensInBrowserPanel } from './lib/link-destination'
 import { expandChatContext } from '@/lib/chat-context'
 import '@/lib/context-providers'
 import '@/lib/workbench-bridge'
@@ -2025,11 +2027,10 @@ export default function App() {
     }
   }, [store, t])
   const handleOpenUrl = useCallback(async (url: string, external = false, sessionId = store.get(focusedSessionIdAtom)) => {
-    // Without the built-in browser a link opens in a new tab, from this click: nothing is awaited
-    // first, or the browser would block the tab. In the web app the host decides (WEB-08): a
-    // loopback address (a dev server inside the workspace) opens in the Browser panel, any other in
-    // a new tab, since the runner's browser reaches only the workspace's allowed sites (D12).
-    if (external || hostKind === 'web' || !sessionId || !/^https?:\/\//i.test(url) || !window.electronAPI.isChannelAvailable('browser-pane:create')) {
+    // Outside the panel a link opens from this click: nothing is awaited first, or the browser would block the new
+    // tab. A loopback address with no panel to open it in is the web host's to answer (WEB-08).
+    const panelAvailable = window.electronAPI.isChannelAvailable('browser-pane:create')
+    if (!sessionId || !opensInBrowserPanel({ url, external, host: hostKind, panelId: sessionId, panelAvailable })) {
       openUrlExternal(url)
       return
     }
@@ -2463,6 +2464,9 @@ export default function App() {
         >
           {/* Handle window close requests (X button, Cmd+W) - close modal first if open */}
           <WindowCloseHandler />
+
+          {/* `openFolderDialog` in a host without the system's dialog (the browser) */}
+          <FolderDialogHost />
 
           {/* Splash screen overlay - fades out when fully ready */}
           {showSplash && (

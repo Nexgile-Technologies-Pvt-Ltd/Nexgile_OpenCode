@@ -29,6 +29,7 @@ type ApiToChannelMapKeys = Exclude<
   | 'revealSessionPopup' // direct IPC from the preload to the native popup window
   | 'showBrowserPanelMenu' // direct IPC to the native menu in this app window
   | 'setConfirmDialogHandler' // the page's own confirmation dialog, kept in the preload
+  | 'setFolderDialogHandler' // the browser host's folder dialog, kept in the page
   | 'onTransportConnectionStateChanged'
   | 'reconnectTransport'
   | 'getActiveCloudWorkspace' // HND-05: the routed client's own state, no IPC

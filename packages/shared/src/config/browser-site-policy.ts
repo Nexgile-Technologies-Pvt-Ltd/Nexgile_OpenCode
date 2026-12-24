@@ -210,6 +210,19 @@ export function isLoopbackHost(hostname: string): boolean {
   return /^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(v6)
 }
 
+/** Whether `url` is an `http:` or `https:` address of a loopback host, `0.0.0.0` (as dev servers print it) among them. */
+export function isLoopbackUrl(url: string): boolean {
+  let parsed: URL
+  try {
+    parsed = new URL(url.trim())
+  } catch {
+    return false
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, '')
+  return host === '0.0.0.0' || isLoopbackHost(host)
+}
+
 function defaultPort(protocol: string): string {
   return protocol === 'https:' ? '443' : protocol === 'http:' ? '80' : ''
 }
