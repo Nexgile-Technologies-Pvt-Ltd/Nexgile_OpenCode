@@ -6,10 +6,14 @@
  * with some projects (SRC-8) is not read by everyone.
  */
 import type { OrgTx } from '@nexgile/db'
+import { countsIn } from '../shared/rule.ts'
 import { API_SOURCE } from '../source-kind.ts'
 
-/** The folders of a place that the transaction's reader is not told of, with the folder each is in. */
-export async function hiddenFolders(tx: OrgTx, projectId: string | null): Promise<Map<string, string | null>> {
+/**
+ * The folders of a place that the transaction's reader is not told of, with the folder each is in. With `inProject`, a folder of the
+ * organisation that holds only files of sources which are not shared with this project is one of them.
+ */
+export async function hiddenFolders(tx: OrgTx, projectId: string | null, inProject: string | null = null): Promise<Map<string, string | null>> {
   if (tx.fileReader === 'platform') return new Map()
   const rows = await tx.named('knowledge.folders.hidden')<{ id: string; parentId: string | null }>`
     with recursive place as materialized (
@@ -18,7 +22,7 @@ export async function hiddenFolders(tx: OrgTx, projectId: string | null): Promis
     ),
     told (id) as (
       select p.id from place p where p.created_by is not null
-        or exists (select 1 from knowledge_files f where f.org_id = ${tx.orgId} and f.folder_id = p.id and f.status <> 'deleted')
+        or exists (select 1 from knowledge_files f where f.org_id = ${tx.orgId} and f.folder_id = p.id and f.status <> 'deleted' and ${countsIn(tx, inProject)})
       union
       select p.parent_id from place p join told t on t.id = p.id where p.parent_id is not null
     )

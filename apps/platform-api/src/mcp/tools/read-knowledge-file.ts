@@ -16,7 +16,6 @@
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { knowledgeOriginLine, knowledgeStateLine, knowledgeTrustLabel } from '@nexgile/spec-model'
-import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { replacementsOf } from '../../knowledge/copies/store.ts'
 import { folderPathOf } from '../../knowledge/folders.ts'
 import { originFields } from '../../knowledge/origins.ts'
@@ -25,6 +24,7 @@ import { sectionOf } from '../../knowledge/outline/sections.ts'
 import { knowledgeFileText, type KnowledgeFileText } from '../../knowledge/text.ts'
 import { ticketExportLine, ticketExportOf } from '../../trackers/exports.ts'
 import { McpToolFailure } from '../errors.ts'
+import { mayReadKnowledgeFile } from '../work-project.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { knowledgeOutlineOn, SECTION_FROM_BEFORE } from './knowledge-outline.ts'
@@ -50,7 +50,7 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
   const what = `The knowledge file ${input.fileId}`
   const section = input.section === undefined ? undefined : (sectionOf(input.section) ?? input.section)
   const found = await findOne(deps, ctx, orgs, 'read_knowledge_file', what, async (tx) => {
-    if (!(await mayOnKnowledgeFile(tx, ctx.principal.userId, input.fileId, 'knowledge.read'))) return null
+    if (!(await mayReadKnowledgeFile(tx, ctx, input.fileId))) return null
     const file = await knowledgeFileText(tx, input.fileId, section)
     if (!file) return null
     if (typeof section === 'object' && section.reading !== file.reading) throw new McpToolFailure('invalid_input', SECTION_FROM_BEFORE)

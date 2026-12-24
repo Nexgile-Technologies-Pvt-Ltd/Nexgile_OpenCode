@@ -12,13 +12,13 @@
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { chaptersOf, upperOutline, type OutlineEntry } from '@nexgile/spec-model'
-import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { chapterKey, chapterWords } from '../../knowledge/outline/chapters.ts'
 import { startDescribingChapters } from '../../knowledge/outline/describe-kind.ts'
 import { DESCRIBED_FROM_CHARS, fileOutline, titlesOf } from '../../knowledge/outline/outline.ts'
 import { sectionId, sectionOf } from '../../knowledge/outline/sections.ts'
 import { KNOWLEDGE_OUTLINE_FLAG } from '../../knowledge/outline/switch.ts'
 import { McpToolFailure } from '../errors.ts'
+import { mayReadKnowledgeFile } from '../work-project.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { findOne, organisationsOf, requireScope } from './lookup.ts'
 
@@ -44,7 +44,7 @@ export const knowledgeOutlineTool = defineSpecsTool('read_knowledge_outline', as
   const max = SPECS_MCP_LIMITS.outlineEntries
   const offset = Number(input.cursor ?? 0)
   const found = await findOne(deps, ctx, orgs, 'read_knowledge_outline', `The knowledge file ${input.fileId}`, async (tx) => {
-    if (!(await mayOnKnowledgeFile(tx, ctx.principal.userId, input.fileId, 'knowledge.read'))) return null
+    if (!(await mayReadKnowledgeFile(tx, ctx, input.fileId))) return null
     const [file] = await tx.named('mcp.knowledge_outline.file')<{ name: string; projectId: string | null; status: string; currentVersion: number }>`
       select name, project_id as "projectId", status, current_version as "currentVersion" from knowledge_files where id = ${input.fileId} and org_id = ${tx.orgId} and status <> 'deleted'`
     if (!file) return null

@@ -132,14 +132,17 @@ function treeOrder(rows: FolderRow[]): FolderRow[] {
   return out
 }
 
-/** Every folder of a project's knowledge (or of the organisation's own, with null), parents first, each level by name. */
-export async function listFolders(tx: OrgTx, projectId: string | null): Promise<KnowledgeFolder[]> {
-  return treeOrder(await shownFolders(tx, await placeFolders(tx, projectId), projectId)).map(folderJson)
+/**
+ * Every folder of a project's knowledge (or of the organisation's own, with null), parents first, each level by name. With
+ * `inProject`, those of the organisation as an agent that works in this project is told of them (SRC-8).
+ */
+export async function listFolders(tx: OrgTx, projectId: string | null, inProject: string | null = null): Promise<KnowledgeFolder[]> {
+  return treeOrder(await shownFolders(tx, await placeFolders(tx, projectId), projectId, inProject)).map(folderJson)
 }
 
 /** SRC-6: these folders of one place without the ones that are hidden from the transaction's reader. */
-async function shownFolders(tx: OrgTx, rows: FolderRow[], projectId: string | null): Promise<FolderRow[]> {
-  const hidden = await hiddenFolders(tx, projectId)
+async function shownFolders(tx: OrgTx, rows: FolderRow[], projectId: string | null, inProject: string | null = null): Promise<FolderRow[]> {
+  const hidden = await hiddenFolders(tx, projectId, inProject)
   if (hidden.size === 0) return rows
   const inside = new Map<string, number>()
   for (const [id, parentId] of hidden) if (parentId !== null) inside.set(parentId, (inside.get(parentId) ?? 0) + 1)

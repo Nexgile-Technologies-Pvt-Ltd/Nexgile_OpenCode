@@ -19,12 +19,12 @@
  */
 import { isKnowledgeImageType, type KnowledgeFileContentType } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { KNOWLEDGE_IMAGE_NOT_SHOWN, SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
-import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { ExtractError } from '../../knowledge/extractor.ts'
 import { humanBytes, imageInfo, type ImageInfo } from '../../knowledge/image-info.ts'
 import { OriginalAway, readOriginal } from '../../knowledge/originals.ts'
 import { ANSWER_MS, pictureReader, pictureSource } from '../../knowledge/pictures/bytes.ts'
 import { describePicturesAllowed, pictureFile } from '../../knowledge/pictures/store.ts'
+import { mayReadKnowledgeFile } from '../work-project.ts'
 import { defineSpecsTool, type McpToolDeps } from './define.ts'
 import { findOne, organisationsOf, requireScope } from './lookup.ts'
 
@@ -92,7 +92,7 @@ export const viewKnowledgeImageTool = defineSpecsTool('view_knowledge_image', as
   requireScope(ctx, 'document.read')
   const orgs = (await organisationsOf(deps, ctx, input.organisation)).filter((o) => deps.app.flags.isEnabled('specs.knowledge', { orgId: o.id, userId: ctx.principal.userId }))
   const found = await findOne(deps, ctx, orgs, 'view_knowledge_image', `The knowledge file ${input.fileId}`, async (tx) => {
-    if (!(await mayOnKnowledgeFile(tx, ctx.principal.userId, input.fileId, 'knowledge.read'))) return null
+    if (!(await mayReadKnowledgeFile(tx, ctx, input.fileId))) return null
     const rows = await tx.named('mcp.view_knowledge_image.file')<ImageRow>`
       select f.id as "fileId", f.project_id as "projectId", f.name, f.current_version as version, v.content_type as "contentType",
         v.size_bytes::float8 as "sizeBytes", f.description, v.object_id as "objectId", o.state as "objectState", v.original_ref is not null as "isAtSource", f.status

@@ -17,12 +17,12 @@
  */
 import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
 import { ApiError } from '../../http/errors.ts'
-import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { openNoteDocument } from '../../knowledge/documents.ts'
 import { findFile } from '../../knowledge/files.ts'
 import { getDocument } from '../../specs/reads.ts'
 import { createSuggestion, suggestionJson, SuggestionTrialDone, trialEnv, type SuggestionsEnv } from '../../specs/suggestions.ts'
 import { McpToolFailure } from '../errors.ts'
+import { mayReadKnowledgeFile } from '../work-project.ts'
 import { requireCodingAgentWrites } from './coding-agent-writes.ts'
 import { personalDataPolicyFor, refusePersonalData, refuseSecrets, requireKnowledgeDocuments } from './create-knowledge-note.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -35,7 +35,7 @@ async function suggest(deps: McpToolDeps, input: SpecsMcpToolInput<'suggest_know
   const orgs = await organisationsOf(deps, ctx, input.organisation)
   const what = `The knowledge note ${input.file}`
   const found = await findOne(deps, ctx, orgs, 'suggest_knowledge_change', what, async (tx) => {
-    if (!(await mayOnKnowledgeFile(tx, ctx.principal.userId, input.file, 'knowledge.read'))) return null
+    if (!(await mayReadKnowledgeFile(tx, ctx, input.file))) return null
     const file = await findFile(tx, input.file)
     return file ? { id: file.id, projectId: file.projectId ?? undefined, name: file.name, kind: file.kind, documentId: file.documentId } : null
   })

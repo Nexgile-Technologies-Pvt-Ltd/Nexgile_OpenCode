@@ -9,7 +9,9 @@
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { knowledgeActionsAt } from '../../knowledge/authz.ts'
 import { listFolders } from '../../knowledge/folders.ts'
+import { countsIn } from '../../knowledge/shared/rule.ts'
 import { McpToolFailure } from '../errors.ts'
+import { workProjectOf } from '../work-project.ts'
 import { defineSpecsTool } from './define.ts'
 import { findOne, findVisibleProject, inOrg, noteScope, organisationsOf, requireScope } from './lookup.ts'
 
@@ -34,11 +36,13 @@ export const listKnowledgeFoldersTool = defineSpecsTool('list_knowledge_folders'
   noteScope(ctx, place.org, projectId)
   const listed = await inOrg(deps, ctx, place.org, 'list_knowledge_folders', async (tx) => {
     if (!(await knowledgeActionsAt(tx, ctx.principal.userId, projectId))?.has('knowledge.read')) return null
-    const folders = await listFolders(tx, projectId)
+    // SRC-8: of the organisation's files, an agent that works in a project is told of those that count there
+    const inProject = projectId === null ? await workProjectOf(tx, ctx) : null
+    const folders = await listFolders(tx, projectId, inProject)
     const files = await tx.named('mcp.list_knowledge_folders.files')<{ id: string; name: string; folderId: string | null }>`
-      select id, name, folder_id as "folderId" from knowledge_files
-      where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid and status <> 'deleted'
-      order by name, id limit ${SPECS_MCP_LIMITS.knowledgeFolderFiles + 1}`
+      select f.id, f.name, f.folder_id as "folderId" from knowledge_files f
+      where f.org_id = ${tx.orgId} and f.project_id is not distinct from ${projectId}::uuid and f.status <> 'deleted' and ${countsIn(tx, inProject)}
+      order by f.name, f.id limit ${SPECS_MCP_LIMITS.knowledgeFolderFiles + 1}`
     return { folders, files }
   })
   if (!listed) throw new McpToolFailure('not_found', `${where} was not found, or you cannot open its knowledge files.`)

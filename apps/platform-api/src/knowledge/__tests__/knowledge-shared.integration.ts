@@ -175,6 +175,22 @@ describe('one library for six projects', () => {
     expect((await w.call(lead, 'GET', `${org()}/knowledge?inProject=${team[1]!.id}`)).status).toBe(404)
   })
 
+  test('the agent that works in another project of its person does not list, open or find it there', async () => {
+    const lib = await library([{ ...doc('travel', 'Travel.md'), folders: ['Circulars'] }])
+    await share(lib.id, { only: true, add: [team[0]!.id] })
+    await member(seventh().id, lead, 'editor')
+    const [here, there] = [team[0]!.id, seventh().id]
+    const listed = async (projectId: string) => {
+      const said = await tool(lead, projectId, 'list_knowledge_folders', {})
+      return [said.includes('Circulars'), said.includes('Travel.md')]
+    }
+    expect([await listed(here), await listed(there)]).toEqual([[true, true], [false, false]])
+    const fileId = lib.file.travel!
+    for (const name of ['read_knowledge_file', 'read_knowledge_outline', 'view_knowledge_image']) expect([name, await tool(lead, there, name, { fileId }, true)]).toEqual([name, expect.stringContaining('was not found')])
+    expect(await tool(lead, here, 'read_knowledge_file', { fileId })).toContain('kingfisher')
+    expect(await tool(lead, there, 'search_knowledge', { query: 'kingfisher' })).toContain('No knowledge file')
+  })
+
   test('taking one out hides the files there with the next request, and the other five notice nothing', async () => {
     const lib = await library([doc('travel'), doc('leave')])
     await share(lib.id, { only: true, add: team.slice(0, 6).map((p) => p.id) })
@@ -484,7 +500,7 @@ describe('two connections of one kind', () => {
 const slug = async () => ((await w.t.admin`select slug from organizations where id = ${A}`) as Array<{ slug: string }>)[0]!.slug
 
 /** What a tool says in an answer of the person's own chat of the project. */
-async function tool(person: Person, projectId: string, name: string, args: Record<string, unknown>): Promise<string> {
+async function tool(person: Person, projectId: string, name: string, args: Record<string, unknown>, refused = false): Promise<string> {
   await ensureInternalAgentClient(w.t.db)
   const [chatId, messageId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${projectId}, ${person.userId})`
@@ -496,7 +512,7 @@ async function tool(person: Person, projectId: string, name: string, args: Recor
   try {
     const res = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: Array<{ text?: string }> }
     const text = res.content.map((c) => c.text ?? '').join('\n')
-    expect([name, res.isError ?? false, res.isError ? text : '']).toEqual([name, false, ''])
+    expect([name, res.isError ?? false, res.isError && !refused ? text : '']).toEqual([name, refused, ''])
     return text
   } finally {
     await client.close()

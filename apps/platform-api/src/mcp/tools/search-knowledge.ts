@@ -31,9 +31,9 @@ import { originOfHit } from '../../knowledge/origins.ts'
 import { readingNoteTexts } from '../../knowledge/reading-report.ts'
 import { knowledgeRetrieverOf, type KnowledgeRetriever } from '../../knowledge/retrieve.ts'
 import { keptSentence } from '../../knowledge/labels/kept.ts'
-import { agentTurnOf } from '../agent-turn.ts'
 import { noteKept } from '../kept-files.ts'
 import type { McpOrganisation } from '../store.ts'
+import { workProjectOf } from '../work-project.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { findOne, findVisibleProject, inOrg, noteScope, organisationsOf, requireScope } from './lookup.ts'
 
@@ -63,20 +63,19 @@ function moreText(name: string, { count, sections, sectionsLeftOut = 0 }: MoreHi
   ].join('\n')
 }
 
-/** The project of the chat that asks, when its organisation is one of `orgs`. */
-async function chatProject(deps: McpToolDeps, ctx: McpToolContext, orgs: readonly McpOrganisation[]): Promise<string | undefined> {
-  const turn = agentTurnOf(ctx)
-  const org = turn && orgs.find((o) => o.id === turn.orgId)
+/** The project that the agent who asks works in, when its organisation is one of `orgs`. */
+async function workProject(deps: McpToolDeps, ctx: McpToolContext, orgs: readonly McpOrganisation[]): Promise<string | undefined> {
+  const at = ctx.agentTurn ?? ctx.agentJob
+  const org = at && orgs.find((o) => o.id === at.orgId)
   if (!org) return undefined
-  const rows = await inOrg(deps, ctx, org, 'search_knowledge', (tx) => tx.named('mcp.search_knowledge.chat')<{ projectId: string }>`select project_id as "projectId" from spec_agent_chats where id = ${turn.chatId} and org_id = ${tx.orgId}`)
-  return rows[0]?.projectId
+  return (await inOrg(deps, ctx, org, 'search_knowledge', (tx) => workProjectOf(tx, ctx))) ?? undefined
 }
 
 export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (deps, input, ctx) => {
   requireScope(ctx, 'document.read')
   let orgs = await organisationsOf(deps, ctx, input.organisation)
   let projectId: string | undefined
-  const ref = input.project ?? (await chatProject(deps, ctx, orgs))
+  const ref = input.project ?? (await workProject(deps, ctx, orgs))
   if (ref !== undefined) {
     const project = await findOne(deps, ctx, orgs, 'search_knowledge', `The project ${ref}`, (tx) => findVisibleProject(deps, tx, ctx.actor, ref))
     orgs = [project.org]
