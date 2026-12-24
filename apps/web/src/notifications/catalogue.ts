@@ -161,19 +161,22 @@ const DEPUTY_KEYS: Readonly<Record<string, string>> = {
   'person.ended': 'web.notifications.email.specs.deputy.person.ended.subject',
 }
 
-const EMAIL = 'web.notifications.email'
-
-/** A detail in the words of an email's subject, with the number the payload has in `field`; null when it has none. */
+/**
+ * A detail in the words of an email's subject, with the number the payload has in `field`; null when it has none.
+ *
+ * Every key is written in full here: the build puts the keys that this code names in the strings every page loads first
+ * (build/locale-split.ts), and one made of parts would be missing there.
+ */
 const counting = (key: string, field = 'count') => (payload: Record<string, unknown>, { somebody }: { somebody: string }): NotificationDetail | null => {
   const count = payload[field]
   if (typeof count !== 'number') return null
-  return { key: `${EMAIL}.${key}.subject`, values: { count, projectKey: textOf(payload, 'projectKey') ?? '', actorName: personName(payload.actorName, somebody), days: typeof payload.days === 'number' ? payload.days : 0 } }
+  return { key, values: { count, projectKey: textOf(payload, 'projectKey') ?? '', actorName: personName(payload.actorName, somebody), days: typeof payload.days === 'number' ? payload.days : 0 } }
 }
 
 /** GOV-1: an exception from a standard's rule, by the number of the rule; what the rule says is on the page. */
-const exceptionDetail = (kind: string) => (payload: Record<string, unknown>, { locale }: { locale: string }): NotificationDetail | null => {
+const exceptionDetail = (key: string) => (payload: Record<string, unknown>, { locale }: { locale: string }): NotificationDetail | null => {
   const ruleNumber = textOf(payload, 'ruleNumber')
-  return ruleNumber ? { key: `${EMAIL}.specs.standards.${kind}.subject`, values: { ruleNumber, projectKey: textOf(payload, 'projectKey') ?? '', until: day(payload.until, locale) } } : null
+  return ruleNumber ? { key, values: { ruleNumber, projectKey: textOf(payload, 'projectKey') ?? '', until: day(payload.until, locale) } } : null
 }
 
 const QUOTA_KEYS: Readonly<Record<string, string>> = {
@@ -181,35 +184,40 @@ const QUOTA_KEYS: Readonly<Record<string, string>> = {
   'runner.seconds.monthly': 'web.notifications.inbox.quota.runner',
 }
 
-const HANDOVER_KINDS: ReadonlySet<unknown> = new Set(['passed', 'asked', 'declined'])
+const HANDOVER_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['passed', 'web.notifications.email.handover.passed.subject'],
+  ['asked', 'web.notifications.email.handover.asked.subject'],
+  ['declined', 'web.notifications.email.handover.declined.subject'],
+])
 
 /** Items whose payload has a number or a person and neither a name nor a key: their title alone does not say what happened. */
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
   'quota.warning': ({ limitKey, percent }) => typeof percent === 'number' && typeof limitKey === 'string' && Object.hasOwn(QUOTA_KEYS, limitKey) ? { key: QUOTA_KEYS[limitKey]!, values: { percent } } : null,
-  'handover.left': (payload, { somebody }) => typeof payload.count === 'number' ? { key: `${EMAIL}.handover.left.subject`, values: { count: payload.count, name: personName(payload.personName, somebody) } } : null,
-  'handover.passed_on': (payload, { somebody }) => HANDOVER_KINDS.has(payload.kind) && typeof payload.count === 'number'
-    ? { key: `${EMAIL}.handover.${String(payload.kind)}.subject`, values: { count: payload.count, actorName: personName(payload.actorName, somebody) } }
-    : null,
-  'guest.document_added': (payload, { somebody }) => typeof payload.documents === 'number' ? { key: `${EMAIL}.guest.document_added.subject`, values: { count: payload.documents, inviterName: personName(payload.inviterName, somebody) } } : null,
-  'guest.project_added': (payload, { somebody }) => textOf(payload, 'projectName') ? { key: `${EMAIL}.guest.project_added.subject`, values: { projectName: textOf(payload, 'projectName')!, inviterName: personName(payload.inviterName, somebody) } } : null,
-  'guest.invitation_accepted': (payload, { somebody }) => ({ key: `${EMAIL}.guest.invitation_accepted.subject`, values: { guestName: textOf(payload, 'guestName') ?? textOf(payload, 'domain') ?? somebody } }),
-  'guest.access_ending': (payload, { somebody, locale }) => ({ key: `${EMAIL}.guest.access_ending.subject`, values: { name: textOf(payload, 'guestName') ?? textOf(payload, 'domain') ?? somebody, projectKey: textOf(payload, 'projectKey') ?? '', date: day(payload.endsOn, locale) } }),
-  'guest.access_paused': counting('guest.access_paused', 'guests'),
-  'guest.review_due': counting('guest.review_due', 'guests'),
+  'handover.left': (payload, { somebody }) => typeof payload.count === 'number' ? { key: 'web.notifications.email.handover.left.subject', values: { count: payload.count, name: personName(payload.personName, somebody) } } : null,
+  'handover.passed_on': (payload, { somebody }) => {
+    const key = HANDOVER_KEYS.get(payload.kind)
+    return key && typeof payload.count === 'number' ? { key, values: { count: payload.count, actorName: personName(payload.actorName, somebody) } } : null
+  },
+  'guest.document_added': (payload, { somebody }) => typeof payload.documents === 'number' ? { key: 'web.notifications.email.guest.document_added.subject', values: { count: payload.documents, inviterName: personName(payload.inviterName, somebody) } } : null,
+  'guest.project_added': (payload, { somebody }) => textOf(payload, 'projectName') ? { key: 'web.notifications.email.guest.project_added.subject', values: { projectName: textOf(payload, 'projectName')!, inviterName: personName(payload.inviterName, somebody) } } : null,
+  'guest.invitation_accepted': (payload, { somebody }) => ({ key: 'web.notifications.email.guest.invitation_accepted.subject', values: { guestName: textOf(payload, 'guestName') ?? textOf(payload, 'domain') ?? somebody } }),
+  'guest.access_ending': (payload, { somebody, locale }) => ({ key: 'web.notifications.email.guest.access_ending.subject', values: { name: textOf(payload, 'guestName') ?? textOf(payload, 'domain') ?? somebody, projectKey: textOf(payload, 'projectKey') ?? '', date: day(payload.endsOn, locale) } }),
+  'guest.access_paused': counting('web.notifications.email.guest.access_paused.subject', 'guests'),
+  'guest.review_due': counting('web.notifications.email.guest.review_due.subject', 'guests'),
   'member.access_ending': (payload, { locale }) => day(payload.endsOn, locale) ? { key: 'web.notifications.inbox.lastDay', values: { date: day(payload.endsOn, locale) } } : null,
-  'specs.question_set.sent': counting('specs.question_set.sent'),
-  'specs.question_set.reminder': counting('specs.question_set.reminder'),
-  'specs.rule_checks.sent': counting('specs.rule_checks.sent'),
-  'specs.rule_checks.reminder': counting('specs.rule_checks.reminder'),
-  'specs.expert_interview.sent': counting('specs.expert_interview.sent'),
-  'specs.expert_interview.done': counting('specs.expert_interview.done'),
-  'specs.source_questions.reminder': counting('specs.source_questions.reminder'),
-  'specs.source.changed': counting('specs.source.changed'),
-  'specs.controls.went_back': counting('specs.controls.went_back'),
-  'specs.release_fixes.missing': counting('specs.release_fixes.missing', 'fixes'),
-  'specs.standards.exception_requested': exceptionDetail('exception_requested'),
-  'specs.standards.exception_decided': (payload, words) => exceptionDetail(payload.decision === 'approved' ? 'exception_approved' : 'exception_rejected')(payload, words),
-  'specs.standards.exception_ending': exceptionDetail('exception_ending'),
-  'specs.new_code.weekly': counting('specs.new_code.weekly', 'fresh'),
-  'specs.new_code.waiting': counting('specs.new_code.waiting', 'folders'),
+  'specs.question_set.sent': counting('web.notifications.email.specs.question_set.sent.subject'),
+  'specs.question_set.reminder': counting('web.notifications.email.specs.question_set.reminder.subject'),
+  'specs.rule_checks.sent': counting('web.notifications.email.specs.rule_checks.sent.subject'),
+  'specs.rule_checks.reminder': counting('web.notifications.email.specs.rule_checks.reminder.subject'),
+  'specs.expert_interview.sent': counting('web.notifications.email.specs.expert_interview.sent.subject'),
+  'specs.expert_interview.done': counting('web.notifications.email.specs.expert_interview.done.subject'),
+  'specs.source_questions.reminder': counting('web.notifications.email.specs.source_questions.reminder.subject'),
+  'specs.source.changed': counting('web.notifications.email.specs.source.changed.subject'),
+  'specs.controls.went_back': counting('web.notifications.email.specs.controls.went_back.subject'),
+  'specs.release_fixes.missing': counting('web.notifications.email.specs.release_fixes.missing.subject', 'fixes'),
+  'specs.standards.exception_requested': exceptionDetail('web.notifications.email.specs.standards.exception_requested.subject'),
+  'specs.standards.exception_decided': (payload, words) => exceptionDetail(payload.decision === 'approved' ? 'web.notifications.email.specs.standards.exception_approved.subject' : 'web.notifications.email.specs.standards.exception_rejected.subject')(payload, words),
+  'specs.standards.exception_ending': exceptionDetail('web.notifications.email.specs.standards.exception_ending.subject'),
+  'specs.new_code.weekly': counting('web.notifications.email.specs.new_code.weekly.subject', 'fresh'),
+  'specs.new_code.waiting': counting('web.notifications.email.specs.new_code.waiting.subject', 'folders'),
 }

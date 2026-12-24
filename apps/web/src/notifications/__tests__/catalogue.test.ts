@@ -7,6 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { API_TOKEN_SCOPES, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
+import { splitMessages } from '../../../build/locale-split'
 import { descriptionKeyOf, detailOf, isEmailOnly, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
 
 const en = JSON.parse(readFileSync(join(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
@@ -143,7 +144,9 @@ describe('linesOf', () => {
     expect(said('specs.rule_checks.sent', { projectKey: 'PAY' })).toEqual(['PAY', null, null])
   })
 
-  test('every detail is a sentence of en.json that has all its values', () => {
+  test('every detail is a sentence of en.json that has all its values, and one that every page loads first', () => {
+    // the bell shows them on every page: a key that the code does not name in full is in none of its strings
+    const shell = splitMessages(en, [readFileSync(join(import.meta.dir, '../catalogue.ts'), 'utf8')]).shell
     const payload = { projectKey: 'PAY', projectName: 'Payments', count: 2, documents: 2, guests: 2, fixes: 2, fresh: 2, folders: 2, days: 5, kind: 'passed', endsOn: '2027-01-07', until: '2027-01-07', ruleNumber: '1', guestName: 'Ada', personName: 'Kim', actorName: 'Olivia', inviterName: 'Olivia', memberName: 'Eli' }
     let checked = 0
     for (const { type } of NOTIFICATION_TYPES_PUBLIC) {
@@ -151,6 +154,7 @@ describe('linesOf', () => {
       if (!detail || type.startsWith('specs.recovery_run.')) continue
       const texts = [detail.key, `${detail.key}_one`, `${detail.key}_other`].flatMap(key => en[key] ?? [])
       expect(texts.length, detail.key).toBeGreaterThan(0)
+      expect([detail.key, `${detail.key}_one`, `${detail.key}_other`].filter(key => en[key] && !shell[key])).toEqual([])
       for (const [, name] of texts.join(' ').matchAll(/\{\{\s*([\w.]+)/g)) expect(Object.keys(detail.values), detail.key).toContain(name!)
       checked++
     }
