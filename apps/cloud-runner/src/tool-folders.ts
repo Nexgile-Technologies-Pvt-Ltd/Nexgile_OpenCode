@@ -7,7 +7,7 @@
  * runner makes these folders at start and every sandbox binds them. None of them is on the runner's own PATH or read by
  * its programs; `commands.sh` of the image adds their `bin` folders to a command's PATH, last.
  */
-import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, symlinkSync, unlinkSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
 import { posix } from 'node:path'
 
 /** `infra/runner/etc/commands.sh` in the image; a runner outside it has none. */
@@ -30,14 +30,26 @@ export const TOOL_FOLDERS: readonly string[] = Object.freeze([
   '.conda', '.mamba', '.pixi',
 ])
 
+/**
+ * Where Go keeps the files of a running build and `go test` the programs it links (GOTMPDIR, set by `commands.sh`). They
+ * would go to /tmp, which holds 1 GB and is the workspace's memory: the tests of one package of a large project need more,
+ * and end with "no space left on device".
+ */
+export const GO_TEMP_FOLDER = '.cache/go-tmp'
+
 export function toolFolders(homeDir: string): string[] {
   return TOOL_FOLDERS.map(folder => posix.join(homeDir, folder))
 }
 
-/** Makes the folders that are missing. One that cannot be made (a file has its name) is left out by the sandbox. */
-export function makeToolFolders(homeDir: string, onError: (folder: string, error: unknown) => void = () => {}): void {
-  for (const folder of toolFolders(homeDir)) {
+/**
+ * Makes the folders that are missing. One that cannot be made (a file has its name) is left out by the sandbox. What a
+ * build that was cut off left in Go's temporary folder goes: Go removes only what a build that ended has made.
+ */
+export function makeToolFolders(homeDir: string, onError: FolderError = () => {}): void {
+  const goTemp = posix.join(homeDir, GO_TEMP_FOLDER)
+  for (const folder of [...toolFolders(homeDir), goTemp]) {
     try {
+      if (folder === goTemp) rmSync(folder, { recursive: true, force: true })
       mkdirSync(folder, { recursive: true, mode: 0o700 })
     } catch (error) {
       onError(folder, error)

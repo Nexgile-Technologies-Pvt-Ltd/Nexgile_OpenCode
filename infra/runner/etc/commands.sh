@@ -22,6 +22,8 @@ if [ "${PLAYWRIGHT_BROWSERS_PATH:-}" = /opt/ms-playwright ]; then export PLAYWRI
 # Go fetches a module that its proxy keeps at storage.googleapis.com, which a workspace does not reach, from the module's
 # own repository instead (GO_PROXY in sandbox/backends.ts)
 export GOPROXY="${GOPROXY:-https://proxy.golang.org|direct}"
+# Go builds and links in the temporary folder, and /tmp (1 GB of the workspace's memory) is too small for a large project
+[ -d "$HOME/.cache/go-tmp" ] && export GOTMPDIR="${GOTMPDIR:-$HOME/.cache/go-tmp}"
 # Java reads no proxy variable. Most commands come with these options (javaProxyOptions in sandbox/backends.ts); Claude's
 # own sandbox sets the variables only.
 if [ -n "${HTTPS_PROXY:-}" ] && [ "${JAVA_TOOL_OPTIONS#*proxyHost}" = "${JAVA_TOOL_OPTIONS:-}" ]; then

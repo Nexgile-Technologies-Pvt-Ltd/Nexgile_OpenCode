@@ -1487,6 +1487,8 @@ bash starts with the image's `/opt/nexgile/etc/commands.sh` (`NEXGILE_SANDBOX_BA
 the workspace's helpers first and the tool folders' `bin` last on `PATH`; `JAVA_TOOL_OPTIONS` names the egress proxy for
 Java, which does not read `HTTPS_PROXY`. `GOPROXY` is `https://proxy.golang.org|direct`: Go's proxy hands larger modules out
 from `storage.googleapis.com`, which is not on the allow-list, and with `|` Go then takes the module from its repository.
+`GOTMPDIR` is `~/.cache/go-tmp`, emptied at each start (`GO_TEMP_FOLDER` in `src/tool-folders.ts`): a large project's
+builds do not fit into the 1 GB of `/tmp`.
 
 **What a command sees.** Its working folder writable (for a thread's worktree also the repository's git folders a
 commit writes), the caches and tool folders of `$HOME` writable (`src/tool-folders.ts`: `.m2`, `.gradle`, `.npm`,

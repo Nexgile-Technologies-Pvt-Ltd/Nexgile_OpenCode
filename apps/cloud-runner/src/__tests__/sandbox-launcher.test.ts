@@ -13,7 +13,7 @@ import { SandboxUnavailableError, detectSandboxBackend } from '@nexgile/shared/s
 import type { LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { commandDevServerRoute, createRunnerPortRouter } from '../dev-server-ports.ts'
 import { commandEnv, createSandboxLauncher, runnerHiddenPaths, sandboxEnv, type LaunchOutcome } from '../sandbox-launcher.ts'
-import { browsersFolder, COMMANDS_BASH_ENV, linkImageBrowsers, linkNodeHeaders, makeToolFolders, toolFolders } from '../tool-folders.ts'
+import { browsersFolder, COMMANDS_BASH_ENV, GO_TEMP_FOLDER, linkImageBrowsers, linkNodeHeaders, makeToolFolders, toolFolders } from '../tool-folders.ts'
 
 const dropped = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'])
 const rules = { dropped, workspaceSecrets: () => ({ NPM_TOKEN: 'npm-secret', STRIPE_KEY: 'sk_test_x', ANTHROPIC_API_KEY: 'never-from-secrets', NEXGILE_RUNNER_X: 'never' }) }
@@ -74,6 +74,23 @@ describe('makeToolFolders', () => {
       expect(failed).toEqual([join(home, '.gradle')])
       expect(existsSync(join(home, '.m2', 'kept'))).toBe(true)
       expect(toolFolders(home).every(folder => existsSync(folder))).toBe(true)
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
+
+  it.skipIf(process.platform === 'win32')('gives Go a temporary folder on the volume, empty at each start, and leaves a choice of the project alone', () => {
+    const home = mkdtempSync('/tmp/nx-go-temp-')
+    const goTemp = (env: Record<string, string> = {}) =>
+      Bun.spawnSync(['bash', '-c', 'echo "$GOTMPDIR"'], { env: { PATH: process.env.PATH!, HOME: home, BASH_ENV: join(import.meta.dir, '../../../../infra/runner/etc/commands.sh'), ...env } }).stdout.toString().trim()
+    try {
+      expect(goTemp()).toBe('')
+      makeToolFolders(home)
+      mkdirSync(join(home, GO_TEMP_FOLDER, 'go-build123'))
+      expect(goTemp()).toBe(join(home, GO_TEMP_FOLDER))
+      expect(goTemp({ GOTMPDIR: '/data/workspace/tmp' })).toBe('/data/workspace/tmp')
+      makeToolFolders(home)
+      expect(readdirSync(join(home, GO_TEMP_FOLDER))).toEqual([])
     } finally {
       rmSync(home, { recursive: true, force: true })
     }
