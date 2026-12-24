@@ -78,6 +78,7 @@ describe('Record test (BRW-09)', () => {
 
   it('names files and quotes text the way Playwright writes them', () => {
     expect(normalizeJourneyName("  Checkout: user's cart!  ")).toBe('checkout-users-cart')
+    expect(normalizeJourneyName('Größe prüfen')).toBe('grosse-prufen')
     expect(journeyFileName('Sign in')).toBe('sign-in.spec.ts')
     expect(defaultJourneyName('http://localhost:4200/visits/new')).toBe('visits new')
     expect(defaultJourneyName('http://localhost:4200/')).toBe('home')

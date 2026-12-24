@@ -6,10 +6,21 @@
  * set — no filesystem access here.
  */
 
+/** Letters that Unicode does not split into a plain one and an accent. */
+const PLAIN: Readonly<Record<string, string>> = { ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', ł: 'l', đ: 'd', ð: 'd', þ: 'th', ı: 'i' };
+
+/** The text in lower case without accents, so a name keeps its letters in a slug: "Größe prüfen" gives "grosse prufen". */
+export function plainLetters(text: string): string {
+  return text
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .replace(/[ßæœøłđðþı]/g, letter => PLAIN[letter]!);
+}
+
 /** Kebab-case a display name: lowercase, alphanumerics, single hyphens, max 50 chars. */
 export function slugifyName(name: string, fallback: string): string {
-  const slug = name
-    .toLowerCase()
+  const slug = plainLetters(name)
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .substring(0, 50);

@@ -17,6 +17,7 @@
  * Pure: no fs, no Electron, so the main process and tests share it.
  */
 
+import { plainLetters } from '../utils/slug'
 import type { RecordedStep, RecordedTarget } from './types'
 
 export interface JourneyAccount {
@@ -52,9 +53,7 @@ const USERNAME_FIELD = /user|login|account|e-?mail|\bname\b/i
 
 /** The journey's name as a file stem: lower-case words joined by `-`, at most 60 characters. */
 export function normalizeJourneyName(raw: string): string | undefined {
-  const kebab = raw
-    .trim()
-    .toLowerCase()
+  const kebab = plainLetters(raw)
     .replace(/['’]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
