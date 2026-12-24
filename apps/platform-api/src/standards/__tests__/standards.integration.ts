@@ -533,7 +533,7 @@ describe('checking a design', () => {
     try {
       await sweep()
       const again = (await overview()).again
-      expect(again).toEqual([expect.objectContaining({ document: { id: p.design, title: expect.any(String), kind: 'design', name: null }, project: { key: p.key, name: `Standards ${p.key}` }, specSlug: p.slug, running: false, rules: [expect.objectContaining({ number: '5' })] })])
+      expect(again).toEqual([expect.objectContaining({ document: { id: p.design, title: `Checkout ${p.key}: Design`, kind: 'design', name: null }, project: { key: p.key, name: `Standards ${p.key}` }, specSlug: p.slug, running: false, rules: [expect.objectContaining({ number: '5' })] })])
       // the rule's owner has no role on the project: counted, not named
       expect(await overview(P.architect)).toMatchObject({ view: 'own', again: [], againMore: 1, spentTodayUsd: null })
       expect((await overview(P.stranger))).toMatchObject({ view: 'none', again: [], againMore: 0 })
@@ -754,7 +754,7 @@ describe('exceptions', () => {
     const second = await w.t.db.withOrg(A, (tx) => createSpec(tx, sctx, { userId: P.owner.userId, source: 'person' }, p.id, { name: 'Returns', type: 'feature', description: '' }), { userId: P.owner.userId })
     const design2 = second.documents.find((d) => d.kind === 'design')
     const e = await ask(p, rule, { documentId: p.design })
-    expect(e.document).toEqual({ id: p.design, title: expect.any(String) })
+    expect(e.document).toEqual({ id: p.design, title: `Checkout ${p.key}: Design` })
     expect(await refusal(P.editor, 'POST', `${org()}/spec-projects/${p.id}/standard-exceptions`, { ruleId: rule, documentId: p.design, reason: 'Again', until: day(3) })).toEqual([409, 'conflict', 'already_requested'])
     await decide(P.architect, e)
     if (design2) {

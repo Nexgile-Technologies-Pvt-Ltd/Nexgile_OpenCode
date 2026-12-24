@@ -36,6 +36,9 @@ export const RULE_COLUMNS = (tx: OrgTx) => tx.fragment`
 /** Whether a rule is for the project `p` (its kinds, or every project). */
 export const FOR_PROJECT = (tx: OrgTx) => tx.fragment`(r.retired_at is null and (cardinality(r.kinds) = 0 or r.kinds && p.standards_kinds))`
 
+/** The title of the design `d`, with its spec `ds` where it has one: every spec's design is called "Design". */
+export const DESIGN_TITLE = (tx: OrgTx) => tx.fragment`left(case when ds.title is null then d.title else ds.title || ': ' || d.title end, 300)`
+
 /** The order of rules on every page: file by file, as the file has them. */
 export const RULE_ORDER = (tx: OrgTx) => tx.fragment`f.name, s.id, r.position, r.id`
 

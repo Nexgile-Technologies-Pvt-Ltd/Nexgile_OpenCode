@@ -88,7 +88,7 @@ The agent is a model, and it can be wrong. Read the passage before you change a 
    day (two years away at most).
 2. **Decide**: the **owner of the rule**, and nobody else. An Owner of the project who does not own the rule cannot
    approve it. A rule whose owner left the organisation, or that never had one, is decided by the organisation's Owners
-   and Admins. The owner needs no role on the project: the request shows them the project's name, the design's title and
+   and Admins. The owner needs no role on the project: the request shows them the project's name, the design's title with its spec, and
    the reason, and nothing else of it. They are notified, and find it on the Standards page.
 3. **While it counts**, through its last day in UTC, the rule is under **Exceptions** with that day, its comments are
    resolved and it is in no count of broken rules.

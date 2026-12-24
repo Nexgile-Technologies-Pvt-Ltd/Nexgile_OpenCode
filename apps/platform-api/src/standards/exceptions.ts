@@ -19,7 +19,7 @@ import { allowedSpecsActions, findLiveProject } from '../specs/authz.ts'
 import { resolveAnsweredThread } from '../specs/comments.ts'
 import type { SpecsChangeActor } from '../specs/store.ts'
 import { audit, type StandardsEnv } from './audit.ts'
-import { FOR_PROJECT, FROM_RULES, invalid, person, RULE_COLUMNS, ruleRef, type RuleColumns } from './rules.ts'
+import { DESIGN_TITLE, FOR_PROJECT, FROM_RULES, invalid, person, RULE_COLUMNS, ruleRef, type RuleColumns } from './rules.ts'
 
 const L = STANDARDS_API_LIMITS
 const DAY_MS = 86_400_000
@@ -51,7 +51,7 @@ export interface ExceptionRow extends RuleColumns {
 }
 
 const EXCEPTION_COLUMNS = (tx: OrgTx) => tx.fragment`
-  ${RULE_COLUMNS(tx)}, e.id, e.project_id as "projectId", p.key as "projectKey", p.name as "projectName", e.document_id as "documentId", d.title as "documentTitle",
+  ${RULE_COLUMNS(tx)}, e.id, e.project_id as "projectId", p.key as "projectKey", p.name as "projectName", e.document_id as "documentId", ${DESIGN_TITLE(tx)} as "documentTitle",
   e.reason, to_char(e.until, 'YYYY-MM-DD') as until, e.state, e.requested_by as "requestedBy", rq.display_name as "requestedByName", e.requested_at as "requestedAt",
   e.decided_by as "decidedBy", dc.display_name as "decidedByName", e.decided_at as "decidedAt", e.note, e.version`
 
@@ -59,6 +59,7 @@ const FROM_EXCEPTIONS = (tx: OrgTx) => tx.fragment`
   design_standard_exceptions e
   join spec_projects p on p.org_id = e.org_id and p.id = e.project_id and p.archived_at is null
   left join spec_documents d on d.org_id = e.org_id and d.id = e.document_id
+  left join specs ds on ds.org_id = e.org_id and ds.id = d.spec_id
   left join users rq on rq.id = e.requested_by
   left join users dc on dc.id = e.decided_by
   join ${FROM_RULES(tx)} on r.org_id = e.org_id and r.id = e.rule_id`
