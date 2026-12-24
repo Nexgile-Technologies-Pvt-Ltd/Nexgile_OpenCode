@@ -157,10 +157,14 @@ export function ThemeCaseSection(props: ThemeCaseSectionProps) {
   if (!c && !theme.casesOn) return null
 
   const params = { orgId, themeId: theme.id }
-  /** Closes a form: the focus goes back to the section, which the button that opened it may have left. */
+  /**
+   * Closes a form: the focus goes back to the section, which the button that opened it may have left. The form is longer
+   * than the case, so without the scroll its Save button would leave the reader far below the case.
+   */
   const close = () => {
     setMode('read')
     setProblem(null)
+    heading.current?.scrollIntoView({ block: 'nearest' })
     heading.current?.focus({ preventScroll: true })
   }
   const open = (next: Mode) => {
@@ -190,7 +194,7 @@ export function ThemeCaseSection(props: ThemeCaseSectionProps) {
   return (
     <section id="case" className="flex scroll-mt-20 flex-col gap-3 rounded-lg border border-border p-4" aria-labelledby={`${id}-heading`} data-theme-case={c?.state ?? 'none'}>
       <div className="flex flex-wrap items-center gap-2">
-        <h3 id={`${id}-heading`} ref={heading} tabIndex={-1} className="text-label font-semibold outline-none">{t('specs.cases.heading')}</h3>
+        <h3 id={`${id}-heading`} ref={heading} tabIndex={-1} className="scroll-my-20 text-label font-semibold outline-none">{t('specs.cases.heading')}</h3>
         {c && <CaseStateBadge state={c.state} laterOn={c.laterOn} />}
         {c && <ShellLink href={compareCasesPath(orgSlug, projectKey)} className="text-label-sm underline underline-offset-2" data-case-compare="">{t('specs.cases.compareLink')}</ShellLink>}
       </div>

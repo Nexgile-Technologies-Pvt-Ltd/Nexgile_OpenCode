@@ -102,8 +102,13 @@ test('SCP-8: an Editor writes two cases, compares them, says no with a reason an
   await expect(number(editor, 'people', 'from')).toHaveValue(item.key)
   await text(editor, 'measure').fill('The time of one export')
   await form(editor).locator('[data-case-set-state]').selectOption('to_decide')
+  // the form is longer than the case: after Save the reader still sees the case, also in a low window
+  const size = editor.viewportSize()!
+  await editor.setViewportSize({ width: size.width, height: 420 })
   await form(editor).locator('[data-case-save]').click()
   await expect(section(editor)).toHaveAttribute('data-theme-case', 'to_decide')
+  await expect(section(editor).locator('h3').first()).toBeInViewport()
+  await editor.setViewportSize(size)
   await expect(field(editor, 'valueAmount').locator('[data-case-unmeasurable]')).toHaveCount(0)
 
   // a second case, a cheaper one of less value, made through the API

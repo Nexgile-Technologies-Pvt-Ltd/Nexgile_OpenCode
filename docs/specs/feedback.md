@@ -290,7 +290,9 @@ the item after a year (the item itself stays). A request to delete them sooner g
   `none`), `assignee` (a person's id, `me` or `none`), `label` (a name, any case) and `sort` (`number`, `quotes`,
   `items`, `priority`, `type`, `feature`, `assignee`, `labels`), and answers with the themes `labels`: those the
   project's themes have, for the filter. `PATCH /api/v1/orgs/:orgId/themes/:themeId` takes `type`, `priority`,
-  `featureId`, `assigneeId`, `labels` (names) and `brief`; `null` clears a field. A feature that is not a live feature
+  `featureId`, `assigneeId`, `labels` (names; `labelsAdd` and `labelsRemove` change only the ones they name) and
+  `brief`; `null` clears a field. With `briefWas`, the brief you started from, a `brief` that somebody changed meanwhile
+  answers 409 `stale` and nothing is saved. A feature that is not a live feature
   of the project, or an assignee who may not triage, answers 400 `validation_failed` naming `body.featureId` or
   `body.assigneeId`; a brief over 8 KB answers 422 `invalid_feedback`.
 - API: a theme's business case is `case` in `GET /api/v1/orgs/:orgId/themes/:themeId`, and `PUT` and `DELETE
