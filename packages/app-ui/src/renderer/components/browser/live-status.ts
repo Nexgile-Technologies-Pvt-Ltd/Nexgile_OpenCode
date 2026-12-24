@@ -12,7 +12,7 @@
  *   a button.
  */
 
-import { BROWSER_LIVE_VIEW_TEXT, browserLiveViewStatus, type BrowserInstanceInfo, type BrowserLiveViewLine } from '@nexgile/shared/protocol'
+import { BROWSER_LIVE_VIEW_TEXT, browserLiveViewStatus, onlyHolderSeesBrowser, type BrowserInstanceInfo, type BrowserLiveViewLine } from '@nexgile/shared/protocol'
 import type { WorkspaceAccess } from '../../host/types'
 
 export interface LivePanelState {
@@ -54,7 +54,7 @@ export function livePanelState(
   const holder = takeover?.holder ?? null
   const holding = !!holder && !!me.sub && holder.sub === me.sub
   const otherHolder = holder && !holding ? holder : null
-  const withheld = !!otherHolder && (takeover?.kind === 'request' || takeover?.kind === 'challenge')
+  const withheld = !!otherHolder && onlyHolderSeesBrowser(takeover)
   const ownManual = info?.ownerType === 'manual' && !takeover
   const interactive = !!info && me.mayInput && me.role !== 'viewer' && !refusedNotHolder && (holding || ownManual)
   const lines: BrowserLiveViewLine[] = info

@@ -42,10 +42,24 @@ export interface BrowserTakeoverState {
   expiresAt?: number
   /** The last time the user typed, clicked or scrolled in the page while they had it. */
   lastUserInputAt?: number
+  /**
+   * RUN-14: the member took it at the agent's request, which has since run out or ended with the
+   * turn, and still has it: only they see the picture until they give it back.
+   */
+  signingIn?: true
   /** BRW-09: the agent asked them to record a journey test; what they do is recorded until Done. */
   record?: { name?: string }
   /** BRW-13: the agent's call that waits for the session back, named as Pause names its held one. */
   awaiting?: Omit<BrowserHeldCall, 'since'>
+}
+
+/**
+ * Whether only the member who has the browser sees its picture (RUN-14): they took it at the agent's
+ * request or at a security check, which is often a sign-in.
+ */
+export function onlyHolderSeesBrowser(takeover: Pick<BrowserTakeoverState, 'kind' | 'holder' | 'signingIn'> | null | undefined): boolean {
+  if (!takeover?.holder) return false
+  return takeover.kind !== 'user' || takeover.signingIn === true
 }
 
 /** BRW-09: what came of a recording the agent asked for, when the user pressed Done or Skip. */

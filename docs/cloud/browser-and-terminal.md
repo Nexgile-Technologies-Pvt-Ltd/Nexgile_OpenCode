@@ -39,8 +39,9 @@ mouse, keys and pastes back to the page when the browser is yours to use.
   page. The session bar above the page says who drives it.
 - **Taking over.** Press Take over in the session bar to use the page yourself, for example to sign in or solve a
   check. The page is laid out for your panel's size, and your mouse, wheel, keys and input method (Japanese, Chinese,
-  accents) go to it. The agent's next step waits until you press Give back. A tab you open yourself in the panel takes
-  your input at once, and its page is laid out for your panel's size too.
+  accents) go to it. The agent's next step waits until you press Give back or send the chat a message. A message from
+  somebody else leaves the browser with you. A tab you open yourself in the panel takes your input at once, and its page
+  is laid out for your panel's size too.
 - **Your own tabs.** They stay when you reload the page. You can have eight open in a workspace; one that nobody used
   for ten minutes closes when you need room for another, otherwise the panel asks you to close one first.
 - **Leaving the page with the keyboard.** While the page has the keyboard, it gets every key, Tab included. Press
@@ -50,7 +51,7 @@ mouse, keys and pastes back to the page when the browser is yours to use.
 - **Another member has it.** While another member of the workspace has the browser, the panel says "View only" with
   their name, and your input does not go to the page. The workspace's owner gets "Take it from" to take it over. While
   another member signs in after the agent asked for it, or after a security check, you see no picture until they give it
-  back.
+  back, even when the agent's turn has ended or been stopped meanwhile.
 - **If you can only view the workspace.** You watch the chat's browser once the agent or an editor has opened it; until
   then the panel says that none is open yet. The address shows as text, and nothing in the panel changes the page: there
   is no Take over, no new tab, no Select element, Annotate or recording, and the agent's requests show what it asks

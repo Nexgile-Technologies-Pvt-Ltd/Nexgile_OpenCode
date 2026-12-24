@@ -462,6 +462,7 @@ function takeoverInfo(takeover: NonNullable<HeadlessInstance['takeover']>): NonN
     ...(takeover.expiresAt !== undefined ? { expiresAt: takeover.expiresAt } : {}),
     ...(takeover.awaiting ? { awaiting: { ...takeover.awaiting } } : {}),
     ...(takeover.holder ? { holder: { ...takeover.holder } } : {}),
+    ...(takeover.signingIn ? { signingIn: true } : {}),
   }
 }
 
@@ -1760,10 +1761,10 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     return agentAction(this.takeovers, this.find(sessionId, browserSession), action)
   }
 
-  /** A member sent the chat a message: every browser of it someone has goes back to the agent. */
-  handBackBrowserForSession(sessionId: string): void {
+  /** The chat got a message (`from`: the member who wrote it): their browsers of it, and those nobody took, go back to the agent. */
+  handBackBrowserForSession(sessionId: string, from?: string): void {
     for (const instance of this.instances.values()) {
-      if (instance.boundSessionId === sessionId || instance.ownerSessionId === sessionId) handBackForMessage(this.takeovers, instance)
+      if (instance.boundSessionId === sessionId || instance.ownerSessionId === sessionId) handBackForMessage(this.takeovers, instance, from)
     }
   }
 

@@ -226,24 +226,59 @@ describe('the agent\'s request and security check (RUN-14 step 5)', () => {
     expect((await status()).ended).toMatchObject({ kind: 'challenge', end: 'done', holder: { sub: 'member-b' } })
   })
 
-  test('a chat message hands it back; stopping the turn ends a request but not a member\'s own take-over (C19)', async () => {
+  test('the member\'s chat message hands it back; stopping the turn ends a request nobody took but not a member\'s own take-over (C19)', async () => {
     const { manager, id, status, labels } = setup()
     manager.takeoverPanelAction(id, 'take-over', A)
     manager.endTakeoverRequestsForSession('chat-1')
     expect((await status()).takeover!.holder!.sub).toBe('member-a')
-    manager.handBackBrowserForSession('chat-1')
+    manager.handBackBrowserForSession('chat-1', A.sub)
     expect((await status()).ended).toMatchObject({ end: 'done', by: 'message', holder: { sub: 'member-a' } })
     expect(labels()).toContain('A message to the agent gave the session back')
 
     await manager.browserTakeoverAsync('chat-1', undefined, { op: 'request', reason: 'Sign in', expiresAt: 2_000_000 })
-    manager.takeoverPanelAction(id, 'take-over', A)
     manager.endTakeoverRequestsForSession('chat-1')
     expect((await status()).takeover).toBeNull()
     expect((await status()).ended).toMatchObject({ kind: 'request', end: 'skipped', by: 'stopped' })
     // Another chat's message or stop never touches this browser
     manager.takeoverPanelAction(id, 'take-over', A)
-    manager.handBackBrowserForSession('chat-2')
+    manager.handBackBrowserForSession('chat-2', A.sub)
     expect((await status()).takeover!.holder!.sub).toBe('member-a')
+  })
+
+  test('another member\'s message, the owner\'s and an automation\'s leave it with the member who has it', async () => {
+    const { manager, id, status } = setup()
+    manager.takeoverPanelAction(id, 'take-over', A)
+    for (const from of [B.sub, OWNER.sub, undefined]) {
+      manager.handBackBrowserForSession('chat-1', from)
+      expect(await status()).toMatchObject({ takeover: { holder: { sub: 'member-a' } }, ended: null })
+    }
+    manager.takeoverPanelAction(id, 'give-back', A)
+    // A request that nobody took: any message answers it
+    await manager.browserTakeoverAsync('chat-1', undefined, { op: 'request', reason: 'Sign in', expiresAt: 2_000_000 })
+    manager.handBackBrowserForSession('chat-1', B.sub)
+    expect(await status()).toMatchObject({ takeover: null, ended: { kind: 'request', by: 'message' } })
+  })
+
+  test('a member who signs in keeps the browser, alone with its picture, when the turn stops or the request runs out', async () => {
+    const { manager, id, pushes, status } = setup()
+    const over: Array<() => unknown> = [
+      () => manager.endTakeoverRequestsForSession('chat-1'),
+      () => manager.browserTakeoverAsync('chat-1', undefined, { op: 'expire', keep: true }),
+    ]
+    for (const end of over) {
+      await manager.browserTakeoverAsync('chat-1', undefined, { op: 'request', reason: 'Sign in', expiresAt: 2_000_000 })
+      manager.takeoverPanelAction(id, 'take-over', A)
+      await end()
+      expect(await status()).toMatchObject({ takeover: { kind: 'user', holder: { sub: 'member-a' }, signingIn: true }, ended: null })
+      expect(pushes.at(-1)!.takeover).toMatchObject({ kind: 'user', holder: { sub: 'member-a' }, signingIn: true })
+      expectForbidden(() => manager.checkPanelCall(id, ch.SCREENSHOT, B), 'Member A is signing in here')
+      manager.takeoverPanelAction(id, 'give-back', A)
+      expect(() => manager.checkPanelCall(id, ch.SCREENSHOT, B)).not.toThrow()
+    }
+    // One they took themselves was never private, and does not become so
+    manager.takeoverPanelAction(id, 'take-over', A)
+    manager.endTakeoverRequestsForSession('chat-1')
+    expect(() => manager.checkPanelCall(id, ch.SCREENSHOT, B)).not.toThrow()
   })
 })
 

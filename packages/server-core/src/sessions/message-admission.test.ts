@@ -124,6 +124,23 @@ describe('message admission', () => {
     expect(persistedMessageIds('busy').filter(id => id === admitted.messageId)).toHaveLength(1)
   })
 
+  it('names the member who wrote the message when it hands their browser back, and nobody for another agent', async () => {
+    const handedBack: unknown[][] = []
+    ;(sm as any).getBrowserPaneManagerForSession = () => ({
+      handBackBrowserForSession: (...args: unknown[]) => { handedBack.push(args) },
+      clearVisualsForSession: async () => {},
+      unbindAllForSession: () => {},
+    })
+    const { managed } = idleSession('browser')
+    managed.isProcessing = true
+
+    const author = { id: 'member-a', name: 'Ana' }
+    await sm.admitMessage('browser', 'I am signed in', undefined, undefined, { author } as any)
+    await sm.admitMessage('browser', 'from the coordinator', undefined, undefined, { author, sender: { sessionId: 'other', name: 'Coordinator' } } as any)
+
+    expect(handedBack).toEqual([['browser', 'member-a'], ['browser', undefined]])
+  })
+
   it('resolves `steered` when the running turn takes the message', async () => {
     const { managed } = idleSession('steer')
     ;(backendFactory.resolveSessionConnection as any).mockReturnValue({ providerType: 'pi', midStreamBehavior: 'steer' })

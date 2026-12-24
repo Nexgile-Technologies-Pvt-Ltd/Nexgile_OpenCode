@@ -251,8 +251,12 @@ export interface IBrowserPaneManager {
    */
   browserTakeoverAsync(sessionId: string, browserSession: string | undefined, action: BrowserTakeoverAction): Promise<BrowserTakeoverStatus>
 
-  /** The user sent the session a message: every browser session they have goes back to the agent. */
-  handBackBrowserForSession(sessionId: string): void
+  /**
+   * The user sent the session a message: every browser session they have goes back to the agent.
+   * Where several members share the workspace, `from` is the one who wrote it (`Message.author.id`):
+   * a browser that another member has stays theirs.
+   */
+  handBackBrowserForSession(sessionId: string, from?: string): void
 
   /** The user stopped the session's turn: the agent's requests to take over end (BRW-03). */
   endTakeoverRequestsForSession?(sessionId: string): void

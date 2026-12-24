@@ -91,6 +91,14 @@ describe('another member has it', () => {
     expect(livePanelState(taken(kind, ana), { sub: ana.sub, role: 'editor', mayInput: true })).toMatchObject({ withheld: false, interactive: true, holding: true })
   })
 
+  test('Ana still signs in when the request that asked her has ended: Ben gets no picture', () => {
+    const info = taken('user', ana)
+    info.takeover!.signingIn = true
+    const state = livePanelState(info, { sub: ben.sub, role: 'editor', mayInput: true })
+    expect(state.withheld).toBe(true)
+    expect(keys(state)).toContain(BROWSER_LIVE_VIEW_TEXT.signingIn)
+  })
+
   test('a request nobody took yet withholds nothing and takes no input until Take over', () => {
     const state = livePanelState(taken('request'), { sub: ben.sub, role: 'editor', mayInput: true })
     expect(state).toMatchObject({ withheld: false, interactive: false, otherHolder: null })

@@ -291,10 +291,10 @@ export async function sendAdmittedMessage(
   }
   if (!activationResend && !_isAuthRetry) managed.turnFromUser = !options?.hidden
   // A message from the user hands back any browser session they took over (BRW-03): the agent's
-  // waiting browser call goes on, and is told so
+  // waiting browser call goes on, and is told so. One that another member took stays theirs.
   if (!options?.hidden && !_isAuthRetry) {
     try {
-      this.getBrowserPaneManagerForSession?.(sessionId)?.handBackBrowserForSession?.(sessionId)
+      this.getBrowserPaneManagerForSession?.(sessionId)?.handBackBrowserForSession?.(sessionId, options?.sender ? undefined : options?.author?.id)
     } catch (error) {
       sessionLog.warn(`sendMessage: could not hand the browser back for ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
     }

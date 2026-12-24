@@ -10,12 +10,13 @@
  *   workspace's owner (D11): then it is handed to them. Calls are taken in the order the runner
  *   receives them, so of two takeovers at once exactly one member gets it.
  * - Only the holder, or the owner, gives it back (Give back, Done, Skip); the holder's panel
- *   closing does too. A chat message hands it back, and stopping the turn ends the agent's
- *   requests, as on desktop. A holder who sends no input for `BROWSER_TAKEOVER_IDLE_MS` (10 min)
- *   hands it back by timeout.
+ *   closing does too. The holder's own chat message hands it back, as on desktop; another member's
+ *   message, or one that no member wrote (an automation's), does not, and the agent waits. Stopping
+ *   the turn ends the agent's requests, but one that a member took stays that member's. A holder who
+ *   sends no input for `BROWSER_TAKEOVER_IDLE_MS` (10 min) hands it back by timeout.
  * - Input comes only from the holder, or, on a manual browser nobody holds, from the member who
  *   opened it. While a member has it after the agent's request or check (often a sign-in), only
- *   that member sees its picture (`privateTo`).
+ *   that member sees its picture (`privateTo`), also when the request itself has ended meanwhile.
  *
  * Logged as `browser.takeover instance=… holderSub=… reason=…` (request, challenge, manual, owner,
  * timeout, hand_back) and counted by reason (`runner_browser_takeovers_total`).
@@ -33,6 +34,7 @@ import {
   type BrowserTakeoverPanelAction,
   type BrowserTakeoverState,
   type BrowserTakeoverStatus,
+  onlyHolderSeesBrowser,
 } from '@nexgile/shared/protocol'
 import type { BrowserPanelCaller } from '@nexgile/server-core/handlers'
 import type { BrowserHostLog } from './log'
@@ -254,10 +256,7 @@ export function agentAction(host: TakeoverHost, browser: TakeoverBrowser | undef
   if (action.op === 'expire' && browser?.takeover?.kind === 'request') {
     if (action.keep && browser.takeover.holder) {
       // The member is still working in it: it stays theirs, as if they had pressed Take over
-      const { since, lastUserInputAt, holder } = browser.takeover
-      browser.takeover = { kind: 'user', since, holder, ...(lastUserInputAt !== undefined ? { lastUserInputAt } : {}) }
-      host.changed(browser)
-      host.viewersChanged(browser)
+      keepForHolder(host, browser)
     } else {
       endTakeover(host, browser, 'expired', 'timeout')
     }
@@ -275,14 +274,35 @@ export function agentAction(host: TakeoverHost, browser: TakeoverBrowser | undef
   return status
 }
 
-/** A member sent the chat a message: the session goes back to the agent. */
-export function handBackForMessage(host: TakeoverHost, browser: TakeoverBrowser): void {
-  if (browser.takeover) endTakeover(host, browser, 'done', 'message')
+/** The agent's request is over, but the member who took it stays in the browser, still alone with its picture. */
+function keepForHolder(host: TakeoverHost, browser: TakeoverBrowser): void {
+  const takeover = browser.takeover
+  if (!takeover?.holder) return
+  const { since, lastUserInputAt, holder } = takeover
+  browser.takeover = { kind: 'user', since, holder, signingIn: true, ...(lastUserInputAt !== undefined ? { lastUserInputAt } : {}) }
+  host.changed(browser)
+  host.viewersChanged(browser)
 }
 
-/** The turn was stopped: the agent no longer waits for its requests; a member's own takeover and a security check stay. */
+/**
+ * The chat got a message: the session goes back to the agent, unless a member has it who did not
+ * write it. `from` is the member who wrote it (`principal.sub`), absent for a message of no member.
+ */
+export function handBackForMessage(host: TakeoverHost, browser: TakeoverBrowser, from?: string): void {
+  const takeover = browser.takeover
+  if (!takeover) return
+  if (takeover.holder?.sub && takeover.holder.sub !== from) return
+  endTakeover(host, browser, 'done', 'message')
+}
+
+/**
+ * The turn was stopped, by any member, or it failed: the agent no longer waits for its requests. One
+ * that a member took stays theirs, as their own takeover and a security check do.
+ */
 export function endRequestForStop(host: TakeoverHost, browser: TakeoverBrowser): void {
-  if (browser.takeover?.kind === 'request') endTakeover(host, browser, 'skipped', 'stopped')
+  if (browser.takeover?.kind !== 'request') return
+  if (browser.takeover.holder?.sub) keepForHolder(host, browser)
+  else endTakeover(host, browser, 'skipped', 'stopped')
 }
 
 /** Whether the caller's input goes to the page: null, or why not. */
@@ -354,9 +374,7 @@ export function assertMayView(browser: TakeoverBrowser, caller: BrowserPanelCall
  * only they see its picture: their sub, else null (everyone may).
  */
 export function privateTo(browser: TakeoverBrowser): string | null {
-  const takeover = browser.takeover
-  if (!takeover?.holder) return null
-  return takeover.kind === 'request' || takeover.kind === 'challenge' ? takeover.holder.sub : null
+  return onlyHolderSeesBrowser(browser.takeover) ? browser.takeover?.holder?.sub ?? null : null
 }
 
 /** Hands back each browser whose holder sent no input for the idle time. */

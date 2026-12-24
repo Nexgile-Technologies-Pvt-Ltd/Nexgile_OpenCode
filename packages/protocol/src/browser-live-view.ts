@@ -7,7 +7,7 @@
  * dropped, never queued. Input (`browser-pane:input`) is in the frame's pixels.
  */
 
-import { BROWSER_TAKEOVER_IDLE_MS } from './browser-takeover'
+import { BROWSER_TAKEOVER_IDLE_MS, onlyHolderSeesBrowser, type BrowserTakeoverState } from './browser-takeover'
 
 export const BROWSER_LIVE_VIEW_LIMITS = {
   /** JPEG quality of the frames. */
@@ -117,7 +117,7 @@ export type BrowserLiveViewTextKey = (typeof BROWSER_LIVE_VIEW_TEXT)[keyof typeo
 
 /** What the panel needs of a browser's state (`BrowserInstanceInfo`) to say who has it. */
 export interface BrowserLiveViewStatusInput {
-  takeover?: { kind: 'user' | 'request' | 'challenge'; holder?: { sub: string; name: string } } | null
+  takeover?: Pick<BrowserTakeoverState, 'kind' | 'holder' | 'signingIn'> | null
   pause?: { paused: boolean } | null
 }
 
@@ -145,7 +145,7 @@ export function browserLiveViewStatus(info: BrowserLiveViewStatusInput, me: { su
     return name ? { key, values: { name } } : { key, values: { name: '' }, nameKey: BROWSER_LIVE_VIEW_TEXT.anotherMember }
   }
   if (mine) lines.push({ key: BROWSER_LIVE_VIEW_TEXT.holderYou })
-  else if (holder && (info.takeover!.kind === 'request' || info.takeover!.kind === 'challenge')) lines.push(named(BROWSER_LIVE_VIEW_TEXT.signingIn))
+  else if (onlyHolderSeesBrowser(info.takeover)) lines.push(named(BROWSER_LIVE_VIEW_TEXT.signingIn))
   else if (holder) lines.push(named(BROWSER_LIVE_VIEW_TEXT.holder))
   if (me.role === 'viewer') lines.push({ key: BROWSER_LIVE_VIEW_TEXT.viewOnly }, { key: BROWSER_LIVE_VIEW_TEXT.viewOnlyHint })
   if (mine) lines.push({ key: BROWSER_LIVE_VIEW_TEXT.agentWaitingForYou })
