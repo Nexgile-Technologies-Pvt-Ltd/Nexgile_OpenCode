@@ -183,6 +183,7 @@ export function PreviewOverlay({
       <FullscreenOverlayBase
         isOpen={isOpen}
         onClose={onClose}
+        accessibleTitle={title || filePath}
         typeBadge={typeBadge}
         filePath={filePath}
         title={title}
