@@ -527,10 +527,13 @@
         "fflate": "^0.8.2",
         "heic-convert": "^2.1.0",
         "jose": "^6.0.0",
+        "mammoth": "1.12.3",
         "node-html-parser": "^6.1.0",
         "sharp": "0.35.6",
         "tailwindcss": "4.1.18",
+        "turndown": "7.2.2",
         "ws": "^8.19.0",
+        "xlsx": "0.18.5",
       },
       "devDependencies": {
         "@types/heic-convert": "^2.1.1",

@@ -11,7 +11,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate'
 import { chunkMarkdown } from '../chunker.ts'
 import { convertXlsx } from '../convert/xlsx.ts'
 import { INGEST_WORKER_PATH } from '../extractor.ts'
-import { shownNumber } from '../convert/xlsx-values.ts'
+import { shownNumber } from '@nexgile/shared/artifact-types/sheet'
 import { arrayFormula, error, EXCEL_FIXTURES, excelFile, formatted, formula, inline, shared, type ExcelParts, type SheetParts, type Value } from './excel-file.ts'
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'

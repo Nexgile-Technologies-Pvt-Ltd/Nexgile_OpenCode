@@ -38,6 +38,12 @@ Larger files go through the platform's storage instead (below, "Large files").
 - The editor opens a text of up to 5 MB, and its **Search** and **Replace** leave larger files out ("Files over 5 MB are not
   searched." stands under a search without results). The terminal's `rg` and the agent read them all.
 
+## An Office file in a chat
+
+A Word, Excel or PowerPoint file attached to a message reaches the agent as text beside the file. An Excel workbook has each
+value in its column, with Excel's own letters and row numbers, so an answer can name the cell; an empty cell leaves its place
+empty, days and money read as Excel shows them, and an empty or hidden sheet says so. A table of a Word document stays a table.
+
 ## Unsaved changes
 
 An edit in the editor stays in the page until **Save** (Ctrl+S): closing the editor or opening another chat keeps it.

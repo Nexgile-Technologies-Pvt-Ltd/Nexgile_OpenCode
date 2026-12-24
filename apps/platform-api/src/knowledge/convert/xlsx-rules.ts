@@ -6,11 +6,10 @@
  *     - E2:E41 (Status): one of Open, Closed
  *     - FeeRate = `Rates!$B$2`, now 0.02, with Rates!B2 (Standard / Percent)
  */
-import { cellKey, columnLetter, formulaPieces, type FormulaReference } from '@nexgile/shared/artifact-types/sheet'
+import { cellKey, columnLetter, formulaPieces, shownNumber, type FormulaReference } from '@nexgile/shared/artifact-types/sheet'
 import { lastUpTo, textAt, type Block } from './table-text.ts'
 import { areaName, areasOf, MAX_FORMULA_LINES, type EqualFormulas } from './xlsx-formulas.ts'
 import type { EntryRule, Row, Sheet, Workbook } from './xlsx-sheets.ts'
-import { shownNumber } from './xlsx-values.ts'
 import { areaOf, type Area, type NamedRange } from './xlsx-workbook.ts'
 
 /** Places, headings and values that one line lists at most. */

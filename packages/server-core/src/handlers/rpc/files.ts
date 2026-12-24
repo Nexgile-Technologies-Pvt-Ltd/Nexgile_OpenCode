@@ -11,7 +11,7 @@ import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getAgentIgnoreChecker } from '@nexgile/shared/ignore'
 import { resizeImageForAPI, inspectImageBuffer, isHeicMime, isHeicBuffer, decodeHeicToJpeg } from '@nexgile/server-core/services'
 import { sanitizeFilename, validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
-import { MarkItDown } from 'markitdown-js'
+import { officeToMarkdown } from '../../services/office-markdown'
 import { previewOfficeFile, OfficePreviewError } from '../../services/office-preview'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -477,12 +477,7 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
         const mdFileName = `${id}_${safeName}.md`
         const mdPath = join(attachmentsDir, mdFileName)
         try {
-          const markitdown = new MarkItDown()
-          const result = await markitdown.convert(storedPath)
-          if (!result || !result.textContent) {
-            throw new Error('Conversion returned empty result')
-          }
-          await writeFile(mdPath, result.textContent, 'utf-8')
+          await writeFile(mdPath, await officeToMarkdown(storedPath), 'utf-8')
           markdownPath = mdPath
           filesToCleanup.push(mdPath)
           deps.platform.logger.info(`Converted Office file to markdown: ${mdPath}`)

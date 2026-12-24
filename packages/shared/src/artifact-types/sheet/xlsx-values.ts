@@ -7,7 +7,7 @@
  *   has its `-`, also where Excel shows it in brackets or only in red.
  * - A number in a general, scientific or fraction format is written out: `1200000000000`, never `1.2E+12`.
  */
-import type { CellFormat } from '@nexgile/shared/artifact-types/sheet'
+import type { CellFormat } from './xlsx-parts.ts'
 
 /** The formats Excel names by a number alone (ECMA-376, 18.8.30). */
 const BUILTIN: Readonly<Record<number, string>> = {

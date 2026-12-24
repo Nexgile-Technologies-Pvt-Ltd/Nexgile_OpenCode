@@ -4,10 +4,9 @@
  * one never moves the values beside it. Hidden sheets are read after all others, and hidden rows and columns are marked.
  * Words that nobody sees, such as white on white, stand between the marks of `unseen.ts` (`xlsx-unseen.ts`, SRC-16).
  */
-import { columnIndex, richText, storedCells, unescapeXml, xmlAttribute, type StoredCell } from '@nexgile/shared/artifact-types/sheet'
+import { columnIndex, richText, shownNumber, storedCells, unescapeXml, xmlAttribute, type StoredCell } from '@nexgile/shared/artifact-types/sheet'
 import { readInPieces } from './office-package.ts'
 import { MAX_FORMULA_LINES, SheetFormulas } from './xlsx-formulas.ts'
-import { shownNumber } from './xlsx-values.ts'
 import { allLines, areaOf, areasOf, isOn, oneLine, openWorkbook, type Area, type Remark, type WorkbookFacts, type WorkbookParts } from './xlsx-workbook.ts'
 
 /** Filled cells of a workbook that are read at most. */
