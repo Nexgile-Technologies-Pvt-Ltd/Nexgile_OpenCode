@@ -10,6 +10,8 @@
  *   level is its top and the heading keeps its subheadings (a new "### Requirement 2" with its "#### Acceptance
  *   Criteria" is one suggestion); otherwise (a paragraph, or the document's level-1 title) the top is the smallest
  *   heading level after the first block.
+ * - A run that replaces blocks and goes on with new sections (a template's empty criteria filled in, and six more
+ *   requirements after them) is the replacement alone, and then an insertion that is split as above.
  * - With a selection (Ask agent), only hunks that touch the selected blocks become suggestions; the others are
  *   counted as skipped.
  * - Each suggestion is placed in the live document when it is written (`placeHunk`): its base blocks must still be
@@ -122,6 +124,26 @@ export function headingLevel(block: string): number {
 }
 
 /**
+ * The replacement of a run apart from the new sections after it: as many sections as the replaced blocks have headings
+ * belong to the replacement, at the level of these headings. Where they have none, it ends before the first heading, or
+ * before the second one when it starts with a heading.
+ */
+export function splitReplacement(hunk: BlockHunk, base: readonly string[], reply: readonly string[]): BlockHunk[] {
+  if (hunk.baseTo === hunk.baseFrom || hunk.replyTo - hunk.replyFrom < 2) return [hunk]
+  const levels = base.slice(hunk.baseFrom, hunk.baseTo).map(headingLevel).filter((level) => level > 0)
+  const first = headingLevel(reply[hunk.replyFrom]!)
+  const top = levels.length > 0 ? Math.min(...levels) : first || 6
+  let left = levels.length > 0 ? levels.filter((level) => level === top).length : first > 0 ? 1 : 0
+  for (let k = hunk.replyFrom; k < hunk.replyTo; k++) {
+    const level = headingLevel(reply[k]!)
+    if (level === 0 || level > top) continue
+    if (left-- > 0) continue
+    return [{ ...hunk, replyTo: k }, { baseFrom: hunk.baseTo, baseTo: hunk.baseTo, replyFrom: k, replyTo: hunk.replyTo }]
+  }
+  return [hunk]
+}
+
+/**
  * A run of inserted blocks split before each heading of its top level (its first block's level when that is a heading
  * of level 2 to 6, else the smallest heading level after it); a replacement or deletion stays whole.
  */
@@ -191,7 +213,7 @@ export function planSuggestions(input: { base: string; reply: string; kind: Spec
   // LNG-3: the front matter that says the document's language stays as it is, whatever the answer has in its place
   const reply = textBlocks(kindHasLanguageOnly(input.kind) ? keepLanguageFrontMatter(input.base, answer) : answer, input.kind)
   const eol = input.base.includes('\r\n') ? '\r\n' : '\n'
-  const hunks = diffBlocks(base, reply).flatMap((h) => splitInsertion(h, reply))
+  const hunks = diffBlocks(base, reply).flatMap((h) => splitReplacement(h, base, reply)).flatMap((h) => splitInsertion(h, reply))
   let kept = hunks
   let skipped = 0
   if (input.selection) {

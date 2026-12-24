@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { decideSuggestion, parseSpecMarkdown, proposeBlockSuggestion, yjsAdapter as A, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { lintEarsRequirements, parseRequirementsMd, parseSpecAgentDocumentReply } from '@nexgile/spec-model'
-import { alignKeys, blockKey, diffBlocks, headingLevel, placeHunk, planSuggestions, selectedBlocks, splitInsertion, type PlannedSuggestion } from '../block-diff.ts'
+import { alignKeys, blockKey, diffBlocks, headingLevel, placeHunk, planSuggestions, selectedBlocks, splitInsertion, splitReplacement, type PlannedSuggestion } from '../block-diff.ts'
 
 const FIXTURES = join(import.meta.dir, '../../../../../../packages/spec-model/src/__tests__/fixtures')
 const DRAFT = readFileSync(join(FIXTURES, 'requirements-draft.md'), 'utf8')
@@ -107,6 +107,22 @@ describe('the plan of a draft', () => {
     expect(accepted.out).toBe(DRAFT)
     expect(lintEarsRequirements(parseRequirementsMd(accepted.out)).filter((d) => d.severity === 'error')).toEqual([])
     expect(apply(TITLE, 'requirements', plan, 'reject').out).toBe(TITLE)
+  })
+
+  it('a document from a template: the empty requirement filled in, and each further requirement a suggestion of its own', () => {
+    const base = '# Requirements Document\n\n## Requirements\n\n### Requirement 1: <title>\n\n**User Story:** As a <role>\n\n#### Acceptance Criteria\n\n1. WHEN <trigger> THEN THE <system> SHALL <response>\n'
+    const requirement = (n: number) => `### Requirement ${n}: Title ${n}\n\n**User Story:** As a user ${n}\n\n#### Acceptance Criteria\n\n1. WHEN ${n} THEN THE platform SHALL answer ${n}.\n`
+    const reply = `# Requirements Document\n\n## Requirements\n\n${[1, 2, 3].map(requirement).join('\n')}\n## Behaviour and rules\n\nThe rules.\n`
+    const plan = planSuggestions({ base, reply, kind: 'requirements' })
+    expect(plan.suggestions.map((s) => [s.hunk.baseTo > s.hunk.baseFrom, s.markdown.split('\n')[0]])).toEqual([
+      [true, '### Requirement 1: Title 1'],
+      [true, '1. WHEN 1 THEN THE platform SHALL answer 1.'],
+      [false, '### Requirement 2: Title 2'],
+      [false, '### Requirement 3: Title 3'],
+      [false, '## Behaviour and rules'],
+    ])
+    expect(apply(base, 'requirements', plan, 'accept')).toEqual({ pending: base, out: reply, made: 5, skipped: 0 })
+    expect(apply(base, 'requirements', plan, 'reject').out).toBe(base)
   })
 
   it('an empty document: the whole answer, split at its second-level headings', () => {
@@ -233,6 +249,15 @@ describe('the parts', () => {
     expect(diffBlocks(['a\n', 'b\n'], ['a\n', 'x\n', 'b\n'])).toEqual([{ baseFrom: 1, baseTo: 1, replyFrom: 1, replyTo: 2 }])
     expect(diffBlocks(['a\n', 'b\n', 'c\n'], ['a\n', 'c\n'])).toEqual([{ baseFrom: 1, baseTo: 2, replyFrom: 1, replyTo: 1 }])
     expect(diffBlocks(['a\n'], ['b\n'])).toEqual([{ baseFrom: 0, baseTo: 1, replyFrom: 0, replyTo: 1 }])
+  })
+
+  it('splitReplacement keeps as many sections in the replacement as the replaced blocks have headings', () => {
+    const run = { baseFrom: 0, baseTo: 2, replyFrom: 0, replyTo: 5 }
+    const split = (base: string[], reply: string[]) => splitReplacement(run, base, reply).map((h) => [h.baseFrom, h.baseTo, h.replyFrom, h.replyTo])
+    expect(split(['## Goals', 'a'], ['## Aims', '### Now', 'b', '## Limits', 'c'])).toEqual([[0, 2, 0, 3], [2, 2, 3, 5]])
+    expect(split(['a', 'b'], ['c', 'd', '#### More', '## Limits', 'e'])).toEqual([[0, 2, 0, 2], [2, 2, 2, 5]])
+    expect(split(['a', 'b'], ['## Aims', '### Now', 'c', '## Limits', 'd'])).toEqual([[0, 2, 0, 3], [2, 2, 3, 5]])
+    expect(split(['a', 'b'], ['c', 'd', 'e', 'f', 'g'])).toEqual([[0, 2, 0, 5]])
   })
 
   it('splitInsertion splits only insertions, before each heading of the run\'s top level', () => {
