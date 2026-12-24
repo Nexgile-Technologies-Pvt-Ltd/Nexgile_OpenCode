@@ -58,6 +58,7 @@ import {
   type AutomationDraft,
   type FieldKey,
   type KnowledgeFileOption,
+  pendingTakeOver,
 } from './model'
 import { PauseBanner, RunReason, RunStatusBadge, StateBadge, TestRunBadge } from './parts'
 import { RecommendedUpdate, type RecommendedEntryState } from './RecommendedParts'
@@ -81,6 +82,13 @@ export interface AutomationControlsProps {
   onCancelDelete(): void
 }
 
+/** What a request to press Take over says to the person asked, and to everybody else. */
+const PENDING_WORDS = {
+  person: { you: 'specs.automations.detail.askedYou', other: 'specs.automations.detail.pending' },
+  limits: { you: 'specs.automations.detail.askedYouLimits', other: 'specs.automations.detail.pendingLimits' },
+  paused: { you: 'specs.automations.detail.askedYouPaused', other: 'specs.automations.detail.pendingPaused' },
+} as const
+
 export function AutomationControls(p: AutomationControlsProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
@@ -100,7 +108,7 @@ export function AutomationControls(p: AutomationControlsProps) {
       {a.pendingRunAs && (
         <Notice tone="info">
           <span className="flex flex-wrap items-center gap-2" data-automation-pending={a.pendingRunAs.userId}>
-            {p.canTakeOver ? t('specs.automations.detail.askedYou') : t('specs.automations.detail.pending', { person: a.pendingRunAs.name ?? deleted })}
+            {t(PENDING_WORDS[pendingTakeOver(a) ?? 'person'][p.canTakeOver ? 'you' : 'other'], { person: a.pendingRunAs.name ?? deleted, current: a.runAs?.name ?? deleted })}
             {p.canTakeOver && (
               <PrimaryButton disabled={p.busy} onClick={p.onTakeOver} data-automation-take-over="">
                 {t('specs.automations.detail.takeOver')}
@@ -438,7 +446,8 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
         body: { ...checked.body, ...(runAsChanged && draft.runAsUserId ? { runAsUserId: draft.runAsUserId } : {}), expectedUpdatedAt: automation.updatedAt },
       })
       replace(answer.automation, answer.orgPause)
-      setSaved(answer.automation.pendingRunAs ? 'specs.automations.editor.savedPending' : 'specs.automations.editor.saved')
+      const waits = pendingTakeOver(answer.automation)
+      setSaved(waits === null ? 'specs.automations.editor.saved' : waits === 'paused' ? 'specs.automations.editor.savedPendingPaused' : 'specs.automations.editor.savedPending')
     })
 
   const locale = i18n.language || 'en'
@@ -549,6 +558,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                 canSetRisky={rights.canSetRisky}
                 programme={project.kind === 'programme'}
                 members={choices.members}
+                runAsName={draft.runAsUserId === me ? (session?.user.displayName ?? null) : ([automation?.pendingRunAs, automation?.runAs].find((x) => x?.userId === draft.runAsUserId)?.name ?? null)}
                 specs={choices.specs}
                 repositories={choices.repositories}
                 releaseBranches={choices.releaseBranches}

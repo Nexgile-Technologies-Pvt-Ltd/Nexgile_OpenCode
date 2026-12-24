@@ -28,6 +28,7 @@ import {
   type AutomationActionType,
   type GitProvider,
   type ReleaseBranch,
+  bodyTemplateIsJson,
 } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -62,6 +63,7 @@ import {
   type KnowledgeFileOption,
   type TriggerDraft,
   type TriggerField,
+  hostToAllow,
 } from './model'
 
 export interface FormPerson {
@@ -84,6 +86,8 @@ export interface AutomationFormProps {
   canManage: boolean
   canSetRisky: boolean
   members: readonly FormPerson[]
+  /** The person of the draft who is not among `members`, by name (an organisation admin without a role of their own here). */
+  runAsName: string | null
   specs: readonly { id: string; title: string }[]
   /** The project's repositories (`gitRepositoryId`, `fullName`, the host's kind). */
   repositories: readonly AutomationRepository[]
@@ -368,6 +372,9 @@ export function AutomationForm(p: AutomationFormProps) {
     const { index, field } = fieldKeyParts(f)
     // AUTO-3: a trigger the same as another is named by its number
     if (field === 'triggerType') return t('specs.automations.editor.triggerSame', { n: index + 1 })
+    // the webhook's own host is not in the list: say which one
+    const host = field === 'webhookAllowedHosts' ? hostToAllow(d) : null
+    if (host !== null) return t('specs.automations.editor.hostMissing', { host })
     const label = t(FIELD_LABEL_KEYS[field])
     return index === 0 || !(TRIGGER_FIELDS as readonly string[]).includes(field) ? t('specs.automations.editor.invalid', { field: label }) : t('specs.automations.editor.invalidTrigger', { field: label, n: index + 1 })
   }
@@ -571,6 +578,11 @@ export function AutomationForm(p: AutomationFormProps) {
               <FieldText id={`${uid}-headers`} hint={t('specs.automations.editor.headerSecretHint')} error={problem('headers')} />
             </fieldset>
             <Area id={`${uid}-body`} field="bodyTemplate" rows={6} label={t('specs.automations.editor.bodyTemplate')} hint={t('specs.automations.editor.bodyTemplateHint', { example: '{{event.runId}}', more: '{{event.automationId}}, {{event.projectId}}, {{event.trigger}}' })} value={d.bodyTemplate} disabled={off} error={problem('bodyTemplate')} onChange={(v) => set({ bodyTemplate: v })} />
+            {!bodyTemplateIsJson(d.bodyTemplate) && (
+              <p className="text-label-sm text-foreground/70" role="status" data-automation-body-no-json="">
+                {t('specs.automations.editor.bodyNoJson')}
+              </p>
+            )}
           </>
         )}
       </Section>
@@ -600,7 +612,7 @@ export function AutomationForm(p: AutomationFormProps) {
 
       <Section title={t('specs.automations.editor.runAs')}>
         <Select id={`${uid}-runas`} field="runAsUserId" label={t('specs.automations.editor.runAsPerson')} hint={t('specs.automations.editor.runAsHint')} value={d.runAsUserId} disabled={off} error={problem('runAsUserId')} onChange={(v) => set({ runAsUserId: v })}>
-          {!p.members.some((m) => m.userId === d.runAsUserId) && <option value={d.runAsUserId}>{t('specs.automations.person.current')}</option>}
+          {!p.members.some((m) => m.userId === d.runAsUserId) && <option value={d.runAsUserId}>{p.runAsName ?? t('specs.automations.person.current')}</option>}
           {p.members.map((m) => (
             <option key={m.userId} value={m.userId}>{m.name ?? t('specs.automations.person.deleted')}</option>
           ))}

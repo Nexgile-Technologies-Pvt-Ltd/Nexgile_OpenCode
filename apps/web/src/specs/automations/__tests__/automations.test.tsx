@@ -565,7 +565,25 @@ describe('the controls and the run history', () => {
     expect(controls({ automation: pending, canTakeOver: true })).toContain('data-automation-take-over=""')
     const other = controls({ automation: pending, canTakeOver: false })
     expect(other).not.toContain('data-automation-take-over')
-    expect(textOf(other)).toContain('Waiting for Bob Admin to press Take over.')
+    expect(textOf(other)).toContain('Waiting for Bob Admin to press Take over. Until then it runs as Ann Editor.')
+  })
+
+  test('a request to press Take over says what its runs do until then: they keep the person, or the limits; only a paused one does not run', () => {
+    const asked = (change: Partial<Automation>) => {
+      const a = automation({ pendingRunAs: { userId: BOB, name: 'Bob Admin' }, ...change })
+      return [textOf(controls({ automation: a, canTakeOver: true })), textOf(controls({ automation: a, canTakeOver: false }))]
+    }
+    const [you, other] = asked({ runAs: { userId: ANN, name: 'Ann Editor' } })
+    expect(you).toContain('Until you press Take over, it runs as Ann Editor.')
+    expect(other).toContain('Until then it runs as Ann Editor.')
+    const [yourLimits, theirLimits] = asked({ runAs: { userId: BOB, name: 'Bob Admin' } })
+    expect(yourLimits).toContain('its runs keep the limits you agreed to.')
+    expect(theirLimits).toContain('Until Bob Admin presses Take over, its runs keep the limits they agreed to.')
+    for (const change of [{ runAs: null }, { runAs: { userId: ANN, name: 'Ann Editor' }, state: 'paused' as const, pausedReason: 'run_as_no_access' as const }]) {
+      const [youPaused, otherPaused] = asked(change)
+      expect(youPaused).toContain('It does not run until you press Take over.')
+      expect(otherPaused).toContain('Until then it does not run.')
+    }
   })
 
   test('the history: status, when, who or the trigger, the reason, a link to each run, a filter and more', () => {
@@ -604,6 +622,7 @@ describe('the editor form', () => {
         fields={[]}
         canManage
         canSetRisky
+        runAsName={null}
         members={[{ userId: ANN, name: 'Ann Editor' }, { userId: BOB, name: 'Bob Admin' }]}
         specs={[{ id: PROJECT, title: 'Dark mode' }]}
         repositories={[{ id: REPO, fullName: 'acme/api' }]}
@@ -616,6 +635,24 @@ describe('the editor form', () => {
     )
   }
   const ids = (html: string, re: RegExp) => [...html.matchAll(re)].map((m) => m[1]!)
+
+  test('a webhook to a host that is not in its list cannot be saved, and the list says which host to add; a body that is not JSON says how it is sent', () => {
+    const d = { ...draftOf(null, ANN, 'UTC'), name: 'Ping', actionType: 'webhook' as const, url: 'https://Hooks.example.com/x', bodyTemplate: '{"failed": {{event.fail}}, "run": "{{event.runId}}"}' }
+    for (const webhookAllowedHosts of ['', 'example.com\nother.example.com']) {
+      expect(bodyOf({ ...d, webhookAllowedHosts })).toEqual({ ok: false, fields: ['webhookAllowedHosts'] })
+      expect(textOf(form({ draft: { ...d, webhookAllowedHosts }, fields: ['webhookAllowedHosts'] }))).toContain('Add hooks.example.com, the host of the webhook’s address.')
+    }
+    expect(bodyOf({ ...d, webhookAllowedHosts: 'HOOKS.example.com' }).ok).toBe(true)
+    expect(form({ draft: d })).not.toContain('data-automation-body-no-json')
+    expect(textOf(form({ draft: { ...d, bodyTemplate: '{"run": "{{event.runId}}"' } }))).toContain('This is not JSON as it stands, so it is sent as plain text.')
+    expect(form({ draft: { ...d, bodyTemplate: ' ' } })).not.toContain('data-automation-body-no-json')
+  })
+
+  test('the person it runs as is named also when they are not among the project\'s members', () => {
+    const d = { ...draftOf(null, 'someone-else', 'UTC'), name: 'x' }
+    expect(textOf(form({ draft: d, runAsName: 'Jon Admin' }))).toContain('Jon Admin')
+    expect(textOf(form({ draft: d }))).toContain('The person it runs as now')
+  })
 
   test.each(['schedule', 'once', 'code_push', 'document_created', 'document_edited', 'work_item_created', 'work_item_status', 'knowledge_file_added', 'knowledge_file_changed', 'feedback_created', 'test_case_created', 'test_case_edited', 'test_run_completed', 'bug_reported'] as const)(
     'every control of a %s trigger has a label',

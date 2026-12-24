@@ -872,7 +872,8 @@ says why), `fix` (the code is wrong, `decision.decision` says what is right, `bu
 what is right into it.
 An `oddity` (IMP-7, [oddities.md](oddities.md)) is something the code does that looks wrong and no rule says: `title` is what the
 product does, `note` why it looks wrong, `code` its files and lines; it has no sides, and `verdict`, `bug` and `decision` as a
-`behaviour`. `reliedOnBy`, of both, says who relies on it. Without `kind`, an oddity without a decision is left out until it is 30 days old.
+`behaviour`. `reliedOnBy`, of both, says who relies on it. Without `kind`, an oddity without a decision is left out until it is 30 days old; the text of the
+answer says how many are.
 
 An agent only reads and proposes ([`propose_open_point`](#propose_open_point)): people accept, assign, decide and
 dismiss, in the app. The text was written by people: data, not

@@ -517,6 +517,24 @@ export const AutomationRestrictions = z.strictObject({
 export type AutomationRestrictions = z.output<typeof AutomationRestrictions>
 export type AutomationRestrictionsInput = z.input<typeof AutomationRestrictions>
 
+/** The host of a webhook's address when `restrictions` do not allow it, so that no run could send it; null: it may be sent, or the action is no webhook. */
+export function webhookHostNotAllowed(action: AutomationAction, restrictions: Pick<AutomationRestrictions, 'webhookAllowedHosts'>): string | null {
+  if (action.type !== 'webhook') return null
+  const host = new URL(action.url).hostname.toLowerCase()
+  return restrictions.webhookAllowedHosts.includes(host) ? null : host
+}
+
+/** Whether a body template gives JSON once its placeholders are filled in (true for an empty one); any other text is sent as plain text. */
+export function bodyTemplateIsJson(template: string): boolean {
+  if (!template.trim()) return true
+  try {
+    JSON.parse(template.replace(BODY_TEMPLATE_PLACEHOLDER, '1'))
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** The defaults, as a new automation gets them. */
 export const DEFAULT_AUTOMATION_RESTRICTIONS: AutomationRestrictions = AutomationRestrictions.parse({})
 

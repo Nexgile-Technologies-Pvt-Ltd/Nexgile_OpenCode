@@ -33,6 +33,7 @@ import {
   type AutomationsPause,
   type CreateAutomationBody,
   type UpdateAutomationBody,
+  webhookHostNotAllowed,
 } from '@nexgile/platform-client'
 import { entryOf, RECOMMENDED_AUTOMATIONS } from '@nexgile/spec-model/automations/recommended'
 import type { z } from 'zod'
@@ -256,6 +257,12 @@ async function checkAgentToolRights(tx: OrgTx, projectId: string, action: Automa
 
 function checkRestrictions(env: AutomationsEnv, r: AutomationRestrictions): void {
   if (r.maxCostUsdPerRun > env.limits.jobMaxCostUsd) throw invalid('body.restrictions.maxCostUsdPerRun', `must be at most ${env.limits.jobMaxCostUsd} (the cost limit of one agent job)`)
+}
+
+/** A webhook whose host the restrictions do not name could only be refused in each of its runs. */
+function checkWebhookHost(action: AutomationAction, restrictions: AutomationRestrictions): void {
+  const host = webhookHostNotAllowed(action, restrictions)
+  if (host !== null) throw invalid('body.restrictions.webhookAllowedHosts', `must name the host of the webhook's address (${host})`)
 }
 
 /** 403 when the caller may not set the risky settings this change sets (step 13). */
@@ -485,6 +492,7 @@ export async function createAutomation(
   checkJobOnTestsTrigger(triggers, body.action)
   checkRestrictions(env, body.restrictions)
   await checkRisky(tx, callerId, projectId, null, { action: body.action, restrictions: body.restrictions })
+  checkWebhookHost(body.action, body.restrictions)
   const asks = body.runAsUserId !== undefined && body.runAsUserId !== callerId ? body.runAsUserId : null
   if (asks) await checkRunAsCandidate(tx, projectId, asks)
   await checkAgentToolRights(tx, projectId, body.action, [callerId, asks])
@@ -562,6 +570,7 @@ export async function updateAutomation(tx: OrgTx, env: AutomationsEnv, callerId:
   }
   if (fields.includes('trigger') || fields.includes('action')) checkJobOnTestsTrigger(next.triggers, next.action)
   await checkRisky(tx, callerId, row.projectId, { action: row.action, restrictions: row.restrictions }, { action: next.action, restrictions: next.restrictions })
+  if (fields.includes('action') || fields.includes('restrictions')) checkWebhookHost(next.action, next.restrictions)
 
   const runAsChange = body.runAsUserId !== undefined && (body.runAsUserId !== row.runAsUserId || row.pendingRunAsUserId !== null) ? body.runAsUserId : undefined
   if (runAsChange !== undefined && runAsChange !== callerId && runAsChange !== row.runAsUserId) await checkRunAsCandidate(tx, row.projectId, runAsChange)

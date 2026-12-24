@@ -137,7 +137,8 @@ An automation has one action.
   work item trigger it can work on the work item that fired it. It opens a pull request only when the restrictions
   allow it, and it never merges one: merging stays with people.
 - **Send a webhook** (Admins and Owners only): a `POST` or `PUT` to an `https` address whose host is in the allowed
-  webhook hosts. The body is a JSON template whose `{{event.runId}}`, `{{event.automationId}}`, `{{event.projectId}}`
+  webhook hosts. A webhook whose host is not in that list is not saved (400 `validation_failed` at
+  `restrictions.webhookAllowedHosts`), as none of its runs could send it. A body that is not JSON once filled in is sent as plain text, which the editor says under the field. The body is a JSON template whose `{{event.runId}}`, `{{event.automationId}}`, `{{event.projectId}}`
   and `{{event.trigger}}` are filled in when it sends. A header can name one of the organisation's secrets instead of a
   value: the secret is read when the webhook sends and is never shown, stored on the run or logged. The guard refuses
   private, loopback and link-local addresses, also after a redirect. Only the status code the endpoint answered is

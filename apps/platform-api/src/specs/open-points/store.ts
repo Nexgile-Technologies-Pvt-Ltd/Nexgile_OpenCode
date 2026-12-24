@@ -172,6 +172,15 @@ export async function listPointRows(tx: OrgTx, projectId: string, query: OpenPoi
   return { rows: page, nextCursor: rows.length > query.limit && last ? encodeCursor(last) : null, counts }
 }
 
+/** IMP-7: how many oddities that wait the list of all points in `state` leaves out, as `listPointRows` does. */
+export async function newOddities(tx: OrgTx, projectId: string, state: OpenPointFilter['state'], now: Date): Promise<number> {
+  const waitedLong = new Date(now.getTime() - L.oddityDays * DAY_MS)
+  const rows = await tx.named('specs.open_points.new_oddities')<{ n: number }>`
+    select count(*)::int as n from open_points p where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.kind = 'oddity'
+      and p.state in ('open', 'proposed') and (${state === 'all'}::boolean or p.state = ${state}) and p.created_at > ${waitedLong}`
+  return rows[0]!.n
+}
+
 // ---- sides ----
 
 export interface SideRow {

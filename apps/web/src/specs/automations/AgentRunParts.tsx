@@ -4,7 +4,8 @@
  * - **Calls waiting for a person**: each call of a tool set to Confirm, with its status and, for those who may decide
  *   (the person it runs as, the project's Admins and Owners: `canDecide`), the agent's reason and the call's arguments
  *   as text. **Approve** makes the call as the person it runs as; **Reject** asks once more inline, with an optional
- *   note for the agent. Once decided, the call says by whom and what came of it.
+ *   note for the agent. Once decided, the call says by whom and what came of it. The button a person pressed is gone
+ *   then, so the focus goes on: to the note, back to **Reject** on Cancel, and to the call once it is decided.
  * - **Conversation**: the run's chat, which belongs to the person it ran as (chats are personal: nobody else opens it,
  *   project admins included). They read it here and press **Continue**, which opens it on the project's Agent page with
  *   its question box; everyone else is told whose conversation it is.
@@ -12,7 +13,7 @@
  * Arguments, reasons, notes and messages are customer content: they are shown as text (answers through the chat's own
  * Markdown, which makes no raw HTML), never as markup.
  */
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AUTOMATION_LIMITS, type AgentChatMessage, type AutomationPendingCall } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
@@ -79,8 +80,19 @@ function PendingCallItem({ call, canDecide, busy, deciding, problem, onApprove, 
   const noteChars = charCount(note)
   const noteOver = noteChars > AUTOMATION_LIMITS.pendingCallNoteChars
   const decidable = canDecide && callIsOpen(call)
+  const itemRef = useRef<HTMLLIElement>(null)
+  const noteRef = useRef<HTMLTextAreaElement>(null)
+  const rejectRef = useRef<HTMLButtonElement>(null)
+  // what this person pressed here last: nothing moves the focus of somebody who only reads
+  const pressed = useRef<'reject' | 'cancel' | 'decide' | null>(null)
+  useEffect(() => {
+    if (pressed.current === null || (pressed.current === 'decide' && decidable)) return
+    const next = { reject: noteRef, cancel: rejectRef, decide: itemRef }[pressed.current]
+    pressed.current = null
+    next.current?.focus()
+  }, [rejecting, decidable])
   return (
-    <li className="flex flex-col gap-2 rounded-md border border-border p-3" data-run-call={call.id} data-run-call-status={call.status}>
+    <li ref={itemRef} tabIndex={-1} className="flex flex-col gap-2 rounded-md border border-border p-3 outline-none focus-visible:ring-2 focus-visible:ring-accent" data-run-call={call.id} data-run-call-status={call.status}>
       <div className="flex flex-wrap items-center gap-2">
         <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm ${TONES[callStatusTone(call.status)]}`} data-run-call-badge="">
           {t(PENDING_CALL_STATUS_KEYS[call.status])}
@@ -133,10 +145,25 @@ function PendingCallItem({ call, canDecide, busy, deciding, problem, onApprove, 
       )}
       {decidable && !rejecting && (
         <div className="flex flex-wrap items-center gap-2">
-          <PrimaryButton disabled={busy} onClick={() => onApprove(call.id)} data-run-call-approve="">
+          <PrimaryButton
+            disabled={busy}
+            onClick={() => {
+              pressed.current = 'decide'
+              onApprove(call.id)
+            }}
+            data-run-call-approve=""
+          >
             {deciding ? t('specs.automations.call.approving') : t('specs.automations.call.approve')}
           </PrimaryButton>
-          <SecondaryButton disabled={busy} onClick={() => setRejecting(true)} data-run-call-reject="">
+          <SecondaryButton
+            ref={rejectRef}
+            disabled={busy}
+            onClick={() => {
+              pressed.current = 'reject'
+              setRejecting(true)
+            }}
+            data-run-call-reject=""
+          >
             {t('specs.automations.call.reject')}
           </SecondaryButton>
         </div>
@@ -146,7 +173,9 @@ function PendingCallItem({ call, canDecide, busy, deciding, problem, onApprove, 
           className="flex flex-col gap-1.5"
           onSubmit={(e) => {
             e.preventDefault()
-            if (!busy && !noteOver) onReject(call.id, note)
+            if (busy || noteOver) return
+            pressed.current = 'decide'
+            onReject(call.id, note)
           }}
           data-run-call-reject-form=""
         >
@@ -154,6 +183,7 @@ function PendingCallItem({ call, canDecide, busy, deciding, problem, onApprove, 
             {t('specs.automations.call.note')}
           </label>
           <textarea
+            ref={noteRef}
             id={`${id}-note`}
             rows={3}
             value={note}
@@ -170,7 +200,14 @@ function PendingCallItem({ call, canDecide, busy, deciding, problem, onApprove, 
             <DangerButton type="submit" disabled={busy || noteOver} data-run-call-reject-confirm="">
               {deciding ? t('specs.automations.call.rejecting') : t('specs.automations.call.rejectYes')}
             </DangerButton>
-            <SecondaryButton disabled={busy} onClick={() => setRejecting(false)} data-run-call-reject-cancel="">
+            <SecondaryButton
+              disabled={busy}
+              onClick={() => {
+                pressed.current = 'cancel'
+                setRejecting(false)
+              }}
+              data-run-call-reject-cancel=""
+            >
               {t('common.cancel')}
             </SecondaryButton>
           </div>

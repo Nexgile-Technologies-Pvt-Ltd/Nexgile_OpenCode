@@ -159,6 +159,7 @@ describe('the editor with several triggers', () => {
         fields={[]}
         canManage
         canSetRisky
+        runAsName={null}
         members={[{ userId: ANN, name: 'Ann Editor' }]}
         specs={[{ id: SPEC, title: 'Checkout' }]}
         repositories={[{ id: REPO, fullName: 'acme/api' }]}

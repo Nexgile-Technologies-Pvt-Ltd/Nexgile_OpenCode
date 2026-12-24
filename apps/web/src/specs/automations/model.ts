@@ -41,6 +41,8 @@ import {
   DEFAULT_AUTOMATION_RESTRICTIONS,
   RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS,
   SecretRef,
+  webhookHostNotAllowed,
+  WebhookUrl,
   testRecordTypeOf,
   type AgentPromptToolPolicy,
   type Automation,
@@ -705,6 +707,17 @@ export function mayTakeOver(a: Pick<Automation, 'pendingRunAs'>, userId: string 
   return Boolean(userId && a.pendingRunAs && a.pendingRunAs.userId === userId)
 }
 
+/**
+ * What a request to press Take over changes (rules.ts `nextRunAs`): `person`, the runs keep the person before until then;
+ * `limits`, they keep the narrower limits that this person agreed to; `paused`, nobody runs it until then. Null: nobody
+ * is asked.
+ */
+export function pendingTakeOver(a: Pick<Automation, 'pendingRunAs' | 'runAs' | 'state'>): 'person' | 'limits' | 'paused' | null {
+  if (!a.pendingRunAs) return null
+  if (!a.runAs || a.state === 'paused') return 'paused'
+  return a.pendingRunAs.userId === a.runAs.userId ? 'limits' : 'person'
+}
+
 /** The triggers that come with a work item (a cloud task may work on it). */
 export function hasTriggerWorkItem(type: AutomationTriggerType): boolean {
   return type === 'work_item_created' || type === 'work_item_status'
@@ -1125,6 +1138,14 @@ function orderedFields(bad: ReadonlySet<FieldKey>, triggerCount: number): FieldK
   return (['name', ...triggerKeys, ...rest] as FieldKey[]).filter((k) => bad.has(k))
 }
 
+/** The host of a webhook draft's address when its list of allowed hosts leaves it out, or null. */
+export function hostToAllow(d: AutomationDraft): string | null {
+  const url = WebhookUrl.safeParse(d.url.trim())
+  if (d.actionType !== 'webhook' || !url.success) return null
+  const host = new URL(url.data).hostname.toLowerCase()
+  return lines(d.webhookAllowedHosts).some((h) => h.toLowerCase() === host) ? null : host
+}
+
 /** The body the draft sends, checked with platform-client's shapes, or the fields that fail (in the form's order). */
 export function bodyOf(d: AutomationDraft): DraftCheck {
   const bad = new Set<FieldKey>()
@@ -1156,6 +1177,8 @@ export function bodyOf(d: AutomationDraft): DraftCheck {
     allowedSourceSlugs: lines(d.allowedSourceSlugs),
   })
   if (!restrictions.success) for (const issue of restrictions.error.issues) bad.add(fieldOfPath(['restrictions', ...issue.path.map(String)]) ?? 'maxCostUsdPerRun')
+  // a webhook to a host that is not in the list could only be refused in each run (platform-api's `checkWebhookHost`)
+  else if (action.success && webhookHostNotAllowed(action.data, restrictions.data) !== null) bad.add('webhookAllowedHosts')
   if (bad.size > 0 || !name.success || !triggerList?.success || !action.success || !restrictions.success) {
     const fields = orderedFields(bad, drafts.length)
     return { ok: false, fields: fields.length > 0 ? fields : ['triggerType'] }

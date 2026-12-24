@@ -304,6 +304,7 @@ describe('the editor of an agent prompt', () => {
         fields={[]}
         canManage
         canSetRisky={false}
+        runAsName={null}
         members={[{ userId: ANN, name: 'Ann Editor' }]}
         specs={[]}
         repositories={[]}

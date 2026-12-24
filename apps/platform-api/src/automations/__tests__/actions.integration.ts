@@ -603,7 +603,9 @@ describe('webhook', () => {
       ['https://inside.example.com/hook', ['inside.example.com']],
       ['https://other.example.com/hook', ['hooks.example.com']],
     ] as const) {
-      const { a } = await webhookAutomation('/x', { url }, [...hosts])
+      const { a } = await webhookAutomation('/x', { url }, [new URL(url).hostname])
+      // saving refuses a host that is not in the list; what the runs may reach is what their person agreed to, which can be less
+      await w.t.admin`update automations set accepted_restrictions = jsonb_set(accepted_restrictions, '{webhookAllowedHosts}', ${[...hosts] as never}::jsonb) where id = ${a.id}`
       const run = await runNow(a.id, P.admin)
       const before = received.length
       await act(run.id)

@@ -787,6 +787,23 @@ describe('the agent', () => {
     p = mine
   })
 
+  test('the list of all points says how many oddities that wait it leaves out', async () => {
+    const mine = p
+    p = await aProject()
+    const young = await added(p, { title: 'Young' })
+    await kept(p, { title: 'Stays' })
+    await agent(async (call) => {
+      const all = await call('list_open_points', { project: p.key })
+      expect([all.structuredContent.points, all.structuredContent.total]).toEqual([[], 0])
+      expect(textOf(all)).toContain('Not in this list: 1 oddity of the code that nobody decided yet. It counts as an open point too: call again with kind oddity for it.')
+      expect(textOf(await call('list_open_points', { project: p.key, state: 'proposed' }))).not.toContain('Not in this list')
+      const asked = await call('list_open_points', { project: p.key, kind: 'oddity' })
+      expect(asked.structuredContent.points.map((x: { key: string }) => x.key)).toEqual([young.key])
+      expect(textOf(asked)).not.toContain('Not in this list')
+    })
+    p = mine
+  })
+
   test('switched off it is told so, and writes nothing', async () => {
     const res = await agent((call) => call('propose_open_point', { ...oddity, title: 'While off' }), off)
     expect([res.structuredContent.code, res.structuredContent.details]).toEqual(['feature_disabled', { flag: 'specs.oddities' }])

@@ -214,6 +214,9 @@ describe('create and read', () => {
       [{ name: 'n'.repeat(121) }, 'name'],
       [{ restrictions: { webhookAllowedHosts: Array.from({ length: 21 }, (_, i) => `h${i}.example.test`) } }, 'restrictions.webhookAllowedHosts'],
       [{ action: { ...WEBHOOK, bodyTemplate: 'x'.repeat(16 * 1024 + 1) } }, 'action.bodyTemplate'],
+      // a webhook whose host is not in the list could only be refused in each of its runs
+      [{ action: WEBHOOK }, 'restrictions.webhookAllowedHosts'],
+      [{ action: WEBHOOK, restrictions: { webhookAllowedHosts: ['example.test', 'other.example.test'] } }, 'restrictions.webhookAllowedHosts'],
     ]
     for (const [over, path] of cases) {
       const [status, code, details] = await field(over)
@@ -242,6 +245,10 @@ describe('create and read', () => {
     // the organisation's admin acts as the project's admin; the project owner too
     const hook = await made(P.admin, p.id, { name: 'Webhook', action: WEBHOOK, restrictions: { webhookAllowedHosts: ['hooks.example.test'] } })
     expect(hook.action).toEqual({ ...WEBHOOK, method: 'POST' })
+    for (const change of [{ action: { ...WEBHOOK, url: 'https://elsewhere.example.test/a' } }, { restrictions: { webhookAllowedHosts: [] } }]) {
+      const refused = await patchA(P.admin, hook.id, change)
+      expect([refused.status, refused.body.error.details[0].path]).toEqual([400, 'body.restrictions.webhookAllowedHosts'])
+    }
     expect((await createAs(P.owner, p.id, { action: TASK, restrictions: { mayOpenPullRequests: true } })).status).toBe(201)
 
     // an Editor renames it, changes its trigger and narrows its hosts: fine

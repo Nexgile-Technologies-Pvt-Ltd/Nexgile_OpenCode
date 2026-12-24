@@ -16,7 +16,7 @@ import type { OpenPoint, OpenPointEvent } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { ApiError } from '../../http/errors.ts'
 import { OPEN_POINTS_FLAG } from '../../specs/open-points/service.ts'
-import { historyOf, listPointRows, pointsFor, readPoint } from '../../specs/open-points/store.ts'
+import { historyOf, listPointRows, newOddities, pointsFor, readPoint } from '../../specs/open-points/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { authorizeAction, documentUrl, findOne, findSpec, findVisibleProject, inOrg, organisationsOf, projectUrl, requireScope } from './lookup.ts'
@@ -48,7 +48,7 @@ export const listOpenPointsTool = defineSpecsTool('list_open_points', async (dep
       const row = await readPoint(tx, projectId, Number(input.point.slice('OP-'.length)))
       if (!row) throw new McpToolFailure('not_found', `The project ${projectKey} has no open point ${input.point}.`)
       const history = (await historyOf(tx, row.id)).slice(-SPECS_MCP_LIMITS.openPointHistory)
-      return { points: await pointsFor(tx, reader, projectId, [row]), history, total: 1, nextCursor: null }
+      return { points: await pointsFor(tx, reader, projectId, [row]), history, total: 1, nextCursor: null, oddities: 0 }
     }
     const spec = input.spec === undefined ? null : await findSpec(tx, projectId, input.spec)
     if (input.spec !== undefined && !spec) throw new McpToolFailure('not_found', `The project ${projectKey} has no spec ${input.spec}.`)
@@ -64,7 +64,9 @@ export const listOpenPointsTool = defineSpecsTool('list_open_points', async (dep
       throw err
     })
     const total = state === 'all' ? Object.values(page.counts).reduce((a, b) => a + b, 0) : page.counts[state]
-    return { points: await pointsFor(tx, reader, projectId, page.rows), history: null, total, nextCursor: page.nextCursor }
+    // IMP-7: the list of all points leaves out the oddities that wait for less than 30 days; the agent hears of them
+    const oddities = input.kind || spec || input.document ? 0 : await newOddities(tx, projectId, state, new Date(deps.app.now()))
+    return { points: await pointsFor(tx, reader, projectId, page.rows), history: null, total, nextCursor: page.nextCursor, oddities }
   })
 
   const base = `${projectUrl(deps, found.org.slug, projectKey)}/open-points`
@@ -120,6 +122,7 @@ export const listOpenPointsTool = defineSpecsTool('list_open_points', async (dep
   ])
   const text = lines.length > 0 ? [`Open points of ${projectKey} (${read.total}):`, ...lines] : [`${projectKey} has no open point that matches.`]
   for (const e of history ?? []) if (e.body) text.push(`- ${e.at.slice(0, 10)}, ${oneLine(e.by ?? 'someone')}: ${oneLine(e.body)}`)
+  if (read.oddities > 0) text.push(`Not in this list: ${read.oddities === 1 ? '1 oddity of the code that nobody decided yet. It counts as an open point too: call again with kind oddity for it.' : `${read.oddities} oddities of the code that nobody decided yet. They count as open points too: call again with kind oddity for them.`}`)
   if (read.nextCursor) text.push(`${read.total - points.length} more in all: call again with cursor.`)
   return { result: { project: { id: projectId, key: projectKey, name }, points, total: read.total, nextCursor: read.nextCursor, ...(history ? { history } : {}) }, text: text.join('\n') }
 })
