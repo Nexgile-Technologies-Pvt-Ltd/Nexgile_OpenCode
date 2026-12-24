@@ -2161,6 +2161,7 @@
   "cloud.workspace.error.unknown": "The workspace could not start.",
   "cloud.workspace.gone": "That workspace no longer exists. It was deleted, maybe in another tab or by an admin.",
   "cloud.workspace.gone_personalSpace": "That workspace no longer exists. It was deleted, maybe in another tab.",
+  "cloud.workspace.ownerOnlyRefused": "Only the workspace's owner can change this, so that change was not made.",
   "cloud.workspace.reason.idle": "Stopped after a while without activity",
   "cloud.workspace.reason.owner_changed": "Stopped because its owner changed",
   "cloud.workspace.reason.owner_left": "Stopped because its owner left the organisation",

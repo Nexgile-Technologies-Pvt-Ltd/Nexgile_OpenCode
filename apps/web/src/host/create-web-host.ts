@@ -20,7 +20,8 @@
  *
  * A call the gateway or the runner refuses for the person's workspace role (`FORBIDDEN_ROLE`, a viewer's change,
  * WEB-05 step 5) shows the `cloud.workspace.viewOnlyRefused` toast and still rejects, so the screen that made it
- * keeps its own handling; it is never an error screen. What a chat's screens send by themselves has no toast
+ * keeps its own handling; it is never an error screen. An editor's refusal says what only the owner may change, and the
+ * browser's own refusals (somebody else has it) have none (`role-refusal.ts`). What a chat's screens send by themselves has no toast
  * (`screen-commands.ts`). On an AI connection or sign-in channel the toast says
  * `cloud.ai.ownerManages` instead (WEB-06, D11), or the organisation's rule for its shared connections (WEB-17), and
  * the runner's AI connection refusals reach the screens worded by key (`ai-error-keys.ts`). The provider sign-ins are the web's own flows (`sign-ins.ts`, WEB-06 step 5).
@@ -66,6 +67,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { FileStat } from '@nexgile/shared/protocol'
 import { downloadBytes } from '@/lib/browser-download'
 import { isForbiddenRole } from '@/lib/feature-disabled'
+import { roleRefusalKey } from './role-refusal'
 import { isScreenCommand } from './screen-commands'
 import type { PlatformClient } from '@nexgile/platform-client'
 import { createLargeFiles, type LargeFiles, type LargeFilesDeps, type PlatformWorkspace } from './files/large-files'
@@ -227,7 +229,8 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
       client.invoke(channel, ...args).catch((error: unknown) => {
         if (goingAway(error)) return new Promise<never>(() => {})
         if (isForbiddenRole(error) && !isScreenCommand(channel, args)) {
-          page.toast({ id: VIEW_ONLY_TOAST_ID, kind: 'error', message: i18n.t(isAiConnectionChannel(channel) ? aiRoleRefusalKey(error) : 'cloud.workspace.viewOnlyRefused', hostWording()) })
+          const words = isAiConnectionChannel(channel) ? aiRoleRefusalKey(error) : roleRefusalKey(channel, error)
+          if (words) page.toast({ id: VIEW_ONLY_TOAST_ID, kind: 'error', message: i18n.t(words, hostWording()) })
         }
         return Promise.reject(error)
       }),

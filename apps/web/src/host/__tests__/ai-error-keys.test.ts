@@ -108,7 +108,7 @@ describe('the web host words every AI connection answer', () => {
     for (const method of AI_RESULT_METHODS) expect(typeof a[method], method).toBe('function')
   })
 
-  test('a refusal for the person\'s role on an AI channel says only the owner changes AI connections; elsewhere the view-only words', async () => {
+  test('a refusal for the person\'s role on an AI channel says only the owner changes AI connections; elsewhere the general words', async () => {
     const page = new FakePage()
     const { api, client } = setupHost({ kind: 'cloud-runner', page })
     client.invoke = (() => Promise.reject(Object.assign(new Error('Your workspace role cannot use this channel (it needs owner).'), { code: 'FORBIDDEN_ROLE' }))) as typeof client.invoke
@@ -117,7 +117,7 @@ describe('the web host words every AI connection answer', () => {
     await expect(api.getLlmConnectionApiKey('slug')).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
     expect(page.toasts.at(-1)?.message).toBe('Only the workspace\'s owner can change AI connections.')
     await expect(api.getWorkspaces()).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
-    expect(page.toasts.at(-1)?.message).toBe('You can only view this workspace, so that change was not made.')
+    expect(page.toasts.at(-1)?.message).toBe('Only the workspace\'s owner can change this, so that change was not made.')
   })
 
   test('WEB-17: the organisation\'s refusals say its rule, by the runner\'s exact text; any other role refusal the owner\'s words', async () => {
