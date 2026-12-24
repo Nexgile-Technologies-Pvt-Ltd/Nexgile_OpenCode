@@ -8,7 +8,7 @@ import type { AgentReadiness } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { AgentSetupCardView, makeDefaultConnection, setupCardOf, type SetupClient } from '../AgentSetupCard'
 import { NOT_READY_PROBLEMS } from '../model'
-import { agentMayStart, createReadinessStore, needsSetup, noteAgentRefusal, readinessStoreFor, type ReadinessClient } from '../readiness'
+import { agentMayStart, createReadinessStore, guestMayAsk, needsSetup, noteAgentRefusal, readinessStoreFor, type ReadinessClient } from '../readiness'
 
 const readiness = (o: Partial<AgentReadiness> = {}): AgentReadiness => ({ ready: false, reason: 'no_default_connection', canFix: true, connection: null, ...o })
 const HREF = '/o/acme-dev/settings/ai'
@@ -153,6 +153,16 @@ describe('the readiness store', () => {
     expect(calls).toHaveLength(1)
     expect(calls[0]).toEqual({ route: 'specs.agentJobs.readiness', input: { params: { orgId: 'o1', projectId: 'p1' } } })
     expect(needsSetup(store.snapshot())).toBe(true)
+  })
+
+  test("the question box on a project's home: always a member's, a guest's only once the organisation is known to allow it", () => {
+    const loaded = (r: AgentReadiness) => ({ status: 'loaded' as const, readiness: r })
+    const idle = { status: 'idle' as const, readiness: null }
+    expect(guestMayAsk(undefined, idle)).toBe(true)
+    expect(guestMayAsk(undefined, loaded(readiness()))).toBe(true)
+    expect(guestMayAsk(true, idle)).toBe(false)
+    expect(guestMayAsk(true, loaded(readiness({ reason: 'guests_off', canFix: false })))).toBe(false)
+    expect(guestMayAsk(true, loaded(readiness({ ready: true, reason: null })))).toBe(true)
   })
 
   test('a failed read keeps the last answer and says failed; the agent then works as before', async () => {

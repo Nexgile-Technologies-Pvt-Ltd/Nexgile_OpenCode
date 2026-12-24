@@ -18,5 +18,11 @@ export const GUEST_PAGES: ReadonlySet<SpecsRoute['page']> = new Set<SpecsRoute['
 
 export const GUEST_TABS: ReadonlySet<ProjectTab> = new Set<ProjectTab>([...PART_TABS, 'openPoints'])
 
+/**
+ * The pages with a text that is written live. When the person's access ends they stay open: the editor says so itself and
+ * keeps the words it could not save, for copying. Every other page of the project becomes the not-found page.
+ */
+export const LIVE_TEXT_PAGES: ReadonlySet<SpecsRoute['page']> = new Set<SpecsRoute['page']>(['spec', 'contract', 'projectDoc', 'designDoc', 'designComponent', 'feature', 'skill'])
+
 /** The page that shows, for `WithProject`, which knows the project; null outside the Specs area (tests). */
 export const SpecsPageContext = createContext<SpecsRoute['page'] | null>(null)

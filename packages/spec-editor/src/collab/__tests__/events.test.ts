@@ -79,6 +79,21 @@ describe('subscribeProjectEvents', () => {
     expect(statuses).toEqual(['connecting', 'open', 'closed'])
   })
 
+  test('tells each subscriber when the server refused the stream, and not when a connection dropped', () => {
+    FakeEventSource.made = []
+    const refused: string[] = []
+    const first = subscribeProjectEvents(ORG, PROJECT, () => {}, { EventSource: FakeEventSource, onRefused: () => refused.push('first') })
+    const second = subscribeProjectEvents(ORG, PROJECT, () => {}, { EventSource: FakeEventSource, onRefused: () => refused.push('second') })
+    const es = FakeEventSource.made[0] as FakeEventSource
+    es.open()
+    es.drop()
+    expect(refused).toEqual([])
+    es.fail()
+    expect(refused).toEqual(['first', 'second'])
+    first.close()
+    second.close()
+  })
+
   test('a dropped connection is the browser’s to resume; an error answer makes a new source with ?lastEventId= after a backoff', async () => {
     FakeEventSource.made = []
     const seen: string[] = []

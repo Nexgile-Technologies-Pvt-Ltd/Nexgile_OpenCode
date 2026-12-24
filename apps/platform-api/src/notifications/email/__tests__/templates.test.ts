@@ -207,6 +207,19 @@ describe('what a guest of an organisation is sent (SGN-2)', () => {
   })
 })
 
+test('an invitation to a whole project says project; one to a document says document (SGN-10)', () => {
+  const invited = (data: object) => renderEmail('guest.invitation_received', { ...SAMPLE_PAYLOADS['guest.invitation_received'], role: 'viewer', ...data }, ctxRecording().ctx)
+  for (const inviterName of ['Sam Rivera', null]) {
+    const project = invited({ wholeProject: true, inviterName })
+    expect(project.subject).toBe(`${inviterName ?? SAMPLE_ORG.name} invited you to a project on Nexgile`)
+    expect(project.text).toContain('Open the project')
+    expect(project.text).not.toMatch(/a document|the document/)
+    const document = invited({ inviterName })
+    expect(document.subject).toBe(`${inviterName ?? SAMPLE_ORG.name} shared a document with you on Nexgile`)
+    expect(document.text).toContain('Open the document')
+  }
+})
+
 describe('every type', () => {
   test('has a template; renders with sample data; every key it uses is in en.json (i18next plural forms included)', () => {
     expect(Object.keys(EMAIL_TEMPLATES).sort()).toEqual([...TYPES].sort())

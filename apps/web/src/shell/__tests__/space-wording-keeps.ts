@@ -148,6 +148,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
 
   // Before sign-in
   'web.browser.unsupported.report': 'signedOut',
+  'web.signIn.company.again': 'signedOut',
   'web.signIn.description': 'signedOut',
   'web.signIn.error.seats_full': 'signedOut',
   'web.signIn.error.sso_unavailable': 'signedOut',
@@ -379,6 +380,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.email.guest.invitation_received.body_commenter': 'otherSpace',
   'web.notifications.email.guest.invitation_received.body_viewer': 'otherSpace',
   'web.notifications.email.guest.invitation_received.subject_anonymous': 'otherSpace',
+  'web.notifications.email.guest.invitation_received.subject_project_anonymous': 'otherSpace',
   'web.notifications.email.layout.reason_guest': 'otherSpace',
   // SGN-10: a guest of a whole project, and a member with a last day: a personal space has neither
   'specs.guests.invite.givesProjectHint': 'team',

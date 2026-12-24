@@ -149,8 +149,9 @@ visits its sign-out page; otherwise you land on **Sign in**. Signing out clears 
 - The token that protects changes (CSRF) is kept in the page's memory only, and fetched again after a reload.
 - Only an invitation that waits for a sign-in is written to the tab's `sessionStorage` (`nexgile.web.pendingInvitation`
   for one to an organisation, `nexgile.web.pendingGuestInvitation` for a guest's), and it is removed when the invitation
-  page reads it back. Nothing else about the session goes into `localStorage`,
-  `sessionStorage` or IndexedDB.
+  page reads it back. The time at which the tab last went to a company's sign-in is kept there too
+  (`nexgile.web.companySignInAt`, no address), so that the page can offer the code when you come back. Nothing else about
+  the session goes into `localStorage`, `sessionStorage` or IndexedDB.
 
 ## When something goes wrong
 

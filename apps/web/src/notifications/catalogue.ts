@@ -54,8 +54,15 @@ export function descriptionKeyOf(type: string): string {
 }
 
 /** Payload fields that name what a notification is about, in the order they are tried. */
-const SUBJECT_FIELDS = ['title', 'workspaceName', 'memberName', 'name', 'label', 'planName', 'sourceName'] as const
+const SUBJECT_FIELDS = ['title', 'workspaceName', 'memberName', 'name', 'label', 'planName', 'sourceName', 'automationName', 'providerName', 'programme', 'domain'] as const
+/** Payload fields with the key of one thing of a project, such as PAY-12. */
+const THING_FIELDS = ['itemKey', 'pointKey', 'caseKey', 'bugKey', 'requestKey', 'themeKey'] as const
 const MAX_SUBJECT = 200
+
+const textOf = (payload: Record<string, unknown>, field: string): string | null => {
+  const value = payload[field]
+  return typeof value === 'string' && value.trim() ? value.trim().slice(0, MAX_SUBJECT) : null
+}
 
 /**
  * The short text shown under a notification's title: the thread's title, the workspace's or
@@ -66,10 +73,34 @@ export function subjectOf(payload: unknown): string | null {
   if (!payload || typeof payload !== 'object') return null
   const record = payload as Record<string, unknown>
   for (const field of SUBJECT_FIELDS) {
-    const value = record[field]
-    if (typeof value === 'string' && value.trim()) return value.trim().slice(0, MAX_SUBJECT)
+    const value = textOf(record, field)
+    if (value) return value
   }
   return null
+}
+
+/**
+ * Which thing of a project a notification is about when it carries no name: the key of a work item, an open point or a
+ * test case, or the document of a spec. Payloads hold keys in place of titles, and "A work item was assigned to you"
+ * without its key says nothing.
+ */
+export function referenceOf(payload: unknown): string | null {
+  if (!payload || typeof payload !== 'object') return null
+  const record = payload as Record<string, unknown>
+  const project = textOf(record, 'projectKey')
+  for (const field of THING_FIELDS) {
+    const key = textOf(record, field)
+    if (key) return project && !key.startsWith(`${project}-`) ? `${project} · ${key}` : key
+  }
+  const place = [textOf(record, 'specSlug'), textOf(record, 'fileName')].filter(Boolean)
+  return place.length > 0 ? [project, ...place].filter(Boolean).join(' · ') : null
+}
+
+/** The two short lines under a notification's title: what it is about, and what became of it. The project alone when there is neither. */
+export function linesOf(item: { type: string; payload: unknown }, words: { somebody: string; locale: string }): { subject: string | null; detail: NotificationDetail | null } {
+  const detail = detailOf(item, words)
+  const project = item.payload && typeof item.payload === 'object' && !detail ? textOf(item.payload as Record<string, unknown>, 'projectKey') : null
+  return { subject: subjectOf(item.payload) ?? referenceOf(item.payload) ?? project, detail }
 }
 
 export interface NotificationDetail {
@@ -84,7 +115,8 @@ const personName = (value: unknown, somebody: string): string => (typeof value =
 
 /**
  * SGN-8: what a deputy reads with an item, in the words of its email: what became of them standing in for somebody, or
- * that a request is theirs because they do. RPO-7.3: what a long recovery run waits for. Null for every other item.
+ * that a request is theirs because they do. RPO-7.3: what a long recovery run waits for. The items about people and about a
+ * number of things (`COUNTED`) say who and how many, in the words of their email. Null for every other item.
  */
 export function detailOf(item: { type: string; payload: unknown }, { somebody, locale }: { somebody: string; locale: string }): NotificationDetail | null {
   if (!item.payload || typeof item.payload !== 'object') return null
@@ -94,6 +126,8 @@ export function detailOf(item: { type: string; payload: unknown }, { somebody, l
     return key ? { key, values: { name: personName(payload.you === 'deputy' ? payload.personName : payload.deputyName, somebody), from: day(payload.from, locale), until: day(payload.until, locale) } } : null
   }
   if (item.type.startsWith('specs.recovery_run.')) return recoveryDetail(item.type, payload)
+  const counted = Object.hasOwn(COUNTED, item.type) ? COUNTED[item.type]!(payload, { somebody, locale }) : null
+  if (counted) return counted
   if (payload.standsInFor === undefined) return null
   return { key: 'web.notifications.inbox.standsInFor', values: { name: personName(payload.standsInFor, somebody) } }
 }
@@ -122,4 +156,51 @@ const DEPUTY_KEYS: Readonly<Record<string, string>> = {
   'person.set': 'web.notifications.email.specs.deputy.person.set.subject',
   'person.changed': 'web.notifications.email.specs.deputy.person.changed.subject',
   'person.ended': 'web.notifications.email.specs.deputy.person.ended.subject',
+}
+
+const EMAIL = 'web.notifications.email'
+
+/** A detail in the words of an email's subject, with the number the payload has in `field`; null when it has none. */
+const counting = (key: string, field = 'count') => (payload: Record<string, unknown>, { somebody }: { somebody: string }): NotificationDetail | null => {
+  const count = payload[field]
+  if (typeof count !== 'number') return null
+  return { key: `${EMAIL}.${key}.subject`, values: { count, projectKey: textOf(payload, 'projectKey') ?? '', actorName: personName(payload.actorName, somebody), days: typeof payload.days === 'number' ? payload.days : 0 } }
+}
+
+/** GOV-1: an exception from a standard's rule, by the number of the rule; what the rule says is on the page. */
+const exceptionDetail = (kind: string) => (payload: Record<string, unknown>, { locale }: { locale: string }): NotificationDetail | null => {
+  const ruleNumber = textOf(payload, 'ruleNumber')
+  return ruleNumber ? { key: `${EMAIL}.specs.standards.${kind}.subject`, values: { ruleNumber, projectKey: textOf(payload, 'projectKey') ?? '', until: day(payload.until, locale) } } : null
+}
+
+const HANDOVER_KINDS: ReadonlySet<unknown> = new Set(['passed', 'asked', 'declined'])
+
+/** Items whose payload has a number or a person and neither a name nor a key: their title alone does not say what happened. */
+const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
+  'handover.left': (payload, { somebody }) => typeof payload.count === 'number' ? { key: `${EMAIL}.handover.left.subject`, values: { count: payload.count, name: personName(payload.personName, somebody) } } : null,
+  'handover.passed_on': (payload, { somebody }) => HANDOVER_KINDS.has(payload.kind) && typeof payload.count === 'number'
+    ? { key: `${EMAIL}.handover.${String(payload.kind)}.subject`, values: { count: payload.count, actorName: personName(payload.actorName, somebody) } }
+    : null,
+  'guest.document_added': (payload, { somebody }) => typeof payload.documents === 'number' ? { key: `${EMAIL}.guest.document_added.subject`, values: { count: payload.documents, inviterName: personName(payload.inviterName, somebody) } } : null,
+  'guest.project_added': (payload, { somebody }) => textOf(payload, 'projectName') ? { key: `${EMAIL}.guest.project_added.subject`, values: { projectName: textOf(payload, 'projectName')!, inviterName: personName(payload.inviterName, somebody) } } : null,
+  'guest.invitation_accepted': (payload, { somebody }) => ({ key: `${EMAIL}.guest.invitation_accepted.subject`, values: { guestName: textOf(payload, 'guestName') ?? textOf(payload, 'domain') ?? somebody } }),
+  'guest.access_ending': (payload, { somebody, locale }) => ({ key: `${EMAIL}.guest.access_ending.subject`, values: { name: textOf(payload, 'guestName') ?? textOf(payload, 'domain') ?? somebody, projectKey: textOf(payload, 'projectKey') ?? '', date: day(payload.endsOn, locale) } }),
+  'guest.access_paused': counting('guest.access_paused', 'guests'),
+  'guest.review_due': counting('guest.review_due', 'guests'),
+  'member.access_ending': (payload, { locale }) => day(payload.endsOn, locale) ? { key: 'web.notifications.inbox.lastDay', values: { date: day(payload.endsOn, locale) } } : null,
+  'specs.question_set.sent': counting('specs.question_set.sent'),
+  'specs.question_set.reminder': counting('specs.question_set.reminder'),
+  'specs.rule_checks.sent': counting('specs.rule_checks.sent'),
+  'specs.rule_checks.reminder': counting('specs.rule_checks.reminder'),
+  'specs.expert_interview.sent': counting('specs.expert_interview.sent'),
+  'specs.expert_interview.done': counting('specs.expert_interview.done'),
+  'specs.source_questions.reminder': counting('specs.source_questions.reminder'),
+  'specs.source.changed': counting('specs.source.changed'),
+  'specs.controls.went_back': counting('specs.controls.went_back'),
+  'specs.release_fixes.missing': counting('specs.release_fixes.missing', 'fixes'),
+  'specs.standards.exception_requested': exceptionDetail('exception_requested'),
+  'specs.standards.exception_decided': (payload, words) => exceptionDetail(payload.decision === 'approved' ? 'exception_approved' : 'exception_rejected')(payload, words),
+  'specs.standards.exception_ending': exceptionDetail('exception_ending'),
+  'specs.new_code.weekly': counting('specs.new_code.weekly', 'fresh'),
+  'specs.new_code.waiting': counting('specs.new_code.waiting', 'folders'),
 }

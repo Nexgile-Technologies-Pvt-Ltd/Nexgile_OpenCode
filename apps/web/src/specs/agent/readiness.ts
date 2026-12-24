@@ -40,6 +40,14 @@ export function needsSetup(state: ReadinessState, use: AgentUse = 'jobs'): boole
   return r !== null && !r.ready && !(use === 'chat' && r.reason === 'feature_disabled')
 }
 
+/**
+ * Whether the project's home offers its question box: always to a member (without a connection the drawer says who sets it
+ * up), to a guest only once the platform says that the organisation lets its guests ask.
+ */
+export function guestMayAsk(guest: boolean | undefined, state: ReadinessState): boolean {
+  return !guest || (state.readiness !== null && state.readiness.reason !== 'guests_off')
+}
+
 export function createReadinessStore(client: ReadinessClient, orgId: string, projectId: string): ReadinessStore {
   let state: ReadinessState = IDLE
   let running: Promise<ReadinessState> | null = null

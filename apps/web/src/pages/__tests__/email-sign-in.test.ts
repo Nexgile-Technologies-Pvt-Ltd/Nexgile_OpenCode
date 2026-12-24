@@ -10,6 +10,7 @@ import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, type Answer, type RecordedRequest } from '../../shell/__tests__/fake-fetch'
 import {
   cleanCode,
+  companySignInAgain,
   codeFromHash,
   codeProblemKey,
   FALLBACK_METHODS,
@@ -99,6 +100,21 @@ describe('asking for a code', () => {
     const { c, requests } = client(() => ({ status: 200, body: { method: 'sso' } }))
     expect(await startEmailSignIn(c, 'ada@acme.example', '/o/acme/specs')).toEqual({ kind: 'sso', url: '/api/v1/auth/sign-in?returnTo=%2Fo%2Facme%2Fspecs&loginHint=ada%40acme.example' })
     expect(requests.map(r => r.path)).toEqual([DISCOVER])
+  })
+
+  test('back from the company’s sign-in: the code is offered too, and asking for it skips the discovery', async () => {
+    const map = new Map<string, string>()
+    const store = { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value) }
+    const minute = 60_000
+    expect(companySignInAgain(store, 100 * minute)).toBe(false)
+    expect(companySignInAgain(store, 103 * minute)).toBe(true)
+    expect(companySignInAgain(store, 120 * minute)).toBe(false)
+    expect([...map.values()].join()).not.toContain('@')
+    expect(companySignInAgain(null)).toBe(false)
+
+    const { c, requests } = client(r => (r.path === DISCOVER ? { status: 200, body: { method: 'sso' } } : { status: 200, body: { expiresInSeconds: 600 } }))
+    expect((await startEmailSignIn(c, 'ada@acme.example', '/', { byCode: true })).kind).toBe('sent')
+    expect(requests.map(r => r.path)).toEqual([START])
   })
 
   test('a discovery that fails still sends the code', async () => {

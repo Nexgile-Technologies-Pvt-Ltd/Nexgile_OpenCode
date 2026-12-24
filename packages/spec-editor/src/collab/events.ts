@@ -47,6 +47,11 @@ export interface SubscribeProjectEventsOptions {
   /** Resume after this event id (a page that kept the last one it saw). */
   lastEventId?: string
   onStatus?: (s: ProjectEventsStatus) => void
+  /**
+   * Called each time the server answered an error in place of the stream. A browser does not tell which one: the
+   * person's access to the project may be over, so a page that must not stay open then asks the server again.
+   */
+  onRefused?: () => void
   /** The EventSource class (default: `globalThis.EventSource`). */
   EventSource?: EventSourceFactory
   /** Backoff between new connections after an error (default 1 s to 30 s, with jitter). */
@@ -90,6 +95,7 @@ export function projectEventsUrl(baseUrl: string, orgId: string, projectId: stri
 interface StreamListener {
   onEvent(e: ProjectEvent): void
   onStatus(s: ProjectEventsStatus): void
+  onRefused(): void
 }
 
 function openStream(ES: EventSourceFactory, orgId: string, projectId: string, opts: SubscribeProjectEventsOptions, to: StreamListener): { close(): void } {
@@ -124,6 +130,7 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
         es.close()
         source = null
         timer = setTimeout(connect, backoffDelay(attempt++, min, max, opts.random))
+        to.onRefused()
       }
       to.onStatus('reconnecting')
     }
@@ -176,9 +183,10 @@ export function subscribeProjectEvents(orgId: string, projectId: string, onEvent
   const ES = opts.EventSource ?? (globalThis as { EventSource?: EventSourceFactory }).EventSource
   if (!ES) throw new Error('subscribeProjectEvents: no EventSource in this environment')
   const status = (s: ProjectEventsStatus) => opts.onStatus?.(s)
+  const refused = () => opts.onRefused?.()
 
   if (opts.lastEventId !== undefined) {
-    const own = openStream(ES, orgId, projectId, opts, { onEvent, onStatus: status })
+    const own = openStream(ES, orgId, projectId, opts, { onEvent, onStatus: status, onRefused: refused })
     let closed = false
     return {
       close() {
@@ -193,7 +201,7 @@ export function subscribeProjectEvents(orgId: string, projectId: string, onEvent
   const key = projectEventsUrl(opts.baseUrl ?? '', orgId, projectId, null)
   let byUrl = shared.get(ES)
   if (!byUrl) shared.set(ES, (byUrl = new Map()))
-  const me: StreamListener = { onEvent, onStatus: status }
+  const me: StreamListener = { onEvent, onStatus: status, onRefused: refused }
   let entry = byUrl.get(key)
   if (entry) {
     entry.listeners.add(me)
@@ -208,6 +216,7 @@ export function subscribeProjectEvents(orgId: string, projectId: string, onEvent
         made.status = s
         tellEach(made.listeners, (l) => l.onStatus(s))
       },
+      onRefused: () => tellEach(made.listeners, (l) => l.onRefused()),
     })
   }
   const mine = entry

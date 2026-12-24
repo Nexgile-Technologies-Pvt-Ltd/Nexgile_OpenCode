@@ -51,14 +51,15 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_CONTROL, SPECS_PAGE, SPECS_PANEL } from '../components/SpecsScreen'
-import { useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
+import { useProjectAccess, useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
 import type { ListSnapshot } from '../list-store'
 import { agentDrawerSnapshot, openAgentDrawer, questionContext } from '../agent/chat/drawer-state'
+import { guestMayAsk, useAgentReadiness } from '../agent/readiness'
 import { GET_STARTED_SOURCE, runUnderWay, startGetStarted } from '../agent/chat/get-started'
 import { GetStartedBlock, useWorkflowView } from '../agent/chat/GetStarted'
 import { chatStoreFor } from '../agent/chat/store'
 import { peopleOf } from '../areas/model'
-import { GUEST_PAGES, PART_PAGES, SpecsPageContext } from '../areas/places'
+import { GUEST_PAGES, LIVE_TEXT_PAGES, PART_PAGES, SpecsPageContext } from '../areas/places'
 import { AREA_WORDS, areaRequest, areasShown } from '../home/areas'
 import { AreaSteps } from '../home/AreaSteps'
 import { ChecklistBlock, ShowChecklistButton, useChecklistState } from '../home/ChecklistBlock'
@@ -253,6 +254,8 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   const checklist = home.status === 'ready' && !part ? home.home.checklist : null
   // RPL-4: the next step of each area of a product partly built, partly new
   const areas = home.status === 'ready' && !part ? home.home.areas : null
+  // SGN-10: an organisation lets its guests use the agent or not; without it their home asks nothing
+  const agentForGuest = useAgentReadiness(org.guest ? platform : null, org.orgId, project.id)
   // the drawer's chat store (shared with the Agent page), made when the person asks: a page view reads no chats
   const agent = useCallback((): HomeAgent => ({
     chat: chatStoreFor(platform, { orgId: org.orgId, projectId: project.id }),
@@ -320,15 +323,17 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         }}
         onRefresh={() => void refreshHome()}
       />
-      <HomeAsk
-        place={place}
-        prompts={home.status === 'ready' ? home.home.prompts : null}
-        onAsk={(text, from) => askFromHome(agent(), text, from)}
-        onPrompt={(prompt, from) => {
-          const words = PROMPT_WORDS[prompt].prompt
-          if (words) void fillFromHome(agent(), t(words), from)
-        }}
-      />
+      {guestMayAsk(org.guest, agentForGuest) && (
+        <HomeAsk
+          place={place}
+          prompts={home.status === 'ready' ? home.home.prompts : null}
+          onAsk={(text, from) => askFromHome(agent(), text, from)}
+          onPrompt={(prompt, from) => {
+            const words = PROMPT_WORDS[prompt].prompt
+            if (words) void fillFromHome(agent(), t(words), from)
+          }}
+        />
+      )}
       <div className="grid min-w-0 gap-6 md:grid-cols-2">
         <NeedsAttentionView snapshot={home} place={place} now={Date.now()} locale={i18n.language || 'en'} onRetry={() => void refreshHome()} />
         <ContinueView entries={recents} now={Date.now()} locale={i18n.language || 'en'} />
@@ -418,7 +423,8 @@ export interface ProjectControls {
 export function WithProject({ projectKey, client = platform, render }: { projectKey: string; client?: SpecsClient; render(org: CurrentOrg, project: SpecProjectDetail, controls: ProjectControls): ReactElement }) {
   const org = useCurrentOrg()
   const page = useContext(SpecsPageContext)
-  const { state, reload, replace } = useSpecsProject(org.orgId, projectKey, client)
+  const { state, reload, checkAccess, replace } = useSpecsProject(org.orgId, projectKey, client)
+  useProjectAccess(org.orgId, state.status === 'ready' && !(page && LIVE_TEXT_PAGES.has(page)) ? state.project.id : null, () => void checkAccess())
   if (state.status === 'notFound') return <NotFoundPage />
   if (state.status === 'loading') return <ProjectLoading orgSlug={org.slug} />
   if (state.status === 'error') {

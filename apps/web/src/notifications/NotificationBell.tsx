@@ -19,7 +19,7 @@ import { useScrollableMenu } from '../shell/menu-scroll'
 import { navigateShell, useShellPath } from '../shell/router'
 import { useKnownSession } from '../shell/session'
 import { wordingOfSpace } from '../shell/space-wording'
-import { detailOf, subjectOf, titleKeyOf } from './catalogue'
+import { linesOf, titleKeyOf } from './catalogue'
 import { badgeText, relativeTime } from './format'
 import { useInboxStore } from './inbox-store'
 import { inboxStore, itemLink, openItem } from './runtime'
@@ -107,8 +107,7 @@ function Bell({ orgId, memberships, variant }: { orgId: string | null; membershi
           {items.length > 0 && (
             <DropdownMenuPrimitive.Group className="min-h-0 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
               {items.map(item => {
-                const subject = subjectOf(item.payload)
-                const detail = detailOf(item, { somebody: t('web.notifications.email.specs.deputy.somebody'), locale: i18n.language || 'en' })
+                const { subject, detail } = linesOf(item, { somebody: t('web.notifications.email.specs.deputy.somebody'), locale: i18n.language || 'en' })
                 const when = relativeTime(item.createdAt, now, i18n.language || 'en')
                 const unread = item.readAt === null
                 return (

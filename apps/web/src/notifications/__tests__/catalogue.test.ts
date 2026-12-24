@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { API_TOKEN_SCOPES, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
-import { descriptionKeyOf, detailOf, isEmailOnly, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
+import { descriptionKeyOf, detailOf, isEmailOnly, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
 
 const en = JSON.parse(readFileSync(join(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
 
@@ -77,6 +77,62 @@ describe('subjectOf', () => {
     expect(subjectOf(null)).toBeNull()
     // Markup is kept as text; React and the Notification API never read it as HTML
     expect(subjectOf({ title: '<img src=x onerror=alert(1)>' })).toBe('<img src=x onerror=alert(1)>')
+  })
+})
+
+describe('referenceOf', () => {
+  test('the key of the thing, with its project where the key does not say it', () => {
+    expect(referenceOf({ projectKey: 'PAY', itemKey: 'PAY-12', actorName: 'Olivia' })).toBe('PAY-12')
+    expect(referenceOf({ projectKey: 'PAY', pointKey: 'OP-3' })).toBe('PAY · OP-3')
+    expect(referenceOf({ projectKey: 'PAY', requestKey: 'RQ-1', otherProject: 'Shop' })).toBe('PAY · RQ-1')
+  })
+
+  test('the document of a spec; nothing where the payload names none', () => {
+    expect(referenceOf({ projectKey: 'PAY', specSlug: 'refund-reasons', documentKind: 'design', fileName: 'design.md' })).toBe('PAY · refund-reasons · design.md')
+    expect(referenceOf({ projectKey: 'PAY', specSlug: 'refund-reasons' })).toBe('PAY · refund-reasons')
+    for (const payload of [null, 'x', {}, { projectKey: 'PAY' }, { itemKey: 7 }]) expect(referenceOf(payload)).toBeNull()
+  })
+})
+
+describe('linesOf', () => {
+  const said = (type: string, payload: unknown) => {
+    const { subject, detail } = linesOf({ type, payload }, { somebody: 'somebody', locale: 'en' })
+    return [subject, detail?.key.replace('web.notifications.', '') ?? null, detail?.values ?? null]
+  }
+
+  test('an item says which thing it is about', () => {
+    expect(said('specs.work_item.assigned', { projectKey: 'PAY', itemKey: 'PAY-12' })).toEqual(['PAY-12', null, null])
+    expect(said('specs.phase.approved', { title: 'Refund reasons', projectKey: 'PAY', specSlug: 'refund-reasons' })).toEqual(['Refund reasons', null, null])
+    expect(said('automations.paused', { projectKey: 'PAY', automationName: 'Nightly check' })).toEqual(['Nightly check', null, null])
+    expect(said('specs.test_run.assigned', { projectKey: 'PAY', runId: 'x' })).toEqual(['PAY', null, null])
+    expect(said('org.suspended', {})).toEqual([null, null, null])
+  })
+
+  test('an item about a number of things says how many, and about a person who', () => {
+    expect(said('handover.passed_on', { projectKey: 'PAY', personName: 'Kim', count: 3, kind: 'passed', actorName: null })).toEqual([null, 'email.handover.passed.subject', { count: 3, actorName: 'somebody' }])
+    expect(said('handover.left', { projectKey: null, personName: 'Kim', count: 2 })).toEqual([null, 'email.handover.left.subject', { count: 2, name: 'Kim' }])
+    expect(said('guest.access_ending', { projectKey: 'PAY', guestName: null, domain: 'auditor.test', endsOn: '2027-01-07', days: 14 })).toEqual(['auditor.test', 'email.guest.access_ending.subject', { name: 'auditor.test', projectKey: 'PAY', date: 'Jan 7, 2027' }])
+    expect(said('member.access_ending', { memberName: 'Eli', endsOn: '2027-01-15' })).toEqual(['Eli', 'inbox.lastDay', { date: 'Jan 15, 2027' }])
+    expect(said('specs.standards.exception_decided', { projectKey: 'PAY', ruleNumber: '2.1', until: '2027-01-15', decision: 'approved' })).toEqual([null, 'email.specs.standards.exception_approved.subject', { ruleNumber: '2.1', projectKey: 'PAY', until: 'Jan 15, 2027' }])
+  })
+
+  test('a payload without its number, or from a newer server, shows the project', () => {
+    expect(said('handover.passed_on', { projectKey: 'PAY', kind: 'constructor', count: 2 })).toEqual(['PAY', null, null])
+    expect(said('specs.rule_checks.sent', { projectKey: 'PAY' })).toEqual(['PAY', null, null])
+  })
+
+  test('every detail is a sentence of en.json that has all its values', () => {
+    const payload = { projectKey: 'PAY', projectName: 'Payments', count: 2, documents: 2, guests: 2, fixes: 2, fresh: 2, folders: 2, days: 5, kind: 'passed', endsOn: '2027-01-07', until: '2027-01-07', ruleNumber: '1', guestName: 'Ada', personName: 'Kim', actorName: 'Olivia', inviterName: 'Olivia', memberName: 'Eli' }
+    let checked = 0
+    for (const { type } of NOTIFICATION_TYPES_PUBLIC) {
+      const { detail } = linesOf({ type, payload }, { somebody: 'somebody', locale: 'en' })
+      if (!detail || type.startsWith('specs.recovery_run.')) continue
+      const texts = [detail.key, `${detail.key}_one`, `${detail.key}_other`].flatMap(key => en[key] ?? [])
+      expect(texts.length, detail.key).toBeGreaterThan(0)
+      for (const [, name] of texts.join(' ').matchAll(/\{\{\s*([\w.]+)/g)) expect(Object.keys(detail.values), detail.key).toContain(name!)
+      checked++
+    }
+    expect(checked).toBeGreaterThan(20)
   })
 })
 

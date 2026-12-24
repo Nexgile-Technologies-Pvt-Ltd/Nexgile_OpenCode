@@ -129,9 +129,11 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   },
   // SGN-2: the address may belong to somebody else, so nothing here says what the document is about
   'guest.invitation_received': (data, ctx) => {
+    // SGN-10: a role on a whole project is no single document
+    const project = data.wholeProject ? '_project' : ''
     const subject: Msg = data.inviterName
-      ? { key: `${P}.guest.invitation_received.subject`, params: { inviterName: data.inviterName } }
-      : { key: `${P}.guest.invitation_received.subject_anonymous`, params: { orgName: data.orgName } }
+      ? { key: `${P}.guest.invitation_received.subject${project}`, params: { inviterName: data.inviterName } }
+      : { key: `${P}.guest.invitation_received.subject${project}_anonymous`, params: { orgName: data.orgName } }
     // SCP-6: they are asked questions, and see no document
     if (data.questions) {
       const params = { count: data.questions, orgName: data.orgName, date: plainDate(data.endsOn) }
@@ -152,12 +154,12 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       subject,
       heading: subject,
       paragraphs: [
-        { key: `${P}.guest.invitation_received.body${data.wholeProject ? '_project' : ''}_${data.role}`, params: { orgName: data.orgName, date: plainDate(data.endsOn) } },
+        { key: `${P}.guest.invitation_received.body${project}_${data.role}`, params: { orgName: data.orgName, date: plainDate(data.endsOn) } },
         { key: `${P}.guest.invitation_received.sign_in` },
         { key: `${P}.guest.invitation_received.expires`, params: { date: longDate(data.expiresAt) } },
       ],
-      action: { label: { key: `${P}.guest.invitation_received.action` }, href: data.acceptUrl },
-      reason: { key: `${P}.guest.invitation_received.reason` },
+      action: { label: { key: `${P}.guest.invitation_received.action${project}` }, href: data.acceptUrl },
+      reason: { key: `${P}.guest.invitation_received.reason${project}` },
     }
   },
   'guest.questions': (data) => {

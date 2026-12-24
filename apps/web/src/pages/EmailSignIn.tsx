@@ -4,6 +4,8 @@
  * both pages use this form.
  *
  * - An address of an organisation that signs in through its own identity provider goes there (PLT-18).
+ *   Back here within minutes they did not get in there: then the form offers the code as well, for the owners' way in
+ *   past a broken provider (PLT-18's break-glass).
  * - The email's button opens `/sign-in#code=<code>`: the form takes the code out of the address bar and signs in at
  *   once. A link opened in another browser than the one that asked says so and asks for a new code here.
  * - A sign-in that is refused (the beta list, sign-ups closed, a suspended account) goes to `/sign-in?error=<code>`,
@@ -22,7 +24,7 @@ import { useFragmentLinks } from '../shell/fragment-link'
 import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { useSession } from '../shell/session'
-import { cleanCode, codeProblemKey, isCompleteCode, looksLikeEmail, refusalPath, startEmailSignIn, takeCodeFromHash, verifyEmailCode, type StartOutcome, type VerifyOutcome } from './email-sign-in'
+import { cleanCode, codeProblemKey, companySignInAgain, isCompleteCode, looksLikeEmail, refusalPath, startEmailSignIn, takeCodeFromHash, verifyEmailCode, type StartOutcome, type VerifyOutcome } from './email-sign-in'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from './page-parts'
 
 export type EmailSignInStep = 'email' | 'code'
@@ -56,6 +58,8 @@ export function EmailSignIn({ returnTo, primary, hint, onStep, client = platform
   const [codeError, setCodeError] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
+  /** The company's sign-in an address belongs to, while the person chooses between it and a code. */
+  const [company, setCompany] = useState<{ url: string; email: string } | null>(null)
   const emailField = useRef<HTMLInputElement>(null)
   const codeField = useRef<HTMLInputElement>(null)
   const tookHash = useRef(false)
@@ -91,16 +95,33 @@ export function EmailSignIn({ returnTo, primary, hint, onStep, client = platform
     navigateShell(refusalPath(error, returnTo), { replace: true })
   }
 
-  async function ask(address: string, again: boolean) {
+  const goToCompany = (url: string) => {
+    setBusy('sso')
+    window.location.assign(url)
+  }
+
+  // Back from the company's sign-in with the browser's button: the page shows as it was left, on its way there
+  useEffect(() => {
+    if (busy !== 'sso') return
+    const onShow = (event: PageTransitionEvent) => {
+      if (event.persisted) setBusy(null)
+    }
+    window.addEventListener('pageshow', onShow)
+    return () => window.removeEventListener('pageshow', onShow)
+  }, [busy])
+
+  async function ask(address: string, again: boolean, byCode = again) {
     setBusy(again ? 'resending' : 'sending')
+    setCompany(null)
     setProblem(null)
     setInfo(null)
     setEmailError(null)
     setCodeError(null)
-    const out = await startEmailSignIn(client, address, returnTo)
+    const out = await startEmailSignIn(client, address, returnTo, { byCode })
     if (out.kind === 'sso') {
-      setBusy('sso')
-      window.location.assign(out.url)
+      if (!companySignInAgain()) return goToCompany(out.url)
+      setBusy(null)
+      setCompany({ url: out.url, email: address })
       return
     }
     setBusy(null)
@@ -263,12 +284,21 @@ export function EmailSignIn({ returnTo, primary, hint, onStep, client = platform
         onChange={event => {
           setEmail(event.target.value)
           if (emailError) setEmailError(null)
+          setCompany(null)
         }}
       />
       {busy === 'sso' && <Notice tone="info">{t('web.signIn.workEmail.sso')}</Notice>}
-      <Submit type="submit" disabled={busy !== null} aria-busy={busy === 'sending' || undefined}>
-        {busy === 'sending' ? t('web.signIn.email.sending') : t('web.signIn.email.continue')}
-      </Submit>
+      {company ? (
+        <div className="flex flex-col gap-2" data-sign-in-company="">
+          <Notice tone="info">{t('web.signIn.company.again')}</Notice>
+          <Submit type="button" disabled={busy !== null} onClick={() => goToCompany(company.url)}>{t('web.signIn.company.go')}</Submit>
+          <SecondaryButton disabled={busy !== null} onClick={() => void ask(company.email, false, true)}>{t('web.signIn.company.code')}</SecondaryButton>
+        </div>
+      ) : (
+        <Submit type="submit" disabled={busy !== null} aria-busy={busy === 'sending' || undefined}>
+          {busy === 'sending' ? t('web.signIn.email.sending') : t('web.signIn.email.continue')}
+        </Submit>
+      )}
     </form>
   )
 }

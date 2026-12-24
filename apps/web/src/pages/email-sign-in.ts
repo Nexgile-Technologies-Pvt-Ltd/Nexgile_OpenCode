@@ -101,15 +101,46 @@ export function startProblem(error: unknown): Exclude<StartOutcome, { kind: 'sen
   return unexpected(error)
 }
 
+/** When this tab last went to a company's sign-in (a time, no address). */
+const COMPANY_SIGN_IN_KEY = 'nexgile.web.companySignInAt'
+/** Whoever is back on the sign-in page this soon did not get in there. */
+const COMPANY_SIGN_IN_RETRY_MS = 10 * 60_000
+
+type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
+
+function tabStorage(): StorageLike | null {
+  try {
+    return window.sessionStorage
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Whether this tab went to a company's sign-in a moment ago, and that it does now. The second time the form offers the
+ * code as well: with a broken identity provider an owner has no other way in (the break-glass of PLT-18), and most
+ * deployments have no account server beside the sign-in by email.
+ */
+export function companySignInAgain(store: StorageLike | null = tabStorage(), now = Date.now()): boolean {
+  try {
+    const before = Number(store?.getItem(COMPANY_SIGN_IN_KEY) ?? Number.NaN)
+    store?.setItem(COMPANY_SIGN_IN_KEY, String(now))
+    return before <= now && now - before < COMPANY_SIGN_IN_RETRY_MS
+  } catch {
+    return false
+  }
+}
+
 /**
  * Asks for a code for `email`. An address of an organisation that signs in through its own identity provider goes
- * there instead (discovery never names the organisation, and a discovery that fails sends the code).
+ * there instead (discovery never names the organisation, and a discovery that fails sends the code), unless the person
+ * asked for the code (`byCode`).
  */
-export async function startEmailSignIn(client: Client, email: string, returnTo: string): Promise<StartOutcome> {
+export async function startEmailSignIn(client: Client, email: string, returnTo: string, { byCode = false }: { byCode?: boolean } = {}): Promise<StartOutcome> {
   const address = email.trim()
   const back = safeReturnTo(returnTo)
   try {
-    if ((await client.call('sso.auth.discover', { body: { email: address } })).method === 'sso') return { kind: 'sso', url: ssoStartUrl(back, address) }
+    if (!byCode && (await client.call('sso.auth.discover', { body: { email: address } })).method === 'sso') return { kind: 'sso', url: ssoStartUrl(back, address) }
   } catch {
     // discovery is a courtesy: the organisation's routes ask for its own sign-in anyway (`sso_required`)
   }

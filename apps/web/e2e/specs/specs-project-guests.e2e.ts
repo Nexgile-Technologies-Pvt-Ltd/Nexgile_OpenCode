@@ -138,7 +138,10 @@ test('a guest Editor of one project: invited, writes in a document, sees nothing
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), { message: 'no sideways scroll' }).toBeLessThanOrEqual(1)
   await page.setViewportSize({ width: 1280, height: 720 })
 
-  // ended while they have the document open
+  // ended while they have the document open, and the project's work items in a second tab
+  const tab = await page.context().newPage()
+  await tab.goto(`${base}/items`)
+  await expect(tab.locator('[data-project-guest]')).toBeVisible()
   await page.goto(specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements'))
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await entry.locator('[data-guest-grant-end]').click()
@@ -147,6 +150,9 @@ test('a guest Editor of one project: invited, writes in a document, sees nothing
   await expect(editorContent(page)).toHaveCount(0, { timeout: 15_000 })
   console.log(`[web-e2e] the guest's document closed ${Date.now() - ended} ms after End was pressed`)
   await expect(page.locator('body')).not.toContainText('Ada adds the returns.')
+  await expect(notFound(tab)).toBeVisible({ timeout: 15_000 })
+  console.log(`[web-e2e] the guest's list of work items closed ${Date.now() - ended} ms after End was pressed`)
+  await tab.close()
   await page.goto(base)
   await expect(notFound(page)).toBeVisible()
 })

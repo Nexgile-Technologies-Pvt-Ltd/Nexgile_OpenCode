@@ -7,7 +7,9 @@
  * - `useSpecsProject(orgId, key)`: one project by its key (`GET …/spec-projects/by-key/:key`), with `allowed`;
  * - `useProjectSpecs(orgId, projectId)`: the project's specs, every page (500 at most);
  * - `useProjectEvents(orgId, projectId, onChange)`: `subscribeProjectEvents`, calling `onChange` (at most every
- *   250 ms) after an event and after the stream reconnected (events may have been missed while it was down).
+ *   250 ms) after an event and after the stream reconnected (events may have been missed while it was down);
+ * - `useProjectAccess(orgId, projectId, check)`: `check` runs when the server refused that stream, which is how an open
+ *   page learns within seconds that the person's access to the project is over (docs/specs/guests.md, "Ending an access").
  *
  * The stores are kept per organisation (and project) for the tab, so going back to a page shows its rows at once and
  * reads them again; signing out forgets them all. Nothing is kept across organisations: every key holds the
@@ -100,8 +102,11 @@ export type ProjectState =
   | { status: 'notFound' }
   | { status: 'error'; error: unknown }
 
-/** Reads a project by key; `reload()` reads it again (after a 403, or after its settings changed). */
-export function useSpecsProject(orgId: string, key: string, client: SpecsClient = platform): { state: ProjectState; reload(): Promise<void>; replace(project: SpecProjectDetail): void } {
+/**
+ * Reads a project by key; `reload()` reads it again (after a 403, or after its settings changed). `checkAccess()` reads it
+ * too, and changes the page only when the person may not open the project any more: any other failure passes.
+ */
+export function useSpecsProject(orgId: string, key: string, client: SpecsClient = platform): { state: ProjectState; reload(): Promise<void>; checkAccess(): Promise<void>; replace(project: SpecProjectDetail): void } {
   const [state, setState] = useState<{ id: string; value: ProjectState }>({ id: `${orgId}:${key}`, value: { status: 'loading' } })
   const sequence = useRef(0)
   const id = `${orgId}:${key}`
@@ -119,6 +124,16 @@ export function useSpecsProject(orgId: string, key: string, client: SpecsClient 
     }
   }, [client, id, key, orgId])
 
+  const checkAccess = useCallback(async () => {
+    const mine = sequence.current
+    try {
+      await client.call('specs.projects.getByKey', { params: { orgId, key } })
+    } catch (error) {
+      const status = (error as { status?: unknown } | null)?.status
+      if (mine === sequence.current && (status === 404 || status === 403)) setState({ id, value: { status: 'notFound' } })
+    }
+  }, [client, id, key, orgId])
+
   useEffect(() => {
     void load(false)
   }, [load])
@@ -127,6 +142,7 @@ export function useSpecsProject(orgId: string, key: string, client: SpecsClient 
     // A state of another project (the key changed) is never shown: loading until this one answers
     state: state.id === id ? state.value : { status: 'loading' },
     reload: () => load(true),
+    checkAccess,
     replace: project => setState({ id, value: { status: 'ready', project } }),
   }
 }
@@ -165,5 +181,16 @@ export function useProjectEvents(orgId: string, projectId: string | null, onChan
       if (timer) clearTimeout(timer)
       stream.close()
     }
+  }, [orgId, projectId, subscribe])
+}
+
+/** Runs `check` each time the server refused the project's event stream; `projectId` null watches nothing. */
+export function useProjectAccess(orgId: string, projectId: string | null, check: () => void, subscribe: SubscribeEvents = subscribeProjectEvents): void {
+  const latest = useRef(check)
+  latest.current = check
+  useEffect(() => {
+    if (!projectId || typeof (globalThis as { EventSource?: unknown }).EventSource !== 'function') return
+    const stream = subscribe(orgId, projectId, () => {}, { onRefused: () => latest.current() })
+    return () => stream.close()
   }, [orgId, projectId, subscribe])
 }

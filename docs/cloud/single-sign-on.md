@@ -249,7 +249,9 @@ lower case): `eng.acme.com` is not covered by `acme.com`. A domain that lapses s
 `verified` domains count; so does disabling or deleting the provider (disabling sets `enforced = false`).
 
 **Break-glass.** An owner is never locked out by a broken provider: an owner at a verified domain still gets in through
-the default sign-in or a personal API token. The first such request of each session or token writes
+the default sign-in or a personal API token. An owner who signs in with a code by email is sent to the provider like
+everybody at the domain; back on the sign-in page within 10 minutes in the same tab, the page offers **Email me a code
+instead** beside the company's sign-in. The first such request of each session or token writes
 `sso_break_glass_uses` (one row per organisation, provider and `session:<id>` or `token:<id>`; two requests at once
 insert one), the audit event `sso.break_glass_used` (`via`: `session` or `api_token`), the notification
 `sso.break_glass_used` to the other owners (in the inbox and by email; PLT-12), the metric
