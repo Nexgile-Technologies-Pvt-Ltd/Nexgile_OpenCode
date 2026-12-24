@@ -48,6 +48,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/ci-coverage.test.ts', keeps: 'CI type-checks, lints and tests every package' },
   { path: 'scripts/__tests__/workflow-rules.test.ts', keeps: 'the rules of the GitHub workflows' },
   { path: 'infra/dev/seed/__tests__/github-fixtures.test.ts', keeps: 'the repositories of the fake GitHub' },
+  { path: 'scripts/__tests__/oss-harness.test.ts', keeps: 'every page, route and channel is in one group of scripts/oss-harness/features.ts' },
 ]
 
 /** The rows whose file or folder is gone. */

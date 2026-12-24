@@ -1,0 +1,114 @@
+/** Brings up, on one machine, everything a test with an open-source repository needs, and takes it down again. */
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, openSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { exec } from '../cloud-dev/exec.ts'
+import { stackPaths } from '../cloud-dev/paths.ts'
+import { readPid, readState, spentUsd } from './recorder.ts'
+
+const { repoRoot: ROOT, dataDir: DATA_DIR } = stackPaths()
+const IMAGE = process.env.RUNNER_IMAGE || 'nexgile/cloud-runner:dev'
+const PID_FILE = join(DATA_DIR, 'oss-harness', 'recorder.pid')
+const RECORDER_LOG = join(DATA_DIR, 'logs', 'oss-harness.log')
+const FREE_GB = 20
+
+/** What a runner image is made of: when none of it changed since the image's commit, the image is still right. */
+const IMAGE_SOURCES = ['apps/cloud-runner', 'packages', 'infra/runner', 'infra/Dockerfile.runner', 'bun.lock', 'patches']
+
+export const DEFAULT_BUDGET_USD = 60
+export const budgetUsd = (env: Readonly<Record<string, string | undefined>> = process.env): number => {
+  const given = Number(env.NEXGILE_OSS_BUDGET_USD)
+  return Number.isFinite(given) && given > 0 ? given : DEFAULT_BUDGET_USD
+}
+
+const say = (line: string): void => console.log(`oss:harness: ${line}`)
+const quiet = (command: string, args: string[]): boolean => spawnSync(command, args, { cwd: ROOT, stdio: 'ignore' }).status === 0
+
+function shown(command: string, args: string[], env: Record<string, string> = {}): void {
+  const run = spawnSync(command, args, { cwd: ROOT, stdio: 'inherit', env: { ...process.env, ...env } })
+  if (run.status !== 0) throw new Error(`${command} ${args.join(' ')} failed (${run.status ?? run.error?.message})`)
+}
+
+/** Docker has to run already on a computer of a person's own. In a cloud session, which has it installed but not started, this starts it. */
+async function ensureDocker(): Promise<void> {
+  if (quiet('docker', ['info'])) return
+  if (process.platform !== 'linux' || process.getuid?.() !== 0 || !quiet('which', ['dockerd'])) throw new Error('Docker does not answer: start it first')
+  say('starting Docker')
+  const log = openSync('/tmp/dockerd.log', 'a')
+  spawn('dockerd', [], { detached: true, stdio: ['ignore', log, log] }).unref()
+  for (let i = 0; i < 60; i++) {
+    if (quiet('docker', ['info'])) return
+    await Bun.sleep(1_000)
+  }
+  throw new Error('Docker did not start within a minute: read /tmp/dockerd.log')
+}
+
+/** The commit the image was built from, when nothing it is made of changed since; else null. */
+function imageCommit(): string | null {
+  const inspected = spawnSync('docker', ['image', 'inspect', IMAGE, '--format', '{{index .Config.Labels "org.opencontainers.image.revision"}}'], { encoding: 'utf8' })
+  const commit = inspected.status === 0 ? inspected.stdout.trim() : ''
+  if (!/^[0-9a-f]{40}$/.test(commit)) return null
+  return quiet('git', ['diff', '--quiet', commit, '--', ...IMAGE_SOURCES]) ? commit : null
+}
+
+function ensureImage(): void {
+  if (imageCommit()) return
+  say(`building the runner image ${IMAGE} (about 5 minutes)`)
+  const proxyCa = join(homedir(), '.ccr', 'ca-bundle.crt')
+  shown('bash', ['infra/runner/build-image.sh'], !process.env.RUNNER_BUILD_CA_FILE && existsSync(proxyCa) ? { RUNNER_BUILD_CA_FILE: proxyCa } : {})
+  // About 15 GB that a cloud session's disk cannot spare
+  quiet('docker', ['builder', 'prune', '--force'])
+}
+
+const alive = (pid: number | null): pid is number => {
+  if (!pid) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function startRecorder(): void {
+  if (alive(readPid(PID_FILE))) return
+  mkdirSync(join(DATA_DIR, 'oss-harness'), { recursive: true })
+  const log = openSync(RECORDER_LOG, 'a')
+  const child = spawn(process.execPath, ['scripts/oss-harness.ts', 'record'], { cwd: ROOT, detached: true, stdio: ['ignore', log, log] })
+  writeFileSync(PID_FILE, `${child.pid}\n`)
+  child.unref()
+}
+
+function stopRecorder(): void {
+  const pid = readPid(PID_FILE)
+  if (alive(pid)) process.kill(pid)
+  rmSync(PID_FILE, { force: true })
+}
+
+export async function up(): Promise<void> {
+  if (!process.env.DEEPSEEK_API_KEY) throw new Error('DEEPSEEK_API_KEY is not in the environment: add it to the environment of the session, never to a file of the repository')
+  const free = statfsSync(ROOT)
+  const freeGb = (free.bavail * free.bsize) / 1024 ** 3
+  if (freeGb < FREE_GB) say(`only ${Math.round(freeGb)} GB are free, and this needs about ${FREE_GB}: run "docker builder prune --force" or remove what you do not need`)
+  await ensureDocker()
+  ensureImage()
+  shown('bun', ['run', 'cloud:dev', '--detach', '--web=dist', '--gitlab=fake'], { NEXGILE_DEV_RUNNERS: 'provider' })
+  startRecorder()
+  say(`ready. Next: bun run oss:harness start <dev>`)
+}
+
+export async function down(): Promise<void> {
+  stopRecorder()
+  shown('bun', ['run', 'cloud:down'])
+}
+
+export async function machineLines(): Promise<string[]> {
+  const state = readState(DATA_DIR)
+  const running = await exec(['docker', 'ps', '--filter', 'name=nexgile-runner-', '--format', '{{.Names}}'], { timeoutMs: 10_000 })
+  const used = Object.entries(state.spent).filter(([, s]) => s.requests > 0).map(([model, s]) => `${model}: ${s.requests} requests, ${s.failed} failed, ${s.usd.toFixed(2)} USD`)
+  return [
+    `recorder ${alive(readPid(PID_FILE)) ? 'runs' : 'does not run (bun run oss:harness up)'}, runner image ${imageCommit() ? 'is of this code' : 'is missing or older than this code'}, ${running.stdout.split('\n').filter(Boolean).length} runners`,
+    `DeepSeek: ${spentUsd(state).toFixed(2)} of ${budgetUsd()} USD at most${used.length > 0 ? ` (${used.join('; ')})` : ''}`,
+  ]
+}

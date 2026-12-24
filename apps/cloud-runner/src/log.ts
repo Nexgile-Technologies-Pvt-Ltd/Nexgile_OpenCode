@@ -117,6 +117,8 @@ export type RunnerLogEvent =
   | 'runner.captured_error'
   | 'runner.telemetry'
   | 'runner.telemetry_export_failed'
+  // Development only (telemetry/used-channels.ts): a channel's name and the code of its answer, once each
+  | 'runner.channel_used'
   | 'usage.event'
   | 'usage.marks'
   // OPS-04: the task durability ledger (telemetry/turn-ledger.ts): counts of cut and lost turns, never a session's content

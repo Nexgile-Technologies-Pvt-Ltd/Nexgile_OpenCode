@@ -61,6 +61,7 @@ import { incrementCounter, setGauge } from './runner-metrics.ts'
 import { captureConsole, debugFromEnv, engineLoggerFor } from './telemetry/logger.ts'
 import { installCrashHandlers } from './telemetry/crash.ts'
 import { channelGroups, MetricsRegistry, metricsRegistry, registerProcessMetrics, setMetricsRegistry, THREAD_STATE_LABELS } from './telemetry/metrics.ts'
+import { usedChannelsInstrument } from './telemetry/used-channels.ts'
 import { endpointHost, readOperatorOtelConfig, rpcInstrument, spanFromLogEvent, startOperatorTelemetry, type OperatorTelemetry } from './telemetry/operator-otel.ts'
 import { UsageMeter, type TestKillPoint } from './telemetry/usage.ts'
 import { TurnLedger } from './telemetry/turn-ledger.ts'
@@ -1159,7 +1160,12 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   },
   onClientDisconnected: clientId => activity.clientDisconnected(clientId),
   // RUN-12: runner_rpc_requests_total, runner_rpc_duration_seconds and one span per request
-  ...(metrics ? { instrumentRequest: rpcInstrument({ registry: metrics, tracer: operator?.tracer ?? null, groups: channelGroups(Object.keys(runnerChannelTable(cfg.testHandlers))) }) } : {}),
+  ...(metrics
+    ? { instrumentRequest: rpcInstrument({ registry: metrics, tracer: operator?.tracer ?? null, groups: channelGroups(Object.keys(runnerChannelTable(cfg.testHandlers))) }) }
+    // In development without operator metrics: which channels were used, for the coverage of a test run
+    : cfg.environment === 'development'
+      ? { instrumentRequest: usedChannelsInstrument({ known: new Set(Object.keys(runnerChannelTable(cfg.testHandlers))), log: used => logEvent('runner.channel_used', { ...used }) }) }
+      : {}),
   canReceivePush: guard.canReceivePush,
   platformFactory: () => createCloudRunnerPlatform(cfg, { appVersion: version, logger: engineLoggerFor(runnerLogger()), captureError: error => crash.captureError(error) }),
   applyPlatformToSubsystems: (platform) => {

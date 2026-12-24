@@ -1,0 +1,210 @@
+import { afterAll, describe, expect, it } from 'bun:test'
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { CLOUD_CHANNELS } from '../../packages/protocol/src/cloud-availability.ts'
+import { ROUTES } from '../../packages/platform-client/src/routes.ts'
+import { countLine, coverageByGroup, emptyCoverage, personChannels, personRoutes, readJson, troubleIn } from '../oss-harness/coverage.ts'
+import { FEATURE_GROUPS, groupOfChannel, groupOfRoute, OPERATOR_PAGES, pageFile, pagesFor } from '../oss-harness/features.ts'
+import { addUsage, MODELS, modelServer, newLines, upstreamBody, usageIn, type Spent } from '../oss-harness/recorder.ts'
+import { ASSIGNMENTS, assignmentOf, DEVS } from '../oss-harness/repositories.ts'
+import { readResults, recordPage, recordUnreachable, remaining, report, RESULTS_DIR, type Results } from '../oss-harness/results.ts'
+import { parseArguments } from '../oss-harness.ts'
+
+const ROOT = resolve(import.meta.dir, '..', '..')
+const pages = FEATURE_GROUPS.flatMap(g => g.pages)
+const twice = (all: readonly string[]): string[] => all.filter((x, i) => all.indexOf(x) !== i)
+
+describe('the list of features (scripts/oss-harness/features.ts)', () => {
+  it('has every page of docs/specs, docs/cloud and the desktop scenarios in one group', () => {
+    const names = (dir: string) => readdirSync(join(ROOT, dir)).filter(f => f.endsWith('.md')).map(f => f.slice(0, -3))
+    const documented = [
+      ...names('docs/specs').map(n => `specs/${n}`),
+      ...names('docs/cloud').map(n => `cloud/${n}`),
+      ...names('docs/test-scenarios').filter(n => /^E\d+-/.test(n)).map(n => `desktop/${n}`),
+    ]
+    expect(documented.filter(p => !pages.includes(p)), 'pages in no group: add them to scripts/oss-harness/features.ts').toEqual([])
+    expect(pages.filter(p => !documented.includes(p)), 'pages that are gone').toEqual([])
+    expect(twice(pages)).toEqual([])
+    expect(existsSync(join(ROOT, pageFile('desktop/E3-terminal')))).toBe(true)
+    expect([...OPERATOR_PAGES].filter(p => !pages.includes(p))).toEqual([])
+  })
+
+  it('has every route and every channel in one group', () => {
+    const routes = Object.keys(ROUTES)
+    expect(routes.filter(id => !groupOfRoute(id)), 'routes in no group: add their prefix to scripts/oss-harness/features.ts').toEqual([])
+    const prefixes = FEATURE_GROUPS.flatMap(g => g.routes)
+    expect(prefixes.filter(p => !routes.some(id => id === p || id.startsWith(`${p}.`))), 'prefixes of no route').toEqual([])
+    expect(twice(prefixes)).toEqual([])
+    expect(personChannels().filter(name => !groupOfChannel(name)), 'channels in no group: add their namespace').toEqual([])
+    const namespaces = FEATURE_GROUPS.flatMap(g => g.channels)
+    expect(namespaces.filter(n => !Object.keys(CLOUD_CHANNELS).some(name => name.startsWith(`${n}:`))), 'namespaces of no channel').toEqual([])
+    expect(twice(namespaces)).toEqual([])
+  })
+
+  it('takes the longest prefix that fits', () => {
+    expect(groupOfRoute('specs.knowledgeLabels.list')?.id).toBe('review')
+    expect(groupOfRoute('specs.knowledge.search')?.id).toBe('knowledge')
+    expect(groupOfRoute('specsOther.list')).toBeUndefined()
+  })
+})
+
+describe('the assignments', () => {
+  it('gives each of the 14 another system, another older one and another group in depth', () => {
+    expect(ASSIGNMENTS).toHaveLength(14)
+    expect(twice(DEVS)).toEqual([])
+    expect(twice(ASSIGNMENTS.flatMap(a => [a.main.upstream, a.old.upstream]))).toEqual([])
+    expect(twice(ASSIGNMENTS.flatMap(a => [a.main.name, a.old.name]))).toEqual([])
+    expect(twice(ASSIGNMENTS.map(a => a.key))).toEqual([])
+    expect(ASSIGNMENTS.map(a => a.deep).sort()).toEqual(FEATURE_GROUPS.map(g => g.id).sort())
+    for (const r of ASSIGNMENTS.flatMap(a => [a.main, a.old])) expect(r.commit).toMatch(/^[0-9a-f]{40}$/)
+  })
+
+  it('leaves the pages for operators to one person', () => {
+    const page = 'cloud/backups'
+    expect(DEVS.filter(dev => pagesFor(assignmentOf(dev).deep).includes(page))).toEqual(['dev223'])
+    expect(DEVS.every(dev => pagesFor(assignmentOf(dev).deep).includes('specs/approvals'))).toBe(true)
+  })
+})
+
+describe('coverage', () => {
+  const line = (entry: object, before = '') => `${before}${JSON.stringify(entry)}`
+
+  it('counts requests by route and channels by code, and nothing else', () => {
+    const coverage = emptyCoverage()
+    expect(countLine(coverage, line({ event: 'request', route: 'orgs.get', status: 200 }))).toBe(true)
+    expect(countLine(coverage, line({ event: 'request', route: 'orgs.get', status: 404, duration_ms: 2100.4 }))).toBe(true)
+    expect(countLine(coverage, line({ event: 'request', route: 'orgs.list', status: 503, duration_ms: 9 }))).toBe(true)
+    expect(countLine(coverage, line({ event: 'runner.channel_used', fields: { channel: 'terminal:open', code: 'OK' } }, '2026-12-24T05:00:00.000000000Z '))).toBe(true)
+    expect(countLine(coverage, line({ event: 'route_bound', route: 'orgs.get' }))).toBe(false)
+    expect(countLine(coverage, '{"event":"request","route":')).toBe(false)
+    expect(coverage).toEqual({
+      routes: { 'orgs.get': { ok: 1, refused: 1, failed: 0, maxMs: 2100 }, 'orgs.list': { ok: 0, refused: 0, failed: 1, maxMs: 9 } },
+      channels: { 'terminal:open': { ok: 1, refused: 0, failed: 0, maxMs: 0 } },
+    })
+    expect(troubleIn(coverage)).toEqual({ failed: [{ id: 'orgs.list', times: 1 }], slow: [{ id: 'orgs.get', ms: 2100 }] })
+  })
+
+  it('counts a route as used when it answered well once, and leaves out what cannot answer here', () => {
+    const [first, second, third] = personRoutes().filter(id => id.startsWith('orgs.')) as [string, string, string]
+    const coverage = { routes: { [first]: { ok: 1, refused: 0, failed: 0, maxMs: 5 }, [second]: { ok: 0, refused: 3, failed: 0, maxMs: 5 } }, channels: {} }
+    const accounts = coverageByGroup(coverage, new Set([third])).find(g => g.id === 'accounts')!
+    expect(accounts.routes.used).toBe(1)
+    expect(accounts.routes.missing).toContain(second)
+    expect(accounts.routes.missing).not.toContain(first)
+    expect(accounts.routes.missing).not.toContain(third)
+  })
+
+  it('has no route that only a runner, a webhook or an operator calls', () => {
+    expect(personRoutes().filter(id => /^(runner|webhooks|ops)\./.test(id))).toEqual([])
+  })
+})
+
+describe('results', () => {
+  const empty = (): Results => ({ dev: 'dev39', repository: 'a/b', commit: 'c', pages: {}, unreachable: {} })
+  const checked = 'Approved the requirements as Olivia, and Eddie could not change them | any more'
+
+  it('takes a page with what was done, and asks for the proof of the other outcomes', () => {
+    const results = recordPage(empty(), { page: 'specs/approvals', outcome: 'pass', checked }, new Date(0))
+    expect(results.pages['specs/approvals']).toEqual({ outcome: 'pass', checked, at: '1970-01-01T00:00:00.000Z' })
+    const refused = (more: object) => () => recordPage(empty(), { page: 'specs/approvals', outcome: 'pass', checked, ...more })
+    expect(refused({ page: 'specs/nothing' })).toThrow('no page')
+    expect(refused({ outcome: 'ok' })).toThrow('the outcome is')
+    expect(refused({ checked: 'works' })).toThrow('at least 8 words')
+    expect(refused({ outcome: 'fixed' })).toThrow('--commit')
+    expect(refused({ outcome: 'blocked' })).toThrow('--issue')
+  })
+
+  it('says what is left, and writes the report', () => {
+    const route = personRoutes()[0]!
+    const results = recordUnreachable(recordPage(empty(), { page: 'specs/approvals', outcome: 'fixed', checked, issue: 7, commit: 'abcdef0123456' }), route, 'it needs a payment provider that a local stack does not have')
+    const left = remaining(results, emptyCoverage())
+    expect(left.pages).not.toContain('specs/approvals')
+    expect(left.pages).toHaveLength(pagesFor('workspace').length - 1)
+    expect(left.routes).toHaveLength(personRoutes().length - 1)
+    const text = report(results, emptyCoverage())
+    expect(text).toContain('| [specs/approvals](../../../../docs/specs/approvals.md) | fixed (#7, `abcdef012`) |')
+    expect(text).toContain('could not change them \\| any more')
+    expect(text).toContain(`| \`${route}\` | it needs a payment provider`)
+    expect(() => recordUnreachable(empty(), 'no.route', 'because it does not exist at all')).toThrow('no route or channel')
+  })
+
+  it('that are committed name pages that exist, by people who have an assignment', () => {
+    const files = existsSync(join(ROOT, RESULTS_DIR)) ? readdirSync(join(ROOT, RESULTS_DIR)).filter(f => f.endsWith('.json')) : []
+    for (const file of files) {
+      const results = readResults(ROOT, file.slice(0, -5))
+      expect(`${results.dev}.json`).toBe(file)
+      expect(Object.keys(results.pages).filter(p => !pages.includes(p)), file).toEqual([])
+    }
+  })
+})
+
+describe('the recorder', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'oss-harness-'))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  const spent = (): Spent => ({ requests: 0, failed: 0, input: 0, cached: 0, output: 0, usd: 0 })
+
+  it('reads the whole new lines of a log, and a new log from its start', async () => {
+    const file = join(dir, 'a.log')
+    writeFileSync(file, 'one\ntwo\nthr')
+    const first = await newLines(file, 0)
+    expect(first).toEqual({ lines: ['one', 'two'], next: 8 })
+    writeFileSync(file, 'one\ntwo\nthree\n')
+    expect(await newLines(file, first.next)).toEqual({ lines: ['three'], next: 14 })
+    writeFileSync(file, 'new\n')
+    expect(await newLines(file, 14)).toEqual({ lines: ['new'], next: 4 })
+    expect(await newLines(join(dir, 'none.log'), 14)).toEqual({ lines: [], next: 0 })
+  })
+
+  it('reads the usage of a stream and of a JSON answer, and what it costs', () => {
+    const usage = { prompt_tokens: 1_000_000, prompt_cache_hit_tokens: 500_000, completion_tokens: 1_000_000, prompt_tokens_details: { cached_tokens: 500_000 } }
+    expect(usageIn(`data: {"choices":[]}\n\ndata: {"choices":[],"usage":${JSON.stringify(usage)}}\n\ndata: [DONE]\n`)).toEqual(usage)
+    expect(usageIn('data: {"choices":[],"usage":null}')).toBeNull()
+    const total = spent()
+    addUsage(total, usage, { input: 2, cached: 1, output: 4 })
+    addUsage(total, null, { input: 2, cached: 1, output: 4 })
+    expect(total).toMatchObject({ input: 1_000_000, cached: 500_000, output: 1_000_000, usd: 5.5 })
+  })
+
+  it('sends DeepSeek its own names', () => {
+    expect(JSON.parse(upstreamBody('{"model":"scripted-0dee5eef","max_completion_tokens":5}', 'deepseek-flash'))).toEqual({ model: 'deepseek-flash', max_tokens: 5 })
+  })
+
+  it('adds the key, passes the answer on, counts it, and stops at the budget', async () => {
+    const seen: Array<{ authorization: string | null; model: string }> = []
+    const provider = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      async fetch(request) {
+        seen.push({ authorization: request.headers.get('authorization'), model: ((await request.json()) as { model: string }).model })
+        return new Response('data: {"choices":[{"delta":{"content":"hi"}}]}\n\ndata: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":2}}\n\ndata: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } })
+      },
+    })
+    const counted = spent()
+    const server = modelServer({ apiKey: 'made-up', model: MODELS[0], spent: counted, overBudget: () => counted.requests >= 1, url: `http://127.0.0.1:${provider.port}` })
+    try {
+      const ask = () => fetch(`http://127.0.0.1:${server.port}/v1/chat/completions`, { method: 'POST', body: '{"model":"scripted-0dee5eef","stream":true}' })
+      const answer = await ask()
+      expect(answer.headers.get('content-type')).toBe('text/event-stream')
+      expect(await answer.text()).toContain('"content":"hi"')
+      expect(seen).toEqual([{ authorization: 'Bearer made-up', model: 'deepseek-flash' }])
+      expect(counted).toMatchObject({ requests: 1, failed: 0, input: 10, output: 2 })
+      expect((await ask()).status).toBe(402)
+      expect(seen).toHaveLength(1)
+    } finally {
+      server.stop()
+      void provider.stop(true)
+    }
+  })
+})
+
+describe('the command', () => {
+  it('takes options anywhere, and refuses the ones it does not know', () => {
+    expect(parseArguments(['check', 'dev39', '--issue=7', 'specs/terms', 'pass', 'a --b'])).toEqual({ words: ['check', 'dev39', 'specs/terms', 'pass', 'a --b'], options: { issue: '7' } })
+    expect(() => parseArguments(['status', '--fast'])).toThrow('unknown option --fast')
+  })
+
+  it('reads a file that is not there as what it is told', () => {
+    expect(readJson('/nowhere/at/all.json', { a: 1 })).toEqual({ a: 1 })
+  })
+})

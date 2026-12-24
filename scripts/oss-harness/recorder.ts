@@ -1,0 +1,185 @@
+/**
+ * The process that runs beside the stack while somebody tests (`bun run oss:harness up` starts it):
+ *
+ * - DeepSeek behind the stack's fake model. A runner may only reach the fake model's port, so its requests for the two
+ *   models below come here, and this adds the key from DEEPSEEK_API_KEY. The key is in this process and nowhere else.
+ *   It counts what is spent, and answers 402 when the budget is used up.
+ * - The coverage: the new lines of platform-api's log and of the runner containers' logs.
+ */
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { open } from 'node:fs/promises'
+import { join } from 'node:path'
+import { countLine, emptyCoverage, readJson, writeJson, type Coverage } from './coverage.ts'
+import { exec } from '../cloud-dev/exec.ts'
+
+const DEEPSEEK_URL = 'https://api.deepseek.com/v1'
+
+/**
+ * The names an AI connection uses (the stack's fake model passes only `scripted-<8 hex>` on), and US dollars for a million
+ * tokens: api-docs.deepseek.com/quick_start/pricing on 24 December 2026, at peak hours. Other hours cost half.
+ */
+export const MODELS = [
+  { id: 'scripted-0dee5eef', upstream: 'deepseek-flash', prices: { input: 0.3, cached: 0.006, output: 1.2 } },
+  { id: 'scripted-0dee5eff', upstream: 'deepseek-v4-pro', prices: { input: 1.32, cached: 0.044, output: 3.96 } },
+] as const
+
+export interface Spent {
+  requests: number
+  failed: number
+  input: number
+  cached: number
+  output: number
+  usd: number
+}
+
+export interface RecorderState {
+  /** Where platform-api's log was read to */
+  logBytes: number
+  /** The time of the newest line read from each runner container */
+  containers: Record<string, string>
+  coverage: Coverage
+  spent: Record<string, Spent>
+}
+
+export const stateFile = (dataDir: string): string => join(dataDir, 'oss-harness', 'state.json')
+export const readState = (dataDir: string): RecorderState => readJson<RecorderState>(stateFile(dataDir), { logBytes: 0, containers: {}, coverage: emptyCoverage(), spent: {} })
+export const spentUsd = (state: Pick<RecorderState, 'spent'>): number => Object.values(state.spent).reduce((sum, s) => sum + s.usd, 0)
+
+export interface Usage {
+  prompt_tokens?: number
+  prompt_cache_hit_tokens?: number
+  completion_tokens?: number
+}
+
+/** The `usage` of an answer: of the last chunk that has one when it is a stream, else of the JSON body. */
+export function usageIn(body: string): Usage | null {
+  const at = body.lastIndexOf('"usage":{')
+  if (at < 0) return null
+  let depth = 0
+  for (let i = at + 8; i < body.length; i++) {
+    if (body[i] === '{') depth++
+    else if (body[i] === '}' && --depth === 0) {
+      try {
+        return JSON.parse(body.slice(at + 8, i + 1)) as Usage
+      } catch {
+        return null
+      }
+    }
+  }
+  return null
+}
+
+export function addUsage(spent: Spent, usage: Usage | null, prices: { input: number; cached: number; output: number }): void {
+  const input = usage?.prompt_tokens ?? 0
+  const cached = usage?.prompt_cache_hit_tokens ?? 0
+  const output = usage?.completion_tokens ?? 0
+  spent.input += input
+  spent.cached += cached
+  spent.output += output
+  spent.usd += ((input - cached) * prices.input + cached * prices.cached + output * prices.output) / 1_000_000
+}
+
+/** The request as DeepSeek takes it: its own model name, and the limit of the answer under the name it reads. */
+export function upstreamBody(raw: string, model: string): string {
+  const body = JSON.parse(raw) as Record<string, unknown>
+  const { max_completion_tokens: limit, ...rest } = body
+  return JSON.stringify({ ...rest, model, ...(limit !== undefined && rest.max_tokens === undefined ? { max_tokens: limit } : {}) })
+}
+
+/** Newest text kept to read the usage from, which comes last. */
+const TAIL = 64 * 1024
+
+export function modelServer(o: { apiKey: string; model: (typeof MODELS)[number]; spent: Spent; overBudget: () => boolean; url?: string }): { port: number; stop(): void } {
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    idleTimeout: 0,
+    async fetch(request) {
+      const path = new URL(request.url).pathname.replace(/^\/v1/, '')
+      if (request.method !== 'POST' || path !== '/chat/completions') return Response.json({ object: 'list', data: [{ id: o.model.id, object: 'model' }] })
+      if (o.overBudget()) return Response.json({ error: { message: 'The budget of this test run is used up (NEXGILE_OSS_BUDGET_USD).', code: 'insufficient_balance' } }, { status: 402 })
+      o.spent.requests++
+      const answer = await fetch(`${o.url ?? DEEPSEEK_URL}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${o.apiKey}` },
+        body: upstreamBody(await request.text(), o.model.upstream),
+        signal: request.signal,
+      }).catch((error: unknown) => Response.json({ error: { message: `DeepSeek did not answer: ${String(error)}` } }, { status: 502 }))
+      if (!answer.ok) o.spent.failed++
+      let tail = ''
+      const text = new TextDecoder()
+      const counted = new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, out) {
+          tail = (tail + text.decode(chunk, { stream: true })).slice(-TAIL)
+          out.enqueue(chunk)
+        },
+        flush() {
+          addUsage(o.spent, usageIn(tail), o.model.prices)
+        },
+      })
+      return new Response(answer.body?.pipeThrough(counted) ?? null, { status: answer.status, headers: { 'content-type': answer.headers.get('content-type') ?? 'application/json' } })
+    },
+  })
+  return { port: server.port!, stop: () => void server.stop(true) }
+}
+
+/** The whole new lines of a file, and where the next read starts. A file that became shorter is read from its start. */
+export async function newLines(file: string, from: number): Promise<{ lines: string[]; next: number }> {
+  if (!existsSync(file)) return { lines: [], next: 0 }
+  const { size } = statSync(file)
+  const start = size < from ? 0 : from
+  if (size === start) return { lines: [], next: start }
+  const handle = await open(file, 'r')
+  try {
+    const buffer = Buffer.alloc(size - start)
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, start)
+    const end = buffer.subarray(0, bytesRead).lastIndexOf(10) + 1
+    return { lines: buffer.subarray(0, end).toString('utf8').split('\n').filter(Boolean), next: start + end }
+  } finally {
+    await handle.close()
+  }
+}
+
+async function readContainers(state: RecorderState): Promise<void> {
+  const running = await exec(['docker', 'ps', '--all', '--filter', 'name=nexgile-runner-', '--format', '{{.Names}}'], { timeoutMs: 10_000 })
+  if (running.code !== 0) return
+  for (const name of running.stdout.split('\n').filter(Boolean)) {
+    const since = state.containers[name]
+    const logs = await exec(['docker', 'logs', '--timestamps', ...(since ? ['--since', since] : []), name], { timeoutMs: 20_000 })
+    if (logs.code !== 0) continue
+    for (const line of logs.stdout.split('\n')) {
+      const at = line.slice(0, line.indexOf(' '))
+      // `--since` includes the line it names; the times have the same length, so they compare as text
+      if (!at || (since && at <= since)) continue
+      countLine(state.coverage, line)
+      state.containers[name] = at
+    }
+  }
+}
+
+export async function record(o: { dataDir: string; fakeModel: string; apiKey: string; budgetUsd: number }): Promise<never> {
+  const state = readState(o.dataDir)
+  const log = join(o.dataDir, 'logs', 'platform-api.log')
+  const servers = MODELS.map((model) => {
+    const spent = (state.spent[model.upstream] ??= { requests: 0, failed: 0, input: 0, cached: 0, output: 0, usd: 0 })
+    return { model, server: modelServer({ apiKey: o.apiKey, model, spent, overBudget: () => spentUsd(state) >= o.budgetUsd }) }
+  })
+  for (;;) {
+    try {
+      // Again each time: a fake model that started anew has forgotten them
+      for (const { model, server } of servers) {
+        await fetch(`${o.fakeModel}/_dev/upstreams`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model: model.id, baseUrl: `http://127.0.0.1:${server.port}/v1` }), signal: AbortSignal.timeout(5_000) }).catch(() => {})
+      }
+      const { lines, next } = await newLines(log, state.logBytes)
+      for (const line of lines) countLine(state.coverage, line)
+      state.logBytes = next
+      await readContainers(state)
+      writeJson(stateFile(o.dataDir), state)
+    } catch (error) {
+      console.error(`[oss-harness] ${error instanceof Error ? error.message : String(error)}`)
+    }
+    await Bun.sleep(5_000)
+  }
+}
+
+export const readPid = (file: string): number | null => (existsSync(file) ? Number(readFileSync(file, 'utf8').trim()) || null : null)
