@@ -123,17 +123,20 @@ export function threadsActivity(projects: BackgroundProject[] = threadsProjects(
 
 const GITHUB_REMOTE = /github[^/:]*[/:]([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/
 
-/** `owner/name` of a folder's `origin` on GitHub, from `.git/config` (no Git run), or undefined. */
-export function githubRepoOfFolder(folder: string | undefined): string | undefined {
+/** The address of a folder's `origin`, from `.git/config` (no Git run), or undefined. */
+export function originOfFolder(folder: string | undefined): string | undefined {
   if (!folder) return undefined
   try {
-    const config = readFileSync(join(folder, '.git', 'config'), 'utf-8')
-    const origin = /\[remote "origin"\][^[]*?\burl\s*=\s*(\S+)/.exec(config)?.[1]
-    const match = origin ? GITHUB_REMOTE.exec(origin) : null
-    return match ? `${match[1]}/${match[2]}` : undefined
+    return /\[remote "origin"\][^[]*?\burl\s*=\s*(\S+)/.exec(readFileSync(join(folder, '.git', 'config'), 'utf-8'))?.[1]
   } catch {
     return undefined
   }
+}
+
+/** `owner/name` of a folder's `origin` on GitHub, or undefined. */
+export function githubRepoOfFolder(folder: string | undefined): string | undefined {
+  const match = GITHUB_REMOTE.exec(originOfFolder(folder) ?? '')
+  return match ? `${match[1]}/${match[2]}` : undefined
 }
 
 export interface ThreadsWatchSummary {

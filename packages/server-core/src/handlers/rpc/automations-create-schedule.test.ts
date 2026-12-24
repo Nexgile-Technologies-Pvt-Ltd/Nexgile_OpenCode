@@ -89,4 +89,29 @@ describe('automations:createSchedule from /schedule (COW-02)', () => {
     await expect(harness()({ workspaceId: WORKSPACE_ID, projectId: 'proj_gone', prompt: 'x', cron: '0 9 * * *' })).rejects.toThrow('Project not found')
     await expect(harness()({ workspaceId: WORKSPACE_ID, prompt: 'x', cron: '61 9 * * *' })).rejects.toThrow('Invalid schedule')
   })
+
+  // #1227: the watcher reads GitHub's events only, and a task in a GitLab folder waited for one without a word
+  it('refuses a GitHub event for a repository of another Git host, and keeps it for one of GitHub', async () => {
+    const githubTrigger = { event: 'pr_opened', filters: [], requireWriteAccess: true }
+    const inFolderOf = (name: string, origin?: string) => {
+      const folder = join(root, name)
+      mkdirSync(join(folder, '.git'), { recursive: true })
+      if (origin) writeFileSync(join(folder, '.git', 'config'), `[core]\n\tbare = false\n[remote "origin"]\n\turl = ${origin}\n`)
+      return createProject(root, { name, workingDirectory: folder })
+    }
+    const make = (projectId: string, more: object) => harness()({ workspaceId: WORKSPACE_ID, projectId, name: 'Review', prompt: 'x', cron: '0 9 * * *', ...more })
+
+    for (const [name, origin, host] of [
+      ['shop', 'https://gitlab.com/acme/platform/shop.git', 'GitLab'],
+      ['cart', 'git@bitbucket.org:acme/cart.git', 'Bitbucket'],
+      ['pay', 'https://dev.azure.com/acme/Shop/_git/pay', 'Azure DevOps'],
+    ] as const) {
+      const project = inFolderOf(name, origin)
+      await expect(make(project.id, { githubTrigger })).rejects.toThrow(`The repository of ${name} is on ${host}, so no GitHub event can start this task.`)
+      await make(project.id, {})
+    }
+    const github = [inFolderOf('app', 'https://github.com/acme/app.git'), inFolderOf('own', 'https://git.acme.test/acme/own.git'), inFolderOf('new')]
+    for (const project of github) await make(project.id, { githubTrigger })
+    expect(scheduled().map(task => !!task.githubTrigger)).toEqual([false, false, false, true, true, true])
+  })
 })

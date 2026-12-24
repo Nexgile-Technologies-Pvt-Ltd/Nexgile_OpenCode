@@ -21,6 +21,20 @@ function withConfigMutex<T>(workspaceRoot: string, fn: () => Promise<T>): Promis
   return next
 }
 
+/**
+ * A task that also runs on a GitHub event reads the repository of its project's folder at GitHub. In a folder of
+ * another Git host the event would never come, and nothing would say why (#1227): refused when it is saved.
+ */
+async function requireGitHubFolder(project: { config: { name: string; workingDirectory?: string } }): Promise<void> {
+  const folder = (project.config.workingDirectory ?? '').trim()
+  if (!folder || folder === 'none') return
+  const { originOfFolder } = await import('./threads-background')
+  const { otherHostName } = await import('../../services/pr-watch/remote-url')
+  const { expandPath } = await import('@nexgile/shared/utils')
+  const host = otherHostName(originOfFolder(expandPath(folder)) ?? '')
+  if (host) throw new Error(`The repository of ${project.config.name} is on ${host}, so no GitHub event can start this task. Turn "Also run on a GitHub event" off.`)
+}
+
 // Shared helper: resolve workspace, read automations.json, validate matcher, mutate, write back
 interface AutomationsConfigJson { automations?: Record<string, Record<string, unknown>[]>; [key: string]: unknown }
 async function withAutomationMatcher(workspaceId: string, eventName: string, matcherIndex: number, mutate: (matchers: Record<string, unknown>[], index: number, config: AutomationsConfigJson, genId: () => string) => void) {
@@ -301,6 +315,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
       : undefined
     if (project === null) throw new Error('Project not found')
     if (project?.config.archivedAt) throw new Error('Unarchive the project to add scheduled tasks')
+    if (project && input.githubTrigger) await requireGitHubFolder(project)
 
     return withConfigMutex(workspace.rootPath, async () => {
       const { resolveAutomationsConfigPath, generateShortId } = await import('@nexgile/shared/automations/resolve-config-path')
@@ -364,6 +379,11 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
         .filter((m, i) => i !== index && (typeof m.projectId === 'string' && m.projectId ? m.projectId : undefined) === projectId)
         .map(m => (typeof m.name === 'string' ? m.name : ''))
         .filter(Boolean)
+      if (projectId && input.githubTrigger) {
+        const { loadProjectById } = await import('@nexgile/shared/projects')
+        const project = loadProjectById(workspace.rootPath, projectId)
+        if (project) await requireGitHubFolder(project)
+      }
       const name = input.name?.trim() ? uniqueScheduleName(input.name, taken) : input.name
       scheduled[index] = applyScheduleEdit(existing, {
         name,

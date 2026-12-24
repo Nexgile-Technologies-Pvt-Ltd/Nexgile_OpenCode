@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { graphqlEndpoint, parseRemoteUrl, setExtraRemoteHosts } from './remote-url'
+import { graphqlEndpoint, otherHostName, parseRemoteUrl, setExtraRemoteHosts } from './remote-url'
 
 describe('parseRemoteUrl', () => {
   it('parses the forms git accepts', () => {
@@ -113,5 +113,25 @@ describe('setExtraRemoteHosts (RPO-4: Bitbucket)', () => {
     for (const url of ['https://bitbucket.org/fabrikam/shop.git', 'https://bitbucket.org/contoso/shop/pull-requests/1', 'https://bitbucket.org/contoso', 'https://code.example.com/scm/pay/shop.git', 'https://code.example.com/other/scm/pay/shop.git', 'https://example.com/contoso/shop.git', 'https://bitbucket.org/contoso/%E0%A4%A']) expect({ url, kind: parseRemoteUrl(url)?.kind }).toEqual({ url, kind: undefined })
     setExtraRemoteHosts(null)
     expect(parseRemoteUrl('https://bitbucket.org/contoso/shop.git')?.kind).toBeUndefined()
+  })
+})
+
+describe('otherHostName', () => {
+  afterEach(() => setExtraRemoteHosts(null))
+
+  it('names a host that is surely not GitHub, by its address or its connection', () => {
+    for (const [url, name] of [
+      ['https://gitlab.com/group/sub/app.git', 'GitLab'],
+      ['git@gitlab.acme.test:group/app.git', 'GitLab'],
+      ['git@bitbucket.org:acme/app.git', 'Bitbucket'],
+      ['git@ssh.dev.azure.com:v3/acme/Shop/app', 'Azure DevOps'],
+      ['https://acme.visualstudio.com/Shop/_git/app', 'Azure DevOps'],
+    ] as const) expect(otherHostName(url), url).toBe(name)
+    setExtraRemoteHosts([{ host: 'code.acme.test', pathPrefix: '', kind: 'gitlab' }])
+    expect(otherHostName('https://code.acme.test/group/sub/app.git')).toBe('GitLab')
+  })
+
+  it('says nothing about GitHub, a server under a name of its own, or a folder', () => {
+    for (const url of ['https://github.com/acme/app.git', 'git@github.acme.test:acme/app.git', 'https://git.acme.test/acme/app.git', 'https://notgitlab.test/a/b.git', '/srv/git/app.git', '']) expect(otherHostName(url), url).toBeNull()
   })
 })
