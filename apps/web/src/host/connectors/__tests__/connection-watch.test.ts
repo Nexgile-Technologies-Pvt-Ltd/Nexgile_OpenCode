@@ -166,6 +166,32 @@ describe('ConnectionWatch: close codes', () => {
     expect(screen()).toBe('none')
   })
 
+  test('4101 says what had stopped the workspace: its runner ended, it fell asleep, or nothing is known', async () => {
+    const running = workspace({ state: 'running', stateReason: 'ready' })
+    const crashed = workspace({ id: running.id, state: 'starting', stateReason: 'crash_restart' })
+    const { client, watch } = setup({ 'workspaces.get': [got(running), got(crashed), got(running)] })
+    const why = () => watch.getSnapshot().wakingAfter
+    client.connected()
+    client.closed(4101)
+    await settle()
+    // The platform has not seen the crash yet
+    expect([watch.getSnapshot().screen, why()]).toEqual(['waking', null])
+    client.closed(4101)
+    await settle()
+    expect(why()).toBe('crash')
+    client.connected()
+    await settle()
+    expect([watch.getSnapshot().screen, why()]).toEqual(['none', null])
+
+    for (const [stateReason, after] of [['connect', 'sleep'], ['idle', 'sleep'], ['api_start', null], ['provisioned', null]] as const) {
+      const other = setup({ 'workspaces.get': [got(workspace({ state: 'starting', stateReason }))] })
+      other.client.connected()
+      other.client.closed(4101)
+      await settle()
+      expect([stateReason, other.watch.getSnapshot().wakingAfter]).toEqual([stateReason, after])
+    }
+  })
+
   test('4106: no more reconnects, the sign-in screen', () => {
     const { client, screen, platform } = setup()
     client.connected()
@@ -364,10 +390,11 @@ describe('ConnectionWatch: 4102 asks the platform', () => {
   })
 
   test('asleep: started again', async () => {
-    const { client, screen, platform } = setup({ 'workspaces.get': [got(workspace({ state: 'stopped', stateReason: 'idle' }))], 'workspaces.start': [got(workspace({ state: 'starting' }))] })
+    const { client, screen, platform, watch } = setup({ 'workspaces.get': [got(workspace({ state: 'stopped', stateReason: 'idle' }))], 'workspaces.start': [got(workspace({ state: 'starting', stateReason: 'api_start' }))] })
     client.closed(4102)
     await settle()
     expect(screen()).toBe('waking')
+    expect(watch.getSnapshot().wakingAfter).toBe('sleep')
     expect(platform.calls).toEqual(['workspaces.get', 'workspaces.start'])
   })
 

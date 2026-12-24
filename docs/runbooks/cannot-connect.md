@@ -13,8 +13,8 @@ API's own alerts are [api-availability.md](api-availability.md) and [api-latency
 A browser reaches its workspace's runner through platform-api's gateway: a WebSocket upgrade at
 `/api/v1/orgs/:orgId/workspaces/:workspaceId/rpc`, checked (session, origin, role, limits), then relayed to the
 runner. When the gateway closes a connection it says why with a code of its own (4101 to 4108) and a reason; the web
-app turns each code into what the page does ("Waking the workspace", "The connection is limited", an error screen with
-Retry; `apps/web/src/host/connectors/close-codes.ts`), and the logs keep the code.
+app turns each code into what the page does ("Waking the workspace" or "Starting the workspace", "The connection is
+limited", an error screen with Retry; `apps/web/src/host/connectors/close-codes.ts`), and the logs keep the code.
 
 ## When to use it
 

@@ -54,7 +54,9 @@ unless it was set to another, from 5 minutes to 4 hours; see
 [Workspaces and runners](workspaces-and-runners.md#idle-stop-and-scheduled-wakes)).
 Its files, chats and threads are kept. A scheduled task wakes it at its time.
 
-Opening it again wakes it: "Waking the workspace" shows while it starts, then the app opens where it was. A thread that
+Opening it again wakes it: "Waking the workspace" shows while it starts, then the app opens where it was. If the
+workspace's machine ends by itself (out of memory, a lost host), it is started again at once, and an open page says that
+it stopped unexpectedly and comes back by itself. A thread that
 was working when the workspace stopped carries on by itself, with no Resume to press: its card first says it stopped when
 the app closed, then shows its report.
 

@@ -74,7 +74,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 type Phase = 'loading' | 'notFound' | 'startup' | 'app'
 
-const IDLE_WATCH: WatchSnapshot = { screen: 'none', lastCloseCode: null, workspace: null, closesInRow: 0 }
+const IDLE_WATCH: WatchSnapshot = { screen: 'none', lastCloseCode: null, workspace: null, closesInRow: 0, wakingAfter: null }
 const noWatch = () => () => {}
 
 const log = (message: string, detail?: unknown) => (detail === undefined ? webLogger.info(message) : webLogger.info(message, detail))
@@ -340,12 +340,13 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   // OPS-13: the start this page asked for was refused because the environment runs as many runners as it may
   const atCapacity = status?.kind === 'failed' && status.code === 'capacity_full'
 
+  const wakingTitle = t(watchSnap.wakingAfter === 'sleep' ? 'cloud.connect.waking' : 'cloud.connect.starting')
   const overlay = (() => {
     switch (screen) {
       case 'waking':
-        return phase === 'app' ? <StatusOverlay kind="waking" title={t('cloud.connect.waking')} description={t('cloud.connect.wakingDescription')} /> : null
+        return phase === 'app' ? <StatusOverlay kind="waking" title={wakingTitle} description={t(watchSnap.wakingAfter === 'sleep' ? 'cloud.connect.wakingDescription' : watchSnap.wakingAfter === 'crash' ? 'cloud.connect.crashedDescription' : 'cloud.connect.startingDescription')} /> : null
       case 'wakingSlow':
-        return <StatusOverlay kind="waking-slow" title={t('cloud.connect.waking')} description={t('cloud.connect.wakingSlow')} onRetry={retry} />
+        return <StatusOverlay kind="waking-slow" title={wakingTitle} description={t('cloud.connect.wakingSlow')} onRetry={retry} />
       case 'limited':
         return <StatusOverlay kind="limited" title={t('cloud.connect.limited')} description={t('cloud.connect.limitedDescription')} onRetry={retry} />
       case 'error':

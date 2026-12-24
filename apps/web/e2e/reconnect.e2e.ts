@@ -4,14 +4,15 @@
  * - the gateway's close codes, made with `page.routeWebSocket` (it forwards the page's socket to the gateway and
  *   closes the page side with a code, without touching the stack's processes): 4104 shows `ErrorScreen` with Retry,
  *   no further connection for 30 s and one crash report; 4105 five times in a row shows "The connection is limited"
- *   with Retry; 4106 lands on sign-in with no reconnect; 4102 on a stopped workspace reads it once, starts it once
- *   and shows "Waking the workspace";
+ *   with Retry; 4106 lands on sign-in with no reconnect; 4102 on a workspace that fell asleep reads it once, starts it
+ *   once and shows "Waking the workspace";
  * - a refused upgrade (the socket closes with 1006 before it opened): signed out → sign-in; deleted → not found;
  *   otherwise a reconnect with backoff;
  * - a 4108 close just after a project chat message: the chat reads again and shows the coordinator's answer once
  *   (the runner no longer knew the tab, so the host tells it the workspace again);
  * - offline: no attempt while `navigator.onLine` is false, a reconnect within 5 s of coming back;
- * - the real gateway: signing out in another tab, and stopping the workspace from the Agents home in another tab;
+ * - the real gateway: signing out in another tab, and stopping the workspace from the Agents home in another tab (the
+ *   page does not start it again by itself: it offers Start);
  * - the task kill switch (OPS-16's `cloud.tasks.start`, off for this organisation only: `flags kill` would turn it off
  *   for every parallel test): a message in the project chat or in one of its chats shows the `web.flags.disabled`
  *   toast, keeps its text in the composer and the connection open; back on, the same message sends;
@@ -209,7 +210,7 @@ test.describe('the connection', () => {
     await page.goto('about:blank')
   })
 
-  test('4102 on a stopped workspace reads it once, starts it once and shows “Waking the workspace” until it runs', async ({ page, org, fakeGithub, fakeModel }) => {
+  test('4102 on a workspace that fell asleep reads it once, starts it once and shows “Waking the workspace” until it runs', async ({ page, org, fakeGithub, fakeModel }) => {
     const sockets = await routeRunnerSockets(page)
     const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
 
@@ -218,12 +219,20 @@ test.describe('the connection', () => {
     sockets.forwardServerCloses(false)
     await asOwner(org, client => client.call('workspaces.stop', { params: { orgId: org.id, workspaceId: workspace.id } }))
     await waitForState(org, workspace.id, 'stopped')
+    // Nobody stopped it, as far as this page hears: it fell asleep (an idle stop takes five minutes at least)
+    await page.route(url => url.pathname.endsWith(`/workspaces/${workspace.id}`), async (route) => {
+      const response = await route.fetch()
+      const body = await response.json() as { workspace: { state: string; stateReason: string | null } }
+      if (body.workspace.state === 'stopped') body.workspace.stateReason = 'idle'
+      await route.fulfill({ response, json: body })
+    })
     const calls = recordWorkspaceCalls(page, workspace.id)
     sockets.refuse(4101)
     sockets.forwardServerCloses(true)
     await sockets.closeOpen(4102, 'workspace_stopped')
     const screen = overlay(page, 'waking')
     await expect(screen.getByRole('status')).toContainText(en('cloud.connect.waking'))
+    await expect(screen.getByRole('status')).toContainText(en('cloud.connect.wakingDescription'))
     await expect.poll(() => calls.starts(), { timeout: 15_000 }).toBe(1)
     expect(calls.gets()).toBe(1)
     await expectNoSeriousViolations(page)
@@ -360,19 +369,23 @@ test.describe('offline and other tabs', () => {
     expect(Date.now() - signedOutAt).toBeLessThan(5_000)
   })
 
-  test('stopping the workspace from the Agents home in another tab shows “Waking the workspace”, then the same screen', async ({ page, context, org, fakeGithub, fakeModel }) => {
+  test('stopping the workspace from the Agents home in another tab offers Start here; pressed, the page comes back on the same screen', async ({ page, context, org, fakeGithub, fakeModel }) => {
     const { workspace, route } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
     const other = await context.newPage()
     await other.goto(`/o/${org.slug}/agents`)
     const row = other.locator(`tr[data-workspace-id="${workspace.id}"]`)
     await row.getByRole('button', { name: en('cloud.agents.action.stop') }).click()
     const stoppedAt = Date.now()
-    await expect(overlay(page, 'waking').getByRole('status')).toContainText(en('cloud.connect.waking'), { timeout: 10_000 })
+    const stopped = overlay(page, 'stopped')
+    await expect(stopped).toBeVisible({ timeout: 10_000 })
     expect(Date.now() - stoppedAt).toBeLessThan(10_000)
+    const start = stopped.getByRole('button', { name: en('cloud.agents.action.start') })
+    await expect(start).toBeVisible({ timeout: 60_000 })
     await expectNoSeriousViolations(page)
 
-    // The page wakes it (once), and the shared app comes back on the same screen
-    await expect(overlay(page, 'waking')).toHaveCount(0, { timeout: 180_000 })
+    // Start, and the shared app comes back on the same screen
+    await start.click()
+    await expect(stopped).toHaveCount(0, { timeout: 180_000 })
     await expect(projectHeading(page)).toBeVisible()
     expect(new URL(page.url()).searchParams.get('route')).toBe(route)
     await page.reload()

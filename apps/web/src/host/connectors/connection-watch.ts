@@ -7,7 +7,8 @@
  * - `none`: nothing over the app (the shared app's own banner shows a drop);
  * - `waking`: "Waking the workspace" (`workspace_starting`, a stopped workspace this tab asked to start, or a runner that
  *   has taken no connection of this page yet: it still gets the repositories);
- *   `wakingSlow` once it has lasted `WAKING_RETRY_AFTER_MS`, with Retry;
+ *   `wakingSlow` once it has lasted `WAKING_RETRY_AFTER_MS`, with Retry. `wakingAfter` says what stopped it, when that is
+ *   known: it fell asleep, or its runner ended by itself;
  * - `limited`: "The connection is limited" with Retry (`rate_limited` or `too_slow` `LIMITED_AFTER_CLOSES` times in a row);
  * - `error`: `ErrorScreen` with Retry (`runner_disconnected` or unknown closes `ERROR_AFTER_CLOSES` times in a row);
  * - `protocolError`: `ErrorScreen` whose Retry loads the page again (`protocol_violation`; reported once);
@@ -53,6 +54,17 @@ export interface WatchSnapshot {
   workspace: Workspace | null
   /** Closes in a row of the current run (reset by a stable connection). */
   closesInRow: number
+  /** Why a waking workspace had stopped: nobody used it, or its runner ended by itself; null while not known. */
+  wakingAfter: WakingAfter | null
+}
+
+export type WakingAfter = 'sleep' | 'crash'
+
+/** What had stopped a workspace that starts, from its `stateReason`; null for a start that has no such story. */
+function stoppedBy(ws: Workspace): WakingAfter | null {
+  if (ws.stateReason === 'crash_restart') return 'crash'
+  // `connect`: the gateway woke it for a connection, which it does only for one that fell asleep
+  return ws.stateReason === 'idle' || ws.stateReason === 'connect' ? 'sleep' : null
 }
 
 /** What the watch needs of the runner client (`CloudRpcClient` fits). */
@@ -97,7 +109,7 @@ function capacityFull(error: unknown): boolean {
 }
 
 export class ConnectionWatch {
-  private snapshot: WatchSnapshot = { screen: 'none', lastCloseCode: null, workspace: null, closesInRow: 0 }
+  private snapshot: WatchSnapshot = { screen: 'none', lastCloseCode: null, workspace: null, closesInRow: 0, wakingAfter: null }
   private readonly listeners = new Set<() => void>()
   private readonly unsubscribe: () => void
   private previous: TransportConnectionState | null = null
@@ -189,6 +201,8 @@ export class ConnectionWatch {
     this.set({ lastCloseCode: code })
     switch (handling) {
       case 'waking':
+        // A crashed runner's workspace says so only once the platform saw it: asked with each close until it is known
+        if (this.snapshot.wakingAfter === null) void this.readWorkspace()
         this.startWaking()
         return
       case 'workspace_state':
@@ -259,10 +273,16 @@ export class ConnectionWatch {
     if (this.snapshot.screen !== 'wakingSlow') this.set({ screen: 'waking' })
   }
 
+  /** The first reason known stays for the whole waking: a start of ours gives the workspace a new one. */
+  private learnWhy(ws: Workspace): void {
+    if (this.snapshot.wakingAfter === null) this.set({ wakingAfter: stoppedBy(ws) })
+  }
+
   private stopWaking(): void {
     if (this.wakingTimer !== null) this.clearTimer(this.wakingTimer)
     this.wakingTimer = null
     this.wakingSince = null
+    if (this.snapshot.wakingAfter !== null) this.set({ wakingAfter: null })
   }
 
   /**
@@ -336,6 +356,7 @@ export class ConnectionWatch {
         return
       }
       if (ws.state === 'stopped' || ws.state === 'stopping') {
+        this.learnWhy(ws)
         if ((await this.startOnce(ws)) === 'capacity') {
           // Nothing will wake it: say so, and Retry starts it again
           this.holdOn('capacity')
@@ -346,6 +367,7 @@ export class ConnectionWatch {
         return
       }
       if (ws.state !== 'running') {
+        this.learnWhy(ws)
         this.startWaking()
         return
       }
@@ -369,6 +391,7 @@ export class ConnectionWatch {
       if (this.disposed) return
       this.deps.onWorkspace?.(workspace)
       this.set({ workspace })
+      if (this.wakingSince !== null) this.learnWhy(workspace)
     } catch (error) {
       this.log('reading the workspace after a reconnect failed', error instanceof Error ? error.message : error)
     }
