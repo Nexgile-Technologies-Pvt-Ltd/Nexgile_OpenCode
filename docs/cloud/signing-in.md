@@ -99,7 +99,8 @@ your account.
   with a letter or digit. Some names are reserved (`api`, `admin`, `www`, `app`, `auth`, `static`, `docs`, `status`,
   `nexgile`), and a URL name another organisation has is taken.
 
-One person can be in at most 10 organisations. After **Create organisation** you are on its Agents home
+One person can create at most 10 organisations: the ones you created and are still in count, the ones you were invited to
+do not, and neither does a deleted one. After **Create organisation** you are on its Agents home
 (`/o/<URL name>/agents`). Pressing the button twice, or again after a lost connection, still creates one organisation.
 
 **The menu in the header** shows where you are working: the organisation and your role in it (for example "Acme Dev ·

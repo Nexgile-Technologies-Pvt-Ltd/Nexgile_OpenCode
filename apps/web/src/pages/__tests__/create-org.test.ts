@@ -4,6 +4,7 @@
  * in flight or while a 429 holds the form, and invalid input sends nothing.
  */
 import { describe, expect, test } from 'bun:test'
+import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { PlatformApiError } from '@nexgile/platform-client'
 import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer } from '../../shell/__tests__/fake-fetch'
@@ -77,6 +78,13 @@ describe('the answer picks the message', () => {
   test('402 orgs_per_user with and without max', () => {
     expect(createOrgProblem(apiError(402, 'quota_exceeded', { limit: 'orgs_per_user', max: 10 }))).toEqual({ key: 'web.orgs.create.limitReached', values: { max: 10 } })
     expect(createOrgProblem(apiError(402, 'quota_exceeded', { limit: 'orgs_per_user' }))).toEqual({ key: 'web.orgs.create.limitReachedNoMax' })
+    // PLT-04 counts the organisations a person created and is still in (`orgs.count_created`), not the ones they are in.
+    // The sentence said "You are in 10 organisations … Leave one to create another" to somebody who was in 11, and whom
+    // leaving the one they were invited to would not have helped.
+    for (const key of ['web.orgs.create.limitReached', 'web.orgs.create.limitReachedNoMax'] as const) {
+      expect(en[key]).toMatch(/^You created /)
+      expect(en[key]).toMatch(/Delete one of them, or leave it, to create another\.$/)
+    }
   })
 
   test('429 with Retry-After: the seconds, and the hold', () => {
