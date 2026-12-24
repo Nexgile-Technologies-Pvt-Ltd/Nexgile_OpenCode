@@ -12,16 +12,15 @@
  * - While a file uploads, a placeholder stands where it will go: a local decoration, so nobody else sees it and nothing
  *   is written. It says how far the upload is, then "Checking image…" while the server inspects the file.
  * - Once the attachment is `ready` the placeholder becomes `![](/api/v1/orgs/<org>/attachments/<id>)` at the place it
- *   moved to with everyone's edits; the co-editing binding sends it to the others like any edit, and in Suggesting
- *   mode it is a suggested insertion like typed text.
+ *   moved to with everyone's edits; the co-editing binding sends it to the others like any edit.
+ * - In Suggesting nothing is taken ("added in Editing mode": a suggestion holds text only), nor placed when Suggesting
+ *   was turned on while it uploaded (the upload is deleted). Text pasted with pictures is suggested without them.
  * - A failure keeps the placeholder with its sentence (`attachmentFailureKey`); **Retry** for what may go through
  *   again (storage or the network: the same `Idempotency-Key`, so one attachment; "Still checking this file": the
  *   check is waited for again, the file is not sent again), **Remove** always (an upload already made is deleted).
  * - A file that is not an image is refused here before any request (`typeNotAllowed`, through `onMessage`).
  * - EDT-3: an HTML file (a prototype) or an MP4 or WebM file (a video) is uploaded the same way and becomes an embed
- *   block at the top level once ready (`embed-files.ts`); in Suggesting it is not taken ("added in Editing mode": a
- *   suggestion holds text only), nor placed when Suggesting was turned on while it uploaded (the upload is deleted).
- *   Any other file says what a document takes.
+ *   block at the top level once ready (`embed-files.ts`). Any other file says what a document takes.
  */
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
@@ -233,11 +232,13 @@ export class ImageUploads {
     if (!view || files.length === 0) return
     const { images, embeds, others } = documentFilesOf(files)
     if (others > 0) this.setup.onMessage?.('specs.editor.embeds.typeNotAllowed')
-    const takesEmbeds = !isSuggesting(view.state)
-    if (embeds.length > 0 && !takesEmbeds) this.setup.onMessage?.('specs.editor.embeds.editingOnly')
     // in the order they came
-    const taken = files.filter((f) => images.includes(f) || (takesEmbeds && embeds.includes(f)))
+    const taken = files.filter((f) => images.includes(f) || embeds.includes(f))
     if (taken.length === 0) return
+    if (isSuggesting(view.state)) {
+      this.setup.onMessage?.('specs.editor.embeds.editingOnly')
+      return
+    }
     let tr = paste?.tr ?? view.state.tr
     if (pos === undefined && !paste && !view.state.selection.empty) tr = tr.deleteSelection()
     const at = pos ?? tr.selection.from
@@ -335,8 +336,8 @@ export class ImageUploads {
     if (!view) return
     const pos = placeholderPositions(view.state).get(upload.id) ?? view.state.selection.from
     const tr = view.state.tr.setMeta(imageUploadsKey, { remove: upload.id } satisfies Meta)
-    if (upload.embed && isSuggesting(view.state)) {
-      // Suggesting was turned on while it uploaded: a suggestion holds text only, so the embed is not placed (the
+    if (isSuggesting(view.state)) {
+      // Suggesting was turned on while it uploaded: a suggestion holds text only, so the file is not placed (the
       // placeholder goes, the person is told, and the upload is deleted rather than left unused)
       view.dispatch(tr.setMeta('addToHistory', false))
       this.setup.onMessage?.('specs.editor.embeds.editingOnly')
@@ -460,6 +461,10 @@ export function imageUploadsPlugin(setup: ImageUploadsSetup): Plugin<DecorationS
           return true
         }
         if (!images) return false
+        if (isSuggesting(view.state)) {
+          setup.onMessage?.('specs.editor.embeds.editingOnly')
+          return false
+        }
         if (images.tooLarge > 0) setup.onMessage?.(attachmentFailureKey('tooLarge'))
         if (images.tooMany > 0) setup.onMessage?.('specs.editor.attachments.tooMany')
         if (images.files.length === 0) return false

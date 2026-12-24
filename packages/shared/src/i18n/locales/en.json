@@ -14309,7 +14309,7 @@
   "specs.editor.embeds.blocked": "This embed comes from elsewhere and isn't shown here",
   "specs.editor.embeds.checking": "Checking file…",
   "specs.editor.embeds.earlierShown": "This is version {{shown}}, an earlier one. The document shows version {{version}}.",
-  "specs.editor.embeds.editingOnly": "Prototypes and videos are added in Editing mode.",
+  "specs.editor.embeds.editingOnly": "Pictures, prototypes and videos are added in Editing mode.",
   "specs.editor.embeds.frameTitle": "Prototype: {{label}}",
   "specs.editor.embeds.fullScreen": "Full screen",
   "specs.editor.embeds.gone": "This file is no longer available",

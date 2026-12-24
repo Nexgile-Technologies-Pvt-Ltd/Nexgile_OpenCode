@@ -15,7 +15,7 @@
  * - Viewer: sees and uses the prototype (Interact, Pay) but has no Replace. The Editor's Replace refuses a picture and
  *   points the block at another prototype (its label follows the file's name), which the Viewer's page then shows.
  *   Suggesting (an Editor's, and a Commenter's, whose editor takes typing as drafts) hides Insert prototype or video
- *   and Replace, and a dropped prototype is refused with "Prototypes and videos are added in Editing mode."
+ *   and Replace, and a dropped prototype is refused with "Pictures, prototypes and videos are added in Editing mode."
  * - An embed of another organisation is "from elsewhere" and nothing is requested; axe finds nothing serious.
  *
  * The video: `ffmpeg` (when it is on the PATH) encodes 20 MB of VP9 at test time; otherwise the 3-second VP9 clip of

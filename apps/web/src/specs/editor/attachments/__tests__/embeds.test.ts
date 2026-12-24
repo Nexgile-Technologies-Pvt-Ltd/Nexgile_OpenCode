@@ -442,7 +442,7 @@ describe('the upload placeholders of embeds', () => {
     expect(placeholders().map((p) => p.text()).join(' ')).toContain(t('specs.editor.embeds.tooLargeVideo'))
   })
 
-  test('in Suggesting a prototype or a video is not taken ("added in Editing mode"); an image still is', () => {
+  test('in Suggesting no prototype, video or image is taken ("added in Editing mode"): a suggestion holds text only', () => {
     const w = uploadsWorld()
     const { editor, view, uploads, seen } = editorWith(w)
     installSuggestWriter(editor as never, { mine: new Set(), onNew: () => undefined, onRefused: () => undefined })
@@ -451,9 +451,10 @@ describe('the upload placeholders of embeds', () => {
     expect(seen).toEqual(['specs.editor.embeds.editingOnly'])
     expect(placeholderPositions(view.state).size).toBe(0)
     expect(w.calls).toEqual([])
-    uploads.start([html(), png()], inside(view.state, 'login'))
+    uploads.start([png()], inside(view.state, 'login'))
     expect(seen).toEqual(['specs.editor.embeds.editingOnly', 'specs.editor.embeds.editingOnly'])
-    expect(placeholderPositions(view.state).size).toBe(1)
+    expect(placeholderPositions(view.state).size).toBe(0)
+    expect(w.calls).toEqual([])
   })
 
   test('Suggesting for someone who may not write (a Commenter: the editor is editable, its drafts are sent): no embed is taken, no Replace', () => {
@@ -477,14 +478,14 @@ describe('the upload placeholders of embeds', () => {
     expect(canEditEmbeds({ editable: true, state: view.state } as unknown as EditorView)).toBe(true)
   })
 
-  test('Suggesting turned on while a prototype uploads: not placed, the placeholder goes, the person is told and the upload is deleted', async () => {
+  test.each([['a prototype', 'checkout.html', 'text/html', html], ['an image', 'shot.png', 'image/png', png]] as const)('Suggesting turned on while %s uploads: not placed, the placeholder goes, the person is told and the upload is deleted', async (_what, name, type, made) => {
     const w = uploadsWorld()
-    w.names.push('checkout.html')
-    w.types.push('text/html')
+    w.names.push(name)
+    w.types.push(type)
     w.gate.held = true
     const { editor, view, uploads, seen } = editorWith(w)
     const before = markdownOf(view.state.doc)
-    uploads.start([html()], inside(view.state, 'login'))
+    uploads.start([made()], inside(view.state, 'login'))
     await flush()
     installSuggestWriter(editor as never, { mine: new Set(), onNew: () => undefined, onRefused: () => undefined })
     w.release()

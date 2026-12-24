@@ -27,8 +27,8 @@ of the test case or test run) can open it.
   one line; Enter saves, Escape leaves). A screen reader reads them, and so do a Word or PDF file, the agent and the Markdown
   (`![words](…)`). An image without them is silent. `[`, `]`, `<`, `>`, `\` and a backtick are written as `(`, `)`, `‹`, `›`,
   `/` and `'`.
-- In Suggesting mode an image you add is a suggested insertion like typed text. Suggestions sent through the server
-  (Commenters) cannot add images from the editor.
+- In Suggesting mode an image is not taken, as a suggestion holds text only: "Pictures, prototypes and videos are added in
+  Editing mode." Text pasted with pictures is suggested without them.
 - An image whose address is another organisation's attachment, or another project's, is not loaded: "This image comes
   from elsewhere and isn't shown here". Nothing is requested from it. An image whose file was removed shows "This image is no
   longer available"; one that failed to load shows "Image could not be loaded" with **Retry**.
@@ -57,7 +57,7 @@ A document can show an interactive HTML prototype or a video in place, as a bloc
 - **Replace** (Editing mode only) uploads another prototype or video and points the block at it; its label follows the
   new file's name unless you changed it. Viewers, Commenters and people in Suggesting mode see and use embeds
   (Interact, Full screen, play) but cannot replace them. Suggesting cannot add one: an Editor in Suggesting is told
-  "Prototypes and videos are added in Editing mode."; a Commenter's Suggesting refuses a dropped file as it refuses any
+  "Pictures, prototypes and videos are added in Editing mode."; a Commenter's Suggesting refuses a dropped file as it refuses any
   drop, and nothing is uploaded.
 - An embed's line pasted as plain text in Editing (`[label](href){embed}`, as from the repository) becomes the embed,
   on a line of its own at the top level: pasted inside a list or a quote, it splits the list or the quote there.

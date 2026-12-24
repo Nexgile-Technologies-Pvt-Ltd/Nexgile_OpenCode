@@ -96,7 +96,7 @@ export interface SpecEditorSetup {
   user: { name: string; color: string }
   /**
    * A paste was refused (`pasteTooLarge`), its pictures were left out (`picturesLeftOut`: only their addresses came with
-   * it), or an edit that would change the front matter (`frontMatter`).
+   * it; `picturesEditingOnly`: a suggestion holds text only), or an edit that would change the front matter (`frontMatter`).
    */
   onRefused?: (reason: SpecEditRefusal) => void
   /** The shared content stopped fitting the schema (it is kept; editing and writes pause). */
@@ -123,7 +123,7 @@ export interface SpecEditorAttachments {
   frames?: () => boolean
 }
 
-export type SpecEditRefusal = 'pasteTooLarge' | 'picturesLeftOut' | 'frontMatter'
+export type SpecEditRefusal = 'pasteTooLarge' | 'picturesLeftOut' | 'picturesEditingOnly' | 'frontMatter'
 
 /** SPC-15's extensions with the page's node views on its own nodes. `frozen`: a document of a release (SCP-4), read only. */
 export function withNodeViews(kind: SpecDocumentKind, t: Translate, attachments?: SpecEditorAttachments, frozen = false): AnyExtension[] {
@@ -333,7 +333,8 @@ export function pasteGuardPlugin(onRefused: SpecEditorSetup['onRefused'], kind: 
         if (pasteRefusal(pasted, documentBytes(view.state.doc), documentByteLimit(kind), pasteByteLimit(kind)) === null) {
           // a picture alone comes as a file ("Copy image"); pictures among text come as addresses only
           const html = event.clipboardData?.getData('text/html') ?? ''
-          if (html && picturesLeftOut(html, keep) > 0 && ((event.clipboardData?.files.length ?? 0) === 0 || htmlHasText(html))) onRefused?.('picturesLeftOut')
+          if (html && isSuggesting(view.state) && picturesLeftOut(html) > 0) onRefused?.('picturesEditingOnly')
+          else if (html && picturesLeftOut(html, keep) > 0 && ((event.clipboardData?.files.length ?? 0) === 0 || htmlHasText(html))) onRefused?.('picturesLeftOut')
           return false
         }
         onRefused?.('pasteTooLarge')
