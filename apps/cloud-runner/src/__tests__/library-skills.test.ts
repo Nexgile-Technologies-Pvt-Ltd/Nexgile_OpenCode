@@ -319,7 +319,7 @@ describe('the runner\'s Skills Library (SAG-03)', () => {
       const fromProject = await handler(skills, workspace.id, { slug: 'release-notes', source: 'project', workingDirectory: 'projects/app' }) as { name: string }
       expect(fromProject.name).toBe('release-notes')
       // what **Save for me** keeps of an agent's suggestion is in the runner's own folder of skills
-      const mine = skillAt(join(CONFIG_DIR, 'skills'), 'java-without-jdk')
+      const mine = skillAt(shared.globalNexgileSkillsDir(), 'java-without-jdk')
       try {
         shared.invalidateSkillsCache()
         const saved = await handler(skills, workspace.id, { slug: 'java-without-jdk', source: 'global' }) as { name: string }
