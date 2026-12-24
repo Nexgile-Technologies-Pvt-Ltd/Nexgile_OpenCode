@@ -9883,6 +9883,7 @@
   "specs.automations.list.nextRun": "Next run {{when}}",
   "specs.automations.list.pending": "Waiting for {{person}} to take over",
   "specs.automations.list.runAs": "Runs as {{person}}",
+  "specs.automations.list.timePast": "Its time is past. Choose a new time to run it again.",
   "specs.automations.loading": "Loading automations…",
   "specs.automations.mode.allowAll": "Allow all",
   "specs.automations.mode.ask": "Ask",

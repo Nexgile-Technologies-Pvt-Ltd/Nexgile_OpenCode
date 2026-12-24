@@ -760,6 +760,11 @@ export function mayTakeOver(a: Pick<Automation, 'pendingRunAs'>, userId: string 
   return Boolean(userId && a.pendingRunAs && a.pendingRunAs.userId === userId)
 }
 
+/** An automation that is on although nothing starts it any more: its one set time, or each of them, is past. */
+export function timeIsPast(a: Pick<Automation, 'state' | 'trigger' | 'nextRunAt'> & { triggers?: Automation['triggers'] }): boolean {
+  return a.state === 'active' && a.nextRunAt === null && triggersOf(a).every((x) => x.type === 'once')
+}
+
 /**
  * What a request to press Take over changes (rules.ts `nextRunAs`): `person`, the runs keep the person before until then;
  * `limits`, they keep the narrower limits that this person agreed to; `paused`, nobody runs it until then. Null: nobody

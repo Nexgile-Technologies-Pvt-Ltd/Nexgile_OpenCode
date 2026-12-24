@@ -49,7 +49,9 @@ editor names the second.
 The last four are a project's Tests (TST-6): the editor lists them in a group of their own, **Tests**. A test case's
 deletion, a bug's later changes (a new status, an assignee, a link to a work item) and a run's start start nothing.
 
-A time missed while the service was down runs once when it is back; the next time counts from then.
+A time missed while the service was down runs once when it is back; the next time counts from then. An automation
+whose only trigger is a set time stays on after it ran, and its row says that its time is past: choose a new time to
+run it again, or turn it off.
 
 ### What a run knows of what started it
 

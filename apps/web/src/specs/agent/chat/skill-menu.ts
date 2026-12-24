@@ -16,7 +16,7 @@
  * sent (404 `skill_not_found`).
  */
 import { useSyncExternalStore } from 'react'
-import { SKILL_CATEGORIES, type AgentChatMessageContext, type AgentChatMessageSkill, type PlatformClient, type SkillCategoryName, type SkillSummary } from '@nexgile/platform-client'
+import { LIBRARY_SKILL_SOURCE_PREFIX, SKILL_CATEGORIES, type AgentChatMessageContext, type AgentChatMessageSkill, type PlatformClient, type SkillCategoryName, type SkillSummary } from '@nexgile/platform-client'
 
 /** A skill the person may choose. */
 export interface ChatSkill {
@@ -25,8 +25,10 @@ export interface ChatSkill {
   title: string
   description: string | null
   category: SkillCategoryName
-  /** A built-in skill's copy (SSK-3), not one the team wrote. */
+  /** A built-in skill's copy (SSK-3), not one the team wrote or took from the Skills Library. */
   builtin: boolean
+  /** A copy of a skill of the organisation's Skills Library, or the skill that was published as one (SSK-4). */
+  library?: boolean
   /** A built-in copy's source (`builtin/draft-test-cases`), null for one the team wrote (TST-2.2 finds its skill by it). */
   source?: string | null
 }
@@ -37,7 +39,8 @@ export const chatSkillOf = (s: Pick<SkillSummary, 'id' | 'name' | 'title' | 'des
   title: s.title,
   description: s.description,
   category: s.category,
-  builtin: s.source !== null,
+  builtin: s.source !== null && !s.source.startsWith(LIBRARY_SKILL_SOURCE_PREFIX),
+  library: s.source?.startsWith(LIBRARY_SKILL_SOURCE_PREFIX) ?? false,
   source: s.source,
 })
 

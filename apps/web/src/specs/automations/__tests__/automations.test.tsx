@@ -563,6 +563,12 @@ describe('the list', () => {
   test('the next run says how long it is until then, never "now" for tomorrow', () => {
     expect(textOf(list({ items: [automation({ nextRunAt: '2026-12-04T10:00:00.000Z' })], now: Date.parse('2026-12-03T22:00:00.000Z') }))).toContain('Next run in 12 hours')
     expect(textOf(list({ items: [automation({ nextRunAt: '2026-12-07T10:00:00.000Z' })], now: Date.parse('2026-12-04T10:00:00.000Z') }))).toContain('Next run in 3 days')
+    // #1123: a set time that is past: nothing starts it any more, so "On" alone would mislead; a schedule beside it does
+    const once = { type: 'once' as const, runAt: '2026-12-03T08:00:00.000Z' }
+    const past = en('specs.automations.list.timePast')
+    expect(textOf(list({ items: [automation({ nextRunAt: null, trigger: once, triggers: [once] })] }))).toContain(past)
+    expect(textOf(list({ items: [automation({ nextRunAt: null, state: 'disabled', enabled: false, trigger: once, triggers: [once] })] }))).not.toContain(past)
+    expect(textOf(list({ items: [automation({ nextRunAt: null, trigger: once, triggers: [once, { type: 'knowledge_file_added' }] })] }))).not.toContain(past)
   })
 
   test('readers get no New automation; an empty list says so; a pending take-over is named', () => {

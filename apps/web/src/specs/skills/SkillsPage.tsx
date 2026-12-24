@@ -223,10 +223,10 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
                       <p className="text-label-sm text-foreground/70" data-skill-protected-hint="">{t('specs.skills.page.protectedHint')}</p>
                     )}
                     {skill.newerVersion !== null && (
-                      <div className="mt-1 flex flex-col gap-2 rounded-md border border-border bg-foreground/[0.03] p-2 sm:flex-row sm:items-center sm:justify-between" data-skill-newer={skill.newerVersion}>
-                        <p className="text-label-sm" role="note">{isLibraryCopy(skill) ? t('specs.skills.page.newerLibraryVersion', { version: skill.newerVersion }) : t('specs.skills.page.newerVersion', { version: skill.newerVersion })}</p>
+                      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-foreground/[0.03] p-2" data-skill-newer={skill.newerVersion}>
+                        <p className="min-w-48 flex-1 text-label-sm" role="note">{isLibraryCopy(skill) ? t('specs.skills.page.newerLibraryVersion', { version: skill.newerVersion }) : t('specs.skills.page.newerVersion', { version: skill.newerVersion })}</p>
                         {mayEdit && onUpdate && onKeep && (
-                          <div className="flex shrink-0 flex-wrap gap-2">
+                          <div className="flex flex-wrap gap-2">
                             <SecondaryButton
                               onClick={() => onUpdate(skill)}
                               disabled={keeping === skill.id}

@@ -119,6 +119,7 @@ export function SkillMenuList({
                     <span className="min-w-0 break-words font-medium">{s.title}</span>
                     <span className="text-foreground/65">/{s.name}</span>
                     {s.builtin && <span className="text-foreground/65">{t('specs.agent.chat.skills.builtin')}</span>}
+                    {s.library && <span className="text-foreground/65">{t('specs.skills.page.library')}</span>}
                   </span>
                   {s.description && <span className="line-clamp-2 break-words text-foreground/70">{s.description}</span>}
                 </div>

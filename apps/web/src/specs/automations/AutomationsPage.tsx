@@ -23,7 +23,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath } from '../paths'
 import { specsProblem } from '../specs-errors'
-import { actionWords, addRecommendedProblem, entryNeedsKnowledgeFile, loadKnowledgeFileOptions, triggersOf, triggersText, type KnowledgeFileOption } from './model'
+import { actionWords, addRecommendedProblem, entryNeedsKnowledgeFile, loadKnowledgeFileOptions, timeIsPast, triggersOf, triggersText, type KnowledgeFileOption } from './model'
 import { LINK_BUTTON, PauseBanner, RunReason, RunStatusBadge, StateBadge } from './parts'
 import { RecommendedSection, UpdateBadge, type AddProblem, type RecommendedListState, type RecommendedSectionProps } from './RecommendedParts'
 
@@ -71,6 +71,7 @@ function Row({ a, orgSlug, projectKey, repositories, now, locale }: { a: Automat
           <span data-automation-last-run="">{t('specs.automations.list.never')}</span>
         )}
         {a.nextRunAt && a.state === 'active' && <span data-automation-next="">{t('specs.automations.list.nextRun', { when: formatRelative(a.nextRunAt, now, { locale }) })}</span>}
+        {timeIsPast(a) && <span data-automation-over="">{t('specs.automations.list.timePast')}</span>}
       </p>
     </li>
   )

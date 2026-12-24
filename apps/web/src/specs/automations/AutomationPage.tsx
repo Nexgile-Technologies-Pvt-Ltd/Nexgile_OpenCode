@@ -57,6 +57,7 @@ import {
   RUNS_PAGE_SIZE,
   loadKnowledgeFileOptions,
   triggersOf,
+  timeIsPast,
   triggersText,
   updateRecommendedProblem,
   type AutomationDraft,
@@ -109,6 +110,7 @@ export function AutomationControls(p: AutomationControlsProps) {
           {a.runAs ? t('specs.automations.detail.runAs', { person: a.runAs.name ?? deleted }) : t('specs.automations.runAs.nobody')}
         </span>
         {a.nextRunAt && a.state === 'active' && <span className="text-label-sm text-foreground/70" data-automation-next="">{t('specs.automations.list.nextRun', { when: formatRelative(a.nextRunAt, p.now, { locale }) })}</span>}
+        {timeIsPast(a) && <span className="text-label-sm text-foreground/70" data-automation-over="">{t('specs.automations.list.timePast')}</span>}
       </div>
       {a.pendingRunAs && (
         <Notice tone="info">
