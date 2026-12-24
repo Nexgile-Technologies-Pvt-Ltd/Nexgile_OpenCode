@@ -95,7 +95,8 @@ export function renderJourneyGrid(result: JourneyRunResult): string {
   if (result.baselinesWritten.length) {
     lines.push('', 'Baselines written (name each one in your answer):', ...result.baselinesWritten.map(b => `- ${b}`))
   }
-  if (result.leftOut.length) lines.push('', 'Guardrails:', ...result.leftOut.map(l => `- ${l}`))
+  // The person reads only the agent's answer: which Playwright ran and what a run left out must reach them
+  if (result.leftOut.length) lines.push('', 'Guardrails (say each one in your answer):', ...result.leftOut.map(l => `- ${l}`))
   if (result.missingVariables.length) {
     lines.push('', 'Account variables without a value (a journey that reads one fails):', ...result.missingVariables.map(m => `- ${m}`))
   }
