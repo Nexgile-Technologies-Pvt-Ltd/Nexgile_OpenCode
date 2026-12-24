@@ -120,6 +120,27 @@ describe('which threads are highlighted, and where', () => {
     expect(commentHighlightsKey.getState(view.state)).toBeUndefined()
   })
 
+  test('when the mode changes the whole text is drawn anew before the highlights watch it again: they find their places', async () => {
+    const { ydoc, state } = shared()
+    const lock = anchored(ydoc, state, 'lock the account')
+    const store = storeWith([lock])
+    store.upsert(lock)
+    const { editor, view, plugins } = fakeEditor(state)
+    installCommentHighlights(editor as never, { store, kind: KIND, t, onOpen: () => undefined, keys: null })
+    // what ProseMirror does when a plugin is registered: the views are made again, the shared document's first, which
+    // replaces the text with the same text
+    view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, view.state.doc.content))
+    expect(commentHighlightsKey.getState(view.state)!.placed.size).toBe(0)
+    const highlights = plugins().find((p) => p.spec.key === commentHighlightsKey)!
+    const drawn = highlights.spec.view!(view as never)
+    await Promise.resolve()
+    const placed = commentHighlightsKey.getState(view.state)!.placed.get(lock.id)
+    expect(placed && textAt(view.state, placed)).toBe('lock the account')
+    drawn.update!(view as never, state)
+    expect(store.placed().get(lock.id)).toEqual(placed)
+    drawn.destroy!()
+  })
+
   test('a resolved thread loses its highlight when the threads are read again; reopened, it is back', () => {
     const { ydoc, state } = shared()
     const lock = anchored(ydoc, state, 'lock the account')

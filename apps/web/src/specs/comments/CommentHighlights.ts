@@ -106,6 +106,8 @@ function sharedDoc(state: EditorState): CollabDoc | null {
 interface HighlightState {
   decorations: DecorationSet
   placed: Placement
+  /** The text changed since the places were read: they only moved with the edits. */
+  stale: boolean
 }
 
 export const commentHighlightsKey = new PluginKey<HighlightState>('specCommentHighlights')
@@ -141,7 +143,7 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
   const build = (state: EditorState): HighlightState => {
     const threads = store.list()
     const placed = placeThreads(threads, state.doc, resolveIn(state))
-    return { placed, decorations: commentDecorations(state.doc, placed, new Map(threads.map((x) => [x.id, x])), store.selected(), t, onOpen) }
+    return { placed, decorations: commentDecorations(state.doc, placed, new Map(threads.map((x) => [x.id, x])), store.selected(), t, onOpen), stale: false }
   }
   const plugin = new Plugin<HighlightState>({
     key: commentHighlightsKey,
@@ -157,7 +159,7 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
           const to = tr.mapping.map(r.to, -1)
           if (from < to) placed.set(id, { from, to })
         }
-        return { placed, decorations: value.decorations.map(tr.mapping, tr.doc) }
+        return { placed, decorations: value.decorations.map(tr.mapping, tr.doc), stale: true }
       },
     },
     props: {
@@ -179,6 +181,9 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
         if (placed) store.setPlaced(placed)
       }
       publish()
+      // another plugin came or went (Suggesting was turned on): the views are made again, and the shared document drew its
+      // whole text anew before this one was there to see it, so no place moved along
+      if (commentHighlightsKey.getState(view.state)?.stale) rebuild()
       // the threads or the open one changed (a change of places alone comes from here)
       let seen = store.revision()
       const off = store.subscribe(() => {
