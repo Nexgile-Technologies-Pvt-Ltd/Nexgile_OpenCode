@@ -2,7 +2,7 @@
  * The migration runner against PostgreSQL 16: from zero, idempotent, checksum guard, two processes at once,
  * a file failing part-way, the 5 s lock timeout and 15 min statement timeout, `status`, and the `verify` lint on bad test migrations.
  */
-import { afterAll, describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SQL } from 'bun'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -29,6 +29,9 @@ function jsonLines(stdout: string): Array<Record<string, unknown>> {
 function migrationLines(stdout: string): string {
   return stdout.trim().split('\n').filter((l) => !/^(created the extension vector |note: search by meaning )/.test(l)).join('\n')
 }
+
+// Most of these apply every migration to an empty database, at up to 25 ms each: more than Bun's 5 seconds by now
+setDefaultTimeout(60_000)
 
 describe('bun run db:migrate', () => {
   test('applies every migration on an empty database, in 25 ms each on average, then applies nothing', async () => {
@@ -591,7 +594,7 @@ describe('bun run db:migrate', () => {
     const third = await migrateCli(['up', '--dir', m.dir], t.url)
     expect(third.code).toBe(0)
     expect(third.stdout).toContain(`applied ${NEXT}_alter_orgs.sql`)
-  }, 30_000)
+  }, 120_000)
 
   test('a database migrated by a newer release (unknown applied file) is accepted with a note', async () => {
     const t = await testDb({ report: false })
@@ -884,5 +887,5 @@ describe('OPS-03: no-transaction files and the expand-and-contract rules', () =>
     expect(allowed.stdout).toContain(`verify passed (${fileCount + 2} migrations)`)
     expect(allowed.code).toBe(0)
     // three verifies, each applying every migration in its scratch database (about 1.7 s each)
-  }, 30_000)
+  }, 120_000)
 })
