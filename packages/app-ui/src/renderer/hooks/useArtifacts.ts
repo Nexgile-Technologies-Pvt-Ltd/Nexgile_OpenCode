@@ -11,6 +11,7 @@ import { useCallback, useEffect } from 'react'
 import { useAtomValue, useSetAtom } from 'jotai'
 import type { ArtifactChangedEvent, ArtifactConfig } from '@nexgile/core/types'
 import { artifactsAtom, artifactsLoadedAtom } from '@/atoms/artifacts'
+import { useKeptRead } from './useKeptRead'
 
 export interface UseArtifactsResult {
   artifacts: ArtifactConfig[]
@@ -36,26 +37,25 @@ export function useArtifacts(activeWorkspaceId: string | null | undefined): UseA
   const setArtifacts = useSetAtom(artifactsAtom)
   const setLoaded = useSetAtom(artifactsLoadedAtom)
 
-  const refresh = useCallback(async () => {
-    if (!activeWorkspaceId) {
-      setArtifacts([])
-      setLoaded(false)
-      return
-    }
-    try {
-      const result = await window.electronAPI.listArtifacts(activeWorkspaceId)
-      setArtifacts(Array.isArray(result) ? result : [])
-    } catch (err) {
-      console.error('[useArtifacts] Failed to load artifacts:', err)
-      setArtifacts([])
-    } finally {
-      setLoaded(true)
-    }
-  }, [activeWorkspaceId, setArtifacts, setLoaded])
+  const read = useCallback(async (workspaceId: string, isCurrent: () => boolean) => {
+    const result = await window.electronAPI.listArtifacts(workspaceId)
+    if (!isCurrent()) return
+    setArtifacts(Array.isArray(result) ? result : [])
+    setLoaded(true)
+  }, [setArtifacts, setLoaded])
+  // Until the server answered, a card says that its creation loads, not that it is gone
+  const showNone = useCallback((err: unknown, willRetry: boolean) => {
+    console.error('[useArtifacts] Failed to load artifacts:', err)
+    setArtifacts([])
+    setLoaded(!willRetry)
+  }, [setArtifacts, setLoaded])
+  const refresh = useKeptRead(activeWorkspaceId, read, showNone)
 
   useEffect(() => {
-    void refresh()
-  }, [refresh])
+    if (activeWorkspaceId) return
+    setArtifacts([])
+    setLoaded(false)
+  }, [activeWorkspaceId, setArtifacts, setLoaded])
 
   useEffect(() => {
     if (!activeWorkspaceId) return

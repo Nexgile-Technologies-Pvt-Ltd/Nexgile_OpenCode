@@ -8,6 +8,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import type { StatusConfig } from '@nexgile/shared/statuses'
 import { clearIconCache } from '@/config/session-status-config'
+import { useKeptRead } from './useKeptRead'
 
 export interface UseStatusesResult {
   statuses: StatusConfig[]
@@ -29,30 +30,24 @@ export function useStatuses(workspaceId: string | null): UseStatusesResult {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  const refresh = useCallback(async () => {
-    if (!workspaceId) {
-      setStatuses([])
-      setIsLoading(false)
-      return
-    }
-
-    try {
-      setIsLoading(true)
-      const configs = await window.electronAPI.listStatuses(workspaceId)
-      setStatuses(configs)
-      setError(null)
-    } catch (err) {
-      console.error('[useStatuses] Failed to load statuses:', err)
-      setError(err instanceof Error ? err.message : 'Failed to load statuses')
-    } finally {
-      setIsLoading(false)
-    }
-  }, [workspaceId])
-
   // Load statuses when workspace changes
   useEffect(() => {
-    refresh()
-  }, [refresh])
+    if (!workspaceId) setStatuses([])
+    setIsLoading(!!workspaceId)
+  }, [workspaceId])
+  const read = useCallback(async (id: string, isCurrent: () => boolean) => {
+    const configs = await window.electronAPI.listStatuses(id)
+    if (!isCurrent()) return
+    setStatuses(configs)
+    setError(null)
+    setIsLoading(false)
+  }, [])
+  const showFailure = useCallback((err: unknown, willRetry: boolean) => {
+    console.error('[useStatuses] Failed to load statuses:', err)
+    setError(err instanceof Error ? err.message : 'Failed to load statuses')
+    setIsLoading(willRetry)
+  }, [])
+  const refresh = useKeptRead(workspaceId, read, showFailure)
 
   // Subscribe to live status changes (config or icon file changes)
   useEffect(() => {

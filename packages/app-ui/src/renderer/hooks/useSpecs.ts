@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAtom } from 'jotai'
 import { specsAtom, type SpecsState } from '@/atoms/specs'
+import { useKeptRead } from './useKeptRead'
 
 const EMPTY: SpecsState = { projectRoot: null, specs: [], loaded: false }
 
@@ -19,33 +20,31 @@ function useSpecsLoader(
   state: SpecsState,
   setState: (update: SpecsState | ((prev: SpecsState) => SpecsState)) => void,
 ): SpecsState & { reload: () => void } {
-  const reload = useCallback(() => {
-    if (!workspaceId) {
-      setState(EMPTY)
-      return
-    }
-    window.electronAPI.listSpecs(workspaceId, workingDirectory).then((result) => {
-      setState({
-        projectRoot: result?.projectRoot ?? null,
-        specsDir: result?.specsDir ?? null,
-        isWorkspaceFolder: result?.isWorkspaceFolder ?? false,
-        specs: result?.specs ?? [],
-        loaded: true,
-      })
-    }).catch((err) => {
-      console.error('[Specs] Failed to load specs:', err)
-      setState(prev => ({ ...prev, loaded: true }))
+  const read = useCallback(async (id: string, isCurrent: () => boolean) => {
+    const result = await window.electronAPI.listSpecs(id, workingDirectory)
+    if (!isCurrent()) return
+    setState({
+      projectRoot: result?.projectRoot ?? null,
+      specsDir: result?.specsDir ?? null,
+      isWorkspaceFolder: result?.isWorkspaceFolder ?? false,
+      specs: result?.specs ?? [],
+      loaded: true,
     })
-  }, [workspaceId, workingDirectory, setState])
+  }, [workingDirectory, setState])
+  const showFailure = useCallback((err: unknown, willRetry: boolean) => {
+    console.error('[Specs] Failed to load specs:', err)
+    setState({ ...EMPTY, loaded: !willRetry })
+  }, [setState])
+  const reload = useKeptRead(workspaceId, read, showFailure)
 
   useEffect(() => {
-    reload()
-  }, [reload])
+    if (!workspaceId) setState(EMPTY)
+  }, [workspaceId, setState])
 
   useEffect(() => {
     if (!workspaceId) return
     return window.electronAPI.onSpecsChanged((changedWorkspaceId) => {
-      if (changedWorkspaceId === workspaceId) reload()
+      if (changedWorkspaceId === workspaceId) void reload()
     })
   }, [workspaceId, reload])
 

@@ -195,6 +195,7 @@ import { NewHookButton } from "../hooks-panel/NewHookButton"
 import { HookReviewDialog } from "../hooks-panel/HookReviewDialog"
 import { APP_EVENTS, AGENT_EVENTS, type AutomationFilterKind, AUTOMATION_TYPE_TO_FILTER_KIND } from "../automations/types"
 import { useAutomations } from "@/hooks/useAutomations"
+import { useKeptRead } from '@/hooks/useKeptRead'
 import { useProjects } from "@/hooks/useProjects"
 import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
 import { continueChatAsProjectRequestAtom, feedbackDialogRequestAtom, moveChatToThreadRequestAtom, projectForThreadsCommand, projectPageTabRequestAtom, projectRenameRequestAtom, projectSettingsOpenAtom, type ProjectPageTab } from "@/atoms/project-page"
@@ -957,14 +958,12 @@ function AppShellContent({
   }, [activeWorkspaceId])
 
   // Load sources from backend on mount
-  React.useEffect(() => {
-    if (!activeWorkspaceId) return
-    window.electronAPI.getSources(activeWorkspaceId).then((loaded) => {
-      setSources(loaded || [])
-    }).catch(err => {
-      console.error('[Chat] Failed to load sources:', err)
-    })
-  }, [activeWorkspaceId])
+  const readSources = React.useCallback(async (workspaceId: string, isCurrent: () => boolean) => {
+    const loaded = await window.electronAPI.getSources(workspaceId)
+    if (isCurrent()) setSources(loaded || [])
+  }, [])
+  const sourcesFailed = React.useCallback((err: unknown) => { console.error('[Chat] Failed to load sources:', err) }, [])
+  useKeptRead(activeWorkspaceId, readSources, sourcesFailed)
 
   // Subscribe to live source updates (when sources are added/removed dynamically)
   React.useEffect(() => {
@@ -1512,25 +1511,21 @@ function AppShellContent({
   const activeSessionWorkingDirectory = session.selected
     ? sessionMetaMap.get(session.selected)?.workingDirectory
     : undefined
-  React.useEffect(() => {
-    if (!activeWorkspaceId) return
-    window.electronAPI.getSkills(activeWorkspaceId, activeSessionWorkingDirectory).then((loaded) => {
-      setSkills(loaded || [])
-    }).catch(err => {
-      console.error('[Chat] Failed to load skills:', err)
-    })
-  }, [activeWorkspaceId, activeSessionWorkingDirectory])
+  const readSkills = React.useCallback(async (workspaceId: string, isCurrent: () => boolean) => {
+    const loaded = await window.electronAPI.getSkills(workspaceId, activeSessionWorkingDirectory)
+    if (isCurrent()) setSkills(loaded || [])
+  }, [activeSessionWorkingDirectory])
+  const skillsFailed = React.useCallback((err: unknown) => { console.error('[Chat] Failed to load skills:', err) }, [])
+  const refreshSkills = useKeptRead(activeWorkspaceId, readSkills, skillsFailed)
   // The pushed list has no project skills: with a session folder, read them again with it
   // (a marketplace install into the project, SKL-03, must show up)
   React.useEffect(() => {
     if (!activeWorkspaceId || !activeSessionWorkingDirectory) return
     return window.electronAPI.onSkillsChanged((workspaceId) => {
       if (workspaceId !== activeWorkspaceId) return
-      window.electronAPI.getSkills(activeWorkspaceId, activeSessionWorkingDirectory).then((loaded) => {
-        setSkills(loaded || [])
-      }).catch(() => {})
+      void refreshSkills()
     })
-  }, [activeWorkspaceId, activeSessionWorkingDirectory])
+  }, [activeWorkspaceId, activeSessionWorkingDirectory, refreshSkills])
 
   // Hook trust (MSH-15): review or revoke the focused chat's project hooks from the command palette
   const [hookReviewOpen, setHookReviewOpen] = useState(false)

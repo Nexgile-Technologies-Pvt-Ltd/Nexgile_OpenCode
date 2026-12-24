@@ -16,6 +16,7 @@ import { toast } from 'sonner'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { useRoleAllows } from '@/host'
 import { automationsAtom, automationLoadIssuesAtom } from '@/atoms/automations'
+import { useKeptRead } from './useKeptRead'
 import { parseAutomationsConfig, getUnattachedLoadIssues, type AutomationListItem, type TestResult, type ExecutionEntry } from '@/components/automations/types'
 
 async function loadAutomationsFromServer(workspaceId: string): Promise<{ items: AutomationListItem[]; fileIssues: string[] }> {
@@ -59,28 +60,23 @@ export function useAutomations(
   // This avoids the race where a config reload wipes timestamps before the
   // history effect can re-merge them.
   const setLoadIssues = useSetAtom(automationLoadIssuesAtom)
-  const loadAndHydrate = useCallback(async () => {
-    if (!activeWorkspaceId) return
+  const read = useCallback(async (workspaceId: string, isCurrent: () => boolean) => {
+    const { items, fileIssues } = await loadAutomationsFromServer(workspaceId)
     try {
-      const { items, fileIssues } = await loadAutomationsFromServer(activeWorkspaceId)
-      try {
-        const map = await window.electronAPI.getAutomationLastExecuted(activeWorkspaceId)
-        for (const item of items) {
-          item.lastExecutedAt = map[item.id] ?? item.lastExecutedAt
-        }
-      } catch { /* history unavailable — timestamps stay undefined */ }
-      setAutomations(items)
-      setLoadIssues(fileIssues)
-    } catch {
-      setAutomations([])
-      setLoadIssues([])
-    }
-  }, [activeWorkspaceId, setLoadIssues])
-
-  // Initial load
-  useEffect(() => {
-    loadAndHydrate()
-  }, [loadAndHydrate])
+      const map = await window.electronAPI.getAutomationLastExecuted(workspaceId)
+      for (const item of items) {
+        item.lastExecutedAt = map[item.id] ?? item.lastExecutedAt
+      }
+    } catch { /* history unavailable — timestamps stay undefined */ }
+    if (!isCurrent()) return
+    setAutomations(items)
+    setLoadIssues(fileIssues)
+  }, [setLoadIssues])
+  const showNone = useCallback(() => {
+    setAutomations([])
+    setLoadIssues([])
+  }, [setLoadIssues])
+  const loadAndHydrate = useKeptRead(activeWorkspaceId, read, showNone)
 
   // Subscribe to live automations updates (when automations.json changes on disk)
   useEffect(() => {
