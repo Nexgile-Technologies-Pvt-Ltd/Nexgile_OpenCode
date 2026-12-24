@@ -148,6 +148,24 @@ test('a call that answers 401 reauth_required sends the tab to its signInUrl, an
   await expect(page.locator('[data-reauth-notice]')).toHaveCount(0)
 })
 
+test('reauth_required for somebody who signed in by a code: our own page asks for a new one, though they are signed in, and brings them back', async ({ page, signInNew, consoleGuard }) => {
+  const email = newEmail()
+  await signInNew(page, email, '/account')
+  await expect(page.locator('[data-sessions] li')).not.toHaveCount(0)
+  consoleGuard.allow(/status of 401/)
+
+  await page.route('**/api/v1/me/sessions', route => route.fulfill({
+    status: 401,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: { code: 'reauth_required', message: 'Sign in again.', requestId: 'req_e2e_reauth_code', details: { signInUrl: '/sign-in?returnTo=%2F&again=1' } } }),
+  }), { times: 1 })
+  await page.reload()
+  await expect(page.getByRole('alert').filter({ hasText: en('web.signIn.reauthRequired') })).toBeVisible()
+  await expect(page).toHaveURL(url => onWeb(url) && url.pathname === '/sign-in' && url.searchParams.get('returnTo') === '/account')
+  await expect(page.getByText(en('web.signIn.again'))).toBeVisible()
+  await expect(page.getByLabel(en('web.signIn.email.label'))).toBeVisible()
+})
+
 test('GET /api/v1/me failing (503, then the network) shows the error screen with Retry, never the sign-in page; Retry then reaches the page', async ({ page, signInAs, consoleGuard }) => {
   await signInAs(page, 'member@acme.test')
   consoleGuard.allow(/status of 503|net::ERR_FAILED|Load failed|NetworkError|Failed to fetch/)

@@ -198,10 +198,15 @@ describe('a 401', () => {
     expect(ssoSignInUrl(undefined)).toBeNull()
   })
 
-  test('reauthSignInUrl accepts only the platform sign-in path of this origin', () => {
+  test('reauthSignInUrl accepts every way to sign in again that the platform names, and only on this origin', () => {
+    for (const signInUrl of ['/sign-in?returnTo=%2Faccount&again=1', '/api/v1/auth/sso/acme-dev?prompt=login&returnTo=%2Faccount']) {
+      expect(reauthSignInUrl({ signInUrl })).toBe(signInUrl)
+    }
+    // the page sends somebody who is signed in back, unless it is asked to keep them
+    expect(reauthSignInUrl({ signInUrl: '/sign-in?returnTo=%2Faccount' })).toBeNull()
     expect(reauthSignInUrl({ signInUrl: '/api/v1/auth/sign-in' })).toBe('/api/v1/auth/sign-in')
     expect(reauthSignInUrl({ signInUrl: '/api/v1/auth/sign-in?prompt=login&returnTo=%2Fo%2Facme%2Fagents' })).toBe('/api/v1/auth/sign-in?prompt=login&returnTo=%2Fo%2Facme%2Fagents')
-    for (const signInUrl of ['//evil.example/api/v1/auth/sign-in', '/api/v1/auth/sign-inx', '/api/v1/auth/sign-in/../../x', '/\\evil.example', 'javascript:alert(1)', 42, null]) {
+    for (const signInUrl of ['//evil.example/sign-in?again=1', 'https://evil.example/sign-in?again=1', '//evil.example/api/v1/auth/sign-in', '/api/v1/auth/sign-inx', '/api/v1/auth/sign-in/../../x', '/\\evil.example', 'javascript:alert(1)', 42, null]) {
       expect(reauthSignInUrl({ signInUrl })).toBeNull()
     }
     expect(reauthSignInUrl(undefined)).toBeNull()

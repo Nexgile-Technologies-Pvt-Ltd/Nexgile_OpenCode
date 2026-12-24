@@ -10,8 +10,9 @@
  * - A 401 goes to the session (`session.ts`), which signs the tab out. A 401 `reauth_required`
  *   (PLT-03's `requireRecentAuth`, for example deleting an organisation long after signing in) is
  *   told apart by its body: the tab then shows `web.signIn.reauthRequired` and goes to its
- *   `details.signInUrl` (`/api/v1/auth/sign-in?prompt=login&returnTo=<the page>`), so the person
- *   signs in again and comes back to the same page.
+ *   `details.signInUrl` (`/api/v1/auth/sign-in?prompt=login&returnTo=<the page>`, or the way they signed in: our own
+ *   page for a code by email, their organisation's provider), so the person signs in again and comes back to the same
+ *   page.
  * - A 403 `org_suspended` (OPS-13: an operator suspended the organisation while the page was open) goes to the
  *   session too, which reads `GET /api/v1/me` again; the membership then says `suspended` and `OrgRoute` shows the
  *   suspension page.
@@ -31,20 +32,25 @@ import { SHELL_API_ROUTES } from './api-routes'
 import { askingClient } from './restricted-ask'
 import { withTraceparent } from './traceparent'
 
-/** The path every `details.signInUrl` of `reauth_required` starts with (PLT-03). */
+/** The path a `details.signInUrl` of `reauth_required` has for a sign-in at the account server (PLT-03). */
 const SIGN_IN_ROUTE = '/api/v1/auth/sign-in'
+/** Our own page, which asks for a code by email also of somebody who is signed in, with `again=1` (ADR 0013). */
+const SIGN_IN_PAGE = '/sign-in'
 /** The path every `details.signInUrl` of `sso_required` starts with (PLT-18's `sso.auth.start`). */
 const SSO_SIGN_IN_ROUTE = '/api/v1/auth/sso/'
 
 /**
- * The `signInUrl` of a `reauth_required` answer when it is the platform's own sign-in path
- * (`/api/v1/auth/sign-in?…` on this origin, safe by the `returnTo` rule), else null: an answer
- * never sends the tab to another site.
+ * The `signInUrl` of a `reauth_required` answer when it is one of the platform's own ways to sign in again (at the
+ * account server, by a code on our page, through an organisation's provider; on this origin, safe by the `returnTo`
+ * rule), else null: an answer never sends the tab to another site.
  */
 export function reauthSignInUrl(details: unknown): string | null {
   const url = (details as { signInUrl?: unknown } | null | undefined)?.signInUrl
   if (typeof url !== 'string' || safeReturnTo(url) !== url) return null
-  return url === SIGN_IN_ROUTE || url.startsWith(`${SIGN_IN_ROUTE}?`) ? url : null
+  const [path, query] = [url.split('?', 1)[0]!, new URLSearchParams(url.split('?')[1])]
+  // without `again` the page would send somebody who is signed in straight back
+  if (path === SIGN_IN_ROUTE || (path === SIGN_IN_PAGE && query.get('again') === '1')) return url
+  return ssoSignInUrl(details)
 }
 
 /**
