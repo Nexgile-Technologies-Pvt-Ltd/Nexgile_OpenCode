@@ -54,8 +54,17 @@ export function indexText(view: Pick<CodeAreas, 'files' | 'index' | 'areas'>): A
   return { key: view.areas.some(a => a.indexed !== null) ? 'specs.codeAreas.indexAreas' : 'specs.codeAreas.indexFollows', values }
 }
 
-/** What a folder of the list says of its files. `known`: the folder as the server or a proposal has it. */
-export function folderText(known: Pick<CodeArea, 'files' | 'indexed'> | Pick<ProposedCodeArea, 'files'> | undefined, view: Pick<CodeAreas, 'error' | 'truncated'>): AreaText | null {
+/** The folder above `folders[at]` in the list that holds it: its files come with that one, so it adds nothing where it is. */
+export function holderOf(folders: readonly string[], at: number): string | null {
+  return folders.slice(0, at).find((folder) => folders[at]!.startsWith(`${folder}/`)) ?? null
+}
+
+/**
+ * What a folder of the list says of its files. `known`: the folder as the server or a proposal has it; `holder`: the one
+ * above it that holds it, which the server counts its files for.
+ */
+export function folderText(known: Pick<CodeArea, 'files' | 'indexed'> | Pick<ProposedCodeArea, 'files'> | undefined, view: Pick<CodeAreas, 'error' | 'truncated'>, holder: string | null = null): AreaText | null {
+  if (holder !== null) return { key: 'specs.codeAreas.inside', values: { folder: holder } }
   if (!known) return { key: 'specs.codeAreas.notSaved' }
   if (known.files === null) return null
   const indexed = 'indexed' in known ? known.indexed : null

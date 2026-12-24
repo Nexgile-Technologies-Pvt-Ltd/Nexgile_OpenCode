@@ -10947,6 +10947,7 @@
   "specs.codeAreas.indexRoom_other": "This repository has {{total}} files of code. There is room for all of them, so no folder has to come first.",
   "specs.codeAreas.indexRoot": "{{files}} of {{total}} files are indexed: those nearest the root of the repository.",
   "specs.codeAreas.indexUnknown": "No workspace has indexed this repository yet.",
+  "specs.codeAreas.inside": "It is inside {{folder}} above, so it adds nothing here.",
   "specs.codeAreas.less": "Show fewer folders",
   "specs.codeAreas.linked_one": "{{files}} file. Links from documents: {{linked}}.",
   "specs.codeAreas.linked_other": "{{files}} files. Links from documents: {{linked}}.",

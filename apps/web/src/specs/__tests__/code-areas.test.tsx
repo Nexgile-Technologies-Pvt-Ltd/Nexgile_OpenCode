@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { CODE_AREA_LIMITS, PlatformApiError, type CodeAreas, type ProposedCodeArea } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { AreaRows } from '../components/CodeAreas'
-import { areaProblem, folderText, indexText, isStale, moved, needsAreas, overRoom, reasonText, sameFolders, typedFolder, withFolders, type AreaText } from '../components/code-areas-model'
+import { areaProblem, folderText, holderOf, indexText, isStale, moved, needsAreas, overRoom, reasonText, sameFolders, typedFolder, withFolders, type AreaText } from '../components/code-areas-model'
 import { render } from './fixtures'
 
 const words = en as Record<string, string>
@@ -91,6 +91,10 @@ describe('how much is indexed', () => {
     // of a list that is not whole nobody can say that
     expect(say(folderText({ files: 0, indexed: null }, { error: null, truncated: true }))).toBe('0 files')
     expect(folderText({ files: null, indexed: null }, VIEW)).toBeNull()
+    // the server counts the files of a folder inside another one of the list for that one
+    expect(say(folderText({ files: 0, indexed: 0 }, VIEW, 'legacy/tariff'))).toBe('It is inside legacy/tariff above, so it adds nothing here.')
+    const list = ['legacy/tariff', 'legacy/tariffs', 'legacy/tariff/m001', 'legacy']
+    expect(list.map((_, at) => holderOf(list, at))).toEqual([null, null, 'legacy/tariff', null])
     expect(say(folderText(undefined, VIEW))).toBe('Not saved yet')
     expect(say(reasonText(LINKED))).toBe('5,000 files. Links from documents: 34.')
     expect(say(reasonText(CHANGED))).toBe('1 file. Changes in the last year: 410.')

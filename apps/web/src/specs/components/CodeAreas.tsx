@@ -20,7 +20,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { CODE_AREAS_ANCHOR } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { FOLDERS_ERROR_KEYS, RETRYABLE } from './CodeFolders'
-import { areaProblem, folderText, indexText, isStale, moved, needsAreas, overRoom, reasonText, sameFolders, typedFolder, withFolders, type AreaText } from './code-areas-model'
+import { areaProblem, folderText, holderOf, indexText, isStale, moved, needsAreas, overRoom, reasonText, sameFolders, typedFolder, withFolders, type AreaText } from './code-areas-model'
 import { SkeletonRows, SpecsProblemNotice } from './parts'
 import { PROJECT_SETTINGS_SECTION } from './ProjectSettingsParts'
 
@@ -57,7 +57,7 @@ export function AreaRows({ view, draft, busy, onMove, onRemove, onAdd }: AreaRow
         : (
           <ol aria-label={t('specs.codeAreas.listLabel')} className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border bg-background">
             {draft.map((folder, i) => {
-              const text = say(folderText(known.get(folder), view))
+              const text = say(folderText(known.get(folder), view, holderOf(draft, i)))
               return (
                 <li key={folder} className="flex min-w-0 flex-col gap-2 p-3 @lg:flex-row @lg:items-center @lg:justify-between" data-code-area={folder}>
                   <div className="flex min-w-0 gap-2 text-label-sm">
