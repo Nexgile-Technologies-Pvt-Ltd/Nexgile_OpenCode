@@ -103,8 +103,9 @@ up to three times.
 
 An area is **tried three times**, each time after the areas that still wait. Then it has failed, with the reason, and the run goes on
 with the others: `turn_failed` (the model or the workspace answered with an error), `timeout`, `cost_limit`, `lost` (the service was
-started again in the middle), `no_documents` (it proposed nothing), `tools_unreachable`, `repository_removed` (the repository is
-no longer connected). What an earlier try proposed stays, and the next one is told of it.
+started again in the middle), `no_documents` (it proposed nothing), `tools_unreachable`, `code_unavailable` (the agent's
+workspace could not get the repository, most often because its sign-in no longer works: no model is asked, so nothing is spent),
+`repository_removed` (the repository is no longer connected). What an earlier try proposed stays, and the next one is told of it.
 
 After a try that failed nothing new starts for a minute, after two in a row for two minutes, and so on. When the service is
 started again or an instance dies, the areas it worked on are tried again as soon as it is sure that nobody works on them any more

@@ -135,6 +135,7 @@ const AREA_ERROR_KEYS: Readonly<Record<string, string>> = {
   lost: 'specs.recovery.failed.lost',
   no_documents: 'specs.recovery.failed.noDocuments',
   tools_unreachable: 'specs.recovery.failed.toolsUnreachable',
+  code_unavailable: 'specs.recovery.failed.codeUnavailable',
   repository_removed: 'specs.recovery.failed.repositoryRemoved',
   canceled: 'specs.recovery.failed.canceled',
 }

@@ -35,7 +35,8 @@
  *   one (a stop that comes late never ends the chat's next turn). RPO-7.2: it answers `{ stopped, usage? }`, what that
  *   turn used, also when the turn had ended already: the platform may have stopped listening before the event came.
  * - RPO-7.2: with `reads` the session is kept to those places of one repository for this turn
- *   (`setSessionReadScope`): one area of a long recovery run never reads another area's code.
+ *   (`setSessionReadScope`): one area of a long recovery run never reads another area's code. When that repository is
+ *   not here, since its clone failed, the turn is refused before the model is asked (`SPEC_AGENT_CHAT_CODE_MISSING`).
  * - AGT-9: `specs:agentChatSteer` (workspaceId, SpecAgentChatSteer) → `{ steered }` gives a message the person sent
  *   while the answer streams to the running turn's session (the engine's `steer`). The engine delivers it into the
  *   turn, or, when the turn cannot take it now, reads it in the same session right after; either way the answer ends
@@ -56,6 +57,7 @@ import {
   checkSpecAgentChatRequest,
   checkSpecAgentChatSteer,
   isSpecAgentChatAskTool,
+  SPEC_AGENT_CHAT_CODE_MISSING,
   SPEC_AGENT_CHAT_IDLE_MS,
   SPEC_AGENT_CHAT_LAST_WORDS,
   SPEC_AGENT_CHAT_REPLY_MAX_CHARS,
@@ -92,6 +94,8 @@ export const AGENT_CHAT_DELTA_MS = 100
 export const AGENT_CHAT_PROBE_MS = SPECS_MCP_PROBE_MS
 /** How long a cancel waits for the stopped turn to end, so that it can say what the turn used. */
 const STOPPED_USAGE_MS = 5_000
+/** How long a turn that may read one repository waits for its clone when it is not there. The caller waits a minute for the start. */
+const CODE_WAIT_MS = 30_000
 /** Extra time `waitForTurnReply` gives a turn after `timeoutMs` (the turn's own timer stops it first). */
 const WAIT_GRACE_MS = 10_000
 const SOURCE_PREFIX = 'specs-chat-'
@@ -108,6 +112,8 @@ export interface SpecAgentChatHandlerOptions {
   now?: () => number
   probe?: McpProbe
   readCommit?: CommitReader
+  /** How long a turn waits for the clone of the repository that it may read. */
+  codeWaitMs?: number
 }
 
 interface RunningTurn {
@@ -167,9 +173,14 @@ function failureDetail(err: unknown): string {
 /** The chat as a reader of repositories that are opened on demand. */
 const readingSession = (chatId: string) => `chat:${chatId}`
 
+const isFolder = (path: string) => existsSync(path) && statSync(path).isDirectory()
+
+/** RPO-7.2: the checkout of the one repository that the turn may read; null: it reads none, or whatever is there. */
+const checkoutOf = (req: SpecAgentChatRequest): string | null => (req.workingDirectory && req.reads?.repository ? join(req.workingDirectory, ...req.reads.repository.split('/')) : null)
+
 /** RPO-7.2: the places of the turn, in the checkout of its repository; what the session saved itself stays readable. */
 const readScopeOf = (req: SpecAgentChatRequest, kept: Pick<KeptChat, 'workspaceRoot' | 'sessionId' | 'slug'>): SessionReadScope => ({
-  folder: req.workingDirectory && req.reads?.repository ? join(req.workingDirectory, ...req.reads.repository.split('/')) : null,
+  folder: checkoutOf(req),
   places: req.reads?.places ?? [],
   own: [getSessionPath(kept.workspaceRoot, kept.sessionId)],
   source: kept.slug,
@@ -185,6 +196,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
   const now = options.now ?? Date.now
   const probe = options.probe ?? probeSpecsMcp
   const readCommit = options.readCommit ?? readGitCommit
+  const codeWaitMs = options.codeWaitMs ?? CODE_WAIT_MS
   const chats = new Map<string, KeptChat>()
   keptChats = chats
   /** Turns being set up (the probe, the source, the session), by chat id. */
@@ -263,7 +275,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       if (pending.messageId === req.messageId) return pending.promise
       throw new Error('A turn of this chat is still running.')
     }
-    if (req.workingDirectory && !(existsSync(req.workingDirectory) && statSync(req.workingDirectory).isDirectory())) {
+    if (req.workingDirectory && !isFolder(req.workingDirectory)) {
       throw new Error('The chat\'s working directory does not exist on this runner.')
     }
     canceledWhileStarting.delete(req.chatId)
@@ -277,8 +289,30 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     }
   })
 
+  /**
+   * RPO-7.2: whether the code that a turn may read is here. What failed before is tried again, for a moment: the clone of
+   * a repository that the workspace keeps, or that of one it opens on demand; the agent itself waits for one that takes longer.
+   */
+  async function codeIsHere(req: SpecAgentChatRequest): Promise<boolean> {
+    const folder = checkoutOf(req)
+    if (!folder || isFolder(folder)) return true
+    const soon = <T>(work: Promise<T>): Promise<T | 'later'> => {
+      work.catch(() => {})
+      return Promise.race([work, new Promise<'later'>((resolve) => setTimeout(() => resolve('later'), codeWaitMs).unref?.())])
+    }
+    try {
+      const opened = deps.codeReading ? await soon(deps.codeReading.openAt(folder, readingSession(req.chatId))) : null
+      if (opened) return opened === 'later' || opened.ok
+      if (deps.specAgentCheckouts?.refresh) await soon(deps.specAgentCheckouts.refresh())
+    } catch (err) {
+      log.warn(`SPECS_AGENT_CHAT: chat ${req.chatId} its repository was not fetched: ${errName(err)}`)
+    }
+    return isFolder(folder)
+  }
+
   async function startTurn(clientId: string, engineWorkspaceId: string, root: string, workspaceId: string, req: SpecAgentChatRequest): Promise<SpecAgentChatStart> {
     await sweep(root)
+    if (!(await codeIsHere(req))) throw new Error(SPEC_AGENT_CHAT_CODE_MISSING)
     const reachable = req.mcp ? await probe(req.mcp, AGENT_CHAT_PROBE_MS) : false
     const canceled = () => new Error('The chat turn was canceled before it started.')
     if (canceledWhileStarting.has(req.chatId)) throw canceled()

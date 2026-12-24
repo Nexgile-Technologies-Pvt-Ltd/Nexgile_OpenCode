@@ -25,7 +25,7 @@ import { readMcpServerSettings } from '@nexgile/shared/mcp-config/server-setting
 import { getSourceCredentialManager, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
 import { getSessionReadScope, isSpecsAgentSession, isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
-import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_LAST_WORDS, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
+import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_LAST_WORDS, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { AGENT_CHAT_COST_POLL_MS, HANDLED_CHANNELS, probeSpecsMcp, readGitCommit, registerSpecAgentChatHandlers, specAgentChatSessions, type McpProbe } from './spec-agent-chat'
@@ -141,6 +141,9 @@ interface HarnessOptions {
   readCommit?: (folder: string) => Promise<string | null>
   /** RPO-5.1: the repositories opened on demand. */
   codeReading?: HandlerDeps['codeReading']
+  /** RUN-03: clones what is not there. */
+  refresh?: () => Promise<void>
+  codeWaitMs?: number
 }
 
 function harness(turn: (s: FakeTurn) => void | Promise<void>, options: HarnessOptions = {}) {
@@ -166,12 +169,13 @@ function harness(turn: (s: FakeTurn) => void | Promise<void>, options: HarnessOp
       imageProcessor: { getMetadata: async () => null, process: async () => Buffer.from('') },
     },
     ...(options.codeReading ? { codeReading: options.codeReading } : {}),
+    ...(options.refresh ? { specAgentCheckouts: { workspaceRoot: checkouts, repositories: () => [], refresh: options.refresh } } : {}),
   } as HandlerDeps
   const probe: McpProbe = async (mcp, timeoutMs) => {
     probes.push(mcp)
     return options.probe ? options.probe(mcp, timeoutMs) : true
   }
-  registerSpecAgentChatHandlers(server, deps, { pollMs: options.pollMs ?? 20, deltaMs: 10, probe, ...(options.readCommit ? { readCommit: options.readCommit } : {}) })
+  registerSpecAgentChatHandlers(server, deps, { pollMs: options.pollMs ?? 20, deltaMs: 10, probe, ...(options.readCommit ? { readCommit: options.readCommit } : {}), ...(options.codeWaitMs ? { codeWaitMs: options.codeWaitMs } : {}) })
   const ctx: RequestContext = { clientId: 'platform-conn-1', workspaceId: null, webContentsId: null }
   const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(ctx, ...args)
   const events = (messageId?: string) =>
@@ -559,8 +563,9 @@ describe('specs:agentChatSend', () => {
 
     // an area of a long recovery run that was not read to its end is tried again, so it is no answer
     const area = ids()
+    mkdirSync(join(checkouts, 'acme', 'shop'), { recursive: true })
     const r = harness((t) => work(t))
-    await r.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(area, { timeoutMs: 1000, workingDirectory: root, repositories: ['acme/shop'], reads: { repository: 'acme/shop', places: ['src/'] } }))
+    await r.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(area, { timeoutMs: 1000, workingDirectory: checkouts, repositories: ['acme/shop'], reads: { repository: 'acme/shop', places: ['src/'] } }))
     expect(await r.ended(area.messageId)).toMatchObject({ kind: 'error', error: 'timeout' })
     expect(r.sent).toHaveLength(1)
   })
@@ -738,6 +743,7 @@ describe('specs:agentChatSend', () => {
   it.skipIf(process.platform === 'win32')('keeps the session to the places of its turn, before the first message and until it is closed', async () => {
     const id = ids()
     const seen: unknown[] = []
+    mkdirSync(join(checkouts, 'acme-dev', 'shop'), { recursive: true })
     const h = harness((t) => { seen.push(getSessionReadScope(t.id)); setTimeout(() => t.finish('Done.'), 5) })
     const send = async (messageId: string, extra: Record<string, unknown>) => {
       const start = await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request({ chatId: id.chatId, messageId }, { workingDirectory: checkouts, repositories: ['acme-dev/shop'], idleMs: SHORT_IDLE, ...extra })) as SpecAgentChatStart
@@ -759,6 +765,37 @@ describe('specs:agentChatSend', () => {
     await Bun.sleep(SHORT_IDLE + 200)
     expect(h.deleted).toContain(sessionId)
     expect(getSessionReadScope(sessionId)).toBeUndefined()
+  })
+
+  it('asks no model about places of a repository that is not here, and fetches it once more', async () => {
+    const folder = (name: string) => join(checkouts, 'acme-gone', name)
+    const send = (h: ReturnType<typeof harness>, name: string, id = ids()) =>
+      Promise.resolve(h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { workingDirectory: checkouts, repositories: [`acme-gone/${name}`], idleMs: SHORT_IDLE, reads: { repository: `acme-gone/${name}`, places: ['src/'] } })))
+        .then(async () => (await h.ended(id.messageId)).kind, (err: Error) => err.message)
+    const answers = (t: FakeTurn) => void setTimeout(() => t.finish('Done.'), 5)
+
+    // its clone failed and fails again, or takes too long: nothing is made, asked or paid
+    let refreshed = 0
+    const gone = harness(answers, { refresh: async () => { refreshed++; throw new Error('SECRET-REMOTE refused') } })
+    expect(await send(gone, 'web')).toBe(SPEC_AGENT_CHAT_CODE_MISSING)
+    expect([refreshed, gone.created, gone.sent]).toEqual([1, [], []])
+    expect(gone.logs.join('\n')).not.toContain('SECRET-REMOTE')
+    const slow = harness(answers, { refresh: () => new Promise(() => {}), codeWaitMs: 20 })
+    expect(await send(slow, 'web')).toBe(SPEC_AGENT_CHAT_CODE_MISSING)
+    expect(await send(harness(answers), 'web')).toBe(SPEC_AGENT_CHAT_CODE_MISSING)
+
+    // the host takes the token again
+    const back = harness(answers, { refresh: async () => void mkdirSync(folder('web'), { recursive: true }) })
+    expect(await send(back, 'web')).toBe('done')
+
+    // one that is opened on demand: opened first; the agent waits itself for one that takes long
+    const opened: string[] = []
+    const reading = (openAt: () => Promise<{ ok: boolean } | null>): HarnessOptions => ({ codeWaitMs: 20, codeReading: { openAt: (path) => { opened.push(path); return openAt() }, openOf: () => [], release: () => {} } })
+    expect(await send(harness(answers, reading(async () => ({ ok: true }))), 'ninth')).toBe('done')
+    expect(await send(harness(answers, reading(() => new Promise(() => {}))), 'ninth')).toBe('done')
+    expect(await send(harness(answers, reading(async () => ({ ok: false }))), 'ninth')).toBe(SPEC_AGENT_CHAT_CODE_MISSING)
+    expect(await send(harness(answers, reading(async () => null)), 'ninth')).toBe(SPEC_AGENT_CHAT_CODE_MISSING)
+    expect(opened).toEqual(Array.from({ length: 4 }, () => folder('ninth')))
   })
 
   it('refuses places that lead out of the repository, or of one it was not given', async () => {

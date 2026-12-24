@@ -82,6 +82,12 @@ export interface SpecAgentChatReads {
   places: string[];
 }
 
+/**
+ * What the runner refuses a turn with whose `reads.repository` it does not have (its clone failed), before the model is
+ * asked anything: whoever sent the turn tells this refusal from any other by it.
+ */
+export const SPEC_AGENT_CHAT_CODE_MISSING = 'The code of the repository that the turn reads is not on this runner.';
+
 /** Places of one turn's `reads`, and the length of one. */
 export const SPEC_AGENT_CHAT_READS_MAX = 1_000;
 export const SPEC_AGENT_CHAT_PLACE_MAX_CHARS = 4_100;

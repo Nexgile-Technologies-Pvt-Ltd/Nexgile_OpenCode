@@ -148,6 +148,8 @@ export function answerProblemKey(message: Pick<AgentChatMessage, 'status' | 'err
       return 'specs.agent.errors.planLimit'
     case 'lost':
       return 'specs.agent.errors.lost'
+    case 'code_unavailable':
+      return 'specs.agent.errors.codeUnavailable'
     default:
       return 'specs.agent.errors.turnFailed'
   }

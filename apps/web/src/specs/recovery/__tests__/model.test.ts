@@ -33,7 +33,7 @@ describe('the address', () => {
 
 describe('words', () => {
   test('every state, pause, filter, reason and error has its sentence', () => {
-    const keys = [...RECOVERY_RUN_STATES.map((s) => RUN_STATE_KEYS[s]), ...RECOVERY_PAUSES.map((p) => PAUSE_KEYS[p]), ...RECOVERY_AREA_STATES.map((s) => AREA_STATE_KEYS[s]), ...AREA_FILTERS.map((f) => FILTER_KEYS[f]), ...RECOVERY_ERRORS.map((e) => REPOSITORY_ERROR_KEYS[e]), ...['timeout', 'cost_limit', 'lost', 'no_documents', 'tools_unreachable', 'repository_removed', 'canceled', 'turn_failed', 'constructor'].map(areaErrorKey)]
+    const keys = [...RECOVERY_RUN_STATES.map((s) => RUN_STATE_KEYS[s]), ...RECOVERY_PAUSES.map((p) => PAUSE_KEYS[p]), ...RECOVERY_AREA_STATES.map((s) => AREA_STATE_KEYS[s]), ...AREA_FILTERS.map((f) => FILTER_KEYS[f]), ...RECOVERY_ERRORS.map((e) => REPOSITORY_ERROR_KEYS[e]), ...['timeout', 'cost_limit', 'lost', 'no_documents', 'tools_unreachable', 'code_unavailable', 'repository_removed', 'canceled', 'turn_failed', 'constructor'].map(areaErrorKey)]
     for (const key of keys) expect([key, i18n.exists(key)]).toEqual([key, true])
     for (const reason of RECOVERY_LEFT_OUT_REASONS) {
       const { key, values } = leftOutWords({ reason, files: 1234 })

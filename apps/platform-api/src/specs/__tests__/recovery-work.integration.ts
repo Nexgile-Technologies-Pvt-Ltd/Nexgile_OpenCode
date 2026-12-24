@@ -21,7 +21,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { RECOVERY_LIMITS, SPECS_RECOVERY_ROUTES, type RecoveryArea, type RecoveryAreaPage, type RecoveryDocuments, type RecoveryRun } from '@nexgile/platform-client'
-import { checkSpecAgentChatRequest, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatUsage } from '@nexgile/shared/specs/agent-chat-runner'
+import { checkSpecAgentChatRequest, SPEC_AGENT_CHAT_CODE_MISSING, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatUsage } from '@nexgile/shared/specs/agent-chat-runner'
 import { setDefaultAiConnection, shareAiConnection, type SharedAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
@@ -83,6 +83,8 @@ interface Act {
   text?: string
   /** How long it works, on the fake clock. */
   minutes?: number
+  /** False: the runner has no checkout of the area's repository. */
+  commit?: boolean
 }
 interface AgentTurn {
   req: SpecAgentChatRequest
@@ -107,6 +109,8 @@ const turns: AgentTurn[] = []
 const problems: string[] = []
 /** What a stopped answer's runner says: its use, or nothing at all. */
 let runnerGone = false
+/** What the runner throws instead of taking an area. */
+let refuse: (place: string) => Error | null = () => null
 const noMerge: Act = { text: 'No such pair.\n\n```json\n{ "merges": [] }\n```', costUsd: 0.1 }
 const titleOf = (place: string) => `Feature of ${place.replace(/[^a-z0-9]+/gi, ' ').trim() || 'everything'}`
 /** An area: one feature and its design. */
@@ -135,6 +139,8 @@ const toolsOf = async (token: string): Promise<string[]> => {
 function sendHandler(args: unknown[]): unknown {
   const req = checkSpecAgentChatRequest(args[1])
   const place = req.reads?.places[0] ?? 'merge'
+  const refused = refuse(place)
+  if (refused) throw refused
   const working = turns.filter((t) => !t.ended)
   if (working.length >= RECOVERY_LIMITS.areasAtOnce) problems.push('more than two answers at once')
   if (working.some((t) => t.req.reads?.repository === req.reads?.repository && t.req.chatId !== req.chatId && t.place !== 'merge' && place !== 'merge')) problems.push(`two answers in ${req.reads?.repository}`)
@@ -168,7 +174,7 @@ function sendHandler(args: unknown[]): unknown {
       t.usage.costUsd = act.costUsd ?? 1
       await tick(act.minutes ?? 1)
       const end = act.end ?? 'done'
-      if (end === 'done') t.push({ kind: 'done', text: act.text ?? 'The documents are proposed.', usage: { ...t.usage }, toolsUnreachable: !req.mcp, ...(req.repositories?.length ? { commits: { [req.repositories[0]!]: 'c'.repeat(40) } } : {}) })
+      if (end === 'done') t.push({ kind: 'done', text: act.text ?? 'The documents are proposed.', usage: { ...t.usage }, toolsUnreachable: !req.mcp, ...(req.repositories?.length && act.commit !== false ? { commits: { [req.repositories[0]!]: 'c'.repeat(40) } } : {}) })
       else t.push({ kind: 'error', error: end as 'timeout', usage: { ...t.usage }, toolsUnreachable: !req.mcp })
     },
   }
@@ -691,6 +697,25 @@ describe('an area that fails (RPO-7.2)', () => {
     const covered = await started(areasOf(1), { withCovered: true })
     await pass(covered, 10, isOver(covered))
     expect(await area(covered, 'src/area-01/')).toMatchObject({ state: 'done', documents: 0, tries: 1 })
+  })
+
+  test('an area whose code the workspace could not get is a failed try, which costs nothing when the runner says so before it asks a model', async () => {
+    script = (t) => (t.place === 'merge' ? noMerge : usual(t))
+    refuse = (place) => (place === 'src/area-02/' ? new RunnerCallError('runner_error', SPEC_AGENT_CHAT_CODE_MISSING, 'failed') : null)
+    try {
+      const ids = await started(areasOf(3))
+      await pass(ids, 30, isOver(ids))
+      expect((await areas(ids)).map((a) => [a.state, a.tries, a.lastError, a.costUsd])).toEqual([['done', 1, null, 1], ['failed', 3, 'code_unavailable', 0], ['done', 1, null, 1]])
+      expect(await run(ids)).toMatchObject({ state: 'done', filesDone: 100 })
+      expect(turns.some((t) => t.place === 'src/area-02/')).toBe(false)
+    } finally {
+      refuse = () => null
+    }
+    // an answer that names no commit read nothing, also when it proposes a document that says so
+    script = (t) => (t.place === 'merge' ? noMerge : { docs: [{ title: 'The code could not be read' }], commit: t.before > 0 })
+    const blind = await started(areasOf(1))
+    await pass(blind, 10, isOver(blind))
+    expect((await jobs(blind)).map((j) => [j.state, j.error])).toEqual([['failed', 'code_unavailable'], ['done', null]])
   })
 
   test('a worker that dies in the middle leaves its area to be tried again once its lease is over, not before, with what it wrote', async () => {

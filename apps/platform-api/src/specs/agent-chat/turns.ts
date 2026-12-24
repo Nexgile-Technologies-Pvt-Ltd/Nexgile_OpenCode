@@ -61,7 +61,7 @@ import {
 import { skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { termsPromptLines } from '@nexgile/spec-model/terms'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
-import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
 import { keptAmong, keptNotes, noteFiles } from '../../knowledge/labels/kept.ts'
@@ -1015,7 +1015,7 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       if (err instanceof RunnerCallError && err.reason === 'runner_error') {
         if (/workspace not found/i.test(err.message)) forgetRunnerWorkspace(workspaceId)
         env.logger.warn('Ask the agent: the runner refused the turn', { event: 'specs.agent_chat.turn_refused', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, detail: detailOf(err) })
-        return void (await end({ status: 'failed', errorCode: 'turn_failed' }))
+        return void (await end({ status: 'failed', errorCode: err.message.includes(SPEC_AGENT_CHAT_CODE_MISSING) ? 'code_unavailable' : 'turn_failed' }))
       }
       // the runner may have taken it all the same: it must not work on for nobody
       const usage = err instanceof RunnerCallError && err.reason === 'timeout' ? await cancelOnRunner(env, deps, target, runnerWsId, turn) : null

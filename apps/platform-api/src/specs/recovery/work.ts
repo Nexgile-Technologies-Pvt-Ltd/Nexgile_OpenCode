@@ -237,6 +237,8 @@ async function settle(tx: OrgTx, run: RunRow, job: JobRow, message: Ended, at: D
     }
   } else if (area) {
     const own = (await readDocuments(tx, run.id)).filter((d) => d.areaId === area.id)
+    // the workspace says which commit an answer read: without one it never had the code, whatever the answer proposes
+    if (!error && !calledOff && !message!.toolsUnreachable && job.commitSha === null) error = 'code_unavailable'
     if (!error && !calledOff && own.length === 0 && !run.withCovered) error = message!.toolsUnreachable ? 'tools_unreachable' : 'no_documents'
     const changed: AreaRow = { ...area, costUsd: usd(area.costUsd + costUsd), documents: own.length, questions: area.questions + (message?.questions?.length ?? 0), commitSha: job.commitSha ?? area.commitSha }
     if (calledOff) changed.state = 'waiting'
