@@ -114,7 +114,10 @@ function decodeEbcdic(bytes: Uint8Array, page: CodePage): string | null {
   return Array.from({ length: text.length / RECORD_LENGTH }, (_, i) => text.slice(i * RECORD_LENGTH, (i + 1) * RECORD_LENGTH).trimEnd()).join('\n')
 }
 
-/** Whether the bytes are EBCDIC text by what a text has most: its space is 0x40, and its letters and digits are above 0x80. */
+/**
+ * Whether the bytes are EBCDIC text by what a text has most: its space is 0x40, and its letters and digits are above 0x80.
+ * The letters are counted among the other characters only: a line of COBOL is filled up with spaces to 80 characters.
+ */
 function looksLikeEbcdic(bytes: Uint8Array): boolean {
   const n = Math.min(bytes.length, SAMPLE_BYTES)
   let spaces = 0
@@ -126,7 +129,7 @@ function looksLikeEbcdic(bytes: Uint8Array): boolean {
     else if (byte === 0x20) asciiSpaces++
     else if (byte > 0x80) high++
   }
-  return spaces > n * 0.03 && asciiSpaces < spaces / 10 && high > n * 0.4
+  return spaces > n * 0.03 && asciiSpaces < spaces / 10 && high > (n - spaces) * 0.4
 }
 
 // ── the others ──────────────────────────────────────────────────────────────

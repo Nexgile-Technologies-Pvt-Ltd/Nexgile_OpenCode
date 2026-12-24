@@ -138,6 +138,11 @@ describe('the character set of a source file (CIX-9)', () => {
       expect(decodeSource(mainframe(records.slice(0, 200), 'ibm037'), 'ibm037')?.text).toBe(records.slice(0, 200))
     })
 
+    it('is not guessed for such records either, where three characters of four are spaces', () => {
+      const records = ['       IDENTIFICATION DIVISION.', '       PROGRAM-ID. PREMIUM.', '      ******************************', '           MOVE A TO B.', '           GOBACK.'].map(r => r.padEnd(80)).join('')
+      for (const page of CODE_PAGES) expect(decodeSource(mainframe(records.repeat(9), page))).toBeNull()
+    })
+
     it('leaves the other files of the repository as they are', () => {
       for (const page of CODE_PAGES) {
         expect(decodeSource(Buffer.from(java), page)?.charset).toBe('utf-8')
