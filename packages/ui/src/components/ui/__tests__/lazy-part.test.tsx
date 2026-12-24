@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'bun:test'
 import * as React from 'react'
 import { PassThrough } from 'node:stream'
 import { renderToPipeableStream } from 'react-dom/server'
-import { initReactI18next } from 'react-i18next'
+import { I18nextProvider } from 'react-i18next'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { isLoadFailure, lazyPart, PartNotLoaded } from '../lazy-part'
 
@@ -15,7 +15,7 @@ function html(node: React.ReactNode): Promise<string> {
     let text = ''
     out.on('data', (chunk: Buffer) => { text += chunk.toString('utf8') })
     out.on('end', () => resolve(text))
-    const stream = renderToPipeableStream(<React.Suspense fallback={null}>{node}</React.Suspense>, {
+    const stream = renderToPipeableStream(<I18nextProvider i18n={i18n}><React.Suspense fallback={null}>{node}</React.Suspense></I18nextProvider>, {
       onAllReady: () => { stream.pipe(out) },
       onShellError: reject,
       onError: () => {},
@@ -24,7 +24,8 @@ function html(node: React.ReactNode): Promise<string> {
 }
 
 describe('lazyPart', () => {
-  beforeAll(() => { if (!i18n.isInitialized) setupI18n([initReactI18next]) })
+  // The provider above, not React's global texts: other test files of the same run may be there first, or come after
+  beforeAll(() => { if (!i18n.isInitialized) setupI18n() })
 
   it('shows the part when its code arrives', async () => {
     const Part = lazyPart(async () => ({ default: ({ name }: { name: string }) => <p>the part {name}</p> }))
