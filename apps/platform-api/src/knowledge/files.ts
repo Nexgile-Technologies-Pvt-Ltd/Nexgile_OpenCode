@@ -359,6 +359,8 @@ async function mayRead(tx: OrgTx, fileId: string): Promise<boolean> {
 /** The answer for a name that a file has which the person may not read, whatever that file is. */
 const nameNotFree = () => new ApiError('name_taken', 'A file here has this name. Use another one.')
 
+const sharedName = () => new ApiError('name_taken', 'A file and a note cannot share a name.')
+
 /** SRC-1: what a new file of a source keeps of its original. */
 export interface FileOrigin {
   sourceId: string
@@ -371,7 +373,7 @@ export const fileHasSource = (message: string) => new ApiError('conflict', messa
 
 /** The file row of a new version: a new file, or the next version of `existing` (409 `name_taken` across kinds). */
 export async function nextVersion(tx: OrgTx, actor: SourceActor, projectId: string | null, name: string, kind: 'file' | 'note', existing: Pick<NameRow, 'id' | 'kind' | 'currentVersion'> | null, description: string | null = null, folderId: string | null = null, origin: FileOrigin | { attachedTo: string } | null = null): Promise<{ fileId: string; version: number; created: boolean }> {
-  if (existing && existing.kind !== kind) throw new ApiError('name_taken', 'A file and a note cannot share a name.')
+  if (existing && existing.kind !== kind) throw sharedName()
   if (existing) {
     const version = existing.currentVersion + 1
     // KB-1: a version without a description keeps the file's
@@ -452,7 +454,9 @@ export function checkUploadFile(f: KnowledgeUploadBody['files'][number], i: numb
 
 /** Which file of a request a refusal is about (`details.file`, its position), so that whoever uploads can leave that one out and send the others. */
 function aboutFile(err: unknown, file: number): unknown {
-  if (!(err instanceof ApiError) || (err.code !== 'payload_too_large' && err.code !== 'unsupported_media_type')) return err
+  const details = err instanceof ApiError ? (err.details as { reason?: unknown } | undefined) : undefined
+  const taken = err instanceof ApiError && (err.code === 'name_taken' || (err.code === 'conflict' && details?.reason === 'file_has_source'))
+  if (!(err instanceof ApiError) || (err.code !== 'payload_too_large' && err.code !== 'unsupported_media_type' && !taken)) return err
   return new ApiError(err.code, err.message, { details: { ...(err.details as Record<string, unknown> | undefined), file } })
 }
 
@@ -481,11 +485,12 @@ export async function createUploads(tx: OrgTx, ctx: KnowledgeContext, objects: P
   // KB-2: new files go in the folder (of this place); a new version keeps its file's
   if (folderId !== null) await requirePlaceFolder(tx, projectId, folderId)
   const existing = new Map<string, NameRow | null>()
-  for (const f of files) {
+  for (const [i, f] of files.entries()) {
     const found = await liveByName(tx, projectId, f.name)
-    if (found?.hidden) throw nameNotFree()
+    if (found?.hidden) throw aboutFile(nameNotFree(), i)
     // SRC-1: the source's next push would replace what a person uploads here
-    if (found?.sourceId) throw fileHasSource('A file of this name comes from a source, which replaces it. Upload under another name.')
+    if (found?.sourceId) throw aboutFile(fileHasSource('A file of this name comes from a source, which replaces it. Upload under another name.'), i)
+    if (found && found.kind !== 'file') throw aboutFile(sharedName(), i)
     existing.set(f.name, found)
   }
   checkLimits(ctx, await usageOf(tx, projectId), {

@@ -41,10 +41,13 @@ export const isBeingWrittenDown = (file: Recorded): boolean => recordingStatus(f
 /** Whether people can name who speaks in it: its text is there, and was written down from a recording. */
 export const hasSpeakers = (file: Recorded): boolean => file.status === 'ready' && file.recording?.state === 'written'
 
-/** Why the platform refused one file of a pick: with its name, and with the size a file of its kind may have. */
+/** Why the platform refused one file of a pick: with its name, and with the size a file of its kind may have when it is too large. */
 export function refusedFileProblem(error: unknown, file: { name: string; type: string; size: number }, locale: string): SpecsProblem {
   const maxBytes = detailNumber(error, 'maxBytes')
-  if (codeOf(error) !== 'payload_too_large' || maxBytes === undefined) return recordingUploadProblem(error, [file], locale)
+  const code = codeOf(error)
+  if (code === 'name_taken') return { key: 'specs.knowledge.pick.nameTaken', values: { name: file.name } }
+  if (code === 'conflict' && detailString(error, 'reason') === 'file_has_source') return { key: 'specs.knowledge.pick.nameOfSource', values: { name: file.name } }
+  if (code !== 'payload_too_large' || maxBytes === undefined) return recordingUploadProblem(error, [file], locale)
   return { key: recordingTypeOf(file) ? 'specs.knowledge.recordings.errors.tooLarge' : 'specs.knowledge.pick.size', values: { name: file.name, size: sizeWords(maxBytes, locale) } }
 }
 

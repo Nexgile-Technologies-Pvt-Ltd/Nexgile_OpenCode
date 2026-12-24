@@ -118,7 +118,7 @@ test('a DOCX and a note become Ready and searchable; versions download; a secret
   await page.locator('[data-knowledge-file-input]').setInputFiles({ name: 'has-secret.md', mimeType: 'text/markdown', buffer: Buffer.from(`# Credentials\n\nThe deploy notes.\n\nvalue: ${AWS_KEY}\n`) })
   await readyWithin(page, 'has-secret.md', 'refused')
   await expect(row(page, 'has-secret.md').locator('[data-knowledge-reason]')).toContainText('line 5')
-  await expect(row(page, 'has-secret.md').locator('[data-knowledge-reason]')).toContainText('aws-access-key')
+  await expect(row(page, 'has-secret.md').locator('[data-knowledge-reason]')).toContainText('an AWS access key')
   expect(await page.content()).not.toContain(AWS_KEY)
   await expectNoSeriousViolations(page)
 
@@ -657,7 +657,8 @@ test('DRD-7: a presentation names its hidden slide, and search finds a decision 
   await expectNoSeriousViolations(page)
 
   await search(page, 'Legal agreed')
-  const hit = page.locator('[data-knowledge-hit]').filter({ hasText: 'slides-notes.pptx' })
+  // the words come first; where the search by meaning runs, another slide may follow
+  const hit = page.locator('[data-knowledge-hit]').filter({ hasText: 'slides-notes.pptx' }).first()
   await expect(hit).toContainText('Slide 4: Refunds')
   await expect(hit).toContainText('Decided on 3 March: 5 days, Legal agreed.')
   await search(page, 'bank one day')

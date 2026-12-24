@@ -325,6 +325,27 @@ describe('a file the platform refuses for what it is', () => {
     expect(refused).toEqual(['large.csv is larger than the 50 B a file of its type may be.', 'larger.csv is larger than the 50 B a file of its type may be.', expect.stringContaining('Old Office')])
   })
 
+  test('with a name that is not free here it is named too, and the others are sent', async () => {
+    const taken: Record<string, [string, number, object]> = { 'hidden.md': ['name_taken', 409, {}], 'synced.md': ['conflict', 409, { reason: 'file_has_source' }] }
+    const { deps } = platform()
+    const client = {
+      call: async (id: string, input: { body: { files: { name: string }[] } }, options: object) => {
+        const at = id === 'objects.complete' ? -1 : input.body.files.findIndex((f) => taken[f.name])
+        if (at < 0) return (deps.client as unknown as { call: (...a: unknown[]) => Promise<unknown> }).call(id, input, options)
+        const [code, status, details] = taken[input.body.files[at]!.name]!
+        throw refusal(code, status, { ...details, file: at })
+      },
+    }
+    const refused: string[] = []
+    const onRefused = (f: PickedFile, error: unknown) => {
+      const problem = refusedFileProblem(error, f, 'en')
+      refused.push(en(problem.key, problem.values))
+    }
+    const added = await uploadKnowledgeFiles({ ...deps, client: client as never }, scope, [picked('hidden.md', 5), picked('a.md', 5), picked('synced.md', 5)], { onRefused })
+    expect(added.map((f) => f.name)).toEqual(['a.md'])
+    expect(refused).toEqual([expect.stringMatching(/^hidden\.md: this name is taken here/), expect.stringMatching(/^synced\.md: a file with this name comes from a source/)])
+  })
+
   test('alone, nothing is sent; any other refusal ends the upload', async () => {
     const { puts, deps } = platform()
     const refused: string[] = []

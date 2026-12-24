@@ -356,6 +356,9 @@ describe('input limits', () => {
     expect((await several({ sizeBytes: 50 * 1024 * 1024 + 1 }))?.details).toEqual({ maxBytes: 50 * 1024 * 1024, file: 1 })
     expect((await several({ contentType: 'image/png', sizeBytes: 20 * 1024 * 1024 + 1 }))?.details).toEqual({ maxBytes: 20 * 1024 * 1024, file: 1 })
     expect((await several({ contentType: 'application/x-msdownload' }))?.details).toMatchObject({ file: 1 })
+    // also a name that is not free, here one of a note
+    expect((await w.call(P.editor, 'POST', `${projectFiles().replace(/\/files$/, '')}/notes`, { name: 'taken-by-a-note', markdown: '# A note' })).status).toBe(201)
+    expect(await several({ name: 'taken-by-a-note' })).toMatchObject({ code: 'name_taken', details: { file: 1 } })
     // Nothing was kept of the refused requests
     expect(await w.t.admin`select 1 from knowledge_files where name in ('setup.exe', 'huge.pdf', 'huge.md', 'ok.md')`).toHaveLength(0)
   })
