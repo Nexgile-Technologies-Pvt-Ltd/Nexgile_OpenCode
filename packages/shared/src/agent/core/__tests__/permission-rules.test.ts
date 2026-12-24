@@ -102,7 +102,8 @@ describe('matching', () => {
 
   it('sees every command of a line, and through sudo/env/sh -c for deny and ask', () => {
     const deny: PermissionRule[] = [{ capability: 'shell', match: 'git push *', effect: 'deny' }];
-    for (const command of ['npm test && git push', 'sudo git push -f', 'env A=1 git push', "bash -c 'git push origin'", 'echo $(git push)']) {
+    for (const command of ['npm test && git push', 'sudo git push -f', 'env A=1 git push', "bash -c 'git push origin'", 'echo $(git push)',
+      'git -C ../b push', 'git -c user.name=x --git-dir ../b/.git push', '/usr/bin/git push', 'sudo /usr/bin/git -C ../b push']) {
       expect({ command, effect: effect('Bash', { command }, deny) }).toEqual({ command, effect: 'deny' });
     }
   });
@@ -248,6 +249,20 @@ describe('in the permission pipeline', () => {
     expect((await decide('mcp__linear__search_issues', {}, 'safe')).type).toBe('allow');
   });
 
+  it('strict refuses a forced push however it is written, and asks for a plain one', async () => {
+    writeWorkspacePermissions({ preset: 'strict' });
+    for (const [command, wanted] of [
+      ...['--force', '-f origin main', 'origin main --force-with-lease=main', '--force-w', '-uf origin main', '-fu origin main', 'origin +main',
+        'origin +HEAD:main', '--mirror', '-o ci.skip -f'].map(args => [`git push ${args}`, 'block']),
+      ...['git -C ../b push --force', 'git -c a.b=c push -f', '/usr/bin/git push --force', 'cd b && git push -f'].map(command => [command, 'block']),
+      ...['', 'origin main', '--follow-tags', '-u origin fix', '-u origin my-fix', 'origin a+b', '-ofast origin main', 'origin :old'].map(args => [`git push ${args}`.trim(), 'prompt']),
+      ['git -C ../b push origin main', 'prompt'],
+      ['git -C ../b status', 'allow'],
+    ] as Array<[string, 'block' | 'prompt' | 'allow']>) {
+      expect({ command, type: (await decide('Bash', { command }, 'allow-all')).type }).toEqual({ command, type: wanted });
+    }
+  });
+
   it('a preset applies (balanced asks before git push even in Execute)', async () => {
     expect((await decide('Bash', { command: 'git push origin main' }, 'allow-all')).type).toBe('allow');
     writeWorkspacePermissions({ preset: 'balanced' });
@@ -265,6 +280,8 @@ describe('"Always Deny"', () => {
   it('suggests a rule for each kind of prompt', () => {
     expect(suggestDenyRule('Bash', { command: 'git push origin main' }, ctx())).toEqual({ capability: 'shell', match: 'git push *', effect: 'deny' });
     expect(suggestDenyRule('Bash', { command: 'sudo rm -rf /x' }, ctx())).toEqual({ capability: 'shell', match: 'rm *', effect: 'deny' });
+    // The options before the subcommand are not the command: never suggest blocking all of git
+    expect(suggestDenyRule('Bash', { command: 'git -C ../b push origin main' }, ctx())).toEqual({ capability: 'shell', match: 'git push *', effect: 'deny' });
     expect(suggestDenyRule('Bash', { command: 'curl -X POST https://x' }, ctx())).toEqual({ capability: 'shell', match: 'curl *', effect: 'deny' });
     // Navigation and output in front are skipped: never suggest blocking `cd`
     expect(suggestDenyRule('Bash', { command: 'cd /tmp/x && npm publish --dry-run' }, ctx())).toEqual({ capability: 'shell', match: 'npm publish *', effect: 'deny' });

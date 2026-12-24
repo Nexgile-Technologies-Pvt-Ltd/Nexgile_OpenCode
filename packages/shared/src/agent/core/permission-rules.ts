@@ -49,7 +49,7 @@ import type {
   PermissionRuleEffect,
 } from '../mode-types.ts';
 import { screenShellCommand, screenToolCall } from './guarded-rules.ts';
-import { collectShellCommands, commandBaseName, unwrapCommand } from './shell-commands.ts';
+import { collectShellCommands, commandBaseName, plainCommand, unwrapCommand } from './shell-commands.ts';
 
 export type PermissionRuleOrigin = 'default' | 'workspace' | 'source' | 'preset';
 
@@ -91,6 +91,13 @@ const RISKY_CONNECTORS = (effect: PermissionRuleEffect, risk: string): Permissio
 ];
 
 /**
+ * Every spelling of a push that overwrites the branch it goes to: `--force`, `--force-with-lease`
+ * and `--mirror` (git takes them shortened: `--force-w`, `--mir`), `-f` alone or among other
+ * letters (`-uf`; what follows `-o` is that option's value), and `+main`.
+ */
+const FORCED_PUSH = 're:^git push\\b.*\\s(--force(-w[a-z-]*)?(=\\S*)?|--m[iror]*|-[46dnquv]*f\\w*|\\+\\S+)(\\s|$)';
+
+/**
  * Built-in rule sets. They apply after the workspace's own rules, so an explicit
  * rule (say, allow `git push origin *`) overrides them.
  */
@@ -98,7 +105,7 @@ export const PERMISSION_PRESET_RULES: Record<PermissionPreset, PermissionRule[]>
   // Asks before anything hard to undo, anything that reaches other people or
   // services, and changes outside the project, in every mode. Never force-pushes.
   strict: [
-    { capability: 'shell', match: 're:^git push\\b.*\\s(--force|-f|--force-with-lease)(\\s|=|$)', effect: 'deny', comment: 'Never force-push' },
+    { capability: 'shell', match: FORCED_PUSH, effect: 'deny', comment: 'Never force-push' },
     ...RISKY_CONNECTORS('ask', '@risky'),
     { capability: 'file_write', match: '@outside_workspace', effect: 'ask' },
   ],
@@ -207,6 +214,8 @@ interface ShellSubject {
   raw: string;
   /** With wrappers taken off (`git push origin`). */
   unwrapped: string;
+  /** The same without the program's folder and the options before its subcommand (`git -C x push` as `git push`). */
+  plain: string;
 }
 
 interface CallSubject {
@@ -271,11 +280,11 @@ function describeCall(toolName: string, input: Record<string, unknown>, ctx: Per
 
   if (SHELL_TOOLS.has(toolName) && typeof input.command === 'string' && input.command.trim()) {
     const command = input.command;
-    const shell = collectShellCommands(command).map(cmd => ({
-      raw: cmd.argv.join(' '),
-      unwrapped: unwrapCommand(cmd.argv).argv.join(' '),
-    }));
-    if (shell.length === 0) shell.push({ raw: command.trim(), unwrapped: command.trim() });
+    const shell = collectShellCommands(command).map(cmd => {
+      const { argv } = unwrapCommand(cmd.argv);
+      return { raw: cmd.argv.join(' '), unwrapped: argv.join(' '), plain: plainCommand(argv).join(' ') };
+    });
+    if (shell.length === 0) shell.push({ raw: command.trim(), unwrapped: command.trim(), plain: command.trim() });
     return {
       capability: 'shell',
       toolName,
@@ -368,7 +377,7 @@ function applies(rule: CompiledPermissionRule, call: CallSubject): boolean {
 
 /**
  * Which of the call's parts the rule matches. For shell, the indexes of matching
- * commands (`useUnwrapped`: also match `sudo x` as `x`, for deny/ask); otherwise
+ * commands (`useUnwrapped`: also match `sudo x` as `x` and `git -C y push` as `git push`, for deny/ask); otherwise
  * [0] when the call matches.
  */
 function matchedParts(rule: CompiledPermissionRule, call: CallSubject, ctx: PermissionRuleContext, useUnwrapped: boolean): number[] {
@@ -386,7 +395,7 @@ function matchedParts(rule: CompiledPermissionRule, call: CallSubject, ctx: Perm
   if (call.capability === 'shell' && call.shell) {
     return all.filter(i => {
       const part = call.shell![i]!;
-      return matcher.test(part.raw) || (useUnwrapped && matcher.test(part.unwrapped));
+      return matcher.test(part.raw) || (useUnwrapped && (matcher.test(part.unwrapped) || matcher.test(part.plain)));
     });
   }
 
@@ -553,7 +562,7 @@ export function suggestDenyRule(toolName: string, input: Record<string, unknown>
       const commands = collectShellCommands(String(input.command ?? ''));
       // The first command that does something: not a shell wrapper around others, not
       // navigation or output (`cd x && npm publish` suggests `npm publish *`, never `cd *`).
-      const candidates = commands.map(cmd => unwrapCommand(cmd.argv).argv).filter(a => a.length > 0 && !/^(sh|bash|zsh|eval)$/.test(commandBaseName(a[0]!)));
+      const candidates = commands.map(cmd => plainCommand(unwrapCommand(cmd.argv).argv)).filter(a => a.length > 0 && !/^(sh|bash|zsh|eval)$/.test(commandBaseName(a[0]!)));
       const argv = candidates.find(a => !BENIGN_COMMANDS.has(commandBaseName(a[0]!))) ?? candidates[0];
       if (!argv) return null;
       const name = argv[0]!;

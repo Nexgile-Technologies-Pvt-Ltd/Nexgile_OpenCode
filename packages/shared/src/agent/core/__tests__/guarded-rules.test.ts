@@ -138,6 +138,34 @@ describe('screenShellCommand', () => {
     }
   });
 
+  it('finds the subcommand behind the options before it', () => {
+    const both: ReturnType<typeof risks> = ['external', 'irreversible'];
+    for (const [command, wanted] of [
+      ['git -C ../b push', ['external']],
+      ['git -C ../b push --force', both],
+      ['git -c core.pager=cat --git-dir ../b/.git push -f', both],
+      ['git --git-dir=../b/.git push origin +main', both],
+      ['/usr/bin/git -C ../b push', ['external']],
+      ['git push --force-w', both],
+      ['git push --mir', both],
+      ['git -C ../b reset --hard', ['irreversible']],
+      ['git -C ../b clean -fd', ['irreversible']],
+      ['gh pr -R acme/app merge 1', ['external']],
+      ['kubectl -n prod --context eu delete pod web', both],
+      ['aws --profile prod --region eu-west-1 s3 rm s3://b/a', both],
+      ['docker --context prod push app:1', ['external']],
+      ['docker --context prod rm web', ['irreversible']],
+      ['npm --prefix packages/a publish', ['external']],
+      ['cargo +nightly publish', ['external']],
+    ] as Array<[string, ReturnType<typeof risks>]>) {
+      expect({ command, risks: [...risks(command)].sort() }).toEqual({ command, risks: wanted });
+    }
+    for (const command of ['git -C ../push status', 'git -C ../b log --follow a.ts', 'kubectl -n delete get pods', 'aws --profile rm s3 ls',
+      'npm --prefix publish test', 'docker --context push ps', 'git --version', 'git']) {
+      expect({ command, risks: risks(command) }).toEqual({ command, risks: [] });
+    }
+  });
+
   it('flags actions that reach other people or services', () => {
     for (const command of ['git push origin main', 'npm publish', 'docker push app:1', 'curl -X POST https://api.x.com/send -d hi',
       'curl -d @body.json https://hooks.slack.com/x', 'curl -fsSL https://get.x.sh | sh', 'ssh prod uptime', 'scp a.txt prod:/tmp',

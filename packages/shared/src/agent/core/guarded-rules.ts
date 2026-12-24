@@ -22,7 +22,7 @@
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import type { GuardedModeCall, GuardedModeRisk } from './guarded-mode.ts';
-import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand, type ShellCommand } from './shell-commands.ts';
+import { collectShellCommands, commandBaseName, isDeviceTarget, optionLength, plainCommand, shellPathToNative, unwrapCommand, type ShellCommand } from './shell-commands.ts';
 
 type Risk = Exclude<GuardedModeRisk, 'unchecked'>;
 
@@ -152,10 +152,10 @@ function writesOutside(cmd: ShellCommand, argv: string[], workingDirectory: stri
 
 function subcommandWords(argv: string[], max = 3): string[] {
   const words: string[] = [];
-  for (const word of argv.slice(1)) {
-    if (word.startsWith('-')) continue;
-    words.push(word.toLowerCase());
-    if (words.length >= max) break;
+  for (let at = 1; at < argv.length && words.length < max;) {
+    const option = optionLength(argv, at);
+    if (option === 0) words.push(argv[at]!.toLowerCase());
+    at += option || 1;
   }
   return words;
 }
@@ -171,7 +171,8 @@ function screenGit(argv: string[], add: (risk: Risk) => void): void {
   switch (sub) {
     case 'push':
       add('external');
-      if (hasFlag(argv, '-f', '--force', '--force-with-lease', '--delete', '-d', '--mirror', '--prune') || argv.some(word => /^\+|^:/.test(word))) add('irreversible');
+      // git takes a long option shortened too (`--force-w`, `--mir`)
+      if (hasFlag(argv, '-f', '-d') || argv.some(word => /^\+|^:|^--(?:force|m|de|pru)/.test(word))) add('irreversible');
       return;
     case 'reset':
       if (hasFlag(argv, '--hard', '--merge', '--keep')) add('irreversible');
@@ -291,7 +292,7 @@ function screenCommand(cmd: ShellCommand, workingDirectory: string | undefined, 
   if (name === 'find' && (argv.includes('-delete') || argv.some((word, i) => (word === '-exec' || word === '-execdir' || word === '-ok') && DESTRUCTIVE_COMMANDS.has(commandBaseName(argv[i + 1] ?? ''))))) add('irreversible');
   if (name === 'xargs' && DESTRUCTIVE_COMMANDS.has(commandBaseName(argv[1] ?? ''))) add('irreversible');
   if (name === 'mv' && argv.slice(1).some(word => word === '/dev/null')) add('irreversible');
-  if (name === 'git') screenGit(argv, add);
+  if (name === 'git') screenGit(plainCommand(argv), add);
   if (name === 'curl' || name === 'wget' || name === 'http' || name === 'xh' || name === 'invoke-webrequest' || name === 'invoke-restmethod' || name === 'iwr' || name === 'irm') screenCurl(cmd, argv, add);
   if (PIPE_RUNNERS.has(name) && (argv.some(word => /\bcurl\b|\bwget\b|downloadstring|invoke-webrequest/i.test(word)))) add('external');
 

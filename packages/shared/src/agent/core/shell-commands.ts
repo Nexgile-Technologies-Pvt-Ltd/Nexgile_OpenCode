@@ -324,6 +324,72 @@ export function unwrapCommand(argv: readonly string[]): { wrappers: string[]; ar
   return { wrappers, argv: rest };
 }
 
+/**
+ * Options of a program that stand before or between its subcommands and take the next word as
+ * their value. Without them `git -C ../b push --force` reads as the subcommand `../b`, and
+ * neither a rule nor a risk for `git push` sees it.
+ */
+const SUBCOMMAND_VALUE_OPTIONS: Readonly<Record<string, ReadonlySet<string>>> = {
+  git: new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--attr-source']),
+  gh: new Set(['-R', '--repo', '--hostname']),
+  glab: new Set(['-R', '--repo', '--hostname']),
+  docker: new Set(['-c', '--context', '-H', '--host', '--config', '-l', '--log-level', '--tlscacert', '--tlscert', '--tlskey', '-f', '--file', '-p', '--project-name', '--project-directory', '--profile', '--env-file']),
+  podman: new Set(['-c', '--connection', '--url', '--identity', '--log-level', '--root', '--runroot', '--storage-driver']),
+  kubectl: new Set(['-n', '--namespace', '--context', '--cluster', '--kubeconfig', '-s', '--server', '--user', '--token', '--as', '--as-group', '--request-timeout', '-v']),
+  oc: new Set(['-n', '--namespace', '--context', '--cluster', '--kubeconfig', '-s', '--server', '--user', '--token', '--as', '--as-group', '--request-timeout', '-v']),
+  helm: new Set(['-n', '--namespace', '--kube-context', '--kubeconfig', '--kube-apiserver', '--kube-token', '--registry-config', '--repository-config']),
+  aws: new Set(['--profile', '--region', '--output', '--endpoint-url', '--query', '--color', '--ca-bundle', '--cli-read-timeout', '--cli-connect-timeout']),
+  gcloud: new Set(['--project', '--account', '--configuration', '--format', '--verbosity', '--impersonate-service-account', '--billing-project', '--flags-file']),
+  gsutil: new Set(['-o', '-h', '-u', '-i']),
+  az: new Set(['--subscription', '-o', '--output', '--query']),
+  doctl: new Set(['-t', '--access-token', '-u', '--api-url', '-c', '--config', '--context', '-o', '--output']),
+  hcloud: new Set(['--context', '--config', '--endpoint', '--log-file']),
+  pulumi: new Set(['-C', '--cwd', '--color', '-v', '--verbose', '--profiling', '--tracing']),
+  eksctl: new Set(['-v', '--verbose', '-C', '--color', '--profile', '-r', '--region']),
+  npm: new Set(['--prefix', '-C', '-w', '--workspace', '--registry', '--userconfig', '--cache', '--loglevel']),
+  pnpm: new Set(['--dir', '-C', '-F', '--filter', '--registry', '--loglevel']),
+  yarn: new Set(['--cwd']),
+  bun: new Set(['--cwd', '-c', '--config', '--env-file']),
+  cargo: new Set(['-C', '--config', '--color', '-Z']),
+  poetry: new Set(['-C', '--directory', '-P', '--project']),
+  hatch: new Set(['-e', '--env', '-p', '--project', '--config', '--data-dir', '--cache-dir']),
+  vercel: new Set(['--cwd', '-S', '--scope', '-T', '--team', '-t', '--token', '-A', '--local-config', '-Q', '--global-config']),
+  netlify: new Set(['--auth', '--filter']),
+  fly: new Set(['-a', '--app', '-c', '--config', '-t', '--access-token']),
+  flyctl: new Set(['-a', '--app', '-c', '--config', '-t', '--access-token']),
+  wrangler: new Set(['-c', '--config', '-e', '--env', '--cwd', '--env-file']),
+  firebase: new Set(['-P', '--project', '-c', '--config', '--account', '--token']),
+  heroku: new Set(['-a', '--app', '-r', '--remote', '-t', '--team']),
+  systemctl: new Set(['-H', '--host', '-M', '--machine', '-t', '--type', '-p', '--property']),
+};
+
+/** Is this word an option of the program, and does the word after it belong to it? */
+export function optionLength(argv: readonly string[], at: number): 0 | 1 | 2 {
+  const word = argv[at] ?? '';
+  const name = commandBaseName(argv[0] ?? '');
+  // `cargo +nightly publish` names the toolchain
+  if (!word.startsWith('-') && !(name === 'cargo' && word.startsWith('+'))) return 0;
+  return Object.hasOwn(SUBCOMMAND_VALUE_OPTIONS, name) && SUBCOMMAND_VALUE_OPTIONS[name]!.has(word) ? 2 : 1;
+}
+
+/**
+ * A command as a rule names it: the program without its folder, then its subcommand, without the
+ * options in between: `/usr/bin/git -C ../b push -f` → `git push -f`. Only for programs whose
+ * options are known; every other command keeps its words.
+ */
+export function plainCommand(argv: readonly string[]): string[] {
+  const program = argv[0];
+  if (program === undefined) return [];
+  const name = commandBaseName(program);
+  const head = /^(?:[/\\]|[A-Za-z]:[/\\])/.test(program) ? name : program;
+  let at = 1;
+  if (Object.hasOwn(SUBCOMMAND_VALUE_OPTIONS, name)) {
+    for (let length = optionLength(argv, at); length > 0; length = optionLength(argv, at)) at += length;
+  }
+  // Options and nothing else (`git --version`) are the command
+  return [head, ...argv.slice(at < argv.length ? at : 1)];
+}
+
 /** Device files commands write to as a matter of course; never a path in a folder. */
 const DEVICE_TARGETS = new Set(['/dev/null', '/dev/stdout', '/dev/stderr', '/dev/stdin', '/dev/tty', '/dev/zero', '/dev/random', '/dev/urandom']);
 
