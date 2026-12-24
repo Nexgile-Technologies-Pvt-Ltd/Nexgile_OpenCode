@@ -18,6 +18,7 @@ import type { SessionCompletionEvent } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { stopChainAbove, stopDelegationsOf } from './delegation'
 import { findUnprintedOutput } from './output-check'
+import { countOpenTurn } from './turn-usage-count'
 
 /**
  * Centralized setter for session processing state.
@@ -325,6 +326,8 @@ export async function onProcessingStopped(
 
   // Backend recovery events precede complete; discard payloads already delivered.
   managed.acceptedSteers?.clear()
+  // A turn that was ended from here has no `complete` that says what it used
+  void countOpenTurn(this, managed).catch(e => sessionLog.warn('[TurnUsage] Failed to count a turn that was ended:', e))
 
   // 1. Cleanup state
   // Queued messages replay before anything sent from here on: their replay is due before the

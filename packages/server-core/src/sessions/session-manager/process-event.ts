@@ -20,12 +20,10 @@ import { generateMessageId, isValidBrowserSessionName, normalizeBrowserSessionNa
 import { withoutRetractedMessages, type Message, type ToolDisplayMeta } from '@nexgile/core/types'
 import { formatPathsToRelative, formatToolInputPaths } from '@nexgile/shared/utils'
 import { noteLargeResultFileUse } from '../../decisions/large-results'
-import { addTurnUsage } from '../turn-usage'
-import { recordProjectTurnUsage } from './project-usage'
-import { noteToolOutcome, sessionModelSettings } from './model-settings'
+import { countOpenTurn, countTurnUsage } from './turn-usage-count'
+import { noteToolOutcome } from './model-settings'
 import { isEmptySearchResult, isEmptyConflictMarkerResult } from '@nexgile/core/utils'
 import { allowInvestigatorRecovery } from './investigator-recovery'
-import { profileModelPrices } from '@nexgile/shared/config/profile-settings'
 import { shouldActivateBrowserOverlay } from '@nexgile/server-core/domain'
 import { sessionLog } from './runtime'
 import { PI_SDK_MESSAGE_ID_CACHE_LIMIT } from './constants'
@@ -1024,54 +1022,8 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
     case 'complete':
       // Complete event from CraftAgent - accumulate usage from this turn
       // Actual 'complete' sent to renderer comes from the finally block in sendMessage
-      if (event.usage) {
-        // Initialize tokenUsage if not set
-        if (!managed.tokenUsage) {
-          managed.tokenUsage = {
-            inputTokens: 0,
-            outputTokens: 0,
-            totalTokens: 0,
-            contextTokens: 0,
-            costUsd: 0,
-          }
-        }
-        // inputTokens = current context size (full conversation sent this turn), NOT accumulated
-        // Each API call sends the full conversation history, so we use the latest value
-        managed.tokenUsage.inputTokens = event.usage.inputTokens
-        // outputTokens and costUsd are accumulated across all turns (total session usage)
-        const usageBefore = { costUsd: managed.tokenUsage.costUsd, outputTokens: managed.tokenUsage.outputTokens }
-        // The profile's custom prices (PRV-04) set the turn's cost when it has them
-        addTurnUsage(managed.tokenUsage, event.usage, profileModelPrices(sessionModelSettings(managed)))
-        // A session in a project: the turn goes into the project's usage ledger (PRJ-10).
-        if (managed.projectId) {
-          void recordProjectTurnUsage(managed, usageBefore, event.usage)
-            .catch(e => sessionLog.warn('[ProjectUsage] Failed to record a turn:', e))
-        }
-        managed.tokenUsage.totalTokens = managed.tokenUsage.inputTokens + managed.tokenUsage.outputTokens
-        // Cache tokens reflect current state, not accumulated
-        managed.tokenUsage.cacheReadTokens = event.usage.cacheReadTokens ?? 0
-        managed.tokenUsage.cacheCreationTokens = event.usage.cacheCreationTokens ?? 0
-        // Update context window (use latest value - may change if model switches)
-        if (event.usage.contextWindow) {
-          managed.tokenUsage.contextWindow = event.usage.contextWindow
-        }
-        // The turn's own usage for listeners that meter it (the cloud runner's usage events, RUN-12): the session's
-        // `inputTokens` and cache counts are the last request's, so they are no running totals to take differences of.
-        // The session is saved first, so a crash once a listener has counted the turn cannot leave the saved totals
-        // without it (only when a listener is set: the desktop app has none)
-        if (this.turnUsageListeners.size > 0) {
-          this.persistSession(managed)
-          await this.flushSession(sessionId).catch(e => sessionLog.warn('[TurnUsage] Failed to save the session before its usage was reported:', e))
-        }
-        this.notifyTurnUsage({
-          sessionId,
-          workspaceId,
-          model: managed.model,
-          usage: event.usage,
-          outputTokens: managed.tokenUsage.outputTokens - usageBefore.outputTokens,
-          costUsd: managed.tokenUsage.costUsd - usageBefore.costUsd,
-        })
-      }
+      if (event.usage) await countTurnUsage(this, managed, event.usage)
+      else await countOpenTurn(this, managed)
       break
 
     case 'usage_update':
@@ -1089,6 +1041,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         }
         // Update only inputTokens (current context size) - other fields accumulate on complete
         managed.tokenUsage.inputTokens = event.usage.inputTokens
+        if (event.turn) managed.openTurnUsage = event.turn
         if (event.usage.contextWindow) {
           managed.tokenUsage.contextWindow = event.usage.contextWindow
         }

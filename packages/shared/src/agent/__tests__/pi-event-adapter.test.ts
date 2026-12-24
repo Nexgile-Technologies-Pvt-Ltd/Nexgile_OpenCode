@@ -129,6 +129,21 @@ describe('PiEventAdapter', () => {
       adapter.startTurn();
       expect(run().usage).toMatchObject({ outputTokens: 500, costUsd: 0.75 });
     });
+
+    it('should say with each call what the turn has used so far, for a turn that is stopped before its end', () => {
+      const call = (input: number, output: number, cost: number) => collect(adapter.adaptEvent({
+        type: 'message_end',
+        message: {
+          role: 'assistant', stopReason: 'toolUse', content: [{ type: 'text', text: 'x' }],
+          usage: { input, output, cacheRead: 0, cacheWrite: 0, totalTokens: input + output, cost: { total: cost } },
+        },
+      } as any)).find(e => e.type === 'usage_update') as any;
+
+      expect(call(1000, 300, 0.25).turn).toMatchObject({ outputTokens: 300, costUsd: 0.25 });
+      expect(call(1500, 200, 0.5).turn).toMatchObject({ outputTokens: 500, costUsd: 0.75 });
+      adapter.startTurn();
+      expect(call(1600, 100, 0.1).turn).toMatchObject({ outputTokens: 100, costUsd: 0.1 });
+    });
   });
 
   // ============================================================

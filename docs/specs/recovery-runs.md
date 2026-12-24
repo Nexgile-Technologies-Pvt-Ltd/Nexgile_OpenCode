@@ -111,7 +111,8 @@ started again or an instance dies, the areas it worked on are tried again as soo
 
 ### What counts as spent
 
-The cost of every answer, as its workspace reports it, those that failed included. When a workspace is gone and cannot say, the
+The cost of every answer, as its workspace reports it, those that failed, were stopped or
+ended with questions included. When a workspace is gone and cannot say, the
 limit of that answer counts. An area may cost 5 US dollars for each try (`SPECS_RECOVERY_AREA_MAX_COST_USD`), and what is being
 worked on counts with its limit, so a run never spends **more than its budget and one area's limit**.
 

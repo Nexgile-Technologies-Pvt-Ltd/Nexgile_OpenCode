@@ -54,6 +54,53 @@ describe('addTurnUsage', () => {
   })
 })
 
+describe('a turn that is ended before its engine says what it used (#1178)', () => {
+  const requests = { inputTokens: 48_000, outputTokens: 900, cacheReadTokens: 40_000, costUsd: 0.12, billedTokens: { input: 60_000, output: 900, cacheRead: 200_000, cacheWrite: 0 } }
+
+  async function managerWithTurn() {
+    const root = mkdtempSync(join(tmpdir(), 'open-turn-'))
+    const manager = new SessionManager()
+    const managed = createManagedSession({ id: 'open-turn' }, { id: 'ws', name: 'ws', rootPath: root, slug: 'ws' } as never)
+    managed.tokenUsage = { inputTokens: 10, outputTokens: 100, totalTokens: 110, contextTokens: 0, costUsd: 0.5 }
+    manager.sessions.set(managed.id, managed)
+    const counted: Array<{ costUsd: number; outputTokens: number }> = []
+    manager.onTurnUsage(({ costUsd, outputTokens }) => counted.push({ costUsd: Number(costUsd.toFixed(6)), outputTokens }))
+    await manager.processEvent(managed, { type: 'usage_update', usage: { inputTokens: 48_000 }, turn: requests })
+    return { manager, managed, counted, root }
+  }
+
+  it('shows its cost while it runs, so that a cost limit can stop it, and counts it once when it is ended', async () => {
+    const { manager, managed, counted, root } = await managerWithTurn()
+    expect(manager.getSessionSnapshot(managed.id)?.tokenUsage).toMatchObject({ costUsd: 0.62, outputTokens: 1_000 })
+    expect(managed.tokenUsage?.costUsd).toBe(0.5)
+    // a forced stop: the engine's last event says nothing
+    await manager.processEvent(managed, { type: 'complete' })
+    await manager.onProcessingStopped(managed.id, 'interrupted')
+    expect(managed.tokenUsage).toMatchObject({ costUsd: 0.62, outputTokens: 1_000, inputTokens: 48_000, cacheReadTokens: 40_000 })
+    expect(manager.getSessionSnapshot(managed.id)?.tokenUsage?.costUsd).toBe(0.62)
+    expect(counted).toEqual([{ costUsd: 0.12, outputTokens: 900 }])
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it('counts it when the turn stops without any last event', async () => {
+    const { manager, managed, counted, root } = await managerWithTurn()
+    await manager.onProcessingStopped(managed.id, 'error')
+    await Bun.sleep(50)
+    expect(managed.tokenUsage?.costUsd).toBe(0.62)
+    expect(counted).toEqual([{ costUsd: 0.12, outputTokens: 900 }])
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it('what the engine says at the end of a turn counts instead of it', async () => {
+    const { manager, managed, counted, root } = await managerWithTurn()
+    await manager.processEvent(managed, { type: 'complete', usage: { ...requests, outputTokens: 1_200, costUsd: 0.15 } })
+    await manager.onProcessingStopped(managed.id, 'complete')
+    expect(managed.tokenUsage).toMatchObject({ costUsd: 0.65, outputTokens: 1_300 })
+    expect(counted).toEqual([{ costUsd: 0.15, outputTokens: 1_200 }])
+    rmSync(root, { recursive: true, force: true })
+  })
+})
+
 describe('branchStartTotals', () => {
   const parent = { sdkSessionId: 'parent-sdk', tokenUsage: { lastRunningTotals: { costUsd: 6, outputTokens: 400 } } }
 

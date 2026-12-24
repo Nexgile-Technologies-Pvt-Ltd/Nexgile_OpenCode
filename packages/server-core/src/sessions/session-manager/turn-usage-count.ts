@@ -1,0 +1,71 @@
+/**
+ * What a turn cost, counted once: into the session's totals, the project's ledger (PRJ-10) and whoever meters turns (the
+ * cloud runner's usage events, RUN-12).
+ *
+ * An engine says it with `complete`, the last event of a turn. A turn that is ended from here (Stop, the agent's questions, a
+ * plan, a limit, a deadline) has no such event any more: for it counts what its requests had used until then
+ * (`usage_update.turn`), or it would have cost nothing and no budget would hold (#1178).
+ */
+import type { AgentEventUsage } from '@nexgile/core/types'
+import { profileModelPrices } from '@nexgile/shared/config/profile-settings'
+import type { SessionManager } from '../SessionManager'
+import { addTurnUsage } from '../turn-usage'
+import type { ManagedSession } from './managed-session'
+import { sessionModelSettings } from './model-settings'
+import { recordProjectTurnUsage } from './project-usage'
+import { sessionLog } from './runtime'
+
+const NOTHING_USED = { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd: 0 }
+
+/** The session's totals with what the running turn used so far. */
+export function tokenUsageNow(managed: ManagedSession): ManagedSession['tokenUsage'] {
+  if (!managed.openTurnUsage) return managed.tokenUsage
+  const now = { ...(managed.tokenUsage ?? NOTHING_USED) }
+  addTurnUsage(now, managed.openTurnUsage, profileModelPrices(sessionModelSettings(managed)))
+  now.totalTokens = now.inputTokens + now.outputTokens
+  return now
+}
+
+export async function countTurnUsage(manager: SessionManager, managed: ManagedSession, usage: AgentEventUsage): Promise<void> {
+  managed.openTurnUsage = undefined
+  managed.tokenUsage ??= { ...NOTHING_USED }
+  // inputTokens = current context size (full conversation sent this turn), NOT accumulated
+  // Each API call sends the full conversation history, so we use the latest value
+  managed.tokenUsage.inputTokens = usage.inputTokens
+  // outputTokens and costUsd are accumulated across all turns (total session usage)
+  const before = { costUsd: managed.tokenUsage.costUsd, outputTokens: managed.tokenUsage.outputTokens }
+  // The profile's custom prices (PRV-04) set the turn's cost when it has them
+  addTurnUsage(managed.tokenUsage, usage, profileModelPrices(sessionModelSettings(managed)))
+  // A session in a project: the turn goes into the project's usage ledger (PRJ-10).
+  if (managed.projectId) {
+    void recordProjectTurnUsage(managed, before, usage).catch(e => sessionLog.warn('[ProjectUsage] Failed to record a turn:', e))
+  }
+  managed.tokenUsage.totalTokens = managed.tokenUsage.inputTokens + managed.tokenUsage.outputTokens
+  // Cache tokens reflect current state, not accumulated
+  managed.tokenUsage.cacheReadTokens = usage.cacheReadTokens ?? 0
+  managed.tokenUsage.cacheCreationTokens = usage.cacheCreationTokens ?? 0
+  // Update context window (use latest value - may change if model switches)
+  if (usage.contextWindow) managed.tokenUsage.contextWindow = usage.contextWindow
+  // The turn's own usage for listeners that meter it: the session's `inputTokens` and cache counts are the last request's, so
+  // they are no running totals to take differences of.
+  const turn = {
+    sessionId: managed.id,
+    workspaceId: managed.workspace.id,
+    model: managed.model,
+    usage,
+    outputTokens: managed.tokenUsage.outputTokens - before.outputTokens,
+    costUsd: managed.tokenUsage.costUsd - before.costUsd,
+  }
+  // The session is saved first, so a crash once a listener has counted the turn cannot leave the saved totals
+  // without it (only when a listener is set: the desktop app has none)
+  if (manager.turnUsageListeners.size > 0) {
+    manager.persistSession(managed)
+    await manager.flushSession(managed.id).catch(e => sessionLog.warn('[TurnUsage] Failed to save the session before its usage was reported:', e))
+  }
+  manager.notifyTurnUsage(turn)
+}
+
+/** A turn is over and its engine did not say what it used: what its requests had used until then counts. */
+export async function countOpenTurn(manager: SessionManager, managed: ManagedSession): Promise<void> {
+  if (managed.openTurnUsage) await countTurnUsage(manager, managed, managed.openTurnUsage)
+}

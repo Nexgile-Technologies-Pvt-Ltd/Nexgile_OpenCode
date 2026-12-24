@@ -9,7 +9,7 @@
  * Claude / Codex / Copilot backends.
  */
 
-import type { AgentEvent as CraftAgentEvent, ContextUsageSnapshot } from '@nexgile/core/types';
+import type { AgentEvent as CraftAgentEvent, AgentEventUsage, ContextUsageSnapshot } from '@nexgile/core/types';
 import { contextAfterCompaction, contextFromPi } from '../../context-usage.ts';
 import type { PiContextUsagePayload } from './protocol.ts';
 import type {
@@ -123,6 +123,20 @@ export class PiEventAdapter extends BaseEventAdapter {
 
   // Occupancy is independent of API billing; never fall back to lastUsage.
   private contextUsage: ContextUsageSnapshot | undefined;
+
+  /** What the turn's requests used so far; undefined before the first one ended. */
+  private turnUsage(): AgentEventUsage | undefined {
+    if (!this.lastUsage) return undefined;
+    return {
+      inputTokens: this.lastUsage.input + (this.lastUsage.cacheRead || 0),
+      outputTokens: this.turnOutputTokens,
+      cacheReadTokens: this.lastUsage.cacheRead,
+      cacheCreationTokens: this.lastUsage.cacheWrite,
+      costUsd: this.turnCostUsd,
+      contextWindow: this.contextWindow,
+      billedTokens: { ...this.turnBilled },
+    };
+  }
 
   /** Normalize raw subprocess metadata at the host boundary (also used by manual RPC). */
   *adaptContextUsage(payload: PiContextUsagePayload, afterCompaction = false, estimatedTokensAfter?: number): Generator<CraftAgentEvent> {
@@ -506,23 +520,8 @@ export class PiEventAdapter extends BaseEventAdapter {
             ),
           };
         }
-        if (this.lastUsage) {
-          const inputTokens = this.lastUsage.input + (this.lastUsage.cacheRead || 0);
-          yield {
-            type: 'complete',
-            usage: {
-              inputTokens,
-              outputTokens: this.turnOutputTokens,
-              cacheReadTokens: this.lastUsage.cacheRead,
-              cacheCreationTokens: this.lastUsage.cacheWrite,
-              costUsd: this.turnCostUsd,
-              contextWindow: this.contextWindow,
-              billedTokens: { ...this.turnBilled },
-            },
-          };
-        } else {
-          yield { type: 'complete' };
-        }
+        const usage = this.turnUsage();
+        yield { type: 'complete', ...(usage ? { usage } : {}) };
         break;
       }
 
@@ -673,6 +672,7 @@ export class PiEventAdapter extends BaseEventAdapter {
               inputTokens,
               contextWindow: this.contextWindow,
             },
+            turn: this.turnUsage(),
           };
         }
         break;

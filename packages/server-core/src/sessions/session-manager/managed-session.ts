@@ -9,7 +9,7 @@ import { basename } from 'path'
 import type { PermissionMode, AuthRequest } from '@nexgile/shared/agent'
 import type { AgentBackend } from '@nexgile/shared/agent/backend'
 import type { Workspace } from '@nexgile/shared/config'
-import type { ContextUsageSnapshot } from '@nexgile/core/types'
+import type { AgentEventUsage, ContextUsageSnapshot } from '@nexgile/core/types'
 import {
   getSessionPath as getSessionStoragePath,
   type StoredSession,
@@ -21,6 +21,7 @@ import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
 import type { Session, FileAttachment, SendMessageOptions, BoundPr, PrMonitorState } from '@nexgile/shared/protocol'
 import type { SpecReviewRecord } from '@nexgile/shared/sessions'
 import type { TurnInFlight } from './unfinished-turn'
+import { tokenUsageNow } from './turn-usage-count'
 import type { Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { SuggestionTrace } from '../../decisions/suggestions'
@@ -144,6 +145,8 @@ export interface ManagedSession {
     /** Backend running totals already counted into costUsd/outputTokens (see `addTurnUsage`). */
     lastRunningTotals?: { costUsd: number; outputTokens: number }
   }
+  /** What the running turn used so far, not in `tokenUsage` yet (`turn-usage-count.ts`). */
+  openTurnUsage?: AgentEventUsage
   // Session status (user-controlled) - determines open vs closed
   // Dynamic status ID referencing workspace status config
   sessionStatus?: string
@@ -566,7 +569,7 @@ export function managedToSession(m: ManagedSession, overrides?: Partial<Session>
     // Pre-computed fields from header (not in SESSION_PERSISTENT_FIELDS)
     preview: m.preview,
     lastMessageRole: m.lastMessageRole,
-    tokenUsage: m.tokenUsage,
+    tokenUsage: tokenUsageNow(m),
     messageCount: m.messageCount,
     lastFinalMessageId: m.lastFinalMessageId,
     // Runtime-only fields
