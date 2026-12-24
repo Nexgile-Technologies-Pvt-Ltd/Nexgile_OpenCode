@@ -70,6 +70,9 @@ The page reconnects by itself and says what is going on:
 - **The connection is limited**: too much went to the workspace at once. Try again in a moment.
 - **Can't reach the workspace**: the connection kept dropping. Retry, or come back later: your threads keep running.
 - **This page needs a reload**: the page and the workspace no longer understood each other; reloading fixes it.
+- **Stopped**: somebody pressed **Stop** on the workspace, or it was stopped for a reason such as a limit of the plan.
+  The page says so and offers **Start**. It does not start the workspace by itself, so an open tab does not undo a Stop,
+  and it goes on as soon as somebody starts the workspace.
 - **Signed out**: if you signed out in another tab, or your session ended, the page goes to sign-in and back here after.
 
 If sending is turned off for a while (an operator's switch), a message says so and your text stays in the box.

@@ -23,7 +23,7 @@ import { ProblemNotice } from './ProblemNotice'
 import { CopyLinkButton } from './CopyLinkButton'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
 import { allReady, needsTrust, WorkspaceStartup as StartupModel, type StartupBreadcrumbs, type StartupRunner, type TrustView } from './startup-phases'
-import { REPOSITORY_STATE_KEYS, repositoryErrorKey, shownState, WORKSPACE_STATE_KEYS, workspaceErrorKey } from './state-labels'
+import { REPOSITORY_STATE_KEYS, repositoryErrorKey, shownState, WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from './state-labels'
 import { workspacesStoreFor, type AgentsClient } from './workspaces-store'
 
 const STARTUP_CARD = 'flex min-w-0 flex-col gap-5 rounded-2xl border border-border bg-raised p-4 shadow-lift-1 sm:gap-6 sm:p-6'
@@ -38,6 +38,8 @@ export interface WorkspaceStartupProps {
   onOpen?: () => void
   /** Every repository is ready and trusted. */
   onReady?: () => void
+  /** The workspace runs (a page that waits behind this view connects again). */
+  onRunning?: () => void
   /** The person came from another page and goes back to it then: the view says so. */
   goesBack?: boolean
   /**
@@ -228,7 +230,7 @@ function RepositoryRow({ repo, syncing, onSync }: { repo: CloudRepositoryStatus;
   )
 }
 
-export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, onOpen, onReady, goesBack = false, startProblem = null, client = platformClient, crash = webCrashReporter, now = Date.now }: WorkspaceStartupProps) {
+export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, onOpen, onReady, onRunning, goesBack = false, startProblem = null, client = platformClient, crash = webCrashReporter, now = Date.now }: WorkspaceStartupProps) {
   const { t } = useTranslation()
   const id = useId()
   const [model] = useState(() => new StartupModel({ client, orgId, workspaceId, now, crash, onWorkspace: ws => workspacesStoreFor(orgId).upsert(ws) }))
@@ -250,12 +252,18 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
     void model.attachRunner(runner)
   }, [model, runner])
 
+  const running = snap.platform === 'running'
+  useEffect(() => {
+    if (running) onRunning?.()
+  }, [running, onRunning])
+
   const ready = allReady(snap.repositories)
   useEffect(() => {
     if (ready) onReady?.()
   }, [ready, onReady])
 
   const ws = snap.workspace
+  const stoppedReason = ws ? workspaceReasonKey(ws.state, ws.stateReason) : null
   const isOwner = ws?.myAccess === 'owner'
   const step = snap.platform !== 'running' ? 1 : snap.repositories === null || snap.repositories.some(r => r.state !== 'ready') ? 2 : 3
   const steps = [
@@ -313,7 +321,7 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
       {snap.platform === 'loading' && !snap.platformProblem && <ProgressStatus label={t('cloud.workspace.startup.loading')} />}
 
       {snap.platform === 'starting' && ws && (
-        <ProgressStatus label={t('cloud.workspace.startup.starting')} detail={t(WORKSPACE_STATE_KEYS[shownState(ws)])}>
+        <ProgressStatus label={t(ws.desiredState === 'stopped' ? 'cloud.workspace.startup.stopping' : 'cloud.workspace.startup.starting')} detail={ws.desiredState === 'stopped' ? undefined : t(WORKSPACE_STATE_KEYS[shownState(ws)])}>
           <Elapsed since={snap.openedAt} now={now} />
         </ProgressStatus>
       )}
@@ -331,6 +339,7 @@ export function WorkspaceStartup({ orgId, orgSlug, workspaceId, runner = null, o
       {snap.platform === 'stopped' && ws && (
         <div className="flex flex-col items-start gap-3">
           <p className="text-label-sm">{t('cloud.workspace.startup.stopped')}</p>
+          {stoppedReason && <p className="text-label-sm">{t(stoppedReason)}.</p>}
           <PrimaryButton disabled={snap.acting} onClick={startWorkspace}>{t('cloud.agents.action.start')}</PrimaryButton>
         </div>
       )}

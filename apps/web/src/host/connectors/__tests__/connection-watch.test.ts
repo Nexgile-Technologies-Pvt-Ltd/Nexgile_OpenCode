@@ -349,6 +349,28 @@ describe('ConnectionWatch: 4102 asks the platform', () => {
     expect(platform.calls).toEqual(['workspaces.get'])
   })
 
+  test('stopped by a person, or by a rule: held on the stopped view, nothing starts it again; its Start brings the page back', async () => {
+    for (const stateReason of ['api_stop', 'quota', 'suspended', 'owner_left']) {
+      for (const state of ['stopping', 'stopped'] as const) {
+        const { client, screen, platform, watch } = setup({ 'workspaces.get': [got(workspace({ state, desiredState: 'stopped', stateReason }))] })
+        client.connected()
+        client.closed(4102)
+        await settle()
+        expect({ stateReason, state, screen: screen(), calls: platform.calls, holds: client.holds }).toEqual({ stateReason, state, screen: 'stopped', calls: ['workspaces.get'], holds: 1 })
+        watch.retry()
+        expect({ screen: screen(), holds: client.holds, reconnects: client.count('reconnectNow') }).toEqual({ screen: 'none', holds: 0, reconnects: 1 })
+      }
+    }
+  })
+
+  test('asleep: started again', async () => {
+    const { client, screen, platform } = setup({ 'workspaces.get': [got(workspace({ state: 'stopped', stateReason: 'idle' }))], 'workspaces.start': [got(workspace({ state: 'starting' }))] })
+    client.closed(4102)
+    await settle()
+    expect(screen()).toBe('waking')
+    expect(platform.calls).toEqual(['workspaces.get', 'workspaces.start'])
+  })
+
   test('a refused start is logged and the page still waits for the workspace', async () => {
     const { client, screen } = setup({ 'workspaces.get': [got(workspace({ state: 'stopped' }))], 'workspaces.start': [apiError(403, 'feature_disabled')] })
     client.closed(4102)

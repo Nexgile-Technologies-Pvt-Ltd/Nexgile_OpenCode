@@ -67,6 +67,17 @@ export const WORKSPACE_REASON_KEYS = {
   suspended: 'cloud.workspace.reason.suspended',
 } as const
 
+/**
+ * A workspace stopped for one of these waits for a person to start it: somebody pressed Stop, or the platform may not run
+ * it. An open page starts one that only fell asleep, and must not undo these: a forgotten tab used to start a workspace
+ * again the moment its owner stopped it.
+ */
+const WAITS_FOR_A_START: ReadonlySet<string> = new Set(['api_stop', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse'])
+
+export function waitsForAStart(ws: { state: WorkspaceState; stateReason: string | null }): boolean {
+  return (ws.state === 'stopped' || ws.state === 'stopping') && ws.stateReason !== null && WAITS_FOR_A_START.has(ws.stateReason)
+}
+
 /** `stateReason` values that need no note: a start, a person's stop, the platform's own steps. */
 export const SILENT_REASONS: ReadonlySet<string> = new Set([
   'created', 'provisioned', 'api_start', 'api_stop', 'api_delete', 'connect', 'scheduled', 'github_event', 'platform_call', 'crash_restart',

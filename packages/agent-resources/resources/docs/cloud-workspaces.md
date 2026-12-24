@@ -74,7 +74,11 @@ A workspace that nobody has open, and whose agents are not working, stops after 
 its settings. This saves your organisation's running time. Nothing is lost: the files, chats, threads and branches stay on the workspace.
 
 Opening it again wakes it. "Waking the workspace" shows for a moment, then the app opens where you were. A thread that
-was working when the workspace stopped carries on by itself.
+was working when the workspace stopped carries on by itself. In a chat, the part of the answer that had arrived is kept,
+with a note that it is not finished; send a message to continue.
+
+**Stop** stops a workspace at once, also when somebody has it open or an agent is working. A page that is open then says
+that the workspace is stopped, and offers **Start**.
 
 A workspace also wakes by itself:
 

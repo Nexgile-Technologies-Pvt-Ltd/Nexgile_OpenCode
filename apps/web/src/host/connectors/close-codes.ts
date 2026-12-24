@@ -6,7 +6,7 @@
  * | Key | Handling | What the page does |
  * |---|---|---|
  * | `workspace_starting` | `waking` | Overlay "Waking the workspace"; the client reconnects; Retry after 3 minutes without success. |
- * | `workspace_unavailable` | `workspace_state` | `workspaces.get`: stopped → `workspaces.start` (once per 10 minutes) and reconnect; deleted → Agents home; failed → the failed view. |
+ * | `workspace_unavailable` | `workspace_state` | `workspaces.get`: asleep → `workspaces.start` (once per 10 minutes) and reconnect; stopped by a person or by a rule → the stopped view with Start; deleted → Agents home; failed → the failed view. |
  * | `session_ended` | `sign_in` | No more reconnects; `/sign-in?returnTo=<this page>`. |
  * | `session_ended` for the workspace (`role_changed`, `access_removed`) | `workspace_access` | `workspaces.get` (step 5): a role the owner changed reconnects, and the page follows the new role; no access left → the not-found page. |
  * | `rate_limited`, `too_slow` | `limited` | The shared app's banner and the client's backoff; after 5 in a row "The connection is limited" with Retry. |
