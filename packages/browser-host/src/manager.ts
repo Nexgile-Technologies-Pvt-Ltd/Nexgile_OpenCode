@@ -971,7 +971,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
   private watchPage(instance: HeadlessInstance, live: LivePage): void {
     const { page } = live
-    const pendingNavigation: { origin: string; url: string; startedAt: number } = { origin: '', url: '', startedAt: 0 }
+    const pendingNavigation: { origin: string; url: string; startedAt: number; request?: Request } = { origin: '', url: '', startedAt: 0 }
 
     page.on('console', (message) => {
       const text = message.text()
@@ -1025,6 +1025,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         pendingNavigation.origin = originOf(request.url())
         pendingNavigation.url = request.url()
         pendingNavigation.startedAt = this.now()
+        pendingNavigation.request = request
         live.loading = true
         this.scheduleState(instance)
       }
@@ -1038,6 +1039,12 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       live.inFlight = Math.max(0, live.inFlight - 1)
       live.lastNetworkActivityAt = this.now()
       this.logFailed(instance, live, request)
+      // A page that ended without one to show, such as a download, or Chromium's own next try at an address that did
+      // not answer: no commit and no load event follow, and the toolbar kept loading
+      if (pendingNavigation.request === request && live.loading) {
+        live.loading = false
+        this.scheduleState(instance)
+      }
     })
 
     page.on('framenavigated', (frame) => {

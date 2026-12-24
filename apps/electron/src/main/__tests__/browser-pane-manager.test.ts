@@ -3690,6 +3690,16 @@ describe('page dialogs, file choosers and field pickers as cards (BRW-11)', () =
     expect(card(id)).toBeUndefined()
   })
 
+  it('a picker goes when the person goes on elsewhere in the page', () => {
+    const id = manager.createForSession('sess-left')
+    fromPage(id, 'browser-page:field-picker', { id: 'field-1', kind: 'date', value: '' })
+    fromPage(id, 'browser-page:field-picker', { id: 'field-2', kind: 'time', value: '' })
+    expect(fromPage(id, 'browser-page:field-picker', { id: 'field-1', left: true }).returnValue).toBe(true)
+    expect(card(id)).toMatchObject({ id: 'field-2' })
+    fromPage(id, 'browser-page:field-picker', { id: 'field-2', left: true })
+    expect(card(id)).toBeUndefined()
+  })
+
   it('"Leave this page?": Stay keeps the page, Leave lets the navigation through', () => {
     const id = manager.createForSession('sess-leave')
     const instance = manager.getInstance(id) as any

@@ -182,7 +182,9 @@ const PAGE_CARDS_GLOBAL = '__nexgilePageCards'
  * The cloud's page cards in the page (main frame only), as the desktop's page preload does them:
  * `print()` asks for a print card, and a field whose native picker would open asks for a field card
  * (`{ id, origin, label, kind, value, … }`, the preload's descriptor) and keeps the field until the
- * answer sets it with its `input` and `change` events.
+ * answer sets it with its `input` and `change` events. As a browser's own picker does, the card goes when the
+ * person goes on elsewhere in the page (`{ id, left: true }`): it stood there until it was cancelled, and its answer
+ * would have gone over what was typed meanwhile.
  */
 export const PAGE_CARDS_SCRIPT = String.raw`(() => {
   if (window.top !== window || window.${PAGE_CARDS_GLOBAL}) return
@@ -190,6 +192,7 @@ export const PAGE_CARDS_SCRIPT = String.raw`(() => {
   const MAX_LABEL = 200
   const PICKER_TYPES = new Set(['date', 'week', 'month', 'time', 'datetime-local', 'color'])
   const pending = new Map()
+  let open = null
   let nextId = 0
   const clip = (text, max = MAX_LABEL) => {
     const value = String(text == null ? '' : text).replace(/\s+/g, ' ').trim()
@@ -237,9 +240,18 @@ export const PAGE_CARDS_SCRIPT = String.raw`(() => {
       descriptor = { kind: el.type, value: el.value, min: el.min || undefined, max: el.max || undefined, step: el.step || undefined, clearable: el.type !== 'color' && !el.required }
     }
     pending.set(id, el)
+    open = { id, el }
     say('${FIELD_PICKER_BINDING}', Object.assign({ id, origin: location.origin, label: labelOf(el) }, descriptor))
     return true
   }
+  const goOn = (event) => {
+    if (!open || !event.isTrusted || event.target === open.el || !(event.target instanceof Element)) return
+    const id = open.id
+    open = null
+    if (pending.delete(id)) say('${FIELD_PICKER_BINDING}', { id, left: true })
+  }
+  window.addEventListener('mousedown', goOn, true)
+  window.addEventListener('focusin', goOn, true)
   window.addEventListener('click', (event) => {
     if (isPickerInput(event.target) && openFieldPicker(event.target)) event.preventDefault()
   }, true)

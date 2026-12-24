@@ -266,9 +266,14 @@ export class PageCards<B extends PageCardBrowser> {
     this.setCard(browser, { type: 'print', id: this.nextId('print'), origin: readOrigin(req.origin) ?? readOrigin(browser.url), title: readString(req.title, BROWSER_PAGE_LABEL_CHARS), since: this.host.now() })
   }
 
-  /** A native picker would open (through `PAGE_CARDS_SCRIPT`): a field card instead. */
+  /** A native picker would open (through `PAGE_CARDS_SCRIPT`): a field card instead. `left`: the person went on elsewhere. */
   onFieldPicker(browser: B, payload: unknown): void {
     const req = (payload ?? {}) as Record<string, unknown>
+    if (req.left === true) {
+      const card = this.states.get(browser)?.card
+      if (card?.type === 'field' && card.id === req.id) this.closeCard(browser, { cancelled: true })
+      return
+    }
     const kind = BROWSER_FIELD_PICKER_KINDS.find(k => k === req.kind) as BrowserFieldPickerKind | undefined
     if (!kind || typeof req.id !== 'string' || req.id.length > 64) return
     const options: BrowserFieldPickerOption[] | undefined = kind === 'select' && Array.isArray(req.options)

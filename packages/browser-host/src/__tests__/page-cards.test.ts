@@ -206,6 +206,20 @@ describe('stale answers, replaced cards and navigation', () => {
     expect(cards.cardOf(browser)).toMatchObject({ kind: 'alert', message: 'second' })
   })
 
+  test('a picker goes when the person goes on elsewhere in the page; an old one does not take the new one along', async () => {
+    const { cards, browser } = setup()
+    cards.onFieldPicker(browser, { id: 'f1', kind: 'date', value: '' })
+    cards.onFieldPicker(browser, { id: 'f2', kind: 'time', value: '' })
+    cards.onFieldPicker(browser, { id: 'f1', left: true })
+    expect(cards.cardOf(browser)).toMatchObject({ id: 'f2' })
+    cards.onFieldPicker(browser, { id: 'f2', left: true })
+    expect(cards.cardOf(browser)).toBeNull()
+    // Never a card that is not a picker
+    cards.onDialog(browser, dialog('confirm', 'Leave?'))
+    cards.onFieldPicker(browser, { id: cards.cardOf(browser)!.id, left: true })
+    expect(cards.cardOf(browser)).toMatchObject({ kind: 'confirm' })
+  })
+
   test('a navigation drops a print, file or field card but not a dialog; the page going away drops all, quietly', async () => {
     const { cards, browser, changed } = setup()
     cards.onPrint(browser, { title: 'Invoice' })

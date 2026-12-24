@@ -270,6 +270,9 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     expect(await waitFor(() => (shown().url === `http://127.0.0.1:${closed}/late` && !shown().isLoading ? shown() : null))).toMatchObject({ url: `http://127.0.0.1:${closed}/late`, isLoading: false })
     const failed = await manager.navigate(id, `http://127.0.0.1:${closed}/`).then(() => null, (error: Error) => error)
     expect(failed?.message).toBe(`127.0.0.1:${closed} refused the connection: nothing answers at this address now (net::ERR_CONNECTION_REFUSED).`)
+    // Chromium tries the address again by itself, a second later: that try fails too, and the panel is not left loading
+    await Bun.sleep(1_800)
+    expect(shown().isLoading).toBe(false)
     // An app that changes its page without a load: the tab takes the new page's name
     await manager.navigate(id, `${origin}/spa?to=${closed}`)
     expect(shown().url).toBe(`${origin}/spa?to=${closed}`)

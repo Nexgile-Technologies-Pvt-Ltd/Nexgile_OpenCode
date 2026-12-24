@@ -214,6 +214,13 @@ export function handleFileChooser(this: BrowserPaneManager, event: IpcMainEvent,
 export function handleFieldPicker(this: BrowserPaneManager, event: IpcMainEvent, payload: unknown): void {
   const instance = this.findInstanceByPageWebContentsId(event.sender.id)
   const req = (payload ?? {}) as Record<string, unknown>
+  if (req.left === true) {
+    // The person went on elsewhere in the page: the card goes, as the browser's own picker would
+    const card = instance ? pageCardState(instance).card : null
+    if (instance && card?.type === 'field' && card.id === req.id) closeCard(this, instance, { cancelled: true })
+    event.returnValue = true
+    return
+  }
   const kind = BROWSER_FIELD_PICKER_KINDS.find(k => k === req.kind) as BrowserFieldPickerKind | undefined
   if (!instance || !kind || typeof req.id !== 'string' || !interceptsPageCards(instance)) {
     event.returnValue = false

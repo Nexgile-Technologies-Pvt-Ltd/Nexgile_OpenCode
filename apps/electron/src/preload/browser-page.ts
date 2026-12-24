@@ -41,6 +41,8 @@ const PICKER_TYPES = new Set(['date', 'week', 'month', 'time', 'datetime-local',
 
 let nextId = 0
 const pending = new Map<string, HTMLInputElement | HTMLSelectElement>()
+/** The field whose picker card is open: the card goes when the person goes on elsewhere in the page, as the browser's own picker does. */
+let openPicker: { id: string; el: Element } | null = null
 
 // A saved sign-in's site storage (BRW-12) goes in before the page's own scripts read it
 try {
@@ -192,9 +194,21 @@ function openFieldPicker(el: HTMLInputElement | HTMLSelectElement): boolean {
     }
   }
   const opened = ipcRenderer.sendSync(CHANNELS.FIELD_PICKER, { id, origin: location.origin, label: labelOf(el), ...descriptor }) === true
-  if (opened) pending.set(id, el)
+  if (opened) {
+    pending.set(id, el)
+    openPicker = { id, el }
+  }
   return opened
 }
+
+function goOn(event: Event): void {
+  if (!openPicker || !event.isTrusted || event.target === openPicker.el || !(event.target instanceof Element)) return
+  const { id } = openPicker
+  openPicker = null
+  if (pending.delete(id)) ipcRenderer.sendSync(CHANNELS.FIELD_PICKER, { id, left: true })
+}
+window.addEventListener('mousedown', goOn, true)
+window.addEventListener('focusin', goOn, true)
 
 function fire(el: Element, type: string): void {
   el.dispatchEvent(new Event(type, { bubbles: true }))

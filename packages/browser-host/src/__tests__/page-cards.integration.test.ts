@@ -204,6 +204,23 @@ describeChromium('page cards and the element picker on Chromium (RUN-14)', () =>
     expect(await manager.evaluate(id, 'document.title')).toBe('true')
   }, 30_000)
 
+  test('a date typed by hand stays: its picker goes when the person clicks the next field', async () => {
+    const id = await openCards('chat-date-typed')
+    manager.takeoverPanelAction(id, 'take-over', A)
+    const middle = async (field: string) => await manager.evaluate(id, `(() => { const r = document.getElementById(${JSON.stringify(field)}).getBoundingClientRect(); return [Math.round(r.x + 20), Math.round(r.y + r.height / 2)] })()`) as [number, number]
+    await manager.panelInput(id, click(...await middle('arrival')), A)
+    expect(await waitFor(() => cardOf('chat-date-typed'))).toMatchObject({ type: 'field', kind: 'date', label: 'Arrival' })
+    for (const digit of '12242026') await manager.panelInput(id, [{ kind: 'key', action: 'down', key: digit, code: `Digit${digit}` }, { kind: 'key', action: 'up', key: digit, code: `Digit${digit}` }], A)
+    // Typing does not close it: the calendar may still be used
+    expect(await cardOf('chat-date-typed')).toMatchObject({ kind: 'date' })
+    await manager.panelInput(id, click(...await middle('colour')), A)
+    // The next field's own card is there instead, and the date stands as it was typed
+    await waitFor(async () => { const card = await cardOf('chat-date-typed'); return card?.type === 'field' && card.kind === 'select' })
+    await manager.panelInput(id, click(700, 500), A)
+    await waitFor(async () => (await cardOf('chat-date-typed')) === null)
+    expect(await manager.evaluate(id, 'document.getElementById("arrival").value')).toBe('2026-12-24')
+  }, 30_000)
+
   test('a prompt answered by the agent without text gets the page\'s default', async () => {
     const id = await openCards('chat-prompt')
     const asking = manager.clickElement(id, await refOf(id, 'Name'))
