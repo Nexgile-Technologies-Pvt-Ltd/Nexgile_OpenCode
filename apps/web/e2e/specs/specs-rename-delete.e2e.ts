@@ -52,8 +52,8 @@ test('a spec is renamed by an Editor, deleted by an Owner, and restored from the
   await page.locator('[data-item-delete="spec"]').click()
   await expect(dialog(page, 'delete-item')).toContainText(en('specs.itemActions.delete.question', { title: 'Refund <b>reasons</b> 💳' }))
   await expectNoSeriousViolations(page)
-  // the open page still asks for the spec when the news of the deletion arrives before it has left
-  consoleGuard.allow(/status of 404/)
+  // the open pages ask for the spec again when the news of its deletion arrives before they have left it
+  for (const guard of [consoleGuard, editor.consoleGuard]) guard.allow(/status of 404/)
   await dialog(page, 'delete-item').locator('[data-item-delete-confirm]').dblclick()
   await expect(page).toHaveURL(`${stack.web}${home}`)
   await expect(deletedRow(page, spec.slug)).toContainText('Refund <b>reasons</b> 💳')
