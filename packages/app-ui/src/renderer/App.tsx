@@ -1780,7 +1780,8 @@ export default function App() {
     }
     const timeout = setTimeout(() => {
       const draft = sessionDraftsRef.current.get(sessionId) ?? { text: '' }
-      window.electronAPI.setDraft(sessionId, draft)
+      // Refused for a person who may only read, and not said: nobody asked for a save. The next change saves again.
+      window.electronAPI.setDraft(sessionId, draft).catch(() => {})
       draftSaveTimeoutRef.current.delete(sessionId)
     }, DRAFT_SAVE_DEBOUNCE_MS)
     draftSaveTimeoutRef.current.set(sessionId, timeout)

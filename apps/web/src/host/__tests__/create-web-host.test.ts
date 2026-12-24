@@ -430,6 +430,7 @@ describe('a call refused for the workspace role', () => {
       () => api.sessionCommand('s', { type: 'listCheckpoints' }),
       () => api.sessionCommand('s', { type: 'editorCommand', request: { kind: 'goalGet' } }),
       () => api.sessionCommand('s', { type: 'editorCommand', request: { kind: 'mcpPrompts' } }),
+      () => api.setDraft('s', { text: '' }),
     ]) {
       await expect(send()).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
     }
