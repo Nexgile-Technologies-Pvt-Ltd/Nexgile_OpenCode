@@ -215,7 +215,7 @@ function Groups({ report, orgSlug, onMark }: { report: ImpactReport; orgSlug: st
         </label>
         <nav aria-label={t('specs.impact.groups')}>
           <ul className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-label-sm">
-            {shown.map((name) => <li key={name}><a href={`#${id}-${name}`} className="rounded-sm underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={(event) => { event.preventDefault(); toHeading(`${id}-${name}`) }} data-impact-jump={name}>{t(GROUP_KEYS[name])} ({formatNumber(report.groups[name].total)})</a></li>)}
+            {shown.map((name) => <li key={name}><a href={`#${id}-${name}`} className="inline-flex min-h-6 items-center rounded-sm underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={(event) => { event.preventDefault(); toHeading(`${id}-${name}`) }} data-impact-jump={name}>{t(GROUP_KEYS[name])} ({formatNumber(report.groups[name].total)})</a></li>)}
           </ul>
         </nav>
       </div>
