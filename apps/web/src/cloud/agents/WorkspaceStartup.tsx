@@ -289,7 +289,7 @@ export function WorkspaceStartup({ orgId, orgSlug, orgRole, workspaceId, runner 
   }
 
   const ws = snap.workspace
-  const stoppedReason = ws ? workspaceReasonKey(ws.state, ws.stateReason) : null
+  const stoppedReason = ws ? workspaceReasonKey(ws.state, ws.stateReason, ws.owner) : null
   const isOwner = ws?.myAccess === 'owner'
   const step = snap.platform !== 'running' ? 1 : snap.repositories === null || snap.repositories.some(r => r.state !== 'ready') ? 2 : 3
   const steps = [
@@ -366,7 +366,9 @@ export function WorkspaceStartup({ orgId, orgSlug, orgRole, workspaceId, runner 
         <div className="flex flex-col items-start gap-3">
           <p className="text-label-sm">{t('cloud.workspace.startup.stopped')}</p>
           {stoppedReason && <p className="text-label-sm">{t(stoppedReason)}.</p>}
-          <PrimaryButton disabled={snap.acting} onClick={startWorkspace}>{t('cloud.agents.action.start')}</PrimaryButton>
+          {ws.owner.left
+            ? <p className="text-label-sm">{t('cloud.workspace.startup.ownerLeft')}</p>
+            : <PrimaryButton disabled={snap.acting} onClick={startWorkspace}>{t('cloud.agents.action.start')}</PrimaryButton>}
         </div>
       )}
 

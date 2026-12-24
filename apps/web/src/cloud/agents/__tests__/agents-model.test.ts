@@ -26,6 +26,12 @@ function actions(myAccess: WorkspaceAccessLevel, state: WorkspaceState, desiredS
 }
 
 describe('workspaceActions', () => {
+  test('no Start while its owner is gone: the platform refuses it until an admin passes the workspace on', () => {
+    const left = { myAccess: 'editor', state: 'stopped', desiredState: 'stopped', owner: { left: true } } as const
+    expect(workspaceActions(left)).not.toContain('start')
+    expect(workspaceActions({ ...left, owner: { left: false } })).toContain('start')
+  })
+
   test('a stopped workspace: Open and Start for owner, editor and viewer; Start and Delete for manage; Delete for the owner', () => {
     expect(actions('owner', 'stopped')).toEqual(['open', 'start', 'settings', 'delete'])
     expect(actions('editor', 'stopped')).toEqual(['open', 'start'])

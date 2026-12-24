@@ -303,7 +303,7 @@ function StateCell({ ws }: { ws: Workspace }) {
   const { t } = useTranslation()
   const state = shownState(ws)
   const tone = state === 'running' ? 'bg-success-tint text-success' : state === 'failed' ? 'bg-destructive-tint text-destructive' : state === 'stopped' || state === 'deleted' ? 'bg-fill-selected text-secondary' : 'bg-accent-tint text-accent'
-  const reason = state === 'failed' ? workspaceErrorKey(ws.stateReason) : workspaceReasonKey(state, ws.stateReason)
+  const reason = state === 'failed' ? workspaceErrorKey(ws.stateReason) : workspaceReasonKey(state, ws.stateReason, ws.owner)
   return (
     <div className="flex flex-col gap-0.5">
       <span className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2 py-1 text-caption font-medium ${tone}`} data-state={state}>

@@ -85,6 +85,12 @@ describe('stop reasons', () => {
     }
   })
 
+  test('that its owner left is over once the workspace has a new one', () => {
+    expect(workspaceReasonKey('stopped', 'owner_left', { left: true })).toBe('cloud.workspace.reason.owner_left')
+    expect(workspaceReasonKey('stopped', 'owner_left', { left: false })).toBeNull()
+    expect(workspaceReasonKey('stopped', 'idle', { left: false })).toBe('cloud.workspace.reason.idle')
+  })
+
   test('no note for ordinary reasons, unknown ones, none, or a workspace that is not stopped', () => {
     for (const reason of SILENT_REASONS) expect(workspaceReasonKey('stopped', reason)).toBeNull()
     expect(workspaceReasonKey('stopped', null)).toBeNull()

@@ -83,9 +83,12 @@ export const SILENT_REASONS: ReadonlySet<string> = new Set([
   'created', 'provisioned', 'api_start', 'api_stop', 'api_delete', 'connect', 'scheduled', 'github_event', 'platform_call', 'crash_restart',
 ])
 
-/** The note for a stopped workspace's reason, or null (no reason, an ordinary one, or one this build does not know). */
-export function workspaceReasonKey(state: WorkspaceState, reason: string | null): string | null {
-  if (state !== 'stopped' || reason === null) return null
+/**
+ * The note for a stopped workspace's reason, or null (no reason, an ordinary one, or one this build does not know). That
+ * its owner left is over once an admin passed it on: the new owner only has to start it.
+ */
+export function workspaceReasonKey(state: WorkspaceState, reason: string | null, owner?: { left: boolean }): string | null {
+  if (state !== 'stopped' || reason === null || (reason === 'owner_left' && owner?.left === false)) return null
   return Object.hasOwn(WORKSPACE_REASON_KEYS, reason) ? WORKSPACE_REASON_KEYS[reason as keyof typeof WORKSPACE_REASON_KEYS] : null
 }
 

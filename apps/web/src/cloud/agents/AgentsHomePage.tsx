@@ -74,7 +74,7 @@ export function NewWorkspaceButton({ orgSlug, enabled }: { orgSlug: string; enab
 function StateBadge({ ws }: { ws: Workspace }) {
   const { t } = useTranslation()
   const state = shownState(ws)
-  const reason = state === 'failed' ? workspaceErrorKey(ws.stateReason) : workspaceReasonKey(state, ws.stateReason)
+  const reason = state === 'failed' ? workspaceErrorKey(ws.stateReason) : workspaceReasonKey(state, ws.stateReason, ws.owner)
   const tone = STATE_TONES[state] ?? (isPassingState(state) ? 'bg-accent-tint text-accent' : 'bg-sunken text-muted-foreground')
   return (
     <div className="flex flex-col gap-0.5">

@@ -37,7 +37,7 @@ export function managesWorkspace(ws: Pick<Workspace, 'myAccess'>, orgRole: OrgRo
 }
 
 /** The actions the home shows for a workspace, in the order it shows them. */
-export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'desiredState'>, orgRole?: OrgRole): WorkspaceAction[] {
+export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'desiredState'> & { owner?: { left: boolean } }, orgRole?: OrgRole): WorkspaceAction[] {
   const own = BY_ACCESS[ws.myAccess] ?? []
   const allowed = IN_ORDER.filter(action => own.includes(action) || (managesWorkspace(ws, orgRole) && BY_ACCESS.manage.includes(action)))
   const gone = ws.state === 'deleting' || ws.state === 'deleted' || ws.desiredState === 'deleted'
@@ -47,7 +47,8 @@ export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'des
       case 'open':
         return true
       case 'start':
-        return ws.desiredState !== 'running' && (ws.state === 'stopped' || ws.state === 'failed')
+        // Without an owner nobody starts it (`owner_left`): an admin passes it on first
+        return !ws.owner?.left && ws.desiredState !== 'running' && (ws.state === 'stopped' || ws.state === 'failed')
       case 'stop':
         return ws.desiredState === 'running'
       case 'settings':
