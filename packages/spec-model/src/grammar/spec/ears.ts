@@ -1,6 +1,6 @@
 import type { SpecCriterionKind } from "./schema.ts"
 import { plainText } from "./lines.ts"
-import { EARS_LANGUAGES, vagueWords, withoutNames, type SpecLanguage, type TranslatedLanguage } from "../../ears-languages.ts"
+import { EARS_LANGUAGES, vagueWords, withoutCitations, withoutNames, type SpecLanguage, type TranslatedLanguage } from "../../ears-languages.ts"
 import { readTranslatedEars, type EarsProblem } from "../../ears-translated.ts"
 
 /**
@@ -130,7 +130,7 @@ function lintTranslatedEars(raw: string, kind: SpecCriterionKind, language: Tran
 	// a current behaviour describes the defect, so it has no SHALL
 	const reading = kind === "current" ? null : readTranslatedEars(raw, language)
 	if (reading?.problem) findings.push(translatedFinding(reading.problem, language))
-	const text = plainText(withoutNames(raw))
+	const text = plainText(withoutNames(withoutCitations(raw)))
 	const vague = vagueWords(text, language).map(({ word }) => word)
 	if (vague.length) {
 		findings.push({
@@ -157,7 +157,7 @@ const CONTINUES: Record<TranslatedLanguage, RegExp> = {
 export function lintEars(raw: string, kind: SpecCriterionKind, language: SpecLanguage = "en"): EarsFinding[] {
 	if (language !== "en") return lintTranslatedEars(raw, kind, language)
 	const findings: EarsFinding[] = []
-	const text = plainText(withoutNames(raw))
+	const text = plainText(withoutNames(withoutCitations(raw)))
 	const words = wordsOf(text)
 	const indexes = (word: string) => words.flatMap((w, i) => (w.lower === word ? [i] : []))
 	const shalls = indexes("shall")

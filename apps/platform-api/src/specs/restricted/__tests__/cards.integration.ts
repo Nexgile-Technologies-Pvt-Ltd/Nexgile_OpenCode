@@ -176,7 +176,9 @@ describe('sharing a chat', () => {
     await endTurn(turn)
     const item = await app.call(P.editor, 'POST', path(`/spec-projects/${project}/work-items`), { title: 'Pay the supplier' })
     expect(item.status).toBe(201)
-    const share = (accept?: string) => app.call(P.editor, 'POST', path(`/agent-chats/${turn.chatId}/shares`), { item: item.body.key ?? item.body.item?.key, ...(accept ? { acceptRestricted: accept } : {}) })
+    const share = (accept?: string, key?: string) => app.call(P.editor, 'POST', path(`/agent-chats/${turn.chatId}/shares`), { item: key ?? item.body.key ?? item.body.item?.key, ...(accept ? { acceptRestricted: accept } : {}) })
+    // an item that is not there is said first: nobody weighs the sources of a chat that goes nowhere
+    expect((await share(undefined, 'NO-404')).status).toBe(400)
     const asked = await share()
     expect({ status: asked.status, error: asked.body.error }).toMatchObject({ status: 409, error: { code: 'confirmation_required', details: { way: 'chat', sources: { files: 1, limited: true } } } })
     expect(((await w.t.admin`select count(*)::int as n from spec_work_item_shared_chats where org_id = ${A}`) as [{ n: number }])[0].n).toBe(0)

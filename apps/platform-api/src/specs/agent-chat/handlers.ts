@@ -42,7 +42,7 @@ import { decideChatChanges, readChatChanges, turnChanges, type ChatChangesEnv } 
 import { agentChatEnvOf, configuredAgentChatEnv } from './env.ts'
 import { AgentChatStreams, CHAT_EVENT_ID } from './events.ts'
 import { applyProposal, cancelTurn, deleteChat, sendMessage, startChat, type AgentChatEnv, type ChatActor } from './service.ts'
-import { chatShares, itemShare, itemShares, shareChat, unshareChat } from './shares.ts'
+import { chatShares, itemShare, itemShares, shareChat, shareTarget, unshareChat } from './shares.ts'
 import { exportChat, markChatRead, updateChat } from './history.ts'
 import { agentModelsOf } from './models.ts'
 import { removeQueued } from './queue.ts'
@@ -334,6 +334,7 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
           params.orgId,
           async (tx) => {
             const chat = await ownChat(tx, params.chatId, actorOf(ctx).userId)
+            await shareTarget(envOf(), tx, actorOf(ctx).userId, chat, body.item)
             const files = await tx.named('specs.agent_chat.share_files')<{ id: string }>`
               select distinct g.id from spec_agent_chat_messages m cross join lateral unnest(m.given_files) g(id) where m.org_id = ${tx.orgId} and m.chat_id = ${chat.id}`
             await askBeforeShowing(tx, askEnv(deps), actorOf(ctx), 'chat', chat.projectId, files.map((f) => f.id), body.acceptRestricted)

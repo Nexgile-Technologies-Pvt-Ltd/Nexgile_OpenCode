@@ -199,6 +199,15 @@ describe('words that only look like what the analysis asks about', () => {
   const messages = (markdown: string) => analyzeRequirements(markdown).findings.map((f) => f.message);
   const refusal = 'IF the contract is paused already THEN THE system SHALL refuse the pause';
 
+  it('the name of a file that a criterion rests on is no word of the criterion', () => {
+    expect(messages(doc('Retire a twin', '', 'WHEN an engineer retires a twin THEN THE system SHALL ask for a reason. Source: Retiring a device: what support does.html, section "Search results".', refusal))).toEqual([]);
+    expect(messages(doc('Retire a twin', '', 'WHEN an engineer retires a twin THEN THE system SHALL ask for a reason (Source: Fast search (2026).pdf, Errors and email)', refusal))).toEqual([]);
+    expect(messages(doc('Eine Stilllegung', '', 'WHEN an engineer retires a twin THEN THE system SHALL ask for a reason. Quelle: Schnelle Suche.pdf', refusal))).toEqual([]);
+    expect(messages(doc('Retire a twin', '', 'WHEN an engineer retires a twin THEN THE system SHALL leave its history unchanged', refusal))).toEqual([]);
+    // the word itself is read as any other
+    expect(messages(doc('Retire a twin', '', 'WHEN an engineer retires a twin THEN THE system SHALL show the source: a fast answer', refusal))).toEqual(['Criterion 1.1 uses the vague term "fast".']);
+  });
+
   it("a person's request, a private customer and one work item need no failure, permission or empty state", () => {
     expect(
       messages(doc('Pause a contract', "It rests on the work item's purpose (Source: TEL-11).", 'WHEN a private customer asks for a pause THEN THE system SHALL start it 24 hours after the request', refusal)),

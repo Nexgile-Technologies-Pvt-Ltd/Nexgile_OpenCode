@@ -13,7 +13,7 @@
  *     edit the file until the user agrees.
  * Pure: no filesystem access.
  */
-import { EARS_LANGUAGES, EDGE_CASE_MESSAGES, plainWords, unavailableChecksNote, VAGUE_HINTS, vagueWords, type EdgeCaseId, type EdgeCaseWords, type SpecLanguage } from './ears-languages.ts';
+import { EARS_LANGUAGES, EDGE_CASE_MESSAGES, plainWords, unavailableChecksNote, VAGUE_HINTS, vagueWords, withoutCitations, type EdgeCaseId, type EdgeCaseWords, type SpecLanguage } from './ears-languages.ts';
 import { lintEarsRequirements, parseEarsStatement, parseRequirementsMd, type AcceptanceCriterion, type EarsLintIssue, type ParsedRequirementsMd, type Requirement } from './ears.ts';
 import type { QualityTopic } from './quality-catalogue.ts';
 import { isQualityTitle, qualityTopicOfVague } from './quality-note.ts';
@@ -411,6 +411,16 @@ export function compareCriteria(a: string, b: string, language: SpecLanguage = '
 // Analysis
 // ---------------------------------------------------------------------------
 
+/** The document without what its criteria name as their sources: a file's name is no word of a requirement. */
+function withoutCitedFiles(doc: ParsedRequirementsMd): ParsedRequirementsMd {
+  const own = (c: AcceptanceCriterion): AcceptanceCriterion => {
+    const text = withoutCitations(c.text);
+    if (text === c.text) return c;
+    return { ...c, text, ...(c.ears ? { ears: { ...c.ears, response: withoutCitations(c.ears.response) } } : {}) };
+  };
+  return { ...doc, requirements: doc.requirements.map((r) => ({ ...r, criteria: r.criteria.map(own) })) };
+}
+
 /**
  * `allPairs` compares every pair of criteria one by one, as before SPC-08 made it pick the pairs that can give a
  * finding; tests use it to check that the pick leaves no finding out. `earsIssues`: `lintEarsRequirements` of this
@@ -422,7 +432,7 @@ export function analyzeRequirements(
   input: string | ParsedRequirementsMd,
   options: { allPairs?: boolean; earsIssues?: readonly EarsLintIssue[]; language?: SpecLanguage; variants?: ProjectVariants } = {},
 ): RequirementsAnalysis {
-  const doc = typeof input === 'string' ? parseRequirementsMd(input, { language: options.language }) : input;
+  const doc = withoutCitedFiles(typeof input === 'string' ? parseRequirementsMd(input, { language: options.language }) : input);
   // LNG-3: what the checks look for comes from the document's language; the sentences about it are English
   const documentLanguage = doc.language ?? 'en';
   const vocabulary = EARS_LANGUAGES[documentLanguage];

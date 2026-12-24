@@ -116,7 +116,8 @@ document order. The analysis's own `ears` findings are the EARS linter's again, 
 A criterion is asked for what a test can measure: a vague word ("fast", "relevant", "where applicable"), a comparison without a
 number ("faster than the old one"), what nothing can prove ("never fail", "100% of the time"), a time without its unit ("within
 5"), and what is still open ("TBD", "???"). What stands in quotation marks or in code is a name, such as the button "Secure erase",
-and is not judged; neither are "how many" and "that many".
+and is not judged; neither are "how many" and "that many", nor what a criterion names as its source
+(`(Source: Fast search.pdf, Limits)`, or `Source: …` after its sentence).
 
 A criterion that asks for two things is hard to test, so the analysis says to split it. A refusal and the message that says why
 ("refuse the pause and show that an end date is required") are one thing.

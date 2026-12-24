@@ -76,6 +76,13 @@ export const VAGUE_HINTS: Readonly<Record<VagueKind, string>> = {
 const NAMED = /"[^"\n]{1,80}"|“[^”\n]{1,80}”|„[^“”\n]{1,80}[“”]|«[^»\n]{1,80}»|`[^`\n]{1,80}`/g;
 export const withoutNames = (text: string): string => (/["“„«`]/.test(text) ? text.replace(NAMED, '"x"') : text);
 
+/**
+ * Where a criterion names what it rests on, `… (Source: Fees 2026.pdf, Limits)` or `… . Source: Fees 2026.pdf, section "Limits".`
+ * at its end, the words are a file's and not the criterion's own.
+ */
+const CITED = /\s*\((?:Sources?|Knowledge|Quellen?)\s?:\s(?:[^()]|\([^()]*\))*\)|(?<=[.!?]["”)]?\s+)(?:Sources?|Quellen?)\s?:\s.*$/gis;
+export const withoutCitations = (text: string): string => (/\b(?:source|knowledge|quelle)/i.test(text) ? text.replace(CITED, '').trimEnd() : text);
+
 /** "how many" asks for a number and "that many" repeats one: neither leaves it open. */
 const ASKED = /(?<![\p{L}\p{N}])(?:how|wie)\s+$/iu;
 const REPEATED = /(?<![\p{L}\p{N}])(?:that|as|so)\s+$/iu;
@@ -94,7 +101,7 @@ function anyVague(language: SpecLanguage): RegExp {
 
 /** The words of a criterion that no test can check, the first of each kind; a word of two kinds ("schneller") once. */
 export function vagueWords(text: string, language: SpecLanguage): Array<{ kind: VagueKind; word: string }> {
-  const plain = withoutNames(text);
+  const plain = withoutNames(withoutCitations(text));
   const found: Array<{ kind: VagueKind; word: string }> = [];
   const places = new Set<number>();
   if (!anyVague(language).test(plain)) return found;
@@ -329,8 +336,9 @@ const en: EarsLanguage = {
         suggestion: 'IF the <operation> fails or times out THEN THE system SHALL <keep the data and show a retry option>',
       },
       'empty-state': {
+        // a history that "stays" is kept, and nobody looks at it here
         // "records" a person looks through; "SHALL record a breach" and "records the time" show no collection, nor does one work item
-        when: /\b(list|lists|search|results?|table|feed|history|(?<!\b(?:work|line) )items?|(?:the|all|no|of|these|those|matching|shows?|displays?) records|records(?!\s+(?:an?|the|that|this|each|every|its|their|it|them|when|how|which|whether)\b)|dashboard|inbox|catalog(ue)?)\b/i,
+        when: /\b(list|lists|search|results?|table|feed|history(?!\s+(?:stays?|remains?|unchanged|(?:is|are) kept)\b)|(?<!\b(?:work|line) )items?|(?:the|all|no|of|these|those|matching|shows?|displays?) records|records(?!\s+(?:an?|the|that|this|each|every|its|their|it|them|when|how|which|whether)\b)|dashboard|inbox|catalog(ue)?)\b/i,
         covered: /\b(empty|no (results?|items?|records?|matches)|there (?:are|is) no|(?:contains?|holds?|has|have|finds?) no [\w-]+s|none|zero|nothing)\b/i,
         suggestion: 'WHEN there are no <items> THEN THE system SHALL show <an empty-state message>',
       },

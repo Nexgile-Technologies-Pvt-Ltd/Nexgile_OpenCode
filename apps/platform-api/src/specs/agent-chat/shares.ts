@@ -196,6 +196,19 @@ export async function itemShareCopies(tx: OrgTx, itemId: string): Promise<Array<
 }
 
 /**
+ * The work item a chat goes to. Everything that refuses it whatever the chat holds is checked here, so that a person is
+ * told so before they are asked about the restricted sources of the chat.
+ */
+export async function shareTarget(env: AgentChatEnv, tx: OrgTx, userId: string, chat: { projectId: string }, itemRef: string): Promise<{ id: string }> {
+  if (!env.flagEnabled(SHARING_FLAG, { orgId: tx.orgId, userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: SHARING_FLAG } })
+  const item = await findItem(tx, itemRef)
+  if (!item || item.projectId !== chat.projectId) throw invalid('body.item', "is not a work item of this chat's project")
+  // what the item shows to everyone is said there as a comment is: a Viewer reads, and does not share
+  if (!(await projectAllows(tx, userId, chat.projectId, 'document.comment'))) throw new ApiError('forbidden')
+  return item
+}
+
+/**
  * Share the caller's own chat on a work item of its project (again: a new copy in place of the old one). 400 for an
  * item that is not in the chat's project (or not there at all) and for a chat with no finished message, 422
  * `limit_reached` past the limits, 403 `feature_disabled` while sharing is off.
@@ -205,11 +218,7 @@ export async function shareChat(env: AgentChatEnv, orgId: string, actor: ChatAct
     orgId,
     async (tx) => {
       const chat = await ownChat(tx, chatId, actor.userId, { lock: true })
-      if (!env.flagEnabled(SHARING_FLAG, { orgId, userId: actor.userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: SHARING_FLAG } })
-      const item = await findItem(tx, itemRef)
-      if (!item || item.projectId !== chat.projectId) throw invalid('body.item', "is not a work item of this chat's project")
-      // what the item shows to everyone is said there as a comment is: a Viewer reads, and does not share
-      if (!(await projectAllows(tx, actor.userId, chat.projectId, 'document.comment'))) throw new ApiError('forbidden')
+      const item = await shareTarget(env, tx, actor.userId, chat, itemRef)
       const copy = snapshotOf(await readMessages(tx, chat.id))
       if (copy.messages.length === 0) throw invalid('chatId', 'has no finished message to share yet')
       if (copy.textChars > AGENT_CHAT_LIMITS.sharedChatChars) {
