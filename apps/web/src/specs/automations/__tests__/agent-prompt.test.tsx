@@ -26,6 +26,7 @@ import {
   type AutomationPendingCall,
   type AutomationRun,
 } from '@nexgile/platform-client'
+import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { AskAgentView, type AskAgentViewProps } from '../../agent/chat/AskAgentPanel'
 import { PendingCalls, RunConversation, type PendingCallsProps, type RunConversationProps } from '../AgentRunParts'
@@ -36,6 +37,7 @@ import {
   agentChatOf,
   automationProblem,
   bodyOf,
+  argumentWords,
   callArgumentLines,
   calledDocument,
   CALL_ARGUMENT_CHARS,
@@ -202,6 +204,9 @@ describe('the tools of an agent prompt', () => {
     expect(toolWords('comment_on_document', tr)).toBe('Comment on documents')
     expect(toolWords('add_comment', tr)).toBe('Comment on work items')
     expect(toolWords('a_new_tool', tr)).toBe('a_new_tool')
+    // whatever may wait for a person's yes, in a chat or from a connected program (platform-api's RESTRICTED_TOOL_RULES), is named in words
+    const nobodyIsAsked = ['read_ticket_file', 'link_pull_request', 'propose_demands', 'propose_demand_links', 'set_workflow_state', 'record_screen', 'record_try', 'note_program']
+    for (const [tool, def] of Object.entries(SPECS_MCP_TOOLS)) if (def.access === 'write' && !nobodyIsAsked.includes(tool)) expect([tool, toolWords(tool, tr)]).not.toEqual([tool, tool])
   })
 
   test("the body names only the tools set otherwise than their default; a tool the app no longer knows is left out", () => {
@@ -425,7 +430,7 @@ describe('the editor of an agent prompt', () => {
 describe("a run's calls that waited for a person", () => {
   const calls = (over: Partial<PendingCallsProps> = {}) => render(<PendingCalls orgSlug={ORG_SLUG} projectKey="BIL" calls={[call()]} canDecide deciding={null} problem={null} onApprove={() => undefined} onReject={() => undefined} {...over} />)
 
-  test('the arguments as text, without the note (the reason) and the request id; a long value is cut; objects as JSON', () => {
+  test('the arguments as text, without the note (the reason) and the request id; a long value is cut; a quote as its words, a list line by line', () => {
     const lines = callArgumentLines(call().arguments)
     expect(lines).toEqual([
       { name: 'document', value: '00000000-0000-4000-8000-0000000000e1' },
@@ -433,16 +438,21 @@ describe("a run's calls that waited for a person", () => {
       { name: 'quote', value: 'ten minutes' },
       { name: 'text', value: 'fifteen minutes' },
     ])
-    expect(callArgumentLines({ newTheme: { title: 'Export' } })).toEqual([{ name: 'newTheme', value: '{"title":"Export"}' }])
+    expect(callArgumentLines({ newTheme: { title: 'Export' } })).toEqual([{ name: 'newTheme', value: 'title: Export' }])
     const long = callArgumentLines({ text: '🙂'.repeat(CALL_ARGUMENT_CHARS + 5) })[0]!.value
     expect([...long]).toHaveLength(CALL_ARGUMENT_CHARS + 1)
     expect(long.endsWith('…')).toBe(true)
     expect(callArgumentLines(null)).toEqual([])
+    expect(callArgumentLines({ targets: [{ question: 'answer-time', answers: { people: '50' } }, { question: 'load' }], notRelevant: [], quote: { exact: 'ten', prefix: 'after ' } })).toEqual([
+      { name: 'targets', value: '- question: answer-time\n  answers:\n    people: 50\n- question: load' },
+      { name: 'quote', value: 'ten' },
+    ])
+    expect([argumentWords('quote', tr), argumentWords('takenOn', tr)]).toEqual(['Passage in the document', 'takenOn'])
   })
 
   test('the document a call is about is named and linked, not shown as an id; one that is gone keeps the id', () => {
     const html = calls()
-    expect(textOf(html)).toContain('document Lock accounts · Design')
+    expect(textOf(html)).toContain('Document Lock accounts · Design')
     expect(html).toContain('href="/o/acme-dev/specs/BIL/s/lock-accounts/design"')
     expect(html).not.toContain('0000000000e1')
     expect(textOf(calls({ calls: [call({ document: null })] }))).toContain('00000000-0000-4000-8000-0000000000e1')

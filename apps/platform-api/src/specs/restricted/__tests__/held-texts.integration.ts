@@ -197,6 +197,25 @@ describe('an answer of Ask the agent', () => {
     await w.t.admin`update spec_documents set deleted_at = null where id = ${spec.documentId}`
   })
 
+  test('what the agent can correct is refused before it waits: words, or a place of a source, that the document does not have', async () => {
+    const { ids } = await filesFor({ contract: ['editor'] })
+    const spec = await aSpec()
+    const turn = await turnOf(P.editor)
+    await reads(turn, ids.contract!)
+    const source = { fileId: ids.contract!, quote: 'orders of contract are paid within 30 days' }
+    const nowhere = await suggests(turn, spec.documentId, undefined, { sources: [{ ...source, anchor: 'A right answer' }] })
+    expect({ code: nowhere.code, sources: nowhere.result.details }).toEqual({ code: 'source_refused', sources: { sources: [{ index: 0, problem: 'anchor_not_found' }] } })
+    expect((await suggests(turn, spec.documentId, undefined, { quote: { exact: 'Words that stand nowhere.' } })).code).toBe('anchor_not_found')
+    expect((await tool(turn, 'comment_on_document', { document: spec.documentId, quote: { exact: 'Words that stand nowhere.' }, body: 'Not what the contract says.' })).code).toBe('anchor_not_found')
+    expect(await held(P.editor)).toEqual([])
+    // the trial wrote nothing, neither a suggestion nor its marks, and one that fits waits as before
+    expect(await suggestionTexts(spec.documentId)).toEqual([])
+    expect((await suggests(turn, spec.documentId, undefined, { sources: [{ ...source, anchor: 'Paying' }] })).code).toBe('needs_person')
+    expect(await suggestionTexts(spec.documentId)).toEqual([])
+    expect((await decide(P.editor, 'send')).texts).toMatchObject([{ state: 'sent' }])
+    expect(await suggestionTexts(spec.documentId)).toHaveLength(1)
+  })
+
   test('the role counts when it is sent: who became a Viewer meanwhile writes nothing', async () => {
     const { ids } = await filesFor({ contract: ['editor'] })
     const spec = await aSpec()

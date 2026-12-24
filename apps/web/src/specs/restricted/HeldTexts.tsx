@@ -10,7 +10,7 @@ import { formatDate, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useLoaded } from '../../settings/components/use-loaded'
 import { nameProps } from '../../shell/display'
-import { callArgumentLines, toolWords } from '../automations/model'
+import { argumentWords, callArgumentLines, toolWords } from '../automations/model'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { isWaiting, outcomeOf, restsOn, writtenBy } from './model'
@@ -138,11 +138,14 @@ export function HeldTextsView({ texts, isPage = false, busy, problem, onDecide }
   )
 }
 
+const PLACE_ARGUMENTS: ReadonlySet<string> = new Set(['organisation', 'project', 'document', 'documentId'])
+
 function HeldItem({ text, says, busy, onDecide }: { text: HeldText; says: boolean; busy: boolean; onDecide(choice: Choice): void }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
-  const lines = callArgumentLines(text.arguments).filter((line) => line.name !== 'documentId')
+  // where it goes is an id: the heading names the document
+  const lines = callArgumentLines(text.arguments).filter((line) => !PLACE_ARGUMENTS.has(line.name))
   const what = text.tool ? toolWords(text.tool, (key) => t(key)) : t('specs.restricted.waiting.draft')
   return (
     <li className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border p-2" data-held-text={text.id} data-held-tool={text.tool ?? ''}>
@@ -161,7 +164,7 @@ function HeldItem({ text, says, busy, onDecide }: { text: HeldText; says: boolea
               <dl className="flex min-w-0 flex-col gap-1">
                 {lines.map((line) => (
                   <div key={line.name} className="min-w-0">
-                    <dt className="font-mono text-label-sm text-foreground/70 wrap-anywhere">{line.name}</dt>
+                    <dt className="text-label-sm text-foreground/70 wrap-anywhere">{argumentWords(line.name, (key) => t(key))}</dt>
                     <dd className="whitespace-pre-wrap wrap-anywhere">{line.value}</dd>
                   </div>
                 ))}

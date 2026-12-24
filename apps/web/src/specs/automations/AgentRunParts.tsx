@@ -25,7 +25,7 @@ import { answerProblemKey } from '../agent/chat/model'
 import { ShellLink } from '../components/parts'
 import { askPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
-import { callArgumentLines, calledDocument, callIsOpen, callStatusTone, charCount, PENDING_CALL_STATUS_KEYS, runTime, toolWords, type StateTone } from './model'
+import { argumentWords, callArgumentLines, calledDocument, callIsOpen, callStatusTone, charCount, PENDING_CALL_STATUS_KEYS, runTime, toolWords, type StateTone } from './model'
 import { LINK_BUTTON } from './parts'
 
 const TONES: Record<StateTone, string> = {
@@ -122,7 +122,7 @@ function PendingCallItem({ orgSlug, projectKey, call, canDecide, busy, deciding,
           <dl className="mt-1 flex flex-col gap-1">
             {args.map((a) => (
               <div key={a.name} className="grid grid-cols-1 gap-x-3 sm:grid-cols-[10rem_1fr]">
-                <dt className="break-all font-mono text-label-sm text-foreground/70">{a.name}</dt>
+                <dt className="break-words text-label-sm text-foreground/70">{argumentWords(a.name, (k) => t(k))}</dt>
                 <dd className="min-w-0 whitespace-pre-wrap break-words">
                   {a.name !== 'document' || !document ? (
                     a.value

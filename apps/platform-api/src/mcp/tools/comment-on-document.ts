@@ -17,16 +17,35 @@
  * thread on the passage raises with the same kind and number.
  */
 import type { CommentAnchorInput } from '@nexgile/platform-client'
+import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
+import { ApiError } from '../../http/errors.ts'
 import { McpToolFailure } from '../errors.ts'
 import { checkTurnWrite, withTurnWrite } from '../agent-turn.ts'
 import { documentAccess } from '../../specs/authz.ts'
 import { keepAgentMentions } from '../../specs/agent-chat/limits.ts'
-import { createThread } from '../../specs/comments.ts'
+import { anchorOf, createThread } from '../../specs/comments.ts'
 import { commentMentions } from '@nexgile/platform-client'
 import { firstFoundForm, quoteForms } from './quote-forms.ts'
-import { defineSpecsTool } from './define.ts'
+import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { authorizeAction, documentPlaceOf, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf } from './lookup.ts'
 import { changeActorOf, commentsEnvOf } from './services.ts'
+
+/** AGT-2: a quote copied with its Markdown marks is looked for without them too (quote-forms.ts). */
+const formsOf = (q: NonNullable<SpecsMcpToolInput<'comment_on_document'>['quote']>) => quoteForms({ exact: q.exact, ...(q.prefix !== undefined ? { prefix: q.prefix } : {}), ...(q.suffix !== undefined ? { suffix: q.suffix } : {}) })
+
+/** A comment that waits for a person (AUTO-1.2, TRC-9) has its passage in the document: the agent can still correct the quote, the person who says yes cannot. */
+async function beforeHold(deps: McpToolDeps, input: SpecsMcpToolInput<'comment_on_document'>, ctx: McpToolContext): Promise<void> {
+  if (!input.quote) return
+  try {
+    const orgs = await organisationsOf(deps, ctx, input.organisation)
+    const found = await findOne(deps, ctx, orgs, 'comment_on_document', `The document ${input.document}`, (tx) => findVisibleDocument(deps, tx, ctx.actor, input.document))
+    await firstFoundForm(formsOf(input.quote), (form) => anchorOf(commentsEnvOf(deps), found.org.id, found.hit.id, { type: 'quote', quote: form.quote }))
+  } catch (err) {
+    // the rest is the call's to say, when it is made
+    if (err instanceof McpToolFailure || (err instanceof ApiError && err.code !== 'anchor_not_found' && err.code !== 'anchor_ambiguous')) return
+    throw err
+  }
+}
 
 export const commentOnDocumentTool = defineSpecsTool('comment_on_document', async (deps, input, ctx) => {
   const orgs = await organisationsOf(deps, ctx, input.organisation)
@@ -46,16 +65,13 @@ export const commentOnDocumentTool = defineSpecsTool('comment_on_document', asyn
   const q = input.quote
   // GRN-4.1: an open thread that already makes this review finding is answered instead (`existing`), and nothing is written
   const start = (anchor: CommentAnchorInput) => createThread(commentsEnvOf(deps), changeActorOf(ctx), found.org.id, found.hit.id, { anchor, body: mentions.body, unlessSame: true })
-  // a quote copied with its Markdown marks is looked for without them too (quote-forms.ts)
   const thread = await withTurnWrite(
     deps,
     ctx,
     { kind: 'comment', documentId: found.hit.id },
     () =>
       q
-        ? firstFoundForm(quoteForms({ exact: q.exact, ...(q.prefix !== undefined ? { prefix: q.prefix } : {}), ...(q.suffix !== undefined ? { suffix: q.suffix } : {}) }), (form) =>
-            start({ type: 'quote', quote: form.quote }),
-          )
+        ? firstFoundForm(formsOf(q), (form) => start({ type: 'quote', quote: form.quote }))
         : start({ type: 'document' }),
     (made) => made.existing !== true,
   )
@@ -71,4 +87,4 @@ export const commentOnDocumentTool = defineSpecsTool('comment_on_document', asyn
     result: { thread: { id: thread.id, url }, ...(mentions.dropped.length > 0 ? { droppedMentions: mentions.dropped } : {}) },
     text: `Comment thread started on the ${found.hit.kind} document${q ? '' : ' (on the whole document)'}: ${url}${dropped}`,
   }
-})
+}, { beforeHold })

@@ -356,6 +356,35 @@ export function suggestionsEnv(deps: AppDeps): SuggestionsEnv {
   }
 }
 
+/** What ends a trial (`trialEnv`): everything was checked, and nothing was written. */
+export class SuggestionTrialDone extends Error {
+  override name = 'SuggestionTrialDone'
+}
+
+/**
+ * An env that makes no suggestion: it is placed in a copy of the live document with every check of a real one, and then
+ * thrown away with `SuggestionTrialDone`. For a call that waits for a person: what it says wrong is the agent's to correct
+ * now, not a refusal that the person reads after they said yes. A program's trial does not count as one of its suggestions.
+ */
+export function trialEnv(env: SuggestionsEnv): SuggestionsEnv {
+  const { rateLimits: _uncounted, ...rest } = env
+  const apply = env.applyServerChange ?? applyServerChange
+  return {
+    ...rest,
+    applyServerChange: (orgId, documentId, source, mutate, options) =>
+      apply(
+        orgId,
+        documentId,
+        source,
+        (at) => {
+          mutate(at)
+          throw new SuggestionTrialDone()
+        },
+        options,
+      ),
+  }
+}
+
 const textBytes = (text: string) => Buffer.byteLength(text, 'utf8')
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/

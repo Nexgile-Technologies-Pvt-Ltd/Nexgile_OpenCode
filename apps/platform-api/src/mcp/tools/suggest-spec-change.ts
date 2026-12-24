@@ -37,11 +37,12 @@ import { documentByteLimit } from '@nexgile/spec-editor'
 import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { unconnectedNamesIn, unconnectedSentence } from '../../specs/design-docs/proposal-links.ts'
 import type { SuggestedSources } from '../../specs/requirement-sources.ts'
-import { suggestionJson, createBlockSuggestion, makeSuggestion, suggestNewLines, type BlockSuggestionSkip } from '../../specs/suggestions.ts'
+import { suggestionJson, createBlockSuggestion, makeSuggestion, suggestNewLines, SuggestionTrialDone, trialEnv, type BlockSuggestionSkip, type SuggestionsEnv } from '../../specs/suggestions.ts'
 import { checkTurnWrite, withTurnWrite } from '../agent-turn.ts'
 import { checkTurnRules } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
-import { defineSpecsTool, type McpToolDeps } from './define.ts'
+import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
+import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { authorizeAction, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf } from './lookup.ts'
 import { documentText } from './answer-markers.ts'
 import { checkedEvidence, checkedNamedSources, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedItems, namedSourcesOn, refusingSources, SOURCES_OFF_NOTE, sourcesNote, STATES_OFF_NOTE, uncheckedNote } from './named-sources.ts'
@@ -49,116 +50,113 @@ import { firstFoundForm, quoteForms } from './quote-forms.ts'
 import { refusingRuleIds, suggestedRuleIds, type SuggestedRuleIds } from './rule-ids.ts'
 import { changeActorOf, suggestionsEnvOf } from './services.ts'
 
-export const suggestSpecChangeTool = defineSpecsTool(
-  'suggest_spec_change',
-  async (deps, given, ctx) => {
-    const orgs = await organisationsOf(deps, ctx, given.organisation)
-    const found = await findOne(deps, ctx, orgs, 'suggest_spec_change', `The document ${given.document}`, (tx) => findVisibleDocument(deps, tx, ctx.actor, given.document))
-    const kind: string = found.hit.kind
-    const { text, said: markers } = documentText(given.text ?? '', kind === 'knowledge')
-    const input = given.text === undefined ? given : { ...given, text }
-    const where = await inOrg(deps, ctx, found.org, 'suggest_spec_change', async (tx) => {
-      await authorizeAction(deps, tx, ctx.actor, 'document.suggest', { projectId: found.hit.projectId, documentId: found.hit.id })
-      const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null; name: string | null; sizeBytes: number }>`
-        select p.key as "projectKey", s.slug as "specSlug", case when d.spec_id is null or d.kind = 'contract' then d.name end as "name", d.size_bytes::int as "sizeBytes"
-        from spec_documents d join spec_projects p on p.id = d.project_id and p.org_id = d.org_id left join specs s on s.id = d.spec_id and s.org_id = d.org_id
-        where d.org_id = ${tx.orgId} and d.id = ${found.hit.id}`
-      return rows[0] ?? null
-    })
-    if (!where) throw new McpToolFailure('not_found', `The document ${input.document} was not found, or you cannot open it.`)
-    await checkTurnWrite(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId })
-    // SSK-2.2: a turn suggests on a kind of document once it read the skills tied to it (turn-rules.ts)
-    await checkTurnRules(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, action: skillRuleActionOfKind(found.hit.kind) })
-    await checkRepositoryNames(deps, found.org.id, found.hit, input.text)
-    const write = { kind: 'suggestion' as const, documentId: found.hit.id }
-    // KB-5: a document that the addition would take past its size refuses it, so it is never accepted and lost
-    if (input.quote === undefined) checkRoomAtEnd(found.hit.kind, where.sizeBytes, input.text ?? '')
-    const answers = input.answersThread
-    // RUL-2: the rules it concluded, on a feature document
-    const states = namedConclusions(deps, ctx, found.org.id, input.states, found.hit.kind === 'feature')
-    // TRC-1: the files and words of its sources are checked before anything is written
-    const named = input.sources ?? []
-    const sourcesKept = named.length > 0 && namedSourcesOn(deps, ctx, found.org.id)
-    const checked = sourcesKept ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', (tx) => checkedNamedSources(tx, ctx, found.hit.projectId, named)) : []
-    // RUL-1: and the lines of its evidence, compared with their files
-    const evidence = input.evidence ?? []
-    const evidenceKept = evidence.length > 0 && evidenceOn(deps, ctx, found.org.id)
-    const lines = evidenceKept ? await checkedEvidence(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, documentId: found.hit.id }, evidence) : { checked: [], unchecked: 0 }
-    const kept = { sources: sourcesKept ? named : [], evidence: evidenceKept ? evidence : [], concluded: states.concluded }
-    const items = namedItems(kept, checked, lines.checked)
-    const sources: SuggestedSources | undefined = items.length > 0 ? { strict: true, items } : undefined
-    const ids = await suggestedRuleIds(deps, ctx, found.org.id, found.hit, input.text)
-    const make = <T>(run: () => Promise<T>) =>
-      refusingRuleIds(deps, found.org.id, found.hit.projectId, ids, () => withTurnWrite(deps, ctx, write, () => refusingSources(kept, () => answeringThread(answers, run))))
-    let ownLines = false
-    const made =
-      input.quote === undefined
-        ? await make(() => appendAtEnd(deps, ctx, found.org.id, found.hit.id, input.text ?? '', input.note, answers, sources, ids))
-        : await make(() => {
-            const q = input.quote!
-            const quote = { exact: q.exact, ...(q.prefix !== undefined ? { prefix: q.prefix } : {}), ...(q.suffix !== undefined ? { suffix: q.suffix } : {}) }
-            // AGT-2: a quote copied with its Markdown marks is looked for without them too (quote-forms.ts); a
-            // replacement goes to the quote's level, an inserted text stays as written
-            const forms = quoteForms(quote, input.kind === 'replace' ? input.text : undefined)
-            return firstFoundForm(forms.length > 0 ? forms : [{ quote }], async (form) => {
-              // #1240: a text with lines of its own (a further criterion) goes beside the quoted block, not into it
-              const asLines = input.kind === 'delete' || input.text === undefined ? 'inline' : await newLinesAt(deps, ctx, found.org.id, found.hit.id, { ...input, kind: input.kind, text: input.text }, form.quote, sources, ids)
-              if (asLines !== 'inline') {
-                ownLines = true
-                return asLines
-              }
-              return makeSuggestion(
-                suggestionsEnvOf(deps),
-                changeActorOf(ctx),
-                found.org.id,
-                found.hit.id,
-                {
-                  kind: input.kind,
-                  anchor: { quote: form.quote },
-                  ...(input.text !== undefined ? { text: form.text ?? input.text } : {}),
-                  note: input.note,
-                  ...(answers !== undefined ? { answersThreadId: answers } : {}),
-                },
-                sources,
-                undefined,
-                ids?.check,
-              )
-            })
+/** Makes the suggestion of a call, through `env`: the real one, or one that only tries it (`trialEnv`). */
+async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec_change'>, ctx: McpToolContext, env: SuggestionsEnv) {
+  const orgs = await organisationsOf(deps, ctx, given.organisation)
+  const found = await findOne(deps, ctx, orgs, 'suggest_spec_change', `The document ${given.document}`, (tx) => findVisibleDocument(deps, tx, ctx.actor, given.document))
+  const kind: string = found.hit.kind
+  const { text, said: markers } = documentText(given.text ?? '', kind === 'knowledge')
+  const input = given.text === undefined ? given : { ...given, text }
+  const where = await inOrg(deps, ctx, found.org, 'suggest_spec_change', async (tx) => {
+    await authorizeAction(deps, tx, ctx.actor, 'document.suggest', { projectId: found.hit.projectId, documentId: found.hit.id })
+    const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null; name: string | null; sizeBytes: number }>`
+      select p.key as "projectKey", s.slug as "specSlug", case when d.spec_id is null or d.kind = 'contract' then d.name end as "name", d.size_bytes::int as "sizeBytes"
+      from spec_documents d join spec_projects p on p.id = d.project_id and p.org_id = d.org_id left join specs s on s.id = d.spec_id and s.org_id = d.org_id
+      where d.org_id = ${tx.orgId} and d.id = ${found.hit.id}`
+    return rows[0] ?? null
+  })
+  if (!where) throw new McpToolFailure('not_found', `The document ${input.document} was not found, or you cannot open it.`)
+  await checkTurnWrite(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId })
+  // SSK-2.2: a turn suggests on a kind of document once it read the skills tied to it (turn-rules.ts)
+  await checkTurnRules(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, action: skillRuleActionOfKind(found.hit.kind) })
+  await checkRepositoryNames(deps, found.org.id, found.hit, input.text)
+  const write = { kind: 'suggestion' as const, documentId: found.hit.id }
+  // KB-5: a document that the addition would take past its size refuses it, so it is never accepted and lost
+  if (input.quote === undefined) checkRoomAtEnd(found.hit.kind, where.sizeBytes, input.text ?? '')
+  const answers = input.answersThread
+  // RUL-2: the rules it concluded, on a feature document
+  const states = namedConclusions(deps, ctx, found.org.id, input.states, found.hit.kind === 'feature')
+  // TRC-1: the files and words of its sources are checked before anything is written
+  const named = input.sources ?? []
+  const sourcesKept = named.length > 0 && namedSourcesOn(deps, ctx, found.org.id)
+  const checked = sourcesKept ? await inOrg(deps, ctx, found.org, 'suggest_spec_change', (tx) => checkedNamedSources(tx, ctx, found.hit.projectId, named)) : []
+  // RUL-1: and the lines of its evidence, compared with their files
+  const evidence = input.evidence ?? []
+  const evidenceKept = evidence.length > 0 && evidenceOn(deps, ctx, found.org.id)
+  const lines = evidenceKept ? await checkedEvidence(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, documentId: found.hit.id }, evidence) : { checked: [], unchecked: 0 }
+  const kept = { sources: sourcesKept ? named : [], evidence: evidenceKept ? evidence : [], concluded: states.concluded }
+  const items = namedItems(kept, checked, lines.checked)
+  const sources: SuggestedSources | undefined = items.length > 0 ? { strict: true, items } : undefined
+  const ids = await suggestedRuleIds(deps, ctx, found.org.id, found.hit, input.text)
+  const make = <T>(run: () => Promise<T>) =>
+    refusingRuleIds(deps, found.org.id, found.hit.projectId, ids, () => withTurnWrite(deps, ctx, write, () => refusingSources(kept, () => answeringThread(answers, run))))
+  let ownLines = false
+  const made =
+    input.quote === undefined
+      ? await make(() => appendAtEnd(env, ctx, found.org.id, found.hit.id, input.text ?? '', input.note, answers, sources, ids))
+      : await make(() => {
+          const q = input.quote!
+          const quote = { exact: q.exact, ...(q.prefix !== undefined ? { prefix: q.prefix } : {}), ...(q.suffix !== undefined ? { suffix: q.suffix } : {}) }
+          // AGT-2: a quote copied with its Markdown marks is looked for without them too (quote-forms.ts); a
+          // replacement goes to the quote's level, an inserted text stays as written
+          const forms = quoteForms(quote, input.kind === 'replace' ? input.text : undefined)
+          return firstFoundForm(forms.length > 0 ? forms : [{ quote }], async (form) => {
+            // #1240: a text with lines of its own (a further criterion) goes beside the quoted block, not into it
+            const asLines = input.kind === 'delete' || input.text === undefined ? 'inline' : await newLinesAt(env, ctx, found.org.id, found.hit.id, { ...input, kind: input.kind, text: input.text }, form.quote, sources, ids)
+            if (asLines !== 'inline') {
+              ownLines = true
+              return asLines
+            }
+            return makeSuggestion(
+              env,
+              changeActorOf(ctx),
+              found.org.id,
+              found.hit.id,
+              {
+                kind: input.kind,
+                anchor: { quote: form.quote },
+                ...(input.text !== undefined ? { text: form.text ?? input.text } : {}),
+                note: input.note,
+                ...(answers !== undefined ? { answersThreadId: answers } : {}),
+              },
+              sources,
+              undefined,
+              ids?.check,
+            )
           })
-    const s = suggestionJson(made.row)
-    const url = `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind, found.hit.id, where.name)}?suggestion=${s.id}`
-    const what = input.quote === undefined ? 'an addition at the end' : ownLines && input.kind === 'insert' ? 'new lines after the quoted passage' : `a change (${input.kind})`
-    const resolves = s.answersThreadId ? `; accepting it resolves the comment thread ${s.answersThreadId}` : ''
-    const said = [
-      sources ? sourcesNote(made.sources, kept) : '',
-      uncheckedNote(lines.unchecked),
-      named.length > 0 && !sourcesKept ? SOURCES_OFF_NOTE : '',
-      evidence.length > 0 && !evidenceKept ? EVIDENCE_OFF_NOTE : '',
-      states.kept ? '' : STATES_OFF_NOTE,
-      markers,
-    ].join('')
-    return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested ${what} to the ${found.hit.kind} document; it waits for a person to accept it${resolves}: ${url}${said ? `.${said}` : ''}` }
+        })
+  const s = suggestionJson(made.row)
+  const url = `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind, found.hit.id, where.name)}?suggestion=${s.id}`
+  const what = input.quote === undefined ? 'an addition at the end' : ownLines && input.kind === 'insert' ? 'new lines after the quoted passage' : `a change (${input.kind})`
+  const resolves = s.answersThreadId ? `; accepting it resolves the comment thread ${s.answersThreadId}` : ''
+  const said = [
+    sources ? sourcesNote(made.sources, kept) : '',
+    uncheckedNote(lines.unchecked),
+    named.length > 0 && !sourcesKept ? SOURCES_OFF_NOTE : '',
+    evidence.length > 0 && !evidenceKept ? EVIDENCE_OFF_NOTE : '',
+    states.kept ? '' : STATES_OFF_NOTE,
+    markers,
+  ].join('')
+  return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested ${what} to the ${found.hit.kind} document; it waits for a person to accept it${resolves}: ${url}${said ? `.${said}` : ''}` }
+}
+
+/** What a trial says that the agent can correct. The rest is said when the call is made: rights, limits and switches may change until then. */
+const TO_CORRECT: ReadonlySet<string> = new Set(['rules_not_read', 'source_refused', 'anchor_not_found', 'anchor_ambiguous', 'invalid_input', 'validation_failed', 'secret_found', 'too_large'])
+
+export const suggestSpecChangeTool = defineSpecsTool('suggest_spec_change', (deps, given, ctx) => suggest(deps, given, ctx, suggestionsEnvOf(deps)), {
+  // a call that waits for a person (AUTO-1.2's Confirm, TRC-9's restricted files) is tried first, without writing anything: a
+  // skill of the project that was not read, a quote that is not in its file, a place that the document will not have. The
+  // agent can still correct it; the person who says yes cannot
+  async beforeHold(deps, given, ctx) {
+    try {
+      await suggest(deps, given, ctx, trialEnv(suggestionsEnvOf(deps)))
+    } catch (err) {
+      if (err instanceof SuggestionTrialDone) return
+      if ((err instanceof McpToolFailure || err instanceof ApiError) && TO_CORRECT.has(err.code)) throw err
+      if (!(err instanceof McpToolFailure || err instanceof ApiError)) throw err
+    }
   },
-  {
-    // SSK-2.2: an automation's call kept for a person (AUTO-1.2) waits for the writing rules too, so that what the person
-    // approves was written by them; TRC-1: and for quotes that are in their files, while the agent can still correct
-    // them. The rest is checked when the approved call runs, as before
-    async beforeHold(deps, input, ctx) {
-      try {
-        const orgs = await organisationsOf(deps, ctx, input.organisation)
-        const found = await findOne(deps, ctx, orgs, 'suggest_spec_change', `The document ${input.document}`, (tx) => findVisibleDocument(deps, tx, ctx.actor, input.document))
-        // the person's right first, as the call itself checks it: without it, the rules are not what they lack
-        await inOrg(deps, ctx, found.org, 'suggest_spec_change', (tx) => authorizeAction(deps, tx, ctx.actor, 'document.suggest', { projectId: found.hit.projectId, documentId: found.hit.id }))
-        await checkTurnRules(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, action: skillRuleActionOfKind(found.hit.kind) })
-        const named = input.sources ?? []
-        if (named.length > 0 && namedSourcesOn(deps, ctx, found.org.id)) await inOrg(deps, ctx, found.org, 'suggest_spec_change', (tx) => checkedNamedSources(tx, ctx, found.hit.projectId, named))
-        if (evidenceOn(deps, ctx, found.org.id)) await checkedEvidence(deps, ctx, { orgId: found.org.id, projectId: found.hit.projectId, documentId: found.hit.id }, input.evidence ?? [])
-      } catch (err) {
-        if (!(err instanceof McpToolFailure) || err.code === 'rules_not_read' || err.code === 'source_refused') throw err
-      }
-    },
-  },
-)
+})
 
 const NO_PLACE = {
   under_item: () =>
@@ -173,7 +171,7 @@ const NO_PLACE = {
 
 /** A change with lines of its own (`suggestNewLines`), or `inline` when it is not one. */
 async function newLinesAt(
-  deps: Parameters<typeof suggestionsEnvOf>[0],
+  env: SuggestionsEnv,
   ctx: Parameters<typeof changeActorOf>[0],
   orgId: string,
   documentId: string,
@@ -182,7 +180,7 @@ async function newLinesAt(
   sources: SuggestedSources | undefined,
   ids: SuggestedRuleIds | null | undefined,
 ) {
-  const out = await suggestNewLines(suggestionsEnvOf(deps), changeActorOf(ctx), orgId, documentId, {
+  const out = await suggestNewLines(env, changeActorOf(ctx), orgId, documentId, {
     kind: input.kind,
     quote,
     text: input.text,
@@ -260,9 +258,9 @@ export async function answeringThread<T>(thread: string | undefined, make: () =>
 }
 
 /** KB-4: `at: 'end'`: the text's blocks after the document's last one, as one whole-block suggestion. */
-async function appendAtEnd(deps: Parameters<typeof suggestionsEnvOf>[0], ctx: Parameters<typeof changeActorOf>[0], orgId: string, documentId: string, text: string, note: string, answersThreadId?: string, sources?: SuggestedSources, ids?: SuggestedRuleIds | null) {
+async function appendAtEnd(env: SuggestionsEnv, ctx: Parameters<typeof changeActorOf>[0], orgId: string, documentId: string, text: string, note: string, answersThreadId?: string, sources?: SuggestedSources, ids?: SuggestedRuleIds | null) {
   if (Buffer.byteLength(text, 'utf8') > SUGGESTION_LIMITS.textBytes) throw new McpToolFailure('invalid_input', `text: is longer than ${SUGGESTION_LIMITS.textBytes} bytes.`)
-  const out = await createBlockSuggestion(suggestionsEnvOf(deps), changeActorOf(ctx), orgId, documentId, {
+  const out = await createBlockSuggestion(env, changeActorOf(ctx), orgId, documentId, {
     place: (doc) => ({ from: doc.content.size, to: doc.content.size, markdown: text }),
     note,
     ...(answersThreadId !== undefined ? { answersThreadId } : {}),

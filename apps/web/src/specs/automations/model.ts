@@ -216,6 +216,39 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   triage_feedback: 'specs.automations.tool.triageFeedback',
   update_feedback_theme: 'specs.automations.tool.updateFeedbackTheme',
   merge_feedback_themes: 'specs.automations.tool.mergeFeedbackThemes',
+  // no automation may use these; an answer of the project agent, or a connected program, may wait with them (TRC-9)
+  update_work_item_status: 'specs.automations.tool.updateWorkItemStatus',
+  create_work_item: 'specs.automations.tool.createWorkItem',
+  update_work_item: 'specs.automations.tool.updateWorkItem',
+  create_knowledge_note: 'specs.automations.tool.createKnowledgeNote',
+  suggest_knowledge_change: 'specs.automations.tool.suggestKnowledgeChange',
+  submit_feedback: 'specs.automations.tool.submitFeedback',
+  create_feedback_theme: 'specs.automations.tool.createFeedbackTheme',
+  record_topics: 'specs.automations.tool.recordTopics',
+  record_test_result: 'specs.automations.tool.recordTestResult',
+  file_bug: 'specs.automations.tool.fileBug',
+  check_platform_upgrade: 'specs.automations.tool.checkPlatformUpgrade',
+  suggest_quality_targets: 'specs.automations.tool.suggestQualityTargets',
+  suggest_measured_targets: 'specs.automations.tool.suggestMeasuredTargets',
+  suggest_from_copy: 'specs.automations.tool.suggestFromCopy',
+  propose_wireframe: 'specs.automations.tool.proposeWireframe',
+  propose_test_links: 'specs.automations.tool.proposeTestLinks',
+  propose_parity: 'specs.automations.tool.proposeParity',
+  propose_goal_links: 'specs.automations.tool.proposeGoalLinks',
+  propose_difference_reasons: 'specs.automations.tool.proposeDifferenceReasons',
+  propose_cutover: 'specs.automations.tool.proposeCutover',
+  propose_closing: 'specs.automations.tool.proposeClosing',
+  propose_merge: 'specs.automations.tool.proposeMerge',
+  propose_question_sets: 'specs.automations.tool.proposeQuestionSets',
+  propose_open_point: 'specs.automations.tool.proposeOpenPoint',
+  propose_terms: 'specs.automations.tool.proposeTerms',
+  propose_work_items: 'specs.automations.tool.proposeWorkItems',
+  propose_work_item_changes: 'specs.automations.tool.proposeWorkItemChanges',
+  propose_rename: 'specs.automations.tool.proposeRename',
+  propose_move: 'specs.automations.tool.proposeMove',
+  propose_delete: 'specs.automations.tool.proposeDelete',
+  propose_contract: 'specs.automations.tool.proposeContract',
+  propose_test_cases: 'specs.automations.tool.proposeTestCases',
 }
 
 /** A tool in words ("Comment on documents"); a tool the app does not know by its name. */
@@ -1280,32 +1313,54 @@ export function calledDocument(document: AutomationPendingCall['document'], orgS
   return { label: title, href: name !== null && Object.hasOwn(DOCUMENT_KIND_KEYS, kind) ? ownDocPath(orgSlug, projectKey, { kind, name }) : null }
 }
 
-/** The text a call quotes (`quote.exact`); null for another argument. */
-const quotedText = (name: string, value: unknown): string | null => {
-  const exact = name === 'quote' && typeof value === 'object' && value !== null ? (value as { exact?: unknown }).exact : null
-  return typeof exact === 'string' ? exact : null
+/** What an argument of a call is, in words. One that is not here keeps the tool's own name for it. */
+const ARGUMENT_KEYS: Readonly<Record<string, string>> = {
+  text: 'specs.automations.argument.text',
+  document: 'specs.automations.argument.document',
+  quote: 'specs.automations.argument.quote',
+  body: 'specs.automations.argument.body',
+  markdown: 'specs.automations.argument.markdown',
+  title: 'specs.automations.argument.title',
+  name: 'specs.automations.argument.name',
+  description: 'specs.automations.argument.description',
+  kind: 'specs.automations.argument.kind',
+  at: 'specs.automations.argument.at',
+  type: 'specs.automations.argument.type',
+  priority: 'specs.automations.argument.priority',
+  labels: 'specs.automations.argument.labels',
+  purpose: 'specs.automations.argument.purpose',
+  acceptance: 'specs.automations.argument.acceptance',
+  outOfScope: 'specs.automations.argument.outOfScope',
+  status: 'specs.automations.argument.status',
+  item: 'specs.automations.argument.item',
+  spec: 'specs.automations.argument.spec',
+  targets: 'specs.automations.argument.targets',
+  sources: 'specs.automations.argument.sources',
+  summary: 'specs.automations.argument.summary',
+  answersThread: 'specs.automations.argument.answersThread',
+  sets: 'specs.automations.argument.sets',
+  terms: 'specs.automations.argument.terms',
+  reason: 'specs.automations.argument.reason',
+}
+export const argumentWords = (name: string, t: (key: string) => string): string => (Object.hasOwn(ARGUMENT_KEYS, name) ? t(ARGUMENT_KEYS[name]!) : name)
+
+/** A value with parts, as somebody reads it: the entries of a list each on a line of its own, and a quote as its words. */
+function valueText(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (value === null || typeof value !== 'object') return String(value)
+  if (Array.isArray(value)) return value.map((one) => `- ${valueText(one).replaceAll('\n', '\n  ')}`).join('\n')
+  const parts = Object.entries(value)
+  if (parts.some(([name]) => name === 'exact') && parts.every(([name]) => name === 'exact' || name === 'prefix' || name === 'suffix')) return String((value as { exact: unknown }).exact)
+  return parts.map(([name, part]) => (part !== null && typeof part === 'object' ? `${name}:\n  ${valueText(part).replaceAll('\n', '\n  ')}` : `${name}: ${valueText(part)}`)).join('\n')
 }
 
-/** The arguments of a call as lines (name and value as text; a quote as the words it quotes), without the agent's note (its reason) and its request id. */
+/** The arguments of a call as lines (name and value as text), without the agent's note (its reason) and its request id, and without lists that are empty. */
 export function callArgumentLines(args: Readonly<Record<string, unknown>> | null): Array<{ name: string; value: string }> {
   if (!args) return []
   const cut = (text: string) => (charCount(text) > CALL_ARGUMENT_CHARS ? `${[...text].slice(0, CALL_ARGUMENT_CHARS).join('')}…` : text)
   return Object.entries(args)
-    .filter(([name]) => name !== 'note' && name !== 'requestId')
-    .map(([name, value]) => {
-      let text: string
-      const quoted = quotedText(name, value)
-      if (typeof value === 'string') text = value
-      else if (quoted !== null) text = quoted
-      else {
-        try {
-          text = JSON.stringify(value) ?? String(value)
-        } catch {
-          text = String(value)
-        }
-      }
-      return { name, value: cut(text) }
-    })
+    .filter(([name, value]) => name !== 'note' && name !== 'requestId' && !(Array.isArray(value) && value.length === 0))
+    .map(([name, value]) => ({ name, value: cut(valueText(value)) }))
 }
 
 /** The words of a failed Approve or Reject: decided by someone else meanwhile, expired, the run ended, not theirs to decide. */
