@@ -1,9 +1,10 @@
 /**
  * What shows in place of the live editor while a version is open (SPC-06 step 6): a version (`VersionPreview`) or a
  * compare (`CompareView`), and the Restore dialog. After a restore the page goes back to the live document (the server
- * has replaced its text for everyone), reads the history again and says so aloud.
+ * has replaced its text for everyone), reads the history again and says so aloud. On a narrow screen the list of versions
+ * is below the text, so the version that is chosen there is brought into sight.
  */
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DocumentVersion } from '@nexgile/platform-client'
 import { kindIsSource, type SpecDocumentKind } from '@nexgile/spec-editor'
@@ -26,14 +27,25 @@ export interface VersionStageProps {
   onAnnounce(text: string): void
 }
 
+/** The page's header stays over the text, and at least this much of the version must show below it. */
+const TOP_ROOM = 64
+const SEEN_PX = 120
+
 export function VersionStage({ client, orgId, documentId, kind, view, allowed, locked, onAnnounce }: VersionStageProps) {
   const { t } = useTranslation()
   const titleOf = useVersionTitle()
   const [restoring, setRestoring] = useState<DocumentVersion | null>(null)
   const rights = historyRights(allowed, locked)
+  const stage = useRef<HTMLDivElement>(null)
+  const shown = view.kind === 'preview' ? view.versionId : `${view.from}:${view.to}`
+  useEffect(() => {
+    if (!stage.current) return
+    const { top } = stage.current.getBoundingClientRect()
+    if (top < TOP_ROOM || top > window.innerHeight - SEEN_PX) stage.current.scrollIntoView({ block: 'start' })
+  }, [shown])
 
   return (
-    <div className="flex flex-col gap-3" data-version-stage={view.kind}>
+    <div ref={stage} className="flex scroll-mt-20 flex-col gap-3" data-version-stage={view.kind}>
       {view.kind === 'preview' ? (
         <VersionPreview
           client={client}

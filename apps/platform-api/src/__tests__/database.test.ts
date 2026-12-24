@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, type Db } from '@nexgile/db'
 import { HEALTH_ROUTES } from '@nexgile/platform-client'
 import { createDbMetrics, createDbObserver, MigrationsMissingError, notConnectedDb, registerDatabaseReadiness, reportVectorSupport, SLOW_QUERY_MS } from '../database.ts'
+import { toolErrorOf } from '../mcp/errors.ts'
 import { ReadinessRegistry } from '../modules/health/readiness.ts'
 import { createCapturingLogger, createLogger } from '../observability/logger.ts'
 import { MetricsRegistry } from '../observability/metrics.ts'
@@ -85,6 +86,18 @@ describe('database errors in requests', () => {
     const app = appThrowing(new DbUnavailableError('connection', 'The database connection failed', 'things.insert'))
     expect((await post(app)).status).toBe(503)
     expect(app.logs().some((e) => e.event === 'db_unavailable')).toBe(true)
+  })
+
+  test('a text with U+0000, which PostgreSQL cannot keep, is a 400 of the request and not a 500 (#1123)', async () => {
+    for (const errno of ['22021', '22P05']) {
+      const refused = Object.assign(new Error('invalid byte sequence for encoding "UTF8": 0x00'), { errno })
+      const app = appThrowing(refused)
+      const res = await post(app)
+      expect([res.status, ((await res.json()) as { error: { code: string } }).error.code]).toEqual([400, 'validation_failed'])
+      expect(app.logs().some((e) => e.event === 'request_failed')).toBe(false)
+      expect(app.logs().find((e) => e.event === 'text_not_storable')).toMatchObject({ level: 'warn', route: 'things.create' })
+      expect(toolErrorOf(refused)?.structuredContent).toMatchObject({ code: 'invalid_input' })
+    }
   })
 
   test('another database error stays a 500 internal', async () => {

@@ -538,6 +538,7 @@ Every error answer has one shape (`ApiErrorBody` in `@nexgile/platform-client`):
 ```
 
 The service never sends display text for people; the web app maps `code` to the i18n key in `ERROR_CODES`.
+A string with U+0000, which PostgreSQL cannot keep, is refused with 400 `validation_failed` wherever a schema let it pass.
 
 | Code | Status | i18n key |
 |---|---|---|

@@ -129,12 +129,20 @@ test('name a version, compare it after another person changes the text, open and
   await expect(owner.locator('[data-live-editor-area]')).toBeVisible()
 
   // Open it: read-only, without the Editor's words; the download is its exact Markdown
+  // (#1123: on a phone, where the list is below the text, the version comes into sight)
+  const desktop = owner.viewportSize()!
+  await owner.setViewportSize({ width: 390, height: 844 })
   await rowNamed(owner, NAME).locator('[data-history-open]').click()
   const preview = owner.locator(`[data-version-preview="${named.id}"]`)
+  await expect(preview.locator('[data-version-banner]')).toBeInViewport()
+  await owner.setViewportSize(desktop)
   await expect(preview).toBeVisible()
   await expect(preview.locator('[data-version-content]')).toContainText('SHALL refuse it')
   await expect(preview.locator('[data-version-content]')).not.toContainText(ADDED.trim())
   await expect(preview.locator('[data-version-content]')).toHaveAttribute('contenteditable', 'false')
+  // #1123: the version looks as the document does: its headings are headings, not lines of plain text
+  await expect(preview.locator('[data-version-content] h1').first()).toHaveCSS('font-size', '24px')
+  await expect(preview.locator('[data-version-content] h2').first()).toHaveCSS('font-weight', '600')
   const href = await preview.locator('[data-version-download]').getAttribute('href')
   const downloaded = await owner.evaluate(async (url) => {
     const r = await fetch(url!, { credentials: 'same-origin' })

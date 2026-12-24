@@ -9,7 +9,7 @@ import { EditorContent, useEditor, type AnyExtension } from '@tiptap/react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DocumentVersion } from '@nexgile/platform-client'
-import { kindIsSource, N, parseSpecMarkdown, specEditorExtensions, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { N, parseSpecMarkdown, specEditorExtensions, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { createSourceBlockView } from '../editor/nodes/SourceBlockView'
@@ -133,7 +133,7 @@ function ReadOnlyDocument({ client, orgId, documentId, versionId, markdown, kind
   useVersionSources(client, editor, { orgId, documentId, kind, versionId, markdown, name: label })
   if (content === null) return <pre className="whitespace-pre-wrap break-words rounded-md border border-border p-3 text-label-sm" data-version-content={kind}>{markdown}</pre>
   return (
-    <div className={kindIsSource(kind) ? 'spec-editor' : 'rounded-md border border-border p-3'}>
+    <div className="spec-editor min-w-0">
       <EditorContent editor={editor} />
     </div>
   )

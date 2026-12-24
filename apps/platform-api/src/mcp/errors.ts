@@ -10,7 +10,7 @@
  */
 import { SPECS_MCP_ERROR_CODES, type SpecsMcpErrorCode, type SpecsMcpToolError } from '@nexgile/platform-client/mcp-tools'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { ApiError } from '../http/errors.ts'
+import { ApiError, unstorableText } from '../http/errors.ts'
 
 /** Thrown inside a tool to answer a tool error with this code. */
 export class McpToolFailure extends Error {
@@ -129,7 +129,8 @@ export function toolErrorOf(err: unknown): CallToolResult | null {
     if (code === 'not_found') return toolError('not_found')
     if (code) return toolError(code, saidByIssues(err) ?? err.message, Object.keys(details).length > 0 ? details : undefined)
   }
-  return null
+  const unstorable = unstorableText(err)
+  return unstorable && toolError('invalid_input', unstorable.message)
 }
 
 /** A JSON-RPC error answer for a body the transport never sees (not JSON). */

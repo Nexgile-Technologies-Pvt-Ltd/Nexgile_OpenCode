@@ -10,7 +10,7 @@ import { ANONYMOUS, type AppEnv } from './context.ts'
 import type { AppDeps } from './deps.ts'
 import { isDbUnavailable } from '@nexgile/db'
 import { isKeyUnavailable } from '../modules/keys/provider.ts'
-import { ApiError, toErrorResponse } from './errors.ts'
+import { ApiError, toErrorResponse, unstorableText } from './errors.ts'
 import { bindRoutes, type BoundRoute, type Listener } from './bind-routes.ts'
 import { bearerToken } from './middleware/authenticate.ts'
 import { clientIpMiddleware } from './middleware/client-ip.ts'
@@ -86,6 +86,7 @@ function onError(deps: AppDeps) {
   return (err: Error, c: Context<AppEnv>): Response => {
     const requestId = c.get('requestId') ?? Bun.randomUUIDv7()
     const log = c.get('log') ?? deps.logger
+    const unstorable = unstorableText(err)
     let apiError: ApiError
     if (err instanceof ApiError) {
       apiError = err
@@ -115,6 +116,9 @@ function onError(deps: AppDeps) {
       const event = err.reason === 'pool_timeout' ? 'db_pool_timeout' : err.reason === 'statement_timeout' ? 'db_statement_timeout' : 'db_unavailable'
       log.warn(err.message, { event, route: c.get('routeId') ?? 'unmatched', query: err.queryName })
       apiError = new ApiError('unavailable', undefined, { headers: { 'Retry-After': '1' } })
+    } else if (unstorable) {
+      log.warn('A text of the request cannot be kept', { event: 'text_not_storable', route: c.get('routeId') ?? 'unmatched' })
+      apiError = unstorable
     } else {
       log.error('Request failed', { event: 'request_failed', route: c.get('routeId') ?? 'unmatched', err })
       apiError = new ApiError('internal')

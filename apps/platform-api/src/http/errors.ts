@@ -5,6 +5,7 @@
  * `ERROR_CODES` (packages/platform-client/src/errors.ts); its status comes from there. A 500 never carries a stack
  * trace or the exception message: the `request_failed` log line has them, with the same `requestId`.
  */
+import { sqlState } from '@nexgile/db'
 import { ERROR_CODES, isErrorCode, type ApiErrorBody, type ErrorCode } from '@nexgile/platform-client'
 import { HTTPException } from 'hono/http-exception'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
@@ -236,4 +237,14 @@ export function toErrorResponse(err: unknown, requestId: string): Response {
   const apiError = isApiError(err) ? err : new ApiError('internal')
   const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8', ...apiError.headers })
   return new Response(JSON.stringify(errorBody(apiError, requestId)), { status: apiError.status, headers })
+}
+
+/**
+ * The refusal of a text PostgreSQL cannot keep: a string with U+0000 passes most schemas, and the database answers
+ * 22021 for a `text` and 22P05 for a `jsonb`. It is the request that is wrong, so it is a 400 and never a 500.
+ */
+export function unstorableText(err: unknown): ApiError | null {
+  const state = sqlState(err)
+  if (state !== '22021' && state !== '22P05') return null
+  return new ApiError('validation_failed', 'A text holds a character that cannot be kept (U+0000). Remove it and send it again.')
 }
