@@ -39,6 +39,7 @@ import { appendRestoredInput } from '@/lib/input-text'
 import type { ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { AppShellProvider, useAppShellContext, type AppShellContextType } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
+import { useReconnectCount } from '@/hooks/useReconnectCount'
 import { hasOpenOverlay } from '@/lib/overlay-detection'
 import { navigate, routes } from '@/lib/navigate'
 import ChatPage from '@/pages/ChatPage'
@@ -57,6 +58,7 @@ import { ThreadHelperChats } from './ThreadHelperChats'
 import { ThreadResumeLine } from './ThreadLifecycle'
 import { setProjectPaused } from './ThreadLimitLines'
 import { useThreadFolderActions } from './thread-folder-actions'
+import { stepsState } from './thread-steps-state'
 import { cn } from '@/lib/utils'
 import { ThreadModelPicker } from './ComposerSelect'
 import { ComposerCard, ComposerTextarea } from '@/components/app-shell/input/ComposerCard'
@@ -99,24 +101,27 @@ function useThreadSteps(workspaceId: string, projectSlug: string, thread: Thread
   const [steps, setSteps] = useState<ThreadStep[] | null>(null)
   const [more, setMore] = useState(false)
   const [rewind, setRewind] = useState<Record<string, ThreadRewindMode[]>>({})
+  const [failed, setFailed] = useState(false)
+  const reconnects = useReconnectCount()
   const load = useCallback(async () => {
     try {
       const result = await window.electronAPI.threads.getThreadSteps(workspaceId, projectSlug, thread.id)
       setSteps(result.steps)
       setMore(result.more)
       setRewind(result.rewind ?? {})
+      setFailed(false)
     } catch {
-      setSteps(prev => prev ?? [])
+      setFailed(true)
     }
   }, [workspaceId, projectSlug, thread.id])
-  // Again whenever the thread changes (a report, a state), and every 2 s while it works.
-  useEffect(() => { void load() }, [load, thread.lastActivityAt, thread.running, thread.sessionId, thread.needsYou, thread.resolvedAt])
+  // Again whenever the thread changes (a report, a state), after a lost connection, and every 2 s while it works.
+  useEffect(() => { void load() }, [load, reconnects, thread.lastActivityAt, thread.running, thread.sessionId, thread.needsYou, thread.resolvedAt])
   useEffect(() => {
     if (!thread.running) return
     const timer = setInterval(() => { void load() }, 2_000)
     return () => clearInterval(timer)
   }, [load, thread.running])
-  return { steps, more, rewind }
+  return { steps, more, rewind, state: stepsState(steps, failed), load }
 }
 
 export function ThreadPane({ workspaceId, projectSlug, thread, threadsConnection, runInsights, pausedAt, runningElsewhere, onClose, onBackToList, expanded, onToggleExpand, onStop }: {
@@ -487,21 +492,26 @@ function ThreadChat({ workspaceId, projectSlug, thread, readOnly, top }: { works
 /** More actions > Steps: each step of the thread, with THR-12's Rewind to here while it is idle. */
 function ThreadSteps({ workspaceId, projectSlug, thread }: { workspaceId: string; projectSlug: string; thread: ThreadRecord }) {
   const { t } = useTranslation()
-  const { steps, more, rewind } = useThreadSteps(workspaceId, projectSlug, thread)
+  const { steps, more, rewind, state, load } = useThreadSteps(workspaceId, projectSlug, thread)
   return (
     <div>
       <h3 className="pb-1 text-label-sm font-medium text-secondary">{t('threads.pane.steps')}</h3>
-      {steps === null ? (
+      {state === 'failed' ? (
+        <div className="flex items-center gap-2 py-2 text-label text-destructive" role="alert">
+          {t('threads.pane.stepsFailed')}
+          <Button size="sm" variant="outline" onClick={() => { void load() }}>{t('common.retry')}</Button>
+        </div>
+      ) : state === 'loading' ? (
         <div className="flex items-center gap-2 py-2 text-label text-tertiary" role="status">
           <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
           {t('threads.pane.loading')}
         </div>
-      ) : steps.length === 0 ? (
+      ) : state === 'empty' ? (
         <div className="py-2 text-label text-tertiary">{t('threads.pane.noSteps')}</div>
       ) : (
         <ol className="-mx-3 space-y-1.5" data-testid="thread-steps">
           {more && <li className="px-3 text-label-sm text-tertiary">{t('threads.pane.more')}</li>}
-          {steps.map(step => (
+          {steps?.map(step => (
             <StepItem key={step.id} step={step} workspaceId={workspaceId} projectSlug={projectSlug} threadId={thread.id}>
               {/* THR-12: Rewind to here, on a message with a checkpoint, while the thread is idle. */}
               {!thread.running && rewind[step.id] && (
