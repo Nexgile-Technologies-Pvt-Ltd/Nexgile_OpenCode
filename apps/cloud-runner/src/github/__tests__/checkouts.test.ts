@@ -184,6 +184,8 @@ describe.skipIf(!UNIX_SOCKETS)('Checkouts', () => {
     checkouts.setRepositories([repo('acme-dev/hello-world', root), repo('acme-dev/specs-demo', root)], '2')
     const both = await checkouts.sync()
     expect(both.repositories[1]).toMatchObject({ nameWithOwner: 'acme-dev/specs-demo', state: 'failed', error: { code: 'auth_failed' } })
+    // The folder above them takes its trust from those that are there (workspace-root-trust.ts)
+    expect(checkouts.connected().map(c => [c.nameWithOwner, c.failed])).toEqual([['acme-dev/hello-world', undefined], ['acme-dev/specs-demo', true]])
     expect(existsSync(join(root, 'acme-dev', 'specs-demo'))).toBe(false)
     expect(readdirSync(join(root, 'acme-dev')).filter(n => n.includes('.partial-'))).toEqual([])
   }, 60_000)

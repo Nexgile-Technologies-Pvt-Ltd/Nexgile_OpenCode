@@ -9,7 +9,7 @@ import { restoreTrustedFolders, saveTrustedFolders, untrustAllIn } from './fixtu
 
 let root: string
 let saved: string[]
-let connected: { path: string }[] = []
+let connected: { path: string; failed?: true }[] = []
 
 beforeAll(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'workspace-root-trust-')))
@@ -48,6 +48,19 @@ describe('workspaceRootTrustRule', () => {
     expect(isFolderTrusted(root)).toBe(false)
     addTrustedFolder(join(root, 'acme', 'orca'))
     connected = [{ path: join(root, 'acme', 'orca') }, { path: join(root, 'acme', 'new') }]
+    expect(isFolderTrusted(root)).toBe(false)
+  })
+
+  it('leaves out a repository whose clone failed, until a sync tries it again', () => {
+    const [orca, gate] = [join(root, 'acme', 'orca'), join(root, 'acme', 'unreachable')]
+    connected = [{ path: orca }, { path: gate, failed: true }]
+    setHostFolderTrustRule(workspaceRootTrustRule(root, () => connected))
+    expect(isFolderTrusted(root)).toBe(false)
+    addTrustedFolder(orca)
+    expect(isFolderTrusted(root)).toBe(true)
+    connected = [{ path: orca }, { path: gate }]
+    expect(isFolderTrusted(root)).toBe(false)
+    connected = [{ path: orca, failed: true }, { path: gate, failed: true }]
     expect(isFolderTrusted(root)).toBe(false)
   })
 })
