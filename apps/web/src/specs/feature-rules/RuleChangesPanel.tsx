@@ -233,15 +233,18 @@ export interface RuleChangesListProps {
   onEdit(change: SpecRuleChange): void
 }
 
-function ChangeRow({ change, ...props }: { change: SpecRuleChange } & Omit<RuleChangesListProps, 'list'>) {
+function ChangeRow({ change, criteria, ...props }: { change: SpecRuleChange; criteria: SpecRuleChangeList['criteria'] } & Omit<RuleChangesListProps, 'list'>) {
   const { t } = useTranslation()
   const href = props.hrefOf(change.feature)
   const busy = props.busyId !== null
   const name = ruleLabel(change.rule, 60)
+  // the draft's criterion is a suggestion until somebody accepts it: the text has another one by that number, or none
+  const isAwaited = change.wording !== null && change.landedAt === null && !criteria.some((c) => c.id === change.criterionId && c.text === change.wording)
   return (
     <li className="flex min-w-0 flex-col gap-1 border-t border-border pt-2 first:border-t-0 first:pt-0" data-spec-rule-change={change.id} data-change-status={change.status} data-change-action={change.action} data-criterion={change.criterionId}>
       <p className="min-w-0 break-words">
         <span className="font-medium">{change.criterionId}</span> {change.wording ?? <span className="text-foreground/70">{t('specs.rules.link.criterionGone')}</span>}
+        {isAwaited && <span className="text-foreground/70" data-criterion-awaited=""> {t('specs.rules.link.criterionAwaited')}</span>}
       </p>
       <p className="min-w-0 break-words">
         <span className="font-medium">{t(actionKey(change.action))}</span> <span data-change-rule="">{ruleLabel(change.rule, 300)}</span>{' '}
@@ -302,7 +305,7 @@ export function RuleChangesList({ list, ...props }: RuleChangesListProps) {
           {g.id === 'proposed' && <p className="text-foreground/70">{t('specs.rules.link.proposedHint')}</p>}
           <ul className="flex min-w-0 flex-col gap-2" aria-labelledby={`${id}-${g.id}`}>
             {g.items.map((change) => (
-              <ChangeRow key={change.id} change={change} {...props} />
+              <ChangeRow key={change.id} change={change} criteria={list.criteria} {...props} />
             ))}
           </ul>
         </div>

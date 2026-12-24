@@ -23842,6 +23842,7 @@
   "specs.rules.link.cancel": "Cancel",
   "specs.rules.link.close": "Close",
   "specs.rules.link.criterion": "Criterion",
+  "specs.rules.link.criterionAwaited": "(not in the document yet)",
   "specs.rules.link.criterionGone": "(no longer in the document)",
   "specs.rules.link.dismiss": "Dismiss",
   "specs.rules.link.dismissLabel": "Dismiss the change of {{rule}} by criterion {{criterion}}",

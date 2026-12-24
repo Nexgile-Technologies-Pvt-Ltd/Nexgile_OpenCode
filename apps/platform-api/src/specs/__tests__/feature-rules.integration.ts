@@ -775,6 +775,16 @@ describe('the drafting agent proposes links', () => {
 
     const accepted = await w.call(P.editor, 'PATCH', `${org()}/specs/${spec.id}/rule-changes/${listed.items[0]!.id}`, { status: 'active' })
     expect(SpecRuleChange.parse(accepted.body)).toMatchObject({ status: 'active', source: 'agent' })
+    // accepted before the suggestion with its criterion: it keeps the draft's words, in the feature too, also after another change of the text
+    const said = async () => [(await changes(spec.id)).items.find((i) => i.criterionId === '1.1')!.wording, ruleOf(await rules(feature), 'take card payments').changes.map((c) => c.wording)]
+    expect(await said()).toEqual([LIMIT_500, [LIMIT_500]])
+    const documentId = ((await w.t.admin`select id from spec_documents where spec_id = ${spec.id} and kind = 'requirements'`) as Array<{ id: string }>)[0]!.id
+    await write(documentId, `${await textOfDocument(documentId)}\nA word more.\n`)
+    expect(await said()).toEqual([LIMIT_500, [LIMIT_500]])
+    // the criterion comes, with a word that the person changed: the link follows it from then on
+    const byCard = LIMIT_500.replace('a buyer pays', 'somebody pays')
+    await write(documentId, (await textOfDocument(documentId)).replace('WHEN x THEN the system SHALL y.', byCard))
+    expect(await said()).toEqual([byCard, [byCard]])
     expect((await w.call(P.editor, 'DELETE', `${org()}/specs/${spec.id}/rule-changes/${listed.items[1]!.id}`)).status).toBe(204)
     expect((await rules(feature)).counts).toEqual({ live: 4, changing: 1, retired: 0 })
     const verbs = (await w.t.admin`select verb, source from spec_activity where spec_id = ${spec.id} and verb like 'specs.rule_change.%' order by id`) as Array<{ verb: string; source: string }>

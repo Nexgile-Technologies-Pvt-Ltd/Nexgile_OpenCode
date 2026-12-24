@@ -498,6 +498,13 @@ describe('the Rule changes tab of a spec', () => {
     expect(textOf(list({ items: [] }))).toContain('No criterion is linked to a rule yet.')
   })
 
+  test('a criterion of the draft that nobody accepted yet says so, whether its link was accepted or not', () => {
+    const drafted = { wording: 'The system SHALL take cards up to 900 euros.' }
+    const html = list({ items: [item(drafted), item({ ...drafted, id: id(201), criterionId: '2.1', status: 'proposed', source: 'agent' }), item({ id: id(202) })] })
+    expect(textOf(html).match(/up to 900 euros\. \(not in the document yet\)/g)).toHaveLength(2)
+    expect(html.match(/data-criterion-awaited/g)).toHaveLength(2)
+  })
+
   const form = (o: Partial<Parameters<typeof RuleChangeForm>[0]> = {}) => render(createElement(RuleChangeForm, { criteria: answer().criteria, features: { status: 'ready', value: options(3) }, editing: null, busy: false, error: null, onSave: noop, onCancel: noop, onRetry: noop, ...o }))
   const options = (n: number): FeatureRulesOption[] => (n === 0 ? [] : [{ id: id(100), title: 'Checkout', rules: Array.from({ length: n }, (_, i) => ({ id: id(300 + i), ref: i === 0 ? 'REQ-PAY-001' : null, text: `Rule number ${i} of the shop.` })) }])
 

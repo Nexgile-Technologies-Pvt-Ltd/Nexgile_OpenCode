@@ -46,7 +46,7 @@ import { effectiveRole, findLiveProject } from './authz.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from './collab/materialize.ts'
 import { actorOf, documentResource, OWN_AUDIT, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
 import { ruleDecisions } from './open-points/behaviour-rows.ts'
-import { criterionWords } from './rule-change-rows.ts'
+import { criterionWords, isCriterionOf } from './rule-change-rows.ts'
 import { certaintyOf, countsOf, keyOldEvidence, projectRuleCounts, RULE_CERTAINTY_FLAG, rulesOfFeature, uncertainRules, wordingKey, type Uncertain } from './rule-certainty.ts'
 import { retiredWith } from './retirement/store.ts'
 import { noteRuleIds } from './rule-ids.ts'
@@ -96,6 +96,8 @@ interface LinkRow {
   criterionId: string
   /** The spec's document has no such criterion any more: another one may have its number. */
   criterionGone: boolean
+  /** The words of the criterion when the text last had it, or those of the draft that nobody accepted yet. */
+  criterionText: string
   action: RuleChangeAction
   reason: string | null
   status: 'proposed' | 'active'
@@ -116,7 +118,7 @@ export interface RuleLink extends LinkRow {
 }
 
 const LINK_COLUMNS = (tx: OrgTx) => tx.fragment`
-  c.id, c.rule_id as "ruleId", c.spec_id as "specId", s.slug, s.title, c.criterion_id as "criterionId", c.criterion_gone_at is not null as "criterionGone", c.action, c.reason, c.status, c.landed_at as "landedAt",
+  c.id, c.rule_id as "ruleId", c.spec_id as "specId", s.slug, s.title, c.criterion_id as "criterionId", c.criterion_gone_at is not null as "criterionGone", c.criterion_text as "criterionText", c.action, c.reason, c.status, c.landed_at as "landedAt",
   c.source, c.created_by as "createdBy", c.created_at as "createdAt", s.workflow, s.finished_at as "finishedAt", s.finish_count as "finishCount",
   s.deleted_at is not null as deleted,
   coalesce((select array_agg(distinct i.status) from work_items i where i.org_id = s.org_id and i.spec_id = s.id), '{}') as statuses`
@@ -147,8 +149,13 @@ export async function wordingsOf(tx: OrgTx, links: readonly Pick<RuleLink, 'spec
   return (link) => wordsOf(texts.get(link.specId), link)
 }
 
-type LinkedCriterion = Pick<RuleLink, 'specId' | 'criterionId' | 'criterionGone'>
-const wordsOf = (texts: ReadonlyMap<string, string> | undefined, link: Pick<LinkedCriterion, 'criterionId' | 'criterionGone'>) => (link.criterionGone ? null : (texts?.get(link.criterionId) ?? null))
+type LinkedCriterion = Pick<RuleLink, 'specId' | 'criterionId' | 'criterionGone' | 'criterionText'>
+/** A link may be accepted before the suggestion with its criterion: the text has another one by that number then, or none. */
+const wordsOf = (texts: ReadonlyMap<string, string> | undefined, link: Omit<LinkedCriterion, 'specId'>): string | null => {
+  if (link.criterionGone) return null
+  const inText = texts?.get(link.criterionId) ?? null
+  return link.criterionText && !(inText !== null && isCriterionOf(link.criterionText, inText)) ? link.criterionText : inText
+}
 
 // ── reading the lines ───────────────────────────────────────────────────────
 
@@ -482,7 +489,6 @@ async function ruleSpecs(tx: OrgTx, ids: readonly string[]): Promise<Map<string,
 }
 
 interface SpecLinkRow extends LinkRow {
-  criterionText: string
   ref: string | null
   text: string
   section: FeatureRuleSection
@@ -494,7 +500,7 @@ interface SpecLinkRow extends LinkRow {
 
 async function specLinks(tx: OrgTx, specId: string, changeId: string | null = null): Promise<SpecLinkRow[]> {
   return tx.named('specs.rule_changes.of_spec')<SpecLinkRow>`
-    select ${LINK_COLUMNS(tx)}, c.criterion_text as "criterionText", r.ref, r.text, r.section, r.gone_at as "goneAt", d.id as "documentId", d.name as "documentName", d.title as "documentTitle"
+    select ${LINK_COLUMNS(tx)}, r.ref, r.text, r.section, r.gone_at as "goneAt", d.id as "documentId", d.name as "documentName", d.title as "documentTitle"
     from spec_rule_changes c
     join feature_rules r on r.org_id = c.org_id and r.id = c.rule_id
     join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.deleted_at is null
@@ -507,8 +513,7 @@ async function specLinks(tx: OrgTx, specId: string, changeId: string | null = nu
 const changeJson = (r: SpecLinkRow, texts: ReadonlyMap<string, string> | undefined): SpecRuleChange => ({
   id: r.id,
   criterionId: r.criterionId,
-  // a proposal's criterion may still be a suggestion: the words the agent proposed it for
-  wording: (r.status === 'proposed' && r.criterionText) || wordsOf(texts, r),
+  wording: wordsOf(texts, r),
   action: r.action,
   reason: r.reason,
   status: r.status,

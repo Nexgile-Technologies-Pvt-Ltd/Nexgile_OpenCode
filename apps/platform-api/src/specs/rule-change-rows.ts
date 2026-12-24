@@ -5,10 +5,15 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
-import { followRememberedAnchors, SOURCE_ANCHOR_TEXT_MAX_CHARS, sourceAnchorsOf } from '@nexgile/spec-model'
+import { findSourceAnchor, followRememberedAnchors, SOURCE_ANCHOR_TEXT_MAX_CHARS, sourceAnchorsOf } from '@nexgile/spec-model'
 
 /** The words of a criterion that its link keeps to find it again. */
 export const criterionWords = (text: string | null | undefined): string => Array.from((text ?? '').replaceAll('\u0000', '')).slice(0, SOURCE_ANCHOR_TEXT_MAX_CHARS).join('')
+
+const plain = (text: string): string => (text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(' ')
+
+/** Whether a criterion in the text has the words that its link keeps (cut to `criterionWords`; none in an old link). */
+export const isCriterionOf = (kept: string, inText: string): boolean => plain(inText).startsWith(plain(kept))
 
 /** The kinds of document whose criteria a link names. */
 export const hasLinkedCriteria = (kind: SpecDocumentKind): boolean => kind === 'requirements' || kind === 'bugfix'
@@ -25,8 +30,8 @@ interface Place {
 /**
  * The links of the spec's criteria follow them from the text `previous` to `markdown` (`materializeInTx`, the
  * document's row locked). One whose criterion is gone keeps its last number and words with `criterion_gone_at`, and
- * comes back with its words. A proposal of the drafting agent whose criterion is not in the text yet (a suggestion
- * nobody accepted) keeps the number the draft gave it. Two links never end on one criterion and rule: the second is
+ * comes back with its words. A link of the drafting agent whose criterion is not in the text yet (a suggestion nobody
+ * accepted) keeps the number the draft gave it, whether somebody accepted the link or not. Two links never end on one criterion and rule: the second is
  * left without its criterion.
  */
 export async function followRuleChangesInTx(tx: OrgTx, input: { specId: string; kind: SpecDocumentKind; previous: string; markdown: string }): Promise<void> {
@@ -35,11 +40,20 @@ export async function followRuleChangesInTx(tx: OrgTx, input: { specId: string; 
     from spec_rule_changes where org_id = ${tx.orgId} and spec_id = ${input.specId} order by (criterion_gone_at is not null), created_at, id`
   if (rows.length === 0) return
   const criteria = (markdown: string) => sourceAnchorsOf(markdown, input.kind).filter((a) => a.kind === 'criterion')
-  const moved = followRememberedAnchors(rows, criteria(input.previous), criteria(input.markdown))
+  const before = criteria(input.previous)
+  const after = criteria(input.markdown)
+  const moved = followRememberedAnchors(rows, before, after)
+  const known = new Set(before.map((a) => plain(a.text)))
+  const written = after.filter((a) => !known.has(plain(a.text)))
   const taken = new Set<string>()
   const changes: Array<{ id: string; anchor: string; text: string; gone: boolean }> = []
   rows.forEach((from, i) => {
     let to = moved[i]!
+    if (!from.gone && !before.some((a) => isCriterionOf(from.text, a.text))) {
+      // its criterion can only be one that this change wrote, never the one that has its number until then
+      const now = findSourceAnchor(from.anchor, from.text, written)
+      to = now ? { anchor: now.id, text: now.text, gone: false } : { anchor: from.anchor, text: from.text, gone: false }
+    }
     if (to.gone && from.status === 'proposed') to = { anchor: from.anchor, text: from.text, gone: false }
     const place = `${to.anchor} ${from.ruleId}`
     if (!to.gone && taken.has(place)) to = { anchor: from.anchor, text: from.text, gone: true }

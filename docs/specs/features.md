@@ -171,7 +171,8 @@ criterion does to it:
 
 When the agent drafts or refines the requirements of a spec that names features, it reads their rules and proposes such
 links. They are listed as **Proposed by the agent** and count for nothing until someone presses **Accept**; **Dismiss**
-takes one away. A link stays with its criterion when the document is renumbered or reworded. When the criterion is
+takes one away. You may accept a link before the suggestion with its criterion: it shows the words of the draft and
+"(not in the document yet)" until the criterion is in the text. A link stays with its criterion when the document is renumbered or reworded. When the criterion is
 deleted, the link says that it is no longer in the document, and it decides nothing once the spec is finished. When a
 feature is taken off the spec, its links go with it, and they do not come back when it is chosen again: the dialog
 **Features this spec changes** says how many before you save.
