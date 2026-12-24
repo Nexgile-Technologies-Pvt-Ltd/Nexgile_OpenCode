@@ -205,7 +205,8 @@ export const FILE_TYPES: readonly FileType[] = [
   },
   // ── build and infrastructure ──────────────────────────────────────────────
   { language: 'Gradle', group: 'build', extensions: ['gradle'], index: true, graph: 'groovy' },
-  { language: '.NET project', group: 'build', extensions: ['csproj', 'vbproj', 'fsproj', 'sln', 'slnx'], index: true },
+  // `Directory.Packages.props` holds the version of every package of a system, `Directory.Build.props` what every project shares
+  { language: '.NET project', group: 'build', extensions: ['csproj', 'vbproj', 'fsproj', 'sqlproj', 'props', 'targets', 'sln', 'slnx', 'slnf'], index: true },
   { language: 'CMake', group: 'build', extensions: ['cmake'], names: ['cmakelists.txt'], index: true },
   { language: 'Make', group: 'build', extensions: ['mk'], names: ['makefile', 'justfile'], index: true },
   // `lz4.BUILD` describes a library from elsewhere; `meson.build` and NAnt's files end so too
