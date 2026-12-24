@@ -291,6 +291,7 @@ Step 2: Branching Decision
 CONSTRAINTS:
 - Do NOT reload a skill whose instructions already appear in this conversation.
 - FAILURE to perform this check is an error.
+- Do the check silently: do NOT write that you did it, what it found, or any tag of this section in what the user reads.
 </mandatory_skill_check>
 
 <linked_file_handling>
@@ -307,14 +308,6 @@ CONSTRAINTS:
 - The skill list is already filtered for the current mode: "${escapeXml(currentMode)}".
 - A skill the user mentions as [skill:name] or runs as /name is loaded for you; read its SKILL.md as the message says.
 </context_notes>
-
-<internal_verification>
-This section is for internal control only.
-Do NOT include this section in user-facing output.
-
-After completing the evaluation, internally confirm:
-<skill_check_completed>true|false</skill_check_completed>
-</internal_verification>
 </skills_context>`;
 }
 

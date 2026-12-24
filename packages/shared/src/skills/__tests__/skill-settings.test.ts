@@ -151,6 +151,9 @@ describe('the skill list the agent gets', () => {
     expect(text).toContain(join(dir, 'beta', 'SKILL.md').replace(/\\/g, '/'));
     expect(text).not.toContain('gamma');
     expect(text).not.toContain('delta');
+    // A tag to confirm the check with was written into the answer that people read
+    expect(text).not.toContain('skill_check_completed');
+    expect(text).toContain('Do the check silently');
     // Slash only still counts as a skill the session can read (its uses are counted); Off does not
     expect([...list.skillFiles.values()].sort()).toEqual(['alpha', 'beta', 'gamma']);
     expect(list.summary).toMatchObject({ total: 2, full: 1, nameOnly: 1, notListed: 0 });
