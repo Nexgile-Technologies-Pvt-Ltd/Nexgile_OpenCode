@@ -112,6 +112,11 @@ and the traceability counts them the same way. A document whose sections follow 
 Lines are 1-based in the document's Markdown. A result lists at most 1,000 findings (`omitted` counts the rest), in
 document order. The analysis's own `ears` findings are the EARS linter's again, so only the linter's are listed.
 
+A criterion is asked for what a test can measure: a vague word ("fast", "relevant", "where applicable"), a comparison without a
+number ("faster than the old one"), what nothing can prove ("never fail", "100% of the time"), a time without its unit ("within
+5"), and what is still open ("TBD", "???"). What stands in quotation marks or in code is a name, such as the button "Secure erase",
+and is not judged; neither are "how many" and "that many".
+
 ### Languages
 
 Acceptance criteria are read in English, German and French (LNG-3). One dictionary,

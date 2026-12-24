@@ -13,7 +13,7 @@
  *     edit the file until the user agrees.
  * Pure: no filesystem access.
  */
-import { EARS_LANGUAGES, EDGE_CASE_MESSAGES, plainWords, unavailableChecksNote, VAGUE_HINTS, type EdgeCaseId, type EdgeCaseWords, type SpecLanguage, type VagueKind } from './ears-languages.ts';
+import { EARS_LANGUAGES, EDGE_CASE_MESSAGES, plainWords, unavailableChecksNote, VAGUE_HINTS, vagueWords, type EdgeCaseId, type EdgeCaseWords, type SpecLanguage } from './ears-languages.ts';
 import { lintEarsRequirements, parseEarsStatement, parseRequirementsMd, type AcceptanceCriterion, type EarsLintIssue, type ParsedRequirementsMd, type Requirement } from './ears.ts';
 import type { QualityTopic } from './quality-catalogue.ts';
 import { isQualityTitle, qualityTopicOfVague } from './quality-note.ts';
@@ -445,18 +445,17 @@ export function analyzeRequirements(
     if (/<[^>]+>/.test(c.text)) continue;
     const hits = new Set<string>();
     const { checks } = EARS_LANGUAGES[c.language ?? documentLanguage];
-    for (const [kind, re] of Object.entries(checks.vague ?? {}) as Array<[VagueKind, RegExp]>) {
-      const m = re.exec(c.text);
-      if (m && !hits.has(m[0].toLowerCase())) {
-        hits.add(m[0].toLowerCase());
-        const qualityTopic = qualityTopicOfVague(kind, m[0]);
+    for (const { kind, word } of vagueWords(c.text, c.language ?? documentLanguage)) {
+      if (!hits.has(word.toLowerCase())) {
+        hits.add(word.toLowerCase());
+        const qualityTopic = qualityTopicOfVague(kind, word);
         add({
           category: 'ambiguity',
           severity: 'warning',
           requirementId: req.id,
           criterionId: c.id,
           line: c.line,
-          message: `Criterion ${c.id} uses the vague term "${m[0]}".`,
+          message: `Criterion ${c.id} uses the vague term "${word}".`,
           suggestion: VAGUE_HINTS[kind],
           ...(qualityTopic ? { qualityTopic } : {}),
         });

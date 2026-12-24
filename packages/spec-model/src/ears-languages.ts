@@ -55,7 +55,7 @@ export interface HeadingWords {
 }
 
 /** Why a word cannot be tested, with the hint the analysis gives. */
-export type VagueKind = 'speed' | 'usability' | 'suitability' | 'quality' | 'amount' | 'frequency' | 'open' | 'todo' | 'verb';
+export type VagueKind = 'speed' | 'usability' | 'suitability' | 'quality' | 'amount' | 'frequency' | 'comparison' | 'absolute' | 'unit' | 'open' | 'todo' | 'verb';
 
 export const VAGUE_HINTS: Readonly<Record<VagueKind, string>> = {
   speed: 'give a time limit, e.g. "within 200 ms"',
@@ -64,10 +64,49 @@ export const VAGUE_HINTS: Readonly<Record<VagueKind, string>> = {
   quality: 'give a measurable target',
   amount: 'give a number or a limit',
   frequency: 'give the exact condition or interval',
+  comparison: 'say how much, with a number that a test can measure',
+  absolute: 'nothing can prove this: say how often it may fail, or for how long, and in which period',
+  unit: 'say what is counted, e.g. "within 5 seconds"',
   open: 'list every case explicitly',
   todo: 'list every case explicitly',
   verb: 'describe the concrete response instead of "support/handle/manage"',
 };
+
+/** What stands in quotation marks or in code is a name, such as a button "Secure erase": its words are not the criterion's own. */
+const NAMED = /"[^"\n]{1,80}"|“[^”\n]{1,80}”|„[^“”\n]{1,80}[“”]|«[^»\n]{1,80}»|`[^`\n]{1,80}`/g;
+export const withoutNames = (text: string): string => (/["“„«`]/.test(text) ? text.replace(NAMED, '"x"') : text);
+
+/** "how many" asks for a number and "that many" repeats one: neither leaves it open. */
+const ASKED = /(?<![\p{L}\p{N}])(?:how|wie)\s+$/iu;
+const REPEATED = /(?<![\p{L}\p{N}])(?:that|as|so)\s+$/iu;
+
+/** All vague words of a language in one pattern: most criteria have none, and one search says so. */
+const ANY_VAGUE = new Map<SpecLanguage, RegExp>();
+function anyVague(language: SpecLanguage): RegExp {
+  let any = ANY_VAGUE.get(language);
+  if (!any) {
+    const words = Object.values(EARS_LANGUAGES[language].checks.vague ?? {});
+    any = words.length > 0 ? new RegExp(words.map((w) => `(?:${w.source})`).join('|'), language === 'en' ? 'i' : 'iu') : /(?!)/;
+    ANY_VAGUE.set(language, any);
+  }
+  return any;
+}
+
+/** The words of a criterion that no test can check, the first of each kind. */
+export function vagueWords(text: string, language: SpecLanguage): Array<{ kind: VagueKind; word: string }> {
+  const plain = withoutNames(text);
+  const found: Array<{ kind: VagueKind; word: string }> = [];
+  if (!anyVague(language).test(plain)) return found;
+  for (const [kind, words] of Object.entries(EARS_LANGUAGES[language].checks.vague ?? {}) as Array<[VagueKind, RegExp]>) {
+    for (const match of plain.matchAll(new RegExp(words, `${words.flags}g`))) {
+      const before = plain.slice(0, match.index);
+      if (ASKED.test(before) || (kind === 'amount' && REPEATED.test(before))) continue;
+      found.push({ kind, word: match[0] });
+      break;
+    }
+  }
+  return found;
+}
 
 /** An edge case a requirement's subject usually needs. */
 export type EdgeCaseId = 'invalid-input' | 'failure' | 'empty-state' | 'limits' | 'permissions' | 'concurrency';
@@ -247,13 +286,17 @@ const en: EarsLanguage = {
   stopWords: 'a an the to of and or in on for with by is are be when then if while where shall system user users it its that this as at from into'.split(' '),
   checks: {
     vague: {
-      speed: /\b(fast|quick(ly)?|rapid(ly)?|slow(ly)?|responsive|real[- ]time|instant(ly)?|immediately|promptly)\b/i,
+      speed: /\b(fast|quick(ly)?|rapid(ly)?|slow(ly)?|responsive|real[- ]time|instant(ly)?|immediately|promptly|as soon as possible|asap)\b/i,
       usability: /\b(user[- ]friendly|easy|easily|simple|simply|intuitive(ly)?|seamless(ly)?|clean|nice|modern)\b/i,
-      suitability: /\b(appropriate(ly)?|adequate(ly)?|reasonable|reasonably|suitable|sufficient(ly)?|proper(ly)?|correct(ly)?|as needed|as required|if necessary|where possible|if possible)\b/i,
+      suitability: /\b(appropriate(ly)?|adequate(ly)?|reasonable|reasonably|suitable|sufficient(ly)?|proper(ly)?|correct(ly)?|relevant|as needed|as required|if necessary|(?:if|when|where) (?:possible|applicable)|as (?:applicable|appropriate)|as far as (?:possible|practicable|feasible|reasonable))\b/i,
       quality: /\b(robust|flexible|scalable|efficient(ly)?|reliable|secure(ly)?|optimal|optimi[sz]ed?|best)\b/i,
       amount: /\b(some|several|many|few|various|numerous|(?<!\bat )most|a lot of|large|small|big|huge|minimal|maximal)\b/i,
       frequency: /\b(often|usually|normally|typically|generally|sometimes|frequently|rarely|periodically)\b/i,
-      open: /\b(etc\.?|and so on|and\/or|TBD|TBC|to be (?:decided|defined|confirmed))\b/i,
+      comparison: /\b(?:faster|slower|better|worse|easier|simpler|cheaper|(?:uses?|needs?|takes?) (?:less|fewer)|(?:less|more|fewer)(?: [\w-]+){1,2} than (?:today|now|before|the (?:old|current|previous)))\b(?! than \d)/i,
+      absolute: /\bnever (?:fails?|crash(?:es)?|goes? down)\b|\b100 ?% (?:of the time|available|availability|uptime)|\bat (?:all|any) times?\b/i,
+      // "within 5.", "for 15 THEN": a time or a number of what? A year stands alone.
+      unit: /\b(?:within|for|after|every)\s+(?!(?:19|20)\d\d\b)\d+(?:[.,]\d+)?(?=\s*(?:THEN\b|[;,]\s|[.;]?\s*$))/i,
+      open: /\b(?:etc\.?|and so on|and\/or|TBD|TBC|to be (?:decided|defined|confirmed))\b|\?{2,}/i,
       // A TODO placeholder is written in capitals: "a todo with a title" (a todo-list app) is a word, not a gap
       todo: /\b(TODO|FIXME)\b/,
       verb: /\b(supports?|handles?|manages?)\b/i,
@@ -391,13 +434,16 @@ const de: EarsLanguage = {
     ),
   checks: {
     vague: {
-      speed: word('schnell(?:e[rsnm]?|stens|stmöglich)?|zügig(?:e[rsnm]?)?|rasch(?:e[rsnm]?)?|sofort(?:ige[rsnm]?)?|umgehend(?:e[rsnm]?)?|unverzüglich(?:e[rsnm]?)?|langsam(?:e[rsnm]?)?|zeitnah(?:e[rsnm]?)?|performant(?:e[rsnm]?)?|in echtzeit'),
+      speed: word('schnell(?:e[rsnm]?|stens|stmöglich)?|zügig(?:e[rsnm]?)?|rasch(?:e[rsnm]?)?|sofort(?:ige[rsnm]?)?|umgehend(?:e[rsnm]?)?|unverzüglich(?:e[rsnm]?)?|langsam(?:e[rsnm]?)?|zeitnah(?:e[rsnm]?)?|performant(?:e[rsnm]?)?|in echtzeit|so (?:bald|schnell) wie möglich'),
       usability: word('(?:benutzer|anwender|nutzer)freundlich(?:e[rsnm]?)?|einfach(?:e[rsnm]?)?|leicht(?:e[rsnm]?)?|intuitiv(?:e[rsnm]?)?|nahtlos(?:e[rsnm]?)?|sauber(?:e[rsnm]?)?|schön(?:e[rsnm]?)?|modern(?:e[rsnm]?)?|übersichtlich(?:e[rsnm]?)?|komfortab(?:el|le[rsnm]?)'),
-      suitability: word('angemessen(?:e[rsnm]?)?|geeignet(?:e[rsnm]?)?|passend(?:e[rsnm]?)?|ausreichend(?:e[rsnm]?)?|vernünftig(?:e[rsnm]?)?|ordnungsgemäß(?:e[rsnm]?)?|korrekt(?:e[rsnm]?)?|richtig(?:e[rsnm]?)?|(?:bei|nach) bedarf|(?:falls|wenn) (?:nötig|möglich|erforderlich)|gegebenenfalls|ggf\\.?'),
+      suitability: word('angemessen(?:e[rsnm]?)?|geeignet(?:e[rsnm]?)?|passend(?:e[rsnm]?)?|ausreichend(?:e[rsnm]?)?|vernünftig(?:e[rsnm]?)?|ordnungsgemäß(?:e[rsnm]?)?|korrekt(?:e[rsnm]?)?|richtig(?:e[rsnm]?)?|relevant(?:e[rsnm]?)?|(?:bei|nach) bedarf|(?:falls|wenn|soweit|sofern) (?:nötig|möglich|erforderlich|zutreffend|anwendbar)|gegebenenfalls|ggf\\.?'),
       quality: word('robust(?:e[rsnm]?)?|flexib(?:el|le[rsnm]?)|skalierbar(?:e[rsnm]?)?|effizient(?:e[rsnm]?)?|zuverlässig(?:e[rsnm]?)?|sicher(?:e[rsnm]?)?|optimal(?:e[rsnm]?)?|optimiert(?:e[rsnm]?)?|bestmöglich(?:e[rsnm]?)?'),
       amount: word('einige[rsnm]?|mehrere[rsnm]?|viele[rsnm]?|wenige[rsnm]?(?!\\s+als)|verschiedene[rsnm]?|zahlreiche[rsnm]?|die meisten|groß(?:e[rsnm]?)?|klein(?:e[rsnm]?)?|riesig(?:e[rsnm]?)?'),
       frequency: word('oft|häufig(?:e[rsnm]?)?|üblicherweise|normalerweise|in der regel|meist(?:ens)?|typischerweise|manchmal|gelegentlich(?:e[rsnm]?)?|regelmäßig(?:e[rsnm]?)?|selten(?:e[rsnm]?)?|periodisch(?:e[rsnm]?)?'),
-      open: word('usw\\.?|etc\\.?|und so weiter|und/oder|TBD|noch (?:zu klären|offen|festzulegen)|wird noch (?:geklärt|festgelegt)'),
+      comparison: word('(?:schneller|langsamer|besser|schlechter|einfacher|leichter|günstiger)(?:e[rsnm]?)?(?! als \\d)|(?:weniger|mehr)(?: [\\p{L}-]+){1,2} als (?:heute|bisher|vorher|(?:der|die|das) (?:alte|bisherige|heutige))'),
+      absolute: word('niemals? (?:ausfallen|abstürzen|fehlschlagen)|zu jeder zeit|jederzeit|100 ?% (?:verfügbar|der zeit)'),
+      unit: /(?<!\p{L})(?:innerhalb von|binnen|nach|für|alle|seit)\s+(?!(?:19|20)\d\d(?!\d))\d+(?:[.,]\d+)?(?=\s*(?:[;,]\s|[.;]?\s*$))/iu,
+      open: word('usw\\.?|etc\\.?|und so weiter|und/oder|TBD|noch (?:zu klären|offen|festzulegen)|wird noch (?:geklärt|festgelegt)|\\?{2,}'),
       todo: /\b(TODO|FIXME)\b/,
       verb: word('unterstütz(?:t|en)|behandel(?:t|n)|verwalte[tn]|handhab(?:t|en)'),
     },
@@ -533,13 +579,16 @@ const fr: EarsLanguage = {
     ),
   checks: {
     vague: {
-      speed: word("rapide(?:s|ment)?|vite|immédiat(?:e|s|es)?|immédiatement|instantané(?:e|s|es)?|instantanément|sans délai|dans les meilleurs délais|en temps réel|lente?s?|lentement|réactif|réactive"),
+      speed: word("rapide(?:s|ment)?|vite|immédiat(?:e|s|es)?|immédiatement|instantané(?:e|s|es)?|instantanément|sans délai|dans les meilleurs délais|en temps réel|lente?s?|lentement|réactif|réactive|dès que possible|au plus vite"),
       usability: word('convivia(?:l|le|les|ux)|ergonomiques?|simple(?:s|ment)?|facile(?:s|ment)?|intuiti(?:f|fs|ve|ves|vement)|modernes?|fluides?|agréables?|propres?'),
-      suitability: word("approprié(?:e|s|es)?|adéquat(?:e|s|es)?|adapté(?:e|s|es)?|raisonnables?|suffisant(?:e|s|es)?|suffisamment|convenables?|correct(?:e|s|es|ement)?|si (?:nécessaire|besoin|possible)|au besoin|le cas échéant"),
+      suitability: word("approprié(?:e|s|es)?|adéquat(?:e|s|es)?|adapté(?:e|s|es)?|raisonnables?|suffisant(?:e|s|es)?|suffisamment|convenables?|correct(?:e|s|es|ement)?|pertinent(?:e|s|es)?|si (?:nécessaire|besoin|possible|applicable)|au besoin|le cas échéant|autant que possible|dans la mesure du possible"),
       quality: word('robustes?|flexibles?|évoluti(?:f|fs|ve|ves)|efficaces?|efficacement|performant(?:e|s|es)?|fiables?|sécurisé(?:e|s|es)?|optima(?:l|le|les|ux)|optimisé(?:e|s|es)?|meilleur(?:e|s|es)?'),
       amount: word('quelques|plusieurs|certaine?s|divers(?:es)?|nombreu(?:x|ses)|la plupart|beaucoup|peu de|grande?s?|petite?s?|énormes?'),
       frequency: word('souvent|habituellement|normalement|généralement|en général|parfois|fréquemment|rarement|régulièrement|périodiquement|de temps en temps'),
-      open: word("etc\\.?|et ainsi de suite|et/ou|TBD|à (?:définir|préciser|confirmer|déterminer)"),
+      comparison: word('plus (?:rapides?|vite|lente?s?|faciles?|simples?)(?! que \\d)|mieux|(?:moins|plus) (?:de |d.)[\\p{L}-]+ (?:que |qu.)(?:aujourd.hui|avant|actuellement|(?:le |la |l.)ancien(?:ne)?)'),
+      absolute: word('ne (?:doit )?jamais (?:tomber en panne|échouer)|à tout moment|en permanence|100 ?% (?:du temps|disponible)'),
+      unit: /(?<!\p{L})(?:en moins de|dans les|après|pendant|sous|toutes les|tous les|depuis)\s+(?!(?:19|20)\d\d(?!\d))\d+(?:[.,]\d+)?(?=\s*(?:[;,]\s|[.;]?\s*$))/iu,
+      open: word("etc\\.?|et ainsi de suite|et/ou|TBD|à (?:définir|préciser|confirmer|déterminer)|\\?{2,}"),
       todo: /\b(TODO|FIXME)\b/,
       verb: word('gèrent?|gérer|prend en charge|prennent en charge|prendre en charge|supportent?|supporter'),
     },

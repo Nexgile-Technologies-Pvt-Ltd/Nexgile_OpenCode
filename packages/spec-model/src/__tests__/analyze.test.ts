@@ -65,6 +65,48 @@ describe('analyzeRequirements', () => {
     expect(vague.some((m) => m.startsWith('1.2|') && m.includes('"TODO"'))).toBe(true);
   });
 
+  describe('the words no test can check', () => {
+    const said = (criterion: string) =>
+      analyzeRequirements(`### Requirement 1: Retire a twin\n#### Acceptance Criteria\n1. ${criterion}`).findings.flatMap((f) => /uses the vague term "(.+)"\.$/.exec(f.message)?.[1] ?? []);
+
+    it.each([
+      ['THE platform SHALL store it as soon as possible', 'as soon as possible'],
+      ['THE platform SHALL show relevant messages', 'relevant'],
+      ['THE platform SHALL encrypt messages where applicable', 'where applicable'],
+      ['THE platform SHALL, as far as practicable, keep the history', 'as far as practicable'],
+      ['THE platform SHALL keep retired twins for ??? days', '???'],
+      ['THE platform SHALL be faster than the old one', 'faster'],
+      ['THE platform SHALL use less memory', 'use less'],
+      ['THE platform SHALL never fail', 'never fail'],
+      ['THE platform SHALL be available 100% of the time', '100% of the time'],
+      ['THE platform SHALL answer within 5.', 'within 5'],
+      ['WHEN a device is silent for 15 THEN THE platform SHALL show it as silent', 'for 15'],
+      ['WENN ein Gerät ausfällt, MUSS das System die Daten so schnell wie möglich sichern', 'so schnell wie möglich'],
+      ['WENN ein Gerät schweigt, MUSS das System nach 15 warnen', null],
+      ['WENN ein Gerät schweigt, MUSS das System die Person warnen, spätestens nach 15.', 'nach 15'],
+      ['Das System MUSS schneller antworten als heute', 'schneller'],
+      ["QUAND un appareil se tait, le système DOIT avertir la personne en moins de 5", 'en moins de 5'],
+      ["Le système DOIT chiffrer les messages dans la mesure du possible", 'dans la mesure du possible'],
+    ])('names what is open in "%s"', (criterion, word) => {
+      expect(said(criterion)).toEqual(word === null ? [] : [word]);
+    });
+
+    it.each([
+      'THE platform SHALL delete a retired twin after that many days',
+      'WHILE the export runs THE platform SHALL show how many of the twins are written',
+      'WHEN the user presses "Secure erase" THEN THE platform SHALL overwrite the file 3 times',
+      'THE platform SHALL answer within 5 seconds, and within 1.5 minutes when the store is cold',
+      'THE platform SHALL keep the records of the year for 2027',
+      'IF the file has more rows than the limit THEN THE platform SHALL answer 413',
+      'THE platform SHALL answer faster than 200 ms',
+      'Das System MUSS zeigen, wie viele Geräte schweigen',
+      'WENN die Person „Schnell löschen“ drückt, MUSS das System die Datei löschen',
+      'THE platform SHALL show „Schnell löschen“, «rapide» and `fast` as they are written',
+    ])('says nothing of "%s"', (criterion) => {
+      expect(said(criterion)).toEqual([]);
+    });
+  });
+
   it('finds missing edge cases', () => {
     expect(msgs.some((m) => m.startsWith('missing-edge-case|1|') && m.includes('failure or timeout'))).toBe(true);
     expect(msgs.some((m) => m.startsWith('missing-edge-case|1|') && m.includes('empty state'))).toBe(true);

@@ -1,6 +1,6 @@
 import type { SpecCriterionKind } from "./schema.ts"
 import { plainText } from "./lines.ts"
-import { EARS_LANGUAGES, type SpecLanguage, type TranslatedLanguage } from "../../ears-languages.ts"
+import { EARS_LANGUAGES, vagueWords, withoutNames, type SpecLanguage, type TranslatedLanguage } from "../../ears-languages.ts"
 import { readTranslatedEars, type EarsProblem } from "../../ears-translated.ts"
 
 /**
@@ -63,6 +63,8 @@ interface Word {
 	upper: boolean
 	/** Comes right after a comma or starts the sentence. */
 	opensClause: boolean
+	/** A comma, a full stop or the end follows it. */
+	closes: boolean
 }
 
 function wordsOf(text: string): Word[] {
@@ -75,6 +77,7 @@ function wordsOf(text: string): Word[] {
 			lower: match[0].toLowerCase(),
 			upper: match[0].length > 1 && match[0] === match[0].toUpperCase(),
 			opensClause: words.length === 0 || /[,;:]/.test(between),
+			closes: /^\s*(?:[,;:.)]|$)/.test(text.slice(match.index! + match[0].length)),
 		})
 		previousEnd = match.index! + match[0].length
 	}
@@ -84,6 +87,19 @@ function wordsOf(text: string): Word[] {
 const CONDITIONS = new Set(["while", "when", "if"])
 /** "as if it did not exist" compares, and "even when it is off" says that the condition changes nothing: no clause opens. */
 const NO_CLAUSE_AFTER = new Set(["as", "even"])
+/** "shows when the twin was retired" and "who retired it, and when" say what is shown: no clause opens either. */
+const TELLS = /^(?:show|say|tell|state|note|record|log|name|display|remember|know|see)s?$/
+const ASKS = new Set(["who", "what", "where", "why", "how", "which"])
+
+function opensCondition(words: readonly Word[], at: number): boolean {
+	const word = words[at]!
+	if (!CONDITIONS.has(word.lower)) return false
+	const before = words[at - 1]
+	if (!before || NO_CLAUSE_AFTER.has(before.lower)) return false
+	if (word.upper || word.lower === "while") return true
+	if (word.closes || TELLS.test(before.lower)) return false
+	return !((before.lower === "and" || before.lower === "or") && words.slice(0, at).some((w) => ASKS.has(w.lower)))
+}
 
 /** What the reader found in a German or French criterion, with its code. */
 function translatedFinding(problem: EarsProblem, language: TranslatedLanguage): EarsFinding {
@@ -110,12 +126,12 @@ function translatedFinding(problem: EarsProblem, language: TranslatedLanguage): 
 
 function lintTranslatedEars(raw: string, kind: SpecCriterionKind, language: TranslatedLanguage): EarsFinding[] {
 	const findings: EarsFinding[] = []
-	const { keywords, checks } = EARS_LANGUAGES[language]
+	const { keywords } = EARS_LANGUAGES[language]
 	// a current behaviour describes the defect, so it has no SHALL
 	const reading = kind === "current" ? null : readTranslatedEars(raw, language)
 	if (reading?.problem) findings.push(translatedFinding(reading.problem, language))
-	const text = plainText(raw)
-	const vague = Object.values(checks.vague ?? {}).flatMap((words) => words.exec(text)?.[0] ?? [])
+	const text = plainText(withoutNames(raw))
+	const vague = vagueWords(text, language).map(({ word }) => word)
 	if (vague.length) {
 		findings.push({
 			code: "EARS005",
@@ -141,7 +157,7 @@ const CONTINUES: Record<TranslatedLanguage, RegExp> = {
 export function lintEars(raw: string, kind: SpecCriterionKind, language: SpecLanguage = "en"): EarsFinding[] {
 	if (language !== "en") return lintTranslatedEars(raw, kind, language)
 	const findings: EarsFinding[] = []
-	const text = plainText(raw)
+	const text = plainText(withoutNames(raw))
 	const words = wordsOf(text)
 	const indexes = (word: string) => words.flatMap((w, i) => (w.lower === word ? [i] : []))
 	const shalls = indexes("shall")
@@ -178,7 +194,7 @@ export function lintEars(raw: string, kind: SpecCriterionKind, language: SpecLan
 
 	if (!isCurrent && firstShall !== -1) {
 		const problems: string[] = []
-		const conditionAfter = words.find((w, i) => i > firstShall && CONDITIONS.has(w.lower) && !NO_CLAUSE_AFTER.has(words[i - 1]!.lower))
+		const conditionAfter = words.find((_, i) => i > firstShall && opensCondition(words, i))
 		if (conditionAfter) problems.push(`the ${conditionAfter.lower.toUpperCase()} clause comes after SHALL`)
 		const whileIndex = words.findIndex((w) => w.lower === "while")
 		const triggerIndex = words.findIndex((w) => w.lower === "when" || w.lower === "if")

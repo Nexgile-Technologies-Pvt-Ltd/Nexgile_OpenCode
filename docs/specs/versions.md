@@ -41,6 +41,7 @@ is named to nobody (AGT-2.4).
   system before it came here, taken over with their proof ([history from before Nexgile](past-versions.md), JSY-5). They
   are records, not versions: they cannot be compared or restored.
 
+## Name a version
 
 - Editors, Admins and Owners can name the document's current state (**Name current version**) or give an existing
   version a name, change it, or remove it. Commenters and Viewers can read the history but not name.

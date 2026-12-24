@@ -78,6 +78,22 @@ describe("EARS checks", () => {
 		expect(codes("THE SYSTEM SHALL answer as before if the store is full")).toEqual(["EARS004"])
 	})
 
+	it("EARS004: a question that the response answers is no clause", () => {
+		expect(codes("THE SYSTEM SHALL write who retired a twin, and when, to the audit log")).toEqual([])
+		expect(codes("THE SYSTEM SHALL record who changed the rule and when")).toEqual([])
+		expect(codes("THE SYSTEM SHALL show when the twin was retired")).toEqual([])
+		expect(codes("THE SYSTEM SHALL show who signed WHEN the user opens the page")).toEqual(["EARS004"])
+		expect(codes("THE SYSTEM SHALL show the list when the user opens the page")).toEqual(["EARS004"])
+		expect(codes("THE SYSTEM SHALL keep the draft and warn when the disk is full")).toEqual(["EARS004"])
+	})
+
+	it("a name in quotation marks or in code is no word of the criterion", () => {
+		expect(codes('WHEN a user presses "Fast lane" THEN THE SYSTEM SHALL open it')).toEqual([])
+		expect(codes("WHEN `fast` is set THEN THE SYSTEM SHALL save it")).toEqual([])
+		expect(codes('WHEN x THEN "Order service" SHALL save it')).toEqual([])
+		expect(codes('WHEN a user presses "Lane" THEN THE SYSTEM SHALL open it fast')).toEqual(["EARS005"])
+	})
+
 	it("EARS005: each vague term, as a whole word only", () => {
 		for (const term of [
 			"fast",
