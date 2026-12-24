@@ -199,6 +199,25 @@ describe('CodebaseIndex', () => {
     expect(second.filesRead).toBe(1)
   })
 
+  it('a restart still says when the index last changed, and a change meanwhile is newer', async () => {
+    const first = open({ cacheDir })
+    await first.ensureReady()
+    await first.save()
+    const changedAt = first.status().updatedAt
+    first.dispose()
+    expect(changedAt).toBeNumber()
+    const second = open({ cacheDir })
+    await second.ensureReady()
+    expect(second.filesRead).toBe(0)
+    expect(second.status().updatedAt).toBe(changedAt!)
+    second.dispose()
+    write('src/mail/welcome.js', 'export function sendPasswordReset(user) { return user }\n')
+    await Bun.sleep(2)
+    const third = open({ cacheDir })
+    await third.ensureReady()
+    expect(third.status().updatedAt).toBeGreaterThan(changedAt!)
+  })
+
   it('rebuild re-reads every file and keeps the same answers', async () => {
     const index = open()
     await index.ensureReady()

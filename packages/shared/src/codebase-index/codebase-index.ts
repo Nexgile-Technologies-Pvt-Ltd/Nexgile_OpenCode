@@ -287,6 +287,8 @@ interface PersistedHeader {
   g: Array<[string, FoundContent['reason'], number, number, string?]>
   /** How many files follow. */
   files: number
+  /** When the index last changed (ms since epoch): a program that starts with this copy still says it. */
+  at?: number
 }
 
 interface PersistedFile {
@@ -1653,6 +1655,7 @@ export class CodebaseIndex {
         terms,
         g: [...this.found].map(([rel, f]) => [rel, f.reason, f.size, f.mtimeMs, ...(f.as ? [f.as] : [])] as PersistedHeader['g'][number]),
         files: this.files.size,
+        ...(this.updatedAt ? { at: this.updatedAt } : {}),
       }
       const out = await open(tmp, 'w')
       try {
@@ -1731,6 +1734,7 @@ export class CodebaseIndex {
             if (time !== null) this.found.set(rel, { reason, size, mtimeMs: time, ...(as ? { as } : {}) })
           }
           this.truncated = !!header.truncated
+          if (isSame === null && typeof header.at === 'number') this.updatedAt = header.at
           continue
         }
         const kept = ids
