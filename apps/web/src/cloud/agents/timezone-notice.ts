@@ -9,17 +9,28 @@
  *   gives the agent the person's zone.
  * - **Not now** hides the notice for that workspace in this browser.
  *
+ * The runner takes a change of its preferences only from the workspace's owner (they reach every member's sessions), so
+ * nobody else is offered it (`mayKeepTimeZone`).
+ *
  * Either answer is kept in `nexgile.web.timezoneNotice.v1`, a list of workspace ids: a convenience only, kept on
  * sign-out like the web app's other per-browser choices (`security/clear-browser-data.ts`), since it holds no
  * workspace data. Preferences that do not parse as an object are never offered, so the notice cannot overwrite them.
  */
 import { readStored, writeStored } from '../../host/methods/stored-preference'
 import type { WebPage } from '../../host/methods/types'
+import { channelMinRole } from '../../host/shared-app-host'
 
 export const TIMEZONE_NOTICE_KEY = 'nexgile.web.timezoneNotice.v1'
 
 /** At most this many workspaces are remembered, the latest first. */
 const REMEMBERED = 200
+
+const RANK = { viewer: 0, editor: 1, owner: 2 }
+
+/** Whether the runner takes the time zone from a person with this role in the workspace. */
+export function mayKeepTimeZone(access: keyof typeof RANK | undefined): boolean {
+  return access !== undefined && RANK[access] >= RANK[channelMinRole('preferences:write') ?? 'owner']
+}
 
 /** The preferences file's content as an object: `{}` when empty, null when it does not parse as an object. */
 export function preferencesObject(content: string): Record<string, unknown> | null {

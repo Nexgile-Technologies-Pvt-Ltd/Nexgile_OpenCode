@@ -1,6 +1,6 @@
 /** WEB-12 step 10: when the workspace page offers the browser's time zone, and what Use it writes. */
 import { describe, expect, it } from 'bun:test'
-import { answeredWorkspaces, markAnswered, offersTimeZone, preferencesObject, TIMEZONE_NOTICE_KEY, withTimeZone } from '../timezone-notice'
+import { answeredWorkspaces, markAnswered, mayKeepTimeZone, offersTimeZone, preferencesObject, TIMEZONE_NOTICE_KEY, withTimeZone } from '../timezone-notice'
 
 function memoryPage(refuse = false) {
   const items = new Map<string, string>()
@@ -13,6 +13,15 @@ function memoryPage(refuse = false) {
   } as unknown as Storage
   return { items, page: { storage: () => storage } }
 }
+
+describe('mayKeepTimeZone', () => {
+  it('is the workspace’s owner only: the runner refuses the preferences of an editor or a viewer', () => {
+    expect(mayKeepTimeZone('owner')).toBe(true)
+    expect(mayKeepTimeZone('editor')).toBe(false)
+    expect(mayKeepTimeZone('viewer')).toBe(false)
+    expect(mayKeepTimeZone(undefined)).toBe(false)
+  })
+})
 
 describe('offersTimeZone', () => {
   it('offers the browser’s zone when the preferences name none', () => {

@@ -20,8 +20,8 @@
  *    runs, loads the page again so its screens get the new role too.
  *
  * 6. When the preferences name no time zone, the time zone notice offers the browser's unless it is the workspace's,
- *    once per workspace (WEB-12, `TimeZoneNotice`), to an owner or editor (the runner refuses a viewer's changes), not
- *    in a creation's tab.
+ *    once per workspace (WEB-12, `TimeZoneNotice`), to the workspace's owner (the runner takes its preferences from
+ *    nobody else), not in a creation's tab.
  *
  * `document.title` is `<workspace name> · <organisation name>`.
  *
@@ -63,6 +63,7 @@ import { agentsGonePath, agentsPath } from './agents-model'
 import { firstScreenRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
 import { TimeZoneNotice } from './TimeZoneNotice'
+import { mayKeepTimeZone } from './timezone-notice'
 import { createWorkspaceMenu } from './workspace-menu'
 import { WorkspaceStartup } from './WorkspaceStartup'
 import { workspacesStoreFor } from './workspaces-store'
@@ -385,7 +386,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     return (
       <div className="relative flex h-full w-full flex-col">
         {access === 'viewer' && <ViewOnlyBanner />}
-        {(access === 'owner' || access === 'editor') && !creation && <TimeZoneNotice api={host.api} workspaceId={workspaceId} clock={workspace?.timeZone} />}
+        {mayKeepTimeZone(access) && !creation && <TimeZoneNotice api={host.api} workspaceId={workspaceId} clock={workspace?.timeZone} />}
         <AppBox>
           <WorkspaceAppPage
             connection={() => { throw new Error('the workspace page passes its host') }}

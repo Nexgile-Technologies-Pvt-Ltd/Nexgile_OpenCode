@@ -916,13 +916,12 @@ test.describe('several tabs and several people', () => {
     await expect(banner).toHaveCount(0, { timeout: 60_000 })
     await expect(projectHeading(page)).toBeVisible({ timeout: 60_000 })
     expect(new URL(page.url()).pathname).toBe(`/o/${org.slug}/agents/w/${workspace.id}`)
-    // The top bar follows the banner up: right below the editor's time zone notice when one is offered, else at the top
+    // The top bar follows the banner up, to the top: the time zone is the owner's to change, so an editor is offered none
+    await expect(page.locator('[data-timezone-notice]')).toHaveCount(0)
     await expect.poll(async () => {
-      const notice = await page.locator('[data-timezone-notice]').boundingBox()
-      const top = notice ? notice.y + notice.height : 0
       const bell = (await page.locator('[data-notification-bell]').boundingBox())!
-      return bell.y >= top - 1 && bell.y + bell.height <= top + 56 + 1
-    }, { message: 'the bell in the row right below the time zone notice, or in the top row without one' }).toBe(true)
+      return bell.y >= -1 && bell.y + bell.height <= 56 + 1
+    }, { message: 'the bell in the top row' }).toBe(true)
     await input.fill(text)
     await input.press('Enter')
     await expect(chatTurns(page, 'user', text)).toHaveCount(1, { timeout: 30_000 })
