@@ -211,6 +211,19 @@ test('beside a long organisation name the switcher still shows the role of each 
   expect(cutOff).toEqual([])
 })
 
+test('the short addresses of an organisation lead on: its own to the product last used there, its settings to the first page', async ({ page, org, signInAs }) => {
+  await signInAs(page, 'owner@acme.test', `/o/${org.slug}`)
+  await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/agents`)
+  await page.goto(`/o/${org.slug}/specs`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await page.goto(`/o/${org.slug}/`)
+  await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/specs`)
+  await page.goto(`/o/${org.slug}/settings`)
+  await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/settings/general`)
+  await page.goto('/o/no-such-organisation')
+  await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible()
+})
+
 test('an organisation the person is not in shows the not-found page, the same as one that does not exist', async ({ browser, org, signInAs }) => {
   // A browser of the viewer's own (the test's page is the owner's, who made the organisation)
   const context = await browser.newContext()

@@ -47,6 +47,9 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   workspaceCreation: null,
   // The page's name: OrgSettingsPage
   orgSettings: null,
+  // Addresses that only send the tab on (OrgRedirect): the page they lead to has the title
+  orgHome: null,
+  orgSettingsHome: null,
   specs: 'web.titles.specs',
   oauthConsent: 'web.titles.oauthConsent',
   oauthError: 'web.titles.oauthError',

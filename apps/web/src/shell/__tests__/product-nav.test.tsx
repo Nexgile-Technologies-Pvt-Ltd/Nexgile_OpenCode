@@ -17,7 +17,7 @@ import { I18nextProvider } from 'react-i18next'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { FlagsStore } from '../flags'
-import { lastAreaKey, lastAreaOf, orgSlugOfPath, productAreaOf, rememberArea, rootPathFor } from '../product-area'
+import { lastAreaKey, lastAreaOf, orgHomePathFor, orgSlugOfPath, productAreaOf, rememberArea, rootPathFor } from '../product-area'
 import { ProductLinks, productNavTarget } from '../ProductNav'
 import type { SessionSnapshot, ShellSession } from '../session'
 
@@ -165,6 +165,18 @@ describe('the last product used', () => {
     expect(lastAreaOf(USER.id, ACME.orgId, refusing)).toBeNull()
     expect(() => rememberArea(USER.id, ACME.orgId, 'specs', refusing)).not.toThrow()
     expect(() => rememberArea(USER.id, ACME.orgId, 'specs', null)).not.toThrow()
+  })
+})
+
+describe('orgHomePathFor: where /o/<slug> goes', () => {
+  const flags = (isOn: boolean) => ({ hasAnswer: () => true, load: async () => {}, isOn: () => isOn }) as unknown as FlagsStore
+
+  test('the product last used in that organisation, whichever organisation the session is in; Agents when none is known or Specs is off', async () => {
+    const area = (of: 'agents' | 'specs' | null, isOn = true) => orgHomePathFor(USER.id, BETA, { lastArea: (_user, orgId) => (orgId === BETA.orgId ? of : 'specs'), flags: flags(isOn) })
+    expect(await area('specs')).toBe('/o/beta/specs')
+    expect(await area('agents')).toBe('/o/beta/agents')
+    expect(await area(null)).toBe('/o/beta/agents')
+    expect(await area('specs', false)).toBe('/o/beta/agents')
   })
 })
 

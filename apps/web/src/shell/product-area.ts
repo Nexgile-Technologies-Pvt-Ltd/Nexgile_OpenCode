@@ -12,6 +12,7 @@
  *   organisation's flags not read yet, it reads them first (one `GET /api/v1/orgs/:orgId/flags`); a read that fails
  *   counts as on, as every flag of the web app does (`flags.ts`). Someone who belongs to no organisation and is a
  *   guest of one (SGN-2.2) goes to what it shared with them instead of `/welcome`.
+ * - `orgHomePathFor(userId, org)`: the same choice for one organisation, for its short address `/o/<slug>`.
  */
 import { guestOrgs, type GuestOrgsStore } from '../guest/orgs'
 import { guestHomePath, guestSlugOfPath } from '../guest/paths'
@@ -88,6 +89,17 @@ export interface RootPathDeps {
   lastArea?: (userId: string, orgId: string) => ProductArea | null
   flags?: Pick<FlagsStore, 'hasAnswer' | 'load' | 'isOn'>
   guests?: Pick<GuestOrgsStore, 'load'>
+}
+
+/** Where `/o/<slug>` sends a member: the product they last used in that organisation, else its Agents home. */
+export async function orgHomePathFor(userId: string, org: { orgId: string; slug: string }, deps: RootPathDeps = {}): Promise<string> {
+  const flags = deps.flags ?? flagsStore
+  let area = (deps.lastArea ?? lastAreaOf)(userId, org.orgId) ?? 'agents'
+  if (area === 'specs') {
+    if (!flags.hasAnswer(org.orgId)) await flags.load(org.orgId)
+    if (!flags.isOn(org.orgId, 'specs.enabled')) area = 'agents'
+  }
+  return `/o/${encodeURIComponent(org.slug)}/${area}`
 }
 
 /** Where `/` sends a signed-in person: `homePathFor`, with the last product used in the home organisation. */

@@ -40,10 +40,12 @@ export type ShellRouteName =
   | 'accountTab'
   | 'inbox'
   | 'unsubscribe'
+  | 'orgHome'
   | 'agents'
   | 'agentsNew'
   | 'workspace'
   | 'workspaceCreation'
+  | 'orgSettingsHome'
   | 'orgSettings'
   | 'specs'
   | 'oauthConsent'
@@ -142,6 +144,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'inbox', pattern: '/inbox', page: lazy(() => import('../notifications/InboxPage')), signIn: true, area: 'account' },
   // An email's unsubscribe link (#t=…): works signed out, changes nothing until confirmed
   { name: 'unsubscribe', pattern: '/unsubscribe', page: lazy(() => import('../notifications/UnsubscribePage')), signIn: false, area: 'account' },
+  // The organisation's own address, as its General settings show it: the product the person last used there
+  { name: 'orgHome', pattern: '/o/:orgSlug', page: lazy(() => import('./OrgRedirect').then(module => ({ default: module.OrgHomeRedirect }))), signIn: true, area: 'shell' },
   { name: 'agents', pattern: '/o/:orgSlug/agents', page: AgentsHomePage, signIn: true, area: 'agents' },
   // OPS-16: creating a workspace and the Specs area each have their flag
   { name: 'agentsNew', pattern: '/o/:orgSlug/agents/new', page: NewWorkspacePage, signIn: true, area: 'agents', flag: 'cloud.workspace.create' },
@@ -152,6 +156,7 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'workspaceCreation', pattern: '/o/:orgSlug/agents/w/:workspaceId/creation', page: WorkspaceCreationPage, signIn: true, area: 'frames', fullScreen: true },
   // WEB-07's settings frame: its pages register in settings/pages/index.ts (WEB-07, WEB-16, WEB-17, WEB-18, OPS-07
   // data, PLT-18 sso, SPC pages); PLT-05's install callback lands on its Git page
+  { name: 'orgSettingsHome', pattern: '/o/:orgSlug/settings', page: lazy(() => import('./OrgRedirect').then(module => ({ default: module.OrgSettingsRedirect }))), signIn: true, area: 'settings' },
   { name: 'orgSettings', pattern: '/o/:orgSlug/settings/:page', page: lazy(() => import('../settings/OrgSettingsPage')), signIn: true, area: 'settings' },
   // SPC-16's Specs area: the rest of the address is the area's own (specs/routes.tsx)
   { name: 'specs', pattern: '/o/:orgSlug/specs/*', page: SpecsArea, signIn: true, area: 'specs', flag: 'specs.enabled' },

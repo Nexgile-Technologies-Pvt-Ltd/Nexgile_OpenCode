@@ -28,6 +28,8 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/o/acme/agents/new', 'agentsNew', { orgSlug: 'acme' }],
   ['/o/acme/agents/w/123', 'workspace', { orgSlug: 'acme', workspaceId: '123' }],
   ['/o/acme/agents/w/123/creation', 'workspaceCreation', { orgSlug: 'acme', workspaceId: '123' }],
+  ['/o/acme', 'orgHome', { orgSlug: 'acme' }],
+  ['/o/acme/settings', 'orgSettingsHome', { orgSlug: 'acme' }],
   ['/o/acme/settings/git', 'orgSettings', { orgSlug: 'acme', page: 'git' }],
   ['/o/acme/settings/billing', 'orgSettings', { orgSlug: 'acme', page: 'billing' }],
   ['/o/acme/specs', 'specs', { orgSlug: 'acme', '*': '' }],
@@ -61,7 +63,8 @@ describe('matchShellRoute', () => {
 
   test.each([
     '/does-not-exist',
-    '/o/acme',
+    '/o',
+    '/o/acme/nothing',
     '/o/acme/agents/w',
     '/o/acme/agents/w/123/creation/more',
     '/sign-in/extra',

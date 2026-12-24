@@ -109,6 +109,7 @@ email address. Then it lists **Personal**, marked "Only you", and your organisat
 with your role (the current one checked); then **Settings**, **Start a personal space** if you have none, **Create
 organisation**, **Account** and **Sign out**. Choosing one opens its Agents home and makes it your current one.
 
+The short address of an organisation, `/o/<URL name>`, opens the product you last used there, Agents or Specs.
 The address of an organisation you are not a member of shows "Page not found", the same as an address that does not
 exist.
 
