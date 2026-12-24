@@ -86,6 +86,23 @@ test('a deck fits the side panel, and its card shows its first slides', async ({
   await strip.getByRole('button').nth(0).click()
   await panel.screenshot({ path: testInfo.outputPath('deck-side-panel.png') })
 
+  // Escape with the Export menu open closes the menu, not the deck (#1113)
+  const exportButton = viewer.getByRole('button', { name: 'Export' })
+  await exportButton.click()
+  await expect(window.getByRole('menuitem', { name: /PowerPoint/ })).toBeVisible()
+  await window.keyboard.press('Escape')
+  await expect(window.getByRole('menu')).toHaveCount(0)
+  await expect(viewer).toBeVisible()
+
+  // An export that fails says so in a notice, not only in the button's tooltip
+  await window.evaluate(() => {
+    const toBlob = HTMLCanvasElement.prototype.toBlob
+    HTMLCanvasElement.prototype.toBlob = function (done) { HTMLCanvasElement.prototype.toBlob = toBlob; done(null) }
+  })
+  await exportButton.click()
+  await window.getByRole('menuitem', { name: /slide as PNG/ }).click()
+  await expect(window.locator('[data-sonner-toast]').filter({ hasText: 'Export failed: Could not encode PNG' })).toBeVisible()
+
   // The card: four drawn slides
   const preview = window.getByTestId('artifact-card-preview').first()
   const cardStrip = preview.getByTestId('slides-card-strip')

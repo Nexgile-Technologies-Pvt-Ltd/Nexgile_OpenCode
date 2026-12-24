@@ -15,6 +15,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download, Table2 } from 'lucide-react'
 import { cn } from '../../lib/utils'
+import { usePlatform } from '../../context/PlatformContext'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '../ui/StyledDropdown'
 import { downloadBytes, svgToPng } from '../canvas/canvas-export'
 import { fileStem } from '../canvas/canvas-spec'
@@ -125,6 +126,7 @@ export function ArtifactChart({ spec, scheme = 'light', palette, paper, ink: ink
 
   // ART-36: inside an artifact, its secret check runs before any file is saved
   const gate = useArtifactExportGate()
+  const { onNotifyError } = usePlatform()
   const stem = fileStem(spec.title ?? 'chart', 'chart')
   const exportSvg = () => chartSvgDocument(spec, Math.max(640, Math.round(width)), Math.max(360, height + 80), { ...style, background: ground }, { hidden })
   const run = async (task: () => Promise<void> | void) => {
@@ -133,7 +135,9 @@ export function ArtifactChart({ spec, scheme = 'light', palette, paper, ink: ink
       await gate()
       await task()
     } catch (err) {
-      setError(t('canvas.exportFailed', { message: err instanceof Error ? err.message : String(err) }))
+      const sentence = t('canvas.exportFailed', { message: err instanceof Error ? err.message : String(err) })
+      setError(sentence)
+      onNotifyError?.(sentence)
     }
   }
 

@@ -2358,6 +2358,8 @@ export default function App() {
     onReadFileBinary: (path: string) => window.electronAPI.readFileBinary(path),
     // Print an HTML document to a PDF where the person picks (slide decks)
     onSavePdf: (options: { html: string; defaultFileName: string; title?: string; cssPageSize?: boolean }) => window.electronAPI.savePdfFile(options),
+    // An export menu has no room for a sentence of its own
+    onNotifyError: (message: string) => { toast.error(message) },
     // Reveal a file in the system file manager (Finder on macOS, Explorer on Windows, etc.)
     onRevealInFinder: (path: string) => {
       window.electronAPI.showInFolder(path).catch(() => {})

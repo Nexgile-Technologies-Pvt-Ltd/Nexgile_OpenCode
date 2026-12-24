@@ -43,6 +43,8 @@ export const ArtifactSidePanel = React.forwardRef<HTMLElement, ArtifactSidePanel
     // renamed) keeps it. A tooltip's Escape (it marks the key used) still closes the panel.
     if (hasOpenOverlay()) return
     const target = event.target as HTMLElement
+    // A menu that is drawn outside the panel (the slides' Export) has already closed with this key
+    if (!event.currentTarget.contains(target)) return
     if (event.defaultPrevented && (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return
     event.preventDefault()
     event.stopPropagation()

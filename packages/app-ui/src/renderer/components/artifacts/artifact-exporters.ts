@@ -21,6 +21,7 @@
 import i18n from 'i18next'
 import { toast } from 'sonner'
 import { peekAppHost } from '@/host'
+import { artifactDownloadExtension } from '@nexgile/ui/artifacts/registry'
 import type { ArtifactConfig, ArtifactVersion } from '@nexgile/core/types'
 import { isExportFormatAllowed, type ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
 import { dataExportHasParts } from '@nexgile/shared/artifacts/data'
@@ -177,13 +178,29 @@ export async function runArtifactExport(input: {
 }
 
 /**
- * The export Download runs instead of saving the stored text, or null. An html artifact's source
+ * The export Download runs instead of saving the stored text, by type. An html artifact's source
  * names its styles, fonts and libraries as `kit:` files that only the app can serve, so the saved
  * source opened in a browser was plain unstyled text. Its Download is the offline page (Export →
  * HTML page): every kit file inlined, as the viewer shows it. An app's Download stays its TSX file.
+ * Slides, sheets and the like are stored as JSON that no other program opens: theirs is the file a
+ * person expects, with all of the creation in it. A dashboard's JSON holds its data; which exports it
+ * has depends on its tiles.
  */
+const DOWNLOAD_AS: Partial<Record<string, ArtifactExportFormat>> = {
+  html: 'html',
+  slides: 'pptx',
+  design: 'pdf',
+  sheet: 'xlsx',
+  whiteboard: 'png',
+}
+
 export function downloadExportFormat(type: string): ArtifactExportFormat | null {
-  return type === 'html' ? 'html' : null
+  return DOWNLOAD_AS[type] ?? null
+}
+
+/** The extension of the file that Download gives, which the organisation's export policy names too. */
+export function downloadedExtension(type: string, language?: string): string {
+  return downloadExportFormat(type) ?? artifactDownloadExtension(type, language)
 }
 
 /** Registers every type's formats (ART-36's table). Returns an unregister. */

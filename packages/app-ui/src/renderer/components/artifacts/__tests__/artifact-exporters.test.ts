@@ -5,7 +5,8 @@
 import { afterAll, afterEach, describe, expect, it } from 'bun:test'
 import { DEFAULT_ARTIFACTS_POLICY } from '@nexgile/shared/artifacts/policy'
 import type { ArtifactExportRequest, ArtifactExportResult } from '@nexgile/shared/artifacts/export-formats'
-import { allowedArtifactExportersFor, registerAppArtifactExporters, runArtifactExport } from '../artifact-exporters'
+import { artifactExportFormats } from '@nexgile/shared/artifacts/export-formats'
+import { allowedArtifactExportersFor, downloadedExtension, downloadExportFormat, registerAppArtifactExporters, runArtifactExport } from '../artifact-exporters'
 import { installAppHost, resetAppHostForTests } from '../../../host'
 import { createConsoleLogger } from '../../../host/console'
 import { createTestHost } from '../../../host/test'
@@ -32,6 +33,17 @@ describe('allowedArtifactExportersFor', () => {
   it('offers no CSV for a dashboard with KPIs alone, and leaves other types as they were', () => {
     expect(formats('data', JSON.stringify({ tiles: [{ kind: 'kpi', label: 'Visits', value: 1200 }] }))).toEqual([])
     expect(formats('doc', '# Brief')).toEqual(['doc-md', 'doc-pdf', 'doc-docx', 'doc-html'])
+  })
+})
+
+describe('Download', () => {
+  it('gives a file that other programs open, not the stored JSON', () => {
+    expect(Object.fromEntries(['doc', 'code', 'html', 'svg', 'mermaid', 'slides', 'design', 'sheet', 'whiteboard', 'app'].map(type => [type, downloadedExtension(type, 'python')])))
+      .toEqual({ doc: 'md', code: 'py', html: 'html', svg: 'svg', mermaid: 'mmd', slides: 'pptx', design: 'pdf', sheet: 'xlsx', whiteboard: 'png', app: 'tsx' })
+  })
+
+  it('runs only an export that the type has', () => {
+    for (const type of ['html', 'slides', 'design', 'sheet', 'whiteboard']) expect(artifactExportFormats(type)).toContain(downloadExportFormat(type)!)
   })
 })
 

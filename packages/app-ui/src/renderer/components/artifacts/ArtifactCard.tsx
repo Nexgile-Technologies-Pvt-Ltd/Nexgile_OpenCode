@@ -45,7 +45,7 @@ import {
   StyledDropdownMenuSeparator,
 } from '@/components/ui/styled-dropdown'
 import { artifactTypeIcon, artifactTypeTint } from './artifact-icons'
-import { allowedArtifactExportersFor, downloadExportFormat, runArtifactExport } from './artifact-exporters'
+import { allowedArtifactExportersFor, downloadedExtension, downloadExportFormat, runArtifactExport } from './artifact-exporters'
 import { ArtifactExportMenuItems } from './ArtifactExportMenu'
 import { useArtifactShareMenu } from './useArtifactShareMenu'
 import { STYLED_EXPORT_MENU_PARTS, copyArtifactToClipboard } from './artifact-export-ui'
@@ -240,7 +240,7 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
   const extension = artifactDownloadExtension(type, config?.language)
   const download = React.useCallback(async () => {
     if (content === null || !activeWorkspaceId) return
-    // A page downloads as the offline page, never its kit: source (opened in a browser it had no styles)
+    // A page as the offline page, a sheet as a workbook: a file that opens elsewhere (`downloadExportFormat`)
     const asExport = downloadExportFormat(type)
     if (asExport) {
       await runArtifactExport({ workspaceId: activeWorkspaceId, artifact: { id: card.id, type: type as ArtifactConfig['type'] }, version: card.version, format: asExport, destination: 'download' })
@@ -263,7 +263,7 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
   // ART-37: the formats the policy offers; read-only while artifacts are off
   const policy = useArtifactsPolicy()
   const exporters = allowedArtifactExportersFor(type, policy, config?.language, content)
-  const canDownload = isExportFormatAllowed(policy, extension)
+  const canDownload = isExportFormatAllowed(policy, downloadedExtension(type, config?.language))
   const writable = policy.enabled && (policy.allowedTypes as string[]).includes(type)
   // ART-41: Send a copy… and Publish to Claude, of the version the card shows
   const shareMenu = useArtifactShareMenu(activeWorkspaceId, config, card.version)

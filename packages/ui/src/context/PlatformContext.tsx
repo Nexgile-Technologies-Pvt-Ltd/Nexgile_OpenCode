@@ -153,6 +153,12 @@ export interface PlatformActions {
    * No-op on non-macOS platforms or in web viewer.
    */
   onSetTrafficLightsVisible?: (visible: boolean) => void
+
+  /**
+   * Say in a notice that something the person asked for did not work, where the control itself has
+   * no room for a sentence (an export menu). Absent: the control's tooltip is all there is.
+   */
+  onNotifyError?: (message: string) => void
 }
 
 const PlatformContext = createContext<PlatformActions>({})

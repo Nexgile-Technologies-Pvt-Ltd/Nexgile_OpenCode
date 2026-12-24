@@ -79,7 +79,7 @@ import {
 import { ArtifactViewActionsContext, type ArtifactViewActions } from './artifact-view-context'
 import { artifactTypeIcon, artifactTypeTint } from './artifact-icons'
 import { selectionKindFor } from '@nexgile/shared/artifacts/selection'
-import { allowedArtifactExportersFor, checkArtifactMayLeave, downloadExportFormat, runArtifactExport } from './artifact-exporters'
+import { allowedArtifactExportersFor, checkArtifactMayLeave, downloadedExtension, downloadExportFormat, runArtifactExport } from './artifact-exporters'
 import { ArtifactExportMenuItems } from './ArtifactExportMenu'
 import { useArtifactShareMenu } from './useArtifactShareMenu'
 import { STYLED_EXPORT_MENU_PARTS, copyArtifactToClipboard } from './artifact-export-ui'
@@ -738,7 +738,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   const download = React.useCallback(async () => {
     if (!activeWorkspaceId || !config) return
-    // A page downloads as the offline page, never its kit: source (opened in a browser it had no styles)
+    // A page as the offline page, a sheet as a workbook: a file that opens elsewhere (`downloadExportFormat`)
     const asExport = downloadExportFormat(config.type)
     if (asExport) {
       await runArtifactExport({ workspaceId: activeWorkspaceId, artifact: config, version: viewing ?? config.currentVersion, format: asExport, destination: 'download' })
@@ -829,7 +829,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   // ART-37: the formats the policy offers, and read-only while artifacts are off (or the type is not allowed)
   const policy = useArtifactsPolicy()
   const exporters = React.useMemo(() => (config ? allowedArtifactExportersFor(config.type, policy, config.language, content) : []), [config, policy, content])
-  const canDownload = config ? isExportFormatAllowed(policy, artifactDownloadExtension(config.type, config.language)) : false
+  const canDownload = config ? isExportFormatAllowed(policy, downloadedExtension(config.type, config.language)) : false
   const writable = !!config && policy.enabled && (policy.allowedTypes as string[]).includes(config.type)
   const runExport = React.useCallback(async (id: string, destination: ArtifactExportDestination = 'download') => {
     if (!activeWorkspaceId || !config || !shown || content === null) return
@@ -1233,7 +1233,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               parts={STYLED_EXPORT_MENU_PARTS}
               artifact={config}
               exporters={exporters}
-              download={canDownload ? { extension: artifactDownloadExtension(config.type, config.language), run: () => void download() } : undefined}
+              download={canDownload && !downloadExportFormat(config.type) ? { extension: artifactDownloadExtension(config.type, config.language), run: () => void download() } : undefined}
               disabled={content === null}
               onExport={(id, destination) => void runExport(id, destination)}
               {...shareMenu}

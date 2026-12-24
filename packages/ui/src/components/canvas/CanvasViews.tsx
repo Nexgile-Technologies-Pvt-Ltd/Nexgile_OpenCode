@@ -101,7 +101,7 @@ export function CanvasExportMenu({ canvas, images, frameIndex, variant = 'block'
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const slides = canvas.kind === 'slides'
-  const { onSavePdf } = usePlatform()
+  const { onSavePdf, onNotifyError } = usePlatform()
   // ART-36: inside an artifact, its secret check runs before any file is saved
   const gate = useArtifactExportGate()
 
@@ -114,11 +114,13 @@ export function CanvasExportMenu({ canvas, images, frameIndex, variant = 'block'
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       console.error('[canvas] export failed:', err)
-      setError(t('canvas.exportFailed', { message }))
+      const sentence = t('canvas.exportFailed', { message })
+      setError(sentence)
+      onNotifyError?.(sentence)
     } finally {
       setBusy(false)
     }
-  }, [t, gate])
+  }, [t, gate, onNotifyError])
 
   const label = error ?? (busy ? t('canvas.exporting') : t('canvas.export'))
   return (

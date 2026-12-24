@@ -71,7 +71,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { artifactTypeIcon } from './artifact-icons'
-import { allowedArtifactExportersFor, downloadExportFormat, runArtifactExport } from './artifact-exporters'
+import { allowedArtifactExportersFor, downloadedExtension, downloadExportFormat, runArtifactExport } from './artifact-exporters'
 import { ArtifactExportMenuItems } from './ArtifactExportMenu'
 import { useArtifactShareMenu } from './useArtifactShareMenu'
 import { useSharedArtifactDrop } from './ArtifactShare'
@@ -697,7 +697,7 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
   const shownContent = partsContent?.version === artifact.currentVersion ? partsContent.content : null
   const exporters = allowedArtifactExportersFor(artifact.type, policy, artifact.language, shownContent)
   const extension = artifactDownloadExtension(artifact.type, artifact.language)
-  const canDownload = isExportFormatAllowed(policy, extension)
+  const canDownload = isExportFormatAllowed(policy, downloadedExtension(artifact.type, artifact.language))
   // ART-41: Send a copy… and Publish to Claude, of the current version
   const shareMenu = useArtifactShareMenu(workspaceId, artifact, artifact.currentVersion)
   // ART-37: read-only while artifacts are off (or its type is not allowed): no rename or duplicate
@@ -718,7 +718,7 @@ function GalleryItemMenu({ artifact, workspaceId, onOpen, onRename, onDelete, cl
       .then(copy => toast.success(t('artifacts.viewer.duplicated', { name: copy.name })))
       .catch(fail('artifacts.viewer.duplicateFailed'))
   const download = async () => {
-    // A page downloads as the offline page, never its kit: source (opened in a browser it had no styles)
+    // A kind with a file of its own downloads as that file (a page, a workbook, slides …); the rest as stored
     const asExport = downloadExportFormat(artifact.type)
     if (asExport) {
       await runArtifactExport({ workspaceId, artifact, version: artifact.currentVersion, format: asExport, destination: 'download' })
