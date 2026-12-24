@@ -366,7 +366,8 @@ a solution of **Power Platform**, and the contents of **SAP**'s tables from abap
 - **The words are the file's text.** An update set holds XML inside XML and a solution is an archive, so a line of the file says
   nothing. For the search, for `read_code_file_as_rules` and for the evidence of a rule the file *is* its words
   (`textOfFile`, `exports/words.ts`), and every line number is one of theirs. That is the difference to
-  [processes](#processes-and-decision-tables-in-words), whose lines are those of the file. A link to the file therefore has no line.
+  [processes](#processes-and-decision-tables-in-words), whose lines are those of the file. A link to the file therefore has no line. In an
+  answer of the agent, where only the path is known, an `.xml` file is told by the name ServiceNow gives it (`sys_….xml`).
 - **One paragraph for each object**, with a head such as `## Business rule "Stop large requests" on Purchase request
   (u_purchase_request) [custom, sys_script ab78ce56…]`, then `When:`, `Then:`, `Message:`, the steps of a workflow or a flow, and
   the program of a rule. The object is a symbol with the lines of its paragraph. In the brackets stand where it comes from

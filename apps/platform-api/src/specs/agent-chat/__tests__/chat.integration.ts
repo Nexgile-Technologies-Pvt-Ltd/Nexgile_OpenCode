@@ -942,6 +942,12 @@ describe('an answer that ends', () => {
     expect(message.citations).toMatchObject([{ kind: 'code', path: 'src/issue.js', line: 6, url: `https://github.test/${repoFullName}/blob/${COMMIT}/src/issue.js#L6` }])
   })
 
+  test("an export of a platform is cited as a file: the line is one of its words, and the file has other ones (DBR-9)", async () => {
+    const files = ['now/sys_remote_update_set_buying.xml', 'crm/Purchasing_1_2_0_5.zip', 'sap/t169g.tabu.json']
+    const { message } = await answered(P.editor, files.map((path) => `[code:${repoFullName}/${path}:5]`).join(' and '), { commits: new Map([[repoFullName.toLowerCase(), COMMIT]]) })
+    expect(message.citations.map((c) => (c.kind === 'code' ? [c.path, c.line, c.url] : c.kind))).toEqual(files.map((path) => [path, null, `https://github.test/${repoFullName}/blob/${COMMIT}/${path}`]))
+  })
+
   test('a code citation without the commit links the default branch; the person who cannot read a document gets no link to it', async () => {
     const { message } = await answered(P.editor2, `See [code:${repoFullName}/README.md] and [doc:${otherDocId}#x].`)
     expect(message.citations.map((c) => (c.kind === 'code' ? c.url : c.kind))).toEqual([`https://github.test/${repoFullName}/blob/main/README.md`])

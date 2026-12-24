@@ -188,7 +188,7 @@ export async function resolveCitations(tx: OrgTx, who: CitationReader, parsed: r
         dropped.add(c.marker)
         continue
       }
-      citations.push({ kind: 'code', marker: c.marker, repository: fitText(cited.repository.fullName, 200), path: cited.path, line: c.line, ...(release ? { release: release.read.release } : {}), url })
+      citations.push({ kind: 'code', marker: c.marker, repository: fitText(cited.repository.fullName, 200), path: cited.path, line: isExportedPlace(cited.path) ? null : c.line, ...(release ? { release: release.read.release } : {}), url })
     }
   }
   return { citations, dropped }

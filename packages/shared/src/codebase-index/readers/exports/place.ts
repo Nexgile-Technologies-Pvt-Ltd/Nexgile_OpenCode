@@ -17,9 +17,14 @@ export function objectLabel(what: string, name: string, id: string, day: string 
 
 const OBJECT_RE = /^\p{Lu}[^"]* "[^"]*" \(\S+ [^()]+(?:\)|…)$/u
 
+/** The names ServiceNow gives its own files: an update set, the records of a table that starts with `sys`, and an application in Git. */
+const SERVICENOW_FILE_RE = /(?:^|\/)sys(?:_|auto_|event_|rule_)[\w-]+\.xml$/i
+
 /**
  * Whether lines of the file at `path` are lines of an export's words: the file itself has others, so a link to it names none,
- * and nothing of it is a routine. `object`: what the evidence says that they belong to (`objectLabel`).
+ * and nothing of it is a routine. `object`: what the evidence says that they belong to (`objectLabel`), null when it says
+ * nothing. Without it (a link in an answer) an `.xml` file is told by the name that ServiceNow gives it: a file that was
+ * renamed is taken for code.
  */
 export const isExportedPlace = (path: string, object?: string | null): boolean =>
-  /\.(?:zip|tabu\.json)$/i.test(path) || (/\.xml$/i.test(path) && OBJECT_RE.test(object ?? ''))
+  /\.(?:zip|tabu\.json)$/i.test(path) || (/\.xml$/i.test(path) && (object === undefined ? SERVICENOW_FILE_RE.test(path) : OBJECT_RE.test(object ?? '')))

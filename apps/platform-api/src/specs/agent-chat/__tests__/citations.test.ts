@@ -36,6 +36,8 @@ describe('codeUrl', () => {
   test("the export of a platform opens as a file, without a line: a citation names a line of its words (DBR-9)", () => {
     expect(codeUrl(repo, 'crm/Purchasing_1_2_0_5.zip', 13, COMMIT)).toBe(`https://github.com/acme/app/blob/${COMMIT}/crm/Purchasing_1_2_0_5.zip`)
     expect(codeUrl(repo, 'sap/data/t169g.tabu.json', 6, COMMIT)).toBe(`https://github.com/acme/app/blob/${COMMIT}/sap/data/t169g.tabu.json`)
+    expect(codeUrl(repo, 'now/sys_remote_update_set_buying.xml', 5, COMMIT)).toBe(`https://github.com/acme/app/blob/${COMMIT}/now/sys_remote_update_set_buying.xml`)
+    expect(codeUrl(repo, 'mapper/OrderDao.xml', 5, COMMIT)).toBe(`https://github.com/acme/app/blob/${COMMIT}/mapper/OrderDao.xml#L5`)
   })
 
   test('only http(s) repositories; too long a link is none', () => {

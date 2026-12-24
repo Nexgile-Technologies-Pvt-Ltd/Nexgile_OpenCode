@@ -28,6 +28,13 @@ describe('a place in an export', () => {
     expect(isExportedPlace('now/set.xml', objectLabel('Service level', 'P1', ID, null))).toBe(true)
   })
 
+  it("ServiceNow's own file names are enough where no object is known, as for a link in an answer", () => {
+    for (const path of ['exports/servicenow/sys_remote_update_set_ab78ce56.xml', 'now/sys_script.xml', 'update/sys_ui_policy_8a1f.xml', 'sysauto_script.xml', 'sysevent_email_action.xml', 'SYSRULE_ASSIGNMENT.XML']) expect([path, isExportedPlace(path)]).toEqual([path, true])
+    for (const path of ['pom.xml', 'mapper/OrderDao.xml', 'config/system.xml', 'syslog.xml', 'sys_script/readme.md', 'src/sys_script.ts']) expect([path, isExportedPlace(path)]).toEqual([path, false])
+    // evidence says what its lines belong to: without an object they are lines of code
+    expect(isExportedPlace('now/sys_script.xml', null)).toBe(false)
+  })
+
   it('no routine of code is one', () => {
     for (const routine of [null, undefined, '', 'mayRefund', 'Refunds.mayRefund(order: Order, days: number)', 'PayrollRun (class)', 'test "a rule" (async () => {', 'Order approval', 'onSave("x") (y)']) expect([routine, isExportedPlace('config/spring.xml', routine)]).toEqual([routine, false])
     expect(isExportedPlace('src/a.ts', objectLabel('Business rule', 'A', ID, null))).toBe(false)
