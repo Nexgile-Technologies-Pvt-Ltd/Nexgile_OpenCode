@@ -220,7 +220,7 @@ test('HTML of a page or an office program keeps what it says: powers, code, boxe
       '<ul><li><input type="checkbox" checked disabled> kept</li><li><input type="checkbox" disabled> open <img class="emoji" alt="🚀" src="https://example.test/r.png"></li></ul><!--EndFragment--></body></html>',
     ].join(''),
   })
-  const read = 'Paste below this line.\n\nAt most 10⁶ readings of m² for each t\\_max, the 5th too\n\n```sh\ndocker compose up -d\n  curl http://localhost:8080\n```\n\n- [x] kept\n- [ ] open 🚀\n\nSecond paragraph.\n'
+  const read = 'Paste below this line.\n\nAt most 10⁶ readings of m² for each t_max, the 5th too\n\n```sh\ndocker compose up -d\n  curl http://localhost:8080\n```\n\n- [x] kept\n- [ ] open 🚀\n\nSecond paragraph.\n'
   await untilStored(team, documentId, md => md.includes(read), 'the page as it reads')
   await expect(page.locator('[data-paste-refused]')).toHaveCount(0)
 

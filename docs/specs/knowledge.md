@@ -1074,8 +1074,8 @@ the image. Everyone who can see the file sees it.
   my text** or **Keep their text**.
 - A correction belongs to this version of the file. It stays when the file is read again after an improvement of Nexgile. A new
   version is read anew, and a note names the pages that were corrected in the version before.
-- A correction is checked like any text. One that looks like it holds a password or a key, or personal data your
-  organisation refuses, is not saved. A page can have at most 100,000 characters.
+- A correction is checked like any text. One that looks like it holds a password or a key (a line such as
+  `Password: …` too, as it is hidden when the page is read), or personal data your organisation refuses, is not saved. A page can have at most 100,000 characters.
 
 ## Very long files
 

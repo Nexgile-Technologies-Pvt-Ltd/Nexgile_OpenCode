@@ -30,7 +30,7 @@ import { createLogger } from '../utils/debug.ts';
 import { ARTIFACT_SECRET_RULES, credentialLines, credentialsInText, HIDDEN_SECRET_LINE, NAMED_PASSWORD, namedPasswordLines, PLACEHOLDER_PASSWORD, URL_CREDENTIAL, URL_USERINFO, type CredentialLines } from './secret-patterns.ts';
 import { ArtifactStoreError, readArtifactVersion } from './store.ts';
 
-export { ARTIFACT_SECRET_RULES, type ArtifactSecretRule } from './secret-patterns.ts';
+export { ARTIFACT_SECRET_RULES, NAMED_PASSWORD, namedPasswordLines, type ArtifactSecretRule } from './secret-patterns.ts';
 
 const log = createLogger('artifact-secrets');
 

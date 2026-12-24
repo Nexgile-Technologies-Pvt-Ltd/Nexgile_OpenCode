@@ -15,7 +15,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_PAGE_TEXT_MAX_CHARS, type KnowledgeScan, type KnowledgeScanBody, type KnowledgeScans, type KnowledgeScanText } from '@nexgile/platform-client'
-import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+import { findSecretsInContent, NAMED_PASSWORD, namedPasswordLines } from '@nexgile/shared/artifacts/secret-check'
 import { findPersonalData } from '@nexgile/shared/personal-data'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
@@ -77,11 +77,15 @@ export async function readScan(tx: OrgTx, fileId: string, page: number): Promise
   return textJson(file.currentVersion, await scanOf(tx, { fileId, version: file.currentVersion }, page))
 }
 
-/** The words as they may be stored. */
+/**
+ * The words as they may be stored. A page is somebody else's text, so a line that says a password next to its name is
+ * refused too, as it is hidden when the page is read (`hide-secrets.ts`): else a correction would bring it back.
+ */
 async function checkedText(tx: OrgTx, text: string): Promise<string> {
   const written = text.replace(/\u0000/g, '').replace(/\r\n?/g, '\n').trim()
   const found = findSecretsInContent(written)[0]
-  if (found) throw new ApiError('secret_in_page', undefined, { details: { rule: found.rule } })
+  const rule = found?.rule ?? (namedPasswordLines(written.split('\n')).length > 0 ? NAMED_PASSWORD.id : undefined)
+  if (rule) throw new ApiError('secret_in_page', undefined, { details: { rule } })
   return enforceText(tx, written, KNOWLEDGE_PAGE_TEXT_MAX_CHARS)
 }
 

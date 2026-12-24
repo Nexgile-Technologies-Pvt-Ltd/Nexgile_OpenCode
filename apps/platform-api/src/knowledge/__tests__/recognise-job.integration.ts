@@ -722,6 +722,9 @@ describe('a person corrects a page (DRD-5.3)', () => {
     script = () => 'Scripted words'
     const u = await add('limits.pdf', scans(2))
     expect(code(await correct(P.editor, u.fileId, 1, `aws_access_key_id = ${AWS_KEY}`))).toEqual([422, 'secret_in_page', undefined])
+    // the page is somebody else's text: the line that is hidden when it is read does not come back by a correction
+    const named = await correct(P.editor, u.fileId, 1, 'Test bench\nPassword: Kx7-tr9pQ2z')
+    expect([...code(named), (named.body as { error: { details: { rule: string } } }).error.details.rule]).toEqual([422, 'secret_in_page', undefined, 'secret.named-password'])
     w.deps.config.knowledge.extractMaxChars = 100
     try {
       expect((await correct(P.editor, u.fileId, 1, 'x'.repeat(87))).status).toBe(413)
@@ -729,6 +732,7 @@ describe('a person corrects a page (DRD-5.3)', () => {
     } finally {
       w.deps.config.knowledge.extractMaxChars = 2_000_000
     }
+    expect((await correct(P.editor, u.fileId, 2, 'Password: see the safe')).status).toBe(200)
   })
 
   test('personal data: refused and hidden as the policy says; what it asks about is listed on the file, and not any more once it is gone', async () => {
