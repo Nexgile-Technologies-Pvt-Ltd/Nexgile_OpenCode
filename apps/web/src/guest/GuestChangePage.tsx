@@ -22,7 +22,7 @@ import { ChangeStateBadge, CostFacts, EffectView, Words, type ChangesClient } fr
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../specs/components/parts'
 import { Fact } from '../specs/releases/parts'
 import { useVersionTimes } from '../specs/versions/parts'
-import { GuestName } from './GuestSigning'
+import { GuestName } from './GuestName'
 import type { GuestOrg } from './orgs'
 import { guestDocumentPath, guestHomePath } from './paths'
 import { GUEST_RECHECK_MS } from './recheck'

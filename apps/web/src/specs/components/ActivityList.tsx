@@ -553,10 +553,14 @@ function programmeKey(entry: SpecActivityEntry): string | undefined {
 }
 
 /** The sentence of one entry: an i18n key and its values (names already cut to 80 characters). */
-export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, t: (key: string) => string): ActivityWords {
+export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string): ActivityWords {
   const someone = t('specs.project.activity.someone')
   const sourceKey = SOURCE_KEYS[entry.source]
-  const actor = sourceKey ? t(sourceKey) : shortName((entry.actorUserId && lookup.person(entry.actorUserId)) || someone)
+  const own = shortName((entry.actorUserId && lookup.person(entry.actorUserId)) || entry.actorName || someone)
+  // SGN-8: what a deputy approved, sent back or reopened reads with both names
+  const forWhom = typeof entry.data.forUserId === 'string' ? entry.data.forUserId : null
+  const name = forWhom ? t('specs.deputies.nameFor', { name: own, person: shortName(lookup.person(forWhom) || someone) }) : own
+  const actor = sourceKey ? t(sourceKey) : entry.guest ? t('specs.guests.nameWithMark', { name, domain: entry.guest.domain }) : name
   const values: Record<string, string> = { actor }
   if (entry.objectType === 'user') values.person = shortName(lookup.person(entry.objectId) || someone)
   const aboutPhase = entry.verb.startsWith('specs.phase.') && !PLAN_PHASE_VERBS.has(entry.verb)
@@ -622,7 +626,7 @@ export function ActivityList({ snapshot, lookup, now, onLoadMore, onRetry }: { s
       {snapshot.status === 'ready' && snapshot.items.length > 0 && (
         <ol role="list" className="py-1">
           {snapshot.items.map((entry) => {
-            const words = activityWords(entry, lookup, key => t(key))
+            const words = activityWords(entry, lookup, (key, values) => t(key, values))
             return (
               <li key={entry.id} className="group grid grid-cols-[0.75rem_minmax(0,1fr)] gap-3 px-4 sm:px-5" data-activity-verb={entry.verb}>
                 <span aria-hidden="true" className="relative flex justify-center before:absolute before:inset-y-0 before:w-px before:bg-border group-first:before:top-6 group-last:before:bottom-auto group-last:before:h-6 group-only:before:hidden">

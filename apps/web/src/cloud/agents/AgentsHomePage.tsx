@@ -262,7 +262,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
               <FolderGit2 aria-hidden="true" className="size-6" strokeWidth={1.75} />
             </div>
             <div className="flex max-w-md flex-col gap-2">
-              <h2 id="agents-empty-heading" className="text-xl font-semibold tracking-tight sm:text-2xl">{t('cloud.agents.empty.title')}</h2>
+              <h2 id="agents-empty-heading" className="text-xl font-semibold tracking-tight sm:text-2xl">{mayCreate ? t('cloud.agents.empty.title') : t('cloud.agents.empty.titleNoCreate')}</h2>
               <p className="text-label text-muted-foreground sm:text-copy">{mayCreate ? t('cloud.agents.empty.description') : t('cloud.agents.empty.descriptionNoCreate')}</p>
             </div>
             {mayCreate && <NewWorkspaceButton orgSlug={org.slug} enabled={createOn} />}

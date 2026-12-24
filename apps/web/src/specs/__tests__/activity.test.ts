@@ -21,7 +21,7 @@ function entry(overrides: Partial<SpecActivityEntry>): SpecActivityEntry {
 }
 
 const say = (e: SpecActivityEntry) => {
-  const words = activityWords(e, lookup, key => en(key))
+  const words = activityWords(e, lookup, (key, values) => en(key, values))
   return en(words.key, words.values)
 }
 
@@ -40,6 +40,19 @@ describe('activityWords', () => {
     // a key that is no key is not shown, and a rule linked to a test case needs none
     expect(words('work_item.created', { item: '<b>' })).toBe('Alice made a change')
     expect(words('test_case.rule_linked')).toBe('Alice linked a test case to a rule')
+  })
+
+  test('SGN-2: somebody in no list of the project (a guest, a person who left) reads by the name in the entry; a guest as one', () => {
+    const approved = { verb: 'specs.phase.approval_added', objectType: 'spec', objectId: SPEC, data: { phase: 'requirements' }, actorUserId: '00000000-0000-4000-8000-0000000000e9' }
+    expect(say(entry({ ...approved, actorName: 'Cora Customer', guest: { domain: 'client.test' } }))).toBe('Cora Customer (guest, client.test) approved requirements.md of Dark mode toggle')
+    expect(say(entry({ ...approved, actorName: 'Lena Left' }))).toBe('Lena Left approved requirements.md of Dark mode toggle')
+    expect(say(entry(approved))).toBe('Someone approved requirements.md of Dark mode toggle')
+  })
+
+  test('SGN-8: what a deputy did reads with both names', () => {
+    const approved = { verb: 'specs.phase.approval_added', objectType: 'spec', objectId: SPEC }
+    expect(say(entry({ ...approved, data: { phase: 'requirements', forUserId: BOB } }))).toBe('Alice for Bob approved requirements.md of Dark mode toggle')
+    expect(say(entry({ ...approved, data: { phase: 'requirements', forUserId: '00000000-0000-4000-8000-0000000000e8' } }))).toBe('Alice for Someone approved requirements.md of Dark mode toggle')
   })
 
   test("RPL-4: an area's next step dismissed and brought back (no name in the entry)", () => {

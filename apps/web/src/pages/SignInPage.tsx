@@ -174,8 +174,8 @@ export default function SignInPage() {
   const errorKey = signInErrorKey(params.get('error'))
   const notInBeta = params.get('error') === 'not_in_beta'
   const again = params.get('again') === '1'
-  // SGN-2: from the link of a guest's invitation, whose account may not exist yet
-  const invited = returnTo === GUEST_INVITE_PATH
+  // From the link of an invitation, whose person may have no account yet
+  const invitedKey = returnTo === GUEST_INVITE_PATH ? 'web.guest.invite.signInHint' : returnTo === '/invite' ? 'web.invite.signInHint' : null
   const methods = useSignInMethods()
   const [emailStep, setEmailStep] = useState<EmailSignInStep>('email')
   const atCode = emailStep === 'code'
@@ -204,7 +204,7 @@ export default function SignInPage() {
       {errorKey && !atCode && <Notice>{t(errorKey)}</Notice>}
       {notInBeta && !atCode && <WaitlistForm />}
       {again && !atCode && !errorKey && <Notice tone="info">{t('web.signIn.again')}</Notice>}
-      {invited && !atCode && !errorKey && <Notice tone="info">{t('web.guest.invite.signInHint')}</Notice>}
+      {invitedKey && !atCode && !errorKey && <Notice tone="info">{t(invitedKey)}</Notice>}
       {methods?.account && !atCode && (
         <div className="flex flex-col gap-2">
           <PrimaryButton className="auth-button" onClick={() => window.location.assign(signInStartUrl(returnTo))}>

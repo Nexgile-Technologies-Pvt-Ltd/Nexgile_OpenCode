@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useTranslation } from 'react-i18next'
 import { isMac } from '@/lib/platform'
 import type { PlatformClient, SpecComment, SpecCommentThread } from '@nexgile/platform-client'
+import { useNameFirst } from '../../guest/GuestName'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
@@ -214,6 +215,8 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const selected = store.selected() ? (store.get(store.selected()!) ?? null) : null
   const draft = store.newThread()
   const params = { orgId: ctx.orgId }
+  // a comment shows who wrote it: a guest who signed up by email has no name yet
+  const { named, dialog: nameDialog } = useNameFirst('web.guest.name.comment', client)
 
   // opening a thread clears its dot, on the server too
   useEffect(() => {
@@ -283,6 +286,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
         copied,
         mac: isMac,
         onReply: async (body, reopen, files) => {
+          if (!(await named())) return false
           const next = await run(() => client.call('specs.comments.reply', { params: { ...params, threadId: selected.id }, body: { body, ...(reopen ? { reopen: true } : {}) } }, { idempotencyKey: crypto.randomUUID() }))
           if (!next) return false
           store.upsert(next)
@@ -324,6 +328,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     : null
 
   const post = async (d: NewThreadDraft, body: string) => {
+    if (!(await named())) return false
     const made = await run(() => client.call('specs.comments.createThread', { params: { ...params, documentId: ctx.documentId }, body: { anchor: d.anchor, body } }, { idempotencyKey: crypto.randomUUID() }))
     if (!made) return false
     store.upsert(made)
@@ -376,6 +381,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   return (
     <>
       {view}
+      {nameDialog}
       {fromWord && <ReturnedFileDialog orgId={ctx.orgId} documentId={ctx.documentId} client={client} onClose={() => setFromWord(false)} onAdded={() => void store.refresh()} />}
     </>
   )

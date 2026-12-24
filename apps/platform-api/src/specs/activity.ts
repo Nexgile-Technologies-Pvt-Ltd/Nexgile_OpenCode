@@ -79,6 +79,13 @@ export interface ActivityEntry {
   at: Date
 }
 
+/** An entry with who did it: people who are no members (a guest, somebody who left) are in no list a page could look them up in. */
+export interface ShownActivity extends ActivityEntry {
+  actorName: string | null
+  /** SGN-2: the mail domain of who was a guest then. */
+  guestDomain: string | null
+}
+
 /** The audit actor of an event: a person (directly, or through an agent, automation or MCP client), a token, GitHub or the system. */
 export function auditActorOf(source: SpecsEventSource, actorUserId: string | null | undefined): { type: AuditActorType; id: string | null } {
   switch (source) {
@@ -182,13 +189,16 @@ export function decodeActivityCursor(cursor: string | undefined): string | null 
  * The project's activity, newest first (by id, the order the rows were written). The id is read as text, so the
  * order names the column (`a.id`): a bare `order by id` would sort the text alias (99 before 100).
  */
-export async function listActivity(tx: OrgTx, projectId: string, page: { limit: number; cursor?: string }): Promise<{ items: ActivityEntry[]; nextCursor: string | null }> {
+export async function listActivity(tx: OrgTx, projectId: string, page: { limit: number; cursor?: string }): Promise<{ items: ShownActivity[]; nextCursor: string | null }> {
   const before = decodeActivityCursor(page.cursor)
-  const rows = await tx.named('specs.activity.list')<ActivityEntry>`
-    select id::text as id, verb, object_type as "objectType", object_id as "objectId", source, source_ref as "sourceRef",
-           chain_depth as "chainDepth", actor_user_id as "actorUserId", data, at
-    from spec_activity a
-    where org_id = ${tx.orgId} and project_id = ${projectId} and (${before}::bigint is null or id < ${before}::bigint)
+  const rows = await tx.named('specs.activity.list')<ShownActivity>`
+    select a.id::text as id, a.verb, a.object_type as "objectType", a.object_id as "objectId", a.source, a.source_ref as "sourceRef",
+           a.chain_depth as "chainDepth", a.actor_user_id as "actorUserId", a.data, a.at, nullif(left(u.display_name, 200), '') as "actorName",
+           (select g.email_domain from org_guests g
+             where g.org_id = a.org_id and g.user_id = a.actor_user_id and g.created_at <= a.at and (g.ended_at is null or g.ended_at >= a.at)
+             order by g.created_at desc limit 1) as "guestDomain"
+    from spec_activity a left join users u on u.id = a.actor_user_id
+    where a.org_id = ${tx.orgId} and a.project_id = ${projectId} and (${before}::bigint is null or a.id < ${before}::bigint)
     order by a.id desc
     limit ${page.limit + 1}`
   const more = rows.length > page.limit
@@ -216,6 +226,8 @@ export function activityHandlers(): Pick<Handlers<typeof SPECS_ROUTES>, 'specs.a
             sourceRef: e.sourceRef,
             chainDepth: e.chainDepth,
             actorUserId: e.actorUserId,
+            ...(e.actorName ? { actorName: e.actorName } : {}),
+            ...(e.guestDomain ? { guest: { domain: e.guestDomain } } : {}),
             data: e.data,
             at: e.at.toISOString(),
           })),

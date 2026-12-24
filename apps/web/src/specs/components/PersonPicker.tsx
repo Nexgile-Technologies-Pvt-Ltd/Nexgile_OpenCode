@@ -157,7 +157,7 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
       </p>
       <p aria-live="polite" className="text-label-sm text-foreground/70 empty:sr-only" data-person-matches="">
         {/* It stays when the field is left: a line that went away then moved the button under the pointer, and the press was lost */}
-        {searching && matches.shown.length === 0 ? t('specs.members.noMatch') : searching && matches.more ? t('specs.members.typeMore') : ''}
+        {searching && matches.leftOut ? t('specs.members.notHere', { name: personLabel(matches.leftOut, unnamed) }) : searching && matches.shown.length === 0 ? t('specs.members.noMatch') : searching && matches.more ? t('specs.members.typeMore') : ''}
       </p>
       {people.status === 'ready' && people.value.truncated && <p className="text-label-sm text-foreground/70">{t('specs.members.truncated')}</p>}
       {people.status === 'error' && <SpecsProblemNotice problem={specsProblem(people.error)} />}

@@ -69,7 +69,10 @@ describe('matchPeople', () => {
   })
 
   test("the project's members are left out", () => {
-    expect(matchPeople(people, new Set([eddie.userId]), 'ed').shown).toEqual([])
+    expect(matchPeople(people, new Set([eddie.userId]), 'ed')).toEqual({ shown: [], more: false, leftOut: eddie })
+    // somebody else can be offered, or nobody of that name is in the organisation: nothing to say about a member
+    expect(matchPeople(people, new Set([eddie.userId]), 'e').leftOut).toBeUndefined()
+    expect(matchPeople(people, new Set([eddie.userId]), 'zz')).toEqual({ shown: [], more: false })
   })
 
   test('an empty query lists no one', () => {

@@ -4,7 +4,7 @@
  *
  * - The project's Owner invites a customer from a document's Share dialog, which says in one sentence what the person
  *   will see and until when. From the email to the open document it takes the new guest four steps: the link, their
- *   address, the code, the legal documents. They comment, give their name, and approve; the approval reads with their
+ *   address, the code, the legal documents. They comment, for which they are asked their name, and approve; the approval reads with their
  *   name, their mail domain and that they are a guest, for them and for the organisation.
  * - The guest's pages ask for nothing that is refused, and none of their links leads to a page that is not there.
  * - An Admin ends the access from the organisation's Guests page: the guest's open document closes within seconds and
@@ -171,16 +171,25 @@ test('a customer approves one document: invited from the Share dialog, four step
   const form = page.locator('[data-new-comment]')
   await form.locator('[data-comment-input]').fill('Working days, or calendar days?')
   await form.locator('[data-comment-send]').click()
-  await expect(page.locator('[data-comment-thread-view] [data-comment-id]')).toHaveCount(1)
 
-  // approving asks for a name first: an approval shows one
-  await page.locator('[data-guest-approve]').click()
+  // a comment shows a name, so they are asked for it first; without one nothing is sent and their words stay
   const name = dialogOf(page, 'guest-name')
+  await expect(name).toContainText(en('web.guest.name.comment'))
+  await page.keyboard.press('Escape')
+  await expect(name).toHaveCount(0)
+  await expect(form.locator('[data-comment-input]')).toHaveValue('Working days, or calendar days?')
+  await form.locator('[data-comment-send]').click()
   await expect(name).toBeVisible()
   await name.locator('[data-guest-name-save]').click()
   await expect(name).toContainText(en('web.account.name.error.empty'))
   await name.locator('input').fill('Cora Customer')
   await page.keyboard.press('Enter')
+  await expect(name).toHaveCount(0)
+  await expect(page.locator('[data-comment-thread-view] [data-comment-id]')).toHaveCount(1)
+  await expect(page.locator('[data-comment-thread-view]')).toContainText('Cora Customer')
+
+  // an approval shows the name too: they gave it already
+  await page.locator('[data-guest-approve]').click()
   const approve = dialogOf(page, 'guest-approve')
   await expect(approve).toContainText('Cora Customer')
   await expect(approve).toContainText('client.test')

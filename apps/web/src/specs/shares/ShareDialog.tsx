@@ -312,7 +312,7 @@ function SharePicker({ people, exclude, busy, onShare }: { people: Loaded<OrgPeo
             ))}
           </ul>
           <p aria-live="polite" className="text-label-sm text-foreground/70 empty:sr-only" data-share-matches="">
-            {expanded && matches.shown.length === 0 ? t('specs.members.noMatch') : expanded && matches.more ? t('specs.members.typeMore') : ''}
+            {expanded && matches.leftOut ? t('specs.members.notHere', { name: personLabel(matches.leftOut, unnamed) }) : expanded && matches.shown.length === 0 ? t('specs.members.noMatch') : expanded && matches.more ? t('specs.members.typeMore') : ''}
           </p>
         </div>
         <div className="flex flex-col gap-1.5">

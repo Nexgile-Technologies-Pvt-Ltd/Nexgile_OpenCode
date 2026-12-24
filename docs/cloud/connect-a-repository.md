@@ -24,7 +24,7 @@ current: every 2 seconds while a workspace is on its way somewhere (queued, prep
 else every 30 seconds, and not while the tab is in the background. When the server cannot be reached three times in a
 row the page says "Can't reach the server, retrying" and tries again every 30 seconds.
 
-With no workspace yet the page says **Connect a repository to start**, with the **New workspace** button.
+With no workspace yet the page says **Connect a repository to start**, with the **New workspace** button. A Viewer, who cannot create one, reads **No workspaces yet** and whom to ask.
 
 ## Installing the Nexgile GitHub App
 

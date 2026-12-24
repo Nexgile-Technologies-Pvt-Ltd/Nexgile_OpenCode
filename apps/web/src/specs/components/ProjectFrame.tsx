@@ -20,8 +20,10 @@ import { formatList } from '../../format'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, framePageOf, setAgentProject, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
+import { guestMayAsk, useAgentReadiness } from '../agent/readiness'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { askPath, automationsPath, changesPath, demandsPath, designPath, featuresPath, feedbackPath, knowledgePath, openPointsPath, productPath, projectHistoryPath, projectPath, projectSettingsPath, programmePath, questionSetsPath, releasesPath, scopePath, securityFindingsPath, skillsPath, sourcesToCheckPath, specsHomePath, testsPath, topicsPath, workItemsPath } from '../paths'
@@ -107,12 +109,14 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
   // SGN-7: with a role on a part of the project only: the tabs whose lists are of that part
   const part = seesLess(project)
   const shown = project.guest ? GUEST_TABS : PART_TABS
-  const tabs = part ? all.filter(tab => shown.has(tab.id)) : all
+  // SGN-10: where guests work without the agent, nothing here leads to it
+  const agentOff = !guestMayAsk(org?.guest, useAgentReadiness(org?.guest ? platform : null, org?.orgId ?? '', project.id))
+  const tabs = part ? all.filter(tab => shown.has(tab.id) && !(agentOff && tab.id === 'ask')) : all
   // AGT-1: the drawer's project and the list page its chip names
   const page = framePageOf(current)
   const pageLabel = tabs.find(tab => tab.id === current)?.label ?? ''
   const drawer = useAgentDrawer()
-  const withDrawer = org !== null && current !== 'ask'
+  const withDrawer = org !== null && current !== 'ask' && !agentOff
   // AGT-6: a role that may comment may share a chat on a work item
   const canShare = project.allowed.includes('document.comment') && !part
   useEffect(() => {

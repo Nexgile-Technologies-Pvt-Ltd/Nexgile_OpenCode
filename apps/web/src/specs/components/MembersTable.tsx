@@ -373,7 +373,7 @@ export function AddMember({ people, exclude, roles, onAdd }: { people: People; e
             ))}
           </ul>
           <p aria-live="polite" className="text-label-sm text-foreground/70" data-person-matches="">
-            {expanded && matches.shown.length === 0 ? t('specs.members.noMatch') : expanded && matches.more ? t('specs.members.typeMore') : ''}
+            {expanded && matches.leftOut ? t('specs.members.alreadyMember', { name: personLabel(matches.leftOut, unnamed) }) : expanded && matches.shown.length === 0 ? t('specs.members.noMatch') : expanded && matches.more ? t('specs.members.typeMore') : ''}
           </p>
         </div>
         <div className="flex flex-col gap-1.5 @lg:col-start-2 @lg:row-span-2 @lg:row-start-1 @lg:grid @lg:grid-rows-subgrid">

@@ -57,13 +57,17 @@ export interface PickerMatches<P extends Pickable = Member> {
   shown: P[]
   /** More people match than are shown: type more letters. */
   more: boolean
+  /** Nobody can be offered, but this person matches and is left out (already in the project, or the person themself). */
+  leftOut?: P
 }
 
 /** The people the type-ahead offers for `query`: not already in the project, matching by name or email. */
 export function matchPeople<P extends Pickable>(people: readonly P[], exclude: ReadonlySet<string>, query: string, max = PICKER_MAX_SHOWN): PickerMatches<P> {
   const needle = folded(query.trim())
   if (needle === '') return { shown: [], more: false }
-  const found = people.filter(p => !exclude.has(p.userId) && (folded(p.displayName ?? '').includes(needle) || folded(p.email ?? '').includes(needle)))
+  const matching = people.filter(p => folded(p.displayName ?? '').includes(needle) || folded(p.email ?? '').includes(needle))
+  const found = matching.filter(p => !exclude.has(p.userId))
+  if (found.length === 0) return { shown: [], more: false, ...(matching[0] ? { leftOut: matching[0] } : {}) }
   found.sort((a, b) => (a.displayName ?? a.email ?? '').localeCompare(b.displayName ?? b.email ?? ''))
   return { shown: found.slice(0, max), more: found.length > max }
 }

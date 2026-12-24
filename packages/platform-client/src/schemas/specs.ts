@@ -449,6 +449,10 @@ export const SpecActivityEntry = z.strictObject({
   sourceRef: z.string().max(200).nullable(),
   chainDepth: z.number().int().min(0).max(100),
   actorUserId: Id.nullable(),
+  /** The name the person has now; absent without one, and once their account is gone. */
+  actorName: z.string().max(200).optional(),
+  /** SGN-2: they did it as a guest. */
+  guest: z.strictObject({ domain: z.string().max(255) }).optional(),
   /** Ids, codes and counts (the event's details); never names or document text. */
   data: z.record(z.string().max(100), z.unknown()),
   at: Timestamp,

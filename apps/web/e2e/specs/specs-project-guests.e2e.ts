@@ -87,6 +87,9 @@ test('a guest Editor of one project: invited, writes in a document, sees nothing
   // every tab of the project opens, and nothing it asks for is refused
   const tabs = await page.locator('[data-project-tab]').evaluateAll(els => els.map(e => [e.getAttribute('data-project-tab')!, (e as HTMLAnchorElement).pathname]))
   expect(tabs.map(([id]) => id)).not.toContain('settings')
+  // the agent is off for guests until the organisation allows it
+  expect(tabs.map(([id]) => id)).not.toContain('ask')
+  await expect(page.locator('[data-home-ask], [data-agent-drawer-toggle]')).toHaveCount(0)
   for (const [, path] of tabs) {
     await page.goto(path!)
     await expect(page.locator('[data-project-guest], main h1').first()).toBeVisible({ timeout: 30_000 })

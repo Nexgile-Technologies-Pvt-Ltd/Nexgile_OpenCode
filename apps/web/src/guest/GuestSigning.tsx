@@ -2,7 +2,7 @@
  * A guest's approval of the document they read (SGN-2.2): where it stands, who approved so far, and **Approve**,
  * **Take back my approval** and **Send back** as the server offers them (`GuestDocumentDetail.signing`). An approval
  * shows the guest's name, their mail domain and that they are a guest, and the dialog says so before they give it.
- * Someone without a name is asked for it there, first: signing up with an email address gives none.
+ * Someone without a name is asked for it there, first (`GuestName`).
  *
  * The revision approved is the one of the page's latest read, which opening the dialog takes again; when the text moves
  * on meanwhile, the refusal (409 `stale_revision`) says so and the person looks again before they approve the newer one.
@@ -10,14 +10,13 @@
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { APPROVAL_LIMITS, DISPLAY_NAME_MAX_LENGTH, type GuestDocumentDetail } from '@nexgile/platform-client'
+import { APPROVAL_LIMITS, type GuestDocumentDetail } from '@nexgile/platform-client'
 import { formatDateTime } from '../format'
-import { NAME_PROBLEM_KEYS, saveDisplayName } from '../pages/display-name'
-import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../pages/page-parts'
+import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { SettingsDialog } from '../settings/components/SettingsDialog'
 import { nameProps } from '../shell/display'
 import { platform } from '../shell/platform'
-import { sessionStore, useSession } from '../shell/session'
+import { useSession } from '../shell/session'
 import { approveRevision } from '../specs/approvals/model'
 import { ShellLink, SpecsProblemNotice } from '../specs/components/parts'
 import type { SpecsClient } from '../specs/hooks/useSpecsProject'
@@ -25,6 +24,7 @@ import { sharedFileName } from '../specs/shares/model'
 import { leaveToSignIn, signingBody } from '../specs/signatures/model'
 import { MeaningField, meaningFor } from '../specs/signatures/SignatureFields'
 import { SignReturn } from '../specs/signatures/SignReturn'
+import { GuestName } from './GuestName'
 import { blockedKey, guestApprovalProblem, waitsForMe, type GuestProblem, type GuestSigningView } from './model'
 import { guestDocumentPath } from './paths'
 
@@ -242,51 +242,6 @@ function ApproveAsGuest({ orgId, doc, signing, file, client = platform, onClose,
       {rule && <MeaningField rule={rule} value={meaning} onChange={setPicked} touched={touched} busy={busy} />}
       {!possible && !problem && !busy && <Notice>{t(STATE_KEYS[signing.state])}</Notice>}
       <SpecsProblemNotice problem={problem} />
-    </SettingsDialog>
-  )
-}
-
-/** Asks somebody without a name for it; once the session has it, the dialog it was asked for follows. */
-export function GuestName({ client = platform, onClose }: { client?: SpecsClient; onClose(): void }) {
-  const { t } = useTranslation()
-  const id = useId()
-  const [value, setValue] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const running = useRef(false)
-
-  async function save() {
-    if (running.current) return
-    running.current = true
-    setBusy(true)
-    setError(null)
-    const outcome = await saveDisplayName(client, value)
-    if (outcome.kind === 'saved') await sessionStore.refresh().catch(() => {})
-    else if (outcome.kind === 'invalid') setError(t(NAME_PROBLEM_KEYS[outcome.problem], { max: DISPLAY_NAME_MAX_LENGTH }))
-    else if (outcome.kind === 'rateLimited') setError(t('web.account.name.error.rateLimited', { count: Math.max(1, Math.ceil(outcome.seconds / 60)) }))
-    else if (outcome.kind === 'unexpected') setError(outcome.requestId ? t('web.common.unexpectedWithId', { requestId: outcome.requestId }) : t('web.common.unexpected'))
-    running.current = false
-    setBusy(false)
-  }
-
-  return (
-    <SettingsDialog
-      name="guest-name"
-      title={t('web.guest.name.title')}
-      description={<p>{t('web.guest.name.description')}</p>}
-      busy={busy}
-      onClose={onClose}
-      onSubmit={() => void save()}
-      actions={
-        <>
-          <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.approvals.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-guest-name-save="">
-            {busy ? t('web.account.name.saving') : t('web.welcome.name.continue')}
-          </PrimaryButton>
-        </>
-      }
-    >
-      <TextField id={`${id}-name`} name="name" label={t('web.welcome.name.label')} value={value} error={error ?? undefined} disabled={busy} autoComplete="name" autoFocus maxLength={200} onChange={event => setValue(event.target.value)} />
     </SettingsDialog>
   )
 }

@@ -19,6 +19,7 @@ import {
   GuestsList,
   InviteGuestResult,
   ProjectGuests,
+  SpecActivityPage,
   type GuestRole,
 } from '@nexgile/platform-client'
 import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
@@ -655,6 +656,10 @@ describe('approving', () => {
     expect(await one(guest, doc)).toMatchObject({ approval: 'approved', lock: 'approved', signing: { state: 'approved', mayWithdraw: false } })
     const entry = (await audits('specs.phase.approval_added')).find((a) => a.actor === guest.userId)
     expect(entry?.details.guest_id ?? entry?.details.guestId).toBeString()
+    // and the project's activity names them: they are in no list of its people (its times are the database's, not these tests' clock)
+    await w.t.admin`update org_guests set created_at = created_at - interval '1 year' where user_id = ${guest.userId}`
+    const { items } = SpecActivityPage.parse((await w.call(P.ed, 'GET', `${org()}/spec-projects/${s.projectId}/activity`)).body)
+    expect(items.filter((e) => e.verb === 'specs.phase.approval_added').map((e) => [e.actorName, e.guest])).toEqual([[(await w.t.admin`select display_name as name from users where id = ${P.lead.userId}`)[0]!.name, undefined], ['Gina Customer', { domain: 'client.test' }]])
   })
 
   test('RPL-9: of a project whose system was switched off a guest reads what they were invited to, and neither approves nor comments', async () => {
