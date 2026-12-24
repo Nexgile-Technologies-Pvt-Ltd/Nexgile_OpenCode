@@ -1510,7 +1510,7 @@ describe("the runner's failures", () => {
       const spec = await newSpec()
       let answer = (_: Partial<SpecAgentJobResult>): void => {}
       script = () => new Promise((resolve) => (answer = resolve))
-      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
+      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId }, freshApp())
       let reads = 0
       const refused = await whileDbAway(w.t.db, firstTimes(2, 'specs.agent_jobs.running', 'specs.agent_jobs.status', 'specs.agent_jobs.finish'), async () => {
         expect(await runQueued()).toEqual([null])
@@ -1530,7 +1530,7 @@ describe("the runner's failures", () => {
     test('a wait that breaks for another reason ends the job at once, and the runner is told to stop', async () => {
       const spec = await newSpec()
       script = () => null
-      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId })
+      const id = await created(P.owner, { kind: 'draft', target: 'requirements', specId: spec.specId }, freshApp())
       await whileDbAway(w.t.db, (name) => name === 'specs.agent_jobs.status' && new TypeError('a mistake'), async () => {
         await runQueued()
         await agentJobWaitsIdle()
@@ -2167,7 +2167,7 @@ describe('knowledge snippets (SAG-02)', () => {
       const id = await draft(spec.specId, word)
       const prompt = requestOf(id)!.prompt
       expect(prompt).toContain('tagged `open-points`')
-      expect(prompt).toContain('When list_open_points has the question already')
+      expect(prompt).toContain('When it has your question and it is open or proposed, write its key')
       // the one with words its file does not have is not kept; nothing the answer adds decides or assigns
       const [point, ...more] = [...(await points(spec.specId))]
       expect(more).toEqual([])
