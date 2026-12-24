@@ -43,7 +43,7 @@ describe('in words', () => {
     expect(said(wantedWords(want({ name: '<b>&</b>' }), 'A “B”'))).toContain('“<b>&</b>” on “A “B””')
   })
   test('the list that is made from the screens names every button, field and screen that it is about', () => {
-    const seen = { id: id(1), name: '主菜单', fields: [{ name: '金额', kind: 'number' as const, maxLength: 6, options: [] }], buttons: [{ name: '1 开票 Invoice', leadsTo: null }, { name: '2 退票', leadsTo: '退票 Refund' }], messages: [], hasPicture: false, tries: [] }
+    const seen = { id: id(1), number: 1, name: '主菜单', fields: [{ name: '金额', kind: 'number' as const, maxLength: 6, options: [] }], buttons: [{ name: '1 开票 Invoice', leadsTo: null }, { name: '2 退票', leadsTo: '退票 Refund' }], messages: [], hasPicture: false, tries: [] }
     expect(wantedThings([seen]).map((w) => said(wantedWords(w, seen.name)))).toEqual([
       'Where the button “1 开票 Invoice” on “主菜单” leads',
       'The screen “退票 Refund”, which “主菜单” leads to',
