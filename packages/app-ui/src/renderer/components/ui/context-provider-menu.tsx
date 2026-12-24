@@ -30,8 +30,11 @@ import {
   INLINE_MENU_SECTION_LABEL,
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
+import { inlineMenuLeft, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
 import type { InlineContextProviderItem } from './label-menu'
 import { isInputMethodKey } from './menu-trigger'
+
+const CONTEXT_MENU_WIDTH = 360
 
 // ============================================================================
 // Context section of the # menu
@@ -143,7 +146,7 @@ export interface UseContextArgumentMenuReturn {
   isOpen: boolean
   providerId: string | null
   items: ChatContextArgumentSuggestion[]
-  position: { x: number; y: number }
+  position: InlineMenuPosition
   handleInputChange: (value: string, cursorPosition: number) => void
   /** Replaces the partial argument with `value`; returns the new text and caret */
   handleSelect: (value: string) => { value: string; cursorPosition: number }
@@ -153,7 +156,7 @@ export interface UseContextArgumentMenuReturn {
 export function useContextArgumentMenu({ inputRef, sessionId, workingDirectory }: UseContextArgumentMenuOptions): UseContextArgumentMenuReturn {
   const [trigger, setTrigger] = React.useState<ContextArgumentTrigger | null>(null)
   const [items, setItems] = React.useState<ChatContextArgumentSuggestion[]>([])
-  const [position, setPosition] = React.useState({ x: 0, y: 0 })
+  const [position, setPosition] = React.useState<InlineMenuPosition>({ x: 0, y: 0 })
   const currentInputRef = React.useRef({ value: '', cursorPosition: 0 })
   const requestRef = React.useRef(0)
   const timerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -178,13 +181,7 @@ export function useContextArgumentMenu({ inputRef, sessionId, workingDirectory }
     }
     setTrigger(parsed)
 
-    const caretRect = inputRef.current?.getCaretRect?.()
-    if (caretRect && caretRect.x > 0) {
-      setPosition({ x: caretRect.x, y: caretRect.y })
-    } else if (inputRef.current) {
-      const rect = inputRef.current.getBoundingClientRect()
-      setPosition({ x: rect.left, y: rect.top + 20 })
-    }
+    if (inputRef.current) setPosition(inlineMenuPosition(inputRef.current))
 
     if (timerRef.current) clearTimeout(timerRef.current)
     const requestId = ++requestRef.current
@@ -224,7 +221,7 @@ export interface InlineContextArgumentMenuProps {
   open: boolean
   providerId: string | null
   items: ChatContextArgumentSuggestion[]
-  position: { x: number; y: number }
+  position: InlineMenuPosition
   onSelect: (value: string) => void
   onClose: () => void
 }
@@ -293,7 +290,7 @@ export function InlineContextArgumentMenu({ open, providerId, items, position, o
       ref={menuRef}
       data-inline-menu
       className={cn('fixed z-dropdown', INLINE_MENU_SURFACE, INLINE_MENU_ORIGIN)}
-      style={{ left: Math.round(position.x) - 10, bottom: bottomPosition, minWidth: 240, maxWidth: 360 }}
+      style={{ left: inlineMenuLeft(position, CONTEXT_MENU_WIDTH), bottom: bottomPosition, minWidth: 240, maxWidth: CONTEXT_MENU_WIDTH }}
     >
       <div className={cn(INLINE_MENU_SECTION_LABEL, 'px-3')}>{token}</div>
       <div ref={listRef} role="listbox" aria-label={t('chatContext.argumentMenuLabel', { token })} className={cn(INLINE_MENU_LIST, 'max-h-[240px] pt-0')}>

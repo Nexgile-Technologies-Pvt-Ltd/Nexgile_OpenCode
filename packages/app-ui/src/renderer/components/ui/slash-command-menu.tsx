@@ -22,6 +22,7 @@ import { EDITOR_SLASH_COMMANDS, PROMPT_SLASH_COMMANDS, isCommandNameSteeringCann
 import type { SlashInvocation } from '@nexgile/shared/plugins/types'
 import { mcpPromptArgumentHint, mcpPromptCommandName } from '@nexgile/shared/slash-commands/mcp-prompts'
 import type { McpPromptGroup } from '@nexgile/shared/protocol'
+import { inlineMenuLeft, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
 
 // ============================================================================
 // Types
@@ -521,7 +522,7 @@ export interface InlineSlashCommandProps {
   activeCommands?: SlashCommandId[]
   onSelectCommand: (commandId: SlashCommandId) => void
   filter?: string
-  position: { x: number; y: number }
+  position: InlineMenuPosition
   className?: string
 }
 
@@ -620,10 +621,6 @@ export function InlineSlashCommand({
   const bottomPosition = typeof window !== 'undefined'
     ? window.innerHeight - Math.round(position.y) + 8
     : 0
-  // A fixed width, so the menu does not jump while typing; kept inside the window near its right edge
-  const left = typeof window !== 'undefined'
-    ? Math.max(8, Math.min(Math.round(position.x) - 10, window.innerWidth - SLASH_MENU_WIDTH - 8))
-    : Math.round(position.x) - 10
 
   // Track current item index across all sections
   let currentItemIndex = 0
@@ -633,7 +630,7 @@ export function InlineSlashCommand({
       ref={menuRef}
       data-inline-menu
       className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, INLINE_MENU_ORIGIN, className)}
-      style={{ left, bottom: bottomPosition, width: SLASH_MENU_WIDTH, maxWidth: 'calc(100vw - 16px)' }}
+      style={{ left: inlineMenuLeft(position, SLASH_MENU_WIDTH), bottom: bottomPosition, width: SLASH_MENU_WIDTH, maxWidth: 'calc(100vw - 16px)' }}
     >
       {/* Keep the keyboard in the composer when an entry is clicked: what the user types right after picking one follows the command */}
       <div ref={listRef} className={SLASH_LIST_STYLE} role="listbox" aria-label={t('slash.menuLabel')} onMouseDown={(e) => e.preventDefault()}>
@@ -727,7 +724,7 @@ export interface UseInlineSlashCommandOptions {
 export interface UseInlineSlashCommandReturn {
   isOpen: boolean
   filter: string
-  position: { x: number; y: number }
+  position: InlineMenuPosition
   sections: SlashSection[]
   handleInputChange: (value: string, cursorPosition: number) => void
   close: () => void
@@ -1053,7 +1050,7 @@ export function useInlineSlashCommand({
   const { t } = useTranslation()
   const [isOpen, setIsOpen] = React.useState(false)
   const [filter, setFilter] = React.useState('')
-  const [position, setPosition] = React.useState({ x: 0, y: 0 })
+  const [position, setPosition] = React.useState<InlineMenuPosition>({ x: 0, y: 0 })
   const [slashStart, setSlashStart] = React.useState(-1)
   // Store current input state for handleSelect
   const currentInputRef = React.useRef({ value: '', cursorPosition: 0 })
@@ -1100,25 +1097,7 @@ export function useInlineSlashCommand({
       setFilter(filterText)
 
       if (inputRef.current) {
-        // Try to get actual caret position from the input element
-        const caretRect = inputRef.current.getCaretRect?.()
-
-        if (caretRect && caretRect.x > 0) {
-          // Use actual caret position
-          setPosition({
-            x: caretRect.x,
-            y: caretRect.y,
-          })
-        } else {
-          // Fallback: position at input element's left edge
-          const rect = inputRef.current.getBoundingClientRect()
-          const lineHeight = 20
-          const linesBeforeCursor = textBeforeCursor.split('\n').length - 1
-          setPosition({
-            x: rect.left,
-            y: rect.top + (linesBeforeCursor + 1) * lineHeight,
-          })
-        }
+        setPosition(inlineMenuPosition(inputRef.current, textBeforeCursor))
       }
 
       setIsOpen(true)

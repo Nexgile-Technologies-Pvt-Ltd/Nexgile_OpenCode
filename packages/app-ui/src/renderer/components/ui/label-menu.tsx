@@ -17,6 +17,7 @@ import {
   INLINE_MENU_SEPARATOR,
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
+import { inlineMenuLeft, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
 
 export { createLabelMenuItems, filterItems, type LabelMenuItem } from './label-menu-utils'
 
@@ -69,7 +70,7 @@ export interface InlineLabelMenuProps {
   /** Called when user picks "Add New Label" (receives the current filter text as prefill) */
   onAddLabel?: (prefill: string) => void
   filter?: string
-  position: { x: number; y: number }
+  position: InlineMenuPosition
   className?: string
   // ── State selection (optional — when provided, shows a "States" section) ──
   /** Available workflow states to show in the menu */
@@ -105,6 +106,7 @@ export interface InlineContextProviderItem {
 
 const MENU_CONTAINER_STYLE = cn(INLINE_MENU_SURFACE, INLINE_MENU_ORIGIN)
 const MENU_LIST_STYLE = cn(INLINE_MENU_LIST, 'max-h-[240px]')
+const LABEL_MENU_WIDTH = 260
 const MENU_ITEM_STYLE = cn(INLINE_MENU_ITEM, 'gap-2.5')
 const MENU_ITEM_SELECTED = INLINE_MENU_ITEM_SELECTED
 
@@ -287,7 +289,7 @@ export function InlineLabelMenu({
       ref={menuRef}
       data-inline-menu
       className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, className)}
-      style={{ left: Math.round(position.x) - 10, bottom: bottomPosition, minWidth: 200, maxWidth: 260 }}
+      style={{ left: inlineMenuLeft(position, LABEL_MENU_WIDTH), bottom: bottomPosition, minWidth: 200, maxWidth: LABEL_MENU_WIDTH }}
     >
       {/* Keep the keyboard in the composer when an entry is clicked: what the user types right after picking one follows it */}
       <div ref={listRef} className={MENU_LIST_STYLE} onMouseDown={(e) => e.preventDefault()}>
@@ -498,7 +500,7 @@ export interface UseInlineLabelMenuOptions {
 export interface UseInlineLabelMenuReturn {
   isOpen: boolean
   filter: string
-  position: { x: number; y: number }
+  position: InlineMenuPosition
   items: LabelMenuItem[]
   /** Workflow states passed through for the menu component */
   states: SessionStatus[]
@@ -529,7 +531,7 @@ export function useInlineLabelMenu({
 }: UseInlineLabelMenuOptions): UseInlineLabelMenuReturn {
   const [isOpen, setIsOpen] = React.useState(false)
   const [filter, setFilter] = React.useState('')
-  const [position, setPosition] = React.useState({ x: 0, y: 0 })
+  const [position, setPosition] = React.useState<InlineMenuPosition>({ x: 0, y: 0 })
   const [hashStart, setHashStart] = React.useState(-1)
   // Store current input state for handleSelect
   const currentInputRef = React.useRef({ value: '', cursorPosition: 0 })
@@ -554,20 +556,7 @@ export function useInlineLabelMenu({
       setFilter(trigger.query)
 
       if (inputRef.current) {
-        // Try to get actual caret position
-        const caretRect = inputRef.current.getCaretRect?.()
-        if (caretRect && caretRect.x > 0) {
-          setPosition({ x: caretRect.x, y: caretRect.y })
-        } else {
-          // Fallback: position at input element's left edge
-          const rect = inputRef.current.getBoundingClientRect()
-          const lineHeight = 20
-          const linesBeforeCursor = textBeforeCursor.split('\n').length - 1
-          setPosition({
-            x: rect.left,
-            y: rect.top + (linesBeforeCursor + 1) * lineHeight,
-          })
-        }
+        setPosition(inlineMenuPosition(inputRef.current, textBeforeCursor))
       }
 
       setIsOpen(true)

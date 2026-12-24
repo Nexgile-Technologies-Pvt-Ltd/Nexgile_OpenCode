@@ -16,6 +16,7 @@ import {
 } from './inline-menu-styles'
 import { answersFor, fileItems, filterSections, type FileAnswer } from './mention-search'
 import { isInputMethodKey, mentionTrigger } from './menu-trigger'
+import { inlineMenuLeft, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
 
 // ============================================================================
 // Types
@@ -58,7 +59,7 @@ export interface InlineMentionMenuProps {
   sections: MentionSection[]
   onSelect: (item: MentionItem) => void
   filter?: string
-  position: { x: number; y: number }
+  position: InlineMenuPosition
   workspaceId?: string
   maxWidth?: number
   className?: string
@@ -193,7 +194,7 @@ export function InlineMentionMenu({
       data-inline-menu
       className={cn('fixed z-dropdown', MENU_CONTAINER_STYLE, className)}
       style={{
-        left: Math.round(position.x) - 10,
+        left: inlineMenuLeft(position, maxWidth),
         bottom: bottomPosition,
         width: maxWidth,
         maxWidth,
@@ -361,7 +362,7 @@ export interface UseInlineMentionOptions {
 export interface UseInlineMentionReturn {
   isOpen: boolean
   filter: string
-  position: { x: number; y: number }
+  position: InlineMenuPosition
   sections: MentionSection[]
   /** Whether file search is in progress */
   isSearching: boolean
@@ -386,7 +387,7 @@ export function useInlineMention({
   // Prevents visual jumps — the menu shows all items until results are ready,
   // then applies filter + file results in a single frame.
   const [committedFilter, setCommittedFilter] = React.useState('')
-  const [position, setPosition] = React.useState({ x: 0, y: 0 })
+  const [position, setPosition] = React.useState<InlineMenuPosition>({ x: 0, y: 0 })
   const [atStart, setAtStart] = React.useState(-1)
   const [fileResults, setFileResults] = React.useState<MentionItem[]>([])
   const fileSearchTimeout = React.useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -536,25 +537,7 @@ export function useInlineMention({
     }
 
     if (inputRef.current) {
-      // Try to get actual caret position from the input element
-      const caretRect = inputRef.current.getCaretRect?.()
-
-      if (caretRect && caretRect.x > 0) {
-        // Use actual caret position
-        setPosition({
-          x: caretRect.x,
-          y: caretRect.y,
-        })
-      } else {
-        // Fallback: position at input element's left edge
-        const rect = inputRef.current.getBoundingClientRect()
-        const lineHeight = 20
-        const linesBeforeCursor = textBeforeCursor.split('\n').length - 1
-        setPosition({
-          x: rect.left,
-          y: rect.top + (linesBeforeCursor + 1) * lineHeight,
-        })
-      }
+      setPosition(inlineMenuPosition(inputRef.current, textBeforeCursor))
     }
 
     setIsOpen(true)
