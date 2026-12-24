@@ -254,7 +254,7 @@ export function TargetRows({ measurements, rows, language, called, busy, problem
               <span className="flex min-w-0 flex-col">
                 <span className="font-semibold wrap-anywhere" dir="auto">{series.name}</span>
                 <span className="text-foreground/70 wrap-anywhere">
-                  {t('specs.measurements.targets.today', { average: valueWords(series.average, series), worst: valueWords(series.worst, series), day: periodWords(series.worstAt) })}
+                  {t(series.worstAt.from === series.worstAt.to ? 'specs.measurements.targets.today' : 'specs.measurements.targets.todayPeriod', { average: valueWords(series.average, series), worst: valueWords(series.worst, series), day: periodWords(series.worstAt) })}
                   {!series.hasMonthEnd && ` ${t('specs.measurements.noMonthEnd')}.`}
                 </span>
               </span>

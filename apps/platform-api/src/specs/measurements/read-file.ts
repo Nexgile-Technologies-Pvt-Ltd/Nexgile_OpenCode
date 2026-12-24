@@ -52,7 +52,8 @@ const TURN = 5_000
 interface Header {
   at: Map<MeasurementColumn, number>
   width: number
-  others: Array<{ title: string; index: number; values: string[] }>
+  /** Columns that are not known, with the values that are looked at and the row of each. */
+  others: Array<{ title: string; index: number; values: string[]; rows: number[] }>
 }
 
 function readHeader(cells: readonly string[]): Header {
@@ -60,7 +61,7 @@ function readHeader(cells: readonly string[]): Header {
   const header: Header = { at: new Map(), width: titles.length, others: [] }
   for (const [index, title] of titles.entries()) {
     const known = MEASUREMENT_COLUMNS.find((c) => c === title.toLowerCase())
-    if (!known) header.others.push({ title: title.slice(0, LIMITS.nameChars), index, values: [] })
+    if (!known) header.others.push({ title: title.slice(0, LIMITS.nameChars), index, values: [], rows: [] })
     else if (header.at.has(known)) throw new MeasurementFileFault('column_twice', { column: known })
     else header.at.set(known, index)
   }
@@ -69,11 +70,17 @@ function readHeader(cells: readonly string[]): Header {
   return header
 }
 
+/** Data of people: the first row with an email address, or the column alone when all of it looks like names of people. */
+function refusePeople(column: string, heading: string, values: readonly string[], rows: readonly number[]): void {
+  const at = values.findIndex(hasEmail)
+  if (at >= 0) throw new MeasurementFileFault('personal_data', { column, row: rows[at]! })
+  if (personalColumn(heading, values)) throw new MeasurementFileFault('personal_data', { column })
+}
+
 /** An empty title with nothing under it is the separator that a program wrote at the end of each line. */
 function refuseOthers({ others }: Header): void {
   const wrong = others.filter((o) => o.title !== '' || o.values.length > 0)
-  const personal = wrong.find((o) => o.values.some(hasEmail) || personalColumn(o.title, o.values))
-  if (personal) throw new MeasurementFileFault('personal_data', { column: personal.title })
+  for (const { title, values, rows } of wrong) refusePeople(title, title, values, rows)
   if (wrong[0]) throw new MeasurementFileFault('column_unknown', { column: wrong[0].title })
 }
 
@@ -91,8 +98,8 @@ export async function readMeasurementFile(bytes: Uint8Array, opts: { decimal: De
   let header: Header | null = null
   const rows: MeasuredRow[] = []
   const rowAt: number[] = []
-  const names = new Map<string, string>()
-  const sources = new Set<string>()
+  const names = new Map<string, { name: string; row: number }>()
+  const sources = new Map<string, number>()
   let row = 0
   for (const cells of lines) {
     row += 1
@@ -104,7 +111,10 @@ export async function readMeasurementFile(bytes: Uint8Array, opts: { decimal: De
     const { at, width, others } = header
     if (cells.length !== width) throw new MeasurementFileFault('cells', { row })
     if (rows.length === LIMITS.rows) throw new MeasurementFileFault('too_many_rows', { most: LIMITS.rows })
-    for (const o of others) if (o.values.length < ROWS_LOOKED_AT && cells[o.index]!.trim() !== '') o.values.push(cells[o.index]!.trim())
+    for (const o of others) if (o.values.length < ROWS_LOOKED_AT && cells[o.index]!.trim() !== '') {
+      o.values.push(cells[o.index]!.trim())
+      o.rows.push(row)
+    }
     const cell = (column: MeasurementColumn): string => {
       const value = at.has(column) ? cells[at.get(column)!]!.trim() : ''
       if (UNWANTED.test(value)) throw new MeasurementFileFault('characters', { column, row })
@@ -123,9 +133,9 @@ export async function readMeasurementFile(bytes: Uint8Array, opts: { decimal: De
     if (period.from > latest) throw new MeasurementFileFault('period_ahead', { column: 'period', row })
     if (!names.has(key)) {
       if (names.size === LIMITS.names) throw new MeasurementFileFault('too_many_names', { most: LIMITS.names })
-      names.set(key, name)
+      names.set(key, { name, row })
     }
-    if (source !== '') sources.add(source)
+    if (source !== '' && !sources.has(source)) sources.set(source, row)
     rows.push({ name, dimension: unit.dimension, value, ...period, source: source || null })
     rowAt.push(row)
     if (rows.length % TURN === 0) await Bun.sleep(0)
@@ -133,7 +143,8 @@ export async function readMeasurementFile(bytes: Uint8Array, opts: { decimal: De
   if (!header) throw new MeasurementFileFault('not_a_table')
   refuseOthers(header)
   if (rows.length === 0) throw new MeasurementFileFault('empty')
-  for (const [column, values] of [['name', [...names.values()]], ['source', [...sources]]] as const) if (values.some(hasEmail) || personalColumn('', values)) throw new MeasurementFileFault('personal_data', { column })
+  refusePeople('name', '', [...names.values()].map((n) => n.name), [...names.values()].map((n) => n.row))
+  refusePeople('source', '', [...sources.keys()], [...sources.values()])
   const mixed = mixedRow(rows)
   if (mixed >= 0) throw new MeasurementFileFault('units_mixed', { column: 'unit', row: rowAt[mixed]! })
   const series = seriesOf(rows)

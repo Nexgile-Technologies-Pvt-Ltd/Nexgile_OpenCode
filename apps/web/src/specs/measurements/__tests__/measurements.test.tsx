@@ -30,6 +30,15 @@ const row = (over: Partial<TargetRow> = {}): TargetRow => ({ isChosen: true, mar
 const PLACE = { documentId: DOCUMENT, specSlug: 'search', specTitle: 'Search', anchor: '1.2', proposed: false, limit: 600, share: 95, changed: false, beyond: false }
 
 describe('in words', () => {
+  test('the worst value of a month is not said to be of a day', () => {
+    const size = series([rowOf('Database', '5', 'GB', '2026-11')])[0]!
+    const run = series([rowOf('Nightly run: duration', '200', 'min', '2026-10'), rowOf('Nightly run: duration', '230', 'min', '2026-11')])[0]!
+    const words = textOf(page(list([measurement(size), measurement(run), measurement(END)])))
+    expect(words).toContain('Most 5 GB in November 2026')
+    expect(words).toContain('Worst value 230 minutes in November 2026')
+    expect(words).toContain('Worst day 05:25 on 30 November 2026')
+  })
+
   test('a value in the unit people read, and its period', () => {
     expect([valueWords(END.average, END), valueWords(END.worst, END), valueWords(SEARCH.worst, SEARCH), valueWords(NIGHT[2]!.worst, NIGHT[2]!)]).toEqual(['04:46', '05:25', '1200 ms', '1,200,000'])
     expect([periodWords(END), periodWords(END.worstAt)]).toEqual(['November 2026', '30 November 2026'])
@@ -56,6 +65,7 @@ describe('in words', () => {
     }
     expect(Object.keys(FAULT_KEYS).sort()).toEqual([...MEASUREMENT_FAULTS].sort())
     expect(said(measurementsProblem(refusal({ reason: 'personal_data', column: 'source', row: 12 })))).toBe('Line 12 has what looks like data of a person in the column “source”. Remove it and try again.')
+    expect(said(measurementsProblem(refusal({ reason: 'personal_data', column: 'employee' })))).toBe('The column “employee” has what looks like data of people. Remove it and try again.')
     expect(said(measurementsProblem(refusal({ reason: 'characters' })))).toContain('Save it as UTF-8')
     for (const problem of MEASURED_TARGET_PROBLEMS) expect(en(TARGET_PROBLEM_KEYS[problem], { min: 1, max: 2, words: 'x' }), problem).not.toMatch(/specs\.measurements|\{\{/)
   })

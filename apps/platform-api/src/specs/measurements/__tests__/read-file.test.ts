@@ -61,9 +61,12 @@ describe('a file that is refused says where, never the value', () => {
     expect(await read('name,value,unit,period,\nSearch,1,ms,2026-11-30,\n')).toMatchObject({ rows: 1 })
   })
   test('people', async () => {
-    expect(await fault('name,value,unit,period,operator\nSearch,1,ms,2026-11-30,anna@web-post.test\n')).toEqual(['personal_data', { column: 'operator' }])
-    expect(await fault(`${HEAD}\nSearch,1,ms,2026-11-30,by anna@web-post.test\n`)).toEqual(['personal_data', { column: 'source' }])
-    expect(await fault(`${HEAD}\nanna@web-post.test,1,ms,2026-11-30,\n`)).toEqual(['personal_data', { column: 'name' }])
+    expect(await fault('name,value,unit,period,operator\nSearch,1,ms,2026-11-30,anna@web-post.test\n')).toEqual(['personal_data', { column: 'operator', row: 2 }])
+    expect(await fault(`${HEAD}\nSearch,1,ms,2026-11-29,nginx\nSearch,1,ms,2026-11-30,by anna@web-post.test\n`)).toEqual(['personal_data', { column: 'source', row: 3 }])
+    expect(await fault(`${HEAD}\nanna@web-post.test,1,ms,2026-11-30,\n`)).toEqual(['personal_data', { column: 'name', row: 2 }])
+    // a whole column of names has no line of its own
+    const people = ['Anna Weber', 'Peter Novak', 'Maria Rossi', 'Jonas Lind', 'Clara Berg', 'Ivan Petrov']
+    expect(await fault(`name,value,unit,period,employee\n${people.map((p, i) => `Search,1,ms,2026-11-0${i + 1},${p}`).join('\n')}\n`)).toEqual(['personal_data', { column: 'employee' }])
   })
   test('units, values and periods', async () => {
     const ok = 'Search,300,ms,2026-11-30,'

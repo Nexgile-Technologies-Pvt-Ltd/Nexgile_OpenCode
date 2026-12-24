@@ -46,11 +46,13 @@ function Fact({ name, value, detail }: { name: string; value: string; detail?: s
 export function SeriesFacts({ series, isNarrow = false }: { series: MeasuredSeriesJson; isNarrow?: boolean }) {
   const { t } = useTranslation()
   const growth = growthOf(series)
-  const peak = series.dimension === 'duration' || series.dimension === 'clock' ? 'specs.measurements.fact.worst' : 'specs.measurements.fact.most'
+  // a value of a month or of several days is not the one of a day
+  const ofDay = series.worstAt.from === series.worstAt.to
+  const peak = series.dimension === 'duration' || series.dimension === 'clock' ? (ofDay ? 'specs.measurements.fact.worst' : 'specs.measurements.fact.worstValue') : 'specs.measurements.fact.most'
   return (
     <dl className={`grid min-w-0 gap-x-4 gap-y-2 text-label-sm ${isNarrow ? 'grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]' : 'sm:grid-cols-2 lg:grid-cols-4'}`}>
       <Fact name={t('specs.measurements.fact.average')} value={valueWords(series.average, series)} />
-      <Fact name={t(peak)} value={valueWords(series.worst, series)} detail={t('specs.measurements.fact.on', { day: periodWords(series.worstAt) })} />
+      <Fact name={t(peak)} value={valueWords(series.worst, series)} detail={ofDay ? t('specs.measurements.fact.on', { day: periodWords(series.worstAt) }) : t('specs.measurements.fact.in', { period: periodWords(series.worstAt) })} />
       {series.p95 !== null && series.dimension !== 'clock' && <Fact name={t('specs.measurements.fact.p95')} value={valueWords(series.p95, series)} />}
       <Fact name={t('specs.measurements.fact.period')} value={periodWords(series)} detail={t('specs.measurements.fact.values', { count: series.values, formatted: formatNumber(series.values) })} />
       {growth !== null && <Fact name={t('specs.measurements.fact.growth')} value={t('specs.measurements.fact.growthValue', { percent: formatNumber(growth) })} />}
