@@ -34,8 +34,11 @@ import {
 import type { LlmConnectionType, CustomEndpointConfig } from '../../config/llm-connections.ts';
 // Import validation helpers for provider-auth combinations
 import {
+  getAllowedConnectionModel,
   isValidProviderAuthCombination,
 } from '../../config/llm-connections.ts';
+import { modelNotAllowedReason } from '../../managed-settings/match.ts';
+import { getRuntimeManagedSettings } from '../../managed-settings/runtime.ts';
 import { parseValidationError, type LlmValidationResult } from '../../config/llm-validation.ts';
 import { probeLocalEndpoint } from './endpoint-probe.ts';
 import { assertAllowedInEdition } from '../../config/taa.ts';
@@ -504,7 +507,7 @@ export async function validateStoredBackendConnection(args: {
       connection,
       authType: connection.authType,
       apiKey,
-      model: resolveModelForProvider(provider, undefined, connection),
+      model: resolveModelForProvider(provider, getAllowedConnectionModel(connection), connection),
       baseUrl: connection.baseUrl,
       hostRuntime: args.hostRuntime,
       timeoutMs: args.timeoutMs,
@@ -793,6 +796,10 @@ async function askConnection(args: {
   hostRuntime: BackendHostRuntimeContext;
   timeoutMs?: number;
 }): Promise<{ success: boolean; error?: string }> {
+  // The agent asks nothing with a model the organization does not allow; its empty answer read as a wrong API key
+  const notAllowed = modelNotAllowedReason(getRuntimeManagedSettings(), args.model);
+  if (notAllowed) return { success: false, error: notAllowed };
+
   const context: ResolvedBackendContext = {
     connection: args.connection,
     provider: args.provider,

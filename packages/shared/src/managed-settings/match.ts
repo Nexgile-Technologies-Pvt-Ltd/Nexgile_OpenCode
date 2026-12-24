@@ -106,13 +106,19 @@ export function isMcpServerAllowed(settings: Pick<ManagedSettings, 'allowedMcpSe
   return entries.some(entry => mcpServerEntryMatches(entry, server));
 }
 
-/** The error shown when a chat would use a model the organization does not allow, or null when it may. */
-export function modelNotAllowedMessage(settings: Pick<ManagedSettings, 'allowedModels'>, modelId: string | null | undefined): string | null {
+/** Why a model may not be used, with the ones that may, or null when the organization allows it. */
+export function modelNotAllowedReason(settings: Pick<ManagedSettings, 'allowedModels'>, modelId: string | null | undefined): string | null {
   if (isModelAllowed(settings, modelId)) return null;
   const allowed = settings.allowedModels ?? [];
   const list = allowed.length > 0 ? `Allowed models: ${allowed.join(', ')}.` : 'It does not allow any model.';
   const name = modelId?.trim().replace(/^pi\//i, '') || '(none)';
-  return `Your organization does not allow the model "${name}" (managed settings). ${list} Pick an allowed model for this chat.`;
+  return `Your organization does not allow the model "${name}" (managed settings). ${list}`;
+}
+
+/** The error shown when a chat would use a model the organization does not allow, or null when it may. */
+export function modelNotAllowedMessage(settings: Pick<ManagedSettings, 'allowedModels'>, modelId: string | null | undefined): string | null {
+  const reason = modelNotAllowedReason(settings, modelId);
+  return reason && `${reason} Pick an allowed model for this chat.`;
 }
 
 /** The error for an MCP server the organization does not allow, or null when it may run. */

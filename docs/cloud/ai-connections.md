@@ -87,12 +87,13 @@ while the address cannot work, saying why:
 | Enter an https:// address without a user name, password, query or fragment. | Remove the `user:password@`, `?…` or `#…` part. |
 | This address is too long. Use at most 2,048 characters. | Use the provider's shorter base URL. |
 
-Two more come from the runner when you press **Finish**, since only the runner knows the workspace's network rules:
+Three more come from the runner when you press **Finish**, since only the runner knows the organisation's rules:
 
 | The runner says | What to do |
 |---|---|
 | Ask an organisation admin to allow *host* in Settings > Network access. | The address is fine, but the workspace's network does not allow that host yet. |
 | The workspace's network rules do not allow this address. … | The cloud's network refused the request on the way out; an organisation admin can allow the host. |
+| Your organization does not allow the model "*name*" (managed settings). Allowed models: … | Enter an allowed model first, or ask an organisation admin to change **Allowed models** ([organisation-ai.md](organisation-ai.md)). |
 
 The runner checks every address again before anything leaves it, and the cloud's network checks once more on every
 connection, so an address that changes later is still refused.

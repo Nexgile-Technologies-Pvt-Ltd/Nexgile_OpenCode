@@ -34,6 +34,7 @@ import { PiAgent } from '../../pi-agent.ts';
 import { isValidProviderAuthCombination } from '../../../config/llm-connections.ts';
 import { addLlmConnection, deleteLlmConnection, ensureConfigDir, loadStoredConfig, saveConfig } from '../../../config/storage.ts';
 import { getCredentialManager } from '../../../credentials/index.ts';
+import { setManagedSettingsProvider } from '../../../managed-settings/runtime.ts';
 
 // ClaudeAgent reads config-defaults.json, which the test run's throwaway config folder needs first
 ensureConfigDir();
@@ -369,6 +370,26 @@ describe('phase4 backend abstraction APIs', () => {
       await getCredentialManager().deleteLlmApiKey(slug);
       deleteLlmConnection(slug);
       provider.stop(true);
+    }
+  });
+
+  it('names the model the organization does not allow, instead of a wrong API key', async () => {
+    setManagedSettingsProvider(() => ({ allowedModels: ['company-*'] }));
+    try {
+      const result = await testBackendConnection({
+        provider: 'pi',
+        apiKey: 'a-good-key',
+        model: 'verdant-small',
+        baseUrl: 'https://llm.example.test/v1',
+        connection: { providerType: 'pi_compat', piAuthProvider: 'openai', customEndpoint: { api: 'openai-completions' } },
+        hostRuntime: { appRootPath: process.cwd(), isPackaged: false },
+      });
+      expect(result).toEqual({
+        success: false,
+        error: 'Your organization does not allow the model "verdant-small" (managed settings). Allowed models: company-*.',
+      });
+    } finally {
+      setManagedSettingsProvider(() => ({}));
     }
   });
 
