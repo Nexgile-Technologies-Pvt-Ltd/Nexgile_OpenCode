@@ -221,6 +221,7 @@ if (cfg.claimVolume) {
       configDir: cfg.configDir,
       workspaceId: cfg.workspaceId,
       runnerId: cfg.runnerId,
+      endedRunnerIds: cfg.endedRunnerIds,
       timings: scaledVolumeTimings(cfg.timeScale),
       onLeaseLost: holder => fail(`volume lease taken over by runner ${holder ?? 'unknown'}; stopping so two runners never write one volume`, EXIT_TEMPFAIL),
     })

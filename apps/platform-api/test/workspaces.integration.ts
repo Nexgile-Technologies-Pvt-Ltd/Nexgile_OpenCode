@@ -369,6 +369,10 @@ describe('stop, start and crashes', () => {
       await settle(ws.id)
       expect([i, (await row(ws.id)).state, (await row(ws.id)).restart_count]).toEqual([i, 'running', i])
     }
+    // Each new runner is told which ones ended, newest first, so it takes their volume lease over instead of waiting for it
+    const ids = (await instances(ws.id)).map((inst) => inst.id as string)
+    expect(ids).toHaveLength(4)
+    expect(fake.activeRunnerOf(ws.id)?.spec.env.NEXGILE_RUNNER_ENDED_IDS).toBe([ids[2], ids[1], ids[0]].join(','))
     fake.kill((await row(ws.id)).provider_ref)
     w.clock.now += 60_000
     await settle(ws.id)

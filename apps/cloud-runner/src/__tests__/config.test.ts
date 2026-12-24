@@ -235,6 +235,14 @@ describe('every value is checked and never printed', () => {
     expect(cfg.allowedOrigins).toEqual(['http://localhost:5180', 'https://app.example.com'])
   })
 
+  it('reads the runners that ended before it (#591)', () => {
+    const [a, b] = ['01970000-0000-7000-8000-0000000000e1', '01970000-0000-7000-8000-0000000000e2']
+    expect(readRunnerConfig(platform()).endedRunnerIds).toEqual([])
+    // Never itself: its own lease is refreshed, not taken over
+    expect(readRunnerConfig(platform({ NEXGILE_RUNNER_ENDED_IDS: `${a!.toUpperCase()}, ${b},${RID}` })).endedRunnerIds).toEqual([a!, b!])
+    expect(problems(platform({ NEXGILE_RUNNER_ENDED_IDS: 'runner-1' }))).toEqual(['NEXGILE_RUNNER_ENDED_IDS must be runner instance ids (uuid), separated by commas'])
+  })
+
   it('reads the turn time limit (OPS-13): 1 to 1,440 minutes', () => {
     expect(readRunnerConfig(dev({ NEXGILE_RUNNER_MAX_TURN_MINUTES: '1' })).maxTurnMinutes).toBe(1)
     expect(readRunnerConfig(dev({ NEXGILE_RUNNER_MAX_TURN_MINUTES: '1440' })).maxTurnMinutes).toBe(1440)

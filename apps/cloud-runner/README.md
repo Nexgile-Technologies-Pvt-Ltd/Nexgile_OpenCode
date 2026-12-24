@@ -175,6 +175,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_ENV` | `development` | `development`, `test`, `staging` or `production` (the plan's environment names); PLT-07 passes the platform's value. `dev` mode and the test handlers are refused on `staging` and `production` |
 | `NEXGILE_WORKSPACE_ID` | (required in `platform`) | Cloud workspace id (uuid); the token audience must be `nexgile-runner:<id>` |
 | `NEXGILE_RUNNER_ID` | (required in `platform`) | This runner instance (uuid, `register`'s `runnerInstanceId`); every client token's `rid` must equal it |
+| `NEXGILE_RUNNER_ENDED_IDS` | (none) | Earlier runner instances of the workspace whose process platform-api saw end (uuids, comma-separated; #591). Their volume lease does not hold ("The volume" below) |
 | `NEXGILE_PLATFORM_URL` | (required in `platform`) | Base URL of platform-api for the internal calls |
 | `NEXGILE_RUNNER_CREDENTIAL_FILE` | `/run/nexgile/runner-credential` | File with PLT-15's single-use bootstrap token (`nrb_...`): read once, then deleted when the mount allows it. PLT-07's Docker provider mounts it read-only at `/run/nexgile-bootstrap/runner-credential` and sets this variable |
 | `NEXGILE_RUNNER_TOKEN_ISSUER` | (required in `platform`) | Expected `iss` of client tokens |
@@ -331,7 +332,9 @@ Before anything is written to it (step 4 of the start, `src/volume.ts`):
 - A lease of another runner id younger than 90 s: wait for it to expire, checking every 10 s, at most 120 s, then exit
   75 (`volume in use by runner <id>`); the provider starts the runner again later. An older lease (a runner killed with
   `kill -9`) is taken over, so a new runner starts within 100 s of the old one's last refresh. A lease of the same runner
-  id (the same instance started again) is taken at once.
+  id (the same instance started again) is taken at once, and so is that of a runner whose process platform-api saw end
+  (`NEXGILE_RUNNER_ENDED_IDS`): after a crash the workspace is back in seconds. A runner that is only gone from sight (a
+  node that stopped answering) may still write, so its lease is waited out.
 - The first lease is created with `O_EXCL`, an expired one is renamed away before the new one is created the same way, so
   of two runners started together exactly one gets it. Every write is atomic (a `.tmp-<pid>` file, fsync, rename, fsync
   of the folder). A runner that finds another runner's id in the lease when it refreshes stops with 75, so two runners

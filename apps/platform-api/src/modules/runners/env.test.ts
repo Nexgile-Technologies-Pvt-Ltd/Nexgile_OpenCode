@@ -98,9 +98,9 @@ function docker(config: PlatformConfig): DockerRunnerProvider {
   return new DockerRunnerProvider({ env: config.env === 'staging' ? 'development' : config.env, network: d.network, platformUrl: d.platformUrl, bootstrapDir: d.bootstrapDir, devGhCaFile: d.devGhCaFile, exec: async () => ({ code: 0, stdout: '', stderr: '' }) })
 }
 
-/** An `OrgTx` whose one query answers `rows`. */
-function fakeTx(rows: Array<{ slug: string; hosts: unknown }>): OrgTx {
-  return { named: () => async () => rows } as unknown as OrgTx
+/** An `OrgTx` whose organisation is `rows` and whose ended instances are `ended`. */
+function fakeTx(rows: Array<{ slug: string; hosts: unknown }>, ended: string[] = []): OrgTx {
+  return { named: (name: string) => async () => (name === 'runners.instances_ended' ? ended.map((id) => ({ id })) : rows) } as unknown as OrgTx
 }
 
 describe('runnerEnv (PLT-07 step 5)', () => {
@@ -123,6 +123,9 @@ describe('runnerEnv (PLT-07 step 5)', () => {
     })
     // OPS-13: the turn time limit follows RUNNER_MAX_TURN_MINUTES
     expect(runnerEnv(loadConfig({ ...BASE, RUNNER_MAX_TURN_MINUTES: '1' }), new FakeRunnerProvider(), ctx()).NEXGILE_RUNNER_MAX_TURN_MINUTES).toBe('1')
+    // #591: the instances known to have ended, only when there are some
+    expect(env).not.toHaveProperty('NEXGILE_RUNNER_ENDED_IDS')
+    expect(runnerEnv(config, new FakeRunnerProvider(), ctx({ endedInstanceIds: ['a', 'b'] })).NEXGILE_RUNNER_ENDED_IDS).toBe('a,b')
     // Kept at the image's defaults (RUN-02 step 4), and no TLS or origin variables from this provider.
     for (const name of ['NEXGILE_RUNNER_ALLOWED_ORIGINS', 'NEXGILE_CONFIG_DIR', 'HOME', 'NEXGILE_WORKSPACE_ROOT', 'NEXGILE_RPC_TLS_CERT', 'NEXGILE_RUNNER_OTLP_ENDPOINT', 'NEXGILE_EGRESS_PRIVATE_ALLOW']) expect(env).not.toHaveProperty(name)
   })
@@ -280,8 +283,8 @@ describe('the egress allow-list (RUN-09 step 3)', () => {
     const lines: Array<{ msg: string; fields: Record<string, unknown> | undefined }> = []
     const logger = { warn: (msg: string, fields?: Record<string, unknown>) => lines.push({ msg, fields }) } as unknown as Logger
     const ws = workspace()
-    const c = await runnerEnvContext(fakeTx([{ slug: 'acme', hosts: ['git.acme.example', 7, null, 'npm.acme.example'] }]), ws, 'inst-1', logger)
-    expect(c).toEqual({ workspace: ws, orgSlug: 'acme', orgEgressHosts: ['git.acme.example', 'npm.acme.example'], workspaceEgressHosts: ['gitlab.acme.example', 'gitlab2.acme.example:8443'], runnerInstanceId: 'inst-1' })
+    const c = await runnerEnvContext(fakeTx([{ slug: 'acme', hosts: ['git.acme.example', 7, null, 'npm.acme.example'] }], ['inst-0']), ws, 'inst-1', logger)
+    expect(c).toEqual({ workspace: ws, orgSlug: 'acme', orgEgressHosts: ['git.acme.example', 'npm.acme.example'], workspaceEgressHosts: ['gitlab.acme.example', 'gitlab2.acme.example:8443'], runnerInstanceId: 'inst-1', endedInstanceIds: ['inst-0'] })
     expect(asked).toEqual([`${ws.orgId}/${ws.id}`])
     expect(lines).toHaveLength(1)
     expect(lines[0]?.fields).toMatchObject({ event: 'runner_egress_source_failed', org_id: ws.orgId, workspace_id: ws.id })

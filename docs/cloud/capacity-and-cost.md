@@ -167,9 +167,10 @@ Other findings:
   processes' resident memory (`docker top`), the same measure as platform-api's, and records the steepest runner's
   trend in MiB an hour: 51 MiB an hour in the 30-minute soak, a turn every 30 s.
 - **Host loss** ([#591](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/591)). When L8 kills the
-  load runners' host, every thread resumes with no turn lost. The host's tabs come back after about 92 s, because the
-  replacement runner waits out the dead runner's 90-second volume lease (RUN-04). L8's 30-second budget applies to the
-  API kill, whose tabs come back within 25 s.
+  load runners' host, every thread resumes with no turn lost. The host's tabs came back after about 92 s, because the
+  replacement runner waited out the dead runner's 90-second volume lease (RUN-04). Since then platform-api tells the
+  replacement which runners it saw end, and their lease no longer holds; the 90 s remain for a host that only stopped
+  answering. L8's 30-second budget applies to the API kill, whose tabs come back within 25 s.
 - **Notifications check every member** ([#593](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/593)).
   A runner event that notifies (`thread.*`) checks each member of its organisation for `workspace.connect`, one at a
   time, inside the event's transaction. With 455 members per organisation (after the L1 step-up's load people), each

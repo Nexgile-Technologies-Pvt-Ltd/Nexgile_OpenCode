@@ -365,6 +365,17 @@ export async function latestInstance(tx: OrgTx, workspaceId: string): Promise<In
   return rows[0] ? instanceOf(rows[0]) : null
 }
 
+/**
+ * The workspace's last instances whose process the provider saw end (it reported an exit code), newest first. One that is
+ * only gone from sight (a node that stopped answering) is not among them: it may still write to the volume.
+ */
+export async function endedInstances(tx: OrgTx, workspaceId: string, limit = 5): Promise<string[]> {
+  const rows = await tx.named('runners.instances_ended')<{ id: string }>`
+    select id from runner_instances where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and stopped_at is not null and exit_code is not null
+    order by created_at desc, id desc limit ${limit}`
+  return rows.map((r) => r.id)
+}
+
 export async function insertInstance(tx: OrgTx, i: { id: string; workspaceId: string; resourceClass: ResourceClassName; image: string; at: Date }): Promise<void> {
   await tx.named('runners.instance_insert')`
     insert into runner_instances (id, org_id, workspace_id, resource_class, image, created_at)

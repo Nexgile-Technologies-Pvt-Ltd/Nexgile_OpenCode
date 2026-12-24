@@ -39,6 +39,8 @@ export interface RunnerConfig {
   workspaceId: string
   /** This runner instance (`dev-runner` in dev mode). */
   runnerId: string
+  /** Earlier runners of this workspace that platform-api knows to have ended (`NEXGILE_RUNNER_ENDED_IDS`, #591). */
+  endedRunnerIds: string[]
   /** platform-api's base URL for the internal calls; undefined in dev mode without one. */
   platformUrl?: string
   /** PLT-15's single-use bootstrap token file; set whenever `platformUrl` is. */
@@ -242,6 +244,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   // Platform identity and the token checks.
   let workspaceId = 'dev'
   let runnerId = 'dev-runner'
+  let endedRunnerIds: string[] = []
   let platformUrl: string | undefined
   let tokenIssuer: string | undefined
   let jwksUrl: string | undefined
@@ -255,6 +258,9 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     if (!rid) problems.push('NEXGILE_RUNNER_ID is required in platform mode')
     else if (!uuid.safeParse(rid).success) problems.push('NEXGILE_RUNNER_ID must be a runner instance id (uuid)')
     else runnerId = rid.toLowerCase()
+    const ended = (get('NEXGILE_RUNNER_ENDED_IDS') ?? '').split(',').map(id => id.trim().toLowerCase()).filter(Boolean)
+    if (ended.some(id => !uuid.safeParse(id).success)) problems.push('NEXGILE_RUNNER_ENDED_IDS must be runner instance ids (uuid), separated by commas')
+    else endedRunnerIds = ended.filter(id => id !== runnerId)
     platformUrl = url('NEXGILE_PLATFORM_URL', true)
     tokenIssuer = get('NEXGILE_RUNNER_TOKEN_ISSUER')
     if (!tokenIssuer) problems.push('NEXGILE_RUNNER_TOKEN_ISSUER is required in platform mode')
@@ -398,6 +404,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     environment: environment!,
     workspaceId,
     runnerId,
+    endedRunnerIds,
     ...(platformUrl ? { platformUrl } : {}),
     ...(credentialFile ? { credentialFile } : {}),
     ...(tokenIssuer ? { tokenIssuer } : {}),

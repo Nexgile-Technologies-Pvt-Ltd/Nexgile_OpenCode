@@ -10,7 +10,9 @@
  *   one is created exclusively (`wx`), so two runners starting on one empty volume cannot both take it;
  *   the holder rewrites it every 30 s. Another runner's lease younger than 90 s makes a new runner wait
  *   up to 120 s for it to expire, then exit 75. A lease 90 s old belongs to a runner that is gone
- *   (`kill -9`, a lost node): it is taken over, one taker at a time (it is renamed away first).
+ *   (`kill -9`, a lost node): it is taken over, one taker at a time (it is renamed away first). So is, at
+ *   once, the lease of a runner that platform-api knows to have ended (`endedRunnerIds`, #591): its
+ *   process reported an exit code, so nobody waits for a lease that no one will release.
  * - Every write is atomic (`<name>.tmp-<pid>`, fsync, rename) and followed by an fsync of the folder.
  *
  * It runs in `platform` mode, and in `dev` mode only when `NEXGILE_RUNNER_DATA_DIR` is set. The times
@@ -80,6 +82,8 @@ export interface ClaimVolumeOptions {
   configDir: string
   workspaceId: string
   runnerId: string
+  /** Earlier runners of this workspace whose process is known to have ended: their lease does not hold. */
+  endedRunnerIds?: readonly string[]
   timings?: VolumeTimings
   now?: () => number
   sleep?: (ms: number) => Promise<void>
@@ -112,7 +116,7 @@ export async function claimVolume(opts: ClaimVolumeOptions): Promise<VolumeClaim
   const started = now()
   let waitLogged = false
   for (;;) {
-    const taken = tryTakeLease(leaseFile, opts.runnerId, timings, now)
+    const taken = tryTakeLease(leaseFile, opts.runnerId, timings, now, opts.endedRunnerIds)
     if (taken.ok) break
     const waited = now() - started
     if (waited >= timings.waitMs) {
@@ -261,11 +265,11 @@ function readLease(file: string): { lease: Lease | null; exists: boolean; mtimeM
 
 type TakeResult = { ok: true } | { ok: false; holder: string; ageMs: number }
 
-function tryTakeLease(file: string, runnerId: string, timings: VolumeTimings, now: () => number): TakeResult {
+function tryTakeLease(file: string, runnerId: string, timings: VolumeTimings, now: () => number, ended: readonly string[] = []): TakeResult {
   // 1. No lease: create it exclusively.
   if (createExclusive(file, leaseText(runnerId, now()))) return { ok: true }
   const current = readLease(file)
-  if (!current.exists) return tryTakeLease(file, runnerId, timings, now) // released meanwhile
+  if (!current.exists) return tryTakeLease(file, runnerId, timings, now, ended) // released meanwhile
   // 2. Our own lease (the same runner instance started again): refresh it.
   if (current.lease?.runnerId === runnerId) {
     writeAtomic(file, leaseText(runnerId, now()))
@@ -274,8 +278,8 @@ function tryTakeLease(file: string, runnerId: string, timings: VolumeTimings, no
   const at = current.lease ? Date.parse(current.lease.heartbeatAt) : current.mtimeMs
   const ageMs = Number.isFinite(at) ? Math.max(0, now() - at) : timings.expiryMs
   const holder = current.lease?.runnerId ?? 'unknown'
-  if (ageMs < timings.expiryMs) return { ok: false, holder, ageMs }
-  // 3. Expired: move it away (only one taker's rename succeeds), then create ours exclusively.
+  if (ageMs < timings.expiryMs && !ended.includes(holder)) return { ok: false, holder, ageMs }
+  // 3. Expired, or its runner ended: move it away (only one taker's rename succeeds), then create ours exclusively.
   const aside = `${file}.expired-${process.pid}-${Math.random().toString(36).slice(2, 8)}`
   try {
     renameSync(file, aside)

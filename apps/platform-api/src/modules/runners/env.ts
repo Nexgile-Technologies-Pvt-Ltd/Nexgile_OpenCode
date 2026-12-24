@@ -8,6 +8,8 @@
  * - `TZ`, `NEXGILE_SOURCE_OAUTH_CALLBACK_URL` (WEB-16), `NEXGILE_MANAGED_SETTINGS_FILE` (WEB-17), `GITHUB_API_URL` and
  *   `GITHUB_WEB_URL` (through the provider's `reachableFromRunner`, RUN-03), `NEXGILE_RUNNER_OTLP_ENDPOINT` (RUN-12,
  *   only when RUNNER_OTLP_ENDPOINT is set), `NEXGILE_RUNNER_MAX_TURN_MINUTES` (OPS-13, `RUNNER_MAX_TURN_MINUTES`).
+ * - `NEXGILE_RUNNER_ENDED_IDS` (#591): the workspace's last runner instances that are known to have ended, so a runner
+ *   that replaces a crashed one takes its volume lease at once instead of waiting until it expires (RUN-04).
  * - Egress (RUN-09): `NEXGILE_EGRESS_BROWSE_MODE=allowlist` (the only value until D12), `NEXGILE_EGRESS_ALLOWED_DOMAINS`
  *   (comma-separated: the starting list, the organisation's hosts from PLT-04's `settings/egress`, the hosts registered
  *   for the workspace's kind and the hosts of the workspace's sources, each as the runner reaches it: RUN-19, a
@@ -33,7 +35,7 @@ import type { PlatformConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { runnerLabels, volumeSpec, type RunnerProvider, type RunnerSpec } from './provider.ts'
-import type { WorkspaceRow } from './store.ts'
+import { endedInstances, type WorkspaceRow } from './store.ts'
 
 /**
  * The starting allow-list of RUN-09 step 3: the desktop sandbox's `DEFAULT_ALLOWED_DOMAINS`
@@ -115,6 +117,8 @@ export interface RunnerEnvContext {
   /** Hosts of the workspace's sources (registered with `registerWorkspaceEgressHosts`). */
   workspaceEgressHosts: readonly string[]
   runnerInstanceId: string
+  /** Earlier instances of the workspace whose process ended (`endedInstances`). */
+  endedInstanceIds?: readonly string[]
 }
 
 /** The allow-list of one runner: starting list, organisation, kind and workspace hosts, de-duplicated in that order. */
@@ -167,6 +171,7 @@ export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx:
     GITHUB_WEB_URL: provider.reachableFromRunner(config.github.webUrl),
     NEXGILE_RUNNER_MAX_TURN_MINUTES: String(config.runners.maxTurnMinutes),
   }
+  if (ctx.endedInstanceIds?.length) env.NEXGILE_RUNNER_ENDED_IDS = ctx.endedInstanceIds.join(',')
   if (config.runners.otlpEndpoint) env.NEXGILE_RUNNER_OTLP_ENDPOINT = config.runners.otlpEndpoint
   if (ctx.workspace.kind === 'specs_agent') Object.assign(env, specsWebEnv())
   if (config.env === 'staging' && config.runners.egressPrivateAllow.length > 0 && mayReachPrivateTestHosts(ctx.orgSlug)) {
@@ -208,6 +213,7 @@ export async function runnerEnvContext(tx: OrgTx, ws: WorkspaceRow, runnerInstan
     orgEgressHosts: Array.isArray(hosts) ? hosts.filter((h): h is string => typeof h === 'string') : [],
     workspaceEgressHosts,
     runnerInstanceId,
+    endedInstanceIds: await endedInstances(tx, ws.id),
   }
 }
 

@@ -177,6 +177,20 @@ describe('volume lease', () => {
     claim.release()
   })
 
+  it('the lease of a runner that is known to have ended is taken at once; that of any other one still holds (#591)', async () => {
+    const clock = fakeClock()
+    const write = (runnerId: string) => writeFileSync(join(data, VOLUME_LEASE_FILE), JSON.stringify({ runnerId, heartbeatAt: new Date(clock.now()).toISOString() }))
+    write(RUNNER_B)
+    const claim = await claimVolume(opts({ now: clock.now, sleep: clock.sleep, endedRunnerIds: [RUNNER_B] }))
+    expect(clock.sleeps).toEqual([])
+    expect(lease().runnerId).toBe(RUNNER_A)
+    expect(events('volume.claim')[0]).toMatchObject({ result: 'lease_taken_over', holder: RUNNER_B })
+    claim.release()
+    write(RUNNER_B)
+    ;(await claimVolume(opts({ now: clock.now, sleep: clock.sleep, endedRunnerIds: ['33333333-3333-4333-8333-333333333333'] }))).release()
+    expect(clock.sleeps.reduce((sum, ms) => sum + ms, 0)).toBeGreaterThanOrEqual(90_000)
+  })
+
   it('a lease already 90 s old is taken at once', async () => {
     const clock = fakeClock()
     writeFileSync(join(data, VOLUME_LEASE_FILE), JSON.stringify({ runnerId: RUNNER_B, heartbeatAt: new Date(clock.now() - 90_000).toISOString() }))
