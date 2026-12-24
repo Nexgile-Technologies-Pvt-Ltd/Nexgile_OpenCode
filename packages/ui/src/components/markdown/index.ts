@@ -36,5 +36,5 @@ export { ImageCardStack, type ImageCardStackProps, type ImageCardStackItem } fro
 // window does not open on it. Re-exported from this barrel, its stylesheet (tiptap-editor.css, a side
 // effect) went into the stylesheet every window loads up front, even unused (rendererInitialCssKb, FND-02).
 export { preserveUntouchedBlocks, splitMarkdownBlocks, type MarkdownBlock } from './markdown-roundtrip'
-export { MarkdownLinkScope, useMarkdownLinks } from './MarkdownLinkScope'
+export { MarkdownFileScope, MarkdownLinkScope, useMarkdownLinks } from './MarkdownLinkScope'
 export { resolveMarkdownFilePath } from './link-target'

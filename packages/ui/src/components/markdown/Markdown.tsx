@@ -39,6 +39,7 @@ import { wrapWithSafeProxy } from './safe-components'
 import { MARKDOWN_MATH_OPTIONS } from './math-options'
 import { markdownUrlTransform } from './url-transform'
 import { useMarkdownLinks } from './MarkdownLinkScope'
+import { MarkdownPicture, type MarkdownPictureProps } from './MarkdownPicture'
 
 /**
  * Names of preview-block code-fence types that recursive `Markdown` callers
@@ -318,6 +319,7 @@ function createComponents(
         </a>
       )
     },
+    img: ({ src, alt, title, width, height }: MarkdownPictureProps) => <MarkdownPicture src={src} alt={alt} title={title} width={width} height={height} />,
     // A spec task's "optional" / "queued" / "in progress" label (remarkSpecTaskMarkers).
     [SPEC_TASK_TAG_ELEMENT]: (props: Record<string, unknown>) => {
       const kind = props[SPEC_TASK_TAG_ATTRIBUTE]

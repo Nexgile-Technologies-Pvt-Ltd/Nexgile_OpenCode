@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useAtomValue } from 'jotai'
 import { ChevronDown, Copy, Download, FileCode2, Pencil, RefreshCw } from 'lucide-react'
 import type { AnnotationV1 } from '@nexgile/core'
-import { asRecord, extractAnnotationSelectedText, getAnnotationNoteText } from '@nexgile/ui'
+import { asRecord, extractAnnotationSelectedText, getAnnotationNoteText, MarkdownFileScope } from '@nexgile/ui'
 import { AnnotatableMarkdownDocument } from '../../../../../../packages/ui/src/components/overlay/AnnotatableMarkdownDocument'
 import { PlanDocumentReview } from '../../../../../../packages/ui/src/components/chat/PlanExitChoices'
 import { focusedSessionIdAtom } from '@/atoms/panel-stack'
@@ -218,8 +218,8 @@ export function MarkdownReview({ filePath, content, sessionId, onOpenUrl, onOpen
       <div className="flex shrink-0 justify-end gap-2"><button type="button" disabled={saving} onClick={() => setSourceEdit(null)} className="rounded px-3 py-1.5">Cancel edit</button><button type="button" disabled={saving} onClick={() => void saveSource()} className="rounded bg-accent-solid px-3 py-1.5 text-on-accent">{saving ? 'Saving…' : 'Save file'}</button></div>
     </div>}
     <article aria-label={'Review of ' + filePath.split(/[\\/]/).pop()} className={cn('min-h-0 flex-1 overflow-auto p-6', sourceEdit && 'hidden')} data-markdown-review-document>
-      <AnnotatableMarkdownDocument content={text} messageId={filePath} sessionId={reviewSession ?? undefined}
-        annotations={previewAnnotations} commentMode annotationPortal onOpenFile={onOpenFile} onOpenUrl={onOpenUrl}
+      <MarkdownFileScope filePath={filePath} onFileClick={onOpenFile}><AnnotatableMarkdownDocument content={text} messageId={filePath} sessionId={reviewSession ?? undefined}
+        annotations={previewAnnotations} commentMode annotationPortal onOpenUrl={onOpenUrl}
         onAddAnnotation={(_id, annotation) => { setAnnotations(current => [...current, annotation]); setOpen(true) }}
         onRemoveAnnotation={(_id, id) => setAnnotations(current => current.filter(annotation => annotation.id !== id))}
         onUpdateAnnotation={(_id, id, patch) => {
@@ -229,7 +229,7 @@ export function MarkdownReview({ filePath, content, sessionId, onOpenUrl, onOpen
               followUp: { ...asRecord(patch.meta?.followUp ?? annotation.meta?.followUp), lastSentAt: undefined, lastSentText: undefined, sentAt: undefined, sentText: undefined } } } : {}),
           }))
           setOpen(true)
-        }} />
+        }} /></MarkdownFileScope>
     </article>
   </div>
 }

@@ -3,7 +3,7 @@ import { useAtomValue, useSetAtom, useStore } from 'jotai'
 import { ChevronDown, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { AnnotationV1 } from '@nexgile/core'
-import { asRecord, extractAnnotationSelectedText, getAnnotationNoteText, isAnnotationFollowUpSent } from '@nexgile/ui'
+import { asRecord, extractAnnotationSelectedText, getAnnotationNoteText, isAnnotationFollowUpSent, MarkdownFileScope } from '@nexgile/ui'
 import { encodeSpecCheckpointReply, specCheckpointChoiceOf, type SpecCheckpointChoice } from '@nexgile/shared/specs/checkpoint'
 import { AnnotatableMarkdownDocument } from '../../../../../../packages/ui/src/components/overlay/AnnotatableMarkdownDocument'
 import { pendingUserQuestionsAtom, removePendingUserQuestionAtom } from '@/atoms/user-questions'
@@ -200,9 +200,9 @@ export function SpecPreviewPanel({ sessionId, filePath, onClose, onOpenFile, onO
       {readError && <p role="alert" className="px-4 py-2 text-label-sm text-destructive">{readError}</p>}
       {error && !reviewOpen && <p role="alert" className="px-4 py-2 text-label-sm text-destructive">{error}</p>}
       <div className="min-h-0 flex-1 overflow-auto p-6" data-spec-preview-document>
-        {content === null ? <p>Loading document…</p> : <AnnotatableMarkdownDocument
+        {content === null ? <p>Loading document…</p> : <MarkdownFileScope filePath={filePath} onFileClick={onOpenFile}><AnnotatableMarkdownDocument
           content={content} messageId={filePath} sessionId={sessionId} annotations={previewAnnotations}
-          commentMode annotationPortal onOpenFile={onOpenFile} onOpenUrl={onOpenUrl}
+          commentMode annotationPortal onOpenUrl={onOpenUrl}
           onAddAnnotation={!available ? undefined : (_id, annotation) => { setAnnotations(current => [...current, annotation]); setReviewOpen(true) }}
           onRemoveAnnotation={(_id, id) => setAnnotations(current => current.filter(annotation => annotation.id !== id))}
           onUpdateAnnotation={(_id, id, patch) => {
@@ -213,7 +213,7 @@ export function SpecPreviewPanel({ sessionId, filePath, onClose, onOpenFile, onO
             } : annotation))
             setReviewOpen(true)
           }}
-        />}
+        /></MarkdownFileScope>}
       </div>
     </section>
   )

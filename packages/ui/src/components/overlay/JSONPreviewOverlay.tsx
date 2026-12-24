@@ -58,6 +58,7 @@ function deepParseJson(value: unknown): unknown {
 import { vscodeTheme } from '@uiw/react-json-view/vscode'
 import { githubLightTheme } from '@uiw/react-json-view/githubLight'
 import { Braces, Copy, Check } from 'lucide-react'
+import { JsonNull } from '../markdown/JsonNull'
 import { PreviewOverlay } from './PreviewOverlay'
 
 export interface JSONPreviewOverlayProps {
@@ -148,6 +149,7 @@ export function JSONPreviewOverlay({
               displayDataTypes={false}
               shortenTextAfterLength={100}
             >
+              <JsonNull />
               {/* Custom copy icon using lucide-react */}
               <JsonView.Copied
                 render={(props) => {

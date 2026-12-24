@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { usePlatform } from '../../context/PlatformContext'
-import { resolveMarkdownFilePath, type FileOpenHandler } from './link-target'
+import { folderOfFile, resolveMarkdownFilePath, type FileOpenHandler } from './link-target'
 
 interface LinkScope {
   directory?: string | null
@@ -19,6 +19,26 @@ export function MarkdownLinkScope({ children, directory, onFileClick, onUrlClick
     onUrlClick: onUrlClick ?? parent.onUrlClick,
   }), [directory, onFileClick, onUrlClick, parent])
   return <LinkContext.Provider value={value}>{children}</LinkContext.Provider>
+}
+
+/**
+ * The text of a file: its links and pictures start in the folder the file is in, as on GitHub. `onFileClick` opens a
+ * link, else what the views around it use.
+ */
+export function MarkdownFileScope({ children, filePath, onFileClick }: React.PropsWithChildren<{ filePath: string; onFileClick?: FileOpenHandler }>) {
+  const around = useMarkdownLinks()
+  const open = onFileClick ?? around.onFileClick
+  const directory = folderOfFile(filePath)
+  const openFromFile = React.useMemo<FileOpenHandler | undefined>(
+    () => open && ((path, click) => open(resolveMarkdownFilePath(path, directory), click)),
+    [open, directory],
+  )
+  return <MarkdownLinkScope directory={directory} onFileClick={openFromFile}>{children}</MarkdownLinkScope>
+}
+
+/** The folder that relative addresses of the Markdown start from. */
+export function useMarkdownDirectory(): string | null | undefined {
+  return React.useContext(LinkContext).directory
 }
 
 export function useMarkdownLinks() {

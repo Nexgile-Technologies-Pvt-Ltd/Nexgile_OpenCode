@@ -20,6 +20,7 @@ import { githubLightTheme } from '@uiw/react-json-view/githubLight'
 import { Copy, Check } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { CodeBlock } from './CodeBlock'
+import { JsonNull } from './JsonNull'
 import { TurnIconButton } from '../chat/turn/TurnIconButton'
 
 // ── Themes (same as JSONPreviewOverlay) ────────────────────────────────────
@@ -176,6 +177,7 @@ export function MarkdownJsonBlock({ code, className }: MarkdownJsonBlockProps) {
             displayDataTypes={false}
             shortenTextAfterLength={100}
           >
+            <JsonNull />
             {/* Custom copy icon — same as JSONPreviewOverlay */}
             <JsonView.Copied
               render={(props) => {

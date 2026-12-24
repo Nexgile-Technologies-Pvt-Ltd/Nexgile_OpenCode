@@ -92,6 +92,7 @@ import { getDefaultStore } from 'jotai'
 import {
   ShikiThemeProvider,
   PlatformProvider,
+  MarkdownFileScope,
   MarkdownLinkScope,
   ImagePreviewOverlay,
   PDFPreviewOverlay,
@@ -2720,13 +2721,15 @@ function FilePreviewRenderer({
         (state.filePath.includes('/plans/') || state.filePath.startsWith('plans/')) &&
         state.filePath.endsWith('.md')
       return (
-        <DocumentFormattedMarkdownOverlay
-          isOpen
-          onClose={onClose}
-          content={state.content ?? ''}
-          filePath={state.filePath}
-          variant={isPlanFile ? 'plan' : 'response'}
-        />
+        <MarkdownFileScope filePath={state.filePath}>
+          <DocumentFormattedMarkdownOverlay
+            isOpen
+            onClose={onClose}
+            content={state.content ?? ''}
+            filePath={state.filePath}
+            variant={isPlanFile ? 'plan' : 'response'}
+          />
+        </MarkdownFileScope>
       )
     }
 

@@ -6,10 +6,31 @@ export type ResolvedMarkdownLinkTarget =
   | { kind: 'file'; path: string; line?: number; endLine?: number }
   | { kind: 'url'; url: string }
 
-/** Anchor relative file links in the directory of the view that displayed them. */
+/** Anchor relative file links in the directory of the view that displayed them; `../` leads to its parent. */
 export function resolveMarkdownFilePath(path: string, directory?: string | null): string {
   if (!directory || /^(?:\/|~\/|[A-Za-z]:[\\/]|\\\\)/.test(path)) return path
-  return directory.replace(/[\\/]+$/, '') + '/' + path.replace(/^\.[\\/]/, '')
+  const parent = /[\\/](?!\.\.$)[^\\/]+$/
+  let folder = directory.replace(/[\\/]+$/, '')
+  let rest = path
+  for (;;) {
+    if (/^\.[\\/]/.test(rest)) rest = rest.slice(2)
+    else if (/^\.\.[\\/]/.test(rest) && parent.test(folder)) {
+      folder = folder.replace(parent, '')
+      rest = rest.slice(3)
+    } else return folder + '/' + rest
+  }
+}
+
+/** The folder of a file, as its path names it: `docs` of `docs/setup.md`, nothing for a bare name. */
+export function folderOfFile(path: string): string {
+  return /^(.*)[\\/][^\\/]*$/.exec(path)?.[1] ?? ''
+}
+
+/** The file a picture's address names, without what GitHub reads behind it (`logo.svg?raw=true`); null for the web. */
+export function markdownPictureFile(src: string): string | null {
+  if (/^(?!file:)[a-z][a-z\d+.-]+:/i.test(src.trim())) return null
+  const target = resolveMarkdownLinkTarget(src.trim().replace(/[?#].*$/, ''))
+  return target.kind === 'file' ? target.path : null
 }
 
 function normalizeFileUrlPath(path: string): string {

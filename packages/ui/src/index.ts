@@ -104,6 +104,7 @@ export {
 export {
   Markdown,
   MemoizedMarkdown,
+  MarkdownFileScope,
   MarkdownLinkScope,
   useMarkdownLinks,
   resolveMarkdownFilePath,
