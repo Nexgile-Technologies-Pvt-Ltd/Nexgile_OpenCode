@@ -72,6 +72,12 @@ describe("EARS checks", () => {
 		expect(codes("THE SYSTEM crashes when x", "current")).toEqual([])
 	})
 
+	it("EARS004: a comparison and a concession after SHALL are no clause", () => {
+		expect(codes("IF a tenant asks for the cost of another tenant THEN THE frontend SHALL answer as if that tenant did not exist")).toEqual([])
+		expect(codes("WHEN a user signs out THE SYSTEM SHALL end the session even when the browser is offline")).toEqual([])
+		expect(codes("THE SYSTEM SHALL answer as before if the store is full")).toEqual(["EARS004"])
+	})
+
 	it("EARS005: each vague term, as a whole word only", () => {
 		for (const term of [
 			"fast",

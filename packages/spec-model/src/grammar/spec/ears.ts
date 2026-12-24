@@ -82,6 +82,8 @@ function wordsOf(text: string): Word[] {
 }
 
 const CONDITIONS = new Set(["while", "when", "if"])
+/** "as if it did not exist" compares, and "even when it is off" says that the condition changes nothing: no clause opens. */
+const NO_CLAUSE_AFTER = new Set(["as", "even"])
 
 /** What the reader found in a German or French criterion, with its code. */
 function translatedFinding(problem: EarsProblem, language: TranslatedLanguage): EarsFinding {
@@ -176,7 +178,7 @@ export function lintEars(raw: string, kind: SpecCriterionKind, language: SpecLan
 
 	if (!isCurrent && firstShall !== -1) {
 		const problems: string[] = []
-		const conditionAfter = words.find((w, i) => i > firstShall && CONDITIONS.has(w.lower))
+		const conditionAfter = words.find((w, i) => i > firstShall && CONDITIONS.has(w.lower) && !NO_CLAUSE_AFTER.has(words[i - 1]!.lower))
 		if (conditionAfter) problems.push(`the ${conditionAfter.lower.toUpperCase()} clause comes after SHALL`)
 		const whileIndex = words.findIndex((w) => w.lower === "while")
 		const triggerIndex = words.findIndex((w) => w.lower === "when" || w.lower === "if")
