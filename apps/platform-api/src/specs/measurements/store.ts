@@ -187,6 +187,19 @@ export async function takeMeasurementOfNow(tx: OrgTx, sourceId: string, changedA
   return 'taken'
 }
 
+/**
+ * The criteria of one document that rest on these names, with their words: of each name the newest that counts, and those
+ * that wait with a suggestion (`isProposed`).
+ */
+export async function targetsInDocument(tx: OrgTx, documentId: string, keys: readonly string[]): Promise<Array<{ key: string; anchor: string; text: string; isProposed: boolean }>> {
+  if (keys.length === 0) return []
+  return tx.named('specs.measurements.in_document')`
+    select distinct on (s.name_key, r.activated_at is null) s.name_key as key, r.anchor, r.anchor_text as text, r.activated_at is null as "isProposed"
+    from requirement_sources r join requirement_source_measurements s on s.source_id = r.id and s.org_id = r.org_id
+    where r.org_id = ${tx.orgId} and r.document_id = ${documentId} and s.name_key = any(${textArray(keys)}::text[]) and r.removed_at is null and r.anchor_gone_at is null
+    order by s.name_key, r.activated_at is null, r.created_at desc, r.id desc`
+}
+
 /** The places of requirements that rest on these names, of live documents, by name. */
 export async function placesOf(tx: OrgTx, projectId: string, newest: readonly MeasuredSeries[]): Promise<Map<string, MeasuredPlace[]>> {
   if (newest.length === 0) return new Map()

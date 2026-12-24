@@ -1809,8 +1809,11 @@ criterion's source (TRC-1) are the server's. One target that cannot be made (a n
 share, a margin out of range, words that do not read as a requirement) refuses the whole call with `invalid_input`.
 
 The answer has the `suggestion` (`id`, `status`, `url`) and `criteria`, each with the `id` it gets once accepted, its
-`measurement` and its `text`. They go under the requirement **Quality targets**, so while a suggestion with targets waits in
-the document, another one is refused (`needs_person`). Rights, writing rules, limits and record are those of
+`measurement` and its `text`. A criterion that the document has from the same measurement already gets the new values in its
+own place (`instead: true`): it keeps its number, its note, and, without `what` and `called`, what it calls things; the new
+source takes the place of the old one. The others go under the requirement **Quality targets**, so while a suggestion with
+targets waits in the document, another one is refused (`needs_person`). When the document says exactly these targets already,
+the call is refused with `invalid_input`. Rights, writing rules, limits and record are those of
 `suggest_spec_change`. While `specs.measurements` is off the tool is not listed and a call answers `feature_disabled`.
 Errors: `not_found`, `forbidden`, `invalid_input`, `needs_person`, `rules_not_read`, `limit_reached`, `too_large`,
 `feature_disabled`, `request_id_reused`.

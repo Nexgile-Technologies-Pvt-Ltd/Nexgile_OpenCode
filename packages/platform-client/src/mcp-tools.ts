@@ -3450,8 +3450,8 @@ const ListMeasurementsOutput = z.strictObject({
 
 const SuggestMeasuredTargetsOutput = z.strictObject({
   suggestion: z.strictObject({ id: Id, status: z.enum(SUGGESTION_STATUSES), url: z.string().max(2048) }),
-  /** The criteria the targets become once a person accepts them; each has its measurement as the source. */
-  criteria: z.array(z.strictObject({ id: z.string(), measurement: z.string(), text: z.string() })).max(MEASUREMENT_LIMITS.targets),
+  /** The criteria the targets become once a person accepts them; each has its measurement as the source. `instead`: the criterion was there from the same measurement, and gets the new values. */
+  criteria: z.array(z.strictObject({ id: z.string(), measurement: z.string(), text: z.string(), instead: z.boolean().optional() })).max(MEASUREMENT_LIMITS.targets),
 })
 
 const SuggestQualityTargetsOutput = z.strictObject({
@@ -5685,7 +5685,7 @@ export const SPECS_MCP_TOOLS = {
     chatOnly: true,
     title: 'Suggest targets from what was measured',
     description:
-      "Suggest acceptance criteria out of measured values in a spec's requirements document: the server takes the value of list_measurements, adds the margin and writes the sentence and its source. The margin is a person's choice: ask for it with a card first, never pick one yourself. Send every target in one call. A person accepts the suggestion in the document.",
+      "Suggest acceptance criteria out of measured values in a spec's requirements document: the server takes the value of list_measurements, adds the margin and writes the sentence and its source. A criterion from the same measurement gets the new values in its place. The margin is a person's choice: ask for it with a card first. Send every target in one call. A person accepts the suggestion in the document.",
     input: SuggestMeasuredTargetsInput,
     output: SuggestMeasuredTargetsOutput,
   }),
@@ -5839,7 +5839,7 @@ export const SPECS_MCP_TOOLS = {
     agentOnly: true,
     title: "Save a workflow's progress",
     description:
-      "Save where a guided workflow stands in a project, replacing what was saved: call it after each step the person confirmed, so that a later chat resumes from there (and a turn that stops on its time or cost limit loses nothing saved). It changes no document. The people of the project can see it: write the feature names and the note for them.",
+      "Save where a guided workflow stands in a project, replacing what was saved: call it after each step the person confirmed, so that a later chat resumes from there. It changes no document. The people of the project can see it: write the feature names and the note for them.",
     input: SetWorkflowStateInput,
     output: WorkflowStateOutput,
   }),

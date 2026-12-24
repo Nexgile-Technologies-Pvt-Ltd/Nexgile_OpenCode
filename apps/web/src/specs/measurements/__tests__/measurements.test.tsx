@@ -16,7 +16,7 @@ import { SourceItem } from '../../sources/SourceList'
 import { actionsOf, CONFIRM_KEYS, confirmedWords, REQUEST_KEYS } from '../../sources-to-check/model'
 import { SourceRow } from '../../sources-to-check/SourcesToCheckPage'
 import { FilePreview, TargetRows } from '../dialogs'
-import { changeWords, FAULT_KEYS, growthOf, marginOf, measurementsProblem, periodWords, previewOf, specsWithRequirements, TARGET_PROBLEM_KEYS, targetProblems, valueWords, type TargetRow } from '../model'
+import { changeWords, FAULT_KEYS, growthOf, marginOf, measurementsProblem, periodWords, previewOf, specsWithRequirements, TARGET_PROBLEM_KEYS, targetProblems, targetsThere, valueWords, type TargetRow } from '../model'
 import { ImportList, MeasurementList, WhatToMeasure } from '../MeasurementsPage'
 import { again, END, ID, measured, MEASURED_AGAIN, measurement, month, NIGHT, rowOf, SEARCH, series, SLOWER } from './fixtures'
 
@@ -100,6 +100,22 @@ describe('a target as it is typed', () => {
     expect(textOf(rows({ margin: '20', what: 'the fast search' }))).toContain('The writing checks refuse this:')
     expect(rows({ margin: '20' })).not.toContain('data-target-preview-problem')
     expect(rows({ margin: '' })).not.toContain('data-target-preview=')
+  })
+  test('a target that the spec has from the same measurement: which one, and the new values with its words, as the platform writes them', () => {
+    const old = previewOf(SEARCH, row({ margin: '20', what: 'the search' }), [SEARCH], { language: 'en', called: 'web shop' })!.text
+    const markdown = `# Requirements Document: Search\n\n## Requirements\n\n### Requirement 1: Quality targets\n\n#### Acceptance Criteria\n\n1. THE web shop SHALL keep a log\n2. ${old}\n`
+    const at = (over: Partial<typeof PLACE> = {}, text = markdown) => targetsThere([{ ...measurement(SEARCH), places: [{ ...PLACE, ...over }] }, measurement(END)], { id: DOCUMENT, markdown: text, language: 'en' })
+    expect([...at()]).toEqual([[SEARCH.key, { anchor: '1.2', words: { what: 'the search', called: 'web shop' } }]])
+    // it waits, stands in another document, or is gone
+    for (const none of [at({ proposed: true }), at({ documentId: ID(9) }), at({ anchor: '1.3' }), targetsThere([measurement(SEARCH)], null)]) expect(none.size).toBe(0)
+    expect(at({}, markdown.replace(old, 'THE web shop SHALL be quick')).get(SEARCH.key)).toEqual({ anchor: '1.2', words: null })
+
+    const rows = (called: string, over: Partial<TargetRow> = {}) => textOf(render(<TargetRows measurements={[SEARCH, END].map((s) => measurement(s))} rows={new Map([[SEARCH.key, row({ margin: '50', ...over })], [END.key, row({ margin: '30' })]])} language="en" called={called} busy={false} problems={new Map()} there={at()} onRow={noop} />))
+    expect(rows('').match(/Criterion 1\.2 of this spec was set from the same measurement\. The new target takes its place\./g)).toHaveLength(1)
+    expect(rows('')).toContain('WHEN the search is called THEN THE web shop SHALL answer')
+    expect(rows('')).toContain('THEN THE web shop SHALL finish by')
+    expect(rows('till', { what: 'the find' })).toContain('WHEN the find is called THEN THE till SHALL answer')
+    expect(measurementsProblem(refusal({ reason: 'targets_there' }, 'conflict', 409)).key).toBe('specs.measurements.errors.there')
   })
   test('the rows: values that can have a target, no margin filled in, minutes for a time of day, and what is wrong beside the row', () => {
     const html = render(<TargetRows measurements={[...NIGHT, SEARCH].map((s) => measurement(s))} rows={new Map([[END.key, row()], [SEARCH.key, row({ margin: 'x' })]])} language="en" called="" busy={false} problems={new Map([[SEARCH.key, { key: TARGET_PROBLEM_KEYS.margin }]])} onRow={noop} />)

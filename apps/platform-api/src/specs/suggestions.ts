@@ -69,6 +69,7 @@ import {
   hasNewLines,
   newLinesPlace,
   parseSpecMarkdown,
+  proposeBlockSuggestion,
   proposeSuggestion,
   SPEC_QUOTE_LIMITS,
   SpecSerializeError,

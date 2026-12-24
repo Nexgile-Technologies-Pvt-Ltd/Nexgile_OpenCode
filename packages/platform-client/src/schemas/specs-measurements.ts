@@ -229,7 +229,8 @@ export type SuggestMeasuredTargetsBody = z.infer<typeof SuggestMeasuredTargetsBo
 export const SuggestedMeasuredTargets = z.strictObject({
   documentId: Id,
   suggestionId: Id,
-  criteria: z.array(z.strictObject({ id: z.string().max(200), measurement: z.string().max(MEASUREMENT_LIMITS.nameChars), text: z.string().max(2000) })).max(MEASUREMENT_LIMITS.targets),
+  /** `instead`: the document had this criterion from the same measurement; it gets the new values in its place. */
+  criteria: z.array(z.strictObject({ id: z.string().max(200), measurement: z.string().max(MEASUREMENT_LIMITS.nameChars), text: z.string().max(2000), instead: z.boolean().optional() })).max(MEASUREMENT_LIMITS.targets),
 })
 export type SuggestedMeasuredTargets = z.infer<typeof SuggestedMeasuredTargets>
 

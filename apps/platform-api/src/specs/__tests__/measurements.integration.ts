@@ -21,7 +21,7 @@ import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type 
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { insertToken } from '../../modules/api-tokens/store.ts'
 import { WebSocketRouteRegistry } from '../../server.ts'
-import { readLiveDocument, startCollab, type CollabService } from '../collab/index.ts'
+import { applyServerChange, readLiveDocument, startCollab, type CollabService } from '../collab/index.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { useShownSourcesSwitch, useSourceChangesSwitch } from '../source-changes/switch.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
@@ -261,6 +261,67 @@ describe('a second file after the change', () => {
     expect(await told()).toEqual(first)
   })
 
+  test('a target from the new values takes the place of the one that is there, with its words, its note and its number', async () => {
+    const projectId = await aProject()
+    const documentId = await aSpec(projectId)
+    await bring(projectId, answers(10, '500', 'ms'))
+    const first = good<SuggestedMeasuredTargets>(await suggest(projectId, documentId, [{ measurement: 'Search: answer time', margin: 50, what: 'the search', measuredBy: 'load test LT-1' }], { over: { called: 'web shop' } }), 201)
+    expect(first.criteria).toMatchObject([{ id: '2.1' }])
+    expect(first.criteria[0]!.instead).toBeUndefined()
+    await accept(first.suggestionId)
+    const before = await textNow(documentId)
+    expect(before).toContain('1. WHEN the search is called THEN THE web shop SHALL answer 95 of 100 calls within 750 ms (today, 1 to 30 October 2026')
+
+    w.clock.now += 60_000
+    await bring(projectId, answers(11, '900', 'ms') + nights(11).slice(HEAD.length))
+    expect((await toCheck(projectId)).items.map((i) => i.source.anchor)).toEqual(['2.1'])
+    const next = [{ measurement: 'Search: answer time', margin: 10 }, { measurement: 'Nightly run: records', margin: 50 }]
+    const second = good<SuggestedMeasuredTargets>(await suggest(projectId, documentId, next), 201)
+    expect(second.criteria).toMatchObject([{ id: '2.1', instead: true, text: 'WHEN the search is called THEN THE web shop SHALL answer 95 of 100 calls within 990 ms (today, November 2026: 900 ms on average, 900 ms for 95 of 100, 900 ms on the worst day, 30 November 2026)' }, { id: '2.2' }])
+    expect(second.criteria[1]!.text).toContain('THEN THE web shop SHALL process them')
+    // only what changes is marked, and nothing of the text changes before somebody accepts
+    const [row] = (await w.t.admin`select before_text as before, after_text as after from spec_suggestions where id = ${second.suggestionId}`) as Array<{ before: string; after: string }>
+    expect(row!.before).not.toContain('WHEN the search')
+    expect(await textNow(documentId)).toBe(before)
+    // asked once more while it waits: not a second one
+    expect((await suggest(projectId, documentId, next.slice(0, 1))).body.error.details).toEqual({ reason: 'targets_waiting' })
+
+    await accept(second.suggestionId)
+    const after = await textNow(documentId)
+    expect(after).toContain(`1. ${second.criteria[0]!.text}\n\n   _Quality target: Answer time. Measured by: load test LT-1_\n`)
+    expect(after).toContain(`2. ${second.criteria[1]!.text}`)
+    expect(after).not.toContain('750 ms')
+    // the new values are its only source, and nothing is left to check
+    const sources = good<{ items: Array<Record<string, any>> }>(await w.call(P.editor, 'GET', `/api/v1/orgs/${A}/documents/${documentId}/sources`)).items.filter((s) => s.anchor === '2.1')
+    expect(sources).toMatchObject([{ kind: 'measurement', measurement: { state: 'same', seen: { average: 900 }, limit: 990 } }])
+    expect((await toCheck(projectId)).items).toEqual([])
+    expect((await list(projectId)).items.find((i) => i.series.name === 'Search: answer time')!.places).toMatchObject([{ anchor: '2.1', limit: 990, beyond: false }])
+    // the very same target is there already
+    expect((await suggest(projectId, documentId, next.slice(0, 1))).body.error.details).toEqual({ reason: 'targets_there' })
+  })
+
+  test('a criterion that a person wrote in other words gets the whole new sentence; one that is gone gets a number of its own', async () => {
+    const projectId = await aProject()
+    const documentId = await aSpec(projectId)
+    await bring(projectId, answers(10, '500', 'ms'))
+    const [target] = [[{ measurement: 'Search: answer time', margin: 0 }]]
+    const made = good<SuggestedMeasuredTargets>(await suggest(projectId, documentId, target!), 201)
+    await accept(made.suggestionId)
+    const write = (from: string, to: string) => applyServerChange(A, documentId, { kind: 'api', actorUserId: P.editor.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, adapter.toMarkdown(doc, kind).replace(from, to), kind, 'api'))
+    await write(made.criteria[0]!.text, 'IF somebody searches THEN THE system SHALL answer within 500 ms')
+    await bring(projectId, answers(11, '900', 'ms'))
+    const again = good<SuggestedMeasuredTargets>(await suggest(projectId, documentId, target!), 201)
+    expect(again.criteria).toMatchObject([{ id: '2.1', instead: true }])
+    expect(again.criteria[0]!.text).toStartWith('WHEN Search is called THEN THE system SHALL answer 95 of 100 calls within 900 ms')
+    expect((await w.call(P.editor, 'POST', `/api/v1/orgs/${A}/suggestions/${again.suggestionId}/reject`)).status).toBe(200)
+    expect(await textNow(documentId)).toContain('1. IF somebody searches THEN')
+
+    await write('1. IF somebody searches THEN THE system SHALL answer within 500 ms\n\n   _Quality target: Answer time_\n', '')
+    const third = good<SuggestedMeasuredTargets>(await suggest(projectId, documentId, target!), 201)
+    expect(third.criteria).toMatchObject([{ id: '2.1' }])
+    expect(third.criteria[0]!.instead).toBeUndefined()
+  })
+
   test('beyond the limit; an import that is deleted takes its mark along; more to do within the limit is no reason', async () => {
     const projectId = await aProject()
     const documentId = await aSpec(projectId)
@@ -382,7 +443,7 @@ describe('who may', () => {
     expect((await send(P.editor, projectId, '{}', { type: 'application/json' })).status).toBe(415)
     expect((await send(P.editor, projectId, new Uint8Array(MEASUREMENT_LIMITS.bytes + 1))).status).toBe(413)
     const person = await send(P.editor, projectId, 'name,value,unit,period,operator\nSearch: answer time,1,ms,2026-11-30,anna@web-post.test\n')
-    expect([person.status, person.body.error.details]).toEqual([400, { reason: 'personal_data', column: 'operator' }])
+    expect([person.status, person.body.error.details]).toEqual([400, { reason: 'personal_data', column: 'operator', row: 2 }])
     await w.t.admin`
       insert into measurement_imports (id, org_id, project_id, digest, row_count, first_day, last_day, imported_at)
       select gen_random_uuid(), ${A}, ${projectId}, encode(sha256(n::text::bytea), 'hex'), 1, '2026-01-01', '2026-01-01', now() from generate_series(1, ${MEASUREMENT_LIMITS.imports}) n`

@@ -53,13 +53,14 @@ export const suggestMeasuredTargetsTool = defineSpecsTool('suggest_measured_targ
       return await suggestTargets(suggestionsEnvOf(deps), changeActorOf(ctx), place.org.id, plan, input.note)
     } catch (err) {
       if (!(err instanceof MeasuredTargetsNotWritten)) throw err
-      throw err.reason === 'waiting' ? new McpToolFailure('needs_person', WAITING) : new McpToolFailure('invalid_input', 'The document changed while the suggestion was written; read it again and retry.')
+      if (err.reason === 'waiting') throw new McpToolFailure('needs_person', WAITING)
+      throw new McpToolFailure('invalid_input', err.reason === 'same' ? 'Nothing was suggested: the document says exactly these targets already.' : 'The document changed while the suggestion was written; read it again and retry.')
     }
   })
   const url = `${documentUrl(deps, place.org.slug, plan.projectKey, plan.specSlug, 'requirements', input.document, null)}?suggestion=${made.suggestionId}`
   const { criteria } = made
   return {
     result: { suggestion: { id: made.suggestionId, status: 'pending' as const, url }, criteria },
-    text: [`Suggested ${criteria.length} target${criteria.length === 1 ? '' : 's'} from what was measured; the document changes once the person accepts: ${url}`, ...criteria.map((c) => `- ${c.id} ${c.text}`)].join('\n'),
+    text: [`Suggested ${criteria.length} target${criteria.length === 1 ? '' : 's'} from what was measured; the document changes once the person accepts: ${url}`, ...criteria.map((c) => `- ${c.id}${c.instead ? ' (in place of its words of today)' : ''} ${c.text}`)].join('\n'),
   }
 })

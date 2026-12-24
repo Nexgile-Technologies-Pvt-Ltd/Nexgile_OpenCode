@@ -4,8 +4,9 @@
  * platform writes it with too).
  */
 import { MEASUREMENT_LIMITS, type MeasuredChangeJson, type MeasuredSeriesJson, type MeasuredTargetProblem, type Measurement, type MeasurementColumn, type MeasurementFault, type Spec } from '@nexgile/platform-client'
+import { parseRequirementsMd } from '@nexgile/spec-model/ears'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
-import { hasTarget, kindOfMeasurement, MARGIN_LIMITS, marginUnitOf, measuredTarget, measuredTargetProblems, measuredText, periodText, SYSTEM_WORDS } from '@nexgile/spec-model/measured-targets'
+import { hasTarget, kindOfMeasurement, MARGIN_LIMITS, marginUnitOf, measuredTarget, measuredTargetProblems, measuredText, periodText, SYSTEM_WORDS, wordsOfTarget } from '@nexgile/spec-model/measured-targets'
 import { growthInAYear, isWorse, type MeasuredSeries } from '@nexgile/spec-model/measurements'
 import { formatNumber } from '../../format'
 import { codeOf, detailsOf, reasonOf } from '../../shell/errors'
@@ -79,6 +80,7 @@ export function measurementsProblem(error: unknown): MeasurementsProblem {
     return { key: FAULT_KEYS[reason], values }
   }
   if (reason === 'targets_waiting') return { key: 'specs.measurements.errors.waiting' }
+  if (reason === 'targets_there') return { key: 'specs.measurements.errors.there' }
   if (reason === 'document_changed') return { key: 'specs.measurements.errors.documentChanged' }
   const code = codeOf(error)
   if (code === 'feature_disabled') return { key: 'specs.measurements.errors.off', stale: true }
@@ -112,11 +114,32 @@ export function marginOf(text: string, series: Pick<MeasuredSeriesJson, 'dimensi
 }
 export const marginRange = (series: Pick<MeasuredSeriesJson, 'dimension'>) => MARGIN_LIMITS[marginIn(series)]
 
+/** A criterion that a document has from a measurement already: the new target takes its place, and calls things as it does. */
+export interface TargetThere {
+  anchor: string
+  words: { what: string; called: string } | null
+}
+/** Those of a document, by the key of their measurement. */
+export function targetsThere(measurements: readonly Measurement[], document: { id: string; markdown: string; language: SpecLanguage } | null): Map<string, TargetThere> {
+  const found = new Map<string, TargetThere>()
+  if (!document) return found
+  const criteria = new Map(parseRequirementsMd(document.markdown).requirements.flatMap((r) => r.criteria.map((c) => [c.id, c.text] as const)))
+  for (const { series, places } of measurements) {
+    const text = (anchor: string) => criteria.get(anchor)
+    const place = places.findLast((p) => p.documentId === document.id && !p.proposed && text(p.anchor) !== undefined)
+    if (place) found.set(series.key, { anchor: place.anchor, words: wordsOfTarget(text(place.anchor)!, series, document.language) })
+  }
+  return found
+}
+/** What the sentences call the system: as somebody typed it, else as the chosen targets that are there do. */
+export const calledIn = (typed: string, chosen: ReadonlyArray<TargetThere | undefined>): string => typed.trim() || (chosen.find((t) => t?.words)?.words?.called ?? '')
+
 /** The sentence a margin comes to, with what the checks say about it; null until there is a margin. `all`: when a run starts and how much it works through comes from its other names. */
-export function previewOf(series: MeasuredSeriesJson, row: TargetRow, all: readonly MeasuredSeriesJson[], of: { language: SpecLanguage; called: string }): { text: string; problems: string[] } | null {
+export function previewOf(series: MeasuredSeriesJson, row: TargetRow, all: readonly MeasuredSeriesJson[], of: { language: SpecLanguage; called: string; there?: TargetThere | undefined }): { text: string; problems: string[] } | null {
   const margin = marginOf(row.margin, series)
   if (margin === null) return null
-  const target = measuredTarget({ language: of.language, called: of.called.trim() || SYSTEM_WORDS[of.language], series: series as MeasuredSeries, around: all as readonly MeasuredSeries[], margin, ...(row.what.trim() ? { what: row.what.trim() } : {}) })
+  const what = row.what.trim() || of.there?.words?.what
+  const target = measuredTarget({ language: of.language, called: of.called.trim() || SYSTEM_WORDS[of.language], series: series as MeasuredSeries, around: all as readonly MeasuredSeries[], margin, ...(what ? { what } : {}) })
   return target && { text: target.text, problems: measuredTargetProblems(target.text, of.language) }
 }
 

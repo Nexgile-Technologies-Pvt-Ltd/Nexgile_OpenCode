@@ -93,7 +93,7 @@ export function measurementHandlers(deps: AppDeps): Handlers<R> {
           return await suggestTargets(suggestionsEnv(deps), actor, params.orgId, plan, body.note)
         } catch (err) {
           if (err instanceof MeasuredTargetsRefused) throw new ApiError('validation_failed', undefined, { details: { targets: err.targets } })
-          if (err instanceof MeasuredTargetsNotWritten) throw new ApiError('conflict', undefined, { details: { reason: err.reason === 'waiting' ? 'targets_waiting' : 'document_changed' } })
+          if (err instanceof MeasuredTargetsNotWritten) throw new ApiError('conflict', undefined, { details: { reason: ({ waiting: 'targets_waiting', same: 'targets_there', changed: 'document_changed' } as const)[err.reason] } })
           throw err
         }
       },

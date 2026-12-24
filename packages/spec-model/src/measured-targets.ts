@@ -302,6 +302,32 @@ export function measuredTarget(input: MeasuredTargetInput): MeasuredTargetText |
   return { name: NAMES[kind][language], text: `${sentence} (${todayText(series, share, language)})`, limit, share };
 }
 
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Stand in a sentence for its limit, for a number, for what was measured and for the system; no name can have them. */
+const [LIMIT, NUMBER, WHAT, CALLED] = ['\u0001', '\u0002', '\u0003', '\u0004'];
+
+/**
+ * What a target that is there already calls the thing and the system, so that the one with the new values in its place does
+ * too; null when somebody wrote the sentence in other words.
+ */
+export function wordsOfTarget(text: string, series: Pick<MeasuredSeries, 'name' | 'dimension' | 'p50'>, language: SpecLanguage): { what: string; called: string } | null {
+  const kind = kindOfMeasurement(series);
+  if (!hasTarget(kind)) return null;
+  const many = partsOfName(series.name).measure ? `${RECORDS_OF[language]} ${WHAT}` : WHAT;
+  const { sizes, seconds, minutes } = UNITS[language];
+  const units = ['ms', seconds, minutes, ...sizes];
+  const numbers = '[\\d.,:\\u00a0\\u202f]+';
+  // when it starts, on how many records and how many calls arrive are said only where they were measured too; the sentence that
+  // says most of it comes first, so that none of it is taken for a part of the name
+  for (let said = 7; said >= 0; said--) {
+    const [start, records, calls] = [1, 2, 4].map((bit) => (said & bit ? NUMBER : null)) as [string | null, string | null, string | null];
+    const sentence = escaped(SENTENCES[language][kind]({ what: WHAT, many, system: CALLED, start, records, calls, limit: LIMIT, share: NUMBER }));
+    const found = new RegExp(`^${sentence.replaceAll(NUMBER, numbers).replace(LIMIT, `${numbers}(?: (?:${units.join('|')}))?`).replace(WHAT, '(?<what>.+?)').replace(CALLED, '(?<called>.+?)')}\\s*(?:\\(.*\\))?\\s*\\.?$`, 'su').exec(text.trim());
+    if (found) return { what: found.groups!.what!, called: found.groups!.called! };
+  }
+  return null;
+}
+
 /** What the checks of a requirement say about a target's sentence; empty: nothing. */
 export const measuredTargetProblems = (text: string, language: SpecLanguage): string[] => sentenceProblems(text, language).map((p) => ('word' in p ? p.word : 'message' in p ? p.message : p.code));
 

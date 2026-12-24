@@ -3,7 +3,7 @@
  * person has seen what it comes to. **Suggest targets** asks for the margin on each measured value and shows the requirement
  * it becomes as it is typed; the margins are a person's, so none is filled in.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileUp } from 'lucide-react'
 import { createIdempotencyKey, MEASUREMENT_LIMITS as L, type ImportedMeasurements, type Measurement, type Spec, type SuggestedMeasuredTargets } from '@nexgile/platform-client'
@@ -17,7 +17,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { describedBy, Field } from '../parity/parts'
-import { canHaveTarget, EMPTY_ROW, marginIn, marginOf, marginRange, measurementsProblem, periodWords, previewOf, specsWithRequirements, targetProblems, valueWords, type MeasurementsProblem, type TargetRow, type Words } from './model'
+import { calledIn, canHaveTarget, EMPTY_ROW, marginIn, marginOf, marginRange, measurementsProblem, periodWords, previewOf, specsWithRequirements, targetProblems, targetsThere, valueWords, type MeasurementsProblem, type TargetRow, type TargetThere, type Words } from './model'
 import { ChangeBadge, NoMonthEnd, SeriesFacts } from './parts'
 
 export interface MeasurementsParams {
@@ -231,13 +231,16 @@ export interface TargetRowsProps {
   busy: boolean
   /** What is wrong with a row, once somebody pressed the button. */
   problems: ReadonlyMap<string, Words>
+  /** The criteria that the chosen document has from these measurements already, by the key of the measurement. */
+  there?: ReadonlyMap<string, TargetThere>
   onRow(key: string, patch: Partial<TargetRow>): void
 }
 
-export function TargetRows({ measurements, rows, language, called, busy, problems, onRow }: TargetRowsProps) {
+export function TargetRows({ measurements, rows, language, called, busy, problems, there, onRow }: TargetRowsProps) {
   const { t } = useTranslation()
   const id = useId()
   const all = measurements.map((m) => m.series)
+  const system = calledIn(called, all.flatMap((s) => (rows.get(s.key)?.isChosen ? [there?.get(s.key)] : [])))
   return (
     <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" aria-label={t('specs.measurements.targets.list')}>
       {measurements.filter((m) => canHaveTarget(m.series)).map(({ series }) => {
@@ -246,7 +249,8 @@ export function TargetRows({ measurements, rows, language, called, busy, problem
         const unit = marginIn(series)
         const range = marginRange(series)
         const problem = problems.get(series.key)
-        const preview = row.isChosen ? previewOf(series, row, all, { language, called }) : null
+        const before = there?.get(series.key)
+        const preview = row.isChosen ? previewOf(series, row, all, { language, called: system, there: before }) : null
         return (
           <li key={series.key} className="flex min-w-0 flex-col gap-2 px-3 py-3 text-label-sm" data-target={series.name} data-target-chosen={row.isChosen ? '' : undefined}>
             <label className="flex min-w-0 items-start gap-2">
@@ -261,6 +265,7 @@ export function TargetRows({ measurements, rows, language, called, busy, problem
             </label>
             {row.isChosen && (
               <div className="flex min-w-0 flex-col gap-3 ps-6">
+                {before && <p data-target-there={before.anchor}>{t('specs.measurements.targets.there', { id: before.anchor })}</p>}
                 <Field id={`${at}-margin`} label={t(unit === 'minutes' ? 'specs.measurements.targets.marginMinutes' : 'specs.measurements.targets.marginPercent')} hint={t(unit === 'minutes' ? 'specs.measurements.targets.marginMinutesHint' : 'specs.measurements.targets.marginPercentHint')} fault={problem ? t(problem.key, { ...problem.values, min: formatNumber(range.min), max: formatNumber(range.max) }) : null}>
                   <input id={`${at}-margin`} inputMode="text" autoComplete="off" maxLength={8} className={`${SPECS_FIELD} max-w-40`} value={row.margin} disabled={busy} onChange={(event) => onRow(series.key, { margin: event.target.value })} aria-invalid={problem ? true : undefined} aria-describedby={describedBy(`${at}-margin`, true, problem !== undefined)} data-target-margin="" />
                 </Field>
@@ -288,22 +293,28 @@ export function TargetRows({ measurements, rows, language, called, busy, problem
   )
 }
 
-/** The language a document is written in, else its project's; English until it is read. */
-function useDocumentLanguage(client: SpecsClient, { orgId, projectId }: MeasurementsParams, documentId: string): SpecLanguage {
-  const [read, setRead] = useState<{ documentId: string; language: SpecLanguage } | null>(null)
+interface ReadRequirements {
+  id: string
+  markdown: string
+  /** The one it is written in, else its project's. */
+  language: SpecLanguage
+}
+/** The requirements the targets go into; null until they are read. */
+function useRequirements(client: SpecsClient, { orgId, projectId }: MeasurementsParams, documentId: string): ReadRequirements | null {
+  const [read, setRead] = useState<ReadRequirements | null>(null)
   useEffect(() => {
     if (documentId === '') return
     let live = true
     Promise.all([client.call('specs.document.get', { params: { orgId, documentId } }), loadStandard(orgId, projectId, client)]).then(
-      ([document, standard]) => live && setRead({ documentId, language: writingLanguageOf({ kind: 'requirements', markdown: document.markdown }, [], standard.language) }),
-      // the platform writes the sentence in the right language; only the preview stays English
+      ([{ markdown }, standard]) => live && setRead({ id: documentId, markdown, language: writingLanguageOf({ kind: 'requirements', markdown }, [], standard.language) }),
+      // the platform writes the sentence in the right language and place; only the preview stays English
       () => {},
     )
     return () => {
       live = false
     }
   }, [client, orgId, projectId, documentId])
-  return read?.documentId === documentId ? read.language : 'en'
+  return read?.id === documentId ? read : null
 }
 
 export function TargetsDialog({ client, params, measurements, specs, specsLoading, onClose, onStale, onSuggested }: DialogProps & { measurements: readonly Measurement[]; specs: readonly Spec[]; specsLoading: boolean; onSuggested(answer: SuggestedMeasuredTargets, spec: { title: string; slug: string }): void }) {
@@ -318,7 +329,9 @@ export function TargetsDialog({ client, params, measurements, specs, specsLoadin
   const [rows, setRows] = useState<ReadonlyMap<string, TargetRow>>(new Map())
   const [touched, setTouched] = useState(false)
   const [refused, setRefused] = useState<ReadonlyMap<string, Words>>(new Map())
-  const language = useDocumentLanguage(client, params, spec?.documentId ?? '')
+  const requirements = useRequirements(client, params, spec?.documentId ?? '')
+  const language = requirements?.language ?? 'en'
+  const there = useMemo(() => targetsThere(measurements, requirements), [measurements, requirements])
   const picked = measurements.filter((m) => rows.get(m.series.key)?.isChosen)
   const faults = {
     spec: spec === null ? t('specs.measurements.targets.specMissing') : null,
@@ -386,7 +399,7 @@ export function TargetsDialog({ client, params, measurements, specs, specsLoadin
             <input id={`${id}-called`} autoComplete="off" maxLength={L.calledChars} className={SPECS_FIELD} value={called} disabled={busy} lang={language} onChange={(event) => setCalled(event.target.value)} aria-describedby={`${id}-called-hint`} data-targets-called="" />
           </Field>
         </div>
-        <TargetRows measurements={measurements} rows={rows} language={language} called={called} busy={busy} problems={problems} onRow={change} />
+        <TargetRows measurements={measurements} rows={rows} language={language} called={called} busy={busy} problems={problems} there={there} onRow={change} />
         {touched && faults.rows && <p className="text-label-sm text-destructive" role="alert" data-targets-none="">{faults.rows}</p>}
         <SpecsProblemNotice problem={problem} />
       </div>

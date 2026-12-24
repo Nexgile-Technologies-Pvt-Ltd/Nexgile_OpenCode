@@ -23530,7 +23530,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Suggest targets from what was measured",
     },
-    "description": "Suggest acceptance criteria out of measured values in a spec's requirements document: the server takes the value of list_measurements, adds the margin and writes the sentence and its source. The margin is a person's choice: ask for it with a card first, never pick one yourself. Send every target in one call. A person accepts the suggestion in the document.",
+    "description": "Suggest acceptance criteria out of measured values in a spec's requirements document: the server takes the value of list_measurements, adds the margin and writes the sentence and its source. A criterion from the same measurement gets the new values in its place. The margin is a person's choice: ask for it with a card first. Send every target in one call. A person accepts the suggestion in the document.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -23610,6 +23610,9 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "properties": {
                   "id": {
                     "type": "string",
+                  },
+                  "instead": {
+                    "type": "boolean",
                   },
                   "measurement": {
                     "type": "string",
@@ -28150,7 +28153,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": false,
       "title": "Save a workflow's progress",
     },
-    "description": "Save where a guided workflow stands in a project, replacing what was saved: call it after each step the person confirmed, so that a later chat resumes from there (and a turn that stops on its time or cost limit loses nothing saved). It changes no document. The people of the project can see it: write the feature names and the note for them.",
+    "description": "Save where a guided workflow stands in a project, replacing what was saved: call it after each step the person confirmed, so that a later chat resumes from there. It changes no document. The people of the project can see it: write the feature names and the note for them.",
     "execution": {
       "taskSupport": "forbidden",
     },

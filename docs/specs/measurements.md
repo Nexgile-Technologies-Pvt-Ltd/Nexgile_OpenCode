@@ -153,6 +153,9 @@ names (`Nightly run: start`, `Nightly run: records`).
 The limit starts from what is measured of the worst case, so that today's system would keep it with a margin of 0: the worst day
 for the end or the length of a run, 95 of 100 for an answer time. The values of today stay in the sentence in brackets.
 
+A spec that has a target from the same measurement already does not get a second one: its criterion gets the new values, and
+keeps its number, its note and what it calls things. The dialog names that criterion.
+
 The targets are a suggestion in the spec's requirements, below the heading **Quality targets** ([quality-targets.md](quality-targets.md)).
 Somebody accepts or rejects them like any other. One set at a time: while one waits, another is refused.
 
@@ -168,7 +171,8 @@ only what got worse by 5% or 15 minutes and more.
 **A requirement that was set from a measurement keeps it as its [source](sources.md)**, with the values it was set with. When the
 new ones are that much worse, or beyond its limit, it is one of the [sources to check](sources.md#sources-to-check), with both
 values beside each other. **Still right** takes the new values as its source; the sentence in the document stays as it is until
-somebody changes it.
+somebody changes it. **Ask the agent for a change**, or **Suggest targets** with another margin, writes the new values into the
+sentence; once that is accepted, they are its source.
 
 Deleting a file takes its values off the page. Requirements that were set from them keep what they were set from.
 

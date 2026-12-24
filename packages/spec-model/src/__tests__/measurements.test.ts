@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import { SPEC_LANGUAGES, type SpecLanguage } from '../ears-languages.ts';
 import { readPeriod, readUnit, readValue, type DecimalMark } from '../measurement-values.ts';
 import { changeBetween, growthInAYear, isBeyond, isWorse, lastWorkingDayOfMonth, measurementKey, minutesFrom, mixedRow, needsALook, seriesOf, shareInName, valueAt, type MeasuredRow, type MeasuredSeries } from '../measurements.ts';
-import { changeWords, dayText, kindOfMeasurement, limitOf, measuredTarget, measuredTargetProblems, measuredText, measurementTemplate, partsOfName, periodText, todayText, TO_MEASURE } from '../measured-targets.ts';
+import { changeWords, dayText, kindOfMeasurement, limitOf, measuredTarget, measuredTargetProblems, measuredText, measurementTemplate, partsOfName, periodText, todayText, TO_MEASURE, wordsOfTarget } from '../measured-targets.ts';
 import { QUALITY_SYSTEMS } from '../quality-catalogue.ts';
 
 const read = (value: string, unit: string, decimal: DecimalMark = 'point') => {
@@ -237,6 +237,30 @@ describe('the sentence of a target', () => {
       }
     }
     expect(SPEC_LANGUAGES).toHaveLength(3);
+
+    // what a sentence calls things is read out of it again, so that the target with the next values says the same
+    for (const [language, called] of [['en', 'pay office (2)'], ['de', 'die Abrechnung'], ['fr', "l'outil de paie"]] as const) {
+      for (const series of all.filter((s) => measuredTarget({ language, called, series: s, around: all, margin: 10 }) !== null)) {
+        for (const around of [all, []]) {
+          for (const what of ['the run of the pay office', 'Läufe mit 5 Teilen', 'PAYRUN01 (new)']) {
+            const { text } = measuredTarget({ language, called, series, around, margin: 10, what })!;
+            expect([text, wordsOfTarget(text, series, language)]).toEqual([text, { what, called }]);
+          }
+        }
+        const { text } = measuredTarget({ language, called, series, around: all, margin: 10 })!;
+        const words = wordsOfTarget(text, series, language)!;
+        expect(measuredTarget({ language, series, around: all, margin: 10, ...words })!.text).toBe(text);
+      }
+    }
+  });
+
+  test('a target that somebody wrote in other words says nothing about what things are called', () => {
+    const { text } = measuredTarget({ language: 'en', called: 'the payroll', series: END, around: NOVEMBER, margin: 30 })!;
+    expect(wordsOfTarget(text, END, 'en')).toEqual({ what: 'the nightly run', called: 'payroll' });
+    expect(wordsOfTarget(text.replace(/ \(.*/, '.'), END, 'en')).toEqual({ what: 'the nightly run', called: 'payroll' });
+    for (const other of [text.replace('SHALL finish by', 'SHALL be done by'), 'THE payroll SHALL be fast', '', text.replace('05:55', 'dawn')]) expect([other, wordsOfTarget(other, END, 'en')]).toEqual([other, null]);
+    expect(wordsOfTarget(text, END, 'de')).toBeNull();
+    expect(wordsOfTarget(text, NOVEMBER[0]!, 'en')).toBeNull();
   });
 
   test('one value, and a month without its days', () => {
