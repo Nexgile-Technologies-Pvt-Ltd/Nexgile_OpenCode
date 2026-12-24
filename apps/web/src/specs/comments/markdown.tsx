@@ -23,8 +23,9 @@ export type CommentInline =
 
 export type CommentBlock = { type: 'paragraph'; content: CommentInline[] } | { type: 'heading'; level: number; content: CommentInline[] } | { type: 'quote'; blocks: CommentBlock[] } | { type: 'list'; ordered: boolean; items: CommentInline[][] } | { type: 'code'; text: string }
 
-// a link's target may hold one level of parentheses (`javascript:alert(1)` is read whole, then refused)
-const INLINE = /@\[([^\]\n]{1,200})\]\(user:([0-9a-f-]{36})\)|!\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|\*([^*\n]+)\*|\\([!-/:-@[-`{-~])/g
+// a link's target may hold one level of parentheses (`javascript:alert(1)` is read whole, then refused); bold may hold italics
+// (`**Section 5 (*Shops*)**`) and italics bold; a star with a space behind it is a star (`5 * 3 * 2`)
+const INLINE = /@\[([^\]\n]{1,200})\]\(user:([0-9a-f-]{36})\)|!\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\*\*((?:[^*\n]|\*[^*\n]+\*)+?)\*\*|`([^`\n]+)`|\*(?![\s*])((?:[^*\n]|\*\*[^*\n]+\*\*)+?)(?<!\s)\*(?!\*)|\\([!-/:-@[-`{-~])/g
 /** The words of a link that are bold, italic or code as a whole: `[**the rules**](…)`. */
 const WHOLE_STYLED = /^(\*\*|\*|`)([^*`]+)\1$/
 

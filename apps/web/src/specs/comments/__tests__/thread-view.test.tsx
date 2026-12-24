@@ -74,6 +74,21 @@ describe('comment bodies are safe Markdown', () => {
     // signs inside the words stay
     expect(parseCommentInline('[2 * 3](https://x.test/r)')).toEqual([{ type: 'link', text: '2 * 3', href: 'https://x.test/r' }])
   })
+
+  test('bold holds italics and italics hold bold; a star between numbers is a star', () => {
+    const text = (words: string) => ({ type: 'text' as const, text: words })
+    expect(parseCommentInline('**Section 5 (*Shops*)** has two')).toEqual([{ type: 'strong', text: 'Section 5 (*Shops*)', parts: [text('Section 5 ('), { type: 'em', text: 'Shops' }, text(')')] }, text(' has two')])
+    expect(parseCommentInline('**all *of it***')).toEqual([{ type: 'strong', text: 'all *of it*', parts: [text('all '), { type: 'em', text: 'of it' }] }])
+    expect(parseCommentInline('*see **this** now*')).toEqual([{ type: 'em', text: 'see **this** now', parts: [text('see '), { type: 'strong', text: 'this' }, text(' now')] }])
+    expect(parseCommentInline('**a** and **b**, *c*')).toEqual([{ type: 'strong', text: 'a' }, text(' and '), { type: 'strong', text: 'b' }, text(', '), { type: 'em', text: 'c' }])
+    expect(parseCommentInline('5 * 3 * 2 = 30')).toEqual([text('5 * 3 * 2 = 30')])
+    // nothing that somebody writes makes it slow
+    for (const part of ['*a', '**a ', '**a *b', '*a **b ', '***', '(*a*']) {
+      const from = performance.now()
+      parseCommentInline(part.repeat(20_000 / part.length))
+      expect(performance.now() - from).toBeLessThan(500)
+    }
+  })
   test('mentions show as names; bold, italic, code, lists, code blocks and line breaks', () => {
     const markup = body(`Hi @[Ben Ortiz](user:${BEN}), **must** be *soon* with \`code\`\nnext line\n\n- one\n- two\n\n1. first\n\n\`\`\`\n<b>raw</b>\n\`\`\``)
     expect(markup).toContain(`data-comment-mention="${BEN}"`)
