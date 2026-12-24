@@ -219,6 +219,34 @@ export function AnswerMarkdown({ text, citations, place, onCiteHere, diagrams = 
             </p>
           )
         if (b.type === 'code') return diagrams && b.lang === 'mermaid' && b.closed ? <AnswerDiagram key={i} source={b.text} render={renderDiagram} /> : <CodeBlock key={i} text={b.text} />
+        if (b.type === 'table')
+          return (
+            // wider than the chat: the table scrolls, not the page, and with the keyboard too
+            <div key={i} className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" tabIndex={0} data-answer-table="">
+              <table className="border-collapse text-start">
+                <thead>
+                  <tr>
+                    {b.head.map((cell, j) => (
+                      <th key={j} scope="col" className="border border-border px-2 py-1 text-start font-semibold">
+                        <Inline parts={cell} {...shared} />
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {b.rows.map((row, r) => (
+                    <tr key={r}>
+                      {row.map((cell, j) => (
+                        <td key={j} className="border border-border px-2 py-1 align-top">
+                          <Inline parts={cell} {...shared} />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
         return <ListBlock key={i} list={b} depth={1} {...shared} />
       })}
     </div>

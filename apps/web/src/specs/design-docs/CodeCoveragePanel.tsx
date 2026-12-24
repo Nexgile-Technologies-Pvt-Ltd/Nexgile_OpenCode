@@ -117,6 +117,8 @@ function RepositoryPanel({ repo, readLeftOut, note }: { repo: RepositoryCoverage
   const { t } = useTranslation()
   const unknown = unknownFiles(repo.leftOut?.groups ?? [])
   const headingId = `code-coverage-repo-${repo.repositoryId}`
+  // They are no folder, so the names of the folders with nothing covered do not hold them
+  const rootUncovered = !!repo.rootFiles && repo.rootFiles.files > 0 && repo.rootFiles.covered === 0
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2 rounded-md border border-border p-3" data-coverage-repo={repo.fullName}>
       <h3 id={headingId} className="break-all font-mono text-label font-medium">
@@ -178,10 +180,11 @@ function RepositoryPanel({ repo, readLeftOut, note }: { repo: RepositoryCoverage
               </table>
               {repo.foldersTruncated && <p className="text-label-sm text-foreground/70">{t('specs.designDocs.coverage.foldersTruncated', { shown: formatNumber(repo.folders.length) })}</p>}
               <h4 className="text-label-sm font-semibold">{t('specs.designDocs.coverage.uncoveredTitle')}</h4>
-              {repo.uncovered.length === 0 ? (
+              {repo.uncovered.length === 0 && !rootUncovered ? (
                 <p className="text-label-sm text-foreground/70" data-coverage-uncovered="">{t('specs.designDocs.coverage.uncoveredNone')}</p>
               ) : (
                 <ul className="flex flex-wrap gap-x-3 gap-y-1 text-label-sm" data-coverage-uncovered={repo.uncovered.join(' ')}>
+                  {rootUncovered && <li className="italic">{t('specs.designDocs.coverage.rootFiles')}</li>}
                   {repo.uncovered.map(path => (
                     <li key={path} className="break-all font-mono">
                       {path}

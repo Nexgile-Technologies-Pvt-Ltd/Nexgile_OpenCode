@@ -10,6 +10,7 @@ import { createElement } from 'react'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import { render } from '../../../__tests__/fixtures'
 import { AnswerMarkdown } from '../AnswerMarkdown'
+import { AnswerWaiting } from '../AnswerWaiting'
 import { ANSWER_LIST_MAX_DEPTH, answerBlocks, citationHref, citationLabel, sentencesOf, visibleAnswerText, type AnswerList } from '../answer'
 
 const DOC = '01a2273d-97a2-7000-9e62-0000000000d1'
@@ -50,6 +51,35 @@ describe('the Markdown of an answer', () => {
     expect(html).toContain('data-answer-unsafe-link="">this</span>')
   })
 
+  test('a table is drawn with its header, its bold, code and escaped bars; a short row is filled up; it scrolls and takes the focus', () => {
+    const text = 'Three stores:\n| Service | Store |\n| :--- | ---: |\n| `cart` | **Valkey** |\n| a \\| b | 2 | too many |\n| short |\n\nThat is all.'
+    const blocks = answerBlocks(text)
+    expect(blocks.map((b) => b.type)).toEqual(['paragraph', 'table', 'paragraph'])
+    expect(blocks[1]).toEqual({
+      type: 'table',
+      head: [[{ type: 'text', text: 'Service' }], [{ type: 'text', text: 'Store' }]],
+      rows: [
+        [[{ type: 'code', text: 'cart' }], [{ type: 'strong', text: 'Valkey' }]],
+        [[{ type: 'text', text: 'a | b' }], [{ type: 'text', text: '2' }]],
+        [[{ type: 'text', text: 'short' }], []],
+      ],
+    })
+    const html = render(createElement(AnswerMarkdown, { text, citations: [], place }))
+    expect(html.match(/<th scope="col"/g)).toHaveLength(2)
+    expect(html.match(/<td /g)).toHaveLength(6)
+    expect(html).not.toContain('---')
+    expect(html).toMatch(/<div class="overflow-x-auto[^"]*" tabindex="0" data-answer-table=""/i)
+  })
+
+  test('a line with a bar is no table without a rule of as many columns under it, nor is one in a code block', () => {
+    expect(answerBlocks('`a | b` picks one').map((b) => b.type)).toEqual(['paragraph'])
+    expect(answerBlocks('a | b | c\n--- | ---').map((b) => b.type)).toEqual(['paragraph'])
+    expect(answerBlocks('```\na | b\n--|--\n```').map((b) => b.type)).toEqual(['code'])
+    // still arriving: the header alone is not a table yet, with its rule it is
+    expect(answerBlocks('| a | b |').map((b) => b.type)).toEqual(['paragraph'])
+    expect(answerBlocks('| a | b |\n| --- | --- |')).toMatchObject([{ type: 'table', rows: [] }])
+  })
+
   test('headings, lists and code blocks', () => {
     expect(answerBlocks('## Lockout\n\n- one\n- two\n\n```\nx\n```').map((b) => b.type)).toEqual(['heading', 'list', 'code'])
     // BRN-1.2: a fence's language, and whether it closed (a streaming answer's may not have yet)
@@ -81,6 +111,17 @@ describe('the Markdown of an answer', () => {
 })
 
 describe('citations', () => {
+  test('a citation in a cell, in backticks or in bold leaves no empty box beside its chip', () => {
+    const cited = code('https://github.com/acme/app/blob/abc/src/lock.ts#L12')
+    const at = (words: string) => answerBlocks(words, [cited])
+    expect(at(`Locks \`${cited.marker}\` and **${cited.marker}**`)).toEqual([
+      { type: 'paragraph', content: [{ type: 'text', text: 'Locks ' }, { type: 'citation', index: 0 }, { type: 'text', text: ' and ' }, { type: 'citation', index: 0 }] },
+    ])
+    expect(at(`| What | Where |\n|---|---|\n| lock | \`${cited.marker}\` |`)).toMatchObject([{ rows: [[[{ text: 'lock' }], [{ type: 'citation', index: 0 }]]] }])
+    // words beside it stay in their part
+    expect(at(`\`lock ${cited.marker}\``)).toMatchObject([{ content: [{ type: 'code', text: 'lock ' }, { type: 'citation' }] }])
+  })
+
   test('each marker becomes a chip where it stands, bold text included; an unknown marker is plain text', () => {
     const blocks = answerBlocks(`The code is asked after the password ${doc().marker}. **Locked ${kb.marker}** after five tries.`, [doc(), kb])
     expect(blocks).toHaveLength(1)
@@ -165,6 +206,20 @@ describe('citations', () => {
   })
 })
 
+describe('until the first words of an answer come', () => {
+  const since = '2026-12-24T10:00:00.000Z'
+  const waiting = (seconds: number) => render(createElement(AnswerWaiting, { since, now: Date.parse(since) + seconds * 1000 }))
+
+  test('the time so far shows after a few seconds, so that minutes of reading do not look like a stuck page', () => {
+    expect(waiting(2)).toContain('Working on the answer…')
+    expect(waiting(2)).not.toContain('2 s')
+    expect(waiting(42)).toContain('>42 s</span>')
+    expect(waiting(163)).toContain('>2 min 43 s</span>')
+    // a clock behind the server's
+    expect(waiting(-60)).not.toContain('tabular-nums')
+  })
+})
+
 describe('a streaming answer', () => {
   test('its raw markers, a marker still arriving and its proposals block are hidden', () => {
     expect(visibleAnswerText(`Two steps [doc:${DOC}#a] then [kb:x`, true)).toBe('Two steps then ')
@@ -180,6 +235,8 @@ describe('a streaming answer', () => {
     expect(sentencesOf('It lasts 1.', false)).toEqual([])
     expect(sentencesOf('It lasts 1.5 minutes. Then', true)).toEqual(['It lasts 1.5 minutes.', 'Then'])
     expect(sentencesOf('## Lockout\n\n**Five** tries. ![x](https://a.example/i)', true)).toEqual(['Lockout Five tries.', 'x'])
+    // a table: a sentence a row, without bars and without its rule
+    expect(sentencesOf('Stores:\n\n| Service | Store |\n| --- | :-: |\n| cart | Valkey |\n\nDone.', true)).toEqual(['Stores: Service, Store.', 'cart, Valkey.', 'Done.'])
   })
 })
 

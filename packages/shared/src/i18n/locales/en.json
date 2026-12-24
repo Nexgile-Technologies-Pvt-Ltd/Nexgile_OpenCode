@@ -8245,7 +8245,7 @@
   "specs.agent.chat.tab": "Ask the agent",
   "specs.agent.chat.tabs.close": "Close the tab of {{title}}",
   "specs.agent.chat.tabs.label": "Open chats",
-  "specs.agent.chat.thinking": "Reading the specs…",
+  "specs.agent.chat.thinking": "Working on the answer…",
   "specs.agent.chat.title": "Ask the agent",
   "specs.agent.chat.tooLong": "{{count}} of {{max}} characters. Shorten the question to send it.",
   "specs.agent.chat.untitled": "Untitled chat",

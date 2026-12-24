@@ -3,12 +3,12 @@
  * what such a page needs besides:
  *
  * - `\*` is the character itself. The server escapes a project's name that way, so that a name never becomes markup.
- * - A table, and an address written out (`https://…`) as a link.
+ * - An address written out (`https://…`) as a link.
  * - A link of the page itself (`../../programme#project-…`) is an address of this app, read from the page's own.
  */
 import { answerBlocks, type AnswerBlock, type AnswerInline, type AnswerList } from '../agent/chat/answer'
 
-export type WeekBlock = AnswerBlock | { type: 'table'; head: AnswerInline[][]; rows: AnswerInline[][][] }
+export type WeekBlock = AnswerBlock
 
 /** An escaped character while the text is read: a private one, which the reader takes for a letter. */
 const ESCAPED = 0xe100
@@ -42,49 +42,15 @@ const inline = (parts: readonly AnswerInline[]): AnswerInline[] =>
 
 const list = (l: AnswerList): AnswerList => ({ ...l, items: l.items.map(i => ({ content: inline(i.content), list: i.list && list(i.list) })) })
 
-function block(b: AnswerBlock): AnswerBlock {
+function block(b: AnswerBlock): WeekBlock {
   if (b.type === 'list') return list(b)
   if (b.type === 'code') return { ...b, text: showCode(b.text) }
+  if (b.type === 'table') return { ...b, head: b.head.map(inline), rows: b.rows.map(row => row.map(inline)) }
   return { ...b, content: inline(b.content) }
 }
 
-const RULE = /^\s{0,3}\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/
-const cells = (line: string): AnswerInline[][] =>
-  line
-    .trim()
-    .replace(/^\||\|$/g, '')
-    .split('|')
-    .map(cell => {
-      const [first] = answerBlocks(cell.trim())
-      return first && 'content' in first ? inline(first.content) : []
-    })
-
 export function weekBlocks(markdown: string): WeekBlock[] {
-  const lines = hide(markdown.replace(/\r\n?/g, '\n')).split('\n')
-  const out: WeekBlock[] = []
-  let text: string[] = []
-  let code = false
-  const flush = () => {
-    out.push(...answerBlocks(text.join('\n')).map(block))
-    text = []
-  }
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!
-    if (/^\s{0,3}```/.test(line)) code = !code
-    if (!code && line.includes('|') && lines[i + 1]?.includes('|') && RULE.test(lines[i + 1]!)) {
-      flush()
-      const head = cells(line)
-      const rows: AnswerInline[][][] = []
-      for (i += 2; i < lines.length && lines[i]!.includes('|'); i++) {
-        const row = cells(lines[i]!)
-        rows.push(head.map((_, c) => row[c] ?? []))
-      }
-      i--
-      out.push({ type: 'table', head, rows })
-    } else text.push(line)
-  }
-  flush()
-  return out
+  return answerBlocks(hide(markdown.replace(/\r\n?/g, '\n'))).map(block)
 }
 
 /** An address of this app a link leads to, read from `base` (the page's own path); null when it leaves the app. */

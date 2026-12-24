@@ -40,6 +40,8 @@ export type AnswerBlock =
   | { type: 'heading'; level: number; content: AnswerInline[] }
   | { type: 'paragraph'; content: AnswerInline[] }
   | AnswerList
+  /** A table: its header cells, and rows with as many cells as the header. */
+  | { type: 'table'; head: AnswerInline[][]; rows: AnswerInline[][][] }
   /** A fenced block: its language (`mermaid`, …; null without one), and whether its closing fence came (a streaming answer's may not yet). */
   | { type: 'code'; text: string; lang: string | null; closed: boolean }
 
@@ -66,6 +68,10 @@ export function visibleAnswerText(text: string, streaming: boolean): string {
 const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/
 const BULLET = /^\s{0,3}[-*+]\s+(.*)$/
 const NUMBERED = /^\s{0,3}\d{1,9}[.)]\s+(.*)$/
+/** The line under a table's header: `| --- | :--: |`, with or without the outer bars. */
+const TABLE_RULE = /^\s{0,3}\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/
+/** Stands for an escaped bar (`\|`) while a row is split into its cells. */
+const BAR = '\u0001'
 /** A list item at any indent: its indent, its marker and its text. */
 const ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$/
 
@@ -99,6 +105,22 @@ function listFrom(lines: readonly string[], start: number): { list: AnswerList; 
   return { list: root, next: i }
 }
 
+/** The cells of a line of a table, without the outer bars; `\|` is a bar inside a cell. */
+function cellsOf(line: string): string[] {
+  return line
+    .replaceAll('\\|', BAR)
+    .trim()
+    .replace(/^\||\|$/g, '')
+    .split('|')
+    .map((cell) => cell.replaceAll(BAR, '|').trim())
+}
+
+/** Whether a table starts at `lines[at]`: a line with bars over a rule of as many columns. */
+function tableAt(lines: readonly string[], at: number): boolean {
+  const [line, rule] = [lines[at]!, lines[at + 1]]
+  return line.includes('|') && rule !== undefined && rule.includes('|') && TABLE_RULE.test(rule) && cellsOf(line).length === cellsOf(rule).length
+}
+
 function inline(text: string): AnswerInline[] {
   const out: AnswerInline[] = []
   for (const part of parseCommentInline(text)) {
@@ -107,7 +129,10 @@ function inline(text: string): AnswerInline[] {
     if (part.type !== 'text') {
       const words = part.type === 'strong' || part.type === 'em' || part.type === 'code' || part.type === 'link' ? part.text : ''
       const inside = [...words.matchAll(SLOT)].map((m) => Number(m[1]))
-      out.push(inside.length > 0 ? ({ ...part, text: words.replace(SLOT, '') } as CommentInline) : part)
+      const rest = inside.length > 0 ? words.replace(SLOT, '') : words
+      // a citation the model put in backticks or bold is the whole of that part: nothing of it is left to draw
+      if (inside.length === 0) out.push(part)
+      else if (rest.trim() !== '' || part.type === 'link') out.push({ ...part, text: rest } as CommentInline)
       for (const index of inside) out.push({ type: 'citation', index })
       continue
     }
@@ -124,8 +149,8 @@ function inline(text: string): AnswerInline[] {
 
 /** An answer's text as blocks, its citations' markers as `citation` parts (by their index in `citations`). */
 export function answerBlocks(text: string, citations: readonly Pick<AgentChatCitation, 'marker'>[] = []): AnswerBlock[] {
-  // a NUL typed by anyone is dropped, so only the placeholders below are read as citations
-  let body = text.replace(/\r\n?/g, '\n').replace(/\u0000/g, '')
+  // a NUL typed by anyone is dropped, so only the placeholders below are read as citations (and the bar's of a table)
+  let body = text.replace(/\r\n?/g, '\n').replace(/[\u0000\u0001]/g, '')
   citations.forEach((c, i) => {
     if (c.marker) body = body.split(c.marker).join(`\u0000${i}\u0000`)
   })
@@ -145,6 +170,18 @@ export function answerBlocks(text: string, citations: readonly Pick<AgentChatCit
       i++
       while (i < lines.length && !/^\s{0,3}```\s*$/.test(lines[i]!)) code.push(lines[i++]!)
       blocks.push({ type: 'code', text: code.join('\n').replace(SLOT, ''), lang, closed: i < lines.length })
+      continue
+    }
+    if (tableAt(lines, i)) {
+      flush()
+      const head = cellsOf(line).map(inline)
+      const rows: AnswerInline[][][] = []
+      for (i += 2; i < lines.length && lines[i]!.includes('|'); i++) {
+        const row = cellsOf(lines[i]!)
+        rows.push(head.map((_, column) => inline(row[column] ?? '')))
+      }
+      i--
+      blocks.push({ type: 'table', head, rows })
       continue
     }
     const heading = HEADING.exec(line)
@@ -232,6 +269,9 @@ export function citationLabel(c: AgentChatCitation): string {
 export function sentencesOf(text: string, done: boolean): string[] {
   const plain = text
     .replace(/```[\s\S]*?(```|$)/g, ' ')
+    // a table is read row by row: its rule is nothing to read, and a row ends like a sentence
+    .replace(/^[ \t]*\|[ \t:|-]+\|[ \t]*$/gm, ' ')
+    .replace(/^[ \t]*\|(.+)\|[ \t]*$/gm, (_, row: string) => `${row.split('|').map((cell) => cell.trim()).filter(Boolean).join(', ')}. `)
     .replace(/!\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
     .replace(/\[([^\]\n]+)\]\([^)\n]*\)/g, '$1')
     .replace(/[#*`>_]+/g, ' ')

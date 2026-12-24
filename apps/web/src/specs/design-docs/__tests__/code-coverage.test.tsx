@@ -117,6 +117,10 @@ describe('the Code coverage panel', () => {
 
   test('nothing uncovered, a truncated tree, more folders and uncovered folders than listed', () => {
     expect(view({ repositories: [{ ...REPO, uncovered: [] }] })).toContain('Every folder has at least one covered file.')
+    // Files at the root are in no folder: a repository of one file that nothing covers is not covered
+    const atRoot = view({ repositories: [{ ...REPO, files: 1, covered: 0, folders: [], uncovered: [], rootFiles: { files: 1, covered: 0 } }] })
+    expect(atRoot).not.toContain('Every folder has at least one covered file.')
+    expect(atRoot.split('Not covered')[1]).toContain('Files at the root')
     const html = view({ repositories: [{ ...REPO, truncated: true, foldersTruncated: true, uncoveredTruncated: true }] })
     expect(html).toContain('Only part of this repository&#x27;s files was listed')
     expect(html).toContain('Only the first 3 folders are listed, the top-level ones first.')

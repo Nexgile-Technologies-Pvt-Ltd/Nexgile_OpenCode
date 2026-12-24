@@ -64,6 +64,7 @@ import type { SpecDocumentContext } from '../../editor/registries'
 import { HeldTexts } from '../../restricted/HeldTexts'
 import { AgentChangesBox } from './AgentChangesBox'
 import { AnswerMarkdown } from './AnswerMarkdown'
+import { AnswerWaiting } from './AnswerWaiting'
 import { sentencesOf, visibleAnswerText, type ChatPlace } from './answer'
 import { moveToHeading } from './cited-heading'
 import { AgentSetupCard } from '../AgentSetupCard'
@@ -853,7 +854,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
       {text.trim() ? (
         <AnswerMarkdown text={text} citations={streaming ? [] : message.citations} place={props.place} diagrams={!streaming} {...(props.onCiteHere ? { onCiteHere: props.onCiteHere } : {})} />
       ) : streaming && !isGettingCode(message) ? (
-        <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.thinking')}</p>
+        <AnswerWaiting since={message.createdAt} />
       ) : null}
       {message.status === 'canceled' && !problem && <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.canceled')}</p>}
       {problem && (
