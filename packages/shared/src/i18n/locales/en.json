@@ -23576,7 +23576,7 @@
   "specs.rules.mark.replace": "Will be replaced in {{spec}}",
   "specs.rules.mark.several_one": "Will change with {{spec}} and 1 more spec change",
   "specs.rules.mark.several_other": "Will change with {{spec}} and {{count}} more spec changes",
-  "specs.rules.none": "No rules yet. Each line under Requirements and under Behaviour and rules is a rule.",
+  "specs.rules.none": "No rules yet. Each line under Requirements and under Behaviour and rules is a rule. A suggested one counts once it is accepted.",
   "specs.rules.number.action": "Number the rules",
   "specs.rules.number.busy": "Numbering…",
   "specs.rules.number.done_one": "An id for 1 rule is suggested in the text. It counts once somebody accepts it.",
