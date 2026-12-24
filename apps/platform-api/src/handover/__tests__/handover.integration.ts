@@ -512,6 +512,15 @@ describe('passing on', () => {
     expect((await column(w.t.admin`select count(*)::int from work_item_events where project_id = ${project.id} and field = 'assignee'`))[0]).toBe(200)
   })
 
+  test('the last thing of somebody who left: the new person still reads whose it was', async () => {
+    const kim = await newMember('kim')
+    const project = await aProject([[kim, 'editor'], [P.dana, 'editor']])
+    await aWorkItem(w.t.admin, { orgId: A, projectId: project.id, assignee: kim.userId, title: 'The only one' })
+    expect((await call(P.admin, 'DELETE', `${org}/${A}/members/${kim.userId}`)).status).toBe(204)
+    expect((await pass(P.owner, orgHand(kim.userId), { left: true, groups: [{ kind: 'work_item', to: P.dana.userId }] })).passed).toBe(1)
+    expect((await notices(P.dana, 'handover.passed_on')).at(-1)!.payload).toEqual({ kind: 'passed', projectId: project.id, projectKey: project.key, personName: 'Kim Example', actorName: expect.any(String), count: 1 })
+  })
+
   test('two at once, and the same twice: each thing goes once', async () => {
     const { kim, project, all } = await kimWithEverything()
     const body = (to: Person) => ({ groups: [{ kind: 'work_item' as const, to: to.userId }, { kind: 'bug' as const, to: to.userId }] })

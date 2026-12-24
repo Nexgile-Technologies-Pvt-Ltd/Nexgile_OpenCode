@@ -236,7 +236,8 @@ export async function passOn(tx: OrgTx, c: HandoverContext, actor: SpecsChangeAc
   if (role === 'owner' && !of.left && org && org.callerRole !== 'owner')
     throw new AuthzRefusal('member.remove', 'owner_protected', 'forbidden', { message: 'Only an owner can pass on what an owner looks after.', details: { reason: 'owner_protected' }, target: { user_id: of.from! } })
   const from: Of = { ...of, scope }
-  const fromName = from.from && member ? ((await peopleNames(tx, [from.from])).get(from.from)?.name ?? null) : null
+  // of somebody who left, before the rows that name them go with what is given on
+  const fromName = !from.from ? null : member ? ((await peopleNames(tx, [from.from])).get(from.from)?.name ?? null) : await leftName(tx, from.from)
   const at = new Date(c.now())
   const orgRoles = new Map<string, OrgRole>()
   for (const [i, g] of input.groups.entries()) {
@@ -358,7 +359,6 @@ async function record(tx: OrgTx, c: HandoverContext, actor: SpecsChangeActor, of
       tx,
     )
   }
-  const name = o.fromName ?? (of.from ? await leftName(tx, of.from) : null)
   const actorName = (await peopleNames(tx, [actor.userId])).get(actor.userId)?.name ?? null
   const projects = await projectsOf(tx, projectIds.map((projectId) => ({ id: '', title: null, ref: null, projectId })))
   for (const to of new Set(tally.done.flatMap((d) => (d.to ? [d.to] : [])))) {
@@ -373,7 +373,7 @@ async function record(tx: OrgTx, c: HandoverContext, actor: SpecsChangeActor, of
         orgId: tx.orgId,
         recipients: [to],
         actorId: actor.userId,
-        payload: { kind, projectId: project?.id ?? null, projectKey: project?.key ?? null, personName: name, actorName, count: mine.length },
+        payload: { kind, projectId: project?.id ?? null, projectKey: project?.key ?? null, personName: o.fromName, actorName, count: mine.length },
         dedupeKey: `handover:${kind}:${of.from ?? 'deleted'}:${o.at.getTime()}`,
       })
     }
