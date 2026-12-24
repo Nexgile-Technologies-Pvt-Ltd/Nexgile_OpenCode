@@ -77,6 +77,14 @@ export function jobsOf(jobs: string | undefined): number {
   return Number(jobs)
 }
 
+/** Tests the command that drops every test database, so it would take those of the files beside it. */
+export const RUNS_ALONE = 'packages/db/test/drop-all.integration.ts'
+
+/** The files that may run beside others, and the one that runs by itself after them. */
+export function turnsOf(files: string[]): string[][] {
+  return [files.filter((f) => f !== RUNS_ALONE), files.filter((f) => f === RUNS_ALONE)]
+}
+
 /** Passwords that must never appear in test output: the local one and each database URL's in `env`. */
 export function secretsToFind(env: Record<string, string | undefined>): string[] {
   const secrets = new Set(['nexgile-dev'])
@@ -179,14 +187,16 @@ export async function main(args: string[], env: Record<string, string | undefine
   let guarded: string[] = []
   let logCheck: FileResult | null = null
   try {
-    const waiting = files.entries()
-    const work = async () => {
-      for (const [at, file] of waiting) {
-        if (jobs === 1) console.log(`\n== ${file}`)
-        results[at] = await runFile(file, outputs, { ...process.env, [SECRET_GUARD_FILE_VAR]: guardFile, [LOG_CAPTURE_FILE_VAR]: logFile, [TRACE_CAPTURE_FILE_VAR]: traceFile }, jobs > 1)
+    for (const turn of turnsOf(files)) {
+      const waiting = turn.values()
+      const work = async () => {
+        for (const file of waiting) {
+          if (jobs === 1) console.log(`\n== ${file}`)
+          results.push(await runFile(file, outputs, { ...process.env, [SECRET_GUARD_FILE_VAR]: guardFile, [LOG_CAPTURE_FILE_VAR]: logFile, [TRACE_CAPTURE_FILE_VAR]: traceFile }, jobs > 1))
+        }
       }
+      await Promise.all(Array.from({ length: jobs }, work))
     }
-    await Promise.all(Array.from({ length: jobs }, work))
     guarded = readGuardedValues(guardFile)
     if (existsSync(logFile)) {
       console.log(`\n== ${LOGGING_TEST} (every log line the suite wrote, OPS-04)`)

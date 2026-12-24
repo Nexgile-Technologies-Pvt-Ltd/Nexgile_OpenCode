@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { findIntegrationTests, jobsOf, keepCaptures, KEPT_CAPTURE_DIR, leakedSecrets, LOG_CAPTURE_FILE_VAR, PLATFORM_TEST_FOLDERS, readGuardedValues, ROOT, SECRET_GUARD_FILE_VAR, secretsToFind, shardOf, TRACE_CAPTURE_FILE_VAR } from '../run-platform-integration-tests.ts'
+import { findIntegrationTests, jobsOf, keepCaptures, KEPT_CAPTURE_DIR, leakedSecrets, LOG_CAPTURE_FILE_VAR, PLATFORM_TEST_FOLDERS, readGuardedValues, ROOT, RUNS_ALONE, SECRET_GUARD_FILE_VAR, secretsToFind, shardOf, TRACE_CAPTURE_FILE_VAR, turnsOf } from '../run-platform-integration-tests.ts'
 import { SECRET_GUARD_FILE_VAR as HELPER_VAR } from '../../apps/platform-api/test/helpers/secret-guard.ts'
 import { LOG_CAPTURE_FILE_VAR as LOGGER_VAR } from '../../apps/platform-api/src/observability/logger.ts'
 import { TRACE_CAPTURE_FILE_VAR as TRACER_VAR } from '../../apps/platform-api/src/observability/tracing.ts'
@@ -62,6 +62,15 @@ describe('test:platform runner', () => {
   test('--jobs: one file at a time without it; anything but a number is refused', () => {
     expect([jobsOf(undefined), jobsOf('1'), jobsOf('3')]).toEqual([1, 1, 3])
     for (const jobs of ['0', '-1', '1.5', '', 'all']) expect(() => jobsOf(jobs)).toThrow('--jobs is a number')
+  })
+
+  test('the file that drops every test database runs by itself, after the others', () => {
+    const files = findIntegrationTests()
+    expect(readFileSync(join(ROOT, RUNS_ALONE), 'utf8')).toContain('dropAll(')
+    const [beside, alone] = turnsOf(files)
+    expect(alone).toEqual([RUNS_ALONE])
+    expect([...beside!, RUNS_ALONE].sort()).toEqual(files)
+    expect(beside).not.toContain(RUNS_ALONE)
   })
 
   test('looks for the local password and the password of each database URL', () => {
