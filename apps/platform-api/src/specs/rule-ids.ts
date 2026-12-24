@@ -272,17 +272,35 @@ export function textBlocks(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecD
   } finally {
     marked.destroy()
   }
-  const plain = markdown.split('\n')
+  const marks = sameLines(markdown.split('\n'), lines)
   return {
     markdown,
     blocks: starts,
-    of: (at) => {
-      const line = lines[at]
-      // the marks change nothing but themselves; a line that they did change says nothing about its block
-      if (line === undefined || line.replace(MARKER, '') !== plain[at]) return null
-      return starts[Number(/\ue000(\d+)\ue001/.exec(line)?.[1] ?? NaN)] ?? null
-    },
+    of: (at) => starts[Number(/\ue000(\d+)\ue001/.exec(marks[at] ?? '')?.[1] ?? NaN)] ?? null,
   }
+}
+
+/** The words of a line, without its marks, the sign of its list and every other sign. */
+const wordsOf = (line: string): string => line.replace(MARKER, '').replace(/^\s*\d{1,9}[.)]\s/, '').replace(/[^\p{L}\p{N}]+/gu, '')
+
+/**
+ * The line with marks that each line of the text is. A block that got a mark is written anew, and where the text kept the
+ * signs of its writer the same words can stand in others: `[\<type\>]` becomes `\[\<type>\]`. So lines are compared by their
+ * words, in order; one whose words are not found says nothing about its block.
+ */
+function sameLines(plain: readonly string[], marked: readonly string[]): Array<string | null> {
+  const places = new Map<string, number[]>()
+  marked.forEach((line, i) => {
+    const words = wordsOf(line)
+    if (words !== '') places.set(words, [...(places.get(words) ?? []), i])
+  })
+  let next = 0
+  return plain.map((line) => {
+    const at = places.get(wordsOf(line))?.find((i) => i >= next)
+    if (at === undefined) return null
+    next = at + 1
+    return marked[at]!
+  })
 }
 
 /** The rules without an id and the place at the start of each. */
