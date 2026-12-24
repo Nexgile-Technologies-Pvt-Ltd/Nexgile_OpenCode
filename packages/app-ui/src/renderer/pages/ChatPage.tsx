@@ -37,6 +37,7 @@ import { ipcErrorMessage } from '@/lib/ipc-error'
 import { useAppShellContext, usePendingPermission, usePendingCredential, useSessionOptionsFor, useSession as useSessionData } from '@/context/AppShellContext'
 import { rendererPerf } from '@/lib/perf'
 import { isAbsolutePath } from '@/lib/drafts'
+import { DRAFTS_LOADED_EVENT } from '@/lib/drafts'
 import { coerceInputText } from '@/lib/input-text'
 import { deriveSessionMessagesLoadState, formatSessionLoadFailure } from '@/lib/session-load'
 import { ensureSessionMessagesLoadedAtom, forceSessionMessagesReloadAtom, loadedSessionsAtom, sessionMetaMapAtom } from '@/atoms/sessions'
@@ -573,12 +574,26 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
 
   React.useEffect(() => {
     let cancelled = false
+    const hydrate = () => {
+      void hydrateDraftAttachments(sessionId).then((atts) => {
+        // Files attached meanwhile stay
+        if (!cancelled && atts.length > 0) setAttachmentsValue(current => current.length === 0 ? atts : current)
+      })
+    }
     setAttachmentsValue([])
-    hydrateDraftAttachments(sessionId).then((atts) => {
-      if (!cancelled) setAttachmentsValue(atts)
-    })
-    return () => { cancelled = true }
-  }, [sessionId, hydrateDraftAttachments])
+    hydrate()
+    // After a reload the chat may be open before the drafts are here
+    const onDraftsLoaded = () => {
+      const text = coerceInputText(getDraft(sessionId))
+      if (text && !inputValueRef.current) setInputValue(text)
+      hydrate()
+    }
+    window.addEventListener(DRAFTS_LOADED_EVENT, onDraftsLoaded)
+    return () => {
+      cancelled = true
+      window.removeEventListener(DRAFTS_LOADED_EVENT, onDraftsLoaded)
+    }
+  }, [sessionId, hydrateDraftAttachments, getDraft])
 
   const handleAttachmentsChange = React.useCallback((attachments: import('../../shared/types').FileAttachment[]) => {
     setAttachmentsValue(attachments)

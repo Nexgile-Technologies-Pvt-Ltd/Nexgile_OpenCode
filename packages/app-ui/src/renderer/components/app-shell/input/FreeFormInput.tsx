@@ -502,24 +502,23 @@ export function FreeFormInput({
   }, [showAttachmentSizeProblem])
 
   // Seed from parent when `attachmentsValue` changes (e.g., switching sessions).
-  // `skipPersistRef` tells the save effect below that the next `attachments` change
-  // is a prop-driven seed, not user intent — otherwise we'd echo the seed back to
-  // the parent and risk persisting A's attachments under B's sessionId.
+  // `seededRef` is the list that came from the parent: the save effect below leaves it alone,
+  // it is no change of the person's — otherwise we'd echo the seed back to the parent and risk
+  // persisting A's attachments under B's sessionId, or the empty list of the first render over a
+  // draft that is still being read (React runs the effects of a mount twice in development).
   const attachmentsRefsKey = React.useMemo(() => {
     if (!attachmentsValue) return ''
     return attachmentsValue.map(a => a.path).join('|')
   }, [attachmentsValue])
   const prevAttachmentsRefsKey = React.useRef(attachmentsRefsKey)
-  const skipPersistRef = React.useRef(true) // treat initial mount as a prop-seed
+  const seededRef = React.useRef(attachments)
   React.useEffect(() => {
     if (attachmentsValue === undefined) return
     if (attachmentsRefsKey === prevAttachmentsRefsKey.current) return
     prevAttachmentsRefsKey.current = attachmentsRefsKey
     // Our own list coming back from the parent (it keeps what we persisted): nothing to seed.
-    // Setting it again would not re-render, so the skip below would stay armed and swallow the
-    // next real change, and every other pasted image went missing from the draft.
     if (attachmentsValue === attachmentsRef.current) return
-    skipPersistRef.current = true
+    seededRef.current = attachmentsValue
     setAttachments(attachmentsValue)
   }, [attachmentsValue, attachmentsRefsKey])
 
@@ -529,10 +528,7 @@ export function FreeFormInput({
   const onAttachmentsChangeRef = React.useRef(onAttachmentsChange)
   onAttachmentsChangeRef.current = onAttachmentsChange
   React.useEffect(() => {
-    if (skipPersistRef.current) {
-      skipPersistRef.current = false
-      return
-    }
+    if (attachments === seededRef.current) return
     onAttachmentsChangeRef.current?.(attachments)
   }, [attachments])
 
