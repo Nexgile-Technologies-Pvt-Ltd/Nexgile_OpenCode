@@ -611,7 +611,7 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection,
       setSending(false)
     }
   }
-  const placeholder = readOnly ? t('threads.windows.placeholder') : resolved ? t('threads.pane.resolved') : !thread.sessionId ? t('threads.pane.notStarted') : t('threads.pane.boxPlaceholder')
+  const placeholder = readOnly ? t('threads.windows.placeholder') : resolved ? t('threads.pane.resolved') : !thread.sessionId ? t(thread.stopped ? 'threads.pane.stoppedUnstarted' : 'threads.pane.notStarted') : t('threads.pane.boxPlaceholder')
   return (
     <form className="space-y-1" onSubmit={(event) => { event.preventDefault(); void send() }} data-testid="thread-pane-composer">
       {/* The chat's message box (shared ComposerCard): the words and Send in the card, the

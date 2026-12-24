@@ -29849,6 +29849,7 @@
   "threads.pane.stepsFailed": "The steps could not be read.",
   "threads.pane.stop": "Stop",
   "threads.pane.stopHint": "Stop this thread (Esc)",
+  "threads.pane.stoppedUnstarted": "This thread was stopped before it started. What you write is added to its task and puts it back in the queue.",
   "threads.pause.banner": "This workstream is paused: nothing new starts, and the chat takes no message until you resume it.",
   "threads.pause.failed": "Could not pause the workstream",
   "threads.pause.paused": "\"{{name}}\" is paused.",

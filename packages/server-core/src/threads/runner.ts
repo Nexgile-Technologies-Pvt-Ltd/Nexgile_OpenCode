@@ -343,6 +343,14 @@ export function threadModeSlug(mode: string | undefined): string {
   return mode!
 }
 
+/** Puts a thread that was stopped before it ever started back in the queue: it waits for its threads and its place as before. */
+function requeueUnstarted(thread: ThreadRecord): void {
+  thread.stopped = undefined
+  thread.lastReport = undefined
+  thread.waitFailed = undefined
+  thread.lastActivityAt = new Date().toISOString()
+}
+
 /**
  * The report a turn that ended without `report_to_project` leaves. One that ended normally is
  * Blocked, never Finished (#343): nothing the thread said marks the work done, so the person
@@ -838,12 +846,7 @@ export class ThreadRunner {
       const unstop = !!thread.stopped && (thread.stopped.reason !== 'person' || options.runStopped !== false)
       this.patch(project, threadId, th => {
         th.task = `${th.task}\n\n${text}`
-        if (unstop) {
-          th.stopped = undefined
-          th.lastReport = undefined
-          th.waitFailed = undefined
-          th.lastActivityAt = new Date().toISOString()
-        }
+        if (unstop) requeueUnstarted(th)
       })
       this.host.changed(workspaceId, project.config.id)
       if (unstop) {
@@ -2097,10 +2100,18 @@ export class ThreadRunner {
         if (!th) return
         th.task = `${th.task.trimEnd()}\n\nThe person added${extra?.replyTo ? ` (replying to: "${replyPreviewText(extra.replyTo.text, 300)}")` : ''}:\n${words}`
         th.personSaid = said
+        // Stopped before it started: their words put it back in the queue, as the coordinator's do
+        // (`messageThread`). Nothing else on its card or in its pane could.
+        if (th.stopped) requeueUnstarted(th)
       })
       // Resolved before it started: open again, Queued with the words in its task (as Reopen does).
       if (thread.resolvedAt) await this.reopenThread(workspaceId, config.id, threadId)
       else this.host.changed(workspaceId, config.id)
+      if (thread.stopped && !thread.resolvedAt) {
+        this.host.log?.info(`[threads] ${config.slug}: stopped thread ${threadId} is Queued again with the person's words`)
+        this.refreshWaiters(workspaceId, project)
+        void this.schedule(workspaceId, config.id)
+      }
       return 'added'
     }
     const sessionId = thread.sessionId

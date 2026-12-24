@@ -306,6 +306,19 @@ describe('waits between threads', () => {
     runner.messageThread('ws', project.id, b.id, 'The person says go.', { runStopped: true })
     expect(threadState(get(project.slug, b.id))).toBe('queued')
 
+    // What the person writes in its pane does the same: nothing else there could bring it back.
+    updateThreads(root, project.slug, threads => {
+      const th = threads.find(t => t.id === b.id)!
+      th.stopped = { reason: 'person', at: new Date().toISOString() }
+      th.lastReport = { at: new Date().toISOString(), report: { outcome: 'stopped', summary: 'Stopped.', asked: th.task, did: '', assumed: [], couldNotReach: [], doneWhen: [] } }
+    })
+    expect(await runner.sendFromPerson('ws', project.id, b.id, 'Go on after all.')).toBe('added')
+    waiting = get(project.slug, b.id)
+    expect(threadState(waiting)).toBe('queued')
+    expect(waiting.lastReport).toBeUndefined()
+    expect(waiting.task).toEndWith('The person added:\nGo on after all.')
+    expect(waiting.sessionId).toBeUndefined()
+
     // A finishes: B starts.
     await getThreadReportCallbacks(sessionA)!.report({ outcome: 'finished', summary: 'Done.', did: 'built it' })
     sessions.end(sessionA)
