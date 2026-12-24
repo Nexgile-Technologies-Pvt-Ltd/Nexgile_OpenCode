@@ -71,7 +71,7 @@ export function releaseProblem(error: unknown): ReleaseProblem {
   const details = (error as { details?: unknown } | null)?.details as Record<string, unknown> | undefined
   if (code === 'release_name_taken') return { key: CODE_KEYS[code]!, field: 'name' }
   if (code && Object.hasOwn(CODE_KEYS, code)) return { key: CODE_KEYS[code]!, ...(code === 'version_conflict' || code === 'release_frozen' ? { stale: true } : {}) }
-  if (code === 'secret_in_export') return { key: 'specs.releases.errors.secretInExport', values: { path: String(details?.path ?? '') } }
+  if (code === 'secret_in_export') return typeof details?.line === 'number' ? { key: 'specs.releases.errors.secretInExportLine', values: { path: String(details.path ?? ''), line: details.line } } : { key: 'specs.releases.errors.secretInExport', values: { path: String(details?.path ?? '') } }
   if (code === 'limit_reached') {
     const limit = String(details?.limit ?? '')
     if (Object.hasOwn(LIMIT_KEYS, limit)) return { key: LIMIT_KEYS[limit]!, values: { max: typeof details?.max === 'number' ? details.max : 0 } }

@@ -62,6 +62,19 @@ describe('maskSecretLines', () => {
     expect(masked.places.map((p) => [p.from, p.to])).toEqual([[1, 11], [14, 15]]);
   });
 
+  it('an example of a key, too short to be one, stays: on one line, on several, in JSON', () => {
+    const example = [KEY_BEGIN, '897238huhbsdbjh12==', KEY_END];
+    for (const text of [example.join('\n'), JSON.stringify({ example: example.join('\n') }), [KEY_BEGIN, '<your key>', '...', KEY_END].join('\r\n'), `${KEY_BEGIN}${KEY_END}`]) {
+      expect({ text, found: findSecretsInContent(text) }).toEqual({ text, found: [] });
+      expect(maskSecretLines(text).text).toBe(text);
+    }
+    // the shortest key there is, Ed25519, has 64 letters
+    const short = [KEY_BEGIN, 'MC4CAQAwBQYDK2VwBCIEI'.padEnd(64, 'x7Qz'), KEY_END];
+    for (const text of [short.join('\n'), JSON.stringify({ key: short.join('\n') }), short.slice(0, 2).join('\n')]) expect(findSecretsInContent(text)).toHaveLength(1);
+    // one example does not hide the key after it
+    expect(maskSecretLines([...example, '', ...privateKey(5)].join('\n')).places).toEqual([{ rules: ['secret.private-key'], from: 5, to: 9 }]);
+  });
+
   it('a key that began on the page before goes from its first line here to its end', () => {
     const rest = privateKey(9).slice(3);
     for (const above of [[], ['Page 4 of 9', ''], ['']]) {

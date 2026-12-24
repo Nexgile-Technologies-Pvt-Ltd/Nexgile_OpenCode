@@ -19,7 +19,7 @@ const SVG = bytes('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><re
 
 const j = (...parts: string[]) => parts.join('')
 const AWS = j('AKIA', 'Z7QW3RTY', 'UIOP4ASD')
-const PRIVATE_KEY = j('-----BEGIN ', 'RSA PRIVATE KEY-----\nMIIEow', 'IBAAKCAQEA\n-----END RSA PRIVATE KEY-----')
+const PRIVATE_KEY = j('-----BEGIN ', 'RSA PRIVATE KEY-----\nMIIEow', 'IBAAKCAQEA', 'x7Qz'.repeat(12), '\n-----END RSA PRIVATE KEY-----')
 const GITHUB = j('gh', 'p_', 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8')
 
 describe('every allowed type passes with its own bytes', () => {

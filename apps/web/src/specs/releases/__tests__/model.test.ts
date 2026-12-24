@@ -26,6 +26,8 @@ describe('problems', () => {
     expect(en(said.key, said.values)).toContain('200')
     const secret = releaseProblem(failed(422, 'secret_in_export', { path: 'steering/tech.md' }))
     expect(en(secret.key, secret.values)).toContain('steering/tech.md')
+    const onLine = releaseProblem(failed(422, 'secret_in_export', { path: 'api/orders.json', line: 28_537, kind: 'an AWS access key' }))
+    expect(en(onLine.key, onLine.values)).toContain('api/orders.json holds what looks like a password or key on line ')
   })
 
   test('something that is not there has no Retry; a cut connection has', () => {

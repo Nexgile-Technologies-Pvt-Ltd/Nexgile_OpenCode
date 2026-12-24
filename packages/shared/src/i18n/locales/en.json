@@ -22999,6 +22999,7 @@
   "specs.releases.errors.plannedLimit": "A project keeps at most {{max}} planned releases. Delete one first.",
   "specs.releases.errors.scopeInvalid": "Choose what this release holds again: a spec or feature is not there any more, or there is no document in it.",
   "specs.releases.errors.secretInExport": "{{path}} holds what looks like a password or key, so the release is not downloaded. A frozen text can't change: take it out of the document, then freeze a new release.",
+  "specs.releases.errors.secretInExportLine": "{{path}} holds what looks like a password or key on line {{line}}, so the release is not downloaded. A frozen text can't change: take it out of the document, then freeze a new release.",
   "specs.releases.errors.signed": "A signed approval names this release, so it can't be deleted.",
   "specs.releases.errors.turnedOff": "Releases and baselines are turned off for now. Everything that was frozen is kept.",
   "specs.releases.errors.versionConflict": "Somebody changed this release since you opened it. Close this and look at it again.",

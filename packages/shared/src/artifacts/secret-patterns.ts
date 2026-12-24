@@ -139,11 +139,15 @@ function endOfKey(lines: readonly string[], from: number): number {
   return last;
 }
 
-/** The first line of a private key that ends at `end` and began in another text (the page before); null when none of its lines is here. */
+/**
+ * The first line of a private key that ends at `end` and began in another text (the page before); null when none of its
+ * lines is here, and when it began here: then it is an example too short to be a key.
+ */
 function startOfKey(lines: readonly string[], end: number): number | null {
   let first: number | null = null;
-  for (let i = end - 1; i >= 0 && (lines[i]!.trim() === '' || KEY_LINE.test(lines[i]!)); i--) if (lines[i]!.trim() !== '') first = i;
-  return first;
+  let i = end - 1;
+  for (; i >= 0 && (lines[i]!.trim() === '' || KEY_LINE.test(lines[i]!)); i--) if (lines[i]!.trim() !== '') first = i;
+  return i >= 0 && KEY_BEGIN.test(lines[i]!) ? null : first;
 }
 
 /**
