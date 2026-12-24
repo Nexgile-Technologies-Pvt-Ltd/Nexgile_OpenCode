@@ -30,7 +30,7 @@
  */
 
 import { execFile, spawn } from 'node:child_process'
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCommandLauncher, type LaunchPlan } from '@nexgile/shared/sandbox/command-launcher'
@@ -100,6 +100,33 @@ export function git(dir: string, args: string[], options: { timeoutMs?: number; 
         done({ ok: !error, code, stdout: String(stdout), stderr: String(stderr).trim() || (error ? error.message : '') })
       },
     )
+  })
+}
+
+/**
+ * Runs git with its output going to `file` as it comes: byte for byte (a patch holds whatever the source files hold) and
+ * without a limit. Not git's own `--output`: in the cloud each call runs in a sandbox where that path is read-only.
+ */
+export function gitToFile(dir: string, args: string[], file: string, options: { timeoutMs?: number } = {}): Promise<Omit<GitRun, 'stdout'>> {
+  return new Promise((done) => {
+    const out = openSync(file, 'w', 0o600)
+    const child = spawn('git', ['-C', dir, ...args], {
+      stdio: ['ignore', out, 'pipe'],
+      timeout: options.timeoutMs ?? GIT_TIMEOUT_MS,
+      windowsHide: true,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    })
+    let stderr = ''
+    let ended = false
+    const finish = (code: number | null, problem = '') => {
+      if (ended) return
+      ended = true
+      closeSync(out)
+      done({ ok: code === 0, code, stderr: stderr.trim() || problem })
+    }
+    child.stderr?.on('data', (chunk: Buffer) => { if (stderr.length < 64 * 1024) stderr += chunk })
+    child.on('error', error => finish(null, error.message))
+    child.on('close', (code, signal) => finish(code, signal ? `git ${args[0]} was stopped (${signal})` : code === 0 ? '' : `git ${args[0]} failed`))
   })
 }
 

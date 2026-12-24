@@ -34,7 +34,7 @@ import {
 } from '@nexgile/shared/threads/review'
 import { REWIND_MAX_UNTRACKED_BYTES, RewindRefusal, threadPointRef, threadPointRefs, threadRewindRef } from '@nexgile/shared/threads/rewind'
 import { gitReason } from '../services/coding-repos/worktree'
-import { git, gitText } from './worktrees'
+import { git, gitText, gitToFile } from './worktrees'
 
 const BIG_TIMEOUT_MS = 5 * 60_000
 
@@ -354,10 +354,10 @@ export class ThreadReviewGit {
     mkdirSync(this.scratch, { recursive: true })
     const file = join(this.scratch, `.apply-${process.pid}-${Date.now()}.patch`)
     try {
-      // Git writes the patch itself: read as text here, it would lose the bytes that are not UTF-8 (a Latin-1 source
-      // file) and end at the buffer's limit. `diff-tree` also ignores the person's diff settings (noprefix, textconv),
+      // The patch goes to its file as git writes it: read as text here, it would lose the bytes that are not UTF-8 (a
+      // Latin-1 source file) and end at the buffer's limit. `diff-tree` also ignores the person's diff settings (noprefix, textconv),
       // which make a patch that does not apply.
-      const patch = await git(source, ['diff-tree', '-r', '-p', '--binary', '--no-renames', '--no-ext-diff', '--full-index', `--output=${file}`, from, to, '--'], { timeoutMs: BIG_TIMEOUT_MS })
+      const patch = await gitToFile(source, ['diff-tree', '-r', '-p', '--binary', '--no-renames', '--no-ext-diff', '--full-index', from, to, '--'], file, { timeoutMs: BIG_TIMEOUT_MS })
       if (!patch.ok) return { ok: false, detail: gitReason(patch.stderr) }
       const run = await git(target, ['apply', '--whitespace=nowarn', file], { timeoutMs: BIG_TIMEOUT_MS })
       return run.ok ? { ok: true } : { ok: false, detail: gitReason(run.stderr) || 'git apply failed' }
