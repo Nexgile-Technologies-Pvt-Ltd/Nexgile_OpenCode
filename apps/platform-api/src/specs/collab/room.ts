@@ -372,7 +372,8 @@ export class Room {
       clearTimeout(this.unloadTimer)
       this.unloadTimer = null
     }
-    if (conn.access === 'write' && this.lock === 'approved') {
+    if (this.lock === 'approved') {
+      // also for a ticket that was given for reading because of the lock: the client says why, and not that the role changed
       conn.access = 'read'
       conn.readReason = 'locked'
     } else if (!this.coediting(conn.userId)) {

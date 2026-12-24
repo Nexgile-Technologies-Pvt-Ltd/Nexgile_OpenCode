@@ -134,9 +134,8 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
               )}
             </dd>
           </dl>
-          {/* keyed by the name: a name that changed elsewhere (another tab, the account server) starts the form again */}
           <div className="min-w-0">
-            <NameForm key={user?.displayName ?? ''} initial={user?.displayName ?? ''} label={t('web.account.name.label')} hint={t('web.account.name.hint')} />
+            <NameForm initial={user?.displayName ?? ''} label={t('web.account.name.label')} hint={t('web.account.name.hint')} />
           </div>
         </div>
         {accountUrl && (

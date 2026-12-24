@@ -21,8 +21,9 @@
  * it shows an email field and "Continue with email" (`EmailSignIn`: a code sent to the address, and the single sign-on
  * discovery above for the typed address); it is the page's main way in when the deployment has no account server, and
  * the account buttons show only when it has one. At the code step the page shows the code form alone. `?again=1` (the
- * server's answer to a sign-in that must be recent, or to "another account", on a deployment without an account
- * server) keeps the form for someone who is signed in.
+ * server's answer to a sign-in that must be recent from someone who signed in by email, or to "another account" on a
+ * deployment without an account server) keeps the form for someone who is signed in, with their address in it, and
+ * leaves out the account buttons: the account server refuses an address that has an account here.
  */
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -168,7 +169,7 @@ function WorkEmailForm({ returnTo }: { returnTo: string }) {
 
 export default function SignInPage() {
   const { t, i18n } = useTranslation()
-  const { state } = useSession()
+  const { state, session } = useSession()
   const params = new URLSearchParams(window.location.search)
   const returnTo = safeReturnTo(params.get('returnTo'))
   const errorKey = signInErrorKey(params.get('error'))
@@ -179,6 +180,7 @@ export default function SignInPage() {
   const methods = useSignInMethods()
   const [emailStep, setEmailStep] = useState<EmailSignInStep>('email')
   const atCode = emailStep === 'code'
+  const byAccount = !!methods?.account && !(again && methods.email)
   const [accountDeleted] = useState(() => accountDeletedNoticeOf(window.location.search))
   // Shown once: the date leaves the address, so a reload or Back does not repeat it
   useEffect(() => {
@@ -205,7 +207,7 @@ export default function SignInPage() {
       {notInBeta && !atCode && <WaitlistForm />}
       {again && !atCode && !errorKey && <Notice tone="info">{t('web.signIn.again')}</Notice>}
       {invitedKey && !atCode && !errorKey && <Notice tone="info">{t(invitedKey)}</Notice>}
-      {methods?.account && !atCode && (
+      {byAccount && !atCode && (
         <div className="flex flex-col gap-2">
           <PrimaryButton className="auth-button" onClick={() => window.location.assign(signInStartUrl(returnTo))}>
             {t('web.signIn.continue')}
@@ -215,8 +217,8 @@ export default function SignInPage() {
           </SecondaryButton>
         </div>
       )}
-      {methods?.account && methods.email && !atCode && <OrDivider>{t('web.signIn.or')}</OrDivider>}
-      {methods?.email && <EmailSignIn returnTo={returnTo} primary={!methods.account} hint={t('web.signIn.email.hint')} onStep={setEmailStep} />}
+      {byAccount && methods?.email && !atCode && <OrDivider>{t('web.signIn.or')}</OrDivider>}
+      {methods?.email && <EmailSignIn returnTo={returnTo} primary={!byAccount} knownEmail={again ? session?.user.email ?? null : null} hint={t('web.signIn.email.hint')} onStep={setEmailStep} />}
       {methods?.account && !methods.email && <WorkEmailForm returnTo={returnTo} />}
       {!atCode && (
         <p className="auth-alternate text-label-sm">

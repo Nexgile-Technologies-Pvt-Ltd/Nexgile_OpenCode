@@ -260,6 +260,8 @@ describe('a room', () => {
     const a = join(conn('a'))
     expect(a.access).toBe('read')
     expect(a.accessFrames).toEqual(['read-only:locked'])
+    // the ticket of an approved document is one for reading, also an owner's: the reason is the approval, not the role
+    expect(join(conn('b', 'read')).accessFrames).toEqual(['read-only:locked'])
   })
 
   test('setAccess turns a connection read-only and back', () => {

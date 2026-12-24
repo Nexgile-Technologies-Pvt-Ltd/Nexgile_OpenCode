@@ -217,10 +217,10 @@ describe('specs bodies', () => {
   })
 
   test('repository roots are relative POSIX paths without "..", "." or ".git" segments, at most 200 characters, and not where a host keeps its own files', () => {
-    for (const ok of ['.nexgile/specs', 'docs/specs', 'a', 'a/b-c/d_e.f', 'docs/.github/specs', '.github-specs', 'x'.repeat(200)]) {
+    for (const ok of ['.nexgile/specs', 'docs/specs', 'a', 'a/b-c/d_e.f', 'docs/.github/specs', '.github-specs', '规格/老系统', 'مواصفات', 'spécs/über', 'x'.repeat(200)]) {
       expect({ ok, valid: SpecRepositoryRoot.safeParse(ok).success }).toEqual({ ok, valid: true })
     }
-    for (const bad of ['../x', '/etc', 'a/.git/b', '.git', 'a/.GIT', 'a/..', '..', '.', 'a/./b', 'a//b', 'x/', 'a\\b', 'a b', '', 'x'.repeat(201), '.github', '.github/specs', '.GitLab/specs']) {
+    for (const bad of ['../x', '/etc', 'a/.git/b', '.git', 'a/.GIT', 'a/..', '..', '.', 'a/./b', 'a//b', 'x/', 'a\\b', 'a b', '规格 老', '规格/../x', '规\u202e格', '', 'x'.repeat(201), '.github', '.github/specs', '.GitLab/specs']) {
       expect({ bad, valid: SpecRepositoryRoot.safeParse(bad).success }).toEqual({ bad, valid: false })
     }
     expect(ConnectSpecRepositoryBody.safeParse({ gitRepositoryId: PROJECT, steeringRoot: '../up' }).success).toBe(false)

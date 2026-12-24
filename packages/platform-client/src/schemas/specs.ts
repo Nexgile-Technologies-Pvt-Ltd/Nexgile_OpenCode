@@ -106,15 +106,16 @@ const descriptionText = (max: number) => z.string().max(max).regex(MULTI_LINE, {
 
 /**
  * A folder of a connected repository: a relative POSIX path of at most 200 characters, with no leading `/`, no
- * backslash, no empty segment and no `.`, `..` or `.git` segment. Not `.github` or `.gitlab` or a folder in them: an export
- * writes nothing there (platform-api's `repo-sync/paths.ts`), so a project with its specs there could never export.
+ * backslash, no empty segment and no `.`, `..` or `.git` segment. Its names are of letters and digits of every script
+ * (`规格/老系统`), `.`, `_` and `-`. Not `.github` or `.gitlab` or a folder in them: an export writes nothing there
+ * (platform-api's `repo-sync/paths.ts`), so a project with its specs there could never export.
  */
 export const SpecRepositoryRoot = z
   .string()
   .min(1)
   .max(200)
-  .regex(/^(?!\.git(?:hub|lab)(?:\/|$))(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*(?:^|\/)\.git(?:\/|$))[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/i, {
-    message: 'must be a relative path without "..", "." or ".git" segments, and not in ".github" or ".gitlab"',
+  .regex(/^(?!\.git(?:hub|lab)(?:\/|$))(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*(?:^|\/)\.git(?:\/|$))[\p{L}\p{M}\p{N}._-]+(?:\/[\p{L}\p{M}\p{N}._-]+)*$/iu, {
+    message: 'must be a relative path of letters, digits, ".", "_" and "-", without "..", "." or ".git" segments, and not in ".github" or ".gitlab"',
   })
 
 /** The two folders of a connection that names none. */

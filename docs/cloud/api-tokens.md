@@ -16,6 +16,10 @@ A personal token loses rights as soon as its owner is demoted. A service token k
 with its own role. Creating a workspace with such a token answers 409 `token_creator_left`, because the creator would
 own it.
 
+A [guest with a role on a project](../specs/guests.md#a-role-on-a-whole-project) has personal tokens too. The account page
+offers them `specs:read`, `specs:write` and `knowledge:read`, the scopes that reach that project; every other route answers
+them 404. Their tokens stop with their access.
+
 ## Format and storage
 
 ```text

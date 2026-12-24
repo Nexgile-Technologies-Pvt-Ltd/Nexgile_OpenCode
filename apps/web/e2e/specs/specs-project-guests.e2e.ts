@@ -100,6 +100,19 @@ test('a guest Editor of one project: invited, writes in a document, sees nothing
   }
   expect(guest.refused).toEqual([])
 
+  // a token of their own: made on the account page, for this project alone
+  await page.goto('/account/api-tokens')
+  await page.locator('[data-api-tokens-create]').click()
+  await expect(page.locator('[data-create-token-scope]')).toHaveCount(3)
+  await page.locator('[data-create-token-name]').fill('Freelancer script')
+  await page.locator('[data-create-token-scope="specs:read"] input').check()
+  await page.locator('[data-create-token-submit]').click()
+  const token = await page.locator('[data-token-reveal-value]').inputValue()
+  // as a script calls it, without the browser's session
+  const withToken = async (projectId: string) => (await fetch(`${stack.web}/api/v1/orgs/${team.org.id}/spec-projects/${projectId}/test-cases`, { headers: { authorization: `Bearer ${token}` } })).status
+  expect(await withToken(target.project.id)).toBe(200)
+  expect(await withToken(other.id)).toBe(404)
+
   // they write; the Owner reads it
   await page.goto(specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements'))
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })

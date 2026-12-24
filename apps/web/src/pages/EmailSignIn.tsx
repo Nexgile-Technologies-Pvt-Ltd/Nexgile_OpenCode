@@ -35,6 +35,8 @@ export interface EmailSignInProps {
   primary: boolean
   /** The text under the email field. */
   hint: string
+  /** The address of whoever signs in again: in the field until they type another. */
+  knownEmail?: string | null
   /** Told when the form shows the email or the code step, so the page hides its other ways in at the code. */
   onStep?: (step: EmailSignInStep) => void
   client?: Parameters<typeof startEmailSignIn>[0]
@@ -44,12 +46,13 @@ type Busy = 'sending' | 'resending' | 'checking' | 'sso' | 'leaving' | null
 
 const LINK = 'text-label-sm text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm'
 
-export function EmailSignIn({ returnTo, primary, hint, onStep, client = platform }: EmailSignInProps) {
+export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, client = platform }: EmailSignInProps) {
   const { t } = useTranslation()
   const id = useId()
   const { refresh } = useSession()
   const [step, setStep] = useState<EmailSignInStep>('email')
-  const [email, setEmail] = useState('')
+  const [typed, setEmail] = useState<string | null>(null)
+  const email = typed ?? knownEmail ?? ''
   /** The address the code went to; null at the code step of the email's button, which names none. */
   const [sentTo, setSentTo] = useState<{ email: string; minutes: number } | null>(null)
   const [code, setCode] = useState('')

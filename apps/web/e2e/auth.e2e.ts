@@ -166,6 +166,30 @@ test('reauth_required for somebody who signed in by a code: our own page asks fo
   await expect(page.getByLabel(en('web.signIn.email.label'))).toBeVisible()
 })
 
+test('signing in again by email: the form has the person\'s address, and no way through the account server, which would refuse it', async ({ page, signInNew }) => {
+  const email = newEmail()
+  await signInNew(page, email)
+  // where a 401 reauth_required sends somebody whose session was made by a code
+  await page.goto('/sign-in?returnTo=%2Faccount&again=1')
+  await expect(page.getByText(en('web.signIn.again'))).toBeVisible()
+  const field = page.locator('[data-sign-in-email] input')
+  await expect(field).toHaveValue(email)
+  await expect(page.getByRole('button', { name: en('web.signIn.continue') })).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+  // the address can still be typed anew, also from an empty field
+  await field.fill('')
+  await expect(field).toHaveValue('')
+})
+
+test('a name saved on the account page shows at once, and the page says that it is saved', async ({ page, signInNew }) => {
+  await signInNew(page, newEmail())
+  await page.goto('/account')
+  await page.getByLabel(en('web.account.name.label')).fill('张敏 Zhang Min')
+  await page.getByRole('button', { name: en('web.account.name.save') }).click()
+  await expect(page.getByText(en('web.account.name.saved'))).toBeVisible()
+  await expect(page.locator('dd').getByText('张敏 Zhang Min', { exact: true })).toBeVisible()
+})
+
 test('GET /api/v1/me failing (503, then the network) shows the error screen with Retry, never the sign-in page; Retry then reaches the page', async ({ page, signInAs, consoleGuard }) => {
   await signInAs(page, 'member@acme.test')
   consoleGuard.allow(/status of 503|net::ERR_FAILED|Load failed|NetworkError|Failed to fetch/)

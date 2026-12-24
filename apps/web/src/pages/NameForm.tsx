@@ -13,7 +13,7 @@ import { NAME_PROBLEM_KEYS, saveDisplayName } from './display-name'
 import { PrimaryButton, TextField } from './page-parts'
 
 export interface NameFormProps {
-  /** The name the person has now ('' for none). */
+  /** The name the person has now ('' for none). One that changed elsewhere (another tab, the account server) replaces what is typed. */
   initial: string
   label: string
   hint?: string
@@ -48,6 +48,12 @@ export function NameForm({ initial, label, hint, submitLabel, autoFocus = false,
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  const [known, setKnown] = useState(initial)
+  if (initial !== known) {
+    setKnown(initial)
+    setValue(initial)
+    setError(null)
+  }
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()

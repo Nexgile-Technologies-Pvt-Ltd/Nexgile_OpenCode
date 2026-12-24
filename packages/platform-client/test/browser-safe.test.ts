@@ -1072,6 +1072,9 @@
  *
  * OSS test, dev177 (2026-12-24): a project's repository cannot be connected with folders that no export may write to
  * (`rootsApart`, `SpecRepositoryRoot`): 537 bytes minified and 309 gzip. The budget is now 235 KB gzip (234 before).
+ *
+ * OSS test, dev12 (2026-12-24, #1117): main stood at 1,015,911 bytes minified, past 992 KB by 103. The folders of a repository may
+ * have names in every script, 51 bytes. The budget is now 994 KB minified; 235 KB gzip stays.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1087,7 +1090,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 992 * 1024, gzipBytes: 235 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 994 * 1024, gzipBytes: 235 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {
