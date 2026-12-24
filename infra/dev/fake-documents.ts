@@ -414,6 +414,12 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
     if (value === undefined || value === null || value === '') throw new BadCommand(`${what} is missing`)
     return value
   }
+  /** What stands in a file: its text, or for a Word file or a picture its bytes as `{ base64 }`. */
+  const contentIn = (value: string | { base64: string }): string | Uint8Array => {
+    if (typeof value === 'string') return value
+    if (typeof value?.base64 !== 'string') throw new BadCommand('content is a text or { base64 }')
+    return new Uint8Array(Buffer.from(value.base64, 'base64'))
+  }
   const personOf = (email: string): FakePerson => {
     const known = people.get(email)
     if (known) return known
@@ -527,7 +533,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     file: {
-      takes: '{ site, library, path, content? | rename? | moveTo? | publish? | remove?, grants?: [{ person | group | link | everyoneExceptExternal, role? }] | null, fields?: { <internal name of a column>: value }, people?: { <internal name of a column>: email | null } }: adds, changes or removes a file or folder',
+      takes: '{ site, library, path, content?: text | { base64 } | rename? | moveTo? | publish? | remove?, grants?: [{ person | group | link | everyoneExceptExternal, role? }] | null, fields?: { <internal name of a column>: value }, people?: { <internal name of a column>: email | null } }: adds, changes or removes a file or folder',
       run(i) {
         const library = libraryOf(i)
         const path = need(i.path, 'path')
@@ -538,8 +544,9 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
           if (i.content === undefined) throw new BadCommand(`there is no ${path}`)
         }
         if (i.content !== undefined) {
-          if (id) library.change(path, i.content)
-          else id = library.addFile(path, i.content, { published: i.publish })
+          const content = contentIn(i.content)
+          if (id) library.change(path, content)
+          else id = library.addFile(path, content, { published: i.publish })
         } else if (i.publish) library.publish(path)
         if (i.grants !== undefined) library.permissions(path, i.grants === null ? null : (i.grants as Input[]).map(grantOf))
         for (const [column, value] of Object.entries(i.fields ?? {})) library.field(path, column, value)
@@ -622,7 +629,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     page: {
-      takes: '{ product, space, title, body?, parent?, labels?, status? } adds a page; { product, id, title?, body?, status?, label?, readers?: [email] | null, attach?: { name, content }, remove? } changes one',
+      takes: '{ product, space, title, body?, parent?, labels?, status? } adds a page; { product, id, title?, body?, status?, label?, readers?: [email] | null, attach?: { name, content: text | { base64 } }, remove? } changes one',
       run(i) {
         const wiki = wikiOf(i)
         if (!i.id) return { id: wiki.space(need(i.space, 'space'), i.space).addPage({ title: need(i.title, 'title'), body: i.body, parent: i.parent, labels: i.labels, status: i.status }) }
@@ -630,7 +637,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
         if (i.status) wiki.status(i.id, i.status as PageStatus)
         if (i.label) wiki.label(i.id, i.label)
         if (i.readers !== undefined) wiki.restrict(i.id, i.readers === null ? null : readersOf(i, i.readers))
-        if (i.attach) wiki.attach(i.id, i.attach.name, i.attach.content)
+        if (i.attach) wiki.attach(i.id, i.attach.name, contentIn(i.attach.content))
         if (i.remove) wiki.remove(i.id)
         return { id: i.id }
       },
@@ -712,7 +719,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
       },
     },
     drivefile: {
-      takes: '{ drive, path, content? | google?: "document" | "spreadsheet" | "presentation" | rename? | moveTo? | trash? | remove?, limit?, block?, share?: [email | { group } | { domain } | { account } | "anyone"], unshare?: [the same], role? }: adds, changes or removes a file or a folder of a shared drive; limit closes a folder to who is not named on it, block lets nobody download a file, share names readers of this one',
+      takes: '{ drive, path, content?: text | { base64 } | google?: "document" | "spreadsheet" | "presentation" | rename? | moveTo? | trash? | remove?, limit?, block?, share?: [email | { group } | { domain } | { account } | "anyone"], unshare?: [the same], role? }: adds, changes or removes a file or a folder of a shared drive; limit closes a folder to who is not named on it, block lets nobody download a file, share names readers of this one',
       run(i) {
         const drive = driveOf(need(i.drive, 'drive'))
         const path = need(i.path, 'path') as string
@@ -724,7 +731,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
           }
         })()
         if (i.google !== undefined && !isOfGoogle(i.google)) throw new BadCommand(`google is ${Object.keys(OFFICE_FILES).join(', ')}`)
-        const content = isOfGoogle(i.google) ? officeFile(i.google) : (i.content as string | undefined)
+        const content = isOfGoogle(i.google) ? officeFile(i.google) : i.content === undefined ? undefined : contentIn(i.content)
         if (!known && content === undefined) throw new BadCommand(`there is no ${path}`)
         if (known && content !== undefined) drive.change(path, content)
         const id = known ?? (isOfGoogle(i.google) ? drive.addGoogle(path, i.google, content) : drive.addFile(path, content!))

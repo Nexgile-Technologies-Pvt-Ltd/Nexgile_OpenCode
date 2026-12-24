@@ -775,6 +775,8 @@ curl -d '{"product":"cloud","space":"SHOP","pages":300,"levels":6}' http://127.0
 curl -d '{"site":"/sites/handbook","list":"Suppliers","columns":["Title","City"],"rows":3000}' http://127.0.0.1:4140/_dev/list
 curl -d '{"site":"/sites/handbook","list":"Suppliers","change":{"id":7,"City":"Graz"}}' http://127.0.0.1:4140/_dev/list
 curl -d '{"site":"/sites/handbook","page":"Parking","html":"<p>Behind the shop.</p>"}' http://127.0.0.1:4140/_dev/sitepage
+# a Word file or a picture of your own: its bytes in Base64 (also for /_dev/drivefile, and as what is attached to a page of Confluence)
+jq -n --arg d "$(base64 -w0 contract.docx)" '{site:"/sites/handbook",library:"Documents",path:"Contracts/contract.docx",content:{base64:$d}}' | curl -d @- http://127.0.0.1:4140/_dev/file
 # a Jira project of 5,000 tickets, and a change of one
 curl -d '{"product":"cloud","project":"BIG","tickets":5000}' http://127.0.0.1:4140/_dev/jira
 curl -d '{"product":"cloud","key":"SHOP-3","status":"To Do"}' http://127.0.0.1:4140/_dev/ticket

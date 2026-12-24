@@ -482,6 +482,11 @@ describe('commands', () => {
     const { body: library } = await own('/_dev/library', at)
     const item = `/drives/${library.id}/items/${file.id}`
     expect((await graph(item, app)).body).toMatchObject({ name: 'one.md', size: 5 })
+    // a Word file or a picture: its bytes, and nothing else than a text or these
+    const word = await own('/_dev/file', { ...at, path: 'A/word.docx', content: { base64: Buffer.from([0x50, 0x4b, 0x03, 0x04, 0xff]).toString('base64') } })
+    expect((await graph(`/drives/${library.id}/items/${word.body.id}`, app)).body).toMatchObject({ name: 'word.docx', size: 5 })
+    expect((await own('/_dev/file', { ...at, path: 'A/other.docx', content: { bytes: [1] } })).status).toBe(400)
+    await own('/_dev/file', { ...at, path: 'A/word.docx', remove: true })
     const { body: group } = await own('/_dev/group', { name: 'Readers', members: [{ person: 'member@acme.test' }] })
     expect((await own('/_dev/file', { ...at, path: 'A/one.md', grants: [{ group: 'Readers' }, { person: 'owner@acme.test', role: 'owner' }, { link: 'users', people: ['viewer@acme.test'] }] })).status).toBe(200)
     expect((await graph(`${item}/permissions`, app)).body.value.map((p: any) => p.grantedToV2?.group?.displayName ?? p.grantedToV2?.user.email ?? p.grantedToIdentitiesV2[0].user.email)).toEqual(['Readers', 'owner@acme.test', 'viewer@acme.test'])
