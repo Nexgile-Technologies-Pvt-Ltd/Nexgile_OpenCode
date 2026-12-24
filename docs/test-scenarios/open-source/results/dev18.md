@@ -5,19 +5,19 @@
 The product tested with [cortexproject/cortex](https://github.com/cortexproject/cortex) at `75d4776aaea2` (Go), which replaces
 [ganglia/monitor-core](https://github.com/ganglia/monitor-core) (C, Python). How it is done: [README](../README.md).
 
-17 pages pass, 20 were repaired, 0 are blocked, 137 are not checked yet.
+20 pages pass, 23 were repaired, 0 are blocked, 131 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
-| Accounts, organisations, roles and sign-in | 16 of 16 | 149 of 149 | 11 of 16 |
-| Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 13 of 18 |
-| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 38 of 40 | 299 of 317 |
-| What Nexgile knows of the code: index, graph, history, search, owners, findings (in depth) | 0 of 13 | 17 of 60 | 6 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 45 of 139 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 0 of 10 | 10 of 124 | 58 of 152 |
+| Accounts, organisations, roles and sign-in | 16 of 16 | 149 of 149 | 12 of 16 |
+| Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 16 of 18 |
+| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 38 of 40 | 293 of 313 |
+| What Nexgile knows of the code: index, graph, history, search, owners, findings (in depth) | 6 of 13 | 37 of 60 | 6 of 9 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 54 of 139 | 1 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 0 of 10 | 16 of 124 | 58 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 25 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 0 of 17 | 11 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 10 of 110 | 6 of 10 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 11 of 110 | 6 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 0 of 13 | 2 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 1 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 5 of 86 | 0 of 0 |
@@ -76,11 +76,23 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | [cloud/ai-connections](../../../../docs/cloud/ai-connections.md) | fixed (`cbcb13964`) | The workspace's own connection beside the company's: nine refused addresses each with its reason, a model the company does not allow, names with emoji and HTML, validate, default, profiles, refresh, delete, an editor reads only; a refused number was said behind the dialog, the question before a delete did not say what happens to the key |
 | [cloud/organisation-ai](../../../../docs/cloud/organisation-ai.md) | fixed (`562784af4`) | The company's connection, allowed models, own connections on and off, permission mode, spend and limits, hosted model not offered here (owner 404, others 403); as owner, admin, editor, viewer, guest and signed out; two shared connections of one name could not be told apart, an unknown mode was accepted, an address was called optional that is needed |
 
+## What Nexgile knows of the code: index, graph, history, search, owners, findings
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/code-uses](../../../../docs/specs/code-uses.md) | fixed (`11c22387f`) | 25 functions of cortex against grep: every caller was there. A field and an entry of an enumeration said that nothing uses them, though the graph has no links to fields; the page now says that it does not know. A typing error is offered the close name. Owner, editor, viewer, guest, other organisation, signed out, 390 px. |
+| [specs/code-owners](../../../../docs/specs/code-owners.md) | pass | A CODEOWNERS file with 9 usable and 3 unusable lines, a team without people, an owner who left, a file without an owner, people chosen for a team; viewer 403, a second change at the same time 409, 390 px. |
+| [specs/unused-code](../../../../docs/specs/unused-code.md) | fixed (`2e567e126`) | 37 claims checked by hand: 35 right, 2 were Go files of another build (repaired). Lists from a gateway and from a coverage run, too large, empty, old Excel, reversed and future periods, put back, left out again; an address with an email in it is kept without it. Viewer reads only. |
+| [specs/new-code](../../../../docs/specs/new-code.md) | pass | A module, a file in an old folder and one at the root were on the list 2 s after the push; the moved file, the test, the text and the vendored file were not. Left out with a reason, put back, linked to a document; the agent's request names the folder alone. Viewer reads only, others 404; 390 px. |
+| [specs/api-callers](../../../../docs/specs/api-callers.md) | fixed (`b2299d1ad`) | A contract of cortex's query API with 20 routes. The code search named 437 calls: the server's own route registrations and gRPC methods were among them, and 4 real ones were missing. Now 157, all 45 outside tests checked by hand. A log of 1 million calls, a version nobody calls since September, a caller by hand, a breaking change with its plan, the impact, the roles and 390 px. A line that can call two routes was counted twice (repaired). |
+| [specs/export-api-logs](../../../../docs/specs/export-api-logs.md) | pass | The Kong and the NGINX query of the guide ran as written over 1 million lines in 13 s each and gave the same 179 rows. The table was imported; files with an address, over 10 MB or without the day of the last call were refused in words. The public page needs no account. |
+
 ## Not reachable on a local stack
 
 | Route or channel | Why |
 | --- | --- |
 | `ai.hostedModel.put` | Nexgile's own model is not configured on a local stack: called as owner it answers 404 'not offered to this organisation', as admin, editor and viewer 403, as a guest 404, and the page shows no switch. |
+| `auth:showDeleteSessionConfirmation` | The web page asks this question in its own window: only the desktop app sends the call to its shell |
 | `browser-pane:click` | No screen calls it: a person's clicks and keys go through browser-pane:input, and the agent's go through its own browser tool inside the runner. Both were used on the test page and on Cortex's pages. |
 | `browser-pane:evaluate` | No screen calls it: a person's clicks and keys go through browser-pane:input, and the agent's go through its own browser tool inside the runner. Both were used on the test page and on Cortex's pages. |
 | `browser-pane:fill` | No screen calls it: a person's clicks and keys go through browser-pane:input, and the agent's go through its own browser tool inside the runner. Both were used on the test page and on Cortex's pages. |
@@ -91,9 +103,14 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | `chatgpt:completeOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: the page does not offer it and the runner refuses it for the owner with NOT_OFFERED_IN_CLOUD. |
 | `chatgpt:completeOAuthFromUrl` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: the page does not offer it and the runner refuses it for the owner with NOT_OFFERED_IN_CLOUD. |
 | `chatgpt:startOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: the page does not offer it and the runner refuses it for the owner with NOT_OFFERED_IN_CLOUD. |
+| `cloud-workspace:untrust-repository` | No screen of the workspace app sends it: taking trust back in Settings goes through trust:remove |
 | `copilot:startOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: the page does not offer it and the runner refuses it for the owner with NOT_OFFERED_IN_CLOUD. |
 | `file:openDialog` | The web app answers it itself with the browser's own file chooser and uploads the files; it was used with 'Add files' and with a page's file card, and no message reaches the runner. |
+| `git:createWorktree` | No screen calls it; a thread's own working copy is made by the runner when the thread starts |
+| `git:listRepos` | No screen of the workspace app or of the web app calls it; the repositories of a workspace come from the platform |
 | `oauth:complete` | The desktop's way: in the cloud a sign-in ends at the service's own address (oauth:completeHosted), which was used with the fake sign-in of a tool server; no page asks for a pasted code. |
+| `onboarding:exchangeClaudeCode` | Second step of a sign-in that the cloud does not offer (onboarding:startClaudeOAuth is refused) |
+| `onboarding:startClaudeOAuth` | Not offered in the cloud: the form says that signing in with a Claude subscription is not available there, and the runner refuses the call |
 | `shell:openFile` | The web app answers Open itself with a download of the file; used from the editor and from chats. |
 | `shell:openUrl` | The web app opens the link in a new browser tab itself; used from chats and from the Browser panel's menu. |
 | `shell:showInFolder` | The web app answers it itself with the file's path and the buttons Copy path and Download. |
