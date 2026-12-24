@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createProject } from '@nexgile/shared/projects'
+import { createProject, updateProject } from '@nexgile/shared/projects'
 import { readProjectChat, readThreadsIndex, updateThreads } from '@nexgile/shared/threads'
 import { threadMoveRef } from '@nexgile/shared/threads/review'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
@@ -198,6 +198,25 @@ describe('Move This Chat to a Thread', () => {
     expect(sh(thread.worktree!, ['show', `${start!.commit}:new.ts`])).toBe('new')
     // A thread's chat is not offered again.
     expect((await service.getMoveTargets('ws', c.id)).refusal).toBe('in_project')
+  })
+
+  it('sets the new worktree up before the chat works in it: the setup command runs there (THR-05)', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const setupCommand = process.platform === 'win32' ? 'ping -n 2 127.0.0.1 > nul && echo set > .setup-ran' : 'sleep 0.3 && echo set > .setup-ran'
+    updateProject(root, project.slug, { environment: { setupCommand } })
+    sessions.chats.set('chat', { id: 'chat', name: 'Fix the cart', workingDirectory: repo })
+
+    const result = await service.moveChatToThread('ws', 'chat', project.slug)
+    if (result.outcome !== 'moved') throw new Error('not moved')
+    const thread = () => readThreadsIndex(root, project.slug).threads.find(t => t.id === result.threadId)!
+    // The move is done at once; the chat gets its message once its worktree is set up
+    expect(thread().setup?.state).toBe('running')
+    expect(sessions.sent.get('chat')).toBeUndefined()
+    for (let i = 0; i < 200 && !sessions.sent.get('chat'); i++) await Bun.sleep(25)
+    expect(sessions.sent.get('chat')?.[0]).toContain('is now the thread "Fix the cart"')
+    expect(thread().setup?.state).toBe('done')
+    expect(existsSync(join(thread().workDir!, '.setup-ran'))).toBe(true)
+    expect(existsSync(join(repo, '.setup-ran'))).toBe(false)
   })
 
   it('moves back to the folder: the work is applied there and the thread is resolved, its branch kept', async () => {

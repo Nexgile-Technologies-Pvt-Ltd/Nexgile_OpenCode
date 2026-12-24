@@ -1591,7 +1591,11 @@ export class ThreadRunner {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const thread = this.threadOf(project, threadId)
     if (!thread.sessionId) throw new Error('This thread has no chat')
-    if (this.wake(workspaceId, project, thread, message, FROM_THE_APP)) await this.turnStarted(threadId)
+    // THR-05: its worktree is new, so the project's setup command runs in it, as in a started thread's.
+    const command = project.config.environment?.setupCommand?.trim()
+    if (command && thread.worktree) this.startSetup(workspaceId, project, thread, command, false)
+    // The move itself does not wait for the setup command: `wake` hands the message over once it is done.
+    if (this.wake(workspaceId, project, thread, message, FROM_THE_APP) && !command) await this.turnStarted(threadId)
   }
 
   /**
