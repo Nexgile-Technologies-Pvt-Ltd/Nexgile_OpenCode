@@ -43,8 +43,11 @@ import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { TaskRunner } from './TaskRunner'
 import { createTaskFromSpec } from './create-task'
 
-/** Recorded step replies are cut to this length in the step tree. */
-const MAX_STEP_OUTPUT_CHARS = 4_000
+/**
+ * Recorded step replies are cut to this length in the step tree. A plan or a review report must be readable to its end
+ * before somebody approves it, so only what no person reads through is cut, and the step says so (`outputCut`).
+ */
+const MAX_STEP_OUTPUT_CHARS = 50_000
 
 export class WorkflowsDisabledError extends Error {
   constructor() {
@@ -62,6 +65,7 @@ export interface WorkflowContext {
 function paramsOf(spec: TaskSpec | undefined): WorkflowParamDto[] {
   return (spec?.params ?? []).map((p) => ({
     name: p.name,
+    ...(p.description ? { description: p.description } : {}),
     ...(p.type ? { type: p.type } : {}),
     ...(p.default !== undefined ? { default: p.default } : {}),
     ...(p.enum ? { enum: p.enum } : {}),
@@ -80,7 +84,10 @@ export function workflowRunDetail(ctx: Pick<WorkflowContext, 'runner' | 'workspa
   if (withOutputs) {
     for (const step of summary.steps) {
       const text = readNodeOutput(ctx.workspaceRoot, slug, runId, step.id)?.text
-      if (text) step.output = text.length > MAX_STEP_OUTPUT_CHARS ? `${text.slice(0, MAX_STEP_OUTPUT_CHARS)}…` : text
+      if (text) {
+        step.output = text.slice(0, MAX_STEP_OUTPUT_CHARS)
+        if (text.length > MAX_STEP_OUTPUT_CHARS) step.outputCut = true
+      }
     }
   }
   return { ...summary, status, active }

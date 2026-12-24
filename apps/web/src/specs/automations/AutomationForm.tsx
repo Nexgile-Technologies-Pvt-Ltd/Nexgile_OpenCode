@@ -204,9 +204,9 @@ function ToolTable({ id, tools, programme, onChange, disabled, error, badTool }:
                 <li key={tool} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-1.5 ${bad ? 'bg-destructive/5' : ''}`} data-agent-tool={tool} data-agent-tool-policy={tools[tool]}>
                   <span id={`${id}-${tool}`} className="flex min-w-0 flex-col">
                     <span className="text-label-sm">{toolWords(tool, t)}</span>
-                    <code className="break-all text-label-xs text-foreground/65">{tool}</code>
+                    <code className="break-all text-label-sm text-foreground/65">{tool}</code>
                     {toolAlwaysAsks(tool) && (
-                      <span id={`${id}-${tool}-asks`} className="text-label-xs text-foreground/70">
+                      <span id={`${id}-${tool}-asks`} className="text-label-sm text-foreground/70">
                         {t('specs.automations.editor.agentToolAsks')}
                       </span>
                     )}

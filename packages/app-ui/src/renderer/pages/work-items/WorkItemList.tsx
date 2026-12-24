@@ -28,7 +28,7 @@ export function StatusPill({ status }: { status: CloudWorkItemSummary['status'] 
   return (
     <span
       className={cn(
-        'inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-label-xs font-medium',
+        'inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-label-sm font-medium',
         status === 'done' && 'bg-success-tint text-success',
         status === 'blocked' && 'bg-destructive-tint text-destructive',
         (status === 'in_progress' || status === 'in_review') && 'bg-accent-tint text-accent',
@@ -103,7 +103,7 @@ export function WorkItemList({
         </Select>
       </div>
 
-      <div className="grid grid-cols-[5.5rem_minmax(0,1fr)_6.5rem] gap-2 px-2 text-label-xs font-medium uppercase tracking-wide text-tertiary" aria-hidden="true">
+      <div className="grid grid-cols-[5.5rem_minmax(0,1fr)_6.5rem] gap-2 px-2 text-label-sm font-medium uppercase tracking-wide text-tertiary" aria-hidden="true">
         <span>{t('specs.workItems.desktop.key')}</span>
         <span>{t('specs.workItems.field.title')}</span>
         <span>{t('specs.workItems.field.status')}</span>
@@ -134,7 +134,7 @@ export function WorkItemList({
                 <span className="truncate font-mono text-label-sm text-secondary">{item.key}</span>
                 <span className="min-w-0">
                   <span className="block truncate text-label font-medium">{item.title}</span>
-                  <span className="block truncate text-label-xs text-tertiary">
+                  <span className="block truncate text-label-sm text-tertiary">
                     {[
                       t(PRIORITY_LABEL_KEYS[item.priority]),
                       project?.name,

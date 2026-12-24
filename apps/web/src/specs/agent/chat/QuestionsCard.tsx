@@ -31,7 +31,7 @@ const BOX_BASE = 'min-h-12 rounded-md border bg-background px-2 py-1.5 text-labe
 const BOX = `${BOX_BASE} w-full`
 /** The box for another answer, indented under its options: the card's width less the indent (GRN-3.1's hand test found `w-full` with the indent overflowing the card). */
 const OTHER_BOX = `${BOX_BASE} ml-6 w-[calc(100%-1.5rem)]`
-const RECOMMENDED = 'ml-1.5 inline-flex shrink-0 items-center rounded-full border border-info px-1.5 text-label-xs text-info'
+const RECOMMENDED = 'ml-1.5 inline-flex shrink-0 items-center rounded-full border border-info px-1.5 text-label-sm text-info'
 
 export function QuestionsCard(props: QuestionsCardProps) {
   const { t } = useTranslation()

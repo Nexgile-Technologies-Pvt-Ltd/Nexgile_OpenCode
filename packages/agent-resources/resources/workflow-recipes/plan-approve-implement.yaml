@@ -6,6 +6,7 @@ title: Plan, approve, implement
 goal: Plan a change, wait for a person to approve the plan, then implement it.
 params:
   - name: change
+    description: what to change, in your own words
     type: text
 nodes:
   - id: plan

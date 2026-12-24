@@ -295,7 +295,7 @@ export function FiltersBar({ state, onChange, viewControls, myWork, people, phas
           >
             <SlidersHorizontal aria-hidden="true" className="size-4 shrink-0" />
             {t('specs.workItems.list.filters')}
-            {filterCount > 0 && <span className="rounded-full bg-accent-tint px-1.5 text-label-xs font-semibold text-accent">{filterCount}</span>}
+            {filterCount > 0 && <span className="rounded-full bg-accent-tint px-1.5 text-label-sm font-semibold text-accent">{filterCount}</span>}
             <ChevronDown aria-hidden="true" className={`size-3.5 shrink-0 ${filtersOpen ? 'rotate-180' : ''}`} />
           </SecondaryButton>
           {any && <SecondaryButton className="h-9 !px-2.5 text-label-sm" onClick={() => onChange({ ...state, filters: {} })} data-clear-filters="">{t('specs.views.filters.clear')}</SecondaryButton>}

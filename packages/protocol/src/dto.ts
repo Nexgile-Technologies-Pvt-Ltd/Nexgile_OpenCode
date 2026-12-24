@@ -514,8 +514,10 @@ export interface WorkflowStepDto {
   chosen?: string[]
   items?: WorkflowStepItemDto[]
   iterations?: WorkflowStepIterationDto[]
-  /** The step's recorded reply (cut to a few thousand characters). */
+  /** The step's recorded reply. */
   output?: string
+  /** The reply is longer than what `output` holds; the step's session has all of it. */
+  outputCut?: boolean
 }
 
 export interface WorkflowRunSummaryDto {
@@ -541,6 +543,8 @@ export interface WorkflowRunDetailDto extends WorkflowRunSummaryDto {
 
 export interface WorkflowParamDto {
   name: string
+  /** What to fill in, as the workflow's author wrote it. */
+  description?: string
   type?: string
   default?: unknown
   enum?: string[]

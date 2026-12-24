@@ -53,7 +53,7 @@ export function RetireMark({ day, words = true }: { day: string; words?: boolean
   const times = useVersionTimes()
   const said = t('specs.retirement.tree.mark', { day: times.day(day) })
   return (
-    <span aria-hidden="true" title={said} className="inline-flex shrink-0 items-center gap-1 rounded border border-border px-1 text-label-xs text-foreground/80" data-retire-on={day}>
+    <span aria-hidden="true" title={said} className="inline-flex shrink-0 items-center gap-1 rounded border border-border px-1 text-label-sm text-foreground/80" data-retire-on={day}>
       <CalendarX2 className="size-3.5" />
       {words && <span className="hidden sm:inline">{said}</span>}
     </span>

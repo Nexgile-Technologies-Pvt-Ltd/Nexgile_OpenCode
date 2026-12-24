@@ -184,7 +184,7 @@ export function ConnectedList({ state, place, onRetry, graph }: ConnectedListPro
             const headingId = `feature-connected-${g}`
             return (
               <section key={g} className="flex flex-col gap-1.5" data-connected-group={g} aria-labelledby={headingId}>
-                <h3 id={headingId} className="flex items-baseline gap-2 text-label-md font-semibold">
+                <h3 id={headingId} className="flex items-baseline gap-2 text-label-lg font-semibold">
                   {t(GROUP_KEYS[g])}
                   <span className="font-normal text-foreground/70">{size.count}</span>
                 </h3>

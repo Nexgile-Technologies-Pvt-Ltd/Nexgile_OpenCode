@@ -6,8 +6,10 @@ title: Code review fan-out
 goal: Review several files in parallel and merge the findings into one review report.
 params:
   - name: files
+    description: paths in the repository, separated by commas
     type: text
   - name: focus
+    description: what to look for
     type: string
     default: correctness, security and readability
 max_parallel: 3

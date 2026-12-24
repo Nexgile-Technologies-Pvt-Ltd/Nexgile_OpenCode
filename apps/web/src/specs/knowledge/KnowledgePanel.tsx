@@ -125,7 +125,7 @@ export function StatusBadge({ file }: { file: Pick<KnowledgeFile, 'status' | 'co
   const words = statusWords(file.status)
   const reading = recordingStatus(file) ?? readingWords(file)
   return (
-    <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs tabular-nums ${TONES[words.tone]}`} data-knowledge-status={file.status}>
+    <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm tabular-nums ${TONES[words.tone]}`} data-knowledge-status={file.status}>
       {reading ? t(reading.key, reading.values) : t(words.key)}
     </span>
   )
@@ -313,7 +313,7 @@ export function FileRow(p: FileRowProps) {
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="min-w-0 break-all font-medium" data-knowledge-name="">{p.file.name}</span>
         <StatusBadge file={p.file} />
-        {p.file.kind === 'note' && <span className="text-label-xs text-foreground/65">{t('specs.knowledge.note')}</span>}
+        {p.file.kind === 'note' && <span className="text-label-sm text-foreground/65">{t('specs.knowledge.note')}</span>}
       </div>
       {p.folderPath && p.folderPath.length > 0 && (
         <p className="break-words text-label-sm text-foreground/70" data-knowledge-file-folder="">
@@ -564,12 +564,12 @@ export function SearchHits({ hits, query, hrefOf }: { hits: readonly KnowledgeHi
         <li key={`${h.fileId}:${i}`} className="flex flex-col gap-1 px-3 py-2" data-knowledge-hit={h.fileId}>
           <span className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm">
             <HitName hit={h} href={hrefOf?.(h.fileId, h) ?? null} />
-            {h.projectId === null && <span className="text-label-xs text-foreground/65">{t('specs.knowledge.search.orgFile')}</span>}
+            {h.projectId === null && <span className="text-label-sm text-foreground/65">{t('specs.knowledge.search.orgFile')}</span>}
             {h.replacedBy && <span className="min-w-0 break-words rounded-full border border-border px-2 py-0.5 text-label-sm" data-knowledge-hit-replaced="">{t('specs.knowledge.copies.replacedBy', { name: h.replacedBy.name })}</span>}
             {h.documentState && !h.replacedBy && <StateBadge mark={h.documentState} />}
             {h.trust && h.trust !== 'working' && <TrustBadge level={h.trust} />}
             {h.validity && <ValidityBadge mark={h.validity} />}
-            {h.match === 'meaning' && <span className="text-label-xs text-foreground/65" data-knowledge-hit-meaning="">{t('specs.knowledge.search.byMeaning')}</span>}
+            {h.match === 'meaning' && <span className="text-label-sm text-foreground/65" data-knowledge-hit-meaning="">{t('specs.knowledge.search.byMeaning')}</span>}
           </span>
           {h.folderPath.length > 0 && (
             <span className="break-words text-label-sm text-foreground/70" data-knowledge-hit-folder="">

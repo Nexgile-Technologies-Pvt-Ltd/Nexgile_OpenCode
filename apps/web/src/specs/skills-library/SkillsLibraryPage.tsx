@@ -33,7 +33,7 @@ export type LibraryClient = Pick<PlatformClient, 'call'>
 /** How long typing pauses before the list is asked again. */
 export const SEARCH_DEBOUNCE_MS = 300
 
-const BADGE = 'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs'
+const BADGE = 'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm'
 
 export function LibraryBadges({ skill }: { skill: LibrarySkill }) {
   const { t } = useTranslation()

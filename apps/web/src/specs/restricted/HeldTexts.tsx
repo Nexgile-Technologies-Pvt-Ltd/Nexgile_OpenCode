@@ -161,7 +161,7 @@ function HeldItem({ text, says, busy, onDecide }: { text: HeldText; says: boolea
               <dl className="flex min-w-0 flex-col gap-1">
                 {lines.map((line) => (
                   <div key={line.name} className="min-w-0">
-                    <dt className="font-mono text-label-xs text-foreground/70 wrap-anywhere">{line.name}</dt>
+                    <dt className="font-mono text-label-sm text-foreground/70 wrap-anywhere">{line.name}</dt>
                     <dd className="whitespace-pre-wrap wrap-anywhere">{line.value}</dd>
                   </div>
                 ))}

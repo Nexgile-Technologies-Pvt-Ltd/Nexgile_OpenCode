@@ -167,4 +167,26 @@ describe('Workflows service', () => {
     const other = await startWorkflow(ctx, 'deploy', { env: 'dev' });
     expect(workflowRunDetail(fresh, 'deploy', other.runId)!.status).toBe('interrupted');
   });
+
+  // A plan stood cut after 4,000 characters above the Approve button, and nothing said so.
+  it.each([[20_000, false], [60_000, true]])('shows a plan of %d characters, and says whether it was cut', async (length, cut) => {
+    const run = await startWorkflow(ctx, 'deploy', { env: 'prod' });
+    await tick();
+    const plan = '商城'.repeat(length / 2);
+    sm.complete('child-go', plan);
+    await tick();
+    const step = workflowRunDetail(ctx, 'deploy', run.runId)!.steps[0]!;
+    expect(plan.startsWith(step.output!)).toBe(true);
+    expect(step.output === plan).toBe(!cut);
+    expect(step.outputCut ?? false).toBe(cut);
+  });
+
+  it("gives the form what a param's author wrote about it", () => {
+    const r = parseTaskSpec({ id: 'told', title: 'Told', goal: 'g', params: [{ name: 'files', description: 'paths, separated by commas' }], nodes: [{ id: 'a', prompt: 'x' }] });
+    if (!r.success) throw new Error('fixture');
+    saveTaskSpec(root, r.data);
+    expect(listWorkflows(ctx).workflows.find((w) => w.slug === 'told')!.params).toEqual([{ name: 'files', description: 'paths, separated by commas' }]);
+    // The recipes that ship say what each of their own params is for.
+    for (const recipe of listWorkflows(ctx).recipes) for (const p of recipe.params) expect(p.description, `${recipe.id}: ${p.name}`).toBeTruthy();
+  });
 });

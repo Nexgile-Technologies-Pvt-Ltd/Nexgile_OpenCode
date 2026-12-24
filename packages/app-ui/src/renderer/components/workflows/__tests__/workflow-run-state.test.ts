@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'bun:test'
-import { canPause, canResume, canStop, formatParams } from '../workflow-run-state'
+import { canPause, canResume, canStop, formatParams, isJson } from '../workflow-run-state'
 
 describe('workflow run controls', () => {
   it('offers Pause / Resume / Stop by status and liveness', () => {
@@ -12,5 +12,13 @@ describe('workflow run controls', () => {
 
   it('formats params as key=value', () => {
     expect(formatParams({ files: 'a.ts, b.ts', n: 2, dry: false })).toBe('files=a.ts, b.ts n=2 dry=false')
+  })
+
+  it("tells a step's data from the text an agent wrote", () => {
+    expect(isJson('{"score": 7}')).toBe(true)
+    expect(isJson('\n["a.ts", "b.ts"]')).toBe(true)
+    expect(isJson('1. **Edit one file**')).toBe(false)
+    expect(isJson('[ResultCode.java](mall-common/ResultCode.java) needs one constant')).toBe(false)
+    expect(isJson('42')).toBe(false)
   })
 })

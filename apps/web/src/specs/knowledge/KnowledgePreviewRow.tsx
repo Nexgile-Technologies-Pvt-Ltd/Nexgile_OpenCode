@@ -34,7 +34,7 @@ export function KnowledgePreviewRow({ source, now, locale, busy, problem, onRevi
             <h3 tabIndex={-1} className="min-w-0 rounded text-label font-medium outline-none wrap-anywhere focus-visible:ring-2 focus-visible:ring-accent" data-knowledge-connected-name="">
               {source.name}
             </h3>
-            <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs ${TONES[status.tone]}`} data-knowledge-connected-status="">
+            <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm ${TONES[status.tone]}`} data-knowledge-connected-status="">
               {t(status.key)}
             </span>
           </div>

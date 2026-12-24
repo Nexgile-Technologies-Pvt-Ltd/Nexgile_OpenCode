@@ -2,13 +2,14 @@ import * as React from 'react'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { Check, ChevronRight, CirclePause, CirclePlay, GitBranch, Play, Repeat, Search, Square, Workflow, X } from 'lucide-react'
+import { Check, ChevronRight, CirclePause, CirclePlay, GitBranch, Play, Repeat, Search, Square, UserCheck, Workflow, X } from 'lucide-react'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Markdown } from '@/components/markdown'
 import { PanelHeaderRow } from '@/components/app-shell/PanelHeaderRow'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
 import { resolveNodeStatePill } from '@/components/app-shell/kanban/node-state-pill'
@@ -19,7 +20,7 @@ import type {
   WorkflowStepDto,
   WorkflowSummaryDto,
 } from '../../../shared/types'
-import { canPause, canResume, canStop, RUN_STATUS_LABEL_KEYS, formatParams } from './workflow-run-state'
+import { canPause, canResume, canStop, isJson, RUN_STATUS_LABEL_KEYS, formatParams } from './workflow-run-state'
 
 /** The view polls while it is open: runs advance in the background. */
 const POLL_MS = 1500
@@ -127,9 +128,10 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
         </div>
       </PanelHeaderRow>
 
-      <div className="flex min-h-0 flex-1 gap-4 px-gutter pb-4">
-        {/* Workflows, their runs, and recipes */}
-        <div className="flex w-80 shrink-0 flex-col gap-4 overflow-y-auto" aria-label={t('workflows.title')} role="region">
+      <div className="flex min-h-0 flex-1 gap-4 px-gutter py-4">
+        {/* Workflows, their runs, and recipes. The box scrolls, so it cuts what stands past its edge:
+            the inner margin keeps the shadow of a button at the right edge whole. */}
+        <div className="-m-1 flex w-82 shrink-0 flex-col gap-4 overflow-y-auto p-1" aria-label={t('workflows.title')} role="region">
           {workflows.length === 0 && (
             <p className="text-center text-label text-tertiary only:pane-empty">{query.trim() ? t('workflows.noMatches') : t('workflows.noWorkflows')}</p>
           )}
@@ -206,7 +208,7 @@ function StatusPill({ status }: { status: string }) {
   return (
     <span
       className={cn(
-        'shrink-0 rounded px-1.5 py-0.5 text-label-xs font-medium',
+        'shrink-0 rounded px-1.5 py-0.5 text-label-sm font-medium',
         status === 'completed' && 'bg-success-tint text-success',
         status === 'failed' && 'bg-destructive-tint text-destructive',
         (status === 'running' || status === 'verifying') && 'bg-accent-tint text-accent',
@@ -241,7 +243,7 @@ function WorkflowCard({
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate text-label font-semibold">{workflow.title}</div>
-          <div className="truncate font-mono text-label-xs text-tertiary">{workflow.slug}</div>
+          <div className="truncate font-mono text-label-sm text-tertiary">{workflow.slug}</div>
         </div>
         <Button
           type="button"
@@ -265,9 +267,14 @@ function WorkflowCard({
         >
           {workflow.params.map((p) => (
             <label key={p.name} className="flex flex-col gap-0.5 text-label-sm">
-              <span className="font-mono">{p.name}</span>
+              <span>
+                <span className="font-mono">{p.name}</span>
+                {p.description && <span className="text-secondary"> · {p.description}</span>}
+              </span>
               <Input
                 aria-label={p.name}
+                // What has no default must be filled in; the browser says so at the field.
+                required={p.default === undefined}
                 value={values[p.name] ?? ''}
                 placeholder={p.default !== undefined ? t('workflows.paramDefault', { value: String(typeof p.default === 'string' ? p.default : JSON.stringify(p.default)) }) : p.enum?.join(' | ') ?? ''}
                 onChange={(e) => setValues((v) => ({ ...v, [p.name]: e.target.value }))}
@@ -347,12 +354,12 @@ function RunDetail({
             <h2 className="truncate text-label-lg font-semibold">{run.workflowTitle}</h2>
             <StatusPill status={run.status} />
           </div>
-          <div className="truncate font-mono text-label-xs text-tertiary">
+          <div className="truncate font-mono text-label-sm text-tertiary">
             {run.slug} · {run.runId}
           </div>
           {params && (
             <div className="mt-1 text-label-sm text-secondary">
-              {t('workflows.params')}: <span className="font-mono">{params}</span>
+              {t('workflows.params')}: <span className="font-mono wrap-anywhere">{params}</span>
             </div>
           )}
         </div>
@@ -388,16 +395,26 @@ function RunDetail({
 function StatePill({ state }: { state: string }) {
   const { t } = useTranslation()
   const pill = resolveNodeStatePill(state)
-  return <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-label-xs font-medium', pill.className)}>{pill.labelKey ? t(pill.labelKey) : state}</span>
+  return <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-label-sm font-medium', pill.className)}>{pill.labelKey ? t(pill.labelKey) : state}</span>
 }
 
 function KindIcon({ kind }: { kind: string }) {
   const className = 'size-3.5 shrink-0 text-tertiary'
   if (kind === 'route') return <GitBranch className={className} />
   if (kind === 'loop') return <Repeat className={className} />
-  if (kind === 'approval') return <Check className={className} />
+  // Not a check mark: that reads as "done" on a step that still waits for a person.
+  if (kind === 'approval') return <UserCheck className={className} />
   if (kind === 'map') return <Workflow className={className} />
   return <span className="size-3.5 shrink-0" />
+}
+
+/**
+ * What a step answered: an agent's text is Markdown, and a person approves a plan by reading it. Data
+ * (a step with a schema, a list of kept items) stays as it is.
+ */
+function StepOutput({ text }: { text: string }) {
+  if (isJson(text)) return <pre className="whitespace-pre-wrap text-label-sm">{text}</pre>
+  return <Markdown>{text}</Markdown>
 }
 
 function StepRow({
@@ -417,7 +434,7 @@ function StepRow({
       <div className="flex items-center gap-2">
         <KindIcon kind={step.iterations ? 'loop' : step.kind} />
         <span className="min-w-0 flex-1 truncate text-label font-medium">{step.title}</span>
-        <span className="font-mono text-label-xs text-tertiary">{step.kind}</span>
+        <span className="font-mono text-label-sm text-tertiary">{step.kind}</span>
         <StatePill state={step.state} />
         {step.sessionId && !step.items && (
           <Button type="button" variant="ghost" size="sm" onClick={() => onOpenSession(step.sessionId!)}>
@@ -446,7 +463,7 @@ function StepRow({
           {step.items.map((item) => (
             <li key={item.index} className="flex items-center gap-2 text-label-sm">
               <span className="text-tertiary">{t('workflows.item', { n: item.index + 1 })}</span>
-              <span className="min-w-0 flex-1 truncate font-mono">{item.item}</span>
+              <span className="min-w-0 flex-1 truncate font-mono" title={item.item}>{item.item}</span>
               <StatePill state={item.state} />
               {item.sessionId && (
                 <Button type="button" variant="ghost" size="sm" onClick={() => onOpenSession(item.sessionId!)}>
@@ -462,7 +479,7 @@ function StepRow({
           {step.iterations.map((it) => (
             <li key={it.iteration} className="flex items-center gap-2 text-label-sm">
               <span className="min-w-0 flex-1 text-tertiary">{t('workflows.iteration', { n: it.iteration })}</span>
-              <span className="font-mono text-label-xs text-secondary">{it.result}</span>
+              <span className="font-mono text-label-sm text-secondary">{it.result}</span>
             </li>
           ))}
         </ul>
@@ -470,7 +487,10 @@ function StepRow({
       {step.output && (
         <details className="mt-1.5">
           <summary className="cursor-pointer text-label-sm text-secondary">{t('workflows.output')}</summary>
-          <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-fill-hover p-2 text-label-sm">{step.output}</pre>
+          <div className="mt-1 max-h-96 select-text overflow-auto rounded bg-fill-hover p-3 text-label wrap-anywhere">
+            <StepOutput text={step.output} />
+            {step.outputCut && <p className="mt-2 text-label-sm text-secondary">{t('workflows.outputCut')}</p>}
+          </div>
         </details>
       )}
     </li>

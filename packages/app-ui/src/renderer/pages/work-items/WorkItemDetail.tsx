@@ -32,7 +32,7 @@ export function openInBrowser(url: string | null | undefined): void {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
-      <dt className="text-label-xs font-medium uppercase tracking-wide text-tertiary">{label}</dt>
+      <dt className="text-label-sm font-medium uppercase tracking-wide text-tertiary">{label}</dt>
       <dd className="min-w-0 truncate text-label">{children}</dd>
     </div>
   )
@@ -239,7 +239,7 @@ export function WorkItemDetail({
                 ) : (
                   <span className="min-w-0 truncate">{link.title ?? t('specs.workItems.page.thread')}</span>
                 )}
-                {link.state && <span className="text-label-xs text-tertiary">{t(`specs.workItems.pr.${link.state}`)}</span>}
+                {link.state && <span className="text-label-sm text-tertiary">{t(`specs.workItems.pr.${link.state}`)}</span>}
               </li>
             ))}
           </ul>
@@ -257,8 +257,8 @@ export function WorkItemDetail({
               <li key={target.projectId} className="flex items-center gap-2 text-label">
                 <FolderGit2 className="size-3.5 shrink-0 text-tertiary" />
                 <span className="font-medium">{target.projectName}</span>
-                <span className="min-w-0 truncate font-mono text-label-xs text-tertiary">{target.folder}</span>
-                {!target.trusted && <span className="text-label-xs text-warning">{t('specs.workItems.desktop.notTrusted')}</span>}
+                <span className="min-w-0 truncate font-mono text-label-sm text-tertiary">{target.folder}</span>
+                {!target.trusted && <span className="text-label-sm text-warning">{t('specs.workItems.desktop.notTrusted')}</span>}
               </li>
             ))}
           </ul>

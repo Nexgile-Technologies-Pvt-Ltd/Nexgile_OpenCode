@@ -66,7 +66,7 @@ function Standing({ answer, plan, me }: { answer: FeatureRetirement; plan: Retir
   if (plan.state === 'retired') {
     return (
       <>
-        <h2 className="text-label-md font-semibold">{t('specs.retirement.retired.title', { day: day(plan.retiredAt ? utcDay(plan.retiredAt) : plan.retireOn) })}</h2>
+        <h2 className="text-label-lg font-semibold">{t('specs.retirement.retired.title', { day: day(plan.retiredAt ? utcDay(plan.retiredAt) : plan.retireOn) })}</h2>
         <p>{t('specs.retirement.retired.text')}</p>
         <p className={MUTED}>{t('specs.retirement.retired.approved', { asked: name(plan.askedBy), approved: name(plan.decidedBy) })}</p>
       </>
@@ -75,14 +75,14 @@ function Standing({ answer, plan, me }: { answer: FeatureRetirement; plan: Retir
   if (plan.state === 'approved') {
     return (
       <>
-        <h2 className="text-label-md font-semibold">{t('specs.retirement.approved.title', { day: on })}</h2>
+        <h2 className="text-label-lg font-semibold">{t('specs.retirement.approved.title', { day: on })}</h2>
         <p>{t('specs.retirement.approved.by', { name: name(plan.decidedBy), day: plan.decidedAt ? day(utcDay(plan.decidedAt)) : on })}</p>
       </>
     )
   }
   return (
     <>
-      <h2 className="text-label-md font-semibold">{t('specs.retirement.waiting.title', { name: name(plan.askedBy), day: on })}</h2>
+      <h2 className="text-label-lg font-semibold">{t('specs.retirement.waiting.title', { name: name(plan.askedBy), day: on })}</h2>
       <p>
         {answer.mayDecide
           ? answer.standsInFor

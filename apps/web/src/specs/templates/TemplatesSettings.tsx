@@ -316,8 +316,8 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
                           <span className="min-w-0 wrap-anywhere">{t(TEMPLATE_TYPE_KEYS[item.type])}</span>
                           {(unsaved || item.customised) && (
                             <span className="flex flex-wrap gap-1">
-                              {unsaved && <span className="rounded bg-info/10 px-1.5 text-label-xs text-foreground">{t('specs.project.templates.unsaved')}</span>}
-                              {item.customised && <span className="rounded bg-accent/15 px-1.5 text-label-xs text-foreground">{t('specs.project.templates.edited')}</span>}
+                              {unsaved && <span className="rounded bg-info/10 px-1.5 text-label-sm text-foreground">{t('specs.project.templates.unsaved')}</span>}
+                              {item.customised && <span className="rounded bg-accent/15 px-1.5 text-label-sm text-foreground">{t('specs.project.templates.edited')}</span>}
                             </span>
                           )}
                         </button>
@@ -383,7 +383,7 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
                     )}
                   </div>
                 )}
-                <p id={`${id}-size`} className={`text-label-xs tabular-nums ${tooLong ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
+                <p id={`${id}-size`} className={`text-label-sm tabular-nums ${tooLong ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
                   {t('specs.project.templates.size', { kb: (bytes / 1024).toFixed(1), max: Math.round(limit / 1024) })}
                 </p>
                 {confirmReset && <p className="w-full text-label-sm text-muted-foreground">{t('specs.project.templates.resetHint')}</p>}

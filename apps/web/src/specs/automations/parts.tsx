@@ -41,7 +41,7 @@ export function StateBadge({ automation }: { automation: Pick<Automation, 'state
   const { t } = useTranslation()
   const words = stateWords(automation)
   return (
-    <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs ${TONES[words.tone]}`} data-automation-state={automation.state}>
+    <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm ${TONES[words.tone]}`} data-automation-state={automation.state}>
       {t(words.key)}
     </span>
   )
@@ -50,7 +50,7 @@ export function StateBadge({ automation }: { automation: Pick<Automation, 'state
 export function RunStatusBadge({ status }: { status: AutomationRun['status'] }) {
   const { t } = useTranslation()
   return (
-    <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs ${TONES[runStatusTone(status)]}`} data-run-status={status}>
+    <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm ${TONES[runStatusTone(status)]}`} data-run-status={status}>
       {t(RUN_STATUS_KEYS[status])}
     </span>
   )
@@ -60,7 +60,7 @@ export function RunStatusBadge({ status }: { status: AutomationRun['status'] }) 
 export function TestRunBadge() {
   const { t } = useTranslation()
   return (
-    <span className="inline-flex shrink-0 items-center rounded-full border border-accent/50 bg-accent/10 px-2 py-0.5 text-label-xs text-foreground" data-run-test="">
+    <span className="inline-flex shrink-0 items-center rounded-full border border-accent/50 bg-accent/10 px-2 py-0.5 text-label-sm text-foreground" data-run-test="">
       {t('specs.automations.run.testBadge')}
     </span>
   )

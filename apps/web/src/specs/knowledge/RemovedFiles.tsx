@@ -111,7 +111,7 @@ export function RemovedFileRow({ removal, locale, places, onToggle, onRead }: Re
         <h3 id={`${id}-what`} className="min-w-0 break-words text-label font-medium">
           {t(reason.key, reason.values)}
         </h3>
-        {removal.state === 'removing' && <span className="inline-flex shrink-0 items-center rounded-full border border-border px-2 py-0.5 text-label-xs">{t('specs.knowledge.removal.report.removing')}</span>}
+        {removal.state === 'removing' && <span className="inline-flex shrink-0 items-center rounded-full border border-border px-2 py-0.5 text-label-sm">{t('specs.knowledge.removal.report.removing')}</span>}
       </div>
       <p className="break-words text-foreground/70">{about.join(' · ')}</p>
       {removal.quotesCleared > 0 && <p className="break-words">{t('specs.knowledge.removal.report.quotes', { count: removal.quotesCleared, number: number(removal.quotesCleared) })}</p>}

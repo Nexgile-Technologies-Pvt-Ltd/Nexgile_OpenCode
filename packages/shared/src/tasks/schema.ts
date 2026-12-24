@@ -153,6 +153,8 @@ export const RetrySchema = z.object({
 
 export const TaskParamSchema = z.object({
   name: ident('param name'),
+  /** What to fill in, shown at the field of the run form ("Paths, separated by commas"). */
+  description: z.string().max(200).optional(),
   type: z.enum(PARAM_TYPES).optional(),
   default: z.unknown().optional(),
   enum: z.array(z.string()).optional(),

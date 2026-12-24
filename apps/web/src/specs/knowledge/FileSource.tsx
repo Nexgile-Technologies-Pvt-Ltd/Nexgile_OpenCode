@@ -38,7 +38,7 @@ export function OriginalLink({ name, url }: { name: string; url: string | null |
   )
 }
 
-const CHIP = 'inline-flex shrink-0 items-center rounded-full border border-border px-2 py-0.5 text-label-xs text-foreground'
+const CHIP = 'inline-flex shrink-0 items-center rounded-full border border-border px-2 py-0.5 text-label-sm text-foreground'
 
 /** SRC-9: since when the source lets us in no more, so nobody can check the file or who may read it. */
 function NotCheckedSince({ since }: { since: string }) {

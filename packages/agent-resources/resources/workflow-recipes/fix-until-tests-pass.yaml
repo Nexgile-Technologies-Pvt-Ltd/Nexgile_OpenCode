@@ -6,6 +6,7 @@ title: Fix until tests pass
 goal: Run the tests, fix what fails, and repeat until they pass.
 params:
   - name: test_command
+    description: the command that runs the tests
     type: string
     default: bun test
 nodes:

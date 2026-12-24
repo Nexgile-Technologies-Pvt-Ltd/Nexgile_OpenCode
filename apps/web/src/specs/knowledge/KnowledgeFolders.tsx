@@ -218,7 +218,7 @@ export function FolderTree({ folders, selected, onSelect, canManage, onDropFile,
             <span id={actions ? `${selectedLabelId}-name` : undefined} className={`min-w-0 flex-1 ${actions ? 'truncate' : 'break-words'}`} title={actions ? f.name : undefined} data-knowledge-folder-name="">
               {f.name}
             </span>
-            <span id={actions ? `${selectedLabelId}-count` : undefined} className={`max-w-[35%] text-end text-label-xs text-muted-foreground tabular-nums ${actions ? 'min-w-0 truncate' : 'shrink-0 break-words'}`} title={actions ? count : undefined} data-knowledge-folder-count="">
+            <span id={actions ? `${selectedLabelId}-count` : undefined} className={`max-w-[35%] text-end text-label-sm text-muted-foreground tabular-nums ${actions ? 'min-w-0 truncate' : 'shrink-0 break-words'}`} title={actions ? count : undefined} data-knowledge-folder-count="">
               {count}
             </span>
             {actions && (

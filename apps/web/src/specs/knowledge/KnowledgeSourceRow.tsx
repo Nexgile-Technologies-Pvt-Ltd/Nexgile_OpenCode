@@ -130,7 +130,7 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
             <h3 id={`${id}-name`} tabIndex={-1} className="min-w-0 break-words rounded text-label font-medium outline-none focus-visible:ring-2 focus-visible:ring-accent" data-knowledge-connected-name="">
               {source.name}
             </h3>
-            <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs ${TONES[status.tone]}`} data-knowledge-connected-status="">
+            <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm ${TONES[status.tone]}`} data-knowledge-connected-status="">
               {t(status.key)}
             </span>
           </div>

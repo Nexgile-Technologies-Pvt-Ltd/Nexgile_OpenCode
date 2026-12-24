@@ -29,7 +29,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { MonthlyCostLine } from './DriftOffer'
 import { actionWords, entryNeedsKnowledgeFile, entryNeedsRepository, firstRunPlan, type KnowledgeFileOption, mayAdd, recommendedTriggerWords, repositoriesToAdd, TOOL_POLICY_KEYS, toolWords, updateChanges, usdWords } from './model'
 
-const BADGE = 'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs'
+const BADGE = 'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm'
 const TRIGGER_ICONS: Partial<Record<RecommendedAutomation['trigger']['type'], LucideIcon>> = {
   code_push: GitBranch,
   document_created: FileText,
@@ -272,7 +272,7 @@ function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: R
                   </option>
                 ))}
               </select>
-              <span id={`${id}-knowledge-file-hint`} className="text-label-xs text-foreground/70">
+              <span id={`${id}-knowledge-file-hint`} className="text-label-sm text-foreground/70">
                 {t('specs.automations.recommended.knowledgeFileHint')}
               </span>
             </div>

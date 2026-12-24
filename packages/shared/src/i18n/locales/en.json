@@ -33893,6 +33893,7 @@
   "workflows.openSession": "Open session",
   "workflows.openSettings": "Open settings",
   "workflows.output": "Output",
+  "workflows.outputCut": "The rest of this answer is not shown here.",
   "workflows.paramDefault": "Default: {{value}}",
   "workflows.params": "Params",
   "workflows.pause": "Pause",

@@ -34,7 +34,7 @@ export function RequestWarnings({ warnings }: { warnings: readonly ProjectReques
     <ul className="flex min-w-0 flex-col gap-0.5 text-label-sm" data-request-warnings={warnings.join(' ')}>
       {warnings.map(w => (
         <li key={w} className="flex min-w-0 items-baseline gap-1.5 font-medium">
-          <span aria-hidden="true" className="inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-destructive text-label-xs text-destructive">!</span>
+          <span aria-hidden="true" className="inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-destructive text-label-sm text-destructive">!</span>
           <span className="min-w-0 wrap-anywhere">{t(WARNING_KEYS[w])}</span>
         </li>
       ))}

@@ -135,7 +135,7 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
               >
                 <SlidersHorizontal aria-hidden="true" className="size-4 shrink-0" />
                 {t('specs.search.filters.label')}
-                {extraFilterCount > 0 && <span className="rounded-full bg-accent-tint px-1.5 text-label-xs font-semibold text-accent">{extraFilterCount}</span>}
+                {extraFilterCount > 0 && <span className="rounded-full bg-accent-tint px-1.5 text-label-sm font-semibold text-accent">{extraFilterCount}</span>}
                 <ChevronDown aria-hidden="true" className={`size-3.5 shrink-0 ${filtersOpen ? 'rotate-180' : ''}`} />
               </SecondaryButton>
             )}

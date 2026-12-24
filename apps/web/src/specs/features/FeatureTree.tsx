@@ -243,7 +243,7 @@ export function FeatureTree(props: FeatureTreeProps) {
       </p>
       <p
         role="status"
-        className={announcement.text === '' ? 'sr-only' : `${compact ? 'text-label-xs' : 'text-label-sm'} ${announcement.tone === 'refused' ? 'text-destructive' : 'text-foreground/70'}`}
+        className={announcement.text === '' ? 'sr-only' : `${compact ? 'text-label-sm' : 'text-label-sm'} ${announcement.tone === 'refused' ? 'text-destructive' : 'text-foreground/70'}`}
         data-feature-tree-announcement={announcement.tone}
       >
         {announcement.text}
@@ -335,12 +335,12 @@ export function FeatureTree(props: FeatureTreeProps) {
               </ShellLink>
               {retireOn && <RetireMark day={retireOn} words={!compact} />}
               {row.kind === 'spec' && (
-                <span aria-hidden="true" className={`shrink-0 rounded-full px-1.5 text-label-xs ${row.spec.state === 'finished' ? 'bg-foreground/10 text-foreground/70' : 'bg-accent/10 text-accent'}`} data-spec-state={row.spec.state}>
+                <span aria-hidden="true" className={`shrink-0 rounded-full px-1.5 text-label-sm ${row.spec.state === 'finished' ? 'bg-foreground/10 text-foreground/70' : 'bg-accent/10 text-accent'}`} data-spec-state={row.spec.state}>
                   {state}
                 </span>
               )}
               {unread > 0 && (
-                <span aria-hidden="true" className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-solid px-1.5 text-label-xs font-medium text-on-accent" data-unread-mark={unread} title={unreadText(unread)}>
+                <span aria-hidden="true" className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-solid px-1.5 text-label-sm font-medium text-on-accent" data-unread-mark={unread} title={unreadText(unread)}>
                   <span className="size-1.5 rounded-full bg-current" />
                   {unread}
                 </span>

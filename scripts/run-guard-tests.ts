@@ -43,6 +43,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/runbook-links.test.ts', keeps: 'each alert has its runbook, and links lead somewhere' },
   { path: 'scripts/__tests__/adr-index.test.ts', keeps: 'docs/adr/README.md lists every record' },
   { path: 'scripts/__tests__/subprocessors.test.ts', keeps: 'the list of companies that process data' },
+  { path: 'scripts/__tests__/text-size-classes.test.ts', keeps: 'every text-… size class is a role of packages/ui/src/styles/tokens.css' },
   { path: 'scripts/__tests__/package-scripts.test.ts', keeps: 'every script of package.json names a file that exists' },
   { path: 'scripts/__tests__/mock-module-hygiene.test.ts', keeps: 'module mocks stay out of files that share a process' },
   { path: 'scripts/__tests__/ci-coverage.test.ts', keeps: 'CI type-checks, lints and tests every package' },

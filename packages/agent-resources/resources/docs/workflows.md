@@ -25,6 +25,7 @@ title: Review and fix
 goal: One line on what the workflow is for.
 params:
   - name: files
+    description: paths, separated by commas   # shown at the field of the run form
     type: text                # string | number | boolean | enum | json | text
   - name: focus
     default: correctness

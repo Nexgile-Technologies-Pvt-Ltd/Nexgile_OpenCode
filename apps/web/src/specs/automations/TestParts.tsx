@@ -181,7 +181,7 @@ export function AutomationTest(p: AutomationTestProps) {
                         <span className="flex min-w-0 flex-col">
                           <span className="break-words">{r.label || t('specs.automations.test.untitled')}</span>
                           {(detail || r.at) && (
-                            <span className="break-words text-label-xs text-foreground/65">
+                            <span className="break-words text-label-sm text-foreground/65">
                               {[detail, r.at ? (relativeTime(r.at, p.now, locale) ?? r.at) : null].filter(Boolean).join(' · ')}
                             </span>
                           )}

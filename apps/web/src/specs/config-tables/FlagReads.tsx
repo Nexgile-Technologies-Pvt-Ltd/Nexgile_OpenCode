@@ -88,7 +88,7 @@ function Report({ answer, asking }: { answer: AnsweredReads; asking: boolean }) 
     items.length > 0 && (
       <div className="flex min-w-0 flex-col gap-2" data-config-reads={what}>
         <div>
-          <h3 className="text-label-md font-semibold">{title}</h3>
+          <h3 className="text-label-lg font-semibold">{title}</h3>
           <p className="max-w-3xl text-label-sm text-foreground/70">{hint}</p>
         </div>
         <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">{items}</ul>

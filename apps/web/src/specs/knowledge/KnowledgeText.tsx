@@ -125,7 +125,7 @@ function TextPart({ part, passage, newPage }: { part: KnowledgeTextPart; passage
     )
   return (
     <div className="flex min-w-0 flex-col gap-2 py-1.5" data-text-part={part.part}>
-      {newPage !== null && <p className="border-t border-border pt-1 text-label-xs text-foreground/70" data-text-page={newPage}>{t('specs.knowledge.file.page', { page: newPage })}</p>}
+      {newPage !== null && <p className="border-t border-border pt-1 text-label-sm text-foreground/70" data-text-page={newPage}>{t('specs.knowledge.file.page', { page: newPage })}</p>}
       {part.headings.map((h, i) => (
         <p key={i} role="heading" aria-level={Math.min(h.depth + 2, 6)} dir="auto" className={`break-words ${HEADING[Math.min(h.depth - 1, 2)]}`}>
           {isHeading && i === part.headings.length - 1 ? (

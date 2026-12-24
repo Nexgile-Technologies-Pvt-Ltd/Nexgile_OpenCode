@@ -35,7 +35,7 @@ import { LibraryBadges, type LibraryClient } from './SkillsLibraryPage'
 /** Most pages of cloud workspaces read for the install list (100 each). */
 export const WORKSPACE_PAGES_MAX = 5
 
-const BADGE = 'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs'
+const BADGE = 'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm'
 const REVIEW_TONES = {
   pending: 'border-accent/50 bg-accent/10 text-foreground',
   approved: 'border-success/40 text-success',

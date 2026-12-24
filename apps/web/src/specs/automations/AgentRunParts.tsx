@@ -82,11 +82,11 @@ function PendingCallItem({ call, canDecide, busy, deciding, problem, onApprove, 
   return (
     <li className="flex flex-col gap-2 rounded-md border border-border p-3" data-run-call={call.id} data-run-call-status={call.status}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-xs ${TONES[callStatusTone(call.status)]}`} data-run-call-badge="">
+        <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm ${TONES[callStatusTone(call.status)]}`} data-run-call-badge="">
           {t(PENDING_CALL_STATUS_KEYS[call.status])}
         </span>
         <span className="min-w-0 text-label-sm font-medium">{toolWords(call.tool, (k) => t(k))}</span>
-        <code className="break-all text-label-xs text-foreground/65">{call.tool}</code>
+        <code className="break-all text-label-sm text-foreground/65">{call.tool}</code>
       </div>
       <p className="text-label-sm text-foreground/70">
         {callIsOpen(call)
@@ -97,17 +97,17 @@ function PendingCallItem({ call, canDecide, busy, deciding, problem, onApprove, 
       </p>
       {call.reason && (
         <div className="flex flex-col gap-0.5" data-run-call-reason="">
-          <span className="text-label-xs font-medium text-foreground/70">{t('specs.automations.call.reason')}</span>
+          <span className="text-label-sm font-medium text-foreground/70">{t('specs.automations.call.reason')}</span>
           <p className="whitespace-pre-wrap break-words text-label-sm">{call.reason}</p>
         </div>
       )}
       {args.length > 0 && (
         <details className="text-label-sm" open={callIsOpen(call)} data-run-call-arguments="">
-          <summary className="cursor-pointer text-label-xs font-medium text-foreground/70">{t('specs.automations.call.arguments')}</summary>
+          <summary className="cursor-pointer text-label-sm font-medium text-foreground/70">{t('specs.automations.call.arguments')}</summary>
           <dl className="mt-1 flex flex-col gap-1">
             {args.map((a) => (
               <div key={a.name} className="grid grid-cols-1 gap-x-3 sm:grid-cols-[10rem_1fr]">
-                <dt className="break-all font-mono text-label-xs text-foreground/70">{a.name}</dt>
+                <dt className="break-all font-mono text-label-sm text-foreground/70">{a.name}</dt>
                 <dd className="min-w-0 whitespace-pre-wrap break-words">{a.value}</dd>
               </div>
             ))}
@@ -116,13 +116,13 @@ function PendingCallItem({ call, canDecide, busy, deciding, problem, onApprove, 
       )}
       {call.result && (
         <div className="flex flex-col gap-0.5" data-run-call-result={call.result.code}>
-          <span className="text-label-xs font-medium text-foreground/70">{t(call.status === 'failed' ? 'specs.automations.call.refusedResult' : 'specs.automations.call.result')}</span>
+          <span className="text-label-sm font-medium text-foreground/70">{t(call.status === 'failed' ? 'specs.automations.call.refusedResult' : 'specs.automations.call.result')}</span>
           <p className="whitespace-pre-wrap break-words text-label-sm">{call.result.text || call.result.code}</p>
         </div>
       )}
       {call.status === 'rejected' && call.note && (
         <div className="flex flex-col gap-0.5" data-run-call-note="">
-          <span className="text-label-xs font-medium text-foreground/70">{t('specs.automations.call.noteSent')}</span>
+          <span className="text-label-sm font-medium text-foreground/70">{t('specs.automations.call.noteSent')}</span>
           <p className="whitespace-pre-wrap break-words text-label-sm">{call.note}</p>
         </div>
       )}
@@ -257,7 +257,7 @@ function ConversationMessage({ message, place }: { message: AgentChatMessage; pl
     const long = charCount(message.text) > FOLD_CHARS
     return (
       <li className="flex flex-col gap-0.5 rounded-md bg-accent/10 px-2 py-1.5" data-run-message="person">
-        <span className="text-label-xs font-medium text-foreground/70">{t('specs.automations.conversation.person')}</span>
+        <span className="text-label-sm font-medium text-foreground/70">{t('specs.automations.conversation.person')}</span>
         {long ? (
           <details>
             <summary className="cursor-pointer text-label-sm">{t('specs.automations.conversation.long', { count: formatNumber(charCount(message.text), { locale: i18n.language || 'en' }) })}</summary>
@@ -274,7 +274,7 @@ function ConversationMessage({ message, place }: { message: AgentChatMessage; pl
   const text = visibleAnswerText(message.text, streaming)
   return (
     <li className="flex flex-col gap-1.5 rounded-md border border-border px-2 py-1.5" data-run-message="agent" data-answer-status={message.status}>
-      <span className="text-label-xs font-medium text-foreground/70">{t('specs.automations.conversation.agent')}</span>
+      <span className="text-label-sm font-medium text-foreground/70">{t('specs.automations.conversation.agent')}</span>
       {text.trim() ? <AnswerMarkdown text={text} citations={streaming ? [] : message.citations} place={place} /> : streaming ? <AnswerWaiting since={message.createdAt} /> : null}
       {message.status === 'canceled' && !problem && <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.canceled')}</p>}
       {problem && <p className="text-label-sm text-destructive">{t(problem)}</p>}
