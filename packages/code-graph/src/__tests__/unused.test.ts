@@ -409,3 +409,89 @@ func main() {
     expect(answer.found.map(one => [one.name, one.why])).toEqual([['UnmarshalFlag', 'open_unused'], ['forget', 'nothing_uses']])
   }, 60_000)
 })
+
+describe.if(hasNode)('what a language calls without a name', () => {
+  // Each file has a class that `use.*` makes one of, with methods that the language calls by itself and one that nobody calls
+  const FILES: Record<string, string> = {
+    'cs/Entity.cs': `namespace Shop;
+public class Entity
+{
+    private int id;
+    ~Entity() { id = 0; }
+    public static bool operator ==(Entity left, Entity right) { return Equals(left, right); }
+    public static bool operator !=(Entity left, Entity right) { return !(left == right); }
+    public static implicit operator int(Entity one) { return one.id; }
+    public void Deconstruct(out int first) { first = id; }
+    public System.Collections.IEnumerator GetEnumerator() { yield return id; }
+    public int Forgotten() { return id; }
+}
+`,
+    'cs/Use.cs': `namespace Shop;
+public class Use
+{
+    public static void Main()
+    {
+        var one = new Entity();
+        if (one != null) { int id = one; foreach (var part in one) System.Console.WriteLine(part); }
+    }
+}
+`,
+    'kt/Money.kt': `package shop
+class Money(val cents: Int) {
+    @Suppress("unused")
+    operator fun plus(other: Money): Money { return Money(cents + other.cents) }
+    fun forgotten(): Int { return cents }
+}
+`,
+    'kt/Use.kt': 'package shop\nfun main() {\n    val one = Money(1)\n    println(one + one)\n}\n',
+    'rb/money.rb': `class Money
+  def initialize(cents)
+    @cents = cents
+  end
+  def [](index)
+    @cents + index
+  end
+  def each
+    yield @cents
+  end
+  def forgotten
+    @cents
+  end
+end
+`,
+    'rb/use.rb': "require_relative 'money'\none = Money.new(1)\nputs one[0]\nfor part in one do puts part end\n",
+    'scala/Money.scala': `package shop
+class Money(val cents: Int) {
+  def apply(index: Int): Int = { cents + index }
+  def unary_- : Money = { new Money(0 - cents) }
+  def forgotten(): Int = { cents }
+}
+object Main {
+  def main(args: Array[String]): Unit = {
+    val one = new Money(1)
+    println((-one)(0))
+  }
+}
+`,
+    'dart/money.dart': `class Money {
+  final int cents;
+  Money(this.cents);
+  int operator [](int index) { return cents + index; }
+  int forgotten() { return cents; }
+}
+`,
+    'dart/main.dart': "import 'money.dart';\nvoid main() {\n  final one = Money(1);\n  print(one[0]);\n}\n",
+  }
+
+  it('claims no operator, conversion, constructor or method that a loop asks for, and still what is forgotten (#1306)', async () => {
+    const languages = join(temp, 'languages')
+    for (const [file, text] of Object.entries(FILES)) {
+      mkdirSync(dirname(join(languages, file)), { recursive: true })
+      writeFileSync(join(languages, file), text)
+    }
+    const languagesStore = join(temp, 'languages-store')
+    expect(build({ root: languages, store: languagesStore }).last.type).toBe('done')
+    const answer = JSON.parse((await ask(languagesStore, languages, [['unused', {}]]))[0]!) as UnusedCode
+    expect(answer.found.map(one => `${one.file} ${one.name}`)).toEqual(['cs/Entity.cs Forgotten', 'dart/money.dart forgotten', 'kt/Money.kt forgotten', 'rb/money.rb forgotten', 'scala/Money.scala forgotten'])
+  }, 60_000)
+})

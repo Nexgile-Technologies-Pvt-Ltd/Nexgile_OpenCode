@@ -53,6 +53,10 @@ a Razor page or a Blade template (`<form action="${ctx}/orders/cancel">`). A lin
 A Go file that only some builds have (`scanner_darwin.go`, or one that begins with `//go:build`) is not listed either, since another
 build uses it.
 
+What a language calls without writing its name is never listed, since nobody can say that it is not used: operators
+(`order != null`, `a + b`, `row[0]`), conversions, destructors, the constructors of Ruby, and what a loop, `using` or the
+serialisation asks of an object (`GetEnumerator`, `each`, `readResolve`).
+
 Triggers, tables and paragraphs of a COBOL program are never listed. Neither are lines that import something, nor, in Java,
 Groovy and PHP, the methods that only read or set a field of an object (`getLogo`, `setLogo` for `logo`): libraries that write an
 object as JSON, fill a form or read a row of the database call them by the name of the field. A look takes seconds for a small

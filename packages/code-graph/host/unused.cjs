@@ -77,8 +77,27 @@ const ACCESSOR = /^(?:get|set|is)([A-Z0-9_].*)$/
  */
 const C_FILES = new Set(['c', 'h', 'cc', 'hh', 'cpp', 'hpp', 'cxx', 'hxx', 'ipp', 'inl', 'm', 'mm'])
 const C_LANGUAGES = new Set(['c', 'cpp', 'objc'])
-/** What a program of C++ calls without writing its name: `~Session`, `operator=`. And what has no name: `<anonymous>`. */
-const C_UNWRITTEN = /^(?:~|operator(?![\w$])|<)/
+/** `~Session`, `operator=`, `operator int`. And what has no name: `<anonymous>`. */
+const OPERATOR = /^(?:~|operator(?![\w$])|<)/
+/**
+ * What a program calls without writing its name, so that no link and no search can find the use: operators (`order != null`, `a + b`,
+ * `row[0]`), conversions, constructors and destructors, and what a loop, `using`, `await` or the serialisation asks of an object.
+ */
+const UNWRITTEN = {
+  c: OPERATOR,
+  cpp: OPERATOR,
+  objc: OPERATOR,
+  csharp: /^(?:~|operator(?![\w$])|<|(?:Deconstruct|Dispose(?:Async)?|Get(?:Async)?Enumerator|MoveNext(?:Async)?|GetAwaiter|GetPinnableReference)$)/,
+  dart: /^(?:[^\p{L}_$]|call$)/u,
+  groovy: /^(?:plus|minus|multiply|div|mod|power|or|and|xor|next|previous|positive|negative|bitwiseNegate|getAt|putAt|leftShift|rightShift|rightShiftUnsigned|isCase|asBoolean|asType|call|compareTo|propertyMissing|methodMissing)$/,
+  java: /^(?:readObject|readObjectNoData|readResolve|writeObject|writeReplace|finalize)$/,
+  lua: /^__/,
+  ruby: /^(?:[^\p{L}_]|(?:initialize(?:_copy|_dup|_clone)?|each|call|coerce|hash|eql\?|inspect|to_(?:s|str|sym|a|ary|h|hash|i|int|f|r|proc|path)|method_missing|respond_to_missing\?|const_missing|method_added|inherited|included|extended|prepended)$)/u,
+  scala: /^(?:[^\p{L}_$`]|unary_|(?:apply|unapply|unapplySeq|update|map|flatMap|foreach|withFilter|applyDynamic|selectDynamic|updateDynamic)$)/u,
+  swift: /^(?:[^\p{L}_`]|(?:subscript|deinit|callAsFunction|dynamicallyCall)$)/u,
+}
+/** Kotlin says it of a function itself: `operator fun plus`. */
+const KOTLIN_OPERATOR = /\boperator\b[^{=(]*\bfun\b/
 const C_HEADER = /\.(?:h|hh|hpp|hxx|ipp|inl)$/
 /** Words after which a name is used, though they look like the type of what is declared. */
 const C_STATEMENT = /^\s*(?:return|else|case|goto|new|delete|throw|co_return|co_await|co_yield)\b/
@@ -229,10 +248,13 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
   const report = buildDeadCodeReport(graph, { includeExported: true, limit: MAX_FOUND * 2 })
   if (report.bounded || report.total > report.entries.length) cut = true
   const linesOf = new Map()
+  const lineAt = (file, line) => {
+    if (!linesOf.has(file)) linesOf.set(file, [...piecesOf(file)].flatMap(piece => piece.text.split('\n')))
+    return linesOf.get(file)[line - 1] ?? ''
+  }
   const isValue = node => {
     if (node.kind !== 'function') return false
-    if (!linesOf.has(node.filePath)) linesOf.set(node.filePath, [...piecesOf(node.filePath)].flatMap(piece => piece.text.split('\n')))
-    const line = linesOf.get(node.filePath)[node.startLine - 1] ?? ''
+    const line = lineAt(node.filePath, node.startLine)
     return /\bfunction\b/.test(line) && !DECLARED.test(line)
   }
   const fieldsOf = new Map()
@@ -253,7 +275,12 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
     const parts = graph.getNodesByIds(graph.getOutgoingEdgesFrom([node.id], ['contains']).map(link => link.target))
     return [node.name, ...[...parts.values()].filter(part => part.kind === 'enum_member').map(part => part.name)]
   }
-  const isUnwritten = node => C_LANGUAGES.has(node.language) && C_UNWRITTEN.test(node.name)
+  /** The line with the name: annotations may stand above it. */
+  const declarationOf = node => {
+    for (let line = node.startLine; line <= Math.min(node.endLine, node.startLine + 20); line++) if (/\bfun\b/.test(lineAt(node.filePath, line))) return lineAt(node.filePath, line)
+    return ''
+  }
+  const isUnwritten = node => (node.language === 'kotlin' ? KOTLIN_OPERATOR.test(declarationOf(node)) : (UNWRITTEN[node.language]?.test(node.name) ?? false))
   const claimed = [
     ...files.map(file => ({ file: file.filePath, names: file.symbols.map(symbol => symbol.name), node: null, why: 'file_alone' })),
     ...report.entries.filter(({ node }) => seen(node) && !isOurs(node) && !isTest(node.filePath) && !alone.has(node.filePath) && node.kind !== 'import' && !isUnwritten(node) && !isValue(node) && !isAccessor(node) && !hasOtherBuild(node))
