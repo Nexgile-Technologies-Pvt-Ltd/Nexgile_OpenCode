@@ -31,6 +31,9 @@ export const THREAD_TURN_REF_PREFIX = 'refs/nexgile/turns/'
 /** Where a moved chat's changes are saved before they leave the folder: `refs/nexgile/moves/<thread8>`. */
 export const THREAD_MOVE_REF_PREFIX = 'refs/nexgile/moves/'
 
+/** What a thread's work was when it was last applied to the person's folder: `refs/nexgile/applied/<thread8>`. */
+export const THREAD_APPLIED_REF_PREFIX = 'refs/nexgile/applied/'
+
 /** A turn whose new files weigh more than this keeps no snapshot (Last turn is then unavailable). */
 export const MAX_TURN_UNTRACKED_BYTES = 100 * 1024 * 1024
 
@@ -49,6 +52,10 @@ export function threadTurnRef(threadId: string): string {
 
 export function threadMoveRef(threadId: string): string {
   return `${THREAD_MOVE_REF_PREFIX}${threadIdKey(threadId)}`
+}
+
+export function threadAppliedRef(threadId: string): string {
+  return `${THREAD_APPLIED_REF_PREFIX}${threadIdKey(threadId)}`
 }
 
 /** **Show**: all changes, or only the last turn's. One file of the set is picked in the pane. */
@@ -156,6 +163,8 @@ export type ApplyRefusal =
   | 'unsaved'
   /** The thread changed nothing. */
   | 'nothing'
+  /** The folder has all of it since the last time. */
+  | 'already_there'
   /** git could not apply them (`detail`). */
   | 'failed'
   /** Move back only: the thread works in several repositories. */
@@ -213,6 +222,7 @@ export const APPLY_REFUSAL_KEYS: Record<ApplyRefusal, string> = {
   local_edits: 'threads.apply.refused.localEdits',
   unsaved: 'threads.apply.refused.unsaved',
   nothing: 'threads.apply.refused.nothing',
+  already_there: 'threads.apply.refused.alreadyThere',
   failed: 'threads.apply.refused.failed',
   several_repositories: 'threads.apply.refused.severalRepositories',
   not_offered: 'threads.apply.refused.notOffered',

@@ -24,6 +24,7 @@ import {
   MAX_TURN_UNTRACKED_BYTES,
   REVIEW_MAX_FILE_BYTES,
   REVIEW_MAX_FILES,
+  threadAppliedRef,
   threadMoveRef,
   threadTurnRef,
   type ApplyResult,
@@ -79,6 +80,12 @@ function isText(bytes: Buffer): boolean {
 export interface ChangedPath {
   path: string
   status: ThreadChangedFileStatus
+}
+
+/** A file of a tree: its mode and its object. */
+interface TreeEntry {
+  mode: string
+  id: string
 }
 
 export class ThreadReviewGit {
@@ -320,8 +327,12 @@ export class ThreadReviewGit {
   /**
    * **Apply to my folder**: the thread's commits since it left its base, plus what it has not
    * committed, applied to the project's folder as uncommitted changes. The thread's worktree and
-   * branch stay as they are. Refused, naming the files, while one of them has uncommitted edits in
+   * branch stay as they are. Refused, naming the files, while one of them has edits of the person in
    * the folder or unsaved changes in an editor, and while the thread works.
+   *
+   * What was applied is kept (`refs/nexgile/applied/<thread8>`), so that the work can be applied again
+   * after the thread went on: a file that stands in the folder as the last time left it is brought up
+   * to date, and one the thread no longer changes goes back.
    */
   async applyToFolder(input: { thread: ThreadRecord; folder: string; unsavedPaths?: readonly string[] }): Promise<ApplyResult> {
     const { thread } = input
@@ -331,22 +342,125 @@ export class ThreadReviewGit {
     const top = await this.topOf(input.folder)
     if (!top) return { outcome: 'refused', reason: 'failed', detail: `${input.folder} is not a git repository` }
     if (normPath(top) === normPath(worktree)) return { outcome: 'refused', reason: 'no_worktree' }
-    let from = 'HEAD'
+    let from = await gitText(worktree, ['rev-parse', 'HEAD'])
     if (thread.base) {
       const met = await git(worktree, ['merge-base', 'HEAD', thread.base])
       if (met.ok && met.stdout.trim()) from = met.stdout.trim()
     }
     const now = await this.stateTree(worktree, `apply-${threadIdKey(thread.id)}`)
-    const files = (await this.changedFiles(worktree, from, now)).map(f => f.path)
-    if (files.length === 0) return { outcome: 'refused', reason: 'nothing' }
+    const work = (await this.changedFiles(worktree, from, now)).map(f => f.path)
     const dirty = await this.dirtyPaths(top)
-    const edited = files.filter(f => dirty.has(f))
-    if (edited.length) return { outcome: 'refused', reason: 'local_edits', files: edited }
-    const unsaved = this.unsavedAmong(top, files, input.unsavedPaths)
+    const last = await this.lastApplied(top, thread.id)
+    const plan = last
+      ? await this.planAgain({ top, threadId: thread.id, from, now, work, dirty, last })
+      : { from, to: now, files: work, edited: work.filter(f => dirty.has(f)), there: false }
+    if (plan.files.length === 0 && plan.edited.length === 0) return { outcome: 'refused', reason: plan.there ? 'already_there' : 'nothing' }
+    if (plan.edited.length) return { outcome: 'refused', reason: 'local_edits', files: plan.edited }
+    const unsaved = this.unsavedAmong(top, plan.files, input.unsavedPaths)
     if (unsaved.length) return { outcome: 'refused', reason: 'unsaved', files: unsaved }
-    const applied = await this.applyDiff(worktree, from, now, top)
+    const applied = await this.applyDiff(worktree, plan.from, plan.to, top)
     if (!applied.ok) return { outcome: 'refused', reason: 'failed', detail: applied.detail }
-    return { outcome: 'applied', files }
+    await this.keepApplied(worktree, thread.id, from, now)
+    return { outcome: 'applied', files: plan.files }
+  }
+
+  /** What the thread's work was when it was last applied to the folder at `top`; undefined when it never was. */
+  private async lastApplied(top: string, threadId: string): Promise<string | undefined> {
+    const run = await git(top, ['rev-parse', '--verify', '--quiet', `${threadAppliedRef(threadId)}^{commit}`])
+    return run.ok && run.stdout.trim() ? run.stdout.trim() : undefined
+  }
+
+  /** Keeps the applied work as a commit on what the thread started from: its own changes are the difference of the two. */
+  private async keepApplied(top: string, threadId: string, from: string, now: string): Promise<void> {
+    const commit = await gitText(top, [
+      '-c', 'user.name=Nexgile', '-c', 'user.email=threads@nexgile.invalid',
+      'commit-tree', now, '-p', from, '-m', `nexgile: thread ${threadId}'s work, applied to the folder`,
+    ])
+    await gitText(top, ['update-ref', '-m', "nexgile: a thread's work was applied", threadAppliedRef(threadId), commit])
+  }
+
+  /** Lets go of what was last applied to the folder (`refs/nexgile/applied/<thread8>`). */
+  async dropAppliedRef(top: string, threadId: string): Promise<void> {
+    await git(top, ['update-ref', '-d', threadAppliedRef(threadId)])
+  }
+
+  /**
+   * How the thread's work goes on top of what was applied before: two trees whose difference is what the folder
+   * still needs, the files in it, and those that the person edited since. `there` says that the folder has it all.
+   */
+  private async planAgain(input: { top: string; threadId: string; from: string; now: string; work: readonly string[]; dirty: ReadonlySet<string>; last: string }): Promise<{ from: string; to: string; files: string[]; edited: string[]; there: boolean }> {
+    const { top, from, now, dirty, last } = input
+    const key = threadIdKey(input.threadId)
+    const folder = await this.stateTree(top, `folder-${key}`)
+    const work = new Set(input.work)
+    const before = await this.treeDiff(top, `${last}^`, last)
+    const sinceLeft = await this.treeDiff(top, last, folder)
+    const sinceApplied = await this.treeDiff(top, last, now)
+    const missing = await this.treeDiff(top, folder, now)
+    const firstTime = await this.treeDiff(top, from, now)
+    const toHead = await this.treeDiff(top, last, 'HEAD')
+    const files: string[] = []
+    const edited: string[] = []
+    // The two trees start as the thread's work of now, and differ only where the folder needs something
+    const start = new Map<string, TreeEntry>()
+    const end = new Map<string, TreeEntry>()
+    for (const path of [...new Set([...work, ...before.keys()])].sort()) {
+      const asLeft = before.has(path) && !sinceLeft.has(path)
+      if (work.has(path) && !missing.has(path)) continue
+      if (asLeft && work.has(path)) {
+        start.set(path, sinceApplied.get(path)!.from)
+      } else if (asLeft) {
+        // The thread took this change back: the file is again what the folder's commit has, or what the
+        // thread started from when the person committed the change
+        const back = dirty.has(path) ? toHead.get(path) : sinceApplied.get(path)
+        if (!back) continue
+        start.set(path, back.from)
+        end.set(path, back.to)
+      } else if (work.has(path)) {
+        if (dirty.has(path)) { edited.push(path); continue }
+        start.set(path, firstTime.get(path)!.from)
+      } else {
+        // The person changed it since, and the thread no longer does: it stays theirs
+        continue
+      }
+      files.push(path)
+    }
+    return {
+      from: await this.treeWith(top, now, start, `start-${key}`),
+      to: await this.treeWith(top, now, end, `end-${key}`),
+      files,
+      edited,
+      there: work.size > 0,
+    }
+  }
+
+  /** The files that differ between two trees, with their mode and object on both sides (mode 0: not there). */
+  private async treeDiff(top: string, from: string, to: string): Promise<Map<string, { from: TreeEntry; to: TreeEntry }>> {
+    const raw = await gitText(top, ['diff', '--raw', '-z', '--no-abbrev', '--no-renames', '--no-ext-diff', from, to, '--'], { timeoutMs: BIG_TIMEOUT_MS })
+    const parts = raw.split('\0')
+    const out = new Map<string, { from: TreeEntry; to: TreeEntry }>()
+    for (let i = 0; i + 1 < parts.length; i += 2) {
+      const [fromMode, toMode, fromId, toId] = parts[i]!.trim().replace(/^:/, '').split(' ')
+      const path = parts[i + 1]!
+      if (!fromMode || !toMode || !fromId || !toId || !path) continue
+      out.set(path, { from: { mode: fromMode, id: fromId }, to: { mode: toMode, id: toId } })
+    }
+    return out
+  }
+
+  /** `tree` with these files as given, written through an index of its own. */
+  private async treeWith(top: string, tree: string, entries: ReadonlyMap<string, TreeEntry>, key: string): Promise<string> {
+    if (entries.size === 0) return tree
+    mkdirSync(this.scratch, { recursive: true })
+    const indexFile = join(this.scratch, `.apply-${key}-${process.pid}-${Date.now()}.index`)
+    const env = { GIT_INDEX_FILE: indexFile }
+    try {
+      await gitText(top, ['read-tree', tree], { env })
+      await gitText(top, ['update-index', '-z', '--index-info'], { env, input: [...entries].map(([path, { mode, id }]) => `${Number(mode) === 0 ? '0' : mode} ${id}\t${path}\0`).join('') })
+      return await gitText(top, ['write-tree'], { env })
+    } finally {
+      rmSync(indexFile, { force: true })
+    }
   }
 
   /** Applies `from..to` (read in `source`) to the checkout at `target`, as uncommitted changes. */

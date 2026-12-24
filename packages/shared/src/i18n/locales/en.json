@@ -29118,6 +29118,7 @@
   "threads.apply.action": "Apply to my folder",
   "threads.apply.applied_one": "Applied {{count}} file to your folder.",
   "threads.apply.applied_other": "Applied {{count}} files to your folder.",
+  "threads.apply.refused.alreadyThere": "Your folder already has this thread's work.",
   "threads.apply.refused.failed": "Its work could not be applied: {{detail}}",
   "threads.apply.refused.localEdits": "Not applied: these files have uncommitted edits in your folder: {{files}}",
   "threads.apply.refused.noWorktree": "This thread has no worktree of its own to apply from. Send it a message first if its worktree was removed.",

@@ -1597,8 +1597,8 @@ export class ThreadsService {
   /**
    * THR-11: **Apply to my folder**: the thread's work (its commits since it left its base, plus
    * what it has not committed) into the project's folder as uncommitted changes. Refused, naming
-   * the files, while one has uncommitted edits there or unsaved changes in an editor
-   * (`unsavedPaths`, absolute), and while the thread works.
+   * the files, while one has uncommitted edits there that are the person's own (not what an earlier
+   * Apply put there) or unsaved changes in an editor (`unsavedPaths`, absolute), and while the thread works.
    */
   async applyToFolder(workspaceId: string, projectIdOrSlug: string, threadId: string, unsavedPaths?: readonly string[]): Promise<ApplyResult> {
     const { project, thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
@@ -1626,7 +1626,7 @@ export class ThreadsService {
     if (!sessions?.updateWorkingDirectory || !sessions.setSessionProjectId) return { outcome: 'refused', reason: 'not_offered' }
     const folder = this.threadFolder(project, thread)
     const applied = await this.runner.review.applyToFolder({ thread, folder, unsavedPaths })
-    if (applied.outcome !== 'applied' && applied.reason !== 'nothing') return applied
+    if (applied.outcome !== 'applied' && applied.reason !== 'nothing' && applied.reason !== 'already_there') return applied
     const files = applied.outcome === 'applied' ? applied.files : []
     // The chat leaves the project and works in the folder.
     this.runner.letGoOfChat(sessionId)

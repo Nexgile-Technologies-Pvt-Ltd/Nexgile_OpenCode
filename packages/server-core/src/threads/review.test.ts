@@ -223,6 +223,73 @@ describe('Apply to my folder', () => {
   })
 })
 
+describe('Apply to my folder, again', () => {
+  const inFolder = (name: string) => readFileSync(join(repo, name), 'utf8')
+
+  it('brings the folder up to date after the thread went on, and takes back what it no longer changes', async () => {
+    const t = await worktreeThread()
+    const put = (name: string, text: string) => writeFileSync(join(t.worktree!, name), text)
+    put('app.ts', 'export const a = 10\nexport const b = 2\n')
+    put('new.ts', 'new\n')
+    put('extra é.ts', 'extra\n')
+    rmSync(join(t.worktree!, 'old.ts'))
+    expect(await review.applyToFolder({ thread: t, folder: repo })).toEqual({ outcome: 'applied', files: ['app.ts', 'extra é.ts', 'new.ts', 'old.ts'] })
+    // The same work again: nothing to do, and nobody is told that they edited these files
+    expect(await review.applyToFolder({ thread: t, folder: repo })).toEqual({ outcome: 'refused', reason: 'already_there' })
+
+    put('app.ts', 'export const a = 11\nexport const b = 2\n')
+    sh(t.worktree!, ['add', '-A'])
+    sh(t.worktree!, ['commit', '-qm', 'a eleven'])
+    rmSync(join(t.worktree!, 'extra é.ts'))
+    put('old.ts', 'gone soon\n')
+    writeFileSync(join(repo, 'mine.ts'), 'my own file\n')
+    expect(await review.applyToFolder({ thread: t, folder: repo })).toEqual({ outcome: 'applied', files: ['app.ts', 'extra é.ts', 'old.ts'] })
+    expect(inFolder('app.ts')).toBe('export const a = 11\nexport const b = 2\n')
+    expect(existsSync(join(repo, 'extra é.ts'))).toBe(false)
+    expect(inFolder('old.ts')).toBe('gone soon\n')
+    expect(inFolder('new.ts')).toBe('new\n')
+    expect(inFolder('mine.ts')).toBe('my own file\n')
+  })
+
+  it('keeps what the person edited since, and names it', async () => {
+    const t = await worktreeThread()
+    writeFileSync(join(t.worktree!, 'app.ts'), 'export const a = 10\nexport const b = 2\n')
+    writeFileSync(join(t.worktree!, 'new.ts'), 'new\n')
+    await review.applyToFolder({ thread: t, folder: repo })
+    writeFileSync(join(repo, 'new.ts'), 'new, and mine\n')
+    writeFileSync(join(t.worktree!, 'app.ts'), 'export const a = 11\nexport const b = 2\n')
+    writeFileSync(join(t.worktree!, 'new.ts'), 'newer\n')
+    expect(await review.applyToFolder({ thread: t, folder: repo })).toEqual({ outcome: 'refused', reason: 'local_edits', files: ['new.ts'] })
+    expect(inFolder('app.ts')).toBe('export const a = 10\nexport const b = 2\n')
+    // An editor still counts, also for a file that an earlier Apply wrote
+    rmSync(join(repo, 'new.ts'))
+    expect(await review.applyToFolder({ thread: t, folder: repo, unsavedPaths: [join(repo, 'app.ts')] })).toEqual({ outcome: 'refused', reason: 'unsaved', files: ['app.ts'] })
+    // Thrown away in the folder, it comes again as the first time
+    expect(await review.applyToFolder({ thread: t, folder: repo })).toEqual({ outcome: 'applied', files: ['app.ts', 'new.ts'] })
+    expect(inFolder('new.ts')).toBe('newer\n')
+  })
+
+  it('goes on from work that the person committed in the folder, and from a base that moved', async () => {
+    const t = await worktreeThread()
+    writeFileSync(join(t.worktree!, 'app.ts'), 'export const a = 10\nexport const b = 2\n')
+    await review.applyToFolder({ thread: t, folder: repo })
+    sh(repo, ['commit', '-qam', 'the thread was right'])
+    // Somebody else's work comes in on both sides: it is no work of the thread
+    writeFileSync(join(repo, 'other.ts'), 'other\n')
+    sh(repo, ['add', '.'])
+    sh(repo, ['commit', '-qm', 'other'])
+    sh(repo, ['push', '-q'])
+    sh(t.worktree!, ['commit', '-qam', 'a ten'])
+    sh(t.worktree!, ['fetch', '-q', 'origin'])
+    sh(t.worktree!, ['merge', '-q', '-m', 'main', 'origin/main'])
+    expect(await review.applyToFolder({ thread: t, folder: repo })).toEqual({ outcome: 'refused', reason: 'nothing' })
+    writeFileSync(join(t.worktree!, 'app.ts'), 'export const a = 11\nexport const b = 2\n')
+    expect(await review.applyToFolder({ thread: t, folder: repo })).toEqual({ outcome: 'applied', files: ['app.ts'] })
+    expect(inFolder('app.ts')).toBe('export const a = 11\nexport const b = 2\n')
+    expect(inFolder('other.ts')).toBe('other\n')
+  })
+})
+
 describe('Move to a thread', () => {
   it('saves the folder\'s changes first, puts them in a worktree from the folder\'s branch, then clears the folder', async () => {
     sh(repo, ['checkout', '-qb', 'feature'])

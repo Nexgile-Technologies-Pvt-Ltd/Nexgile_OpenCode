@@ -322,13 +322,13 @@ describe('Archive and delete', () => {
     // A Last turn snapshot, a rewind checkpoint and what a rewind kept, as the thread's work leaves them.
     const head = git(folder, ['rev-parse', 'HEAD'])
     const key = threadIdKey(dirty.id)
-    for (const ref of [`refs/nexgile/turns/${key}`, `refs/nexgile/points/${key}/${head}`, `refs/nexgile/rewind/${key}`]) git(folder, ['update-ref', ref, head])
+    for (const ref of [`refs/nexgile/turns/${key}`, `refs/nexgile/points/${key}/${head}`, `refs/nexgile/rewind/${key}`, `refs/nexgile/applied/${key}`]) git(folder, ['update-ref', ref, head])
     expect(git(folder, ['for-each-ref', '--format=%(refname)', 'refs/nexgile/'])).not.toBe('')
 
     const kept = await service.removeProjectThreads('ws', project.id, { unpushed: true })
     expect(kept).toEqual([])
     expect(existsSync(dirtyTree)).toBe(false)
-    expect(git(folder, ['for-each-ref', '--format=%(refname)', 'refs/nexgile/turns/', 'refs/nexgile/points/', 'refs/nexgile/rewind/'])).toBe('')
+    expect(git(folder, ['for-each-ref', '--format=%(refname)', 'refs/nexgile/turns/', 'refs/nexgile/points/', 'refs/nexgile/rewind/', 'refs/nexgile/applied/'])).toBe('')
   })
 })
 

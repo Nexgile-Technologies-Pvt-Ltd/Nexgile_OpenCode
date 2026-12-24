@@ -3480,7 +3480,7 @@ export class ThreadRunner {
         ...(thread.worktree && !thread.worktreeRemovedAt ? [{ worktree: thread.worktree, base: thread.base }] : []),
         ...(thread.repos ?? []).filter(repo => !repo.removedAt).map(repo => ({ worktree: repo.worktree, base: repo.base })),
       ]
-      // THR-11/THR-12: its Last turn snapshot, rewind checkpoints and what a rewind kept go with it.
+      // THR-11/THR-12: its Last turn snapshot, rewind checkpoints, what a rewind kept and what was applied to the folder go with it.
       const tops = new Set<string>()
       for (const dir of [thread.folder || config.workingDirectory, ...(thread.repos ?? []).map(repo => repo.folder)]) {
         const folder = expandPath((dir || '').trim())
@@ -3491,6 +3491,7 @@ export class ThreadRunner {
         await this.review.dropTurnSnapshot(top, thread.id).catch(() => undefined)
         await this.review.dropPoints(top, thread.id).catch(() => undefined)
         await this.review.dropRewindRef(top, thread.id).catch(() => undefined)
+        await this.review.dropAppliedRef(top, thread.id).catch(() => undefined)
       }
       for (const place of places) {
         if (!existsSync(place.worktree)) continue

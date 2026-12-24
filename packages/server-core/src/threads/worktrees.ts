@@ -83,9 +83,9 @@ export interface GitRun {
   stderr: string
 }
 
-export function git(dir: string, args: string[], options: { timeoutMs?: number; env?: Record<string, string> } = {}): Promise<GitRun> {
+export function git(dir: string, args: string[], options: { timeoutMs?: number; env?: Record<string, string>; input?: string } = {}): Promise<GitRun> {
   return new Promise((done) => {
-    execFile(
+    const child = execFile(
       'git',
       ['-C', dir, ...args],
       {
@@ -101,6 +101,10 @@ export function git(dir: string, args: string[], options: { timeoutMs?: number; 
         done({ ok: !error, code, stdout: String(stdout), stderr: String(stderr).trim() || (error ? error.message : '') })
       },
     )
+    if (options.input === undefined) return
+    // A git that ended before it read everything says why itself
+    child.stdin?.on('error', () => undefined)
+    child.stdin?.end(options.input)
   })
 }
 
@@ -131,7 +135,7 @@ export function gitToFile(dir: string, args: string[], file: string, options: { 
   })
 }
 
-export async function gitText(dir: string, args: string[], options?: { timeoutMs?: number; env?: Record<string, string> }): Promise<string> {
+export async function gitText(dir: string, args: string[], options?: { timeoutMs?: number; env?: Record<string, string>; input?: string }): Promise<string> {
   const run = await git(dir, args, options)
   if (!run.ok) throw new Error(gitReason(run.stderr) || `git ${args[0]} failed`)
   return run.stdout.trim()
