@@ -20,13 +20,15 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 const MODULE = resolve(import.meta.dir, '../bootstrap-workspace.ts')
 
-function bootstrap(configDir: string, workspaceRoot: string, repositories: Array<{ nameWithOwner: string; path: string }>, name = 'Acme cloud') {
+function bootstrap(configDir: string, workspaceRoot: string, repositories: Array<{ nameWithOwner: string; path: string }>, name = 'Acme cloud', deletedAfter = '') {
   const script = `
     const { bootstrapCloudWorkspace } = await import(${JSON.stringify(MODULE)})
     const out = await bootstrapCloudWorkspace(${JSON.stringify({ name, configDir, workspaceRoot, repositories })})
     const { loadWorkspaceProjects } = await import('@nexgile/shared/projects')
     const { loadWorkspaceConfig } = await import('@nexgile/shared/workspaces')
     const { getWorkspaces, loadStoredConfig } = await import('@nexgile/shared/config')
+    const { deleteProject } = await import('@nexgile/shared/projects')
+    for (const p of loadWorkspaceProjects(out.rootPath)) if (p.config.name === ${JSON.stringify(deletedAfter)}) deleteProject(out.rootPath, p.config.slug)
     const projects = loadWorkspaceProjects(out.rootPath).map(p => ({ name: p.config.name, workingDirectory: p.config.workingDirectory, threadsOpenPullRequests: p.config.threadsOpenPullRequests ?? null }))
     const stored = loadStoredConfig()
     console.log('RESULT ' + JSON.stringify({ ...out, projects, defaults: loadWorkspaceConfig(out.rootPath)?.defaults ?? null, workspaces: stored.workspaces.length, active: stored.activeWorkspaceId, wsName: getWorkspaces()[0].name, settingsName: loadWorkspaceConfig(out.rootPath)?.name }))
@@ -73,6 +75,16 @@ describe('bootstrapCloudWorkspace', () => {
     const renamed = bootstrap(configDir, workspaceRoot, repos, 'Acme tickets & delays')
     expect(renamed).toMatchObject({ created: false, workspaceId: first.workspaceId, wsName: 'Acme tickets & delays', settingsName: 'Acme tickets & delays' })
     expect(renamed.defaults).toEqual(first.defaults)
+  }, 60_000)
+
+  test('a workstream the person deleted does not come back at the next start', () => {
+    const configDir = join(dir, 'd', 'config')
+    const workspaceRoot = join(dir, 'd', 'workspace')
+    const repos = ['hello-world', 'specs-demo'].map(name => ({ nameWithOwner: `acme-dev/${name}`, path: join(workspaceRoot, 'acme-dev', name) }))
+    expect(bootstrap(configDir, workspaceRoot, repos, 'Acme cloud', 'specs-demo').projectsCreated).toHaveLength(2)
+    const again = bootstrap(configDir, workspaceRoot, repos)
+    expect(again.projectsCreated).toEqual([])
+    expect(again.projects.map((p: { name: string }) => p.name)).toEqual(['hello-world'])
   }, 60_000)
 
   test('keeps a workspace an earlier runner made at NEXGILE_WORKSPACE_ROOT, and gives it the default working directory', () => {

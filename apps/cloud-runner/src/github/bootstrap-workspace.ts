@@ -9,12 +9,13 @@
  * - The workspace's default working directory, set when it has none, is where new sessions start: the checkout when the
  *   workspace has one repository (the folder its owner trusted), else `NEXGILE_WORKSPACE_ROOT`, among the checkouts. The
  *   runner's path checks (RUN-10) cover both.
- * - One project per connected repository without one (matched by working directory), named after the repository,
- *   with "Threads open pull requests on GitHub" on (absent means on).
+ * - One project per connected repository, made once (`repository-projects.json` in the workspace's folder names those
+ *   that had theirs), named after the repository, with "Threads open pull requests on GitHub" on (absent means on). A
+ *   project the person deleted or gave another folder does not come back at the next start.
  *
  * Idempotent: a second start creates nothing.
  */
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { logEvent } from '../log.ts'
 
@@ -23,6 +24,20 @@ export interface BootstrapResult {
   rootPath: string
   created: boolean
   projectsCreated: string[]
+}
+
+const HAD_PROJECT_FILE = 'repository-projects.json'
+
+/** The checkouts that had their project made; none when the file is missing or cannot be read. */
+function readHadProject(rootPath: string): Set<string> {
+  const file = join(rootPath, HAD_PROJECT_FILE)
+  if (!existsSync(file)) return new Set()
+  try {
+    const { folders } = JSON.parse(readFileSync(file, 'utf8')) as { folders?: unknown }
+    return new Set(Array.isArray(folders) ? folders.filter((f): f is string => typeof f === 'string') : [])
+  } catch {
+    return new Set()
+  }
 }
 
 export async function bootstrapCloudWorkspace(opts: {
@@ -62,17 +77,21 @@ export async function bootstrapCloudWorkspace(opts: {
   const projects = loadWorkspaceProjects(workspace.rootPath)
   const byDir = new Set(projects.map(p => p.config.workingDirectory).filter((d): d is string => !!d).map(d => resolve(d)))
   const names = new Set(projects.map(p => p.config.name.toLowerCase()))
+  const hadProject = readHadProject(workspace.rootPath)
+  const known = hadProject.size
   const projectsCreated: string[] = []
   for (const repo of opts.repositories) {
     const dir = resolve(repo.path)
-    if (byDir.has(dir)) continue
+    if (byDir.has(dir)) hadProject.add(dir)
+    if (hadProject.has(dir)) continue
     const short = basename(repo.nameWithOwner)
     const name = names.has(short.toLowerCase()) ? repo.nameWithOwner : short
     createProject(workspace.rootPath, { name, workingDirectory: dir })
-    byDir.add(dir)
+    hadProject.add(dir)
     names.add(name.toLowerCase())
     projectsCreated.push(repo.nameWithOwner)
   }
+  if (hadProject.size !== known) writeFileSync(join(workspace.rootPath, HAD_PROJECT_FILE), `${JSON.stringify({ folders: [...hadProject] }, null, 2)}\n`)
   logEvent('github.workspace', { result: 'ok', workspace: created ? 'created' : 'existing', id: workspace.id, projectsCreated: projectsCreated.length })
   return { workspaceId: workspace.id, rootPath: workspace.rootPath, created, projectsCreated }
 }
