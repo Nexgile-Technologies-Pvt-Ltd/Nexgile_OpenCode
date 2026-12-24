@@ -233,12 +233,13 @@ export function KanbanBoardContainer() {
         runState: deriveRunState(child, statusesById),
         model: child.model ?? shownModel,
         taskNodeId: child.taskNodeId,
+        taskRunId: child.taskRunId,
         createdAt: child.createdAt,
       }))
       // Spec-backed tiles show one row per DAG node (bound to its latest child session,
       // or pending when never run) plus unadopted quick-adds; plain tiles show children.
       const specNodes = meta.taskSlug ? specNodesBySlug.get(meta.taskSlug) : undefined
-      const subtasks = mergeSubtaskRows(specNodes, children, shownModel)
+      const subtasks = mergeSubtaskRows(specNodes, children, shownModel, statusesById.get(statusId)?.category === 'closed')
       result.push({
         id: meta.id,
         title: getSessionTitle(meta),
