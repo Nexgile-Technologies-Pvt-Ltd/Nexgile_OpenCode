@@ -94,6 +94,15 @@ describe('the places that look like a demand', () => {
     ]);
   });
 
+  test('a priority "May" or "Could" is a wish and "Won\'t" is no demand; the title of a tender with its year is none either', () => {
+    const table = ['| No. | Requirement | Priority |', '|---|---|---|', ...['Must', 'May', 'Could', "Won't", 'kann'].map((priority, i) => `| L-${i} | Telescopes go to the Moon. | ${priority} |`)].join('\n');
+    expect(demandPlaces(table).map((p) => p.kind)).toEqual(['must', 'should', 'should', 'information', 'should']);
+    expect(demandPlaces('Tender 2027-04: Online shop of the Planetarium')).toEqual([]);
+    expect(demandPlaces('2027-04 Online shop of the Planetarium')).toEqual([]);
+    expect(demandPlaces('REQ-2027-04 Online shop of the Planetarium').map((p) => p.number)).toEqual(['REQ-2027-04']);
+    expect(demandPlaces('Tender 2027-04: The shop must open in May.').map((p) => p.number)).toEqual(['Tender 2027-04']);
+  });
+
   test('a table without numbers counts the rows that ask for something; a table of facts has none', () => {
     expect(short('| Topic | Text |\n| --- | --- |\n| Login | The system shall offer single sign-on. |\n| Note | See annex. |')).toEqual([[null, 'must', 'The system shall offer single sign-on.']]);
     expect(short('| No. | Port | City |\n| --- | --- | --- |\n| 1 | Hamburg | Hamburg |\n| 2 | Lisbon harbour | Lisbon |')).toEqual([]);

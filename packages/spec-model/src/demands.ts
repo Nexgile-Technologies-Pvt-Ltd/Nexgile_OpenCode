@@ -81,6 +81,8 @@ const DATE = /^\d{1,2}[./-]\d{1,2}[./-](?:\d{2}|\d{4})$/;
 const UNIT = /^(?:[%‰€$£]|(?:[KMGT]i?B|[KMG]?bit|GHz|MHz|k?W|k?V|ms|min|km|cm|mm|kg|EUR|USD|days?|hours?|minutes?|seconds?|Tage?n?|Stunden?|Minuten?|Sekunden?)(?![\p{L}\p{N}]))/u;
 /** A number that is a name of its own in the document: `3.2.1`, `REQ-12`; not `3.` or `(b)`, which every list has. */
 const OWN_NUMBER = /^(?=.*\d)(?:.*\p{L}.*|\d+[.\-/]\d+.*)$/u;
+/** The number of a whole document or a month, as in its title: `Tender 2027-04`, `2027/12`; not `REQ-2027-04`. */
+const YEAR_NUMBER = /^(?:\p{L}+[ .])?(?:19|20)\d{2}(?:[-/.]\d{1,4})*$/u;
 
 /** Markdown's marks around a line, and what it escapes, gone. */
 const plain = (line: string) =>
@@ -125,8 +127,9 @@ function kindInCell(cell: string): DemandKind | null {
   const text = cell.trim().toLowerCase();
   if (!text) return null;
   if (/^(?:m|must(?: have)?|mandatory|shall|required|yes|ja|oui|sí|sim|a|muss|high|pflicht|obligatoire|obligatorio|obrigatório)$/.test(text)) return 'must';
-  if (/^(?:s|c|should(?: have)?|could(?: have)?|optional|desirable|nice to have|no|nein|non|não|b|soll|kann|medium|low|wunsch)$/.test(text)) return 'should';
-  return /^(?:i|info|information|note|hinweis)$/.test(text) ? 'information' : null;
+  if (/^(?:s|c|should(?: have)?|could(?: have)?|may|can|optional|desirable|nice to have|no|nein|non|não|b|soll|kann|darf|peut|puede|pode|medium|low|wunsch)$/.test(text)) return 'should';
+  // MoSCoW's last word is for what nobody asks for this time
+  return /^(?:i|info|information|note|hinweis|w|won['\u2019]?t(?: have)?|will not have)$/.test(text) ? 'information' : null;
 }
 
 interface Table {
@@ -191,7 +194,7 @@ export function demandPlaces(text: string, headingPath: readonly string[] = []):
   const add = (source: string, isHeading = false) => {
     const { number, text: words } = splitDemandNumber(source);
     const asks = demandKindOf(words);
-    const isNamed = number !== null && OWN_NUMBER.test(number) && !isHeading && words.split(/\s+/).length >= 3;
+    const isNamed = number !== null && OWN_NUMBER.test(number) && !YEAR_NUMBER.test(number) && !isHeading && words.split(/\s+/).length >= 3;
     if (!asks && !isNamed) return;
     const place: DemandPlace = { number, text: words, kind: asks ?? 'must', row: null };
     out.push(place);
