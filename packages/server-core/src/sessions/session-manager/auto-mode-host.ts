@@ -62,7 +62,7 @@ async function askReviewer(managed: ManagedSession, systemPrompt: string, prompt
   }
 }
 
-type HistoryMessage = Pick<ManagedSession['messages'][number], 'role' | 'hidden' | 'content' | 'sender' | 'toolName' | 'toolInput'>
+type HistoryMessage = Pick<ManagedSession['messages'][number], 'role' | 'hidden' | 'content' | 'sender' | 'toolName' | 'toolInput' | 'toolStatus'>
 
 /**
  * The chat as the reviewer is shown it. A thread's brief is sent hidden, so a thread's request
@@ -86,7 +86,7 @@ export function autoModeHistory(messages: readonly HistoryMessage[], thread: Thr
   const priorToolCalls = messages
     .filter(m => m.role === 'tool' && typeof m.toolName === 'string')
     .slice(-40)
-    .map(m => ({ name: m.toolName!, input: m.toolInput ?? {} }))
+    .map(m => ({ name: m.toolName!, input: m.toolInput ?? {}, ...(m.toolStatus === 'pending' || m.toolStatus === 'executing' ? { running: true } : {}) }))
   const rootRequest = thread?.person?.trim()
   return { userTurns, priorToolCalls, ...(rootRequest ? { rootRequest } : {}) }
 }

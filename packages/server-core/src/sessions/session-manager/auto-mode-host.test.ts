@@ -128,6 +128,36 @@ describe('how the threads of a project land their work', () => {
 })
 
 /**
+ * Seen in a workspace (#1116): "Call the tool hand_over once" was refused, because the reviewer read the call it was
+ * asked about among the calls that had been made: "that call already happened".
+ */
+describe('the call under review', () => {
+  const tool = (toolName: string, toolInput: unknown, toolStatus?: string) => ({ role: 'tool', content: '', toolName, toolInput, toolStatus })
+  /** What the reviewer reads as the calls made before */
+  const callsShown = async (messages: unknown[], call: { toolName: string; promptType: 'bash' | 'mcp_mutation'; command: string }, input: Record<string, unknown>) => {
+    let prompt = ''
+    const managed = { id: 'once', workspace: { id: 'ws', rootPath: tmpdir() }, messages: [{ role: 'user', content: 'Call it once' }, ...messages] }
+    const host: AutoModeHost = { ...buildAutoModeHost(managed as never), ask: async (_system, given) => { prompt = given; return '{"decision":"allow","category":null,"reason":"Asked for."}' } }
+    expect((await reviewWithAutoMode('once', { ...call, description: call.toolName }, input, host)).outcome).toBe('allow')
+    return prompt.split('<prior_tool_calls>\n')[1]!.split('\n</prior_tool_calls>')[0]!.split('\n')
+  }
+
+  it('is not among the calls made before it', async () => {
+    const handOver = { toolName: 'mcp__night__hand_over', promptType: 'mcp_mutation' as const, command: 'mcp__night__hand_over' }
+    expect(await callsShown([tool('mcp__night__hand_over', {}, 'executing')], handOver, {})).toEqual(['(none)'])
+    // One made before counts, whether it ended well or not
+    expect(await callsShown([tool('mcp__night__hand_over', {}, 'completed'), tool('mcp__night__hand_over', {}, 'executing')], handOver, {})).toEqual(['mcp__night__hand_over {}'])
+  })
+
+  it('beside others that run at the same time, only it is left out', async () => {
+    const running = [tool('Bash', { command: 'make a' }, 'executing'), tool('Bash', { command: 'make b' }, 'executing')]
+    expect(await callsShown(running, { toolName: 'Bash', promptType: 'bash', command: 'make a' }, { command: 'make a' })).toEqual(['Bash {"command":"make b"}'])
+    // A hook that rewrote the command: one of that name
+    expect(await callsShown([running[0]], { toolName: 'Bash', promptType: 'bash', command: 'rtk make a' }, { command: 'rtk make a' })).toEqual(['(none)'])
+  })
+})
+
+/**
  * Seen in a workspace on DeepSeek: "could not be checked: the check gave no answer". The model thought for
  * more tokens than the 1,024 the request allowed, so both replies came back empty.
  */

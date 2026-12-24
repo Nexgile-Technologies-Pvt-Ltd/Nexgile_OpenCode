@@ -28,7 +28,8 @@ export interface AutoModeHost {
   /** The chat as the reviewer is shown it: the person's words and the earlier tool calls. */
   history(): {
     userTurns: Array<{ text: string; from: 'user' | 'agent_instruction' }>;
-    priorToolCalls: Array<{ name: string; input: unknown }>;
+    /** `running`: it has no result yet, as the call under review has none. */
+    priorToolCalls: Array<{ name: string; input: unknown; running?: boolean }>;
     /**
      * The person's own request the task started from, when the task's opening instruction is an
      * agent's (a project thread started by the coordinator, #341): shown first, as `root_user`.
@@ -88,6 +89,18 @@ function describeCall(call: GuardedModeCall, input: Record<string, unknown>): { 
 }
 
 /**
+ * The calls made before the one under review. The chat holds that one as well by the time it is reviewed, and a reviewer
+ * that was shown it blocked a tool the person had asked for "once": "that call already happened" (#1116). Of several
+ * calls that run side by side only this one is left out.
+ */
+function callsBefore(calls: ReturnType<AutoModeHost['history']>['priorToolCalls'], call: GuardedModeCall, input: Record<string, unknown>) {
+  const same = JSON.stringify(input);
+  const own = (exact: boolean) => calls.findLastIndex(c => !!c.running && c.name === call.toolName && (!exact || JSON.stringify(c.input) === same));
+  const at = own(true) >= 0 ? own(true) : own(false);
+  return calls.filter((_, i) => i !== at).map(({ name, input: given }) => ({ name, input: given }));
+}
+
+/**
  * Review one call. Never throws: anything that fails is `no_verdict`, and the caller leaves the
  * action with the person.
  */
@@ -99,7 +112,13 @@ export async function reviewWithAutoMode(
   signal?: AbortSignal,
 ): Promise<AutoModeReview> {
   try {
-    const reviewInput = buildReviewInput({ ...host.history(), action: describeCall(call, input), facts: host.facts() });
+    const history = host.history();
+    const reviewInput = buildReviewInput({
+      ...history,
+      priorToolCalls: callsBefore(history.priorToolCalls, call, input),
+      action: describeCall(call, input),
+      facts: host.facts(),
+    });
     if (reviewInput === undefined) return { outcome: 'no_verdict', why: 'too large to check automatically' };
     const started = Date.now();
     const result = await classifyWithModel(
