@@ -144,6 +144,9 @@ export async function answerQuestion(tx: OrgTx, env: QuestionSetsEnv, actor: Spe
   if (ask.waiting === 1 && ask.state === 'waiting') {
     await tx.named('specs.question_answers.finished')`update question_set_people set finished_at = ${now} where org_id = ${tx.orgId} and id = ${ask.personId}`
     await recordSet(tx, env, actor, set, 'answered', { again: ask.finished })
+  } else if (ask.finished && ask.state !== 'waiting') {
+    // they were done and change an answer: whoever decides about it has the old one on the screen
+    await recordSet(tx, env, actor, set, 'answered', { again: true })
   }
   await noteWhenDone(tx, env, (await lockSet(tx, set.id))!, actor.userId, now)
   return done

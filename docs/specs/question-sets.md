@@ -122,7 +122,8 @@ of `org_guest_grants` with `question_person_id`, so all rules for guests hold wi
 - `answersKey` stands for the answers a person saw. An outcome sent with an older one answers 409 `stale_revision`.
 - The job `specs.question_sets.daily` runs every hour: it closes sets whose last day is over, makes the open points of
   answers that differ, and reminds from 06:00 UTC on. A Monday's reminder goes out on the Friday before.
-- Every change sends the project event `question_set.changed`. The activity, the audit log, notifications and job results
-  have ids and numbers, never a question, an answer or an address.
+- Every change of a set sends the project event `question_set.changed`; of the answers, the last one of a person and each
+  that they change after it. The activity, the audit log, notifications and job results have ids and numbers, never a
+  question, an answer or an address.
 - The [kill switch](../runbooks/kill-switches.md) `specs.question_sets` takes the tab, the buttons, the agent's tool, the
   reminders and the pages for answering away. Open points and suggestions made from answers stay.

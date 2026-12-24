@@ -321,7 +321,9 @@ describe('answering', () => {
     expect((await answer(null, ask, { answer: 'unknown' })).status).toBe(401)
     // who sent it hears once that everything is answered, however often an answer is changed after that
     expect(await told(P.lead, 'specs.question_set.done').then((n) => n.filter((x) => x.setId === set.id))).toEqual([{ projectId: p.id, projectKey: p.key, setId: set.id, reason: 'answered', missing: 0 }])
-    expect(await audits(p, 'specs.question_set.answered')).toEqual([{ project_id: p.id, again: false }])
+    // the event for whoever has the answers open: when they were done, and for the answer they changed after that; the same words once more change nothing
+    await says(who, set.id, { answer: 'given', other: 'Two weeks' })
+    expect(await audits(p, 'specs.question_set.answered')).toEqual([{ project_id: p.id, again: false }, { project_id: p.id, again: true }])
     expect((await get(p, set.id)).asks[0]!.state).toBe('done')
   })
 
