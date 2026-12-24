@@ -114,6 +114,8 @@ export const ExpertStatement = z.strictObject({
       z.strictObject({ kind: z.literal('point'), number: z.number().int().min(1) }),
       /** The rule is confirmed, or has its reason, in the person's name. */
       z.strictObject({ kind: z.literal('written') }),
+      /** The person's yes counts, and the rule as it reads now is not confirmed: its check needs somebody else too, or people disagree. */
+      z.strictObject({ kind: z.literal('counted') }),
       z.strictObject({ kind: z.literal('waiting'), problem: z.enum(EXPERT_STATEMENT_PROBLEMS) }),
     ])
     .nullable(),

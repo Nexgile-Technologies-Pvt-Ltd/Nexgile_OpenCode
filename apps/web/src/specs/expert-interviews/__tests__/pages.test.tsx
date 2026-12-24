@@ -145,6 +145,7 @@ describe('for who asks', () => {
     expect(became({ state: 'confirmed', what: 'change', rule: LIMIT, outcome: { kind: 'point', number: 7 } })).toBe(`${START} A rule has to say: Sentence number 1. Until now it says: ${LIMIT.text} The software does something else: open point Orders`)
     expect(became({ state: 'confirmed', what: 'reason', rule: LIMIT, outcome: { kind: 'written' } })).toEndWith('Kept as a source of the rule Orders')
     expect(became({ state: 'confirmed', what: 'same', rule: LIMIT, outcome: { kind: 'written' } })).toEndWith('Confirmed Orders')
+    expect(became({ state: 'confirmed', what: 'same', rule: LIMIT, outcome: { kind: 'counted' } })).toEndWith('This answer counts. The rule itself is not confirmed yet. Progress of the checks Orders')
     expect(sent({ statements: [statement(1, { state: 'confirmed', what: 'change', rule: LIMIT, outcome: { kind: 'point', number: 7 } })] })).toContain('href="/o/acme-dev/specs/NEX/open-points/OP-7"')
   })
   test('a sentence without a place asks for one; one that was left out does not', () => {

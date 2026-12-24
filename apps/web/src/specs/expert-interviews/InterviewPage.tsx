@@ -78,13 +78,16 @@ function StatementRow({ statement, place, actions }: { statement: ExpertStatemen
             ? t(PROBLEM_WORDS[outcome.problem])
             : outcome?.kind === 'written'
               ? t(what === 'reason' ? 'specs.expertInterviews.outcome.reason' : 'specs.expertInterviews.outcome.confirmed')
-              : null
+              : outcome?.kind === 'counted'
+                ? t('specs.expertInterviews.outcome.counted')
+                : null
   return (
     <li className="flex min-w-0 flex-col gap-1.5 border-s-2 border-border ps-3" data-statement={statement.id} data-statement-state={state} data-statement-outcome={outcome?.kind === 'suggestion' ? outcome.status : outcome?.kind === 'waiting' ? outcome.problem : (outcome?.kind ?? '')}>
       <p className="min-w-0 wrap-anywhere"><span className="text-foreground/70">{t(WHAT[what])}</span> <span className="font-medium" dir="auto">{statement.text}</span></p>
       {statement.rule && (what === 'change' || what === 'reason') && <p className="min-w-0 text-foreground/70 wrap-anywhere">{t(what === 'change' ? 'specs.expertInterviews.statement.instead' : 'specs.expertInterviews.statement.of')} <span dir="auto">{statement.rule.text}</span></p>}
       <p className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
         {words && <span className="min-w-0 wrap-anywhere">{words}</span>}
+        {outcome?.kind === 'counted' && <ShellLink href={ruleCheckProgressPath(place.orgSlug, place.projectKey)} className="underline underline-offset-2" data-statement-progress="">{t('specs.ruleChecks.overview.title')}</ShellLink>}
         {outcome?.kind === 'point' && <ShellLink href={openPointPath(place.orgSlug, place.projectKey, outcome.number)} className="underline underline-offset-2" data-statement-point={outcome.number}>{t('specs.expertInterviews.outcome.point')}</ShellLink>}
         {statement.feature && <ShellLink href={featurePath(place.orgSlug, place.projectKey, statement.feature.name)} className="min-w-0 underline underline-offset-2 wrap-anywhere"><span dir="auto">{statement.feature.title}</span></ShellLink>}
       </p>

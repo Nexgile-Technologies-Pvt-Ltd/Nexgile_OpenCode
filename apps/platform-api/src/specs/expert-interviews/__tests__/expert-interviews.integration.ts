@@ -549,6 +549,23 @@ describe('an answer', () => {
     expect((await read(s, i.id)).statements[1]!.outcome).toEqual({ kind: 'suggestion', id: suggested!.id, status: 'accepted' })
   })
 
+  test('that says yes to a rule whose check needs two people counts, and is not called confirmed before the second one said so too', async () => {
+    const s = await scene()
+    const mail = FeatureRuleList.parse((await app.call(P.editor, 'GET', `${org()}/documents/${s.doc}/rules`)).body).items.find((r) => r.ref === 'REQ-BIL-003')
+    const sent = await app.call(P.editor, 'POST', `${org()}/spec-projects/${s.id}/rule-checks`, { areas: [{ documentId: s.doc, personIds: [P.anna.userId, P.ben.userId], ruleIds: [mail!.id] }], needed: 2 })
+    expect(sent.status).toBe(200)
+    const i = await asked(s)
+    script = () => understood({ sentences: [{ what: 'same', rule: 'R3', words: 'By email' }] })
+    await say(s, i.q[0]!, { answer: 'said', option: 'By email' })
+    await settle()
+    expect((await decide(s, (await mine(s)).statements[0]!.id, { answer: 'right' })).status).toBe(200)
+    expect((await rules(s.doc))[2]!.slice(2)).toEqual(['concluded', null])
+    expect((await read(s, i.id)).statements.map((x) => x.outcome)).toEqual([{ kind: 'counted' }])
+    const [check] = (await app.call(P.ben, 'GET', `${org()}/spec-projects/${s.id}/rule-checks/mine`)).body.items
+    expect((await app.call(P.ben, 'PUT', `${org()}/spec-projects/${s.id}/rule-checks/${check.id}/answer`, { answer: 'right', text: check.rule.text })).status).toBe(200)
+    expect((await read(s, i.id)).statements.map((x) => x.outcome)).toEqual([{ kind: 'written' }])
+  })
+
   test('that says something else than the code is an open point for who asked, and the document stays as it is; one about a rule that no code says is a suggestion', async () => {
     const s = await scene()
     const i = await asked(s)

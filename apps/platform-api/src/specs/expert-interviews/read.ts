@@ -15,14 +15,14 @@ const iso = (d: Date | null) => d?.toISOString() ?? null
 /** The features and rules that questions and sentences are about, as they are now. */
 interface Named {
   features: Map<string, { id: string; name: string; title: string }>
-  rules: Map<string, { id: string; ref: string | null; text: string; read: boolean }>
+  rules: Map<string, { id: string; ref: string | null; text: string; read: boolean; confirmed: boolean }>
 }
 
 async function namesOf(tx: OrgTx, documentIds: readonly string[], ruleIds: readonly string[]): Promise<Named> {
   const features = documentIds.length === 0 ? [] : await tx.named('specs.expert_interviews.feature_names')<{ id: string; name: string; title: string }>`
     select id, coalesce(name, '') as name, title from spec_documents where org_id = ${tx.orgId} and id in ${uuids(tx, documentIds)} and deleted_at is null`
-  const rules = ruleIds.length === 0 ? [] : await tx.named('specs.expert_interviews.rule_texts')<{ id: string; ref: string | null; text: string; read: boolean }>`
-    select r.id, r.ref, left(r.text, ${FEATURE_RULE_LIMITS.ruleChars}::int) as text,
+  const rules = ruleIds.length === 0 ? [] : await tx.named('specs.expert_interviews.rule_texts')<{ id: string; ref: string | null; text: string; read: boolean; confirmed: boolean }>`
+    select r.id, r.ref, left(r.text, ${FEATURE_RULE_LIMITS.ruleChars}::int) as text, coalesce(r.confirmed_key = r.text_key, false) as confirmed,
            exists (select 1 from requirement_sources s where s.org_id = r.org_id and s.document_id = r.document_id and s.anchor = r.ref and s.kind = 'code' and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null and coalesce(s.wording_key, r.text_key) = r.text_key) as read
     from feature_rules r where r.org_id = ${tx.orgId} and r.id in ${uuids(tx, ruleIds)}`
   return { features: new Map(features.map((f) => [f.id, f])), rules: new Map(rules.map((r) => [r.id, r])) }
@@ -50,12 +50,14 @@ const questionJson = (q: QuestionRow, names: Named): ExpertQuestion => ({
   who: q.whoWords === null && q.whoId === null ? null : { words: q.whoWords, person: person(q.whoId, q.whoName) },
 })
 
-function outcomeOf(s: StatementRow): ExpertStatement['outcome'] {
+function outcomeOf(s: StatementRow, names: Named): ExpertStatement['outcome'] {
   if (s.state !== 'confirmed') return null
   if (s.problem) return { kind: 'waiting', problem: s.problem }
   if (s.suggestionId && s.suggestionStatus) return { kind: 'suggestion', id: s.suggestionId, status: s.suggestionStatus }
   if (s.openPoint !== null) return { kind: 'point', number: s.openPoint }
-  return s.writtenAt ? { kind: 'written' } : null
+  if (!s.writtenAt) return null
+  // a yes is one voice: the rule's check may need another one, or somebody said that the rule is not right
+  return s.what === 'same' && s.ruleId !== null && names.rules.get(s.ruleId)?.confirmed === false ? { kind: 'counted' } : { kind: 'written' }
 }
 
 const statementJson = (s: StatementRow, names: Named): ExpertStatement => ({
@@ -67,7 +69,7 @@ const statementJson = (s: StatementRow, names: Named): ExpertStatement => ({
   ...about(names, s),
   readInCode: s.ruleId !== null && names.rules.get(s.ruleId)?.read === true,
   added: s.added,
-  outcome: outcomeOf(s),
+  outcome: outcomeOf(s, names),
 })
 
 const headJson = (i: InterviewRow, people: ReadonlyMap<string, ProjectPerson>) => ({

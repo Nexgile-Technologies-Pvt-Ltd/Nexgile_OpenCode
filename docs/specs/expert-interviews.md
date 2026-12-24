@@ -67,7 +67,7 @@ becomes of it:
 | A new rule | A suggestion in the feature in the person's name, with an ID of its own and the source "Said by <name> on <date>" |
 | Other words for a rule | A suggestion on the words that differ, with the same source |
 | Other words for a rule that **was read in the code** | No suggestion: the code says something else than the person. It becomes a [rule that looks wrong](open-points.md#a-rule-that-looks-wrong), and somebody decides whether the code or the rule changes |
-| A yes | The rule is [confirmed](rule-evidence.md#read-concluded-or-confirmed) in the person's name |
+| A yes | The rule is [confirmed](rule-evidence.md#read-concluded-or-confirmed) in the person's name. When its [check](rule-checks.md) needs a second person, or people disagree, the answer counts and the page says that the rule is not confirmed yet |
 | A reason | A source of the rule, with the person's words |
 
 Once somebody who decides suggestions accepts one, the rule is confirmed in the name of the person who said it. They are not
