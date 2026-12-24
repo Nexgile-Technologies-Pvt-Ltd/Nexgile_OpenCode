@@ -259,7 +259,7 @@ export function DescriptionForm(p: { name: string; initial: string | null; busy:
         autoFocus
         data-knowledge-describe-text=""
       />
-      <p id={`${id}-hint`} className="text-label-sm text-foreground/60">
+      <p id={`${id}-hint`} className="text-label-sm text-foreground/65">
         {t('specs.knowledge.describe.hint', { used: text.length, max: KNOWLEDGE_DESCRIPTION_MAX_CHARS })}
       </p>
       {(over || p.error) && (
@@ -313,7 +313,7 @@ export function FileRow(p: FileRowProps) {
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="min-w-0 break-all font-medium" data-knowledge-name="">{p.file.name}</span>
         <StatusBadge file={p.file} />
-        {p.file.kind === 'note' && <span className="text-label-xs text-foreground/60">{t('specs.knowledge.note')}</span>}
+        {p.file.kind === 'note' && <span className="text-label-xs text-foreground/65">{t('specs.knowledge.note')}</span>}
       </div>
       {p.folderPath && p.folderPath.length > 0 && (
         <p className="break-words text-label-sm text-foreground/70" data-knowledge-file-folder="">
@@ -498,7 +498,7 @@ export function FileRow(p: FileRowProps) {
                       {t('specs.knowledge.versions.download')}
                     </a>
                   ) : (
-                    <span className="text-foreground/60">{t(v.personalData?.state === 'held' ? 'specs.personalData.versions.held' : p.file.atSource || v.atSource ? 'specs.knowledge.originals.file.textKept' : isKnowledgeRecordingType(v.contentType) ? 'specs.knowledge.recordings.notWritten' : 'specs.knowledge.versions.notStored')}</span>
+                    <span className="text-foreground/65">{t(v.personalData?.state === 'held' ? 'specs.personalData.versions.held' : p.file.atSource || v.atSource ? 'specs.knowledge.originals.file.textKept' : isKnowledgeRecordingType(v.contentType) ? 'specs.knowledge.recordings.notWritten' : 'specs.knowledge.versions.notStored')}</span>
                   )}
                   {p.onCompareVersion && v.comparable && v.version !== p.file.currentVersion && (
                     <button
@@ -564,12 +564,12 @@ export function SearchHits({ hits, query, hrefOf }: { hits: readonly KnowledgeHi
         <li key={`${h.fileId}:${i}`} className="flex flex-col gap-1 px-3 py-2" data-knowledge-hit={h.fileId}>
           <span className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm">
             <HitName hit={h} href={hrefOf?.(h.fileId, h) ?? null} />
-            {h.projectId === null && <span className="text-label-xs text-foreground/60">{t('specs.knowledge.search.orgFile')}</span>}
+            {h.projectId === null && <span className="text-label-xs text-foreground/65">{t('specs.knowledge.search.orgFile')}</span>}
             {h.replacedBy && <span className="min-w-0 break-words rounded-full border border-border px-2 py-0.5 text-label-sm" data-knowledge-hit-replaced="">{t('specs.knowledge.copies.replacedBy', { name: h.replacedBy.name })}</span>}
             {h.documentState && !h.replacedBy && <StateBadge mark={h.documentState} />}
             {h.trust && h.trust !== 'working' && <TrustBadge level={h.trust} />}
             {h.validity && <ValidityBadge mark={h.validity} />}
-            {h.match === 'meaning' && <span className="text-label-xs text-foreground/60" data-knowledge-hit-meaning="">{t('specs.knowledge.search.byMeaning')}</span>}
+            {h.match === 'meaning' && <span className="text-label-xs text-foreground/65" data-knowledge-hit-meaning="">{t('specs.knowledge.search.byMeaning')}</span>}
           </span>
           {h.folderPath.length > 0 && (
             <span className="break-words text-label-sm text-foreground/70" data-knowledge-hit-folder="">
@@ -1591,7 +1591,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
       <div className={browserBodyStyle} {...(orgSettings ? { role: 'group', 'aria-labelledby': `${id}-folders`, tabIndex: 0 } : {})}>
         {renderFolderTree(renderActions)}
         {!orgSettings && canManage && <FolderActions folders={folders ?? []} selected={folderId} onCreate={createFolder} onRename={renameFolder} onMove={moveFolder} onDelete={deleteFolder} />}
-        {canManage && (folders?.length ?? 0) > 0 && <p className="text-label-sm text-foreground/60">{t('specs.knowledge.folders.dragHint')}</p>}
+        {canManage && (folders?.length ?? 0) > 0 && <p className="text-label-sm text-foreground/65">{t('specs.knowledge.folders.dragHint')}</p>}
       </div>
     </>
   )
@@ -1693,7 +1693,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
                   aria-invalid={noteError ? true : undefined}
                   data-knowledge-note-text=""
                 />
-                <p id={`${id}-note-hint`} className="text-label-sm text-foreground/60">{t('specs.knowledge.notes.hint')}</p>
+                <p id={`${id}-note-hint`} className="text-label-sm text-foreground/65">{t('specs.knowledge.notes.hint')}</p>
                 {noteError && <p id={`${id}-note-error`} role="alert" className="text-label-sm text-destructive">{noteError}</p>}
               </div>
               {noteFound.length > 0 && (

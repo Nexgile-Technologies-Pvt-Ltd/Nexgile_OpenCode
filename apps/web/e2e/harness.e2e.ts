@@ -33,6 +33,23 @@ test.describe('the web suite harness @smoke', () => {
     await expectNoSeriousViolations(page)
   })
 
+  test('axe reads the colours of the page: a text too pale for its background is found', async ({ page, signInAs }) => {
+    await signInAs(page, 'owner@acme.test')
+    for (const path of ['/sign-in', '/account']) {
+      await page.goto(path)
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      await page.evaluate(() => {
+        const pale = document.createElement('p')
+        pale.id = 'pale'
+        pale.style.cssText = 'color: #ccc; background: #fff'
+        pale.textContent = 'Too pale to read'
+        document.querySelector('main')!.prepend(pale)
+      })
+      const found = failingViolations(await scanAccessibility(page)).find(v => v.id === 'color-contrast')
+      expect(found?.nodes.map(n => n.target.join(' ')), path).toEqual(['#pale'])
+    }
+  })
+
   test('a seeded person signs in, and /api/v1/me answers through the web origin', async ({ page, signInAs }) => {
     const signedIn = await signInAs(page, 'owner@acme.test')
     const response = await page.request.get('/api/v1/me')

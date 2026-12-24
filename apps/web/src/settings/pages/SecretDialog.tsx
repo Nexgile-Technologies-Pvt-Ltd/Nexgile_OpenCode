@@ -183,7 +183,7 @@ export function SecretDialog({ scope, replacing = null, taken, onSaved, onNameTa
             <div className="flex flex-col gap-0.5 text-label-sm">
               <span className="font-medium">{t('web.settings.secrets.name')}</span>
               <span className="break-all font-mono" data-secret-fixed-name="">{state.name}</span>
-              <span className="text-foreground/60">{t(SECRET_KIND_KEYS[kind])}</span>
+              <span className="text-foreground/65">{t(SECRET_KIND_KEYS[kind])}</span>
             </div>
           )}
 
@@ -225,7 +225,7 @@ export function SecretDialog({ scope, replacing = null, taken, onSaved, onNameTa
                 />
                 {t('web.settings.secrets.share')}
               </label>
-              <p id={`${id}-share-hint`} className="text-label-sm text-foreground/60">{t('web.settings.secrets.shareHint')}</p>
+              <p id={`${id}-share-hint`} className="text-label-sm text-foreground/65">{t('web.settings.secrets.shareHint')}</p>
             </div>
           )}
 
@@ -267,7 +267,7 @@ function Field({ id, label, hint, warning = null, error, children }: {
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-label-sm font-medium">{label}</label>
       {children(described)}
-      <p id={`${id}-hint`} className="text-label-sm text-foreground/60">{hint}</p>
+      <p id={`${id}-hint`} className="text-label-sm text-foreground/65">{hint}</p>
       {warning && <p id={`${id}-warning`} role="status" className="text-label-sm text-foreground" data-secret-warning="">{warning}</p>}
       {error && <p id={`${id}-error`} className="text-label-sm text-destructive" data-secret-error="">{error}</p>}
     </div>

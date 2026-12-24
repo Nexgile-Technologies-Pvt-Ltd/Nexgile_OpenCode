@@ -115,7 +115,7 @@ function described(id: string, hint: boolean, error: boolean): string | undefine
 function FieldText({ id, hint, error }: { id: string; hint?: string; error?: string | null }) {
   return (
     <>
-      {hint && <p id={`${id}-hint`} className="text-label-sm text-foreground/60">{hint}</p>}
+      {hint && <p id={`${id}-hint`} className="text-label-sm text-foreground/65">{hint}</p>}
       {error && <p id={`${id}-error`} className="text-label-sm text-destructive" data-automation-field-error="">{error}</p>}
     </>
   )
@@ -150,7 +150,7 @@ function Check({ id, label, checked, onChange, disabled, hint, field }: { id: st
         <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-describedby={hint ? `${id}-hint` : undefined} data-automation-field={field} />
         {label}
       </label>
-      {hint && <p id={`${id}-hint`} className="text-label-sm text-foreground/60">{hint}</p>}
+      {hint && <p id={`${id}-hint`} className="text-label-sm text-foreground/65">{hint}</p>}
     </div>
   )
 }
@@ -204,7 +204,7 @@ function ToolTable({ id, tools, programme, onChange, disabled, error, badTool }:
                 <li key={tool} className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-1.5 ${bad ? 'bg-destructive/5' : ''}`} data-agent-tool={tool} data-agent-tool-policy={tools[tool]}>
                   <span id={`${id}-${tool}`} className="flex min-w-0 flex-col">
                     <span className="text-label-sm">{toolWords(tool, t)}</span>
-                    <code className="break-all text-label-xs text-foreground/60">{tool}</code>
+                    <code className="break-all text-label-xs text-foreground/65">{tool}</code>
                     {toolAlwaysAsks(tool) && (
                       <span id={`${id}-${tool}-asks`} className="text-label-xs text-foreground/70">
                         {t('specs.automations.editor.agentToolAsks')}
@@ -487,7 +487,7 @@ export function AutomationForm(p: AutomationFormProps) {
               const count = charCount(d.agentInstructions)
               const over = count > AUTOMATION_LIMITS.agentInstructionsChars
               return (
-                <p className={`-mt-2 text-label-sm ${over ? 'text-destructive' : 'text-foreground/60'}`} data-agent-instructions-count={over ? 'over' : 'ok'}>
+                <p className={`-mt-2 text-label-sm ${over ? 'text-destructive' : 'text-foreground/65'}`} data-agent-instructions-count={over ? 'over' : 'ok'}>
                   {t(over ? 'specs.automations.editor.agentInstructionsOver' : 'specs.automations.editor.agentInstructionsCount', {
                     count: formatNumber(count, { locale: i18n.language || 'en' }),
                     max: formatNumber(AUTOMATION_LIMITS.agentInstructionsChars, { locale: i18n.language || 'en' }),
@@ -588,7 +588,7 @@ export function AutomationForm(p: AutomationFormProps) {
               {t(MODE_KEYS[mode])}
             </label>
           ))}
-          <p id={`${uid}-mode-hint`} className="text-label-sm text-foreground/60">{t('specs.automations.editor.modeHint')}</p>
+          <p id={`${uid}-mode-hint`} className="text-label-sm text-foreground/65">{t('specs.automations.editor.modeHint')}</p>
         </fieldset>
         <Check id={`${uid}-status`} field="mayChangeWorkItemStatus" label={t('specs.automations.editor.mayChangeStatus')} checked={d.mayChangeWorkItemStatus} disabled={risky} onChange={(v) => set({ mayChangeWorkItemStatus: v })} />
         <Check id={`${uid}-prs`} field="mayOpenPullRequests" label={t('specs.automations.editor.mayOpenPullRequests')} hint={t('specs.automations.editor.mayOpenPullRequestsHint')} checked={d.mayOpenPullRequests} disabled={risky} onChange={(v) => set({ mayOpenPullRequests: v })} />

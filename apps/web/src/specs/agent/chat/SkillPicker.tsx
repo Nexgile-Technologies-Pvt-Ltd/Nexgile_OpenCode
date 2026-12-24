@@ -96,7 +96,7 @@ export function SkillMenuList({
         const groupId = `${id}-${g.category}`
         return (
           <div key={g.category} role="group" aria-labelledby={groupId} className="flex flex-col">
-            <div id={groupId} role="presentation" className="px-2 pb-0.5 pt-1.5 text-label-sm font-semibold text-foreground/60">
+            <div id={groupId} role="presentation" className="px-2 pb-0.5 pt-1.5 text-label-sm font-semibold text-foreground/65">
               {t(SKILL_CATEGORY_KEYS[g.category].label)}
             </div>
             {g.skills.map((s) => {
@@ -115,8 +115,8 @@ export function SkillMenuList({
                 >
                   <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
                     <span className="min-w-0 break-words font-medium">{s.title}</span>
-                    <span className="text-foreground/60">/{s.name}</span>
-                    {s.builtin && <span className="text-foreground/60">{t('specs.agent.chat.skills.builtin')}</span>}
+                    <span className="text-foreground/65">/{s.name}</span>
+                    {s.builtin && <span className="text-foreground/65">{t('specs.agent.chat.skills.builtin')}</span>}
                   </span>
                   {s.description && <span className="line-clamp-2 break-words text-foreground/70">{s.description}</span>}
                 </div>

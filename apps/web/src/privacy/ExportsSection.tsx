@@ -109,7 +109,7 @@ export function ExportsSection({ store, startLabel, name }: ExportsSectionProps)
           {problem.action === 'load' && <SecondaryButton onClick={() => void store.load()}>{t('web.notifications.retry')}</SecondaryButton>}
         </div>
       )}
-      {snap.status === 'loading' && <p role="status" className="text-label-sm text-foreground/60">{t('web.privacy.export.loading')}</p>}
+      {snap.status === 'loading' && <p role="status" className="text-label-sm text-foreground/65">{t('web.privacy.export.loading')}</p>}
       {snap.status === 'ready' && (snap.exports.length === 0 ? (
         org ? (
           <div className="flex flex-col items-center gap-1.5 rounded-md border border-dashed border-strong bg-sunken px-4 py-8 text-center">
@@ -170,7 +170,7 @@ export function ExportsSection({ store, startLabel, name }: ExportsSectionProps)
               })}
             </tbody>
           </table>
-          <p id={`${id}-note`} className="pt-2 text-label-sm text-foreground/60">{t('web.privacy.export.kept', { days: EXPORT_RETENTION_DAYS })}</p>
+          <p id={`${id}-note`} className="pt-2 text-label-sm text-foreground/65">{t('web.privacy.export.kept', { days: EXPORT_RETENTION_DAYS })}</p>
         </div>
       ))}
     </div>

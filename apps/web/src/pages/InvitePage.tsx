@@ -191,13 +191,13 @@ export default function InvitePage() {
     <PageColumn>
       {title}
       <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 rounded-md border border-border p-4 text-label-sm" data-invitation="">
-        <dt className="text-foreground/60">{t('web.invite.organisation')}</dt>
+        <dt className="text-foreground/65">{t('web.invite.organisation')}</dt>
         <dd className="min-w-0 truncate font-medium" data-invitation-org="" {...nameProps(invitation.orgName)} />
-        <dt className="text-foreground/60">{t('web.invite.invitedBy')}</dt>
+        <dt className="text-foreground/65">{t('web.invite.invitedBy')}</dt>
         <dd className="min-w-0 truncate" data-invitation-inviter="" {...nameProps(invitation.inviterName ?? t('web.invite.someone'))} />
-        <dt className="text-foreground/60">{t('web.invite.role')}</dt>
+        <dt className="text-foreground/65">{t('web.invite.role')}</dt>
         <dd>{roleLabel(invitation.role)}</dd>
-        <dt className="text-foreground/60">{t('web.invite.expires')}</dt>
+        <dt className="text-foreground/65">{t('web.invite.expires')}</dt>
         <dd><time dateTime={invitation.expiresAt}>{expires}</time></dd>
       </dl>
       {wrongEmail ? (

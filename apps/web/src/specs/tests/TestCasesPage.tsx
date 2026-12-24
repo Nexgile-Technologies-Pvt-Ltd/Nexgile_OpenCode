@@ -333,7 +333,7 @@ function CaseRows({ orgSlug, projectKey, items, rights, selected, now, onToggle,
                   {c.variants && <p className="text-foreground/70 wrap-anywhere" dir="auto" data-case-row-variants="">{markWords(c.variants, variants, t)}</p>}
                 </td>
                 <td className="py-2 pr-3"><CaseStatusBadge status={c.status} /></td>
-                <td className="py-2 pr-3">{assignee ? <span className="break-words" {...nameProps(assignee, 120)} /> : <span className="text-foreground/60">{t('specs.tests.assignee.none')}</span>}</td>
+                <td className="py-2 pr-3">{assignee ? <span className="break-words" {...nameProps(assignee, 120)} /> : <span className="text-foreground/65">{t('specs.tests.assignee.none')}</span>}</td>
                 <td className="max-w-56 py-2 pr-3"><LabelChips labels={c.labels} /></td>
                 <td className="py-2 pr-3 tabular-nums">{c.stepCount}</td>
                 <td className="whitespace-nowrap py-2" title={c.updatedAt}>{relativeTime(c.updatedAt, now, i18n.language) ?? ''}</td>

@@ -103,7 +103,7 @@ export function FilePasswordForm({ file, busy, error, onSend, onCancel }: FilePa
         aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}
         data-knowledge-password=""
       />
-      <p id={`${id}-hint`} className="text-foreground/60">{t('specs.knowledge.password.hint')}</p>
+      <p id={`${id}-hint`} className="text-foreground/65">{t('specs.knowledge.password.hint')}</p>
       {error && <p id={`${id}-error`} role="alert" className="text-destructive" data-knowledge-password-error="">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2">
         <SecondaryButton onClick={onCancel} disabled={busy}>{t('specs.knowledge.cancel')}</SecondaryButton>

@@ -182,7 +182,7 @@ function OpenCard({ questions, busy, locale, onAnswer, message, ids }: Questions
         )}
       </div>
       {check.answered === 0 && !draft.note.trim() && (
-        <p className="text-label-sm text-foreground/60" data-questions-nothing="">
+        <p className="text-label-sm text-foreground/65" data-questions-nothing="">
           {t('specs.agent.chat.questions.nothingYet')}
         </p>
       )}
@@ -213,7 +213,7 @@ function AnsweredCard({ questions, answers }: { questions: readonly AgentChatQue
           return (
             <li key={q.id} className="flex min-w-0 flex-col" data-question={q.id} data-question-answer={line.kind}>
               <span className="break-words text-label-sm font-medium">{numbered(i, q)}</span>
-              <span className={`whitespace-pre-wrap break-words text-label-sm ${line.kind === 'none' ? 'text-foreground/60' : ''}`}>
+              <span className={`whitespace-pre-wrap break-words text-label-sm ${line.kind === 'none' ? 'text-foreground/65' : ''}`}>
                 {line.kind === 'option' ? (
                   <>
                     {t('specs.agent.chat.questions.yourAnswer', { answer: line.label })}

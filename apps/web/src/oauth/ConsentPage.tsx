@@ -122,7 +122,7 @@ export default function ConsentPage(_props: ShellPageProps) {
           {scopes.map((s) => (
             <li key={s.scope} data-oauth-scope={s.scope}>
               {t(OAUTH_SCOPE_KEYS[s.scope], every)}
-              {s.granted && <span className="text-foreground/60"> {t('web.oauth.consent.alreadyAllowed')}</span>}
+              {s.granted && <span className="text-foreground/65"> {t('web.oauth.consent.alreadyAllowed')}</span>}
             </li>
           ))}
         </ul>

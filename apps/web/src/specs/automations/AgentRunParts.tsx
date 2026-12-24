@@ -85,7 +85,7 @@ function PendingCallItem({ call, canDecide, busy, deciding, problem, onApprove, 
           {t(PENDING_CALL_STATUS_KEYS[call.status])}
         </span>
         <span className="min-w-0 text-label-sm font-medium">{toolWords(call.tool, (k) => t(k))}</span>
-        <code className="break-all text-label-xs text-foreground/60">{call.tool}</code>
+        <code className="break-all text-label-xs text-foreground/65">{call.tool}</code>
       </div>
       <p className="text-label-sm text-foreground/70">
         {callIsOpen(call)
@@ -162,7 +162,7 @@ function PendingCallItem({ call, canDecide, busy, deciding, problem, onApprove, 
             className={`rounded-md border bg-background px-3 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${noteOver ? 'border-destructive' : 'border-border'}`}
             data-run-call-note-input=""
           />
-          <p id={`${id}-note-hint`} className={`text-label-sm ${noteOver ? 'text-destructive' : 'text-foreground/60'}`}>
+          <p id={`${id}-note-hint`} className={`text-label-sm ${noteOver ? 'text-destructive' : 'text-foreground/65'}`}>
             {t(noteOver ? 'specs.automations.call.noteOver' : 'specs.automations.call.noteHint', { count: formatNumber(noteChars, { locale }), max: formatNumber(AUTOMATION_LIMITS.pendingCallNoteChars, { locale }) })}
           </p>
           <div className="flex flex-wrap items-center gap-2">
@@ -220,7 +220,7 @@ export function RunConversation(p: RunConversationProps) {
       ) : (
         <>
           <p className="text-label-sm text-foreground/70">{t('specs.automations.conversation.intro')}</p>
-          {p.chat.status === 'loading' && <p className="text-label-sm text-foreground/60">{t('specs.automations.conversation.loading')}</p>}
+          {p.chat.status === 'loading' && <p className="text-label-sm text-foreground/65">{t('specs.automations.conversation.loading')}</p>}
           {p.chat.status === 'gone' && (
             <p className="text-label-sm text-foreground/70" data-run-conversation-gone="">
               {t('specs.automations.conversation.gone')}
@@ -274,8 +274,8 @@ function ConversationMessage({ message, place }: { message: AgentChatMessage; pl
   return (
     <li className="flex flex-col gap-1.5 rounded-md border border-border px-2 py-1.5" data-run-message="agent" data-answer-status={message.status}>
       <span className="text-label-xs font-medium text-foreground/70">{t('specs.automations.conversation.agent')}</span>
-      {text.trim() ? <AnswerMarkdown text={text} citations={streaming ? [] : message.citations} place={place} /> : streaming ? <p className="text-label-sm text-foreground/60">{t('specs.agent.chat.thinking')}</p> : null}
-      {message.status === 'canceled' && !problem && <p className="text-label-sm text-foreground/60">{t('specs.agent.chat.canceled')}</p>}
+      {text.trim() ? <AnswerMarkdown text={text} citations={streaming ? [] : message.citations} place={place} /> : streaming ? <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.thinking')}</p> : null}
+      {message.status === 'canceled' && !problem && <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.canceled')}</p>}
       {problem && <p className="text-label-sm text-destructive">{t(problem)}</p>}
     </li>
   )

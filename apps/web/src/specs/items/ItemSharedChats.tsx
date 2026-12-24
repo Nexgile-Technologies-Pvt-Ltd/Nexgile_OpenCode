@@ -125,7 +125,7 @@ function SharedChatRow({ share, props, onUnshare }: { share: SharedAgentChatSumm
         </div>
       </div>
       <div id={`${id}-copy`} hidden={!open}>
-        {open && copy?.status === 'loading' && <p className="text-label-sm text-foreground/60">{t('specs.workItems.sharedChats.loadingChat')}</p>}
+        {open && copy?.status === 'loading' && <p className="text-label-sm text-foreground/65">{t('specs.workItems.sharedChats.loadingChat')}</p>}
         {open && copy?.status === 'error' && (
           <div className="flex flex-wrap items-center gap-2 text-label-sm" data-shared-chat-problem="">
             <span className="text-destructive">{t(copy.problem.key, copy.problem.values)}</span>
@@ -149,7 +149,7 @@ function SharedChatRow({ share, props, onUnshare }: { share: SharedAgentChatSumm
 /** The section's list as it stands: reading, refused (with Try again), none, or the chats. */
 export function SharedChatsList({ list, props, onRetry, onUnshare }: { list: SharedChatsState; props: ItemSharedChatsProps; onRetry(): void; onUnshare(share: SharedAgentChatSummary): void }) {
   const { t } = useTranslation()
-  if (list.status === 'loading') return <p className="text-label-sm text-foreground/60">{t('specs.workItems.sharedChats.loading')}</p>
+  if (list.status === 'loading') return <p className="text-label-sm text-foreground/65">{t('specs.workItems.sharedChats.loading')}</p>
   if (list.status === 'error') {
     return (
       <div className="flex flex-wrap items-center gap-2 text-label-sm" data-item-shared-chats-problem="">

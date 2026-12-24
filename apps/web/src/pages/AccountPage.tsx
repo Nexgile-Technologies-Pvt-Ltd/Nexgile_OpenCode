@@ -153,7 +153,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
             ? { key: 'web.common.unexpectedWithId', values: { requestId: notice.requestId } }
             : { key: 'web.common.unexpected' }} />
         )}
-        {sessions.status === 'loading' && <p role="status" className="text-label-sm text-foreground/60">{t('web.shell.loading')}</p>}
+        {sessions.status === 'loading' && <p role="status" className="text-label-sm text-foreground/65">{t('web.shell.loading')}</p>}
         {sessions.status === 'failed' && (
           <div className="flex flex-col items-start gap-2">
             <Notice>{sessions.requestId ? t('web.common.unexpectedWithId', { requestId: sessions.requestId }) : t('web.common.unexpected')}</Notice>

@@ -223,7 +223,7 @@ export function CommentComposer(props: CommentComposerProps) {
       {open && <MentionPicker id={listId} candidates={candidates} active={active} onPick={pick} />}
       <PersonalDataHint text={text} onHide={(next) => update(next, next.length)} />
       <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <span className={`text-label-sm ${left < 0 ? 'text-destructive' : 'text-foreground/60'}`} aria-live="polite" data-comment-left={left}>
+        <span className={`text-label-sm ${left < 0 ? 'text-destructive' : 'text-foreground/65'}`} aria-live="polite" data-comment-left={left}>
           {left < 0 ? t('specs.comments.composer.over', { count: -left }) : left < 200 ? t('specs.comments.composer.left', { count: left }) : ''}
         </span>
         <span className="flex gap-1.5">

@@ -168,7 +168,7 @@ export function BugFiltersBar({ filters, writers, members, onFilters }: { filter
 export function BugTable({ orgSlug, projectKey, items, now, showRun = true }: { orgSlug: string; projectKey: string; items: readonly TestBugSummary[]; now: number; showRun?: boolean }) {
   const { t, i18n } = useTranslation()
   const caseNumber = (key: string) => Number(/^TC-(\d+)$/.exec(key)?.[1] ?? 0)
-  const person = (p: TestBugSummary['assignee']) => (p ? <span className="break-words" {...nameProps(p.name ?? t('specs.tests.assignee.former'), 120)} /> : <span className="text-foreground/60">{t('specs.tests.bugs.nobody')}</span>)
+  const person = (p: TestBugSummary['assignee']) => (p ? <span className="break-words" {...nameProps(p.name ?? t('specs.tests.assignee.former'), 120)} /> : <span className="text-foreground/65">{t('specs.tests.bugs.nobody')}</span>)
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[40rem] border-collapse text-left text-label-sm" data-bugs-table="">
@@ -198,7 +198,7 @@ export function BugTable({ orgSlug, projectKey, items, now, showRun = true }: { 
               <td className="py-2 pr-3" data-bug-row-reporter="">{person(bug.reporter)}</td>
               <td className="max-w-xs py-2 pr-3" data-bug-row-found="">
                 {!bug.run && !bug.case ? (
-                  <span className="text-foreground/60">{t('specs.tests.bugs.foundNowhere')}</span>
+                  <span className="text-foreground/65">{t('specs.tests.bugs.foundNowhere')}</span>
                 ) : (
                   <span className="flex flex-col gap-0.5">
                     {showRun && bug.run && (

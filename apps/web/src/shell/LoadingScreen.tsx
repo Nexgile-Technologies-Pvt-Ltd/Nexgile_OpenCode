@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 export function LoadingScreen({ label }: { label?: string }) {
   const { t } = useTranslation()
   return (
-    <div role="status" aria-live="polite" className="flex h-full flex-col items-center justify-center gap-3 font-sans text-foreground/50">
+    <div role="status" aria-live="polite" className="flex h-full flex-col items-center justify-center gap-3 font-sans text-foreground/65">
       <Spinner className="text-lg" />
       <p className="text-label-sm">{label ?? t('web.shell.loading')}</p>
     </div>

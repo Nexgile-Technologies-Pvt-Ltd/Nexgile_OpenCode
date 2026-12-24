@@ -205,7 +205,7 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
                     {skill.description ? (
                       <p className="line-clamp-3 break-words text-label-sm text-muted-foreground" data-skill-description="">{skill.description}</p>
                     ) : (
-                      <p className="text-label-sm italic text-foreground/60">{t('specs.skills.page.noDescription')}</p>
+                      <p className="text-label-sm italic text-foreground/65">{t('specs.skills.page.noDescription')}</p>
                     )}
                     {skill.rules.length > 0 && (
                       <p className="text-label-sm text-foreground/80" data-skill-rules={skill.rules.join(' ')}>

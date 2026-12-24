@@ -92,7 +92,7 @@ function ProjectsToTick({ draft, orgId, client, busy, shared, onChange }: Requir
                 data-project-tick={project.key}
               />
               <label htmlFor={`${id}-${project.id}`} className="min-w-0 cursor-pointer wrap-anywhere">
-                {project.name} <span className="text-foreground/60">{project.key}</span>
+                {project.name} <span className="text-foreground/65">{project.key}</span>
                 {project.archived && <span className="text-foreground/70"> {t('specs.knowledge.sharing.archived')}</span>}
               </label>
             </li>

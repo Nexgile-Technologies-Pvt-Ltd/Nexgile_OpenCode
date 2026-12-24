@@ -206,7 +206,7 @@ export function SkillPanel({ ctx }: { ctx: SpecDocumentContext }) {
               <option key={category} value={category}>{t(SKILL_CATEGORY_KEYS[category].label)}</option>
             ))}
           </select>
-          <p id={`${id}-category-hint`} className="text-foreground/60">{t(SKILL_CATEGORY_KEYS[fm.category].hint)}</p>
+          <p id={`${id}-category-hint`} className="text-foreground/65">{t(SKILL_CATEGORY_KEYS[fm.category].hint)}</p>
         </div>
         <div className="flex flex-col gap-1">
           <label htmlFor={`${id}-description`} className="font-medium">{t('specs.skills.fields.description')}</label>
@@ -228,8 +228,8 @@ export function SkillPanel({ ctx }: { ctx: SpecDocumentContext }) {
             }}
             data-skill-field="description"
           />
-          <p id={`${id}-description-hint`} className="text-foreground/60">{t('specs.skills.fields.descriptionHint')}</p>
-          <p id={`${id}-description-count`} className={chars > MAX_SKILL_DESCRIPTION_CHARS ? 'text-destructive' : 'text-foreground/60'} data-skill-description-count={chars}>
+          <p id={`${id}-description-hint`} className="text-foreground/65">{t('specs.skills.fields.descriptionHint')}</p>
+          <p id={`${id}-description-count`} className={chars > MAX_SKILL_DESCRIPTION_CHARS ? 'text-destructive' : 'text-foreground/65'} data-skill-description-count={chars}>
             {t('specs.skills.fields.descriptionCount', { count: chars, chars: formatNumber(chars, { locale }), max: formatNumber(MAX_SKILL_DESCRIPTION_CHARS, { locale }) })}
           </p>
           {descriptionError && <p id={`${id}-description-error`} className="text-destructive" data-skill-issue={issues.find(i => i.startsWith('description'))}>{descriptionError}</p>}
@@ -237,7 +237,7 @@ export function SkillPanel({ ctx }: { ctx: SpecDocumentContext }) {
       </fieldset>
       <section aria-labelledby={`${id}-rules`} className="flex flex-col gap-1" data-skill-rules={rules.join(' ')} data-skill-rules-default={byDefault ? '' : undefined}>
         <h3 id={`${id}-rules`} className="font-medium">{t('specs.skills.rules.title')}</h3>
-        <p className="text-foreground/60">{t('specs.skills.rules.hint')}</p>
+        <p className="text-foreground/65">{t('specs.skills.rules.hint')}</p>
         <p data-skill-rules-text="">
           {rules.length === 0
             ? t('specs.skills.rules.none')
@@ -308,7 +308,7 @@ function SkillRulesDialog({ current, failure, onClose, onSave }: { current: read
             />
             <div className="flex flex-col">
               <label htmlFor={`${id}-${action}`} className="text-label-sm">{t(SKILL_RULE_KEYS[action].label)}</label>
-              <span id={`${id}-${action}-hint`} className="text-label-sm text-foreground/60">{t(SKILL_RULE_KEYS[action].hint)}</span>
+              <span id={`${id}-${action}-hint`} className="text-label-sm text-foreground/65">{t(SKILL_RULE_KEYS[action].hint)}</span>
             </div>
           </div>
         ))}

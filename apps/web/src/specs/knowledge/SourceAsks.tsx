@@ -160,7 +160,7 @@ export function SourceAskRow({ ask, orgId, sources, client, locale, onShared, on
   return (
     <li className="flex min-w-0 flex-col gap-2 p-3 text-label-sm sm:p-4" data-knowledge-asked-by={project.key}>
       <h3 id={`${id}-project`} className="min-w-0 break-words text-label font-medium">
-        {project.name} <span className="font-normal text-foreground/60">{project.key}</span>
+        {project.name} <span className="font-normal text-foreground/65">{project.key}</span>
       </h3>
       <p className="text-foreground/70">{ask.askedBy ? t('specs.knowledge.shared.ask.askedBy', { person: ask.askedBy, when }) : t('specs.knowledge.shared.ask.asked', { when })}</p>
       <p className="whitespace-pre-wrap wrap-anywhere">{ask.note}</p>

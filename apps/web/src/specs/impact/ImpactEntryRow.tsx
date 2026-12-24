@@ -26,7 +26,7 @@ function MarkLine({ mark }: { mark: ImpactMark }) {
   const { t } = useTranslation()
   const values = { person: mark.isMine ? t('specs.impact.mark.you') : nameOf(mark.byName, t('specs.approvals.someone')), when: formatDateTime(mark.at), reason: mark.reason ?? '' }
   return (
-    <li className={`whitespace-pre-wrap wrap-anywhere ${mark.isChanged ? 'text-foreground/60' : ''}`} data-impact-mark={mark.mark} data-impact-mark-changed={mark.isChanged ? '' : undefined}>
+    <li className={`whitespace-pre-wrap wrap-anywhere ${mark.isChanged ? 'text-foreground/65' : ''}`} data-impact-mark={mark.mark} data-impact-mark-changed={mark.isChanged ? '' : undefined}>
       {t(mark.mark === 'looked_at' ? 'specs.impact.mark.lookedAt' : 'specs.impact.mark.notAffected', values)}
       {mark.isChanged && ` ${t('specs.impact.mark.changed')}`}
     </li>

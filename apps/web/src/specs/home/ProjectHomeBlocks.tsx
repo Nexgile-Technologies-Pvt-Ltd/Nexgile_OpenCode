@@ -148,7 +148,7 @@ export function HomeAsk({ place, prompts, onAsk, onPrompt }: HomeAskProps) {
             className="min-h-[3.5rem] w-full min-w-0 resize-y rounded-md border border-border bg-background px-3 py-2 text-label focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-home-question=""
           />
-          <p id={hintId} className={`text-label-sm ${tooLong ? 'text-destructive' : 'text-foreground/60'}`} data-home-question-hint="">
+          <p id={hintId} className={`text-label-sm ${tooLong ? 'text-destructive' : 'text-foreground/65'}`} data-home-question-hint="">
             {tooLong ? t('specs.project.ask.tooLong', { chars: formatNumber(chars, { locale }), max: formatNumber(AGENT_CHAT_LIMITS.messageChars, { locale }) }) : t('specs.project.ask.hint')}
           </p>
         </div>
@@ -203,7 +203,7 @@ export function ContinueView({ entries, now, locale }: { entries: readonly Recen
                     <span className="sr-only">{t(entry.kind === 'document' ? 'specs.project.continue.document' : 'specs.project.continue.workItem')}: </span>
                     <span {...nameProps(entry.label, 300)} />
                   </ShellLink>
-                  <span className="text-foreground/60">
+                  <span className="text-foreground/65">
                     <time dateTime={new Date(entry.at).toISOString()}>{relativeTime(new Date(entry.at).toISOString(), now, locale) ?? ''}</time>
                   </span>
                 </li>

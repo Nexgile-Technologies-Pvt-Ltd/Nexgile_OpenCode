@@ -185,7 +185,7 @@ export function TestRunsView(props: TestRunsViewProps) {
                       {run.variant.length > 0 && <p className="break-words text-foreground/70" dir="auto" data-run-row-variant={run.variant.join(',')}>{oneName(run.variant, props.variants ?? [])}</p>}
                     </td>
                     <td className="py-2 pr-3"><RunStatusBadge status={run.status} /></td>
-                    <td className="py-2 pr-3">{run.owner ? <span className="break-words" {...nameProps(run.owner.name ?? t('specs.tests.assignee.former'), 120)} /> : <span className="text-foreground/60">{t('specs.tests.run.noOwner')}</span>}</td>
+                    <td className="py-2 pr-3">{run.owner ? <span className="break-words" {...nameProps(run.owner.name ?? t('specs.tests.assignee.former'), 120)} /> : <span className="text-foreground/65">{t('specs.tests.run.noOwner')}</span>}</td>
                     <td className="min-w-44 py-2 pr-3"><RunCounts counts={run.counts} compact /></td>
                     <td className="whitespace-nowrap py-2" title={run.createdAt}>{relativeTime(run.createdAt, props.now, i18n.language) ?? ''}</td>
                   </tr>

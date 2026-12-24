@@ -205,7 +205,7 @@ export function StatusesSettingsView({ list, draft, canManage, busy = null, prob
                       )}
                     </div>
                     {canManage && left < 10 && (
-                      <p id={`${fieldId}-left`} className={`text-label-sm ${left < 0 ? 'text-destructive' : 'text-foreground/60'}`} data-status-left={left}>
+                      <p id={`${fieldId}-left`} className={`text-label-sm ${left < 0 ? 'text-destructive' : 'text-foreground/65'}`} data-status-left={left}>
                         {left < 0 ? t('specs.workItems.statuses.charsOver', { count: -left }) : t('specs.workItems.statuses.charsLeft', { count: left })}
                       </p>
                     )}

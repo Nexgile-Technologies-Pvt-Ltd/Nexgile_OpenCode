@@ -98,7 +98,7 @@ export function ReleaseStates({ orgId, releaseId, section, client, mark = null, 
 
   const row = (e: Entry) => (isMarked(e) ? { ref: marked, tabIndex: -1, className: 'bg-accent-tint outline-2 outline-accent', 'aria-current': true as const } : {})
   const specTitle = (specId: string | undefined) => (specId ? ([...documents.values()].find((d) => d.spec?.id === specId)?.spec?.title ?? '') : '')
-  const none = <span className="text-foreground/60">{t('specs.releases.view.none')}</span>
+  const none = <span className="text-foreground/65">{t('specs.releases.view.none')}</span>
 
   if (state.items.length === 0 && state.loading) return <SkeletonRows rows={5} label={t('specs.releases.view.loading')} />
   return (

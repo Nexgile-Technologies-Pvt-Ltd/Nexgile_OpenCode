@@ -69,7 +69,7 @@ export function SharedOnList({ list, place, now, locale, unsharing, busy, onRetr
   onFollow(): void
 }) {
   const { t } = useTranslation()
-  if (list.status === 'loading') return <p className="text-label-sm text-foreground/60">{t('specs.agent.chat.share.loading')}</p>
+  if (list.status === 'loading') return <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.share.loading')}</p>
   if (list.status === 'error') {
     return (
       <div className="flex flex-wrap items-center gap-2 text-label-sm" data-chat-share-list-problem="">
@@ -80,7 +80,7 @@ export function SharedOnList({ list, place, now, locale, unsharing, busy, onRetr
       </div>
     )
   }
-  if (list.items.length === 0) return <p className="text-label-sm text-foreground/60" data-chat-share-none="">{t('specs.agent.chat.share.none')}</p>
+  if (list.items.length === 0) return <p className="text-label-sm text-foreground/65" data-chat-share-none="">{t('specs.agent.chat.share.none')}</p>
   return (
     <ul className="flex flex-col gap-1.5">
       {list.items.map((s) => {
@@ -94,7 +94,7 @@ export function SharedOnList({ list, place, now, locale, unsharing, busy, onRetr
             ) : (
               <span className="min-w-0 flex-1 break-words">{name}</span>
             )}
-            <time dateTime={s.sharedAt} className="text-foreground/60">
+            <time dateTime={s.sharedAt} className="text-foreground/65">
               {t('specs.agent.chat.share.sharedAt', { when: relativeTime(s.sharedAt, now, locale) ?? '' })}
             </time>
             <SecondaryButton className="h-7 px-2 text-label-sm" disabled={unsharing !== null || busy} onClick={() => onUnshare(s)} aria-label={t('specs.agent.chat.share.unshareFrom', { key: s.item.key })} data-chat-unshare="">
@@ -225,7 +225,7 @@ export function ShareChatDialog({ source, chatId, place, now, locale, onClose, o
           className="h-8 w-48 max-w-full rounded-md border border-border bg-background px-2 font-mono text-label-sm"
           data-chat-share-item=""
         />
-        <p id={`${id}-hint`} className={`text-label-sm ${typed && !key ? 'text-destructive' : 'text-foreground/60'}`} data-chat-share-hint="">
+        <p id={`${id}-hint`} className={`text-label-sm ${typed && !key ? 'text-destructive' : 'text-foreground/65'}`} data-chat-share-hint="">
           {t(hint, { key })}
         </p>
       </div>

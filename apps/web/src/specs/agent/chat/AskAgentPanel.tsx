@@ -197,7 +197,7 @@ function FileChip({ file, locale, onRemove }: { file: DraftFile; locale: string;
       <span className="min-w-0 max-w-[14rem] truncate font-medium" title={file.name} data-chat-file-name="">
         {file.name}
       </span>
-      <span className="text-foreground/60">{formatBytes(file.sizeBytes, { locale })}</span>
+      <span className="text-foreground/65">{formatBytes(file.sizeBytes, { locale })}</span>
       <span className={bad ? 'text-destructive' : 'text-foreground/70'} data-chat-file-status="">
         {t(fileStatusKey(file), { percent: formatNumber(file.percent, { locale }) })}
       </span>
@@ -231,7 +231,7 @@ function BoxChips({ state, locale, onRemoveReference, onRemoveFile }: { state: C
           data-chat-ref={r.ref.kind}
           {...(r.gone ? { 'data-chat-ref-gone': '' } : {})}
         >
-          <span className="shrink-0 text-foreground/60">{t(referenceKindKey(r.kind))}</span>
+          <span className="shrink-0 text-foreground/65">{t(referenceKindKey(r.kind))}</span>
           <span className="min-w-0 max-w-[16rem] truncate" title={r.label}>
             {r.label}
           </span>
@@ -268,7 +268,7 @@ function SentChips({ message, props }: { message: AgentChatMessage; props: AskAg
       {refs.map((r, i) => {
         const href = messageRefHref(r, props.place)
         const label = messageRefLabel(r)
-        const kind = <span className="shrink-0 text-foreground/60">{t(referenceKindKey(messageRefKind(r)))}</span>
+        const kind = <span className="shrink-0 text-foreground/65">{t(referenceKindKey(messageRefKind(r)))}</span>
         return (
           <li key={`r${i}`} className={chip} data-chat-sent-ref={r.kind}>
             {kind}
@@ -286,7 +286,7 @@ function SentChips({ message, props }: { message: AgentChatMessage; props: AskAg
       })}
       {files.map((f) => (
         <li key={f.id} className={`${chip} flex-wrap`} data-chat-sent-file="">
-          <span className="shrink-0 text-foreground/60">{t('specs.agent.chat.refs.kind.file')}</span>
+          <span className="shrink-0 text-foreground/65">{t('specs.agent.chat.refs.kind.file')}</span>
           {props.orgId ? (
             <a href={attachmentFileHref(props.orgId, message.chatId, f)} target="_blank" rel="noopener noreferrer" className="min-w-0 truncate text-accent underline-offset-2 hover:underline" title={f.name} data-chat-sent-file-link="">
               {f.name}
@@ -296,7 +296,7 @@ function SentChips({ message, props }: { message: AgentChatMessage; props: AskAg
               {f.name}
             </span>
           )}
-          <span className="shrink-0 text-foreground/60">{formatBytes(f.sizeBytes, { locale: props.locale })}</span>
+          <span className="shrink-0 text-foreground/65">{formatBytes(f.sizeBytes, { locale: props.locale })}</span>
           <ReadingNoteLine name={f.name} report={f.readingReport} className="basis-full" />
         </li>
       ))}
@@ -853,9 +853,9 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
       {text.trim() ? (
         <AnswerMarkdown text={text} citations={streaming ? [] : message.citations} place={props.place} diagrams={!streaming} {...(props.onCiteHere ? { onCiteHere: props.onCiteHere } : {})} />
       ) : streaming && !isGettingCode(message) ? (
-        <p className="text-label-sm text-foreground/60">{t('specs.agent.chat.thinking')}</p>
+        <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.thinking')}</p>
       ) : null}
-      {message.status === 'canceled' && !problem && <p className="text-label-sm text-foreground/60">{t('specs.agent.chat.canceled')}</p>}
+      {message.status === 'canceled' && !problem && <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.canceled')}</p>}
       {problem && (
         <p className="text-label-sm text-destructive" data-answer-problem={message.errorCode ?? ''}>
           {t(problem)}
@@ -890,7 +890,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
         </p>
       )}
       {!streaming && message.model && (
-        <p className="text-label-sm text-foreground/60" data-answer-model="">
+        <p className="text-label-sm text-foreground/65" data-answer-model="">
           {t('specs.agent.chat.model.answeredWith', { model: message.model })}
         </p>
       )}
@@ -1116,7 +1116,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
             {open?.title || t('specs.agent.chat.untitled')}
           </span>
           {open?.archivedAt && (
-            <span className="shrink-0 rounded border border-border px-1 text-label-sm text-foreground/60" data-chat-title-archived="">
+            <span className="shrink-0 rounded border border-border px-1 text-label-sm text-foreground/65" data-chat-title-archived="">
               {t('specs.agent.chat.history.archived')}
             </span>
           )}
@@ -1157,7 +1157,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
         </p>
       )}
       {state.opening ? (
-        <p className="text-label-sm text-foreground/60">{t('specs.agent.chat.loading')}</p>
+        <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.loading')}</p>
       ) : (
         <ol className="flex flex-col gap-2" aria-label={t('specs.agent.chat.messages')} data-chat-messages="">
           {inChatOrder(state.messages).map((m) => (
@@ -1220,7 +1220,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
               </p>
             ))}
           </div>
-          <p id={hintId} className={`text-label-sm ${tooLong ? 'text-destructive' : 'text-foreground/60'}`}>
+          <p id={hintId} className={`text-label-sm ${tooLong ? 'text-destructive' : 'text-foreground/65'}`}>
             {t(tooLong ? 'specs.agent.chat.tooLong' : 'specs.agent.chat.hint', { count: formatNumber(chars, { locale: props.locale }), max: formatNumber(AGENT_CHAT_LIMITS.messageChars, { locale: props.locale }) })}
             {waiting && <> {t('specs.agent.chat.files.wait')}</>}
             {gone && <> {t('specs.agent.chat.refs.removeGone')}</>}

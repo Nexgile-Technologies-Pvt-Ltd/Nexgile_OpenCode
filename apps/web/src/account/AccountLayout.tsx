@@ -169,7 +169,7 @@ export default function AccountLayout({ params }: ShellPageProps) {
       </label>
 
       <div role="tabpanel" id="account-panel" aria-labelledby={`account-tab-${active.id}`} className="flex min-w-0 flex-col gap-4 sm:gap-6" data-account-panel={active.id}>
-        <Suspense fallback={<p role="status" className="text-label-sm text-foreground/60">{t('web.notifications.loading')}</p>}>
+        <Suspense fallback={<p role="status" className="text-label-sm text-foreground/65">{t('web.notifications.loading')}</p>}>
           <ScrollDialogBodyContext.Provider value={true}>
             <Tab />
           </ScrollDialogBodyContext.Provider>

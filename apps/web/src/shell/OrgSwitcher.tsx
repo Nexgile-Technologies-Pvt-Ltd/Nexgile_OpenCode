@@ -103,7 +103,8 @@ export function OrgSwitcher() {
   const organisations = organisationsOf(memberships)
   // A personal space is named by the word for it and has no role to show (ADR 0014)
   const currentName = current ? spaceName(current, t) : (guestOf?.name ?? '')
-  const label = currentName ? shortName(currentName, 40) : t('web.orgs.switcher.choose')
+  // The whole name: the button cuts it to its width, and what is read out holds what is seen
+  const label = currentName || t('web.orgs.switcher.choose')
   const role = guestOf ? t('web.guest.switcher.guest') : current && !current.personal ? roleLabel(current.role) : null
   const SpaceIcon = current?.personal ? UserRound : Building2
   return (

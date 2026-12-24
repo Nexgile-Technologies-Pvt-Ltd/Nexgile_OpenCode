@@ -28,6 +28,12 @@ html, body {
   overflow: hidden;
 }
 
+/* `#root` is fixed, so without this the body has no height. A checker of accessibility takes what is in a clipped box
+ * without a height for hidden, and says nothing of its colours. */
+html, body {
+  height: 100%;
+}
+
 html {
   --webui-css-zoom: 1;
 }
@@ -43,6 +49,11 @@ html {
   ):not(:disabled, [aria-disabled="true"], [data-disabled]),
   input[type="file"]:not(:disabled, [aria-disabled="true"])::file-selector-button {
     cursor: pointer;
+  }
+
+  /* A line with a tick box or a round button is at least 24 px high, so that a finger meets one of them */
+  label:has(> input[type="checkbox"], > input[type="radio"]) {
+    min-height: 1.5rem;
   }
 }
 

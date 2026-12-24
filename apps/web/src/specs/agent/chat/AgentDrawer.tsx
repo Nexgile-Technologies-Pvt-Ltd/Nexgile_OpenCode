@@ -107,7 +107,7 @@ function ContextChip({ chip, removed }: { chip: AgentTarget | null; removed: Age
   return (
     <div className="flex min-w-0 flex-col gap-1" data-agent-chip={chip.context.kind}>
       <div className="flex min-w-0 max-w-full items-center gap-1 self-start rounded-full border border-border bg-foreground/[0.03] py-0.5 pl-2 pr-0.5 text-label-sm">
-        <span className="shrink-0 text-foreground/60">{t('specs.agent.drawer.about')}</span>
+        <span className="shrink-0 text-foreground/65">{t('specs.agent.drawer.about')}</span>
         <span className="min-w-0 truncate font-medium" title={chip.label} data-agent-chip-label="">
           {chip.label}
         </span>
@@ -123,7 +123,7 @@ function ContextChip({ chip, removed }: { chip: AgentTarget | null; removed: Age
       </div>
       {chip.quote && (
         <p className="min-w-0 break-words pl-2 text-label-sm text-foreground/80">
-          <span className="text-foreground/60">{t('specs.agent.drawer.selected')} </span>
+          <span className="text-foreground/65">{t('specs.agent.drawer.selected')} </span>
           <span className="italic" data-agent-chip-quote="">
             “{chip.quote}”
           </span>

@@ -74,7 +74,7 @@ export default function UnsubscribePage() {
 
   let body
   if (state.step === 'loading') {
-    body = <p role="status" className="text-label-sm text-foreground/60">{t('web.notifications.loading')}</p>
+    body = <p role="status" className="text-label-sm text-foreground/65">{t('web.notifications.loading')}</p>
   } else if (state.step === 'confirm' || state.step === 'sending') {
     // The type's title reads as it does in that space too (ADR 0014)
     const question = questionOf(state.description, key => t(key, spaceWording(state.description)))

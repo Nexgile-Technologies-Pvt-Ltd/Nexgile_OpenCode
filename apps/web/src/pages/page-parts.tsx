@@ -62,7 +62,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
           {input}
         </div>
       ) : input}
-      {hint && <p id={`${id}-hint`} className="break-words text-label-sm text-foreground/60">{hint}</p>}
+      {hint && <p id={`${id}-hint`} className="break-words text-label-sm text-foreground/65">{hint}</p>}
       {error && <p id={`${id}-error`} className="text-label-sm text-destructive">{error}</p>}
     </div>
   )

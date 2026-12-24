@@ -104,7 +104,7 @@ export default function ApiTokensPage() {
         <span className="break-words">
           <span className="mr-1 text-tertiary xl:hidden">{t('web.settings.apiTokens.createdBy')}</span>
           {personName(token.createdBy) ?? t(namelessKey(token))}
-          {!token.creatorIsMember && personName(token.createdBy) && <span className="block text-foreground/60">{t('web.settings.apiTokens.creatorLeft')}</span>}
+          {!token.creatorIsMember && personName(token.createdBy) && <span className="block text-foreground/65">{t('web.settings.apiTokens.creatorLeft')}</span>}
         </span>
       ),
     },
@@ -276,7 +276,7 @@ function RoleSelect({ value, roles, onChange, error }: { value: ServiceTokenRole
       >
         {roles.map(role => <option key={role} value={role}>{t(TOKEN_ROLE_KEYS[role])}</option>)}
       </select>
-      <p id={`${id}-role-hint`} className="text-label-sm text-foreground/60">{t('web.settings.apiTokens.roleHint')}</p>
+      <p id={`${id}-role-hint`} className="text-label-sm text-foreground/65">{t('web.settings.apiTokens.roleHint')}</p>
       {error && <p id={`${id}-role-error`} className="text-label-sm text-destructive" data-create-token-role-error="">{error}</p>}
     </div>
   )

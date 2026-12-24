@@ -44,7 +44,7 @@ export function ImportedCode({ text, marked, truncated = false }: { text: string
       {marked && from === null && <p className="text-label-sm" data-database-not-marked={marked.from}>{t(truncated ? 'specs.database.file.lineCut' : 'specs.database.file.lineMissing', { line: formatNumber(marked.from), lines: formatNumber(lines.count) })}</p>}
       <div dir="ltr" className="relative flex min-w-0 overflow-hidden rounded-md border border-border bg-background font-mono text-label-sm" style={{ lineHeight: `${LINE}px` }}>
         {from !== null && <div ref={mark} aria-hidden="true" className="pointer-events-none absolute inset-x-0 border-s-2 border-accent bg-accent/10" style={{ top: (from - 1) * LINE + 8, height: (to! - from + 1) * LINE }} />}
-        <pre aria-hidden="true" className="shrink-0 border-e border-border px-2 py-2 text-end text-foreground/60 select-none" style={{ lineHeight: 'inherit' }}>{numbers}</pre>
+        <pre aria-hidden="true" className="shrink-0 border-e border-border px-2 py-2 text-end text-foreground/65 select-none" style={{ lineHeight: 'inherit' }}>{numbers}</pre>
         {/* the code scrolls sideways, so the keyboard must reach it */}
         <pre tabIndex={0} role="region" aria-label={t('specs.database.file.code')} className="min-w-0 flex-1 overflow-x-auto px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset" style={{ lineHeight: 'inherit', tabSize: 4 }} data-database-code="">{lines.code}</pre>
       </div>
@@ -68,11 +68,11 @@ export function ImportedChanges({ before, after }: { before: string; after: stri
           <tbody>
             {shown.map((r, i) =>
               r === null ? (
-                <tr key={i} className="border-y border-border text-foreground/60"><td colSpan={4} className="px-2">…</td></tr>
+                <tr key={i} className="border-y border-border text-foreground/65"><td colSpan={4} className="px-2">…</td></tr>
               ) : (
                 <tr key={i} className={r.kind === 'added' ? 'bg-success/10' : r.kind === 'removed' ? 'bg-destructive/10' : ''} data-database-change={r.kind}>
-                  <td aria-hidden="true" className="w-px px-2 text-end text-foreground/60 tabular-nums select-none">{r.oldNo ?? ''}</td>
-                  <td aria-hidden="true" className="w-px px-2 text-end text-foreground/60 tabular-nums select-none">{r.newNo ?? ''}</td>
+                  <td aria-hidden="true" className="w-px px-2 text-end text-foreground/65 tabular-nums select-none">{r.oldNo ?? ''}</td>
+                  <td aria-hidden="true" className="w-px px-2 text-end text-foreground/65 tabular-nums select-none">{r.newNo ?? ''}</td>
                   <td className="w-px px-1 select-none">
                     <span aria-hidden="true">{r.kind === 'added' ? '+' : r.kind === 'removed' ? '-' : ''}</span>
                     {r.kind !== 'same' && <span className="sr-only">{t(r.kind === 'added' ? 'specs.database.file.addedLine' : 'specs.database.file.removedLine')}</span>}

@@ -365,7 +365,7 @@ function ExecutionRows({ items, tick, selected, now, onToggle, onOpen }: { items
                   <span className="ml-2 rounded bg-foreground/[0.06] px-1 text-foreground/70" data-execution-row-changed="">{e.caseDeleted ? t('specs.tests.run.caseDeletedShort') : t('specs.tests.run.caseChangedShort')}</span>
                 )}
               </td>
-              <td className="py-2 pr-3">{e.tester ? <span className="break-words" {...nameProps(e.tester.name ?? t('specs.tests.assignee.former'), 120)} /> : <span className="text-foreground/60">{t('specs.tests.run.noTester')}</span>}</td>
+              <td className="py-2 pr-3">{e.tester ? <span className="break-words" {...nameProps(e.tester.name ?? t('specs.tests.assignee.former'), 120)} /> : <span className="text-foreground/65">{t('specs.tests.run.noTester')}</span>}</td>
               <td className="py-2 pr-3">
                 <span className="flex flex-wrap items-center gap-1.5">
                   <ResultBadge result={e.result} />

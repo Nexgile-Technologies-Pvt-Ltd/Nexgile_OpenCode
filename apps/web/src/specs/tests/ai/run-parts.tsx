@@ -52,7 +52,7 @@ export function CountsLine({ counts }: { counts: AiTestCounts }) {
 /** A count with its share of 100; a dash with words where the run does not say it. */
 function Share({ n, cases, up = false }: { n: number | null; cases: number; up?: boolean }) {
   const { t } = useTranslation()
-  if (n === null) return <span className="text-foreground/60"><span aria-hidden="true">–</span><span className="sr-only">{t('specs.ai.sets.notSaid')}</span></span>
+  if (n === null) return <span className="text-foreground/65"><span aria-hidden="true">–</span><span className="sr-only">{t('specs.ai.sets.notSaid')}</span></span>
   return <>{t('specs.ai.sets.share', { n: formatNumber(n), share: up ? shareUp(n, cases) : rightShare({ cases, right: n }) })}</>
 }
 

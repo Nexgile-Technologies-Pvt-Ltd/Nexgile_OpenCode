@@ -239,7 +239,7 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
                   <td className="py-2 pr-3">{t(SOURCE_KEYS[item.source])}</td>
                   <td className="py-2 pr-3"><StatusBadge status={item.status} /></td>
                   <td className="py-2 pr-3">
-                    {item.theme ? <ShellLink href={themePath(orgSlug, projectKey, item.theme.key)} className="break-words underline-offset-2 hover:underline">{item.theme.title}</ShellLink> : <span className="text-foreground/60">{t('specs.feedback.filters.noTheme')}</span>}
+                    {item.theme ? <ShellLink href={themePath(orgSlug, projectKey, item.theme.key)} className="break-words underline-offset-2 hover:underline">{item.theme.title}</ShellLink> : <span className="text-foreground/65">{t('specs.feedback.filters.noTheme')}</span>}
                   </td>
                   <td className="whitespace-nowrap py-2" title={item.createdAt}>{relativeTime(item.createdAt, now, i18n.language)}</td>
                 </tr>

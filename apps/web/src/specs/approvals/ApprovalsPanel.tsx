@@ -105,7 +105,7 @@ export function ApprovalsHistory({ approvals, now, impactHref }: { approvals: Sp
           {entry.impact && <KeptImpact impact={entry.impact} href={impactHref?.(entry.impact.approvalId) ?? null} />}
           {entry.contracts?.map((contract) => <ApprovedContractLine key={contract.documentId} contract={contract} />)}
           {entry.text && <p className="whitespace-pre-wrap break-words text-foreground/80" data-history-text="">“{entry.text}”</p>}
-          <time dateTime={entry.at} title={formatDateTime(entry.at, { locale: i18n.language || 'en' })} className="text-foreground/60">{relativeTime(entry.at, now, i18n.language || 'en') ?? ''}</time>
+          <time dateTime={entry.at} title={formatDateTime(entry.at, { locale: i18n.language || 'en' })} className="text-foreground/65">{relativeTime(entry.at, now, i18n.language || 'en') ?? ''}</time>
         </li>
       ))}
     </ol>

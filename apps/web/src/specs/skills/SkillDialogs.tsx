@@ -815,7 +815,7 @@ export function AddLibrarySkillDialog({ orgId, projectId, client, libraryHref, o
               <div className="flex min-w-0 flex-col gap-1">
                 <span className="break-all font-mono font-medium">{item.name}</span>
                 <span className="text-label-sm text-foreground/70">{t('specs.skills.page.addLibraryVersion', { version: item.version })}</span>
-                {item.description ? <p className="line-clamp-3 break-words text-label-sm">{item.description}</p> : <p className="text-label-sm italic text-foreground/60">{t('specs.skills.page.noDescription')}</p>}
+                {item.description ? <p className="line-clamp-3 break-words text-label-sm">{item.description}</p> : <p className="text-label-sm italic text-foreground/65">{t('specs.skills.page.noDescription')}</p>}
               </div>
               <SecondaryButton onClick={() => void add(item)} disabled={busy !== null} aria-disabled={busy !== null} aria-label={t('specs.skills.page.addLibraryOf', { name: item.name })} data-library-offer-add="">
                 {t('specs.skills.page.addBuiltinAdd')}

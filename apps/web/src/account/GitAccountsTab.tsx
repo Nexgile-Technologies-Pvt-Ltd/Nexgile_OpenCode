@@ -117,7 +117,7 @@ export default function GitAccountsTab() {
           </Notice>
         )}
 
-        {state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/60">{t('web.shell.loading')}</p>}
+        {state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/65">{t('web.shell.loading')}</p>}
         {state.status === 'failed' && (
           <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
             <span className="flex-1">{t(state.problem.key, state.problem.values)}</span>

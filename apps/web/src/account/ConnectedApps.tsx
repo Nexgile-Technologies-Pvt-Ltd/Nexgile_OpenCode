@@ -80,7 +80,7 @@ export default function ConnectedApps() {
     <div data-connected-apps="">
       <SettingsCard id={`${id}-heading`} title={t('web.oauth.connectedApps.heading')} subtitle={t('web.oauth.connectedApps.intro')} icon={Plug}>
 
-        {state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/60">{t('web.notifications.loading')}</p>}
+        {state.status === 'loading' && <p role="status" className="text-label-sm text-foreground/65">{t('web.notifications.loading')}</p>}
         {state.status === 'failed' && (
           <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
             <span className="flex-1">{t(state.problem.key, state.problem.values)}</span>
@@ -114,11 +114,11 @@ export default function ConnectedApps() {
                         <li key={scope} data-connected-app-scope={scope}>{t(OAUTH_SCOPE_KEYS[scope], every)}</li>
                       ))}
                     </ul>
-                    <p className="text-foreground/60">
+                    <p className="text-foreground/65">
                       {t('web.oauth.connectedApps.dates', { connected: day(grant.createdAt), lastUsed: day(grant.lastUsedAt) })}
                     </p>
                     {grant.lastClientInfo?.userAgent && (
-                      <p className="break-all text-foreground/60" data-connected-app-agent="">{t('web.oauth.connectedApps.lastSeenAs', { agent: grant.lastClientInfo.userAgent })}</p>
+                      <p className="break-all text-foreground/65" data-connected-app-agent="">{t('web.oauth.connectedApps.lastSeenAs', { agent: grant.lastClientInfo.userAgent })}</p>
                     )}
                   </div>
                   <SecondaryButton

@@ -107,7 +107,7 @@ export function useSignInMethods(): SignInMethods | null {
 /** "or" between two ways in. */
 export function OrDivider({ children }: { children: string }) {
   return (
-    <div className="flex items-center gap-3 text-label-sm text-foreground/60" role="separator">
+    <div className="flex items-center gap-3 text-label-sm text-foreground/65" role="separator">
       <span className="h-px flex-1 bg-border" aria-hidden="true" />
       {children}
       <span className="h-px flex-1 bg-border" aria-hidden="true" />

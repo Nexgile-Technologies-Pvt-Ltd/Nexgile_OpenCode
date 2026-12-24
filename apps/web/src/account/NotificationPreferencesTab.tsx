@@ -131,7 +131,7 @@ export default function NotificationPreferencesTab() {
         )}
       </SettingsCard>
 
-      {snap.status === 'loading' && <p role="status" className="text-label-sm text-foreground/60">{t('web.notifications.loading')}</p>}
+      {snap.status === 'loading' && <p role="status" className="text-label-sm text-foreground/65">{t('web.notifications.loading')}</p>}
       {snap.status === 'error' && (
         <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
           <span className="flex-1">{t('web.notifications.error.load')}</span>
@@ -164,7 +164,7 @@ export default function NotificationPreferencesTab() {
                       <th scope="row" className="px-3 py-3 text-start font-normal sm:px-5">
                         <span className="block font-medium text-foreground">{title}</span>
                         <span className="block max-w-3xl text-muted-foreground">{t(descriptionKeyOf(info.type), wording)}</span>
-                        {email.locked && <span className="block text-foreground/60" aria-hidden="true">{t('web.notifications.mandatory')}</span>}
+                        {email.locked && <span className="block text-foreground/65" aria-hidden="true">{t('web.notifications.mandatory')}</span>}
                       </th>
                       <td className="px-2 py-2 text-center">
                         {hasSwitch(info, 'in_app') ? (

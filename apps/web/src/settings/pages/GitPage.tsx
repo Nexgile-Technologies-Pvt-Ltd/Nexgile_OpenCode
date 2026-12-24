@@ -145,7 +145,6 @@ export default function GitPage() {
     platform.call('git.installations.list', { params: { orgId: org.orgId } }).then(answer => setInstallations(answer.items), () => {})
   }, [org.orgId])
 
-  const count = installations?.length ?? 0
   const Connect = HOSTS[connecting?.host ?? 'azure_devops'].Dialog
 
   return (
@@ -155,7 +154,7 @@ export default function GitPage() {
         {canManage && installations !== null && (offered.length > 0 || returned.kind !== 'error') && (
           <div className="flex flex-wrap gap-2 max-sm:[&>div]:w-full">
             {offered.map(host => <SecondaryButton key={host} className="min-h-9 max-sm:w-full" onClick={() => setConnecting({ host })} data-host-connect={host}>{t(HOSTS[host].words.connect)}</SecondaryButton>)}
-            {returned.kind !== 'error' && <InstallButton orgId={org.orgId} client={platform} className="min-h-9 max-sm:w-full" label={count > 0 ? t('web.settings.git.installAnother') : t('cloud.github.install')} />}
+            {returned.kind !== 'error' && <InstallButton orgId={org.orgId} client={platform} className="min-h-9 max-sm:w-full" label={installations.some(i => i.provider === 'github') ? t('web.settings.git.installAnother') : t('cloud.github.install')} />}
           </div>
         )}
       </div>
@@ -219,7 +218,7 @@ export default function GitPage() {
         <SettingsCard id="settings-git-connections" icon={GitBranch} title={t('web.settings.git.connections')}>
           <div data-git-empty="">
             <ListEmpty icon={BookOpen} title={t('cloud.github.installations.none')}>
-              {canManage ? t('web.settings.git.installHelp') : t('web.settings.git.askAdmin')}
+              {canManage ? t('web.settings.git.connectHelp') : t('web.settings.git.askAdmin')}
             </ListEmpty>
           </div>
         </SettingsCard>
@@ -397,9 +396,9 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onRefreshed,
       cell: r => (
         <div className="flex min-w-0 flex-col">
           <span className="break-all font-mono font-medium" data-repository={r.fullName} {...nameProps(r.fullName, 120)} />
-          {r.archived && <span className="text-foreground/60">{t('web.settings.git.archived')}</span>}
+          {r.archived && <span className="text-foreground/65">{t('web.settings.git.archived')}</span>}
           {/* RPO-9: the relay's file says it of each repository, and another Git server answers it for each */}
-          {(relay || host === 'generic') && !r.canPush && !r.archived && <span className="text-foreground/60" data-repository-read-only="">{t('web.settings.git.relay.readOnly')}</span>}
+          {(relay || host === 'generic') && !r.canPush && !r.archived && <span className="text-foreground/65" data-repository-read-only="">{t('web.settings.git.relay.readOnly')}</span>}
         </div>
       ),
     },
@@ -460,7 +459,7 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onRefreshed,
               className="gap-2"
               disabled={syncing || wait.left > 0}
               aria-disabled={syncing || wait.left > 0}
-              aria-label={t('web.settings.git.syncOf', { account: inst.accountLogin })}
+              aria-label={syncing ? undefined : t('web.settings.git.syncOf', { account: inst.accountLogin })}
               onClick={() => void sync()}
             >
               <RefreshCw aria-hidden="true" className={`size-4 ${syncing ? 'motion-safe:animate-spin' : ''}`} />
@@ -473,7 +472,7 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onRefreshed,
               </SecondaryButton>
             )}
             {onReplace && (
-              <SecondaryButton className="gap-2" onClick={onReplace} aria-label={t(relay ? 'web.settings.git.relay.changeOf' : 'web.settings.connections.credentialTitle', { name: inst.accountLogin })} data-replace-sign-in="">
+              <SecondaryButton className="gap-2" onClick={onReplace} aria-label={t(relay ? 'web.settings.git.relay.changeOf' : 'web.settings.connections.replaceCredentialOf', { name: inst.accountLogin })} data-replace-sign-in="">
                 {relay ? <Cable aria-hidden="true" className="size-4" /> : <KeyRound aria-hidden="true" className="size-4" />}
                 {t(relay ? 'web.settings.git.relay.change' : 'web.settings.connections.replaceCredential')}
               </SecondaryButton>

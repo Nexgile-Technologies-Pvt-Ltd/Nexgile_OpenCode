@@ -13,11 +13,11 @@ import { formatShortDateTime } from './format'
 export function LastError({ lastError, locale, timeZone }: { lastError: AiConnectionLastError | null; locale: string; timeZone?: string }) {
   const { t } = useTranslation()
   const view = lastErrorView(lastError)
-  if (!view) return <span className="text-foreground/60" data-ai-last-error="">{t('web.settings.ai.lastErrorNone')}</span>
+  if (!view) return <span className="text-foreground/65" data-ai-last-error="">{t('web.settings.ai.lastErrorNone')}</span>
   return (
     <span className="flex min-w-0 flex-col gap-0.5" data-ai-last-error={view.code}>
       <span className="text-destructive">{t(view.messageKey)}</span>
-      <span className="break-words text-foreground/60" data-ai-last-error-at={view.at}>
+      <span className="break-words text-foreground/65" data-ai-last-error-at={view.at}>
         {t('web.settings.ai.lastErrorWhere', {
           workspace: view.workspaceName ?? t('web.settings.ai.lastErrorDeletedWorkspace'),
           time: formatShortDateTime(view.at, locale, timeZone) ?? '',

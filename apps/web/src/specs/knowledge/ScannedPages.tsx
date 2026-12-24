@@ -151,7 +151,7 @@ export function ScanText(p: ScanTextProps) {
                 aria-invalid={over ? true : undefined}
                 data-knowledge-scan-draft=""
               />
-              <p id={`${id}-hint`} className="text-label-sm text-foreground/60">{t('specs.knowledge.scans.hint')}</p>
+              <p id={`${id}-hint`} className="text-label-sm text-foreground/65">{t('specs.knowledge.scans.hint')}</p>
               {over && <p id={`${id}-over`} role="alert" className="text-label-sm text-destructive">{t('specs.knowledge.scans.tooLong', { max: number(KNOWLEDGE_PAGE_TEXT_MAX_CHARS) })}</p>}
             </>
           )}

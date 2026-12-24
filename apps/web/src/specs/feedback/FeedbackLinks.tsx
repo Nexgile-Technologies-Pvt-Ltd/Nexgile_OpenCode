@@ -58,7 +58,7 @@ export function FeedbackLinksView({ orgSlug, projectKey, links, canTriage, busy,
                 {label}
               </ShellLink>
             ) : (
-              <span className="text-foreground/60">{t('specs.feedback.links.deleted')}</span>
+              <span className="text-foreground/65">{t('specs.feedback.links.deleted')}</span>
             )}
             {canTriage && (
               <button

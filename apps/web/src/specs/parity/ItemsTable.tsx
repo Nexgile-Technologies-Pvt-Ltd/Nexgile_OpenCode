@@ -85,7 +85,7 @@ export interface ItemsTableProps {
 const CELL = 'px-3 py-2.5 align-top max-md:block max-md:px-0 max-md:py-0.5'
 const COLUMN = 'px-3 py-2 text-left font-medium text-foreground/70'
 /** The name of the side in front of its words, where the table has no columns. */
-const Side = ({ children }: { children: ReactNode }) => <span className="block text-foreground/60 md:hidden">{children}</span>
+const Side = ({ children }: { children: ReactNode }) => <span className="block text-foreground/65 md:hidden">{children}</span>
 
 export function ItemsTable({ level, list, plan, caption, indent = false, oneFeature = false, ticked, busy, hrefOf, onTick, onAct, onRefuseDrop }: ItemsTableProps) {
   const { t } = useTranslation()

@@ -125,7 +125,7 @@ function UploadDialog({ first, item, onClose, onSend }: { first: boolean; item?:
             }}
             data-upload-file=""
           />
-          <p id={`${id}-file-hint`} className="text-label-sm text-foreground/60">{t('specs.uploads.form.fileHint', { size: formatBytes(CODE_UPLOAD_LIMITS.fileBytes) })}</p>
+          <p id={`${id}-file-hint`} className="text-label-sm text-foreground/65">{t('specs.uploads.form.fileHint', { size: formatBytes(CODE_UPLOAD_LIMITS.fileBytes) })}</p>
           {faults.file && <p id={`${id}-file-error`} role="alert" className="text-label-sm text-destructive" data-upload-file-error="">{said('file')}</p>}
         </div>
         {first && <TextField id={`${id}-name`} label={t('specs.uploads.form.name')} hint={t('specs.uploads.form.nameHint')} value={values.name} error={said('name')} autoComplete="off" onChange={(event) => write('name', event.target.value)} data-upload-name="" />}

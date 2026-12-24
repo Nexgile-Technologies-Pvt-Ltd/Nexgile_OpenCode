@@ -321,7 +321,7 @@ export function RenameChatDialog({ chat, locale, onSave, onClose }: RenameChatDi
           className="h-9 rounded-md border border-border bg-background px-2 text-label focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           data-rename-chat-input=""
         />
-        <p id={hintId} className={`text-label-sm ${shown ? 'text-destructive' : 'text-foreground/60'}`} aria-live="polite" data-rename-chat-hint="">
+        <p id={hintId} className={`text-label-sm ${shown ? 'text-destructive' : 'text-foreground/65'}`} aria-live="polite" data-rename-chat-hint="">
           {shown ?? t('specs.agent.chat.history.titleHint', { count: formatNumber(count, { locale }), max: formatNumber(AGENT_CHAT_LIMITS.titleChars, { locale }) })}
         </p>
         {problem && (
@@ -389,9 +389,9 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
         )}
       </div>
       {shown === undefined ? (
-        <p className="text-label-sm text-foreground/60">{t('specs.agent.chat.loading')}</p>
+        <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.loading')}</p>
       ) : shown.length === 0 ? (
-        <p className="text-label-sm text-foreground/60" data-chat-none="">
+        <p className="text-label-sm text-foreground/65" data-chat-none="">
           {t('specs.agent.chat.noChats')}
         </p>
       ) : (
@@ -416,7 +416,7 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
                       <MessageSquare aria-hidden="true" className="size-4 shrink-0" />
                       <span className="min-w-0 truncate">{c.title || t('specs.agent.chat.untitled')}</span>
                       {c.archivedAt && (
-                        <span className="shrink-0 rounded border border-border px-1 text-label-sm text-foreground/60" data-chat-archived="">
+                        <span className="shrink-0 rounded border border-border px-1 text-label-sm text-foreground/65" data-chat-archived="">
                           {t('specs.agent.chat.history.archived')}
                         </span>
                       )}

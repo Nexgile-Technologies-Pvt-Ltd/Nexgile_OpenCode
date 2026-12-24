@@ -209,7 +209,7 @@ function RouteRow({ route, texts, client, open, requirementsHref, onToggle, onSh
         <span className={`min-w-0 break-all font-mono text-label-sm ${route.deprecated ? 'line-through' : ''}`}>{route.path}</span>
         {route.summary && <span className="min-w-0 break-words text-label-sm text-foreground/70">{route.summary}</span>}
         {route.deprecated && <span className="rounded border border-border px-1 text-label-sm">{t('specs.contracts.read.deprecated')}</span>}
-        <span aria-hidden="true" className="ml-auto text-foreground/60">{open ? '−' : '+'}</span>
+        <span aria-hidden="true" className="ml-auto text-foreground/65">{open ? '−' : '+'}</span>
       </button>
       {open && (
         <div id={`${id}-route`} className="flex flex-col gap-4 border-t border-border px-3 py-3">

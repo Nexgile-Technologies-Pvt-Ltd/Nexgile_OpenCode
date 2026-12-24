@@ -141,7 +141,7 @@ export function GetStartedStrip({ step }: { step: GetStartedStep }) {
         {stages.map(({ stage, mark }, i) => (
           <li key={stage} aria-current={mark === 'current' ? 'step' : undefined} className="inline-flex min-w-0 items-center gap-1" data-stage={stage} data-mark={mark}>
             {i > 0 && <span aria-hidden="true" className="text-foreground/50">›</span>}
-            <span className={mark === 'current' ? 'font-semibold text-foreground' : mark === 'done' ? 'text-foreground/70' : 'text-foreground/55'}>
+            <span className={mark === 'current' ? 'font-semibold text-foreground' : mark === 'done' ? 'text-foreground/70' : 'text-foreground/70'}>
               {mark === 'done' && <span aria-hidden="true">✓ </span>}
               {t(STAGE_KEYS[stage])}
               {mark !== 'todo' && <span className="sr-only"> ({t(mark === 'done' ? 'specs.agent.getStarted.strip.done' : 'specs.agent.getStarted.strip.current')})</span>}
@@ -149,7 +149,7 @@ export function GetStartedStrip({ step }: { step: GetStartedStep }) {
           </li>
         ))}
       </ol>
-      <p className="min-w-0 break-words text-label-sm text-foreground/60">{t('specs.agent.getStarted.strip.resume')}</p>
+      <p className="min-w-0 break-words text-label-sm text-foreground/65">{t('specs.agent.getStarted.strip.resume')}</p>
     </div>
   )
 }

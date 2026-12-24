@@ -27,9 +27,9 @@ export function ErrorSummary({ errors }: { errors: readonly FieldError[] }) {
   return (
     <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive" data-error-summary="">
       <p className="font-medium">{t('web.forms.errorSummary', { count: shown.length })}</p>
-      <ul className="mt-1 flex list-disc flex-col gap-0.5 ps-5">
+      <ul className="mt-0.5 flex list-disc flex-col ps-5">
         {shown.map(error => (
-          <li key={error.id}>
+          <li key={error.id} className="leading-6">
             {/* Not a hash link: an address's fragment can hold a token (an invitation's) */}
             <a
               href={`#${error.id}`}
@@ -37,7 +37,7 @@ export function ErrorSummary({ errors }: { errors: readonly FieldError[] }) {
                 event.preventDefault()
                 document.getElementById(error.id)?.focus()
               }}
-              className="underline underline-offset-2"
+              className="py-1 underline underline-offset-2"
             >
               {t('web.forms.errorItem', { label: error.label, message: error.message })}
             </a>

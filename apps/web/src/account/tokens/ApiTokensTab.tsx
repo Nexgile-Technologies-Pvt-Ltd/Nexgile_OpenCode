@@ -123,7 +123,7 @@ export default function ApiTokensTab() {
     <div data-api-tokens="">
       <SettingsCard id={`${id}-heading`} title={t('web.apiTokens.heading')} subtitle={t('web.apiTokens.intro', everySpaceWording(memberships))} icon={KeyRound} toolbar={toolbar}>
         {!org && guests.status !== 'unknown' && <p className="text-label-sm text-foreground/70">{t('web.apiTokens.noOrganisation')}</p>}
-        {list.status === 'loading' && <p role="status" className="text-label-sm text-foreground/60">{t('web.notifications.loading')}</p>}
+        {list.status === 'loading' && <p role="status" className="text-label-sm text-foreground/65">{t('web.notifications.loading')}</p>}
         {list.status === 'failed' && (
           <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive">
             <span className="flex-1">{t(list.problem.key, { ...list.problem.values, ...spaceWording(org) })}</span>

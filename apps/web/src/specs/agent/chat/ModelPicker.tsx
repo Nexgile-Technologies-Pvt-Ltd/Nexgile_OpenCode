@@ -77,7 +77,7 @@ export function ModelPicker({ state, value, disabled, onChange, onFocus }: Model
         </span>
       </label>
       {note && (
-        <p id={noteId} className={`text-label-sm ${unavailable ? 'text-destructive' : 'text-foreground/60'}`} data-chat-model-note="">
+        <p id={noteId} className={`text-label-sm ${unavailable ? 'text-destructive' : 'text-foreground/65'}`} data-chat-model-note="">
           {note}
         </p>
       )}

@@ -131,7 +131,7 @@ export function CommentsPanelView(props: CommentsPanelViewProps) {
             className={`rounded-md border px-1.5 py-0.5 text-label-sm ${props.filter === f ? 'border-accent bg-accent/10 font-medium' : 'border-border text-foreground/80'}`}
             data-comments-filter={f}
           >
-            {t(FILTER_KEYS[f])} <span className="text-foreground/60">{props.counts[f]}</span>
+            {t(FILTER_KEYS[f])} <span className="text-foreground/65">{props.counts[f]}</span>
           </button>
         ))}
       </div>

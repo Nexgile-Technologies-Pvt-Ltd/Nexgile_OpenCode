@@ -86,7 +86,7 @@ export function FiltersFields({ id, form, problems, busy, now, onChange, folders
               </option>
             ))}
           </select>
-          <p id={`${id}-size-hint`} className="text-label-sm text-foreground/60">
+          <p id={`${id}-size-hint`} className="text-label-sm text-foreground/65">
             {t('specs.knowledge.places.form.sizeHint')}
           </p>
         </div>
@@ -106,7 +106,7 @@ export function FiltersFields({ id, form, problems, busy, now, onChange, folders
       </div>
       <fieldset className="flex min-w-0 flex-col gap-2" disabled={busy} data-place-leave-out="">
         <legend className="mb-1.5 text-label-sm font-medium">{t('specs.knowledge.places.form.leaveOut')}</legend>
-        <p className="text-label-sm text-foreground/60">{t('specs.knowledge.places.form.leaveOutHint')}</p>
+        <p className="text-label-sm text-foreground/65">{t('specs.knowledge.places.form.leaveOutHint')}</p>
         {form.leaveOut.size > 0 && (
           <ul aria-label={t('specs.knowledge.places.form.leftOutList')} className="flex min-w-0 flex-wrap gap-2" data-place-left-out="">
             {[...form.leaveOut].map(([folder, name]) => {

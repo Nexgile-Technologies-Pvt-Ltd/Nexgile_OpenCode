@@ -348,7 +348,7 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
           {ws.repositories.map(repo => (
             <li key={repo.id} className="[overflow-wrap:anywhere] font-mono text-caption text-secondary">
               <span {...nameProps(repo.fullName)} />
-              {repo.removed && <span className="ml-1 font-sans text-foreground/60">{t('cloud.agents.repositoryRemoved')}</span>}
+              {repo.removed && <span className="ml-1 font-sans text-foreground/65">{t('cloud.agents.repositoryRemoved')}</span>}
             </li>
           ))}
         </ul>
@@ -361,7 +361,7 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
         <span data-workspace-owner="">
           <span className="mr-1 text-tertiary xl:hidden">{t('cloud.agents.column.owner')}</span>
           <span className="[overflow-wrap:anywhere]" {...nameProps(owner(ws))} />
-          {ws.owner.left && <span className="ml-1 text-foreground/60">{t('cloud.agents.ownerLeft')}</span>}
+          {ws.owner.left && <span className="ml-1 text-foreground/65">{t('cloud.agents.ownerLeft')}</span>}
         </span>
       ),
     },
@@ -578,7 +578,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                         {name}
                         {self && <span className="ml-2 rounded-full bg-accent-tint px-2 py-0.5 text-caption font-medium text-accent">{t('web.settings.members.you')}</span>}
                       </span>
-                      {by && <span className="text-foreground/60">{t('web.settings.workspaces.addedBy', { name: by })}</span>}
+                      {by && <span className="text-foreground/65">{t('web.settings.workspaces.addedBy', { name: by })}</span>}
                     </div>
                     {entry.role === 'owner' ? (
                       <span>{roleLabel('owner')}</span>

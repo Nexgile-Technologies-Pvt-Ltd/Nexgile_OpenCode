@@ -151,7 +151,7 @@ export function FrontMatterPanel({ ctx }: { ctx: SpecDocumentContext }) {
               {t('specs.productDocs.frontMatter.errors.unknownInclusion', { value: unknownInclusion })}
             </p>
           )}
-          <p id={`${id}-inclusion-hint`} className="text-foreground/60">{t(INCLUSION_KEYS[draft.inclusion].hint)}</p>
+          <p id={`${id}-inclusion-hint`} className="text-foreground/65">{t(INCLUSION_KEYS[draft.inclusion].hint)}</p>
         </div>
         {draft.inclusion === 'fileMatch' && (
           <div className="flex flex-col gap-1">
@@ -169,7 +169,7 @@ export function FrontMatterPanel({ ctx }: { ctx: SpecDocumentContext }) {
               onBlur={() => leave('patterns')}
               data-front-matter-field="patterns"
             />
-            <p id={`${id}-patterns-hint`} className="text-foreground/60">{t('specs.productDocs.frontMatter.patterns.hint')}</p>
+            <p id={`${id}-patterns-hint`} className="text-foreground/65">{t('specs.productDocs.frontMatter.patterns.hint')}</p>
             {patternsError && <p id={`${id}-patterns-error`} className="text-destructive" data-front-matter-issue="patterns_required">{patternsError}</p>}
           </div>
         )}
@@ -187,7 +187,7 @@ export function FrontMatterPanel({ ctx }: { ctx: SpecDocumentContext }) {
             onBlur={() => leave('description')}
             data-front-matter-field="description"
           />
-          <p id={`${id}-description-hint`} className="text-foreground/60">{t('specs.productDocs.frontMatter.description.hint')}</p>
+          <p id={`${id}-description-hint`} className="text-foreground/65">{t('specs.productDocs.frontMatter.description.hint')}</p>
           {descriptionError && <p id={`${id}-description-error`} className="text-destructive" data-front-matter-issue="description_required">{descriptionError}</p>}
         </div>
         <div className="flex flex-col gap-1">
@@ -209,7 +209,7 @@ export function FrontMatterPanel({ ctx }: { ctx: SpecDocumentContext }) {
             }}
             data-front-matter-field="name"
           />
-          <p id={`${id}-name-hint`} className="text-foreground/60">{t('specs.productDocs.frontMatter.name.hint')}</p>
+          <p id={`${id}-name-hint`} className="text-foreground/65">{t('specs.productDocs.frontMatter.name.hint')}</p>
           {nameError && <p id={`${id}-name-error`} className="text-destructive" data-front-matter-issue="invalid_name">{nameError}</p>}
         </div>
       </fieldset>

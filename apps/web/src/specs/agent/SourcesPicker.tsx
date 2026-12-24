@@ -86,7 +86,7 @@ export function SourcesPickerView(props: SourcesPickerViewProps) {
                 <label className="flex min-w-0 items-start gap-1.5 rounded px-1 py-0.5 text-label-sm hover:bg-foreground/5">
                   <input type="checkbox" className="mt-0.5 shrink-0" checked={checked} disabled={props.disabled || (full && !checked)} onChange={() => props.onToggle(o)} data-agent-source-option={key} />
                   <span className="min-w-0 break-words">
-                    {o.label} <span className="text-foreground/60">· {t(o.originKey)}</span>
+                    {o.label} <span className="text-foreground/65">· {t(o.originKey)}</span>
                   </span>
                 </label>
               </li>

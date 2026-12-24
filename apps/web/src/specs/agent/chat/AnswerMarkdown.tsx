@@ -159,7 +159,7 @@ function Inline({ parts, citations, place, onCiteHere }: { parts: AnswerInline[]
             <a href={p.href} target="_blank" rel="noopener noreferrer" className="text-accent underline underline-offset-2">
               {p.text}
             </a>
-            {p.text !== p.href && <span className="break-all text-foreground/60"> ({p.href})</span>}
+            {p.text !== p.href && <span className="break-all text-foreground/65"> ({p.href})</span>}
           </span>
         ) : (
           <span key={i} data-answer-unsafe-link="">

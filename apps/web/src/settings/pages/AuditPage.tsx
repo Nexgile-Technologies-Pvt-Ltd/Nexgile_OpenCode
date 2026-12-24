@@ -174,7 +174,7 @@ export default function AuditPage() {
       header: t('web.settings.audit.column.target'),
       className: 'text-caption lg:w-[18%]',
       wideOnly: 'lg',
-      cell: e => (e.target ? <span className="break-all font-mono text-foreground/80">{`${e.target.type}:${e.target.id}`}</span> : <span className="text-foreground/60">—</span>),
+      cell: e => (e.target ? <span className="break-all font-mono text-foreground/80">{`${e.target.type}:${e.target.id}`}</span> : <span className="text-foreground/65">—</span>),
     },
     { key: 'outcome', header: t('web.settings.audit.column.outcome'), className: 'max-lg:col-start-2 max-lg:row-start-1 max-lg:justify-self-end', cell: e => <OutcomeBadge outcome={e.outcome} /> },
     {

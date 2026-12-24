@@ -24,7 +24,7 @@ function Inline({ parts, base }: { parts: readonly AnswerInline[]; base: string 
         return p.href === null ? <Fragment key={i}>{p.text}</Fragment> : (
           <Fragment key={i}>
             <a href={p.href} target="_blank" rel="noopener noreferrer nofollow" className={LINK}>{p.text}</a>
-            {p.text !== p.href && <span className="break-all text-foreground/60"> ({p.href})</span>}
+            {p.text !== p.href && <span className="break-all text-foreground/65"> ({p.href})</span>}
           </Fragment>
         )
       }

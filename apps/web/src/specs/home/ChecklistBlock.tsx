@@ -156,7 +156,7 @@ export function ChecklistBlock({ items, place, rights, state, onState, onNewSpec
             <li key={item.step} className="flex min-w-0 items-start gap-2.5 rounded-lg border border-border bg-sunken p-3 data-[done=true]:bg-background" data-checklist-step={item.step} data-done={item.done ? 'true' : 'false'}>
               <StepMark done={item.done} />
               <div className="flex h-full min-w-0 flex-col gap-1">
-                <span className={`min-w-0 break-words text-label ${item.done ? 'text-foreground/60' : 'font-medium'}`}>
+                <span className={`min-w-0 break-words text-label ${item.done ? 'text-foreground/65' : 'font-medium'}`}>
                   <span className="sr-only">{t(item.done ? 'specs.project.checklist.stepDone' : 'specs.project.checklist.stepOpen')}: </span>
                   {t(words.title)}
                 </span>

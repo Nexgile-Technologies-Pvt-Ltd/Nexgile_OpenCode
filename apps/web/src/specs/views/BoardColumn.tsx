@@ -91,7 +91,7 @@ function LaneCell(props: BoardColumnBoxProps & { scroll: boolean; label: string 
       )}
       {props.scroll && section && !section.complete && <MoreCards section={section} onLoadMore={props.onLoadMore} />}
       {items.length === 0 && (!section || section.complete) && (
-        <p className="px-1 py-2 text-caption text-foreground/60">{t('specs.views.board.emptyColumn')}</p>
+        <p className="px-1 py-2 text-caption text-foreground/65">{t('specs.views.board.emptyColumn')}</p>
       )}
     </div>
   )

@@ -135,10 +135,10 @@ function CommentItem({ comment, props, editing, onEditing }: { comment: SpecComm
             {t('specs.comments.thread.writtenOn', { date: formatDate(comment.sourceRef.wordAt, { timeZone: 'UTC' }) })}
           </span>
         )}
-        {comment.editedAt && !deleted && <span className="text-label-sm text-foreground/60">{t('specs.comments.thread.edited')}</span>}
+        {comment.editedAt && !deleted && <span className="text-label-sm text-foreground/65">{t('specs.comments.thread.edited')}</span>}
       </div>
       {deleted ? (
-        <p className="text-label-sm italic text-foreground/60">{t('specs.comments.thread.deleted')}</p>
+        <p className="text-label-sm italic text-foreground/65">{t('specs.comments.thread.deleted')}</p>
       ) : editing ? (
         <CommentComposer
           label={t('specs.comments.thread.editLabel')}

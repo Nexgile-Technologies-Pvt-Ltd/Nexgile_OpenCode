@@ -206,7 +206,7 @@ export function FolderTree({ folders, selected, onSelect, canManage, onDropFile,
           >
             <span
               aria-hidden="true"
-              className={`inline-flex w-4 shrink-0 justify-center text-foreground/60 ${row.hasChildren ? '' : 'invisible'}`}
+              className={`inline-flex w-4 shrink-0 justify-center text-foreground/65 ${row.hasChildren ? '' : 'invisible'}`}
               onClick={(event) => {
                 event.stopPropagation()
                 toggle(f.id)
@@ -409,7 +409,7 @@ export function FolderActions({ folders, selected, onCreate, onRename, onMove, o
     )
   })
 
-  const depthHint = !canAdd && <p className="text-label-sm text-foreground/60">{t('specs.knowledge.folders.errors.tooDeep', { max: KNOWLEDGE_FOLDER_MAX_DEPTH })}</p>
+  const depthHint = !canAdd && <p className="text-label-sm text-foreground/65">{t('specs.knowledge.folders.errors.tooDeep', { max: KNOWLEDGE_FOLDER_MAX_DEPTH })}</p>
   const newLabel = t(folder && !renderTree ? 'specs.knowledge.folders.newIn' : 'specs.knowledge.folders.new')
   const newFolderButton = (
     <SecondaryButton className="min-h-9 gap-2 !px-3 text-label-sm" onClick={(event) => {

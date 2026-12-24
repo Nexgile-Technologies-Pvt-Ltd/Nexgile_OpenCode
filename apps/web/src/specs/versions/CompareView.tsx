@@ -187,7 +187,7 @@ function LinesHunk({ hunk }: { hunk: VersionCompareHunk }) {
       <tbody>
         {hunkRows(hunk).map((row, i) => (
           <tr key={i} data-compare-row={row.kind}>
-            <td className="pr-1 text-right align-top text-foreground/60">{row.left?.no ?? ''}</td>
+            <td className="pr-1 text-right align-top text-foreground/65">{row.left?.no ?? ''}</td>
             <td className={`align-top ${row.left && row.kind !== 'same' ? 'bg-destructive/10' : ''}`}>
               {row.left && (
                 <span className="flex gap-1">
@@ -196,7 +196,7 @@ function LinesHunk({ hunk }: { hunk: VersionCompareHunk }) {
                 </span>
               )}
             </td>
-            <td className="pr-1 text-right align-top text-foreground/60">{row.right?.no ?? ''}</td>
+            <td className="pr-1 text-right align-top text-foreground/65">{row.right?.no ?? ''}</td>
             <td className={`align-top ${row.right && row.kind !== 'same' ? 'bg-accent/10' : ''}`}>
               {row.right && (
                 <span className="flex gap-1">

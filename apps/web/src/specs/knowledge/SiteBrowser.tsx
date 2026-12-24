@@ -119,7 +119,7 @@ export function SiteBrowser({ id, orgId, connection, client, start, error, onCho
           <ol className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
             {[null, ...trail].map((place, i) => (
               <li key={place?.id ?? 'top'} className="flex min-w-0 items-center gap-1">
-                {i > 0 && <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-foreground/60" />}
+                {i > 0 && <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-foreground/65" />}
                 {i < trail.length ? (
                   <button type="button" className={`${LINK} min-w-0 text-left wrap-anywhere`} onClick={() => go(trail.slice(0, i))} data-place-up={i}>
                     {place?.name ?? t(top.top)}

@@ -96,8 +96,8 @@ function CrashReportsSwitch() {
         </button>
         <span id={`${id}-label`} className="text-label-sm font-medium">{t('web.privacy.crashReports.enable')}</span>
       </div>
-      {!webCrashReporter.enabled && <p className="text-label-sm text-foreground/60" data-crash-reports-unavailable="">{t('web.privacy.crashReports.unavailable')}</p>}
-      {!kept && <p role="status" className="text-label-sm text-foreground/60">{t('web.privacy.crashReports.notKept')}</p>}
+      {!webCrashReporter.enabled && <p className="text-label-sm text-foreground/65" data-crash-reports-unavailable="">{t('web.privacy.crashReports.unavailable')}</p>}
+      {!kept && <p role="status" className="text-label-sm text-foreground/65">{t('web.privacy.crashReports.notKept')}</p>}
     </div>
   )
 }

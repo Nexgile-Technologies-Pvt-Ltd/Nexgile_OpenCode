@@ -319,7 +319,7 @@ export function FeatureTree(props: FeatureTreeProps) {
             >
               <span
                 aria-hidden="true"
-                className={`inline-flex size-4 shrink-0 items-center justify-center text-foreground/60 ${isFeature && row.hasChildren ? 'cursor-pointer' : ''}`}
+                className={`inline-flex size-4 shrink-0 items-center justify-center text-foreground/65 ${isFeature && row.hasChildren ? 'cursor-pointer' : ''}`}
                 onClick={(event) => {
                   if (!isFeature || !row.hasChildren) return
                   event.stopPropagation()
@@ -346,7 +346,7 @@ export function FeatureTree(props: FeatureTreeProps) {
                 </span>
               )}
               {!compact && isFeature && (
-                <span aria-hidden="true" className="hidden shrink-0 gap-3 text-foreground/60 md:flex">
+                <span aria-hidden="true" className="hidden shrink-0 gap-3 text-foreground/65 md:flex">
                   <span className="font-mono">{featureFile(row.feature.name)}</span>
                   <time dateTime={row.feature.updatedAt}>{relativeTime(row.feature.updatedAt, now, locale) ?? ''}</time>
                 </span>

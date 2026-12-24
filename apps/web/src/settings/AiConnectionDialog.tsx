@@ -562,7 +562,7 @@ function Field({ id, label, hint, error, children }: {
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-label-sm font-medium">{label}</label>
       {children(described)}
-      {hint && <p id={`${id}-hint`} className="text-label-sm text-foreground/60">{hint}</p>}
+      {hint && <p id={`${id}-hint`} className="text-label-sm text-foreground/65">{hint}</p>}
       {error && <p id={`${id}-error`} className="text-label-sm text-destructive" data-ai-error="">{error}</p>}
     </div>
   )

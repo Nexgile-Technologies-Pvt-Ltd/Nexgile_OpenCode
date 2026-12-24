@@ -19,7 +19,7 @@ export function CrashFallback({ onReload = () => window.location.reload(), notLo
   return (
     <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center font-sans">
       <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t(notLoaded ? 'web.shell.crash.notLoadedTitle' : 'web.shell.crash.title')}</h1>
-      <p className="text-label-sm text-foreground/60">{t(notLoaded ? 'web.shell.crash.notLoaded' : 'web.shell.crash.description')}</p>
+      <p className="text-label-sm text-foreground/65">{t(notLoaded ? 'web.shell.crash.notLoaded' : 'web.shell.crash.description')}</p>
       <button
         type="button"
         onClick={onReload}
