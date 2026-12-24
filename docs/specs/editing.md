@@ -35,6 +35,8 @@ itself, and beside it the outline (one entry per heading; choosing one puts the 
 
 - A person starts in Editing if they may edit, else Suggesting, else Viewing. The browser remembers the last mode
   each person chose on each document (a convenience only: the server decides what is saved).
+- Whoever was moved to Viewing because their role changed can type again as soon as they may, without reloading. A
+  person who chose Viewing stays there, and nobody is moved from Suggesting to Editing.
 - Shortcuts: Ctrl+Alt+E, Ctrl+Alt+S and Ctrl+Alt+V (Cmd+Option on macOS) switch to Editing, Suggesting and Viewing.
   A mode that is not offered is not in the picker; a mode change is announced to screen readers.
 - What Suggesting does, and how suggestions are accepted and rejected, is in [suggestions.md](suggestions.md).
@@ -67,6 +69,8 @@ the box, or Ctrl+Enter (Cmd+Enter on macOS) on the line, moves it on: Not starte
 - To start a task where there is none yet (a new spec's empty `tasks.md`), type `- [ ]` and a space at the start of a
   new line, in Editing: the line becomes a task with the next free number (1 in an empty document), and what follows
   is its title.
+- To write below the instruction or the block of code that ends a document, click below it, or press ArrowDown on its
+  last line; Ctrl+Enter anywhere in it does the same. A line that blinks shows where the next words go.
 - Enter at the end of a task opens the next one with the next free id (after 2.1 comes 2.2); Tab makes it a sub-task
   of the task above (2.2 becomes 2.1.1) and Shift+Tab moves it back up a level.
 - If two people press Enter at the same moment they can get the same id. The second one is marked "Duplicate id 2.3"

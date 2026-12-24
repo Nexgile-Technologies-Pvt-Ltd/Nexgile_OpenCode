@@ -66,10 +66,13 @@ export function defaultMode(facts: ModeFacts, remembered: SpecEditorMode | null)
 
 /**
  * The mode to show after the facts changed: the current one while it is still usable, else the default (a demotion,
- * a lock or the kill switch moves an editor out of Editing at once).
+ * a lock or the kill switch moves an editor out of Editing at once). Viewing that the person did not choose is only
+ * what was left to them, so it ends when they may write again. Suggesting stays: what they type must not become an
+ * edit because something changed elsewhere.
  */
-export function nextMode(current: SpecEditorMode, facts: ModeFacts, remembered: SpecEditorMode | null): SpecEditorMode {
-  return usableModes(facts).includes(current) ? current : defaultMode(facts, remembered)
+export function nextMode(current: SpecEditorMode, facts: ModeFacts, chosen: SpecEditorMode | null): SpecEditorMode {
+  if (current === 'viewing' && chosen !== 'viewing') return defaultMode(facts, chosen)
+  return usableModes(facts).includes(current) ? current : defaultMode(facts, chosen)
 }
 
 /** Why Editing is not offered to someone whose role would allow it, for the sentence beside the picker. */

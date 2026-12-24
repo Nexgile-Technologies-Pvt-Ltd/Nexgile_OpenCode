@@ -289,6 +289,18 @@ const SpecTableRoles = Extension.create({
   },
 })
 
+/**
+ * Blocks whose keys and clicks keep the caret inside: Markdown kept as written and code. Where one ends or starts the
+ * document (a new `tasks.md` ends with its instruction, an HTML comment), or stands next to another, the arrow keys and
+ * a click beside it put the caret there, as at a table: typing makes a paragraph (`prosemirror-gapcursor`).
+ */
+const SpecGapCursors = Extension.create({
+  name: 'specGapCursors',
+  extendNodeSchema(extension) {
+    return extension.name === N.rawBlock || extension.name === N.specCodeBlock ? { createGapCursor: true } : {}
+  },
+})
+
 const SpecTable = Node.create({
   name: N.specTable,
   group: TOP_LEVEL_GROUP,
@@ -444,6 +456,7 @@ export function specEditorExtensions(kind: SpecDocumentKind): AnyExtension[] {
     tableCell(N.specTableHeader, 'th'),
     tableCell(N.specTableCell, 'td'),
     SpecTableRoles,
+    SpecGapCursors,
     RawBlock,
     suggestionMark(N.suggestionInsert, 'ins'),
     suggestionMark(N.suggestionDelete, 'del'),

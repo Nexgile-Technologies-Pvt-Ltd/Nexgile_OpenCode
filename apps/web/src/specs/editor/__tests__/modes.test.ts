@@ -64,8 +64,21 @@ describe('modes by role', () => {
 
   test('a demotion moves an editor out of Editing at once; a still usable mode stays', () => {
     expect(nextMode('editing', facts('editor', { readOnlyReason: 'rights_changed', canWrite: false }), null)).toBe('viewing')
-    expect(nextMode('viewing', facts('editor'), null)).toBe('viewing')
+    expect(nextMode('viewing', facts('editor'), 'viewing')).toBe('viewing')
     expect(nextMode('editing', facts('editor'), null)).toBe('editing')
+  })
+
+  test('who was only left with Viewing writes again once they may; Suggesting never turns into Editing by itself', () => {
+    const ready = facts('editor', { suggestReady: true })
+    expect(nextMode('viewing', ready, null)).toBe('editing')
+    expect(nextMode('viewing', ready, 'editing')).toBe('editing')
+    expect(nextMode('viewing', ready, 'suggesting')).toBe('suggesting')
+    expect(nextMode('viewing', facts('commenter', { canWrite: false, suggestReady: true }), null)).toBe('suggesting')
+    // they chose to read, or still may not write
+    expect(nextMode('viewing', ready, 'viewing')).toBe('viewing')
+    expect(nextMode('viewing', facts('viewer', { canWrite: false, suggestReady: true }), null)).toBe('viewing')
+    // the kill switch left them Suggesting: what they type stays a suggestion when it is back on
+    expect(nextMode('suggesting', ready, null)).toBe('suggesting')
   })
 })
 

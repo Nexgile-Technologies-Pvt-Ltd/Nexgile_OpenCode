@@ -185,13 +185,14 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const factsKey = `${allowed.join(',')}|${facts.locked}|${facts.readOnlyReason}|${facts.canWrite}|${facts.featureOff}|${facts.suggestReady}`
   const remembered = useMemo(() => rememberedMode(user.id, documentInfo.id), [user.id, documentInfo.id])
   const [mode, setModeState] = useState<SpecEditorMode>(() => defaultMode(facts, remembered))
+  const [chosen, setChosen] = useState<SpecEditorMode | null>(null)
   const options = availableModes(facts)
   const usable = usableModes(facts)
 
   useEffect(() => {
-    setModeState(current => nextMode(current, facts, remembered))
+    setModeState(current => nextMode(current, facts, chosen ?? remembered))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the facts are compared by their key
-  }, [factsKey, remembered])
+  }, [factsKey, remembered, chosen])
 
   // what the server last said this person may do; a change after the first answer reads the project again
   const rights = collab.access === null ? null : `${collab.access}|${collab.readOnlyReason === 'rights_changed' || collab.readOnlyReason === 'role'}|${collab.status === 'denied'}`
@@ -226,6 +227,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
 
   const chooseMode = useCallback((next: SpecEditorMode) => {
     setModeState(next)
+    setChosen(next)
     rememberMode(user.id, documentInfo.id, next)
     announce(t('specs.editor.mode.changed', { mode: t(MODE_LABEL_KEYS[next]) }))
   }, [announce, documentInfo.id, t, user.id])

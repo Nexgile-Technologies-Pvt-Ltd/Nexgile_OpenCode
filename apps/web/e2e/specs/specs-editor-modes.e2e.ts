@@ -156,6 +156,14 @@ test('AC7: an Editor demoted to Viewer while typing is read-only within 2 s with
   await expect(editorContent(page)).not.toContainText('AFTERSWITCH')
   // what the server took before the switch is what the owner sees
   expect(stored).toContain(' w0')
+
+  // an Editor again: the open page types again, without a reload and without choosing Editing
+  await addProjectMember(team, target.project.id, EDITOR, 'editor')
+  await expect(editor.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'editing', { timeout: 10_000 })
+  await expect(editor.locator('[data-read-only-reason]')).toHaveCount(0)
+  await caretAtEndOf(editor, 'so that <benefit>')
+  await editor.keyboard.type(' BACKAGAIN')
+  await expect(editorContent(page)).toContainText('BACKAGAIN')
 })
 
 test('AC15: with specs.coediting off for the organisation the page is read-only with OPS-16\'s sentence; on again, a reload offers Editing', async ({ page, browser, specsTeam }) => {
