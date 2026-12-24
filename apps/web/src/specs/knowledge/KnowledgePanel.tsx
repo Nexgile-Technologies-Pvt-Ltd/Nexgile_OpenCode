@@ -76,6 +76,7 @@ import { FileReadersLine } from './FileReaders'
 import { FileRecording } from './FileRecording'
 import { FileSource, HitSource } from './FileSource'
 import { FileLanguage } from './FileLanguage'
+import { FileName } from './FileName'
 import { FilePassword } from './FilePassword'
 import { FileState, StateBadge, type FindFiles } from './FileState'
 import { FileLabels, type FileLabelsProps, type LabelGiven } from './FileLabels'
@@ -89,9 +90,10 @@ import { foundOf, foundWords } from '../personal-data/model'
 import { PersonalDataDialog } from '../personal-data/PersonalDataDialog'
 import { PersonalDataLine } from '../personal-data/PersonalDataLine'
 import { FilePicturesDialog } from './FilePictures'
-import { olderFirst, othersOf, questionsOf, replacedIf, type CopyQuestion } from './copies-model'
+import { alsoChanged, olderFirst, othersOf, questionsOf, replacedIf, type CopyQuestion } from './copies-model'
 import { CompareVersionsDialog, CopyQuestionLine, ReplacedLine, SimilarFilesDialog, SimilarFilesLine, useCopies } from './SimilarFiles'
 import { LegalDeletionDialog } from './LegalDeletionDialog'
+import { canRename } from './name-model'
 import { erasable, REMOVED_ANCHOR } from './removal-model'
 import { DONE_KEYS, KNOWLEDGE_STATES_FLAG } from './state-model'
 import { KNOWLEDGE_LABELS_FLAG, labelProblem, takesContents } from './label-model'
@@ -103,7 +105,7 @@ import { KNOWLEDGE_WITHDRAWALS_FLAG } from './withdrawn-model'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { OpenAtSource } from './OpenAtSource'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
-import { addedByWords, arrivals, canRetry, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, passageWords, readingWords, reasonWords, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
+import { addedByWords, arrivals, canRetry, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, passageWords, readAgain, readingWords, reasonWords, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
 import { isBeingWrittenDown, KNOWLEDGE_RECORDINGS_FLAG, RECORDINGS_ACCEPT, recordingStatus, recordingTypeOf, recordingUploadProblem, refusedFileProblem, speakersProblem } from './recordings-model'
 import { RecordingsAgreedDialog } from './RecordingsAgreedDialog'
 import { SpeakersDialog } from './SpeakersDialog'
@@ -197,6 +199,8 @@ export interface FileRowProps {
   onAskMove?(): void
   onMove?(folderId: string | null): void
   onCancelMove?(): void
+  /** KB-3: gives the file another name; answers why it failed, or null. */
+  onRename?(name: string): Promise<string | null>
   /** LNG-2: saves the language the file is searched in (null: as found); answers why it failed, or null. */
   onLanguage?(language: KnowledgeLanguage | null): Promise<string | null>
   /** REG-3: says what the file is; absent while that is switched off. */
@@ -332,11 +336,10 @@ export function FileRow(p: FileRowProps) {
         : {})}
       {...(p.highlighted ? { 'data-knowledge-highlighted': '', tabIndex: -1 } : {})}
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="min-w-0 break-all font-medium" data-knowledge-name="">{p.file.name}</span>
+      <FileName file={p.file} busy={p.busy} {...(p.canManage && p.onRename && canRename(p.file) ? { onRename: p.onRename } : {})}>
         <StatusBadge file={p.file} />
         {p.file.kind === 'note' && <span className="text-label-sm text-foreground/65">{t('specs.knowledge.note')}</span>}
-      </div>
+      </FileName>
       {p.folderPath && p.folderPath.length > 0 && (
         <p className="break-words text-label-sm text-foreground/70" data-knowledge-file-folder="">
           {t('specs.knowledge.folders.in', { path: p.folderPath.join(' / ') })}
@@ -786,12 +789,15 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', next)
   }, [folderId])
 
-  /** KB-2: the folders and the first page again, without the loading state (another person's change, or a refresh). */
+  /** Which reading of the list is the newest: an older answer, or one of the folder shown before, changes nothing. */
+  const reads = useRef(0)
+  /** KB-2: the folders and the files shown again, without the loading state (another person's change, or a refresh). */
   const refreshQuietly = useCallback(() => {
     void loadFolders()
     void loadUndecided()
-    listQuery().then(
-      (page) => setList((l) => (l.status === 'ready' && !l.loadingMore ? { status: 'ready', files: page.items, nextCursor: page.nextCursor, loadingMore: false } : l)),
+    const read = ++reads.current
+    readAgain(listQuery, () => filesRef.current.length).then(
+      (page) => read === reads.current && setList((l) => (l.status === 'ready' && !l.loadingMore ? { status: 'ready', files: page.items, nextCursor: page.nextCursor, loadingMore: false } : l)),
       () => undefined,
     )
   }, [loadFolders, loadUndecided, listQuery])
@@ -808,6 +814,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
 
   useEffect(() => {
     let live = true
+    reads.current++
     setList({ status: 'loading' })
     listQuery().then(
       (page) => {
@@ -1092,6 +1099,28 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     }
   }
 
+  /** KB-3: another name for a file or a note; a note's title in the editor follows. */
+  async function rename(file: KnowledgeFile, name: string): Promise<string | null> {
+    if (busyFile) return null
+    setBusyFile(file.id)
+    setActionProblem(null)
+    try {
+      const answer = await client.call('specs.knowledge.update', { params: { orgId, fileId: file.id }, body: { name } })
+      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
+      setAnnouncement(t('specs.knowledge.announce.renamed', { before: file.name, name: answer.file.name }))
+      return null
+    } catch (error) {
+      const problem = knowledgeProblem(error)
+      if (problem.gone) {
+        setActionProblem(problem)
+        refreshQuietly()
+      }
+      return t(problem.key, problem.values)
+    } finally {
+      setBusyFile(null)
+    }
+  }
+
   /** LNG-2: the language the file is searched in, or null for the languages found. */
   async function chooseLanguage(file: KnowledgeFile, language: KnowledgeLanguage | null): Promise<string | null> {
     if (busyFile) return null
@@ -1122,8 +1151,10 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     try {
       const answer = await client.call('specs.knowledge.state.set', { params: { orgId, fileId: file.id }, body })
       setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, [answer.file]) } : l))
-      // the groups of near-copies say which file counts, too
+      // the groups of near-copies say which file counts, too; and the one that counts now is not replaced any more
       if (answer.file.replacedBy?.id !== file.replacedBy?.id) void reloadCopies()
+      const also = alsoChanged(filesRef.current, answer.file)
+      if (also.length > 0) await rereadFiles(also)
       setAnnouncement(t(DONE_KEYS[body.state ?? 'undone'], { name: file.name }))
       return null
     } catch (error) {
@@ -1888,6 +1919,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
                     onAskMove={() => setMoving({ fileId: file.id, error: null })}
                     onMove={(to) => void fileInto(file.id, to)}
                     onCancelMove={() => setMoving(null)}
+                    onRename={(name) => rename(file, name)}
                     onLanguage={(language) => chooseLanguage(file, language)}
                     {...(statesOn ? { onState: (body: KnowledgeStateBody) => sayState(file, body), findFiles } : {})}
                     canApprove={canApprove}

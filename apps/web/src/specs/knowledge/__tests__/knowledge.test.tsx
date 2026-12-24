@@ -19,7 +19,7 @@ import { ProjectFrame } from '../../components/ProjectFrame'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
 import { DescriptionForm, FileRow, LeftOutFiles, NotChecked, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
-import { addedByWords, arrivals, canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeDownloadPath, knowledgeProblem, originalHref, passageWords, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
+import { addedByWords, arrivals, canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeDownloadPath, knowledgeProblem, originalHref, passageWords, readAgain, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
 import { noteFileName } from '../KnowledgeNotePage'
 import { eventsProjectOf } from '../../editor/registries'
 import { KnowledgePreview, loadPreview, PREVIEW_TEXT_MAX_CHARS, PreviewBody, previewOffered, previewProblemOf, previewText } from '../KnowledgePreview'
@@ -906,5 +906,27 @@ describe('previews (KB-1.3)', () => {
     expect(png).toMatch(/<img src="blob:[^"]+" alt="The checkout screen"/)
     expect(body('image', new Uint8Array([1]), { contentType: 'image/png', name: 'plain.png' })).toContain('alt="plain.png"')
     expect(textOf(body('pdf', bytes('%PDF-1.4')))).toContain('Loading the preview…')
+  })
+})
+
+describe('the list read again while somebody looks at a later page', () => {
+  const pages: Record<string, { items: number[]; nextCursor: string | null }> = { '': { items: [1, 2], nextCursor: 'b' }, b: { items: [3, 4], nextCursor: 'c' }, c: { items: [5], nextCursor: null } }
+  const read = async (cursor = '') => pages[cursor]!
+
+  test('as many pages as hold the files that are shown, and not more', async () => {
+    expect(await readAgain(read, () => 2)).toEqual({ items: [1, 2], nextCursor: 'b' })
+    expect(await readAgain(read, () => 4)).toEqual({ items: [1, 2, 3, 4], nextCursor: 'c' })
+    // a file is gone meanwhile: the list ends sooner
+    expect(await readAgain(read, () => 6)).toEqual({ items: [1, 2, 3, 4, 5], nextCursor: null })
+    expect(await readAgain(read, () => 0)).toEqual({ items: [1, 2], nextCursor: 'b' })
+  })
+
+  test('"Show more" pressed while it is read: what came with it stays', async () => {
+    let shown = 2
+    const slow = async (cursor?: string) => {
+      shown = 4
+      return read(cursor)
+    }
+    expect((await readAgain(slow, () => shown)).items).toEqual([1, 2, 3, 4])
   })
 })

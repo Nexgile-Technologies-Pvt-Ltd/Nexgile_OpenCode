@@ -38,6 +38,8 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
   the text of an earlier version said and what it says now, for versions that were replaced since December 2026. When a
   requirement quotes a passage that changed, it is listed under **Sources to check** ([sources.md](sources.md#sources-to-check)). A file keeps 20 versions; past
   that the oldest go, except version 1 and the current one.
+- **Rename** beside a file's name gives it another one; Editors and above see it. Its ending, such as `.pdf`, stays, and so do its
+  versions, its folder and what was said about it. A file from a source, and one that came in an email, is renamed there.
 - The row says who added the version the file has now, and when. Another folder, owner or state changes neither.
 - A project holds up to 1,000 files, and so does the organisation's own list. All of an organisation's knowledge
   files together, every version counted, hold up to 5 GB.
@@ -58,7 +60,7 @@ document ([editing.md](editing.md), [comments.md](comments.md), [versions.md](ve
   `read_knowledge_file` reads it whole, as it is now, in chats, drafts and coding agents ([What agents can
   see](#what-agents-can-see)). A secret typed into a note makes it **Refused**: it leaves the search until the secret is
   taken out of the text. Notes are not part of the Specs search (`Ctrl K`), which searches the specs of projects.
-- **Changes on the row.** **Rename** changes the note's title in the editor. A note in the editor does not move
+- **Changes on the row.** **Rename** beside the name changes the note's title in the editor. A note in the editor does not move
   between a project and the organisation (its comments and versions stay where they are): copy its text into a new
   note there. **New note** with the name of a note in the editor is refused: open that note instead. **Delete** deletes
   the note with its comments and versions.
@@ -1138,7 +1140,8 @@ A long runbook often holds one line with a password or a key. Nexgile hides that
 - **Too many**: a file with more than 20 such places, or with more than 5 % of its lines hidden, is a list of secrets and is
   refused. Empty lines do not count. In a PDF with scanned pages the lines are counted when the last page was read.
 - **Always refused**: an image, because the agent looks at the image itself; and what you type yourself, such as a note, a
-  description or the corrected text of a page, because you can take the secret out.
+  description or the corrected text of a page, because you can take the secret out. In a note and in a description a line such
+  as `Password: …` is taken for an example and stays: there only what has the shape of a key or a token is refused.
 - Files that a [connected source](#files-a-source-keeps) copies are read in the same way.
 
 **Refuse files with secrets**, on the organisation's **Knowledge** settings page under **Secrets in files**, refuses a file as soon as

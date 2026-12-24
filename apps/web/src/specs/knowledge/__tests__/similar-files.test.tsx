@@ -8,7 +8,7 @@ import { PlatformApiError, type KnowledgeCopies, type KnowledgeCopy, type Knowle
 import { ORG_ID, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
 import { openingMode } from '../../versions/compare-model'
 import { CompareBody } from '../../versions/CompareView'
-import { chosenOf, mayKeepAll, mayKeepBoth, mayUndo, olderFirst, questionsOf, replacedIf } from '../copies-model'
+import { alsoChanged, chosenOf, mayKeepAll, mayKeepBoth, mayUndo, olderFirst, questionsOf, replacedIf } from '../copies-model'
 import { SearchHits } from '../KnowledgePanel'
 import { knowledgeProblem } from '../model'
 import { CopyGroup, CopyQuestionLine, ReplacedLine, SimilarFilesDialog, SimilarFilesLine } from '../SimilarFiles'
@@ -65,6 +65,15 @@ describe('what a person may say of a group', () => {
     const old = copy('old', { changedAt: '2026-01-03T00:00:00.000Z' })
     const now = copy('now')
     expect([olderFirst(old, now), olderFirst(now, old)].map((pair) => pair.map((f) => f.id))).toEqual([['old', 'now'], ['old', 'now']])
+    // added together: the names say which one is older
+    const [y2024, y2025] = [copy('b', { name: 'Refund policy 2024.md' }), copy('a', { name: 'Refund policy 2025.md' })]
+    expect([olderFirst(y2024, y2025), olderFirst(y2025, y2024)].map((pair) => pair.map((f) => f.name))).toEqual([['Refund policy 2024.md', 'Refund policy 2025.md'], ['Refund policy 2024.md', 'Refund policy 2025.md']])
+  })
+
+  test('a file replaced by one that was replaced itself: the row of the one that counts now is read again', () => {
+    const files = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+    expect(alsoChanged(files, { replacedBy: { id: 'b', name: 'pricing 2027.md' } })).toEqual([{ id: 'b' }])
+    expect(alsoChanged(files, { replacedBy: null })).toEqual([])
   })
 
   test('only a file that came after the choice is asked about, and only to people who may answer', () => {

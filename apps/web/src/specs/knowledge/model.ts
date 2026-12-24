@@ -20,6 +20,23 @@ export const KNOWLEDGE_SCANS_POLL_MS = 10_000
 /** Files on one page of the list. */
 export const KNOWLEDGE_PAGE = 50
 
+interface Page<T> {
+  items: T[]
+  nextCursor: string | null
+}
+
+/** The first pages of a list read again, as many as hold what is shown now: who is at the 180th file stays there. */
+export async function readAgain<T>(read: (cursor?: string) => Promise<Page<T>>, shown: () => number): Promise<Page<T>> {
+  const items: T[] = []
+  let cursor: string | null = null
+  do {
+    const page: Page<T> = await read(cursor ?? undefined)
+    items.push(...page.items)
+    cursor = page.nextCursor
+  } while (cursor !== null && items.length < shown())
+  return { items, nextCursor: cursor }
+}
+
 /** The version's file through the person's session (`specs.knowledge.download`, a 302 to the stored copy). */
 export function knowledgeDownloadPath(orgId: string, fileId: string, version: number): string {
   return `/api/v1/orgs/${encodeURIComponent(orgId)}/knowledge/${encodeURIComponent(fileId)}/versions/${version}/download`

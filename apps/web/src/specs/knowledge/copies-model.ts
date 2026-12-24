@@ -1,5 +1,5 @@
 /** REG-2: what the page asks and offers about files whose texts say nearly the same, without React. */
-import type { KnowledgeCopies, KnowledgeCopy, KnowledgeCopyGroup } from '@nexgile/platform-client'
+import type { KnowledgeCopies, KnowledgeCopy, KnowledgeCopyGroup, KnowledgeFile } from '@nexgile/platform-client'
 
 /** While files wait to be compared, the groups are read again this often. */
 export const COPIES_POLL_MS = 5_000
@@ -41,8 +41,14 @@ export function mayKeepBoth(group: Group, file: KnowledgeCopy): boolean {
   return chosen !== null && chosen.id !== file.id && !file.replacedBy && group.files.some((f) => f.canReplace)
 }
 
-/** Two files as they are compared: what the newer one took away and what it added. */
-export const olderFirst = (one: KnowledgeCopy, other: KnowledgeCopy): [KnowledgeCopy, KnowledgeCopy] => (Date.parse(one.changedAt) > Date.parse(other.changedAt) ? [other, one] : [one, other])
+/** Two files as they are compared: what the newer one took away and what it added. Files of one upload are as old as each other: their names say it ("2024", "2025"). */
+export function olderFirst(one: KnowledgeCopy, other: KnowledgeCopy): [KnowledgeCopy, KnowledgeCopy] {
+  const later = Date.parse(one.changedAt) - Date.parse(other.changedAt) || one.name.localeCompare(other.name, undefined, { numeric: true })
+  return later > 0 ? [other, one] : [one, other]
+}
+
+/** The rows that change with a file that is replaced by another one now: the one that counts instead is not replaced itself any more. */
+export const alsoChanged = <F extends Pick<KnowledgeFile, 'id'>>(files: readonly F[], now: Pick<KnowledgeFile, 'replacedBy'>): F[] => files.filter((f) => f.id === now.replacedBy?.id)
 
 export interface CopyQuestion {
   group: KnowledgeCopyGroup
