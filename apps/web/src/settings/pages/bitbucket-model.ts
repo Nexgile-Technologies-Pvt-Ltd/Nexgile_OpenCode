@@ -145,7 +145,8 @@ const PROBLEM_KEYS: Readonly<Record<string, string>> = {
   token_for_repository: 'web.settings.git.bitbucket.problem.tokenForRepository',
   credential_expired: 'web.settings.git.bitbucket.problem.credentialExpired',
   too_large: 'web.settings.git.bitbucket.problem.tooLarge',
-  address_blocked: 'web.settings.connections.problem.addressPrivate',
+  // only a server of the customer's own has such an address, and the relay is how it is connected (HostConnectionDialog says so where the relay is not turned on)
+  address_blocked: 'web.settings.git.host.problem.addressPrivate',
   too_many_requests: 'web.settings.git.bitbucket.problem.tooManyRequests',
   unreachable: 'web.settings.git.bitbucket.problem.unreachable',
 }

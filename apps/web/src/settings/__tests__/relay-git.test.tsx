@@ -208,8 +208,10 @@ test('a refusal sends people to a relay only where the page has one to offer', (
   const said = (offered: boolean) => [
     en(relayAdvice(gitLabRefusal(blocked), offered).fieldProblems!.address!.key),
     en(relayAdvice(bitbucketRefusal(silent, { address: 'https://bitbucket.contoso.test/projects/SHOP' }), offered).key),
+    // only a server of the customer's own has an address in a private network: its guide names the relay, so the form does
+    en(relayAdvice(bitbucketRefusal(blocked, { address: 'https://192.168.1.20/projects/SHOP' }), offered).fieldProblems!.address!.key),
   ]
-  expect(said(true)[0]).toContain('Connect this server through a relay.')
+  for (const at of [0, 2]) expect(said(true)[at]).toContain('Connect this server through a relay.')
   for (const words of said(true)) expect(words).not.toContain('ask Nexgile')
   for (const words of said(false)) expect(words).toMatch(/relay.*not turned on for you yet: ask Nexgile for it\.$/)
   // words that name no relay stay as they are
