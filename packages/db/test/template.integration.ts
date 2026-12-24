@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createTestDatabase, templateName, testAdminUrl } from '../src/testing.ts'
+import { createTestDatabase, templateName, templateOnServer, testAdminUrl } from '../src/testing.ts'
 
 let admin: SQL
 const folders: string[] = []
@@ -38,7 +38,8 @@ function migrations(second: string): { dir: string; table: string } {
 test('what a stopped run left is made again, whole', async () => {
   const { dir, table } = migrations('alter table TABLE add column second int;')
   // as a run leaves it that is stopped after the first file
-  const making = `${templateName(dir)}_making`
+  const template = await templateOnServer(admin, dir)
+  const making = `${template}_making`
   await admin.unsafe(`create database "${making}"`)
   const half = new SQL(Object.assign(new URL(testAdminUrl()), { pathname: `/${making}` }).href, { max: 1 })
   await half.unsafe(`create table ${table} (id int)`)
@@ -50,7 +51,7 @@ test('what a stopped run left is made again, whole', async () => {
     const columns = (await sql`select column_name as name from information_schema.columns where table_name = ${table} order by ordinal_position`) as Array<{ name: string }>
     await sql.close()
     expect(columns.map((c) => c.name)).toEqual(['id', 'second'])
-    expect((await named(templateName(dir))).map((d) => d.datname.endsWith('_making'))).toEqual([false])
+    expect((await named(templateName(dir))).map((d) => d.datname)).toEqual([template])
   } finally {
     await t.drop()
   }

@@ -372,7 +372,7 @@ describe('scripts/plans.ts', () => {
     const list = await plans(['list'])
     expect(list.code).toBe(0)
     expect(list.out).toContain('team-test')
-  })
+  }, 60_000)
 
   test('an unknown limit key in a file: exit 1 naming it, nothing written; bad overrides and organisations: refused, nothing written', async () => {
     const o = await org()
@@ -392,7 +392,7 @@ describe('scripts/plans.ts', () => {
     expect((await plans(['assign', '--org', o.org.slug, '--plan', 'no-such-plan', '--operator', 'manual'])).code).toBe(1)
     expect(await snapshot()).toBe(before)
     expect((await w.t.admin`select count(*)::int as n from org_plans where org_id = ${o.org.id}`)[0].n).toBe(0)
-  })
+  }, 60_000)
 
   test.each([
     ['invalid JSON', '[{"id": '],

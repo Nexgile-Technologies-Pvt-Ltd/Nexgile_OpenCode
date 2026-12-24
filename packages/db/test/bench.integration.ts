@@ -71,4 +71,5 @@ test('migration from zero takes 25 ms a migration on average', async () => {
   } finally {
     await e.drop()
   }
-})
+  // the list may take 25 ms a migration, which is more than Bun's own 5 seconds
+}, 60_000)

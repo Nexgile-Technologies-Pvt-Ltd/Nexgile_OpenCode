@@ -90,6 +90,11 @@ export function templateName(dir = MIGRATIONS_DIR): string {
   return `nexgile_test_template_${h.digest('hex').slice(0, 12)}`
 }
 
+/** The name of the template on this server: one made before pgvector was installed there would lack it. */
+export async function templateOnServer(sql: Parameters<typeof readVectorSupport>[0], dir = MIGRATIONS_DIR): Promise<string> {
+  return `${templateName(dir)}${(await readVectorSupport(sql)).state === 'not_installed' ? '' : '_v'}`
+}
+
 export async function createTestDatabase(options: TestDatabaseOptions = {}): Promise<TestDatabase> {
   const adminUrl = testAdminUrl()
   const dir = options.migrationsDir ?? MIGRATIONS_DIR
@@ -102,8 +107,7 @@ export async function createTestDatabase(options: TestDatabaseOptions = {}): Pro
     try {
       await conn`select pg_advisory_lock(${TEMPLATE_LOCK_ID})`
       if (migrate) {
-        // a template made before pgvector was installed on the server would lack it
-        const tpl = `${templateName(dir)}${(await readVectorSupport(conn)).state === 'not_installed' ? '' : '_v'}`
+        const tpl = await templateOnServer(conn, dir)
         const exists = (await conn`select 1 from pg_database where datname = ${tpl}`).length > 0
         if (!exists) {
           // it gets its name once every migration ran: a run that was stopped halfway leaves no template that lacks some
