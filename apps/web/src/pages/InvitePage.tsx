@@ -2,11 +2,11 @@
  * `/invite#token=…` (WEB-03 step 9). The token is read from the fragment and taken out of the
  * address bar at once (`invite-token.ts`).
  *
- * - Signed out: the token waits in `sessionStorage` while the person signs in with
+ * - Signed out: the token waits in `sessionStorage` while the person signs in on the sign-in page with
  *   `returnTo=/invite` (the token never goes into `returnTo`).
  * - Signed in: `invitations.lookup` shows the organisation, who invited, the role and the expiry.
  *   For another email address the page says so and offers "Use another account" (sign out, then
- *   the account chooser, the token kept); Accept is never offered then.
+ *   the sign-in page or the account chooser, the token kept); Accept is never offered then.
  * - Accept (`invitations.accept`, one request at a time) refreshes the session and goes to the
  *   organisation's Agents home; each refusal has its own message (`invite.ts`).
  * - Names (organisation, inviter) are React text, cut to 80 characters, the whole value in `title`.
@@ -25,9 +25,10 @@ import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { sessionStore, useSession } from '../shell/session'
 import { AcceptScreen, SessionErrorScreen } from '../shell/SignedInRoute'
+import { loadSignInMethods } from './email-sign-in'
+import { invitationSignInPath, otherAccountUrl } from './invitation-link'
 import { InvitationAccept, lookupProblem, problemKey, type InviteProblem } from './invite'
 import { Notice, PageColumn, PrimaryButton, SecondaryButton } from './page-parts'
-import { signInStartUrl } from './SignInPage'
 
 interface Lookup {
   orgName: string
@@ -127,7 +128,7 @@ export default function InvitePage() {
     if (!token || leaving) return
     setLeaving(true)
     savePendingInvitation(token)
-    await sessionStore.signOut({ next: signInStartUrl('/invite', 'select_account') })
+    await sessionStore.signOut({ next: otherAccountUrl('/invite', await loadSignInMethods(platform)) })
   }
 
   const title = <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.invite.title')}</h1>
@@ -158,7 +159,7 @@ export default function InvitePage() {
         {title}
         <p className="text-label-sm text-foreground/70">{t('web.invite.signInToAccept')}</p>
         <div>
-          <PrimaryButton onClick={() => window.location.assign(signInStartUrl('/invite'))}>{t('web.invite.signIn')}</PrimaryButton>
+          <PrimaryButton onClick={() => navigateShell(invitationSignInPath('/invite'))}>{t('web.invite.signIn')}</PrimaryButton>
         </div>
       </PageColumn>
     )

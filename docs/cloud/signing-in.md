@@ -116,7 +116,8 @@ removes it from the address bar as soon as it opens.
 - **Signed in:** the page shows the organisation, who invited you, the role you will have and when the invitation
   expires. **Accept invitation** adds you and opens the organisation.
 - **Another email address:** an invitation is for one email address. If you are signed in with another one, the page
-  says so and offers **Use another account**, which signs you out and opens the account chooser; the invitation is kept.
+  says so and offers **Use another account**, which signs you out and opens the sign-in page, where you type the invited
+  address or choose another account; the invitation is kept.
 - **Can no longer be used:** an invitation that expired, was revoked or was accepted already shows "This invitation can
   no longer be used. Ask the person who invited you for a new one."
 - **Email not verified:** verify your email address in your Nexgile account, then reload the page.

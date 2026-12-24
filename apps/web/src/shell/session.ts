@@ -220,7 +220,7 @@ export class SessionStore {
    * Signs out (step 11): `auth.signOut`, then every tab is told, then the provider's sign-out page
    * when it has one, else `/sign-in`. A failed call still clears the tab and goes to `/sign-in`.
    * `next` (a path of this origin) replaces both: the invitation's "Use another account" goes
-   * straight to the account chooser.
+   * straight to the sign-in page or the account chooser (`otherAccountUrl`).
    */
   async signOut(options: { next?: string } = {}): Promise<void> {
     let endSessionUrl: string | null = null

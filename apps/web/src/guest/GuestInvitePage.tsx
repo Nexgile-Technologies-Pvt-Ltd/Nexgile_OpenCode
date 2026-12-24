@@ -13,9 +13,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GuestInvitationLookup } from '@nexgile/platform-client'
 import { isHandledBySession } from '../shell/errors'
+import { loadSignInMethods } from '../pages/email-sign-in'
 import { lookupProblem, problemKey, acceptProblem, type InviteProblem } from '../pages/invite'
+import { invitationSignInPath, otherAccountUrl } from '../pages/invitation-link'
 import { Notice, PageColumn, PrimaryButton, SecondaryButton } from '../pages/page-parts'
-import { signInStartUrl } from '../pages/SignInPage'
 import { nameProps } from '../shell/display'
 import { useFragmentLinks } from '../shell/fragment-link'
 import { clearPendingInvitation, isInvitationToken, PENDING_GUEST_INVITATION_KEY, readInvitationToken, savePendingInvitation, tokenFromHash } from '../shell/invite-token'
@@ -72,7 +73,7 @@ export default function GuestInvitePage() {
   useEffect(() => {
     if (state !== 'signed-out' || !token || !wellFormed) return
     savePendingInvitation(token, undefined, undefined, PENDING_GUEST_INVITATION_KEY)
-    navigateShell(`/sign-in?returnTo=${encodeURIComponent(GUEST_INVITE_PATH)}`, { replace: true })
+    navigateShell(invitationSignInPath(GUEST_INVITE_PATH), { replace: true })
   }, [state, token, wellFormed])
 
   /** Someone who belongs to the organisation has its pages: their Specs home. */
@@ -135,7 +136,7 @@ export default function GuestInvitePage() {
     if (!token || leaving) return
     setLeaving(true)
     savePendingInvitation(token, undefined, undefined, PENDING_GUEST_INVITATION_KEY)
-    await sessionStore.signOut({ next: signInStartUrl(GUEST_INVITE_PATH, 'select_account') })
+    await sessionStore.signOut({ next: otherAccountUrl(GUEST_INVITE_PATH, await loadSignInMethods(platform)) })
   }
 
   const asks = look.status === 'done' && look.invitation.questions !== null

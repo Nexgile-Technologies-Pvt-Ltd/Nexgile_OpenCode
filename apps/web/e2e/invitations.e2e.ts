@@ -2,14 +2,16 @@
  * WEB-03's invitation journeys on the local stack, in Chromium, Firefox and WebKit: an invitation
  * opened signed out keeps its token through the sign-in (never in the address bar or `returnTo`)
  * and is accepted with one request; one for another email address offers "Use another account" and
- * never sends Accept; a revoked or accepted one can no longer be used; names that look like markup
- * stay text in the switcher, on `/welcome` and on `/invite`.
+ * never sends Accept; a revoked or accepted one can no longer be used; a second link opened in the
+ * same tab is the one the page shows, and somebody without an account joins with a code by email;
+ * names that look like markup stay text in the switcher, on `/welcome` and on `/invite`.
  */
 import { randomBytes } from 'node:crypto'
 import type { Page } from '@playwright/test'
 import type { InvitableRole } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { localStack, NEEDS_LOCAL_STACK, waitForMail } from './support/notifications.ts'
 import { atProvider, pressOnProvider, recordOrg, signedInRequestContext } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { en, expectCsrfOnEveryCall, recordUnsafeApiCalls } from './support/session-checks.ts'
@@ -46,7 +48,10 @@ test('signed out: the invitation waits through the sign-in, its details show, an
   await expect(guest).toHaveURL(`${stack.web}/invite`)
   expect(JSON.parse((await pendingOf(guest))!)).toMatchObject({ token })
 
+  // The sign-in page, with every way in, and from there the account of the seeded person
   await guest.getByRole('button', { name: en('web.invite.signIn') }).click()
+  await expect(guest).toHaveURL(`${stack.web}/sign-in?returnTo=%2Finvite`)
+  await guest.getByRole('button', { name: en('web.signIn.continue') }).click()
   await atProvider(guest)
   expect(new URL(guest.url()).toString()).not.toContain(token)
   await pressOnProvider(guest, guest.getByRole('button', { name: /member@acme\.test/ }))
@@ -80,7 +85,7 @@ test('signed out: the invitation waits through the sign-in, its details show, an
   await context.close()
 })
 
-test('for another email address: the page says so, never sends Accept, and "Use another account" signs out and offers the account chooser', async ({ page, browser, org, signInNew }) => {
+test('for another email address: the page says so, never sends Accept, and "Use another account" signs out and leads to the sign-in page and its account chooser', async ({ page, browser, org, signInNew }) => {
   const { acceptUrl } = await invite(page, org, 'member@acme.test', 'viewer')
   const context = await browser.newContext()
   const other = await context.newPage()
@@ -97,6 +102,8 @@ test('for another email address: the page says so, never sends Accept, and "Use 
   await expectNoSeriousViolations(other)
 
   await other.getByRole('button', { name: en('web.invite.useAnotherAccount') }).click()
+  await expect(other).toHaveURL(`${stack.web}/sign-in?returnTo=%2Finvite`)
+  await other.getByRole('button', { name: en('web.signIn.anotherAccount') }).click()
   await atProvider(other)
   // The account chooser: the provider's page with its people, not a silent sign-in
   await expect(other.getByRole('button', { name: /member@acme\.test/ })).toBeVisible()
@@ -106,6 +113,57 @@ test('for another email address: the page says so, never sends Accept, and "Use 
   await expect(other.getByRole('button', { name: en('web.invite.accept') })).toBeVisible()
   expect(accepts, 'accept was never sent for the wrong person').toBe(0)
   await context.close()
+})
+
+test('somebody without an account joins with a code by email; a second link opened in the same tab is the one the page shows', async ({ page, browser, org }) => {
+  test.skip(!localStack(), NEEDS_LOCAL_STACK)
+  const email = `new-${randomBytes(4).toString('hex')}@example.test`
+  const first = await invite(page, org, email, 'viewer')
+  const second = await invite(page, org, email, 'editor')
+  const context = await browser.newContext()
+  const invited = await context.newPage()
+  await invited.goto(first.acceptUrl)
+  await expect(invited.getByText(en('web.invite.signInToAccept'))).toBeVisible()
+  // Only the part after # differs, so the browser loads nothing
+  await invited.goto(second.acceptUrl)
+  await expect(invited).toHaveURL(`${stack.web}/invite`)
+  await expect.poll(async () => JSON.parse((await pendingOf(invited))!).token).toBe(second.token)
+
+  await invited.getByRole('button', { name: en('web.invite.signIn') }).click()
+  await invited.getByLabel(en('web.signIn.email.label')).fill(email)
+  await invited.getByRole('button', { name: en('web.signIn.email.continue') }).click()
+  await expect(invited.locator('[data-sign-in-code]')).toBeVisible()
+  const code = /\b(\d{4}[ -]?\d{4}|\d{6,8})\b/.exec((await waitForMail(email, /code/i)).Text)?.[1]
+  await invited.locator('[data-sign-in-code] input').fill(code!)
+  await invited.locator('[data-sign-in-code] button[type="submit"]').click()
+  await invited.getByRole('checkbox').check()
+  await invited.getByRole('button', { name: en('web.legal.accept.submit') }).click()
+  await expect(invited.locator('[data-invitation]')).toContainText(en('web.orgs.role.editor'))
+
+  // The replaced link, opened now, says what became of it, and the good one works again after it
+  await invited.goto(first.acceptUrl)
+  await expect(invited.getByRole('alert')).toHaveText(en('web.invite.noLongerValid'))
+  await invited.goto(second.acceptUrl)
+  await expect(invited).toHaveURL(`${stack.web}/invite`)
+  await invited.getByRole('button', { name: en('web.invite.accept') }).click()
+  await expect(invited).toHaveURL(`${stack.web}/o/${org.slug}/agents`)
+  await context.close()
+})
+
+test('a second guest link opened in the same tab is looked up and leaves the address bar as the first one did', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 404/)
+  await page.goto(`${stack.web}/o/${org.slug}/agents`)
+  const lookedUp: string[] = []
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/v1/guest-invitations/lookup') lookedUp.push((request.postDataJSON() as { token: string }).token)
+  })
+  const [first, second] = [randomBytes(32).toString('base64url'), randomBytes(32).toString('base64url')]
+  for (const token of [first, second]) {
+    await page.goto(`${stack.web}/guest-invite#token=${token}`)
+    await expect(page).toHaveURL(`${stack.web}/guest-invite`)
+    await expect(page.getByRole('alert')).toHaveText(en('web.guest.invite.noLongerValid'))
+  }
+  expect(lookedUp).toEqual([first, second])
 })
 
 test('a revoked or an accepted invitation can no longer be used, and offers no Accept', async ({ page, browser, org }) => {
