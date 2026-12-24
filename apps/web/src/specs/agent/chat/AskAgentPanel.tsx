@@ -70,13 +70,13 @@ import { moveToHeading } from './cited-heading'
 import { AgentSetupCard } from '../AgentSetupCard'
 import { NOT_READY_PROBLEMS, type AgentProblem } from '../model'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
-import { answerProblemKey, toolsNoteKey, waitingProblemKey } from './model'
+import { answerProblemKey, questionToAskAgain, toolsNoteKey, waitingProblemKey } from './model'
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from './answer-changes'
 import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, mayApply, pressProposal, proposalLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
-import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfTarget } from './references'
+import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfSent, refOfTarget } from './references'
 import { filesBusy, steerable, streamingAnswer, waitingMessages, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
 import { codeReadKey, isGettingCode, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
 import { AnswerCode, CodeRepositoriesLine } from './CodeRepositories'
@@ -84,7 +84,7 @@ import { KnowledgeRead } from './KnowledgeRead'
 import { ChatHistoryList, ChatMenu, RenameChatDialog, type ChatAction, type ChatMenuItem } from './ChatHistory'
 import { QuestionBox, type SkillOffer } from './SkillPicker'
 import { draftLines } from '../../feedback/case-model'
-import { skillsSourceFor, skillTitles, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
+import { skillOfSent, skillsSourceFor, skillTitles, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
 import { canShareChat } from './share'
 import { ShareChatDialog, type ShareSource } from './ShareChatDialog'
 import { modelsSourceFor, useModels, type ModelsClient, type ModelsState } from './chat-models'
@@ -171,6 +171,8 @@ export interface AskAgentViewProps {
   queueOn?: boolean
   /** AGT-9: Remove on a message that waits for the answer, or one that could not start. */
   onRemoveQueued?(messageId: string): void
+  /** Puts the question of an answer that failed back into the box, with its skill and items. */
+  onAskAgain?(question: AgentChatMessage): void
   /** GRN-7: the **Plan first** switch; absent while `specs.agent_plan_first` is off. */
   onPlanFirst?(on: boolean): void
 }
@@ -847,6 +849,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
   const streaming = message.status === 'streaming'
   const problem = answerProblemKey(message)
   const note = toolsNoteKey(message)
+  const again = props.onAskAgain && !props.setup ? questionToAskAgain(props.state.messages, message.id) : null
   const text = visibleAnswerText(message.text, streaming)
   return (
     <li className="flex flex-col gap-1.5 rounded-md border border-border px-2 py-1.5" data-chat-message="agent" data-answer-status={message.status} aria-busy={streaming || undefined}>
@@ -861,6 +864,11 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
         <p className="text-label-sm text-destructive" data-answer-problem={message.errorCode ?? ''}>
           {t(problem)}
         </p>
+      )}
+      {again && (
+        <SecondaryButton className="h-7 self-start px-2 text-label-sm" disabled={props.state.busy} onClick={() => props.onAskAgain?.(again)} data-answer-ask-again="">
+          {t('specs.agent.chat.askAgain')}
+        </SecondaryButton>
       )}
       {note && (
         <p className="text-label-sm text-foreground/70" data-answer-tools-note="">
@@ -1724,6 +1732,13 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
             question.current?.focus()
           })
         }
+        onAskAgain={(asked) => {
+          // what somebody wrote meanwhile stays, after it
+          store.setDraft(state.draft.trim() ? `${asked.text}\n\n${state.draft}` : asked.text)
+          if (offer) store.chooseSkill(skillOfSent(asked.skills?.[0], offer.state.skills))
+          if (referencesOn) store.addReferences((asked.references ?? []).map(refOfSent))
+          question.current?.focus()
+        }}
         onCancel={() => void store.cancel()}
         onAskDelete={setConfirmingDelete}
         onDelete={onDelete}

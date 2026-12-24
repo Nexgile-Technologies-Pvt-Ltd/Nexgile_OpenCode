@@ -153,6 +153,17 @@ export function answerProblemKey(message: Pick<AgentChatMessage, 'status' | 'err
   }
 }
 
+/**
+ * The question of an answer that failed, to put back into the box: the newest one, when nothing came after it. Null when
+ * there is nothing to ask again: answers to a card are given on the card, and one that was canceled was not wanted.
+ */
+export function questionToAskAgain(messages: readonly AgentChatMessage[], answerId: string): AgentChatMessage | null {
+  const answer = messages.at(-1)
+  if (!answer || answer.id !== answerId || answer.role !== 'agent' || answer.status !== 'failed' || answer.errorCode === 'feature_disabled') return null
+  const asked = messages.findLast((m) => m.role === 'person' && !m.steeredInto)
+  return asked && asked.status === 'done' && !asked.answers ? asked : null
+}
+
 /** AGT-9: why a message that waited for an answer could not start (its `errorCode`), or null for any other message. */
 export function waitingProblemKey(message: Pick<AgentChatMessage, 'role' | 'status' | 'errorCode' | 'planOnly'>): string | null {
   if (message.role !== 'person' || message.status !== 'failed') return null

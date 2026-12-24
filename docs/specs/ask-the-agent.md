@@ -183,6 +183,8 @@ the question box's **Model**, beside **Ask**:
   When a rule gets stricter, or the chat goes on with another connection that may not get what the last one got, the agent no
   longer knows of the earlier answers that read such a file. People still see them. A file you attach to a question is not a
   knowledge file: its label is not read.
+- **When an answer failed**, it says why, and **Ask again** under it puts your question back into the box with its skill and
+  its items, to send as it was or changed. Files stay with the chat, and the agent still has them.
 - The agent remembers the chat: each question is sent with the conversation before it (its newest 50,000 characters).
   Two people asking at once get separate answers; nothing of one chat reaches another.
 

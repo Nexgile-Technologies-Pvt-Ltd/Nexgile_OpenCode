@@ -7718,6 +7718,7 @@
   "specs.agent.chat.answerChanges.title": "What this answer changed",
   "specs.agent.chat.answered": "The agent answered.",
   "specs.agent.chat.answering": "The agent is answering…",
+  "specs.agent.chat.askAgain": "Ask again",
   "specs.agent.chat.cancel": "Cancel",
   "specs.agent.chat.canceled": "The answer was canceled.",
   "specs.agent.chat.changes.accept": "Accept",

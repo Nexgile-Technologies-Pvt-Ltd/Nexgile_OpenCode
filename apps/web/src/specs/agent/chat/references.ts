@@ -208,6 +208,15 @@ export function messageRefHref(ref: AgentChatMessageReference, place: ChatPlace 
   }
 }
 
+/**
+ * An item of a sent question, to send again. Of a passage only its start was kept, so the document stands for it.
+ */
+export function refOfSent(sent: AgentChatMessageReference): DraftReference {
+  const whole = sent.kind === 'document' && sent.passage ? { ...sent, passage: null } : sent
+  const ref: AgentChatReference = whole.kind === 'document' && whole.headingId ? { kind: 'document', id: whole.id, headingId: whole.headingId } : { kind: whole.kind, id: whole.id }
+  return { key: referenceKey(ref), ref, kind: messageRefKind(whole), label: messageRefLabel(whole) }
+}
+
 /** A sent question's chip: its words. */
 export function messageRefLabel(ref: AgentChatMessageReference): string {
   switch (ref.kind) {

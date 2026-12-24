@@ -1,0 +1,84 @@
+/**
+ * An answer that failed says "Start it again": **Ask again** under it puts the question back into the box, with its skill
+ * and the items it pointed at, so that nobody writes a long question twice. Only under the newest answer, and never for
+ * one that somebody canceled or a card's answers.
+ */
+import { describe, expect, test } from 'bun:test'
+import { createElement } from 'react'
+import type { AgentChatMessage, AgentChatMessageReference } from '@nexgile/platform-client'
+import { en, render, textOf } from '../../../__tests__/fixtures'
+import { AskAgentView, type AskAgentViewProps } from '../AskAgentPanel'
+import { questionToAskAgain } from '../model'
+import { refOfSent, refOfTarget } from '../references'
+import { skillOfSent, type ChatSkill } from '../skill-menu'
+
+const ID = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
+const AT = '2026-12-24T15:16:36.490Z'
+const msg = (over: Partial<AgentChatMessage>): AgentChatMessage => ({ id: ID(1), chatId: ID(9), role: 'agent', text: '', status: 'done', errorCode: null, seq: 0, citations: [], proposals: [], toolsUnreachable: false, costUsd: null, model: null, createdAt: AT, finishedAt: AT, ...over })
+const asked = msg({ id: ID(2), role: 'person', text: 'Look for oddities in this part of the code' })
+const failed = msg({ id: ID(3), status: 'failed', errorCode: 'lost' })
+
+const view = (messages: AgentChatMessage[], over: Partial<AskAgentViewProps> = {}) =>
+  render(
+    createElement(AskAgentView, {
+      state: { chats: [], chatId: ID(9), messages, opening: false, busy: false, draft: '', skill: null, problem: null, references: [], files: [], notices: [] },
+      place: { orgSlug: 'acme', projectKey: 'AGT' },
+      locale: 'en',
+      confirmingDelete: null,
+      onOpen: () => {},
+      onDraft: () => {},
+      onSend: () => {},
+      onCancel: () => {},
+      onAskDelete: () => {},
+      onDelete: () => {},
+      onApply: () => {},
+      onAskAgain: () => {},
+      ...over,
+    }),
+  )
+
+describe('Ask again', () => {
+  test('stands under the newest answer when it failed, whatever the reason', () => {
+    for (const errorCode of ['lost', 'timeout', 'cost_limit', 'runner_unavailable', null] as const) {
+      const html = view([asked, { ...failed, errorCode }])
+      expect(html).toContain('data-answer-ask-again=""')
+      expect(textOf(html)).toContain(en('specs.agent.chat.askAgain'))
+    }
+  })
+
+  test('not under an answer that ended well, was canceled, is written, or that a later question followed', () => {
+    const later = msg({ id: ID(4), role: 'person', text: 'Something else' })
+    for (const messages of [[asked, msg({ text: 'Two oddities.' })], [asked, { ...failed, status: 'canceled' as const, errorCode: null }], [asked, msg({ status: 'streaming' })], [asked, failed, later], [asked, failed, later, msg({ text: 'Yes.' })]])
+      expect(view(messages)).not.toContain('data-answer-ask-again')
+    // no box to put it in while the agent has no AI connection
+    expect(view([asked, failed], { setup: 'Set up the agent' })).not.toContain('data-answer-ask-again')
+  })
+
+  test('the question is the one the answer was for: not a steer, and not the answers to a card', () => {
+    const steer = msg({ id: ID(5), role: 'person', text: 'Only the crypto folder', delivery: 'steer', steeredInto: failed.id })
+    expect(questionToAskAgain([asked, failed], failed.id)).toBe(asked)
+    expect(questionToAskAgain([asked, steer, failed], failed.id)).toBe(asked)
+    expect(questionToAskAgain([msg({ role: 'person', answers: { skipped: true, answers: [] } as never }), failed], failed.id)).toBeNull()
+    expect(questionToAskAgain([failed], failed.id)).toBeNull()
+  })
+})
+
+describe('what goes back into the box', () => {
+  const skill: ChatSkill = { id: ID(6), name: 'find-oddities', title: 'Find oddities', description: 'Looks for …', category: 'knowledge', builtin: true }
+  test('the skill as the menu has it, or by its name before the menu read its list; never a deleted one', () => {
+    const sent = { id: skill.id, name: skill.name, title: skill.title, deleted: false }
+    expect(skillOfSent(sent, [skill])).toBe(skill)
+    expect(skillOfSent(sent, [])).toMatchObject({ id: skill.id, title: 'Find oddities' })
+    expect(skillOfSent({ ...sent, deleted: true }, [skill])).toBeNull()
+    expect(skillOfSent(undefined, [skill])).toBeNull()
+  })
+
+  test('the items: a heading stays a heading, and for a passage, of which only the start was kept, the document', () => {
+    const doc: Extract<AgentChatMessageReference, { kind: 'document' }> = { kind: 'document', id: ID(7), headingId: 'requirement-2', heading: 'Requirement 2', title: 'Resync', documentKind: 'requirements', specId: ID(8), specSlug: 'resync', documentName: null, passage: null }
+    expect(refOfSent(doc)).toMatchObject({ kind: 'heading', label: 'Resync › Requirement 2', ref: { kind: 'document', id: ID(7), headingId: 'requirement-2' } })
+    expect(refOfSent({ ...doc, headingId: null, heading: null, passage: { quote: 'THE SYSTEM SHALL', chars: 900 } })).toMatchObject({ kind: 'document', label: 'Resync', ref: { kind: 'document', id: ID(7) } })
+    const item = refOfSent({ kind: 'workItem', id: ID(7), key: 'TEL-3', title: 'Keep the state' })
+    // the same key as the picker gives it: the box takes it once
+    expect(item).toEqual(refOfTarget({ kind: 'work_item', itemId: ID(7), ref: 'TEL-3', title: 'Keep the state' } as never)!)
+  })
+})

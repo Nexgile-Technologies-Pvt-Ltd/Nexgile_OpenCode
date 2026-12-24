@@ -231,6 +231,12 @@ export function skillTitles(skills: readonly AgentChatMessageSkill[] | undefined
 
 export type SkillsClient = Pick<PlatformClient, 'call'>
 
+/** The skill a sent question carried, to send again: as the menu has it, or by its name while the menu has not read its list. */
+export function skillOfSent(sent: AgentChatMessageSkill | undefined, skills: readonly ChatSkill[]): ChatSkill | null {
+  if (!sent || sent.deleted) return null
+  return skills.find((s) => s.id === sent.id) ?? { id: sent.id, name: sent.name, title: sent.title, description: null, category: 'general', builtin: false }
+}
+
 export interface SkillsState {
   status: 'idle' | 'loading' | 'ready' | 'failed'
   skills: ChatSkill[]
