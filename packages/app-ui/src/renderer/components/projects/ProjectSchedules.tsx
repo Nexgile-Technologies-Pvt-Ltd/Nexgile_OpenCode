@@ -65,12 +65,12 @@ import {
   runResult,
   toLocalInputValue,
   type RunResult,
-  type RunThread,
+  threadOfRun,
   type ScheduleDescription,
   type ScheduleRun,
   type ScheduleTemplate,
 } from './schedule-view'
-import { threadState } from '@nexgile/shared/threads/state'
+import { scheduledRunThread, type ScheduledRunThread } from '@nexgile/shared/threads/scheduled-tasks'
 import { SCHEDULE_NAME_MAX } from '@nexgile/shared/automations/project-schedules'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { useOpenThreadPane } from './threads/useOpenThreadPane'
@@ -185,9 +185,9 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
   const { t } = useTranslation()
   const runThreads = useRunThreads(workspaceId, projectSlug, projectId, threadsEnabled)
   const openThreadPane = useOpenThreadPane(workspaceId, projectSlug ?? '')
-  const threadOf = React.useCallback((threadId: string): RunThread | undefined => {
+  const threadOf = React.useCallback((threadId: string): ScheduledRunThread | undefined => {
     const thread = runThreads.get(threadId)
-    return thread ? { state: threadState(thread), outcome: thread.lastReport?.report.outcome, nothingNew: !!thread.lastReport?.report.nothingNew } : undefined
+    return thread && scheduledRunThread(thread)
   }, [runThreads])
   const openThread = projectSlug ? openThreadPane : undefined
   const automations = useAtomValue(automationsAtom)
@@ -363,7 +363,7 @@ function ScheduleRow({
   historyOpen: boolean
   running: boolean
   isSessionWorking: (sessionId: string) => boolean
-  threadOf: (threadId: string) => RunThread | undefined
+  threadOf: (threadId: string) => ScheduledRunThread | undefined
   onOpenThread?: (threadId: string) => void
   onToggleHistory: () => void
   onRunNow?: () => void
@@ -379,6 +379,7 @@ function ScheduleRow({
   const once = onceState(task, runs)
   const next = nextRunAt(task, computeNextRuns)
   const last = runs[0]
+  const runThread = threadOfRun(runs, threadOf)
 
   let nextText: string
   if (once === 'ran') nextText = t('projectSchedules.ran')
@@ -414,7 +415,7 @@ function ScheduleRow({
           )}
           <div className="text-label-sm text-tertiary [overflow-wrap:anywhere]">
             {last
-              ? t('projectSchedules.lastRun', { when: formatDateTime(last.ts), result: resultText(runResult(last, isSessionWorking, threadOf), t) })
+              ? t('projectSchedules.lastRun', { when: formatDateTime(last.ts), result: resultText(runResult(last, isSessionWorking, runThread), t) })
               : t('projectSchedules.neverRun')}
           </div>
         </div>
@@ -480,7 +481,7 @@ function ScheduleRow({
           ) : (
             <ul className="divide-y divide-separator" aria-label={t('projectSchedules.historyLabel', { name: task.name })}>
               {runs.map(run => {
-                const result = runResult(run, isSessionWorking, threadOf)
+                const result = runResult(run, isSessionWorking, runThread)
                 return (
                   <li key={`${run.ts}-${run.sessionId ?? run.threadId ?? ''}`} className="flex min-h-9 items-center gap-3 py-1" data-run-result={result.kind}>
                     <span className="w-40 shrink-0 tabular-nums text-label-sm text-secondary">{formatDateTime(run.ts)}</span>

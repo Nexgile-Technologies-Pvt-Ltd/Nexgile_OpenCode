@@ -6,8 +6,7 @@
 
 import { describeSchedule, type ScheduleDescription } from '@nexgile/shared/automations/schedule-describe'
 import { currentZoneName } from '@nexgile/shared/utils/time-zone'
-import type { ThreadState } from '@nexgile/shared/threads/state'
-import type { ThreadOutcome } from '@nexgile/shared/threads/types'
+import type { ScheduledRunThread } from '@nexgile/shared/threads/scheduled-tasks'
 import type { ScheduleRunEvent } from '@nexgile/shared/threads/github-events'
 
 /** One run as `automations:getHistory` returns it (newest first). */
@@ -21,6 +20,8 @@ export interface ScheduleRun {
   skipped?: string
   /** THR-20: the thread the run started (a project that runs threads). */
   threadId?: string
+  /** How the thread stood when this run went on in it: the result of the run before it in that thread. */
+  before?: ScheduledRunThread
   /** THR-20: what started it when it was not its time: Run now, a script's wake link, a GitHub event. */
   trigger?: 'run_now' | 'wake_link' | 'github'
   /** THR-20: the GitHub event the run was for (or skipped for). */
@@ -38,12 +39,21 @@ export type RunResult =
   | { kind: 'failed'; error?: string }
   | { kind: 'skipped'; reason: string }
 
-/** THR-20: a run's thread, as far as its result goes: its state, and its last report's outcome. */
-export interface RunThread {
-  state: ThreadState
-  outcome?: ThreadOutcome
-  /** Its last report said it found nothing new (a finished one). */
-  nothingNew?: boolean
+/**
+ * THR-20: a run's thread, as far as the run's result goes. When each run continues one thread, the thread stands as its
+ * latest run left it; an earlier run's result is what the next run found there (`before`), so that "Finished" of Monday
+ * does not become Tuesday's "Nothing new". A run a script or an event sent while the one before still went on found no
+ * result yet: both share the thread's.
+ */
+export function threadOfRun(
+  runs: readonly ScheduleRun[],
+  threadOf: (threadId: string) => ScheduledRunThread | undefined,
+): (run: ScheduleRun) => ScheduledRunThread | undefined {
+  return run => {
+    if (!run.threadId) return undefined
+    const later = runs.slice(0, runs.indexOf(run)).filter(r => r.threadId === run.threadId && r.before && !['queued', 'working'].includes(r.before.state)).at(-1)
+    return later?.before ?? threadOf(run.threadId)
+  }
 }
 
 /**
@@ -58,12 +68,12 @@ export interface RunThread {
 export function runResult(
   run: ScheduleRun,
   isSessionWorking: (sessionId: string) => boolean,
-  threadOf: (threadId: string) => RunThread | undefined = () => undefined,
+  threadOf: (run: ScheduleRun) => ScheduledRunThread | undefined = () => undefined,
 ): RunResult {
   if (run.skipped) return { kind: 'skipped', reason: run.skipped }
   if (!run.ok) return { kind: 'failed', ...(run.error ? { error: run.error } : {}) }
   if (run.threadId) {
-    const thread = threadOf(run.threadId)
+    const thread = threadOf(run)
     if (!thread) return { kind: 'finished' }
     switch (thread.state) {
       case 'queued': return { kind: 'queued' }

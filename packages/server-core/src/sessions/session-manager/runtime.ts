@@ -80,7 +80,11 @@ export interface ScheduledThreadInput {
  * THR-20: what a scheduled run did: started (or continued) a thread, or was skipped and why
  * (the previous run still going, the project paused, the Daily cap).
  */
-export type ScheduledThreadStart = { threadId: string; continued?: true } | { skipped: string }
+export type ScheduledThreadStart =
+  | { threadId: string; continued?: undefined; before?: undefined }
+  /** `before`: how the thread stood when the run went to it, which is the result of the run before */
+  | { threadId: string; continued: true; before: import('@nexgile/shared/threads/scheduled-tasks').ScheduledRunThread }
+  | { skipped: string }
 
 export const defaultSessionRuntimeHooks: SessionRuntimeHooks = {
   updateBadgeCount: () => {},

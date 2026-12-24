@@ -3498,10 +3498,10 @@ function AppShellContent({
       <Dialog open={!!automationPendingDelete} onOpenChange={(open) => { if (!open) setAutomationPendingDelete(null) }}>
         <DialogContent showCloseButton={false}>
           <DialogHeader>
-            <DialogTitle>{t("dialog.deleteAutomation.title")}</DialogTitle>
+            <DialogTitle>{t(pendingDeleteAutomation?.projectId ? "dialog.deleteSchedule.title" : "dialog.deleteAutomation.title")}</DialogTitle>
             <DialogDescription>
               <Trans
-                i18nKey="dialog.deleteAutomation.description"
+                i18nKey={pendingDeleteAutomation?.projectId ? "dialog.deleteSchedule.description" : "dialog.deleteAutomation.description"}
                 values={{ name: pendingDeleteAutomation?.name }}
                 components={{ strong: <strong /> }}
               />

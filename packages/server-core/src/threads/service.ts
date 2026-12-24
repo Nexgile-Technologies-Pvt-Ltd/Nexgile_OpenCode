@@ -40,6 +40,7 @@ import {
   sameToken,
   scheduledContinueMessage,
   scheduledRunTask,
+  scheduledRunThread,
   scheduledRunTitle,
   scheduledTaskThreads,
   SCHEDULED_RUN_OPEN,
@@ -1323,6 +1324,7 @@ export class ThreadsService {
         ...(input.scriptText ? { scriptText: input.scriptText } : {}),
         ...(input.event ? { event: input.event } : {}),
       })
+      const before = scheduledRunThread(latest)
       this.runner.wakeWithNote(workspaceId, config.id, latest.id, text)
       updateThreads(root, config.slug, threads => {
         const th = threads.find(t => t.id === latest.id)
@@ -1330,7 +1332,7 @@ export class ThreadsService {
       })
       this.changed(workspaceId, config.id)
       this.host.log?.info(`[threads] ${config.slug}: scheduled task ${input.taskId} (${input.trigger}) continued thread ${latest.id}`)
-      return { threadId: latest.id, continued: true }
+      return { threadId: latest.id, continued: true, before }
     }
 
     try {

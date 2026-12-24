@@ -414,7 +414,8 @@ describe('runs that cannot start are Skipped with the reason; runs that continue
     finish(project.slug, first.threadId)
 
     const second = run(svc, project.id, { runMode: 'inside_thread', trigger: 'run_now' })
-    expect(second).toEqual({ threadId: first.threadId, continued: true })
+    // What the first run found is kept with the second, whose report replaces it on the thread
+    expect(second).toEqual({ threadId: first.threadId, continued: true, before: { state: 'finished', outcome: 'finished' } })
     expect(readThreadsIndex(root, project.slug).threads).toHaveLength(1)
     expect(readThreadsIndex(root, project.slug).threads[0]!.scheduled).toMatchObject({ taskId: 'task1', trigger: 'run_now', lastRunAt: expect.any(String) })
     await svc.runner.settled()
@@ -425,7 +426,7 @@ describe('runs that cannot start are Skipped with the reason; runs that continue
     const queued = run(svc, project.id, { taskId: 'task2', runMode: 'inside_thread' }) as { threadId: string }
     await svc.runner.settled()
     updateThreads(root, project.slug, threads => { const th = threads.find(t => t.id === queued.threadId)!; th.running = false; th.lastReport = threads.find(t => t.id === first.threadId)!.lastReport })
-    expect(run(svc, project.id, { taskId: 'task2', runMode: 'inside_thread', trigger: 'wake_link', scriptText: 'Build 42' })).toEqual({ threadId: queued.threadId, continued: true })
+    expect(run(svc, project.id, { taskId: 'task2', runMode: 'inside_thread', trigger: 'wake_link', scriptText: 'Build 42' })).toMatchObject({ threadId: queued.threadId, continued: true })
     expect(readThreadsIndex(root, project.slug).threads.find(t => t.id === queued.threadId)!.task).toContain('<script_message>\nBuild 42\n</script_message>')
 
     // Resolved: the next run starts the task's next thread.

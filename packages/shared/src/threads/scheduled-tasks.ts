@@ -15,8 +15,8 @@
  */
 
 import { describeSchedule } from '../automations/schedule-describe.ts'
-import { THREADS_TITLE_MAX, type ThreadRecord } from './types.ts'
-import type { ThreadState } from './state.ts'
+import { THREADS_TITLE_MAX, type ThreadOutcome, type ThreadRecord } from './types.ts'
+import { threadState, type ThreadState } from './state.ts'
 import { githubEventWords, type GitHubEvent } from './github-events.ts'
 
 /** What started a run of a scheduled task. */
@@ -28,6 +28,19 @@ export type ScheduledRunTrigger = (typeof SCHEDULED_RUN_TRIGGERS)[number]
  * person): the task's next run by its schedule or Run now is skipped, "the previous run is still going".
  */
 export const SCHEDULED_RUN_OPEN: ReadonlySet<ThreadState> = new Set<ThreadState>(['queued', 'working', 'needs_you', 'blocked'])
+
+/** How a run's thread stands: its state, and what its last report said. */
+export interface ScheduledRunThread {
+  state: ThreadState
+  outcome?: ThreadOutcome
+  /** Its last report said it found nothing new (a finished one). */
+  nothingNew?: boolean
+}
+
+export function scheduledRunThread(thread: ThreadRecord): ScheduledRunThread {
+  const report = thread.lastReport?.report
+  return { state: threadState(thread), ...(report ? { outcome: report.outcome } : {}), ...(report?.nothingNew ? { nothingNew: true } : {}) }
+}
 
 /** The threads a task's runs started, newest first. */
 export function scheduledTaskThreads<T extends Pick<ThreadRecord, 'scheduled' | 'createdAt'>>(threads: readonly T[], taskId: string): T[] {

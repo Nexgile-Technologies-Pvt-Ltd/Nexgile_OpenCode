@@ -11,6 +11,7 @@ import {
   onceState,
   runResult,
   SCHEDULE_TEMPLATES,
+  threadOfRun,
   toLocalInputValue,
   zoneToKeep,
   type ScheduleRun,
@@ -33,6 +34,31 @@ describe('runResult', () => {
     expect(runResult(run({ threadId: 'th' }), () => false, threadOf('resolved', true))).toEqual({ kind: 'nothing_new' })
     expect(runResult(run({ threadId: 'th' }), () => false, threadOf('finished', false))).toEqual({ kind: 'finished' })
     expect(runResult(run({ skipped: 'the previous run is still going' }), () => false)).toEqual({ kind: 'skipped', reason: 'the previous run is still going' })
+  })
+})
+
+describe('the runs of a task that continues one thread', () => {
+  const now = { state: 'finished', outcome: 'finished', nothingNew: true } as const
+  const results = (runs: ScheduleRun[], live = () => now as ReturnType<Parameters<typeof threadOfRun>[1]>) =>
+    runs.map(r => runResult(r, () => false, threadOfRun(runs, live)).kind)
+
+  it('keep each its own result: what the next run found in the thread', () => {
+    // Newest first: Wednesday found nothing new, Tuesday failed, Monday found something
+    expect(results([
+      run({ ts: 3, threadId: 'th', before: { state: 'failed', outcome: 'failed' } }),
+      run({ ts: 2, threadId: 'th', before: { state: 'finished', outcome: 'finished' } }),
+      run({ ts: 1, threadId: 'th' }),
+    ])).toEqual(['nothing_new', 'failed', 'finished'])
+  })
+
+  it('read the thread itself where no later run says more', () => {
+    // A script's run came while the first still worked; another thread and a skipped run say nothing about it
+    expect(results([
+      run({ ts: 4, threadId: 'other', before: { state: 'failed', outcome: 'failed' } }),
+      run({ ts: 3, skipped: 'the previous run is still going' }),
+      run({ ts: 2, threadId: 'th', before: { state: 'working' } }),
+      run({ ts: 1, threadId: 'th' }),
+    ])).toEqual(['nothing_new', 'skipped', 'nothing_new', 'nothing_new'])
   })
 })
 

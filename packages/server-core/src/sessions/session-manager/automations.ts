@@ -152,7 +152,7 @@ export async function runReadyPrompts(this: SessionManager, workspaceId: string,
           return
         }
         if (started) {
-          void writeHistory({ matcherId: pending.matcherId, ok: true, threadId: started.threadId, prompt: pending.prompt })
+          void writeHistory({ matcherId: pending.matcherId, ok: true, threadId: started.threadId, before: started.before, prompt: pending.prompt })
           sessionLog.info(`[Automations] Started thread ${started.threadId} from scheduled task ${pending.matcherId}`)
           return
         }
@@ -256,7 +256,7 @@ export async function runScheduledTask(
         return { skipped: started.skipped }
       }
       if (started) {
-        await writeHistory({ matcherId: input.taskId, ok: true, threadId: started.threadId, prompt })
+        await writeHistory({ matcherId: input.taskId, ok: true, threadId: started.threadId, before: started.before, prompt })
         return { threadId: started.threadId }
       }
     }
