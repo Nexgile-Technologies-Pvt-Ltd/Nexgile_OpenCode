@@ -1,4 +1,5 @@
 import LinkifyIt from 'linkify-it'
+import { endAtWideMark, WIDE_MARKS } from '@nexgile/shared/utils/written-address'
 import { FILE_EXTENSIONS_PATTERN, isFileNameInText } from '../../lib/file-classification'
 import { FILE_POSITION_PATTERN, splitFilePosition } from '../../lib/file-position'
 
@@ -16,9 +17,10 @@ const linkify = new LinkifyIt()
 // Examples: /Users/foo.ts, ~/src/app.tsx, ./README.md, ../guide.md, apps/electron/src/main.ts,
 // and Windows drive paths C:/proj/server.js, C:\proj\server.js (Windows QA run, F12), short names
 // such as C:\Users\ADMINI~1\AppData\Local\Temp\run.log included
+// A Chinese sentence has its own marks around one: 见（src/main.ts），
 // A line after the path belongs to it (src/main.rs:49), so the link opens the file there
 // Extensions derived from file-classification.ts to stay in sync with preview support
-const FILE_PATH_REGEX_SOURCE = `(?:^|[\\s([\\{<])((?:[A-Za-z]:[\\\\/][\\w\\-./\\\\@%~]*|(?:/|~/|\\./|\\.\\./|[A-Za-z0-9_][\\w\\-./@%]*)[\\w\\-./@%]*)\\.(?:${FILE_EXTENSIONS_PATTERN})(?:${FILE_POSITION_PATTERN})?)(?=[\\s)\\]}\\.,:;!?>]|$)`
+const FILE_PATH_REGEX_SOURCE = `(?:^|[\\s([\\{<${WIDE_MARKS}])((?:[A-Za-z]:[\\\\/][\\w\\-./\\\\@%~]*|(?:/|~/|\\./|\\.\\./|[A-Za-z0-9_][\\w\\-./@%]*)[\\w\\-./@%]*)\\.(?:${FILE_EXTENSIONS_PATTERN})(?:${FILE_POSITION_PATTERN})?)(?=[\\s)\\]}\\.,:;!?>${WIDE_MARKS}]|$)`
 const FILE_PATH_REGEX = new RegExp(FILE_PATH_REGEX_SOURCE, 'gi')
 const FILE_PATH_PRETEST_REGEX = new RegExp(FILE_PATH_REGEX_SOURCE, 'i')
 
@@ -159,11 +161,11 @@ export function detectLinks(text: string): DetectedLink[] {
     let matchUrl = match.url
     let matchEnd = match.lastIndex
 
-    const stripped = matchText.replace(trailingMarkdownRe, '')
+    const stripped = endAtWideMark(matchText).replace(trailingMarkdownRe, '')
     if (stripped !== matchText) {
       const diff = matchText.length - stripped.length
       matchText = stripped
-      matchUrl = matchUrl.replace(trailingMarkdownRe, '')
+      matchUrl = matchUrl.slice(0, -diff)
       matchEnd -= diff
     }
 

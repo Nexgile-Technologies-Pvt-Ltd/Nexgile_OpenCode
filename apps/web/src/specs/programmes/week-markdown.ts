@@ -6,6 +6,7 @@
  * - An address written out (`https://…`) as a link.
  * - A link of the page itself (`../../programme#project-…`) is an address of this app, read from the page's own.
  */
+import { WIDE_MARKS } from '@nexgile/shared/utils/written-address'
 import { answerBlocks, type AnswerBlock, type AnswerInline, type AnswerList } from '../agent/chat/answer'
 
 export type WeekBlock = AnswerBlock
@@ -18,9 +19,11 @@ const show = (text: string) => text.replace(/[\ue100-\ue17f]/g, c => String.from
 /** In code a backslash is a backslash. */
 const showCode = (text: string) => text.replace(/[\ue100-\ue17f]/g, c => `\\${show(c)}`)
 
+const ADDRESS = new RegExp(`(https?:\\/\\/[^\\s<>${WIDE_MARKS}]*[^\\s<>.,;:!?'")\\]${WIDE_MARKS}])`)
+
 /** The addresses written out in a text as links, without the dot or bracket that ends the sentence. */
 function withAddresses(text: string): AnswerInline[] {
-  return text.split(/(https?:\/\/[^\s<>]*[^\s<>.,;:!?'")\]])/).flatMap((part, i): AnswerInline[] => (part === '' ? [] : i % 2 === 1 ? [{ type: 'link', text: show(part), href: show(part) }] : [{ type: 'text', text: show(part) }]))
+  return text.split(ADDRESS).flatMap((part, i): AnswerInline[] => (part === '' ? [] : i % 2 === 1 ? [{ type: 'link', text: show(part), href: show(part) }] : [{ type: 'text', text: show(part) }]))
 }
 
 const inline = (parts: readonly AnswerInline[]): AnswerInline[] =>

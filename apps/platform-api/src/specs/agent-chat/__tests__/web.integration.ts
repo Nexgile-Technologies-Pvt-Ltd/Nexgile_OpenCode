@@ -64,7 +64,9 @@ const kept = (text: string) => (secrets.add(text), text)
 const QUERY = kept(`GDPR retention zq${run}`)
 const PAGE_TEXT = kept(`Personal data shall be kept no longer than necessary. PAGE-${run}`)
 const PERSON_URL = `https://example.test/person-wrote-${run}`
-const QUESTION = kept(`How long may we keep sign-in logs? See ${PERSON_URL}, and http://169.254.169.254/latest/meta-data/.`)
+/** In a Chinese sentence, which puts no space after an address */
+const PERSON_URL_ZH = `https://example.test/person-wrote-zh-${run}`
+const QUESTION = kept(`How long may we keep sign-in logs? See ${PERSON_URL}, and http://169.254.169.254/latest/meta-data/. 再看 ${PERSON_URL_ZH}（第二页）。`)
 
 const ART5 = 'https://gdpr-info.eu/art-5-gdpr/'
 const ART6 = 'https://gdpr-info.eu/art-6-gdpr/'
@@ -241,6 +243,7 @@ describe('the web tools of a turn', () => {
         expect((await callTool(client, 'read_web_page', { url: ART6 })).structuredContent).toMatchObject({ read: true, url: ART6 })
         const written = await callTool(client, 'read_web_page', { url: PERSON_URL })
         expect(written.structuredContent).toMatchObject({ read: true, url: PERSON_URL, title: 'example.test' })
+        expect((await callTool(client, 'read_web_page', { url: PERSON_URL_ZH })).structuredContent).toMatchObject({ read: true, url: PERSON_URL_ZH })
         // any other address: refused before the runner is asked
         const opened = webOpens().length
         for (const url of ['https://evil.test/?q=sign-in-logs', `${PERSON_URL}/more`, 'https://gdpr-info.eu/art-7-gdpr/']) {
@@ -249,7 +252,7 @@ describe('the web tools of a turn', () => {
           expect(textOf(refused)).toContain('Never build or change an address')
         }
         expect(webOpens().length).toBe(opened)
-        expect(await webReads(turn.messageId)).toMatchObject({ searches: 1, reads: 3 })
+        expect(await webReads(turn.messageId)).toMatchObject({ searches: 1, reads: 4 })
       })
     }
   })

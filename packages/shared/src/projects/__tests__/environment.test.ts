@@ -145,6 +145,11 @@ describe('what commands get', () => {
 })
 
 describe('findServerAddress', () => {
+  it('ends before the marks of a Chinese sentence', () => {
+    expect(findServerAddress('服务已启动：http://localhost:8080/（按 Ctrl+C 停止）')).toBe('http://localhost:8080/')
+    expect(findServerAddress('地址 http://127.0.0.1:3100/doc.html。')).toBe('http://127.0.0.1:3100/doc.html')
+  })
+
   it('reads the address a dev server prints', () => {
     expect(findServerAddress('\u001b[32m  ➜  Local:\u001b[39m   http://localhost:5173/\n  ➜  Network: http://192.168.1.5:5173/')).toBe('http://localhost:5173/')
     expect(findServerAddress('Listening on http://0.0.0.0:3000.')).toBe('http://localhost:3000')

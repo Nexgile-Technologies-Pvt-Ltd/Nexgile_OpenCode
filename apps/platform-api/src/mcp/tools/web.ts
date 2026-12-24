@@ -21,6 +21,7 @@
  * around it. The query and the address are never logged or audited (the tool call's audit event keeps no argument).
  */
 import type { OrgTx } from '@nexgile/db'
+import { endAtWideMark } from '@nexgile/shared/utils/written-address'
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
 import {
   fitSpecAgentWebPage,
@@ -133,7 +134,7 @@ async function personAddresses(tx: OrgTx, chatId: string): Promise<Set<string>> 
   const out = new Set<string>()
   for (const r of rows) {
     for (const m of r.text.matchAll(WRITTEN_ADDRESS)) {
-      const key = webCitationKey(m[0].replace(/[.,;:!?]+$/, ''))
+      const key = webCitationKey(endAtWideMark(m[0]).replace(/[.,;:!?]+$/, ''))
       if (key) out.add(key)
     }
   }

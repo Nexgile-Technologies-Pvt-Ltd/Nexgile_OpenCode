@@ -44,7 +44,7 @@ import { readTerminalFont, readTerminalTheme } from './terminal-theme'
 import { isLeavingOnPurpose } from '../../../shared/page-leave'
 import { attachTerminal } from './terminal-attachment'
 import { WEB_TERMINAL_INPUT_INTERVAL_MS, createTerminalInput } from './terminal-input'
-import { isOpenableTerminalLink } from './terminal-links'
+import { isOpenableTerminalLink, TERMINAL_ADDRESS } from './terminal-links'
 import { getEditorSettingsSnapshot, useEditorSettings } from '@/lib/editor-settings'
 import { useFeatureOn, useHostCapabilities, useRoleAllows } from '@/host'
 import { isFeatureDisabled } from '@/lib/feature-disabled'
@@ -180,7 +180,7 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
-    term.loadAddon(new WebLinksAddon(openLink))
+    term.loadAddon(new WebLinksAddon(openLink, { urlRegex: TERMINAL_ADDRESS }))
     // An emoji takes two columns, as bash and every program counts it; xterm's own table is from 2010 and gives it one, so
     // it covered the next character and the cursor was off behind it (terminal-screen.ts has the same table)
     term.loadAddon(new Unicode11Addon())

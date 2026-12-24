@@ -11,6 +11,7 @@
  * renderer uses the same rules as the server.
  */
 
+import { endAtWideMark } from '../utils/written-address.ts';
 import type { CredentialId, StoredCredential } from '../credentials/types.ts';
 import type { ProjectConfig, ProjectEnvironment, ProjectEnvironmentInput, ProjectEnvVariable } from './types.ts';
 
@@ -237,5 +238,5 @@ export function findServerAddress(output: string): string | null {
   const matches = text.match(URL_PATTERN);
   if (!matches || matches.length === 0) return null;
   const local = matches.find(m => /\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])/i.test(m)) ?? matches[0]!;
-  return local.replace(/\/\/(0\.0\.0\.0|\[::\])/, '//localhost').replace(/[.,;:]+$/, '');
+  return endAtWideMark(local).replace(/\/\/(0\.0\.0\.0|\[::\])/, '//localhost').replace(/[.,;:]+$/, '');
 }

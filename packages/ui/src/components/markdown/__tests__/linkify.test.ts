@@ -326,6 +326,21 @@ describe('a path with a line', () => {
   })
 })
 
+describe('an address or a file in a Chinese sentence, which has no spaces around it', () => {
+  it('ends before the marks of the sentence', () => {
+    const pr = 'https://git.example.com/acme/shop/pull/1'
+    expect(preprocessLinks(`PR 已创建：${pr}（中文标题和正文）。`)).toBe(`PR 已创建：[${pr}](${pr})（中文标题和正文）。`)
+    expect(preprocessLinks(`见“${pr}”，再看 ${pr}。`)).toBe(`见“[${pr}](${pr})”，再看 [${pr}](${pr})。`)
+    expect(preprocessLinks('参考 www.example.com/a；完毕')).toBe('参考 [www.example.com/a](http://www.example.com/a)；完毕')
+    expect(preprocessLinks('修改（src/main/java/A.java），然后测试')).toBe('修改（[src/main/java/A.java](src/main/java/A.java)），然后测试')
+  })
+
+  it('keeps the letters of an address, whatever their script', () => {
+    expect(preprocessLinks('https://zh.example.com/wiki/商城 是')).toContain('](https://zh.example.com/wiki/')
+    expect(preprocessLinks('https://zh.example.com/wiki/商城 是')).toStartWith('[https://zh.example.com/wiki/商城](')
+  })
+})
+
 describe('HTML in a message', () => {
   it('leaves the addresses inside tags and autolinks as they are, and links those beside them', () => {
     const pasted = '<img alt="web" src="https://example.com/x.png"><a href="/docs/guide.html">guide</a><br/>'
