@@ -27,7 +27,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { CODE_IMPORT_FOLDERS, CODE_IMPORT_KINDS, type CodeImportKind } from '@nexgile/platform-client'
-import type { GitCredential, GitCredentialsRequest, GitCredentialsResponse, GitCredentialUnavailable, ProtectorKeyResponse, WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
+import type { GitCredential, GitCredentialsRequest, GitCredentialsResponse, GitCredentialUnavailable, GitTokenCredential, ProtectorKeyResponse, WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
 import type { RunnerPrincipal } from '../../http/context.ts'
@@ -104,6 +104,18 @@ export function gitHostOf(url: string): string {
   return new URL(url).host
 }
 
+/**
+ * A Git connection's entry as the runner reaches its server, like the repositories' `cloneUrl` (the made-up GitLab of the Docker dev
+ * stack). The address people use stays beside it as `webUrl`: the server names its merge requests by that one, and without it a
+ * thread's Merge it answered "Merge requests are not available for this Git host".
+ */
+export function asRunnerReaches(c: GitTokenCredential, reachable: (url: string) => string): GitTokenCredential {
+  if (!c.baseUrl) return c
+  const own = c.baseUrl.replace(/\/+$/, '')
+  const baseUrl = reachable(c.baseUrl).replace(/\/+$/, '')
+  return { ...c, host: gitHostOf(baseUrl), baseUrl, ...(baseUrl !== own && !c.webUrl ? { webUrl: own } : {}) }
+}
+
 export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDeliveries {
   const reachable = (url: string) => o.provider()?.reachableFromRunner(url) ?? url
   const actor = (p: RunnerPrincipal) => ({ type: 'runner' as const, id: p.runnerInstanceId })
@@ -174,9 +186,7 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
             const names = list.map((r) => r.fullName)
             try {
               const c = await tokenCredential(tokens, tx, installationId, names, { runnerInstanceId: p.runnerInstanceId, requestId: meta.requestId }, issued.get(installationId), async (id) => ({ ...(await ownToken()), baseUrl: relayedServerUrl(o.config, id) }))
-              // as the runner reaches them, like the repositories' `cloneUrl` (the fake GitLab of the Docker dev stack)
-              const baseUrl = c.baseUrl ? reachable(c.baseUrl).replace(/\/+$/, '') : undefined
-              credentials.push({ ...c, ...(baseUrl ? { host: gitHostOf(baseUrl), baseUrl } : {}) })
+              credentials.push(asRunnerReaches(c, reachable))
             } catch (err) {
               if (!(err instanceof GitTokenUnavailableError)) throw err
               // RUN-19: this connection's repositories fail with PLT-06's message; the other entries are still handed out

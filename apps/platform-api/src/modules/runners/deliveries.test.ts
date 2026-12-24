@@ -12,7 +12,7 @@ import { ApiError } from '../../http/errors.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError, type InstallationTokenRequest } from '../git/github/tokens.ts'
 import { GitHubRequestError } from '../git/github/client.ts'
-import { createRunnerDeliveries, gitHostOf } from './deliveries.ts'
+import { asRunnerReaches, createRunnerDeliveries, gitHostOf } from './deliveries.ts'
 import { dockerReachable } from './providers/docker.ts'
 import { FakeRunnerProvider } from './providers/fake.ts'
 import type { RunnerProvider } from './provider.ts'
@@ -146,6 +146,23 @@ describe('git-credentials, refusals', () => {
     const { d, meta } = deliveries({ webUrl: 'https://github.com', apiUrl: 'https://api.github.com', provider: null, app: false })
     const err = await d.gitCredentials(principal, {}, meta).catch((e: unknown) => e)
     expect([(err as ApiError).code, (err as ApiError).details]).toEqual(['unavailable', { reason: 'github_app_not_configured' }])
+  })
+})
+
+describe("a Git connection's entry as the runner reaches its server", () => {
+  const entry = { provider: 'gitlab' as const, host: 'localhost:4111', username: 'oauth2', token: 'made-up', expiresAt: null, repositories: ['acme/shop'], baseUrl: 'https://localhost:4111/git/' }
+
+  test("the made-up GitLab of the Docker stack: Docker's name for the host, and the address its merge requests are named by", () => {
+    expect(asRunnerReaches(entry, dockerReachable)).toEqual({ ...entry, host: 'host.docker.internal:4111', baseUrl: 'https://host.docker.internal:4111/git', webUrl: 'https://localhost:4111/git' })
+  })
+
+  test('a server the runner reaches at its own address, and one behind a relay, keep what they have', () => {
+    const own = { ...entry, host: 'gitlab.example.test', baseUrl: 'https://gitlab.example.test' }
+    expect(asRunnerReaches(own, dockerReachable)).toEqual(own)
+    const relayed = { ...entry, webUrl: 'https://git.depot.test' }
+    expect(asRunnerReaches(relayed, dockerReachable).webUrl).toBe('https://git.depot.test')
+    const { baseUrl: _none, ...github } = entry
+    expect(asRunnerReaches(github, dockerReachable)).toEqual(github)
   })
 })
 
