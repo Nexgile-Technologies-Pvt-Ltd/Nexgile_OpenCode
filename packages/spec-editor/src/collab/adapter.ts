@@ -22,6 +22,7 @@ import {
 } from '@tiptap/y-tiptap'
 import * as Y from 'yjs'
 import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
+import { stagesBetween, stagesOfSteps } from './stages.ts'
 import { kindIsSource, type SpecDocumentKind } from '../kinds.ts'
 import { specSchema } from '../schema.ts'
 import { SpecSerializeError } from '../serialize.ts'
@@ -147,84 +148,6 @@ function projectDoc(doc: CollabDoc, kind: SpecDocumentKind): ProseMirrorNode {
 function readDoc(doc: CollabDoc, kind: SpecDocumentKind) {
   projectDoc(doc, kind)
   return initProseMirrorDoc(fragmentOf(doc), specSchema(kind))
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// applyMarkdown: keep the nodes that did not change
-
-/** A key two equal nodes share (equal keys are then compared with `eq`). */
-function keyOf(node: ProseMirrorNode): string {
-  return `${node.type.name}\u0000${node.textContent.length}\u0000${node.textContent.slice(0, 64)}`
-}
-
-/**
- * `next` with every child that equals a child of `current` (in order) replaced by that child, so the
- * Yjs types mapped to it are kept. A changed child between two kept ones is merged the same way when
- * the child of `current` at that place has its type (a task list with one changed line, a list with
- * one changed item), at every depth. Matching is greedy in document order: the common start and end
- * first, then for each child of `next` the first equal child of `current` after the last match.
- */
-function keepUnchanged(current: ProseMirrorNode, next: ProseMirrorNode): ProseMirrorNode {
-  if (current.eq(next)) return current
-  if (current.type !== next.type || current.isTextblock || current.isLeaf) return next
-  const a: ProseMirrorNode[] = []
-  const b: ProseMirrorNode[] = []
-  current.forEach((child) => a.push(child))
-  next.forEach((child) => b.push(child))
-  /** For each child of `next`, the index of the equal child of `current` it keeps, or -1. */
-  const from = new Array<number>(b.length).fill(-1)
-  let start = 0
-  while (start < a.length && start < b.length && a[start]!.eq(b[start]!)) {
-    from[start] = start
-    start++
-  }
-  let end = 0
-  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end]!.eq(b[b.length - 1 - end]!)) {
-    from[b.length - 1 - end] = a.length - 1 - end
-    end++
-  }
-  const aEnd = a.length - end
-  const bEnd = b.length - end
-  const byKey = new Map<string, { at: number[]; next: number }>()
-  for (let i = start; i < aEnd; i++) {
-    const key = keyOf(a[i]!)
-    const list = byKey.get(key)
-    if (list) list.at.push(i)
-    else byKey.set(key, { at: [i], next: 0 })
-  }
-  let last = start - 1
-  for (let j = start; j < bEnd; j++) {
-    const list = byKey.get(keyOf(b[j]!))
-    if (!list) continue
-    while (list.next < list.at.length && list.at[list.next]! <= last) list.next++
-    for (let k = list.next; k < list.at.length; k++) {
-      const i = list.at[k]!
-      if (a[i]!.eq(b[j]!)) {
-        from[j] = i
-        last = i
-        list.next = k + 1
-        break
-      }
-    }
-  }
-  // The changed children: each takes the unkept child of `current` at its place when the types match.
-  const limit = new Array<number>(b.length)
-  for (let j = b.length - 1, bound = aEnd; j >= 0; j--) {
-    limit[j] = bound
-    if (from[j]! !== -1) bound = from[j]!
-  }
-  const children: ProseMirrorNode[] = []
-  let i = start
-  for (let j = 0; j < b.length; j++) {
-    if (from[j]! !== -1) {
-      children.push(a[from[j]!]!)
-      i = from[j]! + 1
-    } else if (i < limit[j]! && a[i]!.type === b[j]!.type) {
-      children.push(keepUnchanged(a[i]!, b[j]!))
-      i++
-    } else children.push(b[j]!)
-  }
-  return next.type.create(next.attrs, Fragment.fromArray(children), next.marks)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -813,9 +736,10 @@ export const yjsAdapter: CollabDocAdapter = {
       applySource(doc, current, next, meta, origin)
       return
     }
-    const merged = keepUnchanged(current, next)
-    if (merged === current) return
-    doc.transact(() => updateYFragment(doc, fragment, merged, meta), origin)
+    if (current.eq(next)) return
+    doc.transact(() => {
+      for (const stage of stagesBetween(current, next)) updateYFragment(doc, fragment, stage, meta)
+    }, origin)
   },
 
   encodeState(doc) {
@@ -839,7 +763,9 @@ export const yjsAdapter: CollabDocAdapter = {
       // ProseMirror's message quotes the content; this one names the node only.
       throw new SpecSerializeError(misfitOf(tr.doc.toJSON() as JSONContent, schema), `the change leaves a document that does not fit the ${kind} schema`)
     }
-    doc.transact(() => updateYFragment(doc, fragment, tr.doc, meta), origin)
+    doc.transact(() => {
+      for (const stage of stagesOfSteps(tr)) updateYFragment(doc, fragment, stage, meta)
+    }, origin)
   },
 
   anchorAt(doc, kind, from, to) {
