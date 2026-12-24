@@ -981,6 +981,29 @@ describe('comments, mentions, notifications', () => {
     expect((await newThread(P.ed, doc, mention(guest, 'And now'))).status).toBe(422)
   })
 
+  test('whoever writes a comment finds the guests of that document among the people to mention, and those of no other', async () => {
+    const s = await newSpec()
+    const [doc, hidden] = [s.docs.requirements!, s.docs.design!]
+    const one = await newGuest(s, { role: 'viewer' })
+    const whole = await newGuest(s, { specId: s.id, role: 'approver' })
+    const people = async (who: Person, documentId?: string) => {
+      const res = await w.call(who, 'GET', `${org()}/spec-projects/${s.projectId}/members?limit=100${documentId ? `&documentId=${documentId}` : ''}`)
+      return { status: res.status, guests: ((res.body.documentGuests ?? []) as Array<{ userId: string; displayName: string | null; domain: string }>).map((g) => g.userId).sort() }
+    }
+    const both = [one.userId, whole.userId].sort()
+    expect(await people(P.ed, doc)).toEqual({ status: 200, guests: both })
+    expect(await people(P.ed, hidden)).toEqual({ status: 200, guests: [whole.userId] })
+    // not asked about a document, or about one of another project: nobody from outside
+    expect(await people(P.ed)).toEqual({ status: 200, guests: [] })
+    expect(await people(P.ed, (await newSpec()).docs.requirements!)).toEqual({ status: 200, guests: [] })
+    expect((await people(one, doc)).status).toBe(404)
+    // each of them can be mentioned, and nobody after their access is over
+    for (const who of [one, whole]) expect((await newThread(P.ed, doc, mention(who, 'Please look'))).status).toBe(201)
+    const [entry] = (await listed(P.lead, s)).items.filter((g) => g.userId === one.userId)
+    expect((await w.call(P.lead, 'DELETE', `${org()}/spec-projects/${s.projectId}/guest-grants/${entry!.grants[0]!.id}`)).status).toBe(204)
+    expect(await people(P.ed, doc)).toEqual({ status: 200, guests: [whole.userId] })
+  })
+
   test('asked for a review, they hear of it; their own switch for the organisation turns the email off', async () => {
     const s = await newSpec()
     const guest = await newGuest(s, { role: 'approver' })

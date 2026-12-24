@@ -41,8 +41,9 @@ text, and works on an approved document too.
 ## In a thread
 
 - **Reply** adds a comment at the end; comments stay in the order they arrived.
-- Type `@` and the start of a name to mention a project member: arrow keys move in the list, Enter or Tab picks. A
-  mentioned person must be able to read the document; a comment can mention at most 10 people.
+- Type `@` and the start of a name to mention a project member, or a [guest](guests.md) who may open the document (their
+  mail domain stands beside their name): arrow keys move in the list, Enter or Tab picks. A mentioned person must be able
+  to read the document; a comment can mention at most 10 people.
 - **Edit** your own comment for 7 days after you wrote it ("(edited)" shows after a change). **Delete** your own comment
   at any time: it shows as "Comment deleted" and its text is removed for good. Project Editors, Admins and Owners can
   delete anyone's comment (`comment.moderate` in [roles](roles.md)); nobody edits another person's comment.

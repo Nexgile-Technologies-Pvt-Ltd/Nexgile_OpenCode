@@ -181,7 +181,7 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
   const drafts = useMemo(() => deps.drafts ?? sessionDrafts(), [deps.drafts])
   // EDT-7: on a shared document the project's members are not the person's to read (and cannot be mentioned); KB-3: a
   // knowledge note says whom its comments mention
-  const listed = useMentionPeople(client, ctx.orgId, ctx.mentionPeople ?? (ctx.shared ? null : { projectId: ctx.projectId }))
+  const listed = useMentionPeople(client, ctx.orgId, ctx.mentionPeople ?? (ctx.shared ? null : { projectId: ctx.projectId, documentId: ctx.documentId }))
   const [filter, setFilter] = useState<CommentFilter>('open')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ key: string; values?: Record<string, string | number>; retry: () => void } | null>(null)

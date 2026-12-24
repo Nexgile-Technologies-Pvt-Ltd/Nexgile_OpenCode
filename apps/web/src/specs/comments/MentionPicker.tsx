@@ -52,15 +52,30 @@ export function MentionPicker({ id, candidates, active, onPick }: MentionPickerP
   )
 }
 
-const people = new Map<string, Promise<MentionCandidate[]>>()
+const people = new Map<string, { at: number; read: Promise<MentionCandidate[]> }>()
+/** A comments panel that opens later than this after the last read reads again: a guest may have come in since (SGN-2). */
+const PEOPLE_FOR_MS = 60_000
+
+/** Who can be mentioned in the project, with the guests of a document when one is named. */
+export async function projectMentionPeople(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, documentId: string | null): Promise<MentionCandidate[]> {
+  const out: MentionCandidate[] = []
+  let cursor: string | undefined
+  do {
+    const page = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(documentId ? { documentId } : {}), ...(cursor ? { cursor } : {}) } })
+    for (const m of peopleOf(page)) if (m.displayName) out.push({ userId: m.userId, name: m.displayName })
+    cursor = page.nextCursor ?? undefined
+  } while (cursor && out.length < 2000)
+  return out
+}
 
 /**
- * The people to mention (read once per project, or once for the organisation, for the page's life): a project's
- * members, or the organisation's members (KB-3); none for null.
+ * The people to mention (read once a minute at most for a document, or for the organisation): a project's members with the
+ * guests of the document, or the organisation's members (KB-3); none for null.
  */
 export function useMentionPeople(client: Pick<PlatformClient, 'call'>, orgId: string, from: MentionPeopleFrom | null): readonly MentionCandidate[] {
   const [list, setList] = useState<readonly MentionCandidate[]>([])
   const projectId = from && 'projectId' in from ? from.projectId : null
+  const documentId = from && 'projectId' in from ? (from.documentId ?? null) : null
   const wholeOrg = from !== null && 'org' in from
   useEffect(() => {
     if (projectId === null && !wholeOrg) {
@@ -68,24 +83,15 @@ export function useMentionPeople(client: Pick<PlatformClient, 'call'>, orgId: st
       return
     }
     let alive = true
-    const key = projectId === null ? `${orgId}:org` : `${orgId}:${projectId}`
-    let pending = people.get(key)
+    const key = projectId === null ? `${orgId}:org` : `${orgId}:${projectId}:${documentId ?? ''}`
+    const kept = people.get(key)
+    let pending = kept && Date.now() - kept.at < PEOPLE_FOR_MS ? kept.read : null
     if (!pending) {
-      pending = (async () => {
-        const out: MentionCandidate[] = []
-        if (projectId === null) {
-          for (const m of (await loadOrgPeople(client, orgId)).people) if (m.displayName) out.push({ userId: m.userId, name: m.displayName })
-          return out
-        }
-        let cursor: string | undefined
-        do {
-          const page = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-          for (const m of peopleOf(page)) if (m.displayName) out.push({ userId: m.userId, name: m.displayName })
-          cursor = page.nextCursor ?? undefined
-        } while (cursor && out.length < 2000)
-        return out
-      })()
-      people.set(key, pending)
+      pending =
+        projectId === null
+          ? loadOrgPeople(client, orgId).then(({ people: all }) => all.flatMap((m) => (m.displayName ? [{ userId: m.userId, name: m.displayName }] : [])))
+          : projectMentionPeople(client, orgId, projectId, documentId)
+      people.set(key, { at: Date.now(), read: pending })
       // a failed read is tried again next time
       pending.catch(() => people.delete(key))
     }
@@ -96,7 +102,7 @@ export function useMentionPeople(client: Pick<PlatformClient, 'call'>, orgId: st
     return () => {
       alive = false
     }
-  }, [client, orgId, projectId, wholeOrg])
+  }, [client, documentId, orgId, projectId, wholeOrg])
   return list
 }
 

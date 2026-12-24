@@ -68,8 +68,8 @@ export interface SpecDocumentContext {
   projectEvents?: boolean
 }
 
-/** Where the people a comment may mention come from (KB-3). */
-export type MentionPeopleFrom = { projectId: string } | { org: true }
+/** Where the people a comment may mention come from (KB-3); with a document, the guests who may open it too (SGN-2). */
+export type MentionPeopleFrom = { projectId: string; documentId?: string } | { org: true }
 
 /** The project whose event stream the document's panels follow: none on a document only shared with the person. */
 export function eventsProjectOf(ctx: Pick<SpecDocumentContext, 'shared' | 'projectEvents' | 'projectId'>): string | null {

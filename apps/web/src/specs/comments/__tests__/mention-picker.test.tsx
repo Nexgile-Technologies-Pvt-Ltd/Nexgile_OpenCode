@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { COMMENT_LIMITS, commentMentions } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
-import { CommentComposer, MentionPicker } from '../MentionPicker'
+import { CommentComposer, MentionPicker, projectMentionPeople } from '../MentionPicker'
 import { charactersLeft, insertMention, mentionCandidates, mentionQuery, withAuthors } from '../model'
 import { ANA, BEN, CHEN, comment, memoryDrafts, thread } from './fixtures'
 
@@ -64,6 +64,29 @@ describe('typing a mention', () => {
     expect(charactersLeft('')).toBe(COMMENT_LIMITS.bodyChars)
     expect(charactersLeft('  hi  ')).toBe(COMMENT_LIMITS.bodyChars - 2)
     expect(charactersLeft('x'.repeat(COMMENT_LIMITS.bodyChars + 1))).toBe(-1)
+  })
+})
+
+describe('who can be mentioned', () => {
+  test("the project's members, page by page, and the guests who may open the document", async () => {
+    const asked: unknown[] = []
+    const client = {
+      call: async (route: string, input: { query: { cursor?: string } }) => {
+        asked.push([route, input])
+        return input.query.cursor
+          ? { items: [{ userId: BEN, displayName: 'Ben Ortiz' }, { userId: 'nameless', displayName: null }], nextCursor: null }
+          : { items: [{ userId: ANA, displayName: 'Ana Silva' }], nextCursor: 'more', documentGuests: [{ userId: CHEN, displayName: 'Chen Wei', domain: 'client.example' }] }
+      },
+    } as unknown as Parameters<typeof projectMentionPeople>[0]
+    expect(await projectMentionPeople(client, 'org', 'project', 'document')).toEqual([
+      { userId: ANA, name: 'Ana Silva' },
+      { userId: CHEN, name: 'Chen Wei (client.example)' },
+      { userId: BEN, name: 'Ben Ortiz' },
+    ])
+    expect(asked).toEqual([
+      ['specs.members.list', { params: { orgId: 'org', projectId: 'project' }, query: { limit: 100, documentId: 'document' } }],
+      ['specs.members.list', { params: { orgId: 'org', projectId: 'project' }, query: { limit: 100, documentId: 'document', cursor: 'more' } }],
+    ])
   })
 })
 

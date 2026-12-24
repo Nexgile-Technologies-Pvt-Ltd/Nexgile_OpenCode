@@ -2,7 +2,7 @@
  * A role on a part of a project in the web app (SGN-7, docs/specs/areas.md), without React: the features to choose from,
  * who sees a feature because of a part, and who gains and who loses it when it moves or a spec changes other features.
  */
-import type { FeatureTreeNode, SpecAreaReader, SpecAreaReaders, SpecProjectGuestPerson, SpecProjectPartPerson } from '@nexgile/platform-client'
+import type { FeatureTreeNode, SpecAreaReader, SpecAreaReaders, SpecDocumentGuestPerson, SpecProjectGuestPerson, SpecProjectPartPerson } from '@nexgile/platform-client'
 import { codeOf, isHandledBySession } from '../../shell/errors'
 import { childrenOf, titleMatches } from '../features/tree-model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -126,10 +126,16 @@ export function areasProblem(error: unknown): AreasProblem {
 
 /**
  * The people of a page of `specs.members.list`: the project's members, and on the first page those with a role on a part of
- * it, who are named, mentioned and given items as well.
+ * it, who are named, mentioned and given items as well, and the guests who may open the document that was asked about.
  */
-export function peopleOf<T extends { userId: string; displayName: string | null }>(page: { items: readonly T[]; parts?: readonly SpecProjectPartPerson[]; guests?: readonly SpecProjectGuestPerson[] }): Array<{ userId: string; displayName: string | null }> {
+export function peopleOf<T extends { userId: string; displayName: string | null }>(page: {
+  items: readonly T[]
+  parts?: readonly SpecProjectPartPerson[]
+  guests?: readonly SpecProjectGuestPerson[]
+  documentGuests?: readonly SpecDocumentGuestPerson[]
+}): Array<{ userId: string; displayName: string | null }> {
   // SGN-10: a guest with the address they come from, so that two of one name are told apart
-  const guests = (page.guests ?? []).map(({ userId, displayName, domain }) => ({ userId, displayName: displayName === null ? domain : `${displayName} (${domain})` }))
+  const outside = new Map([...(page.guests ?? []), ...(page.documentGuests ?? [])].map(({ userId, displayName, domain }) => [userId, displayName === null ? domain : `${displayName} (${domain})`]))
+  const guests = [...outside].map(([userId, displayName]) => ({ userId, displayName }))
   return [...page.items, ...(page.parts ?? []), ...guests].map(({ userId, displayName }) => ({ userId, displayName }))
 }

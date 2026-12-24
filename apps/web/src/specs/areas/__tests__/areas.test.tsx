@@ -177,6 +177,12 @@ describe('somebody with a role on a part', () => {
   test('is among the people to mention and to give an item to', () => {
     expect(peopleOf({ items: [{ userId: id(1), displayName: 'Lena', role: 'owner' }], parts: [{ userId: id(2), displayName: 'Sue', role: 'editor' }] })).toEqual([{ userId: id(1), displayName: 'Lena' }, { userId: id(2), displayName: 'Sue' }])
     expect(peopleOf({ items: [{ userId: id(1), displayName: null }] })).toEqual([{ userId: id(1), displayName: null }])
+    // somebody from outside is named with where they come from, once also when they have a role and the document
+    const mara = { userId: id(3), displayName: 'Mara', domain: 'client.example' }
+    expect(peopleOf({ items: [], guests: [{ ...mara, role: 'viewer' }], documentGuests: [mara, { userId: id(4), displayName: null, domain: 'partner.example' }] })).toEqual([
+      { userId: id(3), displayName: 'Mara (client.example)' },
+      { userId: id(4), displayName: 'partner.example' },
+    ])
   })
 })
 

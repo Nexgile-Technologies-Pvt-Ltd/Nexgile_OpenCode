@@ -188,6 +188,22 @@ test('a customer approves one document: invited from the Share dialog, four step
   await expect(page.locator('[data-comment-thread-view] [data-comment-id]')).toHaveCount(1)
   await expect(page.locator('[data-comment-thread-view]')).toContainText('Cora Customer')
 
+  // the Owner, at the address of the spec, answers them and finds them among the people to mention
+  await owner.goto(`/o/${team.orgSlug}/specs/${target.project.key}/s/${target.spec.slug}`)
+  await expect(owner.locator('[data-document-tab="requirements"]')).toHaveAttribute('aria-current', 'page')
+  await owner.locator('[data-comment-thread-item]').first().click()
+  const thread = owner.locator('[data-comment-thread-view]')
+  const reply = thread.locator('[data-comment-input]').last()
+  await reply.click()
+  await reply.pressSequentially('@cora')
+  await expect(thread.locator('[data-mention-option]')).toHaveCount(1)
+  await expect(thread.locator('[data-mention-option]')).toContainText('Cora Customer')
+  await reply.press('Enter')
+  await reply.pressSequentially('calendar days.')
+  await reply.press('Control+Enter')
+  await expect(thread.locator('[data-comment-mention]')).toHaveText('@Cora Customer (client.test)')
+  await reply.pressSequentially('One more thing')
+
   // an approval shows the name too: they gave it already
   await page.locator('[data-guest-approve]').click()
   const approve = dialogOf(page, 'guest-approve')
@@ -202,6 +218,9 @@ test('a customer approves one document: invited from the Share dialog, four step
 
   // the organisation reads the same, without a reload
   await expect(owner.locator('[data-workflow-phase="requirements"]')).toContainText(en('specs.guests.nameWithMark', { name: 'Cora Customer', domain: 'client.test' }), { timeout: 15_000 })
+  // and stays on the document and the words they were writing
+  await expect(owner.locator('[data-document-tab="requirements"]')).toHaveAttribute('aria-current', 'page')
+  await expect(reply).toHaveValue('One more thing')
   const { items } = await clientOf(team).call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId }, query: { status: 'all' } })
   expect(items.map(t => t.comments[0]!.body)).toEqual(['Working days, or calendar days?'])
 

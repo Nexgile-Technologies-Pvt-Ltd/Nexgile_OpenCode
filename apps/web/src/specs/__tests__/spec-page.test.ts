@@ -3,7 +3,7 @@
  * waiting for approval, and an inbox comment link keeps its `?thread=` (an id only).
  */
 import { describe, expect, test } from 'bun:test'
-import { defaultDocumentKind, specDocumentKinds, threadOfSearch } from '../editor/SpecPage'
+import { defaultDocumentKind, shownDocumentKind, specDocumentKinds, threadOfSearch } from '../editor/SpecPage'
 import { spec } from './fixtures'
 
 const at = { approvedAt: '2026-12-01T10:00:00.000Z' }
@@ -22,6 +22,16 @@ describe('the spec page', () => {
     expect(defaultDocumentKind(spec({ workflow: { approvals: { requirements: at, design: at, tasks: at } } }))).toBe('requirements')
     expect(defaultDocumentKind(spec({ workflow: { flow: 'quick' } }))).toBe('requirements')
     expect(defaultDocumentKind(spec({ documents: [] }))).toBeNull()
+  })
+
+  test("stays on the document it opened on when somebody else's approval arrives, and goes on after one's own", () => {
+    const approved = spec({ workflow: { approvals: { requirements: at } } })
+    expect(shownDocumentKind(null, spec(), false)).toBe('requirements')
+    expect(shownDocumentKind('requirements', approved, false)).toBe('requirements')
+    expect(shownDocumentKind('requirements', approved, true)).toBe('design')
+    // the document it showed is no longer there
+    expect(shownDocumentKind('requirements', spec({ documents: approved.documents.filter(d => d.kind !== 'requirements') }), false)).toBe(defaultDocumentKind(spec({ documents: approved.documents.filter(d => d.kind !== 'requirements') })))
+    expect(shownDocumentKind('requirements', spec({ documents: [] }), false)).toBeNull()
   })
 
   test('a document the flow does not name still shows, last', () => {

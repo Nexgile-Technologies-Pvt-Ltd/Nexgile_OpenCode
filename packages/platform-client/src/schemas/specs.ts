@@ -271,12 +271,22 @@ export type SpecProjectPartPerson = z.infer<typeof SpecProjectPartPerson>
 /** `domain`: of the mail address they accepted with, beside their name wherever they are one of several people. */
 export const SpecProjectGuestPerson = z.strictObject({ userId: Id, displayName: z.string().max(200).nullable(), role: SpecsRoleSchema, domain: z.string().max(253) })
 export type SpecProjectGuestPerson = z.infer<typeof SpecProjectGuestPerson>
+/** SGN-2: a guest who was given single documents, as the project's members see them in the comments of one. */
+export const SpecDocumentGuestPerson = SpecProjectGuestPerson.omit({ role: true })
+export type SpecDocumentGuestPerson = z.infer<typeof SpecDocumentGuestPerson>
 
 export const SpecProjectMembersPage = Page(SpecProjectMember).extend({
   /** With the first page, when there are any: they are no members of the project. */
   parts: z.array(SpecProjectPartPerson).max(500).optional(),
   /** SGN-10: guests of the organisation with a role on the project. On the first page; absent when there are none. */
   guests: z.array(SpecProjectGuestPerson).max(500).optional(),
+  /** SGN-2: with `documentId`, the guests who may open that document now. On the first page; absent when there are none. */
+  documentGuests: z.array(SpecDocumentGuestPerson).max(500).optional(),
+})
+
+export const SpecProjectMembersQuery = PageQuery.extend({
+  /** Also who from outside may open this document of the project (`documentGuests`): a comment on it can mention them. */
+  documentId: Id.optional(),
 })
 
 export const PutSpecProjectMemberBody = z.strictObject({ role: SpecsRoleSchema })
@@ -592,7 +602,7 @@ export const SPECS_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/members',
     params: ProjectParams,
-    query: PageQuery,
+    query: SpecProjectMembersQuery,
     response: SpecProjectMembersPage,
     auth: 'session',
     scope: 'org',

@@ -7,7 +7,7 @@
  * project are live. Row-level security of a guest's own transaction (`Db.withGuest`) asks the same functions.
  */
 import type { OrgTx, Tx } from '@nexgile/db'
-import type { GuestProjectRole, GuestRole, SpecProjectGuestPerson } from '@nexgile/platform-client'
+import type { GuestProjectRole, GuestRole, SpecDocumentGuestPerson, SpecProjectGuestPerson } from '@nexgile/platform-client'
 import { lastDayOf } from '../modules/orgs/last-day.ts'
 
 export interface GuestStay {
@@ -63,6 +63,21 @@ export async function guestsWithRole(tx: OrgTx, projectId: string): Promise<Spec
   return tx.named('authz.guest.of_project')<SpecProjectGuestPerson>`
     select g.user_id as "userId", left(u.display_name, 200) as "displayName", g.role, g.email_domain as domain
     from guests_of_project(${projectId}) g join users u on u.id = g.user_id order by lower(u.display_name) nulls last, g.user_id limit 500`
+}
+
+/** The guests who may open one document of the project now, by name: whom a comment on it can mention (SGN-2). */
+export async function guestsOfDocument(tx: OrgTx, projectId: string, documentId: string): Promise<SpecDocumentGuestPerson[]> {
+  // the grants that can reach the document first, so that `guest_documents` lists the documents of those guests only
+  return tx.named('authz.guest.of_document')<SpecDocumentGuestPerson>`
+    with candidates as (
+      select distinct g.user_id
+      from org_guest_grants gr join org_guests g on g.org_id = gr.org_id and g.id = gr.guest_id and g.ended_at is null
+      where gr.org_id = ${tx.orgId} and gr.project_id = ${projectId} and gr.ended_at is null and gr.paused_at is null and gr.ends_at > now()
+        and (gr.document_id = ${documentId} or gr.with_area or gr.spec_id = (select d.spec_id from spec_documents d where d.org_id = ${tx.orgId} and d.id = ${documentId})))
+    select c.user_id as "userId", left(u.display_name, 200) as "displayName", v.email_domain as domain
+    from candidates c join users u on u.id = c.user_id cross join lateral guest_documents(c.user_id) v
+    where v.document_id = ${documentId} and v.project_id = ${projectId}
+    order by lower(u.display_name) nulls last, c.user_id limit 500`
 }
 
 /** The role a guest has on the project, or null. */

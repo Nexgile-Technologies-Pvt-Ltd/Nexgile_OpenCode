@@ -80,6 +80,15 @@ export function defaultDocumentKind(spec: Pick<Spec, 'workflow' | 'documents'>):
   return kinds.find(kind => kind === phase) ?? kinds[0] ?? null
 }
 
+/**
+ * The document the page shows without a kind in its address, after the spec was read again: the one it opened on, so that
+ * somebody else's approval does not take a person away from what they read or write. `moveOn`: they approved or reopened
+ * a phase themselves, and go to what waits now.
+ */
+export function shownDocumentKind(shown: SpecDocKind | null, spec: Pick<Spec, 'workflow' | 'documents'>, moveOn: boolean): SpecDocKind | null {
+  return shown !== null && !moveOn && specDocumentKinds(spec).includes(shown) ? shown : defaultDocumentKind(spec)
+}
+
 /** The `thread` of the address, when it is an id (SPC-05). */
 export { threadOfSearch } from '../comments/model'
 
@@ -103,6 +112,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
   // SGN-7: with a role on a part of the project, what the page reads from all of it is not there
   const part = seesLess(project)
   const [spec, setSpec] = useState<Loaded<Spec>>({ status: 'loading' })
+  const [shownKind, setShownKind] = useState<SpecDocKind | null>(null)
+  const moveOn = useRef(false)
   const [doc, setDoc] = useState<Loaded<SpecDocument>>({ status: 'loading' })
   const specRound = useRef(0)
   const documentRound = useRef(0)
@@ -112,7 +123,11 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
     if (!quiet) setSpec({ status: 'loading' })
     try {
       const value = await client.call('specs.specs.getBySlug', { params: { orgId: org.orgId, projectId: project.id, slug: specSlug } })
-      if (mine === specRound.current) setSpec({ status: 'ready', value })
+      if (mine !== specRound.current) return
+      const own = moveOn.current
+      moveOn.current = false
+      setShownKind((shown) => shownDocumentKind(shown, value, own))
+      setSpec({ status: 'ready', value })
     } catch (error) {
       if (mine !== specRound.current) return
       // A quiet read that fails keeps what is shown
@@ -129,7 +144,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
   /** Another tab than a document's is open. */
   const aside = contractId !== null || impact
   // an API contract is approved and locked with the Design phase
-  const kind = !ready ? null : aside ? 'design' : documentKind ?? defaultDocumentKind(ready)
+  const kind = !ready ? null : aside ? 'design' : documentKind ?? shownKind
   const summary = ready && kind && !aside ? ready.documents.find(d => d.kind === kind) ?? null : null
   const documentId = summary?.id ?? null
 
@@ -201,6 +216,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
   const approvedBy = phaseStatus?.state === 'approved' ? phaseStatus.approvals.map(a => approverName(a, nameWords(t))) : []
   const [acted, setActed] = useState(0)
   const afterApproval = useCallback(() => {
+    moveOn.current = true
     void loadSpec(true)
     setActed((n) => n + 1)
     // the lock: an approval locks the document, a reopen unlocks it
