@@ -17,11 +17,12 @@ import { FloatingInsetsProvider, ImagePreviewOverlay, MarkdownLinkScope, insetsA
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { BrowserDock } from '@/components/browser/BrowserDock'
 import { SourceControlPanel } from '@/components/source-control/SourceControlPanel'
-import { SESSION_DETAILS_MIN_WIDTH, SessionDetailsPanel, useOpenOnNewPlan } from '@/components/app-shell/session-details/SessionDetailsPanel'
+import { SESSION_DETAILS_MIN_WIDTH, SessionDetailsPanel, useHasSessionDetails, useOpenOnNewPlan } from '@/components/app-shell/session-details/SessionDetailsPanel'
 import { isSpecPreviewPath, sameSpecPreviewPath, OPEN_SPEC_PREVIEW, OpenSpecPreviewContext, SpecPreviewPanel } from '@/components/specs/SpecPreviewPanel'
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
 import { MarkdownReviewOverlay } from '@/components/markdown-review/MarkdownReviewOverlay'
 import { pendingUserQuestionsAtom } from '@/atoms/user-questions'
+import { detailsPlacement } from '@/components/app-shell/session-details/session-details-data'
 import { sessionDetailsOpenAtom } from '@/atoms/session-details'
 import { cn } from '@/lib/utils'
 import { browserDockSessionsAtom, browserDockTabsAtom, toggleBrowserDockAtom } from '@/atoms/browser-dock'
@@ -320,17 +321,24 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   // chat window, at its right edge, never to the browser, an artifact or another side pane. With none
   // of them open and the conversation keeping CHAT_ROOM_BESIDE_DETAILS beside it (measured below), it
   // is a column there; otherwise it is drawn on top of the transcript, above the chat box
-  // (SessionDetailsPanel `overlay`, through ChatDisplay's `transcriptOverlay`).
+  // (SessionDetailsPanel `overlay`, through ChatDisplay's `transcriptOverlay`). There it hides text:
+  // while it only says "No plan yet" it waits for the button.
   const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage || !!artifactPanelState
   // The row of the transcript and its side panes (state: it mounts once the chat has loaded)
   const [rowEl, setRowEl] = React.useState<HTMLDivElement | null>(null)
   const [sessionDetailsChoice, setSessionDetailsChoice] = useAtom(sessionDetailsOpenAtom)
   const [sessionDetailsRoom, setSessionDetailsRoom] = React.useState(true)
-  const sessionDetailsShown = !isCompactMode && sessionDetailsChoice
-  const sessionDetailsColumn = sessionDetailsShown && !sidePaneOpen && sessionDetailsRoom
-  const sessionDetailsOverlay = sessionDetailsShown && !sessionDetailsColumn
-  const toggleSessionDetails = React.useCallback(() => setSessionDetailsChoice(open => !open), [setSessionDetailsChoice])
+  const [emptyDetailsAsked, setEmptyDetailsAsked] = React.useState(false)
+  const hasSessionDetails = useHasSessionDetails(sessionId)
+  const sessionDetailsAt = detailsPlacement({ open: !isCompactMode && sessionDetailsChoice, sidePane: sidePaneOpen, room: sessionDetailsRoom, hasContent: hasSessionDetails, asked: emptyDetailsAsked })
+  const sessionDetailsShown = sessionDetailsAt !== null
+  const toggleSessionDetails = React.useCallback(() => {
+    setSessionDetailsChoice(!sessionDetailsShown)
+    setEmptyDetailsAsked(!sessionDetailsShown)
+  }, [sessionDetailsShown, setSessionDetailsChoice])
   const closeSessionDetails = React.useCallback(() => setSessionDetailsChoice(false), [setSessionDetailsChoice])
+  // Asked for in one chat, or beside one side pane: not again over the next
+  React.useEffect(() => setEmptyDetailsAsked(false), [sessionId, sidePaneOpen])
   // The room for the column (no side pane open, so the row is the chat window): the row less the
   // conversation's room. Under the column's least it is drawn on top instead. The room is also the
   // column's widest (`--session-details-room`), so dragging it wider never squeezes the conversation.
@@ -931,7 +939,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
           // The session details panel on top of the conversation, at the chat window's right edge (a
           // side pane is open, which it stays clear of, or the chat window is narrow). It covers the
           // transcript only: the chat box under it and the terminal stay in reach (DSK-06).
-          transcriptOverlay={sessionDetailsOverlay
+          transcriptOverlay={sessionDetailsAt === 'overlay'
             ? <SessionDetailsPanel sessionId={sessionId} placement="overlay" onClose={closeSessionDetails} onlyWithContent={hideHeader} />
             : undefined}
         />
@@ -944,7 +952,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
         </FloatingInsetsProvider>
       </div>
       {/* The session details panel as a column at the chat window's right edge (no side pane open) */}
-      {sessionDetailsColumn && (
+      {sessionDetailsAt === 'side' && (
         <SessionDetailsPanel sessionId={sessionId} placement="side" onClose={closeSessionDetails} onlyWithContent={hideHeader} />
       )}
       {/* The artifact opened from a card or made by this turn (ART-22): beside the transcript, a

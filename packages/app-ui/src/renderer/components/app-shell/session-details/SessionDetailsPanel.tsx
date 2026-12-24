@@ -6,7 +6,8 @@
  * right edge; it is never drawn over or beside the browser, an artifact or another side pane. With no
  * side pane open and room for it (ChatPage measures it) it is a column there, the conversation
  * narrowing; with a side pane open, or a narrow chat window, it is the same side panel drawn on top of
- * the transcript, at the chat window's right edge, until it is closed. It never covers the chat box
+ * the transcript, at the chat window's right edge, until it is closed. There it hides text, so without a
+ * plan or a task it shows only once the person asks for it. It never covers the chat box
  * (the composer, its Send and permission controls) under the transcript. Its left edge resizes it.
  */
 import * as React from 'react'
@@ -82,6 +83,13 @@ export function useOpenOnNewPlan(sessionId: string, ready: boolean): void {
     seen.current = now
     if (opensForNewPlan(before, now)) setOpen(true)
   }, [sessionId, signature, ready, setOpen])
+}
+
+/** Whether the panel has something to say about the chat: a plan or background tasks. */
+export function useHasSessionDetails(sessionId: string): boolean {
+  const messages = useAtomValue(sessionAtomFamily(sessionId))?.messages
+  const { tasks } = useBackgroundTasks({ sessionId })
+  return React.useMemo(() => tasks.length > 0 || latestPlan(messages ?? []).length > 0, [messages, tasks])
 }
 
 export function PlanList({ items }: { items: PlanItem[] }) {

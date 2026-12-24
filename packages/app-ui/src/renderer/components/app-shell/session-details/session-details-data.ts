@@ -30,6 +30,17 @@ export function opensForNewPlan(before: PlanSeen | null, now: PlanSeen): boolean
   return !!before && before.sessionId === now.sessionId && !!now.signature && now.signature !== before.signature
 }
 
+/**
+ * Where the panel is: a column beside the conversation while no side pane is open and there is room, else on top of the
+ * conversation's right side. There it hides what the agent wrote, so an empty one ("No plan yet") waits until the person
+ * asks for it (`asked`).
+ */
+export function detailsPlacement(now: { open: boolean; sidePane: boolean; room: boolean; hasContent: boolean; asked: boolean }): 'side' | 'overlay' | null {
+  if (!now.open) return null
+  if (!now.sidePane && now.room) return 'side'
+  return now.hasContent || now.asked ? 'overlay' : null
+}
+
 /** The chat's latest to-do list (TodoWrite; Pi's update_todo_list arrives as TodoWrite too) */
 export function latestPlan(messages: readonly Message[]): PlanItem[] {
   for (let i = messages.length - 1; i >= 0; i--) {
