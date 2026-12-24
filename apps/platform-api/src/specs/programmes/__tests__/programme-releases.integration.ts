@@ -50,6 +50,9 @@ const P = {} as Record<'owner' | 'fay' | 'hal' | 'pia' | 'quin' | 'ian' | 'outsi
 
 beforeAll(async () => {
   w = await orgsWorld()
+  // the tests move the clock on by an hour and count whole days: too near midnight, they start on the next day
+  const left = DAY - (w.clock.now % DAY)
+  if (left < 3 * 3_600_000) w.clock.now += left
   start = w.clock.now
   c = await twoOrgs(w, 'prel')
   A = c.orgA.id

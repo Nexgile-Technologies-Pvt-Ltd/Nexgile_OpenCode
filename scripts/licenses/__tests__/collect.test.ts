@@ -206,7 +206,8 @@ describe('the repository', () => {
     const api = readFileSync(join(REPO_ROOT, 'infra', 'Dockerfile.api'), 'utf8')
     const runner = readFileSync(join(REPO_ROOT, 'infra', 'Dockerfile.runner'), 'utf8')
     const filterOf = (folder: string) => (JSON.parse(readFileSync(join(REPO_ROOT, folder, 'package.json'), 'utf8')) as { name: string }).name
-    const filters = (text: string) => [...text.matchAll(/--filter '?([@\w/.-]+)'?/g)].map(match => match[1]).sort()
+    // a stage of its own can install a package once more: the API's does for the speech model (DRD-14)
+    const filters = (text: string) => [...new Set([...text.matchAll(/--filter '?([@\w/.-]+)'?/g)].map(match => match[1]))].sort()
     expect(filters(api)).toEqual(CLOUD_ENTRIES['apps/platform-api']!.walk.map(filterOf).sort())
     expect(filters(runner)).toEqual(CLOUD_ENTRIES['apps/cloud-runner']!.walk.map(filterOf).sort())
     expect(filters(readFileSync(join(REPO_ROOT, 'infra', 'Dockerfile.relay'), 'utf8'))).toEqual(CLOUD_ENTRIES['apps/relay']!.walk.map(filterOf).sort())
