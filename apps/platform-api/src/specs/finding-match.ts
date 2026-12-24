@@ -20,8 +20,11 @@ export interface FindingReport {
   evidence: readonly SecurityFindingEvidence[]
 }
 
-/** A missing check of who may do something is called either; so is one missing before data is given out. */
-const FAMILY: Partial<Record<SecurityFindingKind, string>> = { access_check: 'access', authentication: 'access', data_exposure: 'access' }
+/**
+ * A missing check of who may do something is called either. Not `data_exposure`: an answer that gives the database's
+ * error away and a missing check are two weaknesses, often of one function.
+ */
+const FAMILY: Partial<Record<SecurityFindingKind, string>> = { access_check: 'access', authentication: 'access' }
 
 const kindsMatch = (a: SecurityFindingKind, b: SecurityFindingKind): boolean => a === b || (FAMILY[a] !== undefined && FAMILY[a] === FAMILY[b])
 

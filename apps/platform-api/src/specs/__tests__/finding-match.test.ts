@@ -34,6 +34,8 @@ describe('sameFinding', () => {
     expect(other({ evidence: [at({ path: 'src/prices.ts', startLine: 40, place: 'updatePrice' })] })).toBe(false)
     expect(other({ evidence: [at({ repository: 'acme/admin', startLine: 40, place: 'updatePrice' })] })).toBe(false)
     expect(other({ kind: 'injection' })).toBe(false)
+    // what a function gives away, and nobody being asked who they are there, are two
+    expect(other({ kind: 'data_exposure' })).toBe(false)
   })
 
   test('a report that names no more than the file is the same one only with the same title', () => {
