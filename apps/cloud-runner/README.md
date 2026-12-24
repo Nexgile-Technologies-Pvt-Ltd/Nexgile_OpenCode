@@ -567,8 +567,8 @@ runs at a time and a call during one gets its result. A repository no longer con
 fails with `repositories` until every connected repository has been cloned or has failed with its error.
 
 **Workspace and projects** (`src/github/bootstrap-workspace.ts`). With a platform the runner's engine workspace is
-`<config>/workspaces/cloud` (a config folder that already lists one keeps it), its default working folder is
-`NEXGILE_WORKSPACE_ROOT`, and each connected repository gets a project named after it, working in its checkout, with
+`<config>/workspaces/cloud` (a config folder that already lists one keeps it), its default working folder, where new
+chats start, is the checkout when it has one repository and `NEXGILE_WORKSPACE_ROOT` otherwise, and each connected repository gets a project named after it, working in its checkout, with
 "Threads open pull requests on GitHub" on. A second start creates nothing (`github.workspace`, `projectsCreated`).
 
 **Working folders.** A session (`sessions:create`, the `updateWorkingDirectory` and `setAdditionalDirectories`

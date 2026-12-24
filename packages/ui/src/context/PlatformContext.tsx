@@ -141,6 +141,12 @@ export interface PlatformActions {
    */
   fileManagerName?: string
 
+  /** The words for `onRevealInFinder` where "Reveal in <file manager>" is not what it does (in a browser it says the path) */
+  revealLabel?: string
+
+  /** The words for `onOpenFileExternal` where "Open" is not what it does (in a browser it downloads the file) */
+  openFileLabel?: string
+
   /**
    * Show/hide macOS traffic light buttons (close/minimize/maximize).
    * Used to hide them when fullscreen overlays are open to prevent accidental clicks.

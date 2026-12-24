@@ -13,8 +13,8 @@ WEB-09 (#409); what else differs from the desktop app is in [Features in the bro
 | A Word, Excel or PowerPoint file | The app's Office preview, drawn on the frames site. |
 | Markdown, text and code | The app's own preview or editor. |
 | An HTML page a chat wrote | The chat's **Preview** button shows the page, with the files of its folder (below). |
-| Any other file (a zip, a binary) | A download under the file's own name. The browser saves it and never opens it in the app's page. |
-| **Show in folder** | A notice with the file's path on the runner, **Copy path** and **Download**. |
+| Any other file (a zip, a binary), and **Download** in a file link's menu | A download under the file's own name. The browser saves it and never opens it in the app's page. |
+| **Show path** (a file's or a chat's menu) | A notice with the file's path on the runner, **Copy path** and **Download**. |
 
 Session files, attachments and thread reports show their pictures' thumbnails from the runner.
 
@@ -79,7 +79,7 @@ through storage. To give a chat a larger file, add it to the project's Library o
 **A download** shows "Preparing the download…" while the runner copies the file to storage; the browser's own download then
 saves it to disk without the page holding it in memory. A file over 2 GiB is refused before anything is copied. A text or
 code file too large for the editor opens there as "This file is too large to open in the editor"; its menu in Session
-Files, **Show in …**, gives the notice with **Download**.
+Files, **Show path**, gives the notice with **Download**.
 
 **How long copies stay in storage**: an upload's copy is deleted as soon as the runner has it, or as soon as the upload is
 cancelled or fails; anything left over (an upload the browser never finished or cancelled, for example because the tab was

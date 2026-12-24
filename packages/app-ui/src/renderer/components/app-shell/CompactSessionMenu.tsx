@@ -74,7 +74,7 @@ import {
 } from '@/config/session-status-config'
 import type { SessionMeta } from '@/atoms/sessions'
 import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/session'
-import { getFileManagerName } from '@/lib/platform'
+import { showFileLabel } from '@/lib/file-place'
 import { statusDisplayLabel } from '@/components/ui/session-status-menu'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
 import { useHostCapabilities } from '@/host'
@@ -441,7 +441,7 @@ function RootPane({
       )}
       <Row
         icon={<FolderOpen className="h-4 w-4" />}
-        label={t('sessionMenu.showInFileManager', { fileManager: getFileManagerName() })}
+        label={showFileLabel(t)}
         onTap={onShowInFinder}
       />
       <Row icon={<Copy className="h-4 w-4" />} label={t('sessionMenu.copyPath')} onTap={onCopyPath} />

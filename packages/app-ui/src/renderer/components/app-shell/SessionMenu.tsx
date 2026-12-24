@@ -44,7 +44,7 @@ import { getStateColor, getStateIcon, type SessionStatusId } from '@/config/sess
 import type { SessionStatus } from '@/config/session-status-config'
 import type { LabelConfig } from '@nexgile/shared/labels'
 import { LabelMenuItems, StatusMenuItems, ExportMenuItems } from './SessionMenuParts'
-import { getFileManagerName } from '@/lib/platform'
+import { showFileLabel } from '@/lib/file-place'
 import type { SessionMeta } from '@/atoms/sessions'
 import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/session'
 import { SendCraftyHereMenuItem } from '@/components/crafty/SendCraftyHereMenuItem'
@@ -298,7 +298,7 @@ export function SessionMenu({
       {/* Show in file manager */}
       <MenuItem onClick={actions.showInFinder}>
         <FolderOpen className="h-3.5 w-3.5" />
-        <span className="flex-1">{t("sessionMenu.showInFileManager", { fileManager: getFileManagerName() })}</span>
+        <span className="flex-1">{showFileLabel(t)}</span>
       </MenuItem>
 
       {/* Copy Path */}

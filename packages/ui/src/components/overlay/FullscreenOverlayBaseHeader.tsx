@@ -102,8 +102,8 @@ interface FilePathBadgeProps {
  * not re-trigger the in-app preview interceptor.
  */
 function FilePathBadge({ filePath }: FilePathBadgeProps) {
-  const { onOpenFileExternal, onRevealInFinder, fileManagerName } = usePlatform()
-  const revealLabel = `Reveal in ${fileManagerName || 'Finder'}`
+  const { onOpenFileExternal, onRevealInFinder, fileManagerName, openFileLabel = 'Open', ...platform } = usePlatform()
+  const revealLabel = platform.revealLabel ?? `Reveal in ${fileManagerName || 'Finder'}`
 
   const handleOpen = useCallback(() => {
     onOpenFileExternal?.(filePath)
@@ -121,7 +121,7 @@ function FilePathBadge({ filePath }: FilePathBadgeProps) {
       {onOpenFileExternal && (
         <StyledDropdownMenuItem onSelect={handleOpen}>
           <ExternalLink />
-          Open
+          {openFileLabel}
         </StyledDropdownMenuItem>
       )}
       {onRevealInFinder && (
@@ -138,7 +138,7 @@ function FilePathBadge({ filePath }: FilePathBadgeProps) {
       {onOpenFileExternal && (
         <ContextMenu.Item className={contextMenuItemClasses} onSelect={handleOpen}>
           <ExternalLink />
-          Open
+          {openFileLabel}
         </ContextMenu.Item>
       )}
       {onRevealInFinder && (

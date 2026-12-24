@@ -7,7 +7,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
-import { getFileManagerName } from '@/lib/platform'
+import { showFileLabel } from '@/lib/file-place'
 import { pagesAtom } from '@/atoms/pages'
 import { LoadingIndicator, Spinner } from '@nexgile/ui'
 import {
@@ -218,7 +218,7 @@ export function PageView({ pageSlug }: PageViewProps) {
       toast.success(t('pages.export.done'), {
         description: saved.filePath,
         action: hostShowsSavedFiles() ? {
-          label: t('sessionMenu.showInFileManager', { fileManager: getFileManagerName() }),
+          label: showFileLabel(t),
           onClick: () => { void window.electronAPI.showInFolder(saved.filePath) },
         } : undefined,
       })

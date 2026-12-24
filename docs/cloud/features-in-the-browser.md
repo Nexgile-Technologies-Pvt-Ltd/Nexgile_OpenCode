@@ -29,7 +29,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   itself and never passes them to the page: Ctrl+W, Ctrl+T and Ctrl+N (Cmd+W, Cmd+T and Cmd+N on a Mac). While the terminal
   has the keyboard and its shell runs, closing the tab asks first.
 - **Files on the runner open in the app or download.** Pictures, PDFs, Office documents, Markdown and code open in the app's
-  previews; other files download under their own name. "Show in folder" names the file's path on the runner, with Copy path
+  previews; other files download under their own name. "Show path" names the file's path on the runner, with Copy path
   and Download. A file larger than one message can carry (about 11.7 MB) shows "Too large to preview" with its size and is
   not read (see `docs/cloud/files-in-the-browser.md`).
 - **An HTML page's preview takes its own files.** The page's stylesheets, scripts and pictures from its folder are put

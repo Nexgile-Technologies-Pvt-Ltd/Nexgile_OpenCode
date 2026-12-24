@@ -46,7 +46,7 @@ export function ImagePreviewOverlay({
   embedded = false,
 }: ImagePreviewOverlayProps) {
   const { t } = useTranslation()
-  const { onOpenFileExternal, onRevealInFinder, fileManagerName, onOpenImageInSidePanel } = usePlatform()
+  const { onOpenFileExternal, onRevealInFinder, fileManagerName, openFileLabel, revealLabel, onOpenImageInSidePanel } = usePlatform()
   const resolvedItems = useMemo<PreviewItem[]>(() => {
     if (items && items.length > 0) return items
     return [{ src: filePath }]
@@ -233,7 +233,7 @@ export function ImagePreviewOverlay({
         <div className="flex shrink-0 items-center rounded-full bg-foreground/5">
           {localFile && onOpenFileExternal && (
             <button type="button" className={cn(buttonClass, 'rounded-r-none bg-transparent')} onClick={() => onOpenFileExternal(activePath)}>
-              <ExternalLink className="size-4" /><span className={inPanel ? 'sr-only' : '@max-[520px]/image-preview:sr-only'}>{t('common.open')}</span>
+              <ExternalLink className="size-4" /><span className={inPanel ? 'sr-only' : '@max-[520px]/image-preview:sr-only'}>{openFileLabel ?? t('common.open')}</span>
             </button>
           )}
           <DropdownMenu>
@@ -241,7 +241,7 @@ export function ImagePreviewOverlay({
               <button type="button" className={cn(buttonClass, 'px-2 bg-transparent')} aria-label="Open options" title="Open options"><ChevronDown className="size-4" /></button>
             </DropdownMenuTrigger>
             <StyledDropdownMenuContent align="end" style={menuStyle}>
-              {localFile && onRevealInFinder && <StyledDropdownMenuItem onSelect={() => onRevealInFinder(activePath)}><FolderOpen />Reveal in {fileManagerName || 'file manager'}</StyledDropdownMenuItem>}
+              {localFile && onRevealInFinder && <StyledDropdownMenuItem onSelect={() => onRevealInFinder(activePath)}><FolderOpen />{revealLabel ?? `Reveal in ${fileManagerName || 'file manager'}`}</StyledDropdownMenuItem>}
               <StyledDropdownMenuItem onSelect={() => { void navigator.clipboard.writeText(activePath).catch(() => setError('Could not copy the image path.')) }}><Copy />{t('common.copyPath')}</StyledDropdownMenuItem>
             </StyledDropdownMenuContent>
           </DropdownMenu>

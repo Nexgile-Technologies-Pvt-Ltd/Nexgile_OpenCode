@@ -9,7 +9,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
-import { getFileManagerName, isMac } from '@/lib/platform'
+import { showFileLabel } from '@/lib/file-place'
+import { isMac } from '@/lib/platform'
 import { SettingsCard, SettingsRow, SettingsSection, SettingsSegmentedControl, SettingsToggle } from '@/components/settings'
 import type { CraftyDoubleTap, CraftyFollowStrategy, CraftyOpenWith, CraftyPermissionKind, CraftyStatus } from '../../../shared/crafty'
 
@@ -215,7 +216,7 @@ export function CraftySettingsSection() {
               <SettingsRow label={t('settings.app.crafty.measurements')} description={status.metricsPath} inCard
                 action={(
                   <Button variant="ghost" size="sm" onClick={() => void window.electronAPI.showInFolder(status.metricsPath!)}>
-                    {t('sessionMenu.showInFileManager', { fileManager: getFileManagerName() })}
+                    {showFileLabel(t)}
                   </Button>
                 )}
               />

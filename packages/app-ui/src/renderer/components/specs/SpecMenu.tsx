@@ -7,7 +7,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileText, FolderOpen, Trash2 } from 'lucide-react'
 import { useMenuComponents } from '@/components/ui/menu-context'
-import { getFileManagerName } from '@/lib/platform'
+import { showFileLabel } from '@/lib/file-place'
 import { useHostCapabilities } from '@/host'
 
 export interface SpecMenuProps {
@@ -37,7 +37,7 @@ export function SpecMenu({ onOpenInEditor, onShowInFolder, onDelete, canReveal =
       {canShowInFolder && (
         <MenuItem onClick={onShowInFolder} disabled={!canReveal}>
           <FolderOpen className="h-3.5 w-3.5" />
-          <span className="flex-1">{t('sessionMenu.showInFileManager', { fileManager: getFileManagerName() })}</span>
+          <span className="flex-1">{showFileLabel(t)}</span>
         </MenuItem>
       )}
       {(canOpenInEditor || canShowInFolder) && <Separator />}

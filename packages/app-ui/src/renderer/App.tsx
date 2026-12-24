@@ -109,6 +109,7 @@ import {
   markBackgroundTaskSignal,
   markLiveBackgroundTasksOrphaned,
 } from '@/components/app-shell/background-task-chip-state'
+import { filesAreHere, showFileLabel } from '@/lib/file-place'
 import { getFileManagerName } from '@/lib/platform'
 import { rendererLog } from '@/lib/logger'
 import { ActionRegistryProvider } from '@/actions'
@@ -2347,11 +2348,13 @@ export default function App() {
     },
     // Platform-specific file manager name for UI labels
     fileManagerName: getFileManagerName(),
+    // In a browser the file is on the runner: "Open" downloads it, and there is no file manager to show it in
+    ...(filesAreHere() ? {} : { openFileLabel: t('web.files.download'), revealLabel: showFileLabel(t) }),
     // Hide/show macOS traffic lights when fullscreen overlays are open
     onSetTrafficLightsVisible: (visible: boolean) => {
       window.electronAPI.setTrafficLightsVisible(visible)
     },
-  }), [handleOpenFile, handleOpenUrl, linkInterceptor.openFileExternal, linkInterceptor.handleOpenImages, focusedSessionId, store])
+  }), [handleOpenFile, handleOpenUrl, linkInterceptor.openFileExternal, linkInterceptor.handleOpenImages, focusedSessionId, store, t])
 
   // Loading state - show splash screen
   if (appState === 'loading') {

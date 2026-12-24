@@ -1,7 +1,8 @@
 /**
- * FileLinkActionMenu — the choices offered when a local file link is clicked: open the file outside
+ * FileLinkActionMenu — the choices offered when a file link is clicked: open the file outside
  * the app (the browser for .html/.htm, its default app otherwise), preview it here (types with an
- * in-app preview), show it in the file manager, or copy its path. It opens next to the link;
+ * in-app preview), show it in the file manager, or copy its path. In a browser the file is on the
+ * runner, so the first is a download and the third says its path. It opens next to the link;
  * ⌥-click skips it and opens the file directly (`useLinkInterceptor`, which holds the state).
  * Playground: Markdown › File link · Open menu.
  */
@@ -9,7 +10,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import { AppWindow, ArrowUpRight, Copy, Eye, FolderOpen, Globe } from 'lucide-react'
+import { AppWindow, ArrowUpRight, Copy, Download, Eye, FolderOpen, Globe } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -18,7 +19,8 @@ import {
   StyledDropdownMenuSeparator,
 } from '@/components/ui/styled-dropdown'
 import { Kbd } from '@/components/ui/kbd'
-import { getFileManagerName, isMac } from '@/lib/platform'
+import { filesAreHere, showFileLabel } from '@/lib/file-place'
+import { isMac } from '@/lib/platform'
 import { fileLinkMenuHeader, opensInBrowser, previewsHere, type FileLinkMenuState } from './file-link-menu'
 
 export interface FileLinkActionMenuProps {
@@ -94,9 +96,9 @@ export function FileLinkActionMenu({ menu, onClose, onOpenExternal, onPreview, o
         </div>
         <StyledDropdownMenuSeparator />
         <StyledDropdownMenuItem onSelect={() => onOpenExternal(path)}>
-          {browser ? <Globe /> : <AppWindow />}
-          {browser ? t('fileLinkMenu.openInBrowser') : t('fileLinkMenu.openInDefaultApp')}
-          <ArrowUpRight className="ml-auto size-3.5 text-tertiary" />
+          {!filesAreHere() ? <Download /> : browser ? <Globe /> : <AppWindow />}
+          {!filesAreHere() ? t('web.files.download') : browser ? t('fileLinkMenu.openInBrowser') : t('fileLinkMenu.openInDefaultApp')}
+          {filesAreHere() && <ArrowUpRight className="ml-auto size-3.5 text-tertiary" />}
         </StyledDropdownMenuItem>
         {canPreview && (
           <StyledDropdownMenuItem
@@ -112,7 +114,7 @@ export function FileLinkActionMenu({ menu, onClose, onOpenExternal, onPreview, o
         )}
         <StyledDropdownMenuItem onSelect={() => onReveal(path)}>
           <FolderOpen />
-          {t('chat.showInFileManager', { fileManager: getFileManagerName() })}
+          {showFileLabel(t)}
         </StyledDropdownMenuItem>
         <StyledDropdownMenuItem onSelect={copyPath}>
           <Copy />

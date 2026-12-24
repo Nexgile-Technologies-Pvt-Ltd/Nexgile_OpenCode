@@ -23,7 +23,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { SettingsSegmentedControl } from '@/components/settings/SettingsSegmentedControl'
 import { useRegisterModal } from '@/context/ModalContext'
-import { getFileManagerName } from '@/lib/platform'
+import { showFileLabel } from '@/lib/file-place'
 import type { FeedbackCategory } from '@nexgile/shared/feedback'
 
 /** Same limit the main process enforces (MAX_FEEDBACK_LENGTH). */
@@ -75,7 +75,7 @@ export function FeedbackDialog({ open, onClose, sessionId, workspaceId }: Feedba
         workspaceId,
       })
       const showFile = {
-        label: t('sessionMenu.showInFileManager', { fileManager: getFileManagerName() }),
+        label: showFileLabel(t),
         onClick: () => { void window.electronAPI.showInFolder(result.filePath) },
       }
       if (result.delivered) {

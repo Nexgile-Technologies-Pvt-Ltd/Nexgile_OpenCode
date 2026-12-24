@@ -24,7 +24,7 @@ import {
 } from 'lucide-react'
 import { useMenuComponents } from '@/components/ui/menu-context'
 import { useRoleAllows } from '@/host'
-import { getFileManagerName } from '@/lib/platform'
+import { showFileLabel } from '@/lib/file-place'
 
 export interface SourceMenuProps {
   /** Source slug */
@@ -73,7 +73,7 @@ export function SourceMenu({
       {/* Show in file manager */}
       <MenuItem onClick={onShowInFinder}>
         <FolderOpen className="h-3.5 w-3.5" />
-        <span className="flex-1">{t("sessionMenu.showInFileManager", { fileManager: getFileManagerName() })}</span>
+        <span className="flex-1">{showFileLabel(t)}</span>
       </MenuItem>
 
       {/* Send to another workspace */}

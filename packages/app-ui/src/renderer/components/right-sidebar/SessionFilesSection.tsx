@@ -29,6 +29,7 @@ import type { SessionFile } from '../../../shared/types'
 import { cn } from '@/lib/utils'
 import * as storage from '@/lib/local-storage'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { filesAreHere, showFileLabel } from '@/lib/file-place'
 import { getFileManagerName } from '@/lib/platform'
 import { restoreSessionFileWatch } from './session-files-watch'
 import { openFileInWorkbench } from '@/atoms/workbench'
@@ -320,7 +321,6 @@ function FileTreeItem({
     </button>
   )
 
-  const fileManagerName = getFileManagerName()
 
   // Inner content: button and expandable children (wrapped in group/section like LeftSidebar)
   const innerContent = (
@@ -348,7 +348,7 @@ function FileTreeItem({
             onSelect={() => onRevealInFileManager(file.path)}
           >
             <FolderOpen className="h-3.5 w-3.5" />
-            {t("chat.showInFileManager", { fileManager: fileManagerName })}
+            {showFileLabel(t)}
           </StyledContextMenuItem>
         </StyledContextMenuContent>
       </ContextMenu>
@@ -515,7 +515,6 @@ export function SessionFilesSection({ sessionId, className, sessionFolderPath, h
   // Use the link interceptor (via context) so file clicks show in-app previews
   // instead of always opening in the file manager / default app.
   const { onOpenFile } = useAppShellContext()
-  const fileManagerName = getFileManagerName()
 
   // Reveal a file/folder in the system file manager
   const handleRevealInFileManager = useCallback((path: string) => {
@@ -579,7 +578,7 @@ export function SessionFilesSection({ sessionId, className, sessionFolderPath, h
               onClick={() => window.electronAPI.showInFolder(sessionFolderPath)}
               className="text-label-sm text-tertiary hover:text-secondary hover:underline underline-offset-2 transition-colors duration-micro ease-out-subtle hover:duration-instant"
             >
-              {t("chat.viewInFileManager", { fileManager: fileManagerName })}
+              {filesAreHere() ? t("chat.viewInFileManager", { fileManager: getFileManagerName() }) : t("sessionMenu.showPath")}
             </button>
           )}
         </div>

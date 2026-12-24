@@ -84,7 +84,7 @@ import { worktreeKeptText } from '@nexgile/shared/threads/worktrees'
 import { useThreadFolderActions } from './thread-folder-actions'
 import { applyOffered, moveBackDisabledKey, moveBackState } from '@nexgile/shared/threads/review'
 import { navigate, routes } from '@/lib/navigate'
-import { getFileManagerName } from '@/lib/platform'
+import { showFileLabel } from '@/lib/file-place'
 import { hostShowsSavedFiles } from '@/host'
 import { cn } from '@/lib/utils'
 import { fromLocalInputValue, toLocalInputValue } from '@/components/projects/schedule-view'
@@ -873,7 +873,7 @@ async function exportThread({ thread, projectName, t }: { thread: ThreadRecord; 
     toast.success(t('threads.export.saved'), {
       description: saved.filePath,
       action: hostShowsSavedFiles() ? {
-        label: t('sessionMenu.showInFileManager', { fileManager: getFileManagerName() }),
+        label: showFileLabel(t),
         onClick: () => { void window.electronAPI.showInFolder(saved.filePath) },
       } : undefined,
     })

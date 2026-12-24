@@ -14,7 +14,8 @@ import {
 import { Button } from "@/components/ui/button"
 import { WorkspaceAvatar } from "@/components/ui/workspace-avatar"
 import { useRegisterModal } from "@/context/ModalContext"
-import { HOST_PATH_SEP, getFileManagerName } from "@/lib/platform"
+import { showFileLabel } from "@/lib/file-place"
+import { HOST_PATH_SEP } from "@/lib/platform"
 import type { Workspace } from "../../../shared/types"
 
 interface RemoveWorkspaceDialogProps {
@@ -109,7 +110,7 @@ export function RemoveWorkspaceDialog({ workspace, iconUrl, onClose, onRemoved }
             className="shrink-0 text-secondary"
             onClick={() => window.electronAPI.showInFolder(shown.rootPath)}
           >
-            {t("sessionMenu.showInFileManager", { fileManager: getFileManagerName() })}
+            {showFileLabel(t)}
           </Button>
         </div>
 

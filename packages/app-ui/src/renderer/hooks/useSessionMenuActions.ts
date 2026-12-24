@@ -29,7 +29,7 @@ import { toast } from 'sonner'
 import { navigate, routes } from '@/lib/navigate'
 import { extractLabelId, toggleLabelInList } from '@nexgile/shared/labels'
 import type { SessionMeta } from '@/atoms/sessions'
-import { getFileManagerName } from '@/lib/platform'
+import { showFileLabel } from '@/lib/file-place'
 import { hostShowsSavedFiles } from '@/host'
 
 export interface UseSessionMenuActionsOptions {
@@ -158,7 +158,7 @@ export function useSessionMenuActions({
       toast.success(t('toast.chatExported'), {
         description: saved.filePath,
         action: hostShowsSavedFiles() ? {
-          label: t('sessionMenu.showInFileManager', { fileManager: getFileManagerName() }),
+          label: showFileLabel(t),
           onClick: () => { void window.electronAPI.showInFolder(saved.filePath) },
         } : undefined,
       })
@@ -171,7 +171,7 @@ export function useSessionMenuActions({
     toast.success(t('toast.chatExported'), {
       description: filePath,
       action: hostShowsSavedFiles() ? {
-        label: t('sessionMenu.showInFileManager', { fileManager: getFileManagerName() }),
+        label: showFileLabel(t),
         onClick: () => { void window.electronAPI.showInFolder(filePath) },
       } : undefined,
     })

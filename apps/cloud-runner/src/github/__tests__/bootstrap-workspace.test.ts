@@ -1,7 +1,7 @@
 /**
- * RUN-03's workspace bootstrap and `~/.gitconfig`: one workspace under the config folder with
- * `NEXGILE_WORKSPACE_ROOT` as its default working directory, one project per connected repository, nothing new on
- * a second start; and the gitconfig as Git reads it, never written over a file the runner did not write.
+ * RUN-03's workspace bootstrap and `~/.gitconfig`: one workspace under the config folder whose default working
+ * directory is its only checkout, or `NEXGILE_WORKSPACE_ROOT` with several, one project per connected repository, nothing
+ * new on a second start; and the gitconfig as Git reads it, never written over a file the runner did not write.
  *
  * The bootstrap runs in a child process: the engine reads `NEXGILE_CONFIG_DIR` once, when its modules load.
  */
@@ -80,8 +80,17 @@ describe('bootstrapCloudWorkspace', () => {
     expect(out.created).toBe(false)
     expect(out.workspaceId).toBe(before.id)
     expect(out.rootPath).toBe(before.rootPath)
-    expect(out.defaults.workingDirectory).toBe(workspaceRoot)
+    expect(out.defaults.workingDirectory).toBe(join(workspaceRoot, 'acme-dev', 'hello-world'))
     expect(out.projectsCreated).toEqual(['acme-dev/hello-world'])
+  }, 60_000)
+
+  test('new sessions of a workspace with one repository start in its checkout, also once another one is connected', () => {
+    const configDir = join(dir, 'c', 'config')
+    const workspaceRoot = join(dir, 'c', 'workspace')
+    const only = { nameWithOwner: 'acme-dev/hello-world', path: join(workspaceRoot, 'acme-dev', 'hello-world') }
+    expect(bootstrap(configDir, workspaceRoot, [only]).defaults.workingDirectory).toBe(only.path)
+    const more = bootstrap(configDir, workspaceRoot, [only, { nameWithOwner: 'acme-dev/specs-demo', path: join(workspaceRoot, 'acme-dev', 'specs-demo') }])
+    expect(more.defaults.workingDirectory).toBe(only.path)
   }, 60_000)
 })
 

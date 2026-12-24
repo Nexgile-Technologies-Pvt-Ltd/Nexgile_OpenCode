@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
 import { DropdownMenuShortcut } from '@/components/ui/styled-dropdown'
 import { useMenuComponents } from '@/components/ui/menu-context'
+import { filesAreHere } from '@/lib/file-place'
 import { getFileManagerName } from '@/lib/platform'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
 import { useSetAtom } from 'jotai'
@@ -122,9 +123,11 @@ export function HistorySessionMenu({
           <MenuItem onClick={() => openChatInWorkbench(item.id)}>
             <span className="flex-1">{t('historyMenu.editorTab')}</span>
           </MenuItem>
-          <MenuItem onClick={actions.showInFinder}>
-            <span className="flex-1">{getFileManagerName()}</span>
-          </MenuItem>
+          {filesAreHere() && (
+            <MenuItem onClick={actions.showInFinder}>
+              <span className="flex-1">{getFileManagerName()}</span>
+            </MenuItem>
+          )}
         </SubContent>
       </Sub>
 

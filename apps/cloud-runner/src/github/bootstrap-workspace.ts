@@ -5,8 +5,9 @@
  * - When the config folder lists no workspace: `addWorkspace({ name, rootPath: <config>/workspaces/cloud })`, made
  *   active. A config folder that already lists one (a restart, an earlier runner version that rooted it at
  *   `NEXGILE_WORKSPACE_ROOT`, or one seeded with `scripts/dev-workspace.ts`) keeps it.
- * - The workspace's default working directory is `NEXGILE_WORKSPACE_ROOT` (set when it has none), so new sessions
- *   start among the checkouts and the runner's path checks (RUN-10) cover them.
+ * - The workspace's default working directory, set when it has none, is where new sessions start: the checkout when the
+ *   workspace has one repository (the folder its owner trusted), else `NEXGILE_WORKSPACE_ROOT`, among the checkouts. The
+ *   runner's path checks (RUN-10) cover both.
  * - One project per connected repository without one (matched by working directory), named after the repository,
  *   with "Threads open pull requests on GitHub" on (absent means on).
  *
@@ -49,7 +50,8 @@ export async function bootstrapCloudWorkspace(opts: {
 
   const config = loadWorkspaceConfig(workspace.rootPath)
   if (config && !config.defaults?.workingDirectory) {
-    saveWorkspaceConfig(workspace.rootPath, { ...config, defaults: { ...config.defaults, workingDirectory: opts.workspaceRoot } })
+    const workingDirectory = opts.repositories.length === 1 ? resolve(opts.repositories[0]!.path) : opts.workspaceRoot
+    saveWorkspaceConfig(workspace.rootPath, { ...config, defaults: { ...config.defaults, workingDirectory } })
   }
 
   const projects = loadWorkspaceProjects(workspace.rootPath)

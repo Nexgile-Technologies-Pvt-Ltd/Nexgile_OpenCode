@@ -8,14 +8,14 @@ export function ImageContextMenu({ children, image, onNavigateAway }: {
   image: ImageContextSource
   onNavigateAway?: () => void
 }) {
-  const { onImageContextAction, fileManagerName } = usePlatform()
+  const { onImageContextAction, fileManagerName, revealLabel } = usePlatform()
   if (!onImageContextAction) return children
 
   const actions: [ImageContextAction, string][] = [
     ['open-tab', 'Open image in new tab'],
     ['add-to-chat', 'Add to chat'],
     ['copy', 'Copy image'],
-    ['reveal', `Open in ${fileManagerName || 'Explorer'}`],
+    ['reveal', revealLabel ?? `Open in ${fileManagerName || 'Explorer'}`],
     ['download', 'Download a copy'],
   ]
 

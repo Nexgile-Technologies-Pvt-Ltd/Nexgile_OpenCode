@@ -1,7 +1,8 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, BookmarkPlus, ExternalLink, FileSpreadsheet, FileText, FolderOpen, Globe, Presentation } from 'lucide-react'
+import { AlertTriangle, BookmarkPlus, Download, ExternalLink, FileSpreadsheet, FileText, FolderOpen, Globe, Presentation } from 'lucide-react'
 import { toast } from 'sonner'
+import { filesAreHere } from '@/lib/file-place'
 import {
   ContentFrame,
   PreviewOverlay,
@@ -90,8 +91,8 @@ function OpenExternalButton({ filePath, onOpenExternal, label = 'system' }: { fi
   const { t } = useTranslation()
   return (
     <Button type="button" variant="secondary" size="md" onClick={() => onOpenExternal(filePath)} data-testid="deliverable-open-external">
-      <ExternalLink className="size-3.5" />
-      {label === 'browser' ? t('deliverables.openInBrowser') : t('deliverables.openInSystemApp')}
+      {filesAreHere() ? <ExternalLink className="size-3.5" /> : <Download className="size-3.5" />}
+      {!filesAreHere() ? t('web.files.download') : label === 'browser' ? t('deliverables.openInBrowser') : t('deliverables.openInSystemApp')}
     </Button>
   )
 }
