@@ -1,6 +1,6 @@
 /** Which repositories the Repositories tab of a project offers (SPC-16), and what it calls them. */
 import { describe, expect, test } from 'bun:test'
-import { repositoryChoices } from '../components/RepositoryPicker'
+import { keptOpenWithoutRow, repositoryChoices } from '../components/RepositoryPicker'
 
 const repo = (id: string, fullName: string, host = 'github.com', canPush = true) => ({ id, fullName, host, canPush })
 const offered = (repositories: ReturnType<typeof repo>[], connected: string[] = []) => repositoryChoices(repositories, new Set(connected)).map(r => [r.id, r.name])
@@ -21,4 +21,12 @@ describe('repositoryChoices', () => {
   test('one that the project has is not offered, through another connection neither', () => {
     expect(offered([repo('1', 'shop/web', 'bitbucket.org'), repo('2', 'shop/web', 'bitbucket.org'), repo('3', 'shop/web')], ['1'])).toEqual([['3', 'shop/web']])
   })
+})
+
+test('uploaded code that the agent keeps open is named, as it takes one of the places and has no row in the table', () => {
+  expect(keptOpenWithoutRow([
+    { provider: 'github', agentReads: 'kept_open', fullName: 'shop/web' },
+    { provider: 'import', agentReads: 'kept_open', fullName: 'upload/Card-system' },
+    { provider: 'import', agentReads: 'when_needed', fullName: 'database/Ledger' },
+  ])).toEqual(['upload/Card-system'])
 })

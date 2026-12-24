@@ -2,8 +2,9 @@
  * New workspace, `/o/:orgSlug/agents/new` (WEB-04 step 3): one page in two steps, announced as "Step 1 of 2" and
  * "Step 2 of 2".
  *
- * 1. Repositories: the organisation's GitHub App installations (`git.installations.list`). With none, owners and
- *    admins install the App (`git.install`, same tab); others see "Ask an owner or admin of <org> …" with Copy link.
+ * 1. Repositories: the organisation's Git accounts (`git.installations.list`: GitHub App installations and connections
+ *    of other hosts, each with its host's name once there is one that is not on GitHub). With none, owners and admins
+ *    install the App (`git.install`, same tab) or go to Settings, Git, for another host; others see "Ask an owner or admin of <org> …" with Copy link.
  *    With installations: one installation at a time (account login and initials, no image), its repositories
  *    searchable (server `query`, 300 ms after typing), paged ("Load more"), archived ones hidden, 1 to 5 chosen as
  *    checkboxes (the first chosen is the main repository). "Add or change repositories on GitHub" (`git.install`) and
@@ -24,6 +25,7 @@ import { createIdempotencyKey, WORKSPACE_REPOSITORIES_MAX, type GitInstallation,
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
+import { hostNameKey } from '../../shell/git-host-name'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
@@ -31,14 +33,16 @@ import { relayProblem } from '../../shell/relay-state'
 import { navigateShell } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
-import { agentsPath, canCreateWorkspace, canInstallApp, workspacePath } from './agents-model'
+import { agentsPath, canCreateWorkspace, canInstallApp, gitSettingsPath, workspacePath } from './agents-model'
 import { ProblemNotice } from './AgentsHomePage'
 import { CopyLinkButton } from './CopyLinkButton'
 import { RequestError } from '../../notifications/RequestError'
 import { InstallButton } from './InstallButton'
 import { UploadedCodeChoice, uploadAsRepository, useWorkspaceUploads } from './UploadedCodeChoice'
 import {
+  accountHosts,
   accountInitials,
+  accountsLabelKey,
   checkWorkspaceName,
   NAME_FAULT_KEYS,
   afterCreatePath,
@@ -93,9 +97,10 @@ function useTypeAhead() {
 function InstallationPicker({ installations, current, onPick }: { installations: GitInstallation[]; current: string | null; onPick(id: string): void }) {
   const { t } = useTranslation()
   const id = useId()
+  const hosts = accountHosts(installations)
   return (
     <fieldset className="min-w-0">
-      <legend id={id} className="mb-1 text-label-sm font-medium">{t('cloud.newWorkspace.installation.label')}</legend>
+      <legend id={id} className="mb-1 text-label-sm font-medium">{t(accountsLabelKey(installations))}</legend>
       <div className="flex flex-wrap gap-2">
         {installations.map(inst => (
           <label
@@ -105,6 +110,7 @@ function InstallationPicker({ installations, current, onPick }: { installations:
             <input type="radio" name={`${id}-installation`} value={inst.id} checked={current === inst.id} onChange={() => onPick(inst.id)} className="sr-only" />
             <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-foreground/10 text-caption font-semibold">{accountInitials(inst.accountLogin)}</span>
             <span className="min-w-0 font-semibold [overflow-wrap:anywhere]" {...nameProps(inst.accountLogin)} />
+            {hosts.get(inst.id) && <span className="text-muted-foreground" data-account-host="">{t(hosts.get(inst.id) ?? '')}</span>}
             {inst.suspended && <span className="text-destructive">{t('cloud.github.suspended')}</span>}
           </label>
         ))}
@@ -115,10 +121,13 @@ function InstallationPicker({ installations, current, onPick }: { installations:
 
 function RepositoryList({
   browser,
+  provider,
   selection,
   onToggle,
 }: {
   browser: RepositoryBrowser
+  /** The host of the chosen account. */
+  provider: GitInstallation['provider'] | undefined
   selection: RepositorySelection
   onToggle(repo: Repository): void
 }) {
@@ -152,9 +161,9 @@ function RepositoryList({
           <SecondaryButton onClick={() => void browser.reload()}>{t('cloud.common.retry')}</SecondaryButton>
         </div>
       )}
-      {snap.waitingForSync && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.newWorkspace.repositories.syncing')}</p>}
+      {snap.waitingForSync && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.newWorkspace.repositories.syncing', { host: t(hostNameKey(provider)) })}</p>}
       {snap.status === 'ready' && snap.items.length === 0 && !snap.waitingForSync && (
-        <p className="text-label-sm text-foreground/70">{snap.query.trim() ? t('cloud.newWorkspace.repositories.noMatch') : t('cloud.newWorkspace.repositories.none')}</p>
+        <p className="text-label-sm text-foreground/70">{snap.query.trim() ? t('cloud.newWorkspace.repositories.noMatch') : t(provider === undefined || provider === 'github' ? 'cloud.newWorkspace.repositories.none' : 'cloud.newWorkspace.repositories.noneOther')}</p>
       )}
       {snap.items.length > 0 && (
         <div role="group" aria-labelledby={`${id}-list`} onKeyDown={typeAhead} className="flex max-h-80 flex-col overflow-y-auto rounded-xl border border-border bg-background" data-repository-list>
@@ -381,7 +390,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
     setSyncNote(null)
     try {
       await client.call('repositories.sync', { params: { orgId: org.orgId }, body: current ? { installationId: current } : {} }, { idempotencyKey: createIdempotencyKey() })
-      setSyncNote({ key: 'cloud.newWorkspace.refresh.queued' })
+      setSyncNote({ key: 'cloud.newWorkspace.refresh.queued', values: { host: t(hostNameKey(installations?.find(i => i.id === current)?.provider)) } })
       await browser.reload()
     } catch (error) {
       const found = agentsProblem(error)
@@ -425,6 +434,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                     <Github aria-hidden="true" className="mt-0.5 hidden size-5 shrink-0 sm:block" />
                     <div className="flex min-w-0 flex-col gap-2">
                       <p className="text-label text-muted-foreground">{t('cloud.newWorkspace.installations.none')}</p>
+                      {mayInstall && <p className="text-label-sm"><a href={gitSettingsPath(org.slug)} className="rounded-sm underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-other-host="">{t('cloud.newWorkspace.installations.otherHost')}</a></p>}
                       {!mayInstall && <p className="text-label-sm" data-ask-admin>{t('cloud.newWorkspace.askAdmin', { org: org.name })}</p>}
                     </div>
                   </div>
@@ -461,13 +471,13 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                     </Notice>
                   )}
                   {relayStop && <Notice><span data-relay-problem="">{t(relayStop.key, relayStop.values)} {t('cloud.newWorkspace.installations.relayStops')}</span></Notice>}
-                  {syncNote && (syncNote.key === 'cloud.newWorkspace.refresh.queued' ? <Notice tone="info">{t(syncNote.key)}</Notice> : <RequestError problem={syncNote} />)}
+                  {syncNote && (syncNote.key === 'cloud.newWorkspace.refresh.queued' ? <Notice tone="info">{t(syncNote.key, syncNote.values)}</Notice> : <RequestError problem={syncNote} />)}
                 </>
               )}
               {installations && installations.length > 0 || hasUploads ? (
                 <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] lg:gap-6">
                   <div className="flex min-w-0 flex-col gap-5">
-                    {installations && installations.length > 0 && <RepositoryList browser={browser} selection={selection} onToggle={toggle} />}
+                    {installations && installations.length > 0 && <RepositoryList browser={browser} provider={currentInstallation?.provider} selection={selection} onToggle={toggle} />}
                     <UploadedCodeChoice uploads={uploads} selection={selection} onToggle={toggle} />
                   </div>
                   <ChosenList selection={selection} onRemove={toggle} />

@@ -9,7 +9,9 @@ import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { createWebPlatformClient } from '../../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer } from '../../../shell/__tests__/fake-fetch'
 import {
+  accountHosts,
   accountInitials,
+  accountsLabelKey,
   checkWorkspaceName,
   createProblem,
   defaultNameFor,
@@ -26,7 +28,7 @@ import {
   timeZoneChoices,
 } from '../new-workspace'
 import type { AgentsClient } from '../workspaces-store'
-import { testId, workspace } from './fixtures'
+import { installation, testId, workspace } from './fixtures'
 
 const words = en as Record<string, string>
 
@@ -137,6 +139,27 @@ describe('the repositories', () => {
     expect(accountInitials('octocat')).toBe('OC')
     expect(accountInitials('x')).toBe('X')
     expect(accountInitials('')).toBe('?')
+  })
+
+  test('only GitHub: "GitHub account" and no host beside a name', () => {
+    const accounts = [installation(), installation({ accountLogin: 'octocat' })]
+    expect(accountsLabelKey(accounts)).toBe('cloud.newWorkspace.installation.label')
+    expect(accountHosts(accounts).size).toBe(0)
+  })
+
+  test('several hosts: "Git account", and two accounts of one name are told apart by their host', () => {
+    const [github, azure, bitbucket, server] = [
+      installation(),
+      installation({ provider: 'azure_devops', accountLogin: 'fabrikam' }),
+      installation({ provider: 'bitbucket', accountLogin: 'fabrikam' }),
+      installation({ provider: 'generic', accountLogin: 'git.harbour.test' }),
+    ]
+    const accounts = [github, azure, bitbucket, server]
+    expect(accountsLabelKey(accounts)).toBe('cloud.newWorkspace.installation.labelGit')
+    const hosts = accountHosts(accounts)
+    expect([github, azure, bitbucket].map(one => hosts.get(one.id))).toEqual(['web.gitHost.github', 'web.gitHost.azureDevOps', 'web.gitHost.bitbucket'])
+    // a Git server is named by its address already
+    expect(hosts.get(server.id)).toBeUndefined()
   })
 })
 

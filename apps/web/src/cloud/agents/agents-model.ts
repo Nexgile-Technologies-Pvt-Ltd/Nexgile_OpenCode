@@ -87,6 +87,11 @@ export function agentsPath(orgSlug: string): string {
   return `/o/${encodeURIComponent(orgSlug)}/agents`
 }
 
+/** Where an owner or admin connects a Git host, GitHub or another one. */
+export function gitSettingsPath(orgSlug: string): string {
+  return `/o/${encodeURIComponent(orgSlug)}/settings/git`
+}
+
 /** The `notice` query value WEB-05's workspace page sends the person home with when its workspace was deleted. */
 export const WORKSPACE_GONE_NOTICE = 'workspace_gone'
 

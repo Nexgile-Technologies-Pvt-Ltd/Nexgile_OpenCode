@@ -114,6 +114,10 @@ async function loadChoices(client: SpecsClient, orgId: string, projectId: string
   return { status: 'ready', repositories: repositories.all, installations: installations.items.length, truncated: repositories.truncated, elsewhere }
 }
 
+/** Which of the repositories that the agent keeps open are not in the table: code that was uploaded or imported. */
+export const keptOpenWithoutRow = (connected: readonly Pick<SpecProjectRepository, 'provider' | 'agentReads' | 'fullName'>[]): string[] =>
+  connected.filter(r => r.provider === 'import' && r.agentReads === 'kept_open').map(r => r.fullName)
+
 export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t, i18n } = useTranslation()
   const [connected, connectedList] = usePagedList<SpecProjectRepository>(`repositories:${org.orgId}:${project.id}`, cursor =>
@@ -216,6 +220,8 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   ]
 
   const hosted = useMemo(() => hostedRepositories(connected.items), [connected.items])
+  // uploaded code and imported databases have sections of their own and no row here, and take one of the places all the same
+  const keptWithoutRow = keptOpenWithoutRow(connected.items)
   // an imported database is in UTF-8; mainframe files can come as an archive too
   const withCodePage = useMemo(() => connected.items.filter(r => r.provider !== 'import' || isUploadedCode(r)), [connected.items])
   const connectedIds = useMemo(() => new Set(connected.items.map(r => r.gitRepositoryId)), [connected.items])
@@ -225,7 +231,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
     <div className="flex min-w-0 flex-col gap-5" data-repositories-settings="">
       <ProjectSettingsHeading title={t('specs.project.repositories.title')} description={t('specs.project.repositories.description')} />
       {notice && <Notice tone="info">{notice}</Notice>}
-      {choosesReads && <p className="text-label-sm text-foreground/70" data-agent-reads-note="">{t(opensOthers ? 'specs.project.repositories.readsNote' : 'specs.project.repositories.readsNoteOff', { max: AGENT_WORKSPACE_REPOSITORIES })}</p>}
+      {choosesReads && <p className="text-label-sm text-foreground/70" data-agent-reads-note="">{t(opensOthers ? 'specs.project.repositories.readsNote' : 'specs.project.repositories.readsNoteOff', { max: AGENT_WORKSPACE_REPOSITORIES })}{keptWithoutRow.length > 0 && ` ${t('specs.project.repositories.readsNoteImports', { names: keptWithoutRow.join(', ') })}`}</p>}
       <SpecsProblemNotice problem={changeProblem} />
       {connected.status === 'ready' && hosted.length === 0 && (
         <ProjectEmpty icon={FolderGit2} data-specs-empty={noInstallation ? 'no-installation' : 'repositories'}>

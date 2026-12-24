@@ -19,9 +19,10 @@
  *   `workspace=<the new id>` added, once the workspace's page had them trust the repositories.
  */
 import { browserTimeZone, currentZoneName } from '../../format'
-import { createIdempotencyKey, isTimeZone, WORKSPACE_NAME_MAX, WORKSPACE_REPOSITORIES_MAX, type Repository, type Workspace } from '@nexgile/platform-client'
+import { createIdempotencyKey, isTimeZone, WORKSPACE_NAME_MAX, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type Repository, type Workspace } from '@nexgile/platform-client'
 import { isAzureFullName } from '@nexgile/shared/threads/azure-devops'
 import { codeOf, invalidFields, isHandledBySession, reasonOf, retryAfterOf } from '../../shell/errors'
+import { hostNameKey } from '../../shell/git-host-name'
 import { safeReturnTo } from '../../shell/return-to'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { withReturnTo } from './agents-model'
@@ -83,6 +84,20 @@ export function timeZoneChoices(preset: string, supported: () => string[] = () =
     names = []
   }
   return [...new Set([...names.map(currentZoneName), 'UTC', preset])].filter(isTimeZone).sort((a, b) => a.localeCompare(b))
+}
+
+/** "GitHub account" while the organisation's code is on GitHub only, else "Git account". */
+export function accountsLabelKey(installations: ReadonlyArray<Pick<GitInstallation, 'provider'>>): string {
+  return installations.every(one => one.provider === 'github') ? 'cloud.newWorkspace.installation.label' : 'cloud.newWorkspace.installation.labelGit'
+}
+
+/**
+ * The host beside each account's name (locale keys by installation), once there is another one than GitHub: the same
+ * company often has one name on two hosts. A Git server's own name is its address already.
+ */
+export function accountHosts(installations: ReadonlyArray<Pick<GitInstallation, 'id' | 'provider'>>): ReadonlyMap<string, string> {
+  if (installations.every(one => one.provider === 'github')) return new Map()
+  return new Map(installations.filter(one => one.provider !== 'generic').map(one => [one.id, hostNameKey(one.provider)]))
 }
 
 /** The initials shown for an installation's account (no image is fetched): the first letters of its first two words. */
