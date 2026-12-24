@@ -88,9 +88,8 @@ export async function nameSpeakers(db: Pick<Db, 'withOrg'>, ctx: KnowledgeContex
   try {
     await objects.putServerPart(ref, 1, bytes, bytes.byteLength)
     await objects.finishServerUpload(
-      { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: `${before.file.name.replace(/\.[a-z0-9]{2,4}$/i, '')}.md`, contentType: 'text/markdown', createdBy: actor.userId, ownerRef: ownerRefOf(fileId), files },
+      { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: `${before.file.name.replace(/\.[a-z0-9]{2,4}$/i, '')}.md`, contentType: 'text/markdown', createdBy: actor.userId, ownerRef: ownerRefOf(fileId), files, lock: lockKnowledge },
       async (tx, object) => {
-        await lockKnowledge(tx)
         const { file, objectId } = await transcriptOf(tx, fileId, { lock: true, version: body.version })
         if (objectId !== before.objectId) throw changed()
         checkLimits(ctx, await usageOf(tx, file.projectId), { newFiles: 0, addBytes: bytes.byteLength })

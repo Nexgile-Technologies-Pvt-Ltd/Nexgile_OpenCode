@@ -26,6 +26,7 @@ import { ORG_COMPONENTS, ORG_FILES, WINTER, WINTER_NOTES } from '../../../../../
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { JobRegistry, RetryJobAt, type JobContext } from '../../jobs/registry.ts'
+import { breakTags } from '../../knowledge/chunker.ts'
 import { insertToken } from '../../modules/api-tokens/store.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { GitHubRateLimitError, GitHubRequestError } from '../../modules/git/github/client.ts'
@@ -159,7 +160,7 @@ async function notes(projectId: string | null, passages: ReadonlyArray<readonly 
 }
 async function passagesOf(file: string, orgId: string, projectId: string | null, version: number, passages: ReadonlyArray<readonly [string, string]>) {
   for (const [ordinal, [heading, text]] of passages.entries())
-    await w.t.admin`insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text) values (${orgId}, ${file}, ${version}, ${projectId}, ${ordinal}, array[${heading}], ${heading}, ${text})`
+    await w.t.admin`insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text) values (${orgId}, ${file}, ${version}, ${projectId}, ${ordinal}, array[${heading}], ${breakTags(heading)}, ${breakTags(text)})`
 }
 
 /** The number by which a page opens a passage. */

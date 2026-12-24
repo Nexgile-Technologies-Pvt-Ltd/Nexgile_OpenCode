@@ -92,9 +92,8 @@ export async function bringFile(deps: TicketFileDeps, orgId: string, at: { track
   try {
     await deps.objects.putServerPart(ref, 1, bytes, sizeBytes)
     await deps.objects.finishServerUpload(
-      { ...ref, partCount: 1, sizeBytes, sha256, fileName: wanted, contentType, createdBy: actor.userId, ownerRef: ownerRefOf(ref.objectId) },
+      { ...ref, partCount: 1, sizeBytes, sha256, fileName: wanted, contentType, createdBy: actor.userId, ownerRef: ownerRefOf(ref.objectId), lock: lockKnowledge },
       async (tx, object) => {
-        await lockKnowledge(tx)
         // somebody else asked for it at the same moment, or the ticket is not shown any more
         const now = await fileOf(tx, at)
         if (now.before) throw new BroughtBefore(now.before)

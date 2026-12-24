@@ -18,6 +18,7 @@ import { KnowledgeFileDetail } from '@nexgile/platform-client'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../specs/store.ts'
+import { unbreakTags } from '../chunker.ts'
 import { createAttachmentsHandler, type AttachmentsDeps, type AttachmentsRun } from '../attachments.ts'
 import { createSourceRemovalHandler } from '../connections/removal.ts'
 import { processExtractor } from '../extractor.ts'
@@ -167,13 +168,13 @@ describe('an email with attached files', () => {
     const tables = (await w.t.admin`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`) as Array<{ name: string }>
     const holding: string[] = []
     for (const { name } of tables) {
-      const [row] = (await w.t.admin.unsafe(`select count(*)::int as n from "${name}" t where t::text like '%ada.example@%'`)) as Array<{ n: number }>
+      const [row] = (await w.t.admin.unsafe(`select count(*)::int as n from "${name}" t where replace(replace(t::text, chr(31), ''), '\\u001f', '') like '%ada.example@%'`)) as Array<{ n: number }>
       if (row!.n > 0) holding.push(name)
     }
     expect(holding).toEqual([])
     const [chunk] = (await w.t.admin`select text from knowledge_chunks where file_id = ${email}`) as Array<{ text: string }>
-    expect(chunk!.text).toContain('Ada Example (acme.test)')
-    expect(chunk!.text).toContain('Ask …@acme.test about it.')
+    expect(unbreakTags(chunk!.text)).toContain('Ada Example (acme.test)')
+    expect(unbreakTags(chunk!.text)).toContain('Ask …@acme.test about it.')
     const audited = (await w.t.admin`select actor_id as actor, details from audit_events where org_id = ${A} and action = 'specs.knowledge.file_added'`) as Array<{ actor: string; details: Record<string, unknown> }>
     expect(audited.map((r) => r.actor)).toEqual([P.editor.userId, P.editor.userId, P.editor.userId])
     expect(audited.map((r) => r.details.attached_to ?? 'nothing').sort()).toEqual([email, email, 'nothing'])

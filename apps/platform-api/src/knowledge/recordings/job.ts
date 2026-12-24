@@ -23,6 +23,7 @@ import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
 import { transcriptMarkdown } from '../convert/transcript-text.ts'
 import { ExtractUnavailable } from '../extractor.ts'
+import { lockKnowledge } from '../files.ts'
 import { failVersion } from '../ingest.ts'
 import { ownerRefOf } from '../object-ref.ts'
 import type { VersionRef } from '../page-store.ts'
@@ -178,7 +179,7 @@ export function createTranscribeHandler(deps: TranscribeDeps, options: { runMs?:
       try {
         await deps.objects.putServerPart(ref, 1, bytes, bytes.byteLength)
         await deps.objects.finishServerUpload(
-          { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: transcriptName(file.name), contentType: 'text/markdown', createdBy: file.uploadedBy, ownerRef: ownerRefOf(at.fileId), files: 'platform' },
+          { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: transcriptName(file.name), contentType: 'text/markdown', createdBy: file.uploadedBy, ownerRef: ownerRefOf(at.fileId), files: 'platform', lock: lockKnowledge },
           async (tx, object) => {
             const now = await waitingNow(tx, at, { lock: true })
             if (now?.objectId !== file.objectId) throw new RecordingChanged()

@@ -110,9 +110,8 @@ export async function receiveMail(deps: MailDeps, mail: IncomingMail): Promise<M
     ref = await deps.objects.beginServerUpload({ orgId, class: 'knowledge', contentType: EMAIL_TYPE })
     await deps.objects.putServerPart(ref, 1, mail.raw, sizeBytes)
     await deps.objects.finishServerUpload(
-      { ...ref, partCount: 1, sizeBytes, sha256, fileName: wanted, contentType: EMAIL_TYPE, createdBy: actor.userId, ownerRef: ownerRefOf(ref.objectId), files: 'platform' },
+      { ...ref, partCount: 1, sizeBytes, sha256, fileName: wanted, contentType: EMAIL_TYPE, createdBy: actor.userId, ownerRef: ownerRefOf(ref.objectId), files: 'platform', lock: lockKnowledge },
       async (tx, object) => {
-        await lockKnowledge(tx)
         // the same email may have come twice at once, and the person may be over the day's number by now
         const now = await admit(tx, projectId, sender.address, digest, deps.now())
         if ('refused' in now) throw new Refused(now.refused)

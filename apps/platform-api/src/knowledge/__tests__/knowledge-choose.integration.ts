@@ -28,6 +28,7 @@ import { createSourceRemovalHandler } from '../connections/removal.ts'
 import type { ConnectionDeps } from '../connections/service.ts'
 import type { ConfluenceKind } from '../connectors/confluence.ts'
 import { connectorsFor } from '../connectors/registry.ts'
+import { lockKnowledge } from '../files.ts'
 import { SOURCE_REMOVE_JOB, SYNC_COPY_JOB, SYNC_LIST_JOB } from '../queue.ts'
 import { createSyncHandlers, startDueSyncs, type SyncDeps } from '../sync.ts'
 
@@ -684,6 +685,30 @@ describe('removing one source of a connection', () => {
     expect((await remove('?copies=maybe', P.editor, script)).status).toBe(400)
     expect((await remove('', P.editor, script)).status).toBe(204)
   })
+})
+
+test('a source starts while the bytes of a file are stored: both ask for room, and none ends as a deadlock', async () => {
+  // as `startSource` does: the knowledge lock first, then the room, which locks the organisation's plan
+  let note: Promise<Answer> | undefined
+  const room = await w.t.db.withOrg(A, async (tx) => {
+    await lockKnowledge(tx)
+    note = app.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${project}/knowledge/notes`, { name: 'Stored meanwhile', markdown: 'The night plan.' })
+    note.catch(() => {})
+    await noteWaits()
+    return w.deps.usage.quotas.check(tx, 'storage.bytes.max', { adding: 1 })
+  })
+  expect(room.allowed).toBe(true)
+  expect((await note!).status).toBe(201)
+
+  /** Until the note, whose bytes are stored, waits for a lock. */
+  async function noteWaits(): Promise<void> {
+    for (let i = 0; i < 400; i++) {
+      const [row] = (await w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }]
+      if (row.n > 0) return
+      await Bun.sleep(25)
+    }
+    throw new Error('the note did not wait for a lock')
+  }
 })
 
 test('5,000 spaces come in parts, each once, without the personal ones', async () => {

@@ -1119,9 +1119,8 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
       })
       try {
         await d.objects.finishServerUpload(
-          { ...upload.ref, partCount: upload.parts, sizeBytes: got.sizeBytes, sha256: got.sha256, fileName: now.name, contentType: now.contentType, createdBy: null, ownerRef: ownerRefOf(held?.id ?? upload.ref.objectId), files: 'platform' },
+          { ...upload.ref, partCount: upload.parts, sizeBytes: got.sizeBytes, sha256: got.sha256, fileName: now.name, contentType: now.contentType, createdBy: null, ownerRef: ownerRefOf(held?.id ?? upload.ref.objectId), files: 'platform', lock: lockKnowledge },
           async (tx, object) => {
-            await lockKnowledge(tx)
             await requireMode(tx, step)
             if ((await neverCopied(tx, step.source.id, [externalId])).size > 0) throw new DeletedForGood()
             const row = await filePushed(tx, step.source.id, externalId)

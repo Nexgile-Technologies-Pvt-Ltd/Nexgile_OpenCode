@@ -189,7 +189,7 @@ export function createAttachmentsHandler(deps: AttachmentsDeps | (() => Attachme
         let result: keyof AttachmentsRun = 'added'
         await d.objects.putServerPart(ref, 1, file.bytes, sizeBytes)
         await d.objects.finishServerUpload(
-          { ...ref, partCount: 1, sizeBytes, sha256, fileName: wanted, contentType: file.contentType, createdBy: from.uploadedBy, ownerRef: ownerRefOf(ref.objectId), files: 'platform' },
+          { ...ref, partCount: 1, sizeBytes, sha256, fileName: wanted, contentType: file.contentType, createdBy: from.uploadedBy, ownerRef: ownerRefOf(ref.objectId), files: 'platform', lock: lockKnowledge },
           async (tx, object) => {
             result = await add(tx, object)
           },

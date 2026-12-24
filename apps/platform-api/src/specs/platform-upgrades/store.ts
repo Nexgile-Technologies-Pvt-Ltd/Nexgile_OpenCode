@@ -11,6 +11,7 @@ import { API_VERSIONS_LEAVING_BELOW, waysOf, wayOf, type FileFacts, type NamedVe
 import type { z } from 'zod'
 import { likePattern } from '../../automations/test-runs.ts'
 import { ofProject } from '../../knowledge/shared/rule.ts'
+import { unbreakTags } from '../../text-search/breaks.ts'
 import { readKey, type TextRead } from '../repo-sync/files-once.ts'
 import { uuidArray } from '../work-items/rules.ts'
 
@@ -301,12 +302,15 @@ export interface Passage {
   text: string
 }
 /** The text of these files' current versions, as far as they count in the project, for the reader the transaction has now. */
-export const passagesOf = (tx: OrgTx, projectId: string, fileIds: readonly string[]): Promise<Passage[]> =>
-  tx.named('specs.platform_upgrades.passages')<Passage>`
+export async function passagesOf(tx: OrgTx, projectId: string, fileIds: readonly string[]): Promise<Passage[]> {
+  const rows = await tx.named('specs.platform_upgrades.passages')<Passage>`
     select f.id as file, f.current_version as version, c.ordinal, c.heading_text as heading, c.text from knowledge_files f
     join knowledge_chunks c on c.org_id = f.org_id and c.file_id = f.id and c.version = f.current_version
     where f.org_id = ${tx.orgId} and f.id = any(${uuidArray([...fileIds])}::uuid[]) and f.status = 'ready' and ${ofProject(tx, projectId)}
     order by f.id, c.ordinal`
+  // as the file has it: a stored name such as `ConnectApi.ChatterFeeds` has a break after its point, and would not be found
+  return rows.map((r) => ({ ...r, heading: unbreakTags(r.heading), text: unbreakTags(r.text) }))
+}
 
 /** The numbers by which a page opens these passages, by file and place: only of files that are as they were compared, since another reading has other passages. */
 export async function passageNumbers(tx: OrgTx, upgradeId: string, at: ReadonlyArray<{ file: string; passage: number }>): Promise<Map<string, string>> {

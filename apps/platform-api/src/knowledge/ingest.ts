@@ -728,7 +728,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       try {
         await d.objects.putServerPart(ref, 1, bytes, bytes.byteLength)
         await d.objects.finishServerUpload(
-          { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: row!.name, contentType: row!.contentType, createdBy: row!.uploadedBy, ownerRef: ownerRefOf(fileId), files: 'platform' },
+          { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: row!.name, contentType: row!.contentType, createdBy: row!.uploadedBy, ownerRef: ownerRefOf(fileId), files: 'platform', lock: lockKnowledge },
           async (tx, object) => {
             if (!(await settle(tx))) throw new FileChanged()
             const [before] = await tx.named('knowledge.ingest.original')<{ objectId: string | null }>`

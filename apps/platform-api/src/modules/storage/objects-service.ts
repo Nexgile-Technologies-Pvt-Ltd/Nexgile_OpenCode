@@ -106,6 +106,11 @@ export interface FinishServerUploadInput extends ServerUploadRef {
   workspaceId?: string
   /** SRC-6: whose knowledge files `onInsert` sees. */
   files?: FileReader
+  /**
+   * Runs first in the row's transaction, before the quota, which locks the organisation's plan until the end. A lock that others
+   * hold while they ask for storage goes here and not into `onInsert`: taken after the plan's, each could wait for the other.
+   */
+  lock?: (tx: OrgTx) => Promise<void>
 }
 
 export interface VerifyResult {
@@ -295,7 +300,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
 
   /** The `ready` row of bytes the server stored (quota checked and counted, audited as `object.uploaded`). */
   const insertStored = async (
-    input: Omit<PutFromServerInput, 'body'> & { id: string; key: string; mediaType: string; personal: boolean; put: Omit<PutResult, 'sha256'> & { sha256: string | null }; files?: FileReader },
+    input: Omit<PutFromServerInput, 'body'> & { id: string; key: string; mediaType: string; personal: boolean; put: Omit<PutResult, 'sha256'> & { sha256: string | null } } & Pick<FinishServerUploadInput, 'files' | 'lock'>,
     onInsert?: (tx: OrgTx, row: ObjectRow) => Promise<void>,
   ): Promise<ObjectRow> => {
     const spec = specOf(input.class)
@@ -326,6 +331,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
     return await db.withOrg(
       orgId,
       async (tx) => {
+        await input.lock?.(tx)
         if (spec.countsTowardQuota) {
           const check = await quota.check(tx, orgId, p.sizeBytes)
           if (!check.allowed) throw quotaExceeded(check)
