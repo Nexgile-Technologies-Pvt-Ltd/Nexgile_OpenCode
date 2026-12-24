@@ -216,6 +216,18 @@
       "outcome": "pass",
       "checked": "Connections added, changed, key replaced, deleted; allowed models, default, own connections allowed or not, as owner and admin, refused for editor and viewer; a workspace follows the policy; use is shown. The hosted model is not offered here.",
       "at": "2026-12-24T20:33:17.185Z"
+    },
+    "specs/code-uses": {
+      "outcome": "fixed",
+      "checked": "Topics, near names, files, routes and scripts asked on the screen by an editor, a viewer on a phone and an admin; rows compared with the code; uses through an interface and a failed clone repaired",
+      "commit": "9bd3f33b2",
+      "at": "2026-12-24T21:36:40.022Z"
+    },
+    "specs/unused-code": {
+      "outcome": "fixed",
+      "checked": "121 claims compared with the code of the shop; lists of calls, coverage and jobs imported well and wrongly; put back by two people; every role; operators and named addresses repaired",
+      "commit": "09946fc9a",
+      "at": "2026-12-24T21:36:40.761Z"
     }
   },
   "unreachable": {
@@ -455,8 +467,11 @@
       "specs.activity.list",
       "specs.agentChats.changes",
       "specs.agentChats.create",
+      "specs.agentChats.events",
       "specs.agentChats.itemShares",
       "specs.agentChats.list",
+      "specs.agentChats.read",
+      "specs.agentChats.send",
       "specs.agentJobs.list",
       "specs.agentJobs.readiness",
       "specs.agentModels.list",
@@ -484,6 +499,8 @@
       "specs.codeImports.list",
       "specs.codeImports.version",
       "specs.codeOwners.get",
+      "specs.codeOwners.read",
+      "specs.codeOwners.setPeople",
       "specs.codeRepositories.get",
       "specs.codeRules.get",
       "specs.codeRules.set",
@@ -492,6 +509,8 @@
       "specs.codeUploads.create",
       "specs.codeUploads.list",
       "specs.codeUploads.part",
+      "specs.codeUses.get",
+      "specs.codeUses.start",
       "specs.collab.ticket",
       "specs.comments.listThreads",
       "specs.contracts.list",
@@ -602,6 +621,12 @@
       "specs.suggestions.reject",
       "specs.terms.list",
       "specs.testCases.criteria",
+      "specs.unusedCode.checkList",
+      "specs.unusedCode.get",
+      "specs.unusedCode.importList",
+      "specs.unusedCode.keep",
+      "specs.unusedCode.look",
+      "specs.unusedCode.removeList",
       "specs.variants.get",
       "specs.versions.timeline",
       "specs.workItemStatuses.list",

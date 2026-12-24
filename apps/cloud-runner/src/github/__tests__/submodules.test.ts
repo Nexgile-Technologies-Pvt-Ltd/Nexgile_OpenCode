@@ -275,6 +275,25 @@ describe.skipIf(process.platform === 'win32')('submodules of a checkout', () => 
     expect(git(at('shop'), 'status', '--porcelain')).toBe('')
   }, 60_000)
 
+  test('after a push the files follow what the index has fetched, without a sync, and only where nobody works (#1311)', async () => {
+    const one = push('libs-core', { 'a.ts': 'one\n' })
+    push('shop', { 'app.ts': '1' }, [['core', SAME('libs-core'), one]])
+    for (const followDefault of [true, false]) {
+      const { checkouts, at } = make(`indexed-${followDefault}`, ['shop', 'libs-core'], { followDefault })
+      await checkouts.sync()
+      const before = readFileSync(at('shop', 'app.ts'), 'utf8')
+      const two = push('libs-core', { 'a.ts': `two ${followDefault}\n` })
+      push('shop', { 'app.ts': `2 ${followDefault}` }, [['core', SAME('libs-core'), two]])
+      // what the index does with a push
+      git(at('shop'), 'fetch', '-q', fake.state.gitDir('acme-dev/shop'), '+main:refs/remotes/origin/main')
+      expect(readFileSync(at('shop', 'app.ts'), 'utf8')).toBe(before)
+      await checkouts.followIndexed(at('shop'))
+      expect(readFileSync(at('shop', 'app.ts'), 'utf8')).toBe(followDefault ? '2 true' : before)
+      if (followDefault) expect(readFileSync(at('shop', 'core/a.ts'), 'utf8')).toBe('two true\n')
+      await checkouts.followIndexed(join(at('shop'), 'gone'))
+    }
+  }, 60_000)
+
   test('nothing is written through a symbolic link that was put in the way', async () => {
     const core = push('libs-core', { 'a.ts': '' })
     push('shop', { 'app.ts': '' })

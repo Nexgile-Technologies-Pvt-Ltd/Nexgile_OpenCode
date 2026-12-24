@@ -542,7 +542,8 @@ Files of real code are larger than these on average, so fewer of them have room:
   workspace that checks the repository out (`code-index:<workspace>:<repository>:<commit>`, so a webhook delivered again
   adds nothing). A running workspace's runner fetches the branch, reads only the files changed since its index commit
   (`git diff`; more than 1,000 changed files, or a commit no longer in the history after a force push, reads them all),
-  and answers its new status. A refresh usually finishes within seconds; a search waits at most 30 seconds for one,
+  and answers its new status. In the workspace of a project's agent, where nobody works in the files, the checkout then moves to the
+  same commit, so that the agent opens the files that the index names. A refresh usually finishes within seconds; a search waits at most 30 seconds for one,
   then answers from the index as it was (`stale`).
 - **A stopped workspace is never woken** for its index. platform-api keeps the newest pushed commit as pending and
   counts the pushes; at its next start the runner moves every index to `origin/<default>` by itself, and the first

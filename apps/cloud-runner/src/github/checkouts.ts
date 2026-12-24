@@ -25,7 +25,7 @@
  *   repository seen is kept in `<config>/cloud-repositories.json`); nothing is deleted (OPS-07 decides retention).
  * - One sync at a time: a call while one runs waits for it and gets its result.
  * - RPO-5.1: in a Specs agent's workspace (`followDefault`), where nobody changes a file, each fetch moves the checkout to
- *   the default branch's head, so the agent reads today's code. The repositories it opens on demand (`reading.ts`) are
+ *   the default branch's head, so the agent reads today's code. After a push the index fetches first (`followIndexed`). The repositories it opens on demand (`reading.ts`) are
  *   cloned and fetched here too (`checkoutReading`), outside the syncs; while they are open (`setReading`) they count as
  *   connected.
  *
@@ -879,6 +879,22 @@ export class Checkouts {
     await putPointersBack(path)
     const run = await this.git(['-C', path, 'checkout', '--detach', '--force', '--quiet', `refs/remotes/origin/${entry.repo.defaultBranch}`])
     if (run.code !== 0) logEvent('github.checkout', { repository: entry.repo.fullName, action: 'follow_default', result: 'error', code: classifyGitError(run.stderr, run.timedOut) }, 'warn')
+  }
+
+  /**
+   * A push came: the code index fetched the branch at once and has read it, while the next sync here can be 10 minutes away. The
+   * files that an agent reads follow, or it finds in the index what its own files do not have.
+   */
+  async followIndexed(path: string): Promise<void> {
+    const entry = this.entries.find(e => !e.invalid && e.status.path === path)
+    if (!entry || !this.opts.followDefault) return
+    await this.running?.catch(() => {})
+    if (!this.entries.includes(entry)) return
+    const at = await this.gitText(['-C', path, 'rev-parse', 'HEAD', `refs/remotes/origin/${entry.repo.defaultBranch}`])
+    const [now, newest] = at.stdout.trim().split('\n')
+    if (at.code !== 0 || !newest || now === newest) return
+    await this.moveToDefault(entry, path)
+    await this.takeSubmodules(entry, path)
   }
 
   private finish(entry: Entry, action: 'clone' | 'fetch', started: number, error: CloudRepositoryStatus['error'] | null, hasCheckout: boolean): void {

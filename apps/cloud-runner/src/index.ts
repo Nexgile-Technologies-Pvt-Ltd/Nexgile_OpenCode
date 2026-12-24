@@ -880,7 +880,10 @@ if (github) {
     cacheDir: join(cfg.configDir, 'code-index'),
     checkouts: () => g.checkouts.connected(),
     gitTransportArgs: () => g.gitTransportArgs(),
-    onIndexed: (root, commit) => codeGraph?.indexed(root, commit),
+    onIndexed: (root, commit) => {
+      codeGraph?.indexed(root, commit)
+      void g.checkouts.followIndexed(root.mountPath)
+    },
     onContentRead: (root, read) => reporter?.report(root, read),
   })
   codeIndex = index
