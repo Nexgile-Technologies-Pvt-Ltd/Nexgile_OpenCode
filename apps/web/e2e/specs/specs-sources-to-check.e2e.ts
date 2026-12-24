@@ -97,7 +97,7 @@ async function approveRequirements(team: SpecsTeam, target: EditorSpec): Promise
 test('three sources changed: still right with a note, the agent asked, reopened at the place, one taken away, all by keyboard', async ({ page, browser, specsTeam }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
-  const { target } = await setUp(team, { [VIEWER]: 'viewer' }, [PERIOD, GIFT, PAID])
+  const { target, documentId } = await setUp(team, { [VIEWER]: 'viewer' }, [PERIOD, GIFT, PAID])
   await approveRequirements(team, target)
   await openShown(page, team, pagePath(team, target), listed(page))
   await expect(page.locator('[data-check-empty]')).toContainText('Nothing to check.')
@@ -183,6 +183,13 @@ test('three sources changed: still right with a note, the agent asked, reopened 
     await expect(said(page)).toBeFocused()
     await expect(entries(page)).toHaveCount(1)
     expect((await toCheck(team, target.project.id)).counts).toEqual({ all: 1, approved: 0, hidden: 0 })
+  })
+
+  await test.step('a suggestion for its place is accepted, and the open list shows the new words', async () => {
+    const client = clientOf(team)
+    const { id } = await client.call('specs.suggestions.create', { params: { orgId: team.orgId, documentId }, body: { kind: 'replace', anchor: { quote: { exact: 'pay the refund to the giver.' } }, text: 'give the giver a voucher.' } })
+    await client.call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId: id } })
+    await expect(entry(page, '1.2')).toContainText('give the giver a voucher.')
   })
 })
 

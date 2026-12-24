@@ -67,7 +67,7 @@ import { SourceEnds } from '../sources/SourceValidity'
 import { SourceWithdrawn } from '../sources/SourceWithdrawn'
 import type { SpecsProblem } from '../specs-errors'
 import { openChatWithSkill } from '../tests/draft-with-agent'
-import { actionsOf, askedOfWords, CONFIRM_KEYS, confirmedWords, countWords, documentSuggestionHref, documentThreadHref, placeOfItem, REQUEST_KEYS, without, type Words } from './model'
+import { actionsOf, askedOfWords, changesList, CONFIRM_KEYS, confirmedWords, countWords, documentSuggestionHref, documentThreadHref, placeOfItem, REQUEST_KEYS, without, type Words } from './model'
 
 const L = REQUIREMENT_SOURCE_LIMITS
 
@@ -335,8 +335,8 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
   useEffect(() => {
     loaded.current = list.status === 'ready' ? list.list.items.length : 0
   }, [list])
-  useProjectEventsOf(org.orgId, project.id, (event) => event.type === 'requirement_source.changed' || event.type === 'approval.changed', () => void read(true))
   const items = list.status === 'ready' ? list.list.items : null
+  useProjectEventsOf(org.orgId, project.id, (event) => changesList(event, items ?? []), () => void read(true))
   useFrameWaits(useMemo(() => items?.map((item) => item.source) ?? [], [items]), () => void read(true))
   // the entry goes, and its button with it: the focus goes to what the action came to
   useEffect(() => {

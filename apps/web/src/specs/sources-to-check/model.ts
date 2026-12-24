@@ -2,7 +2,7 @@
  * TRC-2, TRC-3, TRC-4: the page "Sources to check" as data: the words of the counts, what a person may do with an entry (the server's
  * `allowed`, less what the organisation's switches take away), and what a finished action says.
  */
-import type { RequirementSource, SourceCheckAction, SourcesToCheck, SourceToCheck, SpecCommentThread } from '@nexgile/platform-client'
+import type { RequirementSource, SourceCheckAction, SourcesToCheck, SourceToCheck, SpecCommentThread, SpecsProjectEvent } from '@nexgile/platform-client'
 import type { ChatPlace } from '../agent/chat/answer'
 import { documentPath } from '../agent/chat/answer-changes'
 import { placeHref, suggestionHref, threadHref } from '../paths'
@@ -20,6 +20,16 @@ export function countWords(counts: SourcesToCheck['counts']): Words[] {
     ...(counts.approved > 0 ? [{ key: 'specs.sourcesToCheck.counts.approved', values: { count: counts.approved } }] : []),
     ...(counts.hidden > 0 ? [{ key: 'specs.sourcesToCheck.counts.hidden', values: { count: counts.hidden } }] : []),
   ]
+}
+
+/** The project events after which the list itself may be another one, whatever document they name. */
+const LIST_EVENTS: ReadonlySet<string> = new Set(['requirement_source.changed', 'approval.changed', 'spec.changed'])
+/** Those after which an entry reads differently: its place got other words, or an accepted suggestion brought another source. */
+const TEXT_EVENTS: ReadonlySet<string> = new Set(['suggestion.changed', 'document.changed', 'document.restored'])
+
+/** Whether the open list is read again after a project event. What people type counts only in a document that is on the list. */
+export function changesList(event: Pick<SpecsProjectEvent, 'type' | 'documentId'>, items: readonly Pick<SourceToCheck, 'document'>[]): boolean {
+  return LIST_EVENTS.has(event.type) || (TEXT_EVENTS.has(event.type) && items.some(({ document }) => document.id === event.documentId))
 }
 
 /** Whether the words are the same, and what is asked is about their file (TRC-3) or their last day (TRC-4). */

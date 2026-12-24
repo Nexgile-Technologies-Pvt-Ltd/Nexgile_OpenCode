@@ -9,7 +9,7 @@ import { SourcesToCheck, type SourceToCheck } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import type { SettingsDialogProps } from '../../../settings/components/SettingsDialog'
 import { CHANGED, code, DOCUMENT, FILE, frame, FRAME_CHANGED, hidden, ORG, PROJECT, source } from '../../sources/__tests__/fixtures'
-import { actionsOf, confirmedWords, countWords, placeOfItem, without } from '../model'
+import { actionsOf, changesList, confirmedWords, countWords, placeOfItem, without } from '../model'
 import { CheckSection, SourceRow, StillRightDialog, type CheckList } from '../SourcesToCheckPage'
 
 const noop = () => undefined
@@ -170,6 +170,14 @@ describe('an entry', () => {
 })
 
 describe('the list', () => {
+  test('is read again when a source changed anywhere, and when somebody writes or accepts a suggestion in a document it names', () => {
+    const items = [entry()]
+    const other = '00000000-0000-4000-8000-00000000d0c2'
+    for (const type of ['requirement_source.changed', 'approval.changed', 'spec.changed'] as const) expect(changesList({ type, documentId: other }, items)).toBe(true)
+    for (const type of ['suggestion.changed', 'document.changed', 'document.restored'] as const) expect([changesList({ type, documentId: DOCUMENT }, items), changesList({ type, documentId: other }, items), changesList({ type, documentId: DOCUMENT }, [])]).toEqual([true, false, false])
+    expect(changesList({ type: 'comment.changed', documentId: DOCUMENT }, items)).toBe(false)
+  })
+
   test('the entries in the order of the answer, the counts above, more on request; none, loading and a fault in words', () => {
     const two = listOf([entry(), entry({}, { approved: false })], { nextCursor: 'more' })
     const markup = section(ready(two))
