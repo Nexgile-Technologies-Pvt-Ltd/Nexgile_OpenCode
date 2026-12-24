@@ -339,12 +339,16 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "isMember": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
                               "type",
                               "id",
-                              "displayName"
+                              "displayName",
+                              "isMember"
                             ],
                             "additionalProperties": false
                           },
@@ -666,12 +670,16 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "isMember": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
                               "type",
                               "id",
-                              "displayName"
+                              "displayName",
+                              "isMember"
                             ],
                             "additionalProperties": false
                           },

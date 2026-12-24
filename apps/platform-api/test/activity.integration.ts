@@ -119,6 +119,7 @@ describe('rows from catalogue events', () => {
     expect(page.items[0]!.object).toEqual({ type: 'user', id: editor.userId })
     expect(page.items[0]!.actor).toMatchObject({ type: 'user', id: owner.userId })
     expect(page.items[0]!.actor.displayName).not.toBeUndefined()
+    expect(page.items[0]!.actor.isMember).toBe(true)
     // No addresses, user agents or request ids in the feed.
     for (const key of ['ip', 'userAgent', 'requestId', 'details']) expect(res.text).not.toContain(`"${key}"`)
   })

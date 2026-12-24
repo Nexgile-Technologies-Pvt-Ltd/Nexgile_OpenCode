@@ -71,7 +71,7 @@ test('thread rows (by page.route, so every stack mode runs it): the title as tex
   try {
     const hidden = '01970000-0000-7000-8000-00000000dead'
     const row = (id: string, verb: string, workspaceId: string, summary: Record<string, unknown>) => ({
-      id, occurredAt: new Date(Date.now() - 5 * 60_000).toISOString(), actor: { type: 'runner', id: org.owner.userId, displayName: 'Olivia Owner' },
+      id, occurredAt: new Date(Date.now() - 5 * 60_000).toISOString(), actor: { type: 'runner', id: org.owner.userId, displayName: 'Olivia Owner', isMember: true },
       verb, object: { type: 'workspace', id: workspaceId }, workspaceId, visibility: 'resource', summary,
     })
     await page.route(`**/api/v1/orgs/${org.id}/activity?**`, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({

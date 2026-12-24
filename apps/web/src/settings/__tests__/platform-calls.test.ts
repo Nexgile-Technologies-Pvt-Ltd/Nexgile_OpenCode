@@ -366,7 +366,7 @@ describe('WEB-18: usage, billing, audit log, activity', () => {
     const event = {
       id: '00000000-0000-4000-8000-0000000008a1',
       occurredAt: '2026-12-01T10:00:00.000Z',
-      actor: { type: 'user', id: IDS.user, displayName: 'Owner' },
+      actor: { type: 'user', id: IDS.user, displayName: 'Owner', isMember: true },
       action: 'invitation.created',
       target: { type: 'invitation', id: INVITATION },
       outcome: 'success',

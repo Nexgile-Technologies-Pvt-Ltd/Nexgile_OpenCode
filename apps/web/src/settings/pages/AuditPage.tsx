@@ -95,8 +95,10 @@ export default function AuditPage() {
   const actorOf = useCallback((event: AuditEventSummary) => {
     const name = event.actor.displayName?.trim()
     if (name) return name
+    // A member without a name: their address, as in the filter
+    if (event.actor.type === 'user' && event.actor.isMember) return names.get(event.actor.id ?? '') ?? t('web.settings.members.unnamed')
     return t(ACTOR_TYPE_KEYS[event.actor.type] ?? 'web.settings.activity.actor.anonymous')
-  }, [t])
+  }, [names, t])
 
   function apply(event: FormEvent) {
     event.preventDefault()

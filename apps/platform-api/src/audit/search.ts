@@ -157,6 +157,11 @@ export function nameOf(names: ReadonlyMap<string, string | null>, row: { actor_t
   return row.actor_type === 'user' && row.actor_id !== null ? (names.get(row.actor_id.toLowerCase()) ?? null) : null
 }
 
+/** Whether a row's actor is a person who is a member now: `displayNames` found them, with or without a name. */
+export function isMemberNow(names: ReadonlyMap<string, string | null>, row: { actor_type: string; actor_id: string | null }): boolean {
+  return row.actor_type === 'user' && row.actor_id !== null && names.has(row.actor_id.toLowerCase())
+}
+
 interface ListRow {
   id: string
   occurred_at: Date
@@ -207,7 +212,7 @@ export async function listAuditEvents(tx: OrgTx, f: AuditFilters, page: { limit:
     items: items.map((r) => ({
       id: r.id,
       occurredAt: r.occurred_at.toISOString(),
-      actor: { type: r.actor_type, id: r.actor_id, displayName: nameOf(names, r) },
+      actor: { type: r.actor_type, id: r.actor_id, displayName: nameOf(names, r), isMember: isMemberNow(names, r) },
       action: r.action,
       target: r.target_type !== null && r.target_id !== null ? { type: r.target_type, id: r.target_id } : null,
       outcome: r.outcome,

@@ -68,7 +68,15 @@ export async function revokeOrgToken(client: Pick<PlatformClient, 'call'>, orgId
   await client.call('orgs.apiTokens.revoke', { params: { orgId, tokenId } })
 }
 
-/** Who a token is shown as: its owner's or creator's name, else "a former member". */
+/** The name of a token's owner or creator, null for none. */
 export function personName(person: ApiToken['owner'] | ApiToken['createdBy'] | null): string | null {
   return person?.displayName?.trim() || null
+}
+
+/**
+ * Who a token is shown as without a name: "Unnamed member" while the person is one, else "A former member". A personal
+ * token's owner made it, so `creatorIsMember` answers for both.
+ */
+export function namelessKey(token: Pick<ApiToken, 'creatorIsMember'>): string {
+  return token.creatorIsMember ? 'web.settings.members.unnamed' : 'web.settings.apiTokens.formerMember'
 }

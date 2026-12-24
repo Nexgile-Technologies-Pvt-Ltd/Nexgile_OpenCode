@@ -151,11 +151,11 @@ describe('audit.list', () => {
     expect(page.items.map((i) => i.action)).toEqual(['org.created', 'invitation.revoked', 'member.role_changed'])
     expect(page.items.every((i) => i.sealed === false && i.chainSeq === null)).toBe(true)
     const role = page.items[2]!
-    expect(role).toMatchObject({ actor: { type: 'user', id: '01934f5e-0000-7000-8000-000000000001', displayName: null }, target: { type: 'member', id: 'm-1' }, outcome: 'success', ip: '203.0.113.9', userAgent: 'audit-test', requestId: 'req-a', details: { from: 'viewer', to: 'editor' } })
+    expect(role).toMatchObject({ actor: { type: 'user', id: '01934f5e-0000-7000-8000-000000000001', displayName: null, isMember: false }, target: { type: 'member', id: 'm-1' }, outcome: 'success', ip: '203.0.113.9', userAgent: 'audit-test', requestId: 'req-a', details: { from: 'viewer', to: 'editor' } })
     expect(page.items[1]).toMatchObject({ ip: '2001:db8::7', userAgent: 'curl/8.5', requestId: null })
     // org.created was written by the API: the owner, with their display name.
     const [{ display_name }] = (await w.t.admin`select display_name from users where id = ${owner.userId}`) as Array<{ display_name: string | null }>
-    expect(page.items[0]!.actor).toEqual({ type: 'user', id: owner.userId, displayName: display_name })
+    expect(page.items[0]!.actor).toEqual({ type: 'user', id: owner.userId, displayName: display_name, isMember: true })
 
     await sealAll(w.t.db)
     const after = AuditEventsPage.parse((await list(owner, org.id)).body)
@@ -287,6 +287,25 @@ describe('audit.list', () => {
     const csv = await (await exportRaw(owner, org.id, { format: 'csv', ...range(at - 1000, at + 1000) })).text()
     const names = csv.split('\n').slice(1).filter(Boolean).map((l) => l.split(',')[4])
     expect(names).toEqual([display_name ?? '', '', '', ''])
+  })
+
+  test('a member who gave no name is told from a person who left', async () => {
+    const { owner, org } = await ownOrg()
+    const nameless = await w.signIn(uniqueEmail('nameless'))
+    const left = await w.signIn(uniqueEmail('left'))
+    for (const person of [nameless, left]) await addMember(w, org.id, person, 'viewer')
+    await w.t.admin`update users set display_name = null where id in (${nameless.userId}, ${left.userId})`
+    const at = Date.now() - 60_000
+    await seed(org.id, [
+      { occurredAt: new Date(at).toISOString(), action: 'org.updated', actorId: nameless.userId },
+      { occurredAt: new Date(at + 1).toISOString(), action: 'org.updated', actorId: left.userId },
+    ])
+    await w.t.admin`delete from memberships where org_id = ${org.id} and user_id = ${left.userId}`
+    const items = (await list(owner, org.id, { action: 'org.updated' })).body.items as Array<{ actor: unknown }>
+    expect(items.map((i) => i.actor)).toEqual([
+      { type: 'user', id: left.userId, displayName: null, isMember: false },
+      { type: 'user', id: nameless.userId, displayName: null, isMember: true },
+    ])
   })
 
   test("platform rows (no organisation, such as failed sign-ins) never appear in an organisation's list", async () => {

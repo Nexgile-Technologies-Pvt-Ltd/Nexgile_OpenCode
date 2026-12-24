@@ -12,7 +12,7 @@ import { createTokenBody, type TokenFormValues } from '../../account/tokens/toke
 import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer } from '../../shell/__tests__/fake-fetch'
 import { orgSettingsRegistry } from '../pages'
-import { defaultTokenRole, listOrgTokens, revokeOrgToken, serviceTokenProblem, serviceTokensAvailable, SERVICE_TOKEN_ROUTES, TOKEN_ROLE_KEYS, tokenRolesFor } from '../pages/api-tokens-model'
+import { defaultTokenRole, listOrgTokens, namelessKey, revokeOrgToken, serviceTokenProblem, serviceTokensAvailable, SERVICE_TOKEN_ROUTES, TOKEN_ROLE_KEYS, tokenRolesFor } from '../pages/api-tokens-model'
 import { pageAllowed } from '../registry'
 
 const words = en as Record<string, string>
@@ -145,4 +145,9 @@ describe('registration', () => {
     expect([def.titleKey, def.order, def.action]).toEqual(['web.settings.apiTokens.title', 70, 'api_token.service.manage'])
     expect(ORG_ROLES.filter(role => pageAllowed(def, role))).toEqual(['owner', 'admin'])
   })
+})
+
+test('a token of a member without a name is not a former member\'s', () => {
+  expect(words[namelessKey({ creatorIsMember: true })]).toBe('Unnamed member')
+  expect(words[namelessKey({ creatorIsMember: false })]).toBe('A former member')
 })

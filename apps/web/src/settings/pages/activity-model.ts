@@ -43,10 +43,11 @@ const ROLE_KEYS: Readonly<Record<string, string>> = {
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
-/** Who did it: the member's name now, else the kind of actor. */
+/** Who did it: the member's name now, "Unnamed member" for one who gave none, else the kind of actor. */
 export function actorName(actor: ActivitySummary['actor'], t: Translate): string {
   const name = actor.displayName?.trim()
   if (name) return name
+  if (actor.type === 'user' && actor.isMember) return t('web.settings.members.unnamed')
   return t(ACTOR_TYPE_KEYS[actor.type] ?? 'web.settings.activity.actor.anonymous')
 }
 

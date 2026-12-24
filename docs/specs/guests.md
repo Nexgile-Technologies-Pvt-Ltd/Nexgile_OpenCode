@@ -137,7 +137,7 @@ day and the same API tokens with one click. An access that ends within those 14 
 
 **Settings > Guests** lists every guest and open invitation of the organisation: the person, their mail domain, who invited
 them, what they may see and until when, and when they were last here. You can end one, several, or a whole mail domain with
-its open invitations. Guests who are gone are in the same list under **Ended**.
+its open invitations. Guests who are gone are in the same list under **Past**.
 
 - **Guests are allowed**: turned off, every access is over within seconds, nobody can be invited, and the list stays. Turned on
   again, the accesses that are not over by date count again.

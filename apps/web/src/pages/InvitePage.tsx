@@ -7,6 +7,8 @@
  * - Signed in: `invitations.lookup` shows the organisation, who invited, the role and the expiry.
  *   For another email address the page says so and offers "Use another account" (sign out, then
  *   the sign-in page or the account chooser, the token kept); Accept is never offered then.
+ * - Someone without a name gives it first, with Accept as that form's button: once they have accepted they have a
+ *   space, so `/welcome`, which asks for it, never shows.
  * - Accept (`invitations.accept`, one request at a time) refreshes the session and goes to the
  *   organisation's Agents home; each refusal has its own message (`invite.ts`).
  * - Names (organisation, inviter) are React text, cut to 80 characters, the whole value in `title`.
@@ -28,6 +30,7 @@ import { AcceptScreen, SessionErrorScreen } from '../shell/SignedInRoute'
 import { loadSignInMethods } from './email-sign-in'
 import { invitationSignInPath, otherAccountUrl } from './invitation-link'
 import { InvitationAccept, lookupProblem, problemKey, type InviteProblem } from './invite'
+import { InvitedName } from './NameForm'
 import { Notice, PageColumn, PrimaryButton, SecondaryButton } from './page-parts'
 
 interface Lookup {
@@ -212,7 +215,8 @@ export default function InvitePage() {
           {refusal && refusal.kind !== 'handled' && (
             <Notice>{t(problemKey(refusal), refusal.kind === 'rateLimited' ? { seconds: refusal.seconds } : refusal.kind === 'unexpected' ? { requestId: refusal.requestId } : undefined)}</Notice>
           )}
-          {!gone && (
+          {!gone && !session?.user.displayName && !accepting && <InvitedName submitLabel={t('web.invite.accept')} onSaved={() => void onAccept()} />}
+          {!gone && (session?.user.displayName || accepting) && (
             <div>
               <PrimaryButton onClick={() => void onAccept()} disabled={accepting} aria-disabled={accepting}>
                 {accepting ? t('web.invite.accepting') : t('web.invite.accept')}

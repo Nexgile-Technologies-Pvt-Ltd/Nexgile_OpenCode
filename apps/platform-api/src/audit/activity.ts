@@ -20,7 +20,7 @@ import { z } from 'zod'
 import { encodeCursor, type Cursor } from '../modules/orgs/store.ts'
 import type { Counter } from '../observability/metrics.ts'
 import type { RunnerEventSink } from './runner-event-sink.ts'
-import { displayNames, nameOf, planWithValues } from './search.ts'
+import { displayNames, isMemberNow, nameOf, planWithValues } from './search.ts'
 import { cleanText } from './clean-text.ts'
 import type { AuditActorType } from './sink.ts'
 
@@ -186,12 +186,13 @@ export async function listActivity(
   const items = rows.slice(0, q.limit)
   const last = items[items.length - 1]
   // A runner event names the person who ran it: show their name as for a user actor.
-  const names = await displayNames(tx, items.map((r) => ({ actor_type: r.actor_type === 'runner' ? 'user' : r.actor_type, actor_id: r.actor_id })))
+  const person = (r: (typeof items)[number]) => ({ actor_type: r.actor_type === 'runner' ? 'user' : r.actor_type, actor_id: r.actor_id })
+  const names = await displayNames(tx, items.map(person))
   return {
     items: items.map((r) => ({
       id: r.id,
       occurredAt: r.occurred_at.toISOString(),
-      actor: { type: r.actor_type, id: r.actor_id, displayName: nameOf(names, { actor_type: r.actor_type === 'runner' ? 'user' : r.actor_type, actor_id: r.actor_id }) },
+      actor: { type: r.actor_type, id: r.actor_id, displayName: nameOf(names, person(r)), isMember: isMemberNow(names, person(r)) },
       verb: r.verb,
       object: { type: r.object_type, id: r.object_id },
       workspaceId: r.workspace_id,

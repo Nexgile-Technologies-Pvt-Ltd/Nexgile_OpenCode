@@ -328,7 +328,7 @@ async function pageThroughGeneratedEvents(page: Page, org: TestOrg): Promise<{ p
   const event = (i: number) => ({
     id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
     occurredAt: new Date(base - i * 60_000).toISOString(),
-    actor: { type: 'user', id: org.owner.userId, displayName: 'Olivia Owner' },
+    actor: { type: 'user', id: org.owner.userId, displayName: 'Olivia Owner', isMember: true },
     action: ['member.role_changed', 'workspace.created', 'git.connected', 'secret.set'][i % 4],
     target: { type: 'member', id: `t-${i}` },
     outcome: 'success',

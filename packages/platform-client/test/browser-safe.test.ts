@@ -1058,6 +1058,11 @@
  * a push, the state of a repository behind one) and the switch, which the Git page, a new workspace, a project's
  * repositories and the relay's card read, add 4,856 bytes minified and 1,258 gzip (1,008,807 and 238,017 on Linux before
  * them; 1,013,663 and 239,275 with them). The budget is now 990 KB minified and 234 KB gzip (986 and 233 before).
+ *
+ * #1127 (2026-12-24): whether the person of an audit or activity entry is a member now (`actor.isMember`), by which the
+ * two pages tell a member without a name from somebody who left, adds 44 bytes minified and 7 gzip (1,013,737 and
+ * 239,294 on Linux before it; 1,013,781 and 239,301 with it), past 990 KB by 21 bytes. The budget is now 992 KB
+ * minified; 234 KB gzip stays.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1073,7 +1078,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 990 * 1024, gzipBytes: 234 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 992 * 1024, gzipBytes: 234 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

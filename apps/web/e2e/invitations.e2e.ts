@@ -3,7 +3,8 @@
  * opened signed out keeps its token through the sign-in (never in the address bar or `returnTo`)
  * and is accepted with one request; one for another email address offers "Use another account" and
  * never sends Accept; a revoked or accepted one can no longer be used; a second link opened in the
- * same tab is the one the page shows, and somebody without an account joins with a code by email;
+ * same tab is the one the page shows, and somebody without an account joins with a code by email and
+ * gives their name first;
  * names that look like markup stay text in the switcher, on `/welcome` and on `/invite`.
  */
 import { randomBytes } from 'node:crypto'
@@ -115,7 +116,7 @@ test('for another email address: the page says so, never sends Accept, and "Use 
   await context.close()
 })
 
-test('somebody without an account joins with a code by email; a second link opened in the same tab is the one the page shows', async ({ page, browser, org }) => {
+test('somebody without an account joins with a code by email and gives their name to accept; a second link opened in the same tab is the one the page shows', async ({ page, browser, org }) => {
   test.skip(!localStack(), NEEDS_LOCAL_STACK)
   const email = `new-${randomBytes(4).toString('hex')}@example.test`
   const first = await invite(page, org, email, 'viewer')
@@ -145,8 +146,16 @@ test('somebody without an account joins with a code by email; a second link open
   await expect(invited.getByRole('alert')).toHaveText(en('web.invite.noLongerValid'))
   await invited.goto(second.acceptUrl)
   await expect(invited).toHaveURL(`${stack.web}/invite`)
-  await invited.getByRole('button', { name: en('web.invite.accept') }).click()
+  // Nothing to accept with until there is a name: a member without one is nobody to the others
+  const accept = invited.getByRole('button', { name: en('web.invite.accept') })
+  await expect(accept).toBeDisabled()
+  await expectNoSeriousViolations(invited)
+  await invited.getByLabel(en('web.welcome.name.label')).fill('Dora Decker')
+  await accept.click()
   await expect(invited).toHaveURL(`${stack.web}/o/${org.slug}/agents`)
+
+  await page.goto(`${stack.web}/o/${org.slug}/settings/members`)
+  await expect(page.getByRole('row', { name: /Dora Decker/ })).toBeVisible()
   await context.close()
 })
 

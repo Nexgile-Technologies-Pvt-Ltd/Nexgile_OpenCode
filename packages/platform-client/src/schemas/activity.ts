@@ -19,8 +19,10 @@ export const ActivityItem = z.strictObject({
   actor: z.strictObject({
     type: AuditActorTypeSchema,
     id: z.string().max(200).nullable(),
-    /** The person's display name now (null for anyone but a current member, and for non-person actors). */
+    /** The person's display name now (null for anyone but a current member, for a member who gave none, and for non-person actors). */
     displayName: z.string().max(200).nullable(),
+    /** Whether the person is a member now: without a name, this tells them from somebody who left. */
+    isMember: z.boolean(),
   }),
   /** `org.created`, `member.joined`, `thread.finished`, … (docs/cloud/audit-log.md, "Activity"). */
   verb: z.string().max(100),

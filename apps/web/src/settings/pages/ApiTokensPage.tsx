@@ -30,7 +30,7 @@ import { usePagedList } from '../components/use-paged-list'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { formatDate } from '../format'
 import { settingsPath } from '../registry'
-import { defaultTokenRole, listOrgTokens, personName, revokeOrgToken, serviceTokenProblem, TOKEN_ROLE_KEYS, tokenRolesFor, type ServiceTokenRole, type TokenListKind } from './api-tokens-model'
+import { defaultTokenRole, listOrgTokens, namelessKey, personName, revokeOrgToken, serviceTokenProblem, TOKEN_ROLE_KEYS, tokenRolesFor, type ServiceTokenRole, type TokenListKind } from './api-tokens-model'
 
 const TABS: readonly TokenListKind[] = ['service', 'personal']
 const TOKENS_REFRESH_MS = 20_000
@@ -103,7 +103,7 @@ export default function ApiTokensPage() {
       cell: token => (
         <span className="break-words">
           <span className="mr-1 text-tertiary xl:hidden">{t('web.settings.apiTokens.createdBy')}</span>
-          {personName(token.createdBy) ?? t('web.settings.apiTokens.formerMember')}
+          {personName(token.createdBy) ?? t(namelessKey(token))}
           {!token.creatorIsMember && personName(token.createdBy) && <span className="block text-foreground/60">{t('web.settings.apiTokens.creatorLeft')}</span>}
         </span>
       ),
@@ -113,7 +113,7 @@ export default function ApiTokensPage() {
 
   const personalColumns: Column<ApiToken>[] = [
     { key: 'name', header: t('web.apiTokens.list.name'), cell: nameCell },
-    { key: 'owner', header: t('web.settings.apiTokens.owner'), cell: token => <span className="break-words" data-org-token-owner="">{personName(token.owner) ?? t('web.settings.apiTokens.formerMember')}</span> },
+    { key: 'owner', header: t('web.settings.apiTokens.owner'), cell: token => <span className="break-words" data-org-token-owner="">{personName(token.owner) ?? t(namelessKey(token))}</span> },
     { key: 'scopes', header: t('web.apiTokens.list.scopes'), wideOnly: 'xl', cell: token => <span className="[overflow-wrap:anywhere] font-mono text-caption text-secondary">{token.scopes.join(', ')}</span> },
     { key: 'expires', header: t('web.apiTokens.list.expires'), cell: expiresCell },
     { key: 'lastUsed', header: t('web.apiTokens.list.lastUsed'), wideOnly: true, cell: token => <><span className="mr-1 text-tertiary xl:hidden">{t('web.apiTokens.list.lastUsed')}</span>{day(token.lastUsedAt)}</> },
@@ -205,7 +205,7 @@ export default function ApiTokensPage() {
             columns={personalColumns}
             snapshot={personal}
             rowKey={token => token.id}
-            rowLabel={token => `${token.name}, ${personName(token.owner) ?? t('web.settings.apiTokens.formerMember')}`}
+            rowLabel={token => `${token.name}, ${personName(token.owner) ?? t(namelessKey(token))}`}
             emptyText={<span data-org-tokens-empty="personal"><ListEmpty icon={UserRound} title={t('web.settings.apiTokens.personalEmpty')} /></span>}
             onLoadMore={() => void personalList.loadMore()}
             onRetry={() => void (personal.items.length > 0 ? personalList.loadMore() : personalList.load())}
@@ -242,7 +242,7 @@ export default function ApiTokensPage() {
           name="revoke-org-token"
           danger
           title={t('web.apiTokens.revoke.title', { name: revoking.name })}
-          description={<p>{t(revoking.kind === 'service' ? 'web.apiTokens.revoke.body' : 'web.settings.apiTokens.revokePersonalBody', { owner: personName(revoking.owner) ?? t('web.settings.apiTokens.formerMember') })}</p>}
+          description={<p>{t(revoking.kind === 'service' ? 'web.apiTokens.revoke.body' : 'web.settings.apiTokens.revokePersonalBody', { owner: personName(revoking.owner) ?? t(namelessKey(revoking)) })}</p>}
           confirmLabel={t('web.apiTokens.revoke.confirm')}
           busyLabel={t('web.apiTokens.revoke.busy')}
           onConfirm={async () => {

@@ -2,6 +2,7 @@
  * The form of a person's own name (`display-name.ts`), on `/welcome` for someone who has none yet and on the account
  * page for everyone. A saved name reads the session again, so the header and every page show it at once. `/welcome`
  * asks for it as a step of its own (its button says Continue, and the page moves on once the session has the name).
+ * `/invite` asks for it too (`InvitedName`): whoever accepts an invitation has a space and never sees `/welcome`.
  */
 import { DISPLAY_NAME_MAX_LENGTH, type PlatformClient } from '@nexgile/platform-client'
 import { useId, useState, type FormEvent } from 'react'
@@ -20,11 +21,27 @@ export interface NameFormProps {
   submitLabel?: string
   /** Focus the field when the form shows (a step that asks for nothing else). */
   autoFocus?: boolean
+  /** Called once the name is saved and the session has it. */
+  onSaved?: () => void
   /** Tests give a client of their own. */
   client?: Pick<PlatformClient, 'call'>
 }
 
-export function NameForm({ initial, label, hint, submitLabel, autoFocus = false, client = platform }: NameFormProps) {
+/** The name of somebody invited who has none, with the button that takes the invitation once it is saved. */
+export function InvitedName({ submitLabel, onSaved }: { submitLabel: string; onSaved: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <section aria-labelledby="invited-name" className="flex flex-col gap-3" data-invited-name="">
+      <div className="flex flex-col gap-1">
+        <h2 id="invited-name" className="text-label-lg font-semibold">{t('web.welcome.you.title')}</h2>
+        <p className="text-label-sm text-foreground/70">{t('web.welcome.you.description')}</p>
+      </div>
+      <NameForm initial="" label={t('web.welcome.name.label')} hint={t('web.welcome.name.hint')} submitLabel={submitLabel} onSaved={onSaved} />
+    </section>
+  )
+}
+
+export function NameForm({ initial, label, hint, submitLabel, autoFocus = false, onSaved, client = platform }: NameFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const [value, setValue] = useState(initial)
@@ -44,6 +61,7 @@ export function NameForm({ initial, label, hint, submitLabel, autoFocus = false,
       // The name is saved either way: a refresh that fails keeps the old session, and the next one shows the name
       await sessionStore.refresh().catch(() => {})
       setSaved(true)
+      onSaved?.()
     } else if (outcome.kind === 'invalid') setError(t(NAME_PROBLEM_KEYS[outcome.problem], { max: DISPLAY_NAME_MAX_LENGTH }))
     else if (outcome.kind === 'rateLimited') setError(t('web.account.name.error.rateLimited', { count: Math.max(1, Math.ceil(outcome.seconds / 60)) }))
     else if (outcome.kind === 'unexpected') setError(outcome.requestId ? t('web.common.unexpectedWithId', { requestId: outcome.requestId }) : t('web.common.unexpected'))
