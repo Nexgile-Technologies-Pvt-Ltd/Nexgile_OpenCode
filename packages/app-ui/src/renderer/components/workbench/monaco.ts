@@ -10,6 +10,7 @@ import CssWorker from 'monaco-editor/esm/vs/language/css/css.worker?worker'
 import HtmlWorker from 'monaco-editor/esm/vs/language/html/html.worker?worker'
 import TsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker'
 import { JSONC_FILE_GLOBS, markedJsoncFiles, subscribeJsoncFiles } from './jsonc-files'
+import { languageIdForPath } from './language-id'
 
 // Monaco's own typings declare `MonacoEnvironment` on the global scope.
 self.MonacoEnvironment = {
@@ -131,19 +132,7 @@ export function monacoThemeName(isDark: boolean): string {
 
 /** Monaco language id for a file path (by file name, then extension); `plaintext` if unknown. */
 export function languageForPath(path: string): string {
-  const name = path.split(/[\\/]/).pop() ?? path
-  const lower = name.toLowerCase()
-  const languages = monaco.languages.getLanguages()
-  for (const language of languages) {
-    if (language.filenames?.some(f => f.toLowerCase() === lower)) return language.id
-  }
-  let best: { id: string; length: number } | null = null
-  for (const language of languages) {
-    for (const ext of language.extensions ?? []) {
-      if (lower.endsWith(ext.toLowerCase()) && (!best || ext.length > best.length)) best = { id: language.id, length: ext.length }
-    }
-  }
-  return best?.id ?? 'plaintext'
+  return languageIdForPath(path, monaco.languages.getLanguages())
 }
 
 export { monaco }
