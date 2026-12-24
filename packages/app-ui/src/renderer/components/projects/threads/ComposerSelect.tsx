@@ -23,6 +23,7 @@ import type { LoadedProject } from '@nexgile/shared/projects'
 import type { ProjectModelChoice } from '@nexgile/shared/threads/project-settings'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { useProjectThreadSettings } from '../ProjectThreadSettings'
+import { usageOfSession, type ReadUsage } from './coordinator-usage'
 
 /**
  * The project's folder in the row under the box: the chat's folder chip itself (its icon, the
@@ -100,16 +101,16 @@ type TokenUsage = NonNullable<Awaited<ReturnType<typeof window.electronAPI.getSe
 
 /** The coordinator chat's context usage, read when it opens and again after each reply. */
 function useCoordinatorUsage(sessionId: string | undefined, working: boolean): TokenUsage {
-  const [usage, setUsage] = React.useState<TokenUsage>(undefined)
+  const [read, setRead] = React.useState<ReadUsage<TokenUsage> | null>(null)
   React.useEffect(() => {
     if (!sessionId || working) return
     let cancelled = false
     window.electronAPI.getSessionMessages(sessionId)
-      .then(session => { if (!cancelled) setUsage(session?.tokenUsage) })
+      .then(session => { if (!cancelled) setRead({ sessionId, usage: session?.tokenUsage }) })
       .catch(() => { /* a coordinator not started yet, or gone: no meter */ })
     return () => { cancelled = true }
   }, [sessionId, working])
-  return usage
+  return usageOfSession(read, sessionId)
 }
 
 /**

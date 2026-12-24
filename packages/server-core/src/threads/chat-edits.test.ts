@@ -352,6 +352,8 @@ describe('/btw side questions (THR-09)', () => {
     const answer = await service.askSideQuestion('ws', project.slug, 'Which threads touched the login code?', 'btw-1')
     expect(answer).toMatchObject({ id: 'btw-1', status: 'done', answer: 'The thread “Fix login” touched it.', model: 'fake-model' })
     expect(calls[0]!.systemPrompt).toBe(PROJECT_SIDE_QUESTION_SYSTEM_PROMPT)
+    // It answers in the words the person reads in the app
+    expect(calls[0]!.systemPrompt).toContain('say workstream for project')
     expect(calls[0]!.prompt).toContain('Keep the API stable.')
     expect(calls[0]!.prompt).toContain('title="Fix login"')
     expect(calls[0]!.prompt).toContain('Which threads touched the login code?')

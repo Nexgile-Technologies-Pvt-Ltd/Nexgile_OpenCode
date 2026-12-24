@@ -29476,7 +29476,7 @@
   "threads.commands.batchHint": "<change>",
   "threads.commands.config": "Open the workstream's settings",
   "threads.commands.context": "Show how much of the coordinator's context is used",
-  "threads.commands.contextNone": "Nothing used yet: the coordinator has not answered in this workstream.",
+  "threads.commands.contextNone": "Nothing used yet: the coordinator starts afresh with its next answer.",
   "threads.commands.contextTitle": "Coordinator's context",
   "threads.commands.effort": "Choose the coordinator's effort",
   "threads.commands.environment": "Set the workstream's folder, setup and run commands",
