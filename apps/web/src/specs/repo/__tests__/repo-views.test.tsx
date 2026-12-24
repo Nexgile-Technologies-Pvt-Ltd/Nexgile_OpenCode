@@ -81,6 +81,8 @@ describe('the status line', () => {
 
   test('never synced; documents changed here; the open pull request; changed in the repository with its preview', () => {
     expect(statusItems(status({ sync: null, synced: 0, changedHere: 3 }))).toEqual([{ kind: 'neverSynced' }])
+    // nothing will ever be synced with a server that Specs cannot read
+    expect(statusItems(status({ provider: 'generic', sync: null, synced: 0, changedHere: 3 }))).toEqual([{ kind: 'notSupported' }])
     // an imported spec has an empty design and task list, which nobody changed: they are only not there yet
     expect(statusItems(status({ synced: 1, changedHere: 2 }))).toEqual([{ kind: 'inSync', ref: 'main', sha: 'abc1234' }, { kind: 'notThere', count: 2 }])
     expect(statusItems(status({ synced: 2, changedHere: 2 })).slice(0, 2)).toEqual([{ kind: 'changedHere', count: 1, sha: 'abc1234' }, { kind: 'notThere', count: 1 }])
@@ -219,6 +221,9 @@ describe('refusals', () => {
     expect(repoProblem(err('conflict', { reason: 'installation_removed' })).key).toBe('specs.repo.errors.installationRemoved')
     expect(repoProblem(err('unavailable', { reason: 'github_unavailable' }, 503))).toEqual({ key: 'specs.repo.errors.githubUnavailable', retryable: true })
     expect(repoProblem(err('not_found', { reason: 'base_branch_not_found', branch: 'dev' }, 404))).toEqual({ key: 'specs.repo.errors.baseBranchNotFound', values: { branch: 'dev' } })
+    // a new repository has no commit, and so no other branch to pick
+    expect(repoProblem(err('not_found', { reason: 'base_branch_not_found', branch: 'main', isDefault: true }, 404))).toEqual({ key: 'specs.repo.errors.noDefaultBranch', values: { branch: 'main' } })
+    expect(repoProblem(err('not_found', { reason: 'ref_not_found', ref: 'main', isDefault: true }, 404))).toEqual({ key: 'specs.repo.errors.noDefaultRef', values: { ref: 'main' } })
     expect(repoProblem({ status: 429, code: 'rate_limited', retryAfterSeconds: 600, details: {} })).toEqual({ key: 'specs.repo.errors.rateLimited', values: { minutes: 10 }, retryable: true })
     expect(repoProblem(err('forbidden', {}, 403)).key).toBe('specs.project.errors.forbidden')
   })

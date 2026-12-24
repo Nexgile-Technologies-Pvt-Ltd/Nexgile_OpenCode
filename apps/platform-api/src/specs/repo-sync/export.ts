@@ -361,7 +361,7 @@ export async function startExport(env: ExportEnv, input: StartExport): Promise<{
     // RUN-19: a GitLab token that cannot write is refused here, before the job writes anything
     await host.assertCanWrite?.(ref)
     const head = await host.getBranchHead(ref, baseBranch)
-    if (!head) throw new ApiError('not_found', `The branch ${baseBranch} does not exist in ${repo.fullName}.`, { details: { reason: 'base_branch_not_found', branch: baseBranch } })
+    if (!head) throw noBaseBranch(repo, baseBranch)
     if (input.body.overwriteRepositoryChanges !== true) {
       const ours = await env.db.withOrg(input.orgId, (tx) => exportedBlobs(tx, repo.id, files.map((f) => f.path)), { name: 'specs.repo_sync.export.ours' })
       const changed = await changedInRepository(host, ref, head.treeSha, files, states, ours, rootsOfRepo(repo))
@@ -393,6 +393,12 @@ const RELAY_REASONS: Partial<Record<GitRelayProblem, string>> = {
   source_not_listed: 'relay_not_listed',
   host_not_listed: 'relay_not_listed',
 }
+
+/** Beside the name of a branch that is missing: that it is the repository's own default branch, as in a new one without a commit. */
+export const ofDefaultBranch = (repo: Pick<ConnectedRepository, 'defaultBranch'>, branch: string): { isDefault?: true } => (branch === (repo.defaultBranch ?? 'main') ? { isDefault: true } : {})
+
+const noBaseBranch = (repo: Pick<ConnectedRepository, 'defaultBranch' | 'fullName'>, branch: string) =>
+  new ApiError('not_found', `The branch ${branch} does not exist in ${repo.fullName}.`, { details: { reason: 'base_branch_not_found', branch, ...ofDefaultBranch(repo, branch) } })
 
 /** An error as the API's refusal: GitHub's, GitLab's and PLT-05's become 409 or 503 answers that name no secret. `host`: who was asked. */
 export function refusalOf(err: unknown, what: 'export' | 'import' = 'export', host?: Pick<GitHostClient, 'relayProblem'>): ApiError {
@@ -501,7 +507,7 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
     // 3. committed
     if (!done(step, 'committed')) {
       const head = await waitingOutRateLimits(env, () => host.getBranchHead(ref, row.baseBranch))
-      if (!head) throw new ApiError('not_found', `The branch ${row.baseBranch} does not exist in ${repo.fullName}.`, { details: { reason: 'base_branch_not_found', branch: row.baseBranch } })
+      if (!head) throw noBaseBranch(repo, row.baseBranch)
       if (!row.overwriteRepositoryChanges) {
         const changed = await waitingOutRateLimits(env, () => changedInRepository(host, ref, head.treeSha, files, states, ours, rootsOfRepo(repo)))
         if (changed.length > 0) throw repositoryChanged(changed)

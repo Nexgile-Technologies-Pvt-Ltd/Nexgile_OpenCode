@@ -8,7 +8,7 @@ import type { SpecExport, SpecImport, SpecImportChunk, SpecImportFile, SpecImpor
 import { hasConflictMarkers } from '@nexgile/shared/artifacts/merge3'
 import { diffLines, sideBySideRows, type SideBySideRow } from '@nexgile/shared/artifacts/version-diff'
 import { isAzurePullRequestUrl, isMergeRequestUrl } from '@nexgile/shared/threads/pull-requests'
-import { codeOf, detailString, invalidFields, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { codeOf, detailString, detailsOf, invalidFields, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export const shortSha = (sha: string): string => sha.slice(0, 7)
@@ -18,6 +18,8 @@ export const shortSha = (sha: string): string => sha.slice(0, 7)
 export type StatusItem =
   | { kind: 'removed'; provider: SpecRepoStatus['provider'] }
   | { kind: 'neverSynced' }
+  /** Its Git server is one that Specs cannot read. */
+  | { kind: 'notSupported' }
   | { kind: 'inSync'; ref: string | null; sha: string }
   | { kind: 'changedHere'; count: number; sha: string }
   | { kind: 'notThere'; count: number }
@@ -33,6 +35,7 @@ export type StatusItem =
  */
 export function statusItems(s: SpecRepoStatus): StatusItem[] {
   if (s.removed) return [{ kind: 'removed', provider: s.provider }]
+  if (!importsFrom(s.provider)) return [{ kind: 'notSupported' }]
   const items: StatusItem[] = []
   if (!s.sync) items.push({ kind: 'neverSynced' })
   else {
@@ -148,8 +151,8 @@ export function repoProblem(error: unknown): RepoProblem {
     return typeof name === 'string' && name ? { key: 'specs.repo.errors.exportRunningBy', values: { name }, retryable: true } : { key: 'specs.repo.errors.exportRunning', retryable: true }
   }
   if (code === 'unresolved_conflicts') return { key: CODE_KEYS[code]!, paths: pathsOf(error) }
-  if (code === 'not_found' && reason === 'base_branch_not_found') return { key: 'specs.repo.errors.baseBranchNotFound', values: { branch: detailString(error, 'branch') ?? '' } }
-  if (code === 'not_found' && reason === 'ref_not_found') return { key: 'specs.repo.errors.refNotFound', values: { ref: detailString(error, 'ref') ?? '' } }
+  if (code === 'not_found' && reason === 'base_branch_not_found') return { key: detailsOf(error).isDefault === true ? 'specs.repo.errors.noDefaultBranch' : 'specs.repo.errors.baseBranchNotFound', values: { branch: detailString(error, 'branch') ?? '' } }
+  if (code === 'not_found' && reason === 'ref_not_found') return { key: detailsOf(error).isDefault === true ? 'specs.repo.errors.noDefaultRef' : 'specs.repo.errors.refNotFound', values: { ref: detailString(error, 'ref') ?? '' } }
   if (invalidFields(error).some((field) => field === 'baseBranch' || field === 'ref')) return { key: 'specs.repo.errors.invalidBranch' }
   if (reason === 'repository_removed') {
     const provider = detailString(error, 'provider')

@@ -49,6 +49,8 @@ function Item({ item, onImport }: { item: StatusItem; onImport: ((importId: stri
       return <span data-repo-status="removed">{t((item.provider && REMOVED_STATUS_KEYS[item.provider]) ?? 'specs.repo.status.removed')}</span>
     case 'neverSynced':
       return <span data-repo-status="neverSynced">{t('specs.repo.status.neverSynced')}</span>
+    case 'notSupported':
+      return <span data-repo-status="notSupported">{t('specs.repo.status.notSupported')}</span>
     case 'inSync':
       return <span data-repo-status="inSync">{item.ref ? t('specs.repo.status.inSync', { ref: item.ref, sha: item.sha }) : t('specs.repo.status.inSyncAt', { sha: item.sha })}</span>
     case 'changedHere':

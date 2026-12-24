@@ -498,7 +498,12 @@ describe('what an import refuses', () => {
 
   test('a ref that is neither a branch nor a commit: 404 ref_not_found; a commit sha reads that commit', async () => {
     const m = await newProject()
-    expect(await preview(m, { ref: 'nope' }).catch((e) => e)).toMatchObject({ code: 'not_found', status: 404, details: { reason: 'ref_not_found', ref: 'nope' } })
+    const refused = async (ref: string) => ((await preview(m, { ref }).catch((e) => e)) as { details: unknown }).details
+    expect(await preview(m, { ref: 'nope' }).catch((e) => e)).toMatchObject({ code: 'not_found', status: 404 })
+    expect(await refused('nope')).toEqual({ reason: 'ref_not_found', ref: 'nope' })
+    // the default branch of a repository without a commit is named as such
+    await w.t.admin`update repositories set default_branch = 'not-born' where id = ${m.gitRepositoryId}`
+    expect(await refused('not-born')).toEqual({ reason: 'ref_not_found', ref: 'not-born', isDefault: true })
     const sha = host.push('main', { '.nexgile/steering/tech.md': '# Tech\n' })
     host.push('main', { '.nexgile/steering/tech.md': '# Tech, later\n' })
     const imp = await preview(m, { ref: sha })

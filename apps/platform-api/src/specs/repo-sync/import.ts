@@ -107,7 +107,7 @@ import { categoryIdByName } from '../design-docs/categories.ts'
 import { createProjectDoc, type CreateProjectDocInput } from '../project-docs.ts'
 import { countImportable, importConfirmations } from '../rule-confirmations.ts'
 import { createSpec, getProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
-import { refusalOf, repoRefOf } from './export.ts'
+import { ofDefaultBranch, refusalOf, repoRefOf } from './export.ts'
 import { ASSET_LIMITS, assetAttachmentName, assetIdsIn, assetImageType, assetNamesIn, checkAssetFile, documentImages, fromAssetLinks, imageCounts, imagesOfSpecs, sha256OfFile, toAddedAssets } from './assets.ts'
 import type { GitHostClient, GitTreeEntry, RepoRef } from './git-host.ts'
 import { CONTRACTS_FOLDER, FEATURE_SOURCES_PATH, projectDocumentText, SPEC_FILE_KINDS, WORKFLOW_FILE, type SpecDocumentKind, type SpecType } from './layout.ts'
@@ -815,7 +815,7 @@ export interface PreviewImport {
 /** The ref's commit and tree: a full sha is a commit first, anything else a branch; 404 `ref_not_found`. */
 async function resolveRef(host: GitHostClient, ref: ReturnType<typeof repoRefOf>, name: string, repo: ConnectedRepository) {
   const head = (SHA.test(name) ? await host.getCommit(ref, name) : null) ?? (await host.getBranchHead(ref, name))
-  if (!head) throw new ApiError('not_found', `${name} is not a branch or commit of ${repo.fullName}.`, { details: { reason: 'ref_not_found', ref: name } })
+  if (!head) throw new ApiError('not_found', `${name} is not a branch or commit of ${repo.fullName}.`, { details: { reason: 'ref_not_found', ref: name, ...ofDefaultBranch(repo, name) } })
   return head
 }
 
