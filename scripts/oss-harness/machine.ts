@@ -141,14 +141,16 @@ function stopRecorder(): void {
 
 /**
  * What `up` does about the stack (#1128). `cloud:dev` refuses to start beside services that run, so a stack that runs and
- * answers stays as it is, and one of which a part does not answer is stopped first; its data stays.
+ * answers stays as it is, and one of which a part does not answer is stopped first; its data stays. `cloud:status` asks
+ * the services that run, so one that ended (the API after a merge it could not load) is missing from it, not failing.
  */
-export const stackStep = (stack: { running: number; answers: boolean }): 'leave' | 'start' | 'restart' =>
-  stack.running === 0 ? 'start' : stack.answers ? 'leave' : 'restart'
+const NEEDED = ['platform-api', 'web', 'dev-oidc', 'fake-github']
+export const stackStep = (stack: { running: readonly string[]; answers: boolean }): 'leave' | 'start' | 'restart' =>
+  stack.running.length === 0 ? 'start' : stack.answers && NEEDED.every(id => stack.running.includes(id)) ? 'leave' : 'restart'
 
 async function ensureStack(): Promise<void> {
-  const running = (await livePidFiles(stackPaths())).length
-  const step = stackStep({ running, answers: running > 0 && quiet('bun', ['run', 'cloud:status']) })
+  const running = (await livePidFiles(stackPaths())).map(service => service.id)
+  const step = stackStep({ running, answers: running.length > 0 && quiet('bun', ['run', 'cloud:status']) })
   if (step === 'leave') return say('the stack runs and answers: it stays as it is (bun run oss:harness down first builds the web app again)')
   if (step === 'restart') {
     say('a part of the stack does not answer: stopping it and starting it again')

@@ -224,11 +224,14 @@ describe('the machine', () => {
   // #1128: `up` ran `cloud:dev --detach` each time, which refuses to start beside services that run. A second `up`, for a
   // runner image that had become old, ended with 1 and never reached the recorder.
   it('leaves a stack that runs and answers, starts one that does not run, and starts one again of which a part does not answer', () => {
-    expect(stackStep({ running: 12, answers: true })).toBe('leave')
-    expect(stackStep({ running: 0, answers: false })).toBe('start')
-    expect(stackStep({ running: 11, answers: false })).toBe('restart')
+    const all = ['platform-api', 'web', 'dev-oidc', 'fake-github', 'fake-llm', 'runner']
+    expect(stackStep({ running: all, answers: true })).toBe('leave')
+    expect(stackStep({ running: [], answers: false })).toBe('start')
+    expect(stackStep({ running: all, answers: false })).toBe('restart')
+    // The API ended (it could not load what a merge brought): the services that are left all answer
+    expect(stackStep({ running: all.filter(id => id !== 'platform-api'), answers: true })).toBe('restart')
     // Nothing runs: what `cloud:status` says about containers alone does not keep the stack from starting
-    expect(stackStep({ running: 0, answers: true })).toBe('start')
+    expect(stackStep({ running: [], answers: true })).toBe('start')
   })
 })
 

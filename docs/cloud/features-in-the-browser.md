@@ -14,8 +14,9 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
 ## What is different
 
 - **Files are uploaded.** Choosing files (attaching to a chat, adding to a project) opens your browser's file chooser and
-  uploads each file to the workspace on the runner, under `.nexgile/uploads/`. A file larger than one message can carry (about
-  11 MB on a cloud runner) is not added, and the app says so.
+  uploads each file to the workspace on the runner, under `.nexgile/uploads/`: a file for a project's Library or a project
+  chat up to 480 MB, one for a chat's message up to what one message can carry (about 11 MB on a cloud runner). A larger
+  file is not added, and the app says so (see `docs/cloud/files-in-the-browser.md`).
 - **"Save as" downloads.** Saving a creation or an export gives a browser download with the same name; an export of several
   files (a slide per picture, a sheet per CSV) downloads each file. Save as PDF prints on the cloud runner and downloads the
   PDF; it is offered only where the runner prints.

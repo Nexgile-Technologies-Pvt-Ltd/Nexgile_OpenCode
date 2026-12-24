@@ -337,14 +337,14 @@ test.describe('offline and other tabs', () => {
     await context.setOffline(true)
     // A routed socket is not the network's: close it as going offline would
     await sockets.closeOpen(1001, 'offline')
-    await expect(page.getByText(/^(Reconnecting to remote server|Connection to remote server lost)$/)).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByText('Reconnecting to the cloud workspace', { exact: true })).toBeVisible({ timeout: 10_000 })
     const offlineAt = sockets.attempts
     await holds(() => sockets.attempts, offlineAt, 10_000, 'the connection attempts while offline')
 
     const back = Date.now()
     await context.setOffline(false)
     await expect.poll(() => sockets.attempts, { timeout: 5_000 }).toBeGreaterThan(offlineAt)
-    await expect(page.getByText(/^(Reconnecting to remote server|Connection to remote server lost)$/)).toHaveCount(0, { timeout: 5_000 })
+    await expect(page.getByText('Reconnecting to the cloud workspace', { exact: true })).toHaveCount(0, { timeout: 5_000 })
     expect(Date.now() - back).toBeLessThan(5_000 + 1_000)
     await expect(projectHeading(page)).toBeVisible()
   })

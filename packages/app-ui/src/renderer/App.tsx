@@ -2463,7 +2463,8 @@ export default function App() {
               <TransportConnectionBanner
                 state={connectionState}
                 onRetry={handleReconnectTransport}
-                cloud={activeCloudWorkspace != null}
+                // The web app is always on a cloud workspace: its words, never a server's address and close code
+                cloud={hostKind === 'web' || activeCloudWorkspace != null}
                 onSignIn={handleCloudSignIn}
               />
             )}

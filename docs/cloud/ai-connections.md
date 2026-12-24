@@ -111,8 +111,8 @@ connection, so an address that changes later is still refused.
   ([`audit-log.md`](audit-log.md): `llm_connection.saved`, `llm_connection.deleted`) with the person, the provider and
   the host, never the key.
 
-If the page loses its connection to the workspace while you fill in the form (the shared app shows "Reconnecting to
-remote server"), what you typed stays in the form, and **Finish** works once the page is connected again. The key waits
+If the page loses its connection to the workspace while you fill in the form (it shows "Reconnecting to the
+cloud workspace"), what you typed stays in the form, and **Finish** works once the page is connected again. The key waits
 in the open form only; it is not written to the browser's storage meanwhile.
 
 ## Removing a key
