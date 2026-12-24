@@ -10,7 +10,8 @@
  *   otherwise the card says the agent answers it and offers Take over.
  * - Print: nothing prints; Save as PDF saves the page as it would print.
  * - File chooser: From workspace… (the project's files, searchable), Browse… (the system's file
- *   dialog, starting in the project folder) and Cancel.
+ *   dialog, starting in the project folder; in the web app a file of the person's computer, see
+ *   `page-file-browse.ts`) and Cancel.
  * - Field picker: a searchable list for a select, a calendar for a date, week or month, time
  *   columns, a calendar and time for date and time, swatches and a hex code for a colour.
  *
@@ -21,7 +22,9 @@ import { matchesSearchQuery } from '@nexgile/shared/search'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight, File as FileIcon, FolderUp, Printer, Upload } from 'lucide-react'
+import { hostShowsSavedFiles } from '@/host'
 import { cn } from '@/lib/utils'
+import { browseForPage } from './page-file-browse'
 import {
   BROWSER_FILE_CHOOSER_MAX_FILES,
   BROWSER_PAGE_PROMPT_CHARS,
@@ -232,6 +235,9 @@ function FileChooserCard({ card, projectFolder, onAnswer }: BrowserPageCardProps
   const [picking, setPicking] = React.useState<'dialog' | null>(null)
   const [listOpen, setListOpen] = React.useState(false)
   const browseRef = React.useRef<HTMLButtonElement>(null)
+  // The browser of a cloud workspace gives a page files, never a folder
+  const ownComputer = hostShowsSavedFiles()
+  const mayBrowse = ownComputer || !card.directory
   React.useEffect(() => { browseRef.current?.focus() }, [card.id])
 
   const shown = card.current.slice(0, FILE_CARD_NAMES)
@@ -240,7 +246,7 @@ function FileChooserCard({ card, projectFolder, onAnswer }: BrowserPageCardProps
   const browse = async () => {
     setPicking('dialog')
     try {
-      await onAnswer({ type: 'file', id: card.id, action: 'browse', ...(projectFolder ? { defaultPath: projectFolder } : {}) })
+      await browseForPage(card, { ownComputer, projectFolder, onAnswer, pickFiles: options => window.electronAPI.openFileDialog(options) })
     } finally {
       setPicking(null)
     }
@@ -295,9 +301,11 @@ function FileChooserCard({ card, projectFolder, onAnswer }: BrowserPageCardProps
             {t('browser.pageCard.fromWorkspace')}
           </button>
         )}
-        <button ref={browseRef} type="button" className={PRIMARY} disabled={picking !== null} title={t('browser.pageCard.browseTitle')} onClick={() => { void browse() }}>
-          {t('browser.pageCard.browse')}
-        </button>
+        {mayBrowse && (
+          <button ref={browseRef} type="button" className={PRIMARY} disabled={picking !== null} title={t('browser.pageCard.browseTitle')} onClick={() => { void browse() }}>
+            {t('browser.pageCard.browse')}
+          </button>
+        )}
       </div>
     </div>
   )

@@ -430,9 +430,14 @@ export function BrowserDock(props: BrowserDockProps) {
   }, [agentRecordingSince])
 
   const activeUrl = activeInfo && !isBlankPage(activeInfo.url) ? activeInfo.url : null
+  const copyLink = (url: string) => navigator.clipboard.writeText(url).then(
+    () => { toast.success(t('toast.linkCopied')) },
+    // The browser's own words for a refused clipboard are English and name its functions
+    () => { toast.error(t('toast.copyFailed')) },
+  )
   const runMenuAction = async (action: BrowserPanelMenuAction | null) => {
     if (action === 'reload' && dock.active) await window.electronAPI.browserPane.reload(dock.active).catch(tellRefusal)
-    if (action === 'copyLink' && activeUrl) await navigator.clipboard.writeText(activeUrl)
+    if (action === 'copyLink' && activeUrl) await copyLink(activeUrl)
     if (action === 'openExternal' && activeUrl) await window.electronAPI.openUrl(activeUrl)
     if (action === 'importCookies') navigate(routes.view.settings('browser'))
   }

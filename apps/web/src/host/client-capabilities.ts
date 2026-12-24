@@ -151,8 +151,8 @@ const errorCode = (error: unknown): string => {
   return typeof code === 'string' && code ? code : 'unknown'
 }
 
-/** The browser's file chooser, then each file uploaded to the workspace; answers the runner paths. */
-async function pickAndUpload(deps: ClientCapabilityDeps, spec: FileDialogSpec): Promise<PickedPaths> {
+/** The browser's file chooser, then each file uploaded to the workspace; answers the runner paths. `accept` goes before the spec's filters. */
+async function pickAndUpload(deps: ClientCapabilityDeps, spec: FileDialogSpec, accept = acceptFromFilters(spec?.filters)): Promise<PickedPaths> {
   const { page, log } = deps
   const properties = Array.isArray(spec?.properties) ? spec.properties : []
   if (properties.includes('openDirectory')) {
@@ -161,7 +161,7 @@ async function pickAndUpload(deps: ClientCapabilityDeps, spec: FileDialogSpec): 
   }
   const workspaceId = deps.workspaceId()
   if (!workspaceId) return { canceled: true, filePaths: [] }
-  const picked = await deps.pickFiles({ multiple: properties.includes('multiSelections'), accept: acceptFromFilters(spec?.filters) })
+  const picked = await deps.pickFiles({ multiple: properties.includes('multiSelections'), accept })
   if (!picked || picked.length === 0) return { canceled: true, filePaths: [] }
 
   // A Library pick that breaks its limits is refused whole, before any byte goes (WEB-14)
@@ -220,9 +220,9 @@ export function openFileDialogMethod(deps: ClientCapabilityDeps, refuse: () => b
   return async (options) => {
     if (refuse()) return []
     const picked = await pickAndUpload(deps, {
-      properties: ['openFile', 'multiSelections'],
+      properties: options?.multiple === false ? ['openFile'] : ['openFile', 'multiSelections'],
       ...(options?.purpose === 'library' ? { purpose: 'library' } : {}),
-    })
+    }, options?.accept?.join(',') || undefined)
     return picked.filePaths
   }
 }

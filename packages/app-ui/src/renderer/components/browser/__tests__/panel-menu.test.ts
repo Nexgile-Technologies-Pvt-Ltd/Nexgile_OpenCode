@@ -43,4 +43,11 @@ describe('the panel\'s own menu', () => {
     expect(dock).toContain('panelMenuItems({')
     expect(dock).toContain('data-browser-panel-menu')
   })
+
+  test('Copy link says that it copied, and a refused clipboard is told in the product\'s words', () => {
+    const dock = readFileSync(join(import.meta.dir, '..', 'BrowserDock.tsx'), 'utf8')
+    expect(dock).toContain("toast.success(t('toast.linkCopied'))")
+    expect(dock).toContain("toast.error(t('toast.copyFailed'))")
+    expect(dock.match(/clipboard\.writeText\(/g)).toHaveLength(1)
+  })
 })

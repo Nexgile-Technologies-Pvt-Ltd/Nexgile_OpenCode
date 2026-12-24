@@ -265,7 +265,8 @@ The desktop's panel has a window and a person beside it; the runner has neither.
 - Page dialogs, file choosers, `window.print()` and the native pickers of select, date, time and
   colour fields are page cards, as on desktop (BRW-11): the page waits for the answer from the panel
   or the agent. A file card takes files only from the session folder and the workspace's folders
-  (Browse… has no system dialog here, a folder field is refused); Save as PDF writes
+  (`browse` has no system dialog here: the web app's Browse… opens the person's own chooser, copies the file to
+  the workspace's uploads and answers with that path; a folder field is refused); Save as PDF writes
   `<session folder>/downloads`. Popups are closed and the click that opened them says so.
 - The clipboard is the browser's own, in memory: a page's `navigator.clipboard` and the agent's
   `clipboard` commands share it, and no other browser on the runner sees it. Chromium's clipboard

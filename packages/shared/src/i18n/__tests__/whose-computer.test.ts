@@ -36,6 +36,9 @@ const MAY_SAY_IT: Readonly<Record<string, string>> = {
   "settings.plugins.claudeSync.description": "the Claude Code installed beside the desktop app",
   "settings.privacy.credentialsFile": "the desktop app's own key store",
   "voice.": "transcribing beside the desktop app",
+  // Only the web app shows them: a page's file field takes a file of the computer in front of the reader there
+  "browser.pageCard.browseTitle_cloudWorkspace": "the browser's own file chooser",
+  "browser.pageCard.pickingDialog_cloudWorkspace": "the browser's own file chooser",
   // Picked by the host (ProjectSchedules and ScheduleTaskDialog)
   "projectSchedules.dialogDescription": "the web app shows cloud.schedules.dialogDescription",
   "scheduleCommand.workspaceDescription": "the web app shows cloud.schedules.workspaceDescription",

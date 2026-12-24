@@ -363,6 +363,7 @@ describe('large files through storage (WEB-14)', () => {
 
   function cloudHost(withPlatform: boolean) {
     const calls: Array<[string, unknown]> = []
+    const asked: Array<{ multiple: boolean; accept?: string }> = []
     const platform = {
       call: async (id: string, input: unknown) => {
         calls.push([id, input])
@@ -379,7 +380,7 @@ describe('large files through storage (WEB-14)', () => {
       conn: withPlatform ? { platform: { orgId: ORG, workspaceId: PLATFORM_WS } } : {},
       deps: {
         platform: platform as never,
-        pickFiles: async () => [big],
+        pickFiles: async (options) => { asked.push(options); return [big] },
         largeFileDeps: { hash: async () => 'f'.repeat(64), put: async () => {}, sleep: async () => {} },
       },
     })
@@ -387,7 +388,7 @@ describe('large files through storage (WEB-14)', () => {
     setup.client.answers.set('file:importTransfer', () => ({ path: '/work/.nexgile/uploads/u1/data.csv', size: big.size, sha256: 'f'.repeat(64) }))
     setup.client.answers.set('file:exportTransfer', () => ({ transferId: 'transfer-d', objectId: 'object-d', sizeBytes: 300 * 1_000_000 }))
     setup.client.answers.set('file:stat', () => ({ size: 300 * 1_000_000, mtimeMs: 1, kind: 'file' }))
-    return { ...setup, calls }
+    return { ...setup, calls, asked }
   }
 
   test('with the workspace\'s platform ids: a large pick is uploaded through storage and imported into the runner workspace the page shows', async () => {
@@ -406,6 +407,15 @@ describe('large files through storage (WEB-14)', () => {
     expect(await api.openFileDialog({ purpose: 'library' })).toEqual(['/work/.nexgile/uploads/u1/data.csv'])
     expect(calls.map(([id]) => id)).toEqual(['fileTransfers.create', 'objects.complete', 'objects.get'])
     expect(client.invoked.map(([channel]) => channel)).not.toContain('file:openDialog')
+  })
+
+  test('a page\'s own file field (Browse… in the Browser panel) limits the chooser to one file of the kinds it takes', async () => {
+    const { api, asked } = cloudHost(true)
+    await api.switchWorkspace('runner-ws')
+    await api.openFileDialog({ multiple: false, accept: ['.pdf', 'image/*'] })
+    await api.openFileDialog({ multiple: true, accept: [] })
+    await api.openFileDialog()
+    expect(asked).toEqual([{ multiple: false, accept: '.pdf,image/*' }, { multiple: true, accept: undefined }, { multiple: true, accept: undefined }])
   })
 
   test('a viewer is told so before choosing a file, and nothing is sent', async () => {

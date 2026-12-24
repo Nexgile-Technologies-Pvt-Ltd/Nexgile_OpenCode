@@ -1078,10 +1078,13 @@ export interface FileStat {
  * `file:openDialog`'s options (WEB-14). `purpose: 'library'` is a pick for a project's Library: the
  * web app checks the Library's pick limits (`@nexgile/shared/projects/library-limits`) before the
  * first byte is uploaded; the desktop's dialog has nothing to upload and ignores it (the Library
- * checks the picked paths as before).
+ * checks the picked paths as before). `multiple` and `accept` are for a chooser of the web app that stands for a page's
+ * own file field (Browse… in the Browser panel): one file only, and the kinds the field takes (".pdf", "image/*").
  */
 export interface OpenFileDialogOptions {
   purpose?: 'library'
+  multiple?: boolean
+  accept?: string[]
 }
 
 export interface SessionFile {

@@ -61,6 +61,9 @@ mouse, keys and pastes back to the page when the browser is yours to use.
 - **Files from a page.** A file that a page downloads, and a page saved as a PDF from its print request, are kept in the
   workspace, not on your computer. While you use the page, a message names the file and opens it; the open file can
   be downloaded. Later it is listed under Steps.
+- **A page that asks for a file.** The page's file field opens a card at the top of the panel. "From workspace…" lists the
+  files of the chat's folder that the field takes. "Browse…" opens your own computer's file chooser: what you choose is
+  copied to the workspace's uploads, and the page gets the copy. A field that wants a whole folder can only be cancelled.
 - **Recording a test and running it again.** Record test (the flask button) writes what you do on a page as a Playwright
   test in the chat's `e2e` folder, and "Rerun in chat" asks the agent to run it. It works in every repository: where the
   project has no `@playwright/test` of its own, the workspace's runs the test, and where the project's Playwright has no
