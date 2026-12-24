@@ -446,7 +446,8 @@ export const threadRewoundSchema = z.object({
   point: nonEmpty.optional(),
   /**
    * **Undo rewind**: what the rewind took off the record, put back by an undo (the report written
-   * after the message, the checkpoints from it on, the checks and the turn's start, how it stood).
+   * after the message, the checkpoints from it on, the checks, the lines it had met and the turn's
+   * start, how it stood).
    */
   undo: z.object({
     lastReport: z.object({ at: isoTime, report: threadReportSchema }).optional(),
@@ -455,6 +456,7 @@ export const threadRewoundSchema = z.object({
     droppedPoints: z.array(nonEmpty).optional(),
     verification: threadVerificationSchema.optional(),
     secondOpinion: threadSecondOpinionSchema.optional(),
+    doneWhenProgress: z.object({ working: z.string().optional(), met: z.array(z.string()), at: isoTime }).optional(),
     turnStart: threadTurnStartSchema.optional(),
     stopped: z.object({ reason: threadStopReasonSchema, at: isoTime, why: z.string().optional() }).optional(),
   }).optional().catch(undefined),

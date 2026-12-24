@@ -241,7 +241,7 @@ function chatLine(entry: ProjectChatEntry, titles: ReadonlyMap<string, string>, 
       if (entry.event === 'folder_added') return `[${at}] app: you added the folder ${oneLine(entry.folder ?? '')} the person named`
       // THR-12: a thread rewound to before one of its messages; data, not an instruction.
       if (entry.event === 'rewind_undone') return `[${at}] app: the person undid the rewind of thread “${oneLine(titles.get(entry.threadId ?? '') ?? entry.threadId ?? '')}”; it is back as it was before the rewind`
-      if (entry.event === 'rewound') return `[${at}] app: the person rewound thread “${oneLine(titles.get(entry.threadId ?? '') ?? entry.threadId ?? '')}” to before its message of ${oneLine(entry.detail ?? '')} (${entry.mode === 'files' ? 'files and conversation' : 'conversation only'}); its later work and report are gone from it`
+      if (entry.event === 'rewound') return `[${at}] app: the person rewound thread “${oneLine(titles.get(entry.threadId ?? '') ?? entry.threadId ?? '')}” to before its message of ${oneLine(entry.detail ?? '')} (${entry.mode === 'files' ? 'files and conversation' : entry.mode === 'conversation' ? 'conversation only' : 'its conversation and the files it had edited; its commits stayed'}); its later work and report are gone from it`
       if (entry.event === 'coordinator_restarted') return `[${at}] app: the person restarted the coordinator${entry.running === false ? '' : '; your reply in progress was lost'}`
       if (entry.event === 'coordinator_stopped') return `[${at}] app: the person stopped your reply; do not carry on with it unless they ask again`
       // THR-17: the person kept one attempt; the others were resolved, their work saved.

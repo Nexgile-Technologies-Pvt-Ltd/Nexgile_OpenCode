@@ -4,6 +4,7 @@
  * - Files and conversation: the worktree's files and branch go back to where they were when the
  *   message arrived, the conversation ends just before it, and the thread is idle ("Rewound").
  * - Conversation only: files, commits and branch stay; its next request is told so.
+ * - The chat's own Restore and Edit on a message of the thread take the thread along.
  * - Refused, with nothing changed: while it works, for its first message, when a commit it would
  *   drop is on the remote copy of its branch, and when the conversation cannot go back.
  */
@@ -23,6 +24,7 @@ import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadRunner, type ThreadRunnerSessions } from './runner'
+import { ThreadsService } from './service'
 import { ThreadWorktrees } from './worktrees'
 
 const sh = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
@@ -435,5 +437,101 @@ describe('Rewind to here', () => {
     await runner.resolveThread('ws', project.id, th.id)
     expect(sh(repo, ['for-each-ref', '--format=%(refname)', threadPointRefs(th.id)])).toBe('')
     expect(get(th.id).rewindPoints).toBeUndefined()
+  })
+})
+
+describe('Restore and Edit in the chat of a thread', () => {
+  const events = () => readProjectChat(root, project.slug).filter(e => e.kind === 'event' && e.event === 'rewound')
+  /** What the thread said it had met in the turn of `twoTurns`' second message. */
+  const meets = (id: string) => updateThreads(root, project.slug, threads => {
+    const th = threads.find(t => t.id === id)!
+    th.doneWhen = ['It is three']
+    th.doneWhenProgress = { met: ['It is three'], at: new Date().toISOString() }
+  })
+
+  it('Restore rewinds the thread: its commits, its report and the lines it had met go, and Undo rewind has them', async () => {
+    const { th, place, second } = await twoTurns()
+    meets(th.id)
+    const two = sh(place, ['rev-parse', 'HEAD'])
+    expect(await runner.previewRewindFromChat('ws', project.id, th.id, second, messagesOf(th))).toEqual([
+      { path: 'app.ts', full: join(place, 'app.ts'), action: 'write' },
+      { path: 'draft.ts', full: join(place, 'draft.ts'), action: 'write' },
+      { path: 'later.ts', full: join(place, 'later.ts'), action: 'delete' },
+    ])
+    expect(sh(place, ['rev-parse', 'HEAD'])).toBe(two)
+
+    expect(await runner.rewindFromChat('ws', project.id, th.id, second, messagesOf(th), { by: 'erin' })).toBe(true)
+    expect(sh(place, ['log', '--format=%s', '-1'])).toBe('one')
+    expect(readFileSync(join(place, 'app.ts'), 'utf8')).toBe('export const a = 2\n')
+    expect(get(th.id).lastReport).toBeUndefined()
+    expect(get(th.id).doneWhenProgress).toBeUndefined()
+    expect(events()).toEqual([expect.objectContaining({ threadId: th.id, mode: 'files' })])
+
+    const undone = await runner.undoRewind('ws', project.id, th.id)
+    expect(undone.doneWhenProgress?.met).toEqual(['It is three'])
+    expect(sh(place, ['rev-parse', 'HEAD'])).toBe(two)
+  })
+
+  it('a thread at work stops first', async () => {
+    const { th, place } = await twoTurns()
+    await runner.sendFromPerson('ws', project.id, th.id, 'Now four')
+    await settle()
+    expect(threadState(get(th.id))).toBe('working')
+    const third = messagesOf(th).filter(m => m.role === 'user').at(-1)!.id
+    expect(await runner.rewindFromChat('ws', project.id, th.id, third, messagesOf(th))).toBe(true)
+    expect(threadStateLabelKey(get(th.id))).toBe('threads.state.rewound')
+    expect(readFileSync(join(place, 'app.ts'), 'utf8')).toBe('export const a = 33\n')
+  })
+
+  it('where the files cannot go back the chat restores itself, and the thread forgets what is gone', async () => {
+    const { th, place, second } = await twoTurns()
+    meets(th.id)
+    sh(place, ['push', '-q', 'origin', `HEAD:${th.branch}`])
+    sh(place, ['fetch', '-q', 'origin'])
+    expect(await runner.previewRewindFromChat('ws', project.id, th.id, second, messagesOf(th))).toBeUndefined()
+    expect(await runner.rewindFromChat('ws', project.id, th.id, second, messagesOf(th))).toBe(false)
+    expect(get(th.id).lastReport).toBeDefined()
+
+    const messageAt = new Date(messagesOf(th).find(m => m.id === second)!.timestamp).toISOString()
+    await runner.chatCutBack('ws', project.id, th.id, messageAt)
+    const cut = get(th.id)
+    expect(cut.lastReport).toBeUndefined()
+    expect(cut.doneWhenProgress).toBeUndefined()
+    expect(threadStateLabelKey(cut)).toBe('threads.state.rewound')
+    expect(sh(place, ['log', '--format=%s', '-1'])).toBe('two')
+    // Without a mode: neither all its files nor its conversation alone went back
+    expect(events()).toEqual([expect.objectContaining({ threadId: th.id, detail: messageAt })])
+    expect(events()[0]).not.toHaveProperty('mode')
+    expect(withoutRewoundReports(readProjectChat(root, project.slug)).filter(e => e.kind === 'thread_report' && e.threadId === th.id)).toHaveLength(1)
+  })
+
+  it('Edit sends the edited words to the thread, which is at work again; another chat is left to its session', async () => {
+    const { th, place, second } = await twoTurns()
+    const own: unknown[] = []
+    const service = new ThreadsService({
+      resolveWorkspaceRoot: () => root,
+      sessions: {
+        ...sessions.api,
+        getSession: async (id: string) => ({ id, messages: sessions.messages.get(id) ?? [] }),
+        editCheckpointMessage: async (...args: unknown[]) => { own.push(args); return { written: [], deleted: [], skipped: [], failed: [] } },
+      } as never,
+      settings: () => ({ ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 3 }),
+      onChanged: () => {},
+      isFolderTrusted: () => true,
+      worktrees: new ThreadWorktrees({ base: join(dir, 'home', 'worktrees'), hooksBase: join(dir, 'home', 'thread-hooks') }),
+    } as never)
+    expect(await service.editChat('ws', 'another-chat', 'm1', 'Hello')).toBeUndefined()
+    await expect(service.editChat('ws', th.sessionId!, second, '  ')).rejects.toThrow('Write the message to send')
+    expect((await service.previewChatRestore('ws', th.sessionId!, second))?.changes.map(c => c.displayPath)).toEqual(['app.ts', 'draft.ts', 'later.ts'])
+
+    expect(await service.editChat('ws', th.sessionId!, second, 'Now make it four')).toEqual({ written: [], deleted: [], skipped: [], failed: [] })
+    await settle()
+    expect(own).toEqual([])
+    // The box stays as it is: the edited words are sent, not given back
+    expect(sessions.restored.at(-1)).toMatchObject({ messageId: second, prompt: false })
+    expect(sessions.texts.get(th.sessionId!)!.at(-1)).toBe('Now make it four')
+    expect(threadState(get(th.id))).toBe('working')
+    expect(sh(place, ['log', '--format=%s', '-1'])).toBe('one')
+    sessions.end(th.sessionId!)
   })
 })

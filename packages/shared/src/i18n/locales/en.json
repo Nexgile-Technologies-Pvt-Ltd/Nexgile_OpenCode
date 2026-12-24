@@ -29455,6 +29455,7 @@
   "threads.chat.rewindUndone": "Undid the rewind of \"{{title}}\": it is back as it was before.",
   "threads.chat.rewound": "Rewound \"{{title}}\" to the message of {{time}}: its files, branch and conversation are back at that point. Undo rewind is in its pane until it runs again.",
   "threads.chat.rewoundConversation": "Rewound the conversation of \"{{title}}\" to the message of {{time}}; its files, commits and branch stayed as they are. Undo rewind is in its pane until it runs again.",
+  "threads.chat.rewoundInChat": "Went back in the chat of \"{{title}}\" to the message of {{time}}: its conversation and the files it had edited are as they were then. Its commits stayed.",
   "threads.chat.send": "Send",
   "threads.chat.sendFailed": "The message could not be sent",
   "threads.chat.silent": "The coordinator hasn't responded in over 5 minutes",

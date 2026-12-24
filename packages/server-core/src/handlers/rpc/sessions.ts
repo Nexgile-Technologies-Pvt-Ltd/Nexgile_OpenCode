@@ -14,6 +14,7 @@ import type { HandlerDeps } from '../handler-deps'
 import { authorOf, withAuthor } from '../message-author'
 import { setTransferableHandler } from './transfer'
 import { rememberSessionChoice } from './session-choice'
+import { getThreadsService, threadsServiceStarted } from '../../threads/service'
 import { projectMoveDestination, projectMoveSelection, projectRestoreStates } from '../../sessions/project-move'
 import { loadExportArtifacts } from '../../artifacts/export-cards'
 
@@ -282,6 +283,9 @@ export const HANDLED_CHANNELS = [
 export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): void {
   const { sessionManager, platform } = deps
   const log = platform.logger
+  /** The threads service once something started it: the chat of a thread takes its thread along (THR-12). */
+  const startedThreads = () => (threadsServiceStarted() ? getThreadsService() : undefined)
+  const workspaceOf = (ctx: { workspaceId: string | null }, sessionId: string) => sessionManager.getSessionSnapshot(sessionId)?.workspaceId ?? ctx.workspaceId ?? ''
 
   // Get all sessions for the calling window's workspace
   // Waits for initialization to complete so sessions are never returned empty during startup
@@ -676,12 +680,15 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
       case 'listCheckpoints':
         return sessionManager.listSessionCheckpoints(sessionId)
       case 'previewCheckpointRestore':
-        return sessionManager.previewCheckpointRestore(sessionId, command.messageId)
+        return await startedThreads()?.previewChatRestore(workspaceOf(ctx, sessionId), sessionId, command.messageId)
+          ?? sessionManager.previewCheckpointRestore(sessionId, command.messageId)
       case 'restoreCheckpoint':
-        // The chat's Restore: a reply that is running stops first
-        return sessionManager.restoreCheckpoint(sessionId, command.messageId, { stopReply: true, by: authorOf(ctx.principal)?.id })
+        // The chat's Restore: a reply that is running stops first. A thread's chat takes its thread along
+        return await startedThreads()?.restoreChat(workspaceOf(ctx, sessionId), sessionId, command.messageId, { by: authorOf(ctx.principal)?.id })
+          ?? sessionManager.restoreCheckpoint(sessionId, command.messageId, { stopReply: true, by: authorOf(ctx.principal)?.id })
       case 'editCheckpointMessage':
-        return sessionManager.editCheckpointMessage(sessionId, command.messageId, command.text, authorOf(ctx.principal))
+        return await startedThreads()?.editChat(workspaceOf(ctx, sessionId), sessionId, command.messageId, command.text, authorOf(ctx.principal))
+          ?? sessionManager.editCheckpointMessage(sessionId, command.messageId, command.text, authorOf(ctx.principal))
       case 'revertLatestTurn':
         return sessionManager.revertLatestTurn(sessionId, { includeLater: command.includeLater === true })
       case 'editorCommand':

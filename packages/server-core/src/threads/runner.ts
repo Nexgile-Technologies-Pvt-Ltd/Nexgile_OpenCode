@@ -317,6 +317,8 @@ export const DONE_WHEN_REMIND_AFTER_STEPS = 8
 /** The reminder (model-facing; the thread's chat does not show it). */
 export const DONE_WHEN_REMINDER = 'Your "Done when" checklist still shows no line started or met, and the person follows it live. Call `done_when_progress` now: `working_on` with the number of the line you are on, and `met` with every line that already holds. Then call it again each time you meet a line, not only at the end. It does not end your turn.'
 
+/** How long a Restore or Edit in a thread's chat waits for the turn it stopped to end. */
+const STOP_SETTLE_MS = 7000
 /** How long after a step the runner checks whether the thread waits on the person. */
 const ACTIVITY_CHECK_MS = 150
 /**
@@ -2845,7 +2847,7 @@ export class ThreadRunner {
    * coordinator are told. Refused, with nothing changed, while it works, waits on the person or is
    * resolved, for its first message, and for a message without the checkpoint the mode needs.
    */
-  async rewindThread(workspaceId: string, projectIdOrSlug: string, threadId: string, messageId: string, mode: ThreadRewindMode, messages: readonly RewindMessage[], by?: string): Promise<ThreadRecord> {
+  async rewindThread(workspaceId: string, projectIdOrSlug: string, threadId: string, messageId: string, mode: ThreadRewindMode, messages: readonly RewindMessage[], by?: string, prompt?: false): Promise<ThreadRecord> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     const thread = this.threadOf(project, threadId)
@@ -2876,7 +2878,7 @@ export class ThreadRunner {
     try {
       // The message goes back into the box of whoever rewound, if it is a person's: what the app, the
       // coordinator or GitHub told the thread is not theirs to send again.
-      const theirs = isPersonsWords({ role: message.role, content: message.content ?? '', sender: message.sender })
+      const theirs = prompt !== false && isPersonsWords({ role: message.role, content: message.content ?? '', sender: message.sender })
       await sessions.restoreCheckpoint(sessionId, messageId, { files: false, keepUndo: true, ...(theirs ? {} : { prompt: false as const }), ...(by ? { by } : {}) })
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
@@ -2904,12 +2906,15 @@ export class ThreadRunner {
         ...(gone.length ? { droppedPoints: gone } : {}),
         ...(th.verification ? { verification: th.verification } : {}),
         ...(th.secondOpinion ? { secondOpinion: th.secondOpinion } : {}),
+        ...(th.doneWhenProgress && th.doneWhenProgress.at >= messageAt ? { doneWhenProgress: th.doneWhenProgress } : {}),
         ...(th.turnStart ? { turnStart: th.turnStart } : {}),
         ...(th.stopped && th.stopped.reason !== 'rewound' ? { stopped: th.stopped } : {}),
       }
       th.stopped = { reason: 'rewound', at }
       th.rewound = { at, messageAt, mode, ...(undo ? { ref: undo.ref, point: point!.commit } : {}), undo: before }
       if (th.lastReport && th.lastReport.at >= messageAt) th.lastReport = undefined
+      // What it said it had met in the part that is gone is not met any more
+      if (th.doneWhenProgress && th.doneWhenProgress.at >= messageAt) th.doneWhenProgress = undefined
       th.verification = undefined
       th.secondOpinion = undefined
       th.turnStart = undefined
@@ -2925,6 +2930,85 @@ export class ThreadRunner {
     this.host.changed(workspaceId, config.id)
     this.refreshWaiters(workspaceId, project)
     return rewound
+  }
+
+  /**
+   * THR-12: the chat's own **Restore** or **Edit** on a message of a thread's chat is a rewind of the
+   * thread, files and conversation: its commits and branch go back too, which the chat's checkpoint
+   * does not know. A turn that runs or waits on the person stops first, as in any chat. False, with
+   * nothing changed but that stop, when the thread cannot rewind its files to the message (its first
+   * one, no worktree of its own, a commit that is pushed): the chat restores itself then, and
+   * `chatCutBack` tells the thread.
+   */
+  async rewindFromChat(workspaceId: string, projectIdOrSlug: string, threadId: string, messageId: string, messages: readonly RewindMessage[], options: { by?: string; prompt?: false } = {}): Promise<boolean> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const refusal = () => rewindRefusalNow(this.threadOf(project, threadId))
+    if (refusal() === 'working' || refusal() === 'waiting') {
+      await this.stop(workspaceId, project.config.id, threadId)
+      const until = Date.now() + STOP_SETTLE_MS
+      while (refusal() === 'working' && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 25))
+    }
+    if (refusal()) return false
+    try {
+      await this.rewindThread(workspaceId, project.config.id, threadId, messageId, 'files', messages, options.by, options.prompt)
+      return true
+    } catch (error) {
+      if (error instanceof RewindRefusal && error.code !== 'failed') return false
+      throw error
+    }
+  }
+
+  /**
+   * THR-12: the files **Restore** and **Edit** in a thread's chat would change, for their question:
+   * undefined when `rewindFromChat` would leave them to the chat's own checkpoint.
+   */
+  async previewRewindFromChat(workspaceId: string, projectIdOrSlug: string, threadId: string, messageId: string, messages: readonly RewindMessage[]): Promise<Array<{ path: string; full: string; action: 'write' | 'delete' }> | undefined> {
+    const thread = this.threadOf(this.resolve(workspaceId, projectIdOrSlug), threadId)
+    const point = rewindPointsByMessage(messages, thread.rewindPoints).get(messageId)
+    if (!point || !rewindsFiles(thread) || thread.resolvedAt || messages.find(m => m.role === 'user')?.id === messageId) return undefined
+    const top = await this.review.topOf(thread.worktree!)
+    if (!top) return undefined
+    try {
+      const changes = await this.review.rewindChanges({ top, threadId, point: point.commit, ...(thread.branch ? { branch: thread.branch } : {}), published: !!thread.pushed || !!thread.pr })
+      return changes.map(change => ({ ...change, full: join(top, change.path) }))
+    } catch (error) {
+      if (error instanceof RewindRefusal) return undefined
+      throw error
+    }
+  }
+
+  /**
+   * THR-12: a thread's chat went back by itself to before its message of `messageAt`, with the files
+   * that message's checkpoint knew. What the thread noted from then on goes with it (its report, its
+   * checks, the lines it said are met), and the project chat and the coordinator are told.
+   */
+  async chatCutBack(workspaceId: string, projectIdOrSlug: string, threadId: string, messageAt: string): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const before = this.threadOf(project, threadId)
+    if (before.rewound) {
+      const top = before.worktree && !before.worktreeRemovedAt ? await this.review.topOf(before.worktree) : null
+      await this.letGoOfRewind(top, before)
+    }
+    const at = new Date().toISOString()
+    const cut = this.patch(project, threadId, th => {
+      if (th.lastReport && th.lastReport.at >= messageAt) th.lastReport = undefined
+      if (th.doneWhenProgress && th.doneWhenProgress.at >= messageAt) th.doneWhenProgress = undefined
+      th.verification = undefined
+      th.secondOpinion = undefined
+      th.turnStart = undefined
+      // An earlier rewind cannot be undone in a conversation that went on, and was cut again
+      th.rewound = undefined
+      if (!th.running && !th.resolvedAt) th.stopped = { reason: 'rewound', at }
+      th.lastActivityAt = at
+    })
+    if (!cut) return
+    appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'rewound', threadId, detail: messageAt })
+    this.host.onThreadEvent?.(workspaceId, project, cut, 'rewound',
+      `The person took the chat of thread "${cut.title}" (id ${threadId}) back to before its message of ${messageAt}: the conversation and the files it had edited are as they were then, its commits stayed. Its report after that point is gone from it.`, true)
+    this.host.log?.info(`[threads] ${config.slug}: the chat of thread ${threadId} went back to before its message of ${messageAt}`)
+    this.host.changed(workspaceId, config.id)
+    this.refreshWaiters(workspaceId, project)
   }
 
   /**
@@ -2996,6 +3080,7 @@ export class ThreadRunner {
       if (before.rewindPoints) th.rewindPoints = before.rewindPoints
       if (before.verification) th.verification = before.verification
       if (before.secondOpinion) th.secondOpinion = before.secondOpinion
+      if (before.doneWhenProgress) th.doneWhenProgress = before.doneWhenProgress
       if (before.turnStart) th.turnStart = before.turnStart
       if (rewound.mode === 'conversation' && th.pendingNotes) {
         const note = conversationRewoundNote()

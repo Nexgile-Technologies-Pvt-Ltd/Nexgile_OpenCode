@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it } from 'bun:test'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { HandlerFn, RequestContext, RpcServer } from '../../transport/types'
 import type { HandlerDeps } from '../handler-deps'
+import { configureThreadsService, getThreadsService, resetThreadsServiceForTests } from '../../threads/service'
 import { registerSessionsHandlers } from './sessions'
 
 /** The sessions handlers over a stand-in session manager: what each call reached. */
@@ -94,6 +95,32 @@ describe('sessions:command', () => {
     const principal = { sub: 'user-erin', orgId: 'org', workspaceId: 'ws', role: 'editor', name: 'Erin Editor', kind: 'person', tokenId: 't1' } as const
     await call(RPC_CHANNELS.sessions.COMMAND, { principal }, 'known', { type: 'restoreCheckpoint', messageId: 'm1' })
     expect(calls).toEqual([{ method: 'restoreCheckpoint', args: ['known', 'm1', { stopReply: true, by: 'user-erin' }] }])
+  })
+})
+
+describe('Restore and Edit in the chat of a thread', () => {
+  afterEach(resetThreadsServiceForTests)
+
+  it('go to the thread; another chat keeps its own', async () => {
+    const { call, calls } = harness()
+    const asked: unknown[] = []
+    configureThreadsService(() => ({ resolveWorkspaceRoot: () => null }) as never)
+    const threads = getThreadsService()
+    const outcome = { written: [], deleted: [], skipped: [], failed: [] }
+    const ofThread = (name: string) => async (...args: unknown[]) => { asked.push([name, ...args]); return args[1] === 'known' ? outcome : undefined }
+    Object.assign(threads, { restoreChat: ofThread('restore'), editChat: ofThread('edit'), previewChatRestore: ofThread('preview') })
+    const principal = { sub: 'user-erin', orgId: 'org', workspaceId: 'ws', role: 'editor', name: 'Erin Editor', kind: 'person', tokenId: 't1' } as const
+    expect(await call(RPC_CHANNELS.sessions.COMMAND, { principal }, 'known', { type: 'restoreCheckpoint', messageId: 'm1' })).toEqual(outcome)
+    expect(await call(RPC_CHANNELS.sessions.COMMAND, { principal }, 'known', { type: 'editCheckpointMessage', messageId: 'm1', text: 'Again' })).toEqual(outcome)
+    expect(await call(RPC_CHANNELS.sessions.COMMAND, {}, 'known', { type: 'previewCheckpointRestore', messageId: 'm1' })).toEqual(outcome)
+    expect(asked).toEqual([
+      ['restore', 'ws', 'known', 'm1', { by: 'user-erin' }],
+      ['edit', 'ws', 'known', 'm1', 'Again', { id: 'user-erin', name: 'Erin Editor' }],
+      ['preview', 'ws', 'known', 'm1'],
+    ])
+    expect(calls).toEqual([])
+    await call(RPC_CHANNELS.sessions.COMMAND, {}, 'gone', { type: 'restoreCheckpoint', messageId: 'm1' })
+    expect(calls).toEqual([{ method: 'restoreCheckpoint', args: ['gone', 'm1', { stopReply: true, by: undefined }] }])
   })
 })
 

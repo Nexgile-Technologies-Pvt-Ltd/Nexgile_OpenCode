@@ -96,6 +96,15 @@ export interface ChangedPath {
 }
 
 /** A file of a tree: its mode and its object. */
+/** A worktree and the checkpoint it would go back to (`rewindWorktree`). */
+interface RewindWorktreeInput {
+  top: string
+  threadId: string
+  point: string
+  branch?: string
+  published?: boolean
+}
+
 interface TreeEntry {
   mode: string
   id: string
@@ -596,8 +605,36 @@ export class ThreadReviewGit {
    * branch to read, when the thread pushed or has a pull request (`published`). Files git ignores
    * are never touched. Returns what `restoreWorktree` needs to undo it.
    */
-  async rewindWorktree(input: { top: string; threadId: string; point: string; branch?: string; published?: boolean }): Promise<{ ref: string; snapshot: string; from: string; dropped: string[] }> {
-    const { top, threadId, point, branch, published } = input
+  async rewindWorktree(input: RewindWorktreeInput): Promise<{ ref: string; snapshot: string; from: string; dropped: string[] }> {
+    const { top, threadId, point } = input
+    const { head, from, dropped } = await this.rewindDrops(input)
+    const tree = await this.stateTree(top, `rewind-${threadIdKey(threadId)}`)
+    const snapshot = await gitText(top, [
+      '-c', 'user.name=Nexgile', '-c', 'user.email=threads@nexgile.invalid',
+      'commit-tree', tree, '-p', 'HEAD', '-m', `nexgile: thread ${threadId}'s worktree before a rewind`,
+    ])
+    const ref = threadRewindRef(threadId)
+    await gitText(top, ['update-ref', '-m', 'nexgile: a thread was rewound', ref, snapshot])
+    try {
+      await this.putWorktree(top, head, point)
+    } catch (error) {
+      await this.putWorktree(top, from, snapshot).catch(() => {})
+      throw error
+    }
+    return { ref, snapshot, from, dropped }
+  }
+
+  /** The files `rewindWorktree` would change, and whether each comes back or goes; refused as it is. Changes nothing. */
+  async rewindChanges(input: RewindWorktreeInput): Promise<Array<{ path: string; action: 'write' | 'delete' }>> {
+    const { top, threadId, point } = input
+    await this.rewindDrops(input)
+    const tree = await this.stateTree(top, `rewind-${threadIdKey(threadId)}`)
+    return (await this.changedFiles(top, tree, point)).map(file => ({ path: file.path, action: file.status === 'deleted' ? 'delete' : 'write' }))
+  }
+
+  /** The commits a rewind to `point` drops from the branch, and where the branch goes; throws why it must not. */
+  private async rewindDrops(input: RewindWorktreeInput): Promise<{ head: string; from: string; dropped: string[] }> {
+    const { top, point, branch, published } = input
     const head = await gitText(top, ['rev-parse', '--verify', `${point}^{commit}^`])
     const from = await gitText(top, ['rev-parse', '--verify', 'HEAD'])
     const dropped = (await gitText(top, ['rev-list', `${head}..${from}`])).split('\n').filter(Boolean)
@@ -616,20 +653,7 @@ export class ThreadReviewGit {
     if (await this.untrackedBytes(top) > REWIND_MAX_UNTRACKED_BYTES) {
       throw new RewindRefusal('too_large', 'Its new files weigh more than 100 MB, too much to keep for the rewind.')
     }
-    const tree = await this.stateTree(top, `rewind-${threadIdKey(threadId)}`)
-    const snapshot = await gitText(top, [
-      '-c', 'user.name=Nexgile', '-c', 'user.email=threads@nexgile.invalid',
-      'commit-tree', tree, '-p', 'HEAD', '-m', `nexgile: thread ${threadId}'s worktree before a rewind`,
-    ])
-    const ref = threadRewindRef(threadId)
-    await gitText(top, ['update-ref', '-m', 'nexgile: a thread was rewound', ref, snapshot])
-    try {
-      await this.putWorktree(top, head, point)
-    } catch (error) {
-      await this.putWorktree(top, from, snapshot).catch(() => {})
-      throw error
-    }
-    return { ref, snapshot, from, dropped }
+    return { head, from, dropped }
   }
 
   /** Lets go of what the last rewind kept (`refs/nexgile/rewind/<thread8>`). */

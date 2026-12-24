@@ -128,7 +128,8 @@ import { StatusBoardKeeper } from './status-board'
 import { contractsProblem, dropRunContracts, keepRunContracts } from './contract-files'
 import { WorkItemThreadEvents, type WorkItemEventTimers, type WorkItemThreadChanged } from './work-item-events'
 import { RESUMABLE_STOPS, stoppedNoteText, RUNNING_ELSEWHERE_REFUSAL } from '@nexgile/shared/threads/lifecycle'
-import type { MessageAuthor } from '@nexgile/core'
+import type { Message, MessageAuthor } from '@nexgile/core'
+import type { CheckpointRestoreOutcome, CheckpointRestorePreview } from '@nexgile/shared/protocol'
 import { createProjectWithContext } from '@nexgile/shared/projects'
 import {
   chatTranscript,
@@ -148,6 +149,8 @@ export interface ThreadsServiceHost {
     | 'renameSession' | 'getSession' | 'setSessionThinkingLevel' | 'askSessionModel'
     // THR-11: Move to a thread and Move back to my folder
     | 'getSessionSnapshot' | 'getSessionWorkingDirectory' | 'updateWorkingDirectory' | 'setSessionProjectId'
+    // THR-12: Restore and Edit on a message of a thread's chat
+    | 'editCheckpointMessage' | 'previewCheckpointRestore'
   >>
   /** THR-24: every workspace's folder, for the Daily cap (new threads of all projects together). */
   workspaceRoots?: () => string[]
@@ -1029,6 +1032,86 @@ export class ThreadsService {
       if (error instanceof RewindRefusal) return { ok: false, code: error.code, message: error.message }
       throw error
     }
+  }
+
+  /** The thread whose chat a session is, with its messages; undefined for any other chat. */
+  private async threadOfChat(workspaceId: string, sessionId: string): Promise<{ slug: string; thread: ThreadRecord; messages: StepMessage[] } | undefined> {
+    const root = this.host.resolveWorkspaceRoot(workspaceId)
+    if (!root) return undefined
+    for (const { config } of loadWorkspaceProjects(root)) {
+      let thread: ThreadRecord | undefined
+      try {
+        thread = readThreadsIndex(root, config.slug).threads.find(th => th.sessionId === sessionId && !th.movedToFolderAt)
+      } catch {
+        continue // an unreadable threads.json holds nothing we can match
+      }
+      if (thread) return { slug: config.slug, thread, messages: await this.sessionMessages(sessionId) }
+    }
+    return undefined
+  }
+
+  /** THR-12: what **Restore** and **Edit** would change in a thread's chat; undefined for any other chat, or what the chat's own checkpoint restores. */
+  async previewChatRestore(workspaceId: string, sessionId: string, messageId: string): Promise<CheckpointRestorePreview | undefined> {
+    const chat = await this.threadOfChat(workspaceId, sessionId)
+    if (!chat) return undefined
+    const index = chat.messages.findIndex(m => m.id === messageId)
+    const changes = index < 0 ? undefined : await this.runner.previewRewindFromChat(workspaceId, chat.slug, chat.thread.id, messageId, chat.messages as unknown as RewindMessage[])
+    if (!changes) return undefined
+    return {
+      messageId,
+      changes: changes.map(change => ({ path: change.full, displayPath: change.path, action: change.action })),
+      removedMessageCount: chat.messages.length - index,
+    }
+  }
+
+  /**
+   * THR-12: **Restore** on a message of a thread's chat takes the thread along: its worktree with
+   * its commits, its report, its checks and its "Done when" lines, not the conversation alone.
+   * Undefined, with nothing done, for a chat that is no thread's.
+   */
+  async restoreChat(workspaceId: string, sessionId: string, messageId: string, options: { by?: string; prompt?: false } = {}): Promise<CheckpointRestoreOutcome | undefined> {
+    const chat = await this.threadOfChat(workspaceId, sessionId)
+    if (!chat) return undefined
+    const { slug, thread, messages } = chat
+    if (await this.runner.rewindFromChat(workspaceId, slug, thread.id, messageId, messages as unknown as RewindMessage[], options)) {
+      return { written: [], deleted: [], skipped: [], failed: [] }
+    }
+    const outcome = await this.host.sessions!.restoreCheckpoint!(sessionId, messageId, { stopReply: true, ...options })
+    await this.chatCut(workspaceId, chat, messageId)
+    return outcome
+  }
+
+  /**
+   * THR-12: **Edit** on a message of a thread's chat: Restore, then the edited words go to the
+   * thread as the person's words do, so it is shown at work, checked and followed as any turn of
+   * it. Undefined, with nothing done, for a chat that is no thread's.
+   */
+  async editChat(workspaceId: string, sessionId: string, messageId: string, text: string, author?: MessageAuthor): Promise<CheckpointRestoreOutcome | undefined> {
+    const chat = await this.threadOfChat(workspaceId, sessionId)
+    if (!chat) return undefined
+    const words = text.trim()
+    if (!words) throw new Error('Write the message to send')
+    const original = chat.messages.find(m => m.id === messageId) as Message | undefined
+    // Files are not sent to a thread: a message from before the chat became one keeps its own through the chat
+    if (original?.attachments?.length) {
+      const outcome = await this.host.sessions!.editCheckpointMessage!(sessionId, messageId, words, author)
+      await this.chatCut(workspaceId, chat, messageId)
+      return outcome
+    }
+    const outcome = await this.restoreChat(workspaceId, sessionId, messageId, { prompt: false })
+    void this.sendToThread(workspaceId, chat.slug, chat.thread.id, words, {
+      ...(original?.replyTo ? { replyTo: original.replyTo } : {}),
+      ...(author ? { author } : {}),
+    }).catch((error: unknown) => {
+      this.host.log?.warn(`[threads] the edited message of thread ${chat.thread.id} failed to send: ${error instanceof Error ? error.message : String(error)}`)
+    })
+    return outcome
+  }
+
+  /** The chat restored itself: what the thread noted since the message goes too (`ThreadRunner.chatCutBack`). */
+  private async chatCut(workspaceId: string, chat: { slug: string; thread: ThreadRecord; messages: StepMessage[] }, messageId: string): Promise<void> {
+    const message = chat.messages.find(m => m.id === messageId) as Message | undefined
+    if (message) await this.runner.chatCutBack(workspaceId, chat.slug, chat.thread.id, new Date(message.timestamp).toISOString())
   }
 
   // ─── A thread's app and recordings (THR-14) ───────────────────────────────

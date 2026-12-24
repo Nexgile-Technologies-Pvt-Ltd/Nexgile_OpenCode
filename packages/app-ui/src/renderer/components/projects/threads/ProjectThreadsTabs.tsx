@@ -637,7 +637,7 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         return (
           <li className="ml-4 flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="rewound" data-thread-id={entry.threadId} data-rewind-mode={entry.mode}>
             <History className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>{t(entry.mode === 'files' ? 'threads.chat.rewound' : 'threads.chat.rewoundConversation', { title: thread?.title ?? '', time: entry.detail ? new Date(entry.detail).toLocaleString(i18n.language) : '' })}</span>
+            <span>{t(entry.mode === 'files' ? 'threads.chat.rewound' : entry.mode === 'conversation' ? 'threads.chat.rewoundConversation' : 'threads.chat.rewoundInChat', { title: thread?.title ?? '', time: entry.detail ? new Date(entry.detail).toLocaleString(i18n.language) : '' })}</span>
           </li>
         )
       }

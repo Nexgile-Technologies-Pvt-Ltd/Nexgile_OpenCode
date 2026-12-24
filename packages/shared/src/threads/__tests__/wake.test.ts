@@ -183,6 +183,16 @@ describe('a restarted coordinator (THR-21)', () => {
   })
 })
 
+describe('a thread whose chat went back to an earlier message (THR-12)', () => {
+  it('is told what went back with it', () => {
+    const rewound = (mode?: 'files' | 'conversation'): ProjectChatEntry => ({ id: 'e1', at: '2026-11-10T09:59:00.000Z', kind: 'event', event: 'rewound', threadId: 'thr_1', detail: '2026-11-10T09:50:00.000Z', ...(mode ? { mode } : {}) })
+    const wake = (entry: ProjectChatEntry) => buildCoordinatorWake(input({ chat: [entry, person('msg_3', 'Next')], events: [{ kind: 'person', entry: person('msg_3', 'Next') }] }))
+    expect(wake(rewound('files'))).toContain('(files and conversation)')
+    expect(wake(rewound('conversation'))).toContain('(conversation only)')
+    expect(wake(rewound())).toContain('(its conversation and the files it had edited; its commits stayed)')
+  })
+})
+
 describe('a reply in the project chat', () => {
   const answer: ProjectChatEntry = { id: 'c1', at: '2026-11-10T09:59:00.000Z', kind: 'coordinator_message', text: 'I suggest Postgres or SQLite.' }
   const replying = (inReplyTo: NonNullable<Extract<ProjectChatEntry, { kind: 'user_message' }>['inReplyTo']>) =>
