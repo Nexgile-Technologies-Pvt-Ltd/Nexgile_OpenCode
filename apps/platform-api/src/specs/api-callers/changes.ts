@@ -32,20 +32,29 @@ export interface TouchedBy {
   json: ApiTouched
 }
 
+/** A line whose method nobody can tell is a possible call of each route of its path. It is one call to look at. */
+const placeOf = (c: Pick<ReadCall, 'gitRepositoryId' | 'file' | 'line'>) => `${c.gitRepositoryId} ${c.file}:${c.line}`
+/** The first of each place. */
+function eachPlace<T>(all: readonly T[], place: (one: T) => string): T[] {
+  const seen = new Set<string>()
+  return all.filter((one) => !seen.has(place(one)) && seen.add(place(one)))
+}
+
 /** For each breaking change those it touches. Null while nobody looked in the code, imported a log or added a caller. */
 export function touchedBy(found: NonNullable<ComparedContract['found']>, known: KnownCallers, unread: ReadonlySet<string>, ownersOf: OwnersOf): TouchedBy[] | null {
   if (!isKnown(known)) return null
   const calls = Map.groupBy(callsOf(known, unread, ownersOf).filter((c) => !c.isTest), (c) => c.key)
-  const hidden = Map.groupBy(known.repositories.filter((r) => unread.has(r.gitRepositoryId)).flatMap((r) => r.calls.filter((c) => !c.isTest)), (c) => c.route)
+  const hidden = Map.groupBy(known.repositories.filter((r) => unread.has(r.gitRepositoryId)).flatMap((r) => r.calls.filter((c) => !c.isTest).map((c) => ({ ...c, gitRepositoryId: r.gitRepositoryId }))), (c) => c.route)
   const outside = Map.groupBy(outsideCallers(known), (c) => c.key ?? '')
   return found.breaking.map((change) => {
     const reach = reachOf(change)
     const names = new Map((found.moreRoutes[change.id] ?? change.routes).map((r) => [routeKeyOf(r), r]))
-    const touched: Touch[] = [...names.keys()].flatMap((key) =>
+    const all: Touch[] = [...names.keys()].flatMap((key) =>
       // a call that is only perhaps one of this API is only perhaps touched
       (calls.get(key) ?? []).map((call) => ({ call, is: call.isSure ? isTouched(reach, reach.kind !== 'route' && call.fields.some((f) => sameName(f, reach.name))) : 'maybe' })),
     )
-    touched.sort((a, b) => Number(a.is === 'maybe') - Number(b.is === 'maybe') || Number(b.call.isSure) - Number(a.call.isSure))
+    all.sort((a, b) => Number(a.is === 'maybe') - Number(b.is === 'maybe') || Number(b.call.isSure) - Number(a.call.isSure))
+    const touched = eachPlace(all, (t) => placeOf(t.call))
     // one line for a caller of several of the routes, as often as its busiest one calls
     const callers = new Map<string, ApiTouched['callers'][number]>()
     for (const key of names.keys()) {
@@ -68,7 +77,7 @@ export function touchedBy(found: NonNullable<ComparedContract['found']>, known: 
         reach: { kind: reach.kind, name: reach.kind === 'route' ? null : reach.name },
         inside,
         maybe: touched.length - inside,
-        hidden: [...names.keys()].reduce((n, key) => n + (hidden.get(key)?.length ?? 0), 0),
+        hidden: eachPlace([...names.keys()].flatMap((key) => hidden.get(key) ?? []), placeOf).length,
         outside: callers.size,
         calls: touched.slice(0, L.perChange).map(({ call, is }) => ({ route: names.get(call.key)!, repository: call.repository, file: call.file, line: call.line, url: call.url, routine: call.routine, isSure: call.isSure, owners: call.owners, isTouched: is })),
         callers: [...callers.values()].sort((a, b) => (b.calls ?? -1) - (a.calls ?? -1) || (a.name < b.name ? -1 : 1)).slice(0, L.perChange),
@@ -86,8 +95,8 @@ export function changeCallersJson(touched: readonly TouchedBy[], known: KnownCal
 
 /** How many calls and callers the changes touch together: a call that has to change for one of them has to change. */
 export function touchedTogether(touched: readonly TouchedBy[]): { inside: number; maybe: number; outside: number } {
-  const calls = new Map<ReadCall, 'yes' | 'maybe'>()
-  for (const { call, is } of touched.flatMap((t) => t.calls)) if (calls.get(call) !== 'yes') calls.set(call, is)
+  const calls = new Map<string, 'yes' | 'maybe'>()
+  for (const { call, is } of touched.flatMap((t) => t.calls)) if (calls.get(placeOf(call)) !== 'yes') calls.set(placeOf(call), is)
   const inside = [...calls.values()].filter((is) => is === 'yes').length
   return { inside, maybe: calls.size - inside, outside: new Set(touched.flatMap((t) => t.callers)).size }
 }
