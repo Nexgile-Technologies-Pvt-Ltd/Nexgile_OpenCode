@@ -19,6 +19,7 @@ import { getPathBasename } from '@/lib/platform'
 import { updateWorkbenchAtom } from '@/atoms/workbench'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useReconnectCount } from '@/hooks/useReconnectCount'
+import { fileErrorText } from '@/lib/file-error'
 import { makeFileTab, openTab } from '../workbench-state'
 import type { SideViewProps } from '../side-views'
 import {
@@ -322,7 +323,7 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
         <p className="pane-empty p-4 text-xs text-muted-foreground">{t('workbench.explorer.noFolder')}</p>
       )}
       {root && rootState && rootState !== 'loading' && 'error' in rootState && (
-        <p role="alert" className="p-4 text-xs text-destructive break-words">{t('workbench.explorer.readFailed', { error: rootState.error })}</p>
+        <p role="alert" className="p-4 text-xs text-destructive break-words">{t('workbench.explorer.readFailed', { error: fileErrorText(t, rootState.error, root) })}</p>
       )}
       {root && rootState && rootState !== 'loading' && !('error' in rootState) && rows.length === 0 && (
         <p className="pane-empty p-4 text-xs text-muted-foreground">{t('workbench.explorer.emptyFolder')}</p>
@@ -398,7 +399,7 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
                 </div>
                 {row.error && (
                   <div role="none" className="truncate py-0.5 text-[11px] text-destructive" style={{ paddingLeft: 6 + row.level * 12 + 18 }}>
-                    {t('workbench.explorer.readFailed', { error: row.error })}
+                    {t('workbench.explorer.readFailed', { error: fileErrorText(t, row.error, row.entry.path) })}
                   </div>
                 )}
                 {row.truncated && (

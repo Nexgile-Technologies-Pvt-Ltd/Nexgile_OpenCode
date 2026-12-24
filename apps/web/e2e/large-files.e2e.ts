@@ -18,7 +18,7 @@
  *    in the in-app preview.
  * 5. `@nightly`, with a real model: a CSV of 1.2 million rows added to the Library (over the message limit, so through
  *    storage) is read by the agent in a chat, and the sorted copy it writes downloads from storage (its Session Files
- *    menu, Show in …, then Download: a click opens a text file in the editor) with the runner file's SHA-256 and the
+ *    menu, Show path, then Download: a click opens a text file in the editor) with the runner file's SHA-256 and the
  *    expected rows. (The composer's own attachments keep the desktop's limit, WEB-09, and are refused above it.)
  *
  * The runner's files are read with `docker exec` on the workspace's container (label `nexgile.workspace`), so every
@@ -242,7 +242,7 @@ async function clickSessionFile(page: Page, name: string): Promise<void> {
 }
 
 /**
- * Downloads a Session File the way the web offers it for any file: its menu's "Show in …", then the notice's Download. (A
+ * Downloads a Session File the way the web offers it for any file: its menu's "Show path", then the notice's Download. (A
  * click on a text file opens the editor, which says when a file is too large to open there.)
  */
 async function downloadSessionFile(page: Page, name: string): Promise<void> {
@@ -251,9 +251,11 @@ async function downloadSessionFile(page: Page, name: string): Promise<void> {
   await expect(async () => {
     if (!(await card.isVisible())) await page.getByRole('button', { name: 'Session info' }).click()
     await card.getByRole('button', { name, exact: true }).click({ button: 'right', timeout: 5_000 })
-    await page.getByRole('menuitem', { name: /^Show in / }).click({ timeout: 5_000 })
+    await page.getByRole('menuitem', { name: 'Show path', exact: true }).click({ timeout: 5_000 })
     await expect(notice).toBeVisible({ timeout: 5_000 })
   }).toPass({ timeout: 60_000 })
+  // The path is what the notice is for (#1123)
+  await expectNoticesWhole(page)
   await notice.getByRole('button', { name: en('web.files.download'), exact: true }).click()
 }
 

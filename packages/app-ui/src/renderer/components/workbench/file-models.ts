@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react'
 import type { WorkbenchTextFile } from '@nexgile/shared/protocol'
 import { monaco, languageForPath } from './monaco'
 import { setFileProblems } from '@/lib/editor-status'
+import { isConnectionLoss } from '@/lib/file-error'
 import { setUnsavedPathsProvider } from '@/lib/workbench-bridge'
 import { trackModel, untrackModel } from './language-client'
 
@@ -40,7 +41,8 @@ export type SaveOutcome =
 type Loader = (path: string) => Promise<WorkbenchTextFile>
 type Writer = typeof window.electronAPI.workbenchWriteTextFile
 
-class FileModelStore {
+/** Exported for its test; the app has one, `fileModels`. */
+export class FileModelStore {
   private entries = new Map<string, FileEntry>()
   private loads = new Map<string, Promise<FileEntry>>()
   private listeners = new Set<() => void>()
@@ -153,13 +155,14 @@ class FileModelStore {
     if (changed) this.emit()
   }
 
-  /** Re-read from disk, discarding unsaved edits. */
+  /** Re-read from disk, discarding unsaved edits. Without a connection the text stays: `readChangedFiles` reads it after. */
   async reload(path: string): Promise<void> {
     const entry = this.entries.get(path)
     if (!entry) return
     try {
       this.applyFile(entry, await this.read(path))
     } catch (error) {
+      if (entry.status === 'ready' && isConnectionLoss(error)) return
       entry.status = 'error'
       entry.error = error instanceof Error ? error.message : String(error)
       this.emit()
@@ -180,9 +183,13 @@ class FileModelStore {
     }
   }
 
-  /** After a lost connection nobody said which files changed: compare the open ones with the disk. */
+  /**
+   * After a lost connection nobody said which files changed: compare the open ones with the disk, and read those that
+   * could not be read.
+   */
   async readChangedFiles(): Promise<void> {
     await Promise.all([...this.entries.values()].map(async (entry) => {
+      if (entry.status === 'error') await this.open(entry.path)
       if (entry.status !== 'ready') return
       const file = await this.read(entry.path).catch(() => null)
       if (!file || file.mtimeMs === entry.mtimeMs || this.entries.get(entry.path) !== entry) return

@@ -8,10 +8,12 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { usePlatform } from '@nexgile/ui'
 import { OpenOutsideButton } from '@/components/files/OpenOutsideButton'
+import { Button } from '@/components/ui/button'
 import { useTheme } from '@/hooks/useTheme'
 import { clearActiveEditor, setActiveEditor, type ActiveEditorInfo } from '@/lib/workbench-bridge'
 import { clearActiveFile, EDITOR_REVEAL_EVENT, setActiveFile, takeReveal, type RevealRequest } from '@/lib/editor-status'
 import { getEditorSettingsSnapshot, useEditorSettings } from '@/lib/editor-settings'
+import { fileErrorText } from '@/lib/file-error'
 import { useOptionalActionRegistry } from '@/actions'
 import { isReadOnlyWorkbenchPath } from '@/atoms/workbench'
 import type { KeybindingEntry } from '@nexgile/shared/keybindings'
@@ -108,7 +110,8 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
     }
     const outcome = await fileModels.save(target, { force })
     if (outcome.status === 'conflict') {
-      toast.warning(t('workbench.saveConflict'), {
+      toast.warning(t('workbench.notSaved'), {
+        description: t('workbench.saveConflict'),
         action: { label: t('workbench.overwrite'), onClick: () => { void fileModels.save(target, { force: true }) } },
       })
     } else if (outcome.status === 'characters') {
@@ -116,7 +119,7 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
         ? t('workbench.saveCharacters', { charset: outcome.charset, characters: outcome.characters.join(' ') })
         : t('workbench.brokenCharacters'))
     } else if (outcome.status === 'error') {
-      toast.error(t('workbench.saveFailed', { error: outcome.message }))
+      toast.error(t('workbench.notSaved'), { description: fileErrorText(t, outcome.message, target) })
     }
   }, [t])
   const saveRef = React.useRef(save)
@@ -305,8 +308,8 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
   return (
     <div className="relative flex-1 min-h-0 flex flex-col" data-testid="workbench-code-editor" data-path={path} data-debug-line={debugLine ?? undefined}>
       {entry?.changedOnDisk && (
-        <div role="status" className="flex items-center gap-2 px-3 py-1.5 text-xs bg-info-tint text-foreground border-b border-separator">
-          <span className="flex-1">{t('workbench.changedOnDisk')}</span>
+        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 text-xs bg-info-tint text-foreground border-b border-separator">
+          <span className="min-w-48 flex-1">{t('workbench.changedOnDisk')}</span>
           <button type="button" className="underline" onClick={() => { void fileModels.reload(path) }}>{t('workbench.reloadFromDisk')}</button>
           <button type="button" className="underline" onClick={() => { void save(true) }}>{t('workbench.keepMine')}</button>
         </div>
@@ -320,7 +323,8 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
           {status === 'loading' && t('workbench.loading')}
           {status === 'binary' && t('workbench.binaryFile')}
           {status === 'tooLarge' && t('workbench.fileTooLarge')}
-          {status === 'error' && t('workbench.openFailed', { error: entry?.error ?? '' })}
+          {status === 'error' && t('workbench.openFailed', { error: fileErrorText(t, entry?.error ?? '', path) })}
+          {status === 'error' && <Button type="button" variant="secondary" size="md" onClick={() => { void fileModels.open(path) }}>{t('common.retry')}</Button>}
           {(status === 'binary' || status === 'tooLarge') && onOpenFileExternal && (
             <OpenOutsideButton filePath={path} onOpenExternal={onOpenFileExternal} testId="workbench-open-outside" />
           )}

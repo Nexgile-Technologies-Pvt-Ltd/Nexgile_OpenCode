@@ -19,6 +19,7 @@
 import { i18n } from '@nexgile/shared/i18n'
 import { formatAttachmentBytes } from '@nexgile/shared/protocol'
 import type { FileStat } from '@nexgile/shared/protocol'
+import { fileErrorText } from '@/lib/file-error'
 import type { HostLog, WebPage } from '../methods/types'
 import { errorCodeOf, HostFileTooLargeError, type FileBreadcrumb, type LimitedReads } from './read-limits'
 
@@ -111,7 +112,7 @@ export function createFileOpener(deps: FileOpenerDeps): FileOpener {
     page.toast({
       kind: 'error',
       message: i18n.t('web.files.downloadFailed', { name: fileNameOf(path) }),
-      description: error instanceof Error ? error.message : undefined,
+      description: fileErrorText(i18n.t, error, path),
       action: { label: i18n.t('web.files.retry'), onClick: () => { void downloadFromNotice(path) } },
       // Retry is for when the connection is back, which can take longer than a toast's few seconds
       sticky: true,

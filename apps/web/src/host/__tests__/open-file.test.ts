@@ -116,7 +116,7 @@ describe('openFile', () => {
     await api.openFile('/work/out/report.zip')
     expect(downloads).toEqual([])
     expect(page.toasts).toHaveLength(1)
-    expect(page.toasts[0]).toMatchObject({ kind: 'error', message: t('web.files.downloadFailed', { name: 'report.zip' }), description: 'Connection lost' })
+    expect(page.toasts[0]).toMatchObject({ kind: 'error', message: t('web.files.downloadFailed', { name: 'report.zip' }), description: t('workbench.fileError.connection') })
     expect(page.toasts[0]!.action!.label).toBe(en['web.files.retry'])
     // It waits for the person: Retry is for when the connection is back
     expect(page.toasts[0]!.sticky).toBe(true)
@@ -138,7 +138,7 @@ describe('openFile', () => {
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(downloads).toEqual([])
     expect(page.toasts).toHaveLength(2)
-    expect(page.toasts[1]).toMatchObject({ kind: 'error', message: t('web.files.downloadFailed', { name: 'report.zip' }), description: 'Not connected (channel: file:stat)' })
+    expect(page.toasts[1]).toMatchObject({ kind: 'error', message: t('web.files.downloadFailed', { name: 'report.zip' }), description: t('workbench.fileError.connection') })
     connected = true
     page.toasts[1]!.action!.onClick()
     await new Promise(resolve => setTimeout(resolve, 0))

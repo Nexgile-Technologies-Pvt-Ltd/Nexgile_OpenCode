@@ -393,7 +393,7 @@ test('Show in folder: the path with Copy path and Download; an odd name stays te
 
   for (const name of ['report.zip', ODD_NAME]) {
     await clickFile(page, name, { button: 'right' })
-    await page.getByRole('menuitem', { name: /^Show in / }).click()
+    await page.getByRole('menuitem', { name: 'Show path', exact: true }).click()
     const path = join(chatFolder!, name).replace(/\\/g, '/')
     const notice = toasts(page).filter({ hasText: 'This file is in the cloud workspace.' }).filter({ hasText: path })
     await expect(notice, `the notice for ${name}`).toBeVisible()

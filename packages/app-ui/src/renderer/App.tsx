@@ -17,6 +17,7 @@ import { ReauthScreen } from '@/components/onboarding/ReauthScreen'
 import { ResetConfirmationDialog } from '@/components/ResetConfirmationDialog'
 import { SplashScreen } from '@/components/SplashScreen'
 import { TooltipProvider } from '@nexgile/ui'
+import { fileErrorText } from '@/lib/file-error'
 import { FocusProvider } from '@/context/FocusContext'
 import { ModalProvider } from '@/context/ModalContext'
 import { ExtensionPrompts } from '@/components/extensions/ExtensionPrompts'
@@ -1875,11 +1876,8 @@ export default function App() {
       try {
         await window.electronAPI.openFile(path)
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown error'
         console.error('Failed to open file:', error)
-        toast.error(t('toast.failedToOpenFile'), {
-          description: message,
-        })
+        toast.error(t('toast.failedToOpenFile'), { description: fileErrorText(t, error, path) })
       }
     },
     openUrl: async (url) => {

@@ -11,7 +11,8 @@ import { createTestHost } from '@/host/test'
 import { channelMinRole } from '../shared-app-host'
 import { HOST_UNAVAILABLE, HostFeatureUnavailableError } from '../hidden-methods'
 import { WEB_CLIENT_CAPABILITIES } from '../client-capabilities'
-import { isConnectionLoss, LEAVING_GRACE_MS, VIEW_ONLY_TOAST_ID } from '../create-web-host'
+import { isConnectionLoss } from '@/lib/file-error'
+import { LEAVING_GRACE_MS, VIEW_ONLY_TOAST_ID } from '../create-web-host'
 import { fakeNotificationApi, FakePage, setupHost } from './fakes'
 
 setupI18n()

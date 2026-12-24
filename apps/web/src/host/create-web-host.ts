@@ -67,6 +67,7 @@ import type { FileStat } from '@nexgile/shared/protocol'
 import { hostRoleAllows, peekAppHost } from '@/host'
 import { downloadBytes } from '@/lib/browser-download'
 import { isForbiddenRole } from '@/lib/feature-disabled'
+import { isConnectionLoss } from '@/lib/file-error'
 import { roleRefusalKey } from './role-refusal'
 import { isScreenCommand } from './screen-commands'
 import type { PlatformClient } from '@nexgile/platform-client'
@@ -122,12 +123,6 @@ export const VIEW_ONLY_TOAST_ID = 'cloud-view-only-refused'
 
 /** How long after `beforeunload` a lost connection counts as the page going away. */
 export const LEAVING_GRACE_MS = 3_000
-
-/** The client's errors for a connection that dropped or is not there (packages/server-core/src/transport/client.ts). */
-export function isConnectionLoss(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
-  return /^(Connection lost\b|Not connected \(channel: )/.test(message)
-}
 
 export interface CreateWebHostDeps {
   /** Makes the client (a test passes a fake). */
