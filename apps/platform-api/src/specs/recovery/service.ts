@@ -44,7 +44,7 @@ import { limitReached, type SpecsChangeActor, type SpecsContext } from '../store
 import { estimateOf, MEASURED_FROM, timeLeftOf } from './estimate.ts'
 import { tellEnded, tellPaused, type RecoveryNoticeEnv } from './notices.ts'
 import { areaName } from './plan.ts'
-import { countCreated, enqueueWork, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readMerges, sumDocuments, type DocumentRow } from './work-store.ts'
+import { countCreated, enqueueWork, featureNames, moveDocuments, readAnswerChats, readAreaChats, readAreaWork, readDocuments, readMerges, sumDocuments, type DocumentRow } from './work-store.ts'
 import { countAreas, deleteArea, insertAreas, insertRun, readActiveRun, readArea, readAreas, readCosts, readOrder, readRepositories, readRun, sumAreas, writeArea, writeOrder, writeRun, type AreaRow, type RunRow } from './store.ts'
 
 export const RECOVERY_FLAG = 'specs.recovery_runs'
@@ -196,12 +196,13 @@ export function parentsFirst<T extends Pick<DocumentRow, 'kind' | 'name' | 'pare
   return [...out]
 }
 
-/** What an area proposed, in the order in which it is created. */
+/** What an area proposed, in the order in which it is created. A parent that is nowhere is not said: the feature goes to the top. */
 export async function areaDocuments(tx: OrgTx, runId: string, areaId: string): Promise<RecoveryDocuments> {
   const own = (await readDocuments(tx, runId)).filter((d) => d.areaId === areaId)
   const chats = await readAnswerChats(tx, [...new Set(own.map((d) => d.messageId))])
   const names = await peopleOf(tx, [...chats.values()].map((c) => c.userId))
   const keep = new Map((await readMerges(tx, runId)).map((m) => [m.drop.name, m.keep.title]))
+  const there = await featureNames(tx, runId, [...new Set(own.flatMap((d) => d.parent ?? []))])
   return {
     items: parentsFirst(own)
       .slice(0, RECOVERY_LIMITS.areaDocuments)
@@ -209,7 +210,7 @@ export async function areaDocuments(tx: OrgTx, runId: string, areaId: string): P
         kind,
         name,
         title,
-        parent,
+        parent: parent !== null && there.has(parent) ? parent : null,
         created: documentId !== null,
         sameAs: kind === 'feature' ? (keep.get(name) ?? null) : null,
         chatId: chats.get(messageId)?.chatId ?? null,

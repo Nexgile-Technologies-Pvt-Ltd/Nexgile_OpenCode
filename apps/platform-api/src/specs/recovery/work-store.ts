@@ -9,7 +9,7 @@ import type { RecoveryMerge, RecoveryPath, RecoveryRunState } from '@nexgile/pla
 import type { TimedArea } from './estimate.ts'
 import { utcDay } from '../agent-jobs/limits.ts'
 import { titleKey } from '../work-items/extract.ts'
-import { uuidArray } from '../work-items/rules.ts'
+import { textArray, uuidArray } from '../work-items/rules.ts'
 
 export const RECOVERY_WORK_JOB = 'specs.recovery.work'
 /** Whoever works on a job moves its lease on this often, and it is over this long after the last time. */
@@ -183,6 +183,16 @@ const DOCUMENT = (tx: OrgTx) => tx.fragment`
 export async function readDocuments(tx: OrgTx, runId: string): Promise<DocumentRow[]> {
   return tx.named('specs.recovery.documents')<DocumentRow>`
     select ${DOCUMENT(tx)} from recovery_documents where org_id = ${tx.orgId} and run_id = ${runId} order by created_at, id`
+}
+
+/** Which of these names a feature has, or gets: one of the project, or one that any area of the run proposed. */
+export async function featureNames(tx: OrgTx, runId: string, names: readonly string[]): Promise<Set<string>> {
+  if (names.length === 0) return new Set()
+  const rows = await tx.named('specs.recovery.feature_names')<{ name: string }>`
+    select name from recovery_documents where org_id = ${tx.orgId} and run_id = ${runId} and kind = 'feature' and name = any(${textArray(names)}::text[])
+    union select d.name from spec_documents d join recovery_runs r on r.org_id = d.org_id and r.project_id = d.project_id
+    where r.org_id = ${tx.orgId} and r.id = ${runId} and d.spec_id is null and d.kind = 'feature' and d.name = any(${textArray(names)}::text[]) and d.deleted_at is null and d.retired_at is null`
+  return new Set(rows.map((r) => r.name))
 }
 
 /** What the areas of a run proposed, and what of it nobody created yet, in the areas that nothing works on any more (`ended`: the whole run). */

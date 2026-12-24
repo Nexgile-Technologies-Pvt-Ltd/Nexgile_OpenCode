@@ -1159,7 +1159,7 @@ describe('the page of a run (RPO-7.3)', () => {
     script = (t) => {
       if (t.place === 'merge') return { text: `\`\`\`json\n${JSON.stringify({ merges: [{ keep: 'billing', drop: 'late-fees', reason: 'Both say when a fee is due.' }] })}\n\`\`\`` }
       return t.place === 'src/area-01/'
-        ? { docs: [{ title: 'Invoice lines', name: 'invoice-lines', parent: 'invoices' }, { title: 'Invoice lines design', name: 'invoice-lines-design', type: 'system_design' }, { title: 'Invoices', name: 'invoices', parent: 'billing' }, { title: 'Late fees', name: 'late-fees' }] }
+        ? { docs: [{ title: 'Invoice lines', name: 'invoice-lines', parent: 'invoices' }, { title: 'Invoice lines design', name: 'invoice-lines-design', type: 'system_design' }, { title: 'Invoices', name: 'invoices', parent: 'billing' }, { title: 'Late fees', name: 'late-fees', parent: 'no-such-feature' }] }
         : { docs: [{ title: 'Billing', name: 'billing' }] }
     }
     const ids = await started(areasOf(2, 'alpha'))
@@ -1175,6 +1175,7 @@ describe('the page of a run (RPO-7.3)', () => {
   test('the documents of an area come in the order to create them, with whose they are and what is created', async () => {
     const ids = await twoAreas()
     const docs = await list(ids, 'src/area-01/')
+    // the last one names a parent that is neither in the project nor in the run: it goes to the top, and is not said to go under it
     expect(docs.map((d) => [d.name, d.parent, d.created, d.sameAs])).toEqual([
       ['invoices', 'billing', false, null],
       ['invoice-lines', 'invoices', false, null],
