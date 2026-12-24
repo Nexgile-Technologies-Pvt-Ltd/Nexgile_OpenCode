@@ -65,6 +65,13 @@ describe('what a list of addresses says', () => {
     expect(said(things, 'routes', [entry('GET /orders/new', 7), entry('DELETE /reports/old', 2)]).calls).toEqual([7, 0, 0, N, N])
   })
 
+  test('a route of everything below it is called by whatever is below, and a list from behind the gateway says nothing of it', () => {
+    const gateway = [route('ANY /mall-portal/**'), route('ANY /mall-demo/**'), route('GET /order/list'), route('GET /files/{*path}'), route('ANY /**')]
+    expect(said(gateway, 'routes', [entry('GET /mall-portal/order/list', 12), entry('POST /mall-portal/order/{…}/pay', 3)])).toEqual({ calls: [15, 0, 12, 0, N], matched: 2 })
+    expect(said(gateway, 'routes', [entry('GET /order/list', 12)])).toEqual({ calls: [N, N, 12, N, N], matched: 1 })
+    expect(said(gateway, 'routes', [entry('GET /shop/files/2026/logo.png', 2)]).calls).toEqual([0, 0, 0, 2, N])
+  })
+
   test('of a route without a word of its own nothing is said', () => {
     expect(said(things, 'routes', [entry('GET /reports/old', 1)]).calls).toEqual([0, 0, 1, N, N])
   })

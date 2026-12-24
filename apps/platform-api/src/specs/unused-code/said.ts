@@ -116,12 +116,21 @@ function wordsShared(route: readonly string[], call: readonly string[]): number 
   return words
 }
 
+/** Whether a call is of something below `route`, whatever a gateway puts before it. */
+const isBelow = (route: readonly string[], call: readonly string[]): boolean =>
+  literals(route) > 0 && call.some((_, from) => from + route.length <= call.length && route.every((part, i) => part === VALUE || part === call[from + i]))
+
 function ofRoutes(things: readonly Thing[], entries: readonly UsageEntry[]): Said {
   const routes = things.map((thing) => (thing.sort === 'route' ? readAddress(thing.name) : null))
   const byLast = new Map<string, number[]>()
-  routes.forEach((route, i) => route && push(byLast, route.parts.at(-1) ?? '', i))
+  const wide: number[] = []
+  routes.forEach((route, i) => {
+    if (route?.below) wide.push(i)
+    else if (route) push(byLast, route.parts.at(-1) ?? '', i)
+  })
   const calls = things.map(() => NOTHING_SAID)
   let matched = 0
+  let matchedWide = false
   for (const entry of entries) {
     const call = readAddress(entry.name)
     const last = call.parts.at(-1) ?? ''
@@ -138,11 +147,18 @@ function ofRoutes(things: readonly Thing[], entries: readonly UsageEntry[]): Sai
     // `/orders/new` is no call of `/orders/:id` where there is a route for it
     const most = Math.max(...whole.map((of) => of.words))
     meant.push(...whole.filter((of) => of.words === most).map((of) => of.at))
+    // `/shop/orders/list` is one of `/shop/**` too: the gateway has the one, the service behind it the other
+    for (const at of wide) {
+      if (!sameMethod(routes[at]!, call) || !isBelow(routes[at]!.parts, call.parts)) continue
+      meant.push(at)
+      matchedWide = true
+    }
     for (const at of meant) calls[at] = add(Math.max(calls[at]!, 0), entry.calls)
     if (meant.length > 0) matched++
   }
-  // of a route without a word of its own (`/`, `/:id`), nobody knows where it hangs
-  return { calls: calls.map((said, i) => (said === NOTHING_SAID && matched > 0 && routes[i] && literals(routes[i].parts) > 0 ? 0 : said)), matched }
+  // Of a route without a word of its own (`/`, `/:id`), nobody knows where it hangs. And a list that has no call of any `/shop/**`
+  // was written behind the gateway, where the `/shop` is gone: it says nothing of the others
+  return { calls: calls.map((said, i) => (said === NOTHING_SAID && matched > 0 && routes[i] && literals(routes[i].parts) > 0 && (!routes[i].below || matchedWide) ? 0 : said)), matched }
 }
 
 // ── coverage ─────────────────────────────────────────────────────────────────

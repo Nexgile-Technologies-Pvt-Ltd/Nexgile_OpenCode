@@ -86,7 +86,8 @@ awk '{ gsub(/"/, "", $6); sub(/\?.*/, "", $7); n[$6 "," $7]++ } END { for (k in 
 ```
 
 Numbers and ids inside an address may stay as they are: `/orders/1047` is a call of `/orders/:id`, and an email address in it becomes
-`{…}` too. Names that look like personal data are not taken over, and the page says how many.
+`{…}` too. A route of a gateway for everything below it, such as `/shop/**`, is called by each address below it. A list that was
+written behind the gateway, where the `/shop` is gone, says nothing about it. Names that look like personal data are not taken over, and the page says how many.
 
 | | At most |
 | --- | --- |

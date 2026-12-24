@@ -14,6 +14,9 @@ const UUID = /^\{?[0-9a-f]{8}-?(?:[0-9a-f]{4}-?){3}[0-9a-f]{12}\}?$/i
 /** A parameter as a framework or a gateway writes it: `:id`, `{id}`, `<int:id>`, `[id]`, `[...all]`, `*`, `$id`. */
 const PARAMETER = /^(?::.+|\{.*\}|<.*>|\(.*\)|\[.*\]|\*+.*|\$\{?\w+\}?)$/
 
+/** What stands at the end of a route for everything below it: `**`, `*`, `*rest`, `{*rest}`, `:rest*`, `[...rest]`, `<path:rest>`. */
+const EVERYTHING = /^(?:\*+\w*|\{\*\w+\}|\{\w+:\.[*+]\}|:\w+(?:[*+]|\(\.\*\))|\[{1,2}\.{3}\w+\]{1,2}|<path:\w+>|\(\.\*\))$/
+
 /** A part of an address that is a value, or stands for one. */
 export function isValue(part: string): boolean {
   if (part === VALUE || PARAMETER.test(part)) return true
@@ -60,11 +63,15 @@ export interface Address {
   method: string | null
   /** In small letters; `VALUE` for a parameter. */
   parts: string[]
+  /** A route of everything below `parts`, as a gateway has them (`/shop/**`). */
+  below: boolean
 }
 /** An address of the code (`GET /orders/:id`) or of a list, in parts that can be compared. */
 export function readAddress(name: string): Address {
   const [, method, path] = /^(?:([A-Z]+)\s+)?(.*)$/s.exec(name.trim())!
-  return { method: method && !/^(?:ANY|ALL|USE)$/.test(method) ? method : null, parts: addressParts(path!).map((part) => part.toLowerCase()) }
+  const parts = addressParts(path!).map((part) => part.toLowerCase())
+  const below = EVERYTHING.test(/([^/]*)\/*$/.exec(path!)![1]!)
+  return { method: method && !/^(?:ANY|ALL|USE)$/.test(method) ? method : null, parts: below ? parts.slice(0, -1) : parts, below }
 }
 
 /** Files that are run by their name. */
