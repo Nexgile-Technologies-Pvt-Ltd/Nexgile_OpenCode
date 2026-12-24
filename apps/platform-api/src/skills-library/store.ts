@@ -248,7 +248,8 @@ export async function insertVersion(
   tx: OrgTx,
   v: { skillId: string; version: number; objectId: string; sha256: string; sizeBytes: number; fileCount: number; scan: LibraryScanReport; review: LibraryReviewState; reviewedBy: string | null; publishedBy: string | null; publishedFrom: LibraryPublishedFrom },
 ): Promise<StoredVersion> {
-  const reviewedAt = v.review === 'pending' ? null : new Date()
+  // approved while review was off: nobody reviewed it, and a time without a person would read as "a former member"
+  const reviewedAt = v.review === 'approved' && v.publishedFrom.kind === 'nexgile' ? new Date() : null
   const rows = await tx.named('skills_library.version_insert')<VersionRow>`
     insert into library_skill_versions (org_id, skill_id, version, object_id, sha256, size_bytes, file_count, scan, review, reviewed_by, reviewed_at, published_by, published_from)
     values (${tx.orgId}, ${v.skillId}, ${v.version}, ${v.objectId}, ${v.sha256}, ${v.sizeBytes}, ${v.fileCount}, ${v.scan as never}::jsonb, ${v.review}, ${v.reviewedBy},

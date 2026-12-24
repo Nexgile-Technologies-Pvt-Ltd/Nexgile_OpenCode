@@ -284,7 +284,7 @@ function ReviewControls({ p }: { p: LibrarySkillViewProps }) {
       )}
       {p.confirmingDeprecate ? (
         <div role="group" aria-labelledby={`${id}-deprecate-question`} className="flex flex-col gap-2 rounded-md border border-destructive/40 p-3" data-library-deprecate-confirm="">
-          <p id={`${id}-deprecate-question`} className="text-label-sm">{t('specs.skillsLibrary.manage.deprecateQuestion', { name: skill.name })}</p>
+          <p id={`${id}-deprecate-question`} className="text-label-sm">{t(p.detail.target === 'specs_agent' ? 'specs.skillsLibrary.manage.deprecateQuestionSpecs' : 'specs.skillsLibrary.manage.deprecateQuestion', { name: skill.name })}</p>
           <div className="flex flex-wrap gap-2">
             <DangerButton onClick={p.onDeprecate} disabled={busy} aria-disabled={busy} data-library-deprecate-yes="">
               {p.busy?.kind === 'deprecate' ? t('specs.skillsLibrary.manage.deprecating') : t('specs.skillsLibrary.manage.deprecateConfirm')}
@@ -321,7 +321,7 @@ export function LibrarySkillView(p: LibrarySkillViewProps) {
         </div>
         <p className="break-words text-label-sm text-foreground/80">{skill.description || t('specs.skillsLibrary.noDescription')}</p>
         {skill.state === 'deprecated' && (
-          <p role="note" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-library-deprecated-note="">{t('specs.skillsLibrary.deprecatedNote')}</p>
+          <p role="note" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-library-deprecated-note="">{t(p.detail.target === 'specs_agent' ? 'specs.skillsLibrary.deprecatedNoteSpecs' : 'specs.skillsLibrary.deprecatedNote')}</p>
         )}
         {p.detail.target === 'specs_agent' && (
           <p className="text-label-sm text-foreground/70" data-library-specs-agent-note="">{t('specs.skillsLibrary.target.specsAgentSkillNote')}</p>

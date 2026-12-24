@@ -443,6 +443,10 @@ describe('the skill page', () => {
 
   test('SSK-4: a Specs agent skill has no installs and no For everyone; it says spec projects add it; Deprecate stays', () => {
     const html = skillView({ role: 'owner', detail: detail({ target: 'specs_agent' }) })
+    // nothing loads it in a workspace or a desktop app, so the question speaks of projects and their copies
+    const asking = textOf(skillView({ role: 'owner', confirmingDeprecate: true, detail: detail({ target: 'specs_agent' }) }))
+    expect(asking).toContain('No project can add it any more')
+    expect(asking).not.toContain('desktop apps at their next sync')
     expect(html).not.toContain('data-library-installs')
     expect(html).not.toContain('data-library-for-everyone')
     expect(html).toContain('data-library-deprecate=""')

@@ -54,8 +54,8 @@ With Nexgile Cloud, a skill can be shared with your whole organisation through i
 
 - **Publish:** on a skill's page, press **Publish to organisation** (signed in to Nexgile Cloud in **Settings → Account**;
   with several organisations, pick one). Each publish is a new version, named by the skill's folder. The library checks
-  the folder (at most 200 files and 10 MB, no symbolic links, a `SKILL.md` whose `name` is the folder's name, no
-  secrets), scans it, and usually waits for an Admin to approve it.
+  the folder (at most 200 files and 10 MB, no symbolic links, a `SKILL.md` with a `name`, a folder name of lower-case
+  letters, digits and dashes, no secrets), scans it, and usually waits for an Admin to approve it.
 - **Load:** **Settings → Skills → Organisation skills** lists one Skills Library entry per organisation of your cloud
   account. Its approved skills that are *for everyone*, or that you installed with **Install for me** under the entry,
   load as organisation skills (above workspace and personal skills), at start, every six hours and on **Sync now**.

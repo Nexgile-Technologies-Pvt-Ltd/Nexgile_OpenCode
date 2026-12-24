@@ -92,9 +92,9 @@ describe('Publish to organisation in a cloud workspace', () => {
 
   test('each refusal in the page\'s words, never the API\'s English message', async () => {
     const cases: Array<[unknown, Record<string, unknown>]> = [
-      [apiError(422, 'bundle_invalid', { rule: 'name_mismatch', file: 'SKILL.md' }), { code: 'bundle_invalid', rule: 'name_mismatch', file: 'SKILL.md', message: 'Not published: the name in SKILL.md must be the folder\'s name (SKILL.md).' }],
-      [apiError(422, 'bundle_invalid', { rule: 'secret', file: 'notes/.env', line: 3, secretRule: 'aws-access-key' }), { code: 'bundle_invalid', rule: 'secret', file: 'notes/.env', message: 'Not published: a file holds what looks like a secret (notes/.env).' }],
-      [apiError(422, 'bundle_invalid', { rule: 'something-new' }), { code: 'bundle_invalid', rule: 'tar', message: 'Not published: the folder could not be packed or read.' }],
+      [apiError(422, 'bundle_invalid', { rule: 'name_mismatch', file: 'SKILL.md' }), { code: 'bundle_invalid', rule: 'name_mismatch', file: 'SKILL.md', message: 'the name in SKILL.md must be the folder\'s name (SKILL.md).' }],
+      [apiError(422, 'bundle_invalid', { rule: 'secret', file: 'notes/.env', line: 3, secretRule: 'aws-access-key' }), { code: 'bundle_invalid', rule: 'secret', file: 'notes/.env', message: 'a file holds what looks like a secret (notes/.env).' }],
+      [apiError(422, 'bundle_invalid', { rule: 'something-new' }), { code: 'bundle_invalid', rule: 'tar', message: 'the folder could not be packed or read.' }],
       [apiError(422, 'bundle_too_large'), { code: 'bundle_too_large', message: t('specs.skillsLibrary.errors.bundleTooLarge') }],
       [apiError(422, 'scan_blocked', { findings: [{ ruleId: 'curl-pipe-shell', file: 'install.sh', line: 4 }, { ruleId: 'eval', file: 'run.js', line: 0 }] }), { code: 'scan_blocked', message: t('specs.skillsLibrary.errors.scanBlocked'), findings: ['curl-pipe-shell (install.sh:4)', 'eval (run.js)'] }],
       [apiError(403, 'feature_disabled'), { code: 'feature_disabled', message: t('specs.skillsLibrary.errors.disabled') }],

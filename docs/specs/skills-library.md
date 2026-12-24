@@ -17,8 +17,9 @@ operating it is [`docs/runbooks/specs-skills-library.md`](../runbooks/specs-skil
 
 ## Publishing
 
-Each publish is a new version of the skill, named by its folder (the `name` in `SKILL.md`'s front matter must be the
-folder's name). Editors, Admins and Owners publish; the view-only role cannot.
+Each publish is a new version of the skill, named by its folder. A skill may have a display name, such as "Night Report":
+the published `SKILL.md` carries the folder's name (`night-report`) instead, and your own file stays as it is. Editors, Admins
+and Owners publish; the view-only role cannot.
 
 - **From the desktop app:** open the skill's page (a workspace, folder or personal skill) and press **Publish to
   organisation**. With more than one organisation, pick which. The app packs the folder and sends it with the cloud
@@ -32,7 +33,7 @@ The page answers with the version and whether it waits for review, or why it was
 
 | Refusal | What to do |
 | --- | --- |
-| **bundle_invalid** with a rule | Fix what the rule names: a symbolic link, a path that starts with `/` or uses `..`, no `SKILL.md`, a name that is not the folder's, more than 200 files, more than 10 MB, or a file that looks like it holds a secret (the file and line are named, never the value). |
+| **bundle_invalid** with a rule | Fix what the rule names: a symbolic link, a path that starts with `/` or uses `..`, no `SKILL.md`, a folder name with other than lower-case letters, digits and dashes, more than 200 files, more than 10 MB, or a file that looks like it holds a secret (the file and line are named, never the value). |
 | **bundle_too_large** | The folder is over 10 MB: remove large files. |
 | **scan_blocked** | The security scan found high findings and the organisation blocks them: fix the files the list names. |
 | **feature_disabled** | The organisation's Skills Library is turned off (the runbook's kill switch). |

@@ -4,7 +4,7 @@
  * archive that breaks it, with the rule a person can act on. Unpacking writes only inside the target folder.
  */
 import { afterAll, describe, expect, it } from 'bun:test';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { gzipSync } from 'zlib';
@@ -14,6 +14,7 @@ import {
   fileIsExecutable,
   LibraryBundleError,
   packLibraryBundle,
+  packSkillFolder,
   readLibraryBundle,
   sha256Hex,
   unpackLibraryBundle,
@@ -240,5 +241,36 @@ describe('unpackLibraryBundle', () => {
     const dir = join(tempDir(), 'x');
     expect(() => unpackLibraryBundle({ files: [{ path: '../outside.md', bytes: enc.encode('x'), executable: false }] }, dir)).toThrow();
     expect(existsSync(join(dir, '..', 'outside.md'))).toBe(false);
+  });
+});
+
+describe('packing a folder', () => {
+  const folder = (text: string) => {
+    const dir = join(tempDir(), 'night-report');
+    mkdirSync(dir);
+    writeFileSync(join(dir, 'SKILL.md'), text);
+    return dir;
+  };
+  const packed = (text: string, name = 'night-report') => readLibraryBundle(packSkillFolder(folder(text), name)).files.find(f => f.path === 'SKILL.md')!;
+
+  it('a skill with a display name is packed under its folder\'s name; nothing else of the file changes, and the folder stays as it is', () => {
+    const text = '---\r\ndescription: "Name: a report"\nname: "Night Report"\nrequiredSources:\n  - bench\n---\n\n# Night Report\n\nname: stays\n---\n';
+    const dir = folder(text);
+    const tar = packSkillFolder(dir, 'night-report');
+    const bundle = readLibraryBundle(tar);
+    expect(bundle.name).toBe('night-report');
+    expect(new TextDecoder().decode(bundle.files[0]!.bytes)).toBe(text.replace('name: "Night Report"', 'name: night-report'));
+    expect(readFileSync(join(dir, 'SKILL.md'), 'utf8')).toBe(text);
+  });
+
+  it('a file that names its folder is packed byte for byte, and a name that YAML reads as a number is quoted', () => {
+    const text = '---\nname: night-report\ndescription: x\n---\n';
+    expect(new TextDecoder().decode(packed(text).bytes)).toBe(text);
+    expect(new TextDecoder().decode(packed('---\nname: Two\ndescription: x\n---\n', '2027').bytes)).toContain('name: "2027"\n');
+  });
+
+  it('still refuses a folder that no library can name, and a file without a name', () => {
+    expect(() => packSkillFolder(folder('---\nname: Night Report\n---\n'), 'Night_Report')).toThrow(LibraryBundleError);
+    expect(() => packSkillFolder(folder('---\ndescription: x\n---\n'), 'night-report')).toThrow('no front matter with a name');
   });
 });

@@ -326,12 +326,30 @@ export function fileIsExecutable(mode: number, bytes: Uint8Array, platform: Node
 }
 
 /**
+ * `SKILL.md` with the folder's name as its `name`. A skill that the agent makes in the app has a display name ("Night
+ * Report"), and a library names a skill by its folder, so publishing one was refused as `name_mismatch`. Only the
+ * `name` line changes; a file whose name cannot be set that way is left as it is, for `readLibraryBundle` to refuse.
+ */
+export function namedAsFolder(skillMd: Uint8Array, name: string): Uint8Array {
+  const text = decoder.decode(skillMd);
+  const parsed = parseSkillMd(text);
+  if (!parsed.valid || !parsed.name || parsed.name === name || !SKILL_NAME_PATTERN.test(name)) return skillMd;
+  const end = text.indexOf('\n---', 3);
+  if (end === -1) return skillMd;
+  for (const value of [name, `"${name}"`]) {
+    const next = text.slice(0, end).replace(/^name:.*$/m, `name: ${value}`) + text.slice(end);
+    if (parseSkillMd(next).name === name) return new TextEncoder().encode(next);
+  }
+  return skillMd;
+}
+
+/**
  * A skill folder on disk as its canonical bundle (`skills:publishToLibrary` on the desktop, `skills:exportBundle` on a
  * runner): every regular file under `dir`, with its executable bit. Refuses, as `readLibraryBundle` would, a link
  * (`symlink`), a device or FIFO (`file_type`), more than LIBRARY_BUNDLE_MAX_FILES files or more than
  * LIBRARY_BUNDLE_MAX_BYTES (stopping as soon as the folder passes either, before reading the rest), and then checks the
  * bundle it made with `readLibraryBundle` (SKILL.md and its name), so nothing is sent that the library would refuse
- * for its shape.
+ * for its shape. The packed SKILL.md carries the folder's name (`namedAsFolder`); the folder on disk stays as it is.
  */
 export function packSkillFolder(dir: string, name: string): Uint8Array {
   const files: Array<{ path: string; bytes: Uint8Array; executable: boolean }> = [];
@@ -351,7 +369,7 @@ export function packSkillFolder(dir: string, name: string): Uint8Array {
       if (files.length + 1 > LIBRARY_BUNDLE_MAX_FILES) throw new LibraryBundleError('too_many_files', `The skill has more than ${LIBRARY_BUNDLE_MAX_FILES} files.`);
       total += stat.size;
       if (total > LIBRARY_BUNDLE_MAX_BYTES) throw new LibraryBundleError('too_large', `The skill's files are past the ${LIBRARY_BUNDLE_MAX_BYTES} byte limit.`);
-      const bytes = readFileSync(full);
+      const bytes = rel === 'SKILL.md' ? namedAsFolder(readFileSync(full), name) : readFileSync(full);
       files.push({ path: rel, bytes, executable: fileIsExecutable(stat.mode, bytes) });
     }
   };
