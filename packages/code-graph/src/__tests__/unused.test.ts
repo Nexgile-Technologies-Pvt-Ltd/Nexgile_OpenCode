@@ -197,3 +197,53 @@ describe.if(hasNode)('Go files that only some builds have', () => {
     expect(answer.found.map(one => one.name)).toEqual(['forgotten.go', 'leftFromLinux'])
   }, 60_000)
 })
+
+describe.if(hasNode)('a Java service whose objects are written as JSON', () => {
+  const shop = join(temp, 'shop')
+  const SYSTEM: Record<string, string> = {
+    'pom.xml': '<project><modelVersion>4.0.0</modelVersion><groupId>shop</groupId><artifactId>shop</artifactId><version>1</version></project>\n',
+    'src/main/java/shop/Brand.java': `package shop;
+
+import java.util.List;
+import java.util.Map;
+
+public class Brand {
+    private String logo;
+    private boolean isShown;
+    private List<String> names;
+    private static String table;
+
+    public String getLogo() { return logo; }
+    public void setLogo(String logo) { this.logo = logo; }
+    public boolean isShown() { return isShown; }
+    public List<String> getNames() { return names; }
+    public static String getTable() { return table; }
+    public String getOldestName() { return names.get(0); }
+    private void forgetNames() { names = null; }
+}
+`,
+    'src/main/java/shop/BrandController.java': `package shop;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class BrandController {
+    @GetMapping("/brand")
+    public Brand brand() { return new Brand(); }
+}
+`,
+  }
+
+  it('the methods that only read or set a field are not claimed, nor is an import, but others are', async () => {
+    for (const [file, text] of Object.entries(SYSTEM)) {
+      mkdirSync(dirname(join(shop, file)), { recursive: true })
+      writeFileSync(join(shop, file), text)
+    }
+    const shopStore = join(temp, 'shop-store')
+    expect(build({ root: shop, store: shopStore }).last.type).toBe('done')
+    const answer = JSON.parse((await ask(shopStore, shop, [['unused', {}]]))[0]!) as UnusedCode
+    // no library asks an object for what belongs to its class, and `oldestName` is no field
+    expect(answer.found.map(one => [one.name, one.what])).toEqual([['getTable', 'method'], ['getOldestName', 'method'], ['forgetNames', 'method']])
+  }, 60_000)
+})

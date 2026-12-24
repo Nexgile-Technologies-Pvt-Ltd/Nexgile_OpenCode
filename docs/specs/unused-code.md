@@ -43,10 +43,12 @@ together while the code runs, or that is only in the data of the real database, 
 A Go file that only some builds have (`scanner_darwin.go`, or one that begins with `//go:build`) is not listed either, since another
 build uses it.
 
-Triggers, tables and paragraphs of a COBOL program are never listed. A look takes seconds for a small repository and a minute or two for
-one of thousands of files; the page waits for it and shows what it found. A repository with more than 50,000 files, or one whose files
-take longer than a minute to search, is looked at in part, and the page says so. Files of any size are searched, the
-largest last; pictures and programs are not.
+Triggers, tables and paragraphs of a COBOL program are never listed. Neither are lines that import something, nor, in Java,
+Groovy and PHP, the methods that only read or set a field of an object (`getLogo`, `setLogo` for `logo`): libraries that write an
+object as JSON, fill a form or read a row of the database call them by the name of the field. A look takes seconds for a small
+repository and a minute or two for one of thousands of files; the page waits for it and shows what it found. A repository with
+more than 50,000 files, or one whose files take longer than a minute to search, is looked at in part, and the page says so. Files
+of any size are searched, the largest last; pictures and programs are not.
 
 ## Say what production called
 

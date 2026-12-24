@@ -13,6 +13,10 @@
  * `startable` is what a list of calls can name and is not claimed: the routes, jobs, programs and routines. Nothing in the code
  * can say whether a route is still asked for or a job still runs (`used` false).
  *
+ * A line that imports something is no code that runs, and is not listed. Neither is a method that only reads or sets a field of
+ * its object where libraries find it by the field's name (`BY_FIELD`): the graph has no caller for `getLogo`, and every answer
+ * in JSON runs it.
+ *
  * Names, files and lines only, never source. `hidden` are positions in the graph's list of files, as in `uses.cjs`: what a
  * hidden file uses is used, and the file is not named.
  */
@@ -62,6 +66,9 @@ const GO_PLATFORM = /_(?:aix|android|darwin|dragonfly|freebsd|illumos|ios|js|lin
 const GO_CONDITION = /^\/\/(?:go:build| ?\+build) /m
 /** `function name(` that is a statement. Elsewhere it is a value, used where it stands: `return function name(`. */
 const DECLARED = /^\s*(?:export\s+(?:default\s+)?)?(?:async\s+)?function\b/
+/** Languages whose libraries for JSON, forms, templates and databases read and fill an object by `getLogo`, `isLogo` and `setLogo`. */
+const BY_FIELD = new Set(['java', 'groovy', 'php'])
+const ACCESSOR = /^(?:get|set|is)([A-Z0-9_].*)$/
 /** Words that start what comes after them. */
 const RUNS = /\b(?:call|exec|execute|begin|perform|run|submit|start)\s+(?:["\w$#]+\.)*"?$/i
 
@@ -212,9 +219,21 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
     const line = linesOf.get(node.filePath)[node.startLine - 1] ?? ''
     return /\bfunction\b/.test(line) && !DECLARED.test(line)
   }
+  const fieldsOf = new Map()
+  /** `getLogo` of a class with a field `logo`. What belongs to the class itself (`static`) no library asks an object for. */
+  const isAccessor = node => {
+    const said = node.kind === 'method' && !node.isStatic && BY_FIELD.has(node.language) ? ACCESSOR.exec(node.name) : null
+    if (said === null) return false
+    const over = graph.getIncomingEdgesTo([node.id], ['contains']).map(link => link.source)
+    return over.some(id => {
+      if (!fieldsOf.has(id)) fieldsOf.set(id, new Set([...graph.getNodesByIds(graph.getOutgoingEdgesFrom([id], ['contains']).map(link => link.target)).values()].filter(part => ['field', 'property', 'variable'].includes(part.kind)).map(part => lower(part.name).replace(/[$_]/g, ''))))
+      const name = lower(said[1]).replace(/_/g, '')
+      return fieldsOf.get(id).has(name) || fieldsOf.get(id).has(`is${name}`)
+    })
+  }
   const claimed = [
     ...files.map(file => ({ file: file.filePath, names: file.symbols.map(symbol => symbol.name), node: null, why: 'file_alone' })),
-    ...report.entries.filter(({ node }) => seen(node) && !isOurs(node) && !isTest(node.filePath) && !alone.has(node.filePath) && !isValue(node) && !hasOtherBuild(node))
+    ...report.entries.filter(({ node }) => seen(node) && !isOurs(node) && !isTest(node.filePath) && !alone.has(node.filePath) && node.kind !== 'import' && !isValue(node) && !isAccessor(node) && !hasOtherBuild(node))
       .map(({ node, reason }) => ({ file: node.filePath, names: [node.name], node, why: reason ? 'never_sent' : node.isExported ? 'open_unused' : 'nothing_uses' })),
   ]
 
