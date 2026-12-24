@@ -39,6 +39,7 @@ import { checkTurnRules } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolDeps } from './define.ts'
 import { authorizeAction, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf } from './lookup.ts'
+import { documentText } from './answer-markers.ts'
 import { checkedEvidence, checkedNamedSources, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedItems, namedSourcesOn, refusingSources, SOURCES_OFF_NOTE, sourcesNote, STATES_OFF_NOTE, uncheckedNote } from './named-sources.ts'
 import { firstFoundForm, quoteForms } from './quote-forms.ts'
 import { refusingRuleIds, suggestedRuleIds, type SuggestedRuleIds } from './rule-ids.ts'
@@ -46,9 +47,12 @@ import { changeActorOf, suggestionsEnvOf } from './services.ts'
 
 export const suggestSpecChangeTool = defineSpecsTool(
   'suggest_spec_change',
-  async (deps, input, ctx) => {
-    const orgs = await organisationsOf(deps, ctx, input.organisation)
-    const found = await findOne(deps, ctx, orgs, 'suggest_spec_change', `The document ${input.document}`, (tx) => findVisibleDocument(deps, tx, ctx.actor, input.document))
+  async (deps, given, ctx) => {
+    const orgs = await organisationsOf(deps, ctx, given.organisation)
+    const found = await findOne(deps, ctx, orgs, 'suggest_spec_change', `The document ${given.document}`, (tx) => findVisibleDocument(deps, tx, ctx.actor, given.document))
+    const kind: string = found.hit.kind
+    const { text, said: markers } = documentText(given.text ?? '', kind === 'knowledge')
+    const input = given.text === undefined ? given : { ...given, text }
     const where = await inOrg(deps, ctx, found.org, 'suggest_spec_change', async (tx) => {
       await authorizeAction(deps, tx, ctx.actor, 'document.suggest', { projectId: found.hit.projectId, documentId: found.hit.id })
       const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null; name: string | null; sizeBytes: number }>`
@@ -120,6 +124,7 @@ export const suggestSpecChangeTool = defineSpecsTool(
       named.length > 0 && !sourcesKept ? SOURCES_OFF_NOTE : '',
       evidence.length > 0 && !evidenceKept ? EVIDENCE_OFF_NOTE : '',
       states.kept ? '' : STATES_OFF_NOTE,
+      markers,
     ].join('')
     return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested ${what} to the ${found.hit.kind} document; it waits for a person to accept it${resolves}: ${url}${said ? `.${said}` : ''}` }
   },

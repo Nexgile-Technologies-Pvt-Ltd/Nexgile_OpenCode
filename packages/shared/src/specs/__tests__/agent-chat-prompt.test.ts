@@ -79,6 +79,7 @@ import {
   extractAgentChatProposals,
   parseAgentChatCitations,
   removeAgentChatMarkers,
+  withoutAnswerMarkers,
   renderAgentChatAnswers,
   renderAgentChatQuestions,
   renderAgentChatTurn,
@@ -226,6 +227,21 @@ describe('removeAgentChatMarkers', () => {
     const drop = `[doc:${DOC2}#x]`;
     expect(removeAgentChatMarkers(`A ${drop}. B ${keep}. C${drop}`, new Set([drop]))).toBe(`A. B ${keep}. C`);
     expect(removeAgentChatMarkers('unchanged [doc:x]', new Set())).toBe('unchanged [doc:x]');
+  });
+});
+
+describe('withoutAnswerMarkers', () => {
+  const code = '[code:acme/app/src/lock.ts:42]';
+  it('takes the markers out of the text of a document, with what stood around them', () => {
+    const markdown = [`- REQ-LOC-001: Five wrong passwords lock the account. \`${code}\``, `- One is enough ${code}, [doc:${DOC}]; then it says so (${code}, \`[kb:${DOC2}#Rules]\`).`, '', 'Sources:', `- ${code}`, '- The handbook'].join('\n');
+    expect(withoutAnswerMarkers(markdown)).toEqual({
+      text: ['- REQ-LOC-001: Five wrong passwords lock the account.', '- One is enough; then it says so.', '', 'Sources:', '- The handbook'].join('\n'),
+      taken: 6,
+    });
+    expect(withoutAnswerMarkers('It waits for [item:NC-12].')).toEqual({ text: 'It waits for NC-12.', taken: 1 });
+  });
+  it("leaves fenced code and brackets that are the text's own", () => {
+    for (const text of [`\`\`\`\n${code}\n\`\`\``, 'Write [doc:<id>#<heading>], [code:nothing] or [file:readme].', 'No marker at all']) expect(withoutAnswerMarkers(text)).toEqual({ text, taken: 0 });
   });
 });
 

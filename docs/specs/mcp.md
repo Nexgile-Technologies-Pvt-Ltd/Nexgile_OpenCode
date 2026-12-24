@@ -1550,7 +1550,8 @@ person creates the document, each top-level section becomes one suggestion with 
 spec's goes into its first document: requirements, design for design-first, the bug report for a bugfix; that document,
 a system design document and a feature document start with their title only, so the sections are their own; a title that
 `markdown` begins with is left out), and a note gets it as its whole
-text. `sources` (TRC-1) are as in [`suggest_spec_change`](#suggest_spec_change), for places of `markdown`: they are
+text. The markers of an answer (`[code:…]`, `[doc:…]` and the others) are taken out of `markdown`, but for a note's, and the
+answer says so: they are links in the chat only. `suggest_spec_change` does the same with its `text`. `sources` (TRC-1) are as in [`suggest_spec_change`](#suggest_spec_change), for places of `markdown`: they are
 checked now and again when the person presses **Create**, and go with the suggestion of their section; a note has none
 (`invalid_input`). Proposing a document of the same type and name again in one answer replaces the earlier proposal. `evidence` (RUL-1) is as there, for rules of `markdown`; ids in a new feature that were given before in
 the project become the next numbers, in the text and in the evidence, and the answer says which. In a chat that follows a run

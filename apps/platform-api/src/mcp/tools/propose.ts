@@ -140,6 +140,7 @@ import type { McpOrganisation } from '../store.ts'
 import { refuseSecrets } from './create-knowledge-note.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedSourcesOn, sourcesRefused, SOURCES_OFF_NOTE, STATES_OFF_NOTE, uncheckedNote, withoutEvidenceNote } from './named-sources.ts'
+import { documentText } from './answer-markers.ts'
 import { requireFeatureTests } from './list-test-cases.ts'
 import { ownRuleIds, renumberedNote, ruleIdsOn } from './rule-ids.ts'
 import { authorizeAction, documentPlaceOf, documentUrl, findSpec, inOrg, noteScope, organisationsOf } from './lookup.ts'
@@ -504,13 +505,15 @@ async function keepInCommonList(deps: McpToolDeps, tx: OrgTx, turn: AgentTurnRef
 
 export const proposeDocumentTool = defineSpecsTool(
   'propose_document',
-  async (deps, input, ctx) => {
+  async (deps, given, ctx) => {
+    const { text: markdown, said: markers } = documentText(given.markdown, given.type === 'note')
+    const input = { ...given, markdown }
     const place = await turnPlace(deps, ctx, 'propose_document')
     if (place.turn.automation) return createDesign(deps, ctx, place, input)
     const asked = await askedDocument(deps, ctx, place, input)
     const proposed = await propose(deps, ctx, 'propose_document', place, asked.check, async (tx, made) => {
       await keepInCommonList(deps, tx, place.turn, made)
-      return asked.said()
+      return asked.said() + markers
     })
     // the epic BRN (#615): links off the default branch, told at once
     const problems = await linksOfDesign(deps, ctx, place, input)
@@ -520,7 +523,8 @@ export const proposeDocumentTool = defineSpecsTool(
   },
   {
     // RPO-8: what the call would be refused for, and links that lead nowhere, while the agent can still correct them
-    async beforeHold(deps, input, ctx) {
+    async beforeHold(deps, given, ctx) {
+      const input = { ...given, markdown: documentText(given.markdown, given.type === 'note').text }
       const place = await turnPlace(deps, ctx, 'propose_document')
       requireDesign(input)
       const asked = await askedDocument(deps, ctx, place, input)

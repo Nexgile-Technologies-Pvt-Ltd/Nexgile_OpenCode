@@ -448,6 +448,24 @@ describe('propose_document', () => {
   })
 })
 
+test("the markers of an answer are taken out of a document's text, and the agent is told to name the lines as evidence", async () => {
+  const projectId = await aProject()
+  const turn = await aTurn(projectId)
+  const marker = '[code:octo-org/alpha/src/billing/refund.ts:2]'
+  const markdown = `## Requirements\n\n- REQ-BIL-001: Refunds over 500 need approval. \`${marker}\`\n- REQ-BIL-002: Every other refund is paid at once ${marker}.\n`
+  const made = await tool(turn, 'propose_document', { type: 'feature', title: 'Billing', summary: 'From the code', markdown, evidence: [evidence('REQ-BIL-001')] })
+  expect(said(made)).toContain('2 markers such as [code:…] were taken out of the text: they work in your answer only. Name the lines of code as evidence, and other sources as sources.')
+  expect((await proposalsOf(turn))[0]!.markdown).toBe('## Requirements\n\n- REQ-BIL-001: Refunds over 500 need approval.\n- REQ-BIL-002: Every other refund is paid at once.\n')
+  const { documentId, suggestionIds } = await create(turn, 'p1')
+  for (const id of suggestionIds) await accept(id)
+  const change = await tool(await aTurn(projectId), 'suggest_spec_change', { document: documentId, kind: 'insert', at: 'end', text: `- REQ-BIL-003: A refund is paid once. ${marker}`, note: 'One more rule' })
+  expect(said(change)).toContain('A marker such as [code:…] was taken out of the text')
+  await accept(change.structuredContent.suggestion.id)
+  const text = await markdownOf(documentId)
+  expect(text).toContain('REQ-BIL-003: A refund is paid once.')
+  expect(text).not.toContain('[code:')
+})
+
 describe('suggest_spec_change', () => {
   const RULES = FEATURE('REQ-BIL-001: Refunds over 500 need approval.', 'REQ-BIL-002: Every other refund is paid at once.')
   const change = (document: string, over: Record<string, unknown> = {}) => ({ document, kind: 'replace', quote: { exact: 'REQ-BIL-001: Refunds over 500 need approval.' }, text: 'REQ-BIL-001: Refunds over 500 euros need approval.', note: 'As the code says', evidence: [evidence('REQ-BIL-001')], ...over })
