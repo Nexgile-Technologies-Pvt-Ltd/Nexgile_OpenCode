@@ -9,7 +9,8 @@ import type { RecoveryMerge, RecoveryPath, RecoveryRunState } from '@nexgile/pla
 import type { TimedArea } from './estimate.ts'
 import { utcDay } from '../agent-jobs/limits.ts'
 import { titleKey } from '../work-items/extract.ts'
-import { textArray, uuidArray } from '../work-items/rules.ts'
+import { uuidArray } from '../work-items/rules.ts'
+import { textArray } from '../../modules/oauth/clients.ts'
 
 export const RECOVERY_WORK_JOB = 'specs.recovery.work'
 /** Whoever works on a job moves its lease on this often, and it is over this long after the last time. */
