@@ -37,11 +37,24 @@ export async function standingSignatures(tx: OrgTx, documentIds: readonly string
   return new Map([...Map.groupBy(rows, (r) => r.documentId)].map(([id, list]) => [id, list.map((r) => printed(r, id)!)]))
 }
 
-/** The signatures given on these versions, by version, those of withdrawn approvals too. */
+/**
+ * The signatures of the text of these versions, by version, those of withdrawn approvals too. By its sum: each approval
+ * stores a version of its own, so the people who signed one text each have another one.
+ */
 export async function versionSignatures(tx: OrgTx, versionIds: readonly string[]): Promise<Map<string, PrintedSignature[]>> {
   if (versionIds.length === 0) return new Map()
-  const rows = byTime(await signaturesWhere(tx, tx.fragment`g.version_id = any(${uuidArray(versionIds)}::uuid[])`))
-  return new Map([...Map.groupBy(rows, (r) => r.versionId)].map(([id, list]) => [id, list.map((r) => printed(r, r.documentId)!)]))
+  const ids = uuidArray(versionIds)
+  const versions = await tx.named('specs.signatures.versions')<{ id: string; documentId: string; sha256: string }>`
+    select id::text, document_id::text as "documentId", markdown_sha256 as sha256 from spec_document_versions where org_id = ${tx.orgId} and id = any(${ids}::uuid[])`
+  const rows = byTime(
+    await signaturesWhere(tx, tx.fragment`exists (select 1 from spec_document_versions v where v.org_id = g.org_id and v.id = any(${ids}::uuid[]) and v.document_id = g.document_id and v.markdown_sha256 = g.text_sha256)`),
+  )
+  return new Map(
+    versions.flatMap((v) => {
+      const list = rows.filter((r) => r.documentId === v.documentId && r.sha256 === v.sha256)
+      return list.length === 0 ? [] : [[v.id, list.map((r) => printed(r, r.documentId)!)] as const]
+    }),
+  )
 }
 
 /** Who signed, as it is printed: a guest with their mail domain, a deputy with whom they signed for. */
@@ -74,7 +87,10 @@ export const signatureGroup = (title: string | null, signatures: readonly Printe
 
 const sumOf = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
 
-/** `markdown` with its signatures in a section at the end; as it is without any. `variant`: what is shown of it (SCP-10). */
+/**
+ * `markdown` with its signatures in a section at the end; as it is without any. `variant`: what is shown of it (SCP-10). A
+ * cell has one line: a published page and a PDF are made from this text, and an element of HTML is text there.
+ */
 export function withSignatures(markdown: string, signatures: readonly PrintedSignature[] | undefined, t: Translate, variant: { name: string; markdown: string } | null = null): string {
   const shown = variant?.markdown ?? markdown
   if (!signatures?.length) return shown
@@ -84,7 +100,7 @@ export function withSignatures(markdown: string, signatures: readonly PrintedSig
     '---',
     `## ${t('specs.signatures.file.title')}`,
     t('specs.signatures.file.intro'),
-    `${table([...columns(t), t('specs.signatures.file.signed')], signatures.map((s) => [...cells(s, t).map(words), textWords(s, sha256, variant?.name ?? null, t).map(words).join('<br>')]))}\n`,
+    `${table([...columns(t), t('specs.signatures.file.signed')], signatures.map((s) => [...cells(s, t).map(words), textWords(s, sha256, variant?.name ?? null, t).map(words).join(' · ')]))}\n`,
   ].join('\n\n')
 }
 

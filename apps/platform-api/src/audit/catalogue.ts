@@ -2918,7 +2918,7 @@ export const AUDIT_ACTIONS = {
   'specs.question_set.answered': {
     targetType: 'question_set',
     details: z.strictObject({ project_id: Uuid, again: z.boolean() }),
-    description: 'A person who was asked answered all their questions of a set; `again`: they had before, and others were added since.',
+    description: 'A person who was asked answered all their questions of a set; `again`: they had before, and others were added since, or they changed an answer.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', again: false },
   },
   'specs.question_set.closed': {
@@ -3176,9 +3176,9 @@ export const AUDIT_ACTIONS = {
   },
   'specs.phase.approved': {
     targetType: 'approval',
-    details: z.strictObject({ specId: Uuid, phase: SpecPhase, versionId: Uuid }),
-    description: "A spec's phase is approved (its open approvals reached the policy's count): the document is locked at the version named.",
-    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', versionId: '01a2273d-97a2-7000-9e62-918f72541c99' },
+    details: z.strictObject({ specId: Uuid, phase: SpecPhase, versionId: Uuid, people: Count.optional() }),
+    description: "A spec's phase is approved (its open approvals reached the policy's count): the document is locked at the version named; `people` approved it.",
+    sample: { specId: '01a2273d-97a2-7000-9e62-918f72541c97', phase: 'requirements', versionId: '01a2273d-97a2-7000-9e62-918f72541c99', people: 2 },
   },
   'specs.phase.approval_withdrawn': {
     targetType: 'approval',

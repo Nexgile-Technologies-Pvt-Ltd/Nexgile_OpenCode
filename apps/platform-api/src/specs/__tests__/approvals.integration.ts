@@ -261,7 +261,7 @@ describe('approve', () => {
       ['specs.phase.approval_added', 'person', P.admin.userId, 'approval.changed', reqId],
       ['specs.phase.approved', 'person', P.admin.userId, 'approval.changed', reqId],
     ])
-    expect(rows[1]!.data).toEqual({ specId: spec.id, phase: 'requirements', versionId: out.approval!.versionId })
+    expect(rows[1]!.data).toEqual({ specId: spec.id, phase: 'requirements', versionId: out.approval!.versionId, people: 1 })
     expect(rows[0]!.data).toEqual({ specId: spec.id, phase: 'requirements', approvalId: out.approval!.id, versionId: out.approval!.versionId, count: 1, required: 1 })
     const audit = (await w.t.admin`select action from audit_events where target_id = ${spec.id} and action like 'specs.phase.%' order by id`) as Array<{ action: string }>
     expect(audit.map((a) => a.action)).toEqual(['specs.phase.approval_added', 'specs.phase.approved'])

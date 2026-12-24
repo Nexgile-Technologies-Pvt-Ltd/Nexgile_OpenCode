@@ -236,4 +236,20 @@ describe('Word files, PDFs and published pages', () => {
     expect(written.text.markdown).toBe(withSignatures(TEXT, phase!.signatures, translator()))
     expect(kimIn(written.text.markdown)).toContain(KIM)
   })
+
+  test('a published page and an old version name everybody who signed their text, also after a withdrawal, and hold no HTML', async () => {
+    const spec = await x.aSpec({ required: 2 })
+    await x.signed(P.kim, spec)
+    await x.signed(P.ed, spec)
+    expect(errorOf(await x.w.call(P.owner, 'POST', x.path(spec, '/phases/requirements/reopen'), { reason: 'More' }))).toEqual([200])
+    const [phase] = await x.w.t.db.withOrg(x.A, (tx) => approvedPhases(tx, spec.id), { userId: P.owner.userId })
+    expect(phase!.approvals).toBe(2)
+    expect(phase!.signatures!.map((s) => [s.printedName, s.withdrawnAt !== null])).toEqual([['Kim | “Kimmy” Example', true], ['Ed Editor', true]])
+    const download = await x.w.call(P.viewer, 'GET', `/api/v1/orgs/${x.A}/document-versions/${phase!.versionId}/download`)
+    for (const text of [withSignatures(TEXT, phase!.signatures, translator()), download.text]) {
+      expect(kimIn(text)).toContain(KIM)
+      expect(text.split('\n').find((l) => l.startsWith('| Ed Editor'))).toMatch(/SHA-256 [0-9a-f]{64} · The approval was withdrawn on /)
+      expect(text).not.toContain('<br>')
+    }
+  })
 })

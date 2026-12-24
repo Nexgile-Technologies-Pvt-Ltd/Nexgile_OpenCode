@@ -16,7 +16,7 @@ import { PIXEL } from '../../../doc-files/__tests__/template-fixtures.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import {
   A, addTarget, ADDRESS, answers, app, approve, audits, c, call, capture, clear, closeWorld, connections, errorOf, good, graph, jobs, keyOf, library, mayWrite, newSpec, openWorld, P, pages, pageThere, project,
-  projectPath, publication, publicationPath, publishing, publishTo, reopen, run, server, space, targetBody, targetsPath, TEXT, TOKEN, w, wikis, write, writes, type Spec,
+  projectPath, publication, publicationPath, publishing, publishTo, reopen, run, server, space, targetBody, targetsPath, TEXT, TOKEN, w, wikis, write, writes, type Spec, orgPath,
 } from './publishing-world.ts'
 
 setDefaultTimeout(60_000)
@@ -39,6 +39,27 @@ const HOUR = 3_600_000
 describe.each(['confluence_cloud', 'confluence_datacenter'] as const)('%s', (kind) => {
   /** The spec's pages as they are read there, its own first. */
   const at = async (spec: Spec) => Promise.all((await pages(spec)).map((r) => pageThere(kind, r.external_id)))
+
+  test('a phase that "Finish approval" ended has its version and its people; approvals of the next text add nothing to them', async () => {
+    await publishing(kind)
+    const spec = await newSpec()
+    const policy = async (required: number) => good(await w.call(P.owner, 'PATCH', orgPath(`/specs/${spec.id}/approval-policy`), { approverRoles: ['owner', 'admin'], required }))
+    await policy(2)
+    const first = await approve(spec)
+    await policy(1)
+    good(await w.call(P.owner, 'POST', orgPath(`/specs/${spec.id}/phases/requirements/finish`), {}))
+    expect(await run()).toEqual({ published: 1 })
+    const shown = (await publication(spec)).documents[0]!
+    expect(shown).toMatchObject({ version: first, approvals: 1, newerVersion: false })
+    expect((await at(spec))[1]!.body).toContain(`version ${shown.version}, approved on ${today()} by 1 person`)
+
+    await reopen(spec)
+    await policy(2)
+    good(await w.call(P.admin, 'POST', orgPath(`/specs/${spec.id}/phases/requirements/approve`), { revision: shown.version }))
+    expect(await run()).toEqual({ published: 1 })
+    expect((await publication(spec)).documents[0]).toMatchObject({ version: shown.version, approvals: 1, newerVersion: true })
+    expect((await at(spec))[1]!.body).toContain('by 1 person')
+  })
 
   test('after the approval of the requirements their page is there with version, date and link; the next approval changes the same page', async () => {
     const target = await publishing(kind)

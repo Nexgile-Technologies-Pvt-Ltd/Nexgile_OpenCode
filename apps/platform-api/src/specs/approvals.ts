@@ -837,6 +837,9 @@ async function completePhase(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeAct
     update spec_review_requests set closed_at = ${new Date(nowIso)}
     where org_id = ${tx.orgId} and spec_id = ${spec.id} and phase = ${phase} and closed_at is null
     returning requested_by::text as "requestedBy"`
+  const [approved] = await tx.named('specs.approvals.people')<{ people: number }>`
+    select count(distinct coalesce(user_id, id))::int as people from spec_phase_approvals
+    where org_id = ${tx.orgId} and spec_id = ${spec.id} and phase = ${phase} and withdrawn_at is null`
   await recordSpecsEvent(tx, env.events, {
     projectId: spec.projectId,
     verb: 'specs.phase.approved',
@@ -846,7 +849,7 @@ async function completePhase(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeAct
     documentId: doc.id,
     eventType: 'approval.changed',
     ...eventActor(actor),
-    data: { specId: spec.id, phase, versionId },
+    data: { specId: spec.id, phase, versionId, people: approved?.people ?? 0 },
     meta: actor.meta,
   })
   const recipients = [spec.createdBy, ...requests.map((r) => r.requestedBy)].filter((id): id is string => !!id)

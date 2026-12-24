@@ -115,18 +115,19 @@ export interface ApprovedPhase {
 }
 
 /**
- * Of each phase of a spec, the last time that all its approvals were there. Reopening a phase withdraws them, which does not
- * change by how many the version was approved.
+ * Of each phase of a spec, the last time that all its approvals were there, with how many people had approved it then:
+ * what came later, a reopened phase or its next approvals, does not change that. An activity from before that number was
+ * kept is counted by the approvals of its version.
  */
 export async function approvedPhases(tx: OrgTx, specId: string): Promise<ApprovedPhase[]> {
   const rows = await tx.named('specs.publishing.approved')<Omit<ApprovedPhase, 'revision' | 'approvals'> & { revision: number | null; approvals: number }>`
     select x.phase, v.document_id as "documentId", v.id as "versionId", v.markdown, x.at as "approvedAt", (s.workflow -> 'approvals' ->> x.phase) is not null as current,
-      a.revision::float8 as revision,
-      (select count(distinct coalesce(b.user_id, b.id)) from spec_phase_approvals b
-        where b.org_id = s.org_id and b.spec_id = s.id and b.phase = x.phase and b.revision = a.revision and (b.withdrawn_at is null or b.withdraw_reason = 'reopened'))::int as approvals
+      coalesce(v.revision, a.revision)::float8 as revision,
+      coalesce(x.people, (select count(distinct coalesce(b.user_id, b.id)) from spec_phase_approvals b
+        where b.org_id = s.org_id and b.spec_id = s.id and b.phase = x.phase and b.revision = a.revision and (b.withdrawn_at is null or b.withdraw_reason = 'reopened')))::int as approvals
     from specs s
       cross join lateral (
-        select distinct on (t.data ->> 'phase') t.data ->> 'phase' as phase, (t.data ->> 'versionId')::uuid as version_id, t.at
+        select distinct on (t.data ->> 'phase') t.data ->> 'phase' as phase, (t.data ->> 'versionId')::uuid as version_id, (t.data ->> 'people')::int as people, t.at
         from spec_activity t where t.org_id = s.org_id and t.spec_id = s.id and t.verb = 'specs.phase.approved' order by t.data ->> 'phase', t.id desc
       ) x
       join spec_document_versions v on v.org_id = s.org_id and v.id = x.version_id
