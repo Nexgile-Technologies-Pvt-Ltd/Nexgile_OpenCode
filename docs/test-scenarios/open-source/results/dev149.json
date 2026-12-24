@@ -346,6 +346,94 @@
       "outcome": "pass",
       "checked": "Own connection next to the organisation's, model changed in the middle of a chat, a wrong key said in words, limits of a connection; the accounts of ChatGPT and Copilot stand in issue 1104",
       "at": "2026-12-24T15:24:02.165Z"
+    },
+    "specs/knowledge": {
+      "outcome": "fixed",
+      "checked": "25 kinds of files, limits, refusals, folders, notes, versions, near copies, scanned pages with corrected text, pictures the agent described rightly, a recording written down word for word with both speakers named, forwarded emails with forged and foreign senders refused; German umlauts of scans, AWS secrets in notes and rows of one Notion table that were called copies are repaired.",
+      "commit": "fdc31a2ff",
+      "at": "2026-12-24T17:15:06.799Z"
+    },
+    "specs/sources": {
+      "outcome": "pass",
+      "checked": "Added a source on the screen, wrong words, a missing criterion and the same source twice refused, days of a passage, Still right with a note, asked the owner of a file who has an account, one who has none and myself, answered as Jonas and used the reply as a source; a changed and a removed Figma frame, changed code and table rows stand in Sources to check.",
+      "at": "2026-12-24T17:15:08.260Z"
+    },
+    "specs/share-a-source": {
+      "outcome": "pass",
+      "checked": "A source of the organisation shared with one project, asked for documents as Admin of the other, shared on the organisation's page, taken out again: its files answer 404 at once and the lists are empty; viewers, 501 characters, project sources and script sources are refused with the reason.",
+      "at": "2026-12-24T17:15:08.956Z"
+    },
+    "specs/old-specs": {
+      "outcome": "pass",
+      "checked": "Compared a folder of old rules with the code: the differing rule, the copies and the left out file were found rightly; a run with a budget of one dollar stopped and deleted, a budget of zero, an editor and a viewer refused.",
+      "at": "2026-12-24T17:15:09.644Z"
+    },
+    "specs/missing-topics": {
+      "outcome": "pass",
+      "checked": "Checked the 12 topics against the specs of the shop by hand, all 12 right; left out with a reason, included again, open point set and taken away, own topics with markup and Japanese, viewers refused.",
+      "at": "2026-12-24T17:15:10.336Z"
+    },
+    "specs/figma-frames": {
+      "outcome": "pass",
+      "checked": "Followed a file, added frames as sources, only frames that are ready, a frame with changed words shows both pictures and the changed text, a removed frame shows how it looked last, unfollowed the file, viewers and unknown links refused.",
+      "at": "2026-12-24T17:15:11.674Z"
+    },
+    "specs/feedback": {
+      "outcome": "pass",
+      "checked": "Public form with files, limits and a changed address, inbox, 13 of 13 messages placed under the right theme, one proposal and all accepted, quotes, business cases drafted by the agent with every number checked, two editors at once, decided Later and back at the hour with a notification, Yes made a spec with the case in it.",
+      "at": "2026-12-24T17:15:12.344Z"
+    },
+    "specs/connect-confluence": {
+      "outcome": "pass",
+      "checked": "Cloud and Data Center connected with tokens, spaces, pages and labels chosen, first copies and changes, states of pages with own words, closed pages, a removed page withdrawn and a renamed one renamed, wrong token refused, connection removed with its copies kept.",
+      "at": "2026-12-24T17:15:13.023Z"
+    },
+    "specs/connect-figma": {
+      "outcome": "pass",
+      "checked": "Connected with a token of a made-up Figma, wrong token refused, a file that the account may not see refused, webhook and asking by hand found a changed frame.",
+      "at": "2026-12-24T17:15:13.711Z"
+    },
+    "specs/connect-google-drive": {
+      "outcome": "pass",
+      "checked": "Connected with the key of a made-up service account, a shared drive copied, counted with filters, discarded, 80 of 120 files gone at once asked before anything was marked, connection removed with its copies deleted.",
+      "at": "2026-12-24T17:15:14.450Z"
+    },
+    "specs/connect-notion": {
+      "outcome": "pass",
+      "checked": "Connected with a token, pages and a table of 60 rows copied with their properties, readers limited to one person who alone finds and links them, a wrong token refused with the reason.",
+      "at": "2026-12-24T17:15:15.199Z"
+    },
+    "specs/connect-relay": {
+      "outcome": "pass",
+      "checked": "Ran the relay with a folder of 45 files and a folder that does not exist: the check names both, links, empty and unreadable files and a left out folder stay out, 42 files copied, closed to everybody until readers were chosen because the relay is not told who may open them.",
+      "at": "2026-12-24T17:15:15.985Z"
+    },
+    "specs/connect-sharepoint": {
+      "outcome": "pass",
+      "checked": "Connected with an app and secret, library, list and site pages copied, days of validity and the owner from columns, people by address, wrong internal column names refused, page removed and renamed, only the text kept with a link to the original, secret replaced.",
+      "at": "2026-12-24T17:15:16.740Z"
+    },
+    "specs/connect-slack": {
+      "outcome": "pass",
+      "checked": "Connected with a token, a thread saved from the message menu became a file, saved again after new answers it was the same file with a new version, a person without an account and a channel without the app refused.",
+      "at": "2026-12-24T17:15:17.481Z"
+    },
+    "specs/connect-teams": {
+      "outcome": "pass",
+      "checked": "Connected with an app, a thread saved from the menu of a message with the names of the people and the attached file named, saved again after two answers, an unknown tenant and a person without an account refused.",
+      "at": "2026-12-24T17:15:18.275Z"
+    },
+    "specs/knowledge-sources": {
+      "outcome": "fixed",
+      "checked": "Ran both scripts of the guide as printed on a folder with 望遠鏡, #, % and six levels: sent, unchanged, gone, a viewer refused, deleted for one file and for the source. One empty file ended every run with an error that did not name it, and nothing said when a program last ran whole: both repaired.",
+      "commit": "8b4f1b50a",
+      "at": "2026-12-24T17:16:50.502Z"
+    },
+    "specs/past-versions": {
+      "outcome": "fixed",
+      "checked": "The agent read a signature table: three of four rows right, a day that can be two days left empty, a future version and an order in the text ignored. Corrected, discarded, taken over by hand, from SharePoint and from a table with eight rows; proofs cannot be deleted. An entry written by hand no longer says as written in the document.",
+      "commit": "8b4f1b50a",
+      "at": "2026-12-24T17:16:51.479Z"
     }
   },
   "unreachable": {},
