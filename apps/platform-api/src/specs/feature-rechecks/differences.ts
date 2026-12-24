@@ -468,6 +468,21 @@ export function comparedLines(lines: readonly string[], path: string): string[] 
   return signs.map((s, i) => (states[i] === 'silent' ? '' : s))
 }
 
+/**
+ * The signs of some lines in the order they stand, without the lines that say nothing in words of their own (comments,
+ * imports): two pieces of a file with the same signs are only written differently, however their lines are broken. A line
+ * of brackets alone keeps its signs here, since it may stand at the end of another line in the other piece. In a language
+ * where the indentation says what belongs together, the lines stay apart and say how deep they stand.
+ */
+export function signsInOrder(lines: readonly string[], path: string): string {
+  const { signs, states, depths } = sideOf(lines, path)
+  const said = signs.map((s, i) => (states[i] !== 'silent' || !SAYS.test(s) ? s : null))
+  if (depths === null) return said.filter((s) => s !== null).join('')
+  // where the indentation says what belongs together, each line keeps how deep it stands below the first one
+  const first = depths[said.findIndex((s) => s !== null && s !== '')] ?? 0
+  return said.flatMap((s, i) => (s === null || s === '' ? [] : [`${depths[i]! - first}\u0001${s}`])).join('\n')
+}
+
 /** What the files of a feature say differently than before (see the file comment). */
 export function differencesOf(files: readonly FilePair[], others: readonly FilePair[] = []): Differences {
   const { changed, lines, moved } = differencesWith(files, others)

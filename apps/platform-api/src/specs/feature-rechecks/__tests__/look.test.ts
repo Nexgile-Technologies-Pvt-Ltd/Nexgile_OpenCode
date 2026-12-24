@@ -4,7 +4,7 @@ import { RECHECK_LIMITS } from '@nexgile/platform-client'
 import type { TreeFile } from '../../design-docs/tree-cache.ts'
 import { changesOfTrees } from '../../new-code/changes.ts'
 import type { FeatureCode, PairToRead, TwoTrees } from '../feature-files.ts'
-import { compareFeature, together } from '../look.ts'
+import { compareFeature, isWrittenDifferently, together } from '../look.ts'
 
 type Files = Record<string, string>
 const tree = (files: Files) => new Map<string, TreeFile>(Object.entries(files).map(([path, text]) => [path, { sha: String(Bun.hash(text)), size: text.length, type: 'blob' }]))
@@ -125,5 +125,36 @@ describe('together', () => {
     expect(of(changed, repo(2, 'unknown', { reason: 'not_yet', commits: { ...at, skipped: true } }))).toEqual(['changed', 'not_yet', 1])
     expect(of(changed, repo(2, 'unknown', { reason: 'first_look', commits: { ...at, from: null } }))).toEqual(['changed', null, 1])
     expect(of(repo(1, 'moved'), repo(2, 'unknown', { reason: 'commit_gone' }))).toEqual(['unknown', 'commit_gone', 0])
+  })
+})
+
+describe('evidence that a push marked as changed and that is only written differently', () => {
+  const piece = (lines: string, nowLines: string | null, path = 'src/range.ts', state: 'checked' | 'changed' | 'gone' = 'changed') => ({ state, path, nowPath: null, lines, nowLines })
+  const before = ['  if (!header || isNaN(size)) {', '    return null;', '  }', '  if (start === "" && end === "") {', '    return null;', '  }'].join('\n')
+
+  test('other quotes, a line broken differently, an empty line and a comment behind the code take nothing away', () => {
+    // found with Magda: a tidied file made its feature "may do something else now", with 0 changed files
+    const now = ['  if (', '    !header ||', '    isNaN(size)', '  ) {', '', '    return null; // nothing to cut', '  }', "  if (start === '' && end === '') {", '    return null', '  }'].join('\n')
+    expect(isWrittenDifferently(piece(before, now))).toBe(true)
+    expect(isWrittenDifferently(piece('  const limit = 500\n  return limit', '  /* the limit\n   of the bank */\n  const limit = 500\n  return limit;'))).toBe(true)
+    expect(isWrittenDifferently(piece('if a:\n    b()\nc()', 'if a:\n\tb()\n\nc()  # later', 'pay/late.py'))).toBe(true)
+  })
+
+  test('another number, a "not", code that became a comment, and a comment that was the evidence are looked at', () => {
+    expect(isWrittenDifferently(piece('  const limit = 500', '  const limit = 300'))).toBe(false)
+    expect(isWrittenDifferently(piece('if (a > b) return 1', 'if (!(a > b)) return 1'))).toBe(false)
+    expect(isWrittenDifferently(piece('  check(order)\n  return 1', '  // check(order)\n  return 1'))).toBe(false)
+    expect(isWrittenDifferently(piece('// the limit of the bank', '// something else entirely'))).toBe(false)
+    expect(isWrittenDifferently(piece('}', '  }'))).toBe(false)
+  })
+
+  test('where the indentation says what belongs together, a line in another block is another line; other quotes count outside JavaScript', () => {
+    expect(isWrittenDifferently(piece('if a:\n    b()\nc()', 'if a:\n    b()\n    c()', 'pay/late.py'))).toBe(false)
+    expect(isWrittenDifferently(piece('x = "a"', "x = 'a'", 'pay/late.py'))).toBe(false)
+  })
+
+  test('only what a push marked as changed, with lines in its place', () => {
+    expect(isWrittenDifferently(piece(before, null, 'src/range.ts', 'gone'))).toBe(false)
+    expect(isWrittenDifferently(piece(before, before, 'src/range.ts', 'checked'))).toBe(false)
   })
 })

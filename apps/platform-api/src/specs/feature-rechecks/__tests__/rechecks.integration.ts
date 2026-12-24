@@ -523,6 +523,37 @@ describe.each([...HOSTS])('what changed on %s', (host) => {
     expect(r.items[1]!.evidence).toEqual({ found: 0, lost: 1 })
   })
 
+  test('evidence that a push only writes differently is no loss: the feature only moved, and its evidence names the new lines', async () => {
+    // found with Magda: a tidied file (other quotes, a broken line, a comment) made its feature "may do something else now", with 0 changed files
+    const s = await scene(host)
+    const path = `${s.dir}/w.ts`
+    await commit(host, { [path]: code('w') })
+    const f = await aFeature(s)
+    const rule = await evidence(f.id, f.ref(1), path, 4, 7)
+    const other = await evidence(f.id, f.ref(2), path, 11)
+    expect(verdicts(await look(s))).toEqual(['unchanged'])
+    const tidy = code('w')
+      .replace('  if (amount > limit) {', '  // the limit of the office\n  if (\n    amount > limit\n  ) {')
+      .replace("return 'approval of w'", 'return "approval of w"; // ask somebody')
+      .replace("  return 'paid'", '\n  return "paid";')
+    const head = await push(host, { [path]: tidy })
+    // a push compares sign by sign, and other quotes are other signs
+    expect((await states(f.id)).get(rule)).toBe('changed w.ts:4')
+    const r = await look(s)
+    expect(verdicts(r)).toEqual(['moved'])
+    expect(r).toMatchObject({ state: 'done', allowed: [] })
+    expect(r.items[0]).toMatchObject({ settled: true, evidence: { found: 2, lost: 0 } })
+    expect(await commits(f.id)).toEqual([head])
+    expect([(await states(f.id)).get(rule), (await states(f.id)).get(other)]).toEqual(['checked w.ts:4', 'checked w.ts:15'])
+    expect(verdicts(await look(s))).toEqual(['unchanged'])
+    expect(prompts.length).toBe(0)
+
+    // a number that is another one is still looked at, whatever else was tidied
+    await push(host, { [path]: tidy.replace('const limit = 500', 'const limit = 300').replace('return "paid";', "return 'paid'") })
+    const changed = await look(s)
+    expect(verdicts(changed)).toEqual(['changed 0/1/0'])
+  })
+
   test('a line that a person said is still right hides nothing else that changed in its file', async () => {
     const s = await scene(host)
     const path = `${s.dir}/a.ts`

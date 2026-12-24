@@ -44,7 +44,11 @@ evidence has no such commit: the first look says that, and the next one compares
 - Everything else is a difference. When in doubt a feature is read once too often, never left out.
 
 A push already carries evidence along ([after a push](rule-evidence.md#after-a-push)); the look does it once more for
-lines that were lost meanwhile.
+lines that were lost meanwhile. A push compares evidence more strictly than the look: there only spaces and line ends do
+not count, so tidied lines (other quotes, a line broken differently, a comment behind the code) wait as a source to
+check. When the look finds that such lines are only written differently by the rules above, they are no reason to read
+the feature; in a feature that only moved or did not change, the evidence then names its new lines and nobody has to
+check it. Evidence that was a comment and reads differently now is still looked at.
 
 **Code links are not changed.** When a folder was renamed, a link that names the old folder covers nothing any more. The
 feature is then compared by its evidence and by where its files went, and the link has to be updated

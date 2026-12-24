@@ -10,7 +10,9 @@
  *
  * Evidence is brought up to now before (`followEvidence`), so what only moved names its new lines without an agent. When
  * a push took lines of the evidence away since then, the rule has to be looked at, also where the difference says
- * nothing (a comment that was the evidence).
+ * nothing (a comment that was the evidence). Evidence that a push marked as changed and that is only written differently
+ * by the rule of this look (other quotes, a line broken differently, a comment behind the code) is no such loss: in a
+ * feature that says the same, its lines of now take its place (`isWrittenDifferently`).
  *
  * A feature with code in several repositories is what the worst of them says. A repository whose list of files is still
  * being read, and a host that asks for a later try, make the whole look wait. It fails only when no repository can be
@@ -34,8 +36,9 @@ import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { atMost, CODE_FILE_MAX_BYTES, READS_AT_ONCE, type CodeCheckEnv } from '../rule-evidence/check.ts'
 import { codeFileText } from '../rule-evidence/file-text.ts'
 import { followEvidence } from '../rule-evidence/pushes.ts'
+import { takeLinesOfNow } from '../rule-evidence/rows.ts'
 import { readCommits, rememberFirstCommits, writeCommits, type FeatureCommit } from './commits.ts'
-import { differencesOf, mayHaveMoved, type Differences, type FilePair } from './differences.ts'
+import { differencesOf, mayHaveMoved, signsInOrder, type Differences, type FilePair } from './differences.ts'
 import { said, type RecheckEvents } from './events.ts'
 import { filesOfFeature, otherPairs, type FeatureCode, type PairToRead, type TwoTrees } from './feature-files.ts'
 import { deleteOlder, insertItems, readRecheck, writeRecheck, type ComparedCommits, type NewItem, type StoredPair } from './store.ts'
@@ -90,11 +93,14 @@ export async function readPairs(host: GitHostClient, ref: RepoRef, repo: Pick<Pr
 // ── one feature in one repository ───────────────────────────────────────────
 
 interface Evidence {
+  sourceId: string
   documentId: string
   state: 'checked' | 'changed' | 'gone'
   path: string
   nowPath: string | null
   lines: string
+  /** What stands in the place of lines that a push changed. */
+  nowLines: string | null
   changedAt: Date | null
   /** When it was named, and when a person said that it is still right after its lines had changed. */
   namedAt: Date
@@ -110,6 +116,20 @@ interface Seen {
   changed: number
   gone: number
   pairs: StoredPair[]
+}
+
+const SAYS_SOMETHING = /[\p{L}\p{N}]/u
+
+/**
+ * Whether evidence that a push marked as changed is only written differently. A push compares the lines sign by sign,
+ * spaces and line ends apart; this look also leaves out comments, the way lines are broken and, in JavaScript, the kind
+ * of quotes and the semicolons (differences.ts). Lines that say nothing by that rule are never the same: a comment that
+ * was the evidence has to be looked at.
+ */
+export function isWrittenDifferently(e: Pick<Evidence, 'state' | 'path' | 'nowPath' | 'lines' | 'nowLines'>): boolean {
+  if (e.state !== 'changed' || e.nowLines === null) return false
+  const before = signsInOrder(e.lines.split('\n'), e.path)
+  return SAYS_SOMETHING.test(before) && before === signsInOrder(e.nowLines.split('\n'), e.nowPath ?? e.path)
 }
 
 const seen = (verdict: RecheckVerdict, commits: ComparedCommits | null, more: Partial<Seen> = {}): Seen => ({ verdict, reason: null, commits, moved: 0, changed: 0, gone: 0, pairs: [], ...more })
@@ -178,7 +198,7 @@ export async function compareFeature(code: FeatureCode, trees: TwoTrees, evidenc
 const EVIDENCE_NOW = (tx: OrgTx) => tx.fragment`r.org_id = x.org_id and r.id = x.source_id and r.removed_at is null and r.anchor_gone_at is null and r.activated_at is not null`
 
 const evidenceOf = (tx: OrgTx, projectId: string, repositoryId: string) => tx.named('specs.feature_rechecks.evidence')<Evidence>`
-  select r.document_id as "documentId", x.state, x.path, x.now_path as "nowPath", coalesce(x.lines, '') as lines, x.changed_at as "changedAt",
+  select x.source_id as "sourceId", r.document_id as "documentId", x.state, x.path, x.now_path as "nowPath", coalesce(x.lines, '') as lines, x.now_lines as "nowLines", x.changed_at as "changedAt",
     r.created_at as "namedAt", r.confirmed_at as "keptAt"
   from requirement_source_code x join requirement_sources r on ${EVIDENCE_NOW(tx)}
     join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and d.retired_at is null
@@ -202,6 +222,13 @@ interface RepositoryLook {
   files: Map<string, number>
   /** Commits to keep once the look is written. */
   settled: FeatureCommit[]
+  /** Evidence of settled features that is only written differently: its lines of now take its place. */
+  rewritten: Rewritten[]
+}
+
+interface Rewritten {
+  sourceId: string
+  changedAt: Date
 }
 
 /** Every feature with code in one repository. */
@@ -223,7 +250,7 @@ async function lookAtRepository(env: RecheckLookEnv, orgId: string, project: Pro
   const isCode: TwoTrees['isCode'] = (path, file) => isCodeFile(path, file, excluded)
   const host = env.host(orgId, repo)
   const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }
-  const out: RepositoryLook = { seen: new Map(), files: new Map(), settled: [] }
+  const out: RepositoryLook = { seen: new Map(), files: new Map(), settled: [], rewritten: [] }
   const at = new Date(env.now())
   const settle = (documentId: string) => out.settled.push({ documentId, repositoryId: repo.id, commit: tree.commitSha, foundAt: at })
 
@@ -279,7 +306,10 @@ async function lookAtRepository(env: RecheckLookEnv, orgId: string, project: Pro
     const trees: TwoTrees = { before: before.files, now: tree.files, moved, isCode }
     for (const id of ids) {
       const known = commits.get(id)!.foundAt.getTime()
-      const lostSince = (evidence.get(id) ?? []).some((e) => e.state !== 'checked' && e.changedAt !== null && e.changedAt.getTime() > known)
+      const lost = (evidence.get(id) ?? []).filter((e) => e.state !== 'checked' && e.changedAt !== null && e.changedAt.getTime() > known)
+      // other quotes or a line broken differently took nothing away
+      const rewritten = lost.filter(isWrittenDifferently)
+      const lostSince = lost.length > rewritten.length
       const { files, pairs, others, moved: elsewhere, changed, gone, ...said } = await compareFeature(codeOf(id), trees, linesOf(id), lostSince, room, (p) => readPairs(host, ref, repo, { from, to: tree.commitSha }, p))
       const counts = { moved: elsewhere, changed, gone }
       out.files.set(id, files)
@@ -288,7 +318,10 @@ async function lookAtRepository(env: RecheckLookEnv, orgId: string, project: Pro
       else {
         const named = [...pairs.map((p): StoredPair => ({ repositoryId: repo.id, ...p })), ...others.map((p): StoredPair => ({ repositoryId: repo.id, ...p, other: true }))]
         out.seen.set(id, seen(said.verdict, compared, { ...counts, pairs: named }))
-        if (said.verdict === 'unchanged' || said.verdict === 'moved') settle(id)
+        if (said.verdict === 'unchanged' || said.verdict === 'moved') {
+          settle(id)
+          out.rewritten.push(...rewritten.map((e) => ({ sourceId: e.sourceId, changedAt: e.changedAt! })))
+        }
       }
     }
   }
@@ -343,6 +376,7 @@ export async function lookAtProject(env: RecheckLookEnv, orgId: string, recheckI
   const byFeature = new Map<string, Seen[]>(features.map((id) => [id, []]))
   const files = new Map<string, number>()
   const settled: FeatureCommit[] = []
+  const rewritten: Rewritten[] = []
   const room: Room = { files: RECHECK_LIMITS.filesPerLook }
   let couldRead = 0
   let failed: RecheckReason | null = null
@@ -359,6 +393,7 @@ export async function lookAtProject(env: RecheckLookEnv, orgId: string, recheckI
         for (const [id, s] of look.seen) byFeature.get(id)!.push(s)
         for (const [id, n] of look.files) files.set(id, (files.get(id) ?? 0) + n)
         settled.push(...look.settled)
+        rewritten.push(...look.rewritten)
         couldRead++
         continue
       } catch (err) {
@@ -379,6 +414,8 @@ export async function lookAtProject(env: RecheckLookEnv, orgId: string, recheckI
         await said(tx, env.events, null, now, 'failed')
         return
       }
+      // "its evidence names the new lines": a push that changed them once more since leaves them for the next look
+      for (const e of rewritten) await takeLinesOfNow(tx, e.sourceId, e.changedAt, at)
       const evidence = await evidenceCounts(tx, projectId)
       const kept = new Set(settled.map((s) => `${s.documentId}:${s.repositoryId}`))
       const items = features.map((documentId, i): NewItem => {
