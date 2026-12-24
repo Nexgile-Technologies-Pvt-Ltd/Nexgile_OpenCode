@@ -5,6 +5,7 @@
  */
 import { azureAddressOf } from '@nexgile/shared/threads/azure-devops'
 import { BITBUCKET_CLOUD_HOST, bitbucketAddressOf } from '@nexgile/shared/threads/bitbucket'
+import { remoteHost } from '@nexgile/shared/slash-commands/batch'
 
 /** RUN-19, RPO-3.3: the hosts besides GitHub whose requests the cloud runner reads. */
 export type ExtraHostKind = 'gitlab' | 'azure_devops' | 'bitbucket'
@@ -112,6 +113,22 @@ export function parseRemoteUrl(url: string): RepoCoordinates | null {
   const [, host, owner, repo] = match
   if (!host || !owner || !repo) return null
   return { host: host.toLowerCase(), owner, repo }
+}
+
+const HOST_NAMES: Readonly<Record<ExtraHostKind, string>> = { gitlab: 'GitLab', azure_devops: 'Azure DevOps', bitbucket: 'Bitbucket' }
+
+/**
+ * The name of the Git host a remote is on when that is surely not GitHub: a connected one (the cloud runner's), or one
+ * known by its address. Null for GitHub, for a server that does not tell (GitHub Enterprise under any name), and for a folder.
+ */
+export function otherHostName(url: string): string | null {
+  const kind = parseRemoteUrl(url)?.kind
+  if (kind) return HOST_NAMES[kind]
+  const host = remoteHost(url)
+  if (!host) return null
+  if (/(?:^|\.)gitlab\./.test(host)) return HOST_NAMES.gitlab
+  if (/(?:^|\.)bitbucket\./.test(host)) return HOST_NAMES.bitbucket
+  return /(?:^|\.)dev\.azure\.com$|\.visualstudio\.com$/.test(host) ? HOST_NAMES.azure_devops : null
 }
 
 /** GitHub.com itself; other hosts are only used when they have a `gh` login (GitHub Enterprise). */

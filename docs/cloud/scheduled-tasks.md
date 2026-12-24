@@ -99,3 +99,6 @@ scheduled time runs; the times in between are not run late.
 
 Runs started by a GitHub event (a task's GitHub trigger) come from the event watcher, not the scheduler, and are not
 held by `cloud.tasks.start`.
+
+A GitHub event can start a task only in a workstream whose repository is on GitHub. For a repository of GitLab, Bitbucket
+or Azure DevOps, a task with such a trigger is not saved, and the form says why.
