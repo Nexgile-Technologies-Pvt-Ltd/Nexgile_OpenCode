@@ -38,9 +38,11 @@ export function handleTextDiscard(state: SessionState, event: TextDiscardEvent):
 export function handleMessagesTruncated(state: SessionState, event: MessagesTruncatedEvent): ProcessResult {
   const index = state.session.messages.findIndex(m => m.id === event.fromMessageId || m.serverId === event.fromMessageId)
   if (index === -1) return { state, effects: [] }
+  const messages = state.session.messages.slice(0, index)
   return {
     state: {
-      session: { ...state.session, messages: state.session.messages.slice(0, index) },
+      // What was counted when the chat was loaded is gone too: an empty chat with a count reads as one that did not load
+      session: { ...state.session, messages, messageCount: messages.length, lastFinalMessageId: undefined },
       streaming: null,
     },
     // A restored reply comes back as a reply (what it answers is earlier, so still in the chat)

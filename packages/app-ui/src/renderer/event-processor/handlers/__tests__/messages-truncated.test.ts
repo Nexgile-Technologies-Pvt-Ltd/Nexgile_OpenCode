@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'bun:test'
+import { extractSessionMeta } from '../../../atoms/sessions'
+import { deriveSessionMessagesLoadState } from '../../../lib/session-load'
 import { processEvent } from '../../processor'
 import type { SessionState } from '../../types'
 
@@ -41,6 +43,17 @@ describe('messages_truncated', () => {
       type: 'messages_truncated', sessionId: 'session-1', fromMessageId: 'u2', restoredPrompt: 'why?',
     })
     expect(result.effects).toEqual([{ type: 'restore_input', text: 'why?', replace: true, replyTo }])
+  })
+
+  // The count of the loaded chat stayed: "Failed to load conversation" stood where the chat was empty (#1112)
+  it('leaves an empty chat that is ready, not one that failed to load', () => {
+    const state = makeState(messages)
+    Object.assign(state.session, { messageCount: 4, lastFinalMessageId: 'a2' })
+    const { session } = processEvent(state, { type: 'messages_truncated', sessionId: 'session-1', fromMessageId: 'u1', restoredPrompt: 'first' }).state
+    expect(session.messages).toEqual([])
+    expect(deriveSessionMessagesLoadState({ session, sessionMeta: extractSessionMeta(session), messagesLoaded: true })).toMatchObject({ messagesReady: true, hasStaleLoadedFlag: false })
+    const kept = processEvent(state, { type: 'messages_truncated', sessionId: 'session-1', fromMessageId: 'u2' }).state.session
+    expect(extractSessionMeta(kept)).toMatchObject({ messageCount: 2, lastFinalMessageId: 'a1' })
   })
 
   it('ignores an unknown message', () => {
