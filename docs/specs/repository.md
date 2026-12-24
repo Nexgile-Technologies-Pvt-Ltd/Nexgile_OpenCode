@@ -319,6 +319,7 @@ files can be for one country, customer or edition.
 | "Not synced yet" | No export of this spec was merged and nothing was imported from this repository |
 | "In sync with main at abc1234" | Every document equals the text both sides last agreed on, at that commit of that branch |
 | "2 documents changed here since the sync at abc1234" | Edited in the browser since; the next export sends them |
+| "2 documents are not in the repository yet" | No export or import ever had them, such as the design of a spec that was imported with its requirements only; the next export sends them |
 | "Export PR #12 open" | The last export opened or updated that pull request (with a link), which is not merged yet |
 | "Exporting…" or "Last export failed: <reason>" | An export runs, or the last one stopped (a changed repository is shown as the next line instead) |
 | "Repository changed 3 files since last sync: Import" | An import preview or a refused export found files someone changed in the repository; **Import** opens that preview. Also after an import that left out a document of the spec, for example an approved one: the file is counted here until an import takes it or an export writes over it |

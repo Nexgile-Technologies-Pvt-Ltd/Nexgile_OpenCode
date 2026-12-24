@@ -11,7 +11,7 @@ import { SPEC_IMPORT_REFUSALS, type SpecImport, type SpecImportFile, type SpecRe
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { ConflictView } from '../ConflictView'
 import { Plan } from '../ImportDialog'
-import { exportOutcome, exportRequestKeys, importsFrom, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionOf, resolutionsFor, sortedPlan, statusItems, textWith } from '../model'
+import { exportOutcome, exportRequestKeys, importedCount, importsFrom, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionOf, resolutionsFor, sortedPlan, statusItems, textWith } from '../model'
 import { isSynced, RepositoryOptions, type RepoChoice } from '../parts'
 import { StatusRows } from '../RepoSyncStatus'
 import { documentDownloadPath } from '../index'
@@ -81,6 +81,9 @@ describe('the status line', () => {
 
   test('never synced; documents changed here; the open pull request; changed in the repository with its preview', () => {
     expect(statusItems(status({ sync: null, synced: 0, changedHere: 3 }))).toEqual([{ kind: 'neverSynced' }])
+    // an imported spec has an empty design and task list, which nobody changed: they are only not there yet
+    expect(statusItems(status({ synced: 1, changedHere: 2 }))).toEqual([{ kind: 'inSync', ref: 'main', sha: 'abc1234' }, { kind: 'notThere', count: 2 }])
+    expect(statusItems(status({ synced: 2, changedHere: 2 })).slice(0, 2)).toEqual([{ kind: 'changedHere', count: 1, sha: 'abc1234' }, { kind: 'notThere', count: 1 }])
     expect(statusItems(status({ changedHere: 2 }))[0]).toEqual({ kind: 'changedHere', count: 2, sha: 'abc1234' })
     const pr = { id: '00000000-0000-4000-8000-000000000601', status: 'opened' as const, baseBranch: 'main', pullRequest: { number: 12, url: 'https://github.test/acme-dev/specs-demo/pull/12' }, error: null, errorDetails: null, at: '2026-12-03T09:00:00.000Z' }
     expect(statusItems(status({ lastExport: pr }))[1]).toEqual({ kind: 'pullRequest', number: 12, url: pr.pullRequest.url })
@@ -273,6 +276,12 @@ describe('the import plan', () => {
     expect(planCounts(files)).toMatchObject({ conflict: 1, tasks_status_only: 1, merged: 1, refused: 1, unchanged: 1, new: 0 })
     expect(planChangesSomething({ files })).toBe(true)
     expect(planChangesSomething({ files: [files[0]!, files[1]!] })).toBe(false)
+  })
+
+  test('what was imported counts no file that was the same already', () => {
+    const paths = files.map((f) => f.path)
+    expect(importedCount({ files, applied: paths })).toBe(files.filter((f) => f.status !== 'unchanged').length)
+    expect(importedCount({ files, applied: [] })).toBe(0)
   })
 
   test('rendered: each file with its result and reason, the approvals workflow.json brings, and the conflict to resolve', () => {

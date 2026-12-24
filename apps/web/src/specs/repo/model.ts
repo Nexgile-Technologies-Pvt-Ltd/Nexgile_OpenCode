@@ -20,6 +20,7 @@ export type StatusItem =
   | { kind: 'neverSynced' }
   | { kind: 'inSync'; ref: string | null; sha: string }
   | { kind: 'changedHere'; count: number; sha: string }
+  | { kind: 'notThere'; count: number }
   | { kind: 'exporting' }
   | { kind: 'pullRequest'; number: number; url: string }
   | { kind: 'exportFailed'; error: string; details: Record<string, unknown> | null }
@@ -27,15 +28,21 @@ export type StatusItem =
 
 /**
  * What the spec page says about one repository, in order: the last sync ("In sync with main at abc1234", or how many
- * documents changed here since), the newest export (running, its open pull request, or why it failed) and what the
+ * documents changed here since, and how many it does not have), the newest export (running, its open pull request, or why it failed) and what the
  * repository changed since the last sync (with Import).
  */
 export function statusItems(s: SpecRepoStatus): StatusItem[] {
   if (s.removed) return [{ kind: 'removed', provider: s.provider }]
   const items: StatusItem[] = []
   if (!s.sync) items.push({ kind: 'neverSynced' })
-  else if (s.changedHere > 0) items.push({ kind: 'changedHere', count: s.changedHere, sha: shortSha(s.sync.commitSha) })
-  else items.push({ kind: 'inSync', ref: s.sync.ref, sha: shortSha(s.sync.commitSha) })
+  else {
+    // `changedHere` counts the documents that were never synced too, such as the empty design of an imported spec
+    const notThere = Math.max(0, s.documents - s.synced)
+    const changed = s.changedHere - notThere
+    if (changed > 0) items.push({ kind: 'changedHere', count: changed, sha: shortSha(s.sync.commitSha) })
+    else items.push({ kind: 'inSync', ref: s.sync.ref, sha: shortSha(s.sync.commitSha) })
+    if (notThere > 0) items.push({ kind: 'notThere', count: notThere })
+  }
   const e = s.lastExport
   if (e?.status === 'running') items.push({ kind: 'exporting' })
   else if ((e?.status === 'opened' || e?.status === 'updated') && e.pullRequest) items.push({ kind: 'pullRequest', number: e.pullRequest.number, url: e.pullRequest.url })
@@ -231,6 +238,12 @@ export function planCounts(files: readonly SpecImportFile[]): Record<SpecImportF
   const counts = Object.fromEntries(STATUS_ORDER.map((s) => [s, 0])) as Record<SpecImportFileStatus, number>
   for (const f of files) counts[f.status] += 1
   return counts
+}
+
+/** How many files an import changed: the plan's unchanged files are among the applied ones, and nobody imported those. */
+export function importedCount(i: Pick<SpecImport, 'applied' | 'files'>): number {
+  const same = new Set(i.files.filter((f) => f.status === 'unchanged').map((f) => f.path))
+  return i.applied.filter((path) => !same.has(path)).length
 }
 
 /** Whether applying would change anything (every file unchanged or refused: nothing to apply). */

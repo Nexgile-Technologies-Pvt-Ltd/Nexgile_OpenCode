@@ -53,6 +53,8 @@ function Item({ item, onImport }: { item: StatusItem; onImport: ((importId: stri
       return <span data-repo-status="inSync">{item.ref ? t('specs.repo.status.inSync', { ref: item.ref, sha: item.sha }) : t('specs.repo.status.inSyncAt', { sha: item.sha })}</span>
     case 'changedHere':
       return <span data-repo-status="changedHere">{t('specs.repo.status.changedHere', { count: item.count, sha: item.sha })}</span>
+    case 'notThere':
+      return <span data-repo-status="notThere">{t('specs.repo.status.notThere', { count: item.count })}</span>
     case 'exporting':
       return <span data-repo-status="exporting">{t('specs.repo.status.exporting')}</span>
     case 'pullRequest':

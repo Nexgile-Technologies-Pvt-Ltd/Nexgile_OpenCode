@@ -141,7 +141,7 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
       <header className="flex min-w-0 flex-col gap-3 sm:gap-4">
         <nav aria-label={t('specs.project.breadcrumb')}>
           <ol className="flex min-w-0 flex-wrap items-center gap-1.5 text-label-sm font-medium text-muted-foreground">
-            <li>
+            <li className="flex">
               <ShellLink href={specsHomePath(orgSlug)} className="inline-flex items-center gap-1.5 hover:text-accent">
                 <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
                 {t('specs.project.home.title')}

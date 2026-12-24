@@ -11,7 +11,7 @@ import { nameProps } from '../../shell/display'
 import { pendingVersion } from '../database/model'
 import { useUnsaved } from '../hooks/useUnsaved'
 import type { SpecsProblem } from '../specs-errors'
-import { dayOf, failureWords, nameOfFile, UPLOAD_ACCEPT, UPLOAD_PICK_KEYS, uploadFaults, uploadPickProblem, uploadProblem, type UploadField, type UploadValues } from './model'
+import { dayOf, failureWords, nameOfFile, UPLOAD_ACCEPT, UPLOAD_PICK_KEYS, uploadFaults, uploadFormWords, uploadPickProblem, uploadProblem, type UploadField, type UploadValues } from './model'
 import { uploadCode, UploadPickError, type CodeUploadTarget } from './upload'
 
 export type UploadsClient = Pick<PlatformClient, 'call'>
@@ -57,7 +57,7 @@ interface Form {
 }
 
 /** What is asked before a file goes: the file, what the code and this version are called, and the day it is of. */
-function UploadDialog({ first, name, onClose, onSend }: { first: boolean; name?: string; onClose(): void; onSend(form: Form): void }) {
+function UploadDialog({ first, item, onClose, onSend }: { first: boolean; item?: Pick<CodeImport, 'name' | 'current'>; onClose(): void; onSend(form: Form): void }) {
   const { t } = useTranslation()
   const id = useId()
   const form = useRef<HTMLDivElement>(null)
@@ -67,6 +67,7 @@ function UploadDialog({ first, name, onClose, onSend }: { first: boolean; name?:
   const [written, setWritten] = useState({ name: false, named: false })
   const [tried, setTried] = useState(0)
   const picked = file ? uploadPickProblem(file) : null
+  const words = uploadFormWords(first, item)
   const faults: Partial<Record<UploadField, string>> = { ...(picked ? { file: UPLOAD_PICK_KEYS[picked] } : tried > 0 && !file ? { file: 'specs.uploads.form.fileRequired' } : {}), ...(tried > 0 ? uploadFaults(values, first) : {}) }
   const said = (field: UploadField) => (faults[field] ? t(faults[field], { size: formatBytes(CODE_UPLOAD_LIMITS.fileBytes), max: formatNumber(CODE_UPLOAD_LIMITS.nameChars) }) : null)
 
@@ -95,8 +96,8 @@ function UploadDialog({ first, name, onClose, onSend }: { first: boolean; name?:
   return (
     <SettingsDialog
       name="upload-code"
-      title={first ? t('specs.uploads.form.title') : t('specs.uploads.form.titleNext', { name: nameProps(name ?? '').children })}
-      description={<p>{t(first ? 'specs.uploads.form.intro' : 'specs.uploads.form.introNext')}</p>}
+      title={t(words.title, { name: nameProps(item?.name ?? '').children })}
+      description={<p>{t(words.intro)}</p>}
       wide
       onClose={onClose}
       onSubmit={submit}
@@ -148,7 +149,7 @@ export function SendingLine({ file, percent }: { file: string; percent: number }
 export function UploadCode({ to, item, client, label, name, primary = false, waiting = false, onSending, onChanged }: {
   to: CodeUploadTarget
   /** The code that gets a next version. */
-  item?: Pick<CodeImport, 'name'>
+  item?: Pick<CodeImport, 'name' | 'current'>
   client: UploadsClient
   label: string
   /** For the screen reader when several stand on a page. */
@@ -225,7 +226,7 @@ export function UploadCode({ to, item, client, label, name, primary = false, wai
       )}
       {/* stays: an upload can take an hour, and a toast is gone before the person looks again */}
       {problem && !problem.silent && <div data-upload-problem=""><Notice>{t(problem.key, problem.values)}</Notice></div>}
-      {asking && <UploadDialog first={!('importId' in to)} name={item?.name} onClose={() => setAsking(false)} onSend={(form) => void send(form)} />}
+      {asking && <UploadDialog first={!('importId' in to)} item={item} onClose={() => setAsking(false)} onSend={(form) => void send(form)} />}
     </div>
   )
 }

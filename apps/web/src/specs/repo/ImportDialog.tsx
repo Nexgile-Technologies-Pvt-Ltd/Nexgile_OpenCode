@@ -15,7 +15,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SkeletonRows } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ConflictView } from './ConflictView'
-import { IMPORT_STATUS_KEYS, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionsFor, sortedPlan, type ConflictChoice, type RepoProblem } from './model'
+import { IMPORT_STATUS_KEYS, importedCount, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionsFor, sortedPlan, type ConflictChoice, type RepoProblem } from './model'
 import { isSynced, ProblemWithPaths, RepositoryOptions, type RepoChoice } from './parts'
 
 export interface ImportDialogProps {
@@ -214,7 +214,7 @@ export function ImportDialog({ client, orgId, projectId, repositories, repositor
       {plan && <Plan plan={plan} files={files} choices={choices} onChoice={(path, choice) => setChoices((c) => ({ ...c, [path]: choice }))} busy={busy} changes={changes} />}
       {plan && tried && missing.length > 0 && <ProblemWithPaths problem={{ key: 'specs.repo.errors.unresolvedConflicts', paths: missing }} name="unresolved" />}
       {phase.kind === 'applied' && (
-        <p role="status" className="text-label-sm" data-import-applied={phase.value.applied.length}>{t('specs.repo.import.applied', { count: phase.value.applied.length })}</p>
+        <p role="status" className="text-label-sm" data-import-applied={importedCount(phase.value)}>{t('specs.repo.import.applied', { count: importedCount(phase.value) })}</p>
       )}
       {phase.kind === 'discarded' && <p role="status" className="text-label-sm" data-import-discarded="">{t('specs.repo.import.discarded')}</p>}
       {problem && <ProblemWithPaths problem={problem} name="import" />}

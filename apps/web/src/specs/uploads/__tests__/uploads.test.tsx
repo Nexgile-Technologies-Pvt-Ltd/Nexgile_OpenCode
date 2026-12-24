@@ -22,6 +22,7 @@ import {
   readyVersions,
   UPLOAD_PICK_KEYS,
   uploadFaults,
+  uploadFormWords,
   uploadPickProblem,
   uploadProblem,
   uploadsOf,
@@ -220,6 +221,13 @@ describe('words', () => {
     expect(bomb).toContain(`more than ${CODE_UPLOAD_LIMITS.growth} times larger`)
     expect(bomb).not.toContain('stays as it is')
     expect(bomb).not.toContain('data-upload-failed-path')
+  })
+
+  test('the form speaks of a version before only when there is one: the first archive may have been refused', () => {
+    const said = (first: boolean, item?: Pick<CodeImport, 'current'>) => { const { title, intro } = uploadFormWords(first, item); return [words[title], words[intro]] }
+    expect(said(true)).toEqual(['Upload code', words['specs.uploads.form.intro']])
+    expect(said(false, CODE)).toEqual(['Upload the next version of {{name}}', words['specs.uploads.form.introNext']])
+    expect(said(false, { current: null })).toEqual(['Upload the file of {{name}} again', words['specs.uploads.form.intro']])
   })
 
   test('one on its way, being read, and one this page sends itself', () => {

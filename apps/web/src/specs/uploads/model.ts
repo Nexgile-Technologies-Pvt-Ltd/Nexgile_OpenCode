@@ -125,6 +125,15 @@ export function failureWords(failure: CodeImportFailure | null): UploadWords {
   }
 }
 
+/**
+ * What the form says it does: with code nothing was taken of yet, whose first archive was refused, there is no version before
+ * to compare with.
+ */
+export function uploadFormWords(first: boolean, item?: Pick<CodeImport, 'current'>): { title: string; intro: string } {
+  if (first) return { title: 'specs.uploads.form.title', intro: 'specs.uploads.form.intro' }
+  return item?.current ? { title: 'specs.uploads.form.titleNext', intro: 'specs.uploads.form.introNext' } : { title: 'specs.uploads.form.titleAgain', intro: 'specs.uploads.form.intro' }
+}
+
 export const LEFT_OUT_KEYS: Readonly<Record<CodeLeftOutReason, string>> = {
   too_large: 'specs.uploads.leftOut.tooLarge',
   special: 'specs.uploads.leftOut.special',
