@@ -77,6 +77,18 @@ describe('filesOfDesign', () => {
     expect(paths(design('`src/refunds/`, `order.total`, package.json, https://docs.cardway.test/v2/refunds.html, and/or, 1/2.5, #[[folder:src/pay]], [docs](https://docs.cardway.test/a/b.md), [above](#overview)'))).toEqual([]);
   });
 
+  it('takes the code links of a design that has no such section, wherever they stand, and nothing else of it', () => {
+    const highLevel = [
+      '# Design Document', '', '## Architecture', '',
+      '- the refund core (#[[file:crates/router/src/core/refunds.rs]]) checks the reason, as `src/named-only.rs` does',
+      '- #[[file:acme/api//src/orders.ts#L3]], #[[folder:crates/router]] and [a page](../../../src/page.ts)',
+      '', '## Data Models', '', '| Table | Where |', '| --- | --- |', '| refund | #[[file:crates/diesel_models/src/refund.rs]] |', '| refund | #[[file:/crates/router/src/core/refunds.rs]] |',
+    ].join('\n');
+    expect(paths(highLevel)).toEqual(['crates/router/src/core/refunds.rs', 'acme/api//src/orders.ts', 'crates/diesel_models/src/refund.rs']);
+    // with the section, it alone says what changes
+    expect(paths(design('- src/refunds.ts').replace('See `src/overview.ts`', 'See #[[file:src/overview.ts]]'))).toEqual(['src/refunds.ts']);
+  });
+
   it('knows the section in every language, numbered or in bold', () => {
     expect(paths(design('- `src/a.ts`', '3. **Modules and Files**'))).toEqual(['src/a.ts']);
     expect(paths(design('- `src/a.ts`', 'Module und Dateien'))).toEqual(['src/a.ts']);

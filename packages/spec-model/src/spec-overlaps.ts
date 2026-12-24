@@ -91,6 +91,9 @@ function cleanPath(raw: string): string | null {
  * The files that a design's **Modules and Files** section names, each once, in their order: `#[[file:…]]` references,
  * links into the repository, and paths with a folder and an ending (`src/refunds.ts`) in the text, in code or in a
  * table. Not a folder, and not a name alone: `order.total` reads like a file and is none.
+ *
+ * Only a low-level design is written with that section. In a design without it, the files are those of its `#[[file:…]]`
+ * references, wherever they stand: what **Link to code** and the agent put beside the parts that the spec changes.
  */
 export function filesOfDesign(markdown: string): DesignFile[] {
   const files = new Map<string, DesignFile>();
@@ -98,14 +101,16 @@ export function filesOfDesign(markdown: string): DesignFile[] {
     const path = cleanPath(raw);
     if (path && files.size < DESIGN_FILES_MAX) files.set(`${repository?.toLowerCase() ?? ''}\u0000${path}`, { repository, path });
   };
-  for (const section of sectionsOf(markdown)) {
-    if (!section.path.some((h) => FILES_HEADINGS.has(headingKey(h)))) continue;
-    let text = [section.path.at(-1)!, ...section.lines].join('\n');
-    text = text.replace(CODE_REFERENCE_PATTERN, (_, kind: string, target: string) => {
+  const references = (text: string) =>
+    text.replace(CODE_REFERENCE_PATTERN, (_, kind: string, target: string) => {
       const named = repositoryReferenceOf(target);
       if (kind === 'file') add(named?.repository ?? null, named?.path ?? target.trim());
       return ' ';
     });
+  const sections = sectionsOf(markdown).filter((section) => section.path.some((h) => FILES_HEADINGS.has(headingKey(h))));
+  if (sections.length === 0) references(markdown);
+  for (const section of sections) {
+    let text = references([section.path.at(-1)!, ...section.lines].join('\n'));
     text = text.replace(LINK, (_, href: string) => {
       if (!/^[a-z][a-z0-9+.-]*:|^\/\/|^#/i.test(href) && /\.[\p{L}\p{N}]{1,12}(?:[#?].*)?$/u.test(href)) add(null, safeDecode(href));
       return '] ';

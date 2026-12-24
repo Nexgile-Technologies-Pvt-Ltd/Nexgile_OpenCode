@@ -16,7 +16,7 @@ at a time.
 |---|---|
 | A rule the spec changes | A criterion that is linked to a rule of a feature (**Rule changes**, [features.md](features.md)). The report starts from the lines of code the rule rests on ([rule-evidence.md](rule-evidence.md)). |
 | A feature the spec links | When the spec changes none of its rules by name, the report starts from the evidence of all of them. |
-| A file | The files the design names under **Modules and Files**. |
+| A file | The files the design names under **Modules and Files**. In a design without that section, the files it links to (**Link to code**, or **Link to code with agent**). |
 | A name | What a person adds: a table (`employees`), a column (`employees.salary`), a routine. When several things have the name, the report lists them and waits for a choice. |
 
 A report starts from at most 200 places and 50 names. A spec that has none of these gets an empty report, and the tab says

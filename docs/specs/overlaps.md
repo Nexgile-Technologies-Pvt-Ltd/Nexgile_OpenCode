@@ -22,7 +22,8 @@ Design)", with a link to it and one of these:
   ([checks.md](checks.md)). It is a hint: a person decides.
 - A **feature** is shared when both specs name it under **Features**.
 - A **file** is shared when both designs name it under **Modules and Files**: as a path with a folder
-  (`src/refunds.ts`), a link, or `#[[file:src/refunds.ts]]`. Folders, and names without a folder, do not count.
+  (`src/refunds.ts`), a link, or `#[[file:src/refunds.ts]]`. Folders, and names without a folder, do not count. A design
+  without that section counts with the files of its code links (`#[[file:src/refunds.ts]]`, **Link to code**).
 - Specs of one project are compared, and those of other projects when their files are in the same repository.
 
 A spec is open until its last phase is approved and its work items are done. A spec that is finished, canceled or deleted
