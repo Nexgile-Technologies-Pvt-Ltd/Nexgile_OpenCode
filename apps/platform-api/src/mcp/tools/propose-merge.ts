@@ -80,4 +80,4 @@ export const proposeMergeTool = defineSpecsTool('propose_merge', async (deps, in
       ].join('\n')
     : `Proposed for ${input.rows!.length} row${input.rows!.length === 1 ? '' : 's'}. Nothing counts until a person accepts it: ${url}\n${left} left to look at.`
   return { result: { merge: { id: l.merge.id, name: l.merge.name, products }, rows: page?.rows ?? [], next: page?.next ?? null, left, proposed: input.rows?.length ?? null, url }, text }
-})
+}, { isTried: true })

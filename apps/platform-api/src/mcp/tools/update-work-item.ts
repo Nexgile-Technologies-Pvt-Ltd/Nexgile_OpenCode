@@ -87,4 +87,4 @@ export const updateWorkItemTool = defineSpecsTool('update_work_item', async (dep
   })
   const text = out.changed.length > 0 ? `Changed **${out.item.key}**: ${out.changed.join(', ')} (version ${out.item.version}): ${out.item.url}` : `**${out.item.key}** already was so; nothing changed (version ${out.item.version}).`
   return { result: out, text }
-})
+}, { isTried: true })

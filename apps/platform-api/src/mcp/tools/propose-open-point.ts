@@ -140,7 +140,7 @@ export const proposeOpenPointTool = defineSpecsTool('propose_open_point', async 
       ? `Proposed as ${key}: it waits on the page Open points for a person, who accepts, assigns, decides or dismisses it. Write the place that rests on it as [open: what has to be decided, ${key}]. ${url}`
       : `${key} ${assumption ? 'asks the same question' : behaviour ? 'is about the same rule' : oddity ? 'is about the same oddity' : 'is about the same passages'}, and nothing was added. ${behaviour && made.state === 'decided' ? RULE_DECIDED : oddity && made.state === 'decided' ? ODDITY_DECIDED : WHAT_IS_THERE[made.state]} ${url}`
   return { result: { result: made.result, key, url, state: made.state }, text }
-})
+}, { isTried: true })
 
 /** Of a rule that a person decided, while its code is as it was. */
 const RULE_DECIDED = 'A person decided it, and the code has not changed since: do not raise it again, and leave the rule as it is, for it says what the code does. Read the decision with list_open_points.'

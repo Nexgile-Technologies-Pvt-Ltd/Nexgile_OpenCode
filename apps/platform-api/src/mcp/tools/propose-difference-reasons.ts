@@ -75,4 +75,4 @@ export const proposeDifferenceReasonsTool = defineSpecsTool('propose_difference_
     ...(done ? [] : [url]),
   ].join('\n')
   return { result: { plan: { id: plan.id, name: plan.name }, differences, total: open.total, expected, suggested: done?.kept.length ?? null, url }, text }
-})
+}, { isTried: true })

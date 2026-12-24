@@ -156,4 +156,4 @@ export const proposeParityTool = defineSpecsTool('propose_parity', async (deps, 
     done.next ? `${done.left} old feature${done.left === 1 ? '' : 's'} left; go on with read_parity_folder.` : 'Every feature of the old system was looked at.',
   ].join('\n')
   return { result: { plan: { id: plan.id, name: plan.name }, proposed: done.proposed, skipped: done.skipped, numbers: done.numbers.map(({ item: _item, ...n }) => n), left: done.left, next: done.next, url }, text }
-})
+}, { isTried: true })

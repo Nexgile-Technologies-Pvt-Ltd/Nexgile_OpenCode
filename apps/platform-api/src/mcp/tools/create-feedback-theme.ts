@@ -76,4 +76,4 @@ export const createFeedbackThemeTool = defineSpecsTool('create_feedback_theme', 
   const url = `${projectUrl(deps, found.org.slug, found.hit.key)}/feedback/themes/${key}`
   const held = made.items.length > 0 ? ` with ${made.items.join(', ')}` : ''
   return { result: { theme: { id: made.theme.id, key, url }, items: made.items }, text: `Created the feedback theme **${key}** ${made.theme.title} in ${found.hit.key}${held}: ${url}` }
-})
+}, { isTried: true })

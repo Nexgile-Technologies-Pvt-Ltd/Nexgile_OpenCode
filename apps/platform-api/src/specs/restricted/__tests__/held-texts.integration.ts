@@ -216,6 +216,31 @@ describe('an answer of Ask the agent', () => {
     expect(await suggestionTexts(spec.documentId)).toHaveLength(1)
   })
 
+  test('other tools are tried too, and a trial leaves nothing: no row, no number, no audit row', async () => {
+    const { ids } = await filesFor({ contract: ['editor'] })
+    const spec = await aSpec()
+    const turn = await turnOf(P.editor)
+    await reads(turn, ids.contract!)
+    const rows = async () => ((await w.t.admin`select (select count(*)::int from question_sets where org_id = ${A}) as sets, (select count(*)::int from work_items where org_id = ${A}) as items, (select count(*)::int from audit_events where org_id = ${A} and action like 'specs.%') as audits`) as unknown[])[0]
+    const before = (await rows()) as { sets: number; items: number }
+    const ask = (documentId: string) =>
+      tool(turn, 'propose_question_sets', { sets: [{ title: 'Paying', role: 'Accounting', questions: [{ kind: 'choice', text: 'When is an invoice paid?', options: ['Within 30 days', 'Within 60 days'], becomes: 'THE shop SHALL be paid {answer}.', documentId }] }] })
+    const nowhere = await ask(Bun.randomUUIDv7())
+    expect(nowhere).toMatchObject({ code: 'invalid_input' })
+    expect(nowhere.text).toContain('questions.0.documentId: must be a requirements document of this project')
+    const it = await program(P.editor)
+    await reads(it, ids.contract!)
+    const item = (specOf: string) => tool(it, 'create_work_item', { project: 'SYN', title: 'Send the invoice within 30 days', spec: specOf })
+    expect((await item('no-such-spec')).code).toBe('not_found')
+    expect(await held(P.editor)).toEqual([])
+
+    expect((await ask(spec.documentId)).code).toBe('needs_person')
+    expect((await item(spec.slug)).code).toBe('needs_person')
+    expect(await rows()).toEqual(before)
+    expect((await decide(P.editor, 'send')).texts).toMatchObject([{ state: 'sent' }, { state: 'sent' }])
+    expect(await rows()).toMatchObject({ sets: before.sets + 1, items: before.items + 1 })
+  })
+
   test('the role counts when it is sent: who became a Viewer meanwhile writes nothing', async () => {
     const { ids } = await filesFor({ contract: ['editor'] })
     const spec = await aSpec()

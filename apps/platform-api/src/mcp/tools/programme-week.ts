@@ -100,4 +100,4 @@ export const writeProgrammeWeekTool = defineSpecsTool('write_programme_week', as
   }
   const url = `${projectUrl(deps, org.slug, programme.key)}/programme/weeks/${written.id}`
   return { result: { day: written.day, url }, text: `Written: the page about ${written.day} waits for a person of the programme, who changes and sends it. ${url}` }
-})
+}, { isTried: true })

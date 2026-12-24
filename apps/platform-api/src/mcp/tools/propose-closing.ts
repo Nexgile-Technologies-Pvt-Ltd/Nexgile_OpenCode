@@ -64,4 +64,4 @@ export const proposeClosingTool = defineSpecsTool('propose_closing', async (deps
     ...(input.points ? [] : [url]),
   ].join('\n')
   return { result: { plan: { id: plan.id, name: plan.name }, points: listed, proposed: input.points?.length ?? null, url }, text }
-})
+}, { isTried: true })

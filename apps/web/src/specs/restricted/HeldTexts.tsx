@@ -13,7 +13,7 @@ import { nameProps } from '../../shell/display'
 import { argumentWords, callArgumentLines, toolWords } from '../automations/model'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { isWaiting, outcomeOf, restsOn, writtenBy } from './model'
+import { isWaiting, outcomeOf, restsOn, writtenBy, type Outcome } from './model'
 
 export type HeldTextsClient = Pick<PlatformClient, 'call'>
 type Choice = HeldTextDecideBody['choice']
@@ -39,7 +39,8 @@ export function HeldTexts({ client, orgId, projectId, chatId, jobId, refreshKey 
   )
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
-  const [outcome, setOutcome] = useState<{ said: string; failed: string[] } | null>(null)
+  // a text that could not be written is gone on the server: its words stay here to be copied
+  const [outcome, setOutcome] = useState<(Outcome & { before: readonly HeldText[] }) | null>(null)
   const outcomeRef = useRef<HTMLDivElement>(null)
 
   const first = useRef(true)
@@ -57,6 +58,7 @@ export function HeldTexts({ client, orgId, projectId, chatId, jobId, refreshKey 
     if (outcome) outcomeRef.current?.focus()
   }, [outcome])
 
+  const loaded = state.status === 'ready' ? state.data.texts : null
   const decide = useCallback(
     async (ids: string[], choice: Choice) => {
       if (busy) return
@@ -65,7 +67,7 @@ export function HeldTexts({ client, orgId, projectId, chatId, jobId, refreshKey 
       setOutcome(null)
       try {
         const decision = await client.call('specs.heldTexts.decide', { params: { orgId, projectId }, body: { ids: ids.slice(0, HELD_TEXTS_WAITING_MAX), choice } })
-        setOutcome(outcomeOf(decision.texts, t, i18n.language || 'en'))
+        setOutcome({ ...outcomeOf(decision.texts, t, i18n.language || 'en'), before: loaded ?? [] })
         onDecided?.(choice, decision)
       } catch (error) {
         setProblem(specsProblem(error))
@@ -74,7 +76,7 @@ export function HeldTexts({ client, orgId, projectId, chatId, jobId, refreshKey 
         refresh()
       }
     },
-    [busy, client, orgId, projectId, t, i18n.language, onDecided, refresh],
+    [busy, client, orgId, projectId, t, i18n.language, onDecided, refresh, loaded],
   )
 
   if (state.status === 'loading') return isPage ? <SkeletonRows rows={3} label={t('specs.restricted.waiting.loading')} /> : null
@@ -86,12 +88,7 @@ export function HeldTexts({ client, orgId, projectId, chatId, jobId, refreshKey 
       <HeldTextsView texts={chatId ? waiting.reverse() : waiting} isPage={isPage} busy={busy} problem={problem} onDecide={(ids, choice) => void decide(ids, choice)} />
       {/* beside the list, not in it: it keeps the focus when the last text goes */}
       <div ref={outcomeRef} tabIndex={-1} role="status" className="rounded-sm text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-held-outcome="">
-        {outcome && (
-          <>
-            <p>{outcome.said}</p>
-            {outcome.failed.map((why, i) => <p key={i} className="whitespace-pre-wrap text-destructive wrap-anywhere">{why}</p>)}
-          </>
-        )}
+        {outcome && <OutcomeView outcome={outcome} before={outcome.before} />}
       </div>
     </>
   )
@@ -138,14 +135,57 @@ export function HeldTextsView({ texts, isPage = false, busy, problem, onDecide }
   )
 }
 
+/** What became of the texts; of one that could not be written also its words, which are kept nowhere else. */
+export function OutcomeView({ outcome, before }: { outcome: Outcome; before: readonly HeldText[] }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <p>{outcome.said}</p>
+      {outcome.failed.map(({ why, id }, i) => {
+        const text = before.find((one) => one.id === id)
+        return (
+          <div key={id ?? i} className="mt-1 flex min-w-0 flex-col gap-1">
+            <p className="whitespace-pre-wrap text-destructive wrap-anywhere">{why}</p>
+            {text && <HeldWords text={text} title={t('specs.restricted.outcome.lost')} />}
+          </div>
+        )
+      })}
+    </>
+  )
+}
+
 const PLACE_ARGUMENTS: ReadonlySet<string> = new Set(['organisation', 'project', 'document', 'documentId'])
+
+/** What the agent wants to write. */
+function HeldWords({ text, title }: { text: HeldText; title: string }) {
+  const { t } = useTranslation()
+  // where it goes is an id: the heading names the document
+  const lines = callArgumentLines(text.arguments).filter((line) => !PLACE_ARGUMENTS.has(line.name))
+  if (lines.length === 0 && text.texts.length === 0) return null
+  return (
+    <details open data-held-words="">
+      <summary className="cursor-pointer text-foreground/70">{title}</summary>
+      <div className="mt-1 flex max-h-72 min-w-0 flex-col gap-2 overflow-y-auto" tabIndex={0} role="group" aria-label={title}>
+        {lines.length > 0 && (
+          <dl className="flex min-w-0 flex-col gap-1">
+            {lines.map((line) => (
+              <div key={line.name} className="min-w-0">
+                <dt className="text-label-sm text-foreground/70 wrap-anywhere">{argumentWords(line.name, (key) => t(key))}</dt>
+                <dd className="whitespace-pre-wrap wrap-anywhere">{line.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {text.texts.map((words, i) => <p key={i} className="whitespace-pre-wrap border-s-2 border-border ps-2 wrap-anywhere">{words}</p>)}
+      </div>
+    </details>
+  )
+}
 
 function HeldItem({ text, says, busy, onDecide }: { text: HeldText; says: boolean; busy: boolean; onDecide(choice: Choice): void }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
-  // where it goes is an id: the heading names the document
-  const lines = callArgumentLines(text.arguments).filter((line) => !PLACE_ARGUMENTS.has(line.name))
   const what = text.tool ? toolWords(text.tool, (key) => t(key)) : t('specs.restricted.waiting.draft')
   return (
     <li className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border p-2" data-held-text={text.id} data-held-tool={text.tool ?? ''}>
@@ -156,24 +196,7 @@ function HeldItem({ text, says, busy, onDecide }: { text: HeldText; says: boolea
       {restsOn(text.sources, 'project', t, locale).map((line) => <p key={line} className="wrap-anywhere">{line}</p>)}
       {text.files.length > 0 && <p className="text-foreground/70 wrap-anywhere" data-held-files="">{t('specs.restricted.waiting.files', { names: text.files.map((file) => file.name).join(', ') })}</p>}
       {text.closed && <p className="wrap-anywhere" data-held-closed="">{t('specs.restricted.waiting.closed')}</p>}
-      {(lines.length > 0 || text.texts.length > 0) && (
-        <details open data-held-words="">
-          <summary className="cursor-pointer text-foreground/70">{t('specs.restricted.waiting.text')}</summary>
-          <div className="mt-1 flex max-h-72 min-w-0 flex-col gap-2 overflow-y-auto" tabIndex={0} role="group" aria-label={t('specs.restricted.waiting.text')}>
-            {lines.length > 0 && (
-              <dl className="flex min-w-0 flex-col gap-1">
-                {lines.map((line) => (
-                  <div key={line.name} className="min-w-0">
-                    <dt className="text-label-sm text-foreground/70 wrap-anywhere">{argumentWords(line.name, (key) => t(key))}</dt>
-                    <dd className="whitespace-pre-wrap wrap-anywhere">{line.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            {text.texts.map((words, i) => <p key={i} className="whitespace-pre-wrap border-s-2 border-border ps-2 wrap-anywhere">{words}</p>)}
-          </div>
-        </details>
-      )}
+      <HeldWords text={text} title={t('specs.restricted.waiting.text')} />
       <p className="text-foreground/70">{t('specs.restricted.waiting.until', { date: formatDate(text.expiresAt, { locale }) })}</p>
       <div role="group" aria-labelledby={`${id}-what`} className="flex min-w-0 flex-wrap gap-1.5">
         {!text.closed && <PrimaryButton disabled={busy} onClick={() => onDecide('send')} data-held-send="">{t('specs.restricted.go.text')}</PrimaryButton>}

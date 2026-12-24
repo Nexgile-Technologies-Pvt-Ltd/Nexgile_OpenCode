@@ -38,12 +38,13 @@ Where you are asked:
 - **[Connected programs](mcp.md)** such as Claude Code. A program is told that the text waits, with the address of the same page. What a
   program writes counts as resting on every restricted file that it got words of in the last 24 hours.
 
-A suggestion or a comment is tried before it waits: when its passage is not in the document, or the text has no place there, the agent is
-told at once and corrects it. The document can still change until you send the text. A text that has no place then is not written, and the page
-says how many there were.
+What the agent writes is tried before it waits, without keeping anything: when a passage is not in the document, or a question names a document
+that is not there, the agent is told at once and corrects it. The project can still change until you send the text. A text that has no place
+then is not written. You read why, with its words, so that you can copy them, until you leave the page.
 
-If you may not open one of the files any more, or its source cannot say so just now, the words are not shown and cannot be sent. You can
-still cancel.
+If you may not open one of the files any more, its source is not [shared with this project](knowledge.md), or the source cannot say so just
+now, the words are not shown and cannot be sent. You can still cancel. Once the source is shared with the project, or answers again, the
+text can be sent.
 
 The project's home page says under **Needs attention** how many texts wait for you. A text waits 30 days, then it is gone. It
 also goes when the file is removed or gets a label with **Do not copy**. At most 50 texts of

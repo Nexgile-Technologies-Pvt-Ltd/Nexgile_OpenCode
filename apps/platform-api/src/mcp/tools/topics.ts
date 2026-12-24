@@ -154,4 +154,4 @@ export const recordTopicsTool = defineSpecsTool('record_topics', async (deps, in
     if (!recorded) throw new McpToolFailure('invalid_input', NO_SYSTEMS)
     return recordedAnswer(found, recorded, await topicsUrl(deps, tx, place))
   })
-})
+}, { isTried: true })

@@ -65,8 +65,14 @@ export function writtenBy(text: Pick<HeldText, 'origin' | 'by'>, t: Translate): 
 
 export const isWaiting = (text: Pick<HeldText, 'state'>): boolean => text.state === 'waiting' || text.state === 'sending'
 
+export interface Outcome {
+  said: string
+  /** Why it could not be written; `id`: of a text that is lost with it, and does not wait any more. */
+  failed: Array<{ why: string; id: string | null }>
+}
+
 /** What became of texts that the person has decided on: a sentence for all of them, and why any could not be written. */
-export function outcomeOf(texts: readonly HeldText[], t: Translate, locale: string): { said: string; failed: string[] } {
+export function outcomeOf(texts: readonly HeldText[], t: Translate, locale: string): Outcome {
   const count = (states: ReadonlyArray<HeldText['state']>) => texts.filter((text) => states.includes(text.state)).length
   const parts: Array<[number, string]> = [
     [count(['sent']), 'specs.restricted.outcome.sent'],
@@ -79,7 +85,7 @@ export function outcomeOf(texts: readonly HeldText[], t: Translate, locale: stri
   ]
   return {
     said: parts.flatMap(([n, key]) => (n > 0 ? [t(key, { count: n, n: formatNumber(n, { locale }) })] : [])).join(' '),
-    failed: texts.flatMap((text) => (text.result && text.state !== 'sent' && text.result.text ? [text.result.text] : [])),
+    failed: texts.flatMap((text) => (text.result && text.state !== 'sent' && text.result.text ? [{ why: text.result.text, id: text.state === 'failed' ? text.id : null }] : [])),
   }
 }
 

@@ -112,4 +112,4 @@ export const proposeCutoverTool = defineSpecsTool('propose_cutover', async (deps
   ].join('\n')
   const { id, name, timeZone, startsAt, endsAt } = plan
   return { result: { plan: { id, name, timeZone, startsAt, endsAt }, steps: listed, proposed: steps?.length ?? null, ends, spareMinutes, url }, text }
-})
+}, { isTried: true })

@@ -72,4 +72,4 @@ export const proposeTestLinksTool = defineSpecsTool('propose_test_links', async 
     const [project] = await tx.named('mcp.propose_test_links.project')<{ key: string }>`select key from spec_projects where id = ${place.projectId} and org_id = ${tx.orgId}`
     return testLinksAnswer(results, await waitingRuleLinks(tx, place.projectId), `${projectUrl(deps, place.org.slug, project?.key ?? '')}/tests/links`)
   })
-})
+}, { isTried: true })

@@ -122,4 +122,4 @@ export const proposeGoalLinksTool = defineSpecsTool('propose_goal_links', async 
     if (now.goals.length === 0) throw new McpToolFailure('not_found', NO_GOALS)
     return goalLinksAnswer(now, links === undefined && cursor === undefined, proposed, `${projectUrl(deps, org.slug, project!.key)}/goals`)
   })
-})
+}, { isTried: true })

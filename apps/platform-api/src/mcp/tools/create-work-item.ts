@@ -58,4 +58,4 @@ export const createWorkItemTool = defineSpecsTool('create_work_item', async (dep
   })
   const where = item.spec ? `the spec ${item.spec}` : `the backlog of ${found.hit.key}`
   return { result: { item }, text: `Created **${item.key}** ${item.title} in ${where} (${item.statusName}, unassigned): ${item.url}` }
-})
+}, { isTried: true })

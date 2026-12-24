@@ -61,4 +61,4 @@ export const proposeTermsTool = defineSpecsTool('propose_terms', async (deps, in
     ...(full.length > 0 ? [`The list is full (500 terms), so these were not added: ${full.join(', ')}.`] : []),
   ].join('\n')
   return { result: { terms: done, url }, text }
-})
+}, { isTried: true })

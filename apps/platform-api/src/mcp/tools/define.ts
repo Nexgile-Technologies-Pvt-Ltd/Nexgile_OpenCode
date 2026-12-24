@@ -35,6 +35,7 @@ import { keptByLabel, noteGiven } from '../kept-files.ts'
 import type { McpStore } from '../store.ts'
 import { programTurnKeyOf, type ProgramTurnRef } from '../program-turn.ts'
 import { testTurnKeyOf, type TestTurnRef } from '../test-turn.ts'
+import { tryOut } from './trial.ts'
 
 /** A call that takes longer answers the tool error `timeout` (step 7). */
 export const TOOL_TIMEOUT_MS = 15_000
@@ -149,6 +150,8 @@ function callsOf(server: McpServer): Map<string, ToolCall> {
  * `requestId`s are its own (`turnCallerKey`): the chat's grant is the person's for every turn, and a model that numbers
  * its requests from 1 again in the next turn must not get the last turn's answer back.
  *
+ * `isTried`: a call that a person decides on first is made without being kept before it waits (trial.ts).
+ *
  * `timeoutMs`: a tool that waits for something (RPO-5.1's `open_repository`), below the 30 s of the endpoint's requests.
  *
  * SRC-15: what a tool answers goes to a model, so the call reads for the one its session runs on (a program of somebody else:
@@ -157,13 +160,13 @@ function callsOf(server: McpServer): Map<string, ToolCall> {
 export function defineSpecsTool<N extends SpecsMcpToolName>(
   name: N,
   handler: ToolHandler<N>,
-  opts: { beforeHold?: (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext) => Promise<void>; timeoutMs?: number; files?: (result: SpecsMcpToolOutput<N>) => readonly string[] } = {},
+  opts: { beforeHold?: (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext) => Promise<void>; isTried?: true; timeoutMs?: number; files?: (result: SpecsMcpToolOutput<N>) => readonly string[] } = {},
 ): SpecsMcpToolModule {
   return {
     name,
     register(server, deps, ctx) {
       const write = SPECS_MCP_TOOLS[name].access === 'write'
-      const beforeHold = opts.beforeHold
+      const beforeHold = opts.beforeHold ?? (opts.isTried ? (_: McpToolDeps, input: SpecsMcpToolInput<N>, call: McpToolContext) => tryOut(deps, (trial) => handler(trial, input, call)) : undefined)
       // SGN-7: as the person, so that nothing the call reads on the way is outside the parts they see; SGN-10: or the project they are a guest of
       const reader = {
         userId: ctx.principal.userId,

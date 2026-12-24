@@ -48,4 +48,4 @@ export const updateWorkItemStatusTool = defineSpecsTool('update_work_item_status
   }
   const who = result.assignee ? `, assigned to ${result.assignee.name ?? 'someone'}` : ''
   return { result, text: `**${result.key}** is ${statusText(result)}${who} (version ${result.version}).` }
-})
+}, { isTried: true })

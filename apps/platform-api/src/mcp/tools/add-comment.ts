@@ -28,4 +28,4 @@ export const addCommentTool = defineSpecsTool('add_comment', async (deps, input,
   }))
   const url = `${itemUrl(deps, found.org.slug, out.projectKey, out.key)}#comment-${out.id}`
   return { result: { comment: { id: out.id, url } }, text: `Comment added to **${out.key}**: ${url}` }
-})
+}, { isTried: true })

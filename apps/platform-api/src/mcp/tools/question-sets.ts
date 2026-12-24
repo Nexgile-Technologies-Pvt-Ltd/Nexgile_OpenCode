@@ -129,4 +129,4 @@ export const proposeQuestionSetsTool = defineSpecsTool('propose_question_sets', 
     }
     return proposedSetsAnswer(sets, made, leftOut, url)
   })
-})
+}, { isTried: true })

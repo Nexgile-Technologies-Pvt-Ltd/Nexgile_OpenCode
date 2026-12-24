@@ -10,7 +10,7 @@ import { isHandledBySession } from '../../../shell/errors'
 import { askingClient, restrictedQuestionOf, setRestrictedAsker, type RestrictedAnswer } from '../../../shell/restricted-ask'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { DocumentMarkView } from '../DocumentMark'
-import { HeldTextsView } from '../HeldTexts'
+import { HeldTextsView, OutcomeView } from '../HeldTexts'
 import { outcomeOf, removalProblem, restsOn, WAYS } from '../model'
 import RestrictedDialog from '../RestrictedDialog'
 
@@ -102,7 +102,12 @@ describe('the texts that wait', () => {
 
   test('after the choice one sentence says what became of all of them, and why one could not be written', () => {
     const texts = [held('a', { state: 'sent' }), held('b', { state: 'sent' }), held('c', { state: 'failed', result: { code: 'not_found', text: 'The document is gone.' } }), held('d', { state: 'waiting', result: null })]
-    expect(outcomeOf(texts, en, 'en')).toEqual({ said: '2 texts were sent. 1 text could not be written. 1 text could not be sent now. It still waits: try again.', failed: ['The document is gone.'] })
+    expect(outcomeOf(texts, en, 'en')).toEqual({ said: '2 texts were sent. 1 text could not be written. 1 text could not be sent now. It still waits: try again.', failed: [{ why: 'The document is gone.', id: 'c' }] })
+    // its words are gone on the server: they stand under the reason, to be copied
+    const shown = textOf(render(<OutcomeView outcome={outcomeOf(texts, en, 'en')} before={texts.map((text) => ({ ...text, state: 'waiting' as const }))} />))
+    expect(shown).toContain('The document is gone.')
+    expect(shown).toContain('What was not written')
+    expect(shown.split('Within 30 days.')).toHaveLength(2)
   })
 })
 

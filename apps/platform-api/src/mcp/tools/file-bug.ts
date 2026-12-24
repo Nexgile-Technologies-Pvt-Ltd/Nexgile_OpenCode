@@ -96,4 +96,4 @@ export const fileBugTool = defineSpecsTool('file_bug', async (deps, input, ctx) 
   const key = testBugKey(out.number)
   const url = `${projectUrl(deps, found.org.slug, found.hit.projectKey)}/tests/bugs/${out.number}`
   return { result: { bug: { id: out.id, key, status: out.status, evidence: out.evidence, url } }, text: `Bug **${key}** filed in ${found.hit.projectKey}${out.evidence ? ` with ${out.evidence} evidence file${out.evidence === 1 ? '' : 's'}` : ''}: ${url}` }
-})
+}, { isTried: true })
