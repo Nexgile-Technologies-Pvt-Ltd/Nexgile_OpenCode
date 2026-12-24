@@ -184,5 +184,5 @@ export function continuedFromChatText(input: { title: string; running: boolean; 
 
 /** The person's message, sent on their behalf, when a chat is brought into an existing project. */
 export function pickUpChatMessage(title: string): string {
-  return `Read the chat "${title}" I brought into this project, and pick up where it left off.`
+  return `Read the chat "${title}" I brought into this workstream, and pick up where it left off.`
 }

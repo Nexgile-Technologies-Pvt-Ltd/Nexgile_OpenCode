@@ -57,7 +57,7 @@ export function ChatToProjectDialog({ workspaceId, request, onClose, onDone }: {
           {options.map(option => (
             <label key={option.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-label hover:bg-fill-hover" data-testid="chat-to-project-option" data-project-id={option.id}>
               <input type="radio" name="chat-to-project" value={option.id} checked={choice === option.id} onChange={() => setChoice(option.id)} />
-              <span className="min-w-0 truncate">{option.name}</span>
+              <span className="min-w-0 break-words">{option.name}</span>
             </label>
           ))}
         </div>

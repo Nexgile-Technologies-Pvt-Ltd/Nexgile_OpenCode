@@ -325,7 +325,7 @@ describe('Continue This Chat as a Project', () => {
     const result = await service.continueChatAsProject('ws', 'chat-2', { projectId: existing.id })
     expect(result).toMatchObject({ created: false, projectId: existing.id })
     const chat = readProjectChat(root, existing.slug)
-    expect(chat.find(e => e.kind === 'user_message')).toMatchObject({ text: 'Read the chat "Fix login" I brought into this project, and pick up where it left off.' })
+    expect(chat.find(e => e.kind === 'user_message')).toMatchObject({ text: 'Read the chat "Fix login" I brought into this workstream, and pick up where it left off.' })
 
     addThread(root, existing.slug, { sessionId: 'thread-chat' })
     sessions.chats.set('thread-chat', { name: 'A thread', messages: [] })

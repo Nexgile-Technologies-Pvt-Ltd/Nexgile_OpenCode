@@ -159,12 +159,15 @@ export function summarizeWorkLog(activities: ActivityItem[]): WorkLogSummary {
   const groups = new Map<StepKind, { calls: number; targets: Set<string>; first: ActivityItem; state: FileStepState }>()
   for (const step of steps) {
     const kind = stepKind(step.toolName)
-    const state = fileStepState(step)
     const onFile = kind === 'read' || kind === 'edit' || kind === 'write'
+    // A command that failed did run; a file that failed was not read or written
+    const own = fileStepState(step)
+    const state = own === 'failed' && !onFile ? 'done' : own
     const found = groups.get(kind)
-    // A file nobody read or wrote is not counted beside those that were: the "N failed" chip names it
-    if (onFile && found && found.state === 'done' && state !== 'done') continue
-    const group = found && !(onFile && found.state !== 'done' && state === 'done') ? found : { calls: 0, targets: new Set<string>(), first: step, state }
+    // A file nobody read or wrote, or a command that waits for approval, is not counted beside those that were done:
+    // the "N failed" chip and the approval name it
+    if (found && found.state === 'done' && state !== 'done') continue
+    const group = found && !(found.state !== 'done' && state === 'done') ? found : { calls: 0, targets: new Set<string>(), first: step, state }
     group.calls++
     const key = onFile ? filePathOf(step) : stepTarget(step)
     if (key) group.targets.add(key)
@@ -193,8 +196,12 @@ export function summarizeWorkLog(activities: ActivityItem[]): WorkLogSummary {
     if (parts.length === 0) firstValue = target
     // Files count once however often they were touched; other steps count each call
     const files = group.targets.size || group.calls
-    if (group.state !== 'done' && (kind === 'read' || kind === 'edit' || kind === 'write')) {
-      parts.push(group.state === 'waits' ? lowerFirst(describeActivityNow(group.first)) : notDone(kind, files, target))
+    if (group.state === 'waits') {
+      parts.push(lowerFirst(describeActivityNow(group.first)))
+      continue
+    }
+    if (group.state === 'failed' && (kind === 'read' || kind === 'edit' || kind === 'write')) {
+      parts.push(notDone(kind, files, target))
       continue
     }
     switch (kind) {

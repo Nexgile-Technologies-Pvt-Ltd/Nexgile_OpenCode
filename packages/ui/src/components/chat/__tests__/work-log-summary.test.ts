@@ -67,6 +67,17 @@ describe('summarizeWorkLog: what the steps did, as Claude Code words it', () => 
     expect(describeStep(write('late.txt', no))).toEqual({ text: "Couldn't write late.txt", target: 'late.txt' })
   })
 
+  it('does not say that a command or a tool ran while it waits for approval', () => {
+    const waiting = { status: 'running' } as const
+    const touch = (extra: Partial<ActivityItem> = {}) => step('Bash', { command: 'touch late.txt' }, extra)
+    expect(summarizeWorkLog([touch(waiting)]).text).toBe('Running touch late.txt')
+    expect(summarizeWorkLog([step('Read', { file_path: '/p/a.md' }), touch(waiting)]).text).toBe('Read a.md, running touch late.txt')
+    expect(summarizeWorkLog([step('mcp__night__close_alert', { id: 3 }, waiting)]).text).not.toMatch(/^Used/)
+    // Those that ran are counted, in either order; one that failed did run
+    expect(summarizeWorkLog([touch(), touch(waiting)]).text).toBe('Ran a command')
+    expect(summarizeWorkLog([touch(waiting), touch(), touch({ status: 'error', error: 'exit 1' })]).text).toBe('Ran 2 commands')
+  })
+
   it('counts a file once however often it was touched', () => {
     const summary = summarizeWorkLog([
       step('Edit', { file_path: '/p/a.js', old_string: 'x', new_string: 'y' }),
