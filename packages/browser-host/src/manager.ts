@@ -319,6 +319,21 @@ export interface HeadlessBrowserPaneManagerOptions {
   openRecorder?: () => Promise<RecorderPage>
 }
 
+/**
+ * Puts `why` in the place of the sentence on Chromium's error page: a link to a site the workspace may not reach said
+ * "might be temporarily down or it may have moved permanently", and only the address box named the reason.
+ */
+function errorPageScript(why: string): string {
+  return `(() => {
+    const say = () => {
+      const line = document.querySelector('#main-message p') ?? document.body.appendChild(document.createElement('p'))
+      line.textContent = ${JSON.stringify(why)}
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', say)
+    else say()
+  })()`
+}
+
 /** How long a failed navigation waits for Chromium's error page to commit. */
 export const ERROR_PAGE_WAIT_MS = 2_000
 
@@ -971,7 +986,15 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
   private watchPage(instance: HeadlessInstance, live: LivePage): void {
     const { page } = live
-    const pendingNavigation: { origin: string; url: string; startedAt: number; request?: Request } = { origin: '', url: '', startedAt: 0 }
+    const pendingNavigation: { origin: string; url: string; startedAt: number; request?: Request; failure?: string } = { origin: '', url: '', startedAt: 0 }
+    // A navigation that ends without a page sends no load event: one that failed (Chromium asks for a failed page
+    // again by itself, and keeps its error page when that fails too), a download, an answer without content
+    const endedWithoutPage = (request: Request, failure?: string) => {
+      if (request !== pendingNavigation.request) return
+      pendingNavigation.failure = failure
+      live.loading = false
+      this.scheduleState(instance)
+    }
 
     page.on('console', (message) => {
       const text = message.text()
@@ -1026,6 +1049,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         pendingNavigation.url = request.url()
         pendingNavigation.startedAt = this.now()
         pendingNavigation.request = request
+        pendingNavigation.failure = undefined
         live.loading = true
         this.scheduleState(instance)
       }
@@ -1034,17 +1058,15 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       live.inFlight = Math.max(0, live.inFlight - 1)
       live.lastNetworkActivityAt = this.now()
       void this.logFinished(instance, live, request)
+      if (request === pendingNavigation.request) {
+        void request.response().then((response) => { if (response?.status() === 204 || response?.status() === 205) endedWithoutPage(request) }, () => {})
+      }
     })
     page.on('requestfailed', (request) => {
       live.inFlight = Math.max(0, live.inFlight - 1)
       live.lastNetworkActivityAt = this.now()
       this.logFailed(instance, live, request)
-      // A page that ended without one to show, such as a download, or Chromium's own next try at an address that did
-      // not answer: no commit and no load event follow, and the toolbar kept loading
-      if (pendingNavigation.request === request && live.loading) {
-        live.loading = false
-        this.scheduleState(instance)
-      }
+      endedWithoutPage(request, request.failure()?.errorText)
     })
 
     page.on('framenavigated', (frame) => {
@@ -1078,7 +1100,11 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       // A page that could not load: Chromium's error page has no address of its own, and sends no load event
       const failed = url.startsWith('chrome-error:')
       live.failedAddress = failed && pendingNavigation.url ? pendingNavigation.url : undefined
-      if (failed) live.loading = false
+      if (failed) {
+        live.loading = false
+        const why = live.failedAddress && this.whyNotLoaded(live.failedAddress, pendingNavigation.failure ?? '')
+        if (why) void frame.evaluate(errorPageScript(why)).catch(() => {})
+      }
       this.cards.drop(instance, 'navigated')
       // RUN-18: the page's environment, and whether a sign-in went through
       this.signIns.pageCommitted(instance)
@@ -1268,6 +1294,13 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     const refusal = this.options.network.upstreamRefusal?.(host)
     if (refusal && !refusal.allowed) return refusal.message
     return reason ? `The network gateway refused ${host} (${reason}).` : null
+  }
+
+  /** Why the page at `url` did not load, in words, from Chromium's code for it; null when that says nothing. */
+  private whyNotLoaded(url: string, message: string): string | null {
+    // The network gateway refused the tunnel (or did not answer): say which host, and why
+    const upstream = /ERR_TUNNEL_CONNECTION_FAILED|ERR_PROXY_CONNECTION_FAILED|ERR_EMPTY_RESPONSE/.test(message) ? this.gatewaySaid(url) : null
+    return upstream ?? loadFailure(url, message)
   }
 
   private check(url: string): BrowserNetworkDecision {
@@ -2731,12 +2764,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
           const refusal = blocked?.url ? this.check(blocked.url) : null
           if (refusal && !refusal.allowed) throw new Error(refusal.message)
         }
-        // The network gateway refused the tunnel (or did not answer): say which host, and why
-        if (/ERR_TUNNEL_CONNECTION_FAILED|ERR_PROXY_CONNECTION_FAILED|ERR_EMPTY_RESPONSE/.test(message)) {
-          const upstream = this.gatewaySaid(normalized)
-          if (upstream) throw new Error(upstream)
-        }
-        const words = loadFailure(normalized, message)
+        const words = this.whyNotLoaded(normalized, message)
         if (words) throw new Error(words)
         throw error
       } finally {

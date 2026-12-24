@@ -166,6 +166,7 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
           case '/long': return html(`<title>Long</title><div style="height:3000px;background:linear-gradient(red,blue)">tall</div>`)
           case '/spa': return html(`<title>Records</title><a id="dead" href="http://127.0.0.1:${url.searchParams.get('to')}/late">Late</a><button id="next" onclick="history.pushState(null, '', '/late'); setTimeout(() => { document.title = 'Late registrations' }, 50)">Next</button>`)
           case '/a11y': return html(`<title>A11y</title><main><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><button></button></main>`)
+          case '/nothing': return new Response(null, { status: 204 })
           case '/file-escape': return html(`<title>Escape</title><a id="out" href="file:///etc/hostname">file</a>`)
           default: return new Response('not found', { status: 404 })
         }
@@ -279,6 +280,38 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     await manager.evaluate(id, 'document.getElementById("next").click()')
     expect(await waitFor(() => (shown().title === 'Late registrations' ? shown().url : null))).toBe(`${origin}/late`)
     manager.destroyForSession('chat-dead-link')
+  })
+
+  // On the whole Chromium, as the runner's image has it: the headless shell has no error page and asks once
+  test('a link that ends in no page: the panel stops loading for good, and the error page says why', async () => {
+    const whole = (options: LaunchOptions) => chromium.launch({ ...options, channel: 'chromium', chromiumSandbox: probe.sandbox && options.chromiumSandbox })
+    const there = await whole({ headless: true }).then(browser => browser.close().then(() => true), () => false)
+    if (!there) return console.log('[browser-host] skipped: only the headless shell is installed')
+    const manager = new HeadlessBrowserPaneManager({ configDir, network: loopbackOnlyNetwork(), launch: whole, sweep: false, projectFolderOf: () => workspace, sitePolicy })
+    const closed = await new Promise<number>((resolve) => {
+      const server = createServer()
+      server.listen(0, '127.0.0.1', () => {
+        const port = (server.address() as { port: number }).port
+        server.close(() => resolve(port))
+      })
+    })
+    const id = await manager.createForSessionAsync('chat-no-page')
+    const shown = () => manager.listInstances().find(info => info.id === id)!
+    await manager.navigate(id, `${origin}/spa?to=${closed}`)
+    await manager.evaluate(id, 'document.getElementById("dead").click()')
+    await waitFor(() => shown().url === `http://127.0.0.1:${closed}/late` && !shown().isLoading)
+    // Chromium asks for a failed page again by itself, a second later: the page stays as it is
+    await Bun.sleep(2_500)
+    expect(shown()).toMatchObject({ url: `http://127.0.0.1:${closed}/late`, isLoading: false })
+    expect(await manager.evaluate(id, 'document.body.innerText')).toContain(`127.0.0.1:${closed} refused the connection: nothing answers at this address now`)
+    // A file and an answer without a page leave the page that was there
+    for (const [link, address] of [['file', '/download'], ['nothing', '/nothing']]) {
+      await manager.navigate(id, `${origin}/spa?to=${closed}`)
+      await manager.evaluate(id, `document.getElementById('dead').href = '${address}'; document.getElementById('dead').click()`)
+      await Bun.sleep(700)
+      expect({ link, url: shown().url, loading: shown().isLoading }).toEqual({ link, url: `${origin}/spa?to=${closed}`, loading: false })
+    }
+    await manager.shutdown()
   })
 
   test('navigate, snapshot and the desktop\'s address rules', async () => {
