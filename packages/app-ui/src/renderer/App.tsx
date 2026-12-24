@@ -1918,7 +1918,7 @@ export default function App() {
     readFile: (path) => window.electronAPI.readFile(path),
     readFileDataUrl: (path) => window.electronAPI.readFileDataUrl(path),
     readFileBinary: (path) => window.electronAPI.readFileBinary(path),
-    // Desktop only (the Web UI was removed): a file link offers the open menu.
+    // A file link offers the open menu; in a browser it says what a browser can do (FileLinkActionMenu)
     fileLinkMenu: true,
   })
 
@@ -2661,8 +2661,9 @@ function FilePreviewRenderer({
           filePath={state.filePath}
           content={state.content ?? ''}
           language={state.type === 'code' ? state.language : 'plaintext'}
-          focusLine={state.line}
           mode="read"
+          focusLine={state.line}
+          focusEndLine={state.endLine}
           theme={theme}
           error={state.error}
           tooLarge={state.tooLarge}

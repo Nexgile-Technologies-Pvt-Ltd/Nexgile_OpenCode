@@ -23,8 +23,9 @@ export interface ShikiCodeViewerProps {
   filePath?: string
   /** Starting line number (default: 1) */
   startLine?: number
-  /** The line to scroll to and mark, counted as `startLine` counts */
+  /** The line to open at, marked and scrolled into view; with `focusEndLine`, up to that one */
   focusLine?: number
+  focusEndLine?: number
   /** Theme mode */
   theme?: 'light' | 'dark'
   /** Shiki theme name (e.g., 'github-dark', 'dracula'). Defaults to github-dark/github-light based on theme mode */
@@ -70,6 +71,7 @@ export function ShikiCodeViewer({
   filePath,
   startLine = 1,
   focusLine,
+  focusEndLine,
   theme = 'light',
   shikiTheme,
   onReady,
@@ -78,12 +80,6 @@ export function ShikiCodeViewer({
   const [highlighted, setHighlighted] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const hasCalledReady = useRef(false)
-  const focusedLine = useRef<HTMLDivElement>(null)
-
-  // The line a link points at, in the middle of the view once the code is there
-  useEffect(() => {
-    if (focusLine) focusedLine.current?.scrollIntoView({ block: 'center' })
-  }, [focusLine, code, isLoading])
 
   // Resolve language from props or file path
   const resolvedLang = useMemo(() => {
@@ -141,6 +137,15 @@ export function ShikiCodeViewer({
     }
   }, [code, resolvedLang, theme, shikiTheme, onReady])
 
+  // The lines a link points at: marked across the gutter and the code, and in view once the code is there. A line past
+  // the end of the file is nowhere
+  const focusFrom = focusLine !== undefined && focusLine >= startLine && focusLine - startLine < lines.length ? focusLine - startLine : -1
+  const focusTo = focusFrom < 0 ? -1 : Math.min(Math.max((focusEndLine ?? 0) - startLine, focusFrom), lines.length - 1)
+  const focusRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (focusFrom >= 0) focusRef.current?.scrollIntoView({ block: focusTo > focusFrom ? 'start' : 'center' })
+  }, [focusFrom, focusTo, code, isLoading])
+
   // Use CSS variables so custom themes are respected
   const backgroundColor = 'var(--background)'
   const lineNumberColor = theme === 'dark' ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)'
@@ -161,24 +166,29 @@ export function ShikiCodeViewer({
             minWidth: '60px',
           }}
         >
-          {lines.map((_, index) => {
-            const focused = startLine + index === focusLine
-            return (
-              <div
-                key={index}
-                ref={focused ? focusedLine : undefined}
-                aria-current={focused ? 'location' : undefined}
-                className={cn('font-mono text-[13px] leading-[1.6] px-2', focused && 'rounded-sm bg-accent/15 font-semibold text-accent')}
-                style={focused ? undefined : { color: lineNumberColor }}
-              >
-                {startLine + index}
-              </div>
-            )
-          })}
+          {lines.map((_, index) => (
+            <div
+              key={index}
+              ref={index === focusFrom ? focusRef : undefined}
+              aria-current={index === focusFrom ? 'location' : undefined}
+              data-focus-line={index >= focusFrom && index <= focusTo ? startLine + index : undefined}
+              className={cn('font-mono text-[13px] leading-[1.6] px-2', index >= focusFrom && index <= focusTo && 'bg-accent/15 font-semibold')}
+              style={{ color: lineNumberColor }}
+            >
+              {startLine + index}
+            </div>
+          ))}
         </div>
 
         {/* Code content */}
-        <div className="flex-1 min-w-0 p-4 overflow-x-auto">
+        <div className="relative flex-1 min-w-0 p-4 overflow-x-auto">
+          {focusFrom >= 0 && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 bg-accent/15 font-mono text-[13px]"
+              style={{ top: `calc(1rem + ${focusFrom} * 1.6em)`, height: `${(focusTo - focusFrom + 1) * 1.6}em` }}
+            />
+          )}
           {isLoading || !highlighted ? (
             <pre className="font-mono text-[13px] leading-[1.6] whitespace-pre">
               <code>{code}</code>

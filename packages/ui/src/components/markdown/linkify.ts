@@ -1,5 +1,6 @@
 import LinkifyIt from 'linkify-it'
 import { FILE_EXTENSIONS_PATTERN } from '../../lib/file-classification'
+import { FILE_POSITION_PATTERN, splitFilePosition } from '../../lib/file-position'
 
 /**
  * Linkify - URL and file path detection for markdown preprocessing
@@ -15,8 +16,9 @@ const linkify = new LinkifyIt()
 // Examples: /Users/foo.ts, ~/src/app.tsx, ./README.md, ../guide.md, apps/electron/src/main.ts,
 // and Windows drive paths C:/proj/server.js, C:\proj\server.js (Windows QA run, F12), short names
 // such as C:\Users\ADMINI~1\AppData\Local\Temp\run.log included
+// A line after the path belongs to it (src/main.rs:49), so the link opens the file there
 // Extensions derived from file-classification.ts to stay in sync with preview support
-const FILE_PATH_REGEX_SOURCE = `(?:^|[\\s([\\{<])((?:[A-Za-z]:[\\\\/][\\w\\-./\\\\@%~]*|(?:/|~/|\\./|\\.\\./|[A-Za-z0-9_][\\w\\-./@%]*)[\\w\\-./@%]*)\\.(?:${FILE_EXTENSIONS_PATTERN}))(?=[\\s)\\]}\\.,:;!?>]|$)`
+const FILE_PATH_REGEX_SOURCE = `(?:^|[\\s([\\{<])((?:[A-Za-z]:[\\\\/][\\w\\-./\\\\@%~]*|(?:/|~/|\\./|\\.\\./|[A-Za-z0-9_][\\w\\-./@%]*)[\\w\\-./@%]*)\\.(?:${FILE_EXTENSIONS_PATTERN})(?:${FILE_POSITION_PATTERN})?)(?=[\\s)\\]}\\.,:;!?>]|$)`
 const FILE_PATH_REGEX = new RegExp(FILE_PATH_REGEX_SOURCE, 'gi')
 const FILE_PATH_PRETEST_REGEX = new RegExp(FILE_PATH_REGEX_SOURCE, 'i')
 
@@ -142,7 +144,7 @@ export function detectLinks(text: string): DetectedLink[] {
     // A bare file name such as `spec.md` or `notes.sh` is not a web address, even
     // though .md and .sh are country domains: leave it to the file-path pass below.
     const isFuzzy = match.schema === ''
-    if (isFuzzy && !/^www\./i.test(match.text) && !match.text.includes('/') && FILE_PATH_TARGET_REGEX.test(match.text)) continue
+    if (isFuzzy && !/^www\./i.test(match.text) && !match.text.includes('/') && FILE_PATH_TARGET_REGEX.test(splitFilePosition(match.text).path)) continue
 
     let matchText = match.text
     let matchUrl = match.url
@@ -298,7 +300,8 @@ export function hasLinks(text: string): boolean {
  * Used by click handlers to route local paths to onFileClick instead of onUrlClick.
  */
 export function isFilePathTarget(target: string): boolean {
-  const trimmed = target.trim()
+  // `src/main.rs:49` is the file src/main.rs
+  const trimmed = splitFilePosition(target.trim()).path
   // An explicitly linked directory or extensionless file can have an unambiguous path prefix.
   // Leave protocol-relative web links to URL handling.
   if (trimmed.startsWith('//')) return false

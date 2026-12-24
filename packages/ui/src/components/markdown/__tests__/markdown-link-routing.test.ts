@@ -11,6 +11,26 @@ import {
 } from '../link-target'
 import { markdownUrlTransform } from '../url-transform'
 
+describe('a link to a line of a file', () => {
+  it('opens the file, and names the line apart from it', () => {
+    expect(resolveMarkdownLinkTarget('crates/api_models/src/refunds.rs:49')).toEqual({ kind: 'file', path: 'crates/api_models/src/refunds.rs', line: 49 })
+    expect(resolveMarkdownLinkTarget('/data/workspace/hyperswitch/crates/router/src/core/payments.rs:19066:7')).toEqual({ kind: 'file', path: '/data/workspace/hyperswitch/crates/router/src/core/payments.rs', line: 19066 })
+    expect(resolveMarkdownLinkTarget('./src/main.ts:49-61')).toEqual({ kind: 'file', path: './src/main.ts', line: 49, endLine: 61 })
+    expect(resolveMarkdownLinkTarget('src/main.ts#L49-L61')).toEqual({ kind: 'file', path: 'src/main.ts', line: 49, endLine: 61 })
+    expect(resolveMarkdownLinkTarget('file:///Users/tester/a%20b.py#L7')).toEqual({ kind: 'file', path: '/Users/tester/a b.py', line: 7 })
+    expect(resolveMarkdownLinkTarget('C:%5Cproj%5Csrc%5Cmain.rs:49')).toEqual({ kind: 'file', path: 'C:\\proj\\src\\main.rs', line: 49 })
+    expect(resolveMarkdownLinkTarget('refunds.rs:49')).toEqual({ kind: 'file', path: 'refunds.rs', line: 49 })
+  })
+
+  it('leaves what only looks like one: a port, a time, a reversed range, line 0', () => {
+    expect(resolveMarkdownLinkTarget('http://localhost:3000')).toEqual({ kind: 'url', url: 'http://localhost:3000' })
+    expect(resolveMarkdownLinkTarget('https://example.test/src/main.ts:49').kind).toBe('url')
+    expect(resolveMarkdownLinkTarget('10:30').kind).toBe('url')
+    expect(resolveMarkdownLinkTarget('./src/main.ts:61-49')).toEqual({ kind: 'file', path: './src/main.ts', line: 61 })
+    expect(resolveMarkdownLinkTarget('./src/main.ts:0')).toEqual({ kind: 'file', path: './src/main.ts:0' })
+  })
+})
+
 describe('resolveMarkdownLinkTarget', () => {
   it('routes explicit local directories and keeps protocol-relative web links on the web', () => {
     expect(resolveMarkdownLinkTarget('./docs')).toEqual({ kind: 'file', path: './docs' })
@@ -48,8 +68,8 @@ describe('resolveMarkdownLinkTarget', () => {
 
   it('opens the file an answer points into, at its line (#1114)', () => {
     expect(resolveMarkdownLinkTarget('human_resources/hr_create.sql#L63')).toEqual({ kind: 'file', path: 'human_resources/hr_create.sql', line: 63 })
-    expect(resolveMarkdownLinkTarget('src/a.ts#L10-L20')).toEqual({ kind: 'file', path: 'src/a.ts', line: 10 })
-    expect(resolveMarkdownLinkTarget('src/a.ts#L10C3-L20C1')).toEqual({ kind: 'file', path: 'src/a.ts', line: 10 })
+    expect(resolveMarkdownLinkTarget('src/a.ts#L10-L20')).toEqual({ kind: 'file', path: 'src/a.ts', line: 10, endLine: 20 })
+    expect(resolveMarkdownLinkTarget('src/a.ts#L10C3-L20C1')).toEqual({ kind: 'file', path: 'src/a.ts', line: 10, endLine: 20 })
     expect(resolveMarkdownLinkTarget('src/a.ts:42')).toEqual({ kind: 'file', path: 'src/a.ts', line: 42 })
     expect(resolveMarkdownLinkTarget('src/a.ts:42:7')).toEqual({ kind: 'file', path: 'src/a.ts', line: 42 })
     expect(resolveMarkdownLinkTarget('/data/my%20app/a.ts#L5')).toEqual({ kind: 'file', path: '/data/my app/a.ts', line: 5 })

@@ -39,7 +39,13 @@ interface PDFPreview {
   filePath: string
 }
 
-interface CodePreview {
+/** The lines a preview opens at. */
+interface PreviewLines {
+  line?: number
+  endLine?: number
+}
+
+interface CodePreview extends PreviewLines {
   type: 'code'
   filePath: string
   content: string | null
@@ -69,7 +75,7 @@ interface JSONPreview {
   tooLarge?: FileTooLargeDetail | null
 }
 
-interface TextPreview {
+interface TextPreview extends PreviewLines {
   type: 'text'
   filePath: string
   content: string | null
@@ -138,8 +144,9 @@ export interface OpenFileOptions {
    * previewed in the app (ART-02 #235). Chat and code links leave it out and open as before.
    */
   intent?: 'deliverable'
-  /** The line a link points at; code and plain text open there */
+  /** The lines a link names (`src/main.rs:49-61`): a preview of code or text opens there. */
   line?: number
+  endLine?: number
 }
 
 interface LinkInterceptorResult {
@@ -243,7 +250,8 @@ export function useLinkInterceptor(options: LinkInterceptorOptions): LinkInterce
     try {
       const content = await optionsRef.current.readFile(path)
       const state = buildInitialTextState(type, path)
-      setPreviewState({ ...state, content, ...(options?.line ? { line: options.line } : {}) } as FilePreviewState)
+      const lines = options?.line ? { line: options.line, ...(options.endLine ? { endLine: options.endLine } : {}) } : {}
+      setPreviewState({ ...state, ...lines, content } as FilePreviewState)
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : 'Failed to read file'
       const state = buildInitialTextState(type, path)
@@ -265,11 +273,11 @@ export function useLinkInterceptor(options: LinkInterceptorOptions): LinkInterce
   const handleOpenFile = useCallback((path: string, click?: FileLinkClick): void | Promise<void> => {
     const route = routeFileOpen(click, optionsRef.current.fileLinkMenu)
     if (route.kind === 'menu') {
-      setFileLinkMenu({ path, anchor: route.anchor, ...(click?.line ? { line: click.line } : {}) })
+      setFileLinkMenu({ path, anchor: route.anchor, ...(click?.line ? { line: click.line } : {}), ...(click?.endLine ? { endLine: click.endLine } : {}) })
     } else if (route.kind === 'external') {
       optionsRef.current.openFileExternal(path)
     } else {
-      return previewFile(path, click?.line ? { line: click.line } : undefined)
+      return previewFile(path, click)
     }
   }, [previewFile]) // Stable: previewFile is
 

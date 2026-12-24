@@ -9,8 +9,9 @@ import { classifyDeliverable, classifyFile, type FileLinkClick } from '@nexgile/
 export interface FileLinkMenuState {
   path: string
   anchor: FileLinkClick['anchor']
-  /** The line the link points at, for the preview. */
+  /** The lines the link names: the preview opens there. */
   line?: number
+  endLine?: number
 }
 
 export type FileOpenRoute =
@@ -47,7 +48,12 @@ export function previewsHere(path: string): boolean {
 const SHOWN_PARENT_FOLDERS = 3
 
 /** The header's file name, and its folder with only the nearest parents spelled out. */
-export function fileLinkMenuHeader(path: string): { name: string; folder: string } {
+export function fileLinkMenuHeader(path: string, line?: number, endLine?: number): { name: string; folder: string } {
+  const header = pathHeader(path)
+  return line ? { ...header, name: `${header.name}:${line}${endLine ? `-${endLine}` : ''}` } : header
+}
+
+function pathHeader(path: string): { name: string; folder: string } {
   const trimmed = path.replace(/[\\/]+$/, '') || path
   const cut = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'))
   if (cut < 0) return { name: trimmed, folder: '' }

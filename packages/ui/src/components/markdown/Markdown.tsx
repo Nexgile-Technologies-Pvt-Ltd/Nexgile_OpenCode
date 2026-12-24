@@ -283,7 +283,8 @@ function createComponents(
           const click = 'clientY' in e
             ? describeFileLinkClick(e)
             : describeFileLinkClick({ currentTarget: e.currentTarget, detail: 0, clientY: 0, altKey: e.altKey })
-          onFileClick(resolvedTarget.path, resolvedTarget.line ? { ...click, line: resolvedTarget.line } : click)
+          const { path, line, endLine } = resolvedTarget
+          onFileClick(path, { ...click, ...(line ? { line } : {}), ...(endLine ? { endLine } : {}) })
         } else if (resolvedTarget.kind === 'url' && onUrlClick) {
           onUrlClick(resolvedTarget.url, e.ctrlKey || e.metaKey)
         }

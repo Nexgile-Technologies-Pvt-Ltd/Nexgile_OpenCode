@@ -1,7 +1,9 @@
+import { splitFilePosition, type FilePosition } from '../../lib/file-position'
 import { isFilePathTarget } from './linkify'
 
 export type ResolvedMarkdownLinkTarget =
-  | { kind: 'file'; path: string; line?: number }
+  /** `line`, `endLine`: the place in the file that the link names (`src/main.rs:49-61`) */
+  | { kind: 'file'; path: string; line?: number; endLine?: number }
   | { kind: 'url'; url: string }
 
 /** Anchor relative file links in the directory of the view that displayed them. */
@@ -50,9 +52,6 @@ function resolveFileUrlPath(target: string): string | null {
   }
 }
 
-/** The place in a file an answer points at: `a.sql#L63`, `a.sql#L10-L20`, `a.ts#L7C3`, `a.ts:42`, `a.ts:42:7`, `a.ts:42-50`. */
-const LINE_SUFFIX = /(?:#L(\d+)(?:C\d+)?(?:-L?\d+(?:C\d+)?)?|:(\d+)(?:[:-]\d+)?)$/i
-
 /**
  * A web address written without its scheme: `www.…`, or a host under a top-level domain that names no folder
  * (`Notes.app/Contents/Info.plist` is a file).
@@ -68,19 +67,18 @@ function isLocalTarget(target: string): boolean {
   return /^[^\s:/?#][^:?#]*$/.test(target) && (target.includes('/') || /[^.]\.\w+$/.test(target))
 }
 
-/** The file a target names, with the line it points at; null for anything else. */
-function resolveFileTarget(target: string): { path: string; line?: number } | null {
+/** The file a target names, with the lines it points at (`a.sql#L63`, `a.ts:42-50`); null for anything else. */
+function resolveFileTarget(target: string): FilePosition | null {
   const isFile = (path: string) => isFilePathTarget(path) || isLocalTarget(path)
-  const suffix = LINE_SUFFIX.exec(target)
-  const stem = suffix ? target.slice(0, suffix.index) : target
-  if (suffix && isFile(stem)) return { path: stem, line: Number(suffix[1] ?? suffix[2]) }
+  const place = splitFilePosition(target)
+  if (place.line && isFile(place.path)) return place
   return isFile(target) ? { path: target } : null
 }
 
 /**
  * Resolve markdown link targets for click dispatch.
  *
- * - Raw filesystem paths are routed through onFileClick, with the line they point at
+ * - Raw filesystem paths are routed through onFileClick, with the lines they point at
  * - Explicit file:// URLs are normalized to filesystem paths and also routed through onFileClick
  * - Everything else is treated as a URL and routed through onUrlClick
  */
@@ -89,7 +87,7 @@ export function resolveMarkdownLinkTarget(target: string): ResolvedMarkdownLinkT
 
   const fileUrlPath = resolveFileUrlPath(trimmed)
   if (fileUrlPath) {
-    return { kind: 'file', path: fileUrlPath }
+    return { kind: 'file', ...splitFilePosition(fileUrlPath + (new URL(trimmed).hash)) }
   }
 
   if (trimmed.startsWith('//')) return { kind: 'url', url: 'https:' + trimmed }
@@ -120,8 +118,9 @@ export interface FileLinkClick {
   anchor: { x: number; y: number; width: number; height: number }
   /** ⌥/Alt held: open the file right away instead of offering choices. */
   altKey: boolean
-  /** The line the link points at (`a.sql#L63`), for a view that can show it. */
+  /** The lines of the file that the link names (`src/main.rs:49-61`): a preview opens there. */
   line?: number
+  endLine?: number
 }
 
 /**

@@ -55,6 +55,11 @@ describe('fileLinkMenuHeader', () => {
     expect(fileLinkMenuHeader('/Users/alex/src/weather-dashboard/')).toEqual({ name: 'weather-dashboard', folder: '/Users/alex/src' })
   })
 
+  it('names the lines a link points at, and leaves the folder', () => {
+    expect(fileLinkMenuHeader('/repo/src/refunds.rs', 49)).toEqual({ name: 'refunds.rs:49', folder: '/repo/src' })
+    expect(fileLinkMenuHeader('/repo/src/refunds.rs', 49, 61)).toEqual({ name: 'refunds.rs:49-61', folder: '/repo/src' })
+  })
+
   it('keeps Windows separators', () => {
     expect(fileLinkMenuHeader('C:\\Users\\alex\\src\\weather-dashboard\\index.html')).toEqual({
       name: 'index.html',

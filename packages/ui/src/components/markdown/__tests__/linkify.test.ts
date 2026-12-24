@@ -311,3 +311,17 @@ describe('Windows file links in chat replies (QA run F12)', () => {
     expect(preprocessLinks('Visit www.site.md')).toBe('Visit [www.site.md](http://www.site.md)')
   })
 })
+
+describe('a path with a line', () => {
+  it('links the line with the path, in running text and at the end of a sentence', () => {
+    expect(preprocessLinks('See crates/api_models/src/refunds.rs:49.')).toBe('See [crates/api_models/src/refunds.rs:49](crates/api_models/src/refunds.rs:49).')
+    expect(preprocessLinks('(src/main.ts:49-61)')).toBe('([src/main.ts:49-61](src/main.ts:49-61))')
+    expect(preprocessLinks('error in ./src/main.ts:49:7: unexpected token')).toBe('error in [./src/main.ts:49:7](./src/main.ts:49:7): unexpected token')
+  })
+
+  it('never makes a web address of a file name with a line (.rs and .md are country domains)', () => {
+    expect(preprocessLinks('Look at refunds.rs:49 first')).toBe('Look at [refunds.rs:49](refunds.rs:49) first')
+    expect(isFilePathTarget('refunds.rs:49')).toBe(true)
+    expect(isFilePathTarget('example.test:3000')).toBe(false)
+  })
+})

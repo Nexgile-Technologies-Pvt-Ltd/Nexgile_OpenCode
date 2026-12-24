@@ -28,8 +28,9 @@ export interface CodePreviewOverlayProps {
   mode?: 'read' | 'write'
   /** Starting line number (default: 1) */
   startLine?: number
-  /** The line to show and mark, counted as `startLine` counts */
+  /** The line to open at, and the last of several (a link to `src/main.rs:49-61`) */
   focusLine?: number
+  focusEndLine?: number
   /** Total lines in original file (for display) */
   totalLines?: number
   /** Number of lines shown */
@@ -55,6 +56,7 @@ export function CodePreviewOverlay({
   mode = 'read',
   startLine = 1,
   focusLine,
+  focusEndLine,
   totalLines,
   numLines,
   theme = 'light',
@@ -111,6 +113,7 @@ export function CodePreviewOverlay({
             language={language}
             startLine={startLine}
             focusLine={focusLine}
+            focusEndLine={focusEndLine}
             theme={theme}
           />
         </div>
