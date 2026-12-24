@@ -7,7 +7,7 @@ import { ROUTES } from '../../packages/platform-client/src/routes.ts'
 import { SPEC_PROJECT_KEY_PATTERN } from '../../packages/platform-client/src/schemas/specs.ts'
 import { countLine, coverageByGroup, emptyCoverage, personChannels, personRoutes, readJson, troubleIn } from '../oss-harness/coverage.ts'
 import { FEATURE_GROUPS, groupOfChannel, groupOfRoute, OPERATOR_PAGES, pageFile, pagesFor } from '../oss-harness/features.ts'
-import { imageBuildEnv, proxyCaDockerfile, stackStep } from '../oss-harness/machine.ts'
+import { buildOrKeep, imageBuildEnv, proxyCaDockerfile, stackStep } from '../oss-harness/machine.ts'
 import { addUsage, MODELS, modelServer, newLines, upstreamBody, usageIn, type Spent } from '../oss-harness/recorder.ts'
 import { ASSIGNMENTS, assignmentOf, DEVS, projectKeys } from '../oss-harness/repositories.ts'
 import { allCoverage, readResults, recordPage, recordUnreachable, remaining, report, RESULTS_DIR, withCoverage, type Results } from '../oss-harness/results.ts'
@@ -232,6 +232,21 @@ describe('the machine', () => {
     expect(stackStep({ running: all.filter(id => id !== 'platform-api'), answers: true })).toBe('restart')
     // Nothing runs: what `cloud:status` says about containers alone does not keep the stack from starting
     expect(stackStep({ running: [], answers: true })).toBe('start')
+  })
+
+  it('a runner image that cannot be built leaves the older one, and says so; without one it stops', () => {
+    const said: string[] = []
+    const refused = () => {
+      throw new Error('bash infra/runner/build-image.sh failed (1)')
+    }
+    const steps = { older: () => 'a'.repeat(40), say: (line: string) => void said.push(line) }
+    expect(buildOrKeep({ ...steps, build: () => {} })).toBe('built')
+    expect(said).toEqual([])
+    expect(buildOrKeep({ ...steps, build: refused })).toBe('kept')
+    expect(said).toHaveLength(1)
+    expect(said[0]).toContain('build-image.sh failed (1)')
+    expect(said[0]).toContain('of commit aaaaaaaaa')
+    expect(() => buildOrKeep({ ...steps, older: () => null, build: refused })).toThrow('build-image.sh failed')
   })
 })
 

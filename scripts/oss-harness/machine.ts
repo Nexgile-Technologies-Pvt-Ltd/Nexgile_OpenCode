@@ -48,11 +48,17 @@ async function ensureDocker(): Promise<void> {
   throw new Error('Docker did not start within a minute: read /tmp/dockerd.log')
 }
 
-/** The commit the image was built from, when nothing it is made of changed since; else null. */
-function imageCommit(): string | null {
+/** The commit the image on this machine was built from, whatever changed since. */
+function builtFrom(): string | null {
   const inspected = spawnSync('docker', ['image', 'inspect', IMAGE, '--format', '{{index .Config.Labels "org.opencontainers.image.revision"}}'], { encoding: 'utf8' })
   const commit = inspected.status === 0 ? inspected.stdout.trim() : ''
-  if (!/^[0-9a-f]{40}$/.test(commit)) return null
+  return /^[0-9a-f]{40}$/.test(commit) ? commit : null
+}
+
+/** The commit the image was built from, when nothing it is made of changed since; else null. */
+function imageCommit(): string | null {
+  const commit = builtFrom()
+  if (!commit) return null
   return quiet('git', ['diff', '--quiet', commit, '--', ...IMAGE_SOURCES]) ? commit : null
 }
 
@@ -106,12 +112,33 @@ function trustProxyCa(): void {
   }
 }
 
+/**
+ * Builds the image. When that fails and an older one is there, the stack starts with the older one and says so: the build asks
+ * Docker Hub for what it starts from, and Docker Hub refuses a machine at times (403, "Just a moment..."), which is no reason
+ * to have no stack. The next `up` builds again, because the image is still older than the code.
+ */
+export function buildOrKeep(steps: { build: () => void; older: () => string | null; say: (line: string) => void }): 'built' | 'kept' {
+  try {
+    steps.build()
+    return 'built'
+  } catch (error) {
+    const commit = steps.older()
+    if (!commit) throw error
+    steps.say(`WARNING: the runner image could not be built (${error instanceof Error ? error.message : String(error)}). Workspaces start with the older one, of commit ${commit.slice(0, 9)}: what changed in apps/cloud-runner and packages since is not in them. Run \`up\` again later`)
+    return 'kept'
+  }
+}
+
 function ensureImage(): void {
   if (!imageCommit()) {
     say(`building the runner image ${IMAGE} (about 5 minutes)`)
-    shown('bash', ['infra/runner/build-image.sh'], imageBuildEnv(process.env, existsSync(PROXY_CA_BUNDLE) ? PROXY_CA_BUNDLE : null))
-    // About 15 GB that a cloud session's disk cannot spare
-    quiet('docker', ['builder', 'prune', '--force'])
+    const outcome = buildOrKeep({
+      build: () => shown('bash', ['infra/runner/build-image.sh'], imageBuildEnv(process.env, existsSync(PROXY_CA_BUNDLE) ? PROXY_CA_BUNDLE : null)),
+      older: builtFrom,
+      say,
+    })
+    // About 15 GB that a cloud session's disk cannot spare; after a failed build they save the next one its time
+    if (outcome === 'built') quiet('docker', ['builder', 'prune', '--force'])
   }
   trustProxyCa()
 }
