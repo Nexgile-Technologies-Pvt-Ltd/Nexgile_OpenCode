@@ -31,6 +31,9 @@ describe('the model', () => {
   test('stats, or the same text', () => {
     expect(statsLine(compare())).toEqual({ key: 'specs.versions.compare.stats', values: { added: 1, removed: 0, changed: 1, blocks: 1 } })
     expect(statsLine(compare({ hunks: [] })).key).toBe('specs.versions.compare.same')
+    // the places Previous and Next change go through ("Change 1 of 2"), however many blocks one holds
+    const one = compare()
+    expect(statsLine({ hunks: [one.hunks[0]!, one.hunks[0]!], stats: { ...one.stats, changedBlocks: 11 } }).values.blocks).toBe(2)
   })
 
   test('next and previous change stay within the changes', () => {

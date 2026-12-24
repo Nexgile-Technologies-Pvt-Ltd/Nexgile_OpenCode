@@ -43,8 +43,9 @@ is named to nobody (AGT-2.4).
 
 ## Name a version
 
-- Editors, Admins and Owners can name the document's current state (**Name current version**) or give an existing
-  version a name, change it, or remove it. Commenters and Viewers can read the history but not name.
+- Editors, Admins and Owners can name the document's current state (**Name current version**) or give an automatic or
+  named version a name, change it, or remove it (**Name**, **Rename**). The other kinds say themselves why they were
+  made and are kept without a name. Commenters and Viewers can read the history but not name.
 - A name has 1 to 100 characters and is unique among the versions of its document. Choose a name that says why the
   version matters, such as "Shared with the client".
 - One person can name or rename 30 versions a minute.

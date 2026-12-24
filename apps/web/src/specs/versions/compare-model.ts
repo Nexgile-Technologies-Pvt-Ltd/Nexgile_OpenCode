@@ -37,11 +37,14 @@ export function hunkRows(hunk: VersionCompareHunk): SideBySideRow[] {
   return sideBySideRows(hunk.lines)
 }
 
-/** The stats line's key and values ("3 lines added, 1 removed, 2 changed in 2 blocks"); none when equal. */
+/**
+ * The stats line's key and values ("Lines added: 3. Removed: 1. Changed: 2. Places changed: 2."); none when equal. The
+ * places are the ones Previous and Next change go through, not the blocks inside them.
+ */
 export function statsLine(compare: Pick<VersionCompare, 'stats' | 'hunks'>): { key: string; values: Record<string, number> } {
-  const { addedLines, removedLines, changedLines, changedBlocks } = compare.stats
+  const { addedLines, removedLines, changedLines } = compare.stats
   if (compare.hunks.length === 0) return { key: 'specs.versions.compare.same', values: {} }
-  return { key: 'specs.versions.compare.stats', values: { added: addedLines, removed: removedLines, changed: changedLines, blocks: changedBlocks } }
+  return { key: 'specs.versions.compare.stats', values: { added: addedLines, removed: removedLines, changed: changedLines, blocks: compare.hunks.length } }
 }
 
 /** The change after (`1`) or before (`-1`) `current` (-1 when none is chosen yet), staying within the changes. */

@@ -427,7 +427,11 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         {!outside && <ShareDialogHost orgId={orgId} projectId={projectId} specId={specId} documentId={documentInfo.id} title={documentInfo.title} feature={documentInfo.kind === 'feature'} />}
         </div>
       </section>
-      <div className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-4 lg:w-64" data-editor-sidebar="">
+      {/* it stays beside a long text and scrolls on its own: the end of a long panel is reached from anywhere in the text */}
+      <div
+        className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-4 lg:-mx-1 lg:max-h-[calc(100dvh-5.5rem)] lg:w-[16.5rem] lg:overflow-y-auto lg:px-1 lg:pb-1 lg:[&>*]:shrink-0"
+        data-editor-sidebar=""
+      >
         {!source && <EditorOutline editor={editor} />}
         <SidePanel ctx={ctx} />
       </div>
