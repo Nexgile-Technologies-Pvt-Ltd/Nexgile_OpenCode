@@ -53,7 +53,7 @@ export function git(cwd: string, args: string[], options: GitRunOptions = {}): P
           ok: !error,
           stdout: stdout.toString('utf8'),
           bytes: stdout,
-          stderr: stderr.toString('utf8').trim() || (error ? error.message : ''),
+          stderr: stderr.toString('utf8').trim() || (error ? unsaid(error, stdout) : ''),
           ...(missing ? { missing: true } : {}),
         })
       },
@@ -65,12 +65,22 @@ export function git(cwd: string, args: string[], options: GitRunOptions = {}): P
   })
 }
 
-/** git's message for a failed command, without hint lines, as an Error the client shows. */
+/** Why git failed when it wrote no error: some reasons ("nothing to commit") go to stdout, and a stopped git says nothing. */
+function unsaid(error: Error & { killed?: boolean }, stdout: Buffer): string {
+  if (/maxBuffer/i.test(error.message)) return error.message
+  if (error.killed) return 'Git took too long and was stopped. Try again.'
+  return stdout.toString('utf8').trim().slice(-2_000) || error.message
+}
+
+/** git's message for a failed command as an Error the client shows: without its hint lines, labels and "Aborting". */
 export function gitError(run: GitRun, fallback: string): Error {
   const lines = run.stderr
     .split(/\r?\n/)
-    .map(line => line.trimEnd())
-    .filter(line => line && !line.startsWith('hint:'))
+    .map(line => line.trimEnd().replace(/^(?:fatal|error): /, ''))
+    .filter(line => line && !line.startsWith('hint:') && line !== 'Aborting')
+  // A thread works in a copy of its own (a worktree), and git lets a branch be open in one place only
+  const inUse = lines.map(line => /^'(.+)' is already (?:used by worktree|checked out) at '(.+)'$/.exec(line)).find(Boolean)
+  if (inUse) return new Error(`"${inUse[1]}" is already open in another copy of this repository, such as a thread's own: ${inUse[2]}`)
   return new Error(lines.join('\n') || fallback)
 }
 

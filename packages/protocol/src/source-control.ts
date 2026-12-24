@@ -49,6 +49,8 @@ export interface SourceControlStatus {
   remotes: string[]
   /** A list was cut short (thousands of changed files) */
   truncated?: boolean
+  /** A merge waits for its commit: a pull met lines that both sides changed. */
+  merging?: boolean
 }
 
 export type SourceControlStatusResult =

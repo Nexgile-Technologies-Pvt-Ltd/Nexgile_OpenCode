@@ -67,6 +67,7 @@ import { getPathBasename, isMac } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { isEditorTextFile } from '@/components/workbench/editor-files'
+import { CREATE_BRANCH_VALUE, rankBranchRow } from './branch-match'
 import { useSourceControl } from './use-source-control'
 
 export interface SourceControlPanelProps {
@@ -159,8 +160,11 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
     await run('discard', () => window.electronAPI.sourceControlDiscard(dir, target.kind === 'all' ? 'all' : changePaths(target.change)))
   }
 
+  // A merge brings its own message, and needs its commit also when nothing of it is left to stage
+  const canCommit = !!status && !busy && (status.merging ? status.conflicts.length === 0 : status.staged.length > 0 && !!message.trim())
+
   const commit = async () => {
-    if (!dir || !status || status.staged.length === 0 || !message.trim()) return
+    if (!dir || !canCommit) return
     const done = await run('commit', () => window.electronAPI.sourceControlCommit(dir, message))
     if (done) {
       setMessage('')
@@ -349,7 +353,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
             <Button
               className="w-full"
               onClick={() => { void commit() }}
-              disabled={!!busy || result.status.staged.length === 0 || !message.trim()}
+              disabled={!canCommit}
             >
               {busy === 'commit' ? <Spinner className="text-label-sm" /> : <Check />}
               {t('sourceControl.commit')}
@@ -358,7 +362,12 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
 
           {/* Changed files */}
           <div className="min-h-0 flex-1 overflow-y-auto py-1">
-            {changeCount === 0 && <p className="pane-empty min-h-full px-3 py-6 text-label text-tertiary">{t('sourceControl.noChanges')}</p>}
+            {result.status.merging && (
+              <p role="status" className="px-3 py-2 text-label-sm text-secondary">
+                {t(result.status.conflicts.length > 0 ? 'sourceControl.merging' : 'sourceControl.mergeReady')}
+              </p>
+            )}
+            {changeCount === 0 && !result.status.merging && <p className="pane-empty min-h-full px-3 py-6 text-label text-tertiary">{t('sourceControl.noChanges')}</p>}
             {result.status.conflicts.length > 0 && (
               <ChangeGroup
                 title={t('sourceControl.mergeChanges')}
@@ -535,7 +544,7 @@ function BranchRow({ dir, status, busy, run }: {
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-[300px] p-0">
-          <Command className="bg-transparent" label={t('sourceControl.branch.title')}>
+          <Command className="bg-transparent" label={t('sourceControl.branch.title')} filter={rankBranchRow}>
             <CommandInput placeholder={t('sourceControl.branch.search')} value={query} onValueChange={setQuery} autoFocus />
             <CommandList className="max-h-[320px]">
               {branches === null ? (
@@ -545,8 +554,8 @@ function BranchRow({ dir, status, busy, run }: {
                   {/* The create row is always shown, so "no match" would contradict it */}
                   {!canCreate && <CommandEmpty>{t('sourceControl.branch.none')}</CommandEmpty>}
                   {canCreate && (
-                    <CommandGroup forceMount>
-                      <CommandItem forceMount value={`__create__ ${trimmed}`} onSelect={() => { void create(trimmed) }}>
+                    <CommandGroup>
+                      <CommandItem value={CREATE_BRANCH_VALUE} onSelect={() => { void create(trimmed) }}>
                         <GitBranchPlus className="size-4 shrink-0" />
                         <span className="min-w-0 flex-1 truncate">{t('sourceControl.branch.create', { name: trimmed })}</span>
                       </CommandItem>

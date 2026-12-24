@@ -97,6 +97,7 @@ test('KR-12 / KR-21: lists changes, stages, writes an AI commit message, commits
   // A row opens the file's diff
   await changes.getByRole('listitem', { name: 'README.md' }).getByRole('button', { name: 'README.md', exact: true }).click()
   await expect(window.getByText('Usage: run it.').first()).toBeVisible()
+  await expect(window.getByRole('dialog', { name: /README\.md$/ })).toBeVisible()
   // Its header shows the path as it is written: the first "/" stays in front, the name's last letter at the end
   const header = window.locator('[data-diffs-header] [data-title]').first()
   await expect(header).toHaveText(/README\.md$/)
@@ -171,6 +172,38 @@ test('KR-12 / KR-21: lists changes, stages, writes an AI commit message, commits
   await window.getByRole('option', { name: 'main', exact: true }).click()
   await expect(pane.getByRole('button', { name: 'Branch: main' })).toBeVisible()
   expect(git(repo, 'branch', '--show-current')).toBe('main')
+
+  // Enter on a part of a branch's name switches to that branch, and makes no second one
+  await pane.getByRole('button', { name: 'Branch: main' }).click()
+  await window.getByPlaceholder('Switch to or create a branch…').fill('feature')
+  await expect(window.getByRole('option', { name: 'Create branch "feature"' })).toBeVisible()
+  await window.keyboard.press('Enter')
+  await expect(pane.getByRole('button', { name: 'Branch: feature/e2e' })).toBeVisible()
+  expect(git(repo, 'branch', '--list', 'feature')).toBe('')
+
+  // Both sides changed the same line: the pane says so, and the merge is finished in it
+  const theirs = join(profile.home, 'theirs')
+  git(profile.home, 'clone', '-q', '-b', 'feature/e2e', remote, theirs)
+  git(theirs, 'config', 'user.name', 'E2E Colleague')
+  git(theirs, 'config', 'user.email', 'colleague@example.com')
+  writeFileSync(join(theirs, 'README.md'), '# Theirs\n')
+  git(theirs, 'commit', '-q', '-am', 'docs: theirs')
+  git(theirs, 'push', '-q')
+  writeFileSync(join(repo, 'README.md'), '# Mine\n')
+  git(repo, 'commit', '-q', '-am', 'docs: mine')
+  await pane.getByRole('button', { name: 'Refresh' }).click()
+  await pane.getByRole('button', { name: 'Sync changes (0 to pull, 1 to push)' }).click()
+  await expect(window.getByText('The remote changed the same lines as you in 1 file.')).toBeVisible()
+  await expect(pane.getByRole('status')).toContainText('A merge is not finished.')
+  const commitButton = pane.getByRole('button', { name: 'Commit', exact: true })
+  await expect(commitButton).toBeDisabled()
+  writeFileSync(join(repo, 'README.md'), '# Mine\n')
+  await pane.getByRole('button', { name: 'Stage README.md' }).click()
+  await expect(pane.getByRole('status')).toContainText('The merge is ready.')
+  await commitButton.click()
+  await expect(pane.getByRole('status')).toHaveCount(0)
+  await pane.getByRole('button', { name: 'Sync changes (0 to pull, 2 to push)' }).click()
+  await expect.poll(() => git(remote, 'show', 'feature/e2e:README.md')).toBe('# Mine')
 
   // The keyboard shortcut and the title bar button both toggle the pane
   await window.keyboard.press('ControlOrMeta+Shift+G')

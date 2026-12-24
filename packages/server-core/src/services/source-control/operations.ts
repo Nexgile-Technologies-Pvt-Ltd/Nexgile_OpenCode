@@ -16,7 +16,7 @@ import type {
   SourceControlSyncResult,
 } from '@nexgile/shared/protocol'
 import { readTextBytes } from '@nexgile/shared/utils/text-file'
-import { git, gitOrThrow, NETWORK_TIMEOUT_MS } from './git-exec'
+import { git, gitError, gitOrThrow, NETWORK_TIMEOUT_MS } from './git-exec'
 import { parsePorcelainV2, toStatus } from './status'
 
 /** Largest file side the diff view shows */
@@ -110,12 +110,18 @@ async function inRepo<T>(dir: string, task: (root: string) => Promise<T>): Promi
 // ---------------------------------------------------------------------------
 
 async function readStatus(root: string): Promise<SourceControlStatus> {
-  const [output, remotes] = await Promise.all([
+  const [output, remotes, merging] = await Promise.all([
     // --no-optional-locks: a status refresh must not take the index lock from a running command
     gitOrThrow(root, ['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']),
     listRemotes(root),
+    isMerging(root),
   ])
-  return toStatus(parsePorcelainV2(output), root, remotes)
+  return { ...toStatus(parsePorcelainV2(output), root, remotes), ...(merging ? { merging } : {}) }
+}
+
+/** Whether a merge waits for its commit. */
+async function isMerging(root: string): Promise<boolean> {
+  return (await git(root, ['rev-parse', '--quiet', '--verify', 'MERGE_HEAD'])).ok
 }
 
 export async function getStatus(dir: string): Promise<SourceControlStatusResult> {
@@ -258,11 +264,20 @@ export async function fileDiff(dir: string, path: string, staged: boolean, origP
 // ---------------------------------------------------------------------------
 
 export function commit(dir: string, message: unknown): Promise<SourceControlCommitResult> {
-  if (typeof message !== 'string' || !message.trim()) return Promise.reject(new Error('Enter a commit message'))
   return inRepo(dir, async (root) => {
-    // --quiet exits 1 when there are staged changes; 0 means nothing to commit
-    if ((await git(root, ['diff', '--cached', '--quiet'])).ok) throw new Error('There are no staged changes to commit')
-    await gitOrThrow(root, ['commit', '-q', '--cleanup=strip', '-F', '-'], { input: message.trim() + '\n' })
+    const text = typeof message === 'string' ? message.trim() : ''
+    if (await isMerging(root)) {
+      // Also without staged changes: a merge that kept every line of this side still needs its commit
+      const marks = (await git(root, ['diff', '--cached', '--check'])).stdout.split('\n')
+        .map(line => /^(.+):\d+: leftover conflict marker$/.exec(line)?.[1]).find(Boolean)
+      if (marks) throw new Error(`${marks} still has the marks of the conflict (<<<<<<<, =======, >>>>>>>). Keep the lines you want, remove the marks and stage it again.`)
+      await gitOrThrow(root, ['commit', '-q', '--cleanup=strip', ...(text ? ['-F', '-'] : ['--no-edit'])], { input: `${text}\n` })
+    } else {
+      if (!text) throw new Error('Enter a commit message')
+      // --quiet exits 1 when there are staged changes; 0 means nothing to commit
+      if ((await git(root, ['diff', '--cached', '--quiet'])).ok) throw new Error('There are no staged changes to commit')
+      await gitOrThrow(root, ['commit', '-q', '--cleanup=strip', '-F', '-'], { input: `${text}\n` })
+    }
     const [hash, summary] = await Promise.all([
       gitOrThrow(root, ['rev-parse', '--short', 'HEAD']),
       gitOrThrow(root, ['log', '-1', '--format=%s']),
@@ -312,6 +327,8 @@ async function checkBranchName(root: string, name: unknown): Promise<string> {
   const trimmed = name.trim()
   const run = await git(root, ['check-ref-format', '--branch', trimmed])
   if (!run.ok || trimmed.startsWith('-')) throw new Error(`"${trimmed}" is not a valid branch name`)
+  // Git keeps a branch as a file and locks it as "<name>.lock"; file systems end at 255 bytes a name
+  if (trimmed.split('/').some(part => Buffer.byteLength(part) > 250)) throw new Error('The branch name is too long. Choose a shorter one.')
   return trimmed
 }
 
@@ -371,7 +388,11 @@ async function pullIn(root: string, status: SourceControlStatus): Promise<void> 
   // Recent git refuses to pull diverged branches until told how; without the user's own setting,
   // merge (git's long-standing default)
   const configured = (await git(root, ['config', '--get', 'pull.rebase'])).ok || (await git(root, ['config', '--get', 'pull.ff'])).ok
-  await gitOrThrow(root, ['pull', ...(configured ? [] : ['--no-rebase'])], { timeoutMs: NETWORK_TIMEOUT_MS })
+  const run = await git(root, ['pull', ...(configured ? [] : ['--no-rebase'])], { timeoutMs: NETWORK_TIMEOUT_MS })
+  if (run.ok) return
+  const count = (await readStatus(root)).conflicts.length
+  if (!count) throw gitError(run, 'git pull failed')
+  throw new Error(`The remote changed the same lines as you in ${count === 1 ? '1 file' : `${count} files`}. Open what is under Merge Changes, keep the lines you want, stage and commit, then sync again.`)
 }
 
 /** Pushes the branch; a branch without upstream is published to the remote and tracks it. */

@@ -282,6 +282,7 @@ describe('branches', () => {
     await createBranch(dir, 'feature/one')
     expect((await repoStatus(dir)).branch).toBe('feature/one')
     await expect(createBranch(dir, 'bad name')).rejects.toThrow(/not a valid branch name/)
+    await expect(createBranch(dir, `feature/${'x'.repeat(300)}`)).rejects.toThrow('The branch name is too long. Choose a shorter one.')
     await expect(createBranch(dir, '-x')).rejects.toThrow()
     await expect(createBranch(dir, 'feature/one')).rejects.toThrow(/already exists/)
 
@@ -291,6 +292,21 @@ describe('branches', () => {
     await switchBranch(dir, 'trunk')
     expect((await repoStatus(dir)).branch).toBe('trunk')
     await expect(switchBranch(dir, 'does-not-exist')).rejects.toThrow()
+
+    // A thread has the branch open in its own copy
+    sh(dir, 'worktree', 'add', '-q', join(base, 'thread-copy'), 'feature/one')
+    await expect(switchBranch(dir, 'feature/one')).rejects.toThrow(/^"feature\/one" is already open in another copy of this repository, such as a thread's own: .*thread-copy$/)
+
+    // A file that the switch would write over: git's words, without its labels
+    await createBranch(dir, 'notes')
+    writeFileSync(join(dir, 'notes.md'), 'here\n')
+    await stage(dir, 'all')
+    await commit(dir, 'docs: notes')
+    await switchBranch(dir, 'trunk')
+    writeFileSync(join(dir, 'notes.md'), 'mine\n')
+    const refused = await switchBranch(dir, 'notes').then(() => '', (error: Error) => error.message)
+    expect(refused).toMatch(/^The following untracked working tree files would be overwritten by checkout:\n\tnotes\.md\nPlease move or remove them before you switch branches\.$/)
+    expect(readFileSync(join(dir, 'notes.md'), 'utf8')).toBe('mine\n')
   })
 })
 
@@ -353,6 +369,35 @@ describe('sync with a remote', () => {
     sh(theirs, 'push', '-q', 'origin', 'topic')
     await pull(mine)
     expect(existsSync(join(mine, 'e.txt'))).toBe(true)
+
+    // Both sides change the same line: the reason in words, then the merge is finished here
+    const both = async (mineText: string, theirsText: string) => {
+      sh(theirs, 'pull', '-q')
+      writeFileSync(join(theirs, 'e.txt'), theirsText)
+      sh(theirs, 'commit', '-q', '-am', 'feat: theirs')
+      sh(theirs, 'push', '-q', 'origin', 'topic')
+      writeFileSync(join(mine, 'e.txt'), mineText)
+      await stage(mine, 'all')
+      await commit(mine, 'feat: mine')
+      await expect(sync(mine)).rejects.toThrow(/^The remote changed the same lines as you in 1 file\. Open what is under Merge Changes/)
+      expect(await repoStatus(mine)).toMatchObject({ merging: true, conflicts: [{ path: 'e.txt' }] })
+    }
+    await both('mine\n', 'theirs\n')
+    await stage(mine, ['e.txt'])
+    await expect(commit(mine, '')).rejects.toThrow(/^e\.txt still has the marks of the conflict/)
+    writeFileSync(join(mine, 'e.txt'), 'mine and theirs\n')
+    await stage(mine, ['e.txt'])
+    expect((await commit(mine, '')).summary).toStartWith("Merge branch 'topic' of")
+    expect((await repoStatus(mine)).merging).toBeUndefined()
+    await sync(mine)
+    // Keeping only one's own lines leaves nothing staged, and still needs the commit
+    await both('mine 2\n', 'theirs 2\n')
+    writeFileSync(join(mine, 'e.txt'), 'mine 2\n')
+    await stage(mine, ['e.txt'])
+    expect(await repoStatus(mine)).toMatchObject({ merging: true, conflicts: [], staged: [] })
+    expect((await commit(mine, 'Merge theirs')).summary).toBe('Merge theirs')
+    expect(await sync(mine)).toEqual({ published: false, pulled: true, pushed: true })
+    await expect(commit(mine, ' ')).rejects.toThrow('Enter a commit message')
 
     // A new local branch is published by push
     await createBranch(mine, 'feature/new')

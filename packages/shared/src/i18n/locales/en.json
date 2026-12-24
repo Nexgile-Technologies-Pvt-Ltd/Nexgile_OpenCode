@@ -7496,6 +7496,8 @@
   "sourceControl.generateNeedsStaged": "Stage changes to generate a commit message",
   "sourceControl.initRepo": "Initialize repository",
   "sourceControl.mergeChanges": "Merge Changes",
+  "sourceControl.mergeReady": "The merge is ready. Commit to finish it.",
+  "sourceControl.merging": "A merge is not finished. Open each file under Merge Changes, keep the lines you want and stage it. Then commit.",
   "sourceControl.moreActions": "More actions",
   "sourceControl.noChanges": "No changes",
   "sourceControl.noFolder": "This session has no folder. Choose one in the composer to see its changes.",
