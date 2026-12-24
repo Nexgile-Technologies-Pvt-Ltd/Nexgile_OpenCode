@@ -681,6 +681,14 @@ export function prChecksFailing(thread: Pick<ThreadRecord, 'pr' | 'resolvedAt'>)
   return !thread.resolvedAt && thread.pr?.state === 'open' && thread.pr.checks === 'failing'
 }
 
+/** The `detail` of a `ready` line about a pull request that no check runs on: "its checks pass" would not be true. */
+export const PR_READY_NO_CHECKS = 'no_checks'
+
+/** The i18n key of the line that `entry` shows under a thread's card. */
+export function prNewsKey(entry: { news: ThreadPrNews; detail?: string }): string {
+  return entry.news === 'ready' && entry.detail === PR_READY_NO_CHECKS ? 'threads.pr.news.readyNoChecks' : THREAD_PR_NEWS_KEYS[entry.news]
+}
+
 /** The i18n key of a `pr_watch` line under a thread's card. */
 export const THREAD_PR_NEWS_KEYS = {
   ready: 'threads.pr.news.ready',

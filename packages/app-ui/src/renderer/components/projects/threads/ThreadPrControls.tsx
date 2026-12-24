@@ -15,7 +15,7 @@ import { Switch } from '@/components/ui/switch'
 import type { ProjectChatEntry, ThreadPr, ThreadRecord } from '@nexgile/shared/threads/types'
 import { threadState } from '@nexgile/shared/threads/state'
 import { THREAD_PR_BUTTON_KEYS, threadPrButtons, threadPrLabelKeys, threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
-import { THREAD_PR_BADGE_KEYS, THREAD_PR_NEWS_KEYS, isPrWatched, threadPrBadge, type ThreadPrBadge } from '@nexgile/shared/threads/pr-watch'
+import { THREAD_PR_BADGE_KEYS, isPrWatched, prNewsKey, threadPrBadge, type ThreadPrBadge } from '@nexgile/shared/threads/pr-watch'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -204,7 +204,7 @@ export function PrWatchLine({ entry, thread }: { entry: Extract<ProjectChatEntry
     <li className="ml-4 flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="pr-watch" data-thread-id={entry.threadId} data-pr-news={entry.news} data-pr-number={entry.number}>
       {warn ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" /> : <GitMerge className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
       <span>
-        {t(THREAD_PR_NEWS_KEYS[entry.news], values)}
+        {t(prNewsKey({ news: entry.news, detail: entry.detail }), values)}
         {repoName && <span className="text-tertiary" data-testid="pr-watch-repo"> · {repoName}</span>}
       </span>
     </li>

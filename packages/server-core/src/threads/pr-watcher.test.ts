@@ -17,7 +17,7 @@ import { join } from 'node:path'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { forgetThreadSessions, getThreadMergeGrant } from '@nexgile/shared/agent'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
-import { THREAD_MERGE_GRANT_MS, threadMergeRefusal, type BaseFailures, type PrInlineComment, type PrView } from '@nexgile/shared/threads/pr-watch'
+import { THREAD_MERGE_GRANT_MS, prNewsKey, threadMergeRefusal, type BaseFailures, type PrInlineComment, type PrView } from '@nexgile/shared/threads/pr-watch'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import type { ThreadMergeMethod, ThreadPr } from '@nexgile/shared/threads/types'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
@@ -242,12 +242,22 @@ describe('watching a thread\'s pull request', () => {
     await watcher.poll('ws', projectId, th.id)
     await runner.settled()
     expect(news()).toEqual(['ready'])
+    // Nothing ran on it, so the line does not say that its checks pass (#1110)
+    const line = () => readProjectChat(root, slug).findLast(e => e.kind === 'event' && e.news === 'ready') as { news: 'ready'; detail?: string }
+    expect(prNewsKey(line())).toBe('threads.pr.news.readyNoChecks')
+    github.view = { ...github.view, headRefOid: 'e'.repeat(40), statusCheckRollup: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }] }
+    for (let i = 0; i < 2; i++) {
+      await watcher.poll('ws', projectId, th.id)
+      await runner.settled()
+    }
+    expect(news()).toEqual(['ready', 'ready'])
+    expect(prNewsKey(line())).toBe('threads.pr.news.ready')
     github.view = { ...github.view, mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', headRefOid: 'd'.repeat(40) }
     await watcher.poll('ws', projectId, th.id)
     await runner.settled()
     await watcher.poll('ws', projectId, th.id)
     await runner.settled()
-    expect(news()).toEqual(['ready', 'conflict'])
+    expect(news()).toEqual(['ready', 'ready', 'conflict'])
     expect(told()).toHaveLength(0) // with Merge when ready off, the person clicks
   })
 

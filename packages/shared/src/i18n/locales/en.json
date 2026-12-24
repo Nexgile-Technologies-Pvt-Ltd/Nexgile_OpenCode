@@ -29546,6 +29546,7 @@
   "threads.pr.news.mergedWaiting": "Pull request #{{pr}} was merged. The thread is resolved once its other pull requests are merged.",
   "threads.pr.news.mergedWhenReady": "Merge when ready: pull request #{{pr}} is ready, so it is being merged ({{method}}).",
   "threads.pr.news.ready": "Pull request #{{pr}} is ready for review: its checks pass and it has no conflicts.",
+  "threads.pr.news.readyNoChecks": "Pull request #{{pr}} is ready for review: it has no conflicts. No checks run on it.",
   "threads.pr.news.repairStopped": "Merge when ready: pull request #{{pr}} was already repaired automatically 3 times today, so it waits for you: click Resolve conflicts on its card, or bring its branch up to date with {{base}} yourself.",
   "threads.pr.news.repairingBehind": "Merge when ready: pull request #{{pr}} is behind {{base}}; the thread is updating it.",
   "threads.pr.news.repairingConflict": "Merge when ready: pull request #{{pr}} conflicts with {{base}}; the thread is fixing it.",

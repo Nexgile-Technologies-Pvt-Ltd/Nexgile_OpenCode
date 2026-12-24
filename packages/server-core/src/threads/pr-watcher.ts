@@ -53,6 +53,7 @@ import {
   prFeedback,
   prFeedbackMessage,
   prSignature,
+  PR_READY_NO_CHECKS,
   readyKey,
   readyToMerge,
   summarizePr,
@@ -350,7 +351,7 @@ export class ThreadPrWatcher {
       } else {
         const ready = readyKey(view, summary)
         if (ready && !seen.has(ready)) {
-          say('ready')
+          say('ready', summary.checks === 'none' ? { detail: PR_READY_NO_CHECKS } : {})
           seen.add(ready)
         }
       }
