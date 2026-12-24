@@ -1,6 +1,6 @@
 ---
 skill: builtin/describe-ai-behavior
-version: 1
+version: 2
 points: 20
 pass: 15
 ---

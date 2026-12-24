@@ -2,7 +2,7 @@
 name: describe-ai-behavior
 description: "Use when a feature uses AI (a chat assistant, a classifier, generated texts) and its requirements shall say how it answers, how often it must be right and when a person takes over: asks for what the documents do not say, drafts the section AI behaviour and suggests the targets with their test set. Makes up no number, no model and no legal statement."
 category: requirements
-version: 1
+version: 2
 ---
 
 # Describe AI behaviour
@@ -38,7 +38,7 @@ Give each question 2 to 4 answers that differ in what they mean for people, "Nob
 In the next answer:
 
 1. Read the project's requirements writing rules with `read_skill` (`requirements-writing-rules`), unless your prompt carries them.
-2. Suggest the targets with one `suggest_quality_targets`: `ai-right`, `ai-dangerous` when the person gave a number for it, and `ai-handed-over` when they gave one. In `measuredBy` name the test set: "test set Customer questions" (German "Testsatz …", French "jeu de tests …"). Take the name of one the documents name; otherwise propose one and say that it has to be imported.
+2. Suggest the targets with one `suggest_quality_targets`: `ai-right`, `ai-dangerous` when the person gave a number for it, and `ai-handed-over` when they gave one. In `measuredBy` name the test set: "test set Customer questions" (German "Testsatz …", French "jeu de tests …"). Take the name of one the documents name; otherwise propose one and say that it has to be imported if it is not there yet.
 3. Suggest the section with one `suggest_spec_change`: `kind: insert`, `at: end` and no quote, after the targets, so that they stay among the requirements. Only at the end does a heading become a heading; after a quote it would stand in the middle of a line. When the section is there already, `replace` only the words that are open, each hint with its own call.
 
 The section is a heading and twelve lines. Keep the names exactly: the checks of the document find each line by its name. Write in the document's language.
@@ -73,6 +73,6 @@ When a call is refused, correct what it names and call it once more. When the pe
 End with:
 
 - what is still open, each with who might know;
-- the test set: that it has to be imported under **Tests**, **AI test sets**, which groups of cases it should have so that a weak spot shows (kinds of questions, languages, questions that nobody can answer), and that somebody who knows the right answers writes them, not the AI that is tested;
+- the test set: that it has to be imported under **Tests**, **AI test sets** if it is not there yet (you cannot see which test sets the project has, so do not say that one is missing), which groups of cases it should have so that a weak spot shows (kinds of questions, languages, questions that nobody can answer), and that somebody who knows the right answers writes them, not the AI that is tested;
 - that a run of it is imported there too, and that a missed target marks its requirement as failed;
 - that nothing changes until a person accepts the suggestions.
