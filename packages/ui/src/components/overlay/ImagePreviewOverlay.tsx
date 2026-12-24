@@ -14,6 +14,7 @@ import { useRichBlockInteractions } from './useRichBlockInteractions'
 import { usePlatform } from '../../context/PlatformContext'
 import { cn } from '../../lib/utils'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '../ui/StyledDropdown'
+import { displayFileName } from '../../lib/file-name'
 import { modShortcut } from '../../lib/shortcut-label'
 
 interface PreviewItem {
@@ -89,9 +90,11 @@ export function ImagePreviewOverlay({
   const activeDataUrl = activeItem ? contentCache[activeItem.src] : null
   const activeDimensions = activeItem ? dimensionsCache[activeItem.src] : null
   const activePath = activeItem?.src || filePath
-  const filename = activePath.replace(/\\/g, '/').split('/').pop()?.split(/[?#]/)[0] || 'image.png'
+  const filename = displayFileName(activePath) || 'image.png'
   const displayName = title || activeItem?.label || filename
   const localFile = /^(\/|[a-z]:[\\/]|\\\\)/i.test(activePath)
+  // In a browser the first button downloads the file (`openFileLabel`): one Download is enough
+  const openDownloads = localFile && !!onOpenFileExternal && !!openFileLabel
 
   useEffect(() => {
     if (isOpen) {
@@ -233,7 +236,7 @@ export function ImagePreviewOverlay({
         <div className="flex shrink-0 items-center rounded-full bg-foreground/5">
           {localFile && onOpenFileExternal && (
             <button type="button" className={cn(buttonClass, 'rounded-r-none bg-transparent')} onClick={() => onOpenFileExternal(activePath)}>
-              <ExternalLink className="size-4" /><span className={inPanel ? 'sr-only' : '@max-[520px]/image-preview:sr-only'}>{openFileLabel ?? t('common.open')}</span>
+              {openDownloads ? <Download className="size-4" /> : <ExternalLink className="size-4" />}<span className={inPanel ? 'sr-only' : '@max-[520px]/image-preview:sr-only'}>{openFileLabel ?? t('common.open')}</span>
             </button>
           )}
           <DropdownMenu>
@@ -246,13 +249,13 @@ export function ImagePreviewOverlay({
             </StyledDropdownMenuContent>
           </DropdownMenu>
         </div>
-        <button type="button" className={cn(buttonClass, 'w-8 px-0 @max-[520px]/image-preview:px-0')} aria-label="Download image" title="Download image" disabled={!activeDataUrl} onClick={() => {
+        {!openDownloads && <button type="button" className={cn(buttonClass, 'w-8 px-0 @max-[520px]/image-preview:px-0')} aria-label="Download image" title="Download image" disabled={!activeDataUrl} onClick={() => {
           if (!activeDataUrl) return
           const link = document.createElement('a')
           link.href = activeDataUrl
           link.download = filename
           link.click()
-        }}><Download className="size-4" /></button>
+        }}><Download className="size-4" /></button>}
         {(embedded || onOpenImageInSidePanel) && (
           <button type="button" className={cn(buttonClass, inPanel && 'w-8 px-0 @max-[520px]/image-preview:px-0')} disabled={!activeDataUrl}
             aria-label={inPanel ? 'Expand image' : 'Open in side panel'} title={inPanel ? 'Expand image' : 'Open in side panel'}

@@ -14,7 +14,6 @@ import { FileDiff, type FileDiffProps } from '@pierre/diffs/react'
 import { parsePatchFiles, DIFFS_TAG_NAME, registerCustomTheme, resolveTheme, type FileDiffMetadata } from '@pierre/diffs'
 import { cn } from '../../lib/utils'
 import { diffHeaderCss } from './diff-header-css'
-import { LANGUAGE_MAP } from './language-map'
 
 // Register the diffs-container custom element if not already registered
 // (shared with ShikiDiffViewer - safe to call multiple times)

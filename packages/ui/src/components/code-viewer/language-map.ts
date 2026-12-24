@@ -2,6 +2,8 @@
  * Language utilities for code syntax highlighting.
  * Maps file extensions to language identifiers.
  */
+import { fileTypeOf } from '@nexgile/shared/codebase-index/file-types'
+import { fileNameParts } from '../../lib/file-name'
 
 /**
  * Map of file extensions to language IDs for syntax highlighting.
@@ -40,6 +42,28 @@ export const LANGUAGE_MAP: Record<string, string> = {
 }
 
 /**
+ * The highlighter's (Shiki's) language for a language of the product's table of file types (`file-types.ts`), so that a
+ * type the code index knows is coloured wherever its code is shown. A language without a grammar is not here: plain text.
+ */
+const HIGHLIGHTED: Record<string, string> = {
+  TypeScript: 'typescript', JavaScript: 'javascript', 'SAP HANA JavaScript': 'javascript', ArkTS: 'typescript',
+  Vue: 'vue', Svelte: 'svelte', Astro: 'astro', Python: 'python', Go: 'go', Rust: 'rust', Java: 'java', Kotlin: 'kotlin',
+  'C#': 'csharp', 'Visual Basic': 'vb', 'Visual Basic 6': 'vb', 'F#': 'fsharp', Swift: 'swift', Scala: 'scala', Dart: 'dart',
+  Groovy: 'groovy', Gradle: 'groovy', 'Jenkins pipeline': 'groovy', Ruby: 'ruby', 'Ruby build file': 'ruby', PHP: 'php',
+  C: 'c', 'C with embedded SQL': 'c', 'C++': 'cpp', 'Objective-C': 'objc', Lua: 'lua', Luau: 'luau', Perl: 'perl', 'Perl test': 'perl',
+  R: 'r', Julia: 'julia', Elixir: 'elixir', Erlang: 'erlang', Clojure: 'clojure', Elm: 'elm', Haskell: 'haskell', OCaml: 'ocaml',
+  Zig: 'zig', Nim: 'nim', 'V or Verilog': 'v', Solidity: 'solidity', Shell: 'shell', PowerShell: 'powershell', 'Windows batch': 'bat',
+  'Pascal and Delphi': 'pascal', COBOL: 'cobol', Assembler: 'asm', ABAP: 'abap', Apex: 'apex', SAS: 'sas',
+  'Protocol Buffers': 'proto', GraphQL: 'graphql', HTML: 'html', 'HTML template': 'html', JSP: 'html', 'JSP tag library': 'xml',
+  Facelets: 'html', ERB: 'erb', EJS: 'html', Haml: 'haml', Pug: 'pug', Handlebars: 'handlebars', Mustache: 'handlebars',
+  Jinja: 'jinja', Twig: 'twig', Liquid: 'liquid', 'ASP.NET Web Forms': 'html', Razor: 'razor', XAML: 'xml', CSS: 'css', SVG: 'xml',
+  SQL: 'sql', 'PL/SQL': 'plsql', Prisma: 'prisma', XML: 'xml', 'XML Schema': 'xml', JSON: 'json', Jupyter: 'json', YAML: 'yaml', TOML: 'toml',
+  'Settings file': 'ini', '.NET settings': 'xml', '.NET resources': 'xml', '.NET project': 'xml', 'Entity Framework model': 'xml',
+  'Java properties': 'properties', BPMN: 'xml', DMN: 'xml', SSIS: 'xml', SSRS: 'xml', CMake: 'cmake', Make: 'makefile', Dockerfile: 'dockerfile',
+  Terraform: 'terraform', HCL: 'hcl', Nix: 'nix', Markdown: 'markdown', reStructuredText: 'rst', AsciiDoc: 'asciidoc', LaTeX: 'latex',
+}
+
+/**
  * Get language ID from a file path.
  * @param filePath - The file path to detect language from
  * @param explicit - Optional explicit language override
@@ -47,8 +71,8 @@ export const LANGUAGE_MAP: Record<string, string> = {
  */
 export function getLanguageFromPath(filePath: string, explicit?: string): string {
   if (explicit) return explicit
-  const ext = filePath.split('.').pop()?.toLowerCase()
-  return LANGUAGE_MAP[ext || ''] || 'text'
+  const { name, extension } = fileNameParts(filePath)
+  return LANGUAGE_MAP[extension] ?? HIGHLIGHTED[fileTypeOf(name, extension)?.language ?? ''] ?? 'text'
 }
 
 /**

@@ -17,9 +17,8 @@
  */
 
 import { useState, useCallback, useRef, useEffect } from 'react'
-import { classifyFile, classifyDeliverable, type FileLinkClick, type FilePreviewType } from '@nexgile/ui'
+import { classifyFile, classifyDeliverable, getLanguageFromPath, type FileLinkClick, type FilePreviewType } from '@nexgile/ui'
 import { fileTooLargeOf, type FileTooLargeDetail } from '@nexgile/shared/protocol'
-import { getLanguageFromPath } from '@/lib/file-utils'
 import { routeFileOpen, type FileLinkMenuState } from '@/components/app-shell/file-link-menu'
 
 // ── Preview state types ────────────────────────────────────────────────────────

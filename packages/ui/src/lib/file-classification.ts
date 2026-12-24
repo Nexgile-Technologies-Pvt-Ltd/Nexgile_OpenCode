@@ -4,7 +4,13 @@
  * Classifies file paths by extension to determine whether the app can show
  * an in-app preview overlay, and if so, which type of preview to use.
  * Used by useLinkInterceptor to decide between in-app preview vs. opening externally.
+ *
+ * What is source, a page, data or a build file comes from the product's one table of file types
+ * (`@nexgile/shared/codebase-index/file-types`): a type the code index and the graph read, such as `.proto`, `.erl`,
+ * `.cbl` or `Makefile`, opens in the app too. The sets below hold what that table does not have.
  */
+import { FILE_TYPES, fileTypeOf } from '@nexgile/shared/codebase-index/file-types'
+import { fileNameParts } from './file-name'
 
 /** Preview types that map to specific overlay components */
 export type FilePreviewType = 'image' | 'code' | 'markdown' | 'json' | 'text' | 'pdf'
@@ -26,27 +32,8 @@ const IMAGE_EXTENSIONS = new Set([
   'png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif',
 ])
 
-/**
- * Code file extensions — rendered in CodePreviewOverlay with syntax highlighting.
- * Mirrors LANGUAGE_MAP from file-utils.ts but as a flat set for classification only.
- */
-const CODE_EXTENSIONS = new Set([
-  'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs',
-  'py', 'rb', 'rs', 'go', 'java', 'kt', 'swift',
-  'c', 'cpp', 'h', 'hpp', 'cs',
-  'css', 'scss', 'less',
-  'html', 'htm', 'xml', 'svg',  // SVG is also code-viewable, but image takes priority
-  'yaml', 'yml', 'toml',
-  'sh', 'bash', 'zsh', 'fish',
-  'sql', 'graphql',
-  'dockerfile',
-  'makefile',
-  'r', 'lua', 'perl', 'php',
-  'vue', 'svelte', 'astro', 'prisma',
-])
-
 /** Markdown files — rendered with the Markdown component */
-const MARKDOWN_EXTENSIONS = new Set(['md', 'mdx'])
+const MARKDOWN_EXTENSIONS = new Set(['md', 'mdx', 'markdown'])
 
 /** JSON files — rendered in JSONPreviewOverlay or code viewer */
 const JSON_EXTENSIONS = new Set(['json', 'jsonc', 'json5'])
@@ -55,11 +42,20 @@ const JSON_EXTENSIONS = new Set(['json', 'jsonc', 'json5'])
 const TEXT_EXTENSIONS = new Set([
   'txt', 'log', 'csv', 'tsv',
   'cfg', 'ini', 'conf',
-  'env', 'env.local', 'env.development', 'env.production',
-  'gitignore', 'gitattributes', 'editorconfig',
-  'npmrc', 'nvmrc',
+  'env', 'local', 'development', 'production', // .env.local
+  'gitignore', 'gitattributes', 'gitmodules', 'dockerignore', 'editorconfig',
+  'npmrc', 'nvmrc', 'prettierrc', 'eslintrc',
   'rtf',
+  'jsonl', 'ndjson', 'diff', 'patch', 'lock', 'bzl', 'bazel', 'bazelrc', 'template', 'service',
+  'perl', 'makefile',
+  'pem', 'crt', 'csr', // certificates as text
 ])
+
+/** File names whose extension says something else, or nothing */
+const TEXT_NAMES = new Set(['go.mod', 'go.sum', 'go.work', 'codeowners', 'authors', 'notice', 'changelog', 'version'])
+
+/** Endings of the table that are something else on a person's computer: `Notes.app` is a program's folder. */
+const NOT_TEXT_ON_A_COMPUTER = new Set(['app'])
 
 /** PDF files — rendered in PDFPreviewOverlay via embedded viewer */
 const PDF_EXTENSIONS = new Set(['pdf'])
@@ -81,47 +77,57 @@ const EXTERNAL_EXTENSIONS = new Set([
 ])
 
 /**
- * Extract the file extension from a path, lowercased.
- * Handles compound extensions like .env.local by returning the last segment.
- */
-function getExtension(filePath: string): string {
-  const basename = filePath.split('/').pop() ?? filePath
-  const dotIndex = basename.lastIndexOf('.')
-  if (dotIndex === -1 || dotIndex === 0) return ''
-  return basename.slice(dotIndex + 1).toLowerCase()
-}
-
-/**
- * Classify a file path by extension to determine preview capability.
+ * Classify a file path by its name to determine preview capability.
  *
- * Priority order when an extension matches multiple sets (e.g. svg):
- * image > code > markdown > json > text > pdf
+ * Priority order when a name matches several (e.g. svg): image > markdown > json > pdf > the table > text
  */
 export function classifyFile(filePath: string): FileClassification {
-  const ext = getExtension(filePath)
-  if (!ext) return { type: null, canPreview: false }
+  const { name, extension } = fileNameParts(filePath)
+  if (IMAGE_EXTENSIONS.has(extension))    return { type: 'image', canPreview: true }
+  if (MARKDOWN_EXTENSIONS.has(extension)) return { type: 'markdown', canPreview: true }
+  if (JSON_EXTENSIONS.has(extension))     return { type: 'json', canPreview: true }
+  if (PDF_EXTENSIONS.has(extension))      return { type: 'pdf', canPreview: true }
+  if (TEXT_EXTENSIONS.has(extension) || TEXT_NAMES.has(name)) return { type: 'text', canPreview: true }
 
-  if (IMAGE_EXTENSIONS.has(ext))    return { type: 'image', canPreview: true }
-  if (MARKDOWN_EXTENSIONS.has(ext)) return { type: 'markdown', canPreview: true }
-  if (JSON_EXTENSIONS.has(ext))     return { type: 'json', canPreview: true }
-  if (CODE_EXTENSIONS.has(ext))     return { type: 'code', canPreview: true }
-  if (TEXT_EXTENSIONS.has(ext))     return { type: 'text', canPreview: true }
-  if (PDF_EXTENSIONS.has(ext))      return { type: 'pdf', canPreview: true }
-
+  const known = NOT_TEXT_ON_A_COMPUTER.has(extension) ? undefined : fileTypeOf(name, extension)
+  if (known) return { type: known.group === 'document' ? 'text' : 'code', canPreview: true }
   return { type: null, canPreview: false }
 }
 
 /**
+ * Endings that are also a word, a property or a country domain in a sentence (`user.profile`, `node.fs`, `shop.pl`): with
+ * no folder in front, such a name in running text is not taken for a file. A link the agent writes itself is not judged
+ * by this (`resolveMarkdownLinkTarget`).
+ */
+const ENDINGS_THAT_ARE_WORDS = new Set([
+  'module', 'install', 'theme', 'page', 'component', 'tag', 'master', 'app', 'trigger', 'object', 'flow', 'workflow', 'labels',
+  'profile', 'layout', 'email', 'queue', 'config', 'settings', 'properties', 'liquid', 'slim', 'metal', 'elm', 'mustache', 'handlebars',
+  'local', 'development', 'production', 'lock', 'template', 'service',
+  'm', 'mm', 't', 'v', 'ml', 'pl', 'pm', 'tld', 'sc', 'fs', 'ex', 'cu', 'pp', 'inc', 'mac', 'tab', 'typ', 'vm', 'cls', 'cmp', 'evt', 'intf', 'svc', 'sol', 'ctl', 'pas', 'sas',
+])
+
+/** Programs whose own name ends like a file, as people write them in a sentence. */
+const PROGRAMS_NAMED_LIKE_FILES = /^(?:Node|Vue|React|Angular|Next|Nuxt|Nest|Express|Electron|Ember|Backbone|Knockout|Preact|Alpine|Underscore|Moment|Three|D3|Discord)\.js$/
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
  * Regex alternation of all known file extensions (e.g. "ts|tsx|js|...").
  * Derived from the classification sets above so link detection stays in sync
- * with preview support automatically.
+ * with preview support automatically. `isFileNameInText` judges what it finds.
  */
-export const FILE_EXTENSIONS_PATTERN = [
+export const FILE_EXTENSIONS_PATTERN = [...new Set([
   ...IMAGE_EXTENSIONS,
-  ...CODE_EXTENSIONS,
+  ...FILE_TYPES.flatMap(type => type.extensions),
   ...MARKDOWN_EXTENSIONS,
   ...JSON_EXTENSIONS,
   ...TEXT_EXTENSIONS,
   ...PDF_EXTENSIONS,
   ...EXTERNAL_EXTENSIONS,
-].join('|')
+])].map(escaped).join('|')
+
+/** Whether a path found by its ending in running text is one: a word (`user.profile`) or a program (`Node.js`) is not. */
+export function isFileNameInText(path: string): boolean {
+  if (/[\\/]/.test(path)) return true
+  return !ENDINGS_THAT_ARE_WORDS.has(fileNameParts(path).extension) && !PROGRAMS_NAMED_LIKE_FILES.test(path)
+}

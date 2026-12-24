@@ -105,19 +105,22 @@ export function CodePreviewOverlay({
         </div>
       )}
 
-      <ContentFrame title={t('overlay.code')}>
-        <div>
-          <ShikiCodeViewer
-            code={content}
-            filePath={filePath}
-            language={language}
-            startLine={startLine}
-            focusLine={focusLine}
-            focusEndLine={focusEndLine}
-            theme={theme}
-          />
-        </div>
-      </ContentFrame>
+      {/* Nothing was read: the banner says why, and an empty file would say something else */}
+      {!(errorBanner && !content) && (
+        <ContentFrame title={t('overlay.code')}>
+          <div>
+            <ShikiCodeViewer
+              code={content}
+              filePath={filePath}
+              language={language}
+              startLine={startLine}
+              focusLine={focusLine}
+              focusEndLine={focusEndLine}
+              theme={theme}
+            />
+          </div>
+        </ContentFrame>
+      )}
     </PreviewOverlay>
   )
 }

@@ -22,7 +22,7 @@ import { parseDiffFromFile, parsePatchFiles, type FileContents } from '@pierre/d
 import { ShikiDiffViewer, getDiffStats } from '../code-viewer/ShikiDiffViewer'
 import { UnifiedDiffViewer, getUnifiedDiffStats } from '../code-viewer/UnifiedDiffViewer'
 import { DiffViewerControls } from '../code-viewer/DiffViewerControls'
-import { LANGUAGE_MAP } from '../code-viewer/language-map'
+import { getLanguageFromPath } from '../code-viewer/language-map'
 import { PreviewOverlay, type BadgeVariant } from './PreviewOverlay'
 import { usePlatform } from '../../context/PlatformContext'
 import {
@@ -150,8 +150,7 @@ function computeChangeStats(change: FileChange): { additions: number; deletions:
   }
 
   // Handle Claude Code format: original/modified strings
-  const ext = change.filePath.split('.').pop()?.toLowerCase() || ''
-  const lang = LANGUAGE_MAP[ext] || 'text'
+  const lang = getLanguageFromPath(change.filePath)
   const oldFile: FileContents = { name: change.filePath, contents: change.original, lang: lang as any }
   const newFile: FileContents = { name: change.filePath, contents: change.modified, lang: lang as any }
   const fileDiff = parseDiffFromFile(oldFile, newFile)

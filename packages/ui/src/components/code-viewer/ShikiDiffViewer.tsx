@@ -14,7 +14,7 @@ import { FileDiff, type DiffLineAnnotation, type FileDiffMetadata, type FileDiff
 import { parseDiffFromFile, DIFFS_TAG_NAME, type FileContents } from '@pierre/diffs'
 import { cn } from '../../lib/utils'
 import { diffHeaderCss } from './diff-header-css'
-import { LANGUAGE_MAP } from './language-map'
+import { getLanguageFromPath } from './language-map'
 import { registerCraftShikiThemes } from './registerShikiThemes'
 
 // Register the diffs-container custom element if not already registered
@@ -78,12 +78,6 @@ export function getDiffStats(fileDiff: FileDiffMetadata): { additions: number; d
     deletions += hunk.deletionLines
   }
   return { additions, deletions }
-}
-
-function getLanguageFromPath(filePath: string, explicit?: string): string {
-  if (explicit) return explicit
-  const ext = filePath.split('.').pop()?.toLowerCase() || ''
-  return LANGUAGE_MAP[ext] || 'text'
 }
 
 /**

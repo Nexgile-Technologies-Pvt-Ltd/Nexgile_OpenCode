@@ -156,6 +156,8 @@ export function PDFPreviewOverlay({
             onLoadSuccess={onDocumentLoadSuccess}
             onLoadError={onDocumentLoadError}
             loading={<div className="text-muted-foreground text-sm">{t('common.rendering')}</div>}
+            // the banner above says it
+            error={null}
           >
             {Array.from({ length: numPages }, (_, i) => (
               <Page

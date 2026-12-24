@@ -1,5 +1,5 @@
 import LinkifyIt from 'linkify-it'
-import { FILE_EXTENSIONS_PATTERN } from '../../lib/file-classification'
+import { FILE_EXTENSIONS_PATTERN, isFileNameInText } from '../../lib/file-classification'
 import { FILE_POSITION_PATTERN, splitFilePosition } from '../../lib/file-position'
 
 /**
@@ -144,7 +144,8 @@ export function detectLinks(text: string): DetectedLink[] {
     // A bare file name such as `spec.md` or `notes.sh` is not a web address, even
     // though .md and .sh are country domains: leave it to the file-path pass below.
     const isFuzzy = match.schema === ''
-    if (isFuzzy && !/^www\./i.test(match.text) && !match.text.includes('/') && FILE_PATH_TARGET_REGEX.test(splitFilePosition(match.text).path)) continue
+    const name = splitFilePosition(match.text).path
+    if (isFuzzy && !/^www\./i.test(match.text) && !match.text.includes('/') && FILE_PATH_TARGET_REGEX.test(name) && isFileNameInText(name)) continue
 
     let matchText = match.text
     let matchUrl = match.url
@@ -174,7 +175,7 @@ export function detectLinks(text: string): DetectedLink[] {
   let fileMatch
   while ((fileMatch = FILE_PATH_REGEX.exec(text)) !== null) {
     const path = fileMatch[1]
-    if (!path) continue // Skip if no capture group
+    if (!path || !isFileNameInText(splitFilePosition(path).path)) continue // No capture group, or `user.profile`
 
     // Calculate actual start position (after any leading whitespace/punctuation)
     const fullMatch = fileMatch[0]

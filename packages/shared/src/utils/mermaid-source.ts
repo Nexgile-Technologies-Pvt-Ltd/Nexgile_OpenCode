@@ -45,7 +45,33 @@ export function normalizeMermaidSource(code: string): string {
     }
     break
   }
-  return lines.join('\n').trimStart()
+  return flowchartStatements(lines).join('\n').trimStart()
+}
+
+/**
+ * A flowchart's lines with one statement each: `graph TD; A-->B; B-->C`. Mermaid takes a semicolon for the end of a
+ * statement; the renderer refuses the first line with one and draws only the first statement of any other. A semicolon in
+ * a label (`A[wait; then go]`, `"…"`, `|…|`) stays.
+ */
+export function flowchartStatements(lines: string[]): string[] {
+  if (!/^\s*(?:graph|flowchart)\b/i.test(lines[0] ?? '')) return lines
+  return lines.flatMap(line => {
+    if (!line.includes(';') || line.trim().startsWith('%%')) return [line]
+    const statements = ['']
+    let depth = 0
+    let quoted = false
+    let onArrow = false
+    for (const char of line) {
+      if (char === '"') quoted = !quoted
+      else if (!quoted && char === '|') onArrow = !onArrow
+      else if (!quoted && '[({'.includes(char)) depth++
+      else if (!quoted && '])}'.includes(char)) depth = Math.max(0, depth - 1)
+      if (char === ';' && !quoted && !onArrow && depth === 0) statements.push('')
+      else statements[statements.length - 1] += char
+    }
+    const written = statements.filter(statement => statement.trim() !== '')
+    return written.length > 0 ? written : [line.replaceAll(';', '')]
+  })
 }
 
 export function getFirstMermaidDiagramLine(code: string): string | null {

@@ -12,7 +12,7 @@ import * as React from 'react'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { codeToHtml, bundledLanguages, type BundledLanguage } from 'shiki'
 import { cn } from '../../lib/utils'
-import { LANGUAGE_MAP } from './language-map'
+import { getLanguageFromPath } from './language-map'
 
 export interface ShikiCodeViewerProps {
   /** The code content to display */
@@ -54,12 +54,6 @@ const LANGUAGE_ALIASES: Record<string, BundledLanguage> = {
 function isValidLanguage(lang: string): lang is BundledLanguage {
   const normalized = LANGUAGE_ALIASES[lang] || lang
   return normalized in bundledLanguages
-}
-
-function getLanguageFromPath(filePath: string, explicit?: string): string {
-  if (explicit) return explicit
-  const ext = filePath.split('.').pop()?.toLowerCase() || ''
-  return LANGUAGE_MAP[ext] || 'text'
 }
 
 /**

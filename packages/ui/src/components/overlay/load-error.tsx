@@ -43,9 +43,12 @@ function TooLargeDownload({ filePath, detail }: { filePath: string; detail: File
   )
 }
 
+/** What Node says of a path with nothing at it. */
+const MISSING = /\bENOENT: no such file or directory\b/
+
 /**
- * The banner for an overlay's load error: the too-large state when `tooLarge` is set, else the
- * overlay's own `label` and `message`. Undefined when there is no error.
+ * The banner for an overlay's load error: the too-large state when `tooLarge` is set, a file that is not there in
+ * plain words, else the overlay's own `label` and `message`. Undefined when there is no error.
  */
 export function useLoadErrorBanner(options: { label: string; message: string | null | undefined; tooLarge?: FileTooLargeDetail | null; filePath?: string }): OverlayErrorBannerProps | undefined {
   const { t } = useTranslation()
@@ -56,6 +59,9 @@ export function useLoadErrorBanner(options: { label: string; message: string | n
       message: t('web.files.tooLargeToPreview', { size: formatAttachmentBytes(tooLarge.size), limit: formatAttachmentBytes(tooLarge.limit) }),
       action: filePath ? <TooLargeDownload filePath={filePath} detail={tooLarge} /> : undefined,
     }
+  }
+  if (message && MISSING.test(message)) {
+    return { label: t('preview.fileMissing.title'), message: filePath ? t('preview.fileMissing.at', { path: filePath }) : t('preview.fileMissing.text') }
   }
   return message ? { label, message } : undefined
 }

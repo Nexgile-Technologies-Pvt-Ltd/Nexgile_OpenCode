@@ -43,6 +43,13 @@ describe('useLoadErrorBanner', () => {
     expect(html).not.toContain('file-too-large')
   })
 
+  test('a file that is not there is said in plain words, with its path (#1123)', () => {
+    const html = render({ message: "ENOENT: no such file or directory, stat '/work/a.proto'", filePath: '/work/a.proto' })
+    expect(html).toContain('File not found')
+    expect(html).toContain('There is no file at /work/a.proto.')
+    expect(html).not.toContain('ENOENT')
+  })
+
   test('too large: the title, the size and the limit, and a disabled Download with its reason', () => {
     const html = render({ message: 'whatever the error said', tooLarge, filePath: '/work/big.pdf' }, { onOpenFileExternal: () => {} })
     expect(html).toContain(en('web.files.tooLargeTitle'))
