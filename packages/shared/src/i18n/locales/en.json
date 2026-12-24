@@ -32447,6 +32447,8 @@
   "web.settings.git.credentialInvalid": "The host refused the access token. Workspaces can't clone or push until it is replaced.",
   "web.settings.git.description": "Manage the Git accounts and repositories available to your organisation’s workspaces.",
   "web.settings.git.description_personalSpace": "Manage the Git accounts and repositories available to your personal workspaces.",
+  "web.settings.git.firstReading": "Reading the repositories from {{host}}",
+  "web.settings.git.firstReadingHint": "They show here in a few seconds.",
   "web.settings.git.functions.clone": "Workspaces clone and pull the repositories",
   "web.settings.git.functions.code": "Specs check links to code, count the code coverage and search for files",
   "web.settings.git.functions.drift": "Drift checks run on merge requests and write their result there",

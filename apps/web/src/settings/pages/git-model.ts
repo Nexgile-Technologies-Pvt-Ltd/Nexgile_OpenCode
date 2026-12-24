@@ -47,6 +47,17 @@ export function withoutInstallReturn(href: string): string | null {
   return `${url.pathname}${url.search}${url.hash}`
 }
 
+/** How long the first reading of a new connection's repositories may take before an empty list means that there are none. */
+export const FIRST_READING_MS = 2 * 60_000
+
+/**
+ * Whether the repositories of a connection are still being read: PLT-05 reads them in the background after the App was
+ * installed or a host connected, so the list is empty at first, which is not the same as "no repositories".
+ */
+export function firstReading(connectedAt: string, repositories: number, now: number): boolean {
+  return repositories === 0 && now - Date.parse(connectedAt) < FIRST_READING_MS
+}
+
 export interface GitControls {
   /** Install on another account, Remove, Refresh list. */
   canManage: boolean

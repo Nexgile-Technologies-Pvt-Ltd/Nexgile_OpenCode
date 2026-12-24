@@ -10,13 +10,22 @@ import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { createElement } from 'react'
 import { render } from '../../specs/__tests__/fixtures'
 import { ConnectionFunctions } from '../pages/ConnectionFunctions'
-import { gitControls, gitlabFunctions, gitProblem, INSTALL_ERROR_KEYS, INSTALL_ERROR_OTHER_KEY, installationTypeKey, installReturnOf, removedLinkKey, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from '../pages/git-model'
+import { FIRST_READING_MS, firstReading, gitControls, gitlabFunctions, gitProblem, INSTALL_ERROR_KEYS, INSTALL_ERROR_OTHER_KEY, installationTypeKey, installReturnOf, removedLinkKey, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from '../pages/git-model'
 
 const words = en as Record<string, string>
 
 function apiError(status: number, code: string, details?: unknown, extra: { retryAfterSeconds?: number } = {}) {
   return new PlatformApiError({ status, code: code as never, message: `${code} (test)`, requestId: 'req_test_1', details, ...extra })
 }
+
+test('an empty list is "still being read" for two minutes after the connection, then "no repositories"', () => {
+  const at = '2026-12-24T07:13:00.000Z'
+  const now = Date.parse(at)
+  expect(firstReading(at, 0, now)).toBe(true)
+  expect(firstReading(at, 0, now + FIRST_READING_MS - 1)).toBe(true)
+  expect(firstReading(at, 0, now + FIRST_READING_MS)).toBe(false)
+  expect(firstReading(at, 3, now)).toBe(false)
+})
 
 describe('installReturnOf', () => {
   test('?installed=1', () => {

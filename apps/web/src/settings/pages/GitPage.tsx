@@ -49,13 +49,13 @@ import { AzureDevOpsDialog } from './AzureDevOpsDialog'
 import { BitbucketDialog } from './BitbucketDialog'
 import { ConnectionCredential } from './ConnectionCredential'
 import { ConnectionFunctions } from './ConnectionFunctions'
-import { gitControls, gitProblem, installationTypeKey, installReturnOf, removedLinkKey, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from './git-model'
+import { firstReading, gitControls, gitProblem, installationTypeKey, installReturnOf, removedLinkKey, safeExternalUrl, selectionKey, suspendedFixUrl, withoutInstallReturn } from './git-model'
 import type { HostConnected } from './HostConnectionDialog'
 import { HostHooksDialog, hooksHostOf, hooksWords, type HooksHost } from './HostHooksDialog'
 import { RelayedConnection } from './RelayedConnection'
 import { RelayGitDialog } from './RelayGitDialog'
 
-/** After "Refresh list" is queued, the list is read again this much later (PLT-05's sync job runs in the background). */
+/** After "Refresh list" is queued, and again and again after a new connection, the list is read this much later (PLT-05's sync job runs in the background). */
 export const SYNC_REREAD_MS = 3_000
 /** How often the connections are read again while one goes through a relay, which can stop and come back at any time. */
 const RELAYED_REREAD_MS = 30_000
@@ -311,6 +311,16 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onReplace, o
   useEffect(() => () => {
     if (reread.current) clearTimeout(reread.current)
   }, [])
+  const [now, setNow] = useState(() => Date.now())
+  const reading = !inst.suspended && repositories.status === 'ready' && firstReading(inst.createdAt, repositories.items.length, now)
+  useEffect(() => {
+    if (!reading) return
+    const timer = setInterval(() => {
+      setNow(Date.now())
+      void list.refresh()
+    }, SYNC_REREAD_MS)
+    return () => clearInterval(timer)
+  }, [reading, list])
 
   async function sync() {
     if (syncing || wait.left > 0) return
@@ -457,11 +467,15 @@ function InstallationSection({ inst, canManage, relaysOn, onRemove, onReplace, o
             snapshot={repositories}
             rowKey={r => r.id}
             rowLabel={r => r.fullName}
-            emptyText={
+            emptyText={reading ? (
+              <ListEmpty icon={RefreshCw} title={t('web.settings.git.firstReading', { host: t(hostNameKey(inst.provider)) })}>
+                {t('web.settings.git.firstReadingHint')}
+              </ListEmpty>
+            ) : (
               <ListEmpty icon={BookOpen} title={t('web.settings.git.noRepositories')}>
                 {canManage && inst.provider === 'github' && !inst.suspended && t('web.settings.git.noRepositoriesHint')}
               </ListEmpty>
-            }
+            )}
             onLoadMore={() => void list.loadMore()}
             onRetry={() => void (repositories.status === 'error' ? list.load() : list.loadMore())}
           />

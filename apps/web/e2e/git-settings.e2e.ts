@@ -90,6 +90,23 @@ test('?installed=1: the banner and Create a workspace, once; the query leaves th
   await expect(banner.getByRole('button')).toHaveCount(0)
 })
 
+test('right after a connection the page says that the repositories are being read, and shows them without a reload', async ({ page, org, fakeGithub }) => {
+  const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
+  // The background job has not read them yet: the first two answers are empty
+  let answers = 0
+  await page.route(url => url.pathname === `/api/v1/orgs/${org.id}/repositories`, async route => {
+    answers += 1
+    if (answers > 2) return route.continue()
+    return route.fulfill({ json: { items: [], nextCursor: null } })
+  })
+  await page.goto(gitPage(org, '?installed=1'))
+  const section = installation(page, installed.account)
+  await expect(section.getByText(en('web.settings.git.firstReading', { host: 'GitHub' }))).toBeVisible()
+  await expect(section.getByText(en('web.settings.git.noRepositories'))).toHaveCount(0)
+  await expect(section.locator(`[data-repository="${installed.account}/hello-world"]`)).toBeVisible({ timeout: 15_000 })
+  await expect(section.getByText(en('web.settings.git.firstReading', { host: 'GitHub' }))).toHaveCount(0)
+})
+
 test('?error=<code>: each of PLT-05\'s codes has its words with Try again, never the raw value', async ({ page, org }) => {
   await page.goto(gitPage(org, '?error=already_attached&account=other-org'))
   await expect(page.getByRole('alert')).toContainText(en('cloud.github.installError.already_attached'))
