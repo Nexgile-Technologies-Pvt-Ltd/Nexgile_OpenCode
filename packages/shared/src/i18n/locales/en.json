@@ -21301,6 +21301,8 @@
   "specs.project.attention.contractClauses": "Clauses of a contract to deliver",
   "specs.project.attention.empty": "Nothing waits for you in this project.",
   "specs.project.attention.expertQuestions": "Questions to you",
+  "specs.project.attention.expertQuestionsWaiting_one": "{{count}} question waits for you",
+  "specs.project.attention.expertQuestionsWaiting_other": "{{count}} questions wait for you",
   "specs.project.attention.listTitle": "{{title}} ({{number}})",
   "specs.project.attention.loading": "Loading what needs your attention…",
   "specs.project.attention.more": "Showing {{shown}} of {{total}}.",

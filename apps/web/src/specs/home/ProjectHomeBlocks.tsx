@@ -376,7 +376,7 @@ export function NeedsAttentionView({ snapshot, place, now, locale, onRetry }: { 
             key="questions"
             kind="expertQuestions"
             href={ruleChecksPath(place.orgSlug, place.projectKey)}
-            label={q.waiting > 0 ? t('specs.project.attention.questionsWaiting', { count: q.waiting }) : t('specs.project.attention.answersToRead', { count: q.toRead })}
+            label={q.waiting > 0 ? t('specs.project.attention.expertQuestionsWaiting', { count: q.waiting }) : t('specs.project.attention.answersToRead', { count: q.toRead })}
             detail={q.sentByName ? t('specs.project.attention.askedBy', { name: q.sentByName, when: when(q.sentAt) }) : t('specs.project.attention.asked', { when: when(q.sentAt) })}
           />
         ))}

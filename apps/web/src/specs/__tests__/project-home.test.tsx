@@ -309,6 +309,15 @@ describe('the blocks as they render', () => {
     expect(html.match(/data-attention-entry="blocked"/g)).toHaveLength(10)
   })
 
+  test('RUL-5: questions to an expert say how many wait, or how many sentences are to be read, and no day: they have none', () => {
+    const snapshot = (waiting: number, toRead: number) => ({ status: 'ready' as const, error: null, home: home({ expertQuestions: { count: 1, items: [{ waiting, toRead, sentAt: new Date(NOW - 3_600_000).toISOString(), sentByName: 'Eddie Editor' }] } }) })
+    const shown = (waiting: number, toRead: number) => textOf(render(<NeedsAttentionView snapshot={snapshot(waiting, toRead)} place={PLACE} now={NOW} locale="en" onRetry={() => {}} />))
+    expect(shown(8, 2)).toContain('8 questions wait for you')
+    expect(shown(1, 0)).toContain('1 question waits for you')
+    expect(shown(0, 2)).toContain(en('specs.project.attention.answersToRead', { count: 2 }))
+    for (const text of [shown(8, 2), shown(1, 0), shown(0, 2)]) expect(text).not.toMatch(/\{\{|until/)
+  })
+
   test('RUL-3: the rules that wait for the person are one entry with their number, linked to the queue', () => {
     const snapshot = { status: 'ready' as const, error: null, home: home({ ruleChecks: { count: 1, items: [{ waiting: 40, sentAt: new Date(NOW - 3_600_000).toISOString(), sentByName: 'Eddie Editor' }] } }) }
     expect(attentionTotal(snapshot.home)).toBe(1)
