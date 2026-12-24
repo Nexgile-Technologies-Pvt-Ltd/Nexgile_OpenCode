@@ -162,6 +162,16 @@ export function stillReading(file: Pick<KnowledgeFile, 'readingReport'>): boolea
   return (file.readingReport ?? []).some((note) => note.code === 'waiting_pages')
 }
 
+/**
+ * The files that were on their way when they were last seen (`before`) and have arrived in `files`, with those on their way
+ * now. A list that is read again for another reason (a project event, a refresh) brings a file's end as often as the panel's
+ * own rereading does, so what is read out follows the list and not one of its readers. A file that left the list is forgotten.
+ */
+export function arrivals(before: ReadonlySet<string>, files: readonly KnowledgeFile[], onItsWay: (file: KnowledgeFile) => boolean): { arrived: KnowledgeFile[]; waiting: ReadonlySet<string> } {
+  const waiting = files.filter(onItsWay)
+  return { arrived: files.filter((f) => before.has(f.id) && !onItsWay(f)), waiting: new Set(waiting.map((f) => f.id)) }
+}
+
 /** A size as people read it: bytes, KB, MB or GB (1,024 each), one decimal under 10. */
 export function sizeWords(bytes: number, locale: string): string {
   const units = ['B', 'KB', 'MB', 'GB'] as const

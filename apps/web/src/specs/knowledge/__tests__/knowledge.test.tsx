@@ -10,6 +10,7 @@
  * something out says so in words with an icon, and its details list each note once with its places.
  */
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { KNOWLEDGE_PREVIEW_MAX_BYTES, KNOWLEDGE_READING_NOTES, knowledgePreviewKind, PlatformApiError, type KnowledgeFile, type KnowledgeFileSource, type KnowledgeHit, type KnowledgeReadingNote, type KnowledgeVersion } from '@nexgile/platform-client'
 import { setArtifactDocumentKitOrigin, setArtifactFrameKitOrigin } from '@nexgile/shared/artifacts/frame-policy'
 import { isolatedFrameHost, setIsolatedFrameHost } from '@nexgile/ui/frames'
@@ -18,7 +19,7 @@ import { ProjectFrame } from '../../components/ProjectFrame'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
 import { DescriptionForm, FileRow, LeftOutFiles, NotChecked, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
-import { addedByWords, canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeDownloadPath, knowledgeProblem, originalHref, passageWords, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
+import { addedByWords, arrivals, canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeDownloadPath, knowledgeProblem, originalHref, passageWords, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
 import { noteFileName } from '../KnowledgeNotePage'
 import { eventsProjectOf } from '../../editor/registries'
 import { KnowledgePreview, loadPreview, PREVIEW_TEXT_MAX_CHARS, PreviewBody, previewOffered, previewProblemOf, previewText } from '../KnowledgePreview'
@@ -144,6 +145,24 @@ describe('the rules and words', () => {
     expect(stillWorking([file(), file({ status: 'processing' })])).toBe(true)
     expect(stillWorking([file(), file({ status: 'failed' })])).toBe(false)
     expect([sizeWords(512, 'en'), sizeWords(1536, 'en'), sizeWords(3 * 1024 * 1024, 'en'), sizeWords(50 * 1024 * 1024, 'en')]).toEqual(['512 B', '1.5 KB', '3.0 MB', '50 MB'])
+  })
+
+  test('a file that arrives is read out once, whichever reading of the list brought its end', () => {
+    const onItsWay = (f: KnowledgeFile) => stillWorking([f])
+    const ids = (files: readonly KnowledgeFile[]) => files.map((f) => f.id)
+    const uploaded = arrivals(new Set(), [file({ id: 'old' }), file({ id: 'a', status: 'uploading' }), file({ id: 'b', status: 'processing' })], onItsWay)
+    expect([ids(uploaded.arrived), [...uploaded.waiting]]).toEqual([[], ['a', 'b']])
+    // the first page read again because of a project event, and not by the panel's own rereading of the two
+    const refreshed = arrivals(uploaded.waiting, [file({ id: 'a' }), file({ id: 'b', status: 'processing' }), file({ id: 'old' })], onItsWay)
+    expect([ids(refreshed.arrived), [...refreshed.waiting]]).toEqual([['a'], ['b']])
+    const refused = arrivals(refreshed.waiting, [file({ id: 'a' }), file({ id: 'b', status: 'failed' })], onItsWay)
+    expect([ids(refused.arrived), refused.waiting.size]).toEqual([['b'], 0])
+    // another folder is shown: a file that is not listed any more is not read out later
+    expect(arrivals(refreshed.waiting, [file({ id: 'a' })], onItsWay)).toEqual({ arrived: [], waiting: new Set() })
+    // the panel reads out from the list itself, not from what one timer fetched
+    const panel = readFileSync(new URL('../KnowledgePanel.tsx', import.meta.url), 'utf8')
+    expect(panel).toContain('arrivals(onTheirWay.current.working, listed,')
+    expect(panel).toContain('arrivals(onTheirWay.current.reading, listed,')
   })
 
   test("a failed call's sentence: SAG-02's limits, size, type and switch, then the Specs pages' words", () => {

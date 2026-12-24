@@ -103,7 +103,7 @@ import { KNOWLEDGE_WITHDRAWALS_FLAG } from './withdrawn-model'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { OpenAtSource } from './OpenAtSource'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
-import { addedByWords, canRetry, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, passageWords, readingWords, reasonWords, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
+import { addedByWords, arrivals, canRetry, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, passageWords, readingWords, reasonWords, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
 import { isBeingWrittenDown, KNOWLEDGE_RECORDINGS_FLAG, RECORDINGS_ACCEPT, recordingStatus, recordingTypeOf, recordingUploadProblem, refusedFileProblem, speakersProblem } from './recordings-model'
 import { RecordingsAgreedDialog } from './RecordingsAgreedDialog'
 import { SpeakersDialog } from './SpeakersDialog'
@@ -891,36 +891,40 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     [client, orgId],
   )
 
-  // Files on their way: each is read again until it is Ready, Refused or Failed, and the change is read out.
+  // Files on their way: each is read again until it is Ready, Refused or Failed
   useEffect(() => {
     if (!working) return
     const timer = setInterval(() => {
-      const pending = filesRef.current.filter((f) => f.status === 'uploading' || f.status === 'processing').slice(0, KNOWLEDGE_FILES_PER_REQUEST)
-      void rereadFiles(pending).then((changed) => {
-        const done = changed.filter((f) => f.status !== 'uploading' && f.status !== 'processing')
-        // DRD-1: with what reading it left out, which the row shows
-        const readOut = (f: KnowledgeFile) =>
-          [t('specs.knowledge.announce.status', { name: f.name, status: t(statusWords(f.status).key) }), ...(isLocked(f) ? [t(reasonWords(f)!.key)] : []), ...(f.readingReport ?? []).map((n) => t(readingNoteKeys(n.code).said, { total: n.count }))].join(' ')
-        if (done.length > 0) setAnnouncement(done.map(readOut).join(' '))
-        if (done.some((f) => f.personalData)) void loadUndecided()
-      })
+      void rereadFiles(filesRef.current.filter((f) => stillWorking([f])).slice(0, KNOWLEDGE_FILES_PER_REQUEST))
     }, onlyMeetings ? KNOWLEDGE_SCANS_POLL_MS : KNOWLEDGE_POLL_MS)
     return () => clearInterval(timer)
-  }, [working, onlyMeetings, rereadFiles, t, loadUndecided])
+  }, [working, onlyMeetings, rereadFiles])
 
-  // Files whose scanned pages are being read: their notes follow, and the last one is read out
+  // Files whose scanned pages are being read: their notes follow
   const reading = files.some(stillReading)
   useEffect(() => {
     if (!reading) return
     const timer = setInterval(() => {
-      void rereadFiles(filesRef.current.filter(stillReading).slice(0, KNOWLEDGE_FILES_PER_REQUEST)).then((changed) => {
-        const done = changed.filter((f) => !stillReading(f))
-        if (done.length > 0) setAnnouncement(done.map((f) => t('specs.knowledge.announce.scansRead', { name: f.name })).join(' '))
-        if (done.some((f) => f.personalData)) void loadUndecided()
-      })
+      void rereadFiles(filesRef.current.filter(stillReading).slice(0, KNOWLEDGE_FILES_PER_REQUEST))
     }, KNOWLEDGE_SCANS_POLL_MS)
     return () => clearInterval(timer)
-  }, [reading, rereadFiles, t, loadUndecided])
+  }, [reading, rereadFiles])
+
+  // What became of them is read out, whichever reader of the list saw it first
+  const onTheirWay = useRef<{ working: ReadonlySet<string>; reading: ReadonlySet<string> }>({ working: new Set(), reading: new Set() })
+  const listed = list.status === 'ready' ? list.files : null
+  useEffect(() => {
+    if (listed === null) return
+    const done = arrivals(onTheirWay.current.working, listed, (f) => stillWorking([f]))
+    const read = arrivals(onTheirWay.current.reading, listed, stillReading)
+    onTheirWay.current = { working: done.waiting, reading: read.waiting }
+    // DRD-1: with what reading it left out, which the row shows
+    const readOut = (f: KnowledgeFile) =>
+      [t('specs.knowledge.announce.status', { name: f.name, status: t(statusWords(f.status).key) }), ...(isLocked(f) ? [t(reasonWords(f)!.key)] : []), ...(f.readingReport ?? []).map((n) => t(readingNoteKeys(n.code).said, { total: n.count }))].join(' ')
+    const said = [...done.arrived.map(readOut), ...read.arrived.map((f) => t('specs.knowledge.announce.scansRead', { name: f.name }))]
+    if (said.length > 0) setAnnouncement(said.join(' '))
+    if ([...done.arrived, ...read.arrived].some((f) => f.personalData)) void loadUndecided()
+  }, [listed, t, loadUndecided])
 
   async function loadMore() {
     if (list.status !== 'ready' || !list.nextCursor || list.loadingMore) return
