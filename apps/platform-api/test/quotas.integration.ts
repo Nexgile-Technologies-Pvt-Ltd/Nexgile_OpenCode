@@ -204,8 +204,9 @@ describe('enforcement points', () => {
         s.app.call(s.admin, 'POST', `/api/v1/orgs/${s.org.id}/invitations`, { email: uniqueEmail('seat-b', 'elsewhere.test'), role: 'viewer' }),
       ])
       expect(both.map((a) => a.status).sort()).toEqual([201, 402])
-      // PLT-04's own 402 (the invite page reads details.limit), with the audit row of every limit
-      expect(both.find((a) => a.status === 402)!.body.error.details).toMatchObject({ limit: 'members' })
+      // PLT-04's own 402 (the invite page reads details.limit, the Members page the plan's number, #1139), with the
+      // audit row of every limit
+      expect(both.find((a) => a.status === 402)!.body.error.details).toEqual({ limit: 'members', max: 4 })
       expect((await w.t.admin`select details from audit_events where org_id = ${s.org.id} and action = 'quota.exceeded'`) as unknown).toEqual([{ details: { limit_name: 'members.max', limit: 4, used: 4 } }])
     } finally {
       remove()

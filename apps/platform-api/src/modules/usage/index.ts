@@ -92,11 +92,11 @@ export function createUsageServices(o: UsageServicesOptions): UsageServices {
     seatsHook: async (check) => {
       const plan = await quotas.planOf(check.tx, { lock: true })
       const limit = plan.limits['members.max']
-      if (limit === null) return true
+      if (limit === null) return null
       const used = await seatsUsed(check)
-      if (used < limit) return true
+      if (used < limit) return null
       await quotas.refusal(check.tx, 'members.max', { allowed: false, limit, used, remaining: 0, resetsAt: null })
-      return false
+      return { max: limit }
     },
     warningDeps,
   }

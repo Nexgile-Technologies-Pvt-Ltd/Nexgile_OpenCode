@@ -176,8 +176,8 @@ export interface SeatCheck {
   excludeEmail?: string
 }
 
-/** True when one more person fits. */
-export type SeatsHook = (check: SeatCheck) => Promise<boolean>
+/** Null when one more person fits, else the number of seats the organisation has. */
+export type SeatsHook = (check: SeatCheck) => Promise<{ max: number } | null>
 
 let seatsHook: SeatsHook | null = null
 
@@ -201,8 +201,11 @@ export async function seatsUsed(check: SeatCheck): Promise<number> {
   return rows[0]?.n ?? 0
 }
 
-/** Whether one more person fits: the registered hook, or `defaultMax` members plus open invitations. */
-export async function seatsAvailable(check: SeatCheck, defaultMax: number): Promise<boolean> {
+/**
+ * Null when one more person fits, else the number of seats that are all taken: the plan's through the registered hook,
+ * or `defaultMax` members plus open invitations.
+ */
+export async function seatsFull(check: SeatCheck, defaultMax: number): Promise<{ max: number } | null> {
   if (seatsHook) return seatsHook(check)
-  return (await seatsUsed(check)) < defaultMax
+  return (await seatsUsed(check)) < defaultMax ? null : { max: defaultMax }
 }

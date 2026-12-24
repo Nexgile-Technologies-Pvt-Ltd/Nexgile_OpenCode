@@ -25,7 +25,7 @@ import { refusesSecretFiles } from '../../knowledge/hide-secrets.ts'
 import { keepsRecordings } from '../../knowledge/recordings/store.ts'
 import { personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { describePicturesAllowed } from '../../knowledge/pictures/store.ts'
-import { MEMBERSHIP_ENDS, runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsAvailable } from './hooks.ts'
+import { MEMBERSHIP_ENDS, runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsFull } from './hooks.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
 import { lastDayOf, toldAtStart } from './last-day.ts'
 import { personalSlug, reservationCutoff } from './slug.ts'
@@ -147,8 +147,7 @@ export const slugTaken = () => new ApiError('conflict', 'This slug is taken.', {
 const personalSpaceRefusal = (action: string) =>
   new AuthzRefusal(action, 'personal_space', 'forbidden', { message: 'A personal space keeps its name and address.', details: { reason: 'personal_space' } })
 const lastOwner = () => new ApiError('conflict', 'An organisation needs at least one owner.', { details: { reason: 'last_owner' } })
-const membersFull = (max: number | null) =>
-  new ApiError('quota_exceeded', 'This organisation has no free seat.', { details: max === null ? { limit: 'members' } : { limit: 'members', max } })
+const membersFull = (max: number) => new ApiError('quota_exceeded', 'This organisation has no free seat.', { details: { limit: 'members', max } })
 
 /** Text as the member search compares it: without accents and case ("Élodie" is "elodie"), as `listMembers` does in SQL. */
 export function foldedName(text: string): string {
@@ -716,11 +715,11 @@ export class OrgStore {
   // ---- invitations ----
 
   private async checkSeats(tx: OrgTx, exclude: { invitationId?: string; email?: string }): Promise<void> {
-    const ok = await seatsAvailable(
+    const full = await seatsFull(
       { tx, orgId: tx.orgId, now: this.clock(), ...(exclude.invitationId ? { excludeInvitationId: exclude.invitationId } : {}), ...(exclude.email ? { excludeEmail: exclude.email } : {}) },
       this.limits.defaultMaxMembers,
     )
-    if (!ok) throw membersFull(this.limits.defaultMaxMembers)
+    if (full) throw membersFull(full.max)
   }
 
   /**

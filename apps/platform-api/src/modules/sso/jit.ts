@@ -16,7 +16,7 @@ import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { notifyMemberJoined } from '../../notifications/producers.ts'
 import type { Notifier } from '../../notifications/notify.ts'
-import { seatsAvailable } from '../orgs/hooks.ts'
+import { seatsFull } from '../orgs/hooks.ts'
 import { notifyMembershipChanged } from '../orgs/store.ts'
 
 /** `member`: already one; `off`: JIT is off; `removed`: removed by someone else; `added` (or `add` in a dry run). */
@@ -60,7 +60,7 @@ export async function applyJit(
       if (!provider.jitEnabled) return 'off'
       if (userId && (await removedByOthersSinceJoined(tx, userId))) return 'removed'
       const now = new Date(deps.now())
-      if (!(await seatsAvailable({ tx, orgId, now }, deps.defaultMaxMembers))) return 'seats_full'
+      if (await seatsFull({ tx, orgId, now }, deps.defaultMaxMembers)) return 'seats_full'
       if (opts.dryRun || !userId) return 'add'
       await tx.named('sso.jit_insert')`insert into memberships (org_id, user_id, role) values (${orgId}, ${userId}, ${provider.defaultRole})`
       await deps.auditSink.record(
