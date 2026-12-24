@@ -429,13 +429,13 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   line-height: var(--lh-label) !important;
 }
 
-/* Description wraps up to 2 lines, then truncates */
+/* Description wraps up to 4 lines, then truncates: beside a button even a short sentence takes three */
 [data-sonner-toast] [data-description] {
   color: var(--text-secondary) !important;
   line-height: var(--lh-label) !important;
   display: -webkit-box !important;
   -webkit-box-orient: vertical !important;
-  -webkit-line-clamp: 2 !important;
+  -webkit-line-clamp: 4 !important;
   overflow: hidden !important;
   min-width: 0 !important;
 }

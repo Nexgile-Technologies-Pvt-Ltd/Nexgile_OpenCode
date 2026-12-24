@@ -127,7 +127,7 @@ export default function ProjectMcpReviewDialog({ workspaceId, review, onDecided,
 
           {review.errors.length > 0 && (
             <ul className="flex flex-col gap-1 text-label-sm text-warning">
-              {review.errors.map((e) => <li key={e} className="break-all">{e}</li>)}
+              {review.errors.map((e) => <li key={e} className="[overflow-wrap:anywhere]">{e}</li>)}
             </ul>
           )}
 

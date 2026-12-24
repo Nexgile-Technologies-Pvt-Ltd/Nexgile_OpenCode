@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button'
 import { SettingsCard, SettingsSection } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { useRegisterModal } from '@/context/ModalContext'
+import { useRoleAllows } from '@/host'
 import { cn } from '@/lib/utils'
 import type { SkillMcpServerEntry, SkillMcpServerState } from '@nexgile/shared/skills/skill-mcp-types'
 
@@ -112,6 +113,7 @@ export function SkillMcpServersSection({ workspaceId }: { workspaceId: string })
   const { t } = useTranslation()
   const { entries } = useSkillMcpServers(workspaceId)
   const groups = React.useMemo(() => groupByDefinition(entries), [entries])
+  const mayDecide = useRoleAllows('skills:mcpDecide')
   if (groups.length === 0) return null
   return (
     <SettingsSection title={t('mcpServers.skillServers.title')} description={t('mcpServers.skillServers.hint')}>
@@ -131,7 +133,7 @@ export function SkillMcpServersSection({ workspaceId }: { workspaceId: string })
                     {t('mcpServers.skillServers.row', { skill: group.first.skillName, state: t(STATE_LABEL_KEYS[group.state]), count: group.tools })}
                   </span>
                 </div>
-                {(group.state === 'pending-approval' || group.state === 'declined') && (
+                {mayDecide && (group.state === 'pending-approval' || group.state === 'declined') && (
                   <div className="flex shrink-0 items-center gap-1.5">
                     {group.state === 'pending-approval' && (
                       <Button size="sm" variant="ghost" onClick={() => void decide(t, group.key, false)} data-testid="skill-mcp-decline">
@@ -178,6 +180,7 @@ function pendingReviews(entries: SkillMcpServerEntry[]): SkillMcpReview[] {
 function SkillMcpReviewDialog({ review, onClose }: { review: SkillMcpReview; onClose: () => void }) {
   const { t } = useTranslation()
   const [busy, setBusy] = React.useState(false)
+  const mayDecide = useRoleAllows('skills:mcpDecide')
   useRegisterModal(true, onClose)
   const first = review.entries[0]!
   const answer = async (approve: boolean) => {
@@ -207,12 +210,13 @@ function SkillMcpReviewDialog({ review, onClose }: { review: SkillMcpReview; onC
             {first.scope === 'folder' && first.folder ? t('skillMcp.scopeFolder', { folder: first.folder }) : t('skillMcp.scopeGlobal')}
           </p>
           <p className="text-label-sm text-muted-foreground">{t('skillMcp.trustWarning')}</p>
+          {!mayDecide && <p className="text-label text-secondary" data-testid="skill-mcp-owner-only">{t('cloud.sources.ownerOnly')}</p>}
         </div>
         <DialogFooter>
-          <Button variant="ghost" onClick={() => void answer(false)} disabled={busy} data-testid="skill-mcp-review-decline">
+          <Button variant="ghost" onClick={() => void answer(false)} disabled={busy || !mayDecide} data-testid="skill-mcp-review-decline">
             {t('skillMcp.decline')}
           </Button>
-          <Button variant="primary" onClick={() => void answer(true)} disabled={busy} data-testid="skill-mcp-review-approve">
+          <Button variant="primary" onClick={() => void answer(true)} disabled={busy || !mayDecide} data-testid="skill-mcp-review-approve">
             {t('skillMcp.approve')}
           </Button>
         </DialogFooter>
@@ -227,6 +231,8 @@ export function SkillMcpReviewHost({ workspaceId }: { workspaceId: string | null
   const { entries } = useSkillMcpServers(workspaceId)
   const reviews = React.useMemo(() => pendingReviews(entries), [entries])
   const [open, setOpen] = React.useState<string | null>(null)
+  // Only a cloud workspace's owner approves; the others learn who does
+  const mayDecide = useRoleAllows('skills:mcpDecide')
   // Definitions already announced in this window, so a change elsewhere does not notify again
   const announced = React.useRef(new Set<string>())
   // Reviews with a notification up, so one answered elsewhere loses it
@@ -239,7 +245,7 @@ export function SkillMcpReviewHost({ workspaceId }: { workspaceId: string | null
       for (const entry of fresh) announced.current.add(entry.key)
       toast(t('skillMcp.notificationTitle'), {
         id: `skill-mcp:${review.id}`,
-        description: t('skillMcp.notificationDesc', { skill: review.skillName, count: review.entries.length }),
+        description: t(mayDecide ? 'skillMcp.notificationDesc' : 'skillMcp.notificationDescOwner', { skill: review.skillName, count: review.entries.length }),
         duration: Infinity,
         action: { label: t('skillMcp.review'), onClick: () => setOpen(review.id) },
       })
@@ -250,7 +256,7 @@ export function SkillMcpReviewHost({ workspaceId }: { workspaceId: string | null
       if (!waiting.has(id)) toast.dismiss(`skill-mcp:${id}`)
     }
     announcedReviews.current = waiting
-  }, [reviews, t])
+  }, [reviews, mayDecide, t])
 
   const review = open ? reviews.find(r => r.id === open) : undefined
   if (!workspaceId || !review) return null

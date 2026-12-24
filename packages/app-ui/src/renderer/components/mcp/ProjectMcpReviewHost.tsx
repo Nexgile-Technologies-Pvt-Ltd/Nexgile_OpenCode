@@ -11,7 +11,9 @@ import { useTranslation } from 'react-i18next'
 import { useSetAtom } from 'jotai'
 import { toast } from 'sonner'
 import { PROJECT_MCP_REVIEW_EVENT, projectMcpReviewsAtom } from '@/atoms/project-mcp'
+import { useRoleAllows } from '@/host'
 import { getPathBasename } from '@/lib/platform'
+import { ReviewNotices } from './review-notices'
 import type { ProjectMcpReview } from '../../../shared/types'
 
 const ProjectMcpReviewDialog = lazyPart(() => import('./ProjectMcpReviewDialog'))
@@ -21,8 +23,9 @@ export function ProjectMcpReviewHost({ workspaceId }: { workspaceId: string | nu
   const setReviews = useSetAtom(projectMcpReviewsAtom)
   const [reviews, setLocalReviews] = React.useState<ProjectMcpReview[]>([])
   const [open, setOpen] = React.useState<string | null>(null)
-  // Folder + contents already announced in this window, so a refresh does not notify again.
-  const announced = React.useRef(new Set<string>())
+  const [notices] = React.useState(() => new ReviewNotices())
+  // Only a cloud workspace's owner approves; the others learn who does
+  const mayDecide = useRoleAllows('mcpConfig:projectDecide')
 
   const refresh = React.useCallback(async () => {
     if (!workspaceId) return
@@ -62,19 +65,17 @@ export function ProjectMcpReviewHost({ workspaceId }: { workspaceId: string | nu
 
   // Notify once per folder and contents: "Review MCP servers".
   React.useEffect(() => {
-    for (const review of reviews) {
-      if (review.status !== 'pending') continue
-      const key = `${review.projectRoot}\u0000${review.hash}`
-      if (announced.current.has(key)) continue
-      announced.current.add(key)
+    const { show, dismiss } = notices.next(reviews)
+    for (const folder of dismiss) toast.dismiss(`project-mcp:${folder}`)
+    for (const review of show) {
       toast(t('mcpProject.notificationTitle'), {
         id: `project-mcp:${review.projectRoot}`,
-        description: t('mcpProject.notificationDesc', { count: review.servers.length, folder: getPathBasename(review.projectRoot) }),
+        description: t(mayDecide ? 'mcpProject.notificationDesc' : 'mcpProject.notificationDescOwner', { count: review.servers.length, folder: getPathBasename(review.projectRoot) }),
         duration: Infinity,
         action: { label: t('mcpProject.review'), onClick: () => setOpen(review.projectRoot) },
       })
     }
-  }, [reviews, t])
+  }, [reviews, notices, mayDecide, t])
 
   const review = open ? reviews.find(r => r.projectRoot === open) : undefined
   if (!workspaceId || !review) return null
