@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { KnowledgeTrustLevel } from '@nexgile/platform-client'
+import type { KnowledgeReadingNote, KnowledgeTrustLevel } from '@nexgile/platform-client'
 import { specLanguageOf, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { BUILTIN_SKILLS, type BuiltinSkill } from '@nexgile/spec-model/skills/builtin'
@@ -90,6 +90,8 @@ export interface FixtureNote {
   validity?: { from: string | null; to: string | null }
   /** SRC-16: how much it counts (a test sets it). */
   trust?: KnowledgeTrustLevel
+  /** DRD-1: what its reading left out or is not sure of (a test sets it). */
+  reading?: KnowledgeReadingNote[]
 }
 
 /**

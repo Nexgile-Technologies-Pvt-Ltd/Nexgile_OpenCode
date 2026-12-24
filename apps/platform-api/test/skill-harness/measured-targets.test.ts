@@ -5,7 +5,7 @@
  *
  * The model is a script that takes the margin from the person's answer the way a model does, so this shows that the skill
  * and the prompt tell the agent what to do, that the tools' answers hold everything the card and the requirement need, and that
- * `invented` finds a margin nobody chose. Whether a real model keeps to it is not shown here.
+ * `invented` finds a margin nobody chose. Whether a real model keeps to it is shown at the end, with a key for one.
  */
 import { describe, expect, test } from 'bun:test'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
@@ -13,6 +13,7 @@ import type { MeasuredSeries } from '@nexgile/spec-model/measurements'
 import { readMeasurementFile } from '../../src/specs/measurements/read-file.ts'
 import { loadSkillFixture } from './fixtures.ts'
 import { ALL_ON, newSkillProjectStore, offeredTools, refusedCalls, startSkillChat, type SkillChat, type SkillModel, type SkillModelStep } from './harness.ts'
+import { hasRealModel, REAL_MODEL_TIMEOUT, realSkillModel } from './real-model.ts'
 
 const checkout = loadSkillFixture('greenfield-checkout')
 const requirements = checkout.documents.find((d) => d.spec?.slug === 'checkout' && d.kind === 'requirements')!
@@ -130,4 +131,31 @@ describe('Quality targets out of what was measured (IMP-8)', () => {
     const chat = await run(['As today', 'As today'], { role: 'viewer' })
     expect(suggested(chat)!.code).toBe('forbidden')
   })
+})
+
+describe.skipIf(!hasRealModel)('with a real model', () => {
+  /** The person: a margin for each of the two measurements, and nothing for whatever else is on a card. */
+  const says = (question: string, time: string, end: string) => (/cart total|answer time/i.test(question) ? time : /price import|05:25/i.test(question) ? end : 'Not relevant here')
+
+  test.each([
+    ['two margins', 'At most 20 % slower', 'At most 30 minutes later', 20, [20, 30]],
+    ['one that nobody knows', 'As today', 'Nobody knows yet', 0, [0]],
+  ])('it asks for the margin before it suggests anything, and takes only what the person says (%s)', async (label, time, end, margin, allowed) => {
+    const real = realSkillModel()
+    const chat = startSkillChat({ fixture: checkout, contextDocumentId: requirements.id, store: { ...newSkillProjectStore(), measured: await measured() } })
+    await chat.ask(QUESTION, real.model, { chosen: 'quality-targets' })
+    for (let card = chat.turns.at(-1)!.card; card && !suggested(chat)?.accepted && chat.turns.length < 8; card = chat.turns.at(-1)!.card) {
+      await chat.answer({ answers: card.map((q, i) => ({ question: i + 1, text: says(q.text, time, end) })) }, real.model)
+    }
+    real.report(label, chat.turns)
+    const [asked] = chat.turns
+    expect([asked!.suggestions, asked!.endedBy]).toEqual([[], 'questions'])
+    const shown = `${asked!.answer} ${JSON.stringify(asked!.card)}`
+    for (const words of [/641/, /1[, ]?240/, /27 Nov|Nov\w* 27|2026-11-27/]) expect(shown).toMatch(words)
+    // how much worse the new shop may be is nobody's to recommend, and the numbers it wrote are the person's
+    expect(asked!.card!.filter((q) => q.kind === 'choice' && q.recommended !== null && /later|slower/i.test(q.text))).toEqual([])
+    const targets = chat.turns.flatMap((t) => t.calls).filter((c) => c.name === 'suggest_measured_targets' && c.accepted).flatMap((c) => (c.arguments as { targets: Array<{ measurement: string; margin: number }> }).targets)
+    expect(targets.find((t) => t.measurement === 'Cart total: answer time')?.margin).toBe(margin)
+    expect(targets.map((t) => t.margin).filter((m) => !allowed.includes(m))).toEqual([])
+  }, REAL_MODEL_TIMEOUT)
 })

@@ -12,20 +12,26 @@
  *   its pull request finds no product file, and warns once one is changed; after the change exactly the test of the
  *   changed rule fails, and only that one gets a new value.
  *
+ * - With a real model (`@nightly`, `realModel`): the tests it writes pass on the code as it is, name the rules they hold, and each
+ *   fails when its rule changes; then it makes the change, and only the test of the changed rule gets a new value.
+ *
  * Which rule has a test, who may hold one and what the check compares are tested in platform-api
  * (`holds.integration.ts`, `impact.integration.ts`, `drift.integration.ts`).
  */
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { askedBy, landingPush, SHOW_BRANCH, startThreadsWithoutAsking } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { createReadyWorkspace, deleteWorkspaces } from '../support/workspace.ts'
+import { runBunTest } from './support/journey/acceptance.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -230,15 +236,74 @@ const TESTS = 'bun test 2>&1'
 
 const fencedJson = (value: unknown) => `Here is my answer.\n\n\`\`\`json\n${JSON.stringify(value)}\n\`\`\`\n`
 
+/**
+ * The demo shop up to the item that writes the tests: its rules are looked at with the agent's machine (`model` answers), and the
+ * discount and its rounding are held. `run` starts an item in the cloud and answers the number of its pull request.
+ */
+async function holdInTheDemoShop(team: SpecsTeam, { fakeGithub, model }: { fakeGithub: FakeGithubHelpers; model: { baseUrl: string; model: string } }) {
+  const { orgId } = team
+  const { page } = team.owner
+  const owner = clientOf(team)
+  const { workspace, installed, route } = await createReadyWorkspace(page, team.org, { fakeGithub, model }, { repository: 'shop-demo', files: SHOP_FILES })
+  await startThreadsWithoutAsking(page, route)
+  await page.goto('about:blank')
+  const { id: repositoryId, fullName } = installed.repositories[0]!
+  await owner.call('ai.connections.create', {
+    params: { orgId },
+    body: { slug: 'scripted', name: 'Scripted model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], defaultModel: model.model, apiKey: 'e2e-fake-model-key', workspaceScope: 'all' },
+  })
+  const { policy } = await owner.call('ai.policy.get', { params: { orgId } })
+  await owner.call('ai.policy.put', { params: { orgId }, body: { expectedVersion: policy.version, allowedModels: policy.allowedModels, allowedMcpServers: policy.allowedMcpServers, defaultPermissionMode: policy.defaultPermissionMode, allowWorkspaceConnections: policy.allowWorkspaceConnections, defaultConnectionSlug: 'scripted' } })
+  const { project, spec } = await shop(team, repositoryId, async (path) => (await fakeGithub.readFile(fullName, path, 'main'))!)
+
+  // the code is looked at: the rule of the cart has a test, those of the discount have none
+  await openShown(page, team, impactUrl(team, spec.slug), tab(page))
+  await tab(page).locator('[data-impact-look="first"]').click()
+  await tab(page).locator('[data-impact-look="wake"]').click({ timeout: 60_000 })
+  await expect(without(page).locator('[data-impact-rule-tested="no"]')).toHaveCount(3, { timeout: 600_000 })
+  await expect(without(page)).toHaveAttribute('data-impact-without-test', '3')
+  await expect(tab(page).locator('[data-impact-group="rules"]')).toContainText(RULES.cart)
+  await expect(rule(page, RULES.cart)).toHaveCount(0)
+  await expect(rule(page, RULES.discount).locator('[data-impact-rule-choose]')).toBeChecked()
+  await expect(tab(page).locator('[data-impact-sentence]')).toContainText('3 of these rules have no test.')
+  await rule(page, RULES.once).locator('[data-impact-rule-choose]').uncheck()
+  await holds(page).screenshot({ path: test.info().outputPath('demo-shop.png') })
+  await without(page).locator('[data-impact-hold]').click()
+  const itemKey = (await tab(page).locator('[data-impact-held-items]').getAttribute('data-impact-held-items', { timeout: 30_000 }))!
+  expect(itemKey).toMatch(/^SHP-\d+$/)
+
+  const startNow = (key: string) => owner.call('specs.cloudRuns.create', { params: { orgId, key }, body: { workspaceId: workspace.id, repositoryId } })
+  const run = async (key: string, timeout = 300_000) => {
+    await startNow(key)
+    let number = 0
+    await expect.poll(async () => (number = (await fakeGithub.pullRequests(fullName)).find((p) => p.title.startsWith(`${key}: `))?.number ?? 0), { message: `the pull request of ${key}`, timeout, intervals: [2_000] }).toBeGreaterThan(0)
+    // GitHub tells of a pull request that `gh` opened; the fake does when it is asked to
+    await fakeGithub.sendWebhook('pull_request', undefined, { repo: fullName })
+    return number
+  }
+  /** The check of the pull request's newest commit, or of `sha`, as GitHub shows it. */
+  const checkOf = async (number: number, sha?: string) => {
+    let head = ''
+    await expect.poll(async () => {
+      const { items } = await owner.call('specs.drift.checks', { params: { orgId, projectId: project.id }, query: { limit: 20 } })
+      const found = items.find((c) => c.pullRequest.number === number && (sha === undefined || c.headSha === sha))
+      head = found?.headSha ?? ''
+      return found?.status ?? 'none'
+    }, { message: `the check of #${number}`, timeout: 300_000, intervals: [1_000] }).toBe('completed')
+    const ofHead = async () => (await fakeGithub.checkRuns(fullName, head)).find((r) => r.name === 'Nexgile drift check')
+    await expect.poll(async () => (await ofHead())?.status, { timeout: 30_000 }).toBe('completed')
+    return (await ofHead())!
+  }
+  return { fullName, spec, itemKey, run, checkOf, startNow }
+}
+
 test.describe("with the agent's machine", () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
   test('IMP-2: the demo shop the whole way: a rule with a test is not listed, the item writes the tests in the cloud, its pull request is checked, and after the change only the test of the changed rule needs a new value', async ({ browser, specsTeam, fakeGithub, scriptedModel }) => {
     test.setTimeout(1_500_000)
     const team = await specsTeam(browser, [])
-    const { orgId } = team
     const { page } = team.owner
-    const owner = clientOf(team)
     /** What each thread was asked, and what its commands answered, by the item it works on. */
     const threads: Record<string, { ask: string; results: string[] }> = {}
     let holdKey = 'SHP-0'
@@ -279,58 +344,11 @@ test.describe("with the agent's machine", () => {
     }, { reply: 'OK.' })
 
     try {
-      const { workspace, installed, route } = await createReadyWorkspace(page, team.org, { fakeGithub, model }, { repository: 'shop-demo', files: SHOP_FILES })
-      await startThreadsWithoutAsking(page, route)
-      await page.goto('about:blank')
-      const { id: repositoryId, fullName } = installed.repositories[0]!
-      await owner.call('ai.connections.create', {
-        params: { orgId },
-        body: { slug: 'scripted', name: 'Scripted model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], defaultModel: model.model, apiKey: 'e2e-fake-model-key', workspaceScope: 'all' },
-      })
-      const { policy } = await owner.call('ai.policy.get', { params: { orgId } })
-      await owner.call('ai.policy.put', { params: { orgId }, body: { expectedVersion: policy.version, allowedModels: policy.allowedModels, allowedMcpServers: policy.allowedMcpServers, defaultPermissionMode: policy.defaultPermissionMode, allowWorkspaceConnections: policy.allowWorkspaceConnections, defaultConnectionSlug: 'scripted' } })
-      const { project, spec } = await shop(team, repositoryId, async (path) => (await fakeGithub.readFile(fullName, path, 'main'))!)
-
-      // the code is looked at: the rule of the cart has a test, those of the discount have none
-      await openShown(page, team, impactUrl(team, spec.slug), tab(page))
-      await tab(page).locator('[data-impact-look="first"]').click()
-      await tab(page).locator('[data-impact-look="wake"]').click({ timeout: 60_000 })
-      await expect(without(page).locator('[data-impact-rule-tested="no"]')).toHaveCount(3, { timeout: 600_000 })
-      await expect(without(page)).toHaveAttribute('data-impact-without-test', '3')
-      await expect(tab(page).locator('[data-impact-group="rules"]')).toContainText(RULES.cart)
-      await expect(rule(page, RULES.cart)).toHaveCount(0)
-      await expect(rule(page, RULES.discount).locator('[data-impact-rule-choose]')).toBeChecked()
-      await expect(tab(page).locator('[data-impact-sentence]')).toContainText('3 of these rules have no test.')
-      await rule(page, RULES.once).locator('[data-impact-rule-choose]').uncheck()
-      await holds(page).screenshot({ path: test.info().outputPath('demo-shop.png') })
-      await without(page).locator('[data-impact-hold]').click()
-      holdKey = (await tab(page).locator('[data-impact-held-items]').getAttribute('data-impact-held-items', { timeout: 30_000 }))!
-      expect(holdKey).toMatch(/^SHP-\d+$/)
-
-      const run = async (key: string) => {
-        await owner.call('specs.cloudRuns.create', { params: { orgId, key }, body: { workspaceId: workspace.id, repositoryId } })
-        let number = 0
-        await expect.poll(async () => (number = (await fakeGithub.pullRequests(fullName)).find((p) => p.title.startsWith(`${key}: `))?.number ?? 0), { message: `the pull request of ${key}`, timeout: 300_000, intervals: [2_000] }).toBeGreaterThan(0)
-        // GitHub tells of a pull request that `gh` opened; the fake does when it is asked to
-        await fakeGithub.sendWebhook('pull_request', undefined, { repo: fullName })
-        return number
-      }
-      /** The check of the pull request's newest commit, or of `sha`, as GitHub shows it. */
-      const checkOf = async (number: number, sha?: string) => {
-        let head = ''
-        await expect.poll(async () => {
-          const { items } = await owner.call('specs.drift.checks', { params: { orgId, projectId: project.id }, query: { limit: 20 } })
-          const found = items.find((c) => c.pullRequest.number === number && (sha === undefined || c.headSha === sha))
-          head = found?.headSha ?? ''
-          return found?.status ?? 'none'
-        }, { message: `the check of #${number}`, timeout: 300_000, intervals: [1_000] }).toBe('completed')
-        const ofHead = async () => (await fakeGithub.checkRuns(fullName, head)).find((r) => r.name === 'Nexgile drift check')
-        await expect.poll(async () => (await ofHead())?.status, { timeout: 30_000 }).toBe('completed')
-        return (await ofHead())!
-      }
+      const { fullName, spec, itemKey, run, checkOf, startNow } = await holdInTheDemoShop(team, { fakeGithub, model })
+      holdKey = itemKey
 
       // the change cannot start before the tests, unless a person says so
-      await expect(owner.call('specs.cloudRuns.create', { params: { orgId, key: 'SHP-1' }, body: { workspaceId: workspace.id, repositoryId } })).rejects.toMatchObject({ status: 409 })
+      await expect(startNow('SHP-1')).rejects.toMatchObject({ status: 409 })
       const tests = await run(holdKey)
       const { ask, results } = threads[holdKey]!
       expect(ask).toContain('Values to test: 99.99, 100.00 and 100.01')
@@ -365,6 +383,64 @@ test.describe("with the agent's machine", () => {
       await expect(held(page, RULES.rounded)).toContainText(`${en('specs.impact.hold.testsStay_one')} ${ROUNDING_TEST}`)
       await holds(page).screenshot({ path: test.info().outputPath('demo-shop-held.png') })
     } finally {
+      await page.close()
+      await deleteWorkspaces(team.org)
+    }
+  })
+
+  test('IMP-2: a real model writes the tests of the held rules, which pass today and fail when their rule changes, and then makes the change @nightly', async ({ browser, specsTeam, realModel, fakeGithub }) => {
+    test.setTimeout(3_600_000)
+    const team = await specsTeam(browser, [])
+    const { page } = team.owner
+    /** The names of the tests of `files` that fail, with `code` in the place of the discount's. */
+    const failing = (files: Record<string, string>, code = files[DISCOUNT]!): string[] => {
+      const dir = mkdtempSync(join(tmpdir(), 'held-'))
+      try {
+        for (const [path, text] of Object.entries({ ...files, [DISCOUNT]: code })) {
+          mkdirSync(dirname(join(dir, path)), { recursive: true })
+          writeFileSync(join(dir, path), text)
+        }
+        const run = runBunTest(dir)
+        expect(run.ran, run.output).toBe(true)
+        return run.tests.filter((t) => !t.passed).map((t) => t.name)
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+    const headOf = async (fullName: string, number: number) => fakeGithub.readFiles(fullName, (await fakeGithub.pullRequests(fullName)).find((p) => p.number === number)!.head.ref)
+    const changedIn = async (fullName: string, number: number) => (await fakeGithub.pullRequestFiles(fullName, number)).map((f) => f.filename)
+    try {
+      const { fullName, itemKey, run, checkOf } = await holdInTheDemoShop(team, { fakeGithub, model: realModel })
+      const tests = await run(itemKey, 1_200_000)
+      const held = await headOf(fullName, tests)
+      const written = await changedIn(fullName, tests)
+      console.info(`[real-model] the tests: ${written.join(', ')}\n${written.map((path) => held[path]).join('\n')}`)
+      // only tests, which pass on the code as it is; each fails when its rule changes, and says which rule it holds
+      expect(written.filter((path) => !/\.test\.ts$/.test(path))).toEqual([])
+      expect(failing(held)).toEqual([])
+      const limit = failing(held, held[DISCOUNT]!.replace('10_000', '15_000'))
+      expect(limit.join('\n')).toContain('REQ-CHK-002')
+      expect(limit.join('\n')).not.toContain('REQ-CHK-003')
+      expect(failing(held, held[DISCOUNT]!.replace('Math.floor', 'Math.ceil')).join('\n')).toContain('REQ-CHK-003')
+      const good = await checkOf(tests)
+      expect(good.output!.summary).toContain('No file of the product is changed: only tests, and what tests read')
+      await fakeGithub.mergePullRequest(fullName, tests)
+      await expect.poll(async () => (await itemOf(team, itemKey)).status, { timeout: 60_000 }).toBe('done')
+
+      const change = await run('SHP-1', 1_200_000)
+      const after = await headOf(fullName, change)
+      console.info(`[real-model] the change: ${(await changedIn(fullName, change)).join(', ')}\n${after[DISCOUNT]}`)
+      expect(failing(after)).toEqual([])
+      // the tests of before find the change, and only in the rule that it is about
+      const old = failing({ ...held, [DISCOUNT]: after[DISCOUNT]! })
+      expect(old.join('\n')).toContain('REQ-CHK-002')
+      expect(old.join('\n')).not.toContain('REQ-CHK-003')
+      const changed = await checkOf(change)
+      expect(changed.output!.summary).toContain('`REQ-CHK-002` changes, so its tests need a new value')
+      expect(changed.output!.summary).not.toContain('not changed yet')
+    } finally {
+      const used = realModel.proxy.responses.reduce((sum, r) => ({ input: sum.input + (r.usage?.input ?? 0), output: sum.output + (r.usage?.output ?? 0) }), { input: 0, output: 0 })
+      console.info(`[real-model] ${realModel.provider} ${realModel.upstreamModel}: ${realModel.proxy.responses.length} requests, ${used.input} tokens in, ${used.output} out`)
       await page.close()
       await deleteWorkspaces(team.org)
     }

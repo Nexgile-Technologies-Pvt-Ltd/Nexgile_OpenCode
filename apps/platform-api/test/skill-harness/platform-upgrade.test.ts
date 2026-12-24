@@ -5,7 +5,7 @@
  * The model is a script that reads the notes the way they are written and looks for each longer word of a change among the names in the
  * code. So this shows that the prompt sends the agent to the components and to the whole text of the notes, that the tool's answers are
  * enough to find what the notes do not name, that words nobody wrote are refused, and what the upgrade's page then has. Whether a real
- * model finds the same is not shown here.
+ * model finds the same is shown at the end, with a key for one.
  */
 import { describe, expect, test } from 'bun:test'
 import { ORG_COMPONENTS, ORG_FILES, WINTER, WINTER_NOTES } from '../../../../packages/shared/src/platform-inventory/__tests__/made-up-org.ts'
@@ -13,6 +13,7 @@ import type { ComponentEntry } from '../../src/mcp/tools/check-platform-upgrade.
 import { fixtureId, loadSkillFixture } from './fixtures.ts'
 import { ALL_ON, newSkillProjectStore, noteSections, refusedCalls, startSkillChat, type SkillModel, type SkillProjectStore } from './harness.ts'
 import { newSkillPlatformUpgrade } from './platform-upgrade.ts'
+import { hasRealModel, REAL_MODEL_TIMEOUT, realSkillModel } from './real-model.ts'
 
 const checkout = loadSkillFixture('greenfield-checkout')
 /** The notes of the vendor: what the comparison finds by name, and a change that names nothing of the code. */
@@ -110,4 +111,23 @@ describe('a release note against a project', () => {
       expect(chat.turns[0]!.prompt).not.toContain('check_platform_upgrade')
     }
   })
+})
+
+describe.skipIf(!hasRealModel)('with a real model', () => {
+  test('it finds what the notes mean in other words, keeps it with the passage, and calls nothing safe', async () => {
+    const real = realSkillModel()
+    const store = storeWith()
+    const upgrade = store.platformUpgrade!
+    // the repository is connected, as in a project whose components were read: a model may look at the code too
+    const connected = { ...checkout, repository: 'acme/crm', repositoryId: fixtureId('repository', 'acme/crm'), repositoryFiles: Object.keys(ORG_FILES).sort(), repositoryOverlay: ORG_FILES }
+    const chat = startSkillChat({ fixture: connected, store, switches: { ...ALL_ON, platformUpgrades: true } })
+    const turn = await chat.ask(ASK, real.model)
+    real.report(ASK, chat.turns)
+    const all = upgrade.components.map((c) => c.entry(upgrade.said.get(c.id) ?? null))
+    const listed = (verdict: string) => all.filter((c) => c.verdict === verdict).map((c) => `${c.type} ${c.name}`).sort()
+    const affected = [...listed('touched'), ...listed('maybe')]
+    expect(affected).toEqual(expect.arrayContaining([...WINTER.touched, ...WINTER.byVersion, ...WINTER.maybe, 'ApexClass DiscountRules', 'CustomField Order__c.Discount__c']))
+    expect(listed('nothing_to_do')).toEqual([])
+    for (const name of ['OrderFeed', 'CaseTrigger', 'WarehouseSync', 'DiscountRules']) expect(turn.answer).toContain(name)
+  }, REAL_MODEL_TIMEOUT)
 })

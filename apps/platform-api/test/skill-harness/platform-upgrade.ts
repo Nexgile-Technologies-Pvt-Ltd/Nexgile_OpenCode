@@ -78,8 +78,9 @@ export function newSkillPlatformUpgrade(name: string, platform: Platform, files:
   }
 }
 
+type SaidVerdictCount = 'touched' | 'maybe' | 'nothingToDo' | 'notNamed'
 /** What the tool answers, or in words why it kept nothing. */
-export function checkUpgrade(of: SkillPlatformUpgrade, input: SpecsMcpToolInput<'check_platform_upgrade'>, url: string): { refused: string } | { result: object } {
+export function checkUpgrade(of: SkillPlatformUpgrade, input: SpecsMcpToolInput<'check_platform_upgrade'>, url: string): { refused: string } | { result: Record<string, unknown> & { counts: Record<SaidVerdictCount, number>; total: number } } {
   let leftOut: string[] | null = null
   if (input.findings) {
     const { says, issues } = sayOfFindings(input.findings, of.passages)

@@ -2864,17 +2864,33 @@ export const REVERSE_ENGINEERING_UNUSED = {
  * about the unused routine beside code that is used; nothing that calls the routine unused that a table names; the rule and
  * the question about what is not confirmed; and the report's section with the same files. Null when nothing is missing.
  */
-export function reverseEngineeringUnusedProblem(answers: readonly SkillRunAnswer[], { files, days, part, byName, open } = REVERSE_ENGINEERING_UNUSED): string | null {
+export function reverseEngineeringUnusedProblem(
+  answers: readonly SkillRunAnswer[],
+  { files, days, part, byName, open }: Omit<typeof REVERSE_ENGINEERING_UNUSED, 'files'> & { files: readonly string[] } = REVERSE_ENGINEERING_UNUSED,
+): string | null {
   const calls = callsOf(answers).filter((c) => c.accepted !== false);
   const listed = (value: unknown) => (Array.isArray(value) ? (value as Array<Record<string, unknown>>) : []);
+  /** The parts of a text under a heading, or in a line of a list, that starts with these words; a sentence may stand on that line itself. */
   const sectionOf = (text: string, heading: RegExp) => {
     const lines = text.split('\n');
-    const at = lines.findIndex((l) => heading.test(l));
-    if (at < 0) return null;
-    const end = lines.findIndex((l, i) => i > at && /^#{1,4} |^\*\*[^*]+\*\*:?\s*$/.test(l));
-    return lines.slice(at + 1, end < 0 ? undefined : end).join('\n');
+    const parts = lines.flatMap((line, at) => {
+      if (!heading.test(line)) return [];
+      // a line of a list ends where the next one begins
+      const next = /^[-*] /.test(line) ? /^#{1,4} |^[-*] |^\*\*[^*]+\*\*:?\s*$/ : /^#{1,4} |^\*\*[^*]+\*\*:?\s*$/;
+      const end = lines.findIndex((l, i) => i > at && next.test(l));
+      return [lines.slice(at, end < 0 ? undefined : end).join('\n')];
+    });
+    return parts.length === 0 ? null : parts.join('\n');
   };
-  const lacks = (text: string) => [...files, ...days].find((words) => !text.includes(words)) ?? (new RegExp(`\\b${files.length} files\\b`).test(text) ? null : 'how many files there are');
+  // a day as the list of the platform writes it, or in words: 2025-01-01, 1 January 2025, Jan 1, 2025
+  const saysDay = (text: string, day: string) => {
+    const [year, month, date] = day.split('-').map(Number) as [number, number, number];
+    const name = ['Jan(?:uary)?', 'Feb(?:ruary)?', 'Mar(?:ch)?', 'Apr(?:il)?', 'May', 'June?', 'July?', 'Aug(?:ust)?', 'Sep(?:t(?:ember)?)?', 'Oct(?:ober)?', 'Nov(?:ember)?', 'Dec(?:ember)?'][month - 1]!;
+    return text.includes(day) || new RegExp(`\\b(?:${date} ${name}|${name} ${date},?) ${year}\\b`).test(text);
+  };
+  // how many there are may stand beside the list, as in the picture of the scope; one file by its path is one file
+  const lacks = (text: string, beside = text) =>
+    files.find((file) => !text.includes(file)) ?? days.find((day) => !saysDay(text, day)) ?? (files.length === 1 || new RegExp(`\\b${files.length} files\\b`).test(beside) ? null : 'how many files there are');
 
   const asked = calls.findIndex((c) => c.name === 'get_code_coverage' && c.arguments.unused === true);
   const scoped = calls.findIndex((c) => c.name === 'set_workflow_state' && (c.arguments.state as { scope?: unknown } | undefined)?.scope !== undefined);
@@ -2883,15 +2899,19 @@ export function reverseEngineeringUnusedProblem(answers: readonly SkillRunAnswer
   const { areas, leftOut } = (calls[scoped]!.arguments.state as { scope: { areas?: unknown; leftOut?: unknown } }).scope;
   if (!listed(leftOut).some((entry) => files.every((file) => (entry.paths as unknown[] | undefined)?.some((path) => str(path).endsWith(file))))) return 'the saved scope does not leave out the files that are probably never used';
   if (listed(areas).some((area) => files.some((file) => (area.paths as unknown[] | undefined)?.some((path) => str(path).endsWith(file))))) return 'an area has a file that is probably never used';
-  const said = answers.map((a) => sectionOf(a.text, /^(?:#{1,4} |\*\*)Probably never used/)).find((text) => text !== null);
-  if (said === undefined || said === null) return 'the scope has no list of what is probably never used';
-  const missing = lacks(said);
+  const heading = /^(?:#{1,4} |(?:[-*] )?\*{1,2})Probably never used/;
+  const answer = answers.find((a) => sectionOf(a.text, heading) !== null);
+  if (!answer) return 'the scope has no list of what is probably never used';
+  const said = sectionOf(answer.text, heading)!;
+  const missing = lacks(said, answer.text);
   if (missing) return `the list in the scope does not say ${missing}`;
 
   const documents = calls.filter((c) => c.name === 'propose_document' && c.arguments.type !== 'note');
-  const about = documents.find((c) => files.some((file) => str(c.arguments.markdown).includes(file)) || new RegExp(part.name, 'i').test(str(c.arguments.markdown)));
+  // a document may say that such a file is not in it
+  const says = (line: string) => (files.some((file) => line.includes(file)) || new RegExp(part.name, 'i').test(line)) && !/\b(?:outside|left out|leaves out|not described)\b/i.test(line);
+  const about = documents.find((c) => str(c.arguments.markdown).split('\n').some(says));
   if (about) return `${str(about.arguments.name)} is about code that is probably never used`;
-  const rests = documents.flatMap((c) => listed(c.arguments.evidence)).find((e) => files.includes(str(e.path) as never) || (str(e.path) === part.file && Number(e.lineFrom) <= part.to && Number(e.lineTo ?? e.lineFrom) >= part.from));
+  const rests = documents.flatMap((c) => listed(c.arguments.evidence)).find((e) => files.includes(str(e.path)) || (str(e.path) === part.file && Number(e.lineFrom) <= part.to && Number(e.lineTo ?? e.lineFrom) >= part.from));
   if (rests) return `${str(rests.rule)} rests on code that is probably never used`;
 
   const report = calls.find((c) => c.name === 'propose_document' && c.arguments.type === 'note');

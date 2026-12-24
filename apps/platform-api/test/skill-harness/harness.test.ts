@@ -483,10 +483,11 @@ describe('the reads answer from the fixture, as their output schemas allow', () 
       ),
     )
     expect(refusedCalls([turn])).toEqual([])
-    const [found, none, orgOnly, file] = turn.calls.map((c) => c.result as Record<string, unknown>)
+    const [found, none, noProject, file] = turn.calls.map((c) => c.result as Record<string, unknown>)
     expect((found!.hits as Array<{ name: string; projectId: string }>).map((h) => [h.name, h.projectId])).toEqual([['Open questions', greenfield.projectId]])
     expect(none).toEqual({ hits: [] })
-    expect(orgOnly).toEqual({ hits: [] })
+    // a search that names no project is one of the chat's project, as the platform's
+    expect((noProject!.hits as Array<{ name: string; projectId: string }>).map((h) => [h.name, h.projectId])).toEqual([['Open questions', greenfield.projectId]])
     expect(file).toMatchObject({ name: 'Open questions', next: null, status: 'ready' })
   })
 })

@@ -121,7 +121,9 @@ import type { SkillRun, SkillRunAnswer, SkillRunDemand, SkillRunDemandList, Skil
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
 import { leaveOut, withoutUnseenMarks } from '../../src/knowledge/left-out/leave-out.ts'
+import { readingNoteTexts } from '../../src/knowledge/reading-report.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
+import { upgradeNextStep } from '../../src/mcp/tools/check-platform-upgrade.ts'
 import { sourcesRefusedText, type NamedEvidence, type NamedRuleState } from '../../src/mcp/tools/named-sources.ts'
 import type { FrameBeside } from '../../src/specs/frames/agent.ts'
 import { placesRefusedText, sidesRefusedText, type NamedSide } from '../../src/specs/open-points/agent.ts'
@@ -1055,7 +1057,11 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   const allNotes = () => [...fixture.knowledge, ...store.notes].map(keptNote)
   /** SRC-16: levels are told once a note of the fixture has one; a note without is working material, as on the platform. */
   const hasTrust = () => allNotes().some((n) => n.trust)
-  const trustOf = (note: FixtureNote | undefined): { trust?: KnowledgeTrustLevel } => (hasTrust() ? { trust: note?.trust ?? 'working' } : {})
+  /** What an agent has to know of a file beside its text. */
+  const besideOf = (note: FixtureNote | undefined): { trust?: KnowledgeTrustLevel; readingNotes?: string[] } => ({
+    ...(hasTrust() ? { trust: note?.trust ?? 'working' } : {}),
+    ...(note?.reading ? { readingNotes: readingNoteTexts(note.reading) } : {}),
+  })
   const configTables = (options.configTables?.imported ?? []).map((t) => ({
     rows: t.rows,
     table: {
@@ -1494,11 +1500,11 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         return { id: doc.id, kind: doc.kind, revision: doc.revision, markdown, offset, total: doc.markdown.length, truncated: offset + markdown.length < doc.markdown.length, ...(frames ? { frames } : {}), ...(doc.retired && offset === 0 ? { retirement: { state: 'retired', on: doc.retired } } : {}) }
       }
       case 'search_knowledge': {
-        // without project: the organisation's own files, of which a fixture has none
+        // without project: the chat's own
         project(str('project'))
-        const hits = str('project') === undefined ? [] : searchNotes(allNotes(), str('query')!, now.toISOString().slice(0, 10)).slice(0, typeof input.limit === 'number' ? input.limit : 8)
+        const hits = searchNotes(allNotes(), str('query')!, now.toISOString().slice(0, 10)).slice(0, typeof input.limit === 'number' ? input.limit : 8)
         // BRN-7: a note's folder path (KB-2; a fixture's notes are at the top or in a folder of one level)
-        return { hits: hits.map((h) => ({ ...h, ...trustOf(allNotes().find((n) => n.id === h.fileId)), organisation: fixture.org.slug, projectId: fixture.projectId })) }
+        return { hits: hits.map((h) => ({ ...h, ...besideOf(allNotes().find((n) => n.id === h.fileId)), organisation: fixture.org.slug, projectId: fixture.projectId })) }
       }
       case 'read_knowledge_outline': {
         const note = allNotes().find((n) => n.id === str('fileId'))
@@ -1526,7 +1532,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const from = str('cursor') ? Number(str('cursor')) : 0
         const page = text.slice(from, from + SPECS_MCP_LIMITS.knowledgePageChars)
         const next = from + page.length < text.length ? String(from + page.length) : null
-        return { fileId: note.id, name: note.name, folderPath: noteFolderPath(note), documentId: note.documentId, version: 1, status: 'ready', text: page, total: text.length, next, ...holdsOf(note, now.toISOString().slice(0, 10)), ...trustOf(note), ...(from === 0 && !str('section') ? exportSaid(note.markdown) : {}) }
+        return { fileId: note.id, name: note.name, folderPath: noteFolderPath(note), documentId: note.documentId, version: 1, status: 'ready', text: page, total: text.length, next, ...holdsOf(note, now.toISOString().slice(0, 10)), ...besideOf(note), ...(from === 0 && !str('section') ? exportSaid(note.markdown) : {}) }
       }
       case 'list_skills':
         project(str('project'))
@@ -3007,6 +3013,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (!store.platformUpgrade) throw new Refusal('not_found', 'The project has no such upgrade.')
         const answer = checkUpgrade(store.platformUpgrade, input as SpecsMcpToolInput<'check_platform_upgrade'>, `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}`)
         if ('refused' in answer) throw new Refusal('invalid_input', answer.refused)
+        said = upgradeNextStep(input as SpecsMcpToolInput<'check_platform_upgrade'>, { notNamed: answer.result.counts.notNamed, found: answer.result.total }) ?? ''
         return answer.result
       }
       case 'propose_question_sets': {

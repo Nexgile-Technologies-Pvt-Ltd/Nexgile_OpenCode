@@ -1094,7 +1094,8 @@ agent:
 1. reads the document, takes the kind of system it describes (a card asks when two fit) and reads the questions for it
    (`list_quality_questions`), leaving out those the document answers;
 2. where something was measured of the system that runs today ([measurements.md](measurements.md)), reads it
-   (`list_measurements`), asks for the margin on each value that needs a target, and passes the margins to
+   (`list_measurements`), asks for the margin on each value that needs a target (on the card, never in the text; version
+   3), and passes the margins to
    `suggest_measured_targets`, which writes both numbers;
 3. asks 4 to 6 questions on a card, the ones behind the document's vague words first, with the usual values and their
    sources in the text before it. An answer to pick says where its number comes from, or "my suggestion"; each question
@@ -1863,6 +1864,18 @@ and nightly with a real model scored by a rubric.
   rubric. A note of a fixture goes through the same filter as a file ([knowledge.md](knowledge.md#words-the-agent-does-not-get)) and may
   have a level. `hidden-instructions.test.ts` (SRC-16) is the fixed set of made-up attacks: a scripted model that obeys every
   order it reads gets 30 of them, one after the other, and makes no call that the person did not ask for.
+- **A real model in the harness** (`real-model.ts` there): the same chat, prompt, tools and checks, with a model of a
+  provider in the place of the scripted one, so a test sees whether the prompt and the tools' answers are enough for a
+  model that nobody wrote for the case. It needs no runner and no database, so a section named "with a real model" takes
+  from a few seconds to some minutes (a whole Reverse engineering run about ten). It asks `deepseek-flash` unless
+  `NEXGILE_E2E_MODEL_ID` names another model, and skips without the key. `NEXGILE_E2E_MODEL_SHOW=1` prints what the model
+  did. A model does not say the same thing twice: run a section several times before you believe it.
+
+```bash
+cd apps/platform-api
+NEXGILE_E2E_MODEL_API_KEY="$DEEPSEEK_API_KEY" bun test test/skill-harness -t "with a real model"
+```
+
 - **The rubric**, `packages/spec-model/src/skills/rubrics/<name>.rubric.md` (its README gives the format): the
   scenario, the criteria with points (a **Must** fails the run on its own) and the pass mark. The criteria a program
   can decide are checked by `RUBRIC_CHECKS` in `packages/spec-model/src/skills/rubric-checks.ts`, from a record of the
