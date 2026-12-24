@@ -487,7 +487,7 @@ const peopleOfApproval = (a: Pick<GivenApproval, 'userId' | 'forUserId'>): strin
 
 const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null)
 
-export function approvalJson(a: ApprovalRow, opts: { outdated?: boolean } = {}): SpecPhaseApproval {
+export function approvalJson(a: ApprovalRow, opts: { outdated?: boolean; earlierText?: boolean } = {}): SpecPhaseApproval {
   return {
     id: a.id,
     phase: a.phase,
@@ -506,6 +506,7 @@ export function approvalJson(a: ApprovalRow, opts: { outdated?: boolean } = {}):
     // a phase without steps answers as before SGN-1
     ...(a.stepId !== DEFAULT_STEP_ID && a.stepName ? { step: { id: a.stepId, name: a.stepName } } : {}),
     ...(opts.outdated ? { outdated: true as const } : {}),
+    ...(opts.earlierText ? { earlierText: true as const } : {}),
     ...(a.guestDomain ? { guest: { domain: a.guestDomain } } : {}),
     ...(a.asDeputy ? { standingInFor: { userId: a.forUserId, displayName: (a.signature?.signedFor ?? a.forName)?.slice(0, 200) ?? null } } : {}),
     ...(a.impact ? { impact: a.impact } : {}),
@@ -1894,7 +1895,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
         const now = standings.get(phase)!
         // an approved phase holds the text its approvals approved
         const outdated = new Set(approvedAt ? [] : now.given.filter((a) => a.outdated).map((a) => a.id))
-        const approvals = now.rows.map((r) => approvalJson(r, { outdated: outdated.has(r.id) }))
+        const approvals = now.rows.map((r) => approvalJson(r, { outdated: outdated.has(r.id), earlierText: !approvedAt && r.textChanged && !outdated.has(r.id) }))
         const mine = now.rows.filter(mayTakeBack(acting))
         const byDeputy = mine.find((a) => a.forUserId === actor.userId)
         const canApprove = now.steps.some(belongs)

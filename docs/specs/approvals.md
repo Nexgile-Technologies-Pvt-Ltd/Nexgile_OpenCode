@@ -32,6 +32,9 @@ leads to the spec's work items.
   next phase becomes current. Everyone who has the document open sees it turn read-only within 2 seconds.
 - The approval holds the exact text you looked at: if someone changed the document since, the approval is refused
   ("The document changed after you looked at it") and the page shows the newer text to approve.
+- When a phase needs several approvals and has no [steps](#steps), an approval goes on counting when the text changes
+  afterwards. The page then says so: "Approved an earlier text, which still counts: Kim Example". Where every approval
+  has to be for the same text, set up steps.
 - For the design of a spec with [API contracts](api-contracts.md), the dialog also lists the breaking changes of each
   contract against its last approved version ("2 breaking changes"). The contracts are approved and become read-only with
   the design, each at the version you saw. It also says whom the changes touch and what the plan for them is

@@ -9414,6 +9414,7 @@
   "specs.approvals.step.changedSources_other": "{{count}} sources to check",
   "specs.approvals.step.counted": "{{done}} of {{required}} approvals",
   "specs.approvals.step.current": "Waiting for approval",
+  "specs.approvals.step.earlierText": "Approved an earlier text, which still counts: {{names}}",
   "specs.approvals.step.groupDone": "{{step}} ✓",
   "specs.approvals.step.groupOpen": "{{step}}: {{done}} of {{required}}",
   "specs.approvals.step.groupWaiting": "{{step}}: waiting",

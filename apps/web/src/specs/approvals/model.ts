@@ -59,6 +59,8 @@ export interface StepView {
   /** The people whose approval was for an earlier text, and the person's own: what they approved then. */
   outdatedNames: string[]
   myOutdated: { versionId: string } | null
+  /** The people who approved an earlier text, where that counts all the same. */
+  earlierNames: string[]
   /** SGN-1: who sent the phase back, and when, until somebody asks for a review or approves: it waits for its author. */
   sentBack: { name: string; at: string } | null
 }
@@ -153,6 +155,7 @@ export function stepsOf(approvals: SpecApprovals, words: NameWords, userId?: str
       approvedForMe: status.approvedForMe ? nameOf(status.approvedForMe.displayName, words.someone) : null,
       outdatedNames: outdated.map((a) => approverName(a, words)),
       myOutdated: mine ? { versionId: mine.versionId } : null,
+      earlierNames: status.state === 'current' ? status.approvals.filter((a) => a.earlierText).map((a) => approverName(a, words)) : [],
       sentBack: status.state === 'current' ? lastSentBack(approvals, status.phase, words) : null,
     }
   })

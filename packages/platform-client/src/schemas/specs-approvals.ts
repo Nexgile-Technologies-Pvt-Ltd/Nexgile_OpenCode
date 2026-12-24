@@ -259,6 +259,8 @@ export const SpecPhaseApproval = z.strictObject({
   step: z.strictObject({ id: ApprovalStepId, name: z.string().max(APPROVAL_LIMITS.stepNameChars) }).optional(),
   /** SGN-1: true while the text differs from the one approved (`versionId`): it was given for an earlier text. */
   outdated: z.literal(true).optional(),
+  /** The same, where it counts all the same: a phase without steps, or a policy that keeps earlier approvals. */
+  earlierText: z.literal(true).optional(),
   /** SGN-2: a guest gave it, with the mail domain of their account then; `displayName` is the name they signed with. */
   guest: z.strictObject({ domain: z.string().max(255) }).optional(),
   /** SGN-8: a deputy gave it, for this person: "Dana for Kim". */

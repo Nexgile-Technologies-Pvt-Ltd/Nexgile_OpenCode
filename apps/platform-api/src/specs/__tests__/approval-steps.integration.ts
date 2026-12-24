@@ -369,6 +369,21 @@ describe('the text changed while steps are open', () => {
     expect((await approve(P.sam, spec, { revision: seen })).body.error).toMatchObject({ code: 'stale_revision' })
     expect((await approve(P.sam, spec)).status).toBe(200)
     expect(await told(P.lena, 'specs.phase.approval_outdated', spec)).toEqual([])
+    // they count, and everybody reads that they were given for an earlier text
+    expect((await phaseOf(P.sue, spec)).approvals.map((a) => [a.userId, a.earlierText ?? false, a.outdated ?? false])).toEqual([[P.lena.userId, true, false], [P.sam.userId, false, false]])
+  })
+
+  test('without steps an approval of an earlier text counts as before, and says that it was given for one', async () => {
+    const spec = await newSpec()
+    expect((await policy(P.owner, spec, { ...people(P.lena, P.sam, P.max), required: 3 })).status).toBe(200)
+    await approve(P.lena, spec)
+    expect((await phaseOf(P.sam, spec)).approvals.map((a) => a.earlierText ?? false)).toEqual([false])
+    await changeText(spec)
+    expect((await approve(P.sam, spec)).body).toMatchObject({ count: 2, required: 3, approved: false })
+    expect((await phaseOf(P.max, spec)).approvals.map((a) => [a.userId, a.earlierText ?? false])).toEqual([[P.lena.userId, true], [P.sam.userId, false]])
+    // an approved phase holds the text that was approved
+    expect((await approve(P.max, spec)).body).toMatchObject({ approved: true })
+    expect((await phaseOf(P.max, spec)).approvals.some((a) => a.earlierText)).toBe(false)
   })
 })
 

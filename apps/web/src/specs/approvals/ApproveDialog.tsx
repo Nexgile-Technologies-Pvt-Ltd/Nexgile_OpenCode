@@ -73,6 +73,7 @@ export function ApproveSummary({ step, policy, revision, stepId, rehearsal = nul
       )}
       {group && <p data-approve-step={group.id}>{t('specs.approvals.approve.inStep', { step: group.name, done: group.count, required: group.required })}</p>}
       {policy.required > 1 && <p data-approve-count="">{t('specs.approvals.approve.count', { done: step.count, required: policy.required })}</p>}
+      {step.earlierNames.length > 0 && <p className="break-words" data-approve-earlier={step.earlierNames.length}>{t('specs.approvals.step.earlierText', { names: step.earlierNames.join(', ') })}</p>}
       <ul className="flex flex-col gap-1">
         <li data-approve-suggestions={step.pendingSuggestions}>
           {t('specs.approvals.approve.pendingSuggestions', { count: step.pendingSuggestions })}
@@ -323,6 +324,7 @@ export function PhaseConfirmDialog({ target, step, kind, onClose, onDone }: { ta
         </>
       }
     >
+      {kind === 'finish' && step.earlierNames.length > 0 && <p className="break-words" data-approve-earlier={step.earlierNames.length}>{t('specs.approvals.step.earlierText', { names: step.earlierNames.join(', ') })}</p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

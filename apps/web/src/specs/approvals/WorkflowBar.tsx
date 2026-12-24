@@ -162,6 +162,7 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
                     {t(step.myOutdated ? 'specs.approvals.step.outdatedMine' : 'specs.approvals.step.outdated', { names: step.outdatedNames.join(', ') })}
                   </p>
                 )}
+                {step.earlierNames.length > 0 && <p className="break-words text-foreground/70" data-step-earlier={step.earlierNames.length}>{t('specs.approvals.step.earlierText', { names: step.earlierNames.join(', ') })}</p>}
                 {step.standsInFor && (
                   <p className="break-words text-foreground/70" data-step-stands-in={step.standsInFor.userId}>
                     {t('specs.deputies.approve.bar', { name: nameOf(step.standsInFor.displayName, t('specs.approvals.someone')), until: dayWords(step.standsInFor.until, i18n.language || 'en') })}

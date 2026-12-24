@@ -86,6 +86,12 @@ describe('the workflow bar with steps', () => {
     expect(actionsIn(counted)).toEqual(['withdraw: Withdraw my approval of requirements.md'])
   })
 
+  test('an approval of an earlier text that counts all the same says so', () => {
+    const value = view({ progress: { count: 1, required: 2 }, approvals: [approval(1, { earlierText: true }), approval(2)] })
+    expect(textOf(bar(value, SAM))).toContain('Approved an earlier text, which still counts: Lena Legal')
+    expect(textOf(bar(view({ approvals: [approval(1)] }), SAM))).not.toContain('earlier text')
+  })
+
   test('approvals of an earlier text are named; their person approves again', () => {
     const value = view({ mayApprove: true, progress: { count: 0, required: 4 }, approvals: [approval(1, { outdated: true })], steps: [status('Legal', 'open', { mine: true, mayApprove: true }), status('Security', 'waiting')] })
     const mine = bar(value, LENA)
