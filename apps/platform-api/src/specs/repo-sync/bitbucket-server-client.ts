@@ -76,6 +76,12 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
     if (!(await this.find('repos.get', '', { scope: READ }))) throw new BitbucketHostRequestError('repos.get', 404, 'The repository is not there, or the connection may not see it.', false)
   }
 
+  /** Found by its name only: one that was renamed is not there. */
+  async addressNow(): Promise<null> {
+    await this.assertReadable()
+    return null
+  }
+
   /** Refuses before anything is written, when the repository is not among those that the token may write to. */
   async assertCanWrite(_repo: RepoRef): Promise<void> {
     const repository = await this.find('repos.get', '', { scope: READ })

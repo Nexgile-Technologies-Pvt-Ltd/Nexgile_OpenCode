@@ -300,8 +300,10 @@ test('the client of a connection asks the product that it is of, and reads the c
       expect(await host.mergeBaseOf(s.ref, base, head)).toBe(base)
       expect(await host.getReleaseCommit(s.ref, { type: 'commit', name: head.slice(0, 12) })).toMatchObject({ commitSha: head })
       expect(reads).toBe(2)
-      // a repository that Git does not show: the API of the right product says why
-      expect(await caught(new BitbucketConnectionClient(async () => ({ ...((await access()) as object), cloneUrl: `${url}-none.git` }) as never).branchHead('main'))).toBeInstanceOf(BitbucketHostScopeError)
+      // a repository that Git does not show: the API of the right product says why, and Cloud's where it is
+      const lost = new BitbucketConnectionClient(async () => ({ ...((await access()) as object), cloneUrl: `${url}-none.git` }) as never).branchHead('main')
+      if (s === cloud) expect(await lost).toBe(s.git.head('main'))
+      else expect(await caught(lost)).toBeInstanceOf(BitbucketHostScopeError)
     }
   } finally {
     await cloud.stop()

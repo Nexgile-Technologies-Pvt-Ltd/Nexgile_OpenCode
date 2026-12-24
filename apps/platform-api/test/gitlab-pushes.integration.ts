@@ -313,6 +313,18 @@ describe('a webhook', () => {
     expect((await w.t.admin`select r.default_branch as branch, (select count(*)::int from jobs where kind = ${TOKEN_SYNC_JOB} and payload->>'installation_id' = ${repo.installationId}) as syncs from repositories r where r.id = ${repo.repositoryId}`)[0]).toEqual({ branch: 'trunk', syncs: 1 })
   })
 
+  test('a project that was renamed or moved: the list is read again after its next push, and not after one under the name it knows', async () => {
+    const repo = await repository('signed')
+    const first = headOf(repo)
+    await pushed(repo, first, headOf(repo))
+    const syncs = async () => (await w.t.admin`select count(*)::int as n from jobs where kind = ${TOKEN_SYNC_JOB} and payload->>'installation_id' = ${repo.installationId}`)[0]!.n
+    expect(await syncs()).toBe(0)
+    const hook = gitlab.pushHook(repo.projectId, 'refs/heads/main', headOf(repo), headOf(repo))
+    expect(await deliver(repo, { ...hook, body: { ...hook.body, project: { ...(hook.body.project as object), path_with_namespace: 'acme/moved/orders-next' } } })).toBe(202)
+    expect((await run(GITLAB_WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+    expect(await syncs()).toBe(1)
+  })
+
   test('only when a linked file changed: 45 commits, a renamed file and a forced push are compared on GitLab', async () => {
     const repo = await repository('signed')
     const u = await used(repo, { linkedFilesOnly: true })

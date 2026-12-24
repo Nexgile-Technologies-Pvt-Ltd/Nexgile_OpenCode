@@ -64,22 +64,26 @@ const NAME = /^[\w.-]{1,128}\/[\w.-]{1,128}$/
 const FIELDS = ['uuid', 'full_name', 'scm', 'is_private', 'updated_on', 'mainbranch.name']
 const fields = (prefix: string, more: readonly string[] = []) => `fields=${[...more, ...FIELDS.map((f) => `${prefix}${f}`)].map(encodeURIComponent).join(',')}`
 
+/** A repository's name, `<workspace>/<repository>`, of an answer or an event; null for what is none. */
+export const cloudNameOf = (v: unknown): string | null => (typeof v === 'string' && NAME.test(v) ? v : null)
+
+/** The addresses are made here: they are the same for every repository, and the ones of an answer would have to be checked. */
+export const cloudRepositoryAddress = (fullName: string): { webUrl: string; cloneUrl: string } => ({ webUrl: `https://bitbucket.org/${fullName}`, cloneUrl: `https://bitbucket.org/${fullName}.git` })
+
 /** A repository of an answer; null for one that is no Git repository. */
 export function cloudRepositoryOf(v: Record<string, unknown>): BitbucketRepository | null {
   const id = typeof v.uuid === 'string' ? UUID.exec(v.uuid)?.[1] : undefined
-  if (!id || typeof v.full_name !== 'string' || !NAME.test(v.full_name) || (v.scm !== undefined && v.scm !== 'git')) return null
+  const fullName = cloudNameOf(v.full_name)
+  if (!id || fullName === null || (v.scm !== undefined && v.scm !== 'git')) return null
   const branch = obj(v.mainbranch).name
   const at = typeof v.updated_on === 'string' ? new Date(v.updated_on) : null
-  // the addresses are made here: they are the same for every repository, and the ones of an answer would have to be checked
-  const url = `https://bitbucket.org/${v.full_name}`
   return {
     id: id.toLowerCase(),
-    fullName: v.full_name,
+    fullName,
     private: v.is_private !== false,
     archived: false,
     defaultBranch: typeof branch === 'string' && branch ? branch.slice(0, 255) : null,
-    webUrl: url,
-    cloneUrl: `${url}.git`,
+    ...cloudRepositoryAddress(fullName),
     updatedAt: at && !Number.isNaN(at.getTime()) ? at : null,
   }
 }

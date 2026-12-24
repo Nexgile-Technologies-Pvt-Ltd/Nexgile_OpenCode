@@ -20,6 +20,7 @@
 import type { SafeResponse } from '../../http/safe-fetch.ts'
 import { CLOUD_SCOPES } from '../../modules/git/bitbucket/cloud.ts'
 import { objectOf, scopesOf } from '../../modules/git/bitbucket/api.ts'
+import { cloudNameOf, cloudRepositoryAddress } from '../../modules/git/bitbucket/cloud.ts'
 import type { ComparedFileChanges } from '../../modules/git/github/client.ts'
 import { patchesOf } from './diff-text.ts'
 import { CHANGE_COMMENTS_MAX, changeText, GitHostBranchMovedError, type GitFileChange, type HostChangeText, type RepoRef } from './git-host.ts'
@@ -66,13 +67,18 @@ export class BitbucketCloudHostClient extends BitbucketHostClient {
   }
 
   private async repository(): Promise<SafeResponse> {
-    const res = await this.send('repositories.get', '?fields=uuid', { scope: CLOUD_SCOPES.read })
+    const res = await this.send('repositories.get', '?fields=uuid,full_name', { scope: CLOUD_SCOPES.read })
     if (res.status === 404) throw new BitbucketHostRequestError('repositories.get', 404, 'The repository is not there, or the connection may not see it.', false)
     return this.ok('repositories.get', res)
   }
 
   async assertReadable(): Promise<void> {
     await this.repository()
+  }
+
+  async addressNow(): Promise<{ webUrl: string; cloneUrl: string } | null> {
+    const name = cloudNameOf(objectOf(await this.repository()).full_name)
+    return name === null ? null : cloudRepositoryAddress(name)
   }
 
   /** Refuses before anything is written. Bitbucket tells a token's scopes with every answer; when it does not, the first write says. */

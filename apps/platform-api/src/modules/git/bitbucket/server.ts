@@ -29,18 +29,24 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object'
 const KEY = /^~?[\w.@-]{1,128}$/
 const SLUG = /^[\w.-]{1,128}$/
 
+/** A repository's name, `<PROJECT>/<repository>`, of an answer or an event; null for what is none. */
+export function serverNameOf(v: Record<string, unknown> | null): string | null {
+  const { key } = obj(v?.project)
+  return typeof key === 'string' && KEY.test(key) && typeof v?.slug === 'string' && SLUG.test(v.slug) ? `${key}/${v.slug}` : null
+}
+
 /** The address of a repository at its server: its page, and what Git clones. */
-export function serverRepositoryAddress(baseUrl: string, project: string, slug: string): { webUrl: string; cloneUrl: string } {
-  const [key, name] = [encodeURIComponent(project), encodeURIComponent(slug)]
+export function serverRepositoryAddress(baseUrl: string, fullName: string): { webUrl: string; cloneUrl: string } {
+  const [key, name] = fullName.split('/').map(encodeURIComponent) as [string, string]
   return { webUrl: `${baseUrl}/projects/${key}/repos/${name}`, cloneUrl: `${baseUrl}/scm/${key.toLowerCase()}/${name}.git` }
 }
 
 /** A repository of an answer; null for one that cannot be cloned with Git, or not now. Everybody sees the repositories of a public project. */
 export function serverRepositoryOf(v: Record<string, unknown>, baseUrl: string): BitbucketRepository | null {
-  const { key, public: open } = obj(v.project)
-  if (typeof v.id !== 'number' || !Number.isSafeInteger(v.id) || typeof key !== 'string' || !KEY.test(key) || typeof v.slug !== 'string' || !SLUG.test(v.slug)) return null
+  const fullName = serverNameOf(v)
+  if (typeof v.id !== 'number' || !Number.isSafeInteger(v.id) || fullName === null) return null
   if ((v.scmId !== undefined && v.scmId !== 'git') || (v.state !== undefined && v.state !== 'AVAILABLE')) return null
-  return { id: String(v.id), fullName: `${key}/${v.slug}`, private: v.public !== true && open !== true, archived: v.archived === true, defaultBranch: null, ...serverRepositoryAddress(baseUrl, key, v.slug), updatedAt: null }
+  return { id: String(v.id), fullName, private: v.public !== true && obj(v.project).public !== true, archived: v.archived === true, defaultBranch: null, ...serverRepositoryAddress(baseUrl, fullName), updatedAt: null }
 }
 
 /** `8.19.3` is not older than `8.19`; a version that is not understood is not either. */

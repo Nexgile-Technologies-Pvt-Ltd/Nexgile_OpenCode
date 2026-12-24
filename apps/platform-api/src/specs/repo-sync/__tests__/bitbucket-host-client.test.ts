@@ -273,9 +273,19 @@ describe('refusals and waits', () => {
       expect(hostFailureOf(out)).toEqual({ provider: 'bitbucket', status: 401, kind: 'access' })
       expect(refusalOf(out)).toMatchObject({ code: 'conflict', details: { reason: 'bitbucket_access_unavailable', cause: 'token_refused' } })
     }
+    // renamed since the list was read: the API finds it by its id, and Git goes on under the name that it says
+    const [renamed, base] = [s.client(), s.repository.git.head('main')!]
+    await renamed.getBranchHead(s.ref, 'main')
+    s.repository.slug = 'orders'
+    s.asked()
+    expect((await renamed.getBranchHead(s.ref, 'main'))!.commitSha).toBe(base)
+    expect(ofApi(s)).toHaveLength(1)
+    const head = s.repository.write('main', { 'src/new.ts': 'new\n' })
+    expect((await renamed.readFileAt(s.ref, head, 'src/new.ts', 100))!.sha).toBe(gitBlobSha('new\n'))
+    expect(ofApi(s)).toEqual([])
     // Git's own refusal does not say why: the API is asked
     expect(await caught(s.client({ scopes: ['webhook'] }).getBranchHead(s.ref, 'main'))).toMatchObject({ name: 'BitbucketHostScopeError', scope: 'repository', writes: false })
-    s.fake.workspace('contoso').removeRepository('order-service')
+    s.fake.workspace('contoso').removeRepository('orders')
     for (const call of [() => s.host.getBranchHead(s.ref, 'main'), () => s.host.assertCanWrite(s.ref), () => s.host.readBlob(s.ref, '1'.repeat(40))]) expect(hostFailureOf(await caught(call()))).toMatchObject({ kind: 'gone' })
   })
 

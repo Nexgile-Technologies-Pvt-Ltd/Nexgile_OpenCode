@@ -17,7 +17,10 @@ import type { JobRegistry } from '../../../jobs/registry.ts'
 import type { GitEventBus } from '../event-bus.ts'
 import { registerHostWebhookJob, type HostWebhookJobDeps, type WebhookCheck, type WebhookHost } from '../host-webhooks.ts'
 import { commitIdOf, type HostEvent } from '../ref-updates.ts'
+import { cloudRepositoryAddress } from './cloud.ts'
 import { BITBUCKET_PULL_REQUEST_EVENTS, bitbucketEventOf, type BitbucketEvent } from './events.ts'
+import { productOf } from './place.ts'
+import { serverRepositoryAddress } from './server.ts'
 
 export const BITBUCKET_WEBHOOK_JOB = 'bitbucket.webhook'
 /** Events of one connection a second (OPS-13); more are answered 202 and dropped. */
@@ -50,6 +53,7 @@ export const BITBUCKET_WEBHOOKS: WebhookHost = {
     if (!event || !EVENT_KEY.test(event)) return { problem: 'X-Event-Key is missing or not the name of an event.' }
     return { id, event, content: bitbucketEventOf(event, body) }
   },
+  addressOf: (fullName, { host, baseUrl }) => (productOf(host) === 'cloud' ? cloudRepositoryAddress(fullName) : serverRepositoryAddress(baseUrl, fullName)),
 }
 
 /** Reads the whole id of a commit that is named by its beginning; null when it is not there any more. */

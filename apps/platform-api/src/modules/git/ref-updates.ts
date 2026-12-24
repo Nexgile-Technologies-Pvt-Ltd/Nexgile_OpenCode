@@ -44,6 +44,8 @@ export interface HostEvent {
   repositoryId: string
   /** The repository's default branch as the event names it; null when it doesn't. */
   defaultBranch: string | null
+  /** Its name in the event, from a host whose addresses go by it. */
+  fullName?: string
   refs?: RefUpdate[]
   /** What it says of a pull request, in the host's own words. */
   pullRequest?: { number: number; state: string }

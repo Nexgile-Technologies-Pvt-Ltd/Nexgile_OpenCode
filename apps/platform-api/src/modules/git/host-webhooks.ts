@@ -16,7 +16,7 @@
  * that are not the connection's, and all of them while the host's kill switch is off for the organisation. A push is kept as
  * reported and published once, as GitLab's are (`gitlab-webhooks.ts`).
  */
-import { errorText } from '@nexgile/db'
+import { errorText, type OrgTx } from '@nexgile/db'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { GitTokenDeps } from './connections.ts'
@@ -47,6 +47,8 @@ export interface WebhookHost {
   check(headers: Headers, secret: StoredWebhookSecret, body: () => Promise<Uint8Array>): Promise<WebhookCheck>
   /** What a request says; `content` is null for an event that the platform does not read, or one without its details. */
   read(headers: Headers, body: Obj): { problem: string } | { id: string; event: string; content: HostEvent | null }
+  /** Where a repository of this name is, on a host whose addresses go by the name (`HostEvent.fullName`). */
+  addressOf?(fullName: string, at: { host: string; baseUrl: string }): { webUrl: string; cloneUrl: string }
 }
 
 export type HostReceiveResult =
@@ -151,23 +153,45 @@ interface Delivery {
 }
 
 /** The repository of the connection that a delivery is about; null for one that is not the connection's. */
-const repositoryOf = (deps: HostWebhookJobDeps, host: WebhookHost, inst: { id: string; orgId: string }, content: HostEvent): Promise<{ id: string; defaultBranch: string | null } | null> =>
+const repositoryOf = (deps: HostWebhookJobDeps, host: WebhookHost, inst: { id: string; orgId: string }, content: HostEvent): Promise<{ id: string; defaultBranch: string | null; fullName: string } | null> =>
   deps.db.withOrg(
     inst.orgId,
     async (tx) => {
-      const [repo] = await tx.named('git.host_webhook.repository')<{ id: string; defaultBranch: string | null }>`
-        select id, default_branch as "defaultBranch" from repositories
+      const [repo] = await tx.named('git.host_webhook.repository')<{ id: string; defaultBranch: string | null; fullName: string }>`
+        select id, default_branch as "defaultBranch", full_name as "fullName" from repositories
         where installation_id = ${inst.id} and provider = ${host.provider} and external_id = ${`${content.repositoryId}@${inst.id}`} and removed_at is null`
       return repo ?? null
     },
     { name: 'git.host_webhook.repository' },
   )
 
+/**
+ * A repository that was renamed or moved is read under the name that the event has, from here on: what the event starts would
+ * not find it under the old one. The list is refreshed as well, since an event that comes late can have an old name.
+ */
+async function keepName(tx: OrgTx, host: WebhookHost, inst: { id: string }, repo: { id: string }, fullName: string): Promise<void> {
+  const [at] = await tx.named('git.host_webhook.base')<{ host: string; baseUrl: string }>`select host, base_url as "baseUrl" from git_token_credentials where org_id = ${tx.orgId} and installation_id = ${inst.id} and relay_connection_id is null`
+  if (!at || !host.addressOf) return
+  const { webUrl, cloneUrl } = host.addressOf(fullName, at)
+  await tx.named('git.host_webhook.renamed')`update repositories set full_name = ${fullName}, html_url = ${webUrl}, clone_url = ${cloneUrl} where org_id = ${tx.orgId} and id = ${repo.id}`
+}
+
 /** What is published of a delivery: nothing for a repository that is not the connection's and for a push that was noticed before. */
 async function eventsOf(deps: HostWebhookJobDeps, host: WebhookHost, inst: { id: string; orgId: string }, row: Delivery, content: HostEvent, ctx: JobContext): Promise<GitEvent[]> {
   const repo = await repositoryOf(deps, host, inst, content)
   if (!repo) return []
   const about = { provider: host.provider, orgId: inst.orgId, repositoryId: repo.id, event: row.event, action: row.action }
+  const { fullName } = content
+  if (host.addressOf && fullName !== undefined && fullName !== repo.fullName) {
+    await deps.db.withOrg(
+      inst.orgId,
+      async (tx) => {
+        await keepName(tx, host, inst, repo, fullName)
+        await enqueueTokenSync(ctx.queue, tx, inst.id, `renamed:${row.deliveryId}`)
+      },
+      { name: 'git.host_webhook.renamed' },
+    )
+  }
   if (content.pullRequest) return [{ ...about, deliveryId: row.deliveryId, payload: (await deps.complete?.(inst.orgId, { id: repo.id, installationId: inst.id }, row.event, content)) ?? content }]
   return deps.db.withOrg(
     inst.orgId,

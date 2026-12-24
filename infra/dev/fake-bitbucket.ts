@@ -175,6 +175,7 @@ function commandsOf(bitbucket: FakeBitbucketCloud, server: () => SourceServer): 
         const name = need(i.name, 'name') as string
         if (i.remove) return workspace.removeRepository(name)
         const repository = workspace.repository(name, { project: i.project, mainBranch: i.mainBranch, private: i.private })
+        if (i.mainBranch !== undefined) repository.mainBranch = i.mainBranch
         if (repository.mainBranch !== null && repository.git.head(repository.mainBranch) === null) repository.write(repository.mainBranch, { 'README.md': `# ${name}\n` })
         for (const branch of (i.branches ?? []) as string[]) if (repository.git.head(branch) === null) repository.write(branch, { 'BRANCH.md': `${branch}\n` })
         if (i.rename) repository.slug = i.rename

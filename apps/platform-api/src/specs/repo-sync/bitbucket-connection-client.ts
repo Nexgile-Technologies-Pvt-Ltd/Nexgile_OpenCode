@@ -33,6 +33,7 @@ export class BitbucketConnectionClient extends BitbucketHostClient {
     return (access.api.product === 'cloud' ? BitbucketCloudHostClient : BitbucketServerHostClient).prototype.addressOf(access, path)
   }
 
+  addressNow = this.of('addressNow')
   assertReadable = this.of('assertReadable')
   commonCommit = this.of('commonCommit')
   commitNamed = this.of('commitNamed')

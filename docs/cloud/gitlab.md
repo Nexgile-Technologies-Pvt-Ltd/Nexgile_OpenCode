@@ -92,7 +92,8 @@ one in every webhook.
 ## What works
 
 - Nexgile lists the projects with their branches, and you can add them to a project in Specs. The list is read again every 6
-  hours, and when somebody presses **Refresh list**.
+  hours, when somebody presses **Refresh list**, and with a webhook after the first push to a project that was renamed or moved.
+  A project keeps its links and workspaces under its new name.
 - Specs go to a repository as a merge request on a new branch, and specs that were changed there come back with an import.
 - Links from design documents to code are checked against the default branch. The path search, the code coverage and the evidence of
   rules work as well.

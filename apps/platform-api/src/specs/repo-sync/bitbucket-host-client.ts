@@ -244,6 +244,9 @@ export abstract class BitbucketHostClient implements GitHostClient {
   /** What Bitbucket says about the repository, for a refusal of Git that does not say why. */
   abstract assertReadable(): Promise<void>
 
+  /** The same, and the address that the repository has now where it is found by its id. */
+  abstract addressNow(): Promise<{ webUrl: string; cloneUrl: string } | null>
+
   private failure(op: string, err: unknown): Error {
     if (err instanceof BitbucketRefusedError) return new BitbucketHostAccessError('token_refused')
     if (err instanceof BitbucketBusyError) return new HostRateLimitError('bitbucket', op, 429, err.resetAt)
@@ -313,12 +316,13 @@ export abstract class BitbucketHostClient implements GitHostClient {
 
   /** One request of Git. `missing` is what is answered when the repository has no such object; `writes`: the permission that a push needs. */
   protected async git<T>(op: string, run: (remote: GitRemote) => Promise<T>, { missing, writes, tries = GIT_TRIES }: { missing?: () => T; writes?: string; tries?: number } = {}): Promise<T> {
-    const { api, cloneUrl } = await this.connection()
-    const remote: GitRemote = { cloneUrl, authorization: api.authorization, rules: api.rules }
+    const access = await this.connection()
+    const { api } = access
     for (let attempt = 1; ; attempt++) {
+      const { cloneUrl } = access
       try {
         await api.ready(true)
-        return await run(remote)
+        return await run({ cloneUrl, authorization: api.authorization, rules: api.rules })
       } catch (err) {
         if (!(err instanceof GitFetchError)) throw this.failure(op, err)
         if (err.reason === 'no_object' && missing) return missing()
@@ -329,7 +333,12 @@ export abstract class BitbucketHostClient implements GitHostClient {
         }
         if (err.reason === 'too_large') throw new BitbucketTooLargeError(op)
         if (err.reason === 'refused' || err.reason === 'not_found') {
-          await this.assertReadable()
+          const now = await this.addressNow()
+          // renamed since the list was read: Git knows it by its name only
+          if (now && now.cloneUrl !== cloneUrl) {
+            Object.assign(access, now)
+            continue
+          }
           // the API shows the repository, and Git does not, or takes no push
           throw new BitbucketHostScopeError(op, writes ?? 'repository', writes !== undefined)
         }

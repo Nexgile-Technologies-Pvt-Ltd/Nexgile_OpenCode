@@ -109,7 +109,7 @@ Everything that works with Bitbucket Cloud, except merging from Nexgile:
 - Nexgile lists the repositories with their branches, and you can add them to a project in Specs. When there are many, the default
   branches of the first 30 show at once, and the others within a few minutes.
 - The list is read again every 6 hours, and when somebody presses **Refresh list**. A repository that got another name stays the
-  same one in Nexgile.
+  same one in Nexgile. Another default branch counts from the next time the list is read: Bitbucket does not tell it with a push.
 - Specs go to a repository as a pull request, with one commit on a new branch whose name starts with `nexgile/specs/`. Specs that
   were changed in the repository come back with an import.
 - Links from design documents to code are checked against the default branch. The path search, the code coverage and the evidence of
@@ -180,8 +180,8 @@ the token no longer works. To replace it, make a new token in Bitbucket and choo
 - **The address and the day the token ends**, until the connection is removed.
 - **The list of the repositories**: their names, the default branch and whether a repository is private.
 - **The secret of the webhook**, encrypted like the token.
-- **Of what a webhook sends**, only the branches, the ids of commits, and the number and state of a pull request, until it is
-  processed, at most 7 days.
+- **Of what a webhook sends**, only the repository's name, the branches, the ids of commits, and the number and state of a pull
+  request, until it is processed, at most 7 days.
 - **The repositories that a workspace has open**, on its own disk, until the workspace is deleted.
 - Backups hold what was deleted for 35 days more.
 

@@ -188,6 +188,23 @@ describe('events', () => {
     expect(mine(s)[1]!.push).toMatchObject({ after: C, forced: true })
   })
 
+  test('a push to a repository that was renamed: the new name counts before the push is published, and the list is refreshed', async () => {
+    const s = await setup()
+    const secret = await secretOf(s)
+    const row = async () => ({ ...((await w.t.admin`select full_name, html_url, clone_url from repositories where id = ${s.gitRepositoryId}`) as Array<{ full_name: string; html_url: string; clone_url: string }>)[0]! })
+    const syncs = async () => Number(((await w.t.admin`select count(*)::int as n from jobs where kind = 'git.tokens.sync' and payload->>'installation_id' = ${s.installationId} and dedupe_key like '%:renamed:%'`) as Array<{ n: number }>)[0]!.n)
+    const before = await row()
+    await deliver(s, pushed(s, secret))
+    await until(async () => mine(s), (e) => e.length === 1)
+    expect([await row(), await syncs()]).toEqual([before, 0])
+    s.repository.slug = 'orders'
+    await deliver(s, pushed(s, secret, { before: B, after: C }))
+    await until(async () => mine(s), (e) => e.length === 2)
+    const url = `https://bitbucket.org/${s.repository.fullName}`
+    expect(url).toEndWith('/orders')
+    expect([await row(), await syncs()]).toEqual([{ full_name: s.repository.fullName, html_url: url, clone_url: `${url}.git` }, 1])
+  })
+
   test('a pull request: its number, its state, its branch and the whole ids of its commits, and nothing that a person wrote', async () => {
     const s = await setup()
     const secret = await secretOf(s)

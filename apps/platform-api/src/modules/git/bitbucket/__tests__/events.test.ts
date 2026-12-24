@@ -28,6 +28,7 @@ describe('a push', () => {
     expect(event).toEqual({
       repositoryId: repository.id,
       defaultBranch: null,
+      fullName: 'contoso/shop',
       refs: [
         { name: 'refs/heads/feature/ä b', before: null, after: A, forced: false },
         { name: 'refs/tags/v1.0', before: null, after: B, forced: false },
@@ -74,7 +75,7 @@ describe('a pull request', () => {
 
   test('its number, state, source branch and the beginning of its commits; the merge commit only once it is merged', () => {
     for (const key of BITBUCKET_CLOUD_EVENTS.filter((k) => k !== 'repo:push')) {
-      expect(read(key)).toEqual({ repositoryId: repository.id, defaultBranch: null, pullRequest: { number: pr.id, state: 'open', branch: 'feature/x', headSha: head.slice(0, 12), mergeCommitSha: null } })
+      expect(read(key)).toEqual({ repositoryId: repository.id, defaultBranch: null, fullName: 'contoso/shop', pullRequest: { number: pr.id, state: 'open', branch: 'feature/x', headSha: head.slice(0, 12), mergeCommitSha: null } })
     }
     expect(read('pullrequest:updated', { merge_commit: { hash: A.slice(0, 12) } })?.pullRequest?.mergeCommitSha).toBeNull()
     for (const [state, is] of [['DECLINED', 'closed'], ['SUPERSEDED', 'closed']]) expect(read('pullrequest:rejected', { state })?.pullRequest?.state).toBe(is as 'closed')
@@ -132,7 +133,7 @@ describe('Bitbucket Data Center', () => {
 
   test('a push: its branches and tags with both commits; whether it was forced is not known, nor the default branch; nothing of its commits is kept', () => {
     const event = bitbucketEventOf('repo:refs_changed', server.event({ changes: [{ name: 'refs/tags/v1', before: null, after: A }, { name: 'refs/heads/main', before: A, after: B }, { name: 'refs/heads/old', before: B, after: null }] }))!
-    expect(event).toEqual({ repositoryId: String(server.id), defaultBranch: null, refs: [{ name: 'refs/tags/v1', before: null, after: A }, { name: 'refs/heads/main', before: A, after: B }, { name: 'refs/heads/old', before: B, after: null }] })
+    expect(event).toEqual({ repositoryId: String(server.id), defaultBranch: null, fullName: 'SHOP/order-service', refs: [{ name: 'refs/tags/v1', before: null, after: A }, { name: 'refs/heads/main', before: A, after: B }, { name: 'refs/heads/old', before: B, after: null }] })
     expect(refPushes(event, 'main').map((p) => [p.branch, p.tag, p.change, p.forced])).toEqual([['main', null, 'updated', null], [null, 'v1', 'created', false], ['old', null, 'deleted', false]])
     expect(JSON.stringify(event)).not.toContain('secret plan')
     const body = server.event({ changes: [{ name: 'refs/heads/main', before: A, after: B }] })
@@ -141,7 +142,7 @@ describe('Bitbucket Data Center', () => {
 
   test('a pull request: its number, state, branch and whole commits; one that was deleted is closed', () => {
     const open = { number: pr.id, state: 'open' as const, branch: 'feature/x', headSha: feature, mergeCommitSha: null }
-    for (const key of BITBUCKET_SERVER_EVENTS.filter((k) => k.startsWith('pr:') && k !== 'pr:deleted')) expect([key, read(key)]).toEqual([key, { repositoryId: String(server.id), defaultBranch: null, pullRequest: open }])
+    for (const key of BITBUCKET_SERVER_EVENTS.filter((k) => k.startsWith('pr:') && k !== 'pr:deleted')) expect([key, read(key)]).toEqual([key, { repositoryId: String(server.id), defaultBranch: null, fullName: 'SHOP/order-service', pullRequest: open }])
     expect(read('pr:deleted')?.pullRequest).toEqual({ ...open, state: 'closed' })
     expect(read('pr:declined', { state: 'DECLINED' })?.pullRequest?.state).toBe('closed')
     expect(read('pr:merged', { state: 'MERGED', properties: { mergeCommit: { id: head } } })?.pullRequest).toEqual({ ...open, state: 'merged', mergeCommitSha: head })

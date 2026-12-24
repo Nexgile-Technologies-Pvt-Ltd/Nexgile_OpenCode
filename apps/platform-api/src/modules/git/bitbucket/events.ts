@@ -22,6 +22,8 @@
  * `bitbucketEventOf` keeps the fields named here and nothing else: no message of a commit, no person, no title. Pure.
  */
 import type { GitEvent } from '../event-bus.ts'
+import { cloudNameOf } from './cloud.ts'
+import { serverNameOf } from './server.ts'
 import { branchOfRef, commitIdOf, objectOf, refUpdates, textOf, type HostEvent, type Obj } from '../ref-updates.ts'
 
 export const BITBUCKET_PUSH_EVENT = 'repo:push'
@@ -94,21 +96,25 @@ export function bitbucketEventOf(event: string, body: Obj): BitbucketEvent | nul
   const repository = objectOf(body.repository)
   const repositoryId = UUID.exec(textOf(repository?.uuid, 64) ?? '')?.[1]?.toLowerCase()
   if (!repositoryId) return null
-  const defaultBranch = textOf(objectOf(repository?.mainbranch)?.name)
+  const fullName = cloudNameOf(repository?.full_name)
+  const about = { repositoryId, defaultBranch: textOf(objectOf(repository?.mainbranch)?.name), ...(fullName ? { fullName } : {}) }
   if (event === BITBUCKET_PUSH_EVENT) {
     const changes = objectOf(body.push)?.changes
-    const refs = refUpdates(Array.isArray(changes) ? changes.map(changeOf) : [], defaultBranch)
-    return refs.length > 0 ? { repositoryId, defaultBranch, refs } : null
+    const refs = refUpdates(Array.isArray(changes) ? changes.map(changeOf) : [], about.defaultBranch)
+    return refs.length > 0 ? { ...about, refs } : null
   }
   const pullRequest = pullRequestOf(body.pullrequest)
-  return pullRequest ? { repositoryId, defaultBranch, pullRequest } : null
+  return pullRequest ? { ...about, pullRequest } : null
 }
 
 // ── Data Center ──────────────────────────────────────────────────────────────
 
-const serverRepositoryId = (v: unknown): string | null => {
+/** The repository of an event, which names no default branch. */
+function serverRepository(v: unknown): Pick<BitbucketEvent, 'repositoryId' | 'defaultBranch' | 'fullName'> | null {
   const id = objectOf(v)?.id
-  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? String(id) : null
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) return null
+  const fullName = serverNameOf(objectOf(v))
+  return { repositoryId: String(id), defaultBranch: null, ...(fullName ? { fullName } : {}) }
 }
 
 function serverPullRequestOf(v: unknown, deleted: boolean): BitbucketPullRequestEvent | null {
@@ -123,14 +129,14 @@ function serverPullRequestOf(v: unknown, deleted: boolean): BitbucketPullRequest
 
 function serverEventOf(event: string, body: Obj): BitbucketEvent | null {
   if (event === BITBUCKET_SERVER_PUSH_EVENT) {
-    const repositoryId = serverRepositoryId(body.repository)
+    const repository = serverRepository(body.repository)
     const changes = Array.isArray(body.changes) ? body.changes.map(objectOf) : []
     const refs = refUpdates(changes.map((c) => ({ name: c?.refId ?? objectOf(c?.ref)?.id, before: c?.fromHash, after: c?.toHash })), null)
-    return repositoryId && refs.length > 0 ? { repositoryId, defaultBranch: null, refs } : null
+    return repository && refs.length > 0 ? { ...repository, refs } : null
   }
-  const repositoryId = serverRepositoryId(objectOf(objectOf(body.pullRequest)?.toRef)?.repository)
+  const repository = serverRepository(objectOf(objectOf(body.pullRequest)?.toRef)?.repository)
   const pullRequest = serverPullRequestOf(body.pullRequest, event === SERVER_DELETED_EVENT)
-  return repositoryId && pullRequest ? { repositoryId, defaultBranch: null, pullRequest } : null
+  return repository && pullRequest ? { ...repository, pullRequest } : null
 }
 
 /** The pull request of an event of the bus; null for any other event. */

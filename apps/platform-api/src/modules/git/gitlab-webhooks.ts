@@ -153,14 +153,18 @@ export async function runGitLabWebhookJob(deps: GitLabWebhookJobDeps, bus: GitEv
     let outcome: 'done' | 'ignored' = 'ignored'
     const inst = row.installationExternalId ? await installationForWebhook(deps.db, 'gitlab', row.installationExternalId) : null
     const body = objectOf(row.payload)
-    const projectId = objectOf(body?.project)?.id
+    const project = objectOf(body?.project)
+    const projectId = project?.id
+    const fullName = project?.path_with_namespace
     if (inst && body && (PUBLISHED_EVENTS as readonly string[]).includes(row.event) && typeof projectId === 'number' && Number.isSafeInteger(projectId)) {
       const push = pushOf({ provider: 'gitlab', event: row.event, payload: body })
       const repositoryId = await deps.db.withOrg(
         inst.orgId,
         async (tx) => {
-          const [r] = await tx.named('gitlab.webhook.repository')<{ id: string; defaultBranch: string | null }>`
-            select id, default_branch as "defaultBranch" from repositories where installation_id = ${inst.id} and provider = 'gitlab' and external_id = ${`${projectId}@${inst.id}`} and removed_at is null`
+          const [r] = await tx.named('gitlab.webhook.repository')<{ id: string; defaultBranch: string | null; fullName: string }>`
+            select id, default_branch as "defaultBranch", full_name as "fullName" from repositories where installation_id = ${inst.id} and provider = 'gitlab' and external_id = ${`${projectId}@${inst.id}`} and removed_at is null`
+          // a project that was renamed or moved answers under its old name as well; the list says the new one
+          if (r && typeof fullName === 'string' && fullName !== r.fullName) await enqueueTokenSync(ctx.queue, tx, inst.id, `renamed:${deliveryId}`)
           if (!r || !push) return r?.id ?? null
           // not kept as reported while off: the look goes on from the head known before, once it is on again
           if (!deps.pushesEnabled(inst.orgId)) return null
