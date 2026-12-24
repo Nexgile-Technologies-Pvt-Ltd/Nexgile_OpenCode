@@ -523,6 +523,22 @@ describe.each([...HOSTS])('what changed on %s', (host) => {
     expect(r.items[1]!.evidence).toEqual({ found: 0, lost: 1 })
   })
 
+  test('a line that a person said is still right hides nothing else that changed in its file', async () => {
+    const s = await scene(host)
+    const path = `${s.dir}/a.ts`
+    await commit(host, { [path]: code('a') })
+    const f = await aFeature(s)
+    const source = await evidence(f.id, f.ref(1), path, 3)
+    await push(host, { [path]: code('a', 700, 21) })
+    const [before] = RequirementSourceList.parse((await app.call(P.editor, 'GET', `${org()}/documents/${f.id}/sources`)).body).items
+    w.clock.now += 2_000
+    const kept = await app.call(P.editor, 'POST', `${org()}/documents/${f.id}/sources/${source}/confirm`, { changedAt: before!.code!.changedAt })
+    expect([kept.status, kept.body?.error ?? null]).toEqual([200, null])
+    expect([...(await states(f.id)).values()]).toEqual(['checked a.ts:3'])
+    // no link names the file, and the line of now is not in the file of before: the other limit is read all the same
+    expect(verdicts(await look(s))).toEqual(['changed 0/1/0'])
+  })
+
   test('a commit that a forced push took away: compared from now on, and evidence that is lost is told', async () => {
     const s = await scene(host)
     const root = await commit(host, { [`${s.dir}/a.ts`]: code('a') })

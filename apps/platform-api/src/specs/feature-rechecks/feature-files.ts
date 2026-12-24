@@ -29,6 +29,8 @@ export interface FeatureCode {
   targets: ReadonlySet<string>
   /** Files that hold evidence for its rules: where the lines are now, and those a push took away, where they were. */
   evidence: { now: readonly string[]; gone: readonly string[] }
+  /** Files with lines of now that a person said are still right: they held evidence before the lines changed too. */
+  keptIn?: readonly string[]
 }
 
 export interface PairToRead {
@@ -73,11 +75,12 @@ export function filesOfFeature(code: FeatureCode, trees: TwoTrees): FeatureFiles
     if (to !== undefined && now.has(to)) mine.add(to)
   }
   const known = new Set(had)
+  const kept = new Set(code.keptIn)
   const pairs: OwnPair[] = []
   let same = 0
   for (const path of [...mine].sort()) {
     const from = moved.get(path) ?? (before.has(path) ? path : null)
-    const unsure = from !== null && !known.has(from) && !isCovered(path, code.targets)
+    const unsure = from !== null && !known.has(from) && !kept.has(path) && !isCovered(path, code.targets)
     if (from !== null) had.add(from)
     const old = from === null ? undefined : before.get(from)
     // a blob that is not known (a list made from a comparison) has to be read

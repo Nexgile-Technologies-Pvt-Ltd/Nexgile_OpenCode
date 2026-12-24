@@ -96,6 +96,9 @@ interface Evidence {
   nowPath: string | null
   lines: string
   changedAt: Date | null
+  /** When it was named, and when a person said that it is still right after its lines had changed. */
+  namedAt: Date
+  keptAt: Date | null
 }
 
 /** What is said of a feature's code in one repository. */
@@ -167,7 +170,8 @@ export async function compareFeature(code: FeatureCode, trees: TwoTrees, evidenc
 const EVIDENCE_NOW = (tx: OrgTx) => tx.fragment`r.org_id = x.org_id and r.id = x.source_id and r.removed_at is null and r.anchor_gone_at is null and r.activated_at is not null`
 
 const evidenceOf = (tx: OrgTx, projectId: string, repositoryId: string) => tx.named('specs.feature_rechecks.evidence')<Evidence>`
-  select r.document_id as "documentId", x.state, x.path, x.now_path as "nowPath", coalesce(x.lines, '') as lines, x.changed_at as "changedAt"
+  select r.document_id as "documentId", x.state, x.path, x.now_path as "nowPath", coalesce(x.lines, '') as lines, x.changed_at as "changedAt",
+    r.created_at as "namedAt", r.confirmed_at as "keptAt"
   from requirement_source_code x join requirement_sources r on ${EVIDENCE_NOW(tx)}
     join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and d.retired_at is null
   where x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.repository_id = ${repositoryId} and x.state in ('checked', 'changed', 'gone')`
@@ -217,7 +221,13 @@ async function lookAtRepository(env: RecheckLookEnv, orgId: string, project: Pro
 
   const codeOf = (id: string): FeatureCode => {
     const here = evidence.get(id) ?? []
-    return { targets: targets.get(id) ?? new Set(), evidence: { now: here.flatMap((e) => (e.state === 'gone' ? [] : [e.nowPath ?? e.path])), gone: here.flatMap((e) => (e.state === 'gone' ? [e.path] : [])) } }
+    const since = commits.get(id)?.foundAt
+    return {
+      targets: targets.get(id) ?? new Set(),
+      evidence: { now: here.flatMap((e) => (e.state === 'gone' ? [] : [e.nowPath ?? e.path])), gone: here.flatMap((e) => (e.state === 'gone' ? [e.path] : [])) },
+      // its lines of now are not in the file of before, and the rest of the file is the feature's all the same
+      keptIn: here.flatMap((e) => (since && e.state !== 'gone' && e.keptAt !== null && e.keptAt > since && e.namedAt <= since ? [e.nowPath ?? e.path] : [])),
+    }
   }
   const linesOf = (id: string) => (path: string) => (evidence.get(id) ?? []).flatMap((e) => (e.state !== 'gone' && (e.nowPath ?? e.path) === path ? [e.lines] : []))
   const byBase = new Map<string, string[]>()

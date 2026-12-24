@@ -52,6 +52,12 @@ describe('filesOfFeature', () => {
     ])
   })
 
+  test('a file whose changed lines a person said are still right was the feature\'s before', () => {
+    const files = trees({ 'src/log.ts': '1' }, { 'src/log.ts': '2' })
+    expect(filesOfFeature(feature([], ['src/log.ts']), files).pairs).toEqual([{ path: 'src/log.ts', previousPath: 'src/log.ts', unsure: true }])
+    expect(filesOfFeature({ ...feature([], ['src/log.ts']), keptIn: ['src/log.ts'] }, files).pairs).toEqual([{ path: 'src/log.ts', previousPath: 'src/log.ts' }])
+  })
+
   test('a file whose blob is not known is read, and a link to the whole repository covers all of it', () => {
     expect(filesOfFeature(feature(['']), trees({ 'a.ts': '', 'b.ts': '2' }, { 'a.ts': '1', 'b.ts': '2' })).pairs).toEqual([{ path: 'a.ts', previousPath: 'a.ts' }])
   })
