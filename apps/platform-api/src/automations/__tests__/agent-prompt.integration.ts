@@ -715,7 +715,7 @@ describe('a run', () => {
       expect(codeOf(elsewhere)).toBe('forbidden')
     })
     const rows = (await w.t.admin`select source, source_ref as ref from work_item_comments where org_id = ${A} and body = 'Which screen shows the wait?'`) as Array<Record<string, any>>
-    expect(rows).toEqual([{ source: 'automation', ref: null }])
+    expect(rows).toEqual([{ source: 'automation', ref: 'Item notes' }])
     expect(await commentsOf(other.designId)).toEqual([])
     finish(run.turn, { done: true, costUsd: 0.002 })
     await ended(run.messageId)

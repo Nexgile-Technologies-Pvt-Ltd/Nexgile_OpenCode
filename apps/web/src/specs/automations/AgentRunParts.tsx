@@ -78,7 +78,8 @@ function PendingCallItem({ orgSlug, projectKey, call, canDecide, busy, deciding,
   const [rejecting, setRejecting] = useState(false)
   const [note, setNote] = useState('')
   const deleted = t('specs.automations.person.deleted')
-  const args = callArgumentLines(call.arguments)
+  const words = (name: string) => argumentWords(name, (k) => t(k), call.tool)
+  const args = callArgumentLines(call.arguments, { words })
   const document = calledDocument(call.document, orgSlug, projectKey, (k) => t(k))
   const noteChars = charCount(note)
   const noteOver = noteChars > AUTOMATION_LIMITS.pendingCallNoteChars
@@ -122,7 +123,7 @@ function PendingCallItem({ orgSlug, projectKey, call, canDecide, busy, deciding,
           <dl className="mt-1 flex flex-col gap-1">
             {args.map((a) => (
               <div key={a.name} className="grid grid-cols-1 gap-x-3 sm:grid-cols-[10rem_1fr]">
-                <dt className="break-words text-label-sm text-foreground/70">{argumentWords(a.name, (k) => t(k))}</dt>
+                <dt className="break-words text-label-sm text-foreground/70">{words(a.name)}</dt>
                 <dd className="min-w-0 whitespace-pre-wrap break-words">
                   {a.name !== 'document' || !document ? (
                     a.value

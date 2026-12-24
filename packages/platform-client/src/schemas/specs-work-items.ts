@@ -1311,7 +1311,8 @@ export const WorkItemComment = z.strictObject({
   source: z.enum(WORK_ITEM_ACTOR_SOURCES),
   /**
    * For source `mcp`, the MCP client's registered name or a personal API token's name (HND-01); for source `agent`, the
-   * Ask the agent chat whose agent wrote it (`agent-chat:<chat id>`, AGT-2); null otherwise.
+   * Ask the agent chat whose agent wrote it (`agent-chat:<chat id>`, AGT-2); for source `automation`, the automation's
+   * name when its agent wrote it (AUTO-1); null otherwise.
    */
   sourceRef: z.string().max(300).nullable(),
   body: z.string().max(COMMENT_LIMITS.bodyChars),

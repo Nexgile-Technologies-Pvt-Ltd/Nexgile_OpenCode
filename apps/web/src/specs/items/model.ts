@@ -55,11 +55,13 @@ export const SOURCE_KEYS: Readonly<Record<WorkItemEventSource, string>> = {
 /**
  * The words of a change's or comment's source (HND-01): "via Claude Code" when it came through MCP and the MCP client's
  * registered name (or a personal API token's name) is known, "Jira · SHOP-12" for a change of the item's ticket (JSY-2),
+ * 'Automation "Release notes"' for what the agent of an automation wrote (AUTO-1),
  * the source's own words otherwise ("MCP", "Agent", …).
  */
 export function sourceWords(entry: { source: WorkItemEventSource, sourceRef?: string | null }): Words {
   const ref = entry.sourceRef?.trim()
   if (entry.source === 'tracker' && ref) return { key: 'specs.workItems.source.ticket', values: { tracker: trackerOfKey(ref), key: ref } }
+  if (entry.source === 'automation' && ref) return { key: 'specs.workItems.source.automationNamed', values: { name: ref } }
   const client = entry.source === 'mcp' ? ref : ''
   return client ? { key: 'specs.workItems.source.mcpClient', values: { client } } : { key: SOURCE_KEYS[entry.source], values: {} }
 }

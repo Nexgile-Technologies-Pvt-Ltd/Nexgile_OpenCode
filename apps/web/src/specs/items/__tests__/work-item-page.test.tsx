@@ -213,6 +213,13 @@ describe('the item page', () => {
     expect(textOf(html)).toContain(en('specs.workItems.source.agent'))
   })
 
+  test("AUTO-1: what an automation's agent wrote names the automation; what has no name says Automation", () => {
+    const comment = (id: string, sourceRef: string | null): WorkItemComment => ({ id, authorUserId: ME, authorName: 'Dana Owner', source: 'automation', sourceRef, body: 'Three open points', createdAt: '2026-12-01T11:00:00.000Z' })
+    const text = textOf(page({ comments: [comment('00000000-0000-4000-8000-00000000c0c1', 'Open points'), comment('00000000-0000-4000-8000-00000000c0c2', null)] }))
+    expect(text).toContain('Dana Owner Automation “Open points” ')
+    expect(text).toMatch(/Dana Owner Automation (?!“)/)
+  })
+
   test('HND-01: a change and a comment through an MCP client name it ("via Claude Code"); without a name they say MCP', () => {
     const comment = (id: string, sourceRef: string | null): WorkItemComment => ({ id, authorUserId: ME, authorName: 'Dana Owner', source: 'mcp', sourceRef, body: 'Started on the model', createdAt: '2026-12-01T11:00:00.000Z' })
     const html = page({

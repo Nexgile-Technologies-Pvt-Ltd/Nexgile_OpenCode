@@ -1387,29 +1387,47 @@ const ARGUMENT_KEYS: Readonly<Record<string, string>> = {
   terms: 'specs.automations.argument.terms',
   reason: 'specs.automations.argument.reason',
   note: 'specs.automations.argument.reason',
+  project: 'specs.automations.argument.project',
+  theme: 'specs.automations.argument.theme',
+  newTheme: 'specs.automations.argument.newTheme',
+  themes: 'specs.automations.argument.themes',
+  into: 'specs.automations.argument.into',
+  feature: 'specs.automations.argument.feature',
+  coveredBy: 'specs.automations.argument.coveredBy',
+  brief: 'specs.automations.argument.brief',
+  case: 'specs.automations.argument.case',
 }
-export const argumentWords = (name: string, t: (key: string) => string): string => (Object.hasOwn(ARGUMENT_KEYS, name) ? t(ARGUMENT_KEYS[name]!) : name)
+/** The same for a tool that means something else by the name: FB-3's item is a feedback item, and its quote the words of that. */
+const TOOL_ARGUMENT_KEYS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  triage_feedback: { item: 'specs.automations.argument.feedbackItem', quote: 'specs.automations.argument.feedbackQuote' },
+}
+export function argumentWords(name: string, t: (key: string) => string, tool?: string): string {
+  const own = tool !== undefined && Object.hasOwn(TOOL_ARGUMENT_KEYS, tool) ? TOOL_ARGUMENT_KEYS[tool]! : {}
+  if (Object.hasOwn(own, name)) return t(own[name]!)
+  return Object.hasOwn(ARGUMENT_KEYS, name) ? t(ARGUMENT_KEYS[name]!) : name
+}
 
 /** A value with parts, as somebody reads it: the entries of a list each on a line of its own, and a quote as its words. */
-function valueText(value: unknown): string {
+function valueText(value: unknown, words: (name: string) => string): string {
   if (typeof value === 'string') return value
   if (value === null || typeof value !== 'object') return String(value)
-  if (Array.isArray(value)) return value.map((one) => `- ${valueText(one).replaceAll('\n', '\n  ')}`).join('\n')
+  if (Array.isArray(value)) return value.map((one) => `- ${valueText(one, words).replaceAll('\n', '\n  ')}`).join('\n')
   const parts = Object.entries(value)
   if (parts.some(([name]) => name === 'exact') && parts.every(([name]) => name === 'exact' || name === 'prefix' || name === 'suffix')) return String((value as { exact: unknown }).exact)
-  return parts.map(([name, part]) => (part !== null && typeof part === 'object' ? `${name}:\n  ${valueText(part).replaceAll('\n', '\n  ')}` : `${name}: ${valueText(part)}`)).join('\n')
+  return parts.map(([name, part]) => (part !== null && typeof part === 'object' ? `${words(name)}:\n  ${valueText(part, words).replaceAll('\n', '\n  ')}` : `${words(name)}: ${valueText(part, words)}`)).join('\n')
 }
 
 /**
  * The arguments of a call as lines (name and value as text), without the agent's note (its reason) and its request id, and without
- * lists that are empty. `whole`: with the note and uncut, where nothing else on the page says what goes out.
+ * lists that are empty. `whole`: with the note and uncut, where nothing else on the page says what goes out. `words` says the
+ * names inside a value (`argumentWords`).
  */
-export function callArgumentLines(args: Readonly<Record<string, unknown>> | null, { whole = false }: { whole?: boolean } = {}): Array<{ name: string; value: string }> {
+export function callArgumentLines(args: Readonly<Record<string, unknown>> | null, { whole = false, words = (name) => name }: { whole?: boolean; words?: (name: string) => string } = {}): Array<{ name: string; value: string }> {
   if (!args) return []
   const cut = (text: string) => (!whole && charCount(text) > CALL_ARGUMENT_CHARS ? `${[...text].slice(0, CALL_ARGUMENT_CHARS).join('')}…` : text)
   return Object.entries(args)
     .filter(([name, value]) => (whole || name !== 'note') && name !== 'requestId' && !(Array.isArray(value) && value.length === 0))
-    .map(([name, value]) => ({ name, value: cut(valueText(value)) }))
+    .map(([name, value]) => ({ name, value: cut(valueText(value, words)) }))
 }
 
 /** The words of a failed Approve or Reject: decided by someone else meanwhile, expired, the run ended, not theirs to decide. */

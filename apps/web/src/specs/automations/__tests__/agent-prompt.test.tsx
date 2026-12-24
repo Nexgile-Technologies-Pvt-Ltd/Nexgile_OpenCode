@@ -450,6 +450,15 @@ describe("a run's calls that waited for a person", () => {
     expect([argumentWords('quote', tr), argumentWords('takenOn', tr)]).toEqual(['Passage in the document', 'takenOn'])
   })
 
+  test("FB-3: a triage call speaks of the feedback, not of a work item and a document; the names inside a new theme are words too", () => {
+    const words = (name: string) => argumentWords(name, tr, 'triage_feedback')
+    expect([words('item'), words('quote'), words('coveredBy')]).toEqual(['Feedback item', 'Words of the feedback', 'Work item that covers it'])
+    expect(callArgumentLines({ newTheme: { title: 'Maintenance', description: 'No alarm' } }, { words })).toEqual([{ name: 'newTheme', value: 'Title: Maintenance\nDescription: No alarm' }])
+    const text = textOf(calls({ calls: [call({ tool: 'triage_feedback', document: null, arguments: { project: 'BIL', item: 'FB-5', newTheme: { title: 'Maintenance' }, quote: 'in maintenance until tomorrow' } })] }))
+    for (const shown of ['Feedback item FB-5', 'New theme Title: Maintenance', 'Words of the feedback in maintenance until tomorrow']) expect(text).toContain(shown)
+    for (const wrong of ['Work item', 'newTheme', 'Passage in the document']) expect(text).not.toContain(wrong)
+  })
+
   test('the document a call is about is named and linked, not shown as an id; one that is gone keeps the id', () => {
     const html = calls()
     expect(textOf(html)).toContain('Document Lock accounts · Design')

@@ -81,7 +81,7 @@ export interface WorkItemsContext extends SpecsEventContext {
 }
 
 /** Who makes a change: a person, or a program acting for one (`source`), with the request for the audit row. */
-export type WorkItemActor = SpecsActor & { meta?: SpecsRequestMeta }
+export type WorkItemActor = SpecsActor & { meta?: SpecsRequestMeta; /** What a program of its own shows on its badge (`SuggestionActor`): of an automation, its name. */ sourceDetails?: { automationName?: string } }
 /** JSY-2.2: a ticket that becomes an item by a rule. Nobody did it. */
 export interface TicketRule {
   source: 'tracker'
@@ -155,12 +155,14 @@ export async function resolveStatus(tx: OrgTx, projectId: string, body: { status
 /**
  * The `source_ref` of a history row or comment an actor makes: for source `mcp`, the MCP client's name (HND-01), so
  * the history says "via Claude Code"; for an Ask the agent turn (AGT-2, source `agent`), its chat
- * (`agent-chat:<chat id>`); null otherwise (and for a client without a name, shown as "MCP").
+ * (`agent-chat:<chat id>`); for what an automation's agent writes (AUTO-1), the automation's name; null otherwise (and
+ * for a client without a name, shown as "MCP").
  */
-function clientRefOf(actor: Pick<SpecsActor, 'source' | 'clientName' | 'sourceRef'> | null | undefined, source: WorkItemEventSource | SpecsActor['source'] = actor?.source ?? 'system'): string | null {
+function clientRefOf(actor: Pick<WorkItemActor, 'source' | 'clientName' | 'sourceRef' | 'sourceDetails'> | null | undefined, source: WorkItemEventSource | SpecsActor['source'] = actor?.source ?? 'system'): string | null {
   if (!actor || actor.source !== source) return null
   if (actor.source === 'mcp') return actor.clientName ?? null
   if (actor.source === 'agent' && actor.sourceRef?.startsWith('agent-chat:')) return actor.sourceRef.slice(0, 300)
+  if (actor.source === 'automation') return actor.sourceDetails?.automationName ?? null
   return null
 }
 
