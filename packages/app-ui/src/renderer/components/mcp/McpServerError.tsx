@@ -22,7 +22,7 @@ import { PLUGIN_SERVER_ERROR_KEYS, isSignInError, summariseServerError } from '@
 import type { ServerErrorSummary } from '@nexgile/shared/mcp-config/server-error'
 import type { McpServerRow } from '@nexgile/shared/mcp-config/servers'
 import { useRoleAllows } from '@/host'
-import { ContinueSignInLink } from '@/components/sources/SourceSignIn'
+import { ContinueSignInLink, EgressRefusedNotice, useEgressCheck } from '@/components/sources/SourceSignIn'
 
 /**
  * The i18n key of a failure's sentence. A plugin's server has the plugin's config, so advice to
@@ -176,6 +176,7 @@ export function McpServerErrorPanel({ row, auth }: { row: McpServerRow; auth: Mc
   const summary = row.status === 'disconnected' ? summariseServerError(row.error) : undefined
   const fromPlugin = row.origin === 'plugin'
   const errorKey = summary && serverErrorSentenceKey(row, summary)
+  const refused = useEgressCheck(summary?.key === 'blockedByPolicy' && row.host ? [row.host] : [])
   const detailId = React.useId()
   const tokenId = React.useId()
   const codeId = React.useId()
@@ -259,6 +260,7 @@ export function McpServerErrorPanel({ row, auth }: { row: McpServerRow; auth: Mc
               {t(errorKey!)}
             </span>
           </div>
+          <EgressRefusedNotice refused={refused} className="flex flex-col gap-1 pl-5 text-caption text-secondary" />
           {fromPlugin && (
             <p className="pl-5 text-caption text-tertiary">
               {t('mcpServers.serverError.fromPlugin', { plugin: row.originDetail ?? row.name })}

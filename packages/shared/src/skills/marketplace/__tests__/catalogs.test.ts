@@ -228,6 +228,7 @@ describe('Official tab', () => {
     const result = await searchSkillsMarketplace({ tab: 'official', configDir });
     expect(result.status).toBe('offline');
     expect(result.sources.every(s => s.state === 'unreachable')).toBe(true);
+    expect(result.sources.every(s => !!s.host)).toBe(true);
   });
 });
 

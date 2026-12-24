@@ -23,7 +23,7 @@ import { isContextOverflow, isRetryableAssistantError } from '@earendil-works/pi
 import { BaseEventAdapter } from '../base-event-adapter.ts';
 import { PI_TOOL_NAME_MAP } from './constants.ts';
 import { checklistInputAsTodoWrite } from '../../core/todo-checklist.ts';
-import { toolMetadataStore } from '../../../interceptor-common.ts';
+import { METADATA_FIELD_NAMES, toolMetadataStore } from '../../../interceptor-common.ts';
 import { createAgentError, parseError } from '../../errors.ts';
 
 /** Events that show the person something: a turn with none of them ended empty (ART-62). */
@@ -89,6 +89,8 @@ type PiEvent = (PiAgentEvent | AgentSessionEvent | { type: 'context_usage' }) & 
 export class PiEventAdapter extends BaseEventAdapter {
   // Track tool names from execution_start for proper tool_result correlation
   private toolNames: Map<string, string> = new Map();
+  /** Calls that named a metadata field instead of a tool; the chat does not show them. */
+  private metadataCalls: Set<string> = new Set();
 
   // Track whether streaming deltas have been received for the current message
   private hasStreamedDeltas: boolean = false;
@@ -370,6 +372,7 @@ export class PiEventAdapter extends BaseEventAdapter {
 
   protected onTurnStart(): void {
     this.toolNames.clear();
+    this.metadataCalls.clear();
     this.hasStreamedDeltas = false;
     this.hasEmittedFinalText = false;
     this.subTurnCounter = 0;
@@ -673,6 +676,12 @@ export class PiEventAdapter extends BaseEventAdapter {
 
       case 'tool_execution_start': {
         const toolCallId = event.toolCallId;
+        // DeepSeek calls a metadata field instead of a tool: nothing runs, and the interceptor tells the model. No
+        // failed "Used _displayName" for the person.
+        if (METADATA_FIELD_NAMES.has(event.toolName)) {
+          this.metadataCalls.add(toolCallId);
+          break;
+        }
         const toolName = this.resolveToolName(event.toolName);
         this.toolNames.set(toolCallId, toolName);
 
@@ -766,6 +775,11 @@ export class PiEventAdapter extends BaseEventAdapter {
 
       case 'tool_execution_end': {
         const toolCallId = event.toolCallId;
+        if (this.metadataCalls.delete(toolCallId)) {
+          this.hasEmittedFinalText = false;
+          this.messageSubTurnId = null;
+          break;
+        }
         const resolvedToolName = this.toolNames.get(toolCallId) || 'tool';
         this.toolNames.delete(toolCallId);
 

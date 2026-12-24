@@ -30,6 +30,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@nexgile/ui'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { MarketplaceLoadFailed } from './MarketplaceLoadFailed'
 import { SettingsPage, SettingsSection, SettingsCard, SettingsSegmentedControl } from '@/components/settings'
 import McpMarketplaceInstallDialog from '@/components/mcp/McpMarketplaceInstallDialog'
 import { activeSessionIdAtom } from '@/atoms/sessions'
@@ -430,6 +431,7 @@ export default function McpMarketplacePage() {
   const [page, setPage] = React.useState<McpMarketplacePage | null>(null)
   const [entries, setEntries] = React.useState<CatalogListingEntry[]>([])
   const [loading, setLoading] = React.useState(true)
+  const [loadFailed, setLoadFailed] = React.useState(false)
   const [loadingMore, setLoadingMore] = React.useState(false)
   const [refreshing, setRefreshing] = React.useState(false)
   const [installed, setInstalled] = React.useState<McpInstalledItem[] | null>(null)
@@ -447,6 +449,7 @@ export default function McpMarketplacePage() {
     if (!activeWorkspaceId) return
     const request = ++requestRef.current
     setLoading(true)
+    setLoadFailed(false)
     try {
       const next = await window.electronAPI.searchMcpMarketplace(activeWorkspaceId, searchQuery({ refresh: options.refresh }))
       if (request !== requestRef.current) return
@@ -454,7 +457,8 @@ export default function McpMarketplacePage() {
       setEntries(next.entries)
     } catch (error) {
       if (request !== requestRef.current) return
-      toast.error(t('settings.directory.loadFailed'), { description: error instanceof Error ? error.message : String(error) })
+      setLoadFailed(true)
+      toast.error(t('skillsMarketplace.loadFailed'), { description: error instanceof Error ? error.message : String(error) })
     } finally {
       if (request === requestRef.current) setLoading(false)
     }
@@ -474,7 +478,7 @@ export default function McpMarketplacePage() {
     try {
       setInstalled(await window.electronAPI.listMcpMarketplaceInstalled(activeWorkspaceId, sessionId ? { sessionId } : undefined))
     } catch (error) {
-      toast.error(t('settings.directory.loadFailed'), { description: error instanceof Error ? error.message : String(error) })
+      toast.error(t('skillsMarketplace.loadFailed'), { description: error instanceof Error ? error.message : String(error) })
       setInstalled([])
     }
   }, [activeWorkspaceId, sessionId, t])
@@ -520,7 +524,7 @@ export default function McpMarketplacePage() {
       })
     } catch (error) {
       if (request !== requestRef.current) return
-      toast.error(t('settings.directory.loadFailed'), { description: error instanceof Error ? error.message : String(error) })
+      toast.error(t('skillsMarketplace.loadFailed'), { description: error instanceof Error ? error.message : String(error) })
     } finally {
       if (request === requestRef.current) setLoadingMore(false)
     }
@@ -650,6 +654,10 @@ export default function McpMarketplacePage() {
               <Spinner className="text-lg" />
               {t('mcpMarketplace.loading')}
             </div>
+          ) : loadFailed && entries.length === 0 ? (
+            <SettingsCard>
+              <MarketplaceLoadFailed message={t('skillsMarketplace.loadFailed')} onRetry={() => void refresh()} retrying={refreshing} />
+            </SettingsCard>
           ) : entries.length === 0 && !page?.nextCursor ? (
             <SettingsCard>
               <div className="px-6 py-8 text-center text-label text-secondary" data-testid="mcp-marketplace-empty">

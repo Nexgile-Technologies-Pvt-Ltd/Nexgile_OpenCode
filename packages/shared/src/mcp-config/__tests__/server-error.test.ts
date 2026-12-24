@@ -37,6 +37,11 @@ describe('summariseServerError', () => {
     ['unable to verify the first certificate', 'certificate'],
     ['spawn npx ENOENT', 'commandMissing'],
     ['HTTP 502 Bad Gateway', 'serverProblem'],
+    // The proxy's refusal read as "Your account does not have access to this server"
+    ['Proxy refused to open a tunnel: 403 Forbidden', 'blockedByPolicy'],
+    ['MCP error -32000: Connection closed', 'stopped'],
+    ['MCP error -32000: Connection closed\nnpm error 404 Not Found - GET https://registry.npmjs.org/x', 'stopped'],
+    ['MCP error -32000: Connection closed (spawn npx ENOENT)', 'commandMissing'],
   ])('maps %j to %j', (raw, key) => {
     expect(summariseServerError(raw)?.key).toBe(key as never)
   })

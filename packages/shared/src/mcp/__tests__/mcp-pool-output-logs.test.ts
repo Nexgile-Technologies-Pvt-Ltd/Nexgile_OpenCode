@@ -53,6 +53,16 @@ describe('McpClientPool → Output panel MCP channel', () => {
     expect(messages.join('\n')).not.toContain('fixture-secret-123');
   }, 20_000);
 
+  // The page said "Could not connect to this server" with "Connection closed" as all its details
+  test('a server that stops before it is ready: its error ends with what it said, without secrets', async () => {
+    const pool = new McpClientPool();
+    const script = 'console.error("starting"); console.error("api_key=fixture-secret-123 refused"); process.exit(3)';
+    const error = await pool.connect('stops', { type: 'stdio', command: 'node', args: ['-e', script] }).then(() => null, (e: Error) => e);
+    expect(error?.message).toContain('Connection closed\nstarting\n');
+    expect(error?.message).toContain('refused');
+    expect(error?.message).not.toContain('fixture-secret-123');
+  }, 20_000);
+
   test('logs a failed connection as an error', async () => {
     const pool = new McpClientPool();
     await expect(

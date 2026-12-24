@@ -538,7 +538,8 @@ export class McpClientPool {
         ...(this.onElicitation ? { onElicitation: (request, signal) => this.answerElicitation(slug, request, signal) } : {}),
       }));
     } catch (error) {
-      this.outputLog(slug, 'error', `Connection failed: ${errorMessage(error)}`);
+      // The first line: the server's own last words, if any, are in this log already
+      this.outputLog(slug, 'error', `Connection failed: ${errorMessage(error).split('\n')[0]}`);
       notifyObserver(o => o.failed?.({ pool: this, workspaceRootPath: this.workspaceRootPath, slug, error: errorMessage(error) }));
       throw error;
     }

@@ -27,6 +27,8 @@ export type ServerErrorKey =
   | 'timedOut'
   | 'certificate'
   | 'commandMissing'
+  | 'stopped'
+  | 'blockedByPolicy'
   | 'serverProblem'
   | 'unknown'
 
@@ -42,6 +44,20 @@ export const PLUGIN_SERVER_ERROR_KEYS: ReadonlySet<ServerErrorKey> = new Set(['n
  * causes are tested first.
  */
 const PATTERNS: { key: ServerErrorKey; matches: (text: string) => boolean }[] = [
+  {
+    // A proxy refused to pass the request on (a cloud workspace's network rules, a company's proxy): the server never
+    // saw it, so its 403 says nothing about the account.
+    key: 'blockedByPolicy',
+    matches: (text) =>
+      text.includes('x-nexgile-egress-reason') ||
+      text.includes('proxy response (403)') ||
+      text.includes('proxy refused to open a tunnel: 403'),
+  },
+  {
+    // A local server that ended before it answered. What it wrote to stderr follows and names codes of its own.
+    key: 'stopped',
+    matches: (text) => text.startsWith('mcp error -32000: connection closed') && !/\((executable not found|spawn |enoent)/.test(text),
+  },
   {
     // The one with a button attached, so it is worth naming precisely.
     key: 'unauthorized',

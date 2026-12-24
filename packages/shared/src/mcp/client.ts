@@ -17,6 +17,7 @@ import { DEFAULT_REQUEST_TIMEOUT_MSEC } from '@modelcontextprotocol/sdk/shared/p
 import { ElicitRequestSchema, ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { elicitationRequestOf, type ElicitationAnswer, type ElicitationRequest } from './elicitation.ts';
 import { appendOutputLog, createLineSplitter } from '../output-logs/store.ts';
+import { redactSecretsInText } from '../utils/redaction.ts';
 import type {
   GetPromptResult,
   ListPromptsResult,
@@ -178,6 +179,9 @@ const UNBOUNDED_REQUEST_TIMEOUT_MS = 2_147_483_647;
 
 /** How long a failed stdio start waits for the command's start-up error (Windows sends it late). */
 const SPAWN_ERROR_WAIT_MS = 250;
+/** How much of a failed server's stderr its error shows. */
+const LAST_WORDS_LINES = 8;
+const LAST_WORDS_LINE = 300;
 
 /** The structured content `withoutErrorStructuredContent` took off an error result, by the result it gave instead. */
 const takenOffStructuredContent = new WeakMap<object, unknown>();
@@ -283,6 +287,8 @@ export class CraftMcpClient implements PoolClient {
    * adds it to that error; that is what lets the app say the command is missing.
    */
   private spawnError: Error | null = null;
+  /** The last lines a stdio server wrote to stderr: why it stopped before it was ready. */
+  private lastWords: string[] = [];
   private spawnErrorSeen: (() => void) | null = null;
 
   /**
@@ -367,9 +373,11 @@ export class CraftMcpClient implements PoolClient {
       ...(logSource ? { stderr: 'pipe' as const } : {}),
     });
     if (logSource) {
-      const splitter = createLineSplitter((line) =>
-        appendOutputLog({ channel: 'mcp', level: 'info', source: logSource, message: `[stderr] ${line}` }),
-      );
+      this.lastWords = [];
+      const splitter = createLineSplitter((line) => {
+        appendOutputLog({ channel: 'mcp', level: 'info', source: logSource, message: `[stderr] ${line}` });
+        this.lastWords = [...this.lastWords, redactSecretsInText(line).slice(0, LAST_WORDS_LINE)].slice(-LAST_WORDS_LINES);
+      });
       stdio.stderr?.on('data', (chunk: Buffer | string) => splitter.write(chunk));
       stdio.stderr?.on('end', () => splitter.end());
     }
@@ -383,7 +391,7 @@ export class CraftMcpClient implements PoolClient {
     return stdio;
   }
 
-  /** A failed connect's error with the command's start-up error added, when there is one. */
+  /** A failed connect's error with the command's start-up error added, else with what the command said before it stopped. */
   private async withSpawnError(error: unknown): Promise<unknown> {
     if (!this.stdioSpec || !(error instanceof Error)) return error;
     if (!this.spawnError) {
@@ -396,6 +404,7 @@ export class CraftMcpClient implements PoolClient {
     }
     const spawn = this.spawnError?.message;
     if (spawn && !error.message.includes(spawn)) error.message = `${error.message} (${spawn})`;
+    else if (!spawn && this.lastWords.length > 0) error.message = `${error.message}\n${this.lastWords.join('\n')}`;
     return error;
   }
 

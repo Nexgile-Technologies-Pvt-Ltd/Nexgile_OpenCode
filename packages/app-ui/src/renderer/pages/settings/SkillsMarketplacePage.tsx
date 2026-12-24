@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@nexgile/ui'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { MarketplaceLoadFailed } from './MarketplaceLoadFailed'
 import { SettingsPage, SettingsSection, SettingsCard, SettingsSegmentedControl } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
@@ -467,6 +468,7 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
   const [page, setPage] = React.useState<MarketplacePage | null>(null)
   const [skills, setSkills] = React.useState<MarketplaceSkill[]>([])
   const [loading, setLoading] = React.useState(true)
+  const [loadFailed, setLoadFailed] = React.useState(false)
   const [loadingMore, setLoadingMore] = React.useState(false)
   const [refreshing, setRefreshing] = React.useState(false)
   const [hasToken, setHasToken] = React.useState(false)
@@ -548,6 +550,7 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
     if (!activeWorkspaceId || !catalogTab) return
     const request = ++requestRef.current
     setLoading(true)
+    setLoadFailed(false)
     try {
       const next = await window.electronAPI.searchSkillsMarketplace(activeWorkspaceId, {
         tab: catalogTab,
@@ -561,6 +564,7 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
       setHasToken(next.githubToken)
     } catch (error) {
       if (request !== requestRef.current) return
+      setLoadFailed(true)
       toast.error(t('skillsMarketplace.loadFailed'), { description: error instanceof Error ? error.message : String(error) })
     } finally {
       if (request === requestRef.current) setLoading(false)
@@ -798,6 +802,10 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
               <div className="flex items-center justify-center py-12">
                 <Spinner className="text-lg text-tertiary" />
               </div>
+            ) : loadFailed && skills.length === 0 ? (
+              <SettingsCard>
+                <MarketplaceLoadFailed message={t('skillsMarketplace.loadFailed')} onRetry={() => void refresh()} retrying={refreshing} />
+              </SettingsCard>
             ) : skills.length === 0 && !page?.nextCursor ? (
               <SettingsCard>
                 <div className="px-6 py-8 text-center text-label text-secondary" data-testid="skills-marketplace-empty">

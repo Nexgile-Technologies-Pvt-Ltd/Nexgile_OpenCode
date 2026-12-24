@@ -20,6 +20,7 @@
 
 // Shared infrastructure (toolMetadataStore, error capture, logging, config)
 import {
+  METADATA_FIELD_NAMES,
   DEBUG,
   DEBUG_FULL_BODIES,
   MAX_LOGGED_BODY_CHARS,
@@ -267,15 +268,13 @@ export function resolveToolCallName(name: string, tools: ToolPropertyNames | und
   return prefixed;
 }
 
-const METADATA_FIELDS: ReadonlySet<string> = new Set(['_displayName', '_intent']);
-
 /**
  * Whether a call names one of the metadata fields instead of a tool. Every tool's arguments start with `_displayName`,
  * and DeepSeek called `_displayName` itself, with nothing in it, beside the call it meant or alone. Pi answered "Tool
  * _displayName not found", the model saw that pattern in the chat and went on with it: 24 failed calls in one task.
  */
 export function isMetadataCall(name: string | undefined, tools: ToolPropertyNames | undefined): boolean {
-  return !!name && METADATA_FIELDS.has(name) && !!tools && tools.size > 0 && !tools.has(name);
+  return !!name && METADATA_FIELD_NAMES.has(name) && !!tools && tools.size > 0 && !tools.has(name);
 }
 
 /** What the model reads as the result of such a call when it made no other: Pi's "not found" did not stop it. */

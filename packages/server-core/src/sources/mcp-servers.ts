@@ -282,6 +282,7 @@ export class McpServersService {
     const mcp = source.config.mcp
     const transport = mcp?.transport ?? (mcp?.url ? 'http' : 'stdio')
     const signIn = signInOf(transport, mcp?.authType)
+    const host = transport !== 'stdio' && mcp?.url && URL.canParse(mcp.url) ? new URL(mcp.url).hostname : ''
     return {
       slug,
       name,
@@ -294,6 +295,7 @@ export class McpServersService {
       enabled: source.config.enabled,
       status,
       transport,
+      ...(host ? { host } : {}),
       toolCount: toolNames.length,
       enabledToolCount: toolNames.filter(name => !disabledTools.has(name)).length,
       promptCount: features?.prompts?.count ?? cache?.promptCount ?? 0,

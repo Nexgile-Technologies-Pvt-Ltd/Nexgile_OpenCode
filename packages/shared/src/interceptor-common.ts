@@ -527,3 +527,6 @@ export const intentSchema = {
   type: 'string',
   description: 'REQUIRED: Describe what you are trying to accomplish with this tool call (1-2 sentences)',
 };
+
+/** The two fields that the interceptor puts first into every tool's arguments. A call may name one instead of a tool. */
+export const METADATA_FIELD_NAMES: ReadonlySet<string> = new Set(['_displayName', '_intent']);

@@ -54,6 +54,8 @@ export interface McpServerRow {
   enabled: boolean
   status: McpServerStatus
   transport: 'stdio' | 'http' | 'sse'
+  /** The host of a remote server: a cloud workspace's network rules may refuse it. */
+  host?: string
   toolCount: number
   /** Tools offered to the model: `toolCount` less the ones left out of the prompt (MCP-05). */
   enabledToolCount: number
