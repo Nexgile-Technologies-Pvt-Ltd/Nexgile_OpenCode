@@ -3741,6 +3741,7 @@ export class ThreadRunner {
             asked: thread.task,
             doneWhen: thread.doneWhen,
             ...(person?.kind === 'user_message' ? { personMessage: personMessageText(person, 'thread') } : {}),
+            ...(current.personSaid?.length ? { said: current.personSaid.map(words => words.text) } : {}),
             files: changes.files,
             diff: changes.diff,
           }, base.folder)
