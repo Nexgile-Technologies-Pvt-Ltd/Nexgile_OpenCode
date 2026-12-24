@@ -274,8 +274,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threadsConnection
       <header className="relative flex h-12 shrink-0 items-center gap-1 border-b border-subtle pr-2 pl-4 in-data-compact:h-auto in-data-compact:min-h-12 in-data-compact:flex-wrap in-data-compact:justify-end in-data-compact:py-1">
         <ThreadColorStripe color={thread.color} />
         {/* Filling the page, the way back to the project chat is spelled out, not only ⤡. */}
-        {expanded && onToggleExpand && (
-          <Button size="sm" variant="ghost" className="-ml-2 mr-1 shrink-0" onClick={onToggleExpand} data-testid="thread-pane-back-to-project">
+        {expanded && (
+          <Button size="sm" variant="ghost" className="-ml-2 mr-1 shrink-0" onClick={onToggleExpand ?? onClose} data-testid="thread-pane-back-to-project">
             <ArrowLeft className="size-3.5" aria-hidden="true" />
             {t('threads.pane.back')}
           </Button>

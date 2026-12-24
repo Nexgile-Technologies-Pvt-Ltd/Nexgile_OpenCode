@@ -213,7 +213,8 @@ interface ThreadsPanelProps {
   /** A new chat in the project (New session in {project}); absent while the project is archived. */
   onNewChat?: () => void
   expanded: boolean
-  onToggleExpand: () => void
+  /** Absent where the panel always fills the page (a phone) */
+  onToggleExpand?: () => void
   onClose: () => void
 }
 
@@ -360,15 +361,17 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
             )}
           </StyledDropdownMenuContent>
         </DropdownMenu>
-        <IconButton
-          tooltipSide="bottom"
-          size="md"
-          aria-label={t(expanded ? 'projectWorkspace.collapse' : 'projectWorkspace.expand')}
-          tooltip
-          icon={expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-          onClick={onToggleExpand}
-          data-testid="threads-panel-expand"
-        />
+        {onToggleExpand && (
+          <IconButton
+            tooltipSide="bottom"
+            size="md"
+            aria-label={t(expanded ? 'projectWorkspace.collapse' : 'projectWorkspace.expand')}
+            tooltip
+            icon={expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+            onClick={onToggleExpand}
+            data-testid="threads-panel-expand"
+          />
+        )}
         <IconButton tooltipSide="bottom" size="md" aria-label={t('common.close')} tooltip icon={<X className="size-4" />} onClick={onClose} data-testid="threads-panel-close" />
       </header>
       {searching && (

@@ -37,6 +37,9 @@ function savedWidth(key: string): number | null {
   }
 }
 
+/** Whether a row is too narrow for the chat and a panel beside each other (0: not measured yet). */
+export const rowTooNarrow = (rowWidth: number): boolean => rowWidth > 0 && rowWidth < PROJECT_PANEL_MIN_WIDTH + PROJECT_CHAT_MIN_WIDTH
+
 /** The panel's width the person dragged it to (null: the default), and its setter. */
 export function useProjectPanelWidth(key: string = PANEL_WIDTH_KEY) {
   const [width, setWidth] = useState<number | null>(() => savedWidth(key))

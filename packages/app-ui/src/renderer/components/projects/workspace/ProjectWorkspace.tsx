@@ -11,7 +11,9 @@
  *   project's Artifacts (ART-25: the gallery's cards with a thread filter), one artifact (its side
  *   panel: an artifact card anywhere on the page opens there), the scheduled tasks, the `/btw` side
  *   questions, or Compare side by side. It can fill the page
- *   (Expand) and closes with ✕; a thread's card or link in the chat opens the thread in it.
+ *   (Expand) and closes with ✕; a thread's card or link in the chat opens the thread in it. Where the
+ *   chat and a panel do not fit side by side (a phone, the editor open beside the project), it fills
+ *   the page until it is closed.
  * - Settings open as a pop-up (`ProjectSettingsDialog`).
  * - A thread's browser opens at the right of the thread's chat, and the panel widens for both: most
  *   of the page, the project chat keeping its least. Where the page has no room for the project chat
@@ -113,6 +115,7 @@ import {
   THREAD_BROWSER_PANEL_MIN_WIDTH,
   ProjectPanelSash,
   browserPanelWidth,
+  rowTooNarrow,
   useProjectPanelWidth,
 } from './ProjectPanelSash'
 
@@ -369,7 +372,10 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const [keptChat, setKeptChat] = useState(false)
   useEffect(() => { if (!threadBrowserOpen) setKeptChat(false) }, [threadBrowserOpen, paneThread?.id])
   const browserFills = threadBrowserOpen && !roomBeside && !keptChat
-  const fill = expanded || !!compared || browserFills
+  // Not enough room for the chat and a panel side by side (a phone, or the editor open beside the project): the panel
+  // takes the chat's place until it is closed
+  const narrow = rowTooNarrow(rowWidth)
+  const fill = expanded || !!compared || browserFills || narrow
   const browserBeside = threadBrowserOpen && roomBeside && !fill
   const toggleThreadExpand = useCallback(() => {
     if (!fill) {
@@ -393,14 +399,16 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     <div className="flex h-full min-h-0 flex-col" data-testid={testId}>
       <header className="flex h-12 shrink-0 items-center gap-1 border-b border-separator pr-2 pl-4">
         <h2 className="min-w-0 flex-1 truncate text-label font-medium text-foreground">{title}</h2>
-        <IconButton
-          tooltipSide="bottom"
-          size="md"
-          aria-label={t(expanded ? 'projectWorkspace.collapse' : 'projectWorkspace.expand')}
-          tooltip
-          icon={expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
-          onClick={() => setExpanded(on => !on)}
-        />
+        {!narrow && (
+          <IconButton
+            tooltipSide="bottom"
+            size="md"
+            aria-label={t(expanded ? 'projectWorkspace.collapse' : 'projectWorkspace.expand')}
+            tooltip
+            icon={expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+            onClick={() => setExpanded(on => !on)}
+          />
+        )}
         <IconButton tooltipSide="bottom" size="md" aria-label={t('common.close')} tooltip icon={<X className="size-4" />} onClick={closePanel} data-testid="project-panel-close" />
       </header>
       <div className="relative min-h-0 flex-1 space-y-4 overflow-y-auto p-4">{children}</div>
@@ -430,7 +438,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         onClose={closePanel}
         onBackToList={backToList}
         expanded={fill}
-        onToggleExpand={toggleThreadExpand}
+        onToggleExpand={narrow ? undefined : toggleThreadExpand}
         onStop={(threadId) => stopThread(workspaceId, slug, threadId, t)}
       />
     )
@@ -446,7 +454,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         onOpenChat={(id) => navigate(routes.view.allSessions(id))}
         onNewChat={archived ? undefined : () => { void newChat() }}
         expanded={expanded}
-        onToggleExpand={() => setExpanded(on => !on)}
+        onToggleExpand={narrow ? undefined : () => setExpanded(on => !on)}
         onClose={closePanel}
       />
     )
