@@ -144,6 +144,8 @@ function objectStorageCases(ctx: GateContext): GateResult {
 }
 
 const ISOLATION = /isolation/i
+/** Cloud CI's `stack` job, or the jobs it is divided over: `stack (1/4)` and so on. */
+export const STACK_JOB = /^stack(?: \(\d+\/\d+\))?$/
 
 export const CHECKS: readonly GateCheck[] = [
   {
@@ -153,8 +155,8 @@ export const CHECKS: readonly GateCheck[] = [
   },
   {
     id: 'G02', title: 'The last 10 Cloud CI runs on main passed', products: BOTH, from: 'closed-beta', issues: ['OPS-03', 'FND-02', 'WEB-11'], kind: 'auto',
-    how: 'GitHub: the last 10 completed `cloud-ci.yml` push runs on `main` succeeded, each with the `stack` job and the WEB-11 end-to-end job',
-    run: (ctx) => lastRunsPassed(ctx, 'cloud-ci.yml', 10, [{ label: 'stack', name: /^stack$/ }, { label: 'WEB-11 end-to-end', name: /Web end-to-end/ }]),
+    how: 'GitHub: the last 10 completed `cloud-ci.yml` push runs on `main` succeeded, each with the `stack` jobs and the WEB-11 end-to-end job',
+    run: (ctx) => lastRunsPassed(ctx, 'cloud-ci.yml', 10, [{ label: 'stack', name: STACK_JOB }, { label: 'WEB-11 end-to-end', name: /Web end-to-end/ }]),
   },
   {
     id: 'G03', title: 'The nightly drift check passed for 7 nights', products: BOTH, from: 'closed-beta', issues: ['OPS-02', 'OPS-03'], kind: 'auto',
@@ -233,11 +235,11 @@ export const CHECKS: readonly GateCheck[] = [
   },
   {
     id: 'G15', title: 'Deletion and export tested, retention running, logs clean', products: BOTH, from: 'closed-beta', issues: ['OPS-07'], kind: 'auto',
-    how: 'Cloud CI\'s `stack` job (OPS-07\'s deletion and export integration tests, and the log scan) passed on `main`; the retention job ran within 2 h; `docs/runbooks/data-breach.md` no longer says the deadlines are not yet confirmed',
+    how: 'Cloud CI\'s `stack` jobs (OPS-07\'s deletion and export integration tests, and the log scan) passed on `main`; the retention job ran within 2 h; `docs/runbooks/data-breach.md` no longer says the deadlines are not yet confirmed',
     deferred: [{ section: 'A', what: 'the staging export' }],
     run: async (ctx) =>
       allOf([
-        await latestJobPassed(ctx, 'cloud-ci.yml', /^stack$/, "Cloud CI's stack job (deletion and export tests, log scan)"),
+        await latestJobPassed(ctx, 'cloud-ci.yml', STACK_JOB, "Cloud CI's stack jobs (deletion and export tests, log scan)"),
         ranWithin(ctx, 'retentionJobLastRunAt', 'the retention job', 120),
         fileHolds(ctx, 'docs/runbooks/data-breach.md', 'OPS-07', /deadlines not yet confirmed/i, 'the notification deadlines are not yet confirmed by counsel'),
       ]),

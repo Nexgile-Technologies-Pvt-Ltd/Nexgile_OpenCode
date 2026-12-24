@@ -1,10 +1,13 @@
 /**
- * `bun run test:platform`: the database integration tests (`*.integration.ts`) of the platform packages, one file
- * at a time, against TEST_DATABASE_URL (an admin URL of a PostgreSQL 16 server; docs/cloud/database.md).
+ * `bun run test:platform`: the database integration tests (`*.integration.ts`) of the platform packages, each file in a
+ * process and a database of its own, against TEST_DATABASE_URL (an admin URL of a PostgreSQL 16 server; docs/cloud/database.md).
  *
  *   TEST_DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun run test:platform
  *   bun scripts/run-platform-integration-tests.ts --list      print the files it would run
  *   bun scripts/run-platform-integration-tests.ts <filter>    only files whose path contains <filter>
+ *   ... --jobs=3       three files at a time (one without it), quicker on a machine of your own; a file's output is
+ *                      printed once it is done, and a test that measures a time can fail beside others
+ *   ... --shard=1/4    every fourth file, from the first, to divide the files over four machines
  *
  * Each file runs as `bun test ./<file>` (the leading `./` is needed: on Bun 1.3.10 a bare path is read as a name
  * filter) with this process's environment. Afterwards the captured output is searched for database passwords
@@ -53,6 +56,24 @@ export function findIntegrationTests(root = ROOT, folders = PLATFORM_TEST_FOLDER
     if (existsSync(dir)) walk(dir)
   }
   return found.sort()
+}
+
+/** The value of `--<name>=` in `args`, or undefined. */
+const option = (args: string[], name: string): string | undefined => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
+
+/** The files of `--shard=<i>/<n>`: every nth from the ith, so that neighbours, which take about as long, go to different shards. */
+export function shardOf(files: string[], shard: string | undefined): string[] {
+  if (shard === undefined) return files
+  const [, i, n] = /^(\d+)\/(\d+)$/.exec(shard)?.map(Number) ?? []
+  if (!i || !n || i > n) throw new Error(`--shard is <i>/<n>, from 1/n to n/n; got ${JSON.stringify(shard)}`)
+  return files.filter((_, at) => at % n === i - 1)
+}
+
+/** How many files run at a time: `--jobs=<n>`, else one. */
+export function jobsOf(jobs: string | undefined): number {
+  if (jobs === undefined) return 1
+  if (!/^[1-9]\d?$/.test(jobs)) throw new Error(`--jobs is a number from 1 to 99; got ${JSON.stringify(jobs)}`)
+  return Number(jobs)
 }
 
 /** Passwords that must never appear in test output: the local one and each database URL's in `env`. */
@@ -111,7 +132,8 @@ interface FileResult {
   ms: number
 }
 
-async function runFile(file: string, sink: string[], env: Record<string, string | undefined>): Promise<FileResult> {
+/** Runs one file. Its output goes to this process's as it comes, or with `whole` in one piece once the file is done. */
+async function runFile(file: string, sink: string[], env: Record<string, string | undefined>, whole = false): Promise<FileResult> {
   const started = performance.now()
   const proc = Bun.spawn([process.execPath, 'test', `./${file}`], { cwd: ROOT, env, stdout: 'pipe', stderr: 'pipe' })
   let output = ''
@@ -120,11 +142,12 @@ async function runFile(file: string, sink: string[], env: Record<string, string 
     for await (const chunk of stream) {
       const text = decoder.decode(chunk, { stream: true })
       output += text
-      out.write(text)
+      if (!whole) out.write(text)
     }
   }
   await Promise.all([pump(proc.stdout, process.stdout), pump(proc.stderr, process.stderr)])
   const code = await proc.exited
+  if (whole) process.stdout.write(`\n== ${file}\n${output}`)
   sink.push(output)
   const count = (word: string) => Number(new RegExp(`^\\s*(\\d+) ${word}$`, 'm').exec(output)?.[1] ?? 0)
   return { file, code, pass: count('pass'), fail: count('fail'), ms: performance.now() - started }
@@ -132,7 +155,8 @@ async function runFile(file: string, sink: string[], env: Record<string, string 
 
 export async function main(args: string[], env: Record<string, string | undefined> = process.env): Promise<number> {
   const filter = args.find((a) => !a.startsWith('-'))
-  const files = findIntegrationTests().filter((f) => !filter || f.includes(filter))
+  const files = shardOf(findIntegrationTests().filter((f) => !filter || f.includes(filter)), option(args, 'shard'))
+  const jobs = jobsOf(option(args, 'jobs'))
   if (args.includes('--list')) {
     for (const f of files) console.log(f)
     return 0
@@ -154,10 +178,14 @@ export async function main(args: string[], env: Record<string, string | undefine
   let guarded: string[] = []
   let logCheck: FileResult | null = null
   try {
-    for (const file of files) {
-      console.log(`\n== ${file}`)
-      results.push(await runFile(file, outputs, { ...process.env, [SECRET_GUARD_FILE_VAR]: guardFile, [LOG_CAPTURE_FILE_VAR]: logFile, [TRACE_CAPTURE_FILE_VAR]: traceFile }))
+    const waiting = files.entries()
+    const work = async () => {
+      for (const [at, file] of waiting) {
+        if (jobs === 1) console.log(`\n== ${file}`)
+        results[at] = await runFile(file, outputs, { ...process.env, [SECRET_GUARD_FILE_VAR]: guardFile, [LOG_CAPTURE_FILE_VAR]: logFile, [TRACE_CAPTURE_FILE_VAR]: traceFile }, jobs > 1)
+      }
     }
+    await Promise.all(Array.from({ length: jobs }, work))
     guarded = readGuardedValues(guardFile)
     if (existsSync(logFile)) {
       console.log(`\n== ${LOGGING_TEST} (every log line the suite wrote, OPS-04)`)

@@ -154,11 +154,13 @@ export async function latestJobPassed(ctx: GateContext, workflow: string, job: R
   if (!got.ok) return got.result
   for (const run of got.runs.filter((r) => r.conclusion !== 'cancelled').slice(0, 20)) {
     const list = await runJobs(ctx, run)
-    const found = list?.filter((j) => job.test(j.name) && j.conclusion !== 'skipped' && j.conclusion !== 'cancelled') ?? []
-    if (found.length === 0) continue
+    const all = list?.filter((j) => job.test(j.name)) ?? []
+    const found = all.filter((j) => j.conclusion !== 'skipped' && j.conclusion !== 'cancelled')
+    // GitHub calls a job that reached its time limit cancelled: the others of the same work do not stand for it
+    if (found.length === 0 || (found.length < all.length && found.every((j) => j.conclusion === 'success'))) continue
     return found.every((j) => j.conclusion === 'success')
       ? pass(`${label} passed on main (run ${run.run_number})`, found[0]!.html_url ?? run.html_url)
-      : fail(`${label} ${found.map((j) => j.conclusion).join(', ')} on main (run ${run.run_number})`, found[0]!.html_url ?? run.html_url)
+      : fail(`${label} ${found.filter((j) => j.conclusion !== 'success').map((j) => j.conclusion).join(', ')} on main (run ${run.run_number})`, found[0]!.html_url ?? run.html_url)
   }
   return unknown(`${label}: no completed ${workflow} run on main has the job`)
 }

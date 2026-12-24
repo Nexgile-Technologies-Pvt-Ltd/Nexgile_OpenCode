@@ -4,7 +4,7 @@
  * it, with a detail naming what is wrong. Without a source, every row that reads it is "unknown", never "pass".
  */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { CHECKS } from '../gate'
+import { CHECKS, STACK_JOB } from '../gate'
 import type { RunReport } from '../check'
 import type { Outcome, Product } from '../types'
 import { dayAgo, METRICS_URL, offlineFetch, outcomes, passingWorld, REPO, removeRepos, runWorld, SOURCES_ENV, STATUS_URL, writeRepo, type World } from './world'
@@ -208,8 +208,8 @@ const BREAKS: Break[] = [
     mutate: (w) => edit(w, 'docs/runbooks/data-breach.md', (t) => `${t}\nThe notification deadlines not yet confirmed by counsel.\n`),
   },
   {
-    row: 'G15', what: "the stack job failed on main's newest run", detail: /Cloud CI's stack job .* failure on main \(run 512\)/,
-    mutate: (w) => (mainPushes(w)[0]!.jobs.find((j) => j.name === 'stack')!.conclusion = 'failure'),
+    row: 'G15', what: "a stack job failed on main's newest run", detail: /Cloud CI's stack jobs .* failure on main \(run 512\)/,
+    mutate: (w) => (mainPushes(w)[0]!.jobs.find((j) => j.name === 'stack (2/4)')!.conclusion = 'failure'),
     also: { cloud: ['G02'], specs: ['G02'] },
   },
   {
@@ -505,6 +505,19 @@ describe('what the rows read', () => {
     world.status.betaAllowlist = false
     expect(outcomes((await runWorld(world, { product: 'cloud', stage: 'open-beta' })).report).G18).toBe('fail')
     expect(outcomes((await runWorld(world, { product: 'cloud', stage: 'ga' })).report).G18).toBe('pass')
+  })
+
+  test('the stack job is found whole and divided, and no other job is taken for it', () => {
+    const names = ['stack', 'stack (1/4)', 'stack (4/4)', 'web-e2e / Web end-to-end, stack (chromium 1/4)', 'stack-other']
+    expect(names.filter((name) => STACK_JOB.test(name))).toEqual(['stack', 'stack (1/4)', 'stack (4/4)'])
+  })
+
+  test('G15 takes no stack jobs for passed of which one reached its time limit, which GitHub calls cancelled', async () => {
+    const world = passingWorld()
+    for (const run of mainPushes(world)) run.jobs.find((j) => j.name === 'stack (3/4)')!.conclusion = 'cancelled'
+    const { report } = await runWorld(world, { product: 'cloud', stage: 'closed-beta' })
+    const row = report.rows.find((r) => r.id === 'G15')!
+    expect([row.outcome, row.detail]).toEqual(['unknown', expect.stringContaining('no completed cloud-ci.yml run on main has the job')])
   })
 
   test('G04 also accepts the ruleset fallback of OPS-03 step 6', async () => {

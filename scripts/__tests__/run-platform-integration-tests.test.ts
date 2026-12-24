@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { findIntegrationTests, keepCaptures, KEPT_CAPTURE_DIR, leakedSecrets, LOG_CAPTURE_FILE_VAR, PLATFORM_TEST_FOLDERS, readGuardedValues, ROOT, SECRET_GUARD_FILE_VAR, secretsToFind, TRACE_CAPTURE_FILE_VAR } from '../run-platform-integration-tests.ts'
+import { findIntegrationTests, jobsOf, keepCaptures, KEPT_CAPTURE_DIR, leakedSecrets, LOG_CAPTURE_FILE_VAR, PLATFORM_TEST_FOLDERS, readGuardedValues, ROOT, SECRET_GUARD_FILE_VAR, secretsToFind, shardOf, TRACE_CAPTURE_FILE_VAR } from '../run-platform-integration-tests.ts'
 import { SECRET_GUARD_FILE_VAR as HELPER_VAR } from '../../apps/platform-api/test/helpers/secret-guard.ts'
 import { LOG_CAPTURE_FILE_VAR as LOGGER_VAR } from '../../apps/platform-api/src/observability/logger.ts'
 import { TRACE_CAPTURE_FILE_VAR as TRACER_VAR } from '../../apps/platform-api/src/observability/tracing.ts'
@@ -46,6 +46,22 @@ describe('test:platform runner', () => {
     const r = await run({}, ['--list'])
     expect(r.code).toBe(0)
     expect(r.stdout.trim().split('\n')).toEqual(findIntegrationTests())
+  })
+
+  test('--shard: each file is in exactly one shard; anything else than i/n is refused', async () => {
+    const files = findIntegrationTests()
+    const shards = ['1/3', '2/3', '3/3'].map((shard) => shardOf(files, shard))
+    expect(shards.flat().sort()).toEqual(files)
+    expect(Math.max(...shards.map((s) => s.length)) - Math.min(...shards.map((s) => s.length))).toBeLessThanOrEqual(1)
+    expect(shardOf(files, undefined)).toEqual(files)
+    for (const shard of ['0/2', '3/2', '1', '', 'a/b', '1/0']) expect(() => shardOf(files, shard)).toThrow('--shard is <i>/<n>')
+    const listed = await run({}, ['--list', '--shard=2/3'])
+    expect(listed.stdout.trim().split('\n')).toEqual(shards[1]!)
+  })
+
+  test('--jobs: one file at a time without it; anything but a number is refused', () => {
+    expect([jobsOf(undefined), jobsOf('1'), jobsOf('3')]).toEqual([1, 1, 3])
+    for (const jobs of ['0', '-1', '1.5', '', 'all']) expect(() => jobsOf(jobs)).toThrow('--jobs is a number')
   })
 
   test('looks for the local password and the password of each database URL', () => {
