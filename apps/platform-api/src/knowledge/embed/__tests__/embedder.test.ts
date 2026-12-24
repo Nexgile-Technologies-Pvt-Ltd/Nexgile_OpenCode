@@ -244,6 +244,8 @@ test('free memory: what the machine has available, or what is left of the contai
   expect(freeMemoryBytes(files(mem), never)).toBe(2_000_000 * 1024)
   expect(freeMemoryBytes(files({ ...mem, '/sys/fs/cgroup/memory.max': 'max\n', '/sys/fs/cgroup/memory.current': '5000\n' }), never)).toBe(2_000_000 * 1024)
   expect(freeMemoryBytes(files({ ...mem, '/sys/fs/cgroup/memory.max': '1000000000\n', '/sys/fs/cgroup/memory.current': '900000000\n', '/sys/fs/cgroup/memory.stat': 'anon 1\ninactive_file 50000000\n' }), never)).toBe(150_000_000)
+  // a file that was read twice is cache as well, but for the program that runs
+  expect(freeMemoryBytes(files({ ...mem, '/sys/fs/cgroup/memory.max': '1000000000\n', '/sys/fs/cgroup/memory.current': '900000000\n', '/sys/fs/cgroup/memory.stat': 'anon 1\nfile_mapped 20000000\ninactive_file 50000000\nactive_file 70000000\n' }), never)).toBe(200_000_000)
   expect(freeMemoryBytes(files({}), () => 7)).toBe(7)
 })
 

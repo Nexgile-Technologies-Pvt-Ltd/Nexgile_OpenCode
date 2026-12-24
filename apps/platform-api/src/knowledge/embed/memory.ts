@@ -34,6 +34,9 @@ export function freeMemoryBytes(read: (path: string) => string = (path) => readF
   const limit = Number.parseInt(text('/sys/fs/cgroup/memory.max'), 10) // `max` is no number: no limit
   const used = Number.parseInt(text('/sys/fs/cgroup/memory.current'), 10)
   if (!Number.isFinite(limit) || !Number.isFinite(used)) return free
-  const files = /^inactive_file (\d+)/m.exec(text('/sys/fs/cgroup/memory.stat'))
-  return Math.min(free, Math.max(0, limit - used + Number(files?.[1] ?? 0)))
+  const stat = text('/sys/fs/cgroup/memory.stat')
+  const said = (name: string) => Number(new RegExp(`^${name} (\\d+)`, 'm').exec(stat)?.[1] ?? 0)
+  // The file cache can be dropped, a file that was read twice (`active`) too, but not the program that runs
+  const files = Math.max(0, said('inactive_file') + said('active_file') - said('file_mapped'))
+  return Math.min(free, Math.max(0, limit - used + files))
 }

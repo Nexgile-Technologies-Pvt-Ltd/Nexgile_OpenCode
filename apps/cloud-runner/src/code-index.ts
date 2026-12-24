@@ -45,12 +45,13 @@ import {
   type RepoCodeIndexesOptions,
 } from '@nexgile/server-core/services/code-index'
 import { provideHostedCode } from '@nexgile/server-core/services/chat-context'
+import { cgroupFreeMb, cgroupLimitMb } from '@nexgile/server-core/services/code-graph'
 import { configureCodebaseIndexes, indexCacheFileName, type FolderChoice, type WalkLimits } from '@nexgile/shared/codebase-index'
 import type { CodePage } from '@nexgile/shared/codebase-index/charset'
 import type { Submodule } from '@nexgile/shared/codebase-index/git-pointers'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent } from './log.ts'
-import { CGROUP_ROOT, readCgroupNumber } from './telemetry/metrics.ts'
+import { CGROUP_ROOT } from './telemetry/metrics.ts'
 
 /** The folder of the index worktrees, inside the workspace root. */
 export const CODE_INDEX_FOLDER = '.index'
@@ -113,11 +114,14 @@ export function codeIndexRootsOf(
   }))
 }
 
-/** Whether the runner's cgroup is near its memory limit (false where there is no limit or no cgroup v2). */
+/**
+ * Whether the runner's cgroup is near its memory limit (false where there is no limit). Files that the kernel keeps in memory
+ * do not count: it drops them when it needs the room, and after the clone of a large repository they fill all there is.
+ */
 export function memoryNearLimit(cgroupRoot = CGROUP_ROOT, read?: (path: string) => string): boolean {
-  const current = readCgroupNumber(join(cgroupRoot, 'memory.current'), read)
-  const max = readCgroupNumber(join(cgroupRoot, 'memory.max'), read)
-  return current !== null && max !== null && max > 0 && current / max >= CODE_INDEX_MEMORY_PAUSE_RATIO
+  const free = cgroupFreeMb(cgroupRoot, read)
+  const max = cgroupLimitMb(cgroupRoot, read)
+  return free !== null && max !== null && max > 0 && 1 - free / max >= CODE_INDEX_MEMORY_PAUSE_RATIO
 }
 
 export interface RunnerCodeIndexOptions {

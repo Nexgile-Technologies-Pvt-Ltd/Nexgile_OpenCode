@@ -160,10 +160,13 @@ describe('where the index lives', () => {
   })
 
   it('pauses near the memory limit only when the cgroup says so', () => {
-    const files = (current: string, max: string) => (path: string) => (path.endsWith('memory.current') ? current : max)
+    const files = (current: string, max: string, stat = '') => (path: string) => (path.endsWith('memory.current') ? current : path.endsWith('memory.stat') ? stat : max)
     expect(memoryNearLimit('/cg', files('950', '1000'))).toBe(true)
     expect(memoryNearLimit('/cg', files('899', '1000'))).toBe(false)
     expect(memoryNearLimit('/cg', files('950', 'max'))).toBe(false)
+    // the files of a clone fill what is left, and are dropped when the room is needed
+    expect(memoryNearLimit('/cg', files('990', '1000', 'anon 300\nfile_mapped 40\ninactive_file 400\nactive_file 250\n'))).toBe(false)
+    expect(memoryNearLimit('/cg', files('990', '1000', 'anon 900\nfile_mapped 40\ninactive_file 50\nactive_file 30\n'))).toBe(true)
     expect(memoryNearLimit('/cg', () => { throw new Error('ENOENT') })).toBe(false)
   })
 })
