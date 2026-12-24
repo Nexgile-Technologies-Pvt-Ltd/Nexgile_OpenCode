@@ -47,7 +47,8 @@ through it. A fragment (`<include>`) counts for the statement that includes it, 
 an `<if>`. A table's name that is only known when the program runs (`order_${year}`) is not found.
 
 What a **Protobuf** file declares is used through the code that is made of it, in each language another. Type the name of a
-message, an enumeration, one of its values (`net.Subscription.State.ACTIVE`), a service or a routine, or the path of the file:
+message, an enumeration, one of its values (`net.Subscription.State.ACTIVE`, or `Subscription.ACTIVE` as Python and C++ write it), a
+service or a routine, or the path of the file:
 
 - the Go made of the file (`orders.pb.go`) counts as a second place where the thing is declared, so its uses are the message's; what
   stands in the made file itself is not listed;

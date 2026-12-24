@@ -78,6 +78,9 @@ const isTest = file => TEST_FILE.test(file) || TEST_FOLDER.test(file)
 const lower = text => text.toLowerCase()
 /** `PAYROLL::READ-EMP` and `hr/pay.employees` as one way of writing it. */
 const plain = name => lower(name).replaceAll('::', '.')
+/** Where a value of an enumeration goes by what the enumeration is in: `Subscription.ACTIVE` of `Subscription.State.ACTIVE`. */
+const VALUES_BESIDE = new Set(['protobuf', 'c', 'cpp', 'objc'])
+const besideItsEnum = name => name.replace(/[^.]+\.([^.]+)$/, '$1')
 const short = text => (text.length > MAX_NAME ? `${text.slice(0, MAX_NAME - 1)}…` : text)
 /** The engine writes a routine's number of arguments behind its name. */
 const withoutCount = name => name.replace(/\/\d+$/, '')
@@ -198,7 +201,8 @@ function reader({ graph, db }, view, hiddenFiles) {
     let found = thingsOf(byName(text))
     if (found.length === 0 && text.includes('/')) found = thingsOf(db.prepare("SELECT id FROM nodes WHERE kind = 'file' AND file_path = ?").all(text).map(row => row.id))
     if (found.length === 0 && tail && tail !== wanted) {
-      found = thingsOf(byName(tail)).filter(node => plain(node.qualifiedName) === wanted || plain(node.qualifiedName).endsWith(`.${wanted}`))
+      const isSo = name => name === wanted || name.endsWith(`.${wanted}`)
+      found = thingsOf(byName(tail)).filter(node => isSo(plain(node.qualifiedName)) || (VALUES_BESIDE.has(node.language) && node.kind === 'enum_member' && isSo(besideItsEnum(plain(node.qualifiedName)))))
     }
     // `user` is not `User`, unless nothing is written like that
     const last = text.split(/::|\./).pop()

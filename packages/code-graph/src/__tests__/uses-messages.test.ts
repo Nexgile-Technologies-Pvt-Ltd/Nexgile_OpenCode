@@ -202,6 +202,15 @@ describe.skipIf(!hasNode)('what uses a Protobuf file', () => {
     expect(lines(inactive!)).toEqual([])
   }, 60_000)
 
+  it('a value goes by the message its enumeration is in, as Protobuf, Python and C++ write it', async () => {
+    const found = await uses({ symbol: 'Subscription.ACTIVE' }, { symbol: 'net.Subscription.ACTIVE' }, { symbol: 'net::Subscription::ACTIVE' }, { symbol: 'Subscriber.ACTIVE' })
+    for (const one of found.slice(0, 3)) {
+      expect(one.target).toMatchObject({ what: 'enum_member', file: 'net/protos/subscriber.proto' })
+      expect(lines(one)).toEqual(['uses Allowed net/go/access/check.go:6', 'uses allowed net/python/processor.py:13', 'uses send net/c/client.cpp:5'])
+    }
+    expect(found[3]!.target).toBeNull()
+  }, 60_000)
+
   it('a service and its routine; a type with a routine of the same name offers something else', async () => {
     const [service, add] = await uses({ symbol: 'SubscriberStore' }, { symbol: 'net.SubscriberStore.Add' })
     expect(lines(service!)).toEqual(['calls run net/python/main.py:5', 'uses run net/python/main.py:6'])
