@@ -55,7 +55,7 @@ describe('refusalEnd', () => {
     expect(refusalEnd(new ApiError('quota_exceeded'))).toEqual({ status: 'skipped', skippedReason: 'quota_exceeded', errorCode: null })
     expect(refusalEnd(new ApiError('rate_limited')).skippedReason).toBe('quota_exceeded')
     expect(refusalEnd(new ApiError('feature_disabled'))).toEqual({ status: 'skipped', skippedReason: 'feature_disabled', errorCode: null })
-    expect(refusalEnd(new ApiError('run_as_no_access'))).toEqual({ status: 'skipped', skippedReason: 'run_as_no_access', errorCode: null })
+    expect(refusalEnd(new ApiError('run_as_no_access'))).toEqual({ status: 'skipped', skippedReason: 'no_workspace', errorCode: null })
     expect(refusalEnd(new ApiError('forbidden'))).toEqual({ status: 'skipped', skippedReason: 'not_permitted', errorCode: null })
     for (const code of ['validation_failed', 'invalid_action', 'not_found'] as const) expect(refusalEnd(new ApiError(code))).toEqual({ status: 'failed', errorCode: 'invalid_action' })
     expect(refusalEnd(new ApiError('job_running'))).toEqual({ status: 'failed', errorCode: 'job_running' })

@@ -144,7 +144,8 @@ An automation has one action.
     `action.specId` or `action.target`), as its runs could only fail.
   - A document that the job cannot work on starts no run: a product, system design or feature document belongs to no
     spec, and only Refine works on a steering document.
-- **Start a cloud task**: a task in the project's cloud workspace, the same as [Run in cloud](run-in-cloud.md). With a
+- **Start a cloud task**: a task in the cloud workspace of the person it runs as that holds a repository of the project (the
+  one used last if there are several), the same as [Run in cloud](run-in-cloud.md). With a
   work item trigger it can work on the work item that fired it. It opens a pull request only when the restrictions
   allow it, and it never merges one: merging stays with people.
 - **Send a webhook** (Admins and Owners only): a `POST` or `PUT` to an `https` address whose host is in the allowed
@@ -632,6 +633,7 @@ webhook's endpoint answered. Runs are kept for 90 days.
 | The push changed no file that a document's code links point at | The trigger runs only for pushes that change a linked file. | Nothing: the next push that changes one runs it. Untick the setting to run on every push. |
 | Your organisation's automations reached their runs for the last hour | The organisation's runs per hour (120 by default) were used. | Runs start again as the hour moves on. |
 | The person this automation runs as, or its restrictions, do not allow this action | The run-as person's role or the restrictions do not cover the action. | Ask an Admin to change the restrictions, or choose another person. |
+| The person this automation runs as has no cloud workspace that holds a repository of this project | A cloud task runs in a workspace of theirs, as its owner or an editor. | They create a cloud workspace with the repository, or an Admin chooses another person. Five such runs in a row pause the automation. |
 | Your organisation reached its cost limit… | The organisation's agent job or cloud task spending for today was used. | Wait for tomorrow, or ask an organisation Owner about its limits (**Settings → Usage**). |
 | The endpoint refused the webhook (4xx) | The receiver answered with a client error. | Check the receiver and the headers. |
 | The endpoint could not be reached in time | Server errors or timeouts on every retry. | Check that the receiver is up. |

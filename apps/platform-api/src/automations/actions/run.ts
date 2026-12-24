@@ -108,8 +108,10 @@ export function refusalEnd(err: Pick<ApiError, 'code' | 'details'>): RunEnd {
       return skipped('quota_exceeded', limitKey ? limitKey.slice(0, 64) : null)
     case 'feature_disabled':
       return skipped('feature_disabled')
+    // the person may work on the project (that was checked before the action): it is a workspace they lack, which is no
+    // reason to pause the automation at once and to tell its people that somebody lost access
     case 'run_as_no_access':
-      return skipped('run_as_no_access')
+      return skipped('no_workspace')
     case 'forbidden':
       return skipped('not_permitted')
     case 'validation_failed':

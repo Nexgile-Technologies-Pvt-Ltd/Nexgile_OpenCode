@@ -891,3 +891,61 @@ test('AUTO-3: "document created" and "document edited" set in the editor (a thir
   await expect(clientOf(team, viewer).call('specs.automations.test', { params: { orgId: team.orgId, automationId }, body: { triggerIndex: 1, recordId: designId } })).rejects.toMatchObject({ status: 403 })
   console.log(`[auto-3] e2e: two triggers saved, a third refused as the same and removed; one Test run from a double click (trigger 2, the design), not counted in the runs per day`)
 })
+
+test('while a run is going the page reads the automation again and the form keeps what is typed, also after Turn off; what another person saved meanwhile is not replaced', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Webhooks at night', key: 'WH' })
+  const client = clientOf(team)
+  // a webhook whose host answers nothing: the run is tried again for minutes, so it is going all the time
+  const { automation } = await client.call('specs.automations.create', {
+    params: { orgId: team.orgId, projectId: project.id },
+    body: {
+      name: 'Tell the night shift',
+      enabled: true,
+      trigger: { type: 'schedule', cron: '0 9 * * 1-5', timezone: 'Europe/London' },
+      action: { type: 'webhook', url: 'https://hooks.example.test/night', method: 'POST', headers: {}, bodyTemplate: '' },
+      restrictions: { maxCostUsdPerRun: 1, maxRunsPerDay: 24, cloudTaskPermissionMode: 'safe', mayChangeWorkItemStatus: false, mayOpenPullRequests: false, webhookAllowedHosts: ['hooks.example.test'], allowedSourceSlugs: [] },
+    },
+  })
+  await client.call('specs.automations.runNow', { params: { orgId: team.orgId, automationId: automation.id } })
+  const page = team.owner.page
+  const readAgain = () => page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname.endsWith(`/automations/${automation.id}`))
+  await page.goto(`${automationsPath(team.orgSlug, project.key)}/${automation.id}`)
+  await expect(field(page, 'name')).toHaveValue('Tell the night shift')
+  await expect(page.locator('[data-automation-run]')).toHaveCount(1)
+
+  await field(page, 'name').fill('Tell the night shift 🌙')
+  await field(page, 'maxRunsPerDay').fill('5')
+  await readAgain()
+  await readAgain()
+  await expect(field(page, 'name')).toHaveValue('Tell the night shift 🌙')
+  await expect(field(page, 'maxRunsPerDay')).toHaveValue('5')
+  // turned off meanwhile: still there, and it saves
+  await page.locator('[data-automation-toggle]').click()
+  await expect(page.locator('[data-automation-toggle]')).toHaveText(en('specs.automations.detail.turnOn'))
+  await expect(field(page, 'name')).toHaveValue('Tell the night shift 🌙')
+  await page.locator('[data-automation-save]').click()
+  await expect(page.locator('[data-automation-saved]')).toHaveText(en('specs.automations.editor.saved'))
+
+  // another person renames it while one types: the form keeps the words, and Save says so instead of replacing theirs
+  await field(page, 'maxRunsPerDay').fill('7')
+  await client.call('specs.automations.update', { params: { orgId: team.orgId, automationId: automation.id }, body: { name: 'Renamed by somebody' } })
+  await readAgain()
+  await readAgain()
+  await expect(field(page, 'maxRunsPerDay')).toHaveValue('7')
+  await page.locator('[data-automation-save]').click()
+  await expect(page.getByText(en('specs.automations.errors.versionConflict'))).toBeVisible()
+  expect((await client.call('specs.automations.get', { params: { orgId: team.orgId, automationId: automation.id } })).automation.name).toBe('Renamed by somebody')
+  await page.locator('[data-automation-cancel]').click()
+  await expect(field(page, 'name')).toHaveValue('Renamed by somebody')
+
+  // no run is left for today: Run now says so, not that the run started
+  await field(page, 'maxRunsPerDay').fill('1')
+  await page.locator('[data-automation-save]').click()
+  await expect(page.locator('[data-automation-saved]')).toHaveText(en('specs.automations.editor.saved'))
+  await page.locator('[data-automation-run-now]').click()
+  await expect(page.locator('[data-automation-run]')).toHaveCount(2)
+  await expect(page.locator('[data-specs-problem]')).toContainText(en('specs.automations.errors.dailyLimit'))
+  await expect(page.locator('[data-automation-saved]')).toHaveCount(0)
+})

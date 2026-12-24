@@ -331,6 +331,7 @@ export const SKIP_REASON_KEYS: Readonly<Record<AutomationSkipReason, string>> = 
   not_permitted: 'specs.automations.errors.notPermitted',
   awaiting_take_over: 'specs.automations.errors.awaitingTakeOver',
   no_linked_documents: 'specs.automations.errors.noLinkedDocuments',
+  no_workspace: 'specs.automations.errors.noWorkspace',
 }
 
 /** Why a run failed or was canceled, for the codes SAG-04 writes itself (SAG-01's and HND-02's own read "the code"). */
@@ -1054,6 +1055,30 @@ export function draftOf(a: Automation | null, me: string, timezone: string): Aut
     allowedSourceSlugs: r.allowedSourceSlugs.join('\n'),
     runAsUserId: a?.pendingRunAs?.userId ?? a?.runAs?.userId ?? me,
   }
+}
+
+/** What the form shows, and the automation it was filled from (null for a new one). */
+export interface AutomationFormState {
+  from: Automation | null
+  draft: AutomationDraft
+}
+
+/** The form filled from an automation as it was read. */
+export function filledForm(from: Automation | null, me: string, timezone: string): AutomationFormState {
+  return { from, draft: draftOf(from, me, timezone) }
+}
+
+/**
+ * The form after its automation was read again: every few seconds while one of its runs is going, and after Turn off
+ * or Take over. What a person typed and did not save stays. When somebody else changed something the form shows, the
+ * form also stays filled from the version before, so that a save is refused instead of replacing their change.
+ */
+export function formAfterRead(form: AutomationFormState | null, read: Automation | null, me: string, timezone: string): AutomationFormState {
+  const fresh = filledForm(read, me, timezone)
+  if (!form?.from || form.from.id !== read?.id) return fresh
+  const before = JSON.stringify(draftOf(form.from, me, timezone))
+  if (JSON.stringify(form.draft) === before) return fresh
+  return { from: JSON.stringify(fresh.draft) === before ? read : form.from, draft: form.draft }
 }
 
 /** The trigger a trigger's fields describe (not yet checked). */

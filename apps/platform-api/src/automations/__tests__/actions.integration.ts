@@ -621,6 +621,24 @@ describe('cloud_task', () => {
     expect(((await w.t.admin`select enabled_source_slugs as s, mode from work_item_runs where id = ${cloudRunId}`) as Array<Record<string, any>>)[0]).toEqual({ s: ['linear'], mode: 'code' })
   })
 
+  test('a person without a cloud workspace for the project: the run is skipped no_workspace; the automation is not paused and nobody is told that they lost access', async () => {
+    const p = await project()
+    const a = await automation(p.id, { action: { type: 'cloud_task', prompt: 'Count the services' } })
+    cloud.refuse = new ApiError('run_as_no_access', undefined)
+    try {
+      const run = await runNow(a.id)
+      await act(run.id)
+      expect(await runRow(run.id)).toMatchObject({ status: 'skipped', skippedReason: 'no_workspace', errorCode: null })
+    } finally {
+      cloud.refuse = null
+    }
+    expect(((await w.t.admin`select paused_reason as "pausedReason", failure_streak as "failureStreak" from automations where id = ${a.id}`) as Array<Record<string, unknown>>)[0]).toEqual({ pausedReason: null, failureStreak: 1 })
+    // the next one works once they have a workspace
+    const next = await runNow(a.id)
+    await act(next.id)
+    expect((await runRow(next.id)).status).toBe('running')
+  })
+
   test("HND-02's day's budget refusal skips the run quota_exceeded; a cloud run that never appears ends lost after 5 minutes", async () => {
     const p = await project()
     const a = await automation(p.id, { action: { type: 'cloud_task', prompt: 'Nightly' } })

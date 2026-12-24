@@ -23,8 +23,10 @@ import {
   cloudRunIdOf,
   draftOf,
   fieldOfPath,
+  filledForm,
   firedTestsLink,
   firedWords,
+  formAfterRead,
   isTurnedOn,
   mayTakeOver,
   pauseWords,
@@ -198,6 +200,7 @@ describe('state, status and reasons', () => {
     expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'loop_guard' })))).toContain('three levels deep')
     expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'daily_limit' })))).toContain('runs for today')
     expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'no_linked_documents' })))).toBe("Not run: the push changed no file that a document's code links point at.")
+    expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'no_workspace' })))).toBe('Not run: the person this automation runs as has no cloud workspace that holds a repository of this project. The next run works once they have one.')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'webhook_rejected', webhookStatus: 500 })))).toBe('The endpoint refused the webhook (500).')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'webhook_unreachable' })))).toBe('The endpoint could not be reached in time.')
     expect(words(runReasonWords(run({ status: 'canceled', errorCode: 'org_paused' })))).toContain('paused')
@@ -271,6 +274,25 @@ describe('the draft and the body it sends', () => {
       expect(ok.body.trigger).toEqual({ type: 'schedule', cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' })
       expect(ok.body.action).toEqual({ type: 'agent_job', kind: 'refine', specId: SPEC, target: 'requirements' })
     }
+  })
+
+  test('read again while a run is going, the form keeps what was typed; a form nothing was typed in follows what was read', () => {
+    const read = automation()
+    const shown = formAfterRead(null, read, ANN, 'UTC')
+    expect(shown).toEqual(filledForm(read, ANN, 'UTC'))
+    const typed = { ...shown, draft: { ...shown.draft, name: 'Night words', headers: [{ name: 'Authorization', value: 'TOKEN', secret: true }] } }
+    // a run was recorded, or the automation was turned off: nothing the form shows changed
+    const later = automation({ state: 'disabled', enabled: false, updatedAt: '2026-12-04T09:00:05.000Z' })
+    expect(formAfterRead(typed, later, ANN, 'UTC')).toEqual({ from: later, draft: typed.draft })
+    expect(formAfterRead(shown, automation({ name: 'Renamed' }), ANN, 'UTC').draft.name).toBe('Renamed')
+  })
+
+  test('what somebody else changed meanwhile is not replaced: the form stays filled from the version before it, so the save is refused', () => {
+    const read = automation()
+    const shown = filledForm(read, ANN, 'UTC')
+    const typed = { ...shown, draft: { ...shown.draft, name: 'Night words' } }
+    const theirs = automation({ name: 'Renamed', updatedAt: '2026-12-04T09:00:05.000Z' })
+    expect(formAfterRead(typed, theirs, ANN, 'UTC')).toEqual(typed)
   })
 
   test('an agent job names its spec and document when what fires it names none; the kinds other than Refine send the spec alone', () => {

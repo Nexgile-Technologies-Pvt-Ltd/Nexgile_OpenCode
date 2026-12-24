@@ -707,7 +707,7 @@ export interface RunTrigger {
 const startOfUtcDay = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
 
 /** Refusals that count towards `failing` with failed runs (five in a row pause the automation). */
-const REFUSALS: ReadonlyArray<AutomationSkipReason> = ['quota_exceeded', 'not_permitted']
+const REFUSALS: ReadonlyArray<AutomationSkipReason> = ['quota_exceeded', 'not_permitted', 'no_workspace']
 
 /**
  * Begin a run of `row` (locked by the caller): `skipped` with the first reason that applies, else `queued` with the

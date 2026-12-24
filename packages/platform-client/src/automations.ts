@@ -61,7 +61,8 @@ export type AutomationPendingCallStatus = (typeof AUTOMATION_PENDING_CALL_STATUS
 /**
  * Why a run did not start (`skipped`): the run-as person lost access, a limit, the loop guard, a pause or the kill
  * switch, the organisation's cost limit, an action the effective permissions do not cover, or (SYNC-1.1) a push to a
- * code push trigger with `linkedFilesOnly` that changed no file a document's code links point at.
+ * code push trigger with `linkedFilesOnly` that changed no file a document's code links point at, or a cloud task whose
+ * run-as person can work in no cloud workspace that holds a repository of the project (`no_workspace`).
  */
 export const AUTOMATION_SKIP_REASONS = [
   'run_as_no_access',
@@ -77,6 +78,7 @@ export const AUTOMATION_SKIP_REASONS = [
   'not_permitted',
   'awaiting_take_over',
   'no_linked_documents',
+  'no_workspace',
 ] as const
 export type AutomationSkipReason = (typeof AUTOMATION_SKIP_REASONS)[number]
 

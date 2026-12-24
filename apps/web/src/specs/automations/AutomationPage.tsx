@@ -44,6 +44,8 @@ import {
   bodyOf,
   browserTimezone,
   draftOf,
+  filledForm,
+  formAfterRead,
   isSkillName,
   isTurnedOn,
   mayTakeOver,
@@ -51,12 +53,14 @@ import {
   rightsOf,
   RUN_STATUS_KEYS,
   runIsGoing,
+  runReasonWords,
   RUNS_PAGE_SIZE,
   loadKnowledgeFileOptions,
   triggersOf,
   triggersText,
   updateRecommendedProblem,
   type AutomationDraft,
+  type AutomationFormState,
   type FieldKey,
   type KnowledgeFileOption,
   pendingTakeOver,
@@ -262,7 +266,8 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const me = session?.user.id ?? ''
   const rights = rightsOf(project.myRole)
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
-  const [draft, setDraft] = useState<AutomationDraft | null>(null)
+  const [form, setForm] = useState<AutomationFormState | null>(null)
+  const draft = form?.draft ?? null
   const [fields, setFields] = useState<FieldKey[]>([])
   // AUTO-3: where the focus goes once the form shows an added trigger, or lost a removed one
   const focusAfterEdit = useRef<string | null>(null)
@@ -330,7 +335,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
     setSaved(null)
     try {
       const answer = await client.call('specs.automations.updateRecommended', { params: { orgId: org.orgId, automationId: automation.id }, body: { version } })
-      replace(answer.automation, answer.orgPause)
+      refill(answer.automation, answer.orgPause)
       setFields([])
       setProblem(null)
       setToolProblem(null)
@@ -353,12 +358,12 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
     focusSaved.current = false
   }, [saved])
 
-  // the form starts from what was read (and again after a save)
+  // the form starts from what was read; read again, it keeps what a person typed
   const draftSource = loaded.status === 'ready' ? loaded.automation : undefined
   useEffect(() => {
     if (draftSource === undefined) return
     if (draftSource === null && !me) return
-    setDraft(draftOf(draftSource, me, browserTimezone()))
+    setForm((f) => formAfterRead(f, draftSource, me, browserTimezone()))
   }, [draftSource, me])
 
   const loadRuns = useCallback(
@@ -400,6 +405,12 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   }
 
   const replace = (a: Automation, orgPause: AutomationsPause) => setLoaded({ status: 'ready', automation: a, orgPause })
+  // after a save or an update: the form shows what the automation is now
+  const refill = (a: Automation, orgPause: AutomationsPause) => {
+    setForm(filledForm(a, me, browserTimezone()))
+    replace(a, orgPause)
+  }
+  const setDraft = (d: AutomationDraft) => setForm((f) => (f ? { ...f, draft: d } : f))
 
   useEffect(() => {
     const selector = focusAfterEdit.current
@@ -441,12 +452,13 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
         navigateShell(automationPath(org.slug, project.key, answer.automation.id))
         return
       }
-      const runAsChanged = draft.runAsUserId !== (automation.pendingRunAs?.userId ?? automation.runAs?.userId ?? '')
+      const from = form?.from ?? automation
+      const runAsChanged = draft.runAsUserId !== (from.pendingRunAs?.userId ?? from.runAs?.userId ?? '')
       const answer = await client.call('specs.automations.update', {
         params: { orgId: org.orgId, automationId: automation.id },
-        body: { ...checked.body, ...(runAsChanged && draft.runAsUserId ? { runAsUserId: draft.runAsUserId } : {}), expectedUpdatedAt: automation.updatedAt },
+        body: { ...checked.body, ...(runAsChanged && draft.runAsUserId ? { runAsUserId: draft.runAsUserId } : {}), expectedUpdatedAt: from.updatedAt },
       })
-      replace(answer.automation, answer.orgPause)
+      refill(answer.automation, answer.orgPause)
       const waits = pendingTakeOver(answer.automation)
       setSaved(waits === null ? 'specs.automations.editor.saved' : waits === 'paused' ? 'specs.automations.editor.savedPendingPaused' : 'specs.automations.editor.savedPending')
     })
@@ -488,8 +500,11 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                   }
                   onRunNow={() =>
                     void act(async () => {
-                      await client.call('specs.automations.runNow', { params: { orgId: org.orgId, automationId: automation.id } }, { idempotencyKey: createIdempotencyKey() })
-                      setSaved('specs.automations.detail.runQueued')
+                      const { run } = await client.call('specs.automations.runNow', { params: { orgId: org.orgId, automationId: automation.id } }, { idempotencyKey: createIdempotencyKey() })
+                      // a run that did not start (Pause all, the runs of today are used) says why, not that it started
+                      const why = run.status === 'skipped' ? runReasonWords(run) : null
+                      if (why) setProblem(why)
+                      else setSaved('specs.automations.detail.runQueued')
                       await loadRuns(null)
                     })
                   }
@@ -553,7 +568,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
             {draft && (
               <AutomationForm
                 draft={draft}
-                onChange={(patch) => setDraft((d) => (d ? { ...d, ...patch } : d))}
+                onChange={(patch) => setForm((f) => (f ? { ...f, draft: { ...f.draft, ...patch } } : f))}
                 fields={fields}
                 canManage={rights.canManage}
                 canSetRisky={rights.canSetRisky}
@@ -573,7 +588,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                 onRemoveTrigger={removeTrigger}
                 onCancel={() => {
                   if (!automation) return navigateShell(automationsPath(org.slug, project.key))
-                  setDraft(draftOf(automation, me, browserTimezone()))
+                  setForm(filledForm(automation, me, browserTimezone()))
                   setFields([])
                   setProblem(null)
                   setToolProblem(null)
