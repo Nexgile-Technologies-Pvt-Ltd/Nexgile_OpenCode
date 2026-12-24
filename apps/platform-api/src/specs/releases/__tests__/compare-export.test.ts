@@ -129,7 +129,7 @@ test('CONTENTS.md: names with the signs of Markdown and HTML stay words; nobody 
     ],
     takenOver: [],
   })
-  expect(text).toStartWith('# June \\| \\*2026\\*\n\nOne  \n&lt;script>alert(1)&lt;/script>\n\n| What | Value |\n|---|---|\n')
+  expect(text).toStartWith('# June \\| \\*2026\\*\n\nOne  \n\\<script>alert(1)\\</script>\n\n| What | Value |\n|---|---|\n')
   expect(text).toContain('| Frozen at | 2027-06-30 10:05 UTC |\n| Frozen by | An account that is not there any more |')
   expect(text).toContain('| Repository | acme/shop, tag v2 |')
   expect(text).toContain('| `docs/steering/tech.md` | Tech \\| x (Steering) |  |  | `abc` |')
@@ -138,7 +138,7 @@ test('CONTENTS.md: names with the signs of Markdown and HTML stay words; nobody 
   expect(text).toContain('| Checkout | Design | Customer | Mara \\| Klein (guest, client.example) | 1970-01-01 00:00 UTC |')
   // SCP-11: what was decided, in words
   expect(text).toContain('## What was decided about the requirements\n')
-  expect(text).toContain('| Checkout | 2: Pay by \\| card | Must | 5 | M (3 days) | Sales \\| &lt;b>May&lt;/b> |\n| Checkout | 3: Points | Not now |  | 1 day |  |\n| Checkout | REQ-CHK-004 |  | 2 |  |  |')
-  expect(text).not.toContain('<script')
-  expect(text).not.toContain('<b>')
+  expect(text).toContain('| Checkout | 2: Pay by \\| card | Must | 5 | M (3 days) | Sales \\| \\<b>May\\</b> |\n| Checkout | 3: Points | Not now |  | 1 day |  |\n| Checkout | REQ-CHK-004 |  | 2 |  |  |')
+  // no element of HTML: each "<" has its backslash
+  expect(text).not.toMatch(/(?<!\\)</)
 })

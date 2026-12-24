@@ -1,13 +1,15 @@
 /** Tables of Markdown that hold people's words, in the files a download makes (SCP-4, SGN-11). */
 
-/** A person's, a document's or a release's words inside a line or a table of Markdown, still easy to read as text. */
+/**
+ * A person's, a document's or a release's words inside a line or a table of Markdown, still easy to read as text. With
+ * backslashes and no character reference: our own reader of Markdown, which makes the published pages and the PDFs, takes
+ * `&lt;` for four letters.
+ */
 export const words = (text: string): string =>
   text
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/[\\`*_[\]|~#]/g, (ch) => `\\${ch}`)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
+    .replace(/[\\`*_[\]|~#<]|&(?=#?\w+;)/g, (ch) => `\\${ch}`)
 
 /** The path of a file, as code. */
 export const file = (path: string): string => (/[`|]/.test(path) ? words(path) : `\`${path}\``)

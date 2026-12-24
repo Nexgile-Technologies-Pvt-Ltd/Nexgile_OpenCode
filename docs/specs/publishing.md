@@ -70,6 +70,7 @@ these sources. When another limited source is added later, Nexgile asks again. S
 | "The account may not write there any more." | Under **Settings, Connections**, press **Check now** on the place. It says what is missing. |
 | "It could write in other places too" | Somebody gave the account more rights. Nothing is published until they are taken back. |
 | "What it signs in with has ended." | **Replace sign-in** on the place. What was approved meanwhile follows by itself. |
+| "The sign-in was refused. Check that you have the newest one." | The same: **Replace sign-in** on the place, by an Admin of the organisation. |
 | "Somebody has the file open there.", "It did not answer.", "It asked Nexgile to wait." | Nothing: it is tried again by itself, and the page says when. |
 | "A document is too large for a page there." | Confluence takes 5 MB of text. Split the document. |
 

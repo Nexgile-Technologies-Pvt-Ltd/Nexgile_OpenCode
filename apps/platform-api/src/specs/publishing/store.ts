@@ -124,7 +124,7 @@ export async function approvedPhases(tx: OrgTx, specId: string): Promise<Approve
     select x.phase, v.document_id as "documentId", v.id as "versionId", v.markdown, x.at as "approvedAt", (s.workflow -> 'approvals' ->> x.phase) is not null as current,
       coalesce(v.revision, a.revision)::float8 as revision,
       coalesce(x.people, (select count(distinct coalesce(b.user_id, b.id)) from spec_phase_approvals b
-        where b.org_id = s.org_id and b.spec_id = s.id and b.phase = x.phase and b.revision = a.revision and (b.withdrawn_at is null or b.withdraw_reason = 'reopened')))::int as approvals
+        where b.org_id = s.org_id and b.spec_id = s.id and b.phase = x.phase and b.revision = coalesce(v.revision, a.revision) and (b.withdrawn_at is null or b.withdraw_reason = 'reopened')))::int as approvals
     from specs s
       cross join lateral (
         select distinct on (t.data ->> 'phase') t.data ->> 'phase' as phase, (t.data ->> 'versionId')::uuid as version_id, (t.data ->> 'people')::int as people, t.at
