@@ -1501,6 +1501,17 @@ export default function App() {
     changeSession(sessionId, { hasUnread: true, lastReadMessageId: undefined }, { type: 'markUnread' })
   }, [changeSession])
 
+  const handleMarkAllSessionsRead = useCallback(() => {
+    if (!windowWorkspaceId) return
+    // The server leaves out the same ones: an archived chat keeps its state, a working one gets a new answer anyway
+    const unread = [...store.get(sessionMetaMapAtom).values()]
+      .filter(meta => meta.workspaceId === windowWorkspaceId && meta.hasUnread && !meta.hidden && !meta.isArchived && !meta.isProcessing)
+      .map(meta => meta.id)
+    const show = (hasUnread: boolean) => unread.forEach(id => updateSessionById(id, { hasUnread }))
+    show(false)
+    window.electronAPI.markAllSessionsRead(windowWorkspaceId).catch(() => show(true))
+  }, [store, updateSessionById, windowWorkspaceId])
+
   const handleSessionStatusChange = useCallback((sessionId: string, state: SessionStatus) => {
     changeSession(sessionId, { sessionStatus: state }, { type: 'setSessionStatus', state })
   }, [changeSession])
@@ -2260,6 +2271,7 @@ export default function App() {
     onUnarchiveSession: handleUnarchiveSession,
     onMarkSessionRead: handleMarkSessionRead,
     onMarkSessionUnread: handleMarkSessionUnread,
+    onMarkAllSessionsRead: handleMarkAllSessionsRead,
     onSetActiveViewingSession: handleSetActiveViewingSession,
     onSessionStatusChange: handleSessionStatusChange,
     onDeleteSession: handleDeleteSession,
@@ -2306,6 +2318,7 @@ export default function App() {
     handleUnarchiveSession,
     handleMarkSessionRead,
     handleMarkSessionUnread,
+    handleMarkAllSessionsRead,
     handleSetActiveViewingSession,
     handleSessionStatusChange,
     handleDeleteSession,

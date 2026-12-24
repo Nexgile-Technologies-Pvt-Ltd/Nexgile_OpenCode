@@ -9,7 +9,7 @@ The web app shows the same screens as the desktop app. Each screen talks to the 
 - **Served by platform-api**: the cloud's control plane answers it (accounts, organisations, audit).
 - **Not offered**: the cloud has no such feature, for the reason given (usually the desktop app's own windows, the computer it runs on, or something the cloud does for you).
 
-Roles are the workspace roles: a **viewer** reads, watches and marks things read; an **editor** works on the workspace's content (chats, threads, files, artifacts, pages, specs, git); an **owner** changes what applies to every member (AI connections, settings, sources and MCP servers, permissions, hooks, automations). A higher role may do everything a lower one may.
+Roles are the workspace roles: a **viewer** reads and watches; an **editor** works on the workspace's content (chats, threads, files, artifacts, pages, specs, git); an **owner** changes what applies to every member (AI connections, settings, sources and MCP servers, permissions, hooks, automations). A higher role may do everything a lower one may.
 
 A **planned** channel is not answered yet; the issue named next to it delivers it.
 
@@ -65,7 +65,7 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `sessions:get` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:getUnreadSummary` | Served by runner | viewer and up | As on the desktop. |
-| `sessions:markAllRead` | Served by runner | viewer and up | As on the desktop. |
+| `sessions:markAllRead` | Served by runner | editor and up | What is unread is kept once for the workspace, not per person: a viewer cannot clear it for the others, as with "Mark as read" of one chat. |
 | `sessions:unreadSummaryChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `sessions:create` | Served by runner | editor and up | Refused with DISK_FULL while the workspace volume is full, RUN-09; a working folder is only a folder inside the checkouts folder or the temporary folder, RUN-03 (runner override). |
 | `sessions:delete` | Served by runner | editor and up | Also ends what the session's commands left running, RUN-09 (runner override). |
@@ -1741,7 +1741,7 @@ Works in the cloud:
 | `threads:openProject` | Served by runner | viewer and up | As on the desktop. |
 | `threads:stopThread` | Served by runner | editor and up | As on the desktop. |
 | `threads:setThreadMarks` | Served by runner | editor and up | As on the desktop. |
-| `threads:markRead` | Served by runner | viewer and up | As on the desktop. |
+| `threads:markRead` | Served by runner | editor and up | What is unread is kept once for the workspace, not per person: a viewer who opens a thread leaves it unread for the others. |
 | `threads:resolveThread` | Served by runner | editor and up | As on the desktop. |
 | `threads:reopenThread` | Served by runner | editor and up | As on the desktop. |
 | `threads:updateFromBase` | Served by runner | editor and up | As on the desktop. |

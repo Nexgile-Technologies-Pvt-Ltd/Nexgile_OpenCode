@@ -1,8 +1,9 @@
 /**
  * The calls the screens make by themselves: a chat's session commands when it opens, the ones that only read, the save
  * of what stands in the message box, which is made for an empty box too, and the editor's own when it opens: what it
- * asks about debugging, and the files it tells the language server of. A viewer's are refused (`FORBIDDEN_ROLE`: the channel needs an editor), but the person asked for no change,
- * so nothing tells them that one was not made.
+ * asks about debugging, and the files it tells the language server of, and that a thread was read when its pane opens.
+ * A viewer's are refused (`FORBIDDEN_ROLE`: the channel needs an editor), but the person asked for no change, so nothing
+ * tells them that one was not made.
  */
 import { RPC_CHANNELS, type EditorCommandRequest, type SessionCommand } from '@nexgile/shared/protocol'
 
@@ -16,6 +17,7 @@ const SCREEN_CHANNELS: ReadonlySet<string> = new Set<string>([
   RPC_CHANNELS.lsp.DID_OPEN,
   RPC_CHANNELS.lsp.DID_CHANGE,
   RPC_CHANNELS.lsp.DID_CLOSE,
+  RPC_CHANNELS.threads.MARK_READ,
 ])
 
 /** Whether a call on `channel` is one of them. `args` are the call's own: the session's id and, for a command, the command. */

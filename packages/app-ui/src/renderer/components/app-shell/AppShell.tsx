@@ -105,6 +105,7 @@ import { SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
 import { peekAppHost, useFeatureOn, useHostCapabilities, useRoleAllows } from "@/host"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { SearchPalette } from "./SearchPalette"
+import { useSessionActions } from "@/hooks/useSessionActions"
 import { CommandPalette } from "./CommandPalette"
 import { SessionFoldersDialogHost } from "@/components/session-folders/SessionFoldersDialogHost"
 import { sessionFoldersDialogAtom } from "@/atoms/session-folders"
@@ -300,6 +301,7 @@ function AppShellContent({
     onUnarchiveSession,
     onMarkSessionRead,
     onMarkSessionUnread,
+    onMarkAllSessionsRead,
     onSessionStatusChange,
     onRenameSession,
     onOpenSettings,
@@ -2717,6 +2719,12 @@ function AppShellContent({
     else setProjectTabRequest({ projectSlug, tab: 'settings' })
   }, [threadsEnabled, setProjectSettingsOpen, setProjectTabRequest])
 
+  // Archiving takes a session out of the sidebar at once: say where it went, with a way back, as the session list does
+  const { handleArchiveWithToast, handleUnarchiveWithToast } = useSessionActions({
+    onArchive: onArchiveSession,
+    onUnarchive: onUnarchiveSession,
+    onDelete: handleDeleteSession,
+  })
   const historyActions = useMemo<HistorySessionActions>(() => ({
     sessionStatuses: effectiveSessionStatuses,
     labels: displayLabelConfigs,
@@ -2724,8 +2732,8 @@ function AppShellContent({
     onRename: (sessionId, currentTitle) => setHistoryRename({ sessionId, name: currentTitle }),
     onFlag: onFlagSession,
     onUnflag: onUnflagSession,
-    onArchive: onArchiveSession,
-    onUnarchive: onUnarchiveSession,
+    onArchive: handleArchiveWithToast,
+    onUnarchive: handleUnarchiveWithToast,
     onMarkRead: onMarkSessionRead,
     onMarkUnread: onMarkSessionUnread,
     onSessionStatusChange,
@@ -2735,7 +2743,7 @@ function AppShellContent({
     onDelete: (sessionId) => { void handleDeleteSession(sessionId) },
     onLabelsChange: handleSessionLabelsChange,
     onSetProjectId: handleSessionProjectChange,
-  }), [effectiveSessionStatuses, displayLabelConfigs, projectMenuOptions, onFlagSession, onUnflagSession, onArchiveSession, onUnarchiveSession, onMarkSessionRead, onMarkSessionUnread, onSessionStatusChange, activeWorkspaceId, handleDeleteSession, handleSessionLabelsChange, handleSessionProjectChange])
+  }), [effectiveSessionStatuses, displayLabelConfigs, projectMenuOptions, onFlagSession, onUnflagSession, handleArchiveWithToast, handleUnarchiveWithToast, onMarkSessionRead, onMarkSessionUnread, onSessionStatusChange, activeWorkspaceId, handleDeleteSession, handleSessionLabelsChange, handleSessionProjectChange])
 
   const sidebarHistory = (
     <SidebarHistory
@@ -2758,6 +2766,7 @@ function AppShellContent({
       onViewChange={setHistoryView}
       onNewSessionIn={(params) => focusNewChat(navigate(routes.action.newSession(params)))}
       onNewProject={() => { if (activeWorkspaceId) setCreateProjectDialogOpen(true) }}
+      onMarkAllRead={onMarkAllSessionsRead}
       onViewAll={() => {
         setAllSessionsListOpen(true)
         navigate(routes.view.allSessions(effectiveSessionId ?? undefined))

@@ -15,8 +15,8 @@
  * fails when a channel has no entry. To classify a new channel, start from the draft rules:
  * `bun run scripts/cloud-availability/draft.ts --missing`.
  *
- * Roles are the workspace roles of D11 from the token's `role` claim (RUN-01): `viewer` reads,
- * watches and marks things read; `editor` works on the workspace's content (sessions, threads, files,
+ * Roles are the workspace roles of D11 from the token's `role` claim (RUN-01): `viewer` reads and
+ * watches; `editor` works on the workspace's content (sessions, threads, files,
  * artifacts, pages, specs, git); `owner` changes what applies to every member (connections, settings,
  * sources and MCP servers, permissions, hooks and automations) or reaches outside the workspace.
  *
@@ -129,7 +129,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   // sessions (35): Chats: reads for viewers, work for editors.
   'sessions:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:getUnreadSummary': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
-  'sessions:markAllRead': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
+  'sessions:markAllRead': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'What is unread is kept once for the workspace, not per person: a viewer cannot clear it for the others, as with "Mark as read" of one chat.' },
   'sessions:unreadSummaryChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
   'sessions:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Refused with DISK_FULL while the workspace volume is full, RUN-09; a working folder is only a folder inside the checkouts folder or the temporary folder, RUN-03 (runner override).' },
   'sessions:runUtilityCompletion': { host: 'none', status: 'available', kind: 'invoke', note: 'Nexgile Assist\'s Rewrite and Translate: Nexgile Assist is a macOS desktop helper for local workspaces, and the web app has none.' },
@@ -1079,7 +1079,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'threads:openProject': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'threads:stopThread': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'threads:setThreadMarks': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
-  'threads:markRead': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
+  'threads:markRead': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'What is unread is kept once for the workspace, not per person: a viewer who opens a thread leaves it unread for the others.' },
   'threads:resolveThread': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'threads:reopenThread': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'threads:updateFromBase': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },

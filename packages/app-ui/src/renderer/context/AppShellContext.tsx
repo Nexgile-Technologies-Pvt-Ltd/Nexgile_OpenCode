@@ -98,6 +98,8 @@ export interface AppShellContextType {
   onUnarchiveSession: (sessionId: string) => void
   onMarkSessionRead: (sessionId: string) => void
   onMarkSessionUnread: (sessionId: string) => void
+  /** Marks every chat of the workspace as read, except archived and working ones */
+  onMarkAllSessionsRead: () => void
   /** Track which session user is viewing (for unread state machine) */
   onSetActiveViewingSession: (sessionId: string) => void
   onSessionStatusChange: (sessionId: string, state: SessionStatus) => void

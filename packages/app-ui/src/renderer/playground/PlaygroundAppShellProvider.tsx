@@ -53,6 +53,7 @@ export const playgroundAppShellValue: AppShellContextType = {
   onUnarchiveSession: logCall('onUnarchiveSession'),
   onMarkSessionRead: logCall('onMarkSessionRead'),
   onMarkSessionUnread: logCall('onMarkSessionUnread'),
+  onMarkAllSessionsRead: logCall('onMarkAllSessionsRead'),
   onSetActiveViewingSession: logCall('onSetActiveViewingSession'),
   onSessionStatusChange: logCall('onSessionStatusChange'),
   onDeleteSession: async () => {

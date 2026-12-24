@@ -27,6 +27,7 @@ import type { SessionMeta } from '@/atoms/sessions'
 import { navigate, routes } from '@/lib/navigate'
 import { projectsAtom } from '@/atoms/projects'
 import { useOpenTaskEditor } from '@/hooks/useOpenTaskEditor'
+import { useSessionActions } from '@/hooks/useSessionActions'
 import { cn } from '@/lib/utils'
 import { getSessionStatus } from '@/utils/session'
 import { normalizeSessionModeSlug } from '@nexgile/shared/modes'
@@ -189,8 +190,13 @@ export const ChatHeader = React.memo(function ChatHeader({
   }, [onSessionStatusChange, sessionId])
   const handleFlag = React.useCallback(() => onFlagSession(sessionId), [onFlagSession, sessionId])
   const handleUnflag = React.useCallback(() => onUnflagSession(sessionId), [onUnflagSession, sessionId])
-  const handleArchive = React.useCallback(() => onArchiveSession(sessionId), [onArchiveSession, sessionId])
-  const handleUnarchive = React.useCallback(() => onUnarchiveSession(sessionId), [onUnarchiveSession, sessionId])
+  const { handleArchiveWithToast, handleUnarchiveWithToast } = useSessionActions({
+    onArchive: onArchiveSession,
+    onUnarchive: onUnarchiveSession,
+    onDelete: onDeleteSession,
+  })
+  const handleArchive = React.useCallback(() => handleArchiveWithToast(sessionId), [handleArchiveWithToast, sessionId])
+  const handleUnarchive = React.useCallback(() => handleUnarchiveWithToast(sessionId), [handleUnarchiveWithToast, sessionId])
   const handleMarkUnread = React.useCallback(() => onMarkSessionUnread(sessionId), [onMarkSessionUnread, sessionId])
   const handleDelete = React.useCallback(async () => {
     await onDeleteSession(sessionId)

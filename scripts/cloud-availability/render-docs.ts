@@ -62,7 +62,7 @@ export function renderCloudFeatures(
     '- **Served by platform-api**: the cloud\'s control plane answers it (accounts, organisations, audit).',
     '- **Not offered**: the cloud has no such feature, for the reason given (usually the desktop app\'s own windows, the computer it runs on, or something the cloud does for you).',
     '',
-    'Roles are the workspace roles: a **viewer** reads, watches and marks things read; an **editor** works on the workspace\'s content (chats, threads, files, artifacts, pages, specs, git); an **owner** changes what applies to every member (AI connections, settings, sources and MCP servers, permissions, hooks, automations). A higher role may do everything a lower one may.',
+    'Roles are the workspace roles: a **viewer** reads and watches; an **editor** works on the workspace\'s content (chats, threads, files, artifacts, pages, specs, git); an **owner** changes what applies to every member (AI connections, settings, sources and MCP servers, permissions, hooks, automations). A higher role may do everything a lower one may.',
     '',
     'A **planned** channel is not answered yet; the issue named next to it delivers it.',
     '',

@@ -19,7 +19,6 @@ import * as React from 'react'
 import { useTranslation } from "react-i18next"
 import {
   AppWindow,
-  CheckCheck,
   Settings2,
   Plus,
   Trash2,
@@ -39,8 +38,6 @@ export interface SidebarMenuProps {
   labelId?: string
   /** Handler for "Configure Statuses" action - only for allSessions/status/flagged types */
   onConfigureStatuses?: () => void
-  /** Handler for "Mark All Read" action - only for allSessions type */
-  onMarkAllRead?: () => void
   /** Handler for "Configure Labels" action - receives labelId when triggered from a specific label */
   onConfigureLabels?: (labelId?: string) => void
   /** Handler for "Add New Label" action - creates a label (parentId = labelId if set) */
@@ -74,7 +71,6 @@ export function SidebarMenu({
   statusId,
   labelId,
   onConfigureStatuses,
-  onMarkAllRead,
   onConfigureLabels,
   onAddLabel,
   onDeleteLabel,
@@ -102,24 +98,13 @@ export function SidebarMenu({
     )
   }
 
-  // All Sessions / Status / Flagged: show "Configure Statuses" (+ "Mark All Read" for allSessions)
+  // All Sessions / Status / Flagged: show "Configure Statuses"
   if ((type === 'allSessions' || type === 'status' || type === 'flagged') && onConfigureStatuses) {
     return (
-      <>
-        {type === 'allSessions' && onMarkAllRead && (
-          <>
-            <MenuItem onClick={onMarkAllRead}>
-              <CheckCheck className="h-3.5 w-3.5" />
-              <span className="flex-1">{t("sidebarMenu.markAllRead")}</span>
-            </MenuItem>
-            <Separator />
-          </>
-        )}
-        <MenuItem onClick={onConfigureStatuses}>
-          <Settings2 className="h-3.5 w-3.5" />
-          <span className="flex-1">{t("sidebarMenu.configureStatuses")}</span>
-        </MenuItem>
-      </>
+      <MenuItem onClick={onConfigureStatuses}>
+        <Settings2 className="h-3.5 w-3.5" />
+        <span className="flex-1">{t("sidebarMenu.configureStatuses")}</span>
+      </MenuItem>
     )
   }
 

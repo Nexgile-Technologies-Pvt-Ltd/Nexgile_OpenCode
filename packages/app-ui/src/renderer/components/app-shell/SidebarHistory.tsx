@@ -107,6 +107,7 @@ interface SidebarHistoryProps {
   /** A group's "+" */
   onNewSessionIn: (params: HistoryGroupNewSession) => void
   onNewProject: () => void
+  onMarkAllRead: () => void
   /** "View all": the full session list (filters, search) */
   onViewAll: () => void
   /** Roving tab stop for keyboard navigation through the sidebar */
@@ -266,6 +267,7 @@ export function SidebarHistory({
   onViewChange,
   onNewSessionIn,
   onNewProject,
+  onMarkAllRead,
   onViewAll,
   getItemProps,
 }: SidebarHistoryProps) {
@@ -275,7 +277,7 @@ export function SidebarHistory({
     () => buildHistory(sessions, projects, historyBuildOptions(t, view, actions.sessionStatuses, threadsEnabled)),
     [sessions, projects, t, view, actions.sessionStatuses, threadsEnabled],
   )
-  const groupActions: GroupActions = { view, onViewChange, onNewSessionIn, onNewProject, onViewAll }
+  const groupActions: GroupActions = { view, onViewChange, onNewSessionIn, onNewProject, onViewAll, onMarkAllRead, hasUnread: sessions.some(session => hasUnreadMeta(session) && !session.isArchived) }
   // Sub-session lists start folded (not persisted: a parent's family is opened for a look)
   const [openFamilies, setOpenFamilies] = React.useState<Set<string>>(() => new Set())
   const toggleFamily = React.useCallback((sessionId: string) => {
@@ -377,6 +379,8 @@ interface GroupActions {
   onViewChange: (view: HistoryViewOptions) => void
   onNewSessionIn: (params: HistoryGroupNewSession) => void
   onNewProject: () => void
+  onMarkAllRead: () => void
+  hasUnread: boolean
   onViewAll: () => void
 }
 
@@ -466,8 +470,8 @@ function HistorySection({
   )
 }
 
-/** Group by › · Sort by › · Show › │ New project │ Reset to defaults · View all */
-function GroupAndSortMenu({ view, onViewChange, onNewProject, onViewAll }: GroupActions) {
+/** Group by › · Sort by › · Show › │ New project · Mark all as read │ Reset to defaults · View all */
+function GroupAndSortMenu({ view, onViewChange, onNewProject, onMarkAllRead, hasUnread, onViewAll }: GroupActions) {
   const { t } = useTranslation()
   const groupLabels: Record<HistoryViewOptions["groupBy"], string> = {
     project: t("historyView.groupProject"),
@@ -512,6 +516,9 @@ function GroupAndSortMenu({ view, onViewChange, onNewProject, onViewAll }: Group
       <StyledDropdownMenuSeparator />
       <StyledDropdownMenuItem onClick={onNewProject}>
         <span className="flex-1">{t("projectsPage.newProject")}</span>
+      </StyledDropdownMenuItem>
+      <StyledDropdownMenuItem disabled={!hasUnread} onClick={onMarkAllRead}>
+        <span className="flex-1">{t("historyView.markAllRead")}</span>
       </StyledDropdownMenuItem>
       <StyledDropdownMenuSeparator />
       <StyledDropdownMenuItem disabled={isDefault} onClick={() => onViewChange(DEFAULT_HISTORY_VIEW)}>

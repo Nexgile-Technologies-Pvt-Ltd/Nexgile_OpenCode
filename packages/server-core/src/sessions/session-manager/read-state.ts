@@ -118,7 +118,7 @@ export async function markSessionUnread(this: SessionManager, sessionId: string)
 
 /**
  * Mark all non-hidden, non-archived sessions in a workspace as read.
- * Called from "Mark All Read" context menu on "All Sessions".
+ * Called from "Mark all as read" in the menu of the sidebar's Recents.
  */
 export async function markAllSessionsRead(this: SessionManager, workspaceId: string): Promise<void> {
   const updates: Promise<void>[] = []
