@@ -9,7 +9,7 @@ import { CODE_USE_KINDS, CODE_USES_LIMITS, type CodeUse, type CodeUsesAnswer, ty
 import { formatDateTime, formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { ASKS_AGAIN, fileName, groupUses, NO_GRAPH_KEYS, STARTS_AGAIN, UNAVAILABLE_KEYS, howKey, whatWord } from './model'
+import { ASKS_AGAIN, fileName, groupUses, NO_GRAPH_KEYS, STARTS_AGAIN, UNAVAILABLE_KEYS, howKey, whatWord, usedThing } from './model'
 import type { UsesSnapshot } from './store'
 
 export const USES_LINK = 'rounded-sm font-medium text-accent underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -194,8 +194,11 @@ export function answerInWords({ answer, uses, asking }: UsesSnapshot, limit: num
   if (answer.total === 0) return t(noneKey(answer))
   return t('specs.codeUses.shown', { count: answer.total, shown: formatNumber(Math.min(limit, uses.length)), total: formatNumber(answer.total) })
 }
-/** Nothing uses it at all, or nothing that the filters leave. */
-const noneKey = (answer: CodeUsesAnswered): string => (answer.inTests === 0 && CODE_USE_KINDS.every((kind) => answer.counts[kind] === 0) ? 'specs.codeUses.none' : 'specs.codeUses.noneLeft')
+/** Nothing uses it at all, or nothing that the filters leave. Of a table that is said with care: a program may put its SQL together while it runs. */
+const noneKey = (answer: CodeUsesAnswered): string => {
+  if (answer.inTests > 0 || CODE_USE_KINDS.some((kind) => answer.counts[kind] > 0)) return 'specs.codeUses.noneLeft'
+  return ['table', 'view'].includes(usedThing(answer.target?.what)) ? 'specs.codeUses.noneOfTable' : 'specs.codeUses.none'
+}
 
 export function UsesResult(props: UsesResultProps) {
   const { t } = useTranslation()

@@ -61,7 +61,7 @@ export function usesQuery(search: UsesSearch, repository: string | null = search
 // ── words ───────────────────────────────────────────────────────────────────
 
 /** What a thing is, for a sentence about it. The engine names more kinds than people need words for. */
-export type UsedThing = 'table' | 'view' | 'file' | 'routine' | 'program' | 'code' | 'other'
+export type UsedThing = 'table' | 'view' | 'file' | 'routine' | 'program' | 'code' | 'topic' | 'other'
 const USED_THINGS: Readonly<Record<string, UsedThing>> = {
   table: 'table',
   view: 'view',
@@ -79,12 +79,13 @@ const USED_THINGS: Readonly<Record<string, UsedThing>> = {
   type: 'code',
   enum: 'code',
   package: 'code',
+  topic: 'topic',
 }
 export const usedThing = (what: string | undefined): UsedThing => (what !== undefined && Object.hasOwn(USED_THINGS, what) ? USED_THINGS[what]! : 'other')
 
 const USE_KEYS: Readonly<Record<CodeUseKind, Partial<Record<UsedThing, string>> & { other: string }>> = {
-  writes: { table: 'specs.codeUses.writes.table', view: 'specs.codeUses.writes.view', file: 'specs.codeUses.writes.file', other: 'specs.codeUses.writes.other' },
-  reads: { table: 'specs.codeUses.reads.table', view: 'specs.codeUses.reads.view', file: 'specs.codeUses.reads.file', other: 'specs.codeUses.reads.other' },
+  writes: { table: 'specs.codeUses.writes.table', view: 'specs.codeUses.writes.view', file: 'specs.codeUses.writes.file', topic: 'specs.codeUses.writes.topic', other: 'specs.codeUses.writes.other' },
+  reads: { table: 'specs.codeUses.reads.table', view: 'specs.codeUses.reads.view', file: 'specs.codeUses.reads.file', topic: 'specs.codeUses.reads.topic', other: 'specs.codeUses.reads.other' },
   calls: { routine: 'specs.codeUses.calls.routine', program: 'specs.codeUses.calls.program', code: 'specs.codeUses.calls.code', other: 'specs.codeUses.calls.other' },
   runs: { routine: 'specs.codeUses.runs.routine', program: 'specs.codeUses.runs.program', other: 'specs.codeUses.runs.other' },
   uses: { other: 'specs.codeUses.uses.other' },
@@ -136,6 +137,7 @@ export const WHAT_KEYS: Readonly<Record<string, string>> = {
   constant: 'specs.codeUses.what.constant',
   route: 'specs.codeUses.what.route',
   component: 'specs.codeUses.what.component',
+  topic: 'specs.codeUses.what.topic',
   undeclared: 'specs.codeUses.what.undeclared',
 }
 export function whatWord(what: string, t: (key: string) => string): string {

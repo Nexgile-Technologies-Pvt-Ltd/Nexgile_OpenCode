@@ -57,6 +57,8 @@ describe('the words', () => {
     expect(say('writes', 'table')).toBe('Changes this table')
     expect(say('reads', 'table')).toBe('Reads this table')
     expect(say('writes', 'data_set')).toBe('Writes this file')
+    expect(say('writes', 'topic')).toBe('Sends messages to it')
+    expect(say('reads', 'topic')).toBe('Receives its messages')
     for (const what of ['procedure', 'function', 'method', 'paragraph']) expect(say('calls', what)).toBe('Calls this routine')
     expect(say('calls', 'program')).toBe('Calls this program')
     expect(say('runs', 'program')).toBe('Runs this program')
@@ -139,7 +141,10 @@ describe('the uses', () => {
   })
   test('none at all, and none with these filters, are two sentences', () => {
     const nothing = { uses: [], total: 0, counts: { writes: 0, reads: 0, calls: 0, runs: 0, uses: 0 } }
-    expect(textOf(result(answered({ ...nothing, inTests: 0 })))).toContain('Nothing in this repository uses it.')
+    const routine = thing({ match: 'web/pay.ts:1', name: 'payOf', what: 'function', file: 'web/pay.ts', line: 1 })
+    expect(textOf(result(answered({ ...nothing, target: routine, inTests: 0 })))).toContain('Nothing in this repository uses it.')
+    // SQL that a program puts together is not found, so of a table it is not said that nothing uses it
+    expect(textOf(result(answered({ ...nothing, inTests: 0 })))).toContain('No code in this repository was found that uses it.')
     expect(textOf(result(answered({ ...nothing, inTests: 3 })))).toContain('No use is left with these filters.')
     expect(textOf(result(answered({ uses: [], total: 0, counts: { writes: 0, reads: 0, calls: 2, runs: 0, uses: 0 } })))).toContain('No use is left with these filters.')
   })
@@ -181,6 +186,11 @@ describe('a name', () => {
     expect(markup).toContain('href="?match=reports/report_api.pkb:2" aria-label="yearly, procedure, reports/report_api.pkb"')
     expect(markup).not.toContain('data-uses-row')
     expect(textOf(result(answered({ name: 'get', target: null, matches: two, matchesTotal: 80, uses: [], total: 0 })))).toContain('Only the first 2 are listed.')
+  })
+  test('a topic that messages go through is in no file', () => {
+    const topic = thing({ match: 'kafka://orders:1', name: 'orders', what: 'topic', file: null, line: null, url: null, uses: 3 })
+    const said = textOf(result(answered({ name: 'orders', target: null, matches: [topic, two[0]!], matchesTotal: 2, uses: [], total: 0 })))
+    expect(said).toContain('orders message topic 3 direct uses')
   })
   test('a data file is named by the jobs, and declared by none', () => {
     const file = thing({ match: 'jobs/POST.jcl:3', name: 'PROD.LEDGER', what: 'data_set', file: 'jobs/POST.jcl', line: 3, uses: 4, places: 3 })

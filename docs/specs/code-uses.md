@@ -14,6 +14,8 @@ Open **Design** and press **Look up uses**, or go to `/o/<organisation>/specs/<K
 1. Choose the repository, when the project has several.
 2. Type the **name**: `employees`, `hr.employees`, `PAYROLL`, `payroll_api.raise_salary`, or the path of a file. SQL, PL/SQL
    and COBOL do not tell capitals from small letters, and neither does the search when the code has one spelling only.
+   A **topic or queue** that services send messages through goes by its name too (`orders`): the page lists who sends to it and
+   who receives from it, also when they are written in different languages.
 3. When several things have the name, the page asks **which one** and shows of each what it is, where it is declared and how
    often it is used. When nothing has it, the page offers the names close to it.
 
@@ -34,6 +36,10 @@ A DD card does not say who changes a file: a program that gets it with `DISP=SHR
 `SELECT … ASSIGN TO` and its `OPEN` say whether it reads the file or writes it, and the program is listed beside the step that runs
 it, also when another program calls it. `REPRO` of `IDCAMS`, the sort and the usual copy programs are known too. For any other
 program the `DISP` counts.
+
+A class that stands for a table uses it, although no SQL names the table: `[Table("orders")]` of C#, `@Table(name = "orders")` of
+Java and Kotlin, `@Entity('orders')` of TypeScript, `__tablename__` and `db_table` of Python. The code that works with the class
+follows as a use through it.
 
 What names the thing itself comes first; after it what uses that code, up to five steps away, each with what it goes
 through ("through SALARY_OF"). The buttons above the list leave one kind of use, and a box leaves out what is in tests. 200
@@ -77,7 +83,9 @@ large repository takes longer; the page says how many files are read.
 
 ## What it does not find
 
-- SQL that a program puts together while it runs, and SQL inside a string of a TypeScript, Java or C# program.
+- SQL that a program puts together while it runs, and SQL inside a string of a TypeScript, Java or C# program. So of a table
+  without uses the page says that none were found, not that there are none.
+- A class whose table only its name or a configuration in code says (`ToTable("orders")`).
 - A word inside a text, such as the name of a header or of an event, and a file of settings, such as `things.conf`.
   [Ask the agent](ask-the-agent.md) for those: it searches the text of the files.
 - What another repository does with the table. Ask in each repository.

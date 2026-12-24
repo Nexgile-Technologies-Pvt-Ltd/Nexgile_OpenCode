@@ -16,6 +16,12 @@
  * The engine knows a table's columns but not who uses one. For a column the answer is the table's, narrowed to the code
  * whose own lines hold the column's name (`column`, with `without` for how many hold it not): found by name, not by link.
  *
+ * A class that stands for a table (`[Table("orders")]`, `@Table(name = "orders")`, `@Entity('orders')`, `__tablename__ =
+ * "orders"`) uses it, and what uses the class does through it. The engine keeps that a class has such a mark and on which
+ * line, not what it says: the line is read.
+ *
+ * A topic or a queue that messages go through is a thing too. It is in no file, so it is answered without one.
+ *
  * Names, files and lines only, never source or a signature. `hidden` are positions in the graph's list of files (the
  * answer to `files`): what is in them is neither answered nor followed.
  */
@@ -53,6 +59,12 @@ const MAX_NAME = 300
 const MAX_READ_FILES = 2_000
 const MAX_READ_BYTES = 4 * 1024 * 1024
 const MAX_READ_MS = 2_000
+/** Marks and names that say which table a class stands for, and how many of them are read. */
+const TABLE_MARKS = ['TableAttribute', 'Table', 'Entity']
+const TABLE_LIBRARIES = ['django', 'sqlalchemy', 'sqlmodel', 'flask_sqlalchemy']
+const MAX_MARKS = 5_000
+/** How many lines a mark may go over. */
+const MARK_LINES = 8
 
 const TEST_FOLDER = /(?:^|\/)(?:(?:tests?|__tests__|e2e|testing|testdata|cypress|__mocks__|mocks?|fakes?)|[^/]*[._-]tests?|[^/]*[a-z.](?:Unit|Integration)?Tests)\//
 const TEST_FILE = /(?:^|\/)(?:test[_.][^/]*|TEST_[^/]*|[^/]*(?:[._-](?:tests?|unittest)|[._]specs?|\.(?:e2e|integration)|[a-z0-9](?:Tests?|TestCase|Spec)))\.[A-Za-z0-9]+$|(?:^|\/)(?:Test[A-Z][^/]*|[^/]*[a-z0-9]IT)\.(?:java|kt|groovy|scala)$|(?:^|\/)ut_[^/]*\.(?:sql|pks|pkb|pkg)$/
@@ -69,9 +81,13 @@ const withoutCount = name => name.replace(/\/\d+$/, '')
 /** And that a job's step names a procedure and not a program. */
 const withoutKind = name => name.replace(/^proc:/, '')
 
+/** A topic or a queue: the engine gives it an address (`kafka://orders`) where others have their file. */
+const isTopic = node => node.kind === 'destination'
+
 /** What a symbol is, in words the page has names for. */
 function what(node) {
   const { kind, language } = node
+  if (isTopic(node)) return 'topic'
   if (SQL.has(language)) {
     const made = /^\s*(?:create\b.*?\s)?(table|materialized\s+view|view|trigger|procedure|proc|function|package|type|sequence|synonym)\b/i.exec(node.signature ?? '')?.[1]
     if (made) return { materialized: 'view', proc: 'procedure' }[lower(made).split(/\s/)[0]] ?? lower(made)
@@ -83,6 +99,23 @@ function what(node) {
   if (language === 'cobol') return { module: 'program', function: 'paragraph', variable: 'field', struct: 'record', dataset: 'data_set' }[kind] ?? kind
   if (language === 'jcl') return { module: 'job', function: 'step', dataset: 'data_set' }[kind] ?? kind
   return { dataset: 'data_set', struct: 'type', union: 'type', type_alias: 'type', trait: 'interface', protocol: 'interface' }[kind] ?? kind
+}
+
+/** The table and its schema that the mark at the start of `text` names, or null: it may be left to the class's name. */
+function tableOfMark(text, language) {
+  const quoted = String.raw`["'\u0060]([^"'\u0060\n]{1,200})["'\u0060]`
+  const said = (pattern, from = text) => new RegExp(pattern, 's').exec(from)?.[1] ?? null
+  if (language === 'python') return named(said(String.raw`^\s*(?:__tablename__|db_table)\s*(?::[^=\n]*)?=\s*` + quoted))
+  const inside = said(String.raw`^[\s\[@\w.:]*?\b(?:Table|TableAttribute|Entity)\s*\((.*?)\)`)
+  if (inside === null) return null
+  const name = said(String.raw`^\s*` + quoted, inside) ?? said(String.raw`\bname\s*[:=]\s*` + quoted, inside)
+  return named(name, said(String.raw`\b[sS]chema\s*[:=]\s*` + quoted, inside))
+
+  function named(name, schema = null) {
+    if (!name) return null
+    const parts = name.replace(/[[\]"\u0060]/g, '').split('.')
+    return { name: lower(parts.pop()), schema: lower(parts.pop() ?? schema ?? '') || null }
+  }
 }
 
 /** Whether two names differ by one letter: one more, one less, another, or two next to each other the wrong way round. */
@@ -205,6 +238,65 @@ function reader({ graph, db }, view, hiddenFiles) {
     return [...declared, ...[...refs.values()].map(list => ({ name: list[0].name, first: null, nodes: [], refs: list }))]
   }
 
+  /** The lines of a file of the project; null for one that is gone, too large or outside of it. */
+  const readLines = file => {
+    try {
+      const at = fs.realpathSync(path.join(view, file))
+      if (path.relative(fs.realpathSync(view), at).startsWith('..') || fs.statSync(at).size > MAX_READ_BYTES) return undefined
+      return fs.readFileSync(at, 'utf8').split('\n')
+    } catch {
+      return null // gone since: nothing is found in it
+    }
+  }
+
+  let classesRead = null
+  /** The classes that stand for a table, each with the table it names. Read once, within bounds. */
+  const mappedClasses = () => {
+    if (classesRead) return classesRead
+    const marks = db.prepare(`SELECT from_node_id AS source, line, file_path AS file, name_tail AS mark, language FROM unresolved_refs
+      WHERE reference_kind = 'decorates' AND name_tail IN (${TABLE_MARKS.map(() => '?').join(',')}) ORDER BY file_path, line LIMIT ?`).all(...TABLE_MARKS, MAX_MARKS)
+      // An entity of Java is not named after its table
+      .filter(ref => ref.mark !== 'Entity' || ['typescript', 'javascript', 'tsx', 'jsx'].includes(ref.language))
+    const texts = new Map()
+    const until = Date.now() + MAX_READ_MS
+    const linesOf = file => {
+      if (!texts.has(file)) texts.set(file, hidden.has(file) || texts.size >= MAX_READ_FILES || Date.now() > until ? null : readLines(file))
+      return texts.get(file) ?? []
+    }
+    // Python says it in the class, and the engine keeps no fields of its classes
+    const classes = nodesOf(db.prepare(`SELECT id FROM nodes WHERE kind = 'class' AND language = 'python' AND file_path IN (
+      SELECT file_path FROM unresolved_refs WHERE reference_kind = 'imports' AND language = 'python' AND (${TABLE_LIBRARIES.map(() => 'reference_name LIKE ?').join(' OR ')})) LIMIT ?`)
+      .all(...TABLE_LIBRARIES.map(name => `${name}%`), MAX_MARKS).map(row => row.id))
+    for (const node of classes) {
+      const own = linesOf(node.filePath).slice(node.startLine, node.endLine)
+      // Its own lines, and those of the class `Meta` in it, but not those of another class in it
+      const deep = own.find(line => line.trim() !== '')?.search(/\S/) ?? 0
+      let meta = false
+      own.forEach((line, at) => {
+        const indent = line.search(/\S/)
+        if (indent === deep) meta = /^\s*class\s+Meta\b/.test(line)
+        if (indent === deep ? /^\s*__tablename__\b/.test(line) : meta && /^\s*db_table\b/.test(line)) marks.push({ source: node.id, line: node.startLine + at + 1, file: node.filePath, language: 'python' })
+      })
+    }
+    classesRead = []
+    for (const mark of marks) {
+      const table = tableOfMark(linesOf(mark.file).slice(mark.line - 1, mark.line - 1 + MARK_LINES).join('\n'), mark.language)
+      if (table) classesRead.push({ source: mark.source, line: mark.line, ...table })
+    }
+    return classesRead
+  }
+  /** What names `thing`, a table or a view, by a class that stands for it. */
+  const standFor = thing => {
+    if (thing.first && !['table', 'view'].includes(what(thing.first))) return []
+    const [name, schema] = plain(thing.first?.qualifiedName ?? thing.name).split('.').reverse()
+    return mappedClasses().filter(mapped => mapped.name === name && (!mapped.schema || !schema || mapped.schema === schema)).map(mapped => ({ source: mapped.source, kind: 'stands_for', line: mapped.line }))
+  }
+
+  /** Who sends to a topic and who receives from it: the engine leaves these links out of those it gives of code. */
+  const messagesOf = thing => (thing.first && isTopic(thing.first)
+    ? db.prepare("SELECT source, target, kind, line FROM edges WHERE target = ? AND kind IN ('publishes_to', 'consumes_from')").all(thing.first.id)
+    : [])
+
   const matchOf = thing => (thing.first ? `${thing.first.filePath}:${thing.first.startLine}` : `=${thing.name}`)
   const holderNames = things => {
     // A data file is no part of the job or program that happens to name it first
@@ -219,8 +311,8 @@ function reader({ graph, db }, view, hiddenFiles) {
       match: matchOf(thing),
       name: short(thing.name),
       what: thing.first ? what(thing.first) : 'undeclared',
-      file: thing.first?.filePath ?? null,
-      line: thing.first?.startLine ?? null,
+      file: thing.first && !isTopic(thing.first) ? thing.first.filePath : null,
+      line: thing.first && !isTopic(thing.first) ? thing.first.startLine : null,
       in: thing.first && inside.has(thing.first.id) ? short(inside.get(thing.first.id)) : null,
       places: Math.max(1, thing.nodes.length),
       ...(count ? { uses: count(thing) } : {}),
@@ -242,7 +334,7 @@ function reader({ graph, db }, view, hiddenFiles) {
     for (let step = 1; step <= depth && (targets.size > 0 || step === 1); step++) {
       let links = graph.getIncomingEdgesTo([...targets.keys()]).filter(link => !NOT_A_USE.has(link.kind))
       if (step === 1 && thing.first?.kind === 'dataset') links = opened(links)
-      if (step === 1) links.push(...thing.refs, ...written)
+      if (step === 1) links.push(...thing.refs, ...written, ...standFor(thing), ...messagesOf(thing))
       // The program that a paragraph is in is what others call and run
       const parts = step === 1 ? [] : step === 2 ? [...own, ...targets.keys()] : [...targets.keys()]
       const over = holders(parts)
@@ -318,11 +410,9 @@ function reader({ graph, db }, view, hiddenFiles) {
         let text = null
         if (texts.size >= MAX_READ_FILES || Date.now() > until) cut = true
         else {
-          try {
-            const at = fs.realpathSync(path.join(view, file))
-            if (path.relative(fs.realpathSync(view), at).startsWith('..') || fs.statSync(at).size > MAX_READ_BYTES) cut = true
-            else text = fs.readFileSync(at, 'utf8').split('\n')
-          } catch { /* gone since: nothing is found in it */ }
+          const read = readLines(file)
+          if (read === undefined) cut = true
+          else text = read
         }
         texts.set(file, text)
       }

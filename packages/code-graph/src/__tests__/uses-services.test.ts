@@ -1,0 +1,163 @@
+/**
+ * What uses a table that classes stand for, and a topic that services send messages through (`../host/uses.cjs`): no code
+ * of theirs names the table in SQL, and the topic is in no file.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import type { UsesArguments, UsesOfThing } from '../index.ts'
+import { ask, build, hasNode } from './helpers.ts'
+
+const SHOP = {
+  'db/tables.sql': `CREATE SCHEMA accounting;
+CREATE TABLE accounting."order" (order_id TEXT PRIMARY KEY);
+CREATE TABLE accounting.orderitem (item_id TEXT, quantity INT);
+CREATE TABLE archive.orderitem (item_id TEXT);
+CREATE TABLE loans (loan_id TEXT);
+CREATE TABLE members (member_id TEXT);
+CREATE TABLE stars (star_id TEXT);
+CREATE TABLE planets (planet_id TEXT);
+`,
+  'accounting/Entities.cs': `using System.ComponentModel.DataAnnotations.Schema;
+namespace Accounting;
+
+[Table("orderitem", Schema = "accounting")]
+[PrimaryKey(nameof(ItemId))]
+internal class OrderItemEntity
+{
+    public required string ItemId { get; set; }
+    public required int Quantity { get; set; }
+}
+
+[Table("order", Schema = "accounting")]
+internal class OrderEntity
+{
+    [Column("order_id")]
+    public required string Id { get; set; }
+}
+`,
+  'accounting/Consumer.cs': `using Confluent.Kafka;
+namespace Accounting;
+
+internal class Consumer
+{
+    private const string TopicName = "orders";
+    private IConsumer<string, byte[]> _consumer;
+
+    public void Run()
+    {
+        _consumer.Subscribe(TopicName);
+        ProcessMessage("1");
+    }
+
+    private void ProcessMessage(string id)
+    {
+        var item = new OrderItemEntity { ItemId = id, Quantity = 1 };
+    }
+}
+`,
+  'lending/Loan.java': `package lending;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.Table;
+
+@Entity(name = "members")
+@Table(
+    name = "loans",
+    schema = "public")
+public class Loan {
+  private String loanId;
+}
+`,
+  'web/member.ts': `import { Entity } from 'typeorm'
+
+@Entity({ name: 'members' })
+export class Member {
+  id = ''
+}
+`,
+  'stars/models.py': `from django.db import models
+from sqlalchemy.orm import DeclarativeBase
+
+
+class Star(DeclarativeBase):
+    __tablename__ = "stars"
+
+
+class Planet(models.Model):
+    class Meta:
+        db_table = 'planets'
+`,
+  'checkout/main.go': `package main
+
+import "github.com/IBM/sarama"
+
+type checkout struct{ producer sarama.AsyncProducer }
+
+func (cs *checkout) send(message []byte) {
+	msg := sarama.ProducerMessage{
+		Topic: "orders",
+		Value: sarama.ByteEncoder(message),
+	}
+	cs.producer.Input() <- &msg
+}
+`,
+}
+
+describe.skipIf(!hasNode)('what uses a table of a mapped class, and a topic', () => {
+  let dir: string
+  let root: string
+  let store: string
+  const uses = async (...questions: UsesArguments[]) => (await ask(store, root, questions.map(question => ['uses', { ...question }]))).map(text => JSON.parse(text) as UsesOfThing)
+  const lines = (answer: UsesOfThing) => answer.rows.map(row => `${row.steps} ${row.how} ${row.what} ${row.name} ${row.file}:${row.line}${row.through ? ` through ${row.through}` : ''}`).sort()
+
+  beforeAll(() => {
+    dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-services-')))
+    root = join(dir, 'project')
+    store = join(dir, 'store')
+    for (const [path, text] of Object.entries(SHOP)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true })
+      writeFileSync(join(root, path), text)
+    }
+    expect(build({ root, store }).last.type).toBe('done')
+  }, 60_000)
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+  it('the class that stands for a table uses it, and so does the code that makes one of it', async () => {
+    const [item, order] = await uses({ symbol: 'accounting.orderitem' }, { symbol: 'accounting.order' })
+    expect(lines(item!)).toEqual([
+      '1 uses class OrderItemEntity accounting/Entities.cs:4',
+      '2 calls method ProcessMessage accounting/Consumer.cs:17 through OrderItemEntity',
+      '3 calls method Run accounting/Consumer.cs:12 through ProcessMessage',
+    ])
+    expect(lines(order!)).toEqual(['1 uses class OrderEntity accounting/Entities.cs:12'])
+  }, 60_000)
+
+  it('a table of the same name in another schema is not the one the class says', async () => {
+    const [archive] = await uses({ symbol: 'archive.orderitem' })
+    expect(archive!.target).toMatchObject({ what: 'table', line: 4 })
+    expect(archive!.rows).toEqual([])
+  }, 60_000)
+
+  it('Java, TypeScript and Python say it in their own way; the name of an entity of Java is not its table', async () => {
+    const [loans, members, stars, planets] = await uses({ symbol: 'loans' }, { symbol: 'members' }, { symbol: 'stars' }, { symbol: 'planets' })
+    expect(lines(loans!)).toEqual(['1 uses class Loan lending/Loan.java:7'])
+    expect(lines(members!)).toEqual(['1 uses class Member web/member.ts:3'])
+    expect(lines(stars!)).toEqual(['1 uses class Star stars/models.py:6'])
+    expect(lines(planets!)).toEqual(['1 uses class Planet stars/models.py:11'])
+  }, 60_000)
+
+  it('a column of such a table: the class whose lines hold its name', async () => {
+    const [quantity, none] = await uses({ symbol: 'accounting.orderitem', column: 'quantity', steps: 1 }, { symbol: 'accounting.orderitem', column: 'price', steps: 1 })
+    expect(lines(quantity!)).toEqual(['1 uses class OrderItemEntity accounting/Entities.cs:9'])
+    expect(none!.rows).toEqual([])
+    expect(none!.column).toMatchObject({ name: 'price', without: 1 })
+  }, 60_000)
+
+  it('a topic has no file: who sends to it and who receives from it', async () => {
+    const [orders] = await uses({ symbol: 'orders' })
+    expect(orders!.target).toEqual({ match: 'kafka://orders:1', name: 'orders', what: 'topic', file: null, line: null, in: null, places: 1 })
+    expect(lines(orders!).filter(line => line.startsWith('1 '))).toEqual(['1 reads method Run accounting/Consumer.cs:11', '1 writes method send checkout/main.go:8'])
+  }, 60_000)
+})
