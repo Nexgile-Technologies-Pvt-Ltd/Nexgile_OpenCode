@@ -100,6 +100,17 @@ describe('workflow.json', () => {
     expect(approvalsToImport(theirs, workflowOf(WORKFLOW('requirements-first', ['requirements', 'design'])) ?? null)).toEqual([])
   })
 
+  test('an approval that was withdrawn here since does not come back from the repository, nor does a later phase', () => {
+    const theirs = workflowOf(WORKFLOW('requirements-first', ['requirements', 'design']))!
+    const given = theirs.approvals.requirements!.approvedAt
+    const [before, after] = [new Date(Date.parse(given) - 1), new Date(Date.parse(given) + 1)]
+    expect(approvalsToImport(theirs, null, { requirements: before })).toEqual(['requirements', 'design'])
+    for (const at of [new Date(given), after]) expect(approvalsToImport(theirs, null, { requirements: at })).toEqual([])
+    expect(approvalsToImport(theirs, null, { design: after })).toEqual(['requirements'])
+    // the design alone, without what it rests on, is approved nowhere
+    expect(approvalsToImport(workflowOf(WORKFLOW('requirements-first', ['design']))!, null)).toEqual([])
+  })
+
   test("a new steering file's kind: a starter product document's name makes a product document", () => {
     expect([newSteeringKind('problem'), newSteeringKind('tech'), newSteeringKind('team-rules')]).toEqual(['product', 'steering', 'steering'])
   })

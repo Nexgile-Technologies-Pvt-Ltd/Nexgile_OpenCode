@@ -251,6 +251,34 @@ beforeEach(() => {
 })
 
 describe('after a merged export', () => {
+  test('a phase that was reopened here is not approved again by the workflow.json of that export; a later approval there is', async () => {
+    const m = await newProject()
+    const phase = async (action: 'approve' | 'reopen', body: Record<string, unknown>) => expect((await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/specs/${m.specId}/phases/requirements/${action}`, body)).status).toBe(200)
+    const [doc] = await w.t.admin`select revision::int as revision from spec_documents where id = ${m.docs.requirements!}`
+    await phase('approve', { revision: (doc as { revision: number }).revision })
+    await exportAndMerge(m)
+    w.clock.now += 60_000
+    await phase('reopen', { reason: 'It has to change' })
+    const dir = `.nexgile/specs/${m.slug}`
+    host.push('main', { [`${dir}/requirements.md`]: REQUIREMENTS.replace('Members sign in.', 'Members and guests sign in.') })
+    const approvals = async () => (await w.t.admin`select workflow -> 'approvals' as approvals from specs where id = ${m.specId}`)[0] as { approvals: Record<string, unknown> }
+
+    const echo = await preview(m)
+    expect([statusOf(echo.files)[`specs/${m.slug}/requirements.md`], statusOf(echo.files)[`specs/${m.slug}/workflow.json`]]).toEqual(['fast_forward', 'unchanged'])
+    await apply(echo.id)
+    expect(await markdownOf(m.docs.requirements!)).toContain('Members and guests sign in.')
+    expect((await approvals()).approvals).toEqual({})
+
+    // somebody approves it in the repository after that
+    const file = JSON.parse(host.fileAt('main', `${dir}/workflow.json`)!) as { approvals: Record<string, { approvedAt: string }> }
+    file.approvals.requirements = { approvedAt: new Date(w.clock.now + 60_000).toISOString() }
+    host.push('main', { [`${dir}/workflow.json`]: `${JSON.stringify(file, null, 2)}\n` })
+    const later = await preview(m)
+    expect(later.files.find((f) => f.path.endsWith('workflow.json'))).toMatchObject({ status: 'fast_forward', approvals: ['requirements'] })
+    await apply(later.id)
+    expect(Object.keys((await approvals()).approvals)).toEqual(['requirements'])
+  })
+
   test("the Conductor's tick on main is tasks_status_only: the item of 2.1 becomes Done and a colleague's title edit stays", async () => {
     const m = await newProject()
     const generated = await generateWorkItems(workItemsEnv(w.deps), A, m.specId, { userId: P.editor.userId, source: 'person' })

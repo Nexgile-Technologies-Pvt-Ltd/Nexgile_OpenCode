@@ -254,7 +254,8 @@ region, or the file's text edited by hand (without conflict markers). Each docum
 before and after the change (see [versions](versions.md)); the change goes through the live document, so people
 editing it see it arrive and keep their own edits. Phases that `workflow.json` approved and that are not approved here
 become approvals of the person who imports, marked "imported from the repository", which lock their documents as any
-approval does. If a file cannot be applied (a document was approved or deleted meanwhile), the files before it stay
+approval does. One that is older than the last time the phase was reopened or sent back here does not come back: it is
+the approval that was withdrawn, still in the file of the last export. If a file cannot be applied (a document was approved or deleted meanwhile), the files before it stay
 applied, the import is marked failed with the reason, and applying again carries on from that file.
 
 An import reads the repository with read-only access (contents and metadata); it never writes to it.

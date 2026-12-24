@@ -121,6 +121,7 @@ import {
   importRunning,
   importsInLastHour,
   importTargets,
+  lastReopens,
   insertImport,
   putSyncState,
   removedFrom,
@@ -555,10 +556,20 @@ export function workflowOf(text: string | null | undefined): SpecWorkflowState |
 export const typeOfFolder = (state: SpecWorkflowState | null | undefined, files: ReadonlyMap<string, unknown>): SpecType =>
   state ? (state.flow === 'bugfix' ? 'bugfix' : 'feature') : files.has('bugfix.md') ? 'bugfix' : 'feature'
 
-/** The phases `theirs` approved that `ours` has not, in the flow's order. */
-export function approvalsToImport(theirs: SpecWorkflowState, ours: SpecWorkflowState | null): SpecPhase[] {
-  const flow = ours?.flow ?? theirs.flow
-  return flowPhases(flow).filter((p) => isPhaseApproved(theirs, p) && !(ours && isPhaseApproved(ours, p))) as SpecPhase[]
+/**
+ * The phases `theirs` approved that `ours` has not, in the flow's order. The file of a merged export still holds the
+ * approval that was withdrawn here since (`reopened`): one from before that does not come back, nor does a later phase.
+ */
+export function approvalsToImport(theirs: SpecWorkflowState, ours: SpecWorkflowState | null, reopened: Readonly<Record<string, Date>> = {}): SpecPhase[] {
+  const phases: SpecPhase[] = []
+  for (const phase of flowPhases(ours?.flow ?? theirs.flow) as SpecPhase[]) {
+    if (ours && isPhaseApproved(ours, phase)) continue
+    const at = theirs.approvals[phase]?.approvedAt
+    const since = reopened[phase]
+    if (!at || (since && !(Date.parse(at) > since.getTime()))) break
+    phases.push(phase)
+  }
+  return phases
 }
 
 /** Where a steering file goes (see the file comment). */
@@ -660,7 +671,7 @@ export function buildPlan(listing: Listing, texts: ReadonlyMap<string, string | 
           continue
         }
         const ours = existing ? parseWorkflowState(existing.workflow) : null
-        const approvals = approvalsToImport(theirs, ours)
+        const approvals = approvalsToImport(theirs, ours, existing?.reopened)
         out.push({ ...refusedFile(f.path, 'invalid_workflow'), status: existing ? (approvals.length > 0 ? 'fast_forward' : 'unchanged') : 'new', reason: null, spec: slug, kind: 'workflow', blobSha, approvals })
         continue
       }
@@ -1298,7 +1309,8 @@ async function applyWorkflow(c: ApplyContext, f: SpecImportFile): Promise<void> 
       const [spec] = await tx.named('specs.repo_sync.import.spec')<{ id: string; workflow: unknown }>`
         select id, workflow from specs where org_id = ${tx.orgId} and project_id = ${row.projectId} and slug = ${f.spec} and deleted_at is null`
       if (!spec) throw new ApiError('not_found', `The spec ${f.spec} was deleted meanwhile.`, { details: { path: f.path } })
-      for (const phase of theirs ? approvalsToImport(theirs, parseWorkflowState(spec.workflow)) : []) {
+      const reopened = (await lastReopens(tx, [spec.id])).get(spec.id)
+      for (const phase of theirs ? approvalsToImport(theirs, parseWorkflowState(spec.workflow), reopened) : []) {
         const approved = await recordImportedApproval(env.approvals, tx, spec.id, phase, actor)
         if (approved) c.after.push(...approved.materialized)
         if (approved) c.approvals += 1

@@ -590,6 +590,20 @@ export interface ImportTargetSpec {
   type: 'feature' | 'bugfix'
   workflow: unknown
   documents: ImportTargetDocument[]
+  /** When each phase was last reopened or sent back here; without it, none was. */
+  reopened?: Readonly<Record<string, Date>>
+}
+
+/** When each phase of these specs was last reopened or sent back here, by the spec's id. */
+export async function lastReopens(tx: OrgTx, specIds: readonly string[]): Promise<Map<string, Record<string, Date>>> {
+  const rows = await tx.named('specs.repo_sync.import.reopens')<{ specId: string; phase: string; at: Date }>`
+    select r.spec_id as "specId", p.phase, max(r.created_at) as at
+    from spec_phase_reopens r cross join lateral unnest(array_append(r.phases, r.phase)) as p(phase)
+    where r.org_id = ${tx.orgId} and r.spec_id = any(${uuidArray(specIds)}::uuid[])
+    group by r.spec_id, p.phase`
+  const bySpec = new Map<string, Record<string, Date>>()
+  for (const { specId, phase, at } of rows) bySpec.set(specId, { ...bySpec.get(specId), [phase]: at })
+  return bySpec
 }
 
 /**
@@ -603,7 +617,7 @@ export async function importTargets(
   projectId: string,
   slugs: readonly string[],
 ): Promise<{ specs: Map<string, ImportTargetSpec>; projectDocs: ImportTargetDocument[]; reservedSkillNames: Set<string>; reservedFeatureNames: Set<string> }> {
-  const specs = await tx.named('specs.repo_sync.import.specs')<Omit<ImportTargetSpec, 'documents'>>`
+  const specs = await tx.named('specs.repo_sync.import.specs')<Omit<ImportTargetSpec, 'documents' | 'reopened'>>`
     select id, slug, type, workflow from specs
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
       and slug in (select jsonb_array_elements_text((${{ v: [...slugs] }}::jsonb) -> 'v'))`
@@ -615,8 +629,9 @@ export async function importTargets(
   const reserved = await tx.named('specs.repo_sync.import.reserved_skill_names')<{ kind: 'skill' | 'feature'; name: string }>`
     select kind, name from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind in ('skill', 'feature') and (deleted_at is not null or retired_at is not null) and name is not null`
+  const reopens = await lastReopens(tx, specs.map((s) => s.id))
   return {
-    specs: new Map(specs.map((s) => [s.slug, { ...s, documents: docs.filter((d) => d.specId === s.id) }])),
+    specs: new Map(specs.map((s) => [s.slug, { ...s, documents: docs.filter((d) => d.specId === s.id), reopened: reopens.get(s.id) ?? {} }])),
     projectDocs: docs.filter((d) => d.specId === null),
     reservedSkillNames: new Set(reserved.filter((r) => r.kind === 'skill').map((r) => r.name)),
     reservedFeatureNames: new Set(reserved.filter((r) => r.kind === 'feature').map((r) => r.name)),
