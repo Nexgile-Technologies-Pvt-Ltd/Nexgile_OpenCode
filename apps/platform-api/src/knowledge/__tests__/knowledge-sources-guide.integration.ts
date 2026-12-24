@@ -136,12 +136,12 @@ describe('the scripts of the guide, as printed', () => {
       expect((await rows(source.SOURCE_NAME)).filter((f) => f.state === 'withdrawn' || f.version > 1).map((f) => [f.id, f.state, f.version])).toEqual([['page 3.md', 'current', 2], ['page 4.md', 'withdrawn', 1]])
       writeFileSync(join(folder, 'page 4.md'), '# Page 4\n')
       await night()
-      // a document that is back is current with the push already, so the full run finds nothing to bring back
+      // a document that is back is current with the push already, so its line is like that of any other night
       expect(lines).toEqual([
-        '23 documents: 23 sent, 0 unchanged, 0 no longer there, 0 back again',
-        '23 documents: 0 sent, 23 unchanged, 0 no longer there, 0 back again',
-        '22 documents: 1 sent, 21 unchanged, 1 no longer there, 0 back again',
-        '23 documents: 0 sent, 23 unchanged, 0 no longer there, 0 back again',
+        '23 documents: 23 sent, 0 unchanged, 0 no longer there',
+        '23 documents: 0 sent, 23 unchanged, 0 no longer there',
+        '22 documents: 1 sent, 21 unchanged, 1 no longer there',
+        '23 documents: 0 sent, 23 unchanged, 0 no longer there',
       ])
       // the other script sees the same documents as the same files
       const other = script === 'push-folder.ts' ? 'push-folder.sh' : 'push-folder.ts'
@@ -161,7 +161,7 @@ describe('the scripts of the guide, as printed', () => {
       })
       appendFileSync(join(folder, 'page 1.md'), 'More.\n')
       const next = await run(script, folder, source)
-      expect([next.code, next.err, next.out]).toEqual([0, '', '23 documents: 1 sent, 18 unchanged, 0 no longer there, 0 back again, 4 deleted here for legal reasons'])
+      expect([next.code, next.err, next.out]).toEqual([0, '', '23 documents: 1 sent, 18 unchanged, 0 no longer there, 4 deleted here for legal reasons'])
       expect((await rows(source.SOURCE_NAME)).map((f) => f.id).filter((id) => gone.includes(id))).toEqual([])
       expect(await rows(source.SOURCE_NAME)).toHaveLength(19)
     })

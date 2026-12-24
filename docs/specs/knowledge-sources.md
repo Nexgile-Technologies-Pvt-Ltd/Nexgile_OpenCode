@@ -57,7 +57,7 @@ the page. Take the one you prefer, and change how it finds documents, ids and ad
 | `SOURCE_NAME` | The source's name on the page. `Handbook` when it is left out. |
 | `DOCUMENTS_URL` | Where people open the originals, with a `/` at the end, such as `https://docs.example.com/handbook/`. The path in the folder is added to it. Leave it out when they have no address. |
 
-A run prints one line, such as `50 documents: 3 sent, 47 unchanged, 1 no longer there, 0 back again`. When a document was
+A run prints one line, such as `50 documents: 3 sent, 47 unchanged, 1 no longer there`. When a document was
 [deleted for legal reasons](removed-files.md#delete-for-legal-reasons), it leaves that one out and says how many there were. It ends with an
 error, and marks nothing as gone, when a document is refused or the folder is empty. Run it again after that: it sends
 only what is still missing.
@@ -200,7 +200,7 @@ for (let at = 0; at < paths.length; at += 20) {
 
 // 4. Every document was read, so the ones that are not named are gone
 const seen = await api('POST', `${org}/knowledge-sources/${source.id}/seen`, { externalIds: paths.map(idOf) })
-console.log(`${paths.length} documents: ${count.sent} sent, ${count.unchanged} unchanged, ${seen.withdrawn} no longer there, ${seen.returned} back again${count.leftOut > 0 ? `, ${count.leftOut} deleted here for legal reasons` : ''}`)
+console.log(`${paths.length} documents: ${count.sent} sent, ${count.unchanged} unchanged, ${seen.withdrawn} no longer there${count.leftOut > 0 ? `, ${count.leftOut} deleted here for legal reasons` : ''}`)
 ```
 
 ### Shell: `push-folder.sh`
@@ -341,7 +341,7 @@ done
 # 4. Every document was read, so the ones that are not named are gone
 jq -s '{externalIds: map(.source.externalId)}' "$tmp/all" >"$tmp/body"
 api POST "$org/knowledge-sources/$source/seen" "$tmp/body"
-echo "${#paths[@]} documents: $sent sent, $unchanged unchanged, $(jq .withdrawn "$tmp/answer") no longer there, $(jq .returned "$tmp/answer") back again$([ "$left_out" -eq 0 ] || echo ", $left_out deleted here for legal reasons")"
+echo "${#paths[@]} documents: $sent sent, $unchanged unchanged, $(jq .withdrawn "$tmp/answer") no longer there$([ "$left_out" -eq 0 ] || echo ", $left_out deleted here for legal reasons")"
 ```
 
 ## One document of a request
