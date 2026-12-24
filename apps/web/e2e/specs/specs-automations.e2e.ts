@@ -833,6 +833,13 @@ test('AUTO-3: "document created" and "document edited" set in the editor (a thir
   await expect(tester.getByRole('heading', { name: en('specs.automations.test.title') })).toBeVisible()
   const which = tester.locator('[data-automation-test-trigger]')
   await expect(which.locator('option')).toHaveCount(2)
+  // a trigger changed and saved: the list has the records of what it is now, without a reload
+  const requirements = field(page, 'kinds').getByLabel(en('specs.automations.documentKind.requirements'), { exact: true })
+  for (const [change, count] of [['check', 2], ['uncheck', 1]] as const) {
+    await requirements[change]()
+    await page.locator('[data-automation-save]').click()
+    await expect(tester.locator('[data-automation-test-record]')).toHaveCount(count)
+  }
   await which.selectOption('1')
   await expect(tester.locator('[data-automation-test-record]')).toHaveCount(1)
   await expect(tester.locator(`[data-automation-test-record="${designId}"]`)).toBeVisible()

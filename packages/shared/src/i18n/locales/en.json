@@ -9765,6 +9765,7 @@
   "specs.automations.editor.create": "Create automation",
   "specs.automations.editor.cron": "Schedule",
   "specs.automations.editor.cronHint": "Five cron fields: minute, hour, day of month, month, day of week. For example 0 9 * * 1-5 is every weekday at 09:00.",
+  "specs.automations.editor.empty": "This is still empty. It is needed to save.",
   "specs.automations.editor.fix": "Some fields need a change before this can be saved.",
   "specs.automations.editor.headerName": "Header name",
   "specs.automations.editor.headerSecret": "From a secret",

@@ -1252,6 +1252,23 @@ export function webhookIpAddress(d: AutomationDraft): string | null {
   return /^\d+(\.\d+){3}$/.test(host) ? host : null
 }
 
+/** The name of a webhook draft's host when it has no dot, such as `localhost`: it is one of a private network. */
+export function webhookLocalName(d: AutomationDraft): string | null {
+  const url = WebhookUrl.safeParse(d.url.trim())
+  if (d.actionType !== 'webhook' || !url.success) return null
+  const host = new URL(url.data).hostname.toLowerCase()
+  return host.includes('.') || host.startsWith('[') ? null : host
+}
+
+/** Whether nothing is written or chosen in a field that is needed: what is wrong with it is that it is empty. */
+export function isEmptyField(d: AutomationDraft, key: FieldKey): boolean {
+  const { index, field } = fieldKeyParts(key)
+  // empty while the branches that the releases name are ticked, too: then no pattern is needed
+  if (field === 'releasePatterns') return false
+  const value = { ...d, ...(index > 0 ? d.moreTriggers[index - 1] : {}) }[field as keyof AutomationDraft]
+  return typeof value === 'string' ? value.trim() === '' : Array.isArray(value) && value.length === 0
+}
+
 /** The body the draft sends, checked with platform-client's shapes, or the fields that fail (in the form's order). */
 export function bodyOf(d: AutomationDraft): DraftCheck {
   const bad = new Set<FieldKey>()

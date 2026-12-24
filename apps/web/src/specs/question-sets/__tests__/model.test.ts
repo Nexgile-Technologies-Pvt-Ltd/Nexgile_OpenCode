@@ -266,7 +266,7 @@ describe('the answers side by side', () => {
   })
 
   test('the requirement has the answer in its place while nobody said something else, and keeps the place when they differ', () => {
-    const q = { becomes: `After ${ANSWER_PLACE}, not before ${ANSWER_PLACE}.`, answers: [a(1, { state: 'unknown', given: null, group: null }), a(2), a(4), a(5, { state: 'waiting', given: null, group: null })] }
+    const q = { unit: null, becomes: `After ${ANSWER_PLACE}, not before ${ANSWER_PLACE}.`, answers: [a(1, { state: 'unknown', given: null, group: null }), a(2), a(4), a(5, { state: 'waiting', given: null, group: null })] }
     const words = (g: NonNullable<PersonsAnswer['given']>) => givenWords({ options: ['one day'], unit: null }, g, number, list)!
     expect(requirementText(q, words)).toBe('After one day, not before one day.')
     expect(requirementText({ ...q, answers: [...q.answers, a(3, { group: 2 })] }, words)).toBe(q.becomes)
@@ -277,10 +277,15 @@ describe('the answers side by side', () => {
   test('what somebody said before they were asked again counts no longer, and is told apart from what counts', () => {
     const before = a(6, { group: null, given: given({ number: 1500 }) })
     const now = [a(1, { given: given({ number: 1200 }) }), a(2, { given: given({ number: 1200 }) })]
-    const q = { becomes: `At most ${ANSWER_PLACE}.`, answers: [...now, before] }
+    const q = { unit: 'calls', becomes: `At most ${ANSWER_PLACE}.`, answers: [...now, before] }
     expect(countingAnswers(q.answers)).toEqual(now)
     expect(earlierAnswers([...q.answers, a(7, { state: 'waiting', given: null, group: null })])).toEqual([before])
     expect(requirementText(q, (g) => givenWords({ options: [], unit: 'calls' }, g, number, list)!)).toBe('At most #1200 calls.')
+    // the unit comes with the answer: a sentence that has it too says it once
+    const says = (becomes: string, unit = 'calls') => requirementText({ ...q, unit, becomes }, (g) => givenWords({ options: [], unit }, g, number, list)!)
+    expect(says(`At most ${ANSWER_PLACE} calls, never ${ANSWER_PLACE} Calls.`)).toBe('At most #1200 calls, never #1200 calls.')
+    expect(says(`At most ${ANSWER_PLACE} callsigns of calls.`)).toBe('At most #1200 calls callsigns of calls.')
+    expect(says(`At most ${ANSWER_PLACE}% of them.`, '%')).toBe('At most #1200 % of them.')
     expect(settleActions({ ...q, verdict: 'same', toSettle: true, outcome: null }, true)).toEqual(['requirement', 'settled'])
   })
 

@@ -11,7 +11,7 @@
  *   a part of the report; no tool writes the plan for it.
  * - Names, rules and places never go into a log line or an audit entry.
  */
-import { IMPACT_GROUPS, openPointKey, type ImpactEntry, type ImpactGroupName } from '@nexgile/platform-client'
+import { IMPACT_GROUPS, openPointKey, type ImpactEntry, type ImpactGroupName, type ImpactStart } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import type { FlagKey } from '../../flags/registry.ts'
 import { API_CALLERS_FLAG, apiReadEnv, apisJson, apisText, impactApis } from '../../specs/api-callers/index.ts'
@@ -35,6 +35,18 @@ const GROUP_NAMES: Record<ImpactGroupName, string> = {
 }
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
 const words = (s: string) => s.replaceAll('_', ' ')
+
+/** What the report starts from: each file or name once, with the IDs of the rules that rest on it. */
+export const startsText = (starts: readonly Pick<ImpactStart, 'name' | 'state' | 'rule'>[], total: number): string => {
+  const places = new Map<string, Set<string>>()
+  for (const s of starts) {
+    const place = `${oneLine(s.name)}${s.state === 'found' ? '' : ` (${words(s.state)})`}`
+    const refs = places.get(place) ?? new Set()
+    if (s.rule?.ref) refs.add(oneLine(s.rule.ref))
+    places.set(place, refs)
+  }
+  return `It starts from ${total}: ${[...places].map(([place, refs]) => (refs.size > 0 ? `${place} (${[...refs].join(', ')})` : place)).join('; ')}`
+}
 
 /** IMP-7: what a person said of what looks wrong. */
 const ODDITY_WORDS: Record<string, string> = { keep: 'Kept on purpose', fix: 'To be fixed', unknown: 'Nobody knows yet' }
@@ -96,7 +108,7 @@ export const getSpecImpactTool = defineSpecsTool('get_spec_impact', async (deps,
   const text = [
     `${oneLine(read.spec.title)} touches ${n.files} files in ${n.modules} folders, ${n.routes} routes, ${n.jobs} jobs and ${n.rules} rules${tests}. Looked at on ${report.finishedAt.slice(0, 10)}${report.old ? `, and old since: ${report.old.why.join(', ')} changed` : ''}.`,
     ...(report.missing.length > 0 ? [`Not looked at: ${report.missing.map((m) => `${words(m.reason)}${m.repository ? ` (${m.repository})` : ''}`).join('; ')}.`] : []),
-    ...(result.report!.starts.length > 0 ? [`It starts from ${report.starts.length}: ${result.report!.starts.map((s) => `${oneLine(s.name)}${s.state === 'found' ? '' : ` (${words(s.state)})`}`).join('; ')}`] : ['It starts from nothing: the spec changes no rule with evidence in the code, its design names no file, and nobody added a name.']),
+    ...(result.report!.starts.length > 0 ? [startsText(report.starts.slice(0, SPECS_MCP_LIMITS.impactStarts), report.starts.length)] : ['It starts from nothing: the spec changes no rule with evidence in the code, its design names no file, and nobody added a name.']),
     ...groups.flatMap((g) => [`${GROUP_NAMES[g.group]} (${g.total}):`, ...g.entries.map(lineOf), ...(g.hidden > 0 ? [`- ${g.hidden} more that you cannot open`] : []), ...(g.total - g.hidden > g.entries.length ? [`- ${g.total - g.hidden - g.entries.length} more${input.group ? '' : `: call again with group ${g.group}`}`] : [])]),
     ...apisText(apis),
   ]

@@ -22,6 +22,9 @@ import {
   bodyOf,
   cloudRunIdOf,
   draftOf,
+  isEmptyField,
+  newTriggerDraft,
+  webhookLocalName,
   fieldOfPath,
   filledForm,
   firedTestsLink,
@@ -804,6 +807,19 @@ describe('the editor form', () => {
     expect(form({ draft: { ...draftOf(null, ANN, 'UTC'), triggerType: 'bug_reported' } })).not.toContain('data-automation-field="quietMinutes"')
   })
 
+  test('what is wrong with a field is said: it is empty, its trigger is, or the host is one of a private network', () => {
+    const webhook = { ...draftOf(null, ANN, 'UTC'), actionType: 'webhook' as const, name: 'Pager', url: 'https://localhost/x', webhookAllowedHosts: 'localhost' }
+    expect(webhookLocalName(webhook)).toBe('localhost')
+    expect([webhookLocalName({ ...webhook, url: 'https://hooks.acme.test/x' }), webhookLocalName({ ...webhook, url: 'https://[2001:db8::1]/x' }), webhookLocalName({ ...webhook, url: '' })]).toEqual([null, null, null])
+    expect(textOf(form({ draft: webhook, fields: ['webhookAllowedHosts'] }))).toContain(en('specs.automations.editor.urlPrivate').replace('{{host}}', 'localhost'))
+    const blank = { ...webhook, name: '  ', moreTriggers: [{ ...newTriggerDraft(webhook, 'UTC'), triggerType: 'schedule' as const, cron: '' }] }
+    expect((['name', 'url', 'triggers.1.cron', 'triggers.1.timezone'] as const).map((f) => isEmptyField(blank, f))).toEqual([true, false, true, false])
+    expect(textOf(form({ draft: blank, fields: ['name'] }))).toContain(en('specs.automations.editor.empty'))
+    expect(textOf(form({ draft: { ...blank, triggerType: 'once', runAt: '2020-01-01T10:00' }, fields: ['runAt'] }))).toContain(en('specs.automations.editor.runAtPast'))
+    // something is written there: it is named
+    expect(textOf(form({ draft: { ...blank, timezone: 'Mars' }, fields: ['timezone'] }))).toContain(en('specs.automations.editor.invalid').replace('{{field}}', en('specs.automations.editor.timezone')))
+  })
+
   test("TST-6: an agent job on a Tests trigger asks for its spec and document (none is the trigger's); a problem shows under each", () => {
     const tests = { ...draftOf(null, ANN, 'UTC'), triggerType: 'bug_reported' as const }
     const html = form({ draft: tests, fields: ['jobSpecId', 'target'] })
@@ -815,7 +831,7 @@ describe('the editor form', () => {
     expect(text).not.toContain(en('specs.automations.editor.targetTrigger'))
     expect(html).toMatch(/<select[^>]*aria-invalid="true"[^>]*data-automation-field="jobSpecId"/)
     expect(html).toMatch(/<select[^>]*aria-invalid="true"[^>]*data-automation-field="target"/)
-    expect(text).toContain(en('specs.automations.editor.invalid').replace('{{field}}', en('specs.automations.editor.jobSpec')))
+    expect(text.split(en('specs.automations.editor.empty')).length - 1).toBe(2)
     // only Refine takes an instruction
     expect(html).toContain('data-automation-field="instruction"')
     expect(form({ draft: { ...tests, jobKind: 'check_against_code' } })).not.toContain('data-automation-field="instruction"')

@@ -327,13 +327,23 @@ export function answerGroups(answers: readonly PersonsAnswer[]): Array<{ group: 
 }
 
 /** The requirement that the one answer that was given makes, or what the question itself offers. */
-export function requirementText(q: Pick<MergedQuestion, 'becomes' | 'answers'>, words: (given: GivenAnswer) => string): string {
+export function requirementText(q: Pick<MergedQuestion, 'becomes' | 'answers' | 'unit'>, words: (given: GivenAnswer) => string): string {
   if (!q.becomes) return ''
   const groups = answerGroups(countingAnswers(q.answers))
   // also while somebody is still to answer, as long as nobody said something else
   const said = groups.length === 1 ? groups[0]!.answers[0]!.given : null
   const answer = said ? words(said) : null
-  return answer === null ? q.becomes : q.becomes.split(ANSWER_PLACE).join(answer)
+  if (answer === null) return q.becomes
+  const [start = '', ...rest] = q.becomes.split(ANSWER_PLACE)
+  return rest.reduce((text, after) => text + answer + withoutUnit(after, answer, q.unit), start)
+}
+
+/** The words after an answer, without its unit when the answer says it already: "within {answer} minutes" says it once. */
+function withoutUnit(after: string, answer: string, unit: string | null): string {
+  if (!unit || !answer.endsWith(unit)) return after
+  const words = after.trimStart()
+  const repeats = words.toLowerCase().startsWith(unit.toLowerCase()) && !/^[\p{L}\p{N}]/u.test(words.slice(unit.length))
+  return repeats ? words.slice(unit.length) : after
 }
 
 export type SettleAction = QuestionOutcomeKind

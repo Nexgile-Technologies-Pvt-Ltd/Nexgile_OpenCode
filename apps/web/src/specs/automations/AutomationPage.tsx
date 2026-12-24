@@ -528,6 +528,8 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                 />
                 {rights.canManage && (
                   <AutomationTest
+                    // triggers changed by a save: it starts again with the records of what they are now
+                    key={JSON.stringify(triggersOf(automation))}
                     orgId={org.orgId}
                     orgSlug={org.slug}
                     projectKey={project.key}
