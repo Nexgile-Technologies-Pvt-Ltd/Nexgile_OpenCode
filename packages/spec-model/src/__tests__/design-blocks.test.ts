@@ -267,6 +267,10 @@ describe('an integration block (DSI-3)', () => {
     const r = parseDesignBlock('integration', `name: Cardway\nsign_in: ${value}`, { secrets });
     expect(r).toEqual({ ok: false, kind: 'integration', name: 'Cardway', errors: [{ code: 'secret', line: 2, message: 'an API key' }] });
     expect(errorsOf('name: Cardway\nsign_in: An API key', { secrets })).toEqual([]);
+    // a value two rules know is said once, and the errors stand in the order of their lines
+    const twice = (text: string) => (text.includes(value) ? [{ line: 2, label: 'an API token' }, { line: 2, label: 'an API key' }] : []);
+    const sorted = parseDesignBlock('integration', `name: Cardway\nsign_in: ${value}\nport: 1`, { secrets: twice });
+    expect(sorted.ok ? [] : sorted.errors.map((e) => [e.code, e.line])).toEqual([['secret', 2], ['unknownField', 3]]);
     // the other blocks speak of no sign-in: unchanged
     expect(parseDesignBlock('component', `name: Ledger\nowner: ${value}`, { secrets }).ok).toBe(true);
   });

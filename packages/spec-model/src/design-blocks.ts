@@ -417,11 +417,19 @@ export function parseDesignBlock(kind: DesignBlockKind, source: string, options:
       contractEnd: text('contract_end'),
       found: findings(pairs.get('found'), errors, lineOf, noAlias),
     };
-    for (const hit of options.secrets?.(source) ?? []) errors.push({ code: 'secret', line: hit.line ?? null, message: hit.label });
+    // one value that looks like two kinds of credential is one thing to take out: its line is said once
+    const said = new Set<number | null>();
+    for (const hit of options.secrets?.(source) ?? []) {
+      const line = hit.line ?? null;
+      if (said.has(line)) continue;
+      said.add(line);
+      errors.push({ code: 'secret', line, message: hit.label });
+    }
   } else {
     block = { kind, name: name ?? '', fields: modelFields(pairs.get('fields'), errors, lineOf, noAlias) };
   }
-  if (errors.length > 0) return { ok: false, kind, name: nameOk ? name : null, errors };
+  // in the order of the lines, as one reads the block; what has no line first
+  if (errors.length > 0) return { ok: false, kind, name: nameOk ? name : null, errors: errors.sort((a, b) => (a.line ?? 0) - (b.line ?? 0)) };
   return { ok: true, block };
 }
 
