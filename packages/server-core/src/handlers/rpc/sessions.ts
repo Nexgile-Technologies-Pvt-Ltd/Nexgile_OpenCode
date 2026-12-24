@@ -180,6 +180,12 @@ function isGone(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
+/**
+ * Folders of a chat that the app keeps for itself: file snapshots for Restore and Revert (KR-107/108), how files were
+ * before the chat changed them (Review changes), what hooks set for later commands, and the transcript's anchors.
+ */
+const APP_FOLDERS: ReadonlySet<string> = new Set(['checkpoints', 'file-baselines', 'hook-env', 'meta'])
+
 // Recursive directory scanner for session files
 // Filters out internal files (session.jsonl and the copies a save writes before moving them over it) and hidden
 // files (. prefix). Returns only non-empty directories.
@@ -199,8 +205,8 @@ async function scanSessionDirectory(dirPath: string, top = true): Promise<import
 
   for (const entry of entries) {
     // Skip internal and hidden files: the transcript, its save copies (`session.jsonl.tmp`,
-    // `session.jsonl.header.tmp`), and `checkpoints`, file snapshots for Restore/Revert (KR-107/108).
-    if (entry.name === 'session.jsonl' || entry.name.startsWith('session.jsonl.') || entry.name.startsWith('.') || entry.name === 'checkpoints') continue
+    // `session.jsonl.header.tmp`), and the app's own folders.
+    if (entry.name === 'session.jsonl' || entry.name.startsWith('session.jsonl.') || entry.name.startsWith('.') || (top && APP_FOLDERS.has(entry.name))) continue
 
     const fullPath = join(dirPath, entry.name)
 

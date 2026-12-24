@@ -49,7 +49,7 @@ afterAll(() => {
 const ctx = (clientId: string) => ({ clientId, workspaceId: 'ws', webContentsId: null }) as unknown as RequestContext
 const call = (channel: string, clientId: string, ...args: unknown[]) => handlers.get(channel)!(ctx(clientId), ...args) as Promise<unknown>
 const watchFiles = (clientId: string, sessionId: string) => call(RPC_CHANNELS.sessions.WATCH_FILES, clientId, sessionId)
-const getFiles = (clientId: string, sessionId: string) => call(RPC_CHANNELS.sessions.GET_FILES, clientId, sessionId) as Promise<Array<{ name: string }>>
+const getFiles = (clientId: string, sessionId: string) => call(RPC_CHANNELS.sessions.GET_FILES, clientId, sessionId) as Promise<Array<{ name: string; children?: Array<{ name: string }> }>>
 const unwatchFiles = (clientId: string) => call(RPC_CHANNELS.sessions.UNWATCH_FILES, clientId)
 const settle = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 /** The answer, or 'timeout' after `ms`. */
@@ -167,7 +167,13 @@ describe('sessions:getFiles while the chat saves (DSK-06)', () => {
     // A link to nothing is listed but cannot be looked at, as a copy moved away in between (Windows needs a privilege for links)
     if (process.platform !== 'win32') symlinkSync(join(folder, 'moved-away'), join(folder, 'gone.txt'))
     writeFileSync(join(folder, 'src', 'app.ts'), 'export {}\n')
+    // What the app keeps for itself is no file of the chat; a folder of the same name inside the chat's own is
+    for (const kept of ['checkpoints', 'file-baselines', 'hook-env', 'meta', 'src/meta']) {
+      mkdirSync(join(folder, kept), { recursive: true })
+      writeFileSync(join(folder, kept, 'kept.json'), '{}')
+    }
     const files = await getFiles('c1', 'saving')
     expect(files.map(file => file.name)).toEqual(['src', 'notes.md'])
+    expect(files[0]!.children!.map(file => file.name)).toEqual(['meta', 'app.ts'])
   })
 })

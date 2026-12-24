@@ -460,7 +460,8 @@ function PaletteRow({
           <span className="shrink-0 text-label-sm text-tertiary">{t("sidebar.archived")}</span>
         )}
         {item.kind === "scheduled" && !item.automation.enabled && (
-          <span className="shrink-0 text-label-sm text-tertiary">{t("searchPalette.paused")}</span>
+          // A Once task is off after its time: it ran, nobody paused it
+          <span className="shrink-0 text-label-sm text-tertiary">{t(item.automation.runAt && item.automation.lastExecutedAt ? "projectSchedules.ran" : "searchPalette.paused")}</span>
         )}
         {item.kind === "artifact" && (
           <span className="flex shrink-0 items-center gap-1.5 text-label-sm text-tertiary" data-testid="search-palette-artifact-meta">
