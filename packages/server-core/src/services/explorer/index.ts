@@ -23,6 +23,14 @@ const EXPLORER_GIT_TIMEOUT_MS = 15_000
 /** Never listed: git's own folder */
 const HIDDEN_NAMES = new Set(['.git'])
 
+/** Names that are not listed in one folder: what the host itself keeps there (a cloud runner's index and code graph). */
+const hostEntries = new Map<string, ReadonlySet<string>>()
+
+/** The explorer leaves these entries of `folder` out. Entries of the same names in other folders are listed. */
+export function hideExplorerEntries(folder: string, names: readonly string[]): void {
+  hostEntries.set(resolve(folder), new Set(names))
+}
+
 function assertFolder(dir: unknown): asserts dir is string {
   if (typeof dir !== 'string' || !dir || !isAbsolute(dir)) throw new Error('A folder path is required')
 }
@@ -47,9 +55,10 @@ export async function readExplorerDirectory(dir: string): Promise<WorkbenchDirLi
   assertFolder(dir)
   const folder = resolve(dir)
   const raw = await readdir(folder, { withFileTypes: true })
+  const kept = hostEntries.get(folder)
   const entries: WorkbenchDirEntry[] = []
   await Promise.all(raw.map(async (entry) => {
-    if (HIDDEN_NAMES.has(entry.name)) return
+    if (HIDDEN_NAMES.has(entry.name) || kept?.has(entry.name)) return
     const path = join(folder, entry.name)
     if (entry.isDirectory()) {
       entries.push({ name: entry.name, path, kind: 'directory' })

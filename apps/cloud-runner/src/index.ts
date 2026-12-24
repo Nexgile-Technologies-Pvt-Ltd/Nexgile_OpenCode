@@ -73,6 +73,7 @@ import { defaultDirectCallback, DIRECT_CALLBACK_ENV, SOURCE_OAUTH_CALLBACK_ENV }
 import { HOSTED_RUNNER_CONNECTION_SLUG, SOURCE_SIGN_INS_ROUTE, SourceSignInRecordResponse } from '@nexgile/platform-client/internal'
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
+import { leaveOutOfSearches, SEARCH_IGNORE_FILE } from './search-ignore.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
 import { createShutdown, installSignalHandlers } from './shutdown.ts'
 import { buildToolEnv, seedUvCache, TOOL_ENV_UNSET, toolBinBase } from './tool-env.ts'
@@ -849,7 +850,7 @@ let codeGraph: import('./code-graph.ts').RunnerCodeGraphs | null = null
 let codeHistory: import('@nexgile/server-core/handlers/rpc/code-history').CodeHistorySource | null = null
 if (github) {
   const g = github
-  const { createRunnerCodeIndex, serveSessions } = await import('./code-index.ts')
+  const { CODE_INDEX_FOLDER, createRunnerCodeIndex, serveSessions } = await import('./code-index.ts')
   const { createCodeIndexReporter } = await import('./code-index-report.ts')
   const reporter = platformApi && session
     ? createCodeIndexReporter({
@@ -869,7 +870,14 @@ if (github) {
   codeIndex = index
   serveSessions(index)
   metrics?.gauge('runner_code_index_files', () => index.indexes.fileCount())
-  const { startRunnerCodeGraphs } = await import('./code-graph.ts')
+  const { CODE_GRAPH_FOLDER, startRunnerCodeGraphs } = await import('./code-graph.ts')
+  // A chat that works in the workspace root sees each file once: no copy in its searches or in the editor's explorer
+  const { hideExplorerEntries } = await import('@nexgile/server-core/services/explorer')
+  const { AGENT_JOB_CHECKOUT_FOLDER } = await import('@nexgile/server-core/services/code-index')
+  const { CODE_RELEASES_FOLDER } = await import('@nexgile/shared/protocol')
+  const ownFolders = [CODE_INDEX_FOLDER, CODE_GRAPH_FOLDER, CODE_RELEASES_FOLDER, AGENT_JOB_CHECKOUT_FOLDER]
+  leaveOutOfSearches(cfg.workspaceRoot, ownFolders)
+  hideExplorerEntries(cfg.workspaceRoot, [...ownFolders, SEARCH_IGNORE_FILE])
   const graph = startRunnerCodeGraphs({
     workspaceRoot: cfg.workspaceRoot,
     roots: () => index.roots(),

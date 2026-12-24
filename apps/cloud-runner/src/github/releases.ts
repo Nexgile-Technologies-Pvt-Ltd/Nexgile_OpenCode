@@ -21,7 +21,7 @@
  * What is on disk is kept in `<config>/cloud-releases.json`. Each opening is one `github.release` line (repository, result,
  * code, seconds, never the ref or a path), each removal another. Errors are codes with a fixed sentence, never Git's text.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statfsSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statfsSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import type { CodeIndexGit, CodeIndexRoot, HeldSearch } from '@nexgile/server-core/services/code-index'
 import { isSecretsExempt, isSensitiveFile } from '@nexgile/shared/agent/sensitive-files'
@@ -49,6 +49,7 @@ import {
 import { atomicWriteJson } from '../atomic-json.ts'
 import { isInside } from '../config.ts'
 import { logEvent } from '../log.ts'
+import { leaveOutOfSearches } from '../search-ignore.ts'
 import { folderBytes, UnknownReadingRepository, type ReadingRepositories } from './reading.ts'
 import { compareCommits } from './release-compare.ts'
 
@@ -434,7 +435,7 @@ export class ReleaseCheckouts {
       const moved = await this.opts.git(['-C', e.path, 'checkout', '--detach', '--force', '--quiet', commit], { timeoutMs: WORKTREE_TIMEOUT_MS })
       if (moved.code !== 0) throw new ReleaseFailure(moved.timedOut ? 'clone_timeout' : 'git_error')
     } else {
-      this.hideFromSearches()
+      leaveOutOfSearches(this.opts.workspaceRoot, [CODE_RELEASES_FOLDER])
       rmSync(e.path, { recursive: true, force: true })
       mkdirSync(dirname(e.path), { recursive: true })
       await this.opts.git(['-C', e.clone, 'worktree', 'prune'], { timeoutMs: LOCAL_TIMEOUT_MS })
@@ -445,14 +446,6 @@ export class ReleaseCheckouts {
       }
     }
     await this.opts.submodules?.(e.path).catch(() => undefined)
-  }
-
-  /** `.ignore` in the workspace root names the releases' folder: a search over the whole workspace leaves it out. */
-  private hideFromSearches(): void {
-    const file = join(this.opts.workspaceRoot, '.ignore')
-    const line = `/${CODE_RELEASES_FOLDER}/`
-    const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
-    if (!text.split(/\r?\n/).includes(line)) appendFileSync(file, `${text && !text.endsWith('\n') ? '\n' : ''}${line}\n`)
   }
 
   private free(): number {

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WORKBENCH_MAX_DIR_ENTRIES } from '@nexgile/shared/protocol'
-import { compareEntries, explorerDecorations, getExplorerStatus, readExplorerDirectory } from './index'
+import { compareEntries, explorerDecorations, getExplorerStatus, hideExplorerEntries, readExplorerDirectory } from './index'
 
 const IDENTITY = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 't@example.com' }
 const sh = (cwd: string, ...args: string[]) =>
@@ -43,6 +43,16 @@ afterAll(() => {
 })
 
 describe('readExplorerDirectory', () => {
+  it("leaves out what the host keeps in a folder, and lists the same name anywhere else", async () => {
+    const root = join(base, 'workspace')
+    for (const folder of ['.index', '.releases', 'acme/shop/.index']) mkdirSync(join(root, folder), { recursive: true })
+    writeFileSync(join(root, '.ignore'), '/.index/\n')
+    writeFileSync(join(root, 'notes.md'), '')
+    hideExplorerEntries(root, ['.index', '.releases', '.ignore'])
+    expect((await readExplorerDirectory(root)).entries.map(e => e.name)).toEqual(['acme', 'notes.md'])
+    expect((await readExplorerDirectory(join(root, 'acme', 'shop'))).entries.map(e => e.name)).toEqual(['.index'])
+  })
+
   it('lists folders first, in natural name order, hides .git and marks ignored entries', async () => {
     const listing = await readExplorerDirectory(repo)
     expect(listing.path).toBe(repo)
