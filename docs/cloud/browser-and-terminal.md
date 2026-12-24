@@ -87,6 +87,11 @@ mouse, keys and pastes back to the page when the browser is yours to use.
   keep the sign-in (Save in "Remember this sign-in"), it is kept in the workspace's credential store on the runner for
   30 days, not on your computer. Every member's browser sessions in this workspace use it. Nothing is kept for
   production.
+- **A folder's browser file.** `.nexgile/browser.json` in a folder names sites, environments and test accounts for it.
+  Its blocks apply at once; the rest waits until the workspace's owner approves the file under Settings > Browser >
+  Sites. "Review and approve" lists each environment with its address, its other sites and the test accounts typed
+  there, because an account's values and a kept sign-in go only to those. A file that changes afterwards is not used
+  until this version is approved, so read the addresses again.
 - **What the web app leaves out.** The runner has no window to open, so there is no Open window, and Settings > Browser
   has no separate-window switches. Your own Chrome and importing cookies from the browsers on your computer are desktop
   features, so Settings > Browser does not show them.

@@ -19,6 +19,7 @@ import { openSettingsFile } from '@/lib/settings-file'
 import type { BrowserProjectFileInfo, BrowserSavedSignIn, ElectronAPI } from '../../../shared/types'
 import { SettingsCard, SettingsCardFooter, SettingsRow, SettingsSection } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
+import { environmentReviewLines } from './browser-file-review'
 
 function useProjectFile() {
   const { activeWorkspaceId } = useAppShellContext()
@@ -118,6 +119,14 @@ export function BrowserProjectFileCard({ project }: { project: ProjectFile }) {
           {info.groups.length > 0 && <p>{t('settings.browser.sites.fileGroups', { groups: info.groups.join(', ') })}</p>}
           {environments.length > 0 && <p>{t('settings.browser.sites.environments')}: {environments.join(', ')}</p>}
           {info.environments.some(e => e.kind === 'production') && <p>{t('settings.browser.sites.productionRules')}</p>}
+          {reviewing && info.environments.length > 0 && (
+            <div data-testid="browser-file-review" className="text-foreground">
+              <p>{t('settings.browser.sites.reviewIntro')}</p>
+              <ul className="list-disc pl-4">
+                {environmentReviewLines(info.environments, t).map(line => <li key={line} className="break-all">{line}</li>)}
+              </ul>
+            </div>
+          )}
           {reviewing && info.commands.length > 0 && <p>{t('settings.browser.sites.fileCommands', { commands: info.commands.join('; ') })}</p>}
           {info.errors.length > 0 && (
             <ul aria-label={t('settings.browser.sites.fileProblems')} className="list-disc pl-4 text-destructive">
