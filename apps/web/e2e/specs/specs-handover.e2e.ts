@@ -105,7 +105,10 @@ test('SGN-9: a member is removed and what they looked after passed on in one ste
   await expect(result).toContainText(en('specs.handover.result.asked_one', { count: 1 }))
   await expect(result.locator('[data-handover-stayed="spec"]')).toHaveAttribute('data-reason', 'role_too_low')
   await expectNoSeriousViolations(owner)
-  await result.getByRole('button', { name: en('web.settings.members.done') }).click()
+  // the rest, for somebody else: about someone who has left, no longer the question whether to remove them
+  await result.getByRole('button', { name: en('specs.handover.result.rest') }).click()
+  await expect(dialog(owner, 'pass-on').getByRole('heading')).toHaveText(en('specs.handover.titleLeft', { name: 'Eddie Editor' }))
+  await dialog(owner, 'pass-on').getByRole('button', { name: en('cloud.common.cancel') }).click()
   await expect(memberRow(owner, annId)).toHaveCount(0)
   for (const key of [...work.items, work.shippingItem]) expect(await assigneeOf(team, key)).toBe(userIdOf(team, BEN))
   expect((await notices(team, ben, 'handover.passed_on')).map((n) => n.payload)).toMatchObject([{ kind: 'passed', personName: 'Eddie Editor' }])

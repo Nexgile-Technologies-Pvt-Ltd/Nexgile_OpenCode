@@ -35,7 +35,7 @@ export interface PassOnDialogProps {
   /** How the page names them. */
   name: string
   mode: HandoverMode
-  /** The question of `remove`, which names the address too. */
+  /** The question of `remove`, which names the address too; what is passed on after that has a title of its own. */
   title?: string
   describe?(error: unknown): SettingsProblem
   onClose(): void
@@ -111,7 +111,7 @@ export function PassOnDialog({ client, orgId, project, from, name, mode: asked, 
   return (
     <SettingsDialog
       name={mode === 'remove' ? 'remove-member' : 'pass-on'}
-      title={title ?? t(left ? 'specs.handover.titleLeft' : 'specs.handover.title', { name })}
+      title={(mode === asked && title) || t(left ? 'specs.handover.titleLeft' : 'specs.handover.title', { name })}
       description={
         <>
           {mode === 'remove' && <p>{t('web.settings.members.removeDescription')}</p>}
