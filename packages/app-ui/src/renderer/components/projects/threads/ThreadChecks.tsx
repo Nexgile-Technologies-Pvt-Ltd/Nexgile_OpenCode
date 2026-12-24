@@ -143,7 +143,8 @@ export function ThreadCardChecks({ workspaceId, projectSlug, thread, folded = fa
             aria-describedby={`${boxId}-hint`}
             aria-invalid={over ? true : undefined}
             rows={3}
-            className="min-h-16 resize-y"
+            // Pinned above the chat, which does not scroll it: a long text scrolls in the box, so Save and Cancel stay in view
+            className="max-h-[40dvh] min-h-16 resize-y"
             autoFocus
             data-testid="done-when-box"
           />
@@ -160,7 +161,7 @@ export function ThreadCardChecks({ workspaceId, projectSlug, thread, folded = fa
           </div>
         </form>
       ) : !shown ? null : lines.length ? (
-        <ul className="space-y-1" data-testid="done-when-lines">
+        <ul className={cn('space-y-1', framed && 'max-h-[40dvh] overflow-y-auto')} data-testid="done-when-lines">
           {lines.map((line, index) => {
             const state = states[index]!
             return (

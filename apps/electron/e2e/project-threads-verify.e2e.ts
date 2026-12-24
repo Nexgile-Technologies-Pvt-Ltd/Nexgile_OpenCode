@@ -181,6 +181,10 @@ test('a thread whose "npm test passes" line is not met is sent back; its card sh
   // The person edits the lines on the card: at most 10, then saved.
   await thr.getByRole('button', { name: 'Edit the "Done when" lines' }).click()
   const box = thr.getByRole('textbox', { name: '"Done when" lines of Fix the sum test, one per line' })
+  // A pasted log scrolls in the box: the buttons under it stay in view.
+  await box.fill('x'.repeat(6000))
+  await expect(thr.getByRole('alert')).toBeInViewport()
+  await expect(thr.getByRole('button', { name: 'Cancel', exact: true })).toBeInViewport()
   await box.fill(Array.from({ length: 11 }, (_, i) => `check ${i + 1}`).join('\n'))
   await expect(thr.getByRole('alert')).toHaveText('A thread takes at most 10 "Done when" lines.')
   await expect(thr.getByTestId('done-when-save')).toBeDisabled()
