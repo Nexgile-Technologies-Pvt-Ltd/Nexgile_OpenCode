@@ -21,7 +21,7 @@ import { PastVersionTableButton } from '../past-versions/TableDialog'
 import { historyGroups, KIND_KEYS } from './history-model'
 import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle, VersionChats } from './parts'
 import { setVersionView, versionProblem, HISTORY_PAGE, type VersionsClient } from './store'
-import { filtersOfSearch, timelineDocuments, timelineQuery, type TimelineFilters } from './timeline-model'
+import { filtersOfSearch, PROJECT_DOC_QUERIES, timelineDocuments, timelineQuery, type TimelineFilters } from './timeline-model'
 
 export default function ProjectHistoryPage({ projectKey, client = platform }: { projectKey: string; client?: VersionsClient }) {
   return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ProjectHistory key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
@@ -35,7 +35,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
   const { time, day } = useVersionTimes()
   const titleOf = useVersionTitle()
   const specs = useProjectSpecs(org.orgId, project.id, client).snapshot
-  const [projectDocs, setProjectDocs] = useState<ReadonlyArray<{ id: string; name: string; title: string }>>([])
+  const [projectDocs, setProjectDocs] = useState<ReadonlyArray<{ id: string; kind: string; name: string; title: string }>>([])
   const [contracts, setContracts] = useState<Parameters<typeof timelineDocuments>[4]>([])
   const [members, setMembers] = useState<readonly SpecProjectMember[]>([])
   const [filters, setFilters] = useState<TimelineFilters>(() => filtersOfSearch(typeof window === 'undefined' ? '' : window.location.search))
@@ -44,7 +44,9 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
 
   useEffect(() => {
     let live = true
-    client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then((list) => live && setProjectDocs(list.items), () => undefined)
+    void Promise.allSettled(PROJECT_DOC_QUERIES.map((query) => client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query }))).then(
+      (lists) => live && setProjectDocs(lists.flatMap((list) => (list.status === 'fulfilled' ? list.value.items : []))),
+    )
     client.call('specs.contracts.ofProject', { params: { orgId: org.orgId, projectId: project.id } }).then((list) => live && setContracts(list.items), () => undefined)
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100 } }).then((list) => live && setMembers(list.items), () => undefined)
     return () => {
@@ -78,6 +80,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
 
   const documents = useMemo(() => timelineDocuments(org.slug, project.key, specs.items, projectDocs, contracts), [org.slug, project.key, specs.items, projectDocs, contracts])
   const documentChoices = [...documents.values()].filter((d) => !filters.specId || d.specId === filters.specId).sort((a, b) => a.label.localeCompare(b.label))
+  const skillChoices = documentChoices.filter((d) => d.skill)
   const groups = page.status === 'ready' ? historyGroups(page.items) : []
   const set = (change: Partial<TimelineFilters>) => setFilters((f) => ({ ...f, ...change }))
   const field = `${SPECS_FIELD} min-w-0`
@@ -104,7 +107,8 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
             <select className={field} value={filters.documentId} onChange={(e) => set({ documentId: e.target.value })} data-history-filter="document">
               <option value="">{t('specs.versions.timeline.all')}</option>
               {filters.documentId && !documents.has(filters.documentId) && <option value={filters.documentId}>{t('specs.versions.timeline.thisDocument')}</option>}
-              {documentChoices.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+              {documentChoices.filter((d) => !d.skill).map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+              {skillChoices.length > 0 && <optgroup label={t('specs.project.tabs.skills')}>{skillChoices.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}</optgroup>}
             </select>
           </label>
           <label className="flex flex-col gap-1 text-label-sm">

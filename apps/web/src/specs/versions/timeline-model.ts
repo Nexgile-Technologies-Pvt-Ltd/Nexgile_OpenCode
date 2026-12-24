@@ -1,6 +1,6 @@
 /** The project timeline's filters and links (SPC-06 step 6), apart from React so they are tested on their own. */
 import type { DocumentVersionKind, ProjectVersionTimelineQuery } from '@nexgile/platform-client'
-import { projectDocPath, specContractPath, specPath, SPEC_DOCUMENT_KINDS } from '../paths'
+import { designDocPath, featurePath, projectDocPath, skillPath, specContractPath, specPath, SPEC_DOCUMENT_KINDS } from '../paths'
 
 export interface TimelineFilters {
   specId: string
@@ -50,6 +50,19 @@ export interface TimelineDocument {
   label: string
   href: string
   specId: string | null
+  /** A skill of the project: the filter lists these apart, because a project starts with about fifty. */
+  skill?: true
+}
+
+/** What the page asks for to name the documents that belong to no spec: the list without a kind leaves the last three out. */
+export const PROJECT_DOC_QUERIES = [{}, { kind: 'system_design' }, { kind: 'feature', retired: 'include' }, { kind: 'skill' }] as const
+
+/** Where a document of the project itself opens: each kind has a page of its own. */
+function projectDocHref(orgSlug: string, projectKey: string, doc: { kind: string; name: string }): string {
+  if (doc.kind === 'system_design') return designDocPath(orgSlug, projectKey, doc.name)
+  if (doc.kind === 'feature') return featurePath(orgSlug, projectKey, doc.name)
+  if (doc.kind === 'skill') return skillPath(orgSlug, projectKey, doc.name)
+  return projectDocPath(orgSlug, projectKey, doc.name)
 }
 
 /** Every document of the project the timeline can name and link, by id. */
@@ -57,7 +70,7 @@ export function timelineDocuments(
   orgSlug: string,
   projectKey: string,
   specs: ReadonlyArray<{ id: string; slug: string; title: string; documents: ReadonlyArray<{ id: string; kind: string; title: string }> }>,
-  projectDocs: ReadonlyArray<{ id: string; name: string; title: string }>,
+  projectDocs: ReadonlyArray<{ id: string; kind: string; name: string; title: string }>,
   contracts: ReadonlyArray<{ id: string; specId: string; specSlug: string; specTitle: string; name: string }> = [],
 ): Map<string, TimelineDocument> {
   const out = new Map<string, TimelineDocument>()
@@ -68,6 +81,6 @@ export function timelineDocuments(
     }
   // DSI-1: the API contracts of the specs, by their file names
   for (const one of contracts) out.set(one.id, { id: one.id, label: `${one.specTitle} — ${one.name}`, href: specContractPath(orgSlug, projectKey, one.specSlug, one.id), specId: one.specId })
-  for (const doc of projectDocs) out.set(doc.id, { id: doc.id, label: doc.title, href: projectDocPath(orgSlug, projectKey, doc.name), specId: null })
+  for (const doc of projectDocs) out.set(doc.id, { id: doc.id, label: doc.title, href: projectDocHref(orgSlug, projectKey, doc), specId: null, ...(doc.kind === 'skill' ? { skill: true } : {}) })
   return out
 }

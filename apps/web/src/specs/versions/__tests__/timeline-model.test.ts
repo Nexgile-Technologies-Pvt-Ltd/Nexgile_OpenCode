@@ -1,6 +1,7 @@
 /** SPC-06 step 6: the project timeline's filters (from the address, as a query) and the documents it links. */
 import { expect, test } from 'bun:test'
-import { dayBoundary, filtersOfSearch, NO_FILTERS, timelineDocuments, timelineQuery } from '../timeline-model'
+import { PROJECT_LEVEL_DOC_KINDS } from '@nexgile/platform-client'
+import { dayBoundary, filtersOfSearch, NO_FILTERS, PROJECT_DOC_QUERIES, timelineDocuments, timelineQuery } from '../timeline-model'
 import { DOC, SPEC } from './fixtures'
 
 test('the address narrows to a document; anything but an id is ignored', () => {
@@ -24,8 +25,26 @@ test("a spec's documents link to the spec on that document; a project document b
     'acme-dev',
     'NEX',
     [{ id: SPEC, slug: 'checkout', title: 'Checkout', documents: [{ id: DOC, kind: 'requirements', title: 'Requirements' }] }],
-    [{ id: 'pd1', name: 'tech', title: 'Tech stack' }],
+    [{ id: 'pd1', kind: 'steering', name: 'tech', title: 'Tech stack' }],
   )
   expect(docs.get(DOC)).toEqual({ id: DOC, label: 'Checkout — Requirements', href: '/o/acme-dev/specs/NEX/s/checkout/requirements', specId: SPEC })
   expect(docs.get('pd1')).toEqual({ id: 'pd1', label: 'Tech stack', href: '/o/acme-dev/specs/NEX/product/tech', specId: null })
+})
+
+test('design documents, features and skills are named too and open on their own pages', () => {
+  const docs = timelineDocuments('acme-dev', 'NEX', [], [
+    { id: 'd1', kind: 'system_design', name: 'basket', title: 'Basket service' },
+    { id: 'f1', kind: 'feature', name: 'gift-cards', title: 'Gift cards' },
+    { id: 's1', kind: 'skill', name: 'run-tests', title: 'Run tests' },
+  ])
+  expect([...docs.values()].map((d) => [d.label, d.href, d.skill === true])).toEqual([
+    ['Basket service', '/o/acme-dev/specs/NEX/design/basket', false],
+    ['Gift cards', '/o/acme-dev/specs/NEX/features/gift-cards', false],
+    ['Run tests', '/o/acme-dev/specs/NEX/skills/run-tests', true],
+  ])
+})
+
+test('the page asks for every kind of document that belongs to no spec', () => {
+  const answered = (query: { kind?: string }) => (query.kind ? [query.kind] : ['product', 'steering']) // what `specs.projectDocs.list` answers
+  expect(PROJECT_DOC_QUERIES.flatMap(answered).sort()).toEqual([...PROJECT_LEVEL_DOC_KINDS].sort())
 })
