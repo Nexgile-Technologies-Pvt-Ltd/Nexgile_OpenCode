@@ -18,7 +18,7 @@ export const WORKSPACE_SETTING_CHANNELS: Partial<Record<SettingsSubpage, string>
   app: RPC_CHANNELS.sandbox.SET_SETTINGS,
   ai: RPC_CHANNELS.settings.SET_INTENT_DETECTION,
   appearance: RPC_CHANNELS.appearance.SET_RICH_TOOL_DESCRIPTIONS,
-  input: RPC_CHANNELS.input.SET_SPELL_CHECK,
+  input: RPC_CHANNELS.input.SET_PROMPT_SUGGESTIONS,
   workspace: RPC_CHANNELS.workspace.SETTINGS_UPDATE,
   permissions: RPC_CHANNELS.permissions.SET_PRESET,
   modes: RPC_CHANNELS.modes.SAVE,
