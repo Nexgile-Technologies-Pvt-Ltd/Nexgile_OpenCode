@@ -164,12 +164,12 @@ function WorkspaceTable({ group, title, items, ...rest }: { group: string; title
       <table className="w-full border-separate border-spacing-0 md:table-fixed md:overflow-hidden md:rounded-xl md:border md:border-border md:bg-raised md:shadow-lift-1 max-md:block">
         <thead className="bg-sunken max-md:sr-only">
           <tr>
-            <th scope="col" className={`${head} w-[17%] text-start`}>{t('cloud.agents.column.name')}</th>
-            <th scope="col" className={`${head} w-1/5 text-start`}>{t('cloud.agents.column.repositories')}</th>
-            <th scope="col" className={`${head} w-[16%] text-start`}>{t('cloud.agents.column.state')}</th>
-            <th scope="col" className={`${head} w-[13%] text-start`}>{t('cloud.agents.column.owner')}</th>
-            <th scope="col" className={`${head} w-[10%] text-start`}>{t('cloud.agents.column.lastActive')}</th>
-            <th scope="col" className={`${head} w-[24%] text-end`}>{t('cloud.agents.column.actions')}</th>
+            <th scope="col" className={`${head} w-[16%] text-start`}>{t('cloud.agents.column.name')}</th>
+            <th scope="col" className={`${head} w-[19%] text-start`}>{t('cloud.agents.column.repositories')}</th>
+            <th scope="col" className={`${head} w-[14%] text-start`}>{t('cloud.agents.column.state')}</th>
+            <th scope="col" className={`${head} w-[12%] text-start`}>{t('cloud.agents.column.owner')}</th>
+            <th scope="col" className={`${head} w-[9%] text-start`}>{t('cloud.agents.column.lastActive')}</th>
+            <th scope="col" className={`${head} w-[30%] text-end`}>{t('cloud.agents.column.actions')}</th>
           </tr>
         </thead>
         <tbody className="max-md:block">

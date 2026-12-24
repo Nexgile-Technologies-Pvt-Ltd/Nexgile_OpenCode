@@ -62,8 +62,10 @@ Owners, admins and editors of the organisation can make workspaces. On **New wor
 1. **Choose repositories.** Pick the GitHub account (when the App is installed on more than one), then 1 to 5
    repositories. Search finds repositories by name; **Load more** shows the next 100. Archived repositories are not
    offered. The first repository you choose is the main one: the workspace opens its project.
-2. **Name the workspace.** The name starts as the main repository's name; it can be up to 80 characters. The time zone
-   starts as your browser's; scheduled tasks of the workspace use it.
+2. **Name and size.** The name starts as the main repository's name; it can be up to 80 characters. The time zone
+   starts as your browser's; scheduled tasks of the workspace use it. The size is Small, Medium or Large: building a
+   large project needs one of the last two. All of it can be changed later with **Settings** in the workspace's row,
+   but the disk keeps the size it was made with.
 3. **Create.** The workspace starts at once, and you see it start.
 
 Create is refused when the organisation has reached a limit of its plan (for example its number of workspaces): the page
