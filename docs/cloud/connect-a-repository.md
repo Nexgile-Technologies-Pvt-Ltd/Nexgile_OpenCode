@@ -116,5 +116,5 @@ meanwhile, the page says it no longer exists and takes it off the list.
 
 ## Switching workspaces inside a workspace
 
-Inside a workspace, the workspace menu at the top lists your workspaces and those shared with you, with their state;
-**All workspaces** goes back to the Agents home and **New workspace** to New workspace.
+Inside a workspace, the workspace menu at the bottom of the sidebar lists your workspaces and those shared with you, with
+their state; **All workspaces** goes back to the Agents home and **New workspace** to New workspace.
