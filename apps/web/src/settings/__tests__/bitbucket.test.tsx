@@ -133,7 +133,10 @@ describe('a refusal', () => {
     expect(field('baseUrl', 'workspace_unknown')).toEqual({ address: { key: 'web.settings.git.bitbucket.problem.workspaceUnknown' } })
     expect(field('body.token', 'scope_missing')).toEqual({ token: { key: 'web.settings.git.bitbucket.problem.scopeMissing' } })
     expect(field('expiresAt', '')).toEqual({ ends: { key: 'web.settings.connections.form.refused' } })
-    expect(field('baseUrl', 'no_repository', true)).toEqual({ token: { key: 'web.settings.git.bitbucket.problem.noRepository' } })
+    // there is no address to change there: the token was made for another place
+    for (const reason of ['workspace_unknown', 'repository_unknown', 'no_repository', 'token_for_repository']) expect(field('baseUrl', reason, true)).toEqual({ token: { key: 'web.settings.git.bitbucket.problem.tokenElsewhere' } })
+    expect(en('web.settings.git.bitbucket.problem.tokenElsewhere')).not.toContain('address')
+    expect(field('token', 'token_refused', true)).toEqual({ token: { key: 'web.settings.git.bitbucket.problem.tokenRefused' } })
   })
 
   test('that is about the network is no word about a field; other errors read as on the page', () => {

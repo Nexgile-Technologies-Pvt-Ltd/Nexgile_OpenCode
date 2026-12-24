@@ -32556,6 +32556,7 @@
   "web.settings.git.bitbucket.problem.scopeMissing": "The token may not read repositories. Make one with the permission to read them.",
   "web.settings.git.bitbucket.problem.serverUnreachable": "Nexgile can't reach this server. Check the address, your firewall and the server's certificate. A server that only your own network reaches is connected through a relay.",
   "web.settings.git.bitbucket.problem.serverUnreachableNoRelay": "Nexgile can't reach this server. Check the address, your firewall and the server's certificate. For a server that only your own network reaches there is a relay, which is not turned on for you yet: ask Nexgile for it.",
+  "web.settings.git.bitbucket.problem.tokenElsewhere": "The new token does not read the repositories of this connection. Make it for the same workspace, project or repository as the old one.",
   "web.settings.git.bitbucket.problem.tokenForRepository": "The token may not list all repositories here. If it was made for one repository, enter the address of that repository.",
   "web.settings.git.bitbucket.problem.tokenRefused": "Bitbucket refused the token. It is wrong, it has ended, or it was revoked.",
   "web.settings.git.bitbucket.problem.tooLarge": "The list of repositories is too long to read. Connect a project or a single repository.",

@@ -151,6 +151,12 @@ const PROBLEM_KEYS: Readonly<Record<string, string>> = {
 }
 export const bitbucketProblemKey = (reason: string | null): string => problemKeyOf(PROBLEM_KEYS, reason)
 
+/** What says of the address that it is wrong says of a new token that it was made for another place: its form has no address. */
+const NEW_TOKEN_KEYS: Readonly<Record<string, string>> = {
+  ...PROBLEM_KEYS,
+  ...Object.fromEntries(['workspace_unknown', 'project_unknown', 'repository_unknown', 'no_repository', 'token_for_repository'].map(reason => [reason, 'web.settings.git.bitbucket.problem.tokenElsewhere'])),
+}
+
 const FIELDS: Readonly<Record<string, BitbucketField>> = { baseUrl: 'address', token: 'token', expiresAt: 'ends' }
 
 /**
@@ -159,7 +165,7 @@ const FIELDS: Readonly<Record<string, BitbucketField>> = { baseUrl: 'address', t
  * few minutes: `address` tells it from Bitbucket Cloud.
  */
 export function bitbucketRefusal(error: unknown, { replacing = false, address = '' }: { replacing?: boolean; address?: string } = {}): HostRefusal<BitbucketField> {
-  const refusal = hostRefusal(error, PROBLEM_KEYS, (path) => {
+  const refusal = hostRefusal(error, replacing ? NEW_TOKEN_KEYS : PROBLEM_KEYS, (path) => {
     const field = Object.hasOwn(FIELDS, path) ? FIELDS[path]! : null
     return field === 'address' && replacing ? 'token' : field
   })
