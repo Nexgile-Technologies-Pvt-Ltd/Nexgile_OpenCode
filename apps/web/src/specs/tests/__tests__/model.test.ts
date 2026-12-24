@@ -17,7 +17,6 @@ import {
   hasFilters,
   historyLine,
   listQuery,
-  mentionOf,
   moveStep,
   NO_FILTERS,
   parseLabelLine,
@@ -206,10 +205,6 @@ describe('the case page', () => {
     expect(historyLine({ field: 'defaultAssignee', old: ID(7), new: null }, words)).toEqual({ key: 'specs.tests.history.defaultAssigneeNone', values: {} })
     // SCP-10: for which variants, in the page's words; nothing written is everybody
     expect(historyLine({ field: 'variants', old: null, new: 'not DE' }, words)).toEqual({ key: 'specs.tests.history.variants', values: { from: 'all', to: '[not DE]' } })
-  })
-
-  test("a mention in SPC-05's form, brackets and parentheses of a name left out", () => {
-    expect(mentionOf(ID(3), 'Eddie [QA] (lead)')).toBe(`@[Eddie QA lead](user:${ID(3)})`)
   })
 
   test('labels typed as a line: trimmed, each once whatever its case', () => {

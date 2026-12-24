@@ -44,6 +44,7 @@ import { platform } from '../../shell/platform'
 import { useFlag } from '../../shell/flags'
 import { navigateShell } from '../../shell/router'
 import { CommentMarkdown } from '../comments/markdown'
+import { appendMention, NO_COMMENT, writtenComment, type ShownComment } from '../comments/model'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -58,7 +59,7 @@ import { BugStatusBadge } from './bug-parts'
 import { BUG_STATUS_KEYS, bugFaults, bugHistoryLine, fieldMax } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
 import { draftTestCasesWithAgent, requestTitle } from './draft-with-agent'
-import { faultOf, mentionOf, SOURCE_KEYS, testsRights, type CaseFault } from './model'
+import { faultOf, SOURCE_KEYS, testsRights, type CaseFault } from './model'
 import { AREA, CaseStatusBadge, FIELD, FieldFault, ResultBadge, TestsProblemNotice } from './parts'
 import { WRITER_ROLES } from './TestCasesPage'
 
@@ -283,7 +284,7 @@ export function TestBugView(props: TestBugViewProps) {
   const writers = people.filter((p) => !p.role || WRITER_ROLES.includes(p.role))
   const [declining, setDeclining] = useState(false)
   const [itemDraft, setItemDraft] = useState('')
-  const [comment, setComment] = useState('')
+  const [comment, setComment] = useState<ShownComment>(NO_COMMENT)
   const [mention, setMention] = useState('')
   const [showLogs, setShowLogs] = useState(false)
   const [titleFaults, setTitleFaults] = useState<CaseFault[]>([])
@@ -577,15 +578,15 @@ export function TestBugView(props: TestBugViewProps) {
             className="flex flex-col gap-2"
             onSubmit={(event) => {
               event.preventDefault()
-              if (!comment.trim() || props.commentBusy) return
-              void props.onComment(comment.trim()).then((ok) => {
-                if (ok) setComment('')
+              if (!comment.text.trim() || props.commentBusy) return
+              void props.onComment(writtenComment(comment).trim()).then((ok) => {
+                if (ok) setComment(NO_COMMENT)
               })
             }}
           >
             <label htmlFor={id('comment')} className={label}>{t('specs.tests.page.addComment')}</label>
-            <textarea id={id('comment')} className={AREA} value={comment} maxLength={TEST_LIMITS.commentChars + 100} onChange={(event) => setComment(event.target.value)} aria-describedby={id('comment-hint')} data-bug-comment-input="" />
-            <PersonalDataHint text={comment} onHide={setComment} />
+            <textarea id={id('comment')} className={AREA} value={comment.text} maxLength={TEST_LIMITS.commentChars + 100} onChange={(event) => { const text = event.target.value; setComment((now) => ({ ...now, text })) }} aria-describedby={id('comment-hint')} data-bug-comment-input="" />
+            <PersonalDataHint text={comment.text} onHide={(text) => setComment((now) => ({ ...now, text }))} />
             <p id={id('comment-hint')} className="text-label-sm text-foreground/70">{t('specs.tests.page.commentHint', { max: TEST_LIMITS.commentChars })}</p>
             <div className="flex flex-wrap items-end gap-2">
               {people.length > 0 && (
@@ -602,7 +603,7 @@ export function TestBugView(props: TestBugViewProps) {
                     onClick={() => {
                       const p = people.find((x) => x.userId === mention)
                       if (!p) return
-                      setComment((current) => `${current}${current && !/\s$/.test(current) ? ' ' : ''}${mentionOf(p.userId, p.displayName ?? t('specs.tests.assignee.unnamed'))} `)
+                      setComment((now) => appendMention(now, { userId: p.userId, name: p.displayName ?? t('specs.tests.assignee.unnamed') }))
                       setMention('')
                     }}
                     data-bug-mention-add=""
@@ -611,7 +612,7 @@ export function TestBugView(props: TestBugViewProps) {
                   </SecondaryButton>
                 </>
               )}
-              <PrimaryButton type="submit" disabled={!comment.trim() || props.commentBusy} data-bug-comment-post="">{props.commentBusy ? t('specs.tests.page.posting') : t('specs.tests.page.postComment')}</PrimaryButton>
+              <PrimaryButton type="submit" disabled={!comment.text.trim() || props.commentBusy} data-bug-comment-post="">{props.commentBusy ? t('specs.tests.page.posting') : t('specs.tests.page.postComment')}</PrimaryButton>
             </div>
             <TestsProblemNotice problem={props.commentProblem ?? null} />
           </form>

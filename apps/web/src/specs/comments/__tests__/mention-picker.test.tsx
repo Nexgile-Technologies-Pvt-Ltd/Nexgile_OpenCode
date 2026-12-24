@@ -1,6 +1,6 @@
 /**
- * SPC-05: mentions while writing a comment: when `@` opens the list, who is in it, what picking someone writes into the
- * body (`@[Name](user:<id>)`, the form the server checks), the list as a listbox, and the composer's draft and
+ * SPC-05: mentions while writing a comment: when `@` opens the list, who is in it, what picking someone shows in the box
+ * (`@Name`) and writes into the body (`@[Name](user:<id>)`, the form the server checks), the list as a listbox, and the composer's draft and
  * characters left.
  */
 import { describe, expect, test } from 'bun:test'
@@ -8,7 +8,7 @@ import { createElement } from 'react'
 import { COMMENT_LIMITS, commentMentions } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
 import { CommentComposer, MentionPicker, projectMentionPeople } from '../MentionPicker'
-import { charactersLeft, insertMention, mentionCandidates, mentionQuery, withAuthors } from '../model'
+import { appendMention, charactersLeft, insertMention, mentionCandidates, mentionQuery, mentionTyped, NO_COMMENT, shownComment, withAuthors, writtenComment } from '../model'
 import { ANA, BEN, CHEN, comment, memoryDrafts, thread } from './fixtures'
 
 const PEOPLE = [
@@ -51,13 +51,43 @@ describe('typing a mention', () => {
     expect(withAuthors(PEOPLE, [])).toBe(PEOPLE)
   })
 
-  test('picking writes the mention the server reads, then a space, with the caret after it', () => {
-    const next = insertMention('Ask @be now', 4, 7, PEOPLE[1]!)
-    expect(next.text).toBe(`Ask @[Ben Ortiz](user:${BEN})  now`)
-    expect(next.caret).toBe(`Ask @[Ben Ortiz](user:${BEN}) `.length)
-    expect(commentMentions(next.text)).toEqual([BEN])
-    // a name with a closing bracket cannot break out of the token
-    expect(commentMentions(insertMention('@', 0, 1, { userId: ANA, name: 'Ana ] (x)' }).text)).toEqual([ANA])
+  test('picking shows the name in the box and writes the mention the server reads, with the caret after it', () => {
+    const { caret, ...next } = insertMention({ text: 'Ask @be now', named: {} }, 4, 7, PEOPLE[1]!)
+    expect(next).toEqual({ text: 'Ask @Ben Ortiz  now', named: { 'Ben Ortiz': BEN } })
+    expect(caret).toBe('Ask @Ben Ortiz '.length)
+    expect(writtenComment(next)).toBe(`Ask @[Ben Ortiz](user:${BEN})  now`)
+    expect(commentMentions(writtenComment(next))).toEqual([BEN])
+    // a name with brackets cannot break out of the token
+    const odd = appendMention({ text: 'Hi', named: {} }, { userId: ANA, name: 'Ana ] (x) [y$1' })
+    expect(odd.text).toBe('Hi @Ana  (x) [y$1 ')
+    expect(commentMentions(writtenComment(odd))).toEqual([ANA])
+  })
+
+  test('no id shows in the box: a kept draft and an edited comment show the names, and are written back as they were', () => {
+    const body = `@[Ben Ortiz](user:${BEN}), and @[Ana](user:${ANA}) (not ana@acme.test), see [the plan](https://x.test) and @[Ben Ortiz](user:${BEN})`
+    const shown = shownComment(body)
+    expect(shown.text).toBe('@Ben Ortiz, and @Ana (not ana@acme.test), see [the plan](https://x.test) and @Ben Ortiz')
+    expect(writtenComment(shown)).toBe(body)
+    // words typed around a name do not change whom it names, a name that is no longer whole names nobody
+    expect(writtenComment({ ...shown, text: 'Well, @Ben Ortiz? @Anabel and @Ben' })).toBe(`Well, @[Ben Ortiz](user:${BEN})? @Anabel and @Ben`)
+  })
+
+  test('one name inside another, two people of one name, and a mention against a word', () => {
+    const both = appendMention(appendMention(NO_COMMENT, { userId: ANA, name: 'Ana' }), { userId: BEN, name: 'Ana Silva' })
+    expect(both.text).toBe('@Ana @Ana Silva ')
+    expect(commentMentions(writtenComment(both))).toEqual([ANA, BEN])
+    const same = appendMention(appendMention(NO_COMMENT, { userId: ANA, name: 'Ana' }), { userId: BEN, name: 'Ana' })
+    expect(same.text).toBe(`@Ana @[Ana](user:${BEN}) `)
+    expect(commentMentions(writtenComment(same))).toEqual([ANA, BEN])
+    const against = `@[Ana](user:${ANA})s and x@[Ben](user:${BEN})`
+    expect(writtenComment(shownComment(against))).toBe(against)
+  })
+
+  test('the list stays closed behind a name that was picked, and opens for the next one', () => {
+    const shown = { text: 'Ask @Ben Ortiz to look, @ch', named: { 'Ben Ortiz': BEN } }
+    expect(mentionTyped(shown, 'Ask @Ben Ortiz to'.length)).toBeNull()
+    expect(mentionTyped(shown, 'Ask @Ben Or'.length)).toEqual({ start: 4, query: 'Ben Or' })
+    expect(mentionTyped(shown, shown.text.length)).toEqual({ start: 24, query: 'ch' })
   })
 
   test('characters left count the trimmed body against the limit', () => {
@@ -110,6 +140,8 @@ describe('the list and the text box', () => {
     expect(kept).not.toContain('disabled=""')
     const edit = render(createElement(CommentComposer, { ...base, drafts: memoryDrafts(), draftKey: 'k', initial: 'the old body' }))
     expect(edit).toContain('the old body')
+    const named = render(createElement(CommentComposer, { ...base, drafts: memoryDrafts(), draftKey: 'k', initial: `Ask @[Ben Ortiz](user:${BEN})` }))
+    expect([named.includes('Ask @Ben Ortiz<'), named.includes(BEN)]).toEqual([true, false])
     const empty = render(createElement(CommentComposer, { ...base, drafts: memoryDrafts(), draftKey: 'k' }))
     expect(empty).toMatch(/<button[^>]*disabled=""[^>]*data-comment-send=""/)
     const long = render(createElement(CommentComposer, { ...base, drafts: memoryDrafts({ k: 'x'.repeat(COMMENT_LIMITS.bodyChars + 3) }), draftKey: 'k' }))

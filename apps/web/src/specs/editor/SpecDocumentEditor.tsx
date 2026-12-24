@@ -683,9 +683,17 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
         setPlace({ top: 0, left: 0 })
       }
     }
+    // the menu lies on the text: it goes while the person writes elsewhere, such as the comment on these words, and comes back with the caret
+    const elsewhere = (event: FocusEvent) => {
+      if (event.target instanceof Node && !area.current?.contains(event.target)) setPlace(null)
+    }
     editor.on('selectionUpdate', read)
+    editor.on('focus', read)
+    document.addEventListener('focusin', elsewhere)
     return () => {
       editor.off('selectionUpdate', read)
+      editor.off('focus', read)
+      document.removeEventListener('focusin', elsewhere)
     }
   }, [editor, onSelection])
 

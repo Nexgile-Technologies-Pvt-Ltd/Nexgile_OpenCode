@@ -404,11 +404,6 @@ export function historyLine(e: Pick<TestCaseEvent, 'field' | 'old' | 'new'>, wor
   return { key, values: { field: e.field } }
 }
 
-/** A comment's mention of a project member, as SPC-05 writes it. */
-export function mentionOf(userId: string, name: string): string {
-  return `@[${name.replace(/[[\]()]/g, '')}](user:${userId})`
-}
-
 /** Labels typed as a comma-separated line: trimmed, empty ones left out, each once (compared without case). */
 export function parseLabelLine(line: string): string[] {
   const seen = new Set<string>()

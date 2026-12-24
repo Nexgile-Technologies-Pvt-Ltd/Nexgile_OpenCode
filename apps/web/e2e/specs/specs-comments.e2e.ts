@@ -101,6 +101,8 @@ test('AC1: a Commenter comments with Ctrl+Alt+M; an Editor sees it within 1 s, o
   await expect(form).toBeVisible()
   await expect(form.locator('[data-new-comment-quote]')).toHaveText(WORDS)
   await expect(form.locator('[data-comment-input]')).toBeFocused()
+  // the menu beside the selected words does not stay on the text meanwhile
+  await expect(commenter.locator('[data-selection-menu]')).toHaveCount(0)
   await form.locator('[data-comment-input]').fill('Is 15 minutes long enough?')
   await form.locator('[data-comment-send]').click()
   const postedAt = Date.now()
@@ -136,6 +138,7 @@ test('AC1: a Commenter comments with Ctrl+Alt+M; an Editor sees it within 1 s, o
   await expect(picker.locator(`[data-mention-option="${team.owner.userId}"]`)).toHaveAttribute('aria-selected', 'true')
   await reply.press('Enter')
   await expect(picker).toHaveCount(0)
+  await expect(reply).toHaveValue(`Agreed, asking @${ownerName} `)
   await reply.pressSequentially('to confirm.')
   await reply.press('Control+Enter')
   const repliedAt = Date.now()

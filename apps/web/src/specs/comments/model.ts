@@ -5,7 +5,7 @@
  * link of a thread, the sentence of a failed call, and drafts kept in `sessionStorage` (a convenience: they survive a
  * reload, nothing more).
  */
-import { COMMENT_LIMITS, commentMention, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
+import { COMMENT_LIMITS, COMMENT_MENTION, commentMention, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
 import { codeOf, statusOf } from '../../shell/errors'
 import { personalDataErrorKey } from '../personal-data/model'
 
@@ -111,10 +111,66 @@ export function mentionCandidates(people: readonly MentionCandidate[], query: st
     .slice(0, max)
 }
 
-/** `text` with the mention being typed (from `start` to `caret`) replaced by `person`'s; the caret after it. */
-export function insertMention(text: string, start: number, caret: number, person: MentionCandidate): { text: string; caret: number } {
-  const token = `${commentMention(person.userId, person.name)} `
-  return { text: text.slice(0, start) + token + text.slice(caret), caret: start + token.length }
+/** Whom each name written with an `@` in a text box stands for. */
+export type NamedPeople = Readonly<Record<string, string>>
+
+/** A comment as its box shows it: a mention is "@Ben Ortiz" there, not the `@[Ben Ortiz](user:<id>)` of the body. */
+export interface ShownComment {
+  text: string
+  named: NamedPeople
+}
+
+export const NO_COMMENT: ShownComment = { text: '', named: {} }
+
+/** The mention of `person` as the box shows it. Two people of one name: the second keeps the body's form, which tells them apart. */
+function named(person: MentionCandidate, before: NamedPeople): { mention: string; named: NamedPeople } {
+  const written = commentMention(person.userId, person.name)
+  const name = written.slice(2, written.lastIndexOf(']('))
+  if (Object.hasOwn(before, name) && before[name] !== person.userId) return { mention: written, named: before }
+  return { mention: `@${name}`, named: { ...before, [name]: person.userId } }
+}
+
+/** What the box shows of a body: a kept draft, or the comment that is edited. */
+export function shownComment(body: string): ShownComment {
+  let people: NamedPeople = {}
+  const text = body.replace(COMMENT_MENTION, (written, name: string, userId: string, at: number) => {
+    // "@Ben" and an "s" right after it would be another name
+    if (/^[\p{L}\p{N}_]/u.test(body.slice(at + written.length)) || /[\w.]$/.test(body.slice(0, at))) return written
+    const shown = named({ userId, name }, people)
+    people = shown.named
+    return shown.mention
+  })
+  return { text, named: people }
+}
+
+/** The body of what stands in the box, as the server reads it. */
+export function writtenComment({ text, named: people }: ShownComment): string {
+  // the longest first: "Ana Silva" is not "Ana" and a word
+  const names = Object.keys(people).sort((a, b) => b.length - a.length)
+  if (names.length === 0) return text
+  const mention = new RegExp(`(?<![\\w.])@(${names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}_])`, 'gu')
+  return text.replace(mention, (_, name: string) => commentMention(people[name]!, name))
+}
+
+/** The mention being typed in the box; none behind a name that was picked. */
+export function mentionTyped({ text, named: people }: ShownComment, caret: number): { start: number; query: string } | null {
+  const query = mentionQuery(text, caret)
+  if (query && Object.keys(people).some((name) => query.query.startsWith(name) && !/^[\p{L}\p{N}_]/u.test(query.query.slice(name.length)))) return null
+  return query
+}
+
+/** The box with the mention being typed (from `start` to `caret`) replaced by `person`'s; the caret after it. */
+export function insertMention(shown: ShownComment, start: number, caret: number, person: MentionCandidate): ShownComment & { caret: number } {
+  const added = named(person, shown.named)
+  const mention = `${added.mention} `
+  return { text: shown.text.slice(0, start) + mention + shown.text.slice(caret), named: added.named, caret: start + mention.length }
+}
+
+/** The box with a mention of `person` at its end (people picked from a list beside it). */
+export function appendMention(shown: ShownComment, person: MentionCandidate): ShownComment {
+  const end = shown.text + (shown.text && !/\s$/.test(shown.text) ? ' ' : '')
+  const { text, named: people } = insertMention({ ...shown, text: end }, end.length, end.length, person)
+  return { text, named: people }
 }
 
 /** How many characters are left of a body (negative past the limit). */

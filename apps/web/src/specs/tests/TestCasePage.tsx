@@ -51,6 +51,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { CommentMarkdown } from '../comments/markdown'
+import { appendMention, NO_COMMENT, writtenComment, type ShownComment } from '../comments/model'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -66,7 +67,7 @@ import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { onPartsOnly, roleThatCounts, seesLess } from '../permissions'
 import { askPath, specPath, testBugPath, testsPath, workItemPath } from '../paths'
 import { testsProblem, type TestsProblem } from './errors'
-import { caseFaults, draftedFromChat, draftsOf, faultOf, historyLine, mentionOf, parseLabelLine, reapplyCase, sameSteps, SOURCE_KEYS, STATUS_KEYS, stepsOf, testsRights, type CaseChange, type CaseFault, type StepDraft, type TestsRights } from './model'
+import { caseFaults, draftedFromChat, draftsOf, faultOf, historyLine, parseLabelLine, reapplyCase, sameSteps, SOURCE_KEYS, STATUS_KEYS, stepsOf, testsRights, type CaseChange, type CaseFault, type StepDraft, type TestsRights } from './model'
 import { WRITER_ROLES } from './TestCasesPage'
 import { BugStatusBadge } from './bug-parts'
 import { AREA, CaseStatusBadge, FIELD, FieldFault, LabelChips, OriginKey, StepsEditor, TestsProblemNotice } from './parts'
@@ -345,7 +346,7 @@ export function TestCaseView(props: TestCaseViewProps) {
   const [itemDraft, setItemDraft] = useState('')
   const [pickedSpec, setPickedSpec] = useState('')
   const [pickedCriterion, setPickedCriterion] = useState('')
-  const [comment, setComment] = useState('')
+  const [comment, setComment] = useState<ShownComment>(NO_COMMENT)
   const [mention, setMention] = useState('')
   const [showLogs, setShowLogs] = useState(false)
   const titleFault = problem?.faults ? faultOf(problem.faults, 'title') : undefined
@@ -669,15 +670,15 @@ export function TestCaseView(props: TestCaseViewProps) {
             className="flex flex-col gap-2"
             onSubmit={(event) => {
               event.preventDefault()
-              if (!comment.trim() || props.commentBusy) return
-              void props.onComment(comment.trim()).then((ok) => {
-                if (ok) setComment('')
+              if (!comment.text.trim() || props.commentBusy) return
+              void props.onComment(writtenComment(comment).trim()).then((ok) => {
+                if (ok) setComment(NO_COMMENT)
               })
             }}
           >
             <label htmlFor={id('comment')} className={label}>{t('specs.tests.page.addComment')}</label>
-            <textarea id={id('comment')} className={AREA} value={comment} maxLength={TEST_LIMITS.commentChars + 100} onChange={(event) => setComment(event.target.value)} aria-describedby={id('comment-hint')} data-case-comment-input="" />
-            <PersonalDataHint text={comment} onHide={setComment} />
+            <textarea id={id('comment')} className={AREA} value={comment.text} maxLength={TEST_LIMITS.commentChars + 100} onChange={(event) => { const text = event.target.value; setComment((now) => ({ ...now, text })) }} aria-describedby={id('comment-hint')} data-case-comment-input="" />
+            <PersonalDataHint text={comment.text} onHide={(text) => setComment((now) => ({ ...now, text }))} />
             <p id={id('comment-hint')} className="text-label-sm text-foreground/70">{t('specs.tests.page.commentHint', { max: TEST_LIMITS.commentChars })}</p>
             <div className="flex flex-wrap items-end gap-2">
               {people.length > 0 && (
@@ -694,7 +695,7 @@ export function TestCaseView(props: TestCaseViewProps) {
                     onClick={() => {
                       const p = people.find((x) => x.userId === mention)
                       if (!p) return
-                      setComment((current) => `${current}${current && !/\s$/.test(current) ? ' ' : ''}${mentionOf(p.userId, p.displayName ?? t('specs.tests.assignee.unnamed'))} `)
+                      setComment((now) => appendMention(now, { userId: p.userId, name: p.displayName ?? t('specs.tests.assignee.unnamed') }))
                       setMention('')
                     }}
                     data-case-mention-add=""
@@ -703,7 +704,7 @@ export function TestCaseView(props: TestCaseViewProps) {
                   </SecondaryButton>
                 </>
               )}
-              <PrimaryButton type="submit" className="ms-auto" disabled={!comment.trim() || props.commentBusy} data-case-comment-post="">{props.commentBusy ? t('specs.tests.page.posting') : t('specs.tests.page.postComment')}</PrimaryButton>
+              <PrimaryButton type="submit" className="ms-auto" disabled={!comment.text.trim() || props.commentBusy} data-case-comment-post="">{props.commentBusy ? t('specs.tests.page.posting') : t('specs.tests.page.postComment')}</PrimaryButton>
             </div>
             <TestsProblemNotice problem={props.commentProblem ?? null} />
           </form>
