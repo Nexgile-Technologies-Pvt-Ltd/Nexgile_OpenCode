@@ -117,6 +117,9 @@ describe('the access list', () => {
   test('names: display name, else email, else id; who added someone, when known', () => {
     expect(memberLabel(members[3]!)).toBe('admin@acme.test')
     expect(memberLabel({ userId: id(7), displayName: null, email: undefined } as never)).toBe(id(7))
+    // What the page shows an editor, who reads no email: words, not the id
+    expect(memberLabel({ userId: id(7), displayName: null, email: undefined } as never, 'Unnamed member')).toBe('Unnamed member')
+    expect(memberLabel(members[3]!, 'Unnamed member')).toBe('admin@acme.test')
     expect(addedByName(id(1), members)).toBe('Olivia Owner')
     expect(addedByName(id(99), members)).toBeNull()
     expect(addedByName(null, members)).toBeNull()

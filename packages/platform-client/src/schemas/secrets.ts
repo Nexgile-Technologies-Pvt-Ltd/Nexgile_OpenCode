@@ -83,6 +83,8 @@ export const PutSecretBody = z.strictObject({
   value: z
     .string()
     .min(1)
+    // An environment variable cannot hold one: with such a value no command of the workspace would start
+    .refine((v) => !v.includes('\0'), { message: 'must not contain a NUL character' })
     .refine((v) => utf8Length(v) <= SECRET_VALUE_MAX_BYTES, { message: `must be at most ${SECRET_VALUE_MAX_BYTES} bytes (64 KiB) in UTF-8` }),
   kind: SecretKindSchema,
   /** Organisation secrets only: give it to every workspace's runner too. */

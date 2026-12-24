@@ -522,7 +522,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
 
   function entryName(entry: WorkspaceAccessEntry): string {
     const member = members.find(m => m.userId.toLowerCase() === entry.userId.toLowerCase())
-    return entry.displayName || (member ? memberLabel(member) : t('cloud.agents.ownerUnknown'))
+    return entry.displayName || (member ? memberLabel(member, t('web.settings.members.unnamed')) : t('cloud.agents.ownerUnknown'))
   }
 
   /** One change at a time; a refusal stays in the dialog, and a 404 reads the list again. */
@@ -550,7 +550,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
 
   function add() {
     if (!chosen) return
-    const name = memberLabel(chosen)
+    const name = memberLabel(chosen, t('web.settings.members.unnamed'))
     void run(async () => {
       const answer = await platform.call('workspaces.access.set', { params: { orgId: org.orgId, workspaceId: ws.id, userId: chosen.userId }, body: { role: addRole } })
       put(answer.access)
@@ -612,7 +612,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
               {sortAccess(state.access).map((entry) => {
                 const name = entryName(entry)
                 const self = entry.userId.toLowerCase() === session?.user.id.toLowerCase()
-                const by = entry.role === 'owner' ? null : addedByName(entry.addedBy, members)
+                const by = entry.role === 'owner' ? null : addedByName(entry.addedBy, members, t('web.settings.members.unnamed'))
                 const options = accessRoleOptions(orgRoleOf(entry.userId))
                 return (
                   <li key={entry.userId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-label-sm" data-access-user={entry.userId} data-access-role={entry.role}>
@@ -673,7 +673,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                       className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
                     >
                       <option value="">{t('web.settings.workspaces.choosePerson')}</option>
-                      {addable.map(m => <option key={m.userId} value={m.userId}>{memberLabel(m)}</option>)}
+                      {addable.map(m => <option key={m.userId} value={m.userId}>{memberLabel(m, t('web.settings.members.unnamed'))}</option>)}
                     </select>
                   </div>
                   <div className="flex flex-col gap-1.5">
@@ -783,7 +783,7 @@ function TransferDialog({ ws, onClose, onTransferred }: { ws: Workspace; onClose
     setProblem(null)
     try {
       const answer = await platform.call('workspaces.transfer', { params: { orgId: org.orgId, workspaceId: ws.id }, body: { toUserId: target.userId } })
-      onTransferred(answer.workspace, memberLabel(target))
+      onTransferred(answer.workspace, memberLabel(target, t('web.settings.members.unnamed')))
     } catch (error) {
       setProblem(workspacesProblem(error))
       setBusy(false)
@@ -822,7 +822,7 @@ function TransferDialog({ ws, onClose, onTransferred }: { ws: Workspace; onClose
           <label htmlFor={`${id}-to`} className="text-label-sm font-medium">{t('web.settings.workspaces.transferTo')}</label>
           <select id={`${id}-to`} value={to} disabled={busy} onChange={event => setTo(event.target.value)} className="h-9 rounded-md border border-border bg-background px-2 text-label-sm">
             <option value="">{t('web.settings.workspaces.choosePerson')}</option>
-            {members.map(m => <option key={m.userId} value={m.userId}>{memberLabel(m)}</option>)}
+            {members.map(m => <option key={m.userId} value={m.userId}>{memberLabel(m, t('web.settings.members.unnamed'))}</option>)}
           </select>
         </div>
       )}

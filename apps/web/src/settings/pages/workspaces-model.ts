@@ -62,16 +62,16 @@ export function transferCandidates(members: readonly Member[], formerOwnerId: st
     .sort((a, b) => memberLabel(a).localeCompare(memberLabel(b)))
 }
 
-/** A member's name for a list: the display name, else the email (owners and admins see it), else the id. */
-export function memberLabel(member: Pick<Member, 'displayName' | 'email' | 'userId'>): string {
-  return member.displayName || member.email || member.userId
+/** A member's name for a list: the display name, else the email (owners and admins see it), else `unnamed`, else the id. */
+export function memberLabel(member: Pick<Member, 'displayName' | 'email' | 'userId'>, unnamed?: string): string {
+  return member.displayName || member.email || unnamed || member.userId
 }
 
 /** The name of whoever added a person to the list, from the members read for the dialog; null when not known. */
-export function addedByName(addedBy: string | null, members: readonly Member[]): string | null {
+export function addedByName(addedBy: string | null, members: readonly Member[], unnamed?: string): string | null {
   if (!addedBy) return null
   const found = members.find(m => m.userId.toLowerCase() === addedBy.toLowerCase())
-  return found ? memberLabel(found) : null
+  return found ? memberLabel(found, unnamed) : null
 }
 
 /** The access list in a stable order: the owner first, then editors, then viewers, each by name. */

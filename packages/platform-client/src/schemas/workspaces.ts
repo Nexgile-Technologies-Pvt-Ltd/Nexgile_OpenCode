@@ -71,11 +71,23 @@ export function isTimeZone(name: string): boolean {
   }
 }
 
+/**
+ * `name` in the spelling of the time zone database: `Intl` takes `europe/berlin`, but a workspace's commands do not (they
+ * look for a file of that name and fall back to UTC without a word), and a list of zones does not find it.
+ */
+function timeZoneSpelling(name: string): string {
+  const wanted = name.toLowerCase()
+  const known = new Intl.DateTimeFormat('en', { timeZone: name }).resolvedOptions().timeZone
+  if (known.toLowerCase() === wanted) return known
+  return Intl.supportedValuesOf('timeZone').find((zone) => zone.toLowerCase() === wanted) ?? name
+}
+
 /** An IANA time zone name (at most 64 characters); offsets such as `+05:00` are refused (the runner's TZ needs a name). */
 export const TimeZone = z
   .string()
   .max(TIME_ZONE_MAX)
   .refine(isTimeZone, { message: 'must be an IANA time zone name such as Europe/Berlin or UTC' })
+  .transform((name) => (isTimeZone(name) ? timeZoneSpelling(name) : name))
 
 /** A workspace name as people type it: 1 to 80 characters after trimming, no control characters. */
 export const WorkspaceName = z
