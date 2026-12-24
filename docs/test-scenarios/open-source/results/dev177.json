@@ -354,6 +354,26 @@
       "checked": "Recommended entries, the form with empty, long, wrong and foreign values, a webhook to a host that does not answer, an agent run that follows a tied skill (3 of 3 comments right), Test on a document, a Confirm call approved twice (one suggestion), drift check (4 of 4 planted differences), take over by another person, viewer and commenter read only, phone 390 px, Pause all and Resume. Repaired: what is typed during a run is kept, Run now says when it was skipped, a missing workspace is said. Browser tests: 6 pass.",
       "commit": "421efa0b9",
       "at": "2026-12-24T21:43:20.814Z"
+    },
+    "specs/export-api-logs": {
+      "outcome": "pass",
+      "checked": "Followed as the person who queries the logs: the queries for Kong and NGINX run with jq over 3,000 made-up calls and the one for PostgreSQL over 2,000 rows (question marks, two numbers in a row, callers in Arabic and with an emoji, calls without a caller), each table imported in Who calls our API with the columns proposed right; files with a column of people, with email addresses, empty, broken and too large refused; the guide read signed out on a phone at /guides/api-logs",
+      "at": "2026-12-24T22:00:56.170Z"
+    },
+    "specs/skills": {
+      "outcome": "pass",
+      "checked": "On GOV's Skills tab: files uploaded as skills (one with Windows line ends, an empty one, broken front matter, a large one, a CSV, a name in Arabic); a skill renamed (a name that is taken is refused, a double click renames once), deleted, a built-in skill added and one updated to its newer version; a skill edited, and in Suggesting mode text typed as a suggestion and accepted; published to the library with a title that holds <b> and an emoji, refused when its text holds a token; the viewer at 390 px has no buttons and cannot edit, the guest does not see the page",
+      "at": "2026-12-24T22:45:53.066Z"
+    },
+    "specs/mcp": {
+      "outcome": "pass",
+      "checked": "About 100 calls as Omar with the sign-in Claude Code made (reading items, specs, knowledge and code; creating, updating, linking, commenting, suggesting, feedback and a knowledge note), refused calls, 401 and 405, the history says 'via Claude Code'; as Kofi with API tokens: read only (52 tools, a write is refused with the scope it needs), read and write, another organisation's item and project not found, a Viewer's comment refused, a revoked token 401; 'Allow read only' on the consent page, Cancel, a code used twice, a wrong resource",
+      "at": "2026-12-24T22:51:24.349Z"
+    },
+    "specs/connect-coding-agents": {
+      "outcome": "pass",
+      "checked": "Claude Code connected to the running stack as Omar with the command of the page and used on GOV; the consent page of an app that registered itself (name with emoji and <b>, its warning, Allow, Allow read only, Cancel); an API token made on Account (empty form, sign-in asked again after a while, shown once), used and revoked; Connected apps lists each app with its scopes and last use, Revoke with a double click signs it out: the next call is 401 and its refresh token is refused",
+      "at": "2026-12-24T22:51:25.762Z"
     }
   },
   "unreachable": {},
@@ -938,6 +958,11 @@
       "specs.testCases.list",
       "specs.topics.get",
       "specs.trackers.list",
+      "specs.unusedCode.checkList",
+      "specs.unusedCode.get",
+      "specs.unusedCode.importList",
+      "specs.unusedCode.keep",
+      "specs.unusedCode.look",
       "specs.variants.get",
       "specs.versions.compare",
       "specs.versions.create",
@@ -959,6 +984,7 @@
       "specs.workItems.get",
       "specs.workItems.groups",
       "specs.workItems.list",
+      "specs.workItems.removeLink",
       "specs.workItems.ticketTargets",
       "specs.workItems.update",
       "specs.workflows.get",
