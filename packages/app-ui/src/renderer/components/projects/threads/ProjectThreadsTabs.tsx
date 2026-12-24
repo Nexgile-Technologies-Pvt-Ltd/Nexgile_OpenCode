@@ -12,7 +12,7 @@
 import * as React from 'react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleX, ClipboardList, Lightbulb, FolderInput, FolderPlus, FolderX, GitMerge, History, Loader2, MessagesSquare, Play, RotateCcw, Square, Telescope, Undo2 } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleX, ClipboardList, Lightbulb, FolderInput, FolderPlus, FolderX, GitMerge, History, MessagesSquare, Play, RotateCcw, Square, Telescope, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
@@ -22,7 +22,7 @@ import type { ProjectChatEntry, ProjectThreadsState, ThreadAppCheck, ThreadRecor
 import { THREAD_STATE_LABEL_KEYS, orderProjectChat, threadState, type ThreadState } from '@nexgile/shared/threads/state'
 import { clickOpensThread } from './card-click'
 import { ThreadColorStripe, ThreadStateIcon } from './ProjectOverview'
-import { setupBlocksStart } from '@nexgile/shared/threads/worktrees'
+import { ThreadSetupLine, threadAction, type ThreadAction } from './ThreadSetup'
 import { ReportDoneWhen, ThreadCardChecks } from './ThreadChecks'
 import { cardDecisions, type CardAction, type CardDecision } from '@nexgile/shared/threads/cards'
 import { DecisionCardView, FolderRemovalCardView, SetupCardView,
@@ -370,54 +370,6 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
       </div>
     </div>
     </ChatReplyContext.Provider>
-  )
-}
-
-export type ThreadAction = 'resolveThread' | 'reopenThread' | 'updateFromBase' | 'retrySetup' | 'startAnyway'
-
-/** THR-05: a thread's worktree actions (Resolve, Reopen, Update from base, Retry setup, Start anyway). */
-export async function threadAction(action: ThreadAction, workspaceId: string, projectSlug: string, threadId: string, t: (key: string) => string): Promise<void> {
-  try {
-    await window.electronAPI.threads[action](workspaceId, projectSlug, threadId)
-  } catch (err) {
-    toast.error(t('threads.card.actionFailed'), { description: err instanceof Error ? err.message : String(err) })
-  }
-}
-
-/**
- * THR-05: a thread's worktree setup on its card: running, or failed with Retry setup and Start
- * anyway (and the end of its output).
- */
-function ThreadSetupLine({ thread, onAction }: { thread: ThreadRecord; onAction: (action: ThreadAction) => void }) {
-  const { t } = useTranslation()
-  const setup = thread.setup
-  if (!setup || thread.resolvedAt) return null
-  if (setup.state === 'running') {
-    return (
-      <div className="flex items-center gap-2 px-3 pb-2 text-label-sm text-tertiary" data-testid="thread-setup-running" role="status">
-        <Loader2 className="size-3 animate-spin" aria-hidden="true" />
-        <span>{t('threads.card.settingUp')}</span>
-      </div>
-    )
-  }
-  if (!setupBlocksStart(setup)) return null
-  return (
-    <div className="space-y-1.5 px-3 pb-2 text-label-sm" data-testid="thread-setup-failed">
-      <div className="flex items-center gap-2 text-secondary">
-        <AlertTriangle className="size-3.5 shrink-0 text-warning" aria-hidden="true" />
-        <span>{t(setup.state === 'timed_out' ? 'threads.card.setupTimedOut' : 'threads.card.setupFailed')}</span>
-      </div>
-      {setup.output && (
-        <details>
-          <summary className="cursor-pointer text-tertiary">{t('threads.card.setupOutput')}</summary>
-          <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-fill-hover p-2 font-mono text-[11px]">{setup.output.slice(-4000)}</pre>
-        </details>
-      )}
-      <div className="flex gap-2">
-        <Button size="sm" variant="secondary" onClick={() => onAction('retrySetup')} data-testid="thread-retry-setup">{t('threads.card.retrySetup')}</Button>
-        <Button size="sm" variant="ghost" onClick={() => onAction('startAnyway')} data-testid="thread-start-anyway">{t('threads.card.startAnyway')}</Button>
-      </div>
-    </div>
   )
 }
 

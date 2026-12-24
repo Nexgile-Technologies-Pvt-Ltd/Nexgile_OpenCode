@@ -6,7 +6,7 @@
  * A thread that started shows its own chat as the session view does (its messages, tools and the
  * working line, newest at the bottom, its message box with Stop; Esc twice stops it): what the person writes
  * there goes to the thread through the runner, read at its next step while it works and carried on
- * with once it reported. Above the chat are what it waits on (asks, budget, folders, Resume) and
+ * with once it reported. Above the chat are what it waits on (its setup, asks, budget, folders, Resume) and
  * its "Done when" checklist. A thread that has not started shows its task, its checklist, and a
  * box whose words are added to its task, with its own **Profile and effort**.
  *
@@ -57,6 +57,7 @@ import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
 import { ThreadChanges } from './ThreadChanges'
 import { ThreadHelperChats } from './ThreadHelperChats'
 import { ThreadResumeLine } from './ThreadLifecycle'
+import { ThreadSetupLine, threadAction } from './ThreadSetup'
 import { setProjectPaused } from './ThreadLimitLines'
 import { useThreadFolderActions } from './thread-folder-actions'
 import { tellUpdateFromBase } from './update-from-base'
@@ -226,6 +227,8 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threadsConnection
     <div className="relative flex max-h-[45%] shrink-0 flex-col gap-2 overflow-y-auto px-3 pt-3 empty:hidden">
       {/* THR-23: stopped when the app closed (or the project was paused or archived): Resume. */}
       <ThreadResumeLine workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} held={held} />
+      {/* THR-05: its setup runs, or failed: Retry setup and Start anyway. */}
+      {!runningElsewhere && <ThreadSetupLine thread={thread} className="px-1" onAction={action => void threadAction(action, workspaceId, projectSlug, thread.id, t)} />}
       {/* THR-10: its spend, and Approve / Deny at its budget. */}
       {thread.budget && <ThreadBudgetLine thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} />}
       {thread.rewound && <ThreadRewoundLine thread={thread} undo={{ workspaceId, projectSlug, disabled: held }} />}
