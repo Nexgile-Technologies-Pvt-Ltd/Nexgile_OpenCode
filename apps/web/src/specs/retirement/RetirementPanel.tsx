@@ -22,7 +22,7 @@ import { featurePath, specImpactPath, specPath, testCasePath, workItemPath } fro
 import { useVersionTimes } from '../versions/parts'
 import { AnswerDialog, PlanDialog, WorkDialog, type AnswerKind, type OpenWork } from './dialogs'
 import { RETIREMENT_FLAG } from './flag'
-import { approverLeft, DECISION_KEYS, linesOf, PART_KEYS, retirementProblem, utcDay, type RetirementProblem } from './model'
+import { approverLeft, DECISION_KEYS, linesOf, PART_KEYS, planStand, retirementProblem, utcDay, type RetirementProblem } from './model'
 
 const LINK = 'rounded-sm text-accent underline underline-offset-2 wrap-anywhere focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const MUTED = 'text-foreground/70'
@@ -346,7 +346,9 @@ export function RetirementPanel({ client, orgId, orgSlug, projectId, projectKey,
   const [answer, setAnswer] = useState<FeatureRetirement | null>(null)
   const [unread, setUnread] = useState<RetirementProblem | null>(null)
   const [open, setOpen] = useState<Open | null>(null)
-  const [said, setSaid] = useState<string | null>(null)
+  // what the person did here; somebody else's answer to it makes the line untrue ("It waits for the approval")
+  const [told, setTold] = useState<{ words: string; stand: string } | null>(null)
+  const said = told && answer && told.stand === planStand(answer) ? told.words : null
   const saidLine = useRef<HTMLParagraphElement>(null)
   const round = useRef(0)
   const params = { orgId, documentId }
@@ -392,15 +394,15 @@ export function RetirementPanel({ client, orgId, orgSlug, projectId, projectKey,
     round.current += 1
     setAnswer(now)
     setOpen(null)
-    setSaid(t(words))
+    setTold({ words: t(words), stand: planStand(now) })
     if ((now.plan?.state === 'retired') !== retired) onMoved()
   }
   const show = (dialog: Open) => {
-    setSaid(null)
+    setTold(null)
     setOpen(dialog)
   }
   const act = (action: () => Promise<FeatureRetirement>, words: string) => {
-    setSaid(null)
+    setTold(null)
     void run(async () => done(await action(), words))
   }
   const dialog = { client, params, answer, onClose: () => setOpen(null), onDone: done, onStale: () => void read() }

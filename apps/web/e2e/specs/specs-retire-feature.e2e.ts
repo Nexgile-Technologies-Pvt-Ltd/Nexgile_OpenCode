@@ -125,6 +125,8 @@ test('IMP-11: a feature is retired with a reason, a day and an approver, what is
     await save(bea)
     await expect(panel(bea, 'none')).toBeVisible()
     await expect(panel(ana, 'none')).toBeVisible()
+    // "It waits for the approval" is no longer so
+    await expect(ana.locator('[data-retirement-said]')).toHaveCount(0)
     await ana.locator('[data-retirement-earlier] summary').click()
     await expect(ana.locator('[data-retirement-earlier-state="refused"]')).toContainText('Answer: Not before Christmas.')
 

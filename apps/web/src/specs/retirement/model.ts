@@ -56,6 +56,9 @@ export function retirementProblem(error: unknown): RetirementProblem {
   return featureProblem(error)
 }
 
+/** Which plan the feature has, and where it stands: what was said about it holds until this changes. */
+export const planStand = (answer: Pick<FeatureRetirement, 'plan'>): string => (answer.plan ? `${answer.plan.id} ${answer.plan.state}` : '')
+
 // ── the form ────────────────────────────────────────────────────────────────
 
 export interface PlanForm {

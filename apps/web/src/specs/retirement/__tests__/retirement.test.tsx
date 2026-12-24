@@ -19,7 +19,7 @@ import {
 import { en, render, rowNames, textOf } from '../../__tests__/fixtures'
 import { FeatureTree } from '../../features/FeatureTree'
 import { PlanFields } from '../dialogs'
-import { approverLeft, DECISION_KEYS, linesOf, PART_KEYS, planBody, planChange, planFaults, planForm, retirementProblem, textFault, type PlanForm } from '../model'
+import { approverLeft, DECISION_KEYS, linesOf, PART_KEYS, planBody, planChange, planFaults, planForm, planStand, retirementProblem, textFault, type PlanForm } from '../model'
 import { RetiredFeatures } from '../RetiredFeatures'
 import { RetirementView, type RetirementViewProps } from '../RetirementPanel'
 
@@ -208,6 +208,13 @@ describe('the panel', () => {
     for (const words of ['3 earlier plans', 'Retired on Nov 30, 2026, brought back by Eva Editor on Dec 5, 2026', 'Brought back because: Bonn needs it.', 'For Nov 30, 2026, refused by Ada Admin on Nov 2, 2026', 'Answer: Not before Christmas.', 'For Nov 30, 2026, withdrawn', 'Reason: Too dear.']) expect(text).toContain(words)
     expect(buttons(view({ earlier }))).toEqual([])
   })
+})
+
+test('what was said about a plan holds until the plan is another, or stands elsewhere', () => {
+  const made = planStand(answer({ plan: plan() }))
+  // a work item made for it, or another day, leaves it waiting
+  expect(planStand(answer({ plan: plan({ version: 4, retireOn: '2027-01-31' }) }))).toBe(made)
+  for (const now of [null, plan(APPROVED), plan(RETIRED), plan({ id: id(22) })]) expect(planStand(answer({ plan: now }))).not.toBe(made)
 })
 
 describe('the tree', () => {
