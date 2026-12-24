@@ -1,6 +1,7 @@
 /** The pure parts of signatures (SGN-11): the seal, the printed moment, where a request stands, and the parts of files. */
 import { describe, expect, test } from 'bun:test'
 import { SIGNATURE_LIMITS } from '@nexgile/platform-client'
+import { documentTree, parseSpecMarkdown } from '@nexgile/spec-editor'
 import { translator } from '../../doc-files/words.ts'
 import { signaturesFile, signerWords, withSignatures, type PrintedSignature } from '../print.ts'
 import { localMoment, printedMoment, sealOf, sealState, type SealKeys, type SignatureRecord } from '../record.ts'
@@ -126,13 +127,20 @@ describe('files', () => {
   test('a name cannot break the table or bring HTML', () => {
     const text = withSignatures('# A\n\n\n', [signature, { ...signature, printedName: 'Ann\n## Sorry', withdrawnAt: at(0) }], t)
     expect(text.startsWith('# A\n\n---\n\n## Signatures\n\n')).toBe(true)
-    expect(text).not.toContain('<b>')
+    expect(text).not.toMatch(/(?<!\\)</)
     const rows = text.trimEnd().split('\n').slice(-2)
     for (const row of rows) expect(row.replaceAll('\\|', '').split('|')).toHaveLength(6)
     expect(rows[1]).toContain('2026-12-23')
     // the same text in the file is not the one with the blank lines, so it says that it changed
     expect(text).toContain(t('specs.signatures.file.changed'))
     expect(withSignatures('# A\n', [signature], t)).not.toContain(t('specs.signatures.file.changed'))
+  })
+
+  test('a page and a PDF, which are made from this text, show the words as they were written', () => {
+    const text = withSignatures('# A\n', [{ ...signature, meaning: 'Geprüft & <i>frei</i> &lt;' }], t)
+    const read = JSON.stringify(documentTree(parseSpecMarkdown(text, 'design').doc))
+    expect(read).toContain('"text":"Kim | <b>Example</b>"')
+    expect(read).toContain('"text":"Geprüft & <i>frei</i> &lt;"')
   })
 
   test('the file of one variant says that the text with every variant was signed (SCP-10)', () => {

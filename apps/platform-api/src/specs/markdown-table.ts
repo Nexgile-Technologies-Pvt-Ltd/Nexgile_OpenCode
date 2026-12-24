@@ -11,6 +11,12 @@ export const words = (text: string): string =>
     .trim()
     .replace(/[\\`*_[\]|~#<]|&(?=#?\w+;)/g, (ch) => `\\${ch}`)
 
+/**
+ * `words` for text that a page, a PDF or a Word file is made from as well: the editor's Markdown takes an entity such as
+ * `&amp;` for the text it is, and a backslash, which every reader of CommonMark knows, for what it hides.
+ */
+export const plainWords = (text: string): string => words(text).replaceAll('&lt;', '\\<').replaceAll('&amp;', '\\&')
+
 /** The path of a file, as code. */
 export const file = (path: string): string => (/[`|]/.test(path) ? words(path) : `\`${path}\``)
 
