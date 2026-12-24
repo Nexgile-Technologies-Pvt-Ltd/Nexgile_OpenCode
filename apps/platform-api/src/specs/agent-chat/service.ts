@@ -55,6 +55,7 @@ import {
   resolveAgentChatProposalLinks,
   type AgentChatRawProposal,
 } from '@nexgile/shared/specs/agent-chat-prompt'
+import { codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
 import { applyFeedbackChange } from '../../feedback/agent-changes.ts'
@@ -914,6 +915,8 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
     text = found.text
     raw = found.proposals
   }
+  // a link as a document writes it (`#[[file:…]]`) is a citation in an answer: its inner part would read as an attachment
+  text = codeReferencesAsCitations(text)
   const resolved = await resolveCitations(tx, { userId: chat.userId, projectId: chat.projectId, chatId: chat.id, messageId: message.id }, parseAgentChatCitations(text), input.commits ? { commits: input.commits } : {})
   text = fitText(removeAgentChatMarkers(text, resolved.dropped), AGENT_CHAT_LIMITS.textChars)
   const citations = resolved.citations.filter((c) => text.includes(c.marker))

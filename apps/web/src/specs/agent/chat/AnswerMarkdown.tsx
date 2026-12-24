@@ -143,9 +143,9 @@ function Inline({ parts, citations, place, onCiteHere }: { parts: AnswerInline[]
       case 'text':
         return <span key={i}>{p.text}</span>
       case 'strong':
-        return <strong key={i}>{p.text}</strong>
+        return <strong key={i}>{p.parts ? <Inline parts={p.parts} citations={citations} place={place} /> : p.text}</strong>
       case 'em':
-        return <em key={i}>{p.text}</em>
+        return <em key={i}>{p.parts ? <Inline parts={p.parts} citations={citations} place={place} /> : p.text}</em>
       case 'code':
         return (
           <code key={i} className="rounded bg-foreground/[0.06] px-1 font-mono text-[0.9em]">

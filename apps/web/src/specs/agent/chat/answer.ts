@@ -16,8 +16,9 @@
  */
 import { isSafeHref } from '@nexgile/spec-editor'
 import type { AgentChatCitation } from '@nexgile/platform-client'
+import { codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
-import { parseCommentInline, type CommentInline } from '../../comments/markdown'
+import { emphasisOf, parseCommentInline, type CommentInline } from '../../comments/markdown'
 import { knowledgeFilePath, projectDocPath, specPartPath, workItemPath } from '../../paths'
 
 export type AnswerInline = CommentInline | { type: 'citation'; index: number }
@@ -45,10 +46,12 @@ export type AnswerBlock =
   /** A fenced block: its language (`mermaid`, …; null without one), and whether its closing fence came (a streaming answer's may not yet). */
   | { type: 'code'; text: string; lang: string | null; closed: boolean }
 
-/** A marker as the prompt asks for it (`[doc:…]`, `[kb:…]`, `[code:…]`, `[item:…]`), with the space before it. */
-const MARKER = /[ \t]*\[(?:doc|kb|code|item):[^\]\n]{1,600}\]/g
+/** A marker as the prompt asks for it (`[doc:…]`, `[kb:…]`, `[code:…]`, `[item:…]`, `[file:…]`, `[web:…]`), with the space before it. */
+const MARKER = /[ \t]*\[(?:doc|kb|code|item|file|web):[^\]\n]{1,600}\]/g
 /** The start of a marker at the very end of streaming text (the rest has not arrived yet). */
-const PARTIAL_MARKER = /\[(?:d(?:o(?:c)?)?|k(?:b)?|c(?:o(?:d(?:e)?)?)?|i(?:t(?:e(?:m)?)?)?)?(?::[^\]\n]{0,600})?$/
+const PARTIAL_MARKER = /\[(?:d(?:o(?:c)?)?|k(?:b)?|c(?:o(?:d(?:e)?)?)?|i(?:t(?:e(?:m)?)?)?|f(?:i(?:l(?:e)?)?)?|w(?:e(?:b)?)?)?(?::[^\]\n]{0,600})?$/
+/** The same for a document's link (`#[[file:…`). */
+const PARTIAL_REFERENCE = /[ \t]*#\[(?:\[(?:[^\]\n]{0,600}\]?)?)?$/
 /** Placeholders for citations inside the text while it is read (never typed by anyone: a NUL). */
 const SLOT = /\u0000(\d{1,3})\u0000/g
 
@@ -62,7 +65,7 @@ export function visibleAnswerText(text: string, streaming: boolean): string {
   const fence = out.search(/(^|\n)\s{0,3}```json\b/)
   if (fence !== -1) out = out.slice(0, fence)
   // a marker goes with the space before it, so "asked [doc:…]." reads "asked."
-  return out.replace(MARKER, '').replace(PARTIAL_MARKER, '').replace(/[ \t]+\n/g, '\n')
+  return codeReferencesAsCitations(out).replace(PARTIAL_REFERENCE, '').replace(MARKER, '').replace(PARTIAL_MARKER, '').replace(/[ \t]+\n/g, '\n')
 }
 
 const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/
@@ -132,7 +135,7 @@ function inline(text: string): AnswerInline[] {
       const rest = inside.length > 0 ? words.replace(SLOT, '') : words
       // a citation the model put in backticks or bold is the whole of that part: nothing of it is left to draw
       if (inside.length === 0) out.push(part)
-      else if (rest.trim() !== '' || part.type === 'link') out.push({ ...part, text: rest } as CommentInline)
+      else if (rest.trim() !== '' || part.type === 'link') out.push(part.type === 'strong' || part.type === 'em' ? emphasisOf(part.type, rest) : ({ ...part, text: rest } as CommentInline))
       for (const index of inside) out.push({ type: 'citation', index })
       continue
     }

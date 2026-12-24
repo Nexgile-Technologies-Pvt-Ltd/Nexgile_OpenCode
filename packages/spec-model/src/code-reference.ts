@@ -78,3 +78,48 @@ export function repositoryReferenceOf(target: string): RepositoryReference | nul
 export function repositoryReference(kind: 'file' | 'folder', repository: string, path: string, anchor = ''): string {
   return `#[[${kind}:${repository}//${path}${anchor}]]`;
 }
+
+/** The opening or closing line of a fenced code block. */
+const FENCE = /^[ \t]{0,3}(`{3,}|~{3,})/;
+/** A code span, or a code reference. */
+const SPAN_OR_REFERENCE = new RegExp(`(\`+)([^\`\\n](?:[^\\n]*?[^\`\\n])?)\\1(?!\`)|${CODE_REFERENCE_PATTERN.source}`, 'g');
+const ONE_REFERENCE = new RegExp(`^${CODE_REFERENCE_PATTERN.source}$`);
+
+function asCitation(kind: string, target: string): string | null {
+  const named = repositoryReferenceOf(target);
+  const path = (named ? named.path : target.trim()).replace(/^\/+|\/+$/g, '');
+  // a path with brackets of its own cannot stand in a marker, which ends at the first one
+  if (kind === 'file' && named && path && !/[[\]]/.test(path)) return `[code:${named.repository}/${path}${named.lineFrom ? `:${named.lineFrom}` : ''}]`;
+  const shown = [named?.repository, path].filter(Boolean).join('/');
+  return shown && !shown.includes('`') ? `\`${shown}\`` : null;
+}
+
+/**
+ * An answer of the agent with the code references of a document written as an answer writes them. `#[[file:…]]` is a link
+ * in a document only; in a chat it would show as it is typed. A file of a named repository becomes the citation
+ * `[code:<owner>/<repo>/<path>:<line>]`, which the service checks like any other; a folder, or a file without a
+ * repository, becomes its path as code. Code blocks keep their text, and so do code spans that hold more than a reference.
+ */
+export function codeReferencesAsCitations(text: string): string {
+  if (!text.includes('#[[')) return text;
+  let fence: string | null = null;
+  return text
+    .split('\n')
+    .map((line) => {
+      const mark = FENCE.exec(line)?.[1];
+      if (fence !== null) {
+        if (mark && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = null;
+        return line;
+      }
+      if (mark) {
+        fence = mark;
+        return line;
+      }
+      return line.replace(SPAN_OR_REFERENCE, (whole: string, _tick: string | undefined, span: string | undefined, kind: string | undefined, target: string | undefined) => {
+        const inSpan = span === undefined ? null : ONE_REFERENCE.exec(span.trim());
+        const [ofKind, at] = inSpan ? [inSpan[1], inSpan[2]] : [kind, target];
+        return ofKind && at ? (asCitation(ofKind, at) ?? whole) : whole;
+      });
+    })
+    .join('\n');
+}

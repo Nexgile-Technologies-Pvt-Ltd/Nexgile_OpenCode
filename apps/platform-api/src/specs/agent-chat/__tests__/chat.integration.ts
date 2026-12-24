@@ -931,6 +931,13 @@ describe('an answer that ends', () => {
     expect(await finishTurn(env, { orgId: A, messageId, status: 'failed' })).toBeNull()
   })
 
+  test("a document's link to a file is a citation in an answer, of a connected repository only; a folder is its path", async () => {
+    const text = `\`issue()\` #[[file:${repoFullName}//src/issue.js#L6-L9]] of #[[folder:${repoFullName}//src]], not #[[file:someone/else//src/a.ts]].`
+    const { message } = await answered(P.editor, text, { commits: new Map([[repoFullName.toLowerCase(), COMMIT]]) })
+    expect(message.text).toBe(`\`issue()\` [code:${repoFullName}/src/issue.js:6] of \`${repoFullName}/src\`, not.`)
+    expect(message.citations).toMatchObject([{ kind: 'code', path: 'src/issue.js', line: 6, url: `https://github.test/${repoFullName}/blob/${COMMIT}/src/issue.js#L6` }])
+  })
+
   test('a code citation without the commit links the default branch; the person who cannot read a document gets no link to it', async () => {
     const { message } = await answered(P.editor2, `See [code:${repoFullName}/README.md] and [doc:${otherDocId}#x].`)
     expect(message.citations.map((c) => (c.kind === 'code' ? c.url : c.kind))).toEqual([`https://github.test/${repoFullName}/blob/main/README.md`])

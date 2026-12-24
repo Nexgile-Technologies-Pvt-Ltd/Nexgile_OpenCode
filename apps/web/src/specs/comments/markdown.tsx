@@ -12,8 +12,9 @@ import { isSafeHref } from '@nexgile/spec-editor'
 
 export type CommentInline =
   | { type: 'text'; text: string }
-  | { type: 'strong'; text: string }
-  | { type: 'em'; text: string }
+  /** `parts`: what the text is made of, when it holds more than words (`**\`npm test\` first**`). */
+  | { type: 'strong'; text: string; parts?: CommentInline[] }
+  | { type: 'em'; text: string; parts?: CommentInline[] }
   | { type: 'code'; text: string }
   | { type: 'link'; text: string; href: string | null }
   | { type: 'image'; alt: string }
@@ -24,6 +25,12 @@ export type CommentBlock = { type: 'paragraph'; content: CommentInline[] } | { t
 
 // a link's target may hold one level of parentheses (`javascript:alert(1)` is read whole, then refused)
 const INLINE = /@\[([^\]\n]{1,200})\]\(user:([0-9a-f-]{36})\)|!\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|\*([^*\n]+)\*/g
+
+/** A bold or italic part, with the code, links and italics inside it. */
+export function emphasisOf(type: 'strong' | 'em', text: string): Extract<CommentInline, { type: 'strong' | 'em' }> {
+  const parts = parseCommentInline(text)
+  return parts.every((p) => p.type === 'text') ? { type, text } : { type, text, parts }
+}
 
 export function parseCommentInline(text: string): CommentInline[] {
   const out: CommentInline[] = []
@@ -40,9 +47,9 @@ export function parseCommentInline(text: string): CommentInline[] {
     if (m[1] !== undefined) out.push({ type: 'mention', name: m[1], userId: m[2]! })
     else if (m[3] !== undefined) out.push({ type: 'image', alt: m[3] })
     else if (m[5] !== undefined) out.push({ type: 'link', text: m[5], href: isSafeHref(m[6]!) && m[6] !== '' ? m[6]! : null })
-    else if (m[7] !== undefined) out.push({ type: 'strong', text: m[7] })
+    else if (m[7] !== undefined) out.push(emphasisOf('strong', m[7]))
     else if (m[8] !== undefined) out.push({ type: 'code', text: m[8] })
-    else out.push({ type: 'em', text: m[9]! })
+    else out.push(emphasisOf('em', m[9]!))
     at = m.index! + m[0].length
   }
   if (at < text.length) push(text.slice(at))
@@ -100,9 +107,9 @@ function Inline({ parts, mentionLabel, mayFollow }: { parts: CommentInline[]; me
       case 'text':
         return <span key={i}>{p.text}</span>
       case 'strong':
-        return <strong key={i}>{p.text}</strong>
+        return <strong key={i}>{p.parts ? <Inline parts={p.parts} mentionLabel={mentionLabel} mayFollow={mayFollow} /> : p.text}</strong>
       case 'em':
-        return <em key={i}>{p.text}</em>
+        return <em key={i}>{p.parts ? <Inline parts={p.parts} mentionLabel={mentionLabel} mayFollow={mayFollow} /> : p.text}</em>
       case 'code':
         return (
           <code key={i} className="rounded bg-foreground/[0.06] px-1 font-mono text-[0.9em]">

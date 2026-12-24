@@ -81,6 +81,7 @@ describe('comment bodies are safe Markdown', () => {
     expect(markup).not.toContain('user:')
     expect(parseCommentMarkdown('- a\n- b').length).toBe(1)
     expect(parseCommentInline(`@[Ana](user:${ANA})`)).toEqual([{ type: 'mention', name: 'Ana', userId: ANA }])
+    expect(render(createElement(CommentMarkdown, { body: '**Run `npm test` first**', mentionLabel: (n: string) => n }))).toMatch(/<strong><span>Run <\/span><code[^>]*>npm test<\/code><span> first<\/span><\/strong>/)
   })
 })
 

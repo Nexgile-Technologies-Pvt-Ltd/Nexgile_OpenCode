@@ -71,6 +71,20 @@ describe('the Markdown of an answer', () => {
     expect(html).toMatch(/<div class="overflow-x-auto[^"]*" tabindex="0" data-answer-table=""/i)
   })
 
+  test('code, a link and italics inside bold or italic words are drawn, not shown as they are typed', () => {
+    const html = render(createElement(AnswerMarkdown, { text: '**`redeem(code)`**: takes *the `left` rest*, **see [the shop](https://shop.example/a) *now***', citations: [], place }))
+    expect(html).toContain('<strong><code')
+    expect(html).toContain('redeem(code)</code></strong>')
+    expect(html).toContain('<em><span>the </span><code')
+    expect(html).toContain('href="https://shop.example/a"')
+    expect(html).not.toContain('`')
+    // plain bold words stay one text, and a citation inside comes after them
+    const cited = code('https://github.com/acme/app/blob/abc/src/lock.ts#L12')
+    expect(answerBlocks(`**\`lock()\` ${cited.marker}** and **plain**`, [cited])).toEqual([
+      { type: 'paragraph', content: [{ type: 'strong', text: '`lock()` ', parts: [{ type: 'code', text: 'lock()' }, { type: 'text', text: ' ' }] }, { type: 'citation', index: 0 }, { type: 'text', text: ' and ' }, { type: 'strong', text: 'plain' }] },
+    ])
+  })
+
   test('a line with a bar is no table without a rule of as many columns under it, nor is one in a code block', () => {
     expect(answerBlocks('`a | b` picks one').map((b) => b.type)).toEqual(['paragraph'])
     expect(answerBlocks('a | b | c\n--- | ---').map((b) => b.type)).toEqual(['paragraph'])
@@ -226,6 +240,9 @@ describe('a streaming answer', () => {
     // AGT-1: a work item's marker, whole or still arriving
     expect(visibleAnswerText('Track it [item:AGT-12]. Also [ite', true)).toBe('Track it. Also ')
     expect(visibleAnswerText('Also [item:AG', true)).toBe('Also ')
+    // an attached file and a web page, and a link as a document writes it
+    expect(visibleAnswerText('As [file:x.pdf] and [web:https://a.example/b] say [web:https', true)).toBe('As and say ')
+    expect(visibleAnswerText('Read #[[file:acme/api//a.ts]] in #[[folder:acme/api//src]], then #[[file:acme/ap', true)).toBe('Read in `acme/api/src`, then')
     expect(visibleAnswerText('Done.\n\n```json\n{"proposals": [', true)).toBe('Done.')
     expect(visibleAnswerText(`Kept [doc:${DOC}#a]`, false)).toBe(`Kept [doc:${DOC}#a]`)
   })

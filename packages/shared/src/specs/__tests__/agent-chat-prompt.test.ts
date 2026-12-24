@@ -210,6 +210,8 @@ describe('parseAgentChatCitations', () => {
 
   it('ignores a marker split over lines or with an unknown kind', () => {
     expect(parseAgentChatCitations('[doc:\nx] [url:https://x.example] [doc:]')).toEqual([]);
+    // a document's link that an answer explains is no attached file
+    expect(parseAgentChatCitations('Write `see #[[file:acme/app//a.ts]]`.')).toEqual([]);
   });
 });
 

@@ -47,9 +47,9 @@ export type AgentChatCitationKind = (typeof AGENT_CHAT_CITATION_KINDS)[number];
 
 /**
  * Every marker of an answer: `[doc:…]`, `[kb:…]`, `[code:…]`, `[item:…]` (AGT-1), `[file:…]` (AGT-4.2) or `[web:…]`
- * (AGT-8: a web page's address) on one line.
+ * (AGT-8: a web page's address) on one line. The inner part of a document's link (`#[[file:…]]`) is none.
  */
-const MARKER = /\[(doc|kb|code|item|file|web):([^\]\n]{1,500})\]/g;
+const MARKER = /(?<!#\[)\[(doc|kb|code|item|file|web):([^\]\n]{1,500})\]/g;
 /** A work item's key (`WORK_ITEM_KEY_PATTERN` of the API). */
 const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -241,7 +241,7 @@ export function parseAgentChatCitations(text: string): ParsedAgentChatCitation[]
 /** `text` without the markers named (and the one space before each), so no dropped citation leaves its id behind. */
 export function removeAgentChatMarkers(text: string, markers: ReadonlySet<string>): string {
   if (markers.size === 0) return text;
-  return text.replace(/([ \t]?)(\[(?:doc|kb|code|item|file|web):[^\]\n]{1,500}\])/g, (whole: string, _space: string, marker: string) => (markers.has(marker) ? '' : whole));
+  return text.replace(/([ \t]?)((?<!#\[)\[(?:doc|kb|code|item|file|web):[^\]\n]{1,500}\])/g, (whole: string, _space: string, marker: string) => (markers.has(marker) ? '' : whole));
 }
 
 /** Where markers stood, one or several in a row, in brackets or not; a line that held nothing else goes with them. */

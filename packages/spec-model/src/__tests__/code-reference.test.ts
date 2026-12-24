@@ -1,6 +1,6 @@
 /** RPO-1: the references that name a repository, `#[[file:owner/name//path#L10-L20]]`, and what is still a plain path. */
 import { describe, expect, test } from 'bun:test';
-import { CODE_REFERENCE_PATTERN, isRepositoryName, repositoryReference, repositoryReferenceOf } from '../code-reference.ts';
+import { CODE_REFERENCE_PATTERN, codeReferencesAsCitations, isRepositoryName, repositoryReference, repositoryReferenceOf } from '../code-reference.ts';
 
 const LONG = `${'g'.repeat(255)}/${'n'.repeat(256)}`;
 
@@ -105,5 +105,26 @@ describe('a reference in a text', () => {
     expect(targets(`#[[file:${'['.repeat(100_000)}`)).toEqual([]);
     expect(targets(`#[[file:${'[a]'.repeat(50_000)}`)).toEqual([]);
     expect(performance.now() - at).toBeLessThan(2_000);
+  });
+});
+
+describe("a document's references in an answer of the agent", () => {
+  test('a file of a named repository becomes a citation, a folder and a plain path become code', () => {
+    const cases: Array<[string, string]> = [
+      ['It is in #[[file:acme/api//src/orders.ts]].', 'It is in [code:acme/api/src/orders.ts].'],
+      ['**`issue(cents)`** #[[file:acme/api//src/issue.js#L6-L9]]: 10 to 500', '**`issue(cents)`** [code:acme/api/src/issue.js:6]: 10 to 500'],
+      ['the folder #[[folder:acme/api//src/gift-cards/]]:', 'the folder `acme/api/src/gift-cards`:'],
+      ['#[[file:src/a.ts]] and `#[[file:acme/api//b.ts]]`', '`src/a.ts` and [code:acme/api/b.ts]'],
+      ['#[[file:acme/web//app/[slug]/page.tsx]]', '`acme/web/app/[slug]/page.tsx`'],
+      // GitLab's subgroups: the service finds the repository the citation begins with
+      ['#[[file:acme/platform/mobile//lib/pay.dart]]', '[code:acme/platform/mobile/lib/pay.dart]'],
+    ];
+    for (const [text, expected] of cases) expect(codeReferencesAsCitations(text)).toBe(expected);
+  });
+
+  test('code blocks, longer code spans and texts without a reference stay as they are', () => {
+    const same = ['Write `see #[[file:acme/api//a.ts]] here`.', '```md\n#[[file:acme/api//a.ts]]\n```', '~~~\n#[[folder:src]]\n```\n#[[folder:src]]\n~~~', '#[[file:]] #[[other:x]] [code:acme/api/a.ts:3]', '# A title'];
+    for (const text of same) expect(codeReferencesAsCitations(text)).toBe(text);
+    expect(codeReferencesAsCitations('```\nx\n```\n#[[folder:src]]')).toBe('```\nx\n```\n`src`');
   });
 });
