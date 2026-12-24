@@ -94,8 +94,8 @@ follow it. People can then sign after they signed in to Nexgile with a code by e
    If Google shows its own error page instead of sending you back, **User access** is off for you, or the change has
    not reached you yet.
 
-3. Select **Turn on**. Your people whose email is at a verified domain are now sent to Google when they sign in with
-   **Continue with work email**, and `<nexgile>/api/v1/auth/sso/<your organisation's slug>` starts a sign-in through
+3. Select **Turn on**. Your people whose email is at a verified domain are now sent to Google when they sign in
+   with their email address, and `<nexgile>/api/v1/auth/sso/<your organisation's slug>` starts a sign-in through
    Google for anyone (a link you can put on your intranet).
 4. Under **Enforcement and sign-in** choose whether people Google lets in become members on their first sign-in, with
    which role, and how long a sign-in lasts (1 to 168 hours).

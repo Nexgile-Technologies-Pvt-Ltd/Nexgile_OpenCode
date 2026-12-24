@@ -162,7 +162,7 @@ with a real tenant yet. Sign one approval in a test project first.
    | cancelled at your provider | you are not assigned to the application, or you declined the consent |
 
 3. Select **Turn on**. Your people whose email is at a verified domain are now sent to Microsoft when they sign in
-   with **Continue with work email**, and `<nexgile>/api/v1/auth/sso/<your organisation's slug>` starts a sign-in
+   with their email address, and `<nexgile>/api/v1/auth/sso/<your organisation's slug>` starts a sign-in
    through Entra ID for anyone (a link you can put on your intranet).
 4. Under **Enforcement and sign-in** choose whether people Entra ID lets in become members on their first sign-in,
    with which role, and how long a sign-in lasts (1 to 168 hours).

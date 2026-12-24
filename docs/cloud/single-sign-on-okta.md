@@ -136,8 +136,8 @@ was not tried with a real Okta organisation yet. Sign one approval in a test pro
    | signature didn't match | the metadata you added is of another app, or the assertion is not signed |
    | cancelled at your provider | you are not assigned to the app in Okta |
 
-3. Select **Turn on**. Your people whose email is at a verified domain are now sent to Okta when they sign in with
-   **Continue with work email**, and `<nexgile>/api/v1/auth/sso/<your organisation's slug>` starts a sign-in through
+3. Select **Turn on**. Your people whose email is at a verified domain are now sent to Okta when they sign in
+   with their email address, and `<nexgile>/api/v1/auth/sso/<your organisation's slug>` starts a sign-in through
    Okta for anyone (a link you can put on your intranet).
 4. Under **Enforcement and sign-in** choose whether people Okta lets in become members on their first sign-in, with
    which role, and how long a sign-in lasts (1 to 168 hours).
