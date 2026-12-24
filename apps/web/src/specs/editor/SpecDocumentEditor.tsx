@@ -29,7 +29,6 @@
  */
 import { formatDate } from '../../format'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
-import { TextSelection } from '@tiptap/pm/state'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -52,6 +51,7 @@ import { Outline } from './Outline'
 import { PresenceBar } from './PresenceBar'
 import { createAnnouncer, nextAnnouncement, outlineOf, presentPeople, sectionAt, ANNOUNCE_EVERY_MS, type OutlineEntry, type PresentPerson } from './presence'
 import { eventsProjectOf, useSuggestModeController, type MentionPeopleFrom, type SpecDocumentContext, type SpecEditorMode } from './registries'
+import { revealRange } from './reveal'
 import { useSuggestionOfAddress } from '../suggestions/in-view'
 import { installSuggestionMarks } from '../suggestions/marks-view'
 import { CheckAtCaret } from '../checks/ChecksPanel'
@@ -511,8 +511,7 @@ const EditorOutline = memo(function EditorOutline({ editor }: { editor: Editor |
       const entry = outlineOf(editor.state.doc)[index]
       if (!entry) return
       const inside = Math.min(entry.pos + 1, editor.state.doc.content.size)
-      editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(inside))).scrollIntoView())
-      editor.view.focus()
+      revealRange(editor, { from: inside, to: inside }, { toTop: true })
     },
     [editor],
   )

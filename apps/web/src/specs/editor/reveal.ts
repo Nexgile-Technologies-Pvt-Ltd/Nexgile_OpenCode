@@ -11,9 +11,14 @@ type RevealEditor = Pick<Editor, 'state' | 'view'>
 /** The room kept free above a place: the page's header stays over the text. */
 const TOP_ROOM = 80
 const EDGE = 8
+/** The room left above a heading that is brought to the top of what scrolls. */
+const HEADING_ROOM = 24
 
-/** Selects `range`, moves the focus into the text and brings its start into sight. */
-export function revealRange(editor: RevealEditor, range: { from: number; to: number }): void {
+/**
+ * Selects `range`, moves the focus into the text and brings its start into sight. With `toTop` the place comes to the
+ * top even when it is in sight already: a heading is chosen to read what is below it.
+ */
+export function revealRange(editor: RevealEditor, range: { from: number; to: number }, options: { toTop?: boolean } = {}): void {
   const { view } = editor
   view.focus()
   // read after the focus, which the editor answers with a transaction of its own
@@ -24,7 +29,7 @@ export function revealRange(editor: RevealEditor, range: { from: number; to: num
   view.dispatch(state.tr.setSelection(TextSelection.between(state.doc.resolve(from), state.doc.resolve(to))))
   // the editor leaves the page's own selection alone for someone who only reads: they see the place marked too
   if (!view.editable) selectOnPage(view, from, to)
-  bringIntoSight(view, from)
+  bringIntoSight(view, from, options.toTop)
 }
 
 /** How long a page that is being opened may still move its text, and how often that is looked at. */
@@ -69,7 +74,7 @@ function selectOnPage(view: Editor['view'], from: number, to: number): void {
   }
 }
 
-function bringIntoSight(view: Editor['view'], pos: number): void {
+function bringIntoSight(view: Editor['view'], pos: number, toTop = false): void {
   try {
     let place = view.coordsAtPos(pos)
     const { node } = view.domAtPos(pos)
@@ -79,11 +84,11 @@ function bringIntoSight(view: Editor['view'], pos: number): void {
       if (element.scrollHeight <= element.clientHeight && element.scrollWidth <= element.clientWidth) continue
       const style = win.getComputedStyle(element)
       const box = element.getBoundingClientRect()
-      if (/auto|scroll/.test(style.overflowY) && (place.top < box.top + EDGE || place.bottom > box.bottom - EDGE)) element.scrollTop += place.top - box.top - element.clientHeight / 3
+      if (/auto|scroll/.test(style.overflowY) && (toTop || place.top < box.top + EDGE || place.bottom > box.bottom - EDGE)) element.scrollTop += place.top - box.top - (toTop ? HEADING_ROOM : element.clientHeight / 3)
       if (/auto|scroll/.test(style.overflowX) && (place.left < box.left + EDGE || place.right > box.right - EDGE)) element.scrollLeft += place.left - box.left - element.clientWidth / 3
       place = view.coordsAtPos(pos)
     }
-    if (place.top < TOP_ROOM || place.bottom > win.innerHeight - EDGE) win.scrollBy(0, place.top - Math.max(TOP_ROOM, win.innerHeight / 3))
+    if (toTop || place.top < TOP_ROOM || place.bottom > win.innerHeight - EDGE) win.scrollBy(0, place.top - (toTop ? TOP_ROOM : Math.max(TOP_ROOM, win.innerHeight / 3)))
   } catch {
     // a position the view has not drawn, or a page without a layout
   }

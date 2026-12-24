@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import { GapCursor } from '@tiptap/pm/gapcursor'
-import { EditorState } from '@tiptap/pm/state'
+import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
 import { toDocumentEdge, toTextEdge } from '../document-edges.ts'
 import { N } from '../nodes.ts'
@@ -49,7 +49,7 @@ describe('the caret beside a block that keeps it', () => {
     expect(places).toEqual([0, doc.content.size])
   })
 
-  it('Ctrl+End and Ctrl+Home go beside a table, code or an instruction that ends or starts the document, and are the browser\'s elsewhere', () => {
+  it('Ctrl+End and Ctrl+Home go beside a table, code or an instruction that ends or starts the document, and to the words elsewhere', () => {
     const go = (markdown: string, edge: 'start' | 'end') => {
       const doc = docOf(markdown)
       let state = EditorState.create({ doc })
@@ -64,15 +64,22 @@ describe('the caret beside a block that keeps it', () => {
     expect(go('- one\n- two\n', 'end')).toBeNull()
   })
 
-  it('without a caret on the page (after a click on the front matter) the keys go to the first and the last words', () => {
-    const go = (edge: 'start' | 'end') => {
-      const markdown = '---\ninclusion: always\n---\n\n# Title\n\nLast words\n'
-      const doc = specSchema('steering').nodeFromJSON(parseSpecMarkdown(markdown, 'steering').doc)
+  it('elsewhere the keys go to the first and the last words, below the front matter; with Shift the selection grows to there', () => {
+    const markdown = '---\ninclusion: always\n---\n\n# Title\n\nLast words\n'
+    const doc = specSchema('steering').nodeFromJSON(parseSpecMarkdown(markdown, 'steering').doc)
+    const go = (edge: 'start' | 'end', extend = false) => {
       let state = EditorState.create({ doc })
-      expect(toTextEdge(edge)(state, (tr) => (state = state.apply(tr)))).toBe(true)
-      return serializeSpecDoc(state.apply(state.tr.insertText('X')).doc)
+      // the caret stands before "words"
+      state = state.apply(state.tr.setSelection(TextSelection.create(doc, doc.content.size - 'words'.length - 1)))
+      expect(toTextEdge(edge, { extend })(state, (tr) => (state = state.apply(tr)))).toBe(true)
+      return state
     }
-    expect(go('end')).toBe('---\ninclusion: always\n---\n\n# Title\n\nLast wordsX\n')
-    expect(go('start')).toBe('---\ninclusion: always\n---\n\n# XTitle\n\nLast words\n')
+    const typed = (state: EditorState) => serializeSpecDoc(state.apply(state.tr.insertText('X')).doc)
+    expect(typed(go('end'))).toBe('---\ninclusion: always\n---\n\n# Title\n\nLast wordsX\n')
+    expect(typed(go('start'))).toBe('---\ninclusion: always\n---\n\n# XTitle\n\nLast words\n')
+    const selected = (state: EditorState) => state.doc.textBetween(state.selection.from, state.selection.to, '|')
+    expect(selected(go('end', true))).toBe('words')
+    expect(selected(go('start', true))).toBe('Title|Last ')
+    expect(go('start', true).selection.head).toBeLessThan(go('start', true).selection.anchor)
   })
 })

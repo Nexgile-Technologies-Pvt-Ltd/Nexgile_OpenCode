@@ -129,6 +129,10 @@ test('the Front matter tab: File match keeps unknown keys and comments; Auto nee
   await page.keyboard.type(' Typed last.')
   const typed = await untilStored(team, doc.id, md => md.includes('Typed last.'), 'the typed text')
   expect(typed).toMatch(/\n---\n\n# Typed first\. .*[\s\S]* Typed last\.\n$/)
+  // And back: the first place of the text is behind the front matter, which the browser's own key does not know
+  await page.keyboard.press('ControlOrMeta+Home')
+  await page.keyboard.type('Before all. ')
+  await untilStored(team, doc.id, md => md.includes('\n---\n\n# Before all. Typed first. '), 'the words typed after Ctrl+Home')
 
   // A Commenter: Suggesting, and the fields read only
   const commenter = team.people[COMMENTER]!.page

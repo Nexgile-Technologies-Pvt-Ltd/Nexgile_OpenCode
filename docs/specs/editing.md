@@ -71,7 +71,9 @@ the box, or Ctrl+Enter (Cmd+Enter on macOS) on the line, moves it on: Not starte
   is its title.
 - To write below the instruction or the block of code that ends a document, click below it, or press ArrowDown on its
   last line; Ctrl+Enter anywhere in it does the same, and so do Ctrl+End (Cmd+Down on macOS) anywhere in the document
-  and Ctrl+Home (Cmd+Up) for one that starts it. A line that blinks shows where the next words go.
+  and Ctrl+Home (Cmd+Up) for one that starts it. A line that blinks shows where the next words go. In every other
+  document the two keys go to its last and its first words (below the front matter, if it has some); with Shift they
+  select up to there.
 - Enter at the end of a task opens the next one with the next free id (after 2.1 comes 2.2); Tab makes it a sub-task
   of the task above (2.2 becomes 2.1.1) and Shift+Tab moves it back up a level.
 - If two people press Enter at the same moment they can get the same id. The second one is marked "Duplicate id 2.3"

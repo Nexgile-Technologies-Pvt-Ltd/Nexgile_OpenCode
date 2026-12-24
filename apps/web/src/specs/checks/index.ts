@@ -8,6 +8,7 @@
 import { createElement } from 'react'
 import type { Editor } from '@tiptap/core'
 import { registerSpecDocumentAction, registerSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
+import { revealRange } from '../editor/reveal'
 import { ChecksPanel } from './ChecksPanel'
 import { criteriaPlaceAt } from './ears-insert'
 import { knownStandard, loadStandard, warmStandard } from './id-style'
@@ -32,7 +33,8 @@ async function insertRequirementFor(ctx: SpecDocumentContext, editor: Editor): P
   const { doc } = editor.state
   const language = languageOfDocument(doc, standard?.language)
   editor.view.dispatch(insertRequirement(editor.state, requirementPlace(doc, standard?.requirementIds, language), language))
-  editor.view.focus()
+  // the new requirement stands behind the last one, far from where the button was pressed
+  revealRange(editor, editor.state.selection)
 }
 
 if (typeof window !== 'undefined') {

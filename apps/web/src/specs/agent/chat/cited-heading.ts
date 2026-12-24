@@ -48,13 +48,12 @@ export function moveToHeading(editor: Editor, slug: string, options: { focus?: b
   const at = headingPosition(editor, slug)
   if (at === null) return false
   const inside = Math.min(at + 1, editor.state.doc.content.size)
-  // ProseMirror scrolls to the selection only when the page's selection is in the editor: focused first, so a chip in
-  // the agent drawer (which has the focus when it is pressed, AGT-1) scrolls the document too
   if (options.focus) editor.view.focus()
   editor.view.dispatch(editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(inside))).scrollIntoView())
-  // a document opened at `#<slug>` (a link from another page, WI-3's Context) is not focused: the heading is scrolled to
-  // itself
-  if (!options.focus) scrollToNode(editor, at)
+  // ProseMirror scrolls only while the page's selection is in the editor, which it is not after a press on a chip or for
+  // a document opened at `#<slug>` (a link from another page, WI-3's Context), and then no further than the edge: the
+  // heading is scrolled to itself, so that what is below it can be read
+  scrollToNode(editor, at)
   return true
 }
 

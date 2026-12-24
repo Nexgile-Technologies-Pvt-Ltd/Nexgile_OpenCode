@@ -13,6 +13,7 @@ import { platform } from '../../shell/platform'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { quoteOf } from '../suggestions/suggest-plugin'
 import type { SpecDocumentContext } from '../editor/registries'
+import { revealRange } from '../editor/reveal'
 import { openLinkPicker } from './CodeLinkPicker'
 import { addAffectsLink, addLowLevelSections, sectionNames } from './feature-design'
 import { designLevelOf, missingLowLevelHeadings } from './links-model'
@@ -43,7 +44,12 @@ export function FeatureDesignBar({ ctx, client = platform }: { ctx: SpecDocument
     const tr = make({ suggestionId })
     if (!tr) return
     editor.view.dispatch(tr)
-    editor.view.focus()
+    // both add at the end of a section or of the document, away from the caret: the person is taken there
+    let added = editor.state.selection.from
+    tr.mapping.maps[0]?.forEach((_from, _to, at) => {
+      added = at + 1
+    })
+    revealRange(editor, { from: added, to: added })
     if (!suggestionId) return
     const made = suggestionsIn(editor.state.doc, suggestionId).get(suggestionId)
     if (made) await client.call('specs.suggestions.register', { params: { orgId: ctx.orgId, documentId: ctx.documentId }, body: { id: suggestionId, kind: 'insert', anchor: { quote: quoteOf(editor.state.doc, made) } } }).catch(() => undefined)

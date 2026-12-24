@@ -7,7 +7,6 @@
  */
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TextSelection } from '@tiptap/pm/state'
 import { findQuoteInDoc } from '@nexgile/spec-editor/collab/adapter'
 import type { DesignStandardRow, PlatformClient, StandardRuleRef } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -17,6 +16,7 @@ import { commentStoreFor } from '../comments/store'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
+import { revealRange } from '../editor/reveal'
 import { specsProblem } from '../specs-errors'
 import { designStandardsStore } from './design-store'
 import { AskExceptionDialog } from './exception-dialogs'
@@ -36,9 +36,7 @@ export function revealPassage(editor: SpecDocumentContext['editor'], passage: st
     if (exact.length < 3) continue
     const found = findQuoteInDoc(editor.state.doc, { exact, prefix: '', suffix: '' })
     if (found.count !== 1 || found.from === undefined || found.to === undefined) continue
-    const { state } = editor
-    editor.view.dispatch(state.tr.setSelection(TextSelection.between(state.doc.resolve(found.from), state.doc.resolve(found.to))).scrollIntoView())
-    editor.view.focus()
+    revealRange(editor, { from: found.from, to: found.to })
     return true
   }
   return false

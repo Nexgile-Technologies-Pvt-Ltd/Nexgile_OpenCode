@@ -68,17 +68,17 @@ describe('a heading by its slug', () => {
     expect(moveToHeading(asEditor(e), 'requirement-2-lockout-timer')).toBe(true)
     expect(e.state.selection.$from.parent.textContent).toBe('Requirement 2: Lockout timer')
     expect(e.scrolled).toHaveLength(1)
-    // not focused: the heading's element is scrolled to as well (ProseMirror scrolls only a focused editor)
+    // the heading's element is scrolled to as well: ProseMirror scrolls only a focused editor, and only to its edge
     expect(e.elementScrolls).toEqual([{ pos: at!, options: { block: 'start' } }])
     e.calls.length = 0
     expect(moveToHeading(asEditor(e), 'requirement-2-lockout-timer', { focus: true })).toBe(true)
-    // AGT-1: focused before the move, so ProseMirror scrolls (a chip in the agent drawer has the focus when pressed)
+    // AGT-1: focused before the move (a chip in the agent drawer has the focus when pressed)
     expect(e.calls).toEqual(['focus', 'dispatch'])
-    expect(e.elementScrolls).toHaveLength(1)
+    expect(e.elementScrolls).toHaveLength(2)
     expect(e.scrolled).toHaveLength(2)
     expect(moveToHeading(asEditor(e), 'requirement-9')).toBe(false)
     expect(e.scrolled).toHaveLength(2)
-    expect(e.elementScrolls).toHaveLength(1)
+    expect(e.elementScrolls).toHaveLength(2)
   })
 
   test("a hash is a slug only when it is one: letters, digits and dashes, at most 100", () => {

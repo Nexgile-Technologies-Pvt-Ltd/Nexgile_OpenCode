@@ -325,6 +325,18 @@ test('AC9: axe finds nothing serious in Editing, Suggesting and Viewing; modes, 
   await expect(editorContent(page)).toBeFocused()
   expect(await page.evaluate(() => window.getSelection()?.anchorNode?.parentElement?.closest('h2')?.textContent ?? null)).toBe('Tasks')
 
+  // forty headings: the outline scrolls in its own box, so the side panel below it stays on the screen
+  await seedDocument(team, target.documents.design!, Array.from({ length: 40 }, (_, i) => `## Part ${i + 1}\n\nWords.\n`).join('\n'))
+  await openDocument(page, team, target, 'design')
+  await expect(page.locator('[data-outline] [data-outline-entry]')).toHaveCount(40)
+  await expect(page.locator('[data-side-panel-tab="comments"]')).toBeInViewport()
+  await page.locator('[data-outline] [data-outline-entry]').last().focus()
+  await expect(page.locator('[data-outline] [data-outline-entry]').last()).toBeInViewport()
+  // the first press on a page whose text never had the focus goes there, and shows what is below the heading
+  await page.locator('[data-outline] [data-outline-entry]').filter({ hasText: 'Part 20' }).click()
+  await expect(editorContent(page).locator('h2', { hasText: 'Part 20' })).toBeInViewport()
+  await expect(editorContent(page).locator('h2', { hasText: 'Part 21' })).toBeInViewport()
+
   // Viewing as a Viewer
   const viewer = team.people[VIEWER]!.page
   await openDocument(viewer, team, target, 'tasks')

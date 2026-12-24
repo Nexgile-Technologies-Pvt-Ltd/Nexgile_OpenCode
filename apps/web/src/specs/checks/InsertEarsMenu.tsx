@@ -20,6 +20,7 @@ import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-lang
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from '../../settings/components/DialogSections'
 import type { SpecDocumentContext } from '../editor/registries'
+import { revealRange } from '../editor/reveal'
 import { isStableRequirementId } from '@nexgile/spec-model/requirement-ids'
 import { criteriaPlaceAt, criterionItemText, earsCriterionText, insertEarsCriterion, type CriteriaPlace, type EarsFields } from './ears-insert'
 import { languageOfDocument } from './requirement-insert'
@@ -115,6 +116,7 @@ export function InsertEarsHost({ documentId, editor }: { documentId: string; edi
         const place = criteriaPlaceAt(editor.state, menu.place?.fillAt ?? editor.state.selection.from) ?? menu.place
         if (place) editor.view.dispatch(insertEarsCriterion(editor.state, place, text))
         close()
+        if (place) revealRange(editor, editor.state.selection)
       }}
     />
   )
