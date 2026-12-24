@@ -5,19 +5,19 @@
 The product tested with [cortexproject/cortex](https://github.com/cortexproject/cortex) at `75d4776aaea2` (Go), which replaces
 [ganglia/monitor-core](https://github.com/ganglia/monitor-core) (C, Python). How it is done: [README](../README.md).
 
-31 pages pass, 31 were repaired, 0 are blocked, 112 are not checked yet.
+41 pages pass, 35 were repaired, 0 are blocked, 98 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
 | Accounts, organisations, roles and sign-in | 16 of 16 | 149 of 149 | 12 of 16 |
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 16 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 38 of 40 | 293 of 313 |
-| What Nexgile knows of the code: index, graph, history, search, owners, findings (in depth) | 12 of 13 | 59 of 60 | 6 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 63 of 140 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 0 of 10 | 28 of 124 | 58 of 152 |
-| Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 27 of 96 | 0 of 0 |
-| Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 0 of 17 | 23 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 25 of 110 | 6 of 10 |
+| What Nexgile knows of the code: index, graph, history, search, owners, findings (in depth) | 13 of 13 | 59 of 60 | 6 of 9 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 67 of 140 | 1 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 0 of 10 | 30 of 124 | 58 of 152 |
+| Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 29 of 96 | 0 of 0 |
+| Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 13 of 17 | 131 of 178 | 0 of 0 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 27 of 110 | 6 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 2 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 8 of 86 | 0 of 0 |
@@ -91,7 +91,26 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | [specs/api-callers](../../../../docs/specs/api-callers.md) | fixed (`b2299d1ad`) | A contract of cortex's query API with 20 routes. The code search named 437 calls: the server's own route registrations and gRPC methods were among them, and 4 real ones were missing. Now 157, all 45 outside tests checked by hand. A log of 1 million calls, a version nobody calls since September, a caller by hand, a breaking change with its plan, the impact, the roles and 390 px. A line that can call two routes was counted twice (repaired). |
 | [specs/export-api-logs](../../../../docs/specs/export-api-logs.md) | pass | The Kong and the NGINX query of the guide ran as written over 1 million lines in 13 s each and gave the same 179 rows. The table was imported; files with an address, over 10 MB or without the day of the last call were refused in words. The public page needs no account. |
 | [specs/security-findings](../../../../docs/specs/security-findings.md) | pass | The agent reported four weaknesses of the added file pkg/costs/report/api.go while it recovered the area and answered a question: SQL put together from the query, unsalted MD5, the database's error text in the answer, a price without a check of its range. All four are true, with the right lines, and two reports of one weakness are one entry (Reported 2 times). Not found: SetPrice has no check of who calls it. Seen only by the named contact; Owner, admin, viewer, guest and somebody without a role get 404 and an empty list with no entry in the navigation. Work item: the finding's words are refused as a title. Somebody without a role on the project cannot be added, a viewer added reads and changes nothing, the last person cannot be taken off. A scanner's file cannot be imported (the page says so). |
+| [specs/removed-files](../../../../docs/specs/removed-files.md) | pass | A deleted contract with its quotes and its words in the text, code files that went away, files gone at their source by three different rules, 60 of 80 gone at once waits for a decision, the list of removed files under Settings; as owner, admin, editor and viewer |
 | [specs/second-look](../../../../docs/specs/second-look.md) | fixed (`51e8bead2`) | Second look at ingester-series-limits (0.32 USD) found the rule that was wrong and 20 that were missing; both lists, the words of both sides. Repaired: "Both say the same" hid a contradiction; a weakness in the code is reported to the security contacts (f7565c9d7) |
+
+## Knowledge: files, document systems, sources, feedback, designs in Figma, old specs
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/knowledge](../../../../docs/specs/knowledge.md) | fixed (`09f6f3f19`) | Upload, scans, near-copies, folders five deep, every mark of a file, versions, notes, personal data, pictures, removed files; as owner, admin, editor, viewer; the list of sentences cut a closing quotation mark (repaired) |
+| [specs/knowledge-sources](../../../../docs/specs/knowledge-sources.md) | fixed (`09f6f3f19`) | Both scripts of the guide and every answer of its table, connected folders with their own readers and labels, forwarded mails; the guide named the wrong place for a personal token and a file left out on purpose was said to have failed (both repaired) |
+| [specs/sources](../../../../docs/specs/sources.md) | fixed (`de96edd32`) | Every kind of source added and refused, a file, a frame and code that changed, two people confirming at once, a question to the file's owner whose answer becomes a source, days of a passage, requirements without a source; the agent kept one criterion with its reason and changed another; a comment showed the raw address of a mention (repaired) |
+| [specs/share-a-source](../../../../docs/specs/share-a-source.md) | pass | Asked for by a project's Admin, shared by the owner, found by a viewer of the project, taken back (nobody finds it and the work item's link says so), shared again |
+| [specs/figma-frames](../../../../docs/specs/figma-frames.md) | pass | Frame changed, confirmed, renamed and moved (nothing), deleted in Figma, only ready frames, picture shown and downloaded, file taken off the project and added again |
+| [specs/feedback](../../../../docs/specs/feedback.md) | fixed (`4d516b953`) | Public form as a stranger on a phone, signed out, sign-in only, new link; inbox, bulk, two people at once, files with a key or a false type, links, quotes, themes, the agent's grouping with a stale proposal, triage, merging and a work item, a business case decided four times, compared and answered after the release; text in a feedback item that gives orders was not obeyed; the case in the new spec ran two fields together (repaired) |
+| [specs/connect-confluence](../../../../docs/specs/connect-confluence.md) | pass | Two connections (cloud and data centre), a space with its own readers (Igor and Anna see 6 of 7 pages, the others none), the closed page explained, data centre only as text |
+| [specs/connect-figma](../../../../docs/specs/connect-figma.md) | pass | Wrong token refused, connected, file outside the account refused, asked again by hand, rights of owner, admin, editor and viewer |
+| [specs/connect-google-drive](../../../../docs/specs/connect-google-drive.md) | pass | A service account of Google, a shared drive with its own readers (Olga sees 2 of 3), a file that cannot be downloaded named with its reason |
+| [specs/connect-notion](../../../../docs/specs/connect-notion.md) | pass | Connected with a wrong token first; no permissions are copied and the page says so before, named people see it, others do not |
+| [specs/connect-sharepoint](../../../../docs/specs/connect-sharepoint.md) | pass | Connected with a wrong secret, tenant and site first; a library with a folder left out, for everyone and with its own readers, sign-in replaced, gone files, deletion of the copies kept |
+| [specs/connect-slack](../../../../docs/specs/connect-slack.md) | pass | Channel threads saved for a project, only people of the channel read the copy, changed and deleted messages change it, a wrong signing secret gives 401 and an audit entry and Replace sign-in repairs it |
+| [specs/connect-teams](../../../../docs/specs/connect-teams.md) | pass | Team threads saved from a message, only people of the channel read the copy, wrong secrets and tenants refused in words |
 
 ## Reading existing code: reverse engineering, features, rules and their evidence
 
