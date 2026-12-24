@@ -303,13 +303,13 @@ const en: EarsLanguage = {
   checks: {
     vague: {
       // Some are part of a thing's name: a clean-up, a fast-forward merge, a many-to-many relation, a best-before date
-      speed: /\b(fast(?![- ]forward)|quick(?![- ]start\b)(ly)?|rapid(ly)?|slow(?![- ]query log)(ly)?|responsive|real[- ]time(?![- ]clock)|instant(?![- ]messag)(ly)?|immediately|promptly|as soon as possible|asap)\b/i,
-      usability: /\b(user[- ]friendly|easy|easily|simple|simply|intuitive(ly)?|seamless(ly)?|(?<!\b(?:shall|to|not) )clean(?![- ]?up\b)|nice|modern)\b/i,
-      suitability: /\b(appropriate(ly)?|adequate(ly)?|reasonable|reasonably|suitable|sufficient(ly)?|proper(ly)?|correct(ly)?|relevant|as needed|as required|if necessary|(?:if|when|where) (?:possible|applicable)|as (?:applicable|appropriate)|as far as (?:possible|practicable|feasible|reasonable))\b/i,
-      quality: /\b(robust|flexible|scalable|efficient(ly)?|reliable|secure(ly)?|optimal|optimi[sz]ed?|best(?![- ]before\b))\b/i,
-      amount: /\b(some|several|(?<!-to-)many(?!-to-)|few|various|numerous|(?<!\bat )most|a lot of|large|small|big|huge|minimal|maximal)\b/i,
-      frequency: /\b(often|usually|normally|typically|generally|sometimes|frequently|rarely|periodically)\b/i,
-      comparison: /\b(?:faster|slower|better|worse|easier|simpler|cheaper|(?:uses?|needs?|takes?) (?:less|fewer)|(?:less|more|fewer)(?: [\w-]+){1,2} than (?:today|now|before|the (?:old|current|previous)))\b(?! than \d)/i,
+      speed: /\b(fast(?![- ]forward)|quick(?![- ]start\b)(ly)?|rapid(ly)?|slow(?![- ]query log)(ly)?|responsive|real[- ]time(?![- ]clock)|instant(?![- ]messag)(ly)?|immediately|promptly|timely|without (?:undue )?delay|in good time|as soon as possible|asap|(?:short|long) (?:time|timeout|period|while|delay))\b/i,
+      usability: /\b(user[- ]friendly|easy|easily|simple|simply|intuitive(ly)?|seamless(ly)?|(?<!\b(?:shall|to|not) )clean(?![- ]?up\b)|nice|modern|clear (?:message|text|error|feedback|hint|explanation|wording))\b/i,
+      suitability: /\b(appropriate(ly)?|adequate(ly)?|reasonable|reasonably|suitable|sufficient(ly)?|proper(ly)?|correct(ly)?|relevant|enough|useful|meaningful|important|usual|(?:un)?necessarily|unnecessary|as needed|as required|if necessary|(?:if|when|where) (?:possible|applicable)|as (?:applicable|appropriate)|as far as (?:possible|practicable|feasible|reasonable))\b/i,
+      quality: /\b(robust|flexible|scalable|efficient(ly)?|reliable|secure(ly)?|optimal|optimi[sz]ed?|best(?![- ]before\b)|as [\w-]+ as possible|good(?! time\b)|high[- ]quality|highly available|maintainable|performs? well|state[- ]of[- ]the[- ]art)\b|(?<=\bshall )(?:improve|minimi[sz]e(?! the (?:window|dialog|panel|pane)\b)|maximi[sz]e(?! the (?:window|dialog|panel|pane)\b)|(?:try|attempt) to)\b/i,
+      amount: /\b(some|several|(?<!-to-)many(?!-to-)|few|various|numerous|(?<!\bat )most|a lot of|large|small|big|huge|minimal|maximal|approximately|roughly|(?:about|around)(?= \d))\b/i,
+      frequency: /\b(often|usually|normally|typically|generally|sometimes|occasionally|frequently|regularly|(?:at|in) regular intervals|from time to time|rarely|periodically)\b/i,
+      comparison: /\b(?:faster|slower|better|worse|easier|simpler|cheaper|(?:uses?|needs?|takes?) (?:less|fewer)|(?:less|more|fewer)(?: [\w-]+){1,2} than (?:today|now|before|the (?:old|current|previous))|(?:like|as) (?:in )?the (?:old|current|previous) (?:system|version|app|application|software|program))\b(?! than \d)/i,
       absolute: /\bnever (?:fails?|crash(?:es)?|goes? down)\b|\b100 ?% (?:of the time|available|availability|uptime)|\bat (?:all|any) times?\b/i,
       // "within 5.", "for 15 THEN": a time or a number of what? A year stands alone.
       unit: /\b(?:within|for|after|every)\s+(?!(?:19|20)\d\d\b)\d+(?:[.,]\d+)?(?=\s*(?:THEN\b|[;,]\s|[.;]?\s*$))/i,
@@ -317,7 +317,7 @@ const en: EarsLanguage = {
       // A TODO placeholder is written in capitals: "a todo with a title" (a todo-list app) is a word, not a gap
       todo: /\b(TODO|FIXME)\b/,
       // the verb: "the support team" and "contact support" name people
-      verb: /\b(?:handles?|manages?|(?<!\b(?:the|our|a|an|and|or|by|from|with|contacts?|asks?|tells?|calls?|notif(?:y|ies)|customer|technical|phone|premium|level) )supports?(?![- ](?:teams?|desks?|staff|agents?|people|persons?|members?|engineers?|cent(?:er|re)s?|cases?|tickets?|requests?|hotlines?|contacts?|pages?|hours|portals?|tools?)\b))\b/i,
+      verb: /\b(?:handles?|manages?|copes? with|(?<!\b(?:the|our|a|an|and|or|by|from|with|contacts?|asks?|tells?|calls?|notif(?:y|ies)|customer|technical|phone|premium|level) )supports?(?![- ](?:teams?|desks?|staff|agents?|people|persons?|members?|engineers?|cent(?:er|re)s?|cases?|tickets?|requests?|hotlines?|contacts?|pages?|hours|portals?|tools?)\b))\b/i,
     },
     pronoun: { response: /^(it|they|this|that|these|those)\b/i, subject: /^(it|they|this)\b/i, objectFirst: false },
     // Two behaviours in one criterion are hard to test separately.
@@ -459,9 +459,9 @@ const de: EarsLanguage = {
       speed: word('schnell(?:e[rsnm]?|stens|stmöglich)?|zügig(?:e[rsnm]?)?|rasch(?:e[rsnm]?)?|sofort(?:ige[rsnm]?)?|umgehend(?:e[rsnm]?)?|unverzüglich(?:e[rsnm]?)?|langsam(?:e[rsnm]?)?|zeitnah(?:e[rsnm]?)?|performant(?:e[rsnm]?)?|in echtzeit|so (?:bald|schnell) wie möglich'),
       usability: word('(?:benutzer|anwender|nutzer)freundlich(?:e[rsnm]?)?|einfach(?:e[rsnm]?)?|leicht(?:e[rsnm]?)?|intuitiv(?:e[rsnm]?)?|nahtlos(?:e[rsnm]?)?|sauber(?:e[rsnm]?)?|schön(?:e[rsnm]?)?|modern(?:e[rsnm]?)?|übersichtlich(?:e[rsnm]?)?|komfortab(?:el|le[rsnm]?)'),
       suitability: word('angemessen(?:e[rsnm]?)?|geeignet(?:e[rsnm]?)?|passend(?:e[rsnm]?)?|ausreichend(?:e[rsnm]?)?|vernünftig(?:e[rsnm]?)?|ordnungsgemäß(?:e[rsnm]?)?|korrekt(?:e[rsnm]?)?|richtig(?:e[rsnm]?)?|relevant(?:e[rsnm]?)?|(?:bei|nach) bedarf|(?:falls|wenn|soweit|sofern) (?:nötig|möglich|erforderlich|zutreffend|anwendbar)|gegebenenfalls|ggf\\.?'),
-      quality: word('robust(?:e[rsnm]?)?|flexib(?:el|le[rsnm]?)|skalierbar(?:e[rsnm]?)?|effizient(?:e[rsnm]?)?|zuverlässig(?:e[rsnm]?)?|sicher(?:e[rsnm]?)?|optimal(?:e[rsnm]?)?|optimiert(?:e[rsnm]?)?|bestmöglich(?:e[rsnm]?)?'),
-      amount: word('einige[rsnm]?|mehrere[rsnm]?|viele[rsnm]?|wenige[rsnm]?(?!\\s+als)|verschiedene[rsnm]?|zahlreiche[rsnm]?|die meisten|groß(?:e[rsnm]?)?|klein(?:e[rsnm]?)?|riesig(?:e[rsnm]?)?'),
-      frequency: word('oft|häufig(?:e[rsnm]?)?|üblicherweise|normalerweise|in der regel|meist(?:ens)?|typischerweise|manchmal|gelegentlich(?:e[rsnm]?)?|regelmäßig(?:e[rsnm]?)?|selten(?:e[rsnm]?)?|periodisch(?:e[rsnm]?)?'),
+      quality: word('robust(?:e[rsnm]?)?|flexib(?:el|le[rsnm]?)|skalierbar(?:e[rsnm]?)?|effizient(?:e[rsnm]?)?|zuverlässig(?:e[rsnm]?)?|sicher(?:e[rsnm]?)?|optimal(?:e[rsnm]?)?|optimiert(?:e[rsnm]?)?|bestmöglich(?:e[rsnm]?)?|hochverfügbar(?:e[rsnm]?)?|verbessern|(?<!(?:fenster|dialog) )(?:minimieren|maximieren)'),
+      amount: word('einige[rsnm]?|mehrere[rsnm]?|viele[rsnm]?|wenige[rsnm]?(?!\\s+als)|verschiedene[rsnm]?|zahlreiche[rsnm]?|die meisten|ungefähr|circa|ca\\.|(?:etwa|rund)(?=\\s\\d)|groß(?:e[rsnm]?)?|klein(?:e[rsnm]?)?|riesig(?:e[rsnm]?)?'),
+      frequency: word('oft|häufig(?:e[rsnm]?)?|üblicherweise|normalerweise|in der regel|meist(?:ens)?|typischerweise|manchmal|gelegentlich(?:e[rsnm]?)?|regelmäßig(?:e[rsnm]?)?|von zeit zu zeit|ab und zu|selten(?:e[rsnm]?)?|periodisch(?:e[rsnm]?)?'),
       comparison: word('(?:schneller|langsamer|besser|schlechter|einfacher|leichter|günstiger)(?:e[rsnm]?)?(?! als \\d)|(?:weniger|mehr)(?: [\\p{L}-]+){1,2} als (?:heute|bisher|vorher|(?:der|die|das) (?:alte|bisherige|heutige))'),
       absolute: word('niemals? (?:ausfallen|abstürzen|fehlschlagen)|zu jeder zeit|jederzeit|100 ?% (?:verfügbar|der zeit)'),
       // the verb stands last ("innerhalb von 5 annehmen"): a small word in -en, as a unit such as "Sekunden" has a capital
@@ -606,8 +606,8 @@ const fr: EarsLanguage = {
       speed: word("rapide(?:s|ment)?|vite|immédiat(?:e|s|es)?|immédiatement|instantané(?:e|s|es)?|instantanément|sans délai|dans les meilleurs délais|en temps réel|lente?s?|lentement|réactif|réactive|dès que possible|au plus vite"),
       usability: word('convivia(?:l|le|les|ux)|ergonomiques?|simple(?:s|ment)?|facile(?:s|ment)?|intuiti(?:f|fs|ve|ves|vement)|modernes?|fluides?|agréables?|propres?'),
       suitability: word("approprié(?:e|s|es)?|adéquat(?:e|s|es)?|adapté(?:e|s|es)?|raisonnables?|suffisant(?:e|s|es)?|suffisamment|convenables?|correct(?:e|s|es|ement)?|pertinent(?:e|s|es)?|si (?:nécessaire|besoin|possible|applicable)|au besoin|le cas échéant|autant que possible|dans la mesure du possible"),
-      quality: word('robustes?|flexibles?|évoluti(?:f|fs|ve|ves)|efficaces?|efficacement|performant(?:e|s|es)?|fiables?|sécurisé(?:e|s|es)?|optima(?:l|le|les|ux)|optimisé(?:e|s|es)?|meilleur(?:e|s|es)?'),
-      amount: word('quelques|plusieurs|certaine?s|divers(?:es)?|nombreu(?:x|ses)|la plupart|beaucoup|peu de|grande?s?|petite?s?|énormes?'),
+      quality: word('robustes?|flexibles?|évoluti(?:f|fs|ve|ves)|efficaces?|efficacement|performant(?:e|s|es)?|fiables?|sécurisé(?:e|s|es)?|optima(?:l|le|les|ux)|optimisé(?:e|s|es)?|meilleur(?:e|s|es)?|hautement disponibles?|améliorer|(?:minimiser|maximiser)(?! la fenêtre)'),
+      amount: word('quelques|plusieurs|environ|approximativement|à peu près|certaine?s|divers(?:es)?|nombreu(?:x|ses)|la plupart|beaucoup|peu de|grande?s?|petite?s?|énormes?'),
       frequency: word('souvent|habituellement|normalement|généralement|en général|parfois|fréquemment|rarement|régulièrement|périodiquement|de temps en temps'),
       comparison: word('plus (?:rapides?|vite|lente?s?|faciles?|simples?)(?! que \\d)|mieux|(?:moins|plus) (?:de |d.)[\\p{L}-]+ (?:que |qu.)(?:aujourd.hui|avant|actuellement|(?:le |la |l.)ancien(?:ne)?)'),
       absolute: word('ne (?:doit )?jamais (?:tomber en panne|échouer)|à tout moment|en permanence|100 ?% (?:du temps|disponible)'),

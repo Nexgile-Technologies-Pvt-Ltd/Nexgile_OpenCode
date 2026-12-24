@@ -115,7 +115,8 @@ document order. The analysis's own `ears` findings are the EARS linter's again, 
 
 A criterion is asked for what a test can measure: a vague word ("fast", "relevant", "where applicable"), a comparison without a
 number ("faster than the old one"), what nothing can prove ("never fail", "100% of the time"), a time without its unit ("within
-5"), and what is still open ("TBD", "???"). What stands in quotation marks or in code is a name, such as the button "Secure erase",
+5"), and what is still open ("TBD", "???"). The checks know a list of such words and no more: of bad sentences whose words are not on it, the
+agent of [Analyze requirements](agent-jobs.md#analyze-requirements) finds what is missing. What stands in quotation marks or in code is a name, such as the button "Secure erase",
 and is not judged; neither are "how many" and "that many", nor what a criterion names as its source
 (`(Source: Fast search.pdf, Limits)`, or `Source: …` after its sentence).
 

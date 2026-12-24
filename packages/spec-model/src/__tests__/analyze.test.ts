@@ -199,6 +199,18 @@ describe('words that only look like what the analysis asks about', () => {
   const messages = (markdown: string) => analyzeRequirements(markdown).findings.map((f) => f.message);
   const refusal = 'IF the contract is paused already THEN THE system SHALL refuse the pause';
 
+  it('more words that no test can measure, and the same words where they name a thing', () => {
+    const words = (response: string) => messages(doc('Write a notice', '', `WHEN a device is late THEN THE system SHALL ${response}`, refusal)).map((m) => /uses the vague term "(.+)"\.$/.exec(m)?.[1] ?? m);
+    expect(words('tell the supplier in good time')).toEqual(['in good time']);
+    expect(words('minimise the work of the supplier')).toEqual(['minimise']);
+    expect(words('minimize the window')).toEqual([]);
+    expect(words('look at about 20 devices')).toEqual(['about']);
+    expect(words('look at the contract regularly')).toEqual(['regularly']);
+    expect(words('behave like the old system')).toEqual(['like the old system']);
+    expect(words('keep the notice as short as possible')).toEqual(['as short as possible']);
+    expect(words('clear the counter')).toEqual([]);
+  });
+
   it('the name of a file that a criterion rests on is no word of the criterion', () => {
     expect(messages(doc('Retire a twin', '', 'WHEN an engineer retires a twin THEN THE system SHALL ask for a reason. Source: Retiring a device: what support does.html, section "Search results".', refusal))).toEqual([]);
     expect(messages(doc('Retire a twin', '', 'WHEN an engineer retires a twin THEN THE system SHALL ask for a reason (Source: Fast search (2026).pdf, Errors and email)', refusal))).toEqual([]);
@@ -230,6 +242,7 @@ describe('words that only look like what the analysis asks about', () => {
     expect(vague('WHEN a pause cannot end THEN THE system SHALL notify the support team')).toEqual([]);
     expect(vague('WHEN a member of customer support opens a contract THEN THE system SHALL show the end date')).toEqual([]);
     expect(vague('WHEN a pause cannot end THEN THE system SHALL tell the customer to contact support')).toEqual([]);
+    expect(vague('WHEN somebody tries to open a retired twin THEN THE system SHALL answer 409')).toEqual([]);
     expect(vague('THE system SHALL support pauses')).toEqual(['Criterion 1.1 uses the vague term "support".']);
     expect(vague('WHEN the support team opens a contract THEN THE system SHALL support pauses')).toEqual(['Criterion 1.1 uses the vague term "support".']);
   });
