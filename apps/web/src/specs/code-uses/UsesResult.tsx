@@ -59,7 +59,7 @@ function Things({ things, name, pick }: { things: readonly CodeUsesThing[]; name
           </p>
           <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-foreground/70">
             {thing.file && <span className="font-mono wrap-anywhere"><bdi>{thing.line ? `${thing.file}:${thing.line}` : thing.file}</bdi></span>}
-            {thing.uses !== null && <span>{t('specs.codeUses.directUses', { count: thing.uses, uses: formatNumber(thing.uses) })}</span>}
+            {thing.uses !== null && (thing.uses > 0 || !isMember(thing)) && <span>{t('specs.codeUses.directUses', { count: thing.uses, uses: formatNumber(thing.uses) })}</span>}
           </p>
         </li>
       ))}
@@ -194,9 +194,15 @@ export function answerInWords({ answer, uses, asking }: UsesSnapshot, limit: num
   if (answer.total === 0) return t(noneKey(answer))
   return t('specs.codeUses.shown', { count: answer.total, shown: formatNumber(Math.min(limit, uses.length)), total: formatNumber(answer.total) })
 }
-/** Nothing uses it at all, or nothing that the filters leave. Of a table that is said with care: a program may put its SQL together while it runs. */
+/** A field of a class or an entry of a list of values: the code graph links no code to one, so "nothing uses it" would be a guess. */
+const isMember = (thing: Pick<CodeUsesThing, 'what'>): boolean => ['field', 'enum_member'].includes(thing.what)
+/**
+ * Nothing uses it at all, or nothing that the filters leave. Of a table that is said with care: a program may put its SQL
+ * together while it runs. Of a field it is not said: the graph does not know.
+ */
 const noneKey = (answer: CodeUsesAnswered): string => {
   if (answer.inTests > 0 || CODE_USE_KINDS.some((kind) => answer.counts[kind] > 0)) return 'specs.codeUses.noneLeft'
+  if (answer.target && isMember(answer.target)) return 'specs.codeUses.noneOfField'
   return ['table', 'view'].includes(usedThing(answer.target?.what)) ? 'specs.codeUses.noneOfTable' : 'specs.codeUses.none'
 }
 

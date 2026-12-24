@@ -148,6 +148,19 @@ describe('the uses', () => {
     expect(textOf(result(answered({ ...nothing, inTests: 3 })))).toContain('No use is left with these filters.')
     expect(textOf(result(answered({ uses: [], total: 0, counts: { writes: 0, reads: 0, calls: 2, runs: 0, uses: 0 } })))).toContain('No use is left with these filters.')
   })
+  test('of a field are not known, which is not the same as none', () => {
+    const field = thing({ match: 'pkg/compactor.go:271', name: 'CompactionInterval', what: 'field', file: 'pkg/compactor.go', line: 271, in: 'Config' })
+    const none = { uses: [], total: 0, inTests: 0, counts: { writes: 0, reads: 0, calls: 0, runs: 0, uses: 0 } }
+    for (const what of ['field', 'enum_member']) {
+      const said = textOf(result(answered({ ...none, name: 'CompactionInterval', target: { ...field, what } })))
+      expect(said).toContain('The code graph does not know which code reads or sets a field')
+      expect(said).not.toContain('Nothing in this repository uses it.')
+    }
+    // Among things of one name it has no number, and what a graph does link keeps its own
+    const choice = (uses: number) => textOf(result(answered({ ...none, target: null, matches: [{ ...field, uses }, thing({ match: 'pkg/limits.go:836', what: 'method', uses: 0 })], matchesTotal: 2 })))
+    expect(choice(0).match(/0 direct uses/g)).toHaveLength(1)
+    expect(choice(3)).toContain('3 direct uses')
+  })
   test('2,000 of them: 200 at first with the full number, and all of them in one list', () => {
     const many = Array.from({ length: 2_000 }, (_, i) => oneUse({ name: `routine_${i}`, file: `src/area${i % 40}/file${i % 400}.sql`, line: i + 1, how: i % 3 === 0 ? 'writes' : 'reads', steps: 1 + (i % 3 === 2 ? 1 : 0) }))
     const first = result(answered({ uses: many.slice(0, 200), total: 2_000 }))
