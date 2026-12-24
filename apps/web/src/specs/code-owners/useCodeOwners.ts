@@ -13,8 +13,8 @@ export interface CodeOwnersState {
   readFile(repositoryId: string): Promise<ReadCodeOwnersResult>
 }
 
-/** The code owners of a project (RPO-12); `on` false: not asked for yet. */
-export function useCodeOwners(client: SpecsClient, orgId: string, projectId: string, on = true): CodeOwnersState {
+/** The code owners of a project (RPO-12); `on` false: not asked for yet. They are asked for again when `of` is another text. */
+export function useCodeOwners(client: SpecsClient, orgId: string, projectId: string, on = true, of = ''): CodeOwnersState {
   const [view, setView] = useState<CodeOwners | null>(null)
   const [problem, setProblem] = useState<OwnersProblem | null>(null)
   const round = useRef(0)
@@ -34,7 +34,7 @@ export function useCodeOwners(client: SpecsClient, orgId: string, projectId: str
     return () => {
       round.current += 1
     }
-  }, [load, on])
+  }, [load, on, of])
   const read = useCallback(() => void load(), [load])
   const choose = useCallback(
     async (owner: CodeOwner, userIds: readonly string[]) => {

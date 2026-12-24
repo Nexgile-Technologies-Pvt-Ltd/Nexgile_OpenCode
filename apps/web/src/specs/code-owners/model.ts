@@ -2,7 +2,7 @@
  * RPO-12: what the pages say of code owners (docs/specs/code-owners.md): which owners the areas of a recovery run have, who
  * they are here, and what the API refuses. No React. An owner's name is text from a file of a repository.
  */
-import type { CodeOwner, CodeOwnerRepository, CodeOwners, RecoveryArea, SpecCodeOwners } from '@nexgile/platform-client'
+import type { CodeCoverageError, CodeOwner, CodeOwnerRepository, CodeOwners, RecoveryArea, SpecCodeOwners } from '@nexgile/platform-client'
 import { codeOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -72,9 +72,26 @@ export function reviewOwners(owners: SpecCodeOwners['owners']): { owns: Map<stri
   return { owns, withoutPeople: owners.filter((o) => o.people.length === 0).slice(0, 5).map((o) => o.name) }
 }
 
+/** Why the file could not be read now: a string's key. The files of a Git server with no interface of its own are never read. */
+export const UNREAD_KEYS: Record<CodeCoverageError, string> = {
+  paused: 'specs.codeOwners.unread.paused',
+  not_supported: 'specs.codeOwners.unread.notSupported',
+  github_unavailable: 'specs.codeOwners.unread.hostUnavailable',
+  host_unavailable: 'specs.codeOwners.unread.hostUnavailable',
+  rate_limited: 'specs.codeOwners.unread.hostUnavailable',
+  installation_suspended: 'specs.codeOwners.unread.installation',
+  installation_removed: 'specs.codeOwners.unread.installation',
+  repository_removed: 'specs.codeOwners.unread.repositoryRemoved',
+  access_refused: 'specs.codeOwners.unread.accessRefused',
+  missing_scope: 'specs.codeOwners.unread.missingScope',
+  reading_files: 'specs.codeOwners.unread.readingFiles',
+}
+export const canBeRead = (r: Pick<CodeOwnerRepository, 'provider'>): boolean => r.provider !== 'generic'
+
 /** Which of a repository's files the owners are from, or why there are none. */
 export function fileText(r: CodeOwnerRepository): { key: string; values: Record<string, string | number> } {
   if (r.state === 'none') return { key: 'specs.codeOwners.file.none', values: {} }
+  if (r.state === 'not_read' && !canBeRead(r)) return { key: UNREAD_KEYS.not_supported, values: {} }
   if (r.state === 'not_read') return { key: 'specs.codeOwners.file.notRead', values: {} }
   if (r.state === 'too_large') return { key: 'specs.codeOwners.file.tooLarge', values: { path: r.path ?? '' } }
   return { key: 'specs.codeOwners.file.read', values: { path: r.path ?? '', count: r.rules } }

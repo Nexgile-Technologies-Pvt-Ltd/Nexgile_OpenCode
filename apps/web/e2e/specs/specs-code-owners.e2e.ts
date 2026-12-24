@@ -2,7 +2,7 @@
  * RPO-12 (#986): code owners in the browser, on the local stack (a fresh organisation, a copy of `specs-demo` whose
  * CODEOWNERS file the test pushes).
  *
- * - **Settings, Repositories**: the file is read by a press; whoever has nobody here comes first; people are chosen by
+ * - **Settings, Repositories**: the file is read by a press; a repository connected on the page is there at once; whoever has nobody here comes first; people are chosen by
  *   keyboard, taken off, and are there after a reload; a page that was open since before is told and overwrites nothing;
  *   a name that looks like an instruction is a name; axe and 320 px.
  * - **A long recovery run**: its areas follow the owners and name them with their people; the filter is in the address;
@@ -65,8 +65,8 @@ test('RPO-12: owners in the settings, on a recovery run and where review is aske
   const team = await specsTeam(browser, [{ email: ADAM, orgRole: 'admin' }, { email: EDDIE, orgRole: 'editor' }, { email: VIC, orgRole: 'viewer' }])
   const [adam, eddie, vic] = [ADAM, EDDIE, VIC].map((who) => team.people[who]!) as [(typeof team.people)[string], (typeof team.people)[string], (typeof team.people)[string]]
   const client = clientOf(team)
-  const installed = await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })
-  const repository = installed.repositories[0]!
+  const installed = await fakeGithub.installApp(team.org, { repositories: ['specs-demo', 'hello-world'] })
+  const [repository, second] = ['specs-demo', 'hello-world'].map((name) => installed.repositories.find((r) => r.fullName.endsWith(`/${name}`))!) as [(typeof installed.repositories)[number], (typeof installed.repositories)[number]]
   await fakeGithub.pushCommit(repository.fullName, CODE, 'The old system', { replace: true })
   const project = await createProject(team, { name: 'Owned', key: KEY, visibility: 'private' })
   for (const [who, role] of [[ADAM, 'admin'], [EDDIE, 'editor'], [VIC, 'viewer']] as const) await addProjectMember(team, project.id, who, role)
@@ -122,6 +122,15 @@ test('RPO-12: owners in the settings, on a recovery run and where review is aske
     await file(page).locator('[data-code-owners-read]').click()
     await expect(owner(setting(page), ORDER)).toContainText('Nobody in this project yet.')
     await expect(people(billing)).toHaveText(['Adam Admin'])
+
+    // a repository that is connected on this page is in the list without a reload, and gone with it
+    const connect = page.locator('[data-connect-repository]')
+    await connect.locator('select').selectOption({ label: second.fullName })
+    await connect.locator('[data-connect-button]').click()
+    await expect(file(page).filter({ hasText: second.fullName })).toContainText('Not read yet.')
+    await page.getByRole('button', { name: `Disconnect ${second.fullName}` }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click()
+    await expect(file(page)).toHaveCount(1)
   })
 
   const recovery = `${specsPaths.project(team.orgSlug, KEY)}/recovery`

@@ -4,10 +4,10 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
-import { CODE_OWNER_LIMITS, PlatformApiError, type CodeOwner, type CodeOwnerRepository, type CodeOwners, type RecoveryArea } from '@nexgile/platform-client'
+import { CODE_COVERAGE_ERRORS, CODE_OWNER_LIMITS, PlatformApiError, type CodeOwner, type CodeOwnerRepository, type CodeOwners, type RecoveryArea } from '@nexgile/platform-client'
 import { en, i18n, render, textOf } from '../../__tests__/fixtures'
 import { uid } from '../../parity/__tests__/fixtures'
-import { fileText, isOwnedBy, NO_OWNER, ownersOfArea, ownersOfRun, ownersProblem, peopleByOwner, reviewOwners, shownOwners } from '../model'
+import { canBeRead, fileText, isOwnedBy, NO_OWNER, ownersOfArea, ownersOfRun, ownersProblem, peopleByOwner, reviewOwners, shownOwners, UNREAD_KEYS } from '../model'
 import { OwnerList, OWNERS_SHOWN } from '../OwnerList'
 import { RunOwners } from '../RunOwners'
 import type { CodeOwnersState } from '../useCodeOwners'
@@ -116,6 +116,17 @@ describe('words', () => {
     expect(said(file({ path: 'docs/CODEOWNERS', state: 'too_large' }))).toBe('docs/CODEOWNERS is too large to be read.')
     expect(said(file({ state: 'none', path: null }))).toBe('There is no CODEOWNERS file.')
     expect(said(file({ state: 'not_read', path: null, readAt: null, commitSha: null }))).toContain('Not read yet.')
+    // such a server has no way to read a file, so there is nothing to wait for or to press
+    const other = file({ state: 'not_read', path: null, readAt: null, commitSha: null, provider: 'generic' })
+    expect(said(other)).toBe('Files of a repository on another Git server are not read, so it has no code owners here.')
+    expect([canBeRead(other), canBeRead(file()), canBeRead(file({ provider: 'gitlab' }))]).toEqual([false, true, true])
+  })
+
+  test('why a file was not read now, in words about the file', () => {
+    for (const error of CODE_COVERAGE_ERRORS) {
+      expect([error, i18n.exists(UNREAD_KEYS[error])]).toEqual([error, true])
+      expect(en(UNREAD_KEYS[error], { host: 'GitLab' })).not.toMatch(/folder|choice|{{/)
+    }
   })
 
   test('an owner or a person that is gone meanwhile has the list loaded again', () => {

@@ -8,12 +8,11 @@ import type { CodeOwnerRepository, SpecProjectRepository } from '@nexgile/platfo
 import { formatDateTime, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { hostNameKey } from '../../shell/git-host-name'
-import { FOLDERS_ERROR_KEYS } from '../components/CodeFolders'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
 import { useSendOf } from '../hooks/use-send'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { fileText, ownersProblem } from './model'
+import { canBeRead, fileText, ownersProblem, UNREAD_KEYS } from './model'
 import { OwnerList } from './OwnerList'
 import { useCodeOwners, type CodeOwnersState } from './useCodeOwners'
 
@@ -26,7 +25,7 @@ function FileRow({ repository, mayRead, onRead }: { repository: CodeOwnerReposit
     void send(async () => {
       setSaid(null)
       const { error } = await onRead(repository.id)
-      setSaid(error ? t(FOLDERS_ERROR_KEYS[error], { host: t(hostNameKey(repository.provider)) }) : t('specs.codeOwners.file.readNow'))
+      setSaid(error ? t(UNREAD_KEYS[error], { host: t(hostNameKey(repository.provider)) }) : t('specs.codeOwners.file.readNow'))
     })
   return (
     <li className="flex min-w-0 flex-wrap items-start justify-between gap-2 px-4 py-3 text-label-sm" data-code-owners-file={repository.state}>
@@ -40,7 +39,7 @@ function FileRow({ repository, mayRead, onRead }: { repository: CodeOwnerReposit
         <SpecsProblemNotice problem={problem} />
         <p role="status" className="empty:hidden" data-code-owners-said="">{said}</p>
       </div>
-      {mayRead && <SecondaryButton onClick={read} disabled={busy} aria-label={t('specs.codeOwners.file.againOf', { name: repository.fullName })} data-code-owners-read="">{t(busy ? 'specs.codeOwners.file.reading' : 'specs.codeOwners.file.again')}</SecondaryButton>}
+      {mayRead && canBeRead(repository) && <SecondaryButton onClick={read} disabled={busy} aria-label={t('specs.codeOwners.file.againOf', { name: repository.fullName })} data-code-owners-read="">{t(busy ? 'specs.codeOwners.file.reading' : 'specs.codeOwners.file.again')}</SecondaryButton>}
     </li>
   )
 }
@@ -48,7 +47,8 @@ function FileRow({ repository, mayRead, onRead }: { repository: CodeOwnerReposit
 export function CodeOwnersSetting({ orgId, projectId, repositories, client }: { orgId: string; projectId: string; repositories: readonly SpecProjectRepository[]; client: SpecsClient }) {
   const { t } = useTranslation()
   const id = useId()
-  const state = useCodeOwners(client, orgId, projectId)
+  // a repository that was connected or taken off on this page comes and goes here too
+  const state = useCodeOwners(client, orgId, projectId, true, repositories.map((r) => r.id).join())
   const { view, problem, read } = state
   // switched off, or an older service: nothing to choose
   if (view && !view.enabled) return null

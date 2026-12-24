@@ -42,6 +42,7 @@ day, and when you press **Read again**. The first that exists counts:
 | GitHub | `.github/CODEOWNERS`, `CODEOWNERS`, `docs/CODEOWNERS` | the last line that matches a file names its owners; a line without an owner says that nobody owns it. `!`, `[ ]` and an escaped `#` do not work there, and a line with something that is no owner is passed over |
 | GitLab | `CODEOWNERS`, `docs/CODEOWNERS`, `.gitlab/CODEOWNERS` | each section has its own last match, so a file can have owners from several; a heading's owners are those of its lines without one; `!` takes files out of a section |
 | Azure DevOps, Bitbucket, imported repositories | as GitHub | as GitHub. The hosts themselves do not use this file; Bitbucket's own, `.bitbucket/CODEOWNERS`, has other rules and is not read |
+| [Another Git server](../cloud/git-server.md) | none | Nexgile does not read the files of such a server, so its repositories have no code owners |
 
 Lines that say nothing are counted, and the settings say how many. A file of more than 1 MB is not read; of a larger file than
 10,000 lines with a pattern the first ones count, and in one section at most 1,000 patterns that begin with a wildcard.
