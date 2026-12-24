@@ -101,6 +101,14 @@ describe('what looks wrong and somebody may rely on (IMP-7)', () => {
 })
 
 describe('the tab', () => {
+  test('a constant of an enumeration is no column of a table', () => {
+    const start = (what: string, name: string): ImpactStart => ({ ...START, things: [{ match: 'src/Kind.java:3', name, what, file: 'src/Kind.java', line: 3, in: null, url: null }], column: { name: 'REFUND', without: 2 } } as ImpactStart)
+    const words = (one: ImpactStart) => textOf(tab(impact({ report: report({}, { starts: [one] }) })))
+    expect(words(start('enum', 'Kind'))).toContain('2 more pieces of code use Kind without the word REFUND.')
+    expect(words(start('enum', 'Kind'))).not.toContain('SELECT')
+    expect(words(start('table', 'kinds'))).toContain('2 more pieces of code use the table without the word REFUND. They may still touch the column')
+  })
+
   test('before the first report: people who edit can have it looked at, and everybody reads how to add starting points', () => {
     const html = tab(impact())
     expect(textOf(html)).toContain('Nobody has looked at what this spec touches yet')

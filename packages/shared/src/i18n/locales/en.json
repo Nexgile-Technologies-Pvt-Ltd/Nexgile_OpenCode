@@ -15841,6 +15841,8 @@
   "specs.impact.starts.there": "This name is there already.",
   "specs.impact.starts.title": "Where it starts from",
   "specs.impact.starts.unused": "No other code uses it.",
+  "specs.impact.starts.withoutMember_one": "{{uses}} more piece of code uses {{thing}} without the word {{column}}.",
+  "specs.impact.starts.withoutMember_other": "{{uses}} more pieces of code use {{thing}} without the word {{column}}.",
   "specs.impact.title": "Impact",
   "specs.impact.touches": "Touches {{things}}.",
   "specs.impact.touchesNothing": "Touches nothing that Nexgile knows of.",
