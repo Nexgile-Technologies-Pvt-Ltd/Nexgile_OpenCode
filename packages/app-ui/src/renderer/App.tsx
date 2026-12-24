@@ -35,6 +35,7 @@ import { navigate, routes } from './lib/navigate'
 const OnboardingWizard = lazyPart(() => import('@/components/onboarding/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })))
 import { attachmentFromContentRef, DRAFTS_LOADED_EVENT, toDraftRef } from './lib/drafts'
 import { discardsWhenLeft } from './lib/empty-chat'
+import { createSettledSave, onPageLeaving, type SettledSave } from './lib/settled-save'
 import { stripMarkdown } from './utils/text'
 import { classifyTurnEnd } from './utils/notification-kind'
 import { appendRestoredInput, coerceInputText, restoresIntoThisBox } from './lib/input-text'
@@ -1735,13 +1736,16 @@ export default function App() {
   }, [sessionOptions, t, reconcilePermissionModeState])
 
   // Handle input draft changes per session with debounced persistence
-  const draftSaveTimeoutRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
+  const draftSavesRef = useRef<Map<string, SettledSave>>(new Map())
 
-  // Cleanup draft save timers on unmount to prevent memory leaks
+  // Cleanup draft save timers on unmount to prevent memory leaks; a page that goes away saves what still waits
   useEffect(() => {
+    const saves = draftSavesRef.current
+    const stop = onPageLeaving(() => saves.forEach(save => save.flush()))
     return () => {
-      draftSaveTimeoutRef.current.forEach(clearTimeout)
-      draftSaveTimeoutRef.current.clear()
+      stop()
+      saves.forEach(save => save.cancel())
+      saves.clear()
     }
   }, [])
 
@@ -1793,17 +1797,14 @@ export default function App() {
 
   // Write a debounced snapshot of the current ref entry to disk.
   const schedulePersistDraft = useCallback((sessionId: string) => {
-    const existingTimeout = draftSaveTimeoutRef.current.get(sessionId)
-    if (existingTimeout) {
-      clearTimeout(existingTimeout)
-    }
-    const timeout = setTimeout(() => {
+    const save = draftSavesRef.current.get(sessionId) ?? createSettledSave(DRAFT_SAVE_DEBOUNCE_MS)
+    draftSavesRef.current.set(sessionId, save)
+    save.touch(() => {
       const draft = sessionDraftsRef.current.get(sessionId) ?? { text: '' }
       // Refused for a person who may only read, and not said: nobody asked for a save. The next change saves again.
       window.electronAPI.setDraft(sessionId, draft).catch(() => {})
-      draftSaveTimeoutRef.current.delete(sessionId)
-    }, DRAFT_SAVE_DEBOUNCE_MS)
-    draftSaveTimeoutRef.current.set(sessionId, timeout)
+      // A pasted file travels with every save: it waits for a real pause (the box hands its text on every 2 s of typing)
+    }, sessionDraftsRef.current.get(sessionId)?.attachments?.some(attachment => attachment.content) ? 3_000 : undefined)
   }, [])
 
   const handleInputChange = useCallback((sessionId: string, value: string) => {

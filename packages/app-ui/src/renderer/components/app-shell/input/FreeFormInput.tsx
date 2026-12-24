@@ -74,6 +74,7 @@ import { composerFitsNotices, getComposerMaxHeight } from './composer-height'
 import { getContextDisplay, getContextDisplayLabels, type ContextStatus } from './context-display'
 import { createPendingPlanDispatcher } from './pending-plan-dispatch'
 import { scrollFocusedCaretIntoView } from '@/lib/scroll-focused-caret'
+import { createSettledSave, onPageLeaving } from '@/lib/settled-save'
 import { cn } from '@/lib/utils'
 import { coerceInputText } from '@/lib/input-text'
 import { applySmartTypography } from '@/lib/smart-typography'
@@ -564,15 +565,17 @@ export function FreeFormInput({
   }, [inputValue])
 
   // Debounced sync to parent (saves draft without blocking typing)
-  const syncTimeoutRef = React.useRef<NodeJS.Timeout | null>(null)
+  // 300 ms after the last key, and every 2 s of typing without a pause
+  const [syncSave] = React.useState(() => createSettledSave(300, 2_000))
   const syncToParent = React.useCallback((value: string) => {
     if (!onInputChange) return
-    if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
-    syncTimeoutRef.current = setTimeout(() => {
+    syncSave.touch(() => {
       onInputChange(value)
       prevInputValueRef.current = value
-    }, 300) // Debounce 300ms
-  }, [onInputChange])
+    })
+  }, [onInputChange, syncSave])
+  // Before the app saves the draft (App.tsx): the last words belong to it when the page is reloaded or closed
+  React.useEffect(() => onPageLeaving(() => syncSave.flush(), { first: true }), [syncSave])
 
   // Sync immediately on unmount to preserve input across mode switches
   // Also cleanup any pending debounced sync
@@ -582,14 +585,14 @@ export function FreeFormInput({
   React.useEffect(() => {
     return () => {
       // Cancel pending debounced sync
-      if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
+      syncSave.cancel()
       // Immediately sync current value to parent on unmount
       // This preserves input when switching to structured input (e.g., permission request)
       if (onInputChange && inputRef.current !== prevInputValueRef.current) {
         onInputChange(inputRef.current)
       }
     }
-  }, [onInputChange])
+  }, [onInputChange, syncSave])
 
   const [isDraggingOver, setIsDraggingOver] = React.useState(false)
   const [loadingCount, setLoadingCount] = React.useState(0)
@@ -659,10 +662,10 @@ export function FreeFormInput({
 
   const clearInputDraft = React.useCallback(() => {
     setInput('')
-    if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
+    syncSave.cancel()
     onInputChange?.('')
     prevInputValueRef.current = ''
-  }, [onInputChange])
+  }, [onInputChange, syncSave])
 
   const handleToggleModelVision = useModelVisionToggle()
   const mayToggleVision = useMayToggleVision()
@@ -1378,7 +1381,7 @@ export function FreeFormInput({
       setScheduleProject(project && !project.config.archivedAt ? { id: project.config.id, name: project.config.name } : undefined)
       setScheduleDraft(buildScheduleDraft(scheduleCommand.args, { title: meta?.name, userMessages }))
       setInput('')
-      if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
+      syncSave.cancel()
       onInputChange?.('')
       prevInputValueRef.current = ''
       return true
@@ -1398,7 +1401,7 @@ export function FreeFormInput({
     if (editorCommand && sessionId && goalToSend === null) {
       dispatchEditorCommand({ sessionId, command: editorCommand })
       setInput('')
-      if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
+      syncSave.cancel()
       onInputChange?.('')
       prevInputValueRef.current = ''
       return true
@@ -1417,7 +1420,7 @@ export function FreeFormInput({
     if (agentCommand && attachments.length === 0 && onAgentChange && customAgentList.some(a => a.id === agentCommand[1])) {
       onAgentChange(agentCommand[1]!)
       setInput('')
-      if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
+      syncSave.cancel()
       onInputChange?.('')
       prevInputValueRef.current = ''
       return true
@@ -1458,7 +1461,7 @@ export function FreeFormInput({
     setInput('')
     setAttachments([])
     // Clear draft immediately (cancel any pending debounced sync)
-    if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
+    syncSave.cancel()
     onInputChange?.('')
     onAttachmentsChange?.([])
     prevInputValueRef.current = ''
@@ -1469,7 +1472,7 @@ export function FreeFormInput({
     })
 
     return true
-  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, showAttachmentSizeProblem, onAgentChange, customAgentList, workspaceId, sessionId, jotaiStore, dispatchEditorCommand, mcpPrompts, setPromptSuggestionState, maySchedule, t])
+  }, [input, attachments, followUpItems, disabled, disableSend, onInputChange, onAttachmentsChange, onSubmit, skills, sources, optimisticSourceSlugs, onSourcesChange, onWorkingDirectoryChange, showAttachmentSizeProblem, onAgentChange, customAgentList, workspaceId, sessionId, jotaiStore, dispatchEditorCommand, mcpPrompts, setPromptSuggestionState, maySchedule, t, syncSave])
 
   // Run an MCP prompt with the arguments its dialog asked for (MCP-08): the host gets its messages
   const runMcpPromptWithArguments = React.useCallback((values: Record<string, string>) => {
@@ -1480,12 +1483,12 @@ export function FreeFormInput({
     onSubmit(text, attachments.length > 0 ? attachments : undefined)
     setInput('')
     setAttachments([])
-    if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
+    syncSave.cancel()
     onInputChange?.('')
     onAttachmentsChange?.([])
     prevInputValueRef.current = ''
     requestAnimationFrame(() => richInputRef.current?.focus())
-  }, [mcpArgsRequest, disabled, disableSend, onSubmit, attachments, onInputChange, onAttachmentsChange, richInputRef])
+  }, [mcpArgsRequest, disabled, disableSend, onSubmit, attachments, onInputChange, onAttachmentsChange, richInputRef, syncSave])
 
   // Listen for craft:submit-input events (simulate pressing the Send button)
   React.useEffect(() => {
@@ -1525,12 +1528,12 @@ export function FreeFormInput({
     promptHistoryRef.current = NOT_BROWSING
     setInput('')
     setAttachments([])
-    if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current)
+    syncSave.cancel()
     onInputChange?.('')
     onAttachmentsChange?.([])
     prevInputValueRef.current = ''
     requestAnimationFrame(() => richInputRef.current?.focus())
-  }, [onInputChange, onAttachmentsChange, richInputRef])
+  }, [onInputChange, onAttachmentsChange, richInputRef, syncSave])
 
   /** Ctrl+Enter while the agent works: hold the message until the turn completes */
   const queueMessage = React.useCallback((): boolean => {
