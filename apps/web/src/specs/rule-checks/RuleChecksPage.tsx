@@ -32,7 +32,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath, openPointPath, ruleCheckProgressPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { keepKeys, keysAreOn } from './keys'
-import { ANSWER_WORDS, checkProblem } from './model'
+import { ANSWER_WORDS, checkProblem, storedWords, tookProposal } from './model'
 import { ProgressBar } from './ProgressBar'
 import type { Queue, QueueNote } from './queue'
 import { RuleCard } from './RuleCard'
@@ -76,19 +76,20 @@ export function LastAnswer({ note, place, onChange }: { note: QueueNote; place: 
     )
   }
   const answer = check.answer!
+  const agents = tookProposal(note)
   const more = note.passedTo
     ? t('specs.ruleChecks.last.passedTo', { name: note.passedTo.name ?? t('specs.ruleChecks.somebody') })
     : note.notSuggested
       ? t(NOT_SUGGESTED[note.notSuggested])
       : answer.state === 'corrected'
-        ? t('specs.ruleChecks.last.suggested')
+        ? t(agents ? 'specs.ruleChecks.last.agents' : 'specs.ruleChecks.last.suggested')
         : answer.state === 'confirmed' && !note.confirmed && check.openPoint === null
           ? t('specs.ruleChecks.last.needsAnother')
           : null
   return (
     <div className="flex min-w-0 flex-col gap-1 text-label-sm" data-rule-checks-last={answer.state}>
       <p className="min-w-0 wrap-anywhere">
-        <span className="font-medium">{t('specs.ruleChecks.last.answer', { answer: t(ANSWER_WORDS[answer.state]) })}</span> <span className="text-foreground/70" dir="auto">{check.rule.text}</span>
+        <span className="font-medium">{t('specs.ruleChecks.last.answer', { answer: t(storedWords(note)) })}</span> {!(agents && answer.right) && <span className="text-foreground/70" dir="auto">{check.rule.text}</span>}
       </p>
       {answer.right && <p className="min-w-0 wrap-anywhere" dir="auto" data-rule-checks-right="">{answer.right}</p>}
       {more && <p className="min-w-0 text-foreground/70 wrap-anywhere" data-rule-checks-note="">{more}</p>}
@@ -183,8 +184,7 @@ const showNow = (): Show => (typeof window !== 'undefined' && new URLSearchParam
 /** What a screen reader hears after an answer was stored, or came back. */
 function saidOf(queue: Queue, t: ReturnType<typeof useTranslation>['t']): string {
   if (queue.note?.kind === 'gone') return t('specs.ruleChecks.gone')
-  const answer = queue.note?.check.answer
-  return answer ? `${t('specs.ruleChecks.said', { answer: t(ANSWER_WORDS[answer.state]) })} ${t('specs.ruleChecks.left', { count: queue.counts.waiting })}` : ''
+  return queue.note?.check.answer ? `${t('specs.ruleChecks.said', { answer: t(storedWords(queue.note)) })} ${t('specs.ruleChecks.left', { count: queue.counts.waiting })}` : ''
 }
 
 function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {

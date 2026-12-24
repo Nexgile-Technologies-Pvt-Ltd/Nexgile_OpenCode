@@ -17,7 +17,8 @@ export interface Returned {
 
 /** What the page says of the last thing that happened. */
 export type QueueNote =
-  | { kind: 'stored'; check: RuleCheck; confirmed: boolean; passedTo: AnsweredRuleCheck['passedTo']; notSuggested: AnsweredRuleCheck['notSuggested'] }
+  /** `proposal`: what the agent read in the code, where the question was which words are right now (RUL-7). */
+  | { kind: 'stored'; check: RuleCheck; proposal: RuleCheck['proposal']; confirmed: boolean; passedTo: AnsweredRuleCheck['passedTo']; notSuggested: AnsweredRuleCheck['notSuggested'] }
   /** The rule left the queue without an answer: its line is gone, somebody confirmed it, or it waits for another person now. */
   | { kind: 'gone'; check: RuleCheck }
 
@@ -72,7 +73,7 @@ export function stored(queue: Queue, before: RuleCheck, answer: AnsweredRuleChec
     ...queue,
     sending: without(queue.sending, before.id),
     counts: { waiting: Math.max(0, queue.counts.waiting - first), answered: queue.counts.answered + first },
-    note: { kind: 'stored', check: answer.check, confirmed: answer.confirmed, passedTo: answer.passedTo, notSuggested: answer.notSuggested },
+    note: { kind: 'stored', check: answer.check, proposal: before.proposal, confirmed: answer.confirmed, passedTo: answer.passedTo, notSuggested: answer.notSuggested },
     stored: new Map(queue.stored).set(before.id, clock),
     clock,
   }

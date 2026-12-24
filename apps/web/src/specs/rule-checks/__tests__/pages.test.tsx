@@ -132,6 +132,7 @@ describe('how far the person is', () => {
 describe('the last answer', () => {
   const note = (state: Parameters<typeof answer>[0], over: Partial<Extract<QueueNote, { kind: 'stored' }>> = {}, checkOver: Partial<RuleCheck> = {}): QueueNote => ({
     kind: 'stored',
+    proposal: null,
     check: check(1, { answer: answer(state, state === 'corrected' ? { right: 'Rule number one holds.' } : {}), ...checkOver }),
     confirmed: state === 'confirmed',
     passedTo: null,
@@ -147,6 +148,14 @@ describe('the last answer', () => {
     expect(view(note('corrected', { notSuggested: 'overlap' }))).toContain('already suggested other words for the same place')
     expect(view(note('not_mine', { passedTo: { id: id(5), name: 'Cora Clerk' } }))).toContain('Your last answer: Not my area. Rule number 1 holds. The rule went to Cora Clerk.')
     expect(view(note('unknown'), null)).toBe('Your last answer: I do not know. Rule number 1 holds.')
+  })
+  test('RUL-7: which words are right now is said back in the words of the button', () => {
+    const proposal = { suggestionId: id(70), text: 'Rule number one holds.', why: 'The loop runs twice.', confirmedAt: T0 }
+    expect(view(note('corrected', { proposal }))).toBe(`Your last answer: The new words are right. Rule number one holds. ${en('specs.ruleChecks.last.agents')} Change`)
+    expect(view(note('confirmed', { proposal }))).toBe('Your last answer: The old words are right. Rule number 1 holds. Change')
+    expect(view(note('rejected', { proposal: { ...proposal, text: null } }))).toBe('Your last answer: It is gone. Rule number 1 holds. Change')
+    // words of the person's own are neither
+    expect(view(note('corrected', { proposal: { ...proposal, text: 'Rule number 1 holds twice.' } }))).toStartWith('Your last answer: Not right. Rule number 1 holds. Rule number one holds. Your words are a suggestion')
   })
   test('leads to the open point when somebody said something else, and does not say that another is asked', () => {
     const html = render(<LastAnswer note={note('confirmed', { confirmed: false }, { openPoint: 12 })} place={PLACE} onChange={null} />)

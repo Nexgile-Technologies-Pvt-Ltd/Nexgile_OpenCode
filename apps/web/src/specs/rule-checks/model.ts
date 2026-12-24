@@ -2,6 +2,7 @@
 import { CHECKABLE_CERTAINTIES, RULE_CHECK_LIMITS, type RuleCheckArea, type RuleCheckAreas, type RuleCheckCounts, type RuleCheckState, type SendRuleChecksBody } from '@nexgile/platform-client'
 import { codeOf, detailsOf, invalidFields, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import type { QueueNote } from './queue'
 
 export type Checkable = (typeof CHECKABLE_CERTAINTIES)[number]
 
@@ -12,6 +13,19 @@ export const ANSWER_WORDS: Readonly<Record<Exclude<RuleCheckState, 'waiting'>, s
   rejected: 'specs.ruleChecks.answers.wrong',
   unknown: 'specs.ruleChecks.answers.unknown',
   not_mine: 'specs.ruleChecks.answers.notMine',
+}
+
+type StoredAnswer = Pick<Extract<QueueNote, { kind: 'stored' }>, 'check' | 'proposal'>
+
+/** The person said that the agent's words are right, or that the rule is gone. */
+export const tookProposal = ({ check: { answer }, proposal }: StoredAnswer): boolean =>
+  proposal !== null && (answer?.state === 'corrected' || answer?.state === 'rejected') && answer.right === proposal.text
+
+/** The answer that was just stored, in the words of the button that gave it. */
+export function storedWords(note: StoredAnswer): string {
+  const { state } = note.check.answer!
+  if (tookProposal(note)) return note.proposal!.text === null ? 'specs.ruleChecks.proposal.isGone' : 'specs.ruleChecks.proposal.new'
+  return note.proposal !== null && state === 'confirmed' ? 'specs.ruleChecks.proposal.old' : ANSWER_WORDS[state]
 }
 
 /** What the sender reads of somebody's answer. */
