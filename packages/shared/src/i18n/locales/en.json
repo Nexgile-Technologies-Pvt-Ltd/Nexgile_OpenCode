@@ -18733,6 +18733,8 @@
   "specs.openPoints.loading": "Loading open points…",
   "specs.openPoints.log.in": "In the decision log:",
   "specs.openPoints.log.write": "Write to the decision log",
+  "specs.openPoints.ofDocument_one": "{{count}} open point concerns this document",
+  "specs.openPoints.ofDocument_other": "{{count}} open points concern this document",
   "specs.openPoints.owner.label": "Owner",
   "specs.openPoints.owner.me": "Me",
   "specs.openPoints.owner.nobody": "Nobody yet",

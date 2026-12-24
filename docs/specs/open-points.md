@@ -81,8 +81,9 @@ it: somebody has to find out.
 - **By hand**, with **Add open point** and **An assumption**.
 - **From questions nobody answered**: when a [Questions card](ask-the-agent.md) of a chat, such as those of the guided
   start, was sent back with questions left out, the chat says how many there are and offers **Keep as assumptions**. One press
-  adds them, each with the question as its title, at most 50; those that have an assumption already are left alone. What
-  is assumed is then written by whoever finds out.
+  adds them, each with the question as its title and the answer the agent recommended as what is assumed, at most 50; those
+  that have an assumption already are left alone. Where the agent recommended nothing, whoever finds out writes what is
+  assumed.
 - **From the agent**: in a chat, for what it goes on with because nobody could tell it, and in a draft
   ([agent-jobs.md](agent-jobs.md)), where it names a missing number, date or rule as an assumption with the places that rest on it,
   instead of writing it as a fact. Both wait as proposed.
@@ -246,6 +247,9 @@ is decided, the decision takes its place there as "what somebody said or decided
 point is back. A dismissed point stays named there until somebody takes the link off. The text of the document does not
 change, also not that of an approved one. A point is taken off a place on its own page, not in the Sources tab. Versions
 and releases keep what was named at their time.
+
+The page of a feature, a design or another document of the project names the open points that concern it, or a place in
+it, above the text. A spec lists its own where it is approved ([above](#before-an-approval)).
 
 ## Who is told
 

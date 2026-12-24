@@ -13,6 +13,7 @@ import { linkBody } from '../LinkDialog'
 import { checkPoint, countOf, emptyPoint, emptySide, eventText, eventWords, hasPointFilters, isOverdue, isSound, mayChangePoint, NO_FILTERS, POINT_KIND_KEYS, POINT_STATE_FILTERS, POINT_STATE_KEYS, pointBody, pointFiltersOf, pointFiltersSearch, pointListQuery, pointProblem, pointRights, sideName, today, type PointFilters, type PointValues } from '../model'
 import { HISTORY_SHOWN, PointView, type PointViewProps } from '../OpenPointPage'
 import { PointFiltersBar, PointsSection, type PointsList } from '../OpenPointsPage'
+import { PointsOfDocumentView } from '../PointsOfDocument'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const ME = id(1)
@@ -306,4 +307,18 @@ describe('refusals', () => {
     ])
       expect(en(p.key, p.values)).not.toMatch(/^specs\.|\{\{/)
   })
+})
+
+describe('the points that concern a document, on its page', () => {
+  const view = (points: { number: number; title: string }[], count = points.length) => render(<PointsOfDocumentView points={points} count={count} orgSlug="acme" projectKey="PAY" />)
+
+  test('each is named and leads to its page', () => {
+    const html = view([{ number: 20, title: 'Which system does <b>remote_address</b> point to?' }, { number: 3, title: 'يبدأ متى' }])
+    expect(textOf(html)).toContain('2 open points concern this document')
+    expect(html).toContain('href="/o/acme/specs/PAY/open-points/OP-20"')
+    expect(html).toContain('&lt;b&gt;remote_address&lt;/b&gt;')
+    expect(textOf(view([{ number: 1, title: 'One' }]))).toContain('1 open point concerns this document')
+  })
+
+  test('nothing is shown where none does', () => expect(view([])).toBe(''))
 })

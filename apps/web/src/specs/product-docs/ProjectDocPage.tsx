@@ -25,6 +25,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
 import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { PointsOfDocument } from '../open-points/PointsOfDocument'
 import { WithProject } from '../pages/ProjectHomePage'
 import { productPath } from '../paths'
 import { seesLess } from '../permissions'
@@ -138,6 +139,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
           {ready.kind === 'feature' && session && !seesLess(project) && (
             <RetirementPanel key={`retirement:${ready.id}`} client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} documentId={ready.id} me={session.user.id} retired={ready.retiredAt !== undefined} onMoved={() => void load(true)} />
           )}
+          {!seesLess(project) && <PointsOfDocument key={`points:${ready.id}`} client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} documentId={ready.id} />}
           {session && (
             <SpecDocumentEditor
               key={ready.id}
