@@ -350,6 +350,10 @@ describe('@nexgile/ui overlays (ART-69)', () => {
       seen.add(String(await focused(page)))
     }
     expect(seen.has('before') || seen.has('open-dialog')).toBe(false)
+    // A field that says `cancel`, as a file field does when its chooser is closed, is not the dialog's own cancel
+    await page.locator('#seats').dispatchEvent('cancel')
+    await page.waitForTimeout(30)
+    expect(await dialog.isVisible()).toBe(true)
     await page.keyboard.press('Escape')
     await page.waitForTimeout(30)
     expect(await dialog.isVisible()).toBe(false)
