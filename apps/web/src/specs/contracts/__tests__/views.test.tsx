@@ -213,6 +213,10 @@ describe('the comparison', () => {
   test('the same text: nothing changed; a comparison that reached its limit says so', () => {
     const same = textOf(render(<Comparison result={comparison(API, API)} />))
     expect(same).toContain('No breaking changes')
+    // A new field of an answer breaks nobody and is not listed, so the page must not say that there is no difference.
+    const added = comparison(API, API.replace('        id: {', '        note: { type: string }\n        id: {'))
+    expect(added.changes).toEqual([])
+    expect(textOf(render(<Comparison result={added} />))).toContain('New fields that nobody has to send, and changed descriptions, are not listed.')
     const cut = comparison(API, API, { complete: false, omitted: 7 })
     expect(textOf(render(<Comparison result={cut} />))).toContain('7')
     expect(textOf(render(<Comparison result={cut} />)).length).toBeGreaterThan(same.length)

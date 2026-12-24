@@ -12316,7 +12316,7 @@
   "specs.contracts.compare.repository": "File in the repository",
   "specs.contracts.compare.repositoryFile": "File in the repository: {{path}}",
   "specs.contracts.compare.repositoryFileMissing": "The file is not on the default branch of the repository, or it is not a text file of at most 2 MB.",
-  "specs.contracts.compare.same": "Clients see no difference between the two.",
+  "specs.contracts.compare.same": "No client has to change anything. New fields that nobody has to send, and changed descriptions, are not listed.",
   "specs.contracts.compare.unreadable": "The API contract has errors that make it unreadable. The Checks tab shows them. Then compare again.",
   "specs.contracts.compare.versionOf": "Compared with the version of {{date}}.",
   "specs.contracts.compare.versions": "Versions",
