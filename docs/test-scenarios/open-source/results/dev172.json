@@ -435,57 +435,57 @@
     },
     "cloud/workspaces-and-runners": {
       "outcome": "fixed",
-      "checked": "A workspace with Ditto (6,000 files) and one with the small sample: made, started, stopped (9 s) and started again (20 s), a larger size, who may open it as Owner, Admin, Editor and Viewer, a workspace whose owner left, the log of its events, after a rebuild of the runner image all chats and files were still there. Repaired: a Start was offered that is refused; Edit with the agent was offered to people who may not change it. Not checked: the hours a plan ends at, a second region.",
+      "checked": "A workspace with Ditto (6,000 files) and one with the small sample: made, repositories trusted, stopped (9 s) and started again (20 s), a larger size, who may open it (Owner, Editor, Viewer, an invited contractor who was removed again), its secrets, the code index built again, a workspace passed on after its owner left, one deleted with its name typed. Repaired: a Start was offered that is refused; Edit with the agent was offered to people who may not change it. Not checked: the hours a plan ends at, a second region.",
       "commit": "4cb79eca3",
-      "at": "2026-12-24T19:22:26.448Z"
+      "at": "2026-12-24T19:24:02.115Z"
     },
     "cloud/working-in-a-workspace": {
       "outcome": "fixed",
-      "checked": "Questions about Ditto's code (22 of 22 claims of the first answer hold), a second question in the chat, a page written, served and tested, a branch, a commit and a merged pull request, an attached empty file, a message sent while the agent works, session details, the time zone notice. Repaired: words in angle brackets vanished from answers; an empty file was refused only after sending; the notice was offered to people who may not change it. Not checked: two people typing in one chat.",
+      "checked": "Questions about Ditto's code (22 of 22 claims of the first answer hold), more questions in the chat, a side question, the card with a question of the agent, Manual with a refused permission, a page written, served and tested, a branch, a commit, a merged pull request, attached pictures, Word files and an empty file, the export of a chat, session details, the time zone notice. Repaired: words in angle brackets vanished from answers; an empty file was refused only after sending; the notice was offered to people who may not change it. Not checked: two people typing in one chat.",
       "commit": "9219f2497",
-      "at": "2026-12-24T19:22:27.020Z"
+      "at": "2026-12-24T19:24:02.688Z"
     },
     "cloud/browser-and-terminal": {
       "outcome": "fixed",
-      "checked": "Terminal: git, Maven files, a long output, copy and paste, a second terminal, reconnect. Browser panel: a page of the workspace, take over and give back, an element to the chat, annotate, a recorded workflow and test, a refused and an unknown host. Repaired: Enter was recorded twice, so a replay sent a form two times; back and reload failed without a word. Not checked: sites that need a real account.",
+      "checked": "Terminal: commands in the code, an address that opens in the panel, a restart, a secret of the organisation as a variable. Browser panel: a page the agent serves, one of the internet that is allowed, a refused host, a port where nothing answers, take over and give back, an element to the chat, annotate, a recorded workflow and a recorded test. Repaired: Enter was recorded twice, so a replay sent a form two times; back and reload failed without a word. Not checked: sites that need a real account.",
       "commit": "83a9b1a58",
-      "at": "2026-12-24T19:22:27.601Z"
+      "at": "2026-12-24T19:24:03.275Z"
     },
     "cloud/files-in-the-browser": {
       "outcome": "fixed",
-      "checked": "The tree of 6,000 files, search, open, edit, save, a change of the agent beside an edit of a person, diff, upload, download, previews of pictures, PDF, CSV and Markdown, an own folder. Repaired: the path of a diff read from right to left; files the app keeps for itself were listed. Not checked: files above 100 MB.",
+      "checked": "The explorer of 6,000 files, search in all files, open by name, edit and save, the diff, discard, a branch with a wrong and with a right name, a message for the commit written by the agent, publish, a large log, download, the previews of attached files, an own folder for a chat. Repaired: the path of a diff read from right to left; files the app keeps for itself were listed. Not checked: files above 100 MB, a change of the agent in a file a person edits at the same moment.",
       "commit": "26cdc81e5",
-      "at": "2026-12-24T19:22:28.171Z"
+      "at": "2026-12-24T19:24:03.846Z"
     },
     "cloud/features-in-the-browser": {
       "outcome": "fixed",
-      "checked": "The features that the page lists as there in the browser were opened on the screen, and those it lists as desktop only say so. Repaired: the runner's own settings files were offered to edit. Not checked: speech to text, as the container has no microphone.",
+      "checked": "Read beside the screens of the workspace: the features met in this part are there in the browser, and those met that are for the desktop only say so. Repaired: the runner's own settings files were offered to edit. Not checked: every line of its table one by one; speech, as the container has no microphone.",
       "commit": "65c00ae11",
-      "at": "2026-12-24T19:22:28.749Z"
+      "at": "2026-12-24T19:24:04.418Z"
     },
     "cloud/scheduled-tasks": {
       "outcome": "fixed",
-      "checked": "Every minute, once, daily, on weekdays; run now, pause, edit, delete, a task that goes on in one chat, 16 s from its minute to the answer; who sees which button. Repaired: with one chat for all runs each run showed the last result; the words of the delete question spoke of a file; actions were offered that are refused. Not checked: a task over a night.",
+      "checked": "Tasks each hour, daily and from the template of weekdays, in another time zone, run now, edited, deleted, one that goes on in one chat, its history, 16 s from its minute to the answer; what a Viewer sees. Repaired: with one chat for all runs each run showed the last result; the words of the delete question spoke of a file; actions were offered that are refused. Not checked: a task over a night.",
       "commit": "23e427825",
-      "at": "2026-12-24T19:22:29.321Z"
+      "at": "2026-12-24T19:24:05.035Z"
     },
     "cloud/sources": {
       "outcome": "fixed",
-      "checked": "An MCP server with a sign-in (2.6 s), one with a key, one without; a wrong address, a refused sign-in, a sign-in that ended: the agent says so and names the page, one click signs in again, the next message uses the source. Repaired: a sign-in from a cloud workspace never came back; a source whose server refused the sign-in was called connected. Known: a source that is signed in while an answer is being written is used from the next message on.",
+      "checked": "An MCP server with a sign-in (2.6 s), added by asking the agent and by the form; a sign-in that ended: the agent says so and names the page, one click signs in again, the next message uses the source; the global list of servers. Repaired: a sign-in from a cloud workspace never came back; a source whose server refused the sign-in was called connected. Known: a source that is signed in while an answer is being written is used from the next message on. Not checked: sources with a key; the real services of the directory.",
       "commit": "89addeff4",
-      "at": "2026-12-24T19:22:29.905Z"
+      "at": "2026-12-24T19:24:05.611Z"
     },
     "cloud/ai-connections": {
       "outcome": "fixed",
-      "checked": "The organisation's connection to DeepSeek and an own key, a wrong key, a model that does not exist, one the organisation does not allow, a second connection, the default. Repaired: a model that is not allowed was said to be a wrong key. Not checked: the other providers' real servers.",
+      "checked": "The organisation's connection to DeepSeek, own connections of a person to an address of their own, on the machine itself and one that does not exist, their check, the default, the model menu, one the organisation does not allow. Repaired: a model that is not allowed was said to be a wrong key. Not checked: the other providers' real servers.",
       "commit": "576ef968c",
-      "at": "2026-12-24T19:22:30.482Z"
+      "at": "2026-12-24T19:24:06.191Z"
     },
     "cloud/organisation-ai": {
       "outcome": "fixed",
-      "checked": "Allowed models, limits a day and a month, prices, who used how much, own keys on and off, as Owner, Admin and Editor. Repaired: the page did not say that how chats run is the owner's to change. Not checked: a month that ends.",
+      "checked": "As Dana: a second connection with key, address and models, renamed, its key replaced, for chosen workspaces and for all, deleted; the list of allowed models, prices and limits; the page as it is for people who may not change it. Repaired: the page did not say that how chats run is the owner's to change. Not checked: a month that ends.",
       "commit": "bb977ae33",
-      "at": "2026-12-24T19:22:31.059Z"
+      "at": "2026-12-24T19:24:06.768Z"
     }
   },
   "unreachable": {},
