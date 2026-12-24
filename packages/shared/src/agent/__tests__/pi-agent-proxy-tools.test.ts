@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { ensureConfigDir } from '../../config/storage/config-file.ts'
 import { PiAgent } from '../pi-agent.ts'
+import { setSessionForSpecsAgent } from '../session-scoped-tool-callback-registry.ts'
 import type { BackendConfig } from '../backend/types.ts'
 import type { ProxyToolDef } from '../../mcp/mcp-pool.ts'
 
@@ -10,8 +11,8 @@ import type { ProxyToolDef } from '../../mcp/mcp-pool.ts'
 
 const tool = (name: string): ProxyToolDef => ({ name, description: name, inputSchema: { type: 'object', properties: {} } })
 
-function createAgent(agentProfile?: 'coding') {
-  let poolTools = [tool('mcp__linear__list_issues')]
+function createAgent(agentProfile?: 'coding', more: { runtime?: Record<string, unknown>; poolTools?: ProxyToolDef[]; alwaysLoaded?: boolean; model?: string } = {}) {
+  let poolTools = more.poolTools ?? [tool('mcp__linear__list_issues')]
   let enabledSources = new Set(['linear'])
   const config = {
     provider: 'pi',
@@ -19,7 +20,9 @@ function createAgent(agentProfile?: 'coding') {
     session: { id: 'pi-proxy-tools', workspaceRootPath: '/tmp/pi-proxy-tools-ws', createdAt: Date.now(), lastUsedAt: Date.now() },
     isHeadless: true,
     agentProfile,
-    mcpPool: { getProxyToolDefs: () => poolTools, getConnectedSlugs: () => [...enabledSources], isMcpSource: () => true },
+    ...(more.model ? { model: more.model } : {}),
+    ...(more.runtime ? { runtime: more.runtime } : {}),
+    mcpPool: { getProxyToolDefs: () => poolTools, getConnectedSlugs: () => [...enabledSources], isMcpSource: () => true, isAlwaysLoaded: () => more.alwaysLoaded === true },
   } as unknown as BackendConfig
   const agent = new PiAgent(config)
   const sent: Array<Record<string, unknown>> = []
@@ -31,6 +34,7 @@ function createAgent(agentProfile?: 'coding') {
     sync: () => (agent as any).syncProxyTools(),
     sets: () => sent.filter(message => message.type === 'register_tools').map(message => (message.tools as ProxyToolDef[]).map(t => t.name)),
     disabled: () => sent.filter(message => message.type === 'register_tools').map(message => message.disabledTools as string[]),
+    deferred: () => sent.filter(message => message.type === 'register_tools').map(message => (message.tools as ProxyToolDef[]).filter(t => t.deferred).map(t => t.name)),
     turnOff: () => { poolTools = []; enabledSources = new Set() },
   }
 }
@@ -89,5 +93,38 @@ describe('PiAgent proxy tools', () => {
     agent.setModeSlug('code')
     sync()
     expect(disabled()[2]).toEqual([])
+  })
+
+  it('an answer of the Specs agent gets what reads the code and the Specs tools, not the chat\'s own tools or a web search of its own', () => {
+    setSessionForSpecsAgent('pi-proxy-tools', true)
+    try {
+      const { sync, sets, disabled } = createAgent()
+      sync()
+      const names = sets()[0]!
+      expect(names).toContain('mcp__linear__list_issues')
+      expect(names).toContain('mcp__session__mermaid_validate')
+      for (const gone of ['create_artifact', 'new_parallel_tasks', 'spawn_session', 'browser_tool', 'source_oauth_trigger', 'switch_mode']) expect(names).not.toContain(`mcp__session__${gone}`)
+      expect(disabled()[0]).toEqual(expect.arrayContaining(['web_search', 'web_fetch']))
+    } finally {
+      setSessionForSpecsAgent('pi-proxy-tools', false)
+    }
+    const { sync, sets, disabled } = createAgent()
+    sync()
+    expect(sets()[0]).toContain('mcp__session__create_artifact')
+    expect(disabled()[0]).not.toContain('web_search')
+  })
+
+  it('measures a server\'s tools against the window of the connection\'s own model, so a small one keeps room to answer', () => {
+    // about 40,000 tokens of definitions: under a quarter of 200,000, over a quarter of the 131,072 of a custom endpoint
+    const poolTools = Array.from({ length: 40 }, (_, i) => ({ ...tool(`mcp__linear__tool_${i}`), description: 'x'.repeat(4_000) }))
+    const deferredWith = (runtime?: Record<string, unknown>) => {
+      const agent = createAgent(undefined, { poolTools, alwaysLoaded: true, model: 'house-model', runtime })
+      agent.sync()
+      return agent.deferred()[0]!.length
+    }
+    const customEndpoint = { api: 'openai-completions' }
+    expect(deferredWith()).toBe(0)
+    expect(deferredWith({ customEndpoint, customModels: ['house-model'] })).toBe(40)
+    expect(deferredWith({ customEndpoint, customModels: [{ id: 'house-model', contextWindow: 1_000_000 }] })).toBe(0)
   })
 })

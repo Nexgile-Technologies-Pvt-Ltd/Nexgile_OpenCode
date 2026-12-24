@@ -29,6 +29,8 @@ export {
   isThreadSession,
   setSessionUnwatched,
   isUnwatchedSession,
+  setSessionForSpecsAgent,
+  isSpecsAgentSession,
   setSessionVerbatim,
   isVerbatimSession,
   setSessionReadScope,

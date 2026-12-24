@@ -19,6 +19,30 @@
 import { NEXGILE_EDITION, TAA_OPENROUTER_IGNORED_PROVIDERS, isTaaRestrictedEndpointProvider, type NexgileEdition } from './taa.ts'
 
 // ============================================================
+// Custom endpoints
+// ============================================================
+
+/**
+ * The context window (tokens) of a custom endpoint's model whose connection does not say it: an address cannot be asked
+ * for it. The Pi subprocess registers such a model with it, and what is sent to the model is measured against it.
+ */
+export const CUSTOM_ENDPOINT_CONTEXT_WINDOW = 131_072
+
+/**
+ * The context window a model of this connection runs with: what the connection says of the model, the default of a
+ * custom endpoint, else what `known` (the model catalog) says; undefined for a model nobody knows.
+ */
+export function connectionModelContextWindow(
+  modelId: string,
+  connection: { customEndpoint?: unknown; customModels?: ReadonlyArray<string | { id: string; contextWindow?: number }> },
+  known: (modelId: string) => number | undefined,
+): number | undefined {
+  const listed = connection.customModels?.find(model => typeof model !== 'string' && model.id === modelId)
+  if (typeof listed === 'object' && listed.contextWindow) return listed.contextWindow
+  return connection.customEndpoint ? CUSTOM_ENDPOINT_CONTEXT_WINDOW : known(modelId)
+}
+
+// ============================================================
 // Types
 // ============================================================
 

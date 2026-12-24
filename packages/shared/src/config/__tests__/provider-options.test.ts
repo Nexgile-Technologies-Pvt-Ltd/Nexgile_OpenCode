@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'bun:test'
 import {
   BEDROCK_1M_CONTEXT_BETA,
+  CUSTOM_ENDPOINT_CONTEXT_WINDOW,
   applyProviderOptionsToPayload,
   bedrockAuthMethodOf,
   bedrockAuthTypeFor,
   bedrockInferencePrefix,
   bedrockRuntimeEndpoint,
+  connectionModelContextWindow,
   endpointRequestHeaders,
   isCodestralModel,
   isOllamaUrl,
@@ -181,5 +183,17 @@ describe('endpoint helpers', () => {
   it('recognizes Codestral models', () => {
     expect(isCodestralModel('codestral-latest')).toBe(true)
     expect(isCodestralModel('mistral-large-latest')).toBe(false)
+  })
+})
+
+describe('connectionModelContextWindow', () => {
+  const catalog = (id: string) => (id === 'gpt-known' ? 400_000 : undefined)
+  it('is what the connection says of the model, then the default of a custom endpoint, then the catalog', () => {
+    const customEndpoint = { api: 'openai-completions' }
+    expect(connectionModelContextWindow('house', { customEndpoint, customModels: [{ id: 'house', contextWindow: 32_000 }] }, catalog)).toBe(32_000)
+    expect(connectionModelContextWindow('house', { customEndpoint, customModels: ['house'] }, catalog)).toBe(CUSTOM_ENDPOINT_CONTEXT_WINDOW)
+    expect(connectionModelContextWindow('gpt-known', { customEndpoint, customModels: [{ id: 'gpt-known' }] }, catalog)).toBe(CUSTOM_ENDPOINT_CONTEXT_WINDOW)
+    expect(connectionModelContextWindow('gpt-known', {}, catalog)).toBe(400_000)
+    expect(connectionModelContextWindow('nobody-knows', {}, catalog)).toBeUndefined()
   })
 })

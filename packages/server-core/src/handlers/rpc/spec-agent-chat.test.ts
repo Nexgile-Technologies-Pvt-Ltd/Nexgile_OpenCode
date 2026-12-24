@@ -24,7 +24,7 @@ import { getCredentialManager } from '@nexgile/shared/credentials'
 import { readMcpServerSettings } from '@nexgile/shared/mcp-config/server-settings'
 import { getSourceCredentialManager, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
-import { getSessionReadScope, isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
+import { getSessionReadScope, isSpecsAgentSession, isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
 import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -639,13 +639,13 @@ describe('specs:agentChatSend', () => {
     const id = ids()
     const h = harness((t) => { setTimeout(() => t.finish('Done.'), 5) })
     const { sessionId } = (await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))) as SpecAgentChatStart
-    expect([isUnwatchedSession(sessionId), isVerbatimSession(sessionId)]).toEqual([true, true])
+    expect([isUnwatchedSession(sessionId), isVerbatimSession(sessionId), isSpecsAgentSession(sessionId)]).toEqual([true, true, true])
     expect((await h.ended(id.messageId)).kind).toBe('done')
-    expect([isUnwatchedSession(sessionId), isVerbatimSession(sessionId)]).toEqual([true, true])
+    expect([isUnwatchedSession(sessionId), isVerbatimSession(sessionId), isSpecsAgentSession(sessionId)]).toEqual([true, true, true])
     // idle: the session goes, and its marks with it
     await Bun.sleep(SHORT_IDLE + 200)
     expect(h.deleted).toContain(sessionId)
-    expect([isUnwatchedSession(sessionId), isVerbatimSession(sessionId)]).toEqual([false, false])
+    expect([isUnwatchedSession(sessionId), isVerbatimSession(sessionId), isSpecsAgentSession(sessionId)]).toEqual([false, false, false])
   })
 
   // RPO-7.2

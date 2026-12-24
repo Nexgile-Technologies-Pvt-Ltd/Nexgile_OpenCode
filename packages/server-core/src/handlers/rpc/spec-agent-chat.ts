@@ -48,7 +48,7 @@
 import { execFile } from 'child_process'
 import { existsSync, statSync } from 'fs'
 import { join } from 'path'
-import { setSessionReadScope, setSessionUnwatched, setSessionVerbatim, type SessionReadScope } from '@nexgile/shared/agent'
+import { setSessionForSpecsAgent, setSessionReadScope, setSessionUnwatched, setSessionVerbatim, type SessionReadScope } from '@nexgile/shared/agent'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getSessionPath } from '@nexgile/shared/sessions'
@@ -217,6 +217,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     if (chats.get(kept.chatId) === kept) chats.delete(kept.chatId)
     deps.codeReading?.release(readingSession(kept.chatId))
     setSessionUnwatched(kept.sessionId, false)
+    setSessionForSpecsAgent(kept.sessionId, false)
     setSessionVerbatim(kept.sessionId, false)
     setSessionReadScope(kept.sessionId, null)
     try {
@@ -316,6 +317,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       }
       // GRN-2: nobody watches the turn: the app's own question tools are not offered (the Specs ask_questions is)
       setSessionUnwatched(session.id, true)
+      setSessionForSpecsAgent(session.id, true)
       // AGT-4: the platform writes every message: its `[file:…]` markers reach the model as written
       setSessionVerbatim(session.id, true)
       kept = { chatId: req.chatId, workspaceRoot: root, sessionId: session.id, slug, llmConnection: req.llmConnection ?? null, model: req.model ?? null, idle: null, running: null, last: null }

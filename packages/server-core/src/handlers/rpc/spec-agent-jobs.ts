@@ -31,6 +31,7 @@
  * Logs carry the job id, session id, outcome, duration and cost; never the prompt, the reply or a token.
  */
 import { existsSync, statSync } from 'fs'
+import { setSessionForSpecsAgent } from '@nexgile/shared/agent'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import {
@@ -288,8 +289,10 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       throw err
     }
     const sessionId = session.id
+    setSessionForSpecsAgent(sessionId, true)
     if (canceledWhileStarting.has(req.jobId)) {
       await removeCheckout()
+      setSessionForSpecsAgent(sessionId, false)
       await sessions.deleteSession(sessionId).catch(() => {})
       await removeSource()
       throw canceled()
@@ -355,6 +358,7 @@ export function registerSpecAgentJobHandlers(server: RpcServer, deps: HandlerDep
       } catch (err) {
         log.warn(`SPECS_AGENT_JOB: job ${req.jobId} result not delivered: ${err instanceof Error ? err.name : 'error'}`)
       }
+      setSessionForSpecsAgent(sessionId, false)
       try {
         await sessions.deleteSession(sessionId)
       } catch (err) {

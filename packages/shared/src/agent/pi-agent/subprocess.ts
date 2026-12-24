@@ -18,13 +18,14 @@ import { loadProjectById, buildProjectPromptContext } from '../../projects/stora
 import type { ProjectPromptContext } from '../../projects/types.ts'
 import { getCredentialManager } from '../../credentials/manager.ts'
 import { getSessionToolProxyDefs } from '../backend/pi/session-tool-defs.ts'
-import { isThreadSession, isUnwatchedSession } from '../session-scoped-tool-callback-registry.ts'
+import { isSpecsAgentSession, isThreadSession, isUnwatchedSession } from '../session-scoped-tool-callback-registry.ts'
 import { SESSION_BACKEND_TOOL_NAMES, type SessionMemoryPolicy } from '@nexgile/session-tools-core'
 import type { McpClientPool, ProxyToolDef } from '../../mcp/mcp-pool.ts'
 import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
 import { isCanonicalBrowserToolName } from '../browser-tool-names.ts'
 import { estimateToolDefinitionTokens, getMcpToolSettings, MCP_ALWAYS_LOAD_SHARE, shouldDeferMcpTools, type McpToolSettings } from '../../mcp-config/tool-settings.ts'
 import { getModelContextWindow } from '../../config/models.ts'
+import { connectionModelContextWindow } from '../../config/provider-options.ts'
 import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../tool-script/names.ts'
 import { describeRunToolScript, RUN_TOOL_SCRIPT_INPUT_SCHEMA, type ScriptTool } from '../tool-script/run-tool-script.ts'
 import { join } from 'path'
@@ -424,6 +425,7 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
     forThread: isUnwatchedSession(this.config.session?.id),
     // Agent Teams' team_message / team_tasks: a team's members, and chats that can start one
     includeTeamTools: teamToolsOffered(this.config.session?.id, this.getMode()),
+    forSpecsAgent: isSpecsAgentSession(this.config.session?.id),
     // Memory tools follow the session's live memory policy (Off / Use only / Use and learn).
     memory: this.currentMemoryPolicy(),
   }, this.config.session?.id);
@@ -440,7 +442,8 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
   // (a mode limited to some MCP servers, only theirs: MCP-10)
   const mode = this.getMode();
   const serverNames = mcpServerNamesLookup(this.config.workspace.rootPath);
-  return piToolDefsFor(this, sessionToolDefs, name => isToolOfferedInMode(mode, name, serverNames));
+  const window = connectionModelContextWindow(this.getModel(), getBackendRuntime(this.config), getModelContextWindow);
+  return piToolDefsFor(this, sessionToolDefs, window, name => isToolOfferedInMode(mode, name, serverNames));
 }
 
 /**
@@ -451,9 +454,9 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
  *   `tool_search` (the Coding Agent defers MCP and browser tools together).
  * API sources' tools are not MCP tools: both settings leave them as they are.
  */
-function piToolDefsFor(agent: PiAgent, sessionToolDefs: ProxyToolDef[], offered: (name: string) => boolean): ProxyToolDef[] {
+function piToolDefsFor(agent: PiAgent, sessionToolDefs: ProxyToolDef[], window: number | undefined, offered: (name: string) => boolean): ProxyToolDef[] {
   const pool = agent.mcpPool ?? { getConnectedSlugs: () => [], isMcpSource: () => false, isAlwaysLoaded: () => false, getProxyToolDefs: () => [] };
-  return piMcpToolDefs(pool, getMcpToolSettings(), () => agent.toolScriptTools(), getModelContextWindow(agent.getModel()), sessionToolDefs, offered);
+  return piMcpToolDefs(pool, getMcpToolSettings(), () => agent.toolScriptTools(), window, sessionToolDefs, offered);
 }
 
 /**
@@ -505,8 +508,9 @@ export function piMcpToolDefs(
 export function syncProxyTools(this: PiAgent): void {
   if (!this.subprocess?.stdin?.writable) return;
   const tools = this.buildProxyToolDefs();
-  // Pi's own tools the session's mode leaves out (MSH-01)
-  const disabledTools = piDisabledToolsForMode(this.getMode());
+  // Pi's own tools the session's mode leaves out (MSH-01). The Specs agent searches the web with the Specs tools, which
+  // keep the organisation's switch and its limits.
+  const disabledTools = [...new Set([...piDisabledToolsForMode(this.getMode()), ...(isSpecsAgentSession(this.config.session?.id) ? ['web_search', 'web_fetch'] : [])])];
   const json = JSON.stringify([tools, disabledTools]);
   if (json === this.sentProxyTools) return;
   this.send({ type: 'register_tools', tools, disabledTools });

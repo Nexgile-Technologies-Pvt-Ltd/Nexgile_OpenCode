@@ -330,6 +330,8 @@ with its title and address. It is on in every new organisation.
   **Settings → AI → Web search for the agent**; everyone else sees whether it is on. The change is audited
   (`org.specs_web_search_changed`). While it is off, the agent says web search is turned off here. Operators also have
   the kill switch `specs.agent_web_search`.
+- **No second way**: the agent's session has no other web tool. A workspace chat's own web search and page reading are not
+  offered to it, so the switch, the limits and the rules above hold for every answer.
 - An automation's run never searches the web.
 
 ## What the agent may change

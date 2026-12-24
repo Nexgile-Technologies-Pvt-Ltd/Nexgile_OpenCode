@@ -2104,6 +2104,8 @@ export interface SessionToolFilterOptions {
   includeArtifacts?: boolean;
   /** Include `attempt_completion`. Defaults to TRUE: every chat ends its task with it, as in the Coding Agent (a sub-task's result goes back to the chat that delegated it). */
   includeAttemptCompletion?: boolean;
+  /** The session writes an answer of the Specs agent: only {@link SPECS_AGENT_APP_TOOLS} are offered. */
+  forSpecsAgent?: boolean;
   /**
    * The platform the tools run on: a tool that cannot run there ({@link PLATFORM_ONLY_TOOLS}) is not
    * offered. Visibility only: classification (safe-mode allow lists) leaves it unset.
@@ -2125,6 +2127,17 @@ export interface SessionToolFilterOptions {
 
 /** The tools that ask the repository's code graph. */
 export const CODE_GRAPH_TOOL_NAMES: ReadonlySet<string> = new Set(['nxgraph_explore', 'nxgraph_callers', 'nxgraph_callees', 'nxgraph_impact']);
+
+/**
+ * The app's tools an answer of the Specs agent is offered (`forSpecsAgent`): what reads the code or works something
+ * out. Its session is hidden, keeps to Explore mode and has the Specs tools for everything else. The chat's own tools
+ * (creations, sub-tasks, teams, the browser, a sign-in to a source) would show nobody anything or be refused, and
+ * their definitions alone took about 30,000 tokens of every request: on a model with a window of 128,000 tokens no
+ * room was left for an answer that reads code.
+ */
+export const SPECS_AGENT_APP_TOOLS: ReadonlySet<string> = new Set([
+  ...CODE_GRAPH_TOOL_NAMES, 'code_history', 'fetch_large_file', 'mermaid_validate', 'script_sandbox', 'call_llm',
+]);
 
 /** The tools that make, change or read artifacts and pages (ART-37: none is offered while artifacts are off). */
 export const ARTIFACT_SURFACE_TOOLS: ReadonlySet<string> = new Set([
@@ -2187,6 +2200,9 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (options?.forThread && NOT_FOR_THREADS_TOOLS.has(def.name)) {
+      return false;
+    }
+    if (options?.forSpecsAgent && !SPECS_AGENT_APP_TOOLS.has(def.name)) {
       return false;
     }
     if (!options?.includeTeamTools && TEAM_TOOLS.has(def.name)) {

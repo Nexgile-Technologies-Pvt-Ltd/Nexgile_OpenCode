@@ -15,6 +15,7 @@ import {
   NOT_FOR_THREADS_TOOLS,
   TEAM_TOOLS,
   ARTIFACT_SURFACE_TOOLS,
+  SPECS_AGENT_APP_TOOLS,
 } from './tool-defs.ts';
 import { ARTIFACT_TOOL_NAMES } from '@nexgile/core/types';
 
@@ -31,6 +32,14 @@ describe('session tool filtering helpers', () => {
     const names = defs.map(d => d.name);
 
     expect(names.includes('send_developer_feedback')).toBe(true);
+  });
+
+  it('offers an answer of the Specs agent only what reads the code or works something out, each tool behind its own switch', () => {
+    const everything = { includeCodeGraph: true, includeCodeHistory: true, includeLargeFiles: true, includeTeamTools: true, includeBrowser: true, platform: 'linux' as const };
+    expect(getSessionToolNames({ ...everything, forSpecsAgent: true })).toEqual(new Set(SPECS_AGENT_APP_TOOLS));
+    expect([...getSessionToolNames({ forSpecsAgent: true, platform: 'linux' })].sort()).toEqual(['call_llm', 'mermaid_validate', 'script_sandbox']);
+    const blocked = getSessionSafeBlockedToolNames();
+    for (const name of SPECS_AGENT_APP_TOOLS) expect(blocked.has(name)).toBe(false);
   });
 
   it('hides the decide tool unless includeDecide is true', () => {

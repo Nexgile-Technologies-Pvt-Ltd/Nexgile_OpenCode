@@ -1,4 +1,4 @@
-import { endpointRequestHeaders } from '../../shared/src/config/provider-options.ts'
+import { CUSTOM_ENDPOINT_CONTEXT_WINDOW, endpointRequestHeaders } from '../../shared/src/config/provider-options.ts'
 
 export type CustomEndpointInput = 'text' | 'image'
 
@@ -134,7 +134,7 @@ export function buildCustomEndpointModelDef(
       cacheRead: cost?.cacheRead ?? 0,
       cacheWrite: cost?.cacheWrite ?? 0,
     },
-    contextWindow: overrides?.contextWindow ?? 131_072,
+    contextWindow: overrides?.contextWindow ?? CUSTOM_ENDPOINT_CONTEXT_WINDOW,
     maxTokens: resolveMaxTokens(defaults?.maxTokens ?? overrides?.maxTokens),
     ...(api === 'openai-completions' ? { compat: { supportsStore: false } } : {}),
   }

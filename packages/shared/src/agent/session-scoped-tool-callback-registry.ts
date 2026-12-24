@@ -257,6 +257,22 @@ export function isUnwatchedSession(sessionId: string | undefined): boolean {
   return isThreadSession(sessionId) || (!!sessionId && unwatchedSessions.has(sessionId));
 }
 
+// Sessions that write an answer of the Specs agent (Ask the agent's chat turns and the Specs agent's jobs): they are
+// offered the Specs tools and what reads the code, not the chat's own tools (`SPECS_AGENT_APP_TOOLS`), and search the
+// web with the Specs tools `search_web` and `read_web_page` only, which keep the project's rules and count.
+const specsAgentSessions = new Set<string>();
+
+/** Marks a session as one that writes answers of the Specs agent, or clears the mark. */
+export function setSessionForSpecsAgent(sessionId: string, forSpecsAgent: boolean): void {
+  if (forSpecsAgent) specsAgentSessions.add(sessionId);
+  else specsAgentSessions.delete(sessionId);
+}
+
+/** Whether the session writes answers of the Specs agent (`setSessionForSpecsAgent`). */
+export function isSpecsAgentSession(sessionId: string | undefined): boolean {
+  return !!sessionId && specsAgentSessions.has(sessionId);
+}
+
 // AGT-4: sessions whose messages the platform writes (Ask the agent's chat turns and automations, the test agent's
 // runs): a message reaches the model as written. Its `[file:…]` and `[folder:…]` are the platform's own markers (an
 // attachment to cite, a code link such as `#[[file:src/a.ts]]` in a document or a skill), not files of the runner's

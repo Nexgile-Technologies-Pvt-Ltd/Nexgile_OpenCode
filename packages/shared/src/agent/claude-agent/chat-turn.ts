@@ -19,7 +19,7 @@ import { debug } from '../../utils/debug.ts'
 import { guardLargeResult } from '../../utils/large-response.ts'
 import { SourceActivationDrainController } from '../source-activation-drain.ts'
 import { getSessionScopedTools } from '../session-scoped-tools.ts'
-import { isThreadSession, isUnwatchedSession } from '../session-scoped-tool-callback-registry.ts'
+import { isSpecsAgentSession, isThreadSession, isUnwatchedSession } from '../session-scoped-tool-callback-registry.ts'
 import { teamToolsOffered } from '../../modes/agent-teams/offer.ts'
 import type { SdkAutomationCallback, SdkAutomationCallbackMatcher } from '../../automations/index.ts'
 import { getPermissionMode, getPermissionModeDiagnostics, blockWithReason } from '../mode-manager.ts'
@@ -168,6 +168,8 @@ export async function* chatTurn(
         if (!disallowedTools.includes(name)) disallowedTools.push(name);
       }
     }
+    // The Specs agent searches the web with the Specs tools, which keep the organisation's switch and its limits
+    if (isSpecsAgentSession(sessionId)) disallowedTools.push('WebSearch', 'WebFetch');
 
     // Build MCP servers config
     // Mini agents: only session tools (config_validate) to minimize token usage
@@ -213,6 +215,7 @@ export async function* chatTurn(
         forThread: isUnwatchedSession(sessionId),
         // Agent Teams' team_message / team_tasks: a team's members, and chats that can start one
         includeTeamTools: teamToolsOffered(sessionId, sessionMode),
+        forSpecsAgent: isSpecsAgentSession(sessionId),
       }),
       // Per-source proxy servers from centralized MCP pool (MCP + API sources)
       // Each source gets its own SDK server keyed by slug (e.g., 'linear', 'github', 'gmail')
