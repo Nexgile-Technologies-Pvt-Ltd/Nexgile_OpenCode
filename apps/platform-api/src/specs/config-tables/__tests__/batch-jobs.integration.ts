@@ -305,7 +305,7 @@ describe('beside the code', () => {
   test('what the machine cannot say is said, and an answer that is something else is none', async () => {
     const { table } = await createPlan()
     for (const [answer, state] of [
-      [{ state: 'building', phase: 'files', current: 3, total: 9 }, { state: 'building', current: 3, total: 9 }],
+      [{ state: 'building', phase: 'parsing', current: 3, total: 9 }, { state: 'building', current: 3, total: 9 }],
       [{ state: 'failed', code: 'too_large' }, { state: 'no_graph', reason: 'too_large' }],
       [{ state: 'error', code: 'timeout' }, { state: 'unavailable', reason: 'timeout' }],
       [{ state: 'answered', jobs: 'many' }, { state: 'unavailable', reason: 'no_answer' }],

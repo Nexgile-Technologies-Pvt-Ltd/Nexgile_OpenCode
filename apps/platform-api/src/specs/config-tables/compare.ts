@@ -2,8 +2,8 @@
  * DBR-2: which columns tell the rows of a configuration table apart, and what is different between two exports of it.
  * Pure. Names of columns are compared without regard to capitals: another tool may write them in another way.
  *
- * Two values are the same when their text is, or when both are the same plain number (`5000` and `5000.00`): a workbook
- * shows a number as its cell is formatted. The values of the key are compared as text, since `007` is not `7`.
+ * Two values are the same when their text is, or when both are the same plain number (`5000`, `5000.00` and `5.000,00`): a
+ * workbook shows a number as its cell is formatted, and another tool in the way of its country. The values of the key are compared as text, since `007` is not `7`.
  */
 import type { ConfigTableChange } from '@nexgile/platform-client'
 import { CONFIG_TABLE_LIMITS } from '@nexgile/platform-client'
@@ -23,8 +23,24 @@ export const columnAt = (columns: readonly string[], name: string): number => {
 }
 
 const NUMBER = /^(-?)(0|[1-9]\d*)(?:\.(\d+))?$/
+const GROUPED = /^(-?[1-9]\d{0,2}(?:([., \u00a0\u202f'’])\d{3})(?:\2\d{3})*)(?:([.,])(\d+))?$/
+/** `500,00`: no thousands, which have three digits, and no list of two values. */
+const COMMA_ZEROS = /^(-?(?:0|[1-9]\d*)),(?:0{1,2}|0{4,})$/
+
+/** A number that can be read in one way only, without its thousands separators and with a point. `1,5` and `1,500` stay: they can be read in two. */
+function withPoint(text: string): string {
+  const zeros = COMMA_ZEROS.exec(text)
+  if (zeros) return zeros[1]!
+  const found = GROUPED.exec(text)
+  if (!found) return text
+  const [, whole, separator, point, decimals] = found
+  const groups = whole!.split(separator!).length - 1
+  if (point === separator || (point === undefined && groups === 1 && /[.,]/.test(separator!))) return text
+  return whole!.replaceAll(separator!, '') + (decimals ? `.${decimals}` : '')
+}
+
 function plainNumber(text: string): string | null {
-  const found = NUMBER.exec(text)
+  const found = NUMBER.exec(withPoint(text))
   if (!found) return null
   const decimals = (found[3] ?? '').replace(/0+$/, '')
   const number = `${found[2]}${decimals ? `.${decimals}` : ''}`

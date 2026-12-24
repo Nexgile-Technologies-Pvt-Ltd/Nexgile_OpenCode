@@ -55,8 +55,10 @@ export const readConfigTablesTool = defineSpecsTool(
   'read_config_tables',
   async (deps, input, ctx): Promise<{ result: SpecsMcpToolOutput<'read_config_tables'>; text: string }> => {
     requireScope(ctx, 'project.view')
-    const orgs = (await organisationsOf(deps, ctx, input.organisation)).filter((o) => configTablesToolOn(deps, ctx, o.id))
-    if (orgs.length === 0) throw new McpToolFailure('feature_disabled', CONFIG_TABLES_OFF, { flag: CONFIG_TABLES_FLAG })
+    const all = await organisationsOf(deps, ctx, input.organisation)
+    const orgs = all.filter((o) => configTablesToolOn(deps, ctx, o.id))
+    // somebody who is in no organisation here (any more) finds nothing, whatever is switched on
+    if (orgs.length === 0 && all.length > 0) throw new McpToolFailure('feature_disabled', CONFIG_TABLES_OFF, { flag: CONFIG_TABLES_FLAG })
     const found = await findOne(deps, ctx, orgs, 'read_config_tables', `The project ${input.project}`, (tx) => findVisibleProject(deps, tx, ctx.actor, input.project))
     const { id: projectId, key: project } = found.hit
     const { userId } = ctx.principal

@@ -160,8 +160,8 @@ describe('what is different between two exports', () => {
   })
 
   test('5000 and 5000.00 are one value; 007 and 7, a date and a word are not', () => {
-    for (const [a, b] of [['5000', '5000.00'], ['0', '-0.0'], ['1.50', '1.5'], ['x', 'x']] as const) expect([a, b, sameValue(a, b)]).toEqual([a, b, true])
-    for (const [a, b] of [['007', '7'], ['5000', '5001'], ['1,5', '1.5'], ['x', 'X'], ['', '0'], ['99999999999999999999', '99999999999999999998']] as const) expect([a, b, sameValue(a, b)]).toEqual([a, b, false])
+    for (const [a, b] of [['5000', '5000.00'], ['0', '-0.0'], ['1.50', '1.5'], ['x', 'x'], ['5.000,00', '5000.00'], ['5,000.50', '5.000,5'], ['1.000.000', '1000000'], ['-1 000', '-1000'], ["12'500", '12500'], ['500,00', '500'], ['0,00', '0']] as const) expect([a, b, sameValue(a, b)]).toEqual([a, b, true])
+    for (const [a, b] of [['007', '7'], ['5000', '5001'], ['1,5', '1.5'], ['1,500', '1500'], ['1.500', '1500'], ['1.000.000', '1.000,000'], ['10.0.0.1', '10001'], ['5.000,00', '50000'], ['x', 'X'], ['', '0'], ['99999999999999999999', '99999999999999999998']] as const) expect([a, b, sameValue(a, b)]).toEqual([a, b, false])
   })
 
   test('counts all, names the first 200', () => {

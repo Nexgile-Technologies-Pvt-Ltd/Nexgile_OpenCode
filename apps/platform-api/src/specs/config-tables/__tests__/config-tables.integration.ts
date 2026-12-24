@@ -240,6 +240,15 @@ describe('another export', () => {
     expect((await detail(table.id)).table.columns).toEqual(['NOTE', 'MAX_AMOUNT', 'COUNTRY', 'CUSTOMER_TYPE'])
   })
 
+  test('a requirement that rests on two cells of the table is one requirement to check', async () => {
+    const { table, doc } = await rested()
+    await rest(doc, table.id, ['NEW', 'DE'], 'NOTE')
+    const both = limitsWith({ 'NEW DE': AMOUNT }).map((row) => (row[0] === 'NEW' && row[1] === 'DE' ? [...row.slice(0, 3), 'another note'] : row))
+    // 1.1 and 1.4 rest on the amount, 1.3 on the note, and 1.1 on that too
+    expect(await imported(table.id, both, 1)).toMatchObject({ sourcesChanged: 3, table: { sources: 4, toCheck: 3 } })
+    expect((await toCheck()).counts.all).toBe(4)
+  })
+
   test('changed back it is as it was; two steps are compared with what the rule rests on', async () => {
     const { table, doc } = await rested()
     await imported(table.id, limitsWith({ 'NEW DE': '6000' }), 1)
