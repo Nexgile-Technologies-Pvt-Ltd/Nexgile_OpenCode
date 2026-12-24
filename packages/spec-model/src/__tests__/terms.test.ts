@@ -97,6 +97,9 @@ describe('words the list says not to use', () => {
     expect(replacementFor('Customer', 'client', 'en', 'client')).toBe('Customer');
     expect(replacementFor('SKU', 'products', 'en', 'Product')).toBe('SKUs');
     expect(replacementFor('party', 'Clients', 'en', 'client')).toBe('Parties');
+    expect(replacementFor('cardholder', 'CUSTOMERS', 'en', 'customer')).toBe('CARDHOLDERS');
+    expect(replacementFor('cardholder', "CUSTOMER'S", 'en', 'customer')).toBe("CARDHOLDER'S");
+    expect(replacementFor('payment provider', 'PSP', 'en', 'PSP')).toBe('Payment provider');
   });
 
   test('a word with marks of its own is found as it is written', () => {

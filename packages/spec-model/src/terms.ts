@@ -379,12 +379,14 @@ export function replacementFor(term: string, found: string, language: TermLangua
   let out = term;
   if (language !== 'de' && capitalised(listed) && !capitalised(found) && /^\p{Lu}[\p{Ll}\p{M}]+(?:$|\s)/u.test(term)) out = out.charAt(0).toLowerCase() + out.slice(1);
   if (language === 'en') {
-    const possessive = /['’]s?$/.exec(found)?.[0] ?? '';
+    const possessive = /['’]s?$/i.exec(found)?.[0] ?? '';
     const word = possessive ? found.slice(0, -possessive.length) : found;
     const plural = !possessive && word.length > listed.length && /s$/i.test(word) && !/s$/i.test(term);
     if (plural) out = /(?:[xz]|ch|sh)$/i.test(out) ? `${out}es` : /[^aeiou]y$/i.test(out) ? `${out.slice(0, -1)}ies` : `${out}s`;
     out += possessive;
   }
+  // words written in capitals throughout, as in a heading, stay so; a list that writes its word so means an abbreviation
+  if (allCapitals(found) && !allCapitals(listed)) return out.toUpperCase();
   // a German noun keeps its capital; elsewhere the word starts as the one it replaces
   if (capitalised(found) && !capitalised(out)) return out.charAt(0).toUpperCase() + out.slice(1);
   return out;
