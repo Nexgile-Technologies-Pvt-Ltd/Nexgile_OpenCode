@@ -71,15 +71,17 @@ const JAVA_TRUST_STORE = '/etc/ssl/certs/java-cacerts.p12'
 /**
  * One more layer on the runner image, for a cloud session only: a proxy opens every HTTPS connection of its containers
  * and signs it with a certificate of its own, so without that certificate a workspace here can download nothing, neither
- * a package nor a tool, where a real one can. Java has a list of its own, so it gets the same certificates as a file.
+ * a package nor a tool, where a real one can. Python looks for the list under a name of its own, uv reads the system's list only when
+ * told to, and Java has one of its own, so it gets the same certificates as a file.
  */
 export const proxyCaDockerfile = (image: string, caHash: string): string => `FROM ${image}
 USER 0:0
 COPY proxy-ca.crt /tmp/proxy-ca.crt
 RUN cat /tmp/proxy-ca.crt >> /etc/ssl/certs/ca-certificates.crt && rm /tmp/proxy-ca.crt \\
  && openssl pkcs12 -export -nokeys -jdktrust anyExtendedKeyUsage -in /etc/ssl/certs/ca-certificates.crt -out ${JAVA_TRUST_STORE} -passout pass:changeit \\
- && chmod 0644 ${JAVA_TRUST_STORE}
-ENV NODE_USE_SYSTEM_CA=1
+ && chmod 0644 ${JAVA_TRUST_STORE} \\
+ && ln -sf certs/ca-certificates.crt /etc/ssl/cert.pem
+ENV NODE_USE_SYSTEM_CA=1 UV_NATIVE_TLS=1
 ENV JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=${JAVA_TRUST_STORE} -Djavax.net.ssl.trustStoreType=PKCS12 -Djavax.net.ssl.trustStorePassword=changeit"
 LABEL ${PROXY_CA_LABEL}=${caHash}
 USER 10001:10001

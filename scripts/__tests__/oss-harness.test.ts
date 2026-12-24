@@ -252,6 +252,8 @@ describe('the runner image', () => {
     expect(lines).toContain('LABEL nexgile.harness.proxy-ca=abc')
     // Java has its own list of certificates: without this one no Gradle and no Maven downloads anything
     expect(lines.find(line => line.startsWith('ENV JAVA_TOOL_OPTIONS='))).toContain('-Djavax.net.ssl.trustStore=/etc/ssl/certs/java-cacerts.p12')
+    // Python looks here, or in a folder of single files: without this one `pip install` finds no package at all
+    expect(lines).toContain(' && ln -sf certs/ca-certificates.crt /etc/ssl/cert.pem')
     expect(lines.at(-1)).toBe('USER 10001:10001')
   })
 })
