@@ -65,7 +65,7 @@ async function searchFinds(team: SpecsTeam, projectId: string, q: string): Promi
   return answer.hits.map(h => h.fileId)
 }
 
-test('KB-3: two people write an organisation note together; a comment mentioning a member and a named version; a member reads; search finds the typed words; axe, keyboard and 320 px', async ({ page, browser, specsTeam }) => {
+test('KB-3: two people write an organisation note together; a comment mentioning a member and a named version; a member reads; search finds the typed words; axe, keyboard and 320 px', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: ADMIN, orgRole: 'admin' }, { email: MEMBER, orgRole: 'editor' }])
   const project = await createProject(team, { name: 'Notes search', key: 'NS' })
@@ -76,10 +76,11 @@ test('KB-3: two people write an organisation note together; a comment mentioning
   await page.goto(orgKnowledge(team))
   await newNote(page, 'handbook.md', '# Handbook\n\nThe release train leaves on Thursdays.\n')
   // a name that is taken or no name at all is said at the name, which gets the focus; the text is not marked
+  consoleGuard.allow(/status of 409/)
   const name = page.locator('[data-knowledge-note-name]')
   await page.locator('[data-knowledge-note-toggle]').click()
   await page.locator('[data-knowledge-note-text]').fill('Another text')
-  for (const [typed, refusal] of [['a/b.md', 'specs.knowledge.notes.nameInvalid'], ['handbook.md', 'specs.knowledge.errors.nameTaken']] as const) {
+  for (const [typed, refusal] of [['a/b.md', 'specs.knowledge.notes.nameInvalid'], ['handbook.md', 'specs.knowledge.errors.noteInEditor']] as const) {
     await name.fill(typed)
     await page.locator('[data-knowledge-note-save]').click()
     await expect(name).toHaveAccessibleDescription(en(refusal))

@@ -6,9 +6,11 @@
 import { describe, expect, test } from 'bun:test'
 import { specSchema } from '@nexgile/spec-editor'
 import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
-import { EditorState, TextSelection } from '@tiptap/pm/state'
+import { Slice } from '@tiptap/pm/model'
+import { AllSelection, EditorState, TextSelection } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 import { parseSpecMarkdown } from '@nexgile/spec-editor'
-import { caretInOwnBlock, renderSelection, withoutImages } from '../extensions'
+import { caretInOwnBlock, pasteGuardPlugin, renderSelection, withoutImages } from '../extensions'
 import { cleanMetaValue, metaChipParts } from '../nodes/SpecMetaChip'
 import { taskItemParts, taskStateName } from '../nodes/SpecTaskItemView'
 import { TEXT_BLOCK_LABELS } from '../nodes/RawBlockView'
@@ -77,6 +79,28 @@ describe('a paste', () => {
     let images = 0
     kept.forEach(node => node.descendants(child => void (child.type.name === 'image' && images++)))
     expect(images).toBe(0)
+  })
+
+  test('a picture of a document stays: an uploaded one, one copied or cut on this page, and all that is moved with the mouse', () => {
+    const ORG = '0192d4e0-7b1a-7c3e-9f42-3a5b8c1d2e4f'
+    const uploaded = (org: string) => `/api/v1/orgs/${org}/attachments/0192d4e0-7b1a-7c3e-9f42-3a5b8c1d2e50`
+    const other = uploaded('0192d4e0-7b1a-7c3e-9f42-3a5b8c1d2e51')
+    const schema = specSchema('requirements')
+    const doc = (...addresses: string[]) => schema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: addresses.map(src => ({ type: 'image', attrs: { src, alt: '' } })) }] })
+    const props = pasteGuardPlugin(undefined, 'requirements', ORG).props
+    const view = (over: object) => over as unknown as EditorView
+    const pasted = (addresses: string[], over: object = { dragging: null }) => {
+      const kept: string[] = []
+      const slice = props.transformPasted!.call(undefined as never, new Slice(doc(...addresses).content, 0, 0), view(over), false)
+      slice.content.descendants(node => void (node.type.name === 'image' && kept.push(String(node.attrs.src))))
+      return kept
+    }
+    const plan = 'https://pictures.test/plan.png'
+    expect(pasted([uploaded(ORG), plan, other])).toEqual([uploaded(ORG)])
+    expect(pasted([plan, other], { dragging: { slice: null, move: true } })).toEqual([plan, other])
+    const state = EditorState.create({ doc: doc(plan) })
+    props.handleDOMEvents!.cut!.call(undefined as never, view({ state: state.apply(state.tr.setSelection(new AllSelection(state.doc))) }), {} as ClipboardEvent)
+    expect(pasted([plan, other])).toEqual([plan])
   })
 })
 

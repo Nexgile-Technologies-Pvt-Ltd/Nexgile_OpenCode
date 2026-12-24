@@ -47,6 +47,7 @@ import { columnResizing, columnResizingPluginKey, TableView } from '@tiptap/pm/t
 import { Decoration, DecorationSet, type EditorView, type ViewMutationRecord } from '@tiptap/pm/view'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
+import { parseAttachmentUrl } from '@nexgile/platform-client'
 import { documentByteLimit, kindHasFrontMatter, kindHasLanguageOnly, kindIsSource, N, SPEC_COLLAB_FIELD, serializeSpecDoc, SpecDocumentEdgeKeys, specEditorExtensions, specTableEditing, utf8Length, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { SpecHints } from './hints'
 import { createListLineView, createMetaChipView, startMetaEdit } from './nodes/SpecMetaChip'
@@ -276,15 +277,27 @@ function duplicateIdsPlugin(t: Translate): Plugin<DecorationSet> {
   })
 }
 
-/** Removes image nodes from a pasted or dropped slice (a spec's text has no pasted images). */
-export function withoutImages(fragment: Fragment): Fragment {
+/** Removes the image nodes of a pasted or dropped slice, all but those whose address `keep` takes. */
+export function withoutImages(fragment: Fragment, keep: (src: string) => boolean = () => false): Fragment {
   const nodes: ProseMirrorNode[] = []
   fragment.forEach(node => {
-    if (node.type.name === N.image) return
-    nodes.push(node.isLeaf ? node : node.copy(withoutImages(node.content)))
+    if (node.type.name === N.image && !keep(String(node.attrs.src))) return
+    nodes.push(node.isLeaf ? node : node.copy(withoutImages(node.content, keep)))
   })
   return Fragment.fromArray(nodes)
 }
+
+/** The addresses of the pictures in a selection. */
+function pictureAddresses(state: EditorState): string[] {
+  const addresses: string[] = []
+  state.selection.content().content.descendants(node => {
+    if (node.type.name === N.image) addresses.push(String(node.attrs.src))
+  })
+  return addresses
+}
+
+/** The addresses of the pictures that were copied or cut in a document of this page. */
+const copiedPictures = new Set<string>()
 
 /** The document's size as stored (its Markdown); a document the codec cannot write counts its text. */
 function documentBytes(doc: ProseMirrorNode): number {
@@ -297,11 +310,22 @@ function documentBytes(doc: ProseMirrorNode): number {
 
 const pasteGuardKey = new PluginKey('specPasteGuard')
 
-function pasteGuardPlugin(onRefused: SpecEditorSetup['onRefused'], kind: SpecDocumentKind, uploads: boolean): Plugin {
+/**
+ * Refuses a paste that is too large, and leaves out the pictures of a paste that are only an address elsewhere. A
+ * picture of a document stays: its address is all a document holds of it (an uploaded one, `orgId`'s; any other one
+ * that was copied or cut on this page), and a selection moved with the mouse keeps all it has.
+ */
+export function pasteGuardPlugin(onRefused: SpecEditorSetup['onRefused'], kind: SpecDocumentKind, orgId?: string): Plugin {
+  const keep = (src: string) => copiedPictures.has(src) || (orgId !== undefined && parseAttachmentUrl(src)?.orgId === orgId)
+  const remember = (view: EditorView) => {
+    for (const src of pictureAddresses(view.state)) copiedPictures.add(src)
+    return false
+  }
   return new Plugin({
     key: pasteGuardKey,
     props: {
-      transformPasted: slice => new Slice(withoutImages(slice.content), slice.openStart, slice.openEnd),
+      handleDOMEvents: { copy: remember, cut: remember },
+      transformPasted: (slice, view) => (view.dragging ? slice : new Slice(withoutImages(slice.content, keep), slice.openStart, slice.openEnd)),
       handlePaste(view, event, slice) {
         const plain = event.clipboardData?.getData('text/plain') ?? ''
         const text = slice.content.textBetween(0, slice.content.size, '\n', ' ')
@@ -309,7 +333,7 @@ function pasteGuardPlugin(onRefused: SpecEditorSetup['onRefused'], kind: SpecDoc
         if (pasteRefusal(pasted, documentBytes(view.state.doc), documentByteLimit(kind), pasteByteLimit(kind)) === null) {
           // a picture alone comes as a file ("Copy image"); pictures among text come as addresses only
           const html = event.clipboardData?.getData('text/html') ?? ''
-          if (html && picturesLeftOut(html) > 0 && ((event.clipboardData?.files.length ?? 0) === 0 || htmlHasText(html))) onRefused?.('picturesLeftOut')
+          if (html && picturesLeftOut(html, keep) > 0 && ((event.clipboardData?.files.length ?? 0) === 0 || htmlHasText(html))) onRefused?.('picturesLeftOut')
           return false
         }
         onRefused?.('pasteTooLarge')
@@ -317,7 +341,7 @@ function pasteGuardPlugin(onRefused: SpecEditorSetup['onRefused'], kind: SpecDoc
       },
       handleDrop(_view, event) {
         // files are not part of a spec's text: images go to the upload plugin when there is one, the rest is ignored
-        return !uploads && (event.dataTransfer?.files?.length ?? 0) > 0
+        return orgId === undefined && (event.dataTransfer?.files?.length ?? 0) > 0
       },
     },
   })
@@ -462,7 +486,7 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         searchHighlightPlugin(),
         ...(kindHasFrontMatter(setup.kind) ? [frontMatterGuardPlugin(() => setup.onRefused?.('frontMatter'))] : []),
         pastedHtmlPlugin(),
-        pasteGuardPlugin(setup.onRefused, setup.kind, setup.attachments !== undefined),
+        pasteGuardPlugin(setup.onRefused, setup.kind, setup.attachments?.orgId),
         // after the guard: a paste too large is refused before any image of it is uploaded
         ...(setup.attachments ? [imageUploadsPlugin({ ...setup.attachments, t: setup.t, ...(setup.attachments.onMessage ? { onMessage: setup.attachments.onMessage } : {}) })] : []),
         // EDT-5: Markdown and code pasted from an editor, and Ctrl+Shift+V; after the guard and the image uploads
@@ -503,7 +527,7 @@ const SourceBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefused'
       return [
         checkDecorationsPlugin(),
         searchHighlightPlugin(),
-        pasteGuardPlugin(setup.onRefused, setup.kind, false),
+        pasteGuardPlugin(setup.onRefused, setup.kind),
         editableMirrorPlugin(),
         ownBlockCaretPlugin(),
         new Plugin({ props: { domParser: new LineBreaksAsText(this.editor.schema) } }),

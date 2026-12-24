@@ -166,8 +166,8 @@ In Editing (EDT-5):
 - **Pictures in pasted text** (at most 100 at once) go where they stood, when the program puts them on the clipboard. Word and most web
   pages put only their addresses there: the text is pasted without them, and the editor says so. Copy such a picture by itself. A
   spreadsheet or Word also puts a picture of the copied cells or text there: the cells or the text are pasted, never that picture.
-- **What is cut or copied in the editor** pastes as it was: a task keeps its box, its number, its place in the list and its details, and a
-  block of code its language.
+- **What is cut or copied in the editor** pastes as it was: a task keeps its box, its number, its place in the list and its details, a
+  block of code its language, and the text its pictures.
 - **Everything at once.** Ctrl+A in a document with front matter selects all of the text after it, so your own text, pasted over a
   template, takes the template's place and the front matter stays. A section selected from its heading on is replaced with its heading.
 - In a code block, raw block or front matter a paste is always the code's text, in a table cell it is one line of the

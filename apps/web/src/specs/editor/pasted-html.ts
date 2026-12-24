@@ -168,13 +168,14 @@ export function htmlHasText(html: string): boolean {
 
 /**
  * The pictures of pasted HTML that are only an address: of a web page, or of a file on the person's machine (Word, a
- * PDF reader). The editor is not given their bytes. One without an address or of one pixel (a page's counter) is none.
+ * PDF reader). The editor is not given their bytes. One without an address or of one pixel (a page's counter) is none,
+ * nor is one whose address stays in the text (`keep`: a picture of a document).
  */
-export function picturesLeftOut(html: string): number {
+export function picturesLeftOut(html: string, keep: (src: string) => boolean = () => false): number {
   let count = 0
   for (const [tag] of html.matchAll(IMG)) {
     const src = attributeOf(tag, 'src')
-    if (!src || /^data:/i.test(src) || EMOJI_ALT.test(attributeOf(tag, 'alt'))) continue
+    if (!src || /^data:/i.test(src) || keep(src) || EMOJI_ALT.test(attributeOf(tag, 'alt'))) continue
     if (['width', 'height'].some(side => /^[01](?:px)?$/.test(attributeOf(tag, side)))) continue
     count += 1
   }

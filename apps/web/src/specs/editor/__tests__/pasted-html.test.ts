@@ -80,4 +80,5 @@ test('the pictures of which only the address came: not emoji, not counters, not 
   const html = '<p><img src="file:///C:/Users/x/image001.png" width=600><img src=\'https://x.test/a.png\'><img src="data:image/png;base64,AAAA"><img alt="🚀" src="https://x.test/r.png"><img src="https://x.test/c.gif" width="1" height="1"><img alt="none"></p>'
   expect(picturesLeftOut(html)).toBe(2)
   expect(picturesLeftOut('<p>text</p>')).toBe(0)
+  expect(picturesLeftOut(html, () => true)).toBe(0)
 })
