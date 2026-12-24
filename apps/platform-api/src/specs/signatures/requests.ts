@@ -86,16 +86,15 @@ export function signingState(row: Pick<RequestRow, 'createdAt' | 'expiresAt' | '
   return now >= signBy ? is('sign_in') : { state: 'ready', signBy: new Date(signBy) }
 }
 
-/** The address that asks the person to sign in again, the way they signed in to this session, and brings them back. */
-export async function signInAgainUrl(tx: OrgTx, { identityProviderId, signInWay }: { identityProviderId: string | null; signInWay: SessionInfo['signInWay'] }, returnTo: string): Promise<string> {
+/**
+ * The address that asks the person to sign in again, the way they signed in to this session, and brings them back. The single
+ * sign-on is the one of their account: it can belong to another organisation than the spec does.
+ */
+export function signInAgainUrl({ signInWay, signInOrgSlug }: Pick<SessionInfo, 'signInWay' | 'signInOrgSlug'>, returnTo: string): string {
   // our own page asks for a code, which is new each time
   if (signInWay === 'email_code') return `/sign-in?${new URLSearchParams({ returnTo, again: '1' }).toString()}`
   const query = new URLSearchParams({ prompt: 'login', maxAge: '0', returnTo })
-  const [org] = identityProviderId
-    ? await tx.named('specs.signing.provider')<{ slug: string }>`
-        select o.slug from org_identity_providers p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${identityProviderId} and p.state = 'active'`
-    : []
-  return `${org ? `/api/v1/auth/sso/${encodeURIComponent(org.slug)}` : '/api/v1/auth/sign-in'}?${query.toString()}`
+  return `${signInOrgSlug ? `/api/v1/auth/sso/${encodeURIComponent(signInOrgSlug)}` : '/api/v1/auth/sign-in'}?${query.toString()}`
 }
 
 /** `returnTo` with `sign=<id>`, so the page opens the request when the person comes back. */
@@ -175,7 +174,7 @@ export async function cancelRequest(tx: OrgTx, id: string, userId: string, now: 
   await tx.named('specs.signing.cancel')`update approval_signing_requests set closed_at = ${now} where org_id = ${tx.orgId} and id = ${id} and user_id = ${userId} and closed_at is null`
 }
 
-export async function requestJson(tx: OrgTx, row: RequestRow, session: Proof & { identityProviderId: string | null }, now: number): Promise<SigningRequest> {
+export function requestJson(row: RequestRow, session: Proof & Pick<SessionInfo, 'signInOrgSlug'>, now: number): SigningRequest {
   const { state, signBy } = signingState(row, session, now)
   return {
     id: row.id,
@@ -189,7 +188,7 @@ export async function requestJson(tx: OrgTx, row: RequestRow, session: Proof & {
     ...(row.guestDomain ? { guest: { domain: row.guestDomain } } : {}),
     ...(row.signedFor ? { signedFor: row.signedFor } : {}),
     timeZone: row.timeZone,
-    signInUrl: await signInAgainUrl(tx, session, row.returnTo),
+    signInUrl: signInAgainUrl(session, row.returnTo),
     expiresAt: row.expiresAt.toISOString(),
     signBy: signBy?.toISOString() ?? null,
   }

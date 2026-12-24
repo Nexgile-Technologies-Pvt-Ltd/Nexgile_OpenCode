@@ -23,10 +23,10 @@ const REQUEST_AUDIT = 'keeps what the person is about to sign, for them alone; t
 export const signatureKeys = (deps: AppDeps): SealKeys => [deps.config.notifications.unsubscribeKey, ...deps.config.notifications.previousUnsubscribeKeys]
 
 /** The session of a person in a browser. Every route here is for one: an API token has been refused before this. */
-function browserSession(ctx: RequestContext): SessionInfo & { identityProviderId: string | null } {
+function browserSession(ctx: RequestContext): SessionInfo {
   const session = sessionOf(ctx.principal)
   if (!session || ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return { ...session, identityProviderId: ctx.principal.identityProviderId ?? null }
+  return session
 }
 
 export function signatureHandlers(deps: AppDeps): Handlers<R> {
@@ -38,7 +38,7 @@ export function signatureHandlers(deps: AppDeps): Handlers<R> {
     const forUserId = await rehearseApproval(approvalsEnv(deps), actor, orgId, spec.id, spec.phase, { ...inputOf(body), asGuest })
     return inOrg(ctx, orgId, 'specs.signing.start', async (tx) => {
       const id = await storeRequest(tx, actor, spec, body, { asGuest, forUserId }, new Date(deps.now()))
-      return requestJson(tx, (await readRequest(tx, id, actor.userId, session.sessionId))!, session, deps.now())
+      return requestJson((await readRequest(tx, id, actor.userId, session.sessionId))!, session, deps.now())
     })
   }
 
@@ -79,7 +79,7 @@ export function signatureHandlers(deps: AppDeps): Handlers<R> {
       audit: null,
       async handle(ctx, { params }) {
         const row = await requestOf(ctx, params.orgId, params.signingId)
-        return inOrg(ctx, params.orgId, 'specs.signing.get', (tx) => requestJson(tx, row, browserSession(ctx), deps.now()))
+        return requestJson(row, browserSession(ctx), deps.now())
       },
     },
 

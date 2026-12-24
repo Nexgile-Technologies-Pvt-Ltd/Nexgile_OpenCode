@@ -4,7 +4,7 @@ import { SIGNATURE_LIMITS } from '@nexgile/platform-client'
 import { translator } from '../../doc-files/words.ts'
 import { signaturesFile, signerWords, withSignatures, type PrintedSignature } from '../print.ts'
 import { localMoment, printedMoment, sealOf, sealState, type SealKeys, type SignatureRecord } from '../record.ts'
-import { pageOf, requireMeaning, signingState } from '../requests.ts'
+import { pageOf, requireMeaning, signInAgainUrl, signingState } from '../requests.ts'
 import type { SignatureRow } from '../store.ts'
 
 const T0 = Date.parse('2026-12-23T15:26:12.345Z')
@@ -83,6 +83,14 @@ describe('a request', () => {
     expect(state({}, { provedAt: at(-0.345) }).state).toBe('ready')
     expect(state({ signed: true, closedAt: at(35) } as never).state).toBe('signed')
     expect(state({ closedAt: at(35) } as never).state).toBe('ended')
+  })
+
+  test('asks for the sign-in of the account: the one of the organisation whose single sign-on it has, whichever organisation the spec is in', () => {
+    const page = '/o/acme/specs/S/s/pay?sign=id'
+    const asked = 'prompt=login&maxAge=0&returnTo=%2Fo%2Facme%2Fspecs%2FS%2Fs%2Fpay%3Fsign%3Did'
+    expect(signInAgainUrl({ signInWay: 'account', signInOrgSlug: null }, page)).toBe(`/api/v1/auth/sign-in?${asked}`)
+    expect(signInAgainUrl({ signInWay: 'single_sign_on', signInOrgSlug: 'partner bank' }, page)).toBe(`/api/v1/auth/sso/partner%20bank?${asked}`)
+    expect(signInAgainUrl({ signInWay: 'email_code', signInOrgSlug: null }, page)).toBe('/sign-in?returnTo=%2Fo%2Facme%2Fspecs%2FS%2Fs%2Fpay%3Fsign%3Did&again=1')
   })
 
   test('comes back to a page of ours', () => {
