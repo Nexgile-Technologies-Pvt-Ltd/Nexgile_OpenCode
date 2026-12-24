@@ -48,7 +48,7 @@ const tag = (lines: readonly string[]): string => ['<untrusted_api_callers>', ..
 export function apiCallersText({ lookedAt, period, routes, total, notCalled, hidden }: ApiCallersNote): string {
   const where = [
     lookedAt === null ? 'Nobody had the code searched for callers.' : `The code was searched on ${lookedAt.slice(0, 10)}.`,
-    period === null ? 'No log says who calls from outside.' : `The logs cover ${period.from} to ${period.to}.`,
+    period === null ? 'No log says who calls from outside.' : `Every imported log covers ${period.from} to ${period.to}: "in no log" is said for these days only, and a last call can be on another day that one log covers.`,
   ].join(' ')
   const lines = routes.map((r) =>
     [

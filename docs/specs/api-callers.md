@@ -92,7 +92,8 @@ contacts of the callers outside. The filter shows the routes with a known caller
 that the contract does not have.
 
 **"Not called for 13 months" always stands with the days it was looked at.** Those are the days that every imported log covers together: a log
-of one gateway says nothing of what came through another. Months are whole ones, and a gap between two imports ends the period. It says that no
+of one gateway says nothing of what came through another. The page says them as "Every log covers …". The last call of a route can be on
+another day, where one log covers more days than the others. Months are whole ones, and a gap between two imports ends the period. It says that no
 imported log saw a call. It does not say that nobody calls: the code can, and a caller past the gateway too.
 
 ## A change that breaks somebody

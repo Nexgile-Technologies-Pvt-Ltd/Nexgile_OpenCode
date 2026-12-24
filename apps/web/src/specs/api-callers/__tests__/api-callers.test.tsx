@@ -78,6 +78,8 @@ describe('the Callers page', () => {
     // criterion: nobody called for 13 months, with the period of the log
     expect(html).toContain('data-api-route-quiet="13"')
     expect(said).toMatch(/13 months.*Nov(?:ember)? 1, 2025.*Dec(?:ember)? 15, 2026/)
+    // the period is the days that every log covers: a last call after it (Dec 18) is no contradiction, and the page says why
+    expect(said).toMatch(/Every log covers Nov(?:ember)? 1, 2025 to Dec(?:ember)? 15, 2026: 13 months\. Only for these days can it be said that nobody calls a route\. A last call can be on another day that one log covers\./)
   })
 
   test('a filter counts, and lists those that nobody called for longest first', () => {
