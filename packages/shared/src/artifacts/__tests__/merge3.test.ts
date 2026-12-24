@@ -47,7 +47,7 @@ describe('merge3', () => {
     const base = '# Design\n\n## Overview\n\n## Data Models\n\n## Errors\n\n## Tests\n'
     const mine = base.replace('## Overview\n', '## Overview\n\nA line.\n').replace('## Data Models\n', '## Data Models\n\nA file on disk.\n')
     const theirs = base.replace('## Data Models\n', '## Data Models\n\nA table.\n').replace('## Tests\n', '## Tests\n\nUnit tests.\n')
-    const conflict = { kind: 'conflict', mine: 'A file on disk.\n\n', theirs: 'A table.\n\n', base: '' }
+    const conflict = { kind: 'conflict' as const, mine: 'A file on disk.\n\n', theirs: 'A table.\n\n', base: '' }
     // written with the blank line before the paragraph on one side and after it on the other
     const before = 'One.\n\nTwo.\n\nThree.\n'
     for (const [m, t] of [['One.\n\nMine.\n\nTwo.\n\nThree.\n', 'One.\n\nTheirs.\n\nTwo.\n\nThree, too.\n'], ['One!\n\nMine.\n\nTwo.\n\nThree.\n', 'One.\n\nTheirs.\n\nTwo.\n\nThree.\n']] as const) {
