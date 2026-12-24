@@ -874,8 +874,9 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       />
       {/* Too narrow for the transcript and the browser or Source Control side by side (a thread's
           pane, or the editor open beside the chat): the browser goes above the transcript and Source
-          Control below it, instead of squeezing the transcript to nothing. */}
-      <div ref={setRowEl} className={cn("relative flex-1 flex min-h-0", stacksWhenNarrow && "@max-[719px]/chatpage:flex-col")}>
+          Control below it, instead of squeezing the transcript to nothing. Source Control beside another
+          pane: the panes give way (300px and 360px at least) and the chat keeps 320px. */}
+      <div ref={setRowEl} className={cn("relative flex-1 flex min-h-0", stacksWhenNarrow && "@max-[719px]/chatpage:flex-col", sourceControlOpen && "@min-[980px]/chatpage:[&>*]:shrink")}>
       {/* The chat keeps 200px, room for its whole box (which takes at most 2/3 of the chat), so the
           terminal under it gives way first; with the browser above, the browser gives way to the chat
           and the terminal's least (120px). The session details panel, when drawn on top of the
@@ -883,6 +884,7 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       <div ref={chatColumnRef} className={cn(
         "relative flex-1 flex flex-col min-h-0 min-w-0 [&>[data-focus-zone=chat]]:min-h-[200px]",
         browserDockOpen && browserDockExpanded && "hidden",
+        sourceControlOpen && "@min-[980px]/chatpage:min-w-[320px]",
         stacksWhenNarrow && (terminalDockOpen ? "@max-[719px]/chatpage:min-h-[320px]" : "@max-[719px]/chatpage:min-h-[200px]"),
       )}>
         <FloatingInsetsProvider insets={browserDockOpen ? browserPageInsets : null}>

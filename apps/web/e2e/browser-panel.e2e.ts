@@ -37,7 +37,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import type { Browser, BrowserContext, CDPSession, Page } from '@playwright/test'
+import type { Browser, BrowserContext, CDPSession, Locator, Page } from '@playwright/test'
 import { autoModeVerdict, lastUserText, messageText, offeredToolName } from '../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type AddMember, type TestOrg } from './support/fixtures.ts'
@@ -950,6 +950,18 @@ test.describe('what the web app leaves out, and the kill switches (WEB-08)', () 
       await expect(tabs).toHaveCount(left)
       await expect(tabs.last()).toBeFocused()
     }
+
+    // Source Control beside it: both give way, the chat stays wide enough to write in, and nothing is cut off
+    await page.getByRole('button', { name: en('sourceControl.title'), exact: true }).click()
+    const sourceControl = page.getByRole('region', { name: en('sourceControl.title') })
+    await expect(sourceControl).toBeVisible()
+    const box = async (part: Locator) => (await part.boundingBox())!
+    expect((await box(page.locator('[data-focus-zone="chat"]'))).width).toBeGreaterThanOrEqual(320)
+    expect((await box(page.locator('[data-browser-panel]'))).width).toBeGreaterThanOrEqual(360)
+    const pane = await box(sourceControl)
+    expect(pane.x + pane.width).toBeLessThanOrEqual(WIDE.width)
+    await page.getByRole('button', { name: en('sourceControl.title'), exact: true }).click()
+    await expect(sourceControl).toBeHidden()
 
     // Settings > Browser: the runner's settings, without your own Chrome, cookie import or the separate window
     await page.goto(workspaceAddress(org, target.workspaceId, 'settings/browser'))
