@@ -309,8 +309,25 @@ export async function updateFinding(tx: OrgTx, env: FindingsEnv, actor: SpecsCha
 /** Text without case, marks and spacing, to find one text in another. */
 const plain = (s: string): string => s.normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')
 
+/** Words as they are written between spaces, so that a path is one, without case and the marks around them. */
+const wordsOf = (s: string): string[] => s.normalize('NFKC').toLowerCase().split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(Boolean)
+
+/** So many words in a row, taken from the finding, say what it is; the title is nothing but that. */
+const TOLD_BY = { title: 3, description: 5 } as const
+
+/** Whether the words say what the finding is: they hold its title or description, or a part of one. */
+function tells(words: string, finding: { title: string; description: string }): boolean {
+  const said = ` ${wordsOf(words).join(' ')} `
+  return (['title', 'description'] as const).some((from) => {
+    const secret = finding[from]
+    if (plain(secret) !== '' && plain(words).includes(plain(secret))) return true
+    const own = wordsOf(secret)
+    return own.some((_, i) => i + TOLD_BY[from] <= own.length && said.includes(` ${own.slice(i, i + TOLD_BY[from]).join(' ')} `))
+  })
+}
+
 /**
- * A work item for the fix, which the whole project reads: 400 when its words hold the finding's title or description.
+ * A work item for the fix, which the whole project reads: 400 when its words say what the finding is.
  * Its page links to the finding for the finding's people only (`findingOfWorkItem`). One item per finding (409).
  */
 export async function makeWorkItem(tx: OrgTx, env: FindingsEnv, items: WorkItemsContext, actor: SpecsChangeActor, findingId: string, body: MakeSecurityWorkItemBody): Promise<void> {
@@ -318,7 +335,7 @@ export async function makeWorkItem(tx: OrgTx, env: FindingsEnv, items: WorkItems
   const { row } = await lockFinding(tx, actor, findingId, at)
   if (row.itemId) throw new ApiError('conflict', 'This finding has a work item already.', { details: { reason: 'has_work_item' } })
   for (const [path, words] of [['body.title', body.title], ['body.purpose', body.purpose ?? '']] as const) {
-    if ([row.title, row.description].some((secret) => plain(secret) !== '' && plain(words).includes(plain(secret)))) throw invalid(path, 'must not say what the finding is: everyone in the project reads it')
+    if (tells(words, row)) throw invalid(path, 'must not say what the finding is: everyone in the project reads it')
   }
   const item = await createWorkItem(tx, items, actor, row.projectId, { title: body.title, type: 'chore', ...(body.purpose?.trim() ? { description: { purpose: body.purpose.trim() } } : {}) })
   await tx.named('specs.findings.work_item')`update restricted_findings set work_item_id = ${item.id}, version = version + 1, updated_at = ${at} where id = ${findingId} and org_id = ${tx.orgId}`

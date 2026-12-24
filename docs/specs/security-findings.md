@@ -66,8 +66,9 @@ title, what somebody could do with it, its places in the code, how bad it is (**
 **Low**) and where it stands: **Open**, **Fixed**, or **Dismissed** when it is no weakness or the risk is accepted.
 
 **Make work item** puts the fix into the project's backlog. Everyone on the project reads a work item, so its title must
-not say what the weakness is: the app proposes "Review prices.ts", and refuses the finding's own words. The work item's
-page links to the finding for the people on its list, and shows nothing to anyone else.
+not say what the weakness is: the app proposes "Review prices.ts", and refuses the finding's own words, already three in a
+row from its title or five from its description. The work item's page links to the finding for the people on its list, and
+shows nothing to anyone else.
 
 A notification (in the app and by email) says that there is a finding to look at in a project, and nothing more.
 

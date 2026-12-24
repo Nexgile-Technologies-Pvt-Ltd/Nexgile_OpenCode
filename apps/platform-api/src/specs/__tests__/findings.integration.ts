@@ -639,7 +639,7 @@ describe('Make work item', () => {
     const make = (who: Person, body: Record<string, unknown>) => call(who, 'POST', `${org()}/security-findings/${id}/work-item`, body)
     // on the list, but the role makes no work items
     expect((await make(P.commenter, { title: 'Change input check in billing' })).status).toBe(403)
-    for (const body of [{ title: TITLE }, { title: `Fix: ${TITLE.toUpperCase()}!` }, { title: 'Change input check', purpose: `See this. ${DESCRIPTION}` }]) expect(statusOf(await make(P.owner, body))).toEqual([400, 'validation_failed'])
+    for (const body of [{ title: TITLE }, { title: `Fix: ${TITLE.toUpperCase()}!` }, { title: 'Change input check', purpose: `See this. ${DESCRIPTION}` }, { title: `Because the "price is open"` }, { title: 'Review prices.ts', purpose: 'Any customer can send a new one.' }]) expect(statusOf(await make(P.owner, body))).toEqual([400, 'validation_failed'])
     expect((await make(P.owner, { title: '   ' })).status).toBe(400)
     const made = await make(P.owner, { title: 'Change input check in billing', purpose: 'Ask Olivia.' })
     expect(made.status).toBe(201)
