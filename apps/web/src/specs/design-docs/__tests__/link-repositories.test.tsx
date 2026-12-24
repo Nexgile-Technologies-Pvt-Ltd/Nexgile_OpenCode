@@ -11,7 +11,7 @@ import type { DocumentLink, LinksElsewhere } from '@nexgile/platform-client'
 import { N, parseSpecMarkdown, serializeSpecDoc, specSchema } from '@nexgile/spec-editor'
 import { i18n, render } from '../../__tests__/fixtures'
 import { codePlace, codeStatusKey } from '../../features/connected-model'
-import { insertReference, LinkPickerDialog, pickerRepositories, RepositoryChoice } from '../CodeLinkPicker'
+import { insertLink, insertReference, LinkPickerDialog, pickerRepositories, RepositoryChoice } from '../CodeLinkPicker'
 import { linkRanges, linkStatusKey, linkStatusPlugin } from '../LinkStatusDecorations'
 import { linkStatusText } from '../LinksPanel'
 import { checkSentence, CODE_OF_TODAY, linkBadge, notConnected } from '../links-model'
@@ -96,6 +96,24 @@ describe('the picker', () => {
     const locked = editorOf('# T\n\nx\n', () => [4, 4], false)
     expect(insertReference(locked.editor, REFERENCE)).toBe(false)
     expect(locked.markdown()).toBe('# T\n\nx\n')
+  })
+
+  test('in a diagram or a code block, whose text is no link, the link goes right after the block', () => {
+    const fence = (language: string) => `# T\n\n\`\`\`${language}\nflowchart LR\n\`\`\`\n`
+    for (const language of ['mermaid', 'csharp']) {
+      for (const [from, to] of [[4, 4], [0, 9]] as const) {
+        const select = (doc: ProseMirrorNode): [number, number] => [at(doc, 'flowchart') + from, at(doc, 'flowchart') + to]
+        const link = editorOf(fence(language), select)
+        expect(insertLink(link.editor, '../../src/a.ts', 'a.ts')).toBe(true)
+        expect(link.markdown()).toBe(`${fence(language)}\n[a.ts](../../src/a.ts)\n`)
+        expect(link.state().selection.$from.parent.textContent).toBe('a.ts')
+
+        const reference = editorOf(fence(language), select)
+        expect(insertReference(reference.editor, REFERENCE)).toBe(true)
+        expect(reference.markdown()).toBe(`${fence(language)}\n${REFERENCE}\n`)
+        expect(linkRanges(reference.state().doc, 'system_design').map(r => r.href)).toEqual([REFERENCE])
+      }
+    }
   })
 })
 

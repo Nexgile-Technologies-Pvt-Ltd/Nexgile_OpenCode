@@ -13,7 +13,8 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import type { Mark } from '@tiptap/pm/model'
+import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { N } from '@nexgile/spec-editor'
 import { repositoryReference } from '@nexgile/spec-model/code-reference'
 import type { DesignDocumentSummary, RepositoryPath, SpecProjectRepository } from '@nexgile/platform-client'
@@ -100,27 +101,45 @@ export function linkPickerKeysPlugin(documentId: string, onOpen: () => void = ()
   })
 }
 
-/** Puts a link to `href` on the selection, or inserts `text` linked to it at the cursor. */
+/**
+ * A code block or a diagram takes its text as written, so a link cannot stand in it. For a selection that ends in one,
+ * `text` goes into a paragraph of its own right after the block, with the caret behind it. Null anywhere else.
+ */
+export function afterCodeBlock(state: EditorState, text: string, marks: Mark[] = []): Transaction | null {
+  const { $to } = state.selection
+  if (!$to.parent.type.spec.code || $to.depth === 0) return null
+  const after = $to.after()
+  const paragraph = state.schema.nodes[N.paragraph]!.create(null, state.schema.text(text, marks))
+  const tr = state.tr.insert(after, paragraph)
+  return tr.setSelection(TextSelection.create(tr.doc, after + 1 + text.length))
+}
+
+/**
+ * Puts a link to `href` on the selection, or inserts `text` linked to it at the cursor. In a code block or a diagram
+ * the link goes right after the block.
+ */
 export function insertLink(editor: Pick<Editor, 'state' | 'view' | 'isEditable'>, href: string, text: string): boolean {
   if (!editor.isEditable) return false
   const { state } = editor
   const mark = state.schema.marks[N.link]?.create({ href, title: null })
   if (!mark) return false
   const { from, to, empty } = state.selection
-  const tr = empty ? state.tr.insert(from, state.schema.text(text, [mark])) : state.tr.addMark(from, to, mark)
+  const tr = afterCodeBlock(state, text, [mark]) ?? (empty ? state.tr.insert(from, state.schema.text(text, [mark])) : state.tr.addMark(from, to, mark))
   editor.view.dispatch(tr.scrollIntoView())
   return true
 }
 
 /**
  * Puts a reference at the cursor, or in brackets after the selected text, which it does not replace. Without marks: a
- * reference inside a code span or a link is not read as a link.
+ * reference inside a code span or a link is not read as a link. In a code block or a diagram it goes right after the
+ * block.
  */
 export function insertReference(editor: Pick<Editor, 'state' | 'view' | 'isEditable'>, reference: string): boolean {
   if (!editor.isEditable) return false
   const { state } = editor
   const { to, empty } = state.selection
-  editor.view.dispatch(state.tr.insert(to, state.schema.text(empty ? reference : ` (${reference})`)).scrollIntoView())
+  const tr = afterCodeBlock(state, reference) ?? state.tr.insert(to, state.schema.text(empty ? reference : ` (${reference})`))
+  editor.view.dispatch(tr.scrollIntoView())
   return true
 }
 

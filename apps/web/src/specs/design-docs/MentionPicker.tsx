@@ -36,7 +36,7 @@ import { blockNamesOf } from './DesignBlockView'
 import { headingsOfMarkdown, mentionLink, chipOfTarget, startsComponentMention, startsMention, statusKey, TARGET_KIND_KEYS, type PickedHeading } from './mentions-model'
 import { rememberMention } from './mentions-store'
 import { linksView } from './links-store'
-import { focusAfterDialog } from './CodeLinkPicker'
+import { afterCodeBlock, focusAfterDialog } from './CodeLinkPicker'
 
 export type MentionMode = 'item' | 'component'
 
@@ -179,6 +179,12 @@ export function insertMention(editor: Pick<Editor, 'state' | 'view' | 'isEditabl
   let tr
   if (typed !== null && typedEnd !== null) tr = state.tr.replaceWith(typed, typedEnd, node)
   else {
+    // Mention in the toolbar, from inside a code block or a diagram, whose text is no link
+    const after = afterCodeBlock(state, text, [mark])
+    if (after) {
+      editor.view.dispatch(after.setStoredMarks([]).scrollIntoView())
+      return true
+    }
     const { from, to, empty } = state.selection
     tr = empty ? state.tr.insert(from, node) : state.tr.replaceWith(from, to, node)
   }

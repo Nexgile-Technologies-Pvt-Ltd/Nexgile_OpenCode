@@ -136,6 +136,12 @@ describe('when @ opens the picker', () => {
     state = EditorState.create({ doc: typed, selection: TextSelection.create(typed, typed.content.size - 1) })
     expect(insertMention(editor as never, null, 'design.md', 'Design')).toBe(true)
     expect(serializeSpecDoc(state.doc)).toBe('# T\n\nmail me @[Design](design.md)\n')
+    // from inside a diagram, whose text is no link: right after it
+    const fence = '# T\n\n```mermaid\nflowchart LR\n```\n'
+    const diagram = docOf(fence, 'requirements')
+    state = EditorState.create({ doc: diagram, selection: TextSelection.create(diagram, diagram.content.size - 1) })
+    expect(insertMention(editor as never, null, 'design.md', 'Design')).toBe(true)
+    expect(serializeSpecDoc(state.doc)).toBe(`${fence}\n[Design](design.md)\n`)
   })
 })
 
