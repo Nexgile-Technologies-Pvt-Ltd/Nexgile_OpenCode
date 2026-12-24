@@ -1,4 +1,4 @@
-/** TRC-4: the days a text says it holds from and until, in English and German. */
+/** TRC-4: the days a text says it holds from and until, in English, German and Chinese. */
 import { describe, expect, test } from 'bun:test'
 import { findDays, findDaysOfPassage, readDay } from '../find.ts'
 
@@ -127,5 +127,46 @@ describe('findDaysOfPassage: the words a requirement quotes', () => {
   test('nothing where no day stands, or two that begin', () => {
     expect(findDaysOfPassage('Refunds are paid within 5 days from the day of the return.')).toBeNull()
     expect(findDaysOfPassage('5 days from 1 January 2027, 2 days from 1 July 2027')).toBeNull()
+  })
+})
+
+describe('in Chinese', () => {
+  test.each([
+    ['2027年7月1日', '2027-07-01', '2027-07-01'],
+    ['2027 年 7 月 1 號', '2027-07-01', '2027-07-01'],
+    ['2027.7.1', '2027-07-01', '2027-07-01'],
+    ['2028年2月', '2028-02-01', '2028-02-29'],
+    ['2027年2月29日', null, null],
+  ])('readDay %s', (text, from, to) => expect([readDay(text, 'from'), readDay(text, 'to')]).toEqual([from, to]))
+
+  test.each([
+    ['本规则自2027年7月1日起施行。', '2027-07-01', null],
+    ['本办法自 2027 年 7 月 1 日起生效，原办法同时废止。', '2027-07-01', null],
+    ['生效日期：2027-07-01', '2027-07-01', null],
+    ['**实施日期**：2027年7月1日', '2027-07-01', null],
+    ['有效期至 2027 年 6 月 30 日', null, '2027-06-30'],
+    ['有效期：至2027-06-30', null, '2027-06-30'],
+    ['失效日期: 2027/06/30', null, '2027-06-30'],
+    // out of force from 1 July: the last day is the one before
+    ['本规则自2027年7月1日起废止。', null, '2027-06-30'],
+    ['有效期：2027年1月1日至2027年12月31日', '2027-01-01', '2027-12-31'],
+    ['本协议有效期自2027年1月1日起至2027年12月31日止。', '2027-01-01', '2027-12-31'],
+    ['有效期限：2027.1.1—2027.12.31', '2027-01-01', '2027-12-31'],
+    ['| 文件 | 生效日期 | 失效日期 |\n|---|---|---|\n| 退货规则 | 2027-01-01 | 2027-12-31 |', '2027-01-01', '2027-12-31'],
+    ['本標準自2027年7月起實施', '2027-07-01', null],
+  ])('%s', (text, from, to) => expect(inText(text)).toEqual([from, to]))
+
+  test.each([
+    '2027年7月1日的会议记录',
+    '活动时间：2027年7月1日至2027年7月31日',
+    '优惠券有效期为 30 天。',
+    '本规则尚未生效，2027年7月1日再讨论。',
+    '有效期：2027年1月1日至2027年6月30日。另一批有效期：2027年7月1日至2027年12月31日',
+  ])('says nothing: %s', (text) => expect(inText(text)).toBeNull())
+
+  test('a passage that a person picked needs fewer words, and a name says it too', () => {
+    expect(findDaysOfPassage('从2027年7月1日到2027年12月31日，运费为 8 元。')).toMatchObject({ from: '2027-07-01', to: '2027-12-31' })
+    expect(findDays('运费表 2027年7月1日起执行.xlsx', '运费')).toMatchObject({ from: '2027-07-01', words: '2027年7月1日起执行' })
+    expect(findDays('运费表 2027年7月1日.xlsx', '运费')).toBeNull()
   })
 })

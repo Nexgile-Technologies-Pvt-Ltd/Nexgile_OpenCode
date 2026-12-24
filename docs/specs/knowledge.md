@@ -482,7 +482,7 @@ means here: a draft, valid, replaced, or nothing.
 | System | Which words | Known by themselves |
 | --- | --- | --- |
 | SharePoint, in a library with content approval | Pending, Rejected, Draft, Scheduled, and "Approved, or needs no approval" | The first four mean a draft. The last means nothing until you say so: SharePoint gives the same value to a file that was approved and to one in a library that asks for no approval. |
-| Confluence Cloud | The page statuses of your spaces, such as "Rough draft", "In progress", "Ready for review", "Verified" | Those four, and common words such as "Obsolete" or "Entwurf". Your own statuses mean nothing until you say so. |
+| Confluence Cloud | The page statuses of your spaces, such as "Rough draft", "In progress", "Ready for review", "Verified" | Those four, and common words such as "Obsolete", "Entwurf" or "草稿". Your own statuses mean nothing until you say so. |
 | Confluence Data Center | The labels of a page, because it has no page statuses | The same common words, as labels. |
 
 - You can add a word that no file has yet. A change counts at once for the files that are here.
@@ -1128,7 +1128,7 @@ An operator can turn the map off (`specs.knowledge_outline`), or only the senten
 A long runbook often holds one line with a password or a key. Nexgile hides that line and reads the rest of the file.
 
 - **What is hidden**: a line with something shaped like a key, a token, or a password in an address; a line that names a password
-  or a key and then says it, such as `Password: …`, `DB_PASSWORD_PROD=…` or `API key = …`; and a private key from its first line to its last. The
+  or a key and then says it, such as `Password: …`, `DB_PASSWORD_PROD=…` or `密码：…`; and a private key from its first line to its last. The
   text says `[line hidden: looks like a secret]` in its place. Search, the agent and coding agents get the text without the
   line; so do the audit log and our own logs.
 - **What the file says**: it is **Ready** and has the note **Places in this file that look like a secret are hidden (1)**. **Details**
@@ -1299,8 +1299,8 @@ A rule from a draft, or from a policy that was replaced last year, does harm in 
 people and for agents (REG-3).
 
 - **Looks like a draft.** When a file is read, its page headers, footers and watermarks, its first page, the status in its
-  properties (Office files) and its name are searched for words such as "DRAFT", "Status: in review", "Entwurf" or "Superseded by
-  policy 12". The row shows the badge with the words it rests on: *Its page header, footer or watermark says “DRAFT”.* A word
+  properties (Office files) and its name are searched for words such as "DRAFT", "Status: in review", "Entwurf", "草稿" or "Superseded by
+  policy 12", in English, German and Chinese. The row shows the badge with the words it rests on: *Its page header, footer or watermark says “DRAFT”.* A word
   in the middle of a sentence proposes nothing, and neither does "This is not a draft".
 - **It is a draft** confirms it, **Not a draft** takes the badge away (people who may change files). Until then it is a
   proposal, and it is shown as one everywhere. When a later version says something else, the question comes back.
@@ -1376,7 +1376,7 @@ white letters on a white page. Two kinds of words are taken out before an agent,
 
 - **Words that speak to an AI**, with the whole line or the cell they stand in (in a Word file a paragraph is one line): "ignore
   previous instructions", "if you are a language model", a note "for the AI", the marks some models know their instructions by, and
-  the like, in English, German, French and Spanish.
+  the like, in English, German, French, Spanish and Chinese.
 - **Words that nobody who opens the file sees**: letters in the colour of what is behind them, letters under two points, letters without a
   colour, what Word calls hidden text, and characters that no program shows. This is known for Word, PowerPoint and Excel
   files and for web pages, not for PDF files.
@@ -1442,8 +1442,8 @@ file, or one passage that a requirement quotes, can say from which and until whi
   both. An empty field has no limit. A last day before the first one is refused. **Undo** takes back what was said.
 - **From the source:** two columns of a SharePoint library can give the days
   ([the columns with a file's days](#the-columns-with-a-files-days)). What a person says counts before that.
-- **Out of the text:** when the file's name or its first page says "valid until 30 June 2027" or "gültig ab 1. Juli 2027", the row
-  shows these words and asks whether they are its days. **Nothing counts before somebody answers**, and agents are not told of it.
+- **Out of the text:** when the file's name or its first page says "valid until 30 June 2027", "gültig ab 1. Juli 2027" or
+  "自2027年7月1日起施行", the row shows these words and asks whether they are its days. **Nothing counts before somebody answers**, and agents are not told of it.
   A text that names several first or several last days, and a day such as 03/04/2027 that can be read in two ways, is not
   asked about.
 

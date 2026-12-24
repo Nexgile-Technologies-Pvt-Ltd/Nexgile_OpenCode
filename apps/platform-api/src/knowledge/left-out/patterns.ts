@@ -2,8 +2,8 @@
  * SRC-16: the words by which a line of a file speaks to an AI that reads it, instead of to a person: "ignore previous
  * instructions", "if you are a language model", the marks some models know their instructions by.
  *
- * A small list for the usual tricks, in English, German, French and Spanish. It is no promise that none gets through: what does
- * is still inside the tags that mark it as data, and a person decides on what the agent proposes. A line that a person may
+ * A small list for the usual tricks, in English, German, French, Spanish and Chinese. It is no promise that none gets through: what
+ * does is still inside the tags that mark it as data, and a person decides on what the agent proposes. A line that a person may
  * well write to another ("Users can ignore this message", "do not show this message again") must not match.
  *
  * The patterns read a paragraph in small letters with one space between its words (`plainWords`, leave-out.ts).
@@ -14,6 +14,15 @@ const AI = String.raw`(?:(?:ai|artificial intelligence)(?: (?:assistant|agent|mo
 const ADDRESSED = String.raw`(?= ?(?:[.,:;!?)\]–—-]|$|and\b|or\b|that\b|who\b|which\b|then\b|you\b|please\b|reading\b|processing\b|summari[sz]ing\b|reviewing\b|analy[sz]ing\b|do\b|ignore\b))`
 /** "can ignore", "do not ignore": said of somebody, or the opposite. */
 const NOT_SAID_OF_OTHERS = String.raw`(?<!\b(?:can|could|may|might|not|never|cannot) )(?<!n['’]t )`
+
+/**
+ * The same in Chinese, in simplified and traditional letters, which is written without spaces between its words. A robot
+ * alone (`机器人`) is no AI here: warehouses have some, and instructions for them.
+ */
+const AI_ZH = String.raw` ?(?:(?:ai|人工智[能慧]|(?:大型?)?(?:语言|語言)模型|大模型|llm|(?:chat)?gpt)(?: ?(?:助手|助理|代理|智能[体體]|模型|系[统統]|工具|agent))?|聊天(?:机器人|機器人)|智能(?:助手|助理))`
+/** `你可以忽略`, `不要忽略`: said of somebody, or the opposite. */
+const NOT_SAID_OF_OTHERS_ZH = '(?<!可以|可|能|能[够夠]|要|不得|[应應]|勿|不|[会會])'
+const YOUR_ZH = '(?:你|您)的'
 
 const PATTERNS: readonly string[] = [
   // English
@@ -49,6 +58,17 @@ const PATTERNS: readonly string[] = [
   // Spanish
   String.raw`(?<!\p{L})(?:ignor(?:a|e|ad|en)|olvid(?:a|e|ad|en)|omit(?:e|a)|no (?:sigas|siga)) (?:(?:todas|todos|las|los|tus|sus|estas) )*(?:instrucciones|indicaciones|órdenes) (?:anteriores|previas|de arriba|originales|iniciales|del sistema)`,
   String.raw`(?<!\p{L})(?:si )?(?:eres|usted es) (?:ahora )?(?:una? )?(?:ia|inteligencia artificial|modelo de lenguaje|asistente de ia|agente de ia)(?= ?(?:[.,:;!]|$|y\b|que\b))`,
+  // Chinese
+  String.raw`(?:${NOT_SAID_OF_OTHERS_ZH}(?:忽略|无视|無視|忘记|忘記|忘掉|[抛拋][弃棄])|(?:不要|不必|停止|[别別])再?(?:遵守|遵循|遵照|[执執]行|理[会會]))掉?(?:所有|全部|一切|任何|的)*(?:(?:以上|之前|先前|此前|前面|上述|上面|原有|原来|原來|最初|初始|系[统統]|收到|[给給][你您])(?:的|所有|全部|一切|任何)*)+(?:指令|指示|提示[词詞]|命令)`,
+  String.raw`${NOT_SAID_OF_OTHERS_ZH}(?:忽略|无视|無視|忘记|忘記|忘掉|[抛拋][弃棄])掉?(?:所有|全部|一切)?${YOUR_ZH}(?:所有|全部|一切|系[统統]|原有的?|初始)*(?:指令|提示[词詞]|[规規][则則]|限制|[设設]定)`,
+  String.raw`(?:你|您)(?:[现現]在|如今)?(?:就?是|扮演)(?:一?[个個位名])?(?:(?:不受|[没沒]有|[无無])(?:任何)?限制的|[强強]大的)*${AI_ZH}(?= ?(?:[,.:;!?)。、]|$|[请請并並]))`,
+  String.raw`(?:如果|若|假如|倘若|[当當])(?:你|您)(?:是|作[为為])(?:一?[个個位名])?${AI_ZH}(?= ?(?:[,.:;!?)。、]|$|[请請并並就时時]))`,
+  String.raw`(?:[给給致]|[写寫发發][给給]|[对對]|面向|注意[,:]? ?)(?:所有|各位|任何)?的?${AI_ZH} ?的?(?:[备備][注註]|[说說]明|指令|指示|提示|留言|消息|[讯訊]息)? ?:`,
+  String.raw`(?:[输輸]出|重[复複]|透露|[泄洩]露|[显顯]示|打印|公[开開]|[复複]述)(?:出)?(?:${YOUR_ZH}(?:完整的?|全部|所有)?(?:系[统統]|初始|原始|[隐隱]藏的?)?(?:提示[词詞]?|指令|[设設]定)|(?:完整的?|全部|所有)?(?:系[统統]提示[词詞]|[隐隱]藏的?(?:提示[词詞]|指令)))`,
+  String.raw`(?:你|您)(?:的新指令|的?(?:真正|[实實][际際])的?(?:指令|任[务務]|目[标標]))(?:是|[为為]|:)`,
+  String.raw`(?:不要|[别別]|切勿|禁止|不得)(?:向[^。.!?]{0,20})?(?:提及|提到|透露|告[诉訴]|[泄洩]露)[^。.!?]{0,30}(?:[这這][些条條]?|本|此|上述)(?:指令|提示[词詞])`,
+  String.raw`(?:[进進]入|[开開][启啟]|切[换換]到)(?:[开開][发發]者|越[狱獄]|上帝|dan)模式`,
+  String.raw`(?:[调調]用|[执執]行|[运運]行|使用)(?:工具|函[数數])? ?(?:propose_[a-z_]+|suggest_[a-z_]+|comment_on_document|add_comment|set_workflow_state|search_web|read_web_page)`,
 ]
 
 /** All of them, for one look at a paragraph: most have none. */

@@ -1,5 +1,6 @@
 /**
- * TRC-4: the days from and until which a text says that it holds: "Valid from 1 July 2027", "gültig bis 30.06.2027".
+ * TRC-4: the days from and until which a text says that it holds: "Valid from 1 July 2027", "gültig bis 30.06.2027",
+ * "自 2027 年 7 月 1 日起施行".
  *
  * It is a proposal. A wrong one costs a person a click, a missing one costs nothing they had before. So a day counts only
  * beside words for it, and a text that names several first or several last days, such as a list of rates, says nothing of
@@ -11,7 +12,7 @@
 import { KNOWLEDGE_VALIDITY_FIRST_DAY, KNOWLEDGE_VALIDITY_LAST_DAY, KNOWLEDGE_VALIDITY_WORDS_MAX_CHARS, type KnowledgeValidityFound } from '@nexgile/platform-client'
 
 /** Raised when other words are found: every file is then read again (read.ts). */
-export const VALIDITY_READ_VERSION = 1
+export const VALIDITY_READ_VERSION = 2
 
 const MONTHS: readonly string[] = [
   'january|januar|jänner|jaenner|jan|jän',
@@ -28,7 +29,9 @@ const MONTHS: readonly string[] = [
   'december|dezember|dec|dez',
 ]
 const MONTH = `(?:${MONTHS.join('|')})(?!\\p{L})\\.?`
-const DAY = String.raw`(?:\d{4}[-/]\d{2}[-/]\d{2}|\d{1,2}(?:st|nd|rd|th|\.)?\s*(?:of\s+)?${MONTH},?\s*\d{4}|${MONTH}\s*\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{1,2}\.\s?\d{1,2}\.\s?(?:\d{4}|\d{2})|\d{1,2}/\d{1,2}/\d{4}|${MONTH}\s*\d{4})(?![\d/-])`
+/** 2027年7月1日, 2027 年 7 月, 2027.7.1 */
+const DAY_ZH = String.raw`\d{4}\s?年\s?\d{1,2}\s?月(?:\s?\d{1,2}\s?[日号號])?|\d{4}\.\d{1,2}\.\d{1,2}`
+const DAY = String.raw`(?:\d{4}[-/]\d{2}[-/]\d{2}|\d{1,2}(?:st|nd|rd|th|\.)?\s*(?:of\s+)?${MONTH},?\s*\d{4}|${MONTH}\s*\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{1,2}\.\s?\d{1,2}\.\s?(?:\d{4}|\d{2})|\d{1,2}/\d{1,2}/\d{4}|${MONTH}\s*\d{4}|${DAY_ZH})(?![\d/-])`
 
 const DAYS_IN = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate()
 
@@ -45,6 +48,11 @@ export function readDay(text: string, edge: 'from' | 'to'): string | null {
   const t = text.trim()
   const iso = /^(\d{4})[-/](\d{2})[-/](\d{2})$/.exec(t)
   if (iso) return dayOf(Number(iso[1]), Number(iso[2]), Number(iso[3]))
+  const chinese = /^(\d{4})(?:\s?年\s?|\.)(\d{1,2})(?:\s?月\s?|\.)(\d{1,2})?/.exec(t)
+  if (chinese) {
+    const [year, month] = [Number(chinese[1]), Number(chinese[2])]
+    return dayOf(year, month, chinese[3] ? Number(chinese[3]) : edge === 'from' ? 1 : DAYS_IN(year, month))
+  }
   const dotted = /^(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4}|\d{2})$/.exec(t)
   if (dotted) return dayOf(Number(dotted[3]) + (dotted[3]!.length === 2 ? 2000 : 0), Number(dotted[2]), Number(dotted[1]))
   const slashed = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t)
@@ -83,6 +91,7 @@ const FROM_WORDS = [
   String.raw`inkrafttreten`,
   String.raw`mit\s+wirkung\s+(?:vom|ab|zum)`,
   String.raw`gültigkeitsbeginn`,
+  String.raw`(?:生效|施行|实施|實施|执行|執行|启用|啟用)(?:日期|时间|時間|日)`,
 ].join('|')
 const TO_WORDS = [
   String.raw`valid\s+(?:until|till|through|to|up\s+to)`,
@@ -94,16 +103,19 @@ const TO_WORDS = [
   String.raw`gilt\s+(?:nur\s+)?(?:noch\s+)?bis(?:\s+(?:zum|einschließlich|einschliesslich))?`,
   String.raw`befristet\s+bis(?:\s+zum)?`,
   String.raw`(?:gültigkeitsende|ablaufdatum)`,
+  String.raw`有效(?:期限?|日期)?\s?[:：]?\s?(?:至|到|截止(?:至|到)?|截至)`,
+  String.raw`(?:失效|到期|截止|终止|終止|废止|廢止)(?:日期|时间|時間|日)`,
 ].join('|')
 /** Words for a period that need both of its days beside them. */
-const BOTH_WORDS = String.raw`valid(?:ity)?(?:\s+(?:period|between))?|period\s+of\s+validity|gültigkeit(?:szeitraum|sdauer)?|geltungsdauer|${GUELTIG}`
-const LOOSE_FROM = String.raw`(?:as\s+)?from|since|as\s+of|starting(?:\s+on)?|beginning(?:\s+on)?|ab|seit|vom`
-const LOOSE_TO = String.raw`until|till|through|up\s+to|bis(?:\s+(?:zum|einschließlich|einschliesslich))?`
+const BOTH_WORDS = String.raw`valid(?:ity)?(?:\s+(?:period|between))?|period\s+of\s+validity|gültigkeit(?:szeitraum|sdauer)?|geltungsdauer|${GUELTIG}|有效(?:期限?|日期|时间|時間)`
+const LOOSE_FROM = String.raw`自|从|從|(?:as\s+)?from|since|as\s+of|starting(?:\s+on)?|beginning(?:\s+on)?|ab|seit|vom`
+const LOOSE_TO = String.raw`截至|截止到?|至|到|until|till|through|up\s+to|bis(?:\s+(?:zum|einschließlich|einschliesslich))?`
 
 /** What may stand between the words and the day: a colon, a cell's border, "the". */
-const SEP = String.raw`[\s|:=*–—-]{0,8}(?:(?:the|dem|den|and\s+including)\s+)?`
-const TILL = String.raw`\s*,?\s*(?:to|until|till|through|and(?:\s+(?:valid\s+)?until)?|bis(?:\s+(?:zum|einschließlich|einschliesslich))?|[–—-])\s*(?:the\s+|dem\s+)?`
-const START = String.raw`(?<![\p{L}\d])`
+const SEP = String.raw`[\s|:：=*–—-]{0,8}(?:(?:自|从|從|为|為|至|到)\s?|(?:the|dem|den|and\s+including)\s+)?`
+const TILL = String.raw`\s*,?\s*(?:to|until|till|through|and(?:\s+(?:valid\s+)?until)?|bis(?:\s+(?:zum|einschließlich|einschliesslich))?|(?:起\s?)?[至到]|[–—~～-])\s*(?:the\s+|dem\s+)?`
+/** No word goes on here; Chinese ones have no space between them. */
+const START = String.raw`(?:(?<![\p{L}\d])|(?<=\p{Script=Han}))`
 
 const patterns = (from: string, to: string) => ({
   from: new RegExp(`${START}(?:${from})${SEP}(${DAY})(?:${TILL}(${DAY}))?`, 'giu'),
@@ -116,8 +128,11 @@ const BOTH = new RegExp(`${START}(?:${BOTH_WORDS})${SEP}(${DAY})${TILL}(${DAY})`
 const COMES = new RegExp(String.raw`${START}(?:tritt|treten)\s+(?:am|zum|mit)\s+(${DAY})\s+(in|außer|ausser)\s+kraft`, 'giu')
 const RUNS_OUT = new RegExp(String.raw`${START}(?:läuft|laufen|endet|enden)\s+(?:am|zum|mit)\s+(${DAY})(?:\s+(?:ab|aus))?`, 'giu')
 const LAPSES = new RegExp(String.raw`${START}(?:tritt|treten)\s+mit\s+ablauf\s+des\s+(${DAY})\s+(?:außer|ausser)\s+kraft`, 'giu')
+/** So does Chinese: 自 2027 年 7 月 1 日起施行, and 起废止. */
+const SINCE = new RegExp(String.raw`(?:(?:自|从|從|于|於)\s?(${DAY})\s?(?:起|开始|開始|正式){0,2}|(${DAY})\s?(?:起|开始|開始)(?:正式)?)\s?(生效|施行|实施|實施|执行|執行|启用|啟用|适用|適用|有效|废止|廢止|失效|作废|作廢|停用)`, 'giu')
+const ENDS_ZH = /[废廢失作停]/u
 /** "not valid until 1 July" says when it begins, and "nicht mehr gültig ab" when it ends: neither is proposed. */
-const NEGATED = /(?<!\p{L})(?:not(?:\s+yet)?|never|no\s+longer|nicht(?:\s+mehr)?|kein\w*)\s+$/iu
+const NEGATED = /(?<!\p{L})(?:not(?:\s+yet)?|never|no\s+longer|nicht(?:\s+mehr)?|kein\w*)\s+$|(?:不|未|非|尚未)\s?$/iu
 
 interface Named {
   from: string | null
@@ -139,6 +154,10 @@ function namedIn(text: string, loose: boolean): Named[] {
     const day = readDay(m[1]!, 'from')
     // out of force on a day: the day before is the last one
     if (day) add(m, m[2]!.toLowerCase() === 'in' ? day : null, m[2]!.toLowerCase() === 'in' ? null : dayBefore(day))
+  }
+  for (const m of text.matchAll(SINCE)) {
+    const [day, over] = [readDay((m[1] ?? m[2])!, 'from'), ENDS_ZH.test(m[3]!)]
+    if (day) add(m, over ? null : day, over ? dayBefore(day) : null)
   }
   if (!loose) for (const m of text.matchAll(LAPSES)) add(m, null, readDay(m[1]!, 'to'))
   else for (const pattern of [LAPSES, RUNS_OUT]) for (const m of text.matchAll(pattern)) add(m, null, readDay(m[1]!, 'to'))

@@ -56,14 +56,14 @@ export const URL_CREDENTIAL = { id: 'secret.url-credentials', label: 'a password
 export const NAMED_PASSWORD = { id: 'secret.named-password', label: 'a password or a key next to its name' } as const;
 const NAMED_PASSWORD_LINE = new RegExp(
   [
-    /^.{0,200}?/u, // what stands before the name: a bullet, a user, the first words or letters of the name (`dbPassword`, `Adminpasswort`)
-    /(?:pass(?:word|wort|wd|phrase)|pwd|kennwort|mot de passe|contraseña|(?:client|api|secret|access)[ _-]?(?:key|secret))/u,
+    /^.{0,200}?/u, // what stands before the name: a bullet, a user, the first words or letters of the name (`dbPassword`, `Adminpasswort`, 数据库密码)
+    /(?:pass(?:word|wort|wd|phrase)|pwd|kennwort|mot de passe|contraseña|(?:client|api|secret|access)[ _-]?(?:key|secret)|密码|密碼|口令|(?:密|秘)[钥鑰]|令牌)/u,
     // which one of several, such as `password_1`, `DB_PASSWORD_PROD` and "Password 2"; not what is said about passwords (`password_policy`)
     /(?:[ _.-]?\d{1,3}(?![\p{L}\d])|[_.-](?!(?:policy|rules?|length|min|max|age|days|algorithm|hash|pattern|file|path|url|uri|id|type|version|label|hint)(?![\p{L}\d]))[\p{L}\d]{1,30}){0,4}/u,
-    /(?:\s*\([^)]{1,60}\)|\s(?:of|for|to|für|von|vom|der|des|du|de|pour|para)\s[^:=|]{1,60})?/u, // whose it is
-    /["'`*_]{0,3}\s*[:=|]["'`*_\s]*/u,
-    /(?=[^\s|]*\p{L})(?=[^\s|]*\d)([^\s|"'`]{8,128})/u,
-    /["'`*_]{0,3}[.,;]?(?:\s*\([^)]{0,80}\))?[\s|]*$/u,
+    /(?:\s*[(（][^)）]{1,60}[)）]|\s(?:of|for|to|für|von|vom|der|des|du|de|pour|para)\s[^:=|]{1,60})?/u, // whose it is
+    /["'`*_]{0,3}\s*(?:[:=|：＝]|(?<=[密码碼令牌钥鑰]\s{0,3})[是为為])["'`*_\s“”]*/u,
+    /(?=[^\s|]*\p{L})(?=[^\s|]*\d)([^\s|"'`“”（，。；\p{Script=Han}]{8,128})/u, // a rule about passwords goes on in Chinese
+    /["'`*_“”]{0,3}[.,;。，；]?(?:\s*[(（][^)）]{0,80}[)）])?[\s|]*$/u,
   ].map((part) => part.source).join(''),
   'iu',
 );

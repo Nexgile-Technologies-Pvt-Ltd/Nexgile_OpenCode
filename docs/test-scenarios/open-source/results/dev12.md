@@ -5,21 +5,21 @@
 The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/mall-swarm) at `04c442fe3183` (Java, with Chinese comments and documents), which replaces
 [macrozheng/mall](https://github.com/macrozheng/mall) (Java). How it is done: [README](../README.md).
 
-34 pages pass, 11 were repaired, 0 are blocked, 129 are not checked yet.
+37 pages pass, 14 were repaired, 0 are blocked, 123 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
 | Accounts, organisations, roles and sign-in | 16 of 16 | 137 of 149 | 9 of 16 |
-| Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 45 of 47 | 10 of 18 |
+| Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 46 of 47 | 10 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 0 of 9 | 34 of 40 | 222 of 313 |
-| What Nexgile knows of the code: index, graph, history, search, owners, findings | 10 of 13 | 41 of 60 | 8 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 65 of 139 | 1 of 10 |
+| What Nexgile knows of the code: index, graph, history, search, owners, findings | 12 of 13 | 44 of 60 | 8 of 9 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 66 of 139 | 1 of 10 |
 | The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 0 of 10 | 33 of 124 | 41 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 21 of 96 | 0 of 0 |
-| Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 0 of 17 | 26 of 178 | 0 of 0 |
+| Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 0 of 17 | 38 of 178 | 0 of 0 |
 | From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 18 of 110 | 0 of 10 |
-| Reading existing code: reverse engineering, features, rules and their evidence | 7 of 13 | 52 of 80 | 0 of 0 |
-| Replacing an old system: batch jobs, lost programs, parity, data, switch-over (in depth) | 0 of 12 | 2 of 110 | 0 of 0 |
+| Reading existing code: reverse engineering, features, rules and their evidence | 10 of 13 | 62 of 80 | 0 of 0 |
+| Replacing an old system: batch jobs, lost programs, parity, data, switch-over (in depth) | 1 of 12 | 2 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 7 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 13 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 38 of 122 |
@@ -66,10 +66,12 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 
 | Page | Result | What was checked |
 | --- | --- | --- |
+| [cloud/code-index](../../../../docs/cloud/code-index.md) | pass | Settings, Workspaces, code index dialog: 723 indexed and 73 left out equal the 796 files of Git, reasons shown, rebuild with notice, two repositories in the agent's index, viewer refused |
 | [cloud/code-graph](../../../../docs/cloud/code-graph.md) | fixed (`fb4bca349`) | Graph of mall-swarm built and compared with grep: Spring and Feign callers, MyBatis XML statements and Chinese file names; missing links repaired |
 | [cloud/code-history](../../../../docs/cloud/code-history.md) | pass | Asked when and why the delete rule came in: right commit, date in the workspace's time zone, exact lines before and after, the method's first commit of 2018 checked with git log, and an honest 'no further rationale is recorded' |
 | [specs/search](../../../../docs/specs/search.md) | pass | 18 searches in Chinese, English, full-width letters, emoji, excluded words, filters, SQL and HTML text in 0.3 s each: right results in both projects, a class name finds the design that links its file, opening a result lands on the section, box and page, phone 390 px, member of one project |
 | [specs/code-uses](../../../../docs/specs/code-uses.md) | fixed (`fb4bca349`) | Asked as admin and viewer, on a phone too, for tables, a column, a queue, a routine that four things share, a file with 2,043 uses, Chinese words, a mistyped name and markup. The SQL in MyBatis XML files was not seen (1 use of oms_order, now 52); every one of the 951 links agrees with a word count of the files. Limit to GitHub access refuses as written. |
+| [specs/code-owners](../../../../docs/specs/code-owners.md) | fixed (`f56037d6e`) | People of CODEOWNERS and rule sources: settings page, areas of a run by owner, filter, nobody named, rules to check now propose the owner of the code first, viewer |
 | [specs/unused-code](../../../../docs/specs/unused-code.md) | fixed (`a720896ae`) | Looked at 705 files of mall-swarm: list went from 135 names to 5, each compared with grep and really unused; gateway log and JaCoCo file imported, one method put back, a viewer reads without buttons |
 | [specs/new-code](../../../../docs/specs/new-code.md) | fixed (`2146e7d59`) | New module of four Java files on the list two seconds after the push, files shown, document written by the agent in 100 s with every statement right, folder left out with a reason and put back, linked to a document, notices with 0 days refused and 7 saved, viewer only reads; the proposed document came as one big suggestion |
 | [specs/api-callers](../../../../docs/specs/api-callers.md) | pass | Own order contract with 4 routes: both Feign callers of /sso/login found in mall-swarm and nothing else (compared with grep), gateway log imported, files with mail addresses and phone numbers refused by column, caller by hand, 5 breaking changes against the repository's file with who is touched, plan for 2.0 saved, viewer only reads |
@@ -82,9 +84,18 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | Page | Result | What was checked |
 | --- | --- | --- |
 | [specs/recovery-runs](../../../../docs/specs/recovery-runs.md) | pass | One run of 391 files in 39 minutes for 1.40 dollars, 28 documents created and compared, what is in no area, a second plan with areas along the code owners, filter by owner, plan discarded, area left out with a reason, renamed area with markup |
+| [specs/rule-evidence](../../../../docs/specs/rule-evidence.md) | pass | Confirmed, reworded, restored and taken back; new rule numbered as a suggestion; code changed by a push followed, still right, Why; 46 rules of batch jobs with their lines compared with the code |
 | [specs/rule-checks](../../../../docs/specs/rule-checks.md) | pass | Rules sent to Chen Yu and Li Qiang, answered on phone and with keys 1 to 4, two people needed, disagreement became an open point, software-changed question answered, 6 rules passed on to Zhang Min; viewers not offered; reminder mail not waited for |
 | [specs/feature-rechecks](../../../../docs/specs/feature-rechecks.md) | fixed (`c4f1aa6fd`) | Three looks after real pushes: a renamed variable keeps 8 rules, a new limit gives a changed rule and a deleted service a gone one, a comment costs nothing; new wording suggested and accepted, answered with the keyboard, viewer without buttons; the link opened the document but not the suggestion |
 | [specs/oddities](../../../../docs/specs/oddities.md) | pass | Find oddities read mall-swarm: 12 of 12 findings hold in the code; one kept until 2027-06-30 with a planned test, one dismissed, one decided, and the list filters by state |
 | [specs/feature-flags](../../../../docs/specs/feature-flags.md) | pass | Imported a list of flags with a Chinese name twice (Chinese headings refused with the reason, an unknown state kept as not known), the changed view, search, viewer and phone looked at; mall-swarm reads none of them and the page says so |
+| [specs/config-tables](../../../../docs/specs/config-tables.md) | fixed (`8d9e164e5`) | Two tables and flag states with Chinese names imported, columns, later export, rule resting on a row, tables found in the code; Chinese phone and identity numbers are now hidden before storing |
 | [specs/measurements](../../../../docs/specs/measurements.md) | pass | Imported a November with Singles' Day and a slower December with Chinese names, nine wrong files refused, targets with margins suggested, accepted and checked again after the second month; viewer, phone, own numbers worked out by hand |
 | [specs/quality-targets](../../../../docs/specs/quality-targets.md) | pass | Web shop questions answered in the window and by the agent on cards, vague words and wrong numbers refused, own question added, one changed, hidden and taken back, Checks tab names targets without proof; viewer reads the questions only |
+| [specs/open-points](../../../../docs/specs/open-points.md) | pass | Assumption from form, linked to a criterion, confirmed wrong, suggested change accepted with its source; a rule fixed over a bug, one dismissed; two answers that differ; as admin, commenter and viewer |
+
+## Replacing an old system: batch jobs, lost programs, parity, data, switch-over
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/batch-jobs](../../../../docs/specs/batch-jobs.md) | fixed (`ee5a482ed`) | 500 jobs imported with a circle, a late job, a missing one and two shared files, all six found; map, measurements, second plan, rules of a chain compared with JCL; as viewer |

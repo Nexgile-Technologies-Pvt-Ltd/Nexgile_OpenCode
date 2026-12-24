@@ -11,9 +11,9 @@ export type SourceState = Exclude<KnowledgeWordMeaning, 'none'>
 
 const BY_ITSELF: Readonly<Record<SourceState, readonly string[]>> = {
   // SharePoint: Pending, Rejected, Draft, Scheduled. Confluence Cloud begins with: Rough draft, In progress, Ready for review
-  draft: ['draft', 'pending', 'rejected', 'scheduled', 'rough draft', 'in progress', 'ready for review', 'in review', 'work in progress', 'wip', 'entwurf', 'in bearbeitung', 'in arbeit', 'in prüfung', 'ausstehend', 'abgelehnt'],
-  valid: ['approved', 'verified', 'valid', 'final', 'released', 'in force', 'freigegeben', 'genehmigt', 'gültig', 'verabschiedet'],
-  replaced: ['superseded', 'replaced', 'obsolete', 'deprecated', 'outdated', 'archived', 'withdrawn', 'veraltet', 'ersetzt', 'ungültig', 'archiviert'],
+  draft: ['draft', 'pending', 'rejected', 'scheduled', 'rough draft', 'in progress', 'ready for review', 'in review', 'work in progress', 'wip', 'entwurf', 'in bearbeitung', 'in arbeit', 'in prüfung', 'ausstehend', 'abgelehnt', '草稿', '粗略草稿', '进行中', '编写中', '审批中', '审核中', '待审批', '待审核', '待定', '已拒绝'],
+  valid: ['approved', 'verified', 'valid', 'final', 'released', 'in force', 'freigegeben', 'genehmigt', 'gültig', 'verabschiedet', '已批准', '已验证', '已发布', '有效', '定稿'],
+  replaced: ['superseded', 'replaced', 'obsolete', 'deprecated', 'outdated', 'archived', 'withdrawn', 'veraltet', 'ersetzt', 'ungültig', 'archiviert', '已作废', '作废', '已废止', '已失效', '已过期', '已过时', '已归档'],
 }
 const MEANINGS: ReadonlyMap<string, SourceState> = new Map(Object.entries(BY_ITSELF).flatMap(([state, words]) => words.map((w) => [w, state as SourceState] as const)))
 /** Of two words of one document, the one that warns more decides. */

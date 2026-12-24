@@ -147,6 +147,11 @@ describe('maskSecretLines', () => {
       j('dbPassword: ', 'w1nter-b3nch'),
       j('Adminpasswort: ', 'Winter2026bench'),
       j('spring.datasource.password=', 'w1nter-b3nch'),
+      j('数据库密码：', 'Kx7_example_Pw92'),
+      j('- **测试环境登录密码（只读）：** ', '`Blue-Kettle-77`', '。'),
+      j('管理员密码是 ', 'Winter-2026-bench!', '（五月已更换）'),
+      j('| 接口密钥 | ', 'k3y0fTh3B0iler', ' |'),
+      j('資料庫密碼：', 'Winter2026bench'),
     ])('hides "%s"', (line) => {
       const masked = named(line);
       expect(hiddenLines(masked.text)).toEqual([2]);
@@ -171,6 +176,13 @@ describe('maskSecretLines', () => {
       'password_policy: ISO27001-A9',
       'DB_PASSWORD_FILE=/run/secrets/db1',
       'Password 12 of the list is on page 4711a',
+      '密码：至少 12 位，须含数字和字母',
+      '密码长度：12',
+      '密码规则：ISO27001-A9',
+      '密码：见https://wiki.example.com/keys2',
+      '密钥：<your-password-1>',
+      '密码是8位以上的字母和数字组合',
+      '令牌有效期：30min_or_60min',
     ])('leaves "%s"', (line) => {
       expect(named(line).hidden).toBe(0);
     });

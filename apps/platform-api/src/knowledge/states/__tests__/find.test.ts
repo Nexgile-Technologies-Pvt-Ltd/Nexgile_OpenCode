@@ -1,4 +1,4 @@
-/** REG-3: what a file says of itself. The phrases are made up; each list has English and German ones. */
+/** REG-3: what a file says of itself. The phrases are made up; each list has English and German ones, and the Chinese ones have lists of their own. */
 import { describe, expect, test } from 'bun:test'
 import { findState, FIRST_PAGE_CHARS, startOf, stateInName } from '../find.ts'
 
@@ -149,4 +149,88 @@ describe('the start of a text', () => {
     for (const text of ['draft '.repeat(4000), '1.'.repeat(2000), '|'.repeat(5000), 'this document '.repeat(1000), 'dieses dokument ist '.repeat(1000), '((((['.repeat(1000), 'superseded by '.repeat(500), 'draft-'.repeat(3000)]) findState(text.slice(0, 200), text)
     expect(performance.now() - started).toBeLessThan(1000)
   })
+})
+
+describe('in Chinese', () => {
+  const ZH = '\n\n退货期限为 7 天，质检后退款到原支付方式。'
+
+  test.each([
+    ['草稿', '草稿'],
+    ['【草稿】退货规则', '草稿'],
+    ['# 退货规则（草稿）', '草稿'],
+    ['# 退货规则 (草稿)', '草稿'],
+    ['# 退货规则（征求意见稿）', '征求意见稿'],
+    ['退货规则 草稿', '草稿'],
+    ['草稿 v0.3', '草稿 v0.3'],
+    ['第 3 版 草稿', '第 3 版 草稿'],
+    ['草稿，仅供内部讨论', '草稿，仅供内部讨论'],
+    ['讨论稿：请勿外传', '讨论稿：请勿外传'],
+    ['退货规则 | 送审稿 | 2026年12月', '送审稿'],
+    ['状态：草稿', '状态: 草稿'],
+    ['文档状态: 待审批', '文档状态: 待审批'],
+    ['| 版本 | 0.3 | 状态 | 编写中 |', '状态: 编写中'],
+    ['尚未批准', '尚未批准'],
+    ['本文档目前仍是草稿，内容可能变更。', '本文档目前仍是草稿'],
+    ['本退货规则尚未批准。', '本退货规则尚未批准'],
+    ['拼團規則（徵求意見稿）', '徵求意見稿'],
+    ['狀態：審批中', '狀態: 審批中'],
+  ])('a draft: %s', (text, words) => expect(inText(text + ZH)).toEqual({ state: 'draft', words, place: 'first_page' }))
+
+  test.each([
+    ['已作废', '已作废'],
+    ['【作废】退货规则', '作废'],
+    ['已废止，请参见《退货规则 2027》', '已废止，请参见《退货规则 2027》'],
+    ['已被《退货规则 2027》取代', '已被《退货规则 2027》取代'],
+    ['自 2027 年 1 月 1 日起废止', '自 2027 年 1 月 1 日起废止'],
+    ['替代文件：退货规则 2027.docx', '替代文件：退货规则 2027.docx'],
+    ['状态：已失效', '状态: 已失效'],
+    ['文件状态: 已归档', '文件状态: 已归档'],
+    ['本规则已被《退货规则 2027》取代。', '本规则已被《退货规则 2027》取代'],
+    ['本文件自2027年1月1日起废止。', '本文件自2027年1月1日起废止'],
+    ['此版本不再适用，请使用新版本。', '此版本不再适用'],
+    ['本辦法已廢止。', '本辦法已廢止'],
+  ])('replaced: %s', (text, words) => expect(inText(text + ZH)).toEqual({ state: 'replaced', words, place: 'first_page' }))
+
+  test.each([
+    '本文件未经批准不得外传。',
+    '本文档不是草稿。',
+    '用户可以把活动保存为草稿，之后再发布。',
+    '草稿箱中的活动保留 30 天。',
+    '本规则替代 2024 年的退货规则。',
+    '本办法自发布之日起施行，原办法同时废止。',
+    '本系统中已作废的优惠券不再显示。',
+    '如果本文件已失效的，请联系法务部。',
+    '优惠券已过期后不能再使用。',
+    '- 已过期',
+    '## 草稿',
+    '| 优惠券 | 状态 |\n| --- | --- |\n| A | 已过期 |\n| B | 有效 |',
+    '状态：已批准',
+    '状态：正式版',
+    '地址：上海',
+  ])('neither: %s', (text) => expect(inText(text + ZH)).toBeNull())
+
+  test('a header with several words, where Chinese has no capitals that tell DRAFT apart', () => {
+    expect(inText(`Page header: 草稿 DRAFT 机密${ZH}`)).toEqual({ state: 'draft', words: '草稿', place: 'header' })
+    expect(inText(`Page header: 翡翠市场 DRAFT 机密${ZH}`)).toEqual({ state: 'draft', words: 'DRAFT', place: 'header' })
+    expect(inText(`Page header: 翡翠市场，已作废${ZH}`)).toEqual({ state: 'replaced', words: '已作废', place: 'header' })
+    expect(inText(`Page header: 翡翠市场 机密${ZH}`)).toBeNull()
+    expect(inText('Page header: DRAFT BEER 价格\n\n价格')).toBeNull()
+  })
+
+  test('a status that says approved outweighs the name', () => {
+    expect(findState('退货规则草稿.docx', '状态：已发布')).toBeNull()
+    expect(findState('退货规则草稿.docx', '# 退货规则')).toEqual({ state: 'draft', words: '草稿', place: 'name' })
+  })
+
+  test.each([
+    ['退货规则草稿.docx', 'draft'],
+    ['退货规则草稿v2.docx', 'draft'],
+    ['草稿_退货规则.docx', 'draft'],
+    ['退货规则（征求意见稿）.docx', 'draft'],
+    ['【草稿】退货规则.docx', 'draft'],
+    ['【作废】退货规则.docx', 'replaced'],
+    ['作废-退货规则.docx', 'replaced'],
+    ['退货规则已作废.docx', 'replaced'],
+  ])('the name %s', (name, state) => expect(stateInName(name)?.state).toBe(state as 'draft'))
+  test.each(['退货规则.docx', '自动保存草稿.docx', '草稿箱功能说明.docx', '优惠券作废.docx', '优惠券过期提醒.docx', '投稿须知.docx'])('the name %s says nothing', (name) => expect(stateInName(name)).toBeNull())
 })
