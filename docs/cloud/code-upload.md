@@ -4,7 +4,7 @@ For code that Nexgile cannot reach: in Subversion, Team Foundation Server or Per
 delivery of another company. You export it to one archive and upload that. The platform makes a repository of it: the agent
 searches it, documents and rules link to its lines, and two uploads can be compared. Nobody can push to it.
 
-Code that is on GitHub, GitLab or Azure DevOps, as Git repositories, is better connected than uploaded: then every push
+Code that is on GitHub, GitLab, Bitbucket or Azure DevOps, as Git repositories, is better connected than uploaded: then every push
 arrives by itself. The program code of a database has [its own scripts](database-export.md).
 
 ## Export the code

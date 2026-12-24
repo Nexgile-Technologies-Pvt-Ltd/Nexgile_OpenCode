@@ -16,6 +16,7 @@ import {
   credentialFormProblems,
   emptyForm,
   endsSoon,
+  gitServersOf,
   hasProblems,
   isOldRelay,
   isNotStarted,
@@ -23,6 +24,7 @@ import {
   relayRefreshMs,
   linesOf,
   pairCommand,
+  pausedKey,
   problemKey,
   refusedKey,
   shortPlaceName,
@@ -354,6 +356,15 @@ describe('a relay (SRC-10)', () => {
     expect(relayRefreshMs([works, { ...works, relay: relay(at, at) }])).toBe(30_000)
     expect(relayRefreshMs([works, { state: 'failing', lastErrorCode: 'relay_away', relay: relay(at, null) }])).toBe(5_000)
     expect(relayRefreshMs([{ state: 'failing', lastErrorCode: 'relay_unpaired', relay: relay(null, null) }])).toBe(5_000)
+  })
+
+  test('that Git servers go through: a pause does not claim that nothing is read, and the removal can name them', () => {
+    const server = (name: string) => ({ ref: name.toLowerCase(), kind: 'gitlab' as const, name, address: 'https://git.contoso.test', problem: null })
+    const relay = (gitServers?: ReturnType<typeof server>[]) => ({ relay: { pairedAt: null, codeExpiresAt: null, version: null, lastSeenAt: null, newest: '1.1.0', endsAt: null, waiting: 0, refused: null, ...(gitServers ? { gitServers } : {}) } })
+    expect(pausedKey(relay([server('Plant')]))).toBe('web.settings.connections.relay.pausedNotice')
+    expect([relay([]), relay(), {}].map(pausedKey)).toEqual(Array(3).fill('web.settings.connections.pausedNotice'))
+    expect(gitServersOf(relay([server('Plant'), server('Archive')]))).toEqual(['Plant', 'Archive'])
+    expect(gitServersOf({})).toEqual([])
   })
 
   test('is old only when it said a version and there is another one', () => {

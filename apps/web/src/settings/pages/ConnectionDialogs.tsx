@@ -33,6 +33,7 @@ import {
   emptyForm,
   FAMILY_KEYS,
   familyOf,
+  gitServersOf,
   hasProblems,
   linesOf,
   nameProblem,
@@ -249,6 +250,7 @@ export function RemoveConnectionDialog({ connection, onRemoved, onClose }: { con
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const none = connection.fileCount === 0
+  const gitServers = gitServersOf(connection)
   const [copies, setCopies] = useState<'keep' | 'delete' | null>(none ? 'keep' : null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ConnectionProblem | null>(null)
@@ -277,7 +279,12 @@ export function RemoveConnectionDialog({ connection, onRemoved, onClose }: { con
       name="remove-connection"
       wide
       title={t('web.settings.connections.removeTitle', { name: connection.name })}
-      description={<p>{t(connection.kind === 'relay' ? 'web.settings.connections.relay.removeHelp' : 'web.settings.connections.removeHelp')}</p>}
+      description={
+        <>
+          <p>{t(connection.kind === 'relay' ? 'web.settings.connections.relay.removeHelp' : 'web.settings.connections.removeHelp')}</p>
+          {gitServers.length > 0 && <p data-connection-git="">{t('web.settings.connections.relay.removeGit', { servers: gitServers.join(', ') })}</p>}
+        </>
+      }
       busy={busy}
       onClose={onClose}
       onSubmit={() => void remove()}

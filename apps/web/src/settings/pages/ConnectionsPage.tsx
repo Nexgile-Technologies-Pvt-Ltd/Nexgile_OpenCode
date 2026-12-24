@@ -36,7 +36,7 @@ import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { ShellLink } from '../../specs/components/parts'
 import { orgGitSettingsPath } from '../../specs/paths'
 import { reportSettingsProblem } from '../settings-crash'
-import { connectionProblem, FAMILY_KEYS, familyOf, relayRefreshMs, type ConnectionProblem } from './connection-model'
+import { connectionProblem, FAMILY_KEYS, familyOf, pausedKey, relayRefreshMs, type ConnectionProblem } from './connection-model'
 import { ConnectDialog, CredentialDialog, EditConnectionDialog, RemoveConnectionDialog } from './ConnectionDialogs'
 import { ConnectionCard, type CardAction } from './ConnectionParts'
 import { ConnectionDaysDialog, hasColumns } from './ConnectionDaysDialog'
@@ -120,7 +120,7 @@ export default function ConnectionsPage() {
       keep(
         answer.connection,
         action === 'pause' || action === 'lookAfter'
-          ? t(action === 'pause' ? 'web.settings.connections.pausedNotice' : 'web.settings.connections.lookAfterDone', { name: connection.name })
+          ? t(action === 'pause' ? pausedKey(connection) : 'web.settings.connections.lookAfterDone', { name: connection.name })
           : state === 'ok'
             ? t(action === 'check' ? 'web.settings.connections.checkedOk' : 'web.settings.connections.resumedOk', { name: connection.name })
             : t('web.settings.connections.checkedFailing', { name: connection.name }),

@@ -432,6 +432,11 @@ export const isNotStarted = (c: Pick<KnowledgeConnection, 'lastErrorCode' | 'sta
 /** How often the page reads its connections again: soon while somebody sets a relay up, for whom the card then shows what it reads; null without a relay. */
 export const relayRefreshMs = (connections: ReadonlyArray<Pick<KnowledgeConnection, 'lastErrorCode' | 'state' | 'relay'>>): number | null => (connections.some(c => isUnpaired(c) || isNotStarted(c)) ? 5_000 : connections.some(c => c.relay) ? 30_000 : null)
 
+/** RPO-9: the names of the Git servers that go through a relay; a pause does not stop them, and a removal does. */
+export const gitServersOf = (c: Pick<KnowledgeConnection, 'relay'>): string[] => (c.relay?.gitServers ?? []).map(server => server.name)
+
+export const pausedKey = (c: Pick<KnowledgeConnection, 'relay'>): string => (gitServersOf(c).length > 0 ? 'web.settings.connections.relay.pausedNotice' : 'web.settings.connections.pausedNotice')
+
 /** The newest version is another one than the relay's. An older relay goes on, until `endsAt` if that is said. */
 export const isOldRelay = (relay: Pick<KnowledgeRelay, 'version' | 'newest'>): boolean => relay.version !== null && relay.version !== relay.newest
 

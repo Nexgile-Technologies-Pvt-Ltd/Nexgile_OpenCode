@@ -283,7 +283,8 @@ Any one of these is enough, and none of them needs Nexgile:
 - **Everything:** stop the relay. To take it off the server, run `uninstall-service.ps1 -Everything` on Windows. On Linux delete the
   program, `/etc/nexgile-relay` and `/var/lib/nexgile-relay`.
 
-In Nexgile, an Owner or Admin can pause the connection or remove it. From the moment it is removed, the next request of the relay is refused,
+In Nexgile, an Owner or Admin can pause the connection or remove it. While it is paused no documents are read; a Git server can still be
+reached, until its own connection under **Settings**, **Git** is removed. From the moment it is removed, the next request of the relay is refused,
 and its key is of no use any more. Nexgile asks whether the copies stay or are deleted too.
 
 ## For your firewall and your logs
