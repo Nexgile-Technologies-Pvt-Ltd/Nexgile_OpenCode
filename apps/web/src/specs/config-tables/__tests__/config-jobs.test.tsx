@@ -67,7 +67,7 @@ describe('an import of a plan', () => {
     expect(notices(html)).toEqual(['fills', 'unknownJobs', 'kept', 'unknownWaits', 'unread'])
     for (const part of [
       'so the order stays', '1 job of the file is not in this plan and is left out.', 'so they stay as they were: after and latest_end.', 'Jobs wait for 2 names that this plan does not have.',
-      '12 times or durations cannot be read and are left out. The first are in these rows or lines: 4, 9.',
+      '12 rows or lines have times or durations that cannot be read, which are left out. The first: 4, 9.',
     ]) expect(textOf(html)).toContain(part)
   })
 
