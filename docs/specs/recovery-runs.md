@@ -60,7 +60,8 @@ The estimate is a range for the whole run, with what is spent in it, and says wh
 
 - **assumed**, until three areas have ended: 0.01 to 0.05 US dollars a file, and at least 0.10 to 0.50 an area;
 - **measured** after that: what a file cost in the areas that ended, tries that failed included. The range is wide when
-  the areas differ much from each other and becomes narrower with each one that ends.
+  the areas differ much from each other and becomes narrower with each one that ends. Each file that is left counts for at least
+  half of what one cost in the cheapest area.
 
 ## States
 

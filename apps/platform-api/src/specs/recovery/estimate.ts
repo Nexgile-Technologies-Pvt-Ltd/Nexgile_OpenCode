@@ -14,6 +14,8 @@ export const ASSUMED = { low: { file: 0.01, area: 0.1 }, high: { file: 0.05, are
 export const MEASURED_FROM = 3
 /** The range is at least this much below and above the middle: the next areas are never quite like the last ones. */
 const LEAST_WIDTH = 0.2
+/** What is left takes at least this part of what a file took in the cheapest area: no area is for nothing. */
+const LEAST_RATE = 0.5
 
 const cents = (usd: number) => Math.round(usd * 100) / 100
 
@@ -26,7 +28,8 @@ function measured(ended: ReadonlyArray<{ files: number; took: number }>, areasLe
   const spread = Math.sqrt((variance * ended.length) / (ended.length - 2)) / rate
   // wide enough for the error of the mean of the areas measured, and of the mean of those that are left
   const width = Math.max(LEAST_WIDTH, 2.5 * spread * Math.sqrt(1 / ended.length + 1 / areasLeft))
-  return { rate, low: Math.max(0, 1 - width), high: 1 + width }
+  const cheapest = Math.min(...ended.map((a) => a.took / a.files)) / rate
+  return { rate, low: Math.max(LEAST_RATE * cheapest, 1 - width), high: 1 + width }
 }
 
 export function estimateOf(o: { spentUsd: number; ended: ReadonlyArray<{ files: number; costUsd: number }>; left: { areas: number; files: number } }): RecoveryEstimate {

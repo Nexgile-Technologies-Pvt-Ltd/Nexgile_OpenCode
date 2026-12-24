@@ -311,8 +311,9 @@ describe('the estimate (RPO-7.1)', () => {
     const uneven = [area(100, 0.01), area(100, 0.02), area(100, 0.03)]
     const three = estimateOf({ spentUsd: 6, ended: uneven, left: { areas: 10, files: 1000 } })
     const twelve = estimateOf({ spentUsd: 24, ended: [...uneven, ...uneven, ...uneven, ...uneven], left: { areas: 10, files: 1000 } })
-    // three areas show less of the difference than there is, so their range is wider than what they show
-    expect(three).toEqual({ lowUsd: 6, highUsd: 49.27, basis: 'measured', areas: 3 })
+    // three areas show less of the difference than there is, so their range is wider than what they show; what is left is
+    // never for nothing: at least half of what a file cost in the cheapest area
+    expect(three).toEqual({ lowUsd: 11, highUsd: 49.27, basis: 'measured', areas: 3 })
     expect(three.highUsd - three.lowUsd).toBeGreaterThan(twelve.highUsd - twelve.lowUsd)
   })
 
