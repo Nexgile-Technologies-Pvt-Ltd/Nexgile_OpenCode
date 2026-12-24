@@ -51,6 +51,14 @@ export interface LLMQueryRequest {
 }
 
 /**
+ * The output limit of a side request whose answer is short (auto mode's verdict, a prompt hook, a thread's
+ * check). A thinking model's thinking counts against the limit: at 1,024 DeepSeek's reviewer used 500 to
+ * 1,000 tokens on it, and when it needed more the verdict came back empty and the person was asked instead
+ * (cloud test, 24 Dec). It is a ceiling, so a model that answers at once costs the same; a timeout still ends it.
+ */
+export const SIDE_REQUEST_MAX_TOKENS = 8_192;
+
+/**
  * Host-side options of one queryLlm call. They are callbacks and signals, so they never travel
  * inside the (serializable) LLMQueryRequest.
  */

@@ -7,8 +7,11 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { autoModeHistory, gitRemotesOf, remoteWithoutCredentials } from './auto-mode-host'
+import type { AutoModeHost } from '@nexgile/shared/agent'
+import { autoModeHistory, buildAutoModeHost, gitRemotesOf, remoteWithoutCredentials } from './auto-mode-host'
+import { askSessionModel } from './mini-completion'
 import { buildReviewInput, renderUserTurns } from '../../../../shared/src/agent/auto-mode/transcript.ts'
+import { reviewWithAutoMode } from '../../../../shared/src/agent/core/auto-mode-review.ts'
 
 const brief = { role: 'user' as const, hidden: true, content: '<thread brief>…the whole first message…</thread brief>' }
 
@@ -107,5 +110,31 @@ describe('the git remotes the reviewer is shown', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+/**
+ * Seen in a workspace on DeepSeek: "could not be checked: the check gave no answer". The model thought for
+ * more tokens than the 1,024 the request allowed, so both replies came back empty.
+ */
+describe('a model that thinks before it answers', () => {
+  const thinks = 2_400
+  const managed = {
+    id: 'thinks', workspace: { id: 'ws', rootPath: tmpdir() }, messages: [{ role: 'user', content: 'Run the tests' }], model: 'thinker',
+    agent: {
+      queryLlm: async ({ maxTokens = Infinity }: { maxTokens?: number }) =>
+        ({ text: maxTokens > thinks ? '{"decision":"allow","category":null,"reason":"The person asked for it."}' : '' }),
+    },
+  } as never
+
+  it('has room for its verdict in the review of an action', async () => {
+    const host: AutoModeHost = buildAutoModeHost(managed)
+    const call = { toolName: 'Bash', promptType: 'bash', description: 'Execute: make test', command: 'make test' } as never
+    expect(await reviewWithAutoMode('thinks', call, { command: 'make test' }, host)).toMatchObject({ outcome: 'allow' })
+  })
+
+  it("has room for its answer in the check of a session's work", async () => {
+    const manager = { sessions: new Map([['thinks', managed]]) } as never
+    expect(await askSessionModel.call(manager, 'thinks', { systemPrompt: 'Check', prompt: 'Is it done?' })).toContain('allow')
   })
 })

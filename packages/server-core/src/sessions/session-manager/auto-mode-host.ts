@@ -14,15 +14,12 @@
 
 import { execFileSync } from 'node:child_process'
 import { createBackendFromConnection } from '@nexgile/shared/agent/backend'
-import { getThreadReviewRequest, type AutoModeHost, type ThreadReviewRequest } from '@nexgile/shared/agent'
+import { SIDE_REQUEST_MAX_TOKENS, getThreadReviewRequest, type AutoModeHost, type ThreadReviewRequest } from '@nexgile/shared/agent'
 import { getActiveWorkspace, getLlmConnection, getWorkspaces } from '@nexgile/shared/config'
 import { getAutoModeSettings } from '@nexgile/shared/config/storage'
 import { acquireSessionMiniAgent } from './mini-completion'
 import { sessionLog, buildBackendHostRuntimeContext } from './runtime'
 import type { AgentInstance, ManagedSession } from './managed-session'
-
-/** The reviewer's answer is a short JSON verdict. */
-const REVIEWER_MAX_TOKENS = 1024
 
 /** One request to the reviewer: the chosen profile (a temporary agent) or the chat's own connection. */
 async function askReviewer(managed: ManagedSession, systemPrompt: string, prompt: string, signal: AbortSignal): Promise<string> {
@@ -48,7 +45,7 @@ async function askReviewer(managed: ManagedSession, systemPrompt: string, prompt
     }, buildBackendHostRuntimeContext()) as AgentInstance
     try {
       await agent.postInit()
-      const result = await agent.queryLlm({ prompt, systemPrompt, ...(model ? { model } : {}), maxTokens: REVIEWER_MAX_TOKENS }, { signal })
+      const result = await agent.queryLlm({ prompt, systemPrompt, ...(model ? { model } : {}), maxTokens: SIDE_REQUEST_MAX_TOKENS }, { signal })
       return result.text
     } finally {
       agent.destroy()
@@ -58,7 +55,7 @@ async function askReviewer(managed: ManagedSession, systemPrompt: string, prompt
   if (!mini) throw new Error('No model connection is set up for this chat')
   try {
     const model = settings.model ?? managed.model
-    const result = await mini.agent.queryLlm({ prompt, systemPrompt, ...(model ? { model } : {}), maxTokens: REVIEWER_MAX_TOKENS }, { signal })
+    const result = await mini.agent.queryLlm({ prompt, systemPrompt, ...(model ? { model } : {}), maxTokens: SIDE_REQUEST_MAX_TOKENS }, { signal })
     return result.text
   } finally {
     mini.release()

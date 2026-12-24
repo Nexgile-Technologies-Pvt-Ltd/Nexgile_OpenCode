@@ -34,7 +34,7 @@ import type { AgentProfile } from '@nexgile/session-tools-core';
 import { DEFAULT_THINKING_LEVEL, normalizeThinkingLevel } from './thinking-levels.ts';
 import type { PermissionMode } from './mode-manager.ts';
 import type { LoadedSource } from '../sources/types.ts';
-import { buildCallLlmRequest, type LLMQueryOptions, type LLMQueryRequest, type LLMQueryResult } from './llm-tool.ts';
+import { buildCallLlmRequest, SIDE_REQUEST_MAX_TOKENS, type LLMQueryOptions, type LLMQueryRequest, type LLMQueryResult } from './llm-tool.ts';
 import { getLlmConnections, getDefaultLlmConnection, getHookModel } from '../config/storage.ts';
 import { getHookProfileAsker, hookAsksFastModel, resolveHookProfile } from '../hooks/profile-asker.ts';
 import { createPoolMcpToolCaller } from '../hooks/mcp-tool-caller.ts';
@@ -895,13 +895,13 @@ export abstract class BaseAgent implements AgentBackend {
               systemPrompt,
               prompt,
               fast: hookAsksFastModel(),
-              maxTokens: 1024,
+              maxTokens: SIDE_REQUEST_MAX_TOKENS,
               ...(signal ? { signal } : {}),
               ...(this.config.workspace?.rootPath ? { workspaceRootPath: this.config.workspace.rootPath } : {}),
             });
           }
           const ownModel = model && getLlmConnection(model) ? undefined : model;
-          const result = await this.queryLlm({ prompt, systemPrompt, ...(ownModel ? { model: ownModel } : {}), maxTokens: 1024 }, { signal });
+          const result = await this.queryLlm({ prompt, systemPrompt, ...(ownModel ? { model: ownModel } : {}), maxTokens: SIDE_REQUEST_MAX_TOKENS }, { signal });
           return result.text;
         },
         // Settings → AI → Model for prompt hooks: the connection's fast model (the default) or the session's

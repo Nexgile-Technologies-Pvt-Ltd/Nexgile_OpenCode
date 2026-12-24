@@ -218,6 +218,9 @@ export {
 // Export core utilities for shared agent logic
 export * from './core/index.ts';
 
+// The output limit of side requests with a short answer (auto mode's review, a thread's check)
+export { SIDE_REQUEST_MAX_TOKENS } from './llm-tool.ts';
+
 // Export browser tool name normalization helpers
 export {
   LEGACY_BROWSER_TOOL_ALIASES,

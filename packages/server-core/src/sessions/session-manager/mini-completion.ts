@@ -8,6 +8,7 @@
  */
 
 import { createBackendFromConnection, resolveSessionConnection } from '@nexgile/shared/agent/backend'
+import { SIDE_REQUEST_MAX_TOKENS } from '@nexgile/shared/agent'
 import { getActiveWorkspace, getHookModel, getHookProfile, getLlmConnection, getUtilityModel, getWorkspaces } from '@nexgile/shared/config'
 import type { HookProfileRequest } from '@nexgile/shared/hooks/profile-asker'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
@@ -97,7 +98,7 @@ export async function askSessionModel(
       systemPrompt: request.systemPrompt,
       prompt: request.prompt,
       fast: getHookModel() !== 'session',
-      maxTokens: 2048,
+      maxTokens: SIDE_REQUEST_MAX_TOKENS,
       workspaceRootPath: managed.workspace.rootPath,
       ...(request.signal ? { signal: request.signal } : {}),
     })
@@ -107,7 +108,7 @@ export async function askSessionModel(
   try {
     const model = getHookModel() === 'session' ? managed.model : undefined
     const result = await mini.agent.queryLlm(
-      { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: 2048 },
+      { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: SIDE_REQUEST_MAX_TOKENS },
       request.signal ? { signal: request.signal } : undefined,
     )
     return result.text
@@ -145,7 +146,7 @@ export async function askHookProfile(request: HookProfileRequest): Promise<strin
   try {
     await agent.postInit()
     const result = await agent.queryLlm(
-      { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: request.maxTokens ?? 1024 },
+      { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: request.maxTokens ?? SIDE_REQUEST_MAX_TOKENS },
       request.signal ? { signal: request.signal } : undefined,
     )
     return result.text
