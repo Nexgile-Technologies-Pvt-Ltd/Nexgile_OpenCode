@@ -344,8 +344,8 @@ export type WorkflowHeldStatus = z.infer<typeof WorkflowHeldStatus>
 export const WorkflowHeldDocuments = z.strictObject({
   documents: z
     .array(z.strictObject({ name: OneLine(WORKFLOW_STATE_LIMITS.nameChars), status: WorkflowHeldStatus }))
-    .max(WORKFLOW_STATE_LIMITS.features * 2 + 1)
-    .describe("Each feature and design document the run's features name, and its overview, once, as the state spells it"),
+    .max(WORKFLOW_STATE_LIMITS.features * 2 + 1 + REVERSE_ENGINEERING_STEERING.length)
+    .describe("Each product and steering document the run proposed, each feature and design document its features name, and its overview, once, as the state spells it"),
   report: WorkflowHeldStatus.nullable().describe("The run's report, a knowledge note; null when the run names none"),
 })
 export type WorkflowHeldDocuments = z.infer<typeof WorkflowHeldDocuments>

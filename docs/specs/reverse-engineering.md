@@ -370,7 +370,8 @@ entry.
 - **Carrying on.** "Continue reverse engineering", in the same chat or a new one, carries a run on from the step it
   stopped at. `get_workflow_state` says where each document the run names is now: **created**, **proposed, not created
   yet** (press **Create** on it in the answer that proposed it), or **missing**, when the answer that proposed it was
-  stopped or failed (such an answer keeps no proposals) or the document was deleted. In the per-feature step the
+  stopped or failed (such an answer keeps no proposals) or the document was deleted. It says so of the product and
+  steering documents too, and names the ones to propose again. In the per-feature step the
   agent proposes again the documents of the features it lists as missing, then those of the features it lists as
   still to write, and never proposes again what is created or waiting for **Create**. A feature's documents are found
   under their names (`<name>` and `<name>-design`) also when the run did not save them (#615: a real model's later
