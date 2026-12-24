@@ -19,7 +19,12 @@ export interface ProviderPreset {
   urlPlaceholder?: string
   /** PRV-01 catalog provider (provider-catalog.ts) */
   catalog?: CatalogProvider
+  /** What else people type to find it in the list's search; never shown */
+  searchWords?: string
 }
+
+/** The app itself lists such a connection as "OpenAI Compatible" or "Anthropic Compatible", so its search finds it by that */
+const CUSTOM_SEARCH_WORDS = 'openai anthropic compatible own endpoint base url address self-hosted server vllm'
 
 /** PRV-01 providers, from the shared catalog so the labels and URLs match the server. */
 export const CATALOG_PRESETS: ProviderPreset[] = PROVIDER_CATALOG.map(provider => ({
@@ -62,7 +67,7 @@ export const API_KEY_PRESETS: ProviderPreset[] = [
   { key: 'manifest', label: 'Manifest', url: 'https://app.manifest.build/v1', placeholder: 'mnfst_...' },
   { key: 'opencode-go', label: 'OpenCode Go', url: 'https://opencode.ai/zen/go/v1', placeholder: 'Paste your key here...' },
   ...CATALOG_PRESETS,
-  { key: 'custom', label: 'Custom', url: '', placeholder: 'Paste your key here...' },
+  { key: 'custom', label: 'Custom', url: '', placeholder: 'Paste your key here...', searchWords: CUSTOM_SEARCH_WORDS },
   // PRV-07: a TAA build offers no Chinese-domiciled provider (DeepSeek, z.ai, Minimax, Kimi, Moonshot AI)
 ].filter(preset => !isProviderExcludedInEdition(preset.key))
 
@@ -84,7 +89,7 @@ export const OPENAI_PRESETS: ProviderPreset[] = [
 export const PI_PRESETS: ProviderPreset[] = [
   { key: 'pi', label: 'Nexgile Code Backend (Direct)', url: '' },
   { key: 'openrouter', label: 'OpenRouter', url: 'https://openrouter.ai/api' },
-  { key: 'custom', label: 'Custom', url: '' },
+  { key: 'custom', label: 'Custom', url: '', searchWords: CUSTOM_SEARCH_WORDS },
 ]
 
 // Google AI Studio preset - single endpoint, no custom URL needed

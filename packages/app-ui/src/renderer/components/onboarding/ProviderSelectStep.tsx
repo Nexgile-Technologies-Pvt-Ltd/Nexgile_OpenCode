@@ -43,6 +43,8 @@ type Selection =
 export interface ProviderEntry {
   id: string
   label: string
+  /** What else the list's search finds it by (`ProviderPreset.searchWords`) */
+  searchWords?: string
   group: 'subscription' | 'key' | 'local'
   icon?: React.ReactNode
   selection: Selection
@@ -80,6 +82,7 @@ export function providerList(t: TFunction, providerHost: ProviderHostKind, enabl
     ...presetsForProviderType('pi_api_key').map((preset): ProviderEntry => ({
       id: `key:${preset.key}`,
       label: preset.label,
+      ...(preset.searchWords ? { searchWords: preset.searchWords } : {}),
       group: 'key',
       selection: { kind: 'key', preset: preset.key },
       availability: { preset: preset.key, ...(preset.catalog ? { catalogId: preset.catalog.id } : {}) },
