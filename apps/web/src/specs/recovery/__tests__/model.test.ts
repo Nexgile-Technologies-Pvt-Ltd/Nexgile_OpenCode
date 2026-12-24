@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, RECOVERY_AREA_STATES, RECOVERY_ERRORS, RECOVERY_LEFT_OUT_REASONS, RECOVERY_PAUSES, RECOVERY_REFUSALS, RECOVERY_RUN_STATES, type RecoveryDocument } from '@nexgile/platform-client'
 import { en, i18n } from '../../__tests__/fixtures'
 import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
-import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenFirst, createDocuments, createProblem, documentKey, FILTER_KEYS, isComparing, kept, leftOutWords, PAUSE_KEYS, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, timeWords, tookWords, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
+import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenFirst, createDocuments, createProblem, documentKey, FILTER_KEYS, isComparing, kept, leftOutWords, PAUSE_KEYS, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
 import { area, BANK, document, done, run } from './fixtures'
 
 const refused = (code: string, status = 409, details: Record<string, unknown> = {}) => new PlatformApiError({ code, status, message: 'for the log', details, requestId: 'r' } as never)
@@ -122,6 +122,15 @@ describe('the areas', () => {
     expect(isComparing(run({ areas: last }))).toBe(true)
     expect(isComparing(run({ areas: last, state: 'done' }))).toBe(false)
     expect([withoutPrice(run()), withoutPrice(run({ spentUsd: 0 })), withoutPrice(run({ spentUsd: 0, areas: { ...last, done: 0 } }))]).toEqual([false, true, false])
+  })
+
+  test('a dialog changes the areas its person saw, not what somebody else made of them while it was open; once they were told, those of now', () => {
+    const seen = versionsSeen([area(1, { version: 4 }), area(2, { version: 1 })])
+    const now = [area(1, { version: 5 }), area(2, { version: 1 }), area(3, { version: 7 })]
+    // the third was read after the dialog opened
+    expect(now.map(seen.of)).toEqual([4, 1, 7])
+    seen.forget()
+    expect(now.map(seen.of)).toEqual([5, 1, 7])
   })
 })
 

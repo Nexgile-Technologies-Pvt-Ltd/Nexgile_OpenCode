@@ -199,6 +199,16 @@ export function kept(before: readonly RecoveryArea[] | null, now: readonly Recov
   })
 }
 
+/**
+ * The areas as a person saw them when they opened a dialog. The page behind it is read again while they decide, and with the
+ * newest version their change would take back what somebody else changed meanwhile without a word. Once they were told, `forget`:
+ * the next press is about the areas of now.
+ */
+export function versionsSeen(areas: readonly RecoveryArea[]): { of(area: Pick<RecoveryArea, 'id' | 'version'>): number; forget(): void } {
+  const seen = new Map(areas.map((a) => [a.id, a.version]))
+  return { of: (area) => seen.get(area.id) ?? area.version, forget: () => seen.clear() }
+}
+
 // ---- creating the documents of an area ----
 
 /** A document of the list. A feature and a system design can have the same name. */

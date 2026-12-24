@@ -14,7 +14,7 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { describedBy, Field } from '../parity/parts'
-import { amountOf, canJoin, recoveryProblem, usd, wholeOf, type RecoveryProblem } from './model'
+import { amountOf, canJoin, recoveryProblem, usd, versionsSeen, wholeOf, type RecoveryProblem } from './model'
 import { useSend } from './parts'
 
 export interface ProjectParams {
@@ -243,11 +243,14 @@ interface AreaDialogProps extends DialogProps {
   areas: readonly RecoveryArea[]
   onSaved(): void
 }
+interface AreaFormProps extends AreaDialogProps {
+  versionOf(area: RecoveryArea): number
+}
 
 /** Not a place of the list: the area stays where it is. */
 const STAYS = '-'
 
-function ChangeArea({ client, params, area, areas, onClose, onStale, onSaved }: AreaDialogProps) {
+function ChangeArea({ client, params, area, areas, onClose, onStale, onSaved, versionOf }: AreaFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
@@ -261,7 +264,7 @@ function ChangeArea({ client, params, area, areas, onClose, onStale, onSaved }: 
   const save = () =>
     send(async () => {
       const body = { ...(name.trim() !== first.current.name ? { name: name.trim() } : {}), ...(after === STAYS ? {} : { after: after || null }) }
-      if (Object.keys(body).length > 0) await client.call('specs.recovery.updateArea', { params: { ...params, areaId: area.id }, body: { version: area.version, ...body } })
+      if (Object.keys(body).length > 0) await client.call('specs.recovery.updateArea', { params: { ...params, areaId: area.id }, body: { version: versionOf(area), ...body } })
       onSaved()
     })
   return (
@@ -294,7 +297,7 @@ function ChangeArea({ client, params, area, areas, onClose, onStale, onSaved }: 
   )
 }
 
-function LeaveOut({ client, params, area, onClose, onStale, onSaved }: AreaDialogProps) {
+function LeaveOut({ client, params, area, onClose, onStale, onSaved, versionOf }: AreaFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
@@ -311,7 +314,7 @@ function LeaveOut({ client, params, area, onClose, onStale, onSaved }: AreaDialo
       onSubmit={() => {
         if (fault) return void document.getElementById(id)?.focus()
         void send(async () => {
-          await client.call('specs.recovery.updateArea', { params: { ...params, areaId: area.id }, body: { version: area.version, leftOut: true, ...(typed ? { reason: typed } : {}) } })
+          await client.call('specs.recovery.updateArea', { params: { ...params, areaId: area.id }, body: { version: versionOf(area), leftOut: true, ...(typed ? { reason: typed } : {}) } })
           onSaved()
         })
       }}
@@ -325,7 +328,7 @@ function LeaveOut({ client, params, area, onClose, onStale, onSaved }: AreaDialo
   )
 }
 
-function Split({ client, params, area, onClose, onStale, onSaved }: AreaDialogProps) {
+function Split({ client, params, area, onClose, onStale, onSaved, versionOf }: AreaFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
@@ -346,7 +349,7 @@ function Split({ client, params, area, onClose, onStale, onSaved }: AreaDialogPr
         setTouched(true)
         if (fault) return void document.getElementById(id)?.focus()
         void send(async () => {
-          await client.call('specs.recovery.splitArea', { params: { ...params, areaId: area.id }, body: { version: area.version, paths } })
+          await client.call('specs.recovery.splitArea', { params: { ...params, areaId: area.id }, body: { version: versionOf(area), paths } })
           onSaved()
         })
       }}
@@ -366,7 +369,7 @@ function Split({ client, params, area, onClose, onStale, onSaved }: AreaDialogPr
   )
 }
 
-function Join({ client, params, area, areas, onClose, onStale, onSaved }: AreaDialogProps) {
+function Join({ client, params, area, areas, onClose, onStale, onSaved, versionOf }: AreaFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
@@ -386,7 +389,7 @@ function Join({ client, params, area, areas, onClose, onStale, onSaved }: AreaDi
         setTouched(true)
         if (!other) return void document.getElementById(id)?.focus()
         void send(async () => {
-          await client.call('specs.recovery.mergeAreas', { params: { ...params, areaId: area.id }, body: { version: area.version, areaId: other.id, areaVersion: other.version } })
+          await client.call('specs.recovery.mergeAreas', { params: { ...params, areaId: area.id }, body: { version: versionOf(area), areaId: other.id, areaVersion: versionOf(other) } })
           onSaved()
         })
       }}
@@ -409,7 +412,13 @@ function Join({ client, params, area, areas, onClose, onStale, onSaved }: AreaDi
 
 const AREA_DIALOGS = { change: ChangeArea, leave_out: LeaveOut, split: Split, join: Join } as const satisfies Record<AreaChange, unknown>
 
+/** The page behind the dialog goes on being read, so what a person decides is about the areas as they were when it opened. */
 export function AreaDialog({ change, ...props }: AreaDialogProps & { change: AreaChange }) {
+  const [seen] = useState(() => versionsSeen(props.areas))
   const Dialog = AREA_DIALOGS[change]
-  return <Dialog {...props} />
+  const stale = () => {
+    seen.forget()
+    props.onStale()
+  }
+  return <Dialog {...props} onStale={stale} versionOf={seen.of} />
 }
