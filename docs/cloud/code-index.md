@@ -33,8 +33,9 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
   `.tsql`, `.db2`, `.hql`). How they are read: [below](#packages-triggers-and-tables).
 - An older .NET system (CIX-2): Visual Basic (`.vb`); Web Forms pages, controls, handlers and services (`.aspx`, `.ascx`,
   `.master`, `.asax`, `.ashx`, `.asmx`, `.svc`); Razor (`.cshtml`, `.vbhtml`, `.razor`); `.xaml`; settings (`.config`,
-  `.settings`); texts (`.resx`); models (`.edmx`); projects and solutions (`.csproj`, `.vbproj`, `.fsproj`, `.sln`,
-  `.slnx`). How they are read: [below](#net-pages-their-code-and-settings).
+  `.settings`); texts (`.resx`); models (`.edmx`); projects and solutions (`.csproj`, `.vbproj`, `.fsproj`, `.sqlproj`,
+  `.sln`, `.slnx`, `.slnf`) and what they share (`.props`, `.targets`: the version of every package stands in
+  `Directory.Packages.props`). How they are read: [below](#net-pages-their-code-and-settings).
 - Pages and templates (CIX-3): JSP and its tag files and libraries (`.jsp`, `.jspx`, `.jspf`, `.tag`, `.tagx`, `.tagf`,
   `.tld`); Facelets (`.xhtml`); FreeMarker (`.ftl`, `.ftlh`, `.ftlx`); Velocity (`.vm`, `.vtl`); of Ruby `.erb`, `.haml`
   and `.slim`; of JavaScript `.ejs`, `.pug`, `.hbs`, `.handlebars`, `.mustache` and `.njk`; `.twig`, `.blade.php`, `.j2`,

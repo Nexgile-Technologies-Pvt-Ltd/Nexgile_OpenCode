@@ -7,6 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { codeFilesOf, isDotnetPage, readableResources } from '../dotnet-symbols.ts'
+import { isIndexedPath } from '../file-rules.ts'
 import { extractSymbols, hasSymbolRules } from '../symbols.ts'
 
 const SHOP = join(import.meta.dir, '../../../../../infra/dev/fixtures/dotnet-demo')
@@ -44,6 +45,15 @@ describe('the made-up shop', () => {
   ])('%s', (path, expected) => {
     expect(inShop(path)).toEqual(expected)
     expect(hasSymbolRules(path)).toBe(true)
+  })
+})
+
+describe('what builds a .NET system', () => {
+  test('the files that projects share are read too, with their targets (#1242)', () => {
+    for (const path of ['Directory.Packages.props', 'Directory.Build.props', 'src/Directory.Build.targets', 'Shop.Web.slnf', 'db/Shop.Database.sqlproj', 'Shop.sln', 'src/Shop/Shop.csproj']) {
+      expect([path, isIndexedPath(path)]).toEqual([path, true])
+    }
+    expect(found('Directory.Build.targets', '<Project>\n  <Target Name="CheckLicences" BeforeTargets="Build">\n  </Target>\n</Project>')).toEqual(['function CheckLicences@2'])
   })
 })
 
