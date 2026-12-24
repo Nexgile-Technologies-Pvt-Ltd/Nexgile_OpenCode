@@ -7,6 +7,7 @@ import { COMPUTER_USE_PERMISSION_TYPE, ENTIRE_SCREEN_APP } from '@nexgile/shared
 import type { PermissionRequest as PermissionRequestType } from '../../../../../shared/types'
 import type { PermissionResponse } from './types'
 import { getDismissibleLayerBridge } from '@/lib/dismissible-layer-bridge'
+import { cn } from '@/lib/utils'
 import {
   DECISION_ACTION,
   DecisionActions,
@@ -168,15 +169,18 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
           <Button
             variant="secondary"
             size="lg"
-            className={DECISION_ACTION}
+            className={cn(DECISION_ACTION, 'min-w-0 max-w-full')}
             onClick={handleAlwaysAllow}
             data-testid="permission-always-allow"
           >
-            {isComputerUse
-              ? t('chat.permissionAlwaysAllow')
-              : allowRule
-                ? t('chat.permissionYesDontAskAgainFor', { rule: allowRuleText })
-                : t('chat.permissionYesDontAskAgainSession')}
+            {/* A whole command can be the rule: cut here, it is written out in full below the buttons */}
+            <span className="truncate">
+              {isComputerUse
+                ? t('chat.permissionAlwaysAllow')
+                : allowRule
+                  ? t('chat.permissionYesDontAskAgainFor', { rule: allowRuleText })
+                  : t('chat.permissionYesDontAskAgainSession')}
+            </span>
           </Button>
         )}
         {request.offerAcceptEdits && (
