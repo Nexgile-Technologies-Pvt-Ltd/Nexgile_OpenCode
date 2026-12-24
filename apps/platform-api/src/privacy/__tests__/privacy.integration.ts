@@ -24,6 +24,8 @@ import { FakeRunnerProvider } from '../../modules/runners/providers/fake.ts'
 import type { SnapshotRef, VolumeSnapshots } from '../../modules/runners/volume-snapshots.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { createHttpMetrics, MetricsRegistry } from '../../observability/metrics.ts'
+import { MemoryEmailProvider } from '../../notifications/email/providers/memory.ts'
+import { ACCOUNT_DELETED_EMAIL_JOB, sendAccountDeletedEmail } from '../account-email.ts'
 import { claimNext, runDueDeletions, type DeletionDeps } from '../deletion-job.ts'
 import { privacyMetricsFor } from '../metrics.ts'
 import { DAY_MS } from '../requests.ts'
@@ -488,6 +490,37 @@ describe('DELETE /api/v1/me', () => {
     expect((await app.call(await fresh(colleague), 'GET', orgPath(shared.id))).status).toBe(200)
   })
 
+  test('the person gets one email that says so and until when, also when they turned every email off; not at an address that bounced', async () => {
+    const provider = new MemoryEmailProvider()
+    const send = async (requestId: string) => {
+      const jobs = (await w.t.admin`select id, payload from jobs where kind = ${ACCOUNT_DELETED_EMAIL_JOB} and payload ->> 'request_id' = ${requestId}`) as Array<{ id: string; payload: Record<string, unknown> }>
+      expect(jobs).toHaveLength(1)
+      // ids only: the address is read when the email goes out
+      expect(Object.keys(jobs[0]!.payload)).toEqual(['request_id'])
+      const options = { provider, auditSink: w.deps.auditSink, from: 'Nexgile <no-reply@nexgile.example>', replyTo: null, publicUrl: 'https://app.nexgile.example' }
+      await sendAccountDeletedEmail(options, jobs[0]!.payload, { db: w.t.db, jobId: jobs[0]!.id, log: captured.logger, now: () => new Date(w.clock.now) })
+    }
+    const suppress = (email: string, reason: string) => w.t.admin`insert into email_suppressions (address_hash, reason) values (sha256(convert_to(${email.toLowerCase()}, 'UTF8')), ${reason})`
+
+    const quiet = await person('quiet')
+    await suppress(quiet.email, 'unsubscribed_all')
+    const first = await app.call(await fresh(quiet), 'DELETE', '/api/v1/me')
+    expect(first.status).toBe(202)
+    await send(first.body.requestId)
+    const [mail, ...more] = provider.to(quiet.email)
+    expect(more).toEqual([])
+    const until = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(first.body.hardDeleteAfter))
+    expect(mail!.subject).toBe('Your Nexgile account is deleted')
+    expect(mail!.text).toContain(`${until} (UTC)`)
+    expect(mail!.text).not.toContain('nsubscribe')
+
+    const bounced = await person('bounced')
+    await suppress(bounced.email, 'bounce')
+    const second = await app.call(await fresh(bounced), 'DELETE', '/api/v1/me')
+    await send(second.body.requestId)
+    expect(provider.to(bounced.email)).toEqual([])
+  })
+
   test("support's `admin delete --user` does the same with the operator and the ticket in the audit row; a second run changes nothing", async () => {
     const sam = await person('sam')
     await createOrg(app, sam, 'Sam Solo', `sam-solo-${Date.now().toString(36)}`)
@@ -503,6 +536,38 @@ describe('DELETE /api/v1/me', () => {
     expect(await runAdmin(argv, {}, { io, db: w.t.db, config: deletion.config, now: () => new Date(w.clock.now) })).toBe(0)
     expect(out.join('\n')).toContain('is already deleted')
     expect(await runAdmin(['delete', '--user', 'nobody@privacy.test', '--reason', 'SUP-1', '--operator', 'ops@nexgile.test'], {}, { io, db: w.t.db, config: deletion.config })).toBe(1)
+  })
+
+  test("support's `admin restore --user` brings the account back until its data goes; not beside a newer account with the address", async () => {
+    const out: string[] = []
+    const io = { out: (l: string) => out.push(l), err: (l: string) => out.push(l) }
+    const restore = (email: string, at = w.clock.now) => runAdmin(['restore', '--user', email, '--reason', 'SUP-77', '--operator', 'ops@nexgile.test'], {}, { io, db: w.t.db, config: deletion.config, now: () => new Date(at) })
+    const team = await createOrg(app, await person('rlead'), 'Restore Team', `restore-team-${Date.now().toString(36)}`)
+    const rita = await person('rita')
+    await addMember(w, team.id, rita, 'editor')
+
+    expect(await restore(rita.email)).toBe(0)
+    expect(out.join('\n')).toContain('is not deleted')
+    const gone = await app.call(await fresh(rita), 'DELETE', '/api/v1/me')
+    expect(gone.status).toBe(202)
+
+    out.length = 0
+    expect(await restore(rita.email, new Date(gone.body.hardDeleteAfter).getTime() + 1)).toBe(1)
+    expect(out.join('\n')).toContain('can no longer be restored')
+    expect(await restore(rita.email.toUpperCase())).toBe(0)
+    expect((await w.t.admin`select status from deletion_requests where id = ${gone.body.requestId}`)[0]).toEqual({ status: 'cancelled' })
+    const cancelled = (await auditRows(w.t.admin, null, 'privacy.deletion_cancelled')).filter((a) => a.target_id === rita.userId)
+    expect(cancelled.map((a) => [a.actor_type, a.actor_id, a.details.reason])).toEqual([['operator', 'ops@nexgile.test', 'SUP-77']])
+    // signed in again, with the membership; the old session stays ended
+    expect((await app.call(rita, 'GET', '/api/v1/me')).status).toBe(401)
+    expect((await app.call(await fresh(rita), 'GET', orgPath(team.id))).status).toBe(200)
+
+    // deleted again, and by then somebody has a new account with the address
+    expect((await app.call(await fresh(rita), 'DELETE', '/api/v1/me')).status).toBe(202)
+    await w.t.admin`insert into users (id, primary_email, email_verified, display_name) values (gen_random_uuid(), ${rita.email}, true, 'Rita again')`
+    out.length = 0
+    expect(await restore(rita.email)).toBe(1)
+    expect(out.join('\n')).toContain('a newer account uses that email address')
   })
 })
 

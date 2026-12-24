@@ -1236,8 +1236,13 @@ export const AUDIT_ACTIONS = {
   },
   'privacy.deletion_cancelled': {
     targetType: null,
-    details: z.strictObject({ request_id: Uuid, subject_type: z.enum(['user', 'org', 'workspace']) }),
-    description: 'A deletion request was cancelled before its data went: an owner restored the organisation (OPS-07).',
+    details: z.strictObject({
+      request_id: Uuid,
+      subject_type: z.enum(['user', 'org', 'workspace']),
+      /** The support ticket of an operator's restore (`bun run admin restore --reason`). */
+      reason: z.string().max(200).optional(),
+    }),
+    description: 'A deletion request was cancelled before its data went: an owner restored the organisation, or an operator brought a deleted account back and gave its ticket as the reason (OPS-07).',
     sample: { request_id: '01a2273d-97a2-7000-9e62-918f72541ca1', subject_type: 'org' },
   },
   // OPS-07: data exports. The target is the organisation (kind org) or the person (kind personal); the details hold the

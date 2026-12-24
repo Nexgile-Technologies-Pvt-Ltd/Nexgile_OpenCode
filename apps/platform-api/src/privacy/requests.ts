@@ -273,7 +273,7 @@ export async function cancelRequest(
       actor: input.who.actor,
       target: { type: request.subjectType === 'org' ? 'organization' : request.subjectType, id: request.subjectId },
       outcome: 'success',
-      details: { request_id: request.id, subject_type: request.subjectType },
+      details: { request_id: request.id, subject_type: request.subjectType, ...(input.who.reason ? { reason: input.who.reason.slice(0, 200) } : {}) },
       requestId: input.who.requestId ?? null,
       ip: input.who.ip ?? null,
       userAgent: input.who.userAgent ?? null,

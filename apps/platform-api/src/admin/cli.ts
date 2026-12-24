@@ -19,6 +19,7 @@
  *   bun run admin unsuspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
  *   bun run admin abuse list [--org <slug>] [--since <24h|90m|7d|ISO time>] [--limit <n>]
  *   bun run admin delete --user <email> --reason "<ticket>" --operator <email>
+ *   bun run admin restore --user <email> --reason "<ticket>" --operator <email>
  *   bun run admin feedback-find --email <address> [--erase --reason "<ticket>" --operator <email>]
  *   bun run admin oauth revoke-client --client <client id> [--disable] --reason "<text>" --operator <email>
  *   bun run admin oauth enable-client --client <client id> --reason "<text>" --operator <email>
@@ -37,7 +38,9 @@
  * account to be deleted as `DELETE /api/v1/me` does (support's side of docs/runbooks/privacy-requests.md); it needs
  * `--reason` (the ticket) and `--operator`, writes `privacy.deletion_requested` with both, refuses a sole owner of an
  * organisation with other members (listing them, exit 1), and for a person already deleted prints the open request
- * and changes nothing. `feedback-find` (SAG-05, feedback/privacy.ts) prints the ids of the feedback items whose outsider
+ * and changes nothing. `restore` (OPS-07, restore.ts) brings a deleted account back within the 7 days, with the same
+ * options; it writes `privacy.deletion_cancelled` and is refused (exit 1) once the data is being deleted or another
+ * account uses the address. `feedback-find` (SAG-05, feedback/privacy.ts) prints the ids of the feedback items whose outsider
  * submitter gave that email address (any case), one `<organisation id> <item id>` line each, and writes nothing; with
  * `--erase` (and `--reason`, the ticket, and `--operator`) it removes the name and email from them and writes
  * `feedback.submitter_erased` in each organisation. `oauth revoke-client` (HND-06, docs/runbooks/oauth.md) revokes every live grant of an OAuth
@@ -77,6 +80,7 @@ import { createNotifier } from '../notifications/notify.ts'
 import { createLogger, type Logger } from '../observability/logger.ts'
 import { ABUSE_LIST_DEFAULT_LIMIT, ABUSE_LIST_MAX_LIMIT, AbuseListOrgNotFound, formatAbuseSignals, listAbuseSignals, parseSince, type AbuseSince } from './abuse.ts'
 import { adminDeleteUser, DeleteTargetNotFound } from './delete.ts'
+import { adminRestoreUser } from './restore.ts'
 import { eraseFeedbackSubmitter, findFeedbackByEmail } from '../feedback/privacy.ts'
 import { setSuspension, SUSPENSION_REASON_MAX, SuspensionTargetNotFound, type SuspensionTarget } from './suspension.ts'
 import { BREACH_DATA_KINDS, BreachNoticeOrgNotFound, INCIDENT_REFERENCE, sendBreachNotice, type BreachDataKind } from '../privacy/breach-notice.ts'
@@ -103,6 +107,7 @@ export const ADMIN_USAGE = `Usage: bun run admin <command>
   unsuspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
   abuse list [--org <slug>] [--since <24h|90m|7d|ISO time>] [--limit <n>]
   delete --user <email> --reason "<ticket>" --operator <email>
+  restore --user <email> --reason "<ticket>" --operator <email>
   feedback-find --email <address> [--erase --reason "<ticket>" --operator <email>]
   breach-notice --org <id> [--org <id>...] --incident <reference> --detected <ISO time> --data <personal,customer-content,credential>
       --operator <email> [--send]
@@ -141,6 +146,7 @@ export type AdminCommand =
   | { kind: 'suspend' | 'unsuspend'; target: SuspensionTarget; reason: string; operator: string }
   | { kind: 'abuse.list'; org: string | null; since: AbuseSince; limit: number }
   | { kind: 'delete'; email: string; reason: string; operator: string }
+  | { kind: 'restore'; email: string; reason: string; operator: string }
   | { kind: 'feedback-find'; email: string; erase: { reason: string; operator: string } | null }
   | { kind: 'breach-notice'; orgIds: string[]; incident: string; detectedAt: Date; data: BreachDataKind[]; operator: string; send: boolean }
   | { kind: 'oauth.revoke-client'; clientId: string; disable: boolean; reason: string; operator: string }
@@ -289,13 +295,13 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
     }
     return { kind: 'feedback-find', email, erase: { reason: requireReason(o.one, 'erasing a submitter', 200), operator: requireOperator(o.one) } }
   }
-  if (area === 'delete') {
+  if (area === 'delete' || area === 'restore') {
     const o = readOptions(argv.slice(1), { user: 'one', reason: 'one', operator: 'one' })
-    if (o.positional.length > 0) throw new AdminUsageError('delete takes options only')
+    if (o.positional.length > 0) throw new AdminUsageError(`${area} takes options only`)
     const email = o.one.get('user')?.trim() ?? ''
-    if (!email) throw new AdminUsageError('delete needs --user <email>')
+    if (!email) throw new AdminUsageError(`${area} needs --user <email>`)
     if (!EMAIL.test(email) || email.length > 320) throw new AdminUsageError('--user needs an email address')
-    return { kind: 'delete', email, reason: requireReason(o.one, 'a deletion', 200), operator: requireOperator(o.one) }
+    return { kind: area, email, reason: requireReason(o.one, area === 'delete' ? 'a deletion' : 'a restore', 200), operator: requireOperator(o.one) }
   }
   if (area === 'flags') {
     switch (command) {
@@ -428,7 +434,7 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
     if (org !== undefined && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(org.trim().toLowerCase())) throw new AdminUsageError('--org is an organisation slug')
     return { kind: 'abuse.list', org: org === undefined ? null : org.trim().toLowerCase(), since, limit: limit ? Number(limit) : ABUSE_LIST_DEFAULT_LIMIT }
   }
-  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags, beta, suspend, unsuspend, abuse, delete, breach-notice, knowledge or oauth)` : 'name an area: flags, beta, suspend, unsuspend, abuse, delete, breach-notice, knowledge or oauth')
+  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags, beta, suspend, unsuspend, abuse, delete, restore, breach-notice, knowledge or oauth)` : 'name an area: flags, beta, suspend, unsuspend, abuse, delete, restore, breach-notice, knowledge or oauth')
 }
 
 /** The rules after a `flags set`: the stored ones (or `{ enabled: true }`) with the changes applied. */
@@ -766,6 +772,24 @@ async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger
       }
       io.out(`person ${r.userId}: deletion request ${r.request.id}; their data is deleted after ${r.request.hardDeleteAfter.toISOString()}`)
       io.out(`${r.sessionsEnded} session(s) ended; ${r.orgsDeleted} organisation(s) where they were the only member deleted with them.`)
+      return 0
+    }
+    case 'restore': {
+      const r = await adminRestoreUser({ db, config, logger, auditSink: audit, now: now ? () => now().getTime() : Date.now }, cmd.email, { reason: cmd.reason, operator: cmd.operator })
+      if (r.kind === 'too_late') {
+        io.err(`admin: person ${r.userId} can no longer be restored: their data is being deleted. Nothing was changed.`)
+        return 1
+      }
+      if (r.kind === 'address_in_use') {
+        io.err(`admin: person ${r.userId} can't be restored: a newer account uses that email address. Nothing was changed.`)
+        return 1
+      }
+      if (r.kind === 'not_deleted') {
+        io.out(`person ${r.userId} is not deleted; nothing was changed`)
+        return 0
+      }
+      io.out(`person ${r.userId} is restored: deletion request ${r.request.id} is cancelled and they can sign in again`)
+      io.out('Their sessions and API tokens stay ended. An organisation deleted with the account is restored by them, with the link in its email.')
       return 0
     }
     case 'oauth.revoke-client':

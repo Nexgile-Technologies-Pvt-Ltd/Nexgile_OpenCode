@@ -4,7 +4,7 @@
  * members (`SoleOwnerError`). Otherwise, at once:
  *
  * 1. every organisation where they are the only member is deleted, each with its own request (source `account`);
- * 2. the person is marked deleted and their request is made (hard delete 7 days later);
+ * 2. the person is marked deleted, their request is made (hard delete 7 days later) and an email to them is queued;
  * 3. they are disabled (`disableUser`): every session ends, and the job does the rest.
  */
 import type { Tx } from '@nexgile/db'
@@ -12,6 +12,7 @@ import type { AuditSink } from '../audit/sink.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { disableUser } from '../modules/identity/disable.ts'
 import { OrgStore, type Actor } from '../modules/orgs/store.ts'
+import { enqueueAccountDeletedEmail } from './account-email.ts'
 import { createOrgDeletionRequest, createUserDeletionRequest, type DeletionRequest, type DeletionSource, type RequestedBy } from './requests.ts'
 
 export type AccountDeletionDeps = Pick<AppDeps, 'db' | 'config' | 'now' | 'logger' | 'auditSink'>
@@ -107,6 +108,7 @@ export async function requestAccountDeletion(deps: AccountDeletionDeps, userId: 
     },
     { name: 'privacy.user_delete_request' },
   )
+  await enqueueAccountDeletedEmail(deps.db, made.request)
   // Every session ends now and the person cannot sign in again; the job does the rest.
   const sessionsEnded = await disableUser(deps, userId, 'account_deleted')
   return { request: made.request, created: made.created, orgsDeleted: alone.length, sessionsEnded }

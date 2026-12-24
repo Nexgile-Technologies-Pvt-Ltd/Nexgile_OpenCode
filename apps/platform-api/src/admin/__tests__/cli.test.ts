@@ -103,6 +103,10 @@ describe('parseAdminArgs', () => {
     expect(usage(['delete', '--user', 'pat', ...WHY, ...OP])).toBe('--user needs an email address')
     expect(usage(['delete', 'pat@example.test', ...WHY, ...OP])).toBe('delete takes options only')
     expect(usage(['delete', '--org', 'acme', ...WHY, ...OP])).toBe('unknown option "--org"')
+    // `restore` takes the same options
+    expect(parseAdminArgs(['restore', '--user', 'pat@example.test', '--reason', 'SUP-1235', ...OP])).toEqual({ kind: 'restore', email: 'pat@example.test', reason: 'SUP-1235', operator: 'ops@nexgile.test' })
+    expect(usage(['restore', '--user', 'pat@example.test', ...OP])).toBe('a restore needs --reason "<text>"')
+    expect(usage(['restore', ...WHY, ...OP])).toBe('restore needs --user <email>')
   })
 
   test('breach-notice (OPS-07): organisations by id, the incident, when it was found and the data; --send to send', () => {
@@ -161,8 +165,8 @@ describe('parseAdminArgs', () => {
   })
 
   test('mistakes are named: unknown key, area, command and option; bad values; a value missing; an option twice', () => {
-    expect(usage([])).toBe('name an area: flags, beta, suspend, unsuspend, abuse, delete, breach-notice, knowledge or oauth')
-    expect(usage(['nope'])).toBe('unknown area "nope" (flags, beta, suspend, unsuspend, abuse, delete, breach-notice, knowledge or oauth)')
+    expect(usage([])).toBe('name an area: flags, beta, suspend, unsuspend, abuse, delete, restore, breach-notice, knowledge or oauth')
+    expect(usage(['nope'])).toBe('unknown area "nope" (flags, beta, suspend, unsuspend, abuse, delete, restore, breach-notice, knowledge or oauth)')
     expect(usage(['flags'])).toBe('name a flags command (list, set, kill, history)')
     expect(usage(['flags', 'remove'])).toBe('unknown flags command "remove"')
     expect(usage(['flags', 'kill', 'cloud.nope', ...WHY, ...OP])).toBe('unknown flag "cloud.nope" (bun run admin flags list shows them)')

@@ -16,9 +16,10 @@ backups 35 days after that (OPS-06).
 
 | Request | Who makes it | What happens at once | What the `privacy.deletion` job does, after the grace period |
 |---|---|---|---|
-| Delete an account | the person (`DELETE /api/v1/me`, the account's privacy tab), or support (`bun run admin delete --user <email>`) | Refused (409 `sole_owner`) while they are the only owner of an organisation with other members. Otherwise the organisations where they are the only member are deleted with them, every session ends, and they cannot sign in again | After 7 days: their objects, sessions, tokens, memberships, workspaces (a project agent workspace moves to another owner of its organisation) and account; a spec project they alone owned passes to an owner of its organisation; their id is cleared from what they wrote inside organisations, which stays and shows "Deleted user" |
+| Delete an account | the person (`DELETE /api/v1/me`, the account's privacy tab), or support (`bun run admin delete --user <email>`) | Refused (409 `sole_owner`) while they are the only owner of an organisation with other members. Otherwise the organisations where they are the only member are deleted with them, every session ends, they cannot sign in again, and an email to the account's address says so and until when it can be brought back | After 7 days: their objects, sessions, tokens, memberships, workspaces (a project agent workspace moves to another owner of its organisation) and account; a spec project they alone owned passes to an owner of its organisation; their id is cleared from what they wrote inside organisations, which stays and shows "Deleted user" |
 | Delete an organisation | an owner (`DELETE /api/v1/orgs/:orgId`, with the slug typed) | Access stops; runners stop within 60 s; API tokens are revoked, Git connections detached, the subscription cancelled (PLT-04's hooks); every owner gets the `org.deletion_scheduled` email with the date | After 7 days: runners, volumes and snapshots; objects; runner credentials; the GitHub App installation (uninstalled on GitHub); data keys (which makes every encrypted secret unreadable); every row, the audit log too |
 | Restore an organisation | an owner (`POST /api/v1/orgs/:orgId/restore`, the link in the email) | Before the 7 days end: the request is cancelled and the organisation and its workspaces come back with their data. API tokens, Git connections, single sign-on (domains, providers and enforcement) and the subscription do not: an owner sets them up again | nothing (after the 7 days, or once the job has started: 410 `gone`; once the job is done the organisation no longer exists: 404) |
+| Restore an account | support (`bun run admin restore --user <email>`); a deleted person cannot sign in to do it | Before the 7 days end: the request is cancelled and they can sign in again, with their memberships. Their sessions and API tokens stay ended; an organisation deleted with the account is restored by them, with the link in its email | nothing (once the job has started, or when a newer account uses the address: refused, exit 1) |
 | Delete a workspace | its owner (`DELETE …/workspaces/:id`), or the 90-day rule (warned at 60 and 83 days) | Its runner is deleted; its volume is kept for PLT-07's volume retention (none for the 90-day rule) | Then: volume, snapshots, objects, secrets and rows |
 
 Every request is one `deletion_requests` row. Once done it is a tombstone (ids, times, each step's counts, never a name
@@ -164,7 +165,24 @@ run. Once the cause is fixed, the next sweep (within 15 minutes) finishes it; ch
    It prints the request id and the date the data goes. "the only owner of organisations with other members" (exit 1,
    nothing changed) lists those organisations: ask the person to make another member owner first (or to delete the
    organisation), then run it again. A person already deleted prints their open request and changes nothing.
-3. Reply with the date. Their sign-ins and sessions ended at once.
+3. Reply with the date. Their sign-ins and sessions ended at once, and the account's address got an email about it.
+
+### Bringing a deleted account back
+
+The email about a deletion asks a person who did not do it, or who changed their mind, to write to privacy@nexgile.com
+within the 7 days.
+
+1. Check it is them, as above: the request must come from the account's address, or be confirmed from it.
+2. Run, with the ticket as the reason:
+
+   ```sh
+   bun run admin restore --user <their email> --reason "<ticket>" --operator <your email>
+   ```
+
+   It cancels the open request. Refused (exit 1, nothing changed) once their data is being deleted, and when a newer
+   account uses the address: that one would have to be deleted first.
+3. If they did not delete it, somebody else used their account or their mailbox. Treat it as compromised: ask them to
+   secure the mailbox and the sign-in they use, and read the account's own audit rows from before the deletion.
 
 ### "What do you hold about me"
 
@@ -227,3 +245,5 @@ again.
   [security-incident.md](security-incident.md) at SEV2 or higher.
 - An organisation's owner says their organisation was deleted without them asking, within the 7 days: restore it
   (`POST /api/v1/orgs/:orgId/restore` as an owner) and treat the account that deleted it as compromised.
+- A person says their account was deleted without them asking: [bring it back](#bringing-a-deleted-account-back) the
+  same day, and follow [security-incident.md](security-incident.md) if more than one person says so.

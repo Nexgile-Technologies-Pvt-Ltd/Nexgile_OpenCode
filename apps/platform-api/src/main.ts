@@ -240,6 +240,7 @@ import { registerOAuthExportPart } from './modules/oauth/export.ts'
 import { registerOAuthDeletionStep } from './modules/oauth/deletion.ts'
 import { registerNotificationJobs } from './notifications/jobs.ts'
 import { registerSubprocessorListJobs } from './legal/subprocessor-list.ts'
+import { registerAccountEmailJob } from './privacy/account-email.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
 import { registerApiTokenHooks } from './modules/api-tokens/hooks.ts'
 import { registerSsoHooks } from './modules/sso/hooks.ts'
@@ -1039,6 +1040,14 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       replyTo: config.email.replyTo,
       publicUrl: config.publicUrl,
       unsubscribeKey: config.notifications.unsubscribeKey,
+    })
+    // OPS-07: the email that tells a person their account was deleted
+    registerAccountEmailJob(registry, {
+      provider: deps.emailProvider,
+      auditSink: deps.auditSink,
+      from: config.email.from,
+      replyTo: config.email.replyTo,
+      publicUrl: config.publicUrl,
     })
     // PLT-11: runner time, members, quota warnings and stops, rollup reconciliation, retention
     registerUsageJobs(registry, deps.usage, deps.runners)
