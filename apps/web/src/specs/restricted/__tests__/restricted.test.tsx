@@ -87,6 +87,10 @@ describe('the texts that wait', () => {
   })
 
   test('names a file of its sources, not the id of the file', () => {
+    // everything that goes out is there to be read: the reason of a suggestion too, and the end of a long text
+    const long = textOf(draw([held('one', { arguments: { document: 'd1', text: `${'word '.repeat(1000)}the end`, note: 'As the memo says', requestId: 'r-12345678' } })]))
+    for (const words of ['the end', 'Reason', 'As the memo says']) expect(long).toContain(words)
+    expect(long).not.toContain('r-12345678')
     const text = textOf(draw([held('one', { arguments: { document: 'd1', sources: [{ quote: 'Within 30 days', fileId: 'f1' }, { quote: 'or later', fileId: 'f9' }] } })]))
     expect(text).toContain('file: contract.pdf')
     expect(text).not.toContain('f1')

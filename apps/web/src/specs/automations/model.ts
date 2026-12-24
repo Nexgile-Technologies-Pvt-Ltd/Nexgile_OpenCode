@@ -1383,6 +1383,7 @@ const ARGUMENT_KEYS: Readonly<Record<string, string>> = {
   sets: 'specs.automations.argument.sets',
   terms: 'specs.automations.argument.terms',
   reason: 'specs.automations.argument.reason',
+  note: 'specs.automations.argument.reason',
 }
 export const argumentWords = (name: string, t: (key: string) => string): string => (Object.hasOwn(ARGUMENT_KEYS, name) ? t(ARGUMENT_KEYS[name]!) : name)
 
@@ -1396,12 +1397,15 @@ function valueText(value: unknown): string {
   return parts.map(([name, part]) => (part !== null && typeof part === 'object' ? `${name}:\n  ${valueText(part).replaceAll('\n', '\n  ')}` : `${name}: ${valueText(part)}`)).join('\n')
 }
 
-/** The arguments of a call as lines (name and value as text), without the agent's note (its reason) and its request id, and without lists that are empty. */
-export function callArgumentLines(args: Readonly<Record<string, unknown>> | null): Array<{ name: string; value: string }> {
+/**
+ * The arguments of a call as lines (name and value as text), without the agent's note (its reason) and its request id, and without
+ * lists that are empty. `whole`: with the note and uncut, where nothing else on the page says what goes out.
+ */
+export function callArgumentLines(args: Readonly<Record<string, unknown>> | null, { whole = false }: { whole?: boolean } = {}): Array<{ name: string; value: string }> {
   if (!args) return []
-  const cut = (text: string) => (charCount(text) > CALL_ARGUMENT_CHARS ? `${[...text].slice(0, CALL_ARGUMENT_CHARS).join('')}…` : text)
+  const cut = (text: string) => (!whole && charCount(text) > CALL_ARGUMENT_CHARS ? `${[...text].slice(0, CALL_ARGUMENT_CHARS).join('')}…` : text)
   return Object.entries(args)
-    .filter(([name, value]) => name !== 'note' && name !== 'requestId' && !(Array.isArray(value) && value.length === 0))
+    .filter(([name, value]) => (whole || name !== 'note') && name !== 'requestId' && !(Array.isArray(value) && value.length === 0))
     .map(([name, value]) => ({ name, value: cut(valueText(value)) }))
 }
 

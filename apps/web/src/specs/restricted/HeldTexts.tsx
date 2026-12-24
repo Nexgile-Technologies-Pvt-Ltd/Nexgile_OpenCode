@@ -160,7 +160,7 @@ const PLACE_ARGUMENTS: ReadonlySet<string> = new Set(['organisation', 'project',
 function HeldWords({ text, title }: { text: HeldText; title: string }) {
   const { t } = useTranslation()
   // where it goes is an id: the heading names the document
-  const lines = callArgumentLines(withFileNames(text.arguments, text.files) as HeldText['arguments']).filter((line) => !PLACE_ARGUMENTS.has(line.name))
+  const lines = callArgumentLines(withFileNames(text.arguments, text.files) as HeldText['arguments'], { whole: true }).filter((line) => !PLACE_ARGUMENTS.has(line.name))
   if (lines.length === 0 && text.texts.length === 0) return null
   return (
     <details open data-held-words="">
