@@ -94,11 +94,13 @@ export function readingWords(file: Pick<KnowledgeFile, 'contentType'> & Partial<
 export const isReadAgain = (file: Partial<Pick<KnowledgeFile, 'source'>>): boolean => !!file.source && file.source.state !== 'withdrawn' && !file.source.disconnected
 
 /** Why a file was refused or failed (null for any other status, and for personal data: PersonalDataLine says it). The rule and line, never the matched value. */
-export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'failedReason' | 'contentType'> & Partial<Pick<KnowledgeFile, 'source'>>): { key: string; values?: Record<string, string | number> } | null {
+export function reasonWords(file: Pick<KnowledgeFile, 'status' | 'refused' | 'failedReason' | 'contentType'> & Partial<Pick<KnowledgeFile, 'source' | 'documentId'>>): { key: string; values?: Record<string, string | number> } | null {
   if (file.status === 'refused') {
     if (file.refused?.rule === 'personal_data') return null
     // SRC-15: nothing of it is kept here, and its row says its label
     if (file.refused?.rule === 'label') return { key: 'specs.knowledge.errors.refusedLabel' }
+    // KB-3: a note of the editor has no file to upload
+    if (file.documentId && file.refused) return { key: 'specs.knowledge.errors.refusedSecretNote', values: { rule: file.refused.rule, line: file.refused.line } }
     const again = isReadAgain(file)
     if (file.refused?.page) return { key: again ? 'specs.knowledge.errors.refusedSecretPageAtSource' : 'specs.knowledge.errors.refusedSecretPage', values: { rule: file.refused.rule, line: file.refused.line, page: file.refused.page } }
     if (file.refused) return { key: again ? 'specs.knowledge.errors.refusedSecretAtSource' : 'specs.knowledge.errors.refusedSecret', values: { rule: file.refused.rule, line: file.refused.line } }

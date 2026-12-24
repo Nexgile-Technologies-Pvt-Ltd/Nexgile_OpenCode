@@ -148,6 +148,23 @@ test('KB-3: two people write an organisation note together; a comment mentioning
   await expectNoSeriousViolations(page)
 })
 
+test('KB-3: a note refused for a secret says to take it out of the text, and its open page says soon after that searches find it again', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser)
+  await page.goto(orgKnowledge(team))
+  const key = ['AKIA', 'Z7QW3RTY', 'UIOP4ASD'].join('')
+  await newNote(page, 'keys.md', `# Keys\n\nThe key is ${key}\n`)
+  await row(page, 'keys.md').locator('[data-knowledge-open]').click()
+  await inEditor(page, 'editing')
+  const reason = page.locator('[data-knowledge-note-reason]')
+  await expect(reason).toContainText('Take it out of the text', { timeout: READY_MS })
+  await caretAtEndOf(page, key)
+  await page.keyboard.press('Shift+Home')
+  await page.keyboard.type('The key is in the vault.')
+  // less than the minute after which any open note is read again
+  await expect(reason).toHaveCount(0, { timeout: 30_000 })
+  await expect(notePage(page)).toContainText(en('specs.knowledge.status.ready'))
+})
+
 test('KB-3: a note written before the editor: Open says when the switch is off; on again, a double click makes one document with the text byte for byte, read-only for a Viewer; back and reload', async ({ page, browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])

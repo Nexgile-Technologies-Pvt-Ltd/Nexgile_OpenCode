@@ -86,13 +86,13 @@ export default function KnowledgeNotePage({ documentId, client = platform }: { d
     }
   }, [load])
 
-  // while its text is checked and indexed, the status is read again until it is Ready or Refused
-  const processing = note.status === 'ready' && (note.value.file.status === 'processing' || note.value.file.status === 'uploading')
+  // while its text is checked and indexed, and until somebody took a secret out of it, the status is read again
+  const isOnItsWay = note.status === 'ready' && note.value.file.status !== 'ready'
   useEffect(() => {
-    if (!processing) return
+    if (!isOnItsWay) return
     const timer = setInterval(() => void load(true), KNOWLEDGE_POLL_MS)
     return () => clearInterval(timer)
-  }, [processing, load])
+  }, [isOnItsWay, load])
 
   if (note.status === 'notFound') return <NotFoundPage />
   const ready = note.status === 'ready' ? note.value : null

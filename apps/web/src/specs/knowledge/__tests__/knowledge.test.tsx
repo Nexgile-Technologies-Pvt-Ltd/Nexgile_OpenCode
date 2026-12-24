@@ -132,6 +132,9 @@ describe('the rules and words', () => {
     const synced = reasonWords(file({ status: 'refused', refused: { rule: 'aws-access-key', line: 12 }, source }))!
     expect(en(synced.key, synced.values)).toBe('Refused: line 12 looks like a secret (aws-access-key). Remove it in the original: the next sync reads the file again.')
     expect(reasonWords(file({ status: 'refused', refused: { rule: 'aws-access-key', line: 12 }, source: { ...source, disconnected: true } }))).toEqual(refused)
+    // a note of the editor is no file that somebody uploads again
+    const note = reasonWords(file({ status: 'refused', refused: { rule: 'aws-access-key', line: 3 }, documentId: '01a2a8b1-ce72-7069-bc50-f37ceded9954' }))!
+    expect(en(note.key, note.values)).toBe('Refused: line 3 looks like a secret (aws-access-key). Take it out of the text: searches find the note again a few seconds later.')
     expect(en(reasonWords(file({ status: 'failed', failedReason: 'timeout' }))!.key)).toContain('took too long')
     expect(en(reasonWords(file({ status: 'failed', failedReason: 'too_large' }))!.key)).toContain('too much text')
     expect(en(reasonWords(file({ status: 'failed', failedReason: 'convert_error' }))!.key)).toContain('could not be converted')
