@@ -303,6 +303,9 @@ export function setMcpPoolObserver(observer: McpPoolObserver | null): McpPoolObs
 /** The MCP SDK's own request timeout, used when nothing sets one. */
 const DEFAULT_MCP_REQUEST_TIMEOUT_MS = 60_000;
 
+/** After so long, `sync()` tells which servers it still waits for (`onWaiting`). */
+const WAITING_NOTICE_MS = 2_000;
+
 /** A request the MCP SDK gave up on (`RequestTimeout`, -32001) or a transport that timed out. */
 function isTimeoutError(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code;
@@ -459,9 +462,13 @@ export class McpClientPool {
    * Register a client: connect, cache tools, build proxy mappings.
    * Shared logic for both remote MCP and in-process API sources.
    */
-  protected async registerClient(slug: string, client: PoolClient): Promise<void> {
+  protected async registerClient(slug: string, client: PoolClient, stillWanted?: () => boolean): Promise<boolean> {
     // listTools() triggers connect() internally for both CraftMcpClient and ApiSourcePoolClient
     const tools = await client.listTools();
+    if (stillWanted && !stillWanted()) {
+      await client.close().catch(() => {});
+      return false;
+    }
     this.clients.set(slug, client);
     this.toolCache.set(slug, tools);
 
@@ -495,6 +502,7 @@ export class McpClientPool {
     this.featureProbes.set(slug, probe);
 
     this.debug(`Connected source ${slug}: ${tools.length} tools`);
+    return true;
   }
 
   /** Resolves once the source's feature probe (started at connect) has finished. */
@@ -542,9 +550,10 @@ export class McpClientPool {
 
   /**
    * Connect to an MCP source server (remote HTTP/SSE/stdio).
-   * If already connected, this is a no-op.
+   * If already connected, this is a no-op. With `stillWanted`, a server that has started when
+   * nobody wants it any more is closed again.
    */
-  async connect(slug: string, config: SdkMcpServerConfig): Promise<void> {
+  async connect(slug: string, config: SdkMcpServerConfig, stillWanted?: () => boolean): Promise<void> {
     if (this.clients.has(slug)) return;
     const clientConfig = sdkConfigToClientConfig(config);
     if (!clientConfig) {
@@ -554,12 +563,16 @@ export class McpClientPool {
     this.outputLog(slug, 'info', `Connecting (${describeTransport(clientConfig)})`);
     const startedAt = Date.now();
     try {
-      await this.registerClient(slug, new CraftMcpClient(clientConfig, {
+      const registered = await this.registerClient(slug, new CraftMcpClient(clientConfig, {
         logSource: slug,
         wrapStdio: this.wrapStdioFor(slug),
         managedCheckDone: true,
         ...(this.onElicitation ? { onElicitation: (request, signal) => this.answerElicitation(slug, request, signal) } : {}),
-      }));
+      }), stillWanted);
+      if (!registered) {
+        this.outputLog(slug, 'info', 'Stopped: it started when it was no longer wanted');
+        return;
+      }
     } catch (error) {
       // The first line: the server's own last words, if any, are in this log already
       this.outputLog(slug, 'error', `Connection failed: ${errorMessage(error).split('\n')[0]}`);
@@ -690,6 +703,8 @@ export class McpClientPool {
       }
     }
     this.clients.clear();
+    this.wantedServers.clear();
+    this.silentServers.clear();
     this.skillServers.clear();
     this.toolCache.clear();
     this.features.clear();
@@ -704,6 +719,40 @@ export class McpClientPool {
   // ============================================================
   // Sync: Reconcile active sources
   // ============================================================
+
+  /**
+   * Told while `sync()` waits for servers to start: the ones still missing, first after a moment,
+   * then each time one is there, and an empty list at the end. A message waits for its servers, so
+   * the chat can say so.
+   */
+  onWaiting?: (slugs: string[]) => void;
+  protected waitingNoticeMs = WAITING_NOTICE_MS;
+
+  /** The MCP servers the last `sync()` asked for. */
+  private wantedServers = new Map<string, SdkMcpServerConfig>();
+
+  /**
+   * Servers that did not answer in time, with the configuration that was tried. The person waited
+   * for them once; from then on they start beside the messages and join the first one after they answer.
+   */
+  private silentServers = new Map<string, SdkMcpServerConfig>();
+  private startingBeside = new Set<string>();
+
+  private startBeside(slug: string, config: SdkMcpServerConfig): void {
+    if (this.startingBeside.has(slug)) return;
+    this.startingBeside.add(slug);
+    const stillWanted = () => {
+      const wanted = this.wantedServers.get(slug);
+      return !this.clients.has(slug) && wanted !== undefined && !mcpConfigChanged(wanted, config);
+    };
+    void this.connect(slug, config, stillWanted).then(() => {
+      if (!this.clients.has(slug)) return;
+      this.silentServers.delete(slug);
+      this.onToolsChanged?.();
+    }).catch((error) => {
+      this.debug(`Source ${slug} still does not start: ${errorMessage(error)}`);
+    }).finally(() => this.startingBeside.delete(slug));
+  }
 
   /**
    * Sync the pool to match a desired set of MCP + API sources.
@@ -741,6 +790,7 @@ export class McpClientPool {
     const desiredSlugs = new Set([...Object.keys(filteredMcp), ...apiSlugs.keys(), ...this.skillServers.keys()]);
     const currentSlugs = new Set(this.clients.keys());
     const failures: string[] = [];
+    this.wantedServers = new Map(Object.entries(filteredMcp));
 
     // Disconnect sources no longer desired — run in parallel, failures are non-fatal.
     await Promise.all(
@@ -754,6 +804,13 @@ export class McpClientPool {
 
     for (const [slug, config] of Object.entries(filteredMcp)) {
       if (!currentSlugs.has(slug)) {
+        const silent = this.silentServers.get(slug);
+        if (silent && !mcpConfigChanged(silent, config)) {
+          // It did not answer before: no message waits a whole timeout for it again
+          this.startBeside(slug, config);
+          failures.push(slug);
+          continue;
+        }
         toConnect.push({ slug, connectFn: () => this.connect(slug, config) });
       } else {
         const oldConfig = this.activeConfigs.get(slug);
@@ -773,10 +830,24 @@ export class McpClientPool {
     }
 
     // Connect all new/reconnected sources in parallel and collect failures.
-    const connectResults = await Promise.allSettled(toConnect.map(({ connectFn }) => connectFn()));
+    const missing = new Set(toConnect.map(({ slug }) => slug));
+    let toldWaiting = false;
+    const tellWaiting = () => {
+      toldWaiting = true;
+      this.onWaiting?.([...missing]);
+    };
+    const waitingTimer = missing.size > 0 && this.onWaiting ? setTimeout(tellWaiting, this.waitingNoticeMs) : undefined;
+    const connectResults = await Promise.allSettled(toConnect.map(({ slug, connectFn }) => connectFn().finally(() => {
+      missing.delete(slug);
+      if (toldWaiting) tellWaiting();
+    })));
+    clearTimeout(waitingTimer);
     connectResults.forEach((result, i) => {
+      const slug = toConnect[i]!.slug;
+      this.silentServers.delete(slug);
       if (result.status === 'rejected') {
-        const slug = toConnect[i]!.slug;
+        const config = filteredMcp[slug];
+        if (config && isTimeoutError(result.reason)) this.silentServers.set(slug, config);
         const msg = result.reason instanceof Error ? (result.reason as Error).message : String(result.reason);
         console.warn(`[McpClientPool] Failed to connect source "${slug}": ${msg}`);
         this.debug(`Failed to connect source ${slug}: ${msg}`);

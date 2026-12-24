@@ -94,9 +94,11 @@ export function ProcessingIndicator({ startTime, statusMessage, activityLabel, a
   const [mountedAt] = React.useState(() => Date.now())
 
   // Since when nothing has come: the person's message, or the last thing that reached the chat (a chat opened in the
-  // middle of a turn starts counting then)
-  const [lastProgress, setLastProgress] = React.useState({ progress, at: Date.now() })
-  if (lastProgress.progress !== progress) setLastProgress({ progress, at: Date.now() })
+  // middle of a turn starts counting then). A status that went away counts too: the model was asked only after it
+  const [lastProgress, setLastProgress] = React.useState({ progress, statusMessage, at: Date.now(), hadStatus: false })
+  if (lastProgress.progress !== progress || lastProgress.statusMessage !== statusMessage) {
+    setLastProgress({ progress, statusMessage, at: Date.now(), hadStatus: lastProgress.hadStatus || lastProgress.statusMessage !== undefined })
+  }
 
   if (waitingFor) {
     const label = waitingFor === 'approval' ? t('turnCard.waiting.approval') : t('turnCard.waiting.input')
@@ -122,7 +124,7 @@ export function ProcessingIndicator({ startTime, statusMessage, activityLabel, a
 
   // The work first: the agent's own status (compacting…), the step running now, the to-do in
   // progress; else the request's word
-  const quiet = modelIsQuiet(progress === undefined ? startTime : lastProgress.at, Date.now(), Boolean(statusMessage || activityLabel))
+  const quiet = modelIsQuiet(progress === undefined && !lastProgress.hadStatus ? startTime : lastProgress.at, Date.now(), Boolean(statusMessage || activityLabel))
   const displayMessage = statusMessage
     || activityLabel
     || (quiet ? t('chat.processing.noReplyYet') : '')

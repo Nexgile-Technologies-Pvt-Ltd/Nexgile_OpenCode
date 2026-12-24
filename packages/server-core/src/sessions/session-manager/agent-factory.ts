@@ -194,6 +194,11 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       // Local MCP servers run in the session sandbox when Settings > Sandbox says so (issue #11)
       sandbox: { sessionId: managed.id, workingDirectory: () => managed.workingDirectory },
     })
+    // A message waits for its tool servers to start: the chat says which, instead of blaming the model
+    managed.mcpPool.onWaiting = (slugs) => {
+      const names = slugs.map(slug => loadSourceConfig(managed.workspace.rootPath, slug)?.name || slug)
+      this.sendEvent({ type: 'status', sessionId: managed.id, message: names.join(', '), statusType: 'waiting_for_tools' }, managed.workspace.id)
+    }
     // An MCP server's request for input (MCP-07): hooks, then a form in the chat
     managed.mcpPool.onElicitation = (request, signal) => this.answerMcpElicitation(managed, request, signal)
     // Withdrawn project MCP approval (MCP-03): the server stops at its next call.

@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'bun:test'
+import { processEvent } from '../../processor'
+import type { SessionState } from '../../types'
+
+const state = (currentStatus?: { message: string; statusType?: string }): SessionState => ({
+  session: { id: 's1', messages: [{ id: 'user', role: 'user', content: 'hello', timestamp: 1 }], lastMessageAt: 1, isProcessing: true, currentStatus } as unknown as SessionState['session'],
+  streaming: null,
+})
+const waiting = (message: string) => ({ type: 'status', sessionId: 's1', message, statusType: 'waiting_for_tools' }) as const
+
+describe('a message that waits for its tool servers (#1113)', () => {
+  it('says which while it waits, adds no row to the chat, and ends without a trace', () => {
+    const during = processEvent(state(), waiting('clock, desk')).state
+    expect(during.session.currentStatus).toEqual({ message: 'clock, desk', statusType: 'waiting_for_tools' })
+    expect(during.session.messages).toHaveLength(1)
+
+    const after = processEvent(during, waiting('')).state
+    expect(after.session.currentStatus).toBeUndefined()
+    expect(after.session.messages).toHaveLength(1)
+  })
+
+  it('does not take away another status when its wait is over', () => {
+    const compacting = { message: 'Compacting context...', statusType: 'compacting' }
+    expect(processEvent(state(compacting), waiting('')).state.session.currentStatus).toEqual(compacting)
+  })
+})

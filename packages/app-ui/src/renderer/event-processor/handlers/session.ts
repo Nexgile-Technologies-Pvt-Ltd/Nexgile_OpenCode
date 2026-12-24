@@ -265,6 +265,13 @@ export function handleStatus(
 ): ProcessResult {
   const { session, streaming } = state
 
+  // What the message waits for before the model is asked: a line while it lasts, never a row of the chat
+  if (event.statusType === 'waiting_for_tools') {
+    if (!event.message && session.currentStatus?.statusType !== 'waiting_for_tools') return { state, effects: [] }
+    const currentStatus = event.message ? { message: event.message, statusType: event.statusType } : undefined
+    return { state: { session: { ...session, currentStatus }, streaming }, effects: [] }
+  }
+
   const statusMessage: Message = {
     id: generateMessageId(),
     role: 'status',

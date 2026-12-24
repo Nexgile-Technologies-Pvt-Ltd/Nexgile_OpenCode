@@ -310,7 +310,8 @@ export interface StatusEvent {
   type: 'status'
   sessionId: string
   message: string
-  statusType?: 'compacting'
+  /** `waiting_for_tools`: the names of the tool servers the message still waits for; none when the wait is over */
+  statusType?: 'compacting' | 'waiting_for_tools'
   /** Timestamp from main process for consistent ordering */
   timestamp?: number
 }

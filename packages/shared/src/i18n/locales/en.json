@@ -1665,6 +1665,7 @@
   "chat.processing.ruminating": "Ruminating...",
   "chat.processing.simmering": "Simmering...",
   "chat.processing.spinningUp": "Spinning up...",
+  "chat.processing.startingTools": "Waiting for the tools of {{names}} to start…",
   "chat.processing.stirring": "Stirring...",
   "chat.processing.thinking": "Thinking...",
   "chat.processing.ticking": "Ticking...",

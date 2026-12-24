@@ -2197,7 +2197,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                   return (
                     <ProcessingIndicator
                       startTime={lastUserMsg?.timestamp}
-                      statusMessage={session.currentStatus?.message}
+                      statusMessage={session.currentStatus?.statusType === 'waiting_for_tools'
+                        ? t('chat.processing.startingTools', { names: session.currentStatus.message })
+                        : session.currentStatus?.message}
                       activityLabel={running ? describeActivityNow(running) : undefined}
                       activeTodo={activeTodo}
                       waitingFor={waitingFor}
