@@ -16,7 +16,6 @@ import * as storage from '@/lib/local-storage'
 import { useAction } from '@/actions'
 import { updateWorkbenchAtom, workbenchStateAtom, WORKBENCH_UPDATE_EVENT } from '@/atoms/workbench'
 import type { ShellSide } from '@/components/app-shell/shell-layout'
-import { PANEL_SCROLL_END_PADDING } from '@/components/app-shell/panel-constants'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { PanelRightEdgeProvider } from '@/context/PanelEdgeContext'
 import { addPendingContext } from '@/lib/chat-context'
@@ -176,8 +175,9 @@ export function WorkbenchPane({
       style={{
         width,
         order,
-        // Pinned to its window edge (the scroller runs PANEL_SCROLL_END_PADDING past the right one)
-        ...(sticky ? { [position]: position === 'right' ? PANEL_SCROLL_END_PADDING : 0 } : {}),
+        // Pinned to its window edge. The scroller runs PANEL_SCROLL_END_PADDING past the right one, but as padding,
+        // and a sticky box is pinned inside its scroller's padding: 0 is the window's edge on both sides.
+        ...(sticky ? { [position]: 0 } : {}),
       }}
     >
       <div

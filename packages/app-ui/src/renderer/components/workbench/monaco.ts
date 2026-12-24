@@ -91,19 +91,22 @@ applyJsoncFiles()
 subscribeJsoncFiles(applyJsoncFiles)
 
 // Transparent editor surfaces: the pane paints the app's own background, so the editor
-// follows the app theme (including custom color themes) without converting colors.
+// follows the app theme (including custom color themes) without converting colors. The bar with the
+// scroll thumb and the marks needs its own: Monaco's default for it is the editor's background
+// without the alpha, which is black.
 const TRANSPARENT = '#00000000'
+const SURFACES = { 'editor.background': TRANSPARENT, 'editorGutter.background': TRANSPARENT, 'editorOverviewRuler.background': TRANSPARENT }
 monaco.editor.defineTheme('nexgile-light', {
   base: 'vs',
   inherit: true,
   rules: [],
-  colors: { 'editor.background': TRANSPARENT, 'editorGutter.background': TRANSPARENT, 'minimap.background': '#00000008', focusBorder: TRANSPARENT },
+  colors: { ...SURFACES, 'minimap.background': '#00000008', focusBorder: TRANSPARENT },
 })
 monaco.editor.defineTheme('nexgile-dark', {
   base: 'vs-dark',
   inherit: true,
   rules: [],
-  colors: { 'editor.background': TRANSPARENT, 'editorGutter.background': TRANSPARENT, 'minimap.background': '#ffffff08', focusBorder: TRANSPARENT },
+  colors: { ...SURFACES, 'minimap.background': '#ffffff08', focusBorder: TRANSPARENT },
 })
 
 // A color theme from an extension (#67), chosen on Settings > Extensions, replaces the app's own
@@ -112,6 +115,8 @@ const themeListeners = new Set<() => void>()
 
 export function setExtensionTheme(name: string | null): void {
   extensionTheme = name
+  // index.css gives the app's own themes a background where the editor's transparent one shows two texts
+  document.documentElement.toggleAttribute('data-extension-editor-theme', name !== null)
   for (const listener of themeListeners) listener()
 }
 

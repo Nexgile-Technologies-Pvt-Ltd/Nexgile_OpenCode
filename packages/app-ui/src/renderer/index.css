@@ -764,3 +764,10 @@ html.dark[data-scenic] .fullscreen-overlay-background {
 ::highlight(artifact-changed-part) {
   background-color: color-mix(in oklab, var(--accent, #3b82f6) 28%, transparent);
 }
+
+/* The app's own editor themes leave the editor's background transparent (workbench/monaco.ts), so the lines Monaco
+   keeps in view at the top (the function a scrolled line is in) need a background of their own, or the line beneath
+   shows through them. A color theme from an extension brings its own. */
+:root:not([data-extension-editor-theme]) .monaco-editor .sticky-widget {
+  background-color: var(--surface-paper);
+}
