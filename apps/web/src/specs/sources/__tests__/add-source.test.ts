@@ -153,6 +153,8 @@ describe('what can be chosen', () => {
     const { client, calls } = answering(answers)
     expect(await documentChoices(client, at, ' ')).toEqual({ items: [], more: false })
     expect(calls).toHaveLength(0)
+    // a skill is no document of the project's own, and Nexgile's skills hold many words
+    ;(answers['specs.search.query'] as { items: object[] }).items.push({ objectType: 'document', documentId: 's', documentKind: 'skill', title: 'Draft test cases', specSlug: null, documentName: 'draft-test-cases' })
     const both = [{ id: 'r', text: 'Title of r', note: 'telemetry-gaps' }, { id: 'd', text: 'Entwurf', note: 'telemetry-gaps' }, { id: 'x', text: 'Rules', note: 'rules' }]
     expect(await documentChoices(client, at, 'Telemetry')).toEqual({ items: both, more: false })
     expect((await documentChoices(client, at, 'telemetry-gaps')).items.map((d) => d.id)).toEqual(['r', 'd', 'x'])

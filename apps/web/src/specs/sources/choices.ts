@@ -162,12 +162,16 @@ async function documentsOfNamedSpecs(client: SourcesClient, at: { orgId: string;
   return named
 }
 
-/** The project's documents that hold the words of `query`, those of the specs it names first. One of the two that fails leaves the other; both failing is a failure. */
+/**
+ * The project's documents that hold the words of `query`, those of the specs it names first. A skill is none of them: it says how the
+ * agent works, and Nexgile's own ones are in every project and hold many words. One of the two that fails leaves the other; both failing
+ * is a failure.
+ */
 export async function documentChoices(client: SourcesClient, at: { orgId: string; projectId: string }, query: string): Promise<Choices> {
   if (!query.trim()) return { items: [], more: false }
   const [named, page] = await Promise.allSettled([
     documentsOfNamedSpecs(client, at, query),
-    client.call('specs.search.query', { params: { orgId: at.orgId }, query: { q: Array.from(query.trim()).slice(0, 200).join(''), projectId: at.projectId, type: 'document', limit: PER_LIST } }),
+    client.call('specs.search.query', { params: { orgId: at.orgId }, query: { q: Array.from(query.trim()).slice(0, 200).join(''), projectId: at.projectId, type: 'document', limit: 2 * PER_LIST } }),
   ])
   if (named.status === 'rejected' && page.status === 'rejected') throw page.reason
   const found = new Map<string, Choice>()
@@ -176,7 +180,7 @@ export async function documentChoices(client: SourcesClient, at: { orgId: string
   // a found document says its own title, wherever it stands in the list
   if (page.status === 'fulfilled')
     for (const hit of page.value.items)
-      if (hit.objectType === 'document' && hit.documentId && !hits.has(hit.documentId)) {
+      if (hit.objectType === 'document' && hit.documentKind !== 'skill' && hit.documentId && !hits.has(hit.documentId)) {
         hits.add(hit.documentId)
         found.set(hit.documentId, { id: hit.documentId, text: hit.title, note: hit.specSlug ?? hit.documentName ?? '' })
       }
