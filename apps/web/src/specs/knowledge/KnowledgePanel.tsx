@@ -695,6 +695,12 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   const [noteName, setNoteName] = useState('')
   const [noteText, setNoteText] = useState('')
   const [noteError, setNoteError] = useState<string | null>(null)
+  /** A refusal of the note's name: it stands under the name, which gets the focus. */
+  const [noteNameError, setNoteNameError] = useState<string | null>(null)
+  const noteNameInput = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (noteNameError) noteNameInput.current?.focus()
+  }, [noteNameError])
   const [savingNote, setSavingNote] = useState(false)
   // DSI-6: what the server found in the note, and why it stays
   const [noteFound, setNoteFound] = useState<PersonalDataCount[]>([])
@@ -1463,12 +1469,13 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   async function saveNote(event: FormEvent) {
     event.preventDefault()
     const name = noteName.trim()
-    if (knowledgeNameProblem(name)) return setNoteError(t('specs.knowledge.notes.nameInvalid'))
+    setNoteError(null)
+    setNoteNameError(null)
+    if (knowledgeNameProblem(name)) return setNoteNameError(t('specs.knowledge.notes.nameInvalid'))
     if (!noteText.trim()) return setNoteError(t('specs.knowledge.notes.textEmpty'))
     if (bytesOf(noteText) > KNOWLEDGE_NOTE_MAX_BYTES) return setNoteError(t('specs.knowledge.notes.textTooLong'))
     const reason = noteFound.length > 0 && noteKept ? noteReason.trim() : null
     if (reason !== null && reason.length < PERSONAL_DATA_REASON_MIN_CHARS) return setNoteError(t('specs.personalData.errors.reason'))
-    setNoteError(null)
     setSavingNote(true)
     try {
       const body = { name, markdown: noteText, ...(folderId ? { folderId } : {}), ...(reason !== null ? { keepPersonalData: reason } : {}) }
@@ -1488,7 +1495,9 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
         setNoteKept(false)
         setNoteRefused(problem.key === 'specs.personalData.errors.refused')
       }
-      setNoteError(t(problem.key, problem.values))
+      const words = t(problem.key, problem.values)
+      if (codeOf(error) === 'name_taken') setNoteNameError(words)
+      else setNoteError(words)
     } finally {
       setSavingNote(false)
     }
@@ -1748,7 +1757,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
           </div>
           {noteOpen && (
             <form id={`${id}-note`} className="flex flex-col gap-3 rounded-md border border-border p-4" onSubmit={(e) => void saveNote(e)} data-knowledge-note-form="">
-              <TextField id={`${id}-note-name`} label={t('specs.knowledge.notes.name')} value={noteName} maxLength={255} onChange={(e) => setNoteName(e.target.value)} data-knowledge-note-name="" />
+              <TextField ref={noteNameInput} id={`${id}-note-name`} label={t('specs.knowledge.notes.name')} value={noteName} maxLength={255} error={noteNameError} onChange={(e) => { setNoteName(e.target.value); setNoteNameError(null) }} data-knowledge-note-name="" />
               <div className="flex flex-col gap-1.5">
                 <label htmlFor={`${id}-note-text`} className="text-label-sm font-medium">{t('specs.knowledge.notes.text')}</label>
                 <textarea

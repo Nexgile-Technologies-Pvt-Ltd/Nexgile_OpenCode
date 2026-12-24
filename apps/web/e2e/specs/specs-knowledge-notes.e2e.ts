@@ -75,6 +75,18 @@ test('KB-3: two people write an organisation note together; a comment mentioning
   // the owner writes the note, then opens it from the keyboard
   await page.goto(orgKnowledge(team))
   await newNote(page, 'handbook.md', '# Handbook\n\nThe release train leaves on Thursdays.\n')
+  // a name that is taken or no name at all is said at the name, which gets the focus; the text is not marked
+  const name = page.locator('[data-knowledge-note-name]')
+  await page.locator('[data-knowledge-note-toggle]').click()
+  await page.locator('[data-knowledge-note-text]').fill('Another text')
+  for (const [typed, refusal] of [['a/b.md', 'specs.knowledge.notes.nameInvalid'], ['handbook.md', 'specs.knowledge.errors.nameTaken']] as const) {
+    await name.fill(typed)
+    await page.locator('[data-knowledge-note-save]').click()
+    await expect(name).toHaveAccessibleDescription(en(refusal))
+    await expect(name).toBeFocused()
+    await expect(page.locator('[data-knowledge-note-text]')).not.toHaveAttribute('aria-invalid')
+  }
+  await page.locator('[data-knowledge-note-toggle]').click()
   const open = row(page, 'handbook.md').locator('[data-knowledge-open]')
   await expect(open).toHaveAccessibleName(en('specs.knowledge.openOf', { name: 'handbook.md' }))
   await expect(row(page, 'handbook.md').locator('[data-knowledge-versions-toggle]')).toHaveCount(0)
