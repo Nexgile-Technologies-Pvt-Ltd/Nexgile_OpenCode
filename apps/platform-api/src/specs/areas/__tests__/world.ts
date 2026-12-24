@@ -130,7 +130,11 @@ export async function areaWorld(config: Parameters<typeof orgsWorld>[0] = {}): P
         type: 'feature',
         flow: 'requirements-first',
         description: `${word} described`,
-        markdown: { requirements: `# Requirements\n\n### Requirement 1: ${word}\n\n1. WHEN a parcel leaves THEN the ${word} system SHALL say so\n` },
+        markdown: {
+          requirements: `# Requirements\n\n### Requirement 1: ${word}\n\n1. WHEN a parcel leaves THEN the ${word} system SHALL say so\n`,
+          // nobody approves a design that holds its template only
+          design: '# Design\n\n## Overview\n\nA label is printed.\n',
+        },
       })
       if (changes.length > 0) await setSpecFeatures(tx, sctx, by, spec.id, changes)
       const docs = Object.fromEntries(documents.map((d) => [d.kind, d.id])) as Record<string, string>
