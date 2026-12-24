@@ -18,6 +18,8 @@ function harness() {
   const record = (method: string) => (...args: unknown[]) => { calls.push({ method, args }) }
   const sessionManager = {
     async waitForSessionsLoaded() {},
+    getSessions: () => [{ id: 'known', workspaceId: 'ws', messages: [] }, { id: 'gone', workspaceId: 'ws', messages: [] }],
+    getSessionPermissionModeState: (sessionId: string) => (sessionId === 'known' ? { permissionMode: 'safe', modeVersion: 3, changedAt: '2026-12-24T00:00:00.000Z', changedBy: 'user' } : null),
     getSessionSnapshot: (sessionId: string) => (sessionId === 'known' ? { id: 'known', workspaceId: 'ws', messages: [] } : null),
     async createSession(workspaceId: string, options: unknown, internal: unknown) {
       record('createSession')(workspaceId, options, internal)
@@ -52,6 +54,14 @@ describe('sessions:create', () => {
       { method: 'createSession', args: ['ws', { labels: ['crafty'] }, { emitCreatedEvent: false }] },
       { method: 'notifySessionCreated', args: ['ws', 'new-session', { exclude: 'crafty' }] },
     ])
+  })
+})
+
+describe('sessions:get', () => {
+  it('brings the permission mode of each chat along, so the app needs no call per chat', async () => {
+    const { call } = harness()
+    const sessions = await call(RPC_CHANNELS.sessions.GET, {}) as Array<{ id: string; permissionModeState?: { permissionMode: string; modeVersion: number } }>
+    expect(sessions.map(s => [s.id, s.permissionModeState?.permissionMode, s.permissionModeState?.modeVersion])).toEqual([['known', 'safe', 3], ['gone', undefined, undefined]])
   })
 })
 

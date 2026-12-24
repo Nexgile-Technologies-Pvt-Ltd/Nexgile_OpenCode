@@ -2288,7 +2288,8 @@ export function FreeFormInput({
           disabled={disabled}
           skills={skills}
           sources={sources}
-          workspaceId={workspaceSlug}
+          // For the icons in its badges, which the server reads by the workspace's id (not by its slug)
+          workspaceId={workspaceId}
           // Copy type (15/24; 16/26 in compact so iOS never zooms), placeholder in tertiary.
           // Desktop: one line at every width; a rotating tip longer than the box ends in "…"
           // (it used to reserve two lines below 640px, so opening the plan panel made the box grow).

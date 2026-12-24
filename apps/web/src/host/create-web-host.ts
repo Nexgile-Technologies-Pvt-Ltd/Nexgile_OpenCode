@@ -128,6 +128,12 @@ export interface WebHost {
 /** The id of the view-only toast: a second refusal replaces it instead of stacking another. */
 export const VIEW_ONLY_TOAST_ID = 'cloud-view-only-refused'
 
+/**
+ * The calls this page sends the gateway: under its limit for one connection (50 messages a second, 200 at once; over it
+ * the gateway closes the connection), so that a page that opens much at once waits a moment instead of losing it.
+ */
+export const GATEWAY_PACE = { perSecond: 40, burst: 150 }
+
 /** How long after `beforeunload` a lost connection counts as the page going away. */
 export const LEAVING_GRACE_MS = 3_000
 
@@ -207,7 +213,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     mode: 'remote',
     clientCapabilities: [...WEB_CLIENT_CAPABILITIES],
     // OPS-04: each connect to a cloud workspace starts a trace the gateway and the runner continue (traceparent.ts)
-    ...(conn.kind === 'cloud-runner' ? { urlForAttempt: (url: string) => withTraceparentParam(url) } : {}),
+    ...(conn.kind === 'cloud-runner' ? { urlForAttempt: (url: string) => withTraceparentParam(url), requestPace: GATEWAY_PACE } : {}),
   }
   const client = (deps.createClient ?? ((url, opts) => new WsRpcClient(url, opts)))(conn.url, options)
   const page = deps.page ?? browserPage()

@@ -5,7 +5,7 @@
  * backoff attempt still comes. Sockets are a stand-in for `WebSocket` that the test opens, acknowledges and closes.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { WsRpcClient } from '../client'
+import { RequestPacer, WsRpcClient } from '../client'
 
 class FakeSocket {
   static made: FakeSocket[] = []
@@ -138,5 +138,31 @@ describe('WsRpcClient answering the server', () => {
       await Bun.sleep(0)
       expect(answers(again)).toEqual(['r2'])
     }
+  })
+})
+
+describe('requestPace', () => {
+  test('a burst goes at once, the calls beyond it one by one, and a pause fills the burst again', () => {
+    let now = 0
+    const pacer = new RequestPacer({ perSecond: 40, burst: 3 }, () => now)
+    expect([1, 2, 3, 4, 5, 6].map(() => pacer.turn())).toEqual([0, 0, 0, 25, 50, 75])
+    now = 10
+    expect(pacer.turn()).toBe(90)
+    now = 60_000
+    expect([1, 2, 3, 4].map(() => pacer.turn())).toEqual([0, 0, 0, 25])
+  })
+
+  test('the calls beyond the burst are sent later, in the order they were made', async () => {
+    const c = new WsRpcClient('ws://127.0.0.1:1/rpc', { requestPace: { perSecond: 100, burst: 2 } })
+    clients.push(c)
+    c.connect()
+    const socket = FakeSocket.made[0]!
+    socket.accept('c1')
+    const sent = () => socket.sent.map(text => JSON.parse(text) as { type: string; channel?: string }).filter(m => m.type === 'request').map(m => m.channel)
+    for (const channel of ['a', 'b', 'c', 'd']) void c.invoke(channel).catch(() => {})
+    await Bun.sleep(1)
+    expect(sent()).toEqual(['a', 'b'])
+    await Bun.sleep(60)
+    expect(sent()).toEqual(['a', 'b', 'c', 'd'])
   })
 })

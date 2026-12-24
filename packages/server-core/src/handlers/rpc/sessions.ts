@@ -290,7 +290,10 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
       ? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId)
       : undefined
     const workspaceId = ctx.workspaceId ?? windowWorkspaceId
-    const sessions = sessionManager.getSessions(workspaceId ?? undefined)
+    const sessions = sessionManager.getSessions(workspaceId ?? undefined).map((session) => {
+      const permissionModeState = sessionManager.getSessionPermissionModeState(session.id)
+      return permissionModeState ? { ...session, permissionModeState } : session
+    })
     end()
 
     log.info('[sessions:get] result', {

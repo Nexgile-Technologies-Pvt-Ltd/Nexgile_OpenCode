@@ -161,6 +161,10 @@ Nothing of a payload is logged or stored: counters only (`gateway_messages_total
 | Open connections | 10 per person, 20 per workspace, 200 per organisation | `GATEWAY_MAX_CONNECTIONS_PER_USER`, `_PER_WORKSPACE`, `_PER_ORG` | 429 before the upgrade |
 | Upgrades | 30 a minute per person, 60 per address (times `PLATFORM_RATE_LIMIT_FACTOR`, development and test only, `RateLimit-Limit` included) | — | 429 with `Retry-After` |
 
+The web app keeps under the first limit by itself: beyond 150 calls at once, or 40 a second, a call waits its turn
+(`GATEWAY_PACE`, `apps/web/src/host/create-web-host.ts`). A deployment that lowers `GATEWAY_MESSAGES_PER_SECOND` below 40 has
+to lower that too.
+
 Bun's server-wide WebSocket options (`apps/platform-api/src/server.ts`): `maxPayloadLength =
 GATEWAY_MAX_MESSAGE_BYTES`, `idleTimeout` 120 s, `closeOnBackpressureLimit: false`, and `backpressureLimit =
 GATEWAY_MAX_OUTBOUND_QUEUE_BYTES + 16 MiB + 64 KiB`. On Bun 1.3.10 `ws.send` returns -1 (queued) until

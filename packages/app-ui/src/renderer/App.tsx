@@ -525,6 +525,14 @@ export default function App() {
     }
   }, [applyPermissionModeState])
 
+  /** The modes of a list of chats: they come with the list; only a server that does not send them is asked for each. */
+  const reconcilePermissionModeStates = useCallback(async (sessions: readonly Session[]) => {
+    await Promise.allSettled(sessions.map(async (session) => {
+      if (session.permissionModeState) applyPermissionModeState(session.id, session.permissionModeState, 'reconcile')
+      else await reconcilePermissionModeState(session.id)
+    }))
+  }, [applyPermissionModeState, reconcilePermissionModeState])
+
   // Event processor hook - handles all agent events through pure functions
   const { processAgentEvent, clearStreamingState } = useEventProcessor()
 
@@ -600,9 +608,7 @@ export default function App() {
       }
       setSessionOptions(optionsMap)
 
-      await Promise.allSettled(
-        loadedSessions.map((s) => reconcilePermissionModeState(s.id))
-      )
+      await reconcilePermissionModeStates(loadedSessions)
 
       setSessionsLoaded(true)
 
@@ -626,7 +632,7 @@ export default function App() {
       setSessionLoadError(formatSessionLoadFailure(err))
       setSessionsLoaded(true)
     }
-  }, [initializeSessions, initialSessionId, reconcilePermissionModeState, windowWorkspaceId])
+  }, [initializeSessions, initialSessionId, reconcilePermissionModeStates, windowWorkspaceId])
 
   const refreshSessionListMetadataFromServer = useCallback(async (options: SessionListRefreshOptions = {}): Promise<Map<string, SessionMeta> | null> => {
     const {
@@ -675,7 +681,7 @@ export default function App() {
       for (const session of sessions) {
         syncSessionOptionsFromSession(session)
       }
-      await Promise.allSettled(sessions.map(s => reconcilePermissionModeState(s.id)))
+      await reconcilePermissionModeStates(sessions)
 
       return nextMetaMap
     } catch (err) {
@@ -692,7 +698,7 @@ export default function App() {
       })
       return null
     }
-  }, [store, syncSessionOptionsFromSession, reconcilePermissionModeState, windowWorkspaceId])
+  }, [store, syncSessionOptionsFromSession, reconcilePermissionModeStates, windowWorkspaceId])
 
   // Stale session watchdog — catches stuck sessions that the reconnect protocol misses
   const { trackSessionActivity } = useStaleSessionRecovery({

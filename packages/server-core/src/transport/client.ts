@@ -83,6 +83,31 @@ export interface TransportConnectionState {
 // Client options
 // ---------------------------------------------------------------------------
 
+export interface RequestPace {
+  perSecond: number
+  burst: number
+}
+
+/** Gives each call its turn: 0 while the burst lasts, then one every 1/`perSecond` seconds, in the order asked. */
+export class RequestPacer {
+  private tokens: number
+  private at: number
+
+  constructor(private readonly pace: RequestPace, private readonly now: () => number = Date.now) {
+    this.tokens = pace.burst
+    this.at = now()
+  }
+
+  /** How long (ms) the next call waits. Its place is taken: the one after it comes later. */
+  turn(): number {
+    const at = this.now()
+    this.tokens = Math.min(this.pace.burst, this.tokens + (Math.max(0, at - this.at) / 1000) * this.pace.perSecond)
+    this.at = at
+    this.tokens -= 1
+    return this.tokens >= 0 ? 0 : Math.ceil((-this.tokens / this.pace.perSecond) * 1000)
+  }
+}
+
 export interface WsRpcClientOptions {
   /** Workspace ID sent on handshake. */
   workspaceId?: string
@@ -104,6 +129,11 @@ export interface WsRpcClientOptions {
   urlForAttempt?: (url: string) => string
   /** Request timeout in ms. Default: 30_000 */
   requestTimeout?: number
+  /**
+   * At most `burst` calls at once and `perSecond` over time; the calls beyond wait their turn, in order. For a server that
+   * closes a connection which sends more (Nexgile Cloud's gateway). Default: no limit.
+   */
+  requestPace?: RequestPace
   /** Max reconnection backoff in ms. Default: 30_000 */
   maxReconnectDelay?: number
   /** Whether to auto-reconnect on disconnect. Default: true */
@@ -168,6 +198,7 @@ export class WsRpcClient implements RpcClient {
   private tokenAttempt = 0
   private readonly clientCapabilities: string[]
   private readonly requestTimeout: number
+  private readonly pacer: RequestPacer | null
   private readonly maxReconnectDelay: number
   private readonly autoReconnect: boolean
   private readonly connectTimeout: number
@@ -184,6 +215,7 @@ export class WsRpcClient implements RpcClient {
     this.urlForAttempt = opts?.urlForAttempt
     this.clientCapabilities = opts?.clientCapabilities ?? []
     this.requestTimeout = opts?.requestTimeout ?? REQUEST_TIMEOUT_MS
+    this.pacer = opts?.requestPace ? new RequestPacer(opts.requestPace) : null
     this.maxReconnectDelay = opts?.maxReconnectDelay ?? 30_000
     this.autoReconnect = opts?.autoReconnect ?? true
     this.connectTimeout = opts?.connectTimeout ?? 10_000
@@ -206,6 +238,11 @@ export class WsRpcClient implements RpcClient {
 
   async invoke(channel: string, ...args: any[]): Promise<any> {
     await this.ensureConnected(channel)
+    const wait = this.pacer?.turn() ?? 0
+    if (wait > 0) {
+      await new Promise(resolve => setTimeout(resolve, wait))
+      await this.ensureConnected(channel)
+    }
 
     return await new Promise((resolve, reject) => {
       if (!this.connected || !this.ws) {
