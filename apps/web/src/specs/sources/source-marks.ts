@@ -138,6 +138,24 @@ export interface PlacedAnchor {
   anchor: SourceAnchor
   from: number
   to: number
+  /** Of a criterion: where its item of the list ends, with the lines that stand below the first one (how a target is measured). */
+  itemTo?: number
+}
+
+/** The end of the item of a list that holds `pos`, with the lines indented below its first one; `pos` itself outside of a list. */
+function itemEnd(doc: ProseMirrorNode, pos: number): number {
+  const at = doc.resolve(pos)
+  for (let depth = at.depth; depth > 0; depth--) if (at.node(depth).type.name === 'listItem') return at.end(depth)
+  if (at.depth < 2 || at.parent.type.name !== 'specListLine') return pos
+  const lines = at.node(-1)
+  const indent = (at.parent.attrs.indent as string).length
+  let end = at.after()
+  for (let i = at.index(-1) + 1; i < lines.childCount; i++) {
+    const line = lines.child(i)
+    if (line.type.name === 'specListLine' && (line.attrs.indent as string).length <= indent) break
+    end += line.nodeSize
+  }
+  return end - 1
 }
 
 /** Where `anchors` stand in the document they were read from (`markdown` and its line map); one whose line no block holds is left out. */
@@ -146,19 +164,22 @@ export function placeAnchors(anchors: readonly SourceAnchor[], input: { doc: Pro
     anchors.map((a) => a.line),
     input,
   )
-  return anchors.flatMap((anchor, i) => (lines[i] ? [{ anchor, ...lines[i] }] : []))
+  return anchors.flatMap((anchor, i) => {
+    const line = lines[i]
+    return line ? [{ anchor, ...line, ...(anchor.kind === 'criterion' ? { itemTo: itemEnd(input.doc, line.to) } : {}) }] : []
+  })
 }
 
 /**
- * The place a position belongs to: the criterion, requirement or heading whose line holds it; else the requirement or
- * heading it is under. Null above the first one.
+ * The place a position belongs to: the criterion, requirement or heading whose line holds it; else the criterion whose
+ * item it is in, or the requirement or heading it is under. Null above the first one.
  */
 export function anchorAt(placed: readonly PlacedAnchor[], pos: number): SourceAnchor | null {
   let under: SourceAnchor | null = null
   for (const p of placed) {
     if (p.from > pos) break
     if (pos <= p.to) return p.anchor
-    if (p.anchor.kind !== 'criterion') under = p.anchor
+    if (p.anchor.kind !== 'criterion' || pos <= (p.itemTo ?? p.to)) under = p.anchor
   }
   return under
 }

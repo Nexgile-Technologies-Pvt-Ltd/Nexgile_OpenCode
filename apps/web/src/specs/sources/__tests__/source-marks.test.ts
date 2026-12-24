@@ -68,6 +68,19 @@ describe('the place of the caret', () => {
     expect(anchorAt(placed, at('#introduction').to + 3)?.id).toBe('#introduction')
     expect(anchorAt(placed.slice(1), 1)).toBeNull()
   })
+  test('the criterion, also from the lines below its first one: how a quality target is measured', () => {
+    const more = stateOf(text([1, `${A}\n   _Quality target: Refund. Measured with: a load test._`], [2, B]))
+    const read = placedIn(more)
+    const at = (type: string) => {
+      let found = -1
+      more.doc.descendants((node, pos) => {
+        if (node.type.name === type) found = pos
+      })
+      return found
+    }
+    expect(anchorAt(read, at('specMetaLine'))?.id).toBe('1.1')
+    expect(anchorAt(read, read.find((p) => p.anchor.id === '1.2')!.from + 2)?.id).toBe('1.2')
+  })
 })
 
 test('the button: its count is not the only thing it says, a click keeps the caret and opens its place', () => {
