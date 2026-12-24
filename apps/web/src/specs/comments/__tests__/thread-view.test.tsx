@@ -94,6 +94,17 @@ describe('comment bodies are safe Markdown', () => {
     expect(markup).toContain('C:\\x')
     expect(markup).toContain('#12 is no heading')
   })
+
+  test('quotes and code in the words of a link, as the text of a bug and of a work item has them', () => {
+    const html = body(['Before', '## What is right ##', '> The last **account** too.', '> - one', '>', '> <b>two</b>', 'After', '- [`app/a.cbl`, lines 3 to 5](https://git.example/a)', '#5 is no heading, and 5 > 3'].join('\n'))
+    expect(html).toContain('aria-level="5"><span>What is right</span></p>')
+    expect(html).toMatch(/<blockquote[^>]*><p><span>The last <\/span><strong>account<\/strong><span> too\.<\/span><\/p><ul[^>]*><li><span>one<\/span><\/li><\/ul><p><span>&lt;b&gt;two&lt;\/b&gt;<\/span><\/p><\/blockquote><p><span>After<\/span><\/p>/)
+    expect(html).toMatch(/<a [^>]*><code[^>]*>app\/a\.cbl<\/code>, lines 3 to 5<\/a>/)
+    expect(html).toContain('<p><span>#5 is no heading, and 5 &gt; 3</span></p>')
+    // a quote in a quote, however deep somebody writes it
+    expect(body('>'.repeat(50_000) + ' deep').match(/<blockquote/g)).toHaveLength(3)
+    expect(parseCommentMarkdown('>')).toEqual([{ type: 'quote', blocks: [] }])
+  })
 })
 
 describe('who wrote it', () => {

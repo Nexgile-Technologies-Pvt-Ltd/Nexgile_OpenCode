@@ -2,8 +2,8 @@
  * A comment body as React elements (SPC-05 step 6). The body is Markdown, read with a small reader of its own and
  * drawn as elements, never as HTML: raw HTML (`<script>`, `<img onerror=…>`) shows as the text it is.
  *
- * What it reads: paragraphs and line breaks, headings, `-` and `1.` lists, a backslash that takes a sign as it is (`\\<`), fenced code blocks, `` `code` ``, `**bold**`,
- * `*italic*`, links `[text](href)` (a link only when SPC-15's `isSafeHref` allows its target: otherwise the text
+ * What it reads: paragraphs and line breaks, `#` headings, `>` quotes, `-` and `1.` lists, a backslash that takes a sign as it is (`\\<`),
+ * fenced code blocks, `` `code` `` (in the words of a link too), `**bold**`, `*italic*`, links `[text](href)` (a link only when SPC-15's `isSafeHref` allows its target: otherwise the text
  * alone), images `![alt](src)` (never drawn: their alt text, as attachments are SPC-17's) and mentions
  * `@[Name](user:<id>)` (the name, marked as a mention).
  */
@@ -21,7 +21,7 @@ export type CommentInline =
   | { type: 'mention'; name: string; userId: string }
   | { type: 'break' }
 
-export type CommentBlock = { type: 'paragraph'; content: CommentInline[] } | { type: 'heading'; level: number; content: CommentInline[] } | { type: 'list'; ordered: boolean; items: CommentInline[][] } | { type: 'code'; text: string }
+export type CommentBlock = { type: 'paragraph'; content: CommentInline[] } | { type: 'heading'; level: number; content: CommentInline[] } | { type: 'quote'; blocks: CommentBlock[] } | { type: 'list'; ordered: boolean; items: CommentInline[][] } | { type: 'code'; text: string }
 
 // a link's target may hold one level of parentheses (`javascript:alert(1)` is read whole, then refused)
 const INLINE = /@\[([^\]\n]{1,200})\]\(user:([0-9a-f-]{36})\)|!\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|\*([^*\n]+)\*|\\([!-/:-@[-`{-~])/g
@@ -64,8 +64,11 @@ export function parseCommentInline(text: string): CommentInline[] {
 const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/
 const BULLET = /^\s{0,3}[-*+]\s+(.*)$/
 const NUMBERED = /^\s{0,3}\d{1,9}[.)]\s+(.*)$/
+const QUOTED = /^\s{0,3}>\s?(.*)$/
+/** A quote in a quote in a quote; the signs of a deeper one are text. */
+const MAX_QUOTES = 3
 
-export function parseCommentMarkdown(body: string): CommentBlock[] {
+export function parseCommentMarkdown(body: string, quotes = 0): CommentBlock[] {
   const lines = body.replace(/\r\n?/g, '\n').split('\n')
   const blocks: CommentBlock[] = []
   let paragraph: string[] = []
@@ -87,6 +90,15 @@ export function parseCommentMarkdown(body: string): CommentBlock[] {
     if (heading) {
       flush()
       blocks.push({ type: 'heading', level: heading[1]!.length, content: parseCommentInline(heading[2]!) })
+      continue
+    }
+    if (quotes < MAX_QUOTES && QUOTED.test(line)) {
+      flush()
+      const quoted: string[] = []
+      let j = i
+      for (let m = QUOTED.exec(line); m; m = QUOTED.exec(lines[++j] ?? '')) quoted.push(m[1]!)
+      i = j - 1
+      blocks.push({ type: 'quote', blocks: parseCommentMarkdown(quoted.join('\n'), quotes + 1) })
       continue
     }
     const bullet = BULLET.exec(line)
@@ -113,6 +125,11 @@ export function parseCommentMarkdown(body: string): CommentBlock[] {
   return blocks
 }
 
+const CODE_CLASS = 'rounded bg-foreground/[0.06] px-1 font-mono text-[0.9em]'
+
+/** The words of a link, with the names of code in them. */
+const linkWords = (text: string): ReactNode => text.split(/`([^`]+)`/).map((part, i) => (i % 2 === 1 ? <code key={i} className={CODE_CLASS}>{part}</code> : part))
+
 function Inline({ parts, mentionLabel, mayFollow }: { parts: CommentInline[]; mentionLabel: (name: string) => string; mayFollow?: (href: string) => boolean }): ReactNode {
   return parts.map((p, i) => {
     switch (p.type) {
@@ -124,18 +141,18 @@ function Inline({ parts, mentionLabel, mayFollow }: { parts: CommentInline[]; me
         return <em key={i}>{p.parts ? <Inline parts={p.parts} mentionLabel={mentionLabel} mayFollow={mayFollow} /> : p.text}</em>
       case 'code':
         return (
-          <code key={i} className="rounded bg-foreground/[0.06] px-1 font-mono text-[0.9em]">
+          <code key={i} className={CODE_CLASS}>
             {p.text}
           </code>
         )
       case 'link':
         return p.href && (mayFollow?.(p.href) ?? true) ? (
           <a key={i} href={p.href} target="_blank" rel="noopener noreferrer nofollow" className="text-accent underline underline-offset-2">
-            {p.text}
+            {linkWords(p.text)}
           </a>
         ) : (
           <span key={i} data-comment-unsafe-link="">
-            {p.text}
+            {linkWords(p.text)}
           </span>
         )
       case 'image':
@@ -156,40 +173,56 @@ function Inline({ parts, mentionLabel, mayFollow }: { parts: CommentInline[]; me
   })
 }
 
-/** A comment body, drawn. A link `mayFollow` refuses is text (SGN-2.2: a guest's, `editor/guest-links.ts`). */
-export function CommentMarkdown({ body, mentionLabel, mayFollow }: { body: string; mentionLabel: (name: string) => string; mayFollow?: (href: string) => boolean }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5 break-words text-label-sm" data-comment-body="">
-      {parseCommentMarkdown(body).map((b, i) => {
-        if (b.type === 'paragraph')
-          return (
-            <p key={i}>
-              <Inline parts={b.content} mentionLabel={mentionLabel} mayFollow={mayFollow} />
-            </p>
-          )
-        if (b.type === 'heading')
-          return (
-            <p key={i} className="font-semibold" role="heading" aria-level={Math.min(6, b.level + 3)}>
-              <Inline parts={b.content} mentionLabel={mentionLabel} mayFollow={mayFollow} />
-            </p>
-          )
-        if (b.type === 'code')
-          return (
-            <pre key={i} className="overflow-x-auto rounded bg-foreground/[0.06] p-1.5 font-mono text-[0.9em]">
-              <code>{b.text}</code>
-            </pre>
-          )
+type DrawnLinks = { mentionLabel: (name: string) => string; mayFollow?: (href: string) => boolean }
+
+function Blocks({ blocks, ...links }: { blocks: CommentBlock[] } & DrawnLinks): ReactNode {
+  return blocks.map((b, i) => {
+    switch (b.type) {
+      case 'paragraph':
+        return (
+          <p key={i}>
+            <Inline parts={b.content} {...links} />
+          </p>
+        )
+      case 'heading':
+        return (
+          <p key={i} className="font-semibold" role="heading" aria-level={Math.min(6, b.level + 3)}>
+            <Inline parts={b.content} {...links} />
+          </p>
+        )
+      case 'quote':
+        return (
+          <blockquote key={i} className="flex flex-col gap-1.5 border-l-2 border-border pl-3">
+            <Blocks blocks={b.blocks} {...links} />
+          </blockquote>
+        )
+      case 'code':
+        return (
+          <pre key={i} className="overflow-x-auto rounded bg-foreground/[0.06] p-1.5 font-mono text-[0.9em]">
+            <code>{b.text}</code>
+          </pre>
+        )
+      case 'list': {
         const Tag = b.ordered ? 'ol' : 'ul'
         return (
           <Tag key={i} className={`${b.ordered ? 'list-decimal' : 'list-disc'} pl-4`}>
             {b.items.map((item, j) => (
               <li key={j}>
-                <Inline parts={item} mentionLabel={mentionLabel} mayFollow={mayFollow} />
+                <Inline parts={item} {...links} />
               </li>
             ))}
           </Tag>
         )
-      })}
+      }
+    }
+  })
+}
+
+/** A comment body, drawn. A link `mayFollow` refuses is text (SGN-2.2: a guest's, `editor/guest-links.ts`). */
+export function CommentMarkdown({ body, ...links }: { body: string } & DrawnLinks) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 break-words text-label-sm" data-comment-body="">
+      <Blocks blocks={parseCommentMarkdown(body)} {...links} />
     </div>
   )
 }
