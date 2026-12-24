@@ -26,6 +26,7 @@ import { usd } from './waits.ts'
 import { threadLineMet } from './verify.ts'
 import { goalConditionOf } from '../slash-commands/goal.ts'
 import type { ProjectArtifactPromptLine } from '../artifacts/project-artifacts.ts'
+import { lastSaidInPane } from './person-words.ts'
 import { statusBoardWakeLine } from './status-board.ts'
 
 /** How much of each part a wake carries at most (characters). */
@@ -174,7 +175,7 @@ function threadTable(threads: readonly ThreadRecord[]): string {
     if (th.verification?.state === 'failed') parts.push(`verification failed (round ${th.verification.rounds})${th.verification.note ? `: ${oneLine(cutText(th.verification.note, 200))}` : ''}`)
     // What you last told it, what the person last wrote to it in its pane, and its checklist.
     if (th.coordinatorSaid) parts.push(`you last told it (${th.coordinatorSaid.at}): "${oneLine(cutText(th.coordinatorSaid.text, WAKE_LIMITS.said))}"`)
-    const wrote = th.personSaid?.at(-1)
+    const wrote = lastSaidInPane(th.personSaid)
     if (wrote) parts.push(`the person last wrote to it in its pane (${wrote.at}): "${oneLine(cutText(wrote.text, WAKE_LIMITS.said))}"`)
     const checklist = checklistLine(th)
     if (checklist) parts.push(checklist)

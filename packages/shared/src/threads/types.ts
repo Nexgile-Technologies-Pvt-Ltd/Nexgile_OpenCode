@@ -372,7 +372,12 @@ export const threadBudgetSchema = z.object({
 export const threadInboxMessageSchema = z.object({ from: nonEmpty, text: z.string(), at: isoTime })
 export type ThreadInboxMessage = z.infer<typeof threadInboxMessageSchema>
 /** What the person wrote in a thread's pane, or what the coordinator told it: kept on its record. */
-export const threadSaidSchema = z.object({ text: z.string(), at: isoTime })
+export const threadSaidSchema = z.object({
+  text: z.string(),
+  at: isoTime,
+  /** The person wrote it in the project chat, and the coordinator passed it on, word for word. */
+  passedOn: z.literal(true).optional(),
+})
 export type ThreadSaid = z.infer<typeof threadSaidSchema>
 /** A thread's "Done when" lines, and those met, as a turn of it began. */
 export const threadDoneWhenTurnSchema = z.object({ at: isoTime, lines: z.array(nonEmpty), met: z.array(z.string()) })

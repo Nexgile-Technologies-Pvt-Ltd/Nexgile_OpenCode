@@ -69,6 +69,7 @@ import {
   personMessageText,
   cutText,
   keepPersonSaid,
+  lastSaidInPane,
   personMessageTurnNote,
   waitingNotesTurnNote,
   threadMessageForCoordinator,
@@ -833,10 +834,11 @@ export class ThreadRunner {
    * whose turn runs reads it at its next step; one that waits runs again with it; a Queued one
    * that never started finds it at the end of its task.
    */
-  messageThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, options: { runStopped?: boolean; sender?: 'coordinator'; holdIfIdle?: boolean } = {}): FollowUpDelivery {
+  messageThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, options: { runStopped?: boolean; sender?: 'coordinator'; holdIfIdle?: boolean; personWords?: string } = {}): FollowUpDelivery {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const thread = this.threadOf(project, threadId)
     if (thread.resolvedAt) throw new Error(`"${thread.title}" is resolved: reopen it first.`)
+    if (options.personWords) this.keepPassedOnWords(project, thread, options.personWords)
     // THR-24: while the project is paused a message waits for the thread (it reads it on Resume).
     if (thread.sessionId && !thread.running && this.isPaused(project)) {
       this.holdNote(project, threadId, text)
@@ -877,6 +879,17 @@ export class ThreadRunner {
     }
     this.track(workspaceId, project, thread, sessionId)
     return this.wake(workspaceId, project, thread, text, from) ? 'ran' : 'held'
+  }
+
+  /**
+   * The person's message the coordinator passes on is the person's request to this thread as well: its record keeps
+   * it, and auto mode's reviewer, which reads the coordinator's own words as an agent's, is shown it as the person's.
+   */
+  private keepPassedOnWords(project: LoadedProject, thread: ThreadRecord, words: string): void {
+    this.patch(project, thread.id, th => { th.personSaid = keepPersonSaid(th.personSaid, words, new Date().toISOString(), { passedOn: true }) })
+    if (!thread.sessionId || !this.bySession.has(thread.sessionId)) return // read when its chat is taken up again
+    const current = this.threadOf(project, thread.id)
+    setThreadReviewRequest(thread.sessionId, this.reviewRequestOf(project, current, current))
   }
 
   /**
@@ -1394,7 +1407,7 @@ export class ThreadRunner {
     const withPerson = input.with_person_message === true
     if (to === 'coordinator') {
       // The person's own last words in its chat, as the app recorded them: never the thread's account of them.
-      const personWords = withPerson ? sender.personSaid?.at(-1)?.text : undefined
+      const personWords = withPerson ? lastSaidInPane(sender.personSaid)?.text : undefined
       if (withPerson && !personWords) throw new Error('The person has not written in your chat: send your message without with_person_message.')
       const allowance = messageAllowance(log, sender.id, 'coordinator', text, now)
       if (allowance.verdict === 'repeat') return { message: 'The coordinator got this message a moment ago: not sent again.' }

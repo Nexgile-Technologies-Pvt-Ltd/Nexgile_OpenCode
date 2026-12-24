@@ -2,7 +2,9 @@
  * What the person writes in a thread's pane after it started, and the threads it asks for.
  *
  * - The thread's record keeps the person's words (`personSaid`): the coordinator's table shows the
- *   last of them, and Verify threads weighs them all against its "Done when" lines.
+ *   last of them, and Verify threads weighs them all against its "Done when" lines. A message of the
+ *   project chat that the coordinator passes on to the thread is kept too (`passedOn`): auto mode's
+ *   reviewer reads it as the person's request, not only as the coordinator's.
  * - A thread that is asked for work outside its task can pass the person's own last message on to
  *   the coordinator (`message_project` with `with_person_message`): the coordinator reads their
  *   words, not only the thread's, and a thread it starts for them (`start_thread` with `for_thread`)
@@ -15,11 +17,16 @@
 import { THREAD_PERSON_SAID_KEPT, THREAD_PERSON_SAID_MAX, type ProjectChatEntry, type ThreadRecord, type ThreadSaid } from './types.ts'
 
 /** `said` with the person's new words at the end: the last `THREAD_PERSON_SAID_KEPT`, each cut at `THREAD_PERSON_SAID_MAX`. */
-export function keepPersonSaid(said: readonly ThreadSaid[] | undefined, text: string, at: string): ThreadSaid[] {
+export function keepPersonSaid(said: readonly ThreadSaid[] | undefined, text: string, at: string, options: { passedOn?: boolean } = {}): ThreadSaid[] {
   const words = text.trim()
   if (!words) return [...(said ?? [])]
   const kept = words.length > THREAD_PERSON_SAID_MAX ? `${words.slice(0, THREAD_PERSON_SAID_MAX - 1)}…` : words
-  return [...(said ?? []), { text: kept, at }].slice(-THREAD_PERSON_SAID_KEPT)
+  return [...(said ?? []), { text: kept, at, ...(options.passedOn ? { passedOn: true as const } : {}) }].slice(-THREAD_PERSON_SAID_KEPT)
+}
+
+/** What the person wrote last in the thread's own pane. */
+export function lastSaidInPane(said: readonly ThreadSaid[] | undefined): ThreadSaid | undefined {
+  return said?.filter(words => !words.passedOn).at(-1)
 }
 
 /**

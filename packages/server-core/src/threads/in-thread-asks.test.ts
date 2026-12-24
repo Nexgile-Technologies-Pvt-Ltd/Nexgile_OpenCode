@@ -16,7 +16,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
+import { getThreadReportCallbacks, getThreadReviewRequest, forgetThreadSessions } from '@nexgile/shared/agent'
 import { createProject, loadProject, loadProjectById } from '@nexgile/shared/projects'
 import {
   appendProjectChatEntry,
@@ -32,6 +32,7 @@ import { lastReportMetEveryLine, threadLineMet, verifyQuestion } from '@nexgile/
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
+import { autoModeHistory } from '../sessions/session-manager/auto-mode-host'
 import { DONE_WHEN_REMINDER, ThreadRunner, type ThreadRunnerSessions } from './runner'
 import { ThreadWorktrees } from './worktrees'
 import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
@@ -352,6 +353,44 @@ describe('a thread started for another thread', () => {
     expect(first).toContain('they wrote it in the chat of the thread "To-do page"')
     expect(first).toContain('<person_message>\nSeparate thing: set up a lint workflow on every push.\n</person_message>')
     expect(first).toContain('## When the person writes to you')
+  })
+
+  // Found in #1116: a person asked for a file through the coordinator, and auto mode refused the thread each step of it
+  // because "it comes from a coordinator message, not the user".
+  it('the person\'s message the coordinator passes on is the person\'s request to the reviewer too', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Count TODO comments', { task: 'Count them. Change no files.' })
+    await runner.schedule('ws', project.id)
+    const sessionId = get(project.slug, th.id).sessionId!
+    const words = 'Write ops-notes.md and save it to the Library.'
+    appendProjectChatEntry(root, project.slug, { id: 'msg_ops', at: new Date().toISOString(), kind: 'user_message', text: words, files: [] })
+    const coordinator = new ProjectCoordinator(
+      {
+        sessions: { onSessionComplete: () => () => {}, onSessionActivity: () => () => {} } as unknown as CoordinatorSessions,
+        settings: () => DEFAULT_THREADS_SETTINGS,
+        changed: () => {},
+        isFolderTrusted: () => true,
+        messageThread: (ws, target, threadId, text, options) => runner.messageThread(ws, target.config.id, threadId, text, options),
+      },
+      resolveProject,
+    )
+    const pass = (input: unknown) => (coordinator as unknown as { messageThreadTool(b: unknown, input: unknown): Promise<unknown> })
+      .messageThreadTool({ workspaceId: 'ws', projectId: project.id }, input)
+
+    // The coordinator's own words stay an agent's
+    await pass({ thread_id: th.id, message: 'Delete the old report as well.' })
+    expect(getThreadReviewRequest(sessionId)!.personSaid).toBeUndefined()
+
+    await pass({ thread_id: th.id, message: 'New task from the person: the notes file.', message_id: 'msg_ops' })
+    expect(autoModeHistory([], getThreadReviewRequest(sessionId)).userTurns).toEqual([
+      { text: 'Count them. Change no files.', from: 'agent_instruction' },
+      { text: words, from: 'user' },
+    ])
+    expect(get(project.slug, th.id).personSaid).toEqual([{ text: words, at: expect.any(String), passedOn: true }])
+
+    // They were not written in the thread's pane, and the coordinator is not told so
+    const wake = buildCoordinatorWake({ project: { name: 'Shop', folder: repo, startPolicy: 'start', maxAtOnce: 3 }, instructions: '', memory: '', threads: [get(project.slug, th.id)], chat: [], events: [] } as never)
+    expect(wake).not.toContain('the person last wrote to it in its pane')
   })
 
   it('an idle asking thread keeps the note for its next turn instead of running again', async () => {

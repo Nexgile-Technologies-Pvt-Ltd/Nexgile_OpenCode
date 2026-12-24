@@ -193,7 +193,7 @@ export interface CoordinatorHost {
    * THR-08: the person's choice on a Decision card a thread asked for goes to that thread; and the
    * coordinator's `message_thread` (`runStopped` false: a thread the person stopped only keeps it).
    */
-  messageThread?(workspaceId: string, project: LoadedProject, threadId: string, text: string, options?: { runStopped?: boolean; sender?: 'coordinator'; holdIfIdle?: boolean }): FollowUpDelivery | void
+  messageThread?(workspaceId: string, project: LoadedProject, threadId: string, text: string, options?: { runStopped?: boolean; sender?: 'coordinator'; holdIfIdle?: boolean; personWords?: string }): FollowUpDelivery | void
   /** `stop_thread`: the coordinator stops a thread, saying why. */
   stopThread?(workspaceId: string, project: LoadedProject, threadId: string, why: string): Promise<void>
   /** `resolve_thread`: the coordinator resolves a thread. */
@@ -1267,12 +1267,13 @@ export class ProjectCoordinator {
       thread = await this.host.reopenThread(binding.workspaceId, project, thread.id)
       project = this.resolve(binding.workspaceId, config.id)
     }
+    const personWords = person?.kind === 'user_message' && !relayedFrom ? personMessageText(person, 'thread') : undefined
     const text = coordinatorFollowUpText({
       message,
-      ...(person?.kind === 'user_message' && !relayedFrom ? { personMessage: personMessageText(person, 'thread') } : {}),
+      ...(personWords ? { personMessage: personWords } : {}),
       ...(relayedFrom ? { relayedFrom } : {}),
     })
-    const delivery = this.host.messageThread(binding.workspaceId, project, thread.id, text, { runStopped: !!binding.replyTo && !relayedFrom, sender: 'coordinator' }) ?? 'ran'
+    const delivery = this.host.messageThread(binding.workspaceId, project, thread.id, text, { runStopped: !!binding.replyTo && !relayedFrom, sender: 'coordinator', ...(personWords ? { personWords } : {}) }) ?? 'ran'
     this.followUps.set(key, [...sent, { threadId: thread.id, message, at: now }].slice(-100))
     // Its row in the thread table says what you last told it (your own words, not a relayed thread's).
     if (!relayedFrom) {
