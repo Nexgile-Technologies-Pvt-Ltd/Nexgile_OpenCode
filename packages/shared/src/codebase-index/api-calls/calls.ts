@@ -755,8 +755,27 @@ export class SourceFile {
       }
       routines.sort((a, b) => a.line - b.line)
     }
+    if (/^(?:TypeScript|JavaScript|Vue|Svelte)/.test(this.language)) {
+      routines.push(...methodsOverSeveralLines(lines))
+      routines.sort((a, b) => a.line - b.line)
+    }
     for (const c of calls) c.routine = routines.findLast(s => s.line <= c.line)?.name ?? null
   }
+}
+
+/**
+ * Methods whose parameters are written over several lines, which the symbols of a file leave out: `async addItem({`, and its
+ * end `}: Item) {` as deep as its start. A call that is written so ends in another way.
+ */
+function methodsOverSeveralLines(lines: readonly string[]): { name: string; line: number }[] {
+  const out: { name: string; line: number }[] = []
+  for (const [i, l] of lines.entries()) {
+    const head = l.length < 400 ? /^(\s+)(?:(?:public|private|protected|static|async|override)\s+)*[*#]?([A-Za-z_$][\w$]*)\s*(?:<[^()]*>)?\([^()]*$/.exec(l) : null
+    if (!head || /^(?:if|for|while|switch|catch|return|function|with|super)$/.test(head[2]!)) continue
+    const end = lines.slice(i + 1, i + 41).find(one => one.startsWith(head[1]!) && /^[)}\]]/.test(one.slice(head[1]!.length)))
+    if (end && /\)\s*(?::[^=]*)?\{\s*$/.test(end)) out.push({ name: head[2]!, line: i + 1 })
+  }
+  return out
 }
 
 /** Whether the `[` at or before `i` opens a note of C#, not a list. */

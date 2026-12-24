@@ -176,6 +176,34 @@ export class OrdersApi extends BaseAPI {
     expect(got.calls[0]!.routine).toBe('invoice')
   })
 
+  test('a method whose parameters stand on several lines is the caller, not the one before it, and a call over several lines is none', async () => {
+    const got = await inFiles({
+      'src/gateway.ts': `export const gateway = () => ({
+  async list(user: string) {
+    return request({ url: '/orders', method: 'GET', user })
+  },
+  async create({
+    user,
+    ...order
+  }: Order & { user: string }) {
+    track(
+      user,
+    )
+    return request({ url: '/orders', method: 'POST', body: order })
+  },
+
+  lines(
+    orderId: string,
+    at: Date,
+  ): Promise<Line[]> {
+    return request({ url: \`/orders/\${orderId}/lines\`, method: 'GET' })
+  },
+})
+`,
+    })
+    expect(got.calls.map(c => `${c.line} ${c.routine}`)).toEqual(['3 list', '12 create', '19 lines'])
+  })
+
   test.each([
     ['A.java', 'import com.shop.orders.client.OrdersApi;\nclass A {\n  Order load(String id) { return ordersApi.getOrderWithHttpInfo(id).getData(); }\n}', ['GET /orders/{orderId} generated :3']],
     ['a.py', 'from orders_client import OrdersApi\ndef load(i):\n    return orders_api.get_order(i)', ['GET /orders/{orderId} generated :3']],
