@@ -49,7 +49,7 @@ whole step, with counts and never with titles.
 | Contacts for security findings and for requests from other projects | the person the project names |
 | Shared views | who made it (a private view stays private and goes with its person) |
 | Automations | the person it runs as |
-| Approval templates, company standards and their rules | the person they name |
+| Approval templates, company standards and their rules | the person they name. A template goes to nobody who may only view in the organisation: their step could never be done |
 | Connections: document systems, Jira, AI providers, Git | who set it up |
 | Workspaces | the owner |
 

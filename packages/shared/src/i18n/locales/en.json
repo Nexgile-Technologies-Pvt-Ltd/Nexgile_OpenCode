@@ -33987,6 +33987,7 @@
   "web.signIn.error.user_disabled": "This account was deleted or is turned off. If you didn't delete it, contact your administrator.",
   "web.signIn.newHere": "New here?",
   "web.signIn.or": "or",
+  "web.signIn.reauthBack": "You signed in again. What you asked for before is not done yet: ask for it again now.",
   "web.signIn.reauthContinue": "Sign in again",
   "web.signIn.reauthRequired": "For this action, sign in again. Taking you to the sign-in page…",
   "web.signIn.signUpLink": "Create your account",

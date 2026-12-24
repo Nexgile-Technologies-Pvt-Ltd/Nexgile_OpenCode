@@ -33,6 +33,7 @@ import type { Me, PlatformClient } from '@nexgile/platform-client'
 import { leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
 import { navigateShell } from './router'
 import { platform, setLegalNotAcceptedHandler, setOrgSuspendedHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
+import { rememberReauth } from './reauth-back'
 import { currentReturnTo, reauthBackTo, signInPathFor, ssoBackTo } from './return-to'
 import { clearWorkspaceDataFromBrowser } from '../security/clear-browser-data'
 
@@ -94,6 +95,8 @@ export interface SessionStoreDeps {
   clearBrowserData?: () => Promise<unknown>
   /** The page the tab shows, for a `reauth_required` that names none (default: the address bar's path and query). */
   pagePath?: () => string
+  /** Keeps the page the person comes back to after signing in again (default: this tab's `sessionStorage`). */
+  rememberReauth?: (page: string) => void
 }
 
 export class SessionStore {
@@ -201,6 +204,8 @@ export class SessionStore {
       if (this.snap.reauth) return
       // Back to this page afterwards (WEB-15's API tokens tab): the server cannot tell which page asked
       const target = reauthBackTo(reauthUrl, this.deps.pagePath ? this.deps.pagePath() : typeof window === 'undefined' ? '/' : currentReturnTo())
+      // The action was refused: back on the page, the notice says that it is still to do (`reauth-back.ts`)
+      ;(this.deps.rememberReauth ?? rememberReauth)(new URLSearchParams(target.split('?')[1]).get('returnTo') ?? '/')
       this.set({ ...this.snap, reauth: { signInUrl: target } })
       this.later(() => this.assign(target), REAUTH_NOTICE_MS)
       return

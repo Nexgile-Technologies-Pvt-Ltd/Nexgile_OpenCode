@@ -446,7 +446,7 @@ describe('passing on', () => {
     await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, kim2.project.id, reader.userId, 'viewer'), { userId: P.owner.userId })
     const { stayed } = await pass(P.owner, orgHand(kim2.kim.userId), { groups: everyKindTo(reader) })
     const rita = Object.fromEntries(stayed.map((s) => [s.kind, s.reason]))
-    expect(rita).toMatchObject({ project: 'org_viewer', spec: 'role_too_low', feature: 'role_too_low', work_item: 'role_too_low', approval_step: 'role_too_low', review_request: 'may_not_approve', connection: 'not_org_admin' })
+    expect(rita).toMatchObject({ project: 'org_viewer', spec: 'role_too_low', feature: 'role_too_low', work_item: 'role_too_low', approval_step: 'role_too_low', review_request: 'may_not_approve', connection: 'not_org_admin', approval_template: 'org_viewer' })
     expect(stayed.find((s) => s.kind === 'work_item')!.project).toEqual(kim2.project)
     // nothing of what stayed changed
     expect(await stillNaming(kim.userId, all)).toContain('work_item')

@@ -35,6 +35,7 @@ function harness(pagePath?: () => string) {
   const csrf: Array<string | null> = []
   const posted: unknown[] = []
   const assigned: string[] = []
+  const remembered: string[] = []
   const timers: Array<{ fn: () => void; ms: number }> = []
   /** Each clearing of browser data, with the order of events around it. */
   const events: string[] = []
@@ -66,6 +67,7 @@ function harness(pagePath?: () => string) {
     },
     setTimeout: (fn, ms) => void timers.push({ fn, ms }),
     random: () => 0,
+    rememberReauth: page => void remembered.push(page),
     hidden: () => hidden,
     clearBrowserData: () => {
       clearings++
@@ -86,6 +88,7 @@ function harness(pagePath?: () => string) {
     csrf,
     posted,
     assigned,
+    remembered,
     timers,
     answer(value: unknown) {
       answers.push(async () => value)
@@ -355,6 +358,8 @@ describe('reauth_required', () => {
     expect(h.store.snapshot().reauth).toEqual({ signInUrl: back })
     h.timers[0]!.fn()
     expect(h.assigned).toEqual([back])
+    // back there, the page says that the action is still to do
+    expect(h.remembered).toEqual(['/account/api-tokens'])
   })
 })
 

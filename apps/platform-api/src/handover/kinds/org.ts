@@ -55,7 +55,8 @@ const automation: OwnedKind = (() => {
 const approvalTemplate: OwnedKind = {
   kind: 'approval_template',
   covers: [],
-  needs: 'member',
+  // whoever only views the organisation counts for no approval: their step could never be done
+  needs: 'org_editor',
   nobody: false,
   async owned(tx, { userId, scope, limit }) {
     if (scope.projectId) return { things: [], total: 0 }
