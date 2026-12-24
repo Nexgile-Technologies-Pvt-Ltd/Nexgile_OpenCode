@@ -123,7 +123,7 @@ async function exportRow(id: string) {
   const [row] = await w.t.admin`select status, step, branch, pr_number as "prNumber", pr_url as "prUrl", commit_sha as "commitSha", error, error_details as "errorDetails" from spec_exports where id = ${id}`
   return row as { status: string; step: string; branch: string; prNumber: number; prUrl: string; commitSha: string; error: string | null; errorDetails: Record<string, unknown> | null }
 }
-const exportsOf = async (m: Made | MadeOnServer) => (await w.t.admin`select status, error, error_details as "details" from spec_exports where project_id = ${m.projectId} order by created_at`) as Array<Record<string, unknown>>
+const exportsOf = async (m: Made | MadeOnServer) => (await w.t.admin`select status, error, error_details as "details" from spec_exports where project_id = ${m.projectId} order by created_at, id`) as Array<Record<string, unknown>>
 const markdownOf = async (documentId: string): Promise<string> => ((await w.t.admin`select markdown from spec_documents where id = ${documentId}`)[0] as { markdown: string }).markdown
 const syncStates = async (m: Made | MadeOnServer) =>
   (await w.t.admin`select path, base_blob_sha as "blobSha", base_commit_sha as "commitSha" from spec_sync_states where repository_id = ${m.repositoryId} order by path`) as Array<{ path: string; blobSha: string; commitSha: string }>
