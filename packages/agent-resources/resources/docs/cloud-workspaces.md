@@ -1,9 +1,10 @@
 # Cloud workspaces
 
-This page is for Nexgile Cloud. It says what a workspace is, when it stops and wakes, what it keeps, its limits, and
-when an unused workspace is deleted.
+This page is for Nexgile Cloud. It says what a workspace is, how to change its size, how to build a project in it, when
+it stops and wakes, what it keeps, its limits, and when an unused workspace is deleted.
 
-**Screens on this page:** Agents, the workspace's start-up view, the workspace menu, and **Delete this workspace?**
+**Screens on this page:** New workspace, Agents, **Settings of <workspace>**, the workspace's start-up view, the
+workspace menu, and **Delete this workspace?**
 
 ## What a workspace is
 
@@ -35,10 +36,42 @@ A stopped workspace's row says why it stopped: after a while without activity, b
 reached, because one of its repositories was removed from the GitHub App, because its owner left the organisation, or
 because it was suspended.
 
+## Size, name and times
+
+You choose a workspace's size when you make it. Its owner and the organisation's owners and admins can change it later:
+press **Settings** in the workspace's row, on **Agents** or on **Settings > Workspaces**.
+
+| Size | Processors | Memory | Disk | Enough for |
+|---|---|---|---|---|
+| Small | 1 | 2 GB | 10 GB | reading and changing code, small projects |
+| Medium | 2 | 4 GB | 20 GB | building most projects, several agents at once |
+| Large | 4 | 8 GB | 40 GB | large Java, C++ or TypeScript builds |
+
+The same dialog changes the workspace's name, how long nobody must use it before it stops (5 minutes to 4 hours), and
+its time zone. A new size and time zone apply when the workspace next starts, so stop and start it. The disk keeps the
+size it was made with. When your organisation's plan does not include a size, the page says so.
+
+When a command is stopped for lack of memory, it ends with "Killed" or exit code 137, and Gradle says that its daemon
+disappeared. The workspace itself goes on. Choose a larger size, or give the build less memory.
+
+## Building a project
+
+A workspace has Git, Node.js, Bun, npm, yarn, pnpm, Python 3.12, uv, a C and C++ compiler and `make`. Agents know what is
+there and how to install what is not, so usually you only ask: "Run the unit tests of the billing service."
+
+- **Nobody is an administrator** in a workspace, so `apt` and `sudo` do not work. Other languages are unpacked into the
+  home folder, where they stay when the workspace stops: Java, Go, Rust and .NET all allow it.
+- **What a package manager downloads** (`~/.m2`, `~/.gradle`, `~/.npm`, `~/.cargo`, `~/go`, `~/.nuget` and so on) is kept
+  too, so the second build is fast. It counts towards the workspace's disk.
+- **Downloads need an allowed host.** The packages of Node.js, Python and Rust, GitHub's releases and most of Go's work
+  at once. For the others, an owner or admin opens **Settings > Network access** and presses **Java and Kotlin**,
+  **.NET**, **Go**, **Rust**, **PHP**, **Ruby** or **conda-forge**. Stop and start the workspace after that.
+- **Docker does not run** in a workspace. Tests that start containers need a server elsewhere, or your own computer.
+
 ## Stopping when idle, and waking
 
-A workspace that nobody has open, and whose agents are not working, stops after 30 minutes. This saves your
-organisation's running time. Nothing is lost: the files, chats, threads and branches stay on the workspace.
+A workspace that nobody has open, and whose agents are not working, stops after 30 minutes, or after the time set in
+its settings. This saves your organisation's running time. Nothing is lost: the files, chats, threads and branches stay on the workspace.
 
 Opening it again wakes it. "Waking the workspace" shows for a moment, then the app opens where you were. A thread that
 was working when the workspace stopped carries on by itself.
@@ -65,7 +98,7 @@ limits that apply and how much is used.
 | Workspaces in an organisation | 20 |
 | Workspaces running at once in an organisation | 3 |
 | Repositories in one workspace | 5 |
-| A workspace's computer (the default size) | 1 CPU, 2 GiB of memory, 10 GiB of disk |
+| A workspace's computer | up to 4 CPUs, 8 GB of memory and 40 GB of disk ([sizes](#size-name-and-times)) |
 | One turn of the agent | 4 hours; send a message to continue from where it stopped |
 | One file you upload to a workspace | 480 MiB |
 | Tabs open at once, for one person | 10 |

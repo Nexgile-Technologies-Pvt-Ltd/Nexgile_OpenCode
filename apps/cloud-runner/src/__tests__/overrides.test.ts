@@ -15,7 +15,7 @@ import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
 import { setLogWriters } from '../log.ts'
 import { DISK_FULL_CHANNELS } from '../disk-watch.ts'
 import { providerOverrides } from '../providers/channels.ts'
-import { CONFIG_FILE_CHANNELS, CONFIG_FILE_REFUSED, CONFINED_PATH_CHANNELS, configFileOverride, confinedPathOverride, insideWorkspaceFolders, readUserAttachmentOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER, WORKING_FOLDER_CHANNELS, WORKING_FOLDER_REFUSED, workingFolderOverride } from '../overrides.ts'
+import { CONFIG_FILE_CHANNELS, CONFIG_FILE_REFUSED, CONFINED_PATH_CHANNELS, configFileOverride, confinedPathOverride, insideWorkspaceFolders, OUTSIDE_WORKSPACE_REFUSED, readUserAttachmentOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER, WORKING_FOLDER_CHANNELS, WORKING_FOLDER_REFUSED, workingFolderOverride } from '../overrides.ts'
 
 let lines: string[] = []
 let restoreLog: () => void
@@ -225,10 +225,10 @@ describe.skipIf(!posix)('confined path channels', () => {
     expect(sessionFoldersOf({ sessionManager: {} } as unknown as HandlerDeps)('s1')).toEqual([])
   })
 
-  it('refuses a path outside with "Access denied", logs channel and sub only, and never calls core', async () => {
+  it('refuses a path outside, logs channel and sub only, and never calls core', async () => {
     const { core, calls } = recorder()
     const handler = confinedPathOverride(RPC_CHANNELS.file.READ, deps, CONFINED_PATH_CHANNELS[RPC_CHANNELS.file.READ]!)(core)
-    await expect(handler(ctx(null), join(home, '.gitconfig'))).rejects.toThrow('Access denied')
+    await expect(handler(ctx(null), join(home, '.gitconfig'))).rejects.toThrow(OUTSIDE_WORKSPACE_REFUSED)
     expect(calls).toHaveLength(0)
     expect(refusals()).toEqual([{ channel: 'file:read', sub: 'person-1' }])
     for (const line of lines) expect(line).not.toContain(home)
@@ -334,9 +334,9 @@ describe.skipIf(!posix)('settings files for the app\'s editor (WEB-09)', () => {
 
   it('a folder outside the workspace\'s folders is refused before core (the path check runs first)', async () => {
     const hooks = chain(RPC_CHANNELS.hooks.OPEN_FILE, { path: join(home, '.nexgile', 'hooks.json'), created: true })
-    await expect(hooks.handler(ctx(), 'ws-1', 'project', home)).rejects.toThrow('Access denied')
+    await expect(hooks.handler(ctx(), 'ws-1', 'project', home)).rejects.toThrow(OUTSIDE_WORKSPACE_REFUSED)
     const modes = chain(RPC_CHANNELS.modes.OPEN_RULES_FILE, inside)
-    await expect(modes.handler(ctx(), 'ws-1', config, null, 'project')).rejects.toThrow('Access denied')
+    await expect(modes.handler(ctx(), 'ws-1', config, null, 'project')).rejects.toThrow(OUTSIDE_WORKSPACE_REFUSED)
     expect(hooks.calls).toHaveLength(0)
     expect(modes.calls).toHaveLength(0)
     for (const line of lines) expect(line).not.toContain(home)
@@ -345,7 +345,7 @@ describe.skipIf(!posix)('settings files for the app\'s editor (WEB-09)', () => {
   it('a path core answers outside the workspace\'s folders (or no path at all) is refused, never handed to the editor', async () => {
     for (const answer of [join(config, 'mcp.json'), { path: join(home, 'hooks.json'), created: false }, null, { created: true }, 42]) {
       const { handler, calls } = chain(RPC_CHANNELS.mcpConfig.OPEN_FILE, answer)
-      await expect(handler(ctx(), 'ws-1', 'workspace')).rejects.toThrow('Access denied')
+      await expect(handler(ctx(), 'ws-1', 'workspace')).rejects.toThrow(OUTSIDE_WORKSPACE_REFUSED)
       expect(calls).toHaveLength(1)
     }
     for (const line of lines) expect(line).not.toContain(config)

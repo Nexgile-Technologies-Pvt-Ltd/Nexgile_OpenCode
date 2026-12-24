@@ -79,6 +79,7 @@ import { applySmartTypography } from '@/lib/smart-typography'
 import { AttachmentPreview } from '../AttachmentPreview'
 import { ImageSupportWarningBanner } from './ImageSupportWarningBanner'
 import { FolderTrustBanner } from './FolderTrustBanner'
+import { useTrustFolder } from '@/hooks/useTrustFolder'
 import { HookReviewBanner } from './HookReviewBanner'
 import { NoConnectionNotice } from './NoConnectionNotice'
 import { getModelContextWindow } from '@config/models'
@@ -940,11 +941,7 @@ export function FreeFormInput({
       .catch(() => { if (!cancelled) setFolderTrusted(true) })
     return () => { cancelled = true }
   }, [hasWorkingFolder, workingDirectory])
-  const handleTrustFolder = React.useCallback(async () => {
-    if (!workingDirectory) return
-    const result = await window.electronAPI.addTrustedFolder(workingDirectory)
-    if (result.success) setFolderTrusted(true)
-  }, [workingDirectory])
+  const { busy: trustingFolder, trust: trustFolder } = useTrustFolder(React.useCallback(() => setFolderTrusted(true), []))
   const workflowsEnabled = useAtomValue(workflowsEnabledAtom)
   // Skills, plugin commands and steering files for the `/` menu (E8-6)
   const slashSources = useSlashMenuSources(workspaceId, workingDirectory, folderTrusted)
@@ -2192,7 +2189,8 @@ export function FreeFormInput({
         {hasWorkingFolder && workingDirectory && !folderTrusted && (
           <FolderTrustBanner
             folder={workingDirectory}
-            onTrust={() => void handleTrustFolder()}
+            onTrust={() => void trustFolder(workingDirectory)}
+            busy={trustingFolder}
             className={detachedToolbar ? 'mb-2' : 'mx-1.5 mt-1.5'}
           />
         )}

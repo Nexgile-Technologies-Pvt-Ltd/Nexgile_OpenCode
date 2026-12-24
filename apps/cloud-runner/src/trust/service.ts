@@ -5,7 +5,7 @@
  *
  * - Only a checkout RUN-03 manages can be trusted: the path must be exactly a connected repository's checkout root,
  *   below the workspace root (no `..`, no link on the way from the workspace root, its real path its own); anything
- *   else is `NOT_OFFERED_IN_CLOUD` with `REFUSED_PATH`.
+ *   else is `NOT_OFFERED_IN_CLOUD` with `REFUSED_PATH`, or `REFUSED_WORKSPACE_ROOT` for the folder above them all.
  * - Trusting needs the HEAD the caller reviewed (`TRUST_STALE_HEAD` otherwise) and a summary without `outsideLinks`
  *   (`TRUST_OUTSIDE_LINKS`). The record is written first, then the engine's list, then the `repository.trusted`
  *   event is queued; if the event cannot be queued both are taken back, so no trust goes unaudited. Trusting again
@@ -35,6 +35,8 @@ import { TrustRecord } from './record.ts'
 import { headCommit, trustSummary } from './summary.ts'
 
 export const REFUSED_PATH = 'Only a connected repository can be trusted in the cloud.'
+/** The folder above the repositories, where a chat across several of them works (`workspace-root-trust.ts`). */
+export const REFUSED_WORKSPACE_ROOT = 'This folder holds the workspace\'s repositories. It is trusted when each of them is: trust the repositories one by one.'
 export const OUTSIDE_LINKS_MESSAGE = 'This repository links files from outside it. Remove the links before trusting it.'
 export const STALE_HEAD_MESSAGE = 'The repository changed since its summary was read. Review the trust summary again, then trust it.'
 export const NOT_CHECKED_OUT = 'This repository is not checked out yet. Sync the repositories, then try again.'
@@ -115,6 +117,7 @@ export class TrustService {
   /** The connected checkout `path` names exactly, on disk, not a link; else a refusal. */
   resolveCheckout(path: unknown): Resolved {
     const clean = cleanPath(path)
+    if (clean === this.deps.workspaceRoot.replace(/[\\/]+$/, '')) throw new CodedError('NOT_OFFERED_IN_CLOUD', REFUSED_WORKSPACE_ROOT)
     const checkout = this.deps.checkouts().find(c => c.path.replace(/[\\/]+$/, '') === clean)
     if (!checkout) refusePath()
     let stat

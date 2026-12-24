@@ -15,7 +15,7 @@ import type { CloudWorkspaceStatus } from '@nexgile/shared/protocol'
 import type { RunnerEventEntry } from '../../events-outbox.ts'
 import { setLogWriters } from '../../log.ts'
 import { TRUST_RECORD_FILE } from '../record.ts'
-import { OUTSIDE_LINKS_MESSAGE, REFUSED_PATH, STALE_HEAD_MESSAGE, TrustService, type TrustCheckout } from '../service.ts'
+import { OUTSIDE_LINKS_MESSAGE, REFUSED_PATH, REFUSED_WORKSPACE_ROOT, STALE_HEAD_MESSAGE, TrustService, type TrustCheckout } from '../service.ts'
 import { clonedCheckout, git, repoAt, restoreTrustedFolders, saveTrustedFolders, untrustAllIn } from './fixtures.ts'
 
 const posix = process.platform !== 'win32'
@@ -102,7 +102,7 @@ describe.skipIf(!posix)('TrustService: which paths', () => {
     const { service, events, calls } = harness(connectedOf(app))
     const before = trustedFile()
     const refused: unknown[] = [
-      '/data', '/', workspaceRoot, join(workspaceRoot, 'acme'), configDir, other, link, join(app.checkout, 'sub'),
+      '/data', '/', join(workspaceRoot, 'acme'), configDir, other, link, join(app.checkout, 'sub'),
       `${app.checkout}/../${app.checkout.split('/').pop()}`, `${app.checkout}/.`, `${app.checkout}\0`, 'acme/app',
       '', 42, null, undefined, { path: app.checkout }, [app.checkout], 'x'.repeat(5_000),
     ]
@@ -111,6 +111,8 @@ describe.skipIf(!posix)('TrustService: which paths', () => {
         expect({ path, ...(await codeOf(call)) }).toEqual({ path, code: 'NOT_OFFERED_IN_CLOUD', message: REFUSED_PATH })
       }
     }
+    // The folder above the repositories, where a chat across several of them works, says what to do instead
+    expect(await codeOf(service.trust(OWNER, workspaceRoot, undefined, { currentHead: true }))).toEqual({ code: 'NOT_OFFERED_IN_CLOUD', message: REFUSED_WORKSPACE_ROOT })
     expect(trustedFile()).toBe(before)
     expect(existsSync(recordFile())).toBe(false)
     expect(events).toEqual([])

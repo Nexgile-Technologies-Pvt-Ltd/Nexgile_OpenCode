@@ -103,7 +103,9 @@ screens name a refused host:
 not see it) holds the organisation's extra allowed hosts, one per line: an exact host name such as `api.example.com`,
 or `*.example.com` for every name under it, at most 200. Each wrong line is named before you save (a scheme or a path,
 an IP address, a wildcard anywhere but the front, more than 253 characters, a second copy, the 201st entry), **Save**
-waits for a change, and buttons add the hosts of the built-in Google, Microsoft and Slack sources. The page also lists,
+waits for a change, and buttons add the hosts of the built-in Google, Microsoft and Slack sources and those that
+building Java, .NET, Go, Rust, PHP and Ruby projects or conda-forge's packages needs (`network-model.ts`; each host was
+found by a real download). The page also lists,
 read only, the hosts every workspace reaches anyway (package registries, GitHub and the AI providers). The list is
 `GET` and `PUT /api/v1/orgs/:orgId/settings/egress` (a change is audited as `org.egress_changed` with the hosts added
 and removed); **a workspace gets it when it next starts**, so stop and start a running workspace after a change. A host
@@ -112,12 +114,11 @@ that resolves only to private addresses is still refused.
 ## Local servers and folders
 
 - A local (stdio) MCP server runs in the runner's sandbox, with the workspace as its only writable place. Its command
-  must be in the runner's image (`node`, `bun`, `bunx`, `uv` and `uvx`; not `npx`) or installed in the workspace. A
-  command that downloads its package when it starts (`uvx`, `bunx`) keeps it in the sandbox's temporary folder, since
+  must be in the runner's image (`node`, `npx`, `bun`, `bunx`, `python3`, `uv` and `uvx`) or installed in the workspace. A
+  command that downloads its package when it starts (`npx`, `uvx`, `bunx`) keeps it in the sandbox's temporary folder, since
   the home folder is read only (`SANDBOX_TOOL_CACHE_ENV` in `packages/shared/src/mcp/stdio-launch.ts`); the package
-  index (`pypi.org`, `registry.npmjs.org`) is on every workspace's list. A catalog entry that runs `npx`, such as
-  Memory, starts once the workspace has npm. An MCP server on your own computer is not offered in the cloud; the
-  desktop app keeps it.
+  index (`pypi.org`, `registry.npmjs.org`) is on every workspace's list. An MCP server on your own computer is not offered
+  in the cloud; the desktop app keeps it.
 - A folder source must be a folder inside the cloud workspace; any other path is refused with "Only folders in this
   cloud workspace can be used".
 

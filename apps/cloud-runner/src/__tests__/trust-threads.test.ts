@@ -28,6 +28,7 @@ import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts
 import { canDropRoot, giveToChild, isRoot, unprivilegedBun } from './helpers/run-as.ts'
 import { devEndpointEnv, runnerDirs, spawnRunner, type RunnerProcess, runnerEvents } from './helpers/runner-process.ts'
 import { storySteps } from './helpers/story.ts'
+import { REFUSED_PATH, REFUSED_WORKSPACE_ROOT } from '../trust/service.ts'
 
 const REPO = 'acme-dev/hello-world'
 const FAKE_MODEL = 'fake-model'
@@ -323,7 +324,7 @@ describe.skipIf(!!skipReason)('RUN-05 on a running runner', () => {
     symlinkSync(checkout, link)
     for (const path of ['/data', dirs.root, dirs.workspace, '/', `${checkout}/../hello-world`, link, dirs.config]) {
       const trust = await owner.request('cloud-workspace:trust-repository', path, head)
-      expect({ path, code: trust.error?.code, message: trust.error?.message }).toEqual({ path, code: 'NOT_OFFERED_IN_CLOUD', message: 'Only a connected repository can be trusted in the cloud.' })
+      expect({ path, code: trust.error?.code, message: trust.error?.message }).toEqual({ path, code: 'NOT_OFFERED_IN_CLOUD', message: path === dirs.workspace ? REFUSED_WORKSPACE_ROOT : REFUSED_PATH })
       expect({ path, code: (await owner.request('trust:add', path)).error?.code }).toEqual({ path, code: 'NOT_OFFERED_IN_CLOUD' })
     }
     // An old HEAD is refused with a message asking to review again

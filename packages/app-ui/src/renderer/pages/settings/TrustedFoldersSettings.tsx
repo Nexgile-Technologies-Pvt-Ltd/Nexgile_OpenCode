@@ -31,18 +31,25 @@ export function TrustedFoldersSettings() {
     void load()
   }, [load])
 
+  /** The list after a change, or why it was refused: in the cloud a folder that is no connected repository throws. */
+  const save = async (change: () => ReturnType<typeof window.electronAPI.addTrustedFolder>) => {
+    try {
+      const result = await change()
+      if (!result.success || !result.folders) throw new Error(result.error ?? '')
+      setFolders(result.folders)
+    } catch (err) {
+      toast.error(t('settings.permissions.trustedFoldersSaveFailed'), { description: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
   const handleAdd = async () => {
     const path = await window.electronAPI.openFolderDialog()
     if (!path) return
-    const result = await window.electronAPI.addTrustedFolder(path)
-    if (result.success && result.folders) setFolders(result.folders)
-    else toast.error(t('settings.permissions.trustedFoldersSaveFailed'), { description: result.error })
+    await save(() => window.electronAPI.addTrustedFolder(path))
   }
 
   const handleRemove = async (path: string) => {
-    const result = await window.electronAPI.removeTrustedFolder(path)
-    if (result.success && result.folders) setFolders(result.folders)
-    else toast.error(t('settings.permissions.trustedFoldersSaveFailed'), { description: result.error })
+    await save(() => window.electronAPI.removeTrustedFolder(path))
   }
 
   if (folders === null) return null

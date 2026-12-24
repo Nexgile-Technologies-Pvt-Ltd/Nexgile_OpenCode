@@ -51,8 +51,9 @@ in the code the runner loads resolves from the production install
 | Playwright and Chromium | 1.63.0 (`@playwright/test` in `package.json`), Chromium build 1243 | `PLAYWRIGHT_VERSION` | `playwright install --with-deps chromium` at that version; the build renders `about:blank` headless |
 | Python | 3.12 (3.12.12 at the time of writing) | `PYTHON_VERSION` | `uv python install` (uv's managed builds, checked by uv against its own hashes) |
 | Node.js | 22.23.5, `node-v22.23.5-linux-{x64,arm64}.tar.xz` | `NODE_VERSION`, `NODE_SHA256_{AMD64,ARM64}` | see "Node.js"; the build runs `sha256sum -c`, `node --version` and `apps/cloud-runner/scripts/pty-check.mjs` |
+| npm, npx, yarn, pnpm | npm 11; yarn and pnpm through corepack, in the version a project names | `infra/runner/bin/npm` | not in the image: Bun fetches each at its first use; see "Building projects" |
 | Claude Code | 2.1.354, from `@anthropic-ai/claude-agent-sdk` 0.3.354 | `bun.lock` | the smoke test runs `claude --version` |
-| Debian packages | git 2.47.3, ripgrep 14.1.1, fd 10.2.0, bubblewrap 0.12.0, socat 1.8.0.3, tini 0.19.0, vim 9.1 (the terminal's editor, RUN-07) | Debian 13's archive at build time | apt's signed archive; the smoke test prints each version |
+| Debian packages | git 2.47.3, ripgrep 14.1.1, fd 10.2.0, bubblewrap 0.12.0, socat 1.8.0.3, tini 0.19.0, vim 9.1 (the terminal's editor, RUN-07), and to build projects gcc and g++ 14.2.0, make, jq, less, ps, zip, unzip and bzip2 | Debian 13's archive at build time | apt's signed archive; the smoke test prints each version |
 
 ### GitHub CLI
 
@@ -75,6 +76,22 @@ version: the signing key must be in that release's own list.
 The build then runs `apps/cloud-runner/scripts/pty-check.mjs` on each platform (an arm64 build under QEMU): the
 PTY host loads `@lydell/node-pty` from the production install, starts `bash -i`, and checks the echo, job
 control and the terminal's size. The smoke test runs it again as the runner's user.
+
+### Building projects
+
+What the image carries for a project's own build, and what it leaves to the workspace:
+
+- **A C and C++ compiler and make**, because native add-ons (node-gyp, Python's wheels without a build for this
+  platform, Go's cgo, Rust's linker) need them and nobody can run `apt` in a workspace. `/opt/node` keeps the headers of
+  this Node.js; `npm_config_nodedir` names it, since a workspace does not reach nodejs.org.
+- **Python under its usual names** (`python`, `python3`, `python3.12`): uv's Python, which the document tools use.
+- **npm, npx, yarn and pnpm as one small script** (`infra/runner/bin/npm`, under each name in `/usr/local/bin`). The
+  image has none of them: npm's own dependencies failed the image scan. Bun fetches the one asked for once from the npm
+  registry and keeps it in the workspace's `~/.bun`.
+- **No Java, Go, Rust, .NET, PHP or Ruby.** Each unpacks into the home folder's tool folders
+  (`apps/cloud-runner/src/tool-folders.ts`) without an administrator, in the version the project wants.
+- **`/opt/nexgile/etc/commands.sh`**, which every bash of the agent's commands and of a terminal reads: the workspace's
+  helpers first on `PATH`, the tool folders' `bin` last.
 
 ## Running it
 

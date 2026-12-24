@@ -217,6 +217,13 @@ tool_ok uv "uv --version" "uv 0.10.6"
 tool_ok tini "tini --version"
 tool_ok vim "vim --version"
 tool_ok bun "bun --version" "1.4.4"
+# What building a project needs: Python under its usual name, a C and a C++ compiler, npm (fetched by Bun at its first
+# use), and the PATH a command's bash gets, whose file the runner's user must be able to read
+tool_ok python3 "python3 --version" "Python 3.12"
+if [ "$(exsh 'cd /tmp && echo "int main(){return 0;}" > smoke.c && cp smoke.c smoke.cc && gcc -o smoke-c smoke.c && g++ -o smoke-cc smoke.cc && ./smoke-c && ./smoke-cc && echo built' 2>&1)" = built ]; then pass "gcc and g++ build a program that runs"; else fail "gcc or g++ could not build a program"; fi
+tool_ok npm "HOME=/tmp npm --version" "11."
+build_path="$(exsh 'HOME=/data/home BASH_ENV=/opt/nexgile/etc/commands.sh bash -c "command -v gh; echo \"\$PATH\"" 2>&1' | tr '\n' ' ')"
+if [[ "$build_path" == "/opt/nexgile/bin/gh "*":/data/home/.cargo/bin"* ]]; then pass "a command's bash has the workspace's helpers first and the home folder's tools last"; else fail "PATH of a command's bash: $build_path"; fi
 # RUN-09: limit-run runs a command at nice 10, OOM score 1000 and the given process cap; the runner applies it
 limited="$(exsh '/opt/nexgile/bin/limit-run --nproc=100 sh -c "echo \$(nice) \$(cat /proc/self/oom_score_adj) \$(grep \"^Max processes\" /proc/self/limits | tr -s \" \" | cut -d \" \" -f 3,4)"' 2>&1)"
 if [ "$limited" = "10 1000 100 100" ]; then pass "limit-run: nice 10, oom_score_adj 1000, 100 processes"; else fail "limit-run gave '$limited', not '10 1000 100 100'"; fi

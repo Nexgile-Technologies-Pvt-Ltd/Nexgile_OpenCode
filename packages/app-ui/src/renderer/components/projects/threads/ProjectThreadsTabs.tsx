@@ -29,6 +29,7 @@ import { DecisionCardView, FolderRemovalCardView, SetupCardView,
 import { AttemptKeptLine, AttemptsCardView } from './ProjectAttempts'
 import { ProjectChatComposer } from './ProjectChatComposer'
 import { FolderTrustBanner, folderName } from '@/components/app-shell/input/FolderTrustBanner'
+import { useTrustFolder } from '@/hooks/useTrustFolder'
 import { parseProjectCommand, type ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
 import { ProjectChatMessage } from './ProjectChatMessage'
 import type { ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
@@ -101,7 +102,7 @@ export function useProjectThreads(workspaceId: string, projectSlug: string, proj
 /** Why no thread can work in the project's folder yet: none, or not trusted (with Trust folder). */
 export function ThreadFolderNotice({ state, onTrusted }: { state: ProjectThreadsState; onTrusted: () => void }) {
   const { t } = useTranslation()
-  const [busy, setBusy] = useState(false)
+  const { busy, trust } = useTrustFolder(onTrusted)
   if (state.folderTrusted === null) {
     return (
       <Info_Alert icon={<FolderX />} data-testid="threads-no-folder">
@@ -112,25 +113,13 @@ export function ThreadFolderNotice({ state, onTrusted }: { state: ProjectThreads
   }
   if (state.folderTrusted || !state.folder) return null
   const folder = state.folder
-  const trust = async () => {
-    setBusy(true)
-    try {
-      const result = await window.electronAPI.addTrustedFolder(folder)
-      if (!result.success) throw new Error(result.error ?? '')
-      onTrusted()
-    } catch (err) {
-      toast.error(t('threads.folder.trustFailed'), { description: err instanceof Error ? err.message : String(err) })
-    } finally {
-      setBusy(false)
-    }
-  }
   // The chat's trust banner, just above the message box, with the project's words
   return (
     <FolderTrustBanner
       folder={folder}
       message={t('threads.folder.untrustedBody', { folder: folderName(folder) })}
       busy={busy}
-      onTrust={() => void trust()}
+      onTrust={() => void trust(folder)}
       data-testid="threads-untrusted-folder"
     />
   )

@@ -304,12 +304,15 @@ export function sessionFoldersOf(deps: HandlerDeps): PathContext['sessionFolders
   }
 }
 
+/** A path that is not in the workspace: `/`, `/data`, a repository that is not connected. */
+export const OUTSIDE_WORKSPACE_REFUSED = 'This path is outside the workspace\'s folders. In the cloud, only files in them can be opened.'
+
 export function confinedPathOverride(channel: string, deps: HandlerDeps, pathsOf: PathsOf): ChannelOverride {
   const at: PathContext = { sessionFolders: sessionFoldersOf(deps) }
   return core => async (ctx, ...args: unknown[]) => {
     if (!(await insideWorkspaceFolders(pathsOf(args, at), getWorkbenchAllowedDirs(deps, ctx.workspaceId)))) {
       pathRefused(ctx, channel)
-      throw new Error('Access denied: in the cloud, only paths inside the workspace\'s folders')
+      throw new Error(OUTSIDE_WORKSPACE_REFUSED)
     }
     return core(ctx, ...args)
   }
@@ -344,7 +347,7 @@ export function configFileOverride(channel: string, deps: HandlerDeps): ChannelO
     const path = typeof result === 'string' ? result : (result as { path?: unknown } | null)?.path
     if (typeof path !== 'string' || !(await insideWorkspaceFolders([path], getWorkbenchAllowedDirs(deps, ctx.workspaceId)))) {
       pathRefused(ctx, channel)
-      throw new Error('Access denied: in the cloud, only paths inside the workspace\'s folders')
+      throw new Error(OUTSIDE_WORKSPACE_REFUSED)
     }
     return result
   }

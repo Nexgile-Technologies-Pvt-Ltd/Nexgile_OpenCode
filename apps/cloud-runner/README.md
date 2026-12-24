@@ -1476,10 +1476,15 @@ runner's own spawns go through its launcher (`src/sandbox-launcher.ts`, RUN-09's
 bubblewrap cannot start, the command does not run: it fails with the sandbox's refusal, logged as
 `sandbox.launch_refused` and counted in `runner_sandbox_launch_total{purpose,result}`, and the readiness check
 `sandbox` (the bubblewrap probe at start, `runner.sandbox`) keeps the runner out of service. The variables hooks write
-for later commands (`CLAUDE_ENV_FILE`) are read as plain assignments and never run outside the sandbox.
+for later commands (`CLAUDE_ENV_FILE`) are read as plain assignments and never run outside the sandbox. A command's
+bash starts with the image's `/opt/nexgile/etc/commands.sh` (`NEXGILE_SANDBOX_BASH_ENV`, set as `BASH_ENV`), which puts
+the workspace's helpers first and the tool folders' `bin` last on `PATH`; `JAVA_TOOL_OPTIONS` names the egress proxy for
+Java, which does not read `HTTPS_PROXY`.
 
 **What a command sees.** Its working folder writable (for a thread's worktree also the repository's git folders a
-commit writes), the rest of the file system read-only, its own PID namespace (`ls /proc` lists only its own
+commit writes), the caches and tool folders of `$HOME` writable (`src/tool-folders.ts`: `.m2`, `.gradle`, `.npm`,
+`.cargo`, `go`, `.local/bin` and the like, made at start, so a package manager keeps what it downloads and a language
+can be installed without an administrator), the rest of the file system read-only, its own PID namespace (`ls /proc` lists only its own
 processes), its own `/tmp`, and in `limited` mode its own empty network namespace whose only way out is the session's
 egress proxy (so no DNS). Hidden: the config folder, the credential folders of `$HOME`, `/run/nexgile` (only the Git
 credential socket is bound back into it), `/run/nexgile-bootstrap`, `/run/nexgile-dev`, the volume's identity and
@@ -1746,7 +1751,7 @@ Ctrl+Z) works; that is safe because the PTY is that shell's alone. A dev server 
 workspace root (`/data/workspace`). Its environment is the agent's commands' (no `NEXGILE_RUNNER_*` variable, GitHub
 token or AI connection credential; the workspace's secrets added by the launcher) with `HOME=/data/home`,
 `TERM=xterm-256color`, `LANG=C.UTF-8` when the runner sets none, and `NEXGILE_SESSION_ID`. `HOME` is read-only inside
-the sandbox except its caches and `/data/home/.terminal/`, which holds the history (`HISTFILE=bash_history`,
+the sandbox except its caches, its tool folders and `/data/home/.terminal/`, which holds the history (`HISTFILE=bash_history`,
 `HISTSIZE` and `HISTFILESIZE` 5,000; `PROMPT_COMMAND='history -a'` adds each command at the next prompt, so a stop
 or a lost pty host keeps it). The history may hold anything a member typed, a pasted secret too; it lives and
 is deleted with the workspace's volume (OPS-07's data inventory lists it). The runner keeps no terminal output beyond
