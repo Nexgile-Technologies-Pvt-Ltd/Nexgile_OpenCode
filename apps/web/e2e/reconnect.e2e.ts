@@ -50,7 +50,7 @@ import { askedBy, cardState, gate, hasTools, personSaid, startThreadsWithoutAski
 import { holds } from './support/waits.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
 
-const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc$/
+const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc(\?|$)/
 
 /**
  * Routes the page's runner sockets: each is forwarded to the gateway unless `refuse` names a code, in which case it

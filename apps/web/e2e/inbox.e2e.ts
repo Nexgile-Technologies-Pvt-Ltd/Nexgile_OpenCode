@@ -276,7 +276,7 @@ test('stream answered 503: the count stays with no error toast, it retries after
 test('hidden tabs: one browser notification across three tabs; clicking it opens the workspace on the project and reads the item', async ({ page, org, context, browserName, fakeGithub, consoleGuard }) => {
   noDialogs(page)
   // The workspace the click opens is created, not started: its page's runner connection may be refused meanwhile
-  consoleGuard.allow(/WebSocket connection to '.*\/workspaces\/[^/]+\/rpc' failed/)
+  consoleGuard.allow(/WebSocket connection to '.*\/workspaces\/[^/]+\/rpc(\?[^']*)?' failed/)
   // Playwright's permissions differ between browsers: confirm `notifications` in this one
   let granted = false
   try {

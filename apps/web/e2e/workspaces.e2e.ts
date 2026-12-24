@@ -394,7 +394,7 @@ test.describe('on the workspace page', () => {
 
     // A WebSocket opened by hand with the admin's cookie is refused before the upgrade: PLT-08 answers 403, which the
     // page only sees as a close with 1006 (and the browser logs)
-    consoleGuard.allow(/WebSocket connection to .*\/rpc' failed/)
+    consoleGuard.allow(/WebSocket connection to .*\/rpc(\?[^']*)?' failed/)
     const byHand = await runnerCall(page, { orgId: org.id, workspaceId: ws.id }, 'cloud-workspace:get-status')
     expect(byHand).toMatchObject({ kind: 'closed', code: 1006 })
     const rpcUrl = `${stack.web}/api/v1/orgs/${org.id}/workspaces/${ws.id}/rpc`

@@ -7,7 +7,7 @@
 import type { Page, WebSocketRoute } from '@playwright/test'
 
 /** The page's WebSocket to the workspace's runner (through the gateway). */
-export const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc$/
+export const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc(\?|$)/
 
 /**
  * Routes the page's runner sockets through the test: each is forwarded to the gateway both ways (closes too) unless

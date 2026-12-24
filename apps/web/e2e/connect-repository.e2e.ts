@@ -452,7 +452,7 @@ test.describe('the start-up view', () => {
       // 2. The runner connection held before its handshake, so "Connecting to the workspace…" stays
       let holdSocket = true
       const held: Array<{ close(options?: { code?: number; reason?: string }): Promise<void> }> = []
-      await page.routeWebSocket(/\/rpc$/, (ws) => {
+      await page.routeWebSocket(/\/rpc(\?|$)/, (ws) => {
         if (holdSocket) held.push(ws)
         else ws.connectToServer()
       })

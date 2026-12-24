@@ -48,8 +48,11 @@ const NARROW = { width: 390, height: 844 }
 const MANAGED_CONNECTION = 'This connection is managed by your organisation.'
 
 const aiPage = (org: Pick<TestOrg, 'slug'>) => `/o/${org.slug}/settings/ai`
-/** A key of the shape providers give, new for each test (the fake models accept any key; nothing secret about it). */
-const newKey = () => `sk-web17-${randomBytes(24).toString('base64url')}`
+/**
+ * A key of the shape providers give, new for each test (the fake models accept any key; nothing secret about it).
+ * Its fixed start has no `eb17-`: the ids in the logs, which are searched for parts of the key, may have it.
+ */
+const newKey = () => `sk-web17_${randomBytes(24).toString('base64url')}`
 const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** A picture for the issue's record, in the test's output folder. */
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })

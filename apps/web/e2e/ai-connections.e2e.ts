@@ -63,10 +63,13 @@ const NARROW = { width: 390, height: 844 }
 /** The runner's refusal of a public address the workspace's network rules do not allow (RUN-11 step 4). */
 const EXAMPLE_REFUSAL = 'Ask an organisation admin to allow example.com in Settings > Network access.'
 /** The page's WebSocket to the workspace's runner (through the gateway). */
-const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc$/
+const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc(\?|$)/
 
-/** A key of the shape providers give, new for each test (the fake models accept any key; nothing secret about it). */
-const newKey = () => `sk-web06-${randomBytes(24).toString('base64url')}`
+/**
+ * A key of the shape providers give, new for each test (the fake models accept any key; nothing secret about it).
+ * Its fixed start has no `eb06-`: the ids in the logs, which are searched for parts of the key, may have it.
+ */
+const newKey = () => `sk-web06_${randomBytes(24).toString('base64url')}`
 
 const workspaceAddress = (org: TestOrg, workspace: Pick<Workspace, 'id'>, route?: string) =>
   `/o/${org.slug}/agents/w/${workspace.id}${route ? `?route=${encodeURIComponent(route)}` : ''}`

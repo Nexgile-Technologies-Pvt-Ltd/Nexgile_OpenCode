@@ -41,7 +41,7 @@ import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/works
 
 const MB = 1_000_000
 const MiB = 1024 * 1024
-const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc$/
+const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc(\?|$)/
 /** The object store's signed URLs: the browser's PUT of an upload, its GET of a download or a preview. */
 const toStorage = (url: URL) => url.origin === new URL(stack.objectStorage).origin
 
