@@ -154,25 +154,33 @@ describe('creating the documents of an area', () => {
       calls.push(d.name)
       await Promise.resolve()
       running--
+      return 0
     }
-    expect(await createDocuments(docs, { create, onStep: (r) => steps.push(r.created.length) })).toEqual({ created: keys, refused: [] })
+    expect(await createDocuments(docs, { create, onStep: (r) => steps.push(r.created.length) })).toEqual({ created: keys, refused: [], short: {} })
     expect(calls).toEqual(['feature-1', 'feature-2', 'feature-3'])
     expect(steps).toEqual([1, 2, 3])
   })
 
   test('one that is there already counts, a name in use is left out, and the others go on', async () => {
     const answers: Record<string, unknown> = { 'feature-1': refused('proposal_applied'), 'feature-2': refused('name_taken', 422) }
-    expect(await createDocuments(docs, { ...none, create: async (d) => { if (answers[d.name]) throw answers[d.name] } })).toEqual({ created: [keys[0]!, keys[2]!], refused: [keys[1]!] })
+    expect(await createDocuments(docs, { ...none, create: async (d) => { if (answers[d.name]) throw answers[d.name]; return 0 } })).toEqual({ created: [keys[0]!, keys[2]!], refused: [keys[1]!], short: {} })
     // a system design whose file in the repository another document has already
     answers['feature-2'] = refused('export_path_taken')
-    expect((await createDocuments(docs, { ...none, create: async (d) => { if (answers[d.name]) throw answers[d.name] } })).refused).toEqual([keys[1]!])
+    expect((await createDocuments(docs, { ...none, create: async (d) => { if (answers[d.name]) throw answers[d.name]; return 0 } })).refused).toEqual([keys[1]!])
   })
 
   test('anything else ends it with what is there until then', async () => {
     const steps: CreateResult[] = []
-    const create = async (d: RecoveryDocument) => { if (d.name === 'feature-2') throw refused('forbidden', 403) }
+    const create = async (d: RecoveryDocument) => { if (d.name === 'feature-2') throw refused('forbidden', 403); return 0 }
     await expect(createDocuments(docs, { create, onStep: (r) => steps.push(r) })).rejects.toMatchObject({ code: 'forbidden' })
-    expect(steps).toEqual([{ created: [keys[0]!], refused: [] }])
+    expect(steps).toEqual([{ created: [keys[0]!], refused: [], short: {} }])
+  })
+
+  test('one that arrived without all of its text is created, and named with what is missing', async () => {
+    const steps: CreateResult[] = []
+    const result = await createDocuments(docs, { create: async (d) => (d.name === 'feature-2' ? 4 : 0), onStep: (r) => steps.push(r) })
+    expect(result).toEqual({ created: keys, refused: [], short: { [keys[1]!]: 4 } })
+    expect(steps.map((r) => r.short)).toEqual([{}, { [keys[1]!]: 4 }, { [keys[1]!]: 4 }])
   })
 
   test('a rate limit is waited out, but not forever', async () => {
@@ -180,7 +188,7 @@ describe('creating the documents of an area', () => {
     let left = 2
     const wait = async (seconds: number) => void waited.push(seconds)
     const limited = () => new PlatformApiError({ code: 'rate_limited', status: 429, message: '', requestId: 'r', retryAfterSeconds: 7 } as never)
-    expect((await createDocuments(docs, { ...none, wait, create: async () => { if (left-- > 0) throw limited() } })).created).toEqual(keys)
+    expect((await createDocuments(docs, { ...none, wait, create: async () => { if (left-- > 0) throw limited(); return 0 } })).created).toEqual(keys)
     expect(waited).toHaveLength(2)
     waited.length = 0
     await expect(createDocuments(docs, { ...none, wait, create: async () => { throw limited() } })).rejects.toMatchObject({ code: 'rate_limited' })
@@ -190,7 +198,7 @@ describe('creating the documents of an area', () => {
   test('nothing more is created once the dialog is gone', async () => {
     let open = true
     const calls: string[] = []
-    const result = await createDocuments(docs, { going: () => open, onStep: () => { throw new Error('nobody is there') }, create: async (d) => { calls.push(d.name); open = false } })
+    const result = await createDocuments(docs, { going: () => open, onStep: () => { throw new Error('nobody is there') }, create: async (d) => { calls.push(d.name); open = false; return 0 } })
     expect(calls).toEqual(['feature-1'])
     expect(result.created).toEqual([keys[0]!])
   })

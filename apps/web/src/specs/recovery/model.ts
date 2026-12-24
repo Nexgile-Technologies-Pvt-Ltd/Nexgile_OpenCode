@@ -233,6 +233,8 @@ export interface CreateResult {
   created: string[]
   /** What could not be created, though the others could: its name is in use. */
   refused: string[]
+  /** What was created without all of its text: how many sections are missing in it. */
+  short: Record<string, number>
 }
 
 const RATE_WAITS = 5
@@ -243,13 +245,14 @@ const sleep = (seconds: number) => new Promise<void>((resolve) => setTimeout(res
  * somebody created meanwhile counts as created; one whose name is in use by now is left out; a rate limit is waited out.
  * Anything else ends it with what is there until then, and the same call goes on from there.
  */
-export async function createDocuments(documents: readonly RecoveryDocument[], { create, onStep, going = () => true, wait = sleep }: { create(d: RecoveryDocument): Promise<unknown>; onStep(result: CreateResult): void; going?(): boolean; wait?(seconds: number): Promise<void> }): Promise<CreateResult> {
-  const result: CreateResult = { created: [], refused: [] }
+export async function createDocuments(documents: readonly RecoveryDocument[], { create, onStep, going = () => true, wait = sleep }: { /** Answers how many sections of its text did not arrive in the document. */ create(d: RecoveryDocument): Promise<number>; onStep(result: CreateResult): void; going?(): boolean; wait?(seconds: number): Promise<void> }): Promise<CreateResult> {
+  const result: CreateResult = { created: [], refused: [], short: {} }
   for (const d of documents) {
     for (let waits = 0; going(); waits++) {
       try {
-        await create(d)
+        const missing = await create(d)
         result.created.push(documentKey(d))
+        if (missing > 0) result.short[documentKey(d)] = missing
       } catch (error) {
         const code = codeOf(error)
         if (code === 'rate_limited' && waits < RATE_WAITS) {
@@ -263,7 +266,7 @@ export async function createDocuments(documents: readonly RecoveryDocument[], { 
       break
     }
     if (!going()) break
-    onStep({ created: [...result.created], refused: [...result.refused] })
+    onStep({ created: [...result.created], refused: [...result.refused], short: { ...result.short } })
   }
   return result
 }

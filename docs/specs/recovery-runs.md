@@ -163,7 +163,8 @@ read again only when one of them changed.
 **Create all of this area** shows once what the area proposed, in the order in which it is created: a feature before the ones that go
 under it. Everything is ticked but what is there already and a feature that is the same as one of another area. One press creates
 what is ticked, one document after another. The words of the agent arrive in each as suggestions that somebody accepts, as always when you
-create a document from a chat. A name that is in use by now is named, and the others are created; another refusal ends it, and
+create a document from a chat. When a part of a text did not arrive, the document says how many sections are missing: the whole text
+is in the chat of the area. A name that is in use by now is named, and the others are created; another refusal ends it, and
 pressing the button again goes on from there. To read a proposal first, or to answer the questions, open the chat of the area.
 
 Two areas can be created in any order. A feature that goes under one of an area that is created later is at the top until then, and

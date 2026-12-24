@@ -25,7 +25,7 @@ export function CreateAreaDialog({ client, params, area, userId, onClose, onChan
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   /** While documents are created: how many of how many. */
   const [progress, setProgress] = useState<{ done: number; of: number } | null>(null)
-  const [result, setResult] = useState<CreateResult>({ created: [], refused: [] })
+  const [result, setResult] = useState<CreateResult>({ created: [], refused: [], short: {} })
   const working = useRef(false)
   const open = useRef(true)
   useEffect(() => {
@@ -63,10 +63,10 @@ export function CreateAreaDialog({ client, params, area, userId, onClose, onChan
     const before = result
     setProblem(null)
     setProgress({ done: 0, of: next.length })
-    const add = (now: CreateResult): CreateResult => ({ created: [...before.created, ...now.created], refused: [...before.refused, ...now.refused] })
+    const add = (now: CreateResult): CreateResult => ({ created: [...before.created, ...now.created], refused: [...before.refused, ...now.refused], short: { ...before.short, ...now.short } })
     try {
       await createDocuments(next, {
-        create: (d) => client.call('specs.agentChats.apply', { params: { orgId, chatId: d.chatId!, messageId: d.messageId }, body: { proposalId: d.proposalId } }, { idempotencyKey: createIdempotencyKey() }),
+        create: async (d) => (await client.call('specs.agentChats.apply', { params: { orgId, chatId: d.chatId!, messageId: d.messageId }, body: { proposalId: d.proposalId } }, { idempotencyKey: createIdempotencyKey() })).proposal.applied?.skipped ?? 0,
         going: () => open.current,
         onStep(now) {
           setResult(add(now))
@@ -111,6 +111,7 @@ export function CreateAreaDialog({ client, params, area, userId, onClose, onChan
         <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-recovery-documents={documents.length}>
           {documents.map((d) => {
             const there = d.created || made.has(documentKey(d))
+            const missing = result.short[documentKey(d)] ?? 0
             const label = (
               <span className="flex min-w-0 flex-col wrap-anywhere">
                 <span className="font-medium">{d.title}</span>
@@ -118,6 +119,7 @@ export function CreateAreaDialog({ client, params, area, userId, onClose, onChan
                   {d.kind === 'system_design' ? t('specs.recovery.create.design') : d.parent ? t('specs.recovery.create.under', { parent: documents.find((p) => p.name === d.parent)?.title ?? d.parent }) : t('specs.recovery.create.feature')}
                 </span>
                 {there && <span data-recovery-made="">{t('specs.recovery.create.there')}</span>}
+                {missing > 0 && <span className="text-destructive" data-recovery-short={missing}>{t('specs.recovery.create.short', { count: missing, sections: formatNumber(missing) })}</span>}
                 {!there && refused.has(documentKey(d)) && <span className="text-destructive" data-recovery-refused="">{t('specs.recovery.create.nameTaken')}</span>}
                 {!there && d.sameAs && <span data-recovery-same="">{t('specs.recovery.create.sameAs', { title: d.sameAs })}</span>}
               </span>

@@ -22283,6 +22283,8 @@
   "specs.recovery.create.sameAs": "Not ticked, because the agent found that it describes the same thing as {{title}}.",
   "specs.recovery.create.save_one": "Create {{documents}} document",
   "specs.recovery.create.save_other": "Create {{documents}} documents",
+  "specs.recovery.create.short_one": "{{sections}} section of it could not be added. The whole text is in the chat of the area.",
+  "specs.recovery.create.short_other": "{{sections}} sections of it could not be added. The whole text is in the chat of the area.",
   "specs.recovery.create.text": "They are created in this order. What the agent wrote arrives in each document as suggestions, which you accept or reject there. To read one first, open the chat of the area.",
   "specs.recovery.create.there": "It is created.",
   "specs.recovery.create.title": "Create the documents of {{name}}",
