@@ -97,10 +97,13 @@ export function BrowserPageCard(props: BrowserPageCardProps) {
   React.useLayoutEffect(() => {
     const element = ref.current
     const before = document.activeElement
-    if (!element || !takesFocus || !cardMayTakeFocus(before, element.closest('[data-browser-panel]'))) return
-    const first = element.querySelector<HTMLElement>(FIRST)
-    first?.focus()
-    if (first instanceof HTMLInputElement) first.select()
+    if (!element) return
+    if (takesFocus && cardMayTakeFocus(before, element.closest('[data-browser-panel]'))) {
+      const first = element.querySelector<HTMLElement>(FIRST)
+      first?.focus()
+      if (first instanceof HTMLInputElement) first.select()
+    }
+    // A calendar takes nothing when it opens, but was perhaps used with the keyboard meanwhile
     return () => {
       if (element.contains(document.activeElement) && before instanceof HTMLElement && before.isConnected) before.focus()
     }

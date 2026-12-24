@@ -213,6 +213,11 @@ describeChromium('page cards and the element picker on Chromium (RUN-14)', () =>
     for (const digit of '12242026') await manager.panelInput(id, [{ kind: 'key', action: 'down', key: digit, code: `Digit${digit}` }, { kind: 'key', action: 'up', key: digit, code: `Digit${digit}` }], A)
     // Typing does not close it: the calendar may still be used
     expect(await cardOf('chat-date-typed')).toMatchObject({ kind: 'date' })
+    // Escape does, and a click opens it again
+    await manager.panelInput(id, [{ kind: 'key', action: 'down', key: 'Escape', code: 'Escape' }, { kind: 'key', action: 'up', key: 'Escape', code: 'Escape' }], A)
+    await waitFor(async () => (await cardOf('chat-date-typed')) === null)
+    await manager.panelInput(id, click(...await middle('arrival')), A)
+    expect(await waitFor(() => cardOf('chat-date-typed'))).toMatchObject({ kind: 'date', value: '2026-12-24' })
     await manager.panelInput(id, click(...await middle('colour')), A)
     // The next field's own card is there instead, and the date stands as it was typed
     await waitFor(async () => { const card = await cardOf('chat-date-typed'); return card?.type === 'field' && card.kind === 'select' })
