@@ -295,16 +295,77 @@ export async function resolveAccountValue(target: Pick<BrowserFillTarget, 'name'
   return value
 }
 
+/** Written the same way everywhere: in an address, a form, JSON and HTML. */
+const PLAIN_VALUE = /^[A-Za-z0-9._-]+$/
+
+/** The ways a result shows a value: as typed, in an address or a sent form, in JSON, in HTML, and with its spaces run together. */
+function shownForms(value: string): string[] {
+  if (PLAIN_VALUE.test(value)) return [value]
+  const html = value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const forms = [
+    value,
+    new URLSearchParams({ v: value }).toString().slice(2),
+    JSON.stringify(value).slice(1, -1),
+    html,
+    html.replace(/"/g, '&quot;'),
+    html.replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
+    value.replace(/\s+/g, ' ').trim(),
+  ]
+  try {
+    forms.push(encodeURIComponent(value))
+  } catch {
+    // Half of a surrogate pair: no address can hold it
+  }
+  return [...new Set(forms)].filter(form => form.length >= 3)
+}
+
+/** Where a result was cut short ("You typed hunter2-se…"), and from how many characters a piece of a value beside it counts. */
+const CUT = /…|\.\.\./g
+const CUT_PIECE_MIN = 4
+
+/** The text before and after each cut, without the piece of a value that the cut left there. */
+function redactCutPieces(text: string, forms: ReadonlyArray<readonly [form: string, name: string]>): string {
+  let out = ''
+  let copied = 0
+  for (const cut of text.matchAll(CUT)) {
+    const start = cut.index
+    const end = start + cut[0].length
+    let before: { from: number; name: string } | null = null
+    let after: { to: number; name: string } | null = null
+    for (const [form, name] of forms) {
+      for (let length = Math.min(form.length - 1, start - copied); length >= CUT_PIECE_MIN && (!before || start - length < before.from); length--) {
+        if (text[start - 1] === form[length - 1] && text.startsWith(form.slice(0, length), start - length)) before = { from: start - length, name }
+      }
+      for (let length = Math.min(form.length - 1, text.length - end); length >= CUT_PIECE_MIN && (!after || end + length > after.to); length--) {
+        if (text[end] === form[form.length - length] && text.startsWith(form.slice(-length), end)) after = { to: end + length, name }
+      }
+    }
+    if (before) {
+      out += `${text.slice(copied, before.from)}[${before.name}]`
+      copied = start
+    }
+    if (after) {
+      out += `${text.slice(copied, end)}[${after.name}]`
+      copied = after.to
+    }
+  }
+  return copied === 0 ? text : out + text.slice(copied)
+}
+
 /**
- * Text with every value typed by name replaced by `[NAME]`, longest first, so a result, an error
- * or a page that echoes a value never shows it.
+ * Text with every value typed by name replaced by `[NAME]`, longest first, so a result, an error or a page that echoes a
+ * value never shows it: also not as an address, a form or JSON writes it, and not the piece of it that is left where a
+ * result was cut short.
  */
 export function redactFilledValues(text: string, values: ReadonlyMap<string, string>): string {
   if (!text || values.size === 0) return text
+  const forms = [...values.entries()]
+    .filter(([value]) => value.length >= 3)
+    .flatMap(([value, name]) => shownForms(value).map(form => [form, name] as const))
+    .sort((a, b) => b[0].length - a[0].length)
   let out = text
-  const entries = [...values.entries()].filter(([value]) => value.length >= 3).sort((a, b) => b[0].length - a[0].length)
-  for (const [value, name] of entries) {
-    if (out.includes(value)) out = out.split(value).join(`[${name}]`)
+  for (const [form, name] of forms) {
+    if (out.includes(form)) out = out.split(form).join(`[${name}]`)
   }
-  return out
+  return redactCutPieces(out, forms)
 }
