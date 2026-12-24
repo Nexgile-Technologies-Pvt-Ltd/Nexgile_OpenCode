@@ -553,14 +553,6 @@ function BranchRow({ dir, status, busy, run }: {
                 <>
                   {/* The create row is always shown, so "no match" would contradict it */}
                   {!canCreate && <CommandEmpty>{t('sourceControl.branch.none')}</CommandEmpty>}
-                  {canCreate && (
-                    <CommandGroup>
-                      <CommandItem value={CREATE_BRANCH_VALUE} onSelect={() => { void create(trimmed) }}>
-                        <GitBranchPlus className="size-4 shrink-0" />
-                        <span className="min-w-0 flex-1 truncate">{t('sourceControl.branch.create', { name: trimmed })}</span>
-                      </CommandItem>
-                    </CommandGroup>
-                  )}
                   {local.length > 0 && (
                     <CommandGroup heading={t('sourceControl.branch.local')}>
                       {local.map(branch => (
@@ -580,6 +572,15 @@ function BranchRow({ dir, status, busy, run }: {
                           <span className="min-w-0 flex-1 truncate">{branch.name}</span>
                         </CommandItem>
                       ))}
+                    </CommandGroup>
+                  )}
+                  {/* Last: the row appears while the person types, and Enter must keep to a branch that fits */}
+                  {canCreate && (
+                    <CommandGroup>
+                      <CommandItem value={CREATE_BRANCH_VALUE} onSelect={() => { void create(trimmed) }}>
+                        <GitBranchPlus className="size-4 shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">{t('sourceControl.branch.create', { name: trimmed })}</span>
+                      </CommandItem>
                     </CommandGroup>
                   )}
                 </>
