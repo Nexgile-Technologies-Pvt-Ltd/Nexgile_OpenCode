@@ -83,6 +83,8 @@ and the last day, which has to be named here.
 - **They see nothing of the organisation**: no other project, no list of its members, no settings, connections, workspaces or
   repositories. In the project itself they see the names of the people who work in it, and do not see its settings, its guests,
   its automations and its connected trackers and repositories. They do not approve: give them the spec as an Approver beside it.
+- They read the [API contracts](api-contracts.md) of a spec, and an Editor writes in them. Adding, renaming, replacing and deleting one, its
+  file in a repository, **Changes** and **Callers** are for members.
 - They can be [asked questions](question-sets.md), like every guest, and answer them on the page **Shared with you** leads to.
   The questions of a project and what others answered are for its members.
 - A project has at most 50 guests and open invitations with a role on it.

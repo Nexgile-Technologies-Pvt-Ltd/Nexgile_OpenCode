@@ -59,10 +59,10 @@ export function contractHandlers(deps: AppDeps): Handlers<R> {
         const project = spec ? await findLiveProject(tx, spec.projectId) : null
         if (!spec || !project) throw new ApiError('not_found')
         traceProject(ctx, spec.projectId)
-        const { allowed, areas } = await allowedSpecsActions(tx, { userId }, project)
+        const { allowed, areas, guest } = await allowedSpecsActions(tx, { userId }, project)
         const items = (await listContracts(tx, spec.id)).map(contractJson)
-        // SGN-7: with a role on a part of the project: they are read there, and say nothing of the repository
-        if (areas) return { items: items.map((c) => ({ ...c, repository: null })), mayEdit: false }
+        // SGN-7, SGN-10: with a role on a part of the project, or as its guest: the routes that change them are closed, and they say nothing of the repository
+        if (areas || guest) return { items: items.map((c) => ({ ...c, repository: null })), mayEdit: false }
         const workflow = parseWorkflowState(spec.workflow)
         const open = !(workflow && isPhaseApproved(workflow, 'design')) && deps.flags.isEnabled('specs.contracts', { orgId: params.orgId, userId })
         return { items, mayEdit: open && allowed.includes('document.edit') }

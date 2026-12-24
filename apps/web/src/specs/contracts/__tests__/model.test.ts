@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { MAX_CONTRACT_BYTES, MAX_CONTRACT_NAME_CHARS } from '@nexgile/spec-model/contracts/files'
 import type { ContractRouteSummary } from '@nexgile/spec-model/contracts/view'
 import { en } from '../../__tests__/fixtures'
-import { changePlace, changeText, contractProblem, contractViewOf, filterRoutes, groupRoutes, nameFault, nameOfFile, pathFault, readPickedFile, rowPrefixes } from '../model'
+import { changePlace, changeText, contractProblem, contractViewOf, contractViews, filterRoutes, groupRoutes, nameFault, nameOfFile, pathFault, readPickedFile, rowPrefixes } from '../model'
 
 const refused = (status: number, code: string, details?: Record<string, unknown>) => ({ status, code, message: `${code} in English`, requestId: 'req_1', ...(details ? { details } : {}) })
 const bytes = (...values: number[]) => new Blob([new Uint8Array(values)])
@@ -19,6 +19,17 @@ describe('the view of an address', () => {
     expect(contractViewOf('?view=source')).toBe('source')
     expect(contractViewOf('?view=<script>')).toBe('source')
     expect(contractViewOf('?view=read&thread=01a2273d-97a2-7000-9e62-000000000001')).toBe('source')
+    // a view that the person does not have
+    expect(contractViewOf('?view=changes', ['source', 'read'])).toBe('source')
+    expect(contractViewOf('?view=read', ['source', 'read'])).toBe('read')
+  })
+})
+
+describe('the views that a person has', () => {
+  test('no comparison and no callers with a role on a part of the project, or as its guest: the server answers neither', () => {
+    expect(contractViews({ callersOn: true, part: false })).toEqual(['source', 'read', 'changes', 'callers'])
+    expect(contractViews({ callersOn: false, part: false })).toEqual(['source', 'read', 'changes'])
+    expect(contractViews({ callersOn: true, part: true })).toEqual(['source', 'read'])
   })
 })
 

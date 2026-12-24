@@ -37,7 +37,8 @@ a role, and the features.
 | Create and change work items of the part's specs | | | yes |
 
 An Editor of a part does not make specs, move or delete features, approve, or write test cases: that needs a role on the
-whole project.
+whole project. The same goes for adding, renaming, replacing and deleting an [API contract](api-contracts.md), and for its **Changes** and
+**Callers**. Its text is read, and written, like any other document.
 
 - Somebody has a role on the whole project **or** on a part, never both. Adding a person to the project's members takes the
   part away.

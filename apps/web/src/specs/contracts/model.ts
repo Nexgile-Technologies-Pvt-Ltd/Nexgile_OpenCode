@@ -12,11 +12,19 @@ import { specsProblem, type SpecsProblem } from '../specs-errors'
 export type ContractViewName = 'source' | 'read' | 'changes' | 'callers'
 export const CONTRACT_VIEWS: readonly ContractViewName[] = ['source', 'read', 'changes', 'callers']
 
-/** The view of `?view=`; the source text without one, and for a link to a comment (`?thread=`), which is in it. */
-export function contractViewOf(search: string): ContractViewName {
+/**
+ * The views that a person has. With a role on a part of the project, or as its guest (`part`), there is no comparison and
+ * nobody who calls: the server answers both only to people with a role on all of it.
+ */
+export function contractViews({ callersOn, part }: { callersOn: boolean; part: boolean }): ContractViewName[] {
+  return CONTRACT_VIEWS.filter((name) => (name === 'callers' ? callersOn && !part : name !== 'changes' || !part))
+}
+
+/** The view of `?view=`; the source text without one, for one that the person does not have, and for a link to a comment (`?thread=`), which is in it. */
+export function contractViewOf(search: string, views: readonly ContractViewName[] = CONTRACT_VIEWS): ContractViewName {
   const params = new URLSearchParams(search)
-  const view = params.get('view')
-  return !params.has('thread') && (view === 'read' || view === 'changes' || view === 'callers') ? view : 'source'
+  const view = views.find((name) => name === params.get('view'))
+  return params.has('thread') ? 'source' : (view ?? 'source')
 }
 
 // ── a picked file ───────────────────────────────────────────────────────────

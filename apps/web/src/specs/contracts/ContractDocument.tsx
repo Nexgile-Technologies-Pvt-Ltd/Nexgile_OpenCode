@@ -27,7 +27,7 @@ import { startContractChecks } from './checks'
 import { ContractChanges } from './ContractChanges'
 import { DeleteContractDialog, RenameContractDialog, ReplaceContractDialog, RepositoryFileDialog } from './ContractDialogs'
 import { ContractReading, useContractOutline } from './ContractReading'
-import { CONTRACT_VIEWS, contractViewOf, type ContractViewName } from './model'
+import { contractViewOf, contractViews, type ContractViewName } from './model'
 import { createContractLibrary, type ContractLibrary } from './references'
 import { lineStarts, rangeOfLine, settledText } from './text'
 import { contractClient } from './worker-client'
@@ -61,8 +61,8 @@ export function ContractDocument({ client, orgSlug, projectKey, spec, contract, 
   const { t } = useTranslation()
   // IMP-4: who calls the API is nothing for people with a part of the project
   const callersOn = useFlag('specs.api_callers', editorProps.orgId) && !editorProps.part
-  const asked = contractViewOf(useShellSearch())
-  const view = asked === 'callers' && !callersOn ? 'source' : asked
+  const views = contractViews({ callersOn, part: editorProps.part === true })
+  const view = contractViewOf(useShellSearch(), views)
   const [place, setPlace] = useState<Place | null>(null)
   const [dialog, setDialog] = useState<DialogName | null>(null)
   const [said, setSaid] = useState<string | null>(null)
@@ -92,7 +92,7 @@ export function ContractDocument({ client, orgSlug, projectKey, spec, contract, 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav aria-label={t('specs.contracts.view.label')}>
           <ul className="flex flex-wrap gap-1">
-            {CONTRACT_VIEWS.filter((name) => name !== 'callers' || callersOn).map((name) => (
+            {views.map((name) => (
               <li key={name}>
                 <ShellLink href={pathOf(name)} aria-current={name === view ? 'page' : undefined} className={`inline-flex h-8 items-center rounded-md border px-3 text-label-sm no-underline ${name === view ? 'border-accent font-medium text-foreground' : 'border-border text-foreground/70 hover:text-foreground'}`} data-contract-view={name}>
                   {t(`specs.contracts.view.${name}`)}

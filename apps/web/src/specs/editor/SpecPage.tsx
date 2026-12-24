@@ -406,7 +406,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
                           contract={contract}
                           contracts={listed}
                           mayEdit={contracts.status === 'ready' && contracts.value.mayEdit}
-                          mayChooseFile={contractsOn && projectAllows(project, 'document.edit')}
+                          mayChooseFile={contractsOn && !part && projectAllows(project, 'document.edit')}
                           hasRequirements={specDocumentKinds(ready).includes('requirements')}
                           editor={{
                             orgId: org.orgId,

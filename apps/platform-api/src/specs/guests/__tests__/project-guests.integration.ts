@@ -230,6 +230,31 @@ describe('a role on the whole project', () => {
     await until(() => textOf(whole).includes('and a guest wrote it') && textOf(along).includes('and a guest wrote it'), 'the text at the others')
   })
 
+  test('an Editor reads the API contracts of a spec: the page offers no change that they would be refused, and names no repository', async () => {
+    const ed = await newGuest()
+    const contracts = s.org(`/specs/${s.pricing.specId}/contracts`)
+    const made = await call(s.P.whole, 'POST', contracts, { name: 'orders.yaml' })
+    expect(made.status).toBe(201)
+    const [inst, repo, link, at] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date(s.w.clock.now)]
+    await s.w.t.admin`
+      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+      values (${inst}, ${s.A}, 'github', '810001', 'acme-guests', 'organization', 'selected', ${{ metadata: 'read' }}::jsonb, ${s.P.owner.userId}, ${at}, ${at})`
+    await s.w.t.admin`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
+      values (${repo}, ${s.A}, ${inst}, 'github', '960001', 'acme-guests/shop', 'main', true, 'https://github.com/acme-guests/shop', 'https://github.com/acme-guests/shop.git', ${at}, ${at})`
+    await s.w.t.admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id) values (${link}, ${s.A}, ${s.project.id}, ${repo})`
+    await s.w.t.admin`update spec_documents set repository_id = ${link}, repository_path = 'services/orders.yaml' where id = ${made.body.id}`
+    const read = async (who: Person) => {
+      const { items, mayEdit } = (await call(who, 'GET', contracts)).body
+      return { mayEdit, items: items.map((i: { name: string; repository: unknown }) => [i.name, i.repository]) }
+    }
+    expect(await read(s.P.whole)).toEqual({ mayEdit: true, items: [['orders.yaml', { repositoryId: link, path: 'services/orders.yaml' }]] })
+    expect(await read(ed)).toEqual({ mayEdit: false, items: [['orders.yaml', null]] })
+    const one = s.org(`/contracts/${made.body.id}`)
+    for (const [method, path, body] of [['POST', contracts, { name: 'mine.yaml' }], ['PATCH', one, { name: 'mine.yaml' }], ['DELETE', one, undefined], ['GET', `${one}/compare?base=repository`, undefined]] as const)
+      expect({ method, path, status: (await call(ed, method, path, body)).status }).toEqual({ method, path, status: 404 })
+  })
+
   test('an Editor from outside sees no other project, member, setting or connection of the organisation', async () => {
     const ed = await newGuest()
     for (const path of ['', '/members', '/invitations', '/guests', '/guest-settings', '/audit', '/api-tokens', '/workspaces', `/spec-projects/${other.id}`, `/spec-projects/${other.id}/specs`, `/spec-projects/${other.id}/members`])
