@@ -108,7 +108,8 @@ a test says so. Lines of a test are evidence like any other (DBR-7). The server 
 and reads in the file whether the test runs:
 
 - The Sources tab says **A test: it says what the code is expected to do.** A rule that rests on tests alone is read, and
-  the Rules tab says beside it that no line of the code is named. Agents are told the same
+  the Rules tab says beside it that no line of the code is named; lines that were named for an earlier wording of the
+  rule do not count here. Agents are told the same
   (`testsOnly` of [`read_spec_document`](mcp.md#read_spec_document)).
 - **A test that is switched off proves nothing**, for what it expects may have been wrong for years. It is refused
   (`test_off`), and the agent names it in its answer instead. A test that a later push switches off stays a source, says
@@ -297,7 +298,8 @@ like the others, and it has no tools in this job.
 
 When a host did not answer or the history was cut short, the answer says that something may be missing. A whole answer
 is stored, and asking again within a day shows it without a new job. When the rule's words or its lines of code changed
-since, the answer says so, and it can be asked again. Answers are deleted after 90 days.
+since, the answer says so, and it can be asked again: also after somebody pressed **Still right** for the new lines.
+Answers are deleted after 90 days.
 
 **Keep as source** makes the reason a [source](sources.md) of the rule, of the kind `change`: the words, where they stand,
 the day of the change and the link. It needs the right to edit the document. It stays when the answer is deleted. An export

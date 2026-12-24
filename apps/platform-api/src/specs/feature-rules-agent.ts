@@ -144,7 +144,7 @@ export async function ruleCertaintyNote(tx: OrgTx, documentId: string, at: Date)
   const counts = countsOf(rows)
   if (!isMarked(counts)) return null
   const others = rows.filter((r) => r.state !== 'read')
-  const testsOnly = rows.filter((r) => r.state === 'read' && r.ref && r.tests === r.pieces).map((r) => r.ref!)
+  const testsOnly = rows.filter((r) => r.state === 'read' && r.ref && r.onlyTests).map((r) => r.ref!)
   return {
     counts,
     ...(testsOnly.length > 0 ? { testsOnly: testsOnly.slice(0, SPECS_MCP_LIMITS.ruleCertainties) } : {}),

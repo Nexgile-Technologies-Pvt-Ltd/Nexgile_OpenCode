@@ -460,6 +460,29 @@ describe('no reason', () => {
     expect(got.answer).toMatchObject({ outcome: 'reason', change: { commit: now, file: 'src/refunds/limit.ts' } })
   })
 
+  test('an answer about lines that somebody has confirmed the new ones of since is an old one, and it can be asked again', async () => {
+    const r = await aRule()
+    const before = sha()
+    history = () => answered([change(before, { message: 'wip' })])
+    await why(r)
+    expect(await read(r)).toMatchObject({ state: 'answered', outdated: false, canAsk: false })
+    const now = sha()
+    await w.t.admin`
+      update requirement_source_code set state = 'changed', now_path = path, now_line_from = 7, now_line_to = 8, now_commit_sha = ${now}, now_lines = 'const approvalLimitInEuros = 800', changed_at = now()
+      where source_id in (select id from requirement_sources where document_id = ${r.documentId} and kind = 'code')`
+    expect(await read(r)).toMatchObject({ outdated: true, canAsk: true })
+    const source = RequirementSourceList.parse((await w.call(P.editor, 'GET', `${org()}/documents/${r.documentId}/sources`)).body).items.find((s) => s.kind === 'code')!
+    const confirmed = await w.call(P.editor, 'POST', `${org()}/documents/${r.documentId}/sources/${source.id}/confirm`, { changedAt: source.code!.changedAt })
+    expect(confirmed.status).toBe(200)
+    // the lines are in order again, and they are other ones than those that were asked about
+    expect(await read(r)).toMatchObject({ outdated: true, canAsk: true, canKeep: false })
+    histories.length = 0
+    history = () => answered([change(now, { from: 7, to: 7, message: 'Raise the limit' })])
+    expect((await why(r)).answer).toMatchObject({ change: { commit: now } })
+    expect(histories).toMatchObject([{ from: 7, to: 8, commit: now }])
+    expect(await read(r)).toMatchObject({ state: 'answered', outdated: false, canAsk: false })
+  })
+
   test('nobody wrote one: the date and the commit, and nothing to keep', async () => {
     const r = await aRule()
     const commit = sha()

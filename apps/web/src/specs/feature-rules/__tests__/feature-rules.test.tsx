@@ -339,6 +339,8 @@ describe('RUL-2: how far a rule can be relied on', () => {
     const inTest = (evidence: Partial<FeatureRuleCertainty['evidence']>) => textOf(one(certainty({ evidence: { pieces: 1, unchecked: 0, changed: 0, earlierWording: 0, ...evidence } })))
     expect(inTest({ tests: 1, testsOff: 0 })).toContain('Only a test says this. No line of the code it checks is named.')
     expect(inTest({ pieces: 2, tests: 1, testsOff: 0 })).not.toContain('Only a test')
+    // lines of the code that were named for an earlier wording: the server says that only the test is left
+    expect(inTest({ pieces: 2, earlierWording: 1, tests: 1, testsOff: 0, onlyTests: true })).toContain('Only a test says this.')
     const switchedOff = inTest({ tests: 1, testsOff: 1 })
     expect(switchedOff).toContain('1 test named for this rule is switched off. It shows nothing.')
     expect(switchedOff).not.toContain('Only a test')

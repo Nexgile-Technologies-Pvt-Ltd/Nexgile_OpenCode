@@ -650,9 +650,9 @@ describe('RUL-2: read, concluded, confirmed', () => {
     const documentId = await threeRules(projectId)
     const list = await rules(documentId)
     expect(list.items.map((r) => [r.ref, r.certainty])).toEqual([
-      ['REQ-BIL-001', { state: 'read', reason: null, confirmation: null, evidence: { pieces: 1, unchecked: 0, changed: 0, earlierWording: 0, tests: 0, testsOff: 0 } }],
-      ['REQ-BIL-002', { state: 'concluded', reason: WHY, confirmation: null, evidence: { pieces: 0, unchecked: 0, changed: 0, earlierWording: 0, tests: 0, testsOff: 0 } }],
-      ['REQ-BIL-003', { state: 'without_evidence', reason: null, confirmation: null, evidence: { pieces: 0, unchecked: 0, changed: 0, earlierWording: 0, tests: 0, testsOff: 0 } }],
+      ['REQ-BIL-001', { state: 'read', reason: null, confirmation: null, evidence: { pieces: 1, unchecked: 0, changed: 0, earlierWording: 0, tests: 0, testsOff: 0, onlyTests: false } }],
+      ['REQ-BIL-002', { state: 'concluded', reason: WHY, confirmation: null, evidence: { pieces: 0, unchecked: 0, changed: 0, earlierWording: 0, tests: 0, testsOff: 0, onlyTests: false } }],
+      ['REQ-BIL-003', { state: 'without_evidence', reason: null, confirmation: null, evidence: { pieces: 0, unchecked: 0, changed: 0, earlierWording: 0, tests: 0, testsOff: 0, onlyTests: false } }],
     ])
     expect((await confirm(documentId, list.items[2]!)).status).toBe(200)
     const counts = { read: 1, concluded: 1, observed: 0, confirmed: 1, withoutEvidence: 0 }
@@ -783,7 +783,7 @@ describe('RUL-2: read, concluded, confirmed', () => {
     await change(documentId, LIMITS, 'Refunds over 700 need approval.')
     await change(documentId, 'Every other refund is paid at once.', 'Every other refund is paid in a week.')
     expect(await states(documentId)).toEqual([['REQ-BIL-001', 'without_evidence'], ['REQ-BIL-002', 'without_evidence'], ['REQ-BIL-003', 'without_evidence']])
-    expect((await rule(documentId, 'REQ-BIL-001')).certainty!.evidence).toEqual({ pieces: 1, unchecked: 0, changed: 0, earlierWording: 1, tests: 0, testsOff: 0 })
+    expect((await rule(documentId, 'REQ-BIL-001')).certainty!.evidence).toEqual({ pieces: 1, unchecked: 0, changed: 0, earlierWording: 1, tests: 0, testsOff: 0, onlyTests: false })
     // the agent corrects the first with the same lines, and concludes the second for the same reason
     const turn = await aTurn(projectId)
     for (const [from, to, over, answer] of [
@@ -854,6 +854,23 @@ describe('RUL-2: read, concluded, confirmed', () => {
     const read = await tool(await aTurn(projectId), 'read_spec_document', { document: documentId })
     expect(read.structuredContent.ruleCertainty).toMatchObject({ counts: { read: 2, withoutEvidence: 1 }, testsOnly: ['REQ-BIL-001'] })
     expect(said(read)).toContain('Read in a test alone, no line of the code it checks is named: REQ-BIL-001. Read the code before you build on one.')
+  })
+
+  test('DBR-7: a rule with new words rests on a test alone when the lines of the code were named for the old ones', async () => {
+    const projectId = await aProject()
+    const documentId = await aFeature(projectId, FEATURE('REQ-BIL-001: Refunds over 500 need approval.'))
+    expect((await w.call(P.editor, 'POST', sources(documentId), codeBody())).status).toBe(201)
+    const of = async () => (await rules(documentId)).items.map((r) => [r.certainty!.state, r.certainty!.evidence.pieces, r.certainty!.evidence.tests, r.certainty!.evidence.earlierWording, r.certainty!.evidence.onlyTests])
+    expect(await of()).toEqual([['read', 1, 0, 0, false]])
+    await write(documentId, FEATURE('REQ-BIL-001: An order takes at most three coupons.'))
+    expect(await of()).toEqual([['without_evidence', 1, 0, 1, false]])
+    expect((await w.call(P.editor, 'POST', sources(documentId), codeBody(COUPONS))).status).toBe(201)
+    expect(await of()).toEqual([['read', 2, 1, 1, true]])
+    const read = await tool(await aTurn(projectId), 'read_spec_document', { document: documentId })
+    expect(read.structuredContent.ruleCertainty).toMatchObject({ testsOnly: ['REQ-BIL-001'] })
+    // and once the code is named for these words too, it does not
+    expect((await w.call(P.editor, 'POST', sources(documentId), codeBody({ ...LIMIT, lineTo: 4, quote: undefined }))).status).toBe(201)
+    expect(await of()).toEqual([['read', 3, 1, 1, false]])
   })
 
   test('DBR-7: a person who names a test that is switched off is told so; with specs.test_evidence off lines of a test are like any others', async () => {

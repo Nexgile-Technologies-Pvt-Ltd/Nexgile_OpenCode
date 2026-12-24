@@ -114,6 +114,8 @@ export const FeatureRuleCertainty = z.strictObject({
     tests: z.number().int().min(0).optional(),
     /** Of `tests`, those of a test that is switched off: they show nothing. */
     testsOff: z.number().int().min(0).optional(),
+    /** The rule's words of now rest on tests alone: lines of the code that were named for an earlier wording do not count. Absent from an older server. */
+    onlyTests: z.boolean().optional(),
   }),
 })
 

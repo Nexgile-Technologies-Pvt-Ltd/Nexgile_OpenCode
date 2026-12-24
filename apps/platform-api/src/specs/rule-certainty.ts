@@ -76,9 +76,13 @@ const BASIS = (tx: OrgTx) => tx.fragment`
            count(*) filter (where x.state = 'unchecked')::int as unchecked,
            count(*) filter (where x.state in ('changed', 'gone'))::int as changed,
            count(*) filter (where s.wording_key <> r.text_key)::int as earlier,
-           md5(coalesce(string_agg(s.id::text || case when x.state in ('changed', 'gone') then '!' else '' end || case when x.test_state = 'off' then '-' else '' end, ',' order by s.id), '')) as evidence_key,
+           -- lines that somebody said "Still right" of are other lines than those that were named
+           md5(coalesce(string_agg(s.id::text || case when s.confirmed_at is null then '' else '@' || round(extract(epoch from s.confirmed_at) * 1000)::bigint end
+             || case when x.state in ('changed', 'gone') then '!' else '' end || case when x.test_state = 'off' then '-' else '' end, ',' order by s.id), '')) as evidence_key,
            count(*) filter (where x.test_state is not null)::int as tests,
            count(*) filter (where x.test_state = 'off')::int as "testsOff",
+           -- lines of the code itself, for the words of now: those of an earlier wording show nothing of these
+           count(*) filter (where x.test_state is null and x.state <> 'wrong' and (s.wording_key is null or s.wording_key = r.text_key))::int as routines,
            count(*) filter (where x.state in ('checked', 'changed', 'gone') and x.test_state is distinct from 'off' and (s.wording_key is null or s.wording_key = r.text_key))::int as holds
     from requirement_sources s join requirement_source_code x on x.org_id = s.org_id and x.source_id = s.id
     where s.org_id = ${tx.orgId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'code'
@@ -118,6 +122,8 @@ export interface RuleCertaintyRow {
   /** Of `pieces`: those that are a test's, and those of a test that is switched off. */
   tests: number
   testsOff: number
+  /** The words it has now rest on tests alone: no line of the code that does it is named for them. */
+  onlyTests: boolean
 }
 
 /** Every rule in the text of one feature (its rows read up to the text by the caller, `syncFeatureRules`), in its order. */
@@ -125,7 +131,7 @@ export async function rulesOfFeature(tx: OrgTx, documentId: string): Promise<Rul
   return tx.named('specs.rule_certainty.rules')<RuleCertaintyRow>`
     select r.id, r.document_id as "documentId", r.ref, r.text, ${CERTAINTY(tx)} as state, ${REASON(tx)} as reason,
            r.confirmed_at as "confirmedAt", r.confirmed_by as "confirmedBy", left(u.display_name, 200) as "confirmedByName", r.confirmed_text as "confirmedText",
-           e.pieces, e.unchecked, e.changed, e.earlier, e.tests, e."testsOff"
+           e.pieces, e.unchecked, e.changed, e.earlier, e.tests, e."testsOff", e.holds > 0 and e.routines = 0 as "onlyTests"
     from (${RULES(tx, tx.fragment`f.document_id = ${documentId}`)}) r ${BASIS(tx)}
     left join users u on u.id = r.confirmed_by
     order by r.position, r.id`
@@ -187,7 +193,7 @@ export function certaintyOf(r: RuleCertaintyRow): FeatureRuleCertainty {
       r.confirmedAt === null || r.confirmedText === null
         ? null
         : { at: r.confirmedAt.toISOString(), by: r.confirmedBy, byName: r.confirmedByName, text: r.confirmedText, current: r.state === 'confirmed' },
-    evidence: { pieces: r.pieces, unchecked: r.unchecked, changed: r.changed, earlierWording: r.earlier, tests: r.tests, testsOff: r.testsOff },
+    evidence: { pieces: r.pieces, unchecked: r.unchecked, changed: r.changed, earlierWording: r.earlier, tests: r.tests, testsOff: r.testsOff, onlyTests: r.onlyTests },
   }
 }
 
