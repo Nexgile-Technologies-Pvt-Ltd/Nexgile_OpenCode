@@ -121,8 +121,10 @@ describe('the pending list', () => {
     expect([...items(markup).keys()]).toEqual(ordered.map((r) => r.id))
     const notThere = items(markup).get(b!.id)!
     expect(notThere).toContain('disabled=""')
-    expect(notThere).toContain(`aria-label="${en('specs.suggestions.panel.notInDocument').replace("'", '&#x27;')}"`)
-    expect(items(markup).get(a!.id)).toContain(`aria-label="${en('specs.suggestions.panel.show', { name: 'Ben Editor' })}"`)
+    expect(notThere).toContain(`<span class="sr-only">${en('specs.suggestions.panel.notInDocument').replace("'", '&#x27;')} </span>`)
+    expect(items(markup).get(a!.id)).toContain(`<span class="sr-only">${en('specs.suggestions.panel.show', { name: 'Ben Editor' })} </span>`)
+    // Its name holds the suggestion's own text too: a label in its place would hide it from a screen reader
+    expect(/<button[^>]*data-suggestion-show=""[^>]*>/.exec(items(markup).get(a!.id)!)![0]).not.toContain('aria-label')
   })
 
   test('before and after text struck through and underlined with words for screen readers; the note; long texts are cut', () => {

@@ -199,9 +199,10 @@ function PendingItem({ record, props }: { record: Suggestion; props: Suggestions
         className="rounded-sm text-left outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default"
         onClick={() => props.onShow(record.id)}
         disabled={!shown}
-        aria-label={shown ? t('specs.suggestions.panel.show', { name: author }) : t('specs.suggestions.panel.notInDocument')}
         data-suggestion-show=""
       >
+        {/* Before the text, not in its place: the button's name must hold the words that are seen on it */}
+        <span className="sr-only">{shown ? t('specs.suggestions.panel.show', { name: author }) : t('specs.suggestions.panel.notInDocument')} </span>
         <Texts record={record} />
       </button>
       {record.truncated && <p className="text-label-sm text-foreground/70">{t('specs.suggestions.panel.truncated')}</p>}
