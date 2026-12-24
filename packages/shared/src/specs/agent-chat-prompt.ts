@@ -241,21 +241,32 @@ export function parseAgentChatCitations(text: string): ParsedAgentChatCitation[]
 /** Markers alone in backticks or bold, as a model writes some of them: the marks and what is between them. */
 const MARKED = /[ \t]?(`{1,2}|\*{1,3})((?:[ \t]*\[(?:doc|kb|code|item|file|web):[^\]\n]{1,500}\][,;]?)+[ \t]*)\1/g;
 
-/**
- * `text` without the markers named (and the one space before each), so no dropped citation leaves its id behind, nor
- * the backticks or bold that held nothing else.
- */
-export function removeAgentChatMarkers(text: string, markers: ReadonlySet<string>): string {
-  if (markers.size === 0) return text;
-  const unmarked = text.replace(MARKED, (whole: string, _marks: string, inside: string) => ([...inside.matchAll(MARKER)].every((m) => markers.has(m[0])) ? '' : whole));
-  return unmarked.replace(/([ \t]?)((?<!#\[)\[(?:doc|kb|code|item|file|web):[^\]\n]{1,500}\])/g, (whole: string, _space: string, marker: string) => (markers.has(marker) ? '' : whole));
-}
-
 /** Where markers stood, one or several in a row, in brackets or not; a line that held nothing else goes with them. */
 const TAKEN = '\u0000';
 const TAKEN_ONLY = new RegExp(`^[ \\t]*(?:[-*+]|\\d+[.)])?[ \\t(]*${TAKEN}[ \\t,;)${TAKEN}]*[.]?$`);
 const TAKEN_ROW = `${TAKEN}(?:[ \\t]*[,;]?[ \\t]*${TAKEN})*`;
 const TAKEN_PLACES = new RegExp(`[ \\t]*(?:\\(${TAKEN_ROW}\\)|${TAKEN_ROW})`, 'g');
+
+/** What a list of markers leaves behind when some or all of them go: brackets with nothing in them, and the commas between them. */
+const TAKEN_IN_BRACKETS = new RegExp(`[ \\t]?\\(${TAKEN_ROW}\\)`, 'g');
+const TAKEN_LAST = new RegExp(`[ \\t]*[,;][ \\t]*${TAKEN_ROW}(?=[ \\t]*(?:[.:;!?)]|$))`, 'gm');
+const TAKEN_FIRST = new RegExp(`${TAKEN_ROW}[ \\t]*[,;](?=[ \\t]*\\[(?:doc|kb|code|item|file|web):)`, 'g');
+const TAKEN_ALL = new RegExp(TAKEN_ROW, 'g');
+
+/**
+ * `text` without the markers named (and the one space before each), so no dropped citation leaves its id behind, nor
+ * the backticks or bold that held nothing else, nor the commas of a list of them.
+ */
+export function removeAgentChatMarkers(text: string, markers: ReadonlySet<string>): string {
+  if (markers.size === 0) return text;
+  const unmarked = text.replace(MARKED, (whole: string, _marks: string, inside: string) => ([...inside.matchAll(MARKER)].every((m) => markers.has(m[0])) ? '' : whole));
+  return unmarked
+    .replace(/([ \t]?)((?<!#\[)\[(?:doc|kb|code|item|file|web):[^\]\n]{1,500}\])/g, (whole: string, _space: string, marker: string) => (markers.has(marker) ? TAKEN : whole))
+    .replace(TAKEN_IN_BRACKETS, '')
+    .replace(TAKEN_LAST, '')
+    .replace(TAKEN_FIRST, '')
+    .replace(TAKEN_ALL, '');
+}
 
 /**
  * A document's text without the markers of an answer. They become links in the chat only: in a document people read

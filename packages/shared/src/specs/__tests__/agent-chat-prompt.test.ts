@@ -241,6 +241,17 @@ describe('removeAgentChatMarkers', () => {
     // one that stays keeps the marks, and so do words in bold
     expect(removeAgentChatMarkers(`As \`[item:OP-1] ${keep}\` says. **Not ready [item:OP-2]**`, all)).toBe(`As \` ${keep}\` says. **Not ready**`);
   });
+  it('leaves no commas and no empty brackets of a list of markers', () => {
+    const [a, b, c, keep] = ['[kb:1]', '[kb:2]', '[item:OP-3]', `[doc:${DOC}]`];
+    const all = new Set([a, b, c]);
+    const without = (text: string) => removeAgentChatMarkers(text, all);
+    expect(without(`Each office differs ${a}, ${b}; ${c}. None says when it closes.`)).toBe('Each office differs. None says when it closes.');
+    expect(without(`Two of three ${keep}, ${a}, ${b}.`)).toBe(`Two of three ${keep}.`);
+    expect(without(`The last one ${a}, ${b}, ${keep}.`)).toBe(`The last one ${keep}.`);
+    expect(without(`The middle ${keep}, ${a}, ${keep}.`)).toBe(`The middle ${keep}, ${keep}.`);
+    expect(without(`In brackets (${a}, ${b}), and more.`)).toBe('In brackets, and more.');
+    expect(without(`After a comma, ${a}.\n- a line, ${b}\n- one word ${c}, and more`)).toBe('After a comma.\n- a line\n- one word, and more');
+  });
 });
 
 describe('withoutAnswerMarkers', () => {
@@ -1200,7 +1211,7 @@ describe('AGT-1: `[item:<key>]` citations', () => {
       { marker: '[item:DEMO-12-1]', kind: 'item', invalid: true },
       { marker: '[item:../x]', kind: 'item', invalid: true },
     ]);
-    expect(removeAgentChatMarkers(text, new Set(['[item:DEMO-0]', '[item:D-1]']))).toBe('See [item:DEMO-12] and [item:demo-3], not,, [item:DEMO-12-1] or [item:../x].');
+    expect(removeAgentChatMarkers(text, new Set(['[item:DEMO-0]', '[item:D-1]']))).toBe('See [item:DEMO-12] and [item:demo-3], not [item:DEMO-12-1] or [item:../x].');
   });
 });
 
