@@ -27,6 +27,7 @@ import type {
   DevServerStartRequest,
   DevServerStartResult,
 } from '@nexgile/shared/dev-servers'
+import { commandSecrets, type SecretMask } from '@nexgile/shared/agent/secret-output'
 import { SessionSandbox } from '@nexgile/shared/sandbox'
 import type { InboundSocket } from '../dev-servers/port-router'
 import { appendWslEnv, buildShellInvocation, type TerminalProfile } from '@nexgile/shared/terminal/profiles'
@@ -135,6 +136,8 @@ export function createDevServerHost(options: DevServerHostOptions): DevServerHos
   const sandboxes = new Map<string, Pick<SessionSandbox, 'wrapSpawn' | 'dispose'>>()
   /** RUN-17: each dev server's inbound socket, by terminal id, with the owner it was started for. */
   const inbound = new Map<string, { owner: string; socket: string }>()
+  /** What keeps the values of a dev server's secrets out of the output the agent and a project's page read. */
+  const masks = new Map<string, SecretMask>()
   const removeInboundFolder = (socket: string) => {
     try {
       rmSync(dirname(socket), { recursive: true, force: true })
@@ -224,7 +227,7 @@ export function createDevServerHost(options: DevServerHostOptions): DevServerHos
     const output = await options.manager().getOutput(summary.terminalId, { maxLines })
     if (!output) return null
     const latest = options.manager().list(summary.sessionId).find(t => t.terminalId === summary.terminalId) ?? summary
-    return { server: toDevServerInfo(latest), text: output.text, lineCount: output.lineCount, truncated: output.truncated }
+    return { server: toDevServerInfo(latest), text: masks.get(summary.terminalId)?.(output.text) ?? output.text, lineCount: output.lineCount, truncated: output.truncated }
   }
 
   return {
@@ -237,7 +240,8 @@ export function createDevServerHost(options: DevServerHostOptions): DevServerHos
       if (existing) {
         return { server: toDevServerInfo(existing), reused: true, output: await outputOf(existing, START_OUTPUT_LINES) }
       }
-      const { spawn, inboundSocket } = await buildSpawn(sessionId, command, cwd, request.env)
+      const { env, mask } = commandSecrets(request.env ?? {})
+      const { spawn, inboundSocket } = await buildSpawn(sessionId, command, cwd, env)
       let started: TerminalSummary
       try {
         started = manager.startTask(sessionId, command, cwd, spawn)
@@ -246,6 +250,7 @@ export function createDevServerHost(options: DevServerHostOptions): DevServerHos
         throw error
       }
       if (inboundSocket) inbound.set(started.terminalId, { owner: sessionId, socket: inboundSocket })
+      if (mask) masks.set(started.terminalId, mask)
       pruneInbound()
       await manager.waitForOutputToSettle(started.terminalId, options.settle)
       const output = await outputOf(started, START_OUTPUT_LINES)
@@ -280,6 +285,7 @@ export function createDevServerHost(options: DevServerHostOptions): DevServerHos
         inbound.delete(terminalId)
         removeInboundFolder(entry.socket)
       }
+      for (const terminalId of masks.keys()) if (!findTerminal(sessionId, terminalId)) masks.delete(terminalId)
       const sandbox = sandboxes.get(sessionId)
       sandboxes.delete(sessionId)
       void sandbox?.dispose()
@@ -288,6 +294,7 @@ export function createDevServerHost(options: DevServerHostOptions): DevServerHos
     closeAll(): void {
       for (const entry of inbound.values()) removeInboundFolder(entry.socket)
       inbound.clear()
+      masks.clear()
       for (const sandbox of sandboxes.values()) void sandbox.dispose()
       sandboxes.clear()
     },

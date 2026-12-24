@@ -21,9 +21,12 @@ class FakePty implements PtyProcess {
   static nextPid = 22000
   readonly pid = FakePty.nextPid++
   private exitListeners: Array<(e: { exitCode: number }) => void> = []
-  onData() {
-    return { dispose: () => {} }
+  private dataListeners: Array<(data: string) => void> = []
+  onData(listener: (data: string) => void) {
+    this.dataListeners.push(listener)
+    return { dispose: () => { this.dataListeners = this.dataListeners.filter(l => l !== listener) } }
   }
+  print(data: string) { for (const l of this.dataListeners) l(data) }
   onExit(listener: (e: { exitCode: number }) => void) {
     this.exitListeners.push(listener)
     return { dispose: () => { this.exitListeners = this.exitListeners.filter(l => l !== listener) } }
@@ -39,9 +42,11 @@ function setup(options: { makesSockets?: boolean; inbound?: boolean } = {}) {
   hostCount += 1
   const base = join(work, `h${hostCount}`)
   const spawned: FakePty[] = []
+  const spawnedEnvs: Array<Record<string, string | undefined>> = []
   const manager = new TerminalManager({
-    spawn: (_file: string, _args: string[], _options: PtySpawnOptions) => {
+    spawn: (_file: string, _args: string[], spawnOptions: PtySpawnOptions) => {
       const pty = new FakePty()
+      spawnedEnvs.push(spawnOptions.env)
       spawned.push(pty)
       return pty
     },
@@ -71,7 +76,7 @@ function setup(options: { makesSockets?: boolean; inbound?: boolean } = {}) {
     inbound: options.inbound ?? true,
   })
   const ptyOf = (terminalId: string, owner: string) => spawned.find(p => p.pid === manager.list(owner).find(t => t.terminalId === terminalId)?.pid)!
-  return { manager, host, extras, ptyOf }
+  return { manager, host, extras, ptyOf, spawnedEnvs }
 }
 
 describe('the dev-server host\'s inbound sockets', () => {
@@ -165,5 +170,17 @@ describe('the dev-server host\'s inbound sockets', () => {
     expect(host.inboundSockets().some(s => s.socket.includes(refusedId))).toBe(false)
     const refusedDir = host.inboundSockets()[0]!.socket.replace(/[0-9a-f]{12}\/in\.sock$/, refusedId)
     expect(existsSync(refusedDir)).toBe(false)
+  })
+})
+
+describe('the secrets of a dev server', () => {
+  it('are shown by name in the output a project page and the agent read; the command gets them without their list', async () => {
+    const { host, ptyOf, spawnedEnvs } = setup()
+    const started = await host.start('project-p1', { command: 'make serve', env: { DB_PASSWORD: 'northwind-demo-2', REGION: 'eu-north', NEXGILE_SECRET_ENV_NAMES: 'DB_PASSWORD' } })
+    expect(spawnedEnvs[0]).toMatchObject({ DB_PASSWORD: 'northwind-demo-2', REGION: 'eu-north' })
+    expect('NEXGILE_SECRET_ENV_NAMES' in spawnedEnvs[0]!).toBe(false)
+    ptyOf(started.server.id, 'project-p1').print('region eu-north password northwind-demo-2\r\n')
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect((await host.output('project-p1', started.server.id))!.text.trimEnd()).toBe('region eu-north password [secret DB_PASSWORD]')
   })
 })

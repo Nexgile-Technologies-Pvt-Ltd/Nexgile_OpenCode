@@ -25,6 +25,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { wrapChildCommand } from '../utils/child-command-wrapper.ts';
 import { getCommandLauncher, type LaunchPlan } from '../sandbox/command-launcher.ts';
+import { maskTexts, sessionSecretMask } from '../agent/secret-output.ts';
 import { existsSync, statSync } from 'node:fs';
 import { basename, isAbsolute, resolve } from 'node:path';
 import { appendOutputLog } from '../output-logs/store.ts';
@@ -719,6 +720,10 @@ export async function runHooksJsonHooks(
         ? await exec.runAction({ loaded, event: ctx.event, payload, ...(exec.filePathArg ? { filePathArg: exec.filePathArg } : {}), timeoutMs: hook.timeoutMs, ...(exec.signal ? { signal: exec.signal } : {}) })
         : { exitCode: null, stdout: '', stderr: '', timedOut: false, aborted: false, failure: `${hook.type} hooks cannot run here`, durationMs: 0 };
 
+    // What it printed reaches the agent, the chat and the Output panel: secrets by their names
+    const mask = sessionSecretMask(exec.envFor(loaded));
+    const shown = (text: string) => mask ? mask(text) : text;
+
     const report: HookRunReport = {
       hookId: hook.id,
       scope: loaded.scope,
@@ -727,8 +732,8 @@ export async function runHooksJsonHooks(
       status: result.aborted ? 'cancelled' : result.timedOut ? 'timed_out' : result.exitCode === 0 ? 'ok' : 'failed',
       exitCode: result.exitCode,
       durationMs: result.durationMs,
-      stdout: result.stdout.slice(0, 4000),
-      stderr: result.stderr.slice(0, 4000),
+      stdout: shown(result.stdout).slice(0, 4000),
+      stderr: shown(result.stderr).slice(0, 4000),
       ...(loaded.origin.format === 'claude' || loaded.origin.plugin || loaded.origin.skill ? { origin: describeHookOrigin(loaded) } : {}),
     };
 
@@ -761,7 +766,9 @@ export async function runHooksJsonHooks(
       continue;
     }
 
-    const effect = (exec.interpret?.(loaded, ctx.event, result)) ?? interpretExitCode(ctx.event, result);
+    const answer = (exec.interpret?.(loaded, ctx.event, result)) ?? interpretExitCode(ctx.event, result);
+    // `extra` stays as it is: a hook may put a value into the call's input
+    const effect = mask ? { ...maskTexts({ ...answer, extra: undefined }, mask), extra: answer.extra } : answer;
     let blockReason: string | undefined;
 
     if (effect.invalid !== undefined) {

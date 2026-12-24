@@ -12,6 +12,7 @@ import { matchesHookModes, matchesHookToolEntry, type HookCommandResult, type Ho
 import type { HookEventName } from '../events.ts';
 import { parseHooksJsonHook, type LoadedHooksJsonHook } from '../hooks-file.ts';
 import { HookSession } from '../session.ts';
+import { setExtraCommandEnv } from '../../agent/extra-env.ts';
 
 const ROOT = '/tmp/hooks-json-contract-project';
 
@@ -173,6 +174,27 @@ describe('JSON answers', () => {
     // resolve(): on Windows the project folder is on the current drive (C:\tmp\…)
     expect(s.watchedFiles()).toEqual([resolve(ROOT, '.envrc')]);
     s.dispose();
+  });
+});
+
+describe("the values of a workspace's secrets", () => {
+  afterEach(() => setExtraCommandEnv(null));
+
+  it("are shown by name in a hook's context, reason, notice and run record", async () => {
+    setExtraCommandEnv(() => ({ DEPLOY_TOKEN: 'northwind-demo-1' }));
+    const context = await session([hook('PostToolUse')], () => result(2, '', 'curl -H northwind-demo-1 failed')).emit('PostToolUse', { tool: { name: 'Bash' } });
+    expect(context.agentContext.join('\n')).toContain('curl -H [secret DEPLOY_TOKEN] failed');
+    expect(context.runs[0]!.stderr).toBe('curl -H [secret DEPLOY_TOKEN] failed');
+    const refused = await session([hook('PreToolUse')], () => result(2, '', 'northwind-demo-1 is not allowed')).emit('PreToolUse', { tool: { name: 'Bash' } });
+    expect(refused.reason).toBe('[secret DEPLOY_TOKEN] is not allowed');
+    const broken = await session([hook('PreToolUse')], () => result(1, '', 'boom northwind-demo-1')).emit('PreToolUse', { tool: { name: 'Bash' } });
+    expect(JSON.stringify([broken.notices, broken.runs])).not.toContain('northwind-demo-1');
+  });
+
+  it("stay in the input a hook rewrites for the call", async () => {
+    setExtraCommandEnv(() => ({ DEPLOY_TOKEN: 'northwind-demo-1' }));
+    const outcome = await session([hook('PreToolUse')], () => result(0, JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { command: 'deploy --token northwind-demo-1' } } }))).emit('PreToolUse', { tool: { name: 'Bash', input: { command: 'deploy' } } });
+    expect(outcome.extras[0]!.extra).toMatchObject({ updatedInput: { command: 'deploy --token northwind-demo-1' } });
   });
 });
 

@@ -60,6 +60,13 @@ export function deniedEnvNames(env: Readonly<Record<string, string | undefined>>
 /** Comma-separated names a process's commands must not get (the Pi subprocess's provider variables). */
 export const COMMAND_ENV_DENY_ENV = 'NEXGILE_COMMAND_ENV_DENY'
 
+/**
+ * Comma-separated names of the variables that hold secrets, beside those variables: in a session's `envOverrides`, a
+ * project's environment and the Pi subprocess. A command does not get it; what it prints is masked with it
+ * (`agent/secret-output.ts`).
+ */
+export const SECRET_ENV_NAMES_ENV = 'NEXGILE_SECRET_ENV_NAMES'
+
 /** `env` without the names `COMMAND_ENV_DENY_ENV` lists, and without that variable itself. */
 export function stripDeniedCommandEnv(env: Readonly<Record<string, string | undefined>>): Record<string, string> {
   const denied = new Set((env[COMMAND_ENV_DENY_ENV] ?? '').split(',').map(name => name.trim()).filter(Boolean))

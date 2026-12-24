@@ -64,6 +64,8 @@ import {
 } from '@/components/ui/styled-dropdown'
 import { RenameDialog } from '@/components/ui/rename-dialog'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { useHostCapabilities } from '@/host'
+import { opensInBrowserPanel } from '@/lib/link-destination'
 import { showChatNotStarted } from '@/lib/chat-not-started'
 import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
@@ -139,6 +141,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const panelRef = useRef<HTMLElement>(null)
   const { width: panelWidth, setWidth: setPanelWidth, keep: keepPanelWidth } = useProjectPanelWidth()
   const browserWidth = useProjectPanelWidth(BROWSER_PANEL_WIDTH_KEY)
+  const hostKind = useHostCapabilities().kind
   // The row the chat and the panel share: how wide it is decides where a thread's browser fits
   const rowRef = useRef<HTMLDivElement>(null)
   const [rowWidth, setRowWidth] = useState(0)
@@ -186,10 +189,12 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     setCompared(null)
     setExpanded(false)
   }, [setPane, setPanel, setCompared])
-  const openProjectUrl = useCallback((url: string, external?: boolean) => {
-    if (!external && /^https?:\/\//i.test(url)) closePanel()
+  const openProjectUrl = useCallback((url: string, external = false) => {
+    // The panel makes room for the page's browser, when the link opens there
+    const panelAvailable = window.electronAPI.isChannelAvailable('browser-pane:create')
+    if (opensInBrowserPanel({ url, external, host: hostKind, panelId: browserDockId, panelAvailable })) closePanel()
     onOpenUrl(url, external, browserDockId)
-  }, [onOpenUrl, browserDockId, closePanel])
+  }, [onOpenUrl, browserDockId, closePanel, hostKind])
   const showPanel = useCallback((next: ProjectPanel, toggle = true) => {
     if (toggle && panel === next && !pane && !compared) {
       closePanel()

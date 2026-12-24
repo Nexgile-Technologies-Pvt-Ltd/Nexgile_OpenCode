@@ -8,6 +8,7 @@ import { parseHooksJsonHook, type HooksJsonHook } from '../hooks-file.ts';
 import type { HookDefinition } from '../types.ts';
 import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
 import { approveAllProjectHooks } from '../storage.ts';
+import { setExtraCommandEnv } from '../../agent/extra-env.ts';
 
 // Project folders under the temp folder are trusted here: project hooks and steering load only
 // from trusted folders (issue #15, KR-130). The untrusted case has its own tests.
@@ -47,6 +48,16 @@ describe('runShellHookAction', () => {
     expect(result.exitCode).toBe(3);
     expect(result.blocked).toBe(true);
     expect(result.stderr).toContain('nope');
+  });
+
+  it("shows a workspace's secret by its name in what the hook printed", async () => {
+    setExtraCommandEnv(() => ({ DEPLOY_TOKEN: 'northwind-demo-1' }));
+    try {
+      const result = await runShellHookAction(shellHook('echo token northwind-demo-1 && echo bad northwind-demo-1 1>&2'), { projectRoot: tmp() });
+      expect(result).toMatchObject({ exitCode: 0, stdout: 'token [secret DEPLOY_TOKEN]', stderr: 'bad [secret DEPLOY_TOKEN]' });
+    } finally {
+      setExtraCommandEnv(null);
+    }
   });
 
   it('passes NEXGILE_* event context', async () => {

@@ -34,6 +34,7 @@ import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSyn
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCommandLauncher, type LaunchPlan } from '@nexgile/shared/sandbox/command-launcher'
+import { commandSecrets } from '@nexgile/shared/agent/secret-output'
 import type { ThreadRecord, ThreadSetup, ThreadWorktreeKept } from '@nexgile/shared/threads/types'
 import {
   MAX_BRANCH_ORDINAL,
@@ -398,13 +399,20 @@ export class ThreadWorktrees {
 
   /**
    * Runs the project's setup command once in a new worktree, through the shell, stopped after 5
-   * minutes. Its output (the tail) is kept for the thread's card.
+   * minutes. Its output (the tail) is kept for the thread's card, with the names of the workspace's and the project's
+   * secrets in place of their values.
    *
    * In the cloud runner a command launcher is set (RUN-16): the command then runs as it says (in
    * bubblewrap and `limit-run`, the worktree writable, with the environment it builds), and a launcher
    * that refuses fails the setup with its reason. The desktop sets none.
    */
-  runSetup(command: string, cwd: string, env: Record<string, string>, timeoutMs = THREAD_SETUP_TIMEOUT_MS): Promise<ThreadSetup> {
+  async runSetup(command: string, cwd: string, setupEnv: Record<string, string>, timeoutMs = THREAD_SETUP_TIMEOUT_MS): Promise<ThreadSetup> {
+    const { env, mask } = commandSecrets(setupEnv)
+    const setup = await this.launchSetup(command, cwd, env, timeoutMs)
+    return mask && setup.output ? { ...setup, output: mask(setup.output) } : setup
+  }
+
+  private launchSetup(command: string, cwd: string, env: Record<string, string>, timeoutMs: number): Promise<ThreadSetup> {
     const launcher = getCommandLauncher()
     if (!launcher) return this.spawnSetup(command, cwd, env, timeoutMs)
     const full: Record<string, string> = {}

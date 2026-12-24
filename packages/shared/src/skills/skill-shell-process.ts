@@ -18,6 +18,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { SKILL_SHELL_OUTPUT_MAX_CHARS, SKILL_SHELL_TIMEOUT_MS, type SkillShellRunResult } from './skill-shell.ts';
 import { getCommandLauncher, type LaunchPlan } from '../sandbox/command-launcher.ts';
 import { withoutDeniedEnv } from '../sandbox/command-env.ts';
+import { sessionSecretMask } from '../agent/secret-output.ts';
 import { SandboxUnavailableError } from '../sandbox/session-sandbox.ts';
 import { isSandboxForced } from '../sandbox/settings.ts';
 
@@ -161,9 +162,11 @@ export async function runSkillShellProcess(options: SkillShellProcessOptions): P
     }
   }
 
+  // What it printed goes into the prompt: secrets by their names
+  const mask = sessionSecretMask(options.env ?? process.env) ?? ((text: string) => text);
   return {
-    stdout: stdout.value(),
-    stderr: spawnError ? spawnError.message : stderr.value(),
+    stdout: mask(stdout.value()),
+    stderr: spawnError ? spawnError.message : mask(stderr.value()),
     ...(exitCode !== undefined ? { exitCode } : {}),
     ...(timedOut ? { timedOut: true } : {}),
   };

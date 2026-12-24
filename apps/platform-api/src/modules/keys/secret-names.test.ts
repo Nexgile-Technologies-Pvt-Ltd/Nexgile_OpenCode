@@ -108,5 +108,7 @@ describe('secret values', () => {
     // characters, not UTF-16 units: an emoji counts once and is not cut in half
     expect(valueHintOf(`${'x'.repeat(12)}ab😀c`)).toBe('ab😀c')
     expect(valueHintOf('😀'.repeat(15))).toBeNull()
+    // A key file: not the "----" (or the line break) every one of them ends with
+    expect(valueHintOf('-----BEGIN DEMO KEY-----\r\nMIIdemoLineOne0123\r\nMIIdemoLineTwo98a7\r\n-----END DEMO KEY-----\r\n')).toBe('98a7')
   })
 })

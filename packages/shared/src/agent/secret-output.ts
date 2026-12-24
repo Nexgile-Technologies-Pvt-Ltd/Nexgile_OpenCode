@@ -13,12 +13,15 @@
  * - This is against accidents. A command that wants to send a value somewhere can encode it first; what stops that is
  *   the network allow-list (RUN-09).
  *
+ * The same holds for what else a command's output reaches: a hook's answer, a skill's `!` command, a thread's setup, and
+ * the output of a project's Run and Run setup on its page (`commandSecrets`). A person's own terminal shows everything.
+ *
  * The names of the variables that are secret travel in `SECRET_ENV_NAMES_ENV` with the variables themselves.
  */
+import { SECRET_ENV_NAMES_ENV } from '../sandbox/command-env.ts'
 import { getExtraCommandEnv } from './extra-env.ts'
 
-/** Comma-separated names of the variables that hold secrets, in a session's `envOverrides` and the Pi subprocess. */
-export const SECRET_ENV_NAMES_ENV = 'NEXGILE_SECRET_ENV_NAMES'
+export { SECRET_ENV_NAMES_ENV }
 
 export type SecretMask = (text: string) => string
 
@@ -71,6 +74,12 @@ export function namedSecrets(env: Readonly<Record<string, string | undefined>> |
 /** The mask of a session: the workspace's secrets (the cloud's; none on the desktop) and the project's, from its `envOverrides`. */
 export function sessionSecretMask(envOverrides: Readonly<Record<string, string | undefined>> | undefined): SecretMask | null {
   return createSecretMask({ ...getExtraCommandEnv(), ...namedSecrets(envOverrides) })
+}
+
+/** The environment a command gets, without the list of its secrets, and the mask of what it prints. */
+export function commandSecrets<V extends string | undefined>(env: Readonly<Record<string, V>>): { env: Record<string, V>; mask: SecretMask | null } {
+  const { [SECRET_ENV_NAMES_ENV]: _names, ...rest } = env
+  return { env: rest as Record<string, V>, mask: sessionSecretMask(env) }
 }
 
 /** `value` with `mask` applied to every text in it, however deep; the same object when nothing changed. */

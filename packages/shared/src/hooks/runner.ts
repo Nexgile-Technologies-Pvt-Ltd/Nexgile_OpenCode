@@ -30,6 +30,7 @@ import { existsSync, statSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { buildHookEnvWith } from './contract.ts';
+import { sessionSecretMask } from '../agent/secret-output.ts';
 import { runHookCommand, serializeHookPayload, substituteFilePath, type HookCommandResult, type HookCommandSpec } from './engine.ts';
 import { hookRelativePath, matchesHookMatcher } from './matcher.ts';
 import { clampHookTimeout } from './schema.ts';
@@ -240,10 +241,12 @@ export async function runShellHookAction(hook: HookDefinition, ctx: HookRunConte
   if (result.timedOut) stderr = `${stderr}\nTimed out after ${timeoutMs / 1000}s`.trim();
   else if (result.aborted) stderr = `${stderr}\nCancelled`.trim();
   const exitCode = result.timedOut || result.aborted || result.error ? null : result.exitCode;
+  // What it printed reaches the agent and the Hooks panel: secrets by their names
+  const mask = sessionSecretMask(env) ?? ((text: string) => text);
   return {
     exitCode,
-    stdout: capOutput(result.stdout).trim(),
-    stderr,
+    stdout: mask(capOutput(result.stdout).trim()),
+    stderr: mask(stderr),
     timedOut: result.timedOut,
     durationMs: result.durationMs,
     blocked: exitCode !== 0,

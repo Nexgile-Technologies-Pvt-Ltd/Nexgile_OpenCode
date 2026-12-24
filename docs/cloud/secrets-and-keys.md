@@ -52,8 +52,8 @@ Because the associated data names the row, a ciphertext, IV and tag copied into 
 or another key version fails authentication (`secrets.integration.ts`, "Encryption"). Nothing else is secret in these
 tables: names, kinds, hints, times and key ids are metadata.
 
-`value_hint` is the last 4 characters of a value of at least 16 characters, and null for a shorter one, so a hint
-never gives away most of a short value.
+`value_hint` is the last 4 characters of a value of at least 16 characters (of a key file, those before its `-----END`
+line), and null for a shorter one, so a hint never gives away most of a short value.
 
 ## Configuration
 

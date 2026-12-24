@@ -125,7 +125,7 @@ describe('what commands get', () => {
   }
 
   it('variables plus the named secrets; reserved names and unnamed values are left out', () => {
-    expect(buildProjectEnv(config, { API_TOKEN: 's3cret', STRAY: 'x' })).toEqual({ NODE_ENV: 'development', API_TOKEN: 's3cret' })
+    expect(buildProjectEnv(config, { API_TOKEN: 's3cret', STRAY: 'x' })).toEqual({ NODE_ENV: 'development', API_TOKEN: 's3cret', NEXGILE_SECRET_ENV_NAMES: 'API_TOKEN' })
     expect(buildProjectEnv(null)).toEqual({})
   })
 
@@ -136,7 +136,7 @@ describe('what commands get', () => {
   it('reads the credential store only when the project has secrets', async () => {
     const store = fakeStore()
     await setProjectSecret(store, 'ws1', 'proj_1', 'API_TOKEN', 's3cret')
-    expect(await loadProjectEnv(store, 'ws1', config)).toEqual({ NODE_ENV: 'development', API_TOKEN: 's3cret' })
+    expect(await loadProjectEnv(store, 'ws1', config)).toEqual({ NODE_ENV: 'development', API_TOKEN: 's3cret', NEXGILE_SECRET_ENV_NAMES: 'API_TOKEN' })
     let reads = 0
     const counting = { ...store, get: async (id: CredentialId) => { reads++; return store.get(id) } }
     expect(await loadProjectEnv(counting, 'ws1', { id: 'p', environment: { variables: [{ name: 'A', value: '1' }] } })).toEqual({ A: '1' })

@@ -13,6 +13,7 @@
 
 import { endAtWideMark } from '../utils/written-address.ts';
 import type { CredentialId, StoredCredential } from '../credentials/types.ts';
+import { SECRET_ENV_NAMES_ENV } from '../sandbox/command-env.ts';
 import type { ProjectConfig, ProjectEnvironment, ProjectEnvironmentInput, ProjectEnvVariable } from './types.ts';
 
 /** A POSIX-style variable name: letters, digits and _, not starting with a digit. */
@@ -183,7 +184,8 @@ export async function deleteAllProjectSecrets(store: ProjectSecretStore, workspa
 /**
  * The variables a project's commands get: its variables and the secrets it names
  * (a stored value without a name in config.json is left out). Reserved names are
- * skipped, whatever the file says.
+ * skipped, whatever the file says. Which of them are secret stands in `SECRET_ENV_NAMES_ENV`:
+ * what starts a command takes that out and keeps their values out of its output.
  */
 export function buildProjectEnv(config: Pick<ProjectConfig, 'environment'> | null | undefined, secrets: Record<string, string> = {}): Record<string, string> {
   const env: Record<string, string> = {};
@@ -193,11 +195,15 @@ export function buildProjectEnv(config: Pick<ProjectConfig, 'environment'> | nul
       env[variable.name] = variable.value;
     }
   }
+  const secretNames: string[] = [];
   for (const name of environment?.secretNames ?? []) {
     if (typeof name !== 'string' || projectEnvNameProblem(name) !== null) continue;
     const key = Object.keys(secrets).find(k => sameName(k, name));
-    if (key !== undefined) env[name] = secrets[key]!;
+    if (key === undefined) continue;
+    env[name] = secrets[key]!;
+    secretNames.push(name);
   }
+  if (secretNames.length > 0) env[SECRET_ENV_NAMES_ENV] = secretNames.join(',');
   return env;
 }
 

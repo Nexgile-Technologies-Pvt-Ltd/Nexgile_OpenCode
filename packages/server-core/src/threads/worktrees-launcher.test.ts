@@ -50,6 +50,12 @@ posix('thread setup through the command launcher', () => {
     expect(Object.values(req.env).every(value => typeof value === 'string')).toBe(true)
   })
 
+  it("keeps a project secret's value out of the output of the setup, and its name list out of the command", async () => {
+    const env = { DB_PASSWORD: 'northwind-demo-2', NEXGILE_SECRET_ENV_NAMES: 'DB_PASSWORD' }
+    const result = await worktrees.runSetup('echo "password=$DB_PASSWORD names=[$NEXGILE_SECRET_ENV_NAMES]"', dir, env)
+    expect(result).toMatchObject({ state: 'done', output: 'password=[secret DB_PASSWORD] names=[]\n' })
+  })
+
   it('keeps the exit code, output and timeout handling for the launched process', async () => {
     setCommandLauncher(async (req) => ({ ...shellArgv(req), env: req.env }))
     const failed = await worktrees.runSetup('echo boom >&2; exit 3', dir, {})

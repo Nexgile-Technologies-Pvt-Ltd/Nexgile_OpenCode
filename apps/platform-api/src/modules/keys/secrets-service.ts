@@ -88,9 +88,12 @@ export function secretMeta(r: SecretRow): SecretMeta {
   }
 }
 
-/** The last 4 characters (code points) of a value of at least 16 characters; null otherwise. */
+/**
+ * The last 4 characters (code points) of a value of at least 16 characters; null otherwise. Of a key file, the last 4
+ * before its "-----END …-----" line, which is the same for every key.
+ */
 export function valueHintOf(value: string): string | null {
-  const chars = [...value]
+  const chars = [...value.trimEnd().replace(/\s*\n-----END [^\n]*-----$/, '')]
   return chars.length >= SECRET_HINT_MIN_LENGTH ? chars.slice(-4).join('') : null
 }
 

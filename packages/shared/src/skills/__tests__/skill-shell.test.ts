@@ -388,6 +388,12 @@ describe('runSkillShellProcess', () => {
     expect(result).toEqual({ stdout: `${dir}${eol}`, stderr: `oops${eol}`, exitCode: 3 });
   });
 
+  it("puts a secret's name in place of its value: the output goes into the prompt", async () => {
+    const env = { ...process.env, DB_PASSWORD: 'northwind-demo-2', NEXGILE_SECRET_ENV_NAMES: 'DB_PASSWORD' };
+    const result = await runSkillShellProcess({ command: 'echo password northwind-demo-2', cwd: dir, env });
+    expect(result.stdout.trim()).toBe('password [secret DB_PASSWORD]');
+  });
+
   it('gives the command no input', async () => {
     // `set /p` reads a line, as `cat` reads to the end: with input that never ends, both would wait
     const result = await runSkillShellProcess({ command: windows ? 'set /p line=& echo done' : 'cat; echo done', cwd: dir, timeoutMs: 5_000 });

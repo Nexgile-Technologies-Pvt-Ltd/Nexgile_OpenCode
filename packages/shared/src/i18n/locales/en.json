@@ -33239,7 +33239,7 @@
   "web.settings.secrets.back": "Back",
   "web.settings.secrets.caption": "Secrets of {{org}}",
   "web.settings.secrets.caption_personalSpace": "Secrets of your personal space",
-  "web.settings.secrets.changesHelp": "New commands pick up changes within about 30 seconds. Commands already running keep their original values.",
+  "web.settings.secrets.changesHelp": "New commands pick up changes within about 30 seconds. Commands already running keep their original values, and so do open terminals until you restart them.",
   "web.settings.secrets.changesTitle": "When changes take effect",
   "web.settings.secrets.checkFields": "Check the fields marked above.",
   "web.settings.secrets.columnActions": "Actions",
