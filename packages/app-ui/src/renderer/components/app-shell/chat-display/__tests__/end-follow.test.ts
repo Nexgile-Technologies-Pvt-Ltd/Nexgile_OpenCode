@@ -50,6 +50,19 @@ describe('EndFollow', () => {
     expect(end.follows).toBe(true)
   })
 
+  it('stays with the end when a row is replaced: the browser took the chat back while the row was gone (#1111)', () => {
+    const { at, end } = chat(1400)
+    end.scrolled(at)
+    at.scrollTop -= 111 // the chat without the row
+    at.scrollHeight -= 63 // the row that took its place is there again when the scroll event comes
+    end.scrolled(at)
+    expect(end.follows).toBe(true)
+    end.placed(at)
+    at.scrollTop -= 100 // nothing changed its height now: the person
+    end.scrolled(at)
+    expect(end.follows).toBe(false)
+  })
+
   it('leaves the end when the person scrolls up, also against the chat\'s own motion, and follows again back there', () => {
     const { at, end, to } = chat(1000)
     to(300)
