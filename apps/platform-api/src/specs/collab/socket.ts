@@ -115,7 +115,8 @@ export function collabSocketRoute(deps: CollabSocketDeps): WebSocketRoute<Collab
         return new Response(res.body, { status: 429, headers: res.headers })
       }
 
-      const [person] = await db.withOrg(orgId, (tx) => tx.named('specs.collab.person')<{ name: string | null }>`select display_name as name from users where id = ${t.userId}`, {
+      const [person] = await db.withOrg(orgId, (tx) => tx.named('specs.collab.person')<{ name: string | null; guest: boolean }>`
+        select display_name as name, not exists (select 1 from memberships m where m.org_id = ${orgId} and m.user_id = u.id) as guest from users u where u.id = ${t.userId}`, {
         name: 'specs.collab.person',
       })
       log.info('Collaboration socket opened', { event: 'specs.collab.upgrade', outcome: 'accepted', status: 101, access: t.access, org_id: orgId, ...ids })
@@ -126,7 +127,7 @@ export function collabSocketRoute(deps: CollabSocketDeps): WebSocketRoute<Collab
           userId: t.userId,
           sessionId: t.sessionId,
           access: t.access,
-          user: { id: t.userId, name: (person?.name ?? '').slice(0, 100) || 'Someone', color: colourOf(t.userId) },
+          user: { id: t.userId, name: (person?.name ?? '').slice(0, 100) || 'Someone', color: colourOf(t.userId), ...(person?.guest ? { guest: true as const } : {}) },
           refuse: null,
           conn: null,
         },

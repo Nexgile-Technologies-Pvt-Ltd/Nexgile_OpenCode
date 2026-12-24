@@ -31,7 +31,8 @@
  *   check reads the rights of the people connected when it starts (`beginRightsCheck`): a connection that joins while
  *   they are read keeps its access until the next read (the service reads again at once), and a read that ends after
  *   a newer one changes nothing.
- * - Awareness: the server sets each state's `user` from the session (id, display name, colour); a client may set
+ * - Awareness: the server sets each state's `user` from the session (id, display name, colour), and a guest reads
+ *   "Guest" in place of who another guest is; a client may set
  *   only the awareness ids it used first, and a state over 8 KB is dropped. Local changes go to the other
  *   instances (`publishAwareness`), theirs come in through `applyRemoteAwareness`.
  * - Unload 60 s after the last connection closes, after a last flush. A server change or a live read holds the room
@@ -76,7 +77,12 @@ export interface CollabUser {
   id: string
   name: string
   color: string
+  /** A guest of the organisation: another guest sees that somebody is here, not who (docs/specs/guests.md). */
+  guest?: true
 }
+
+/** What a guest is told of another guest in the same document. */
+const OTHER_GUEST = 'Guest'
 
 /** One socket on a room (socket.ts makes it from a Bun ServerWebSocket; tests make plain objects). */
 export interface CollabConnection {
@@ -290,6 +296,8 @@ export class Room {
   private readonly downgraded = new WeakSet<CollabConnection>()
   /** Awareness ids of people on other instances. */
   private readonly remoteAwareness = new Set<number>()
+  /** The ids that stand for guests towards other guests. */
+  private readonly unnamedGuests = new Map<string, string>()
   /** Rights checks started (`beginRightsCheck`), and the newest one applied: an older read that ends later is not applied. */
   private rightsChecks = 0
   private rightsApplied = 0
@@ -384,7 +392,7 @@ export class Room {
     this.conns.add(conn)
     conn.send(conn.access === 'write' ? encodeAccess('write', 'granted') : encodeAccess('read-only', conn.readReason))
     conn.send(encodeSyncStep1(this.doc))
-    if (this.awareness.states.size > 0) conn.send(encodeAwareness(encodeAwarenessUpdate(this.awareness, [...this.awareness.states.keys()])))
+    if (this.awareness.states.size > 0) conn.send(this.awarenessFor(conn))
   }
 
   leave(conn: CollabConnection): void {
@@ -438,7 +446,7 @@ export class Room {
         this.receiveAwareness(conn, msg.update)
         return
       case 'query-awareness':
-        conn.send(encodeAwareness(encodeAwarenessUpdate(this.awareness, [...this.awareness.states.keys()])))
+        conn.send(this.awarenessFor(conn))
         return
       case 'malformed':
         this.reject(conn, 'malformed', CLOSE.schema, msg.reason)
@@ -544,7 +552,7 @@ export class Room {
     const ids = [...change.added, ...change.updated, ...change.removed]
     if (ids.length === 0) return
     const frame = encodeAwareness(encodeAwarenessUpdate(this.awareness, ids))
-    for (const c of this.conns) if (c !== origin && !c.closed) c.send(frame)
+    for (const c of this.conns) if (c !== origin && !c.closed) c.send(c.user.guest ? this.awarenessFor(c, ids) : frame)
     if (origin === 'remote') {
       for (const id of change.added) this.remoteAwareness.add(id)
       for (const id of change.removed) this.remoteAwareness.delete(id)
@@ -553,6 +561,27 @@ export class Room {
     for (const id of change.removed) this.remoteAwareness.delete(id)
     // states of other instances time out on each instance by themselves
     if (origin !== 'timeout') this.host.publishAwareness?.(this, ids)
+  }
+
+  /** Who is here, as this connection may know it: a guest does not learn who the other guests are. */
+  private awarenessFor(conn: CollabConnection, ids: readonly number[] = [...this.awareness.states.keys()]): Uint8Array {
+    if (!conn.user.guest) return encodeAwareness(encodeAwarenessUpdate(this.awareness, [...ids]))
+    return encodeAwareness(
+      encodeAwarenessEntries(
+        ids.map((clientId) => {
+          const state = (this.awareness.states.get(clientId) ?? null) as Record<string, unknown> | null
+          const user = state?.user as CollabUser | undefined
+          return { clientId, clock: this.awareness.meta.get(clientId)?.clock ?? 0, state: user?.guest && user.id !== conn.userId ? { ...state, user: this.unnamed(user) } : state }
+        }),
+      ),
+    )
+  }
+
+  /** Another guest without a name; the same person keeps one id in this room, so two tabs still count as one. */
+  private unnamed(user: CollabUser): CollabUser {
+    let id = this.unnamedGuests.get(user.id)
+    if (!id) this.unnamedGuests.set(user.id, (id = crypto.randomUUID()))
+    return { id, name: OTHER_GUEST, color: user.color, guest: true }
   }
 
   /** An awareness update of another instance's connections (fan-out). */

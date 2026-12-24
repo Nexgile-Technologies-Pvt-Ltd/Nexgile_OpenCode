@@ -29,6 +29,7 @@ questions, so nobody is asked to extend or to confirm it.
 Such a guest never changes the text, and never sees the project, the other documents of a spec they were given one document
 of, who else is a guest, the versions, the activity, work items, tests, files, chats or anything of the organisation's
 settings. Asking for something that is not theirs is answered as if it did not exist, whether it exists or not.
+Whoever has the document open is shown above it; there another guest is only **Guest**, without a name.
 
 When the system of the project [was switched off](close-old-system.md#close-it), every guest is a Viewer.
 

@@ -157,6 +157,46 @@ describe('a room', () => {
     sw.destroy()
   })
 
+  test('awareness: a guest sees that another guest is here, not who; members see everybody', () => {
+    const { room, join } = world()
+    const member = join(conn('member'))
+    const ada = join(conn('ada', 'read', true))
+    /** What each person was told last of whom, by the sender's client id. */
+    const told = (to: ReturnType<typeof conn>, clientId: number) => {
+      for (const frame of to.frames.toReversed()) {
+        const d = decoding.createDecoder(frame)
+        if (decoding.readVarUint(d) !== SPECS_COLLAB_MESSAGE.awareness) continue
+        const entry = decodeAwareness(decoding.readVarUint8Array(d))?.find((e) => e.clientId === clientId)
+        if (entry) return entry.state as { user: { id: string; name: string }; cursor: unknown } | null
+      }
+      return undefined
+    }
+    const show = (from: ReturnType<typeof conn>) => {
+      const aw = new Awareness(from.doc)
+      aw.setLocalState({ cursor: { anchor: 1 } })
+      room.receive(from, awarenessMsg(encodeAwarenessUpdate(aw, [from.doc.clientID])))
+      aw.destroy()
+    }
+    show(member)
+    show(ada)
+    const ben = join(conn('ben', 'read', true))
+    show(ben)
+    // told on joining, on a change, and when asked again
+    expect(told(ben, ada.doc.clientID)).toMatchObject({ user: { name: 'Guest' }, cursor: { anchor: 1 } })
+    expect(told(ada, ben.doc.clientID)).toMatchObject({ user: { name: 'Guest' } })
+    ben.frames.length = 0
+    room.receive(ben, msg((e) => encoding.writeVarUint(e, SPECS_COLLAB_MESSAGE.queryAwareness)))
+    expect(told(ben, ada.doc.clientID)).toMatchObject({ user: { name: 'Guest' } })
+    expect(JSON.stringify([told(ben, ada.doc.clientID), told(ada, ben.doc.clientID)])).not.toMatch(/ada|ben/)
+    // themselves and the members they see, and a member sees both guests
+    expect(told(ben, ben.doc.clientID)?.user.name).toBe('Person ben')
+    expect(told(ben, member.doc.clientID)?.user.name).toBe('Person member')
+    expect([told(member, ada.doc.clientID)?.user.name, told(member, ben.doc.clientID)?.user.name]).toEqual(['Person ada', 'Person ben'])
+    // a guest who leaves is gone for the other one too
+    room.leave(ada)
+    expect(told(ben, ada.doc.clientID)).toBeNull()
+  })
+
   test('an approved document: nothing is stored, senders get read-only (locked), everyone closes with 4409', async () => {
     const { room, storage, join, unloaded } = world({ groupCommitMs: 60_000 })
     const a = join(conn('a'))

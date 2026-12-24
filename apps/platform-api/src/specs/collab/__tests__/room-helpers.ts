@@ -52,7 +52,7 @@ export interface TestConn extends CollabConnection {
 }
 
 let seq = 0
-export function conn(user: string, access: 'write' | 'read' = 'write'): TestConn {
+export function conn(user: string, access: 'write' | 'read' = 'write', guest = false): TestConn {
   const doc = new Y.Doc()
   const c: TestConn = {
     id: ++seq,
@@ -60,7 +60,7 @@ export function conn(user: string, access: 'write' | 'read' = 'write'): TestConn
     sessionId: `s-${user}`,
     access,
     readReason: 'role',
-    user: { id: user, name: `Person ${user}`, color: '#2563eb' },
+    user: { id: user, name: `Person ${user}`, color: '#2563eb', ...(guest ? { guest: true as const } : {}) },
     bucket: new TokenBucket(60, 200, 0),
     lastMessageAt: 0,
     awarenessIds: new Set(),
