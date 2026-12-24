@@ -42,6 +42,19 @@ describe('limitsOfRule', () => {
     expect(values('Interest is the balance times the rate divided by 1200, in 1300-B-WRITE-TX.')).toEqual(['1199 1200 1201']);
   });
 
+  test('codes of an answer, ports and dates in words are no limits, wherever the rule names them', () => {
+    // the code is named once, then only its number stands before the message
+    expect(values('It requires inDate (HTTP 400 "Please specify inDate") and hotelId (400 "Please specify hotelId"), and else 400.')).toEqual([]);
+    expect(values('A wrong key is refused (403 “No access”) after 3 tries.')).toEqual(['2 3 4']);
+    expect(values('The program exits with code 1 after 1 minute.')).toEqual(['0 1 2']);
+    expect(values('Services run for frontend (port 5000), geo (8083) and rate (8084), with 2 copies each.')).toEqual(['1 2 3']);
+    expect(values('The container has ports 8300, 8500 and 53/UDP.')).toEqual([]);
+    expect(values('A TLS 1.3 cipher suite sets the version 1.3, and at most 2 suites are named.')).toEqual(['1 2 3']);
+    expect(values('A user may open ports from 8000.')).toEqual(['7999 8000 8001']);
+    expect(values('The time counts from 1 January 2018 UTC in 63 bits, and ended on March 3, 2024.')).toEqual(['62 63 64']);
+    expect(values('Seit dem 3. März 2024 gelten 14 Tage.')).toEqual(['13 14 15']);
+  });
+
   test('ids, dates, times, versions and places in a row are no limits', () => {
     expect(values('REQ-SHOP-003 holds since 2026-12-31 at 10:30 in version 1.2.3, for the 3rd H2O.')).toEqual([]);
     expect(values('')).toEqual([]);

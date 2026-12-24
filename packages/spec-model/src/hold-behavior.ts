@@ -27,7 +27,18 @@ const NUMBER = String.raw`(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?:\.\d{3})+(?:
 const NUMBERS = new RegExp(String.raw`(?<![\p{L}\p{N}_#]|[\p{L}\p{N}][-./:,])[-−]?${NUMBER}(?![\p{N}_]|[-/:]\d|[.,]\d|st\b|nd\b|rd\b|th\b)`, 'gu');
 
 /** Words before a number that is a name and no amount: `exits with code 1`, `answers HTTP 404`, `port 5432`. */
-const NAMED = /\b(?:codes?|exit|status(?:es)?|HTTP|error|port|signal|SQLSTATE)\s*$/iu;
+const NAMED = /\b(?:codes?|exit|status(?:es)?|HTTP|error|ports?|signal|SQLSTATE|versions?|TLS|SSL)\s*$/iu;
+/** The message of an answer behind its code: `400 "Please specify a hotel"`. */
+const MESSAGE_AFTER = /^\s?["“„«]/u;
+/** A rule about ports names them in lists and in brackets too: `ports 8300, 8400 and 53/UDP`, `geo (8083)`. */
+const ABOUT_PORTS = /\bports?\b/iu;
+const isPort = (number: string, after: string): boolean => /^\/(?:UDP|TCP)\b/iu.test(after) || (/^\d{4,5}$/.test(number) && Number(number) >= 1024 && Number(number) <= 65_535);
+
+const MONTHS =
+  'January|February|March|April|May|June|July|August|September|October|November|December|Januar|Februar|März|Mai|Juni|Juli|Oktober|Dezember|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre';
+/** `1 January 2018`, `3. März`, `March 3, 2018`: the day and the year of a date in words. */
+const DAY_BEFORE_MONTH = new RegExp(String.raw`^\.?\s(?:${MONTHS})\b`, 'u');
+const AFTER_MONTH = new RegExp(String.raw`\b(?:${MONTHS})\s(?:\d{1,2},?\s)?$`, 'u');
 
 const CODES = 'AED|ARS|AUD|BRL|CAD|CHF|CLP|CNY|COP|CZK|DKK|EGP|EUR|GBP|HKD|HUF|IDR|ILS|INR|JPY|KRW|MXN|MYR|NGN|NOK|NZD|PHP|PLN|RON|SAR|SEK|SGD|THB|TRY|TWD|UAH|USD|VND|ZAR';
 /** What makes a number a part of a name or a code: a paragraph of a program (`1400-COMPUTE-FEES`), a code (`type 01`), a generation (`(+1)`). */
@@ -64,19 +75,23 @@ interface Found {
 
 function numbersIn(text: string): Found[] {
   const out: Found[] = [];
+  const isAboutPorts = ABOUT_PORTS.test(text);
+  // "HTTP 400 … when missing, hotelId (400 …)": what was a code once is that code in the whole rule. A short one is not:
+  // "exits with code 1 after 1 minute"
+  const codes = new Set([...text.matchAll(NUMBERS)].filter((m) => /^\d{3,}$/.test(m[0]) && NAMED.test(text.slice(0, m.index))).map((m) => m[0]));
   for (const m of text.matchAll(NUMBERS)) {
     const from = m.index;
     const to = from + m[0].length;
     if (m[0].replace(/\D/g, '').length > MAX_DIGITS) continue;
     const before = text.slice(0, from);
     const after = text.slice(to);
-    if (isNameOrCode(m[0], before, after)) continue;
+    if (isNameOrCode(m[0], before, after) || DAY_BEFORE_MONTH.test(after) || AFTER_MONTH.test(before)) continue;
     const last = out.at(-1);
     const coin = MONEY_BEFORE.exec(before)?.[0] ?? MONEY_AFTER.exec(after)?.[0];
     const inRange = last !== undefined && RANGE.test(text.slice(last.to, from)) && text.slice(last.to, from).length <= 20;
     if (inRange && !last.isLimit) last.isLimit = true;
     const isLimit = inRange || BEFORE.test(before) || AFTER.test(after);
-    if (!isLimit && NAMED.test(before)) continue;
+    if (!isLimit && (NAMED.test(before) || codes.has(m[0]) || (/^[1-5]\d\d$/.test(m[0]) && MESSAGE_AFTER.test(after)) || (isAboutPorts && isPort(m[0], after)))) continue;
     out.push({ from, to, number: m[0], isMoney: coin !== undefined, isWhole: coin !== undefined && WHOLE_MONEY.test(coin), isLimit });
   }
   // "between 1 and 10 EUR": the coin is said once
