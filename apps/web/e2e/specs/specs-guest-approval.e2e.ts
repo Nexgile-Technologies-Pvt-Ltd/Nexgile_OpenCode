@@ -242,6 +242,14 @@ test('a customer approves one document: invited from the Share dialog, four step
   }
   expect([...seen]).toContain(sharedPath(team.orgSlug, documentId))
   expect(guest.refused).toEqual([])
+
+  // the email is the only address they have of the document: its link, opened once more, is over and says where theirs is
+  guest.consoleGuard.allow(/status of 4(04|10)/)
+  await page.goto(link!)
+  await expect(page.getByText(en('web.guest.invite.noLongerValid'))).toBeVisible()
+  await page.locator('[data-guest-shared-already] a').click()
+  await expect(page).toHaveURL(`${stack.web}${sharedPath(team.orgSlug)}`)
+  await expect(page.locator(`a[href="${sharedPath(team.orgSlug, documentId)}"]`)).toBeVisible()
 })
 
 test("an Admin ends a guest's access on the Guests page: the open document closes within seconds and says so; addresses of the organisation answer as if it did not exist", async ({ browser, specsTeam }) => {

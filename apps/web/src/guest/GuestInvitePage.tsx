@@ -8,6 +8,8 @@
  * - Signed in already when the link was opened: it says who invites, as what and until when, with the message, and
  *   waits for **Open**: a link alone accepts nothing.
  * - For another address it names the one signed in with and offers to change the account; it never accepts then.
+ * - A link that was used once opens nothing again. Someone who comes back through the email, the only address a guest
+ *   has of the document, is shown the way to what the organisations share with them (`SharedAlready`).
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -26,10 +28,11 @@ import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { sessionStore, useSession } from '../shell/session'
 import { AcceptScreen, SessionErrorScreen } from '../shell/SignedInRoute'
+import { ShellLink } from '../specs/components/parts'
 import { projectPath } from '../specs/paths'
 import { useShellTitle } from '../shell/titles'
 import { GUEST_MAY_KEYS, guestInviteRefusal, guestInviteTitleKey, lastDay } from './model'
-import { guestOrgs } from './orgs'
+import { guestOrgs, useGuestOrgs, type GuestOrg } from './orgs'
 import { GUEST_INVITE_PATH, guestDocumentPath, guestHomePath, guestQuestionsPath } from './paths'
 import { setGuestWelcome } from './welcome'
 
@@ -61,6 +64,9 @@ export default function GuestInvitePage() {
   const [leaving, setLeaving] = useState(false)
   const running = useRef(false)
   const wellFormed = token !== null && isInvitationToken(token)
+  // a used link: what it gave is still theirs
+  const usedLink = (look.status === 'failed' && look.problem.kind === 'noLongerValid') || refusal?.kind === 'noLongerValid'
+  const shared = useGuestOrgs(state === 'signed-in' && usedLink)
 
   // Another invitation's link opened in this tab: that one from here on
   useFragmentLinks(() => {
@@ -161,6 +167,7 @@ export default function GuestInvitePage() {
       <PageColumn>
         {title}
         <Notice>{words(look.problem)}</Notice>
+        {usedLink && <SharedAlready orgs={shared.items} />}
         {look.problem.kind !== 'noLongerValid' && look.problem.kind !== 'malformed' && (
           <div>
             <SecondaryButton onClick={() => setRound(n => n + 1)}>{t('web.shell.retry')}</SecondaryButton>
@@ -201,6 +208,7 @@ export default function GuestInvitePage() {
           )}
           {invitation.message && <InvitationMessage from={invitation.inviterName} message={invitation.message} />}
           {refusal && <Notice>{words(refusal)}</Notice>}
+          {usedLink && <SharedAlready orgs={shared.items} />}
           {!over && (
             <div>
               <PrimaryButton onClick={() => void open(invitation)} disabled={opening} aria-disabled={opening} data-guest-open="">
@@ -211,6 +219,29 @@ export default function GuestInvitePage() {
         </>
       )}
     </PageColumn>
+  )
+}
+
+/**
+ * Under a link that no longer works: where the signed-in person finds what is shared with them. The email is the only
+ * address a guest has, so they open its link again, and it was good for one use. Nothing for someone who is no guest.
+ */
+export function SharedAlready({ orgs }: { orgs: readonly GuestOrg[] }) {
+  const { t } = useTranslation()
+  if (orgs.length === 0) return null
+  return (
+    <div className="flex flex-col gap-2 text-label" data-guest-shared-already={orgs.length}>
+      <p>{t('web.guest.invite.sharedAlready')}</p>
+      <ul className="flex flex-col gap-1">
+        {orgs.map(org => (
+          <li key={org.orgId} className="min-w-0 break-words">
+            <ShellLink href={guestHomePath(org.slug)} className="font-medium underline underline-offset-2" data-guest-home-link="">
+              {t('web.guest.home.link', { org: org.name })}
+            </ShellLink>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 

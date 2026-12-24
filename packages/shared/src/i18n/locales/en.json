@@ -30323,6 +30323,7 @@
   "web.guest.invite.open": "Open",
   "web.guest.invite.opening": "Opening",
   "web.guest.invite.questionsTitle": "Questions for you",
+  "web.guest.invite.sharedAlready": "If you opened it before, what was shared with you is still here:",
   "web.guest.invite.signInHint": "Somebody shared work with you. Sign in with the email address the invitation came to, and it opens. It costs you nothing.",
   "web.guest.invite.title": "A document was shared with you",
   "web.guest.invite.titleAny": "Something was shared with you",

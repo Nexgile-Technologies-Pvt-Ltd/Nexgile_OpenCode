@@ -11,7 +11,7 @@ import { guestSlugHere } from '../../shell/product-area'
 import type { SessionSnapshot } from '../../shell/session'
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
 import { DocumentList } from '../GuestHomePage'
-import { guestProblemKey, takeGuestToken } from '../GuestInvitePage'
+import { guestProblemKey, SharedAlready, takeGuestToken } from '../GuestInvitePage'
 import { GuestSigning, sendBackKeys } from '../GuestSigning'
 import { blockedKey, guestApprovalProblem, guestInviteRefusal, guestInviteTitleKey, lastDay, LIST_STATE_KEYS, splitDocuments } from '../model'
 import { guestItemLink, guestNotificationLink } from '../notification-link'
@@ -227,6 +227,20 @@ describe('the approval panel', () => {
     const html = panel({ phase: 'design', contracts: [{ documentId: id(30), name: 'orders.yaml', revision: 2 }] })
     expect(html).toContain(`href="/shared/acme/${id(30)}"`)
     expect(textOf(html)).toContain('orders.yaml')
+  })
+})
+
+describe('a link that was used', () => {
+  test('leads the guest who opens it again to what each organisation shares with them; a name is text', () => {
+    const html = render(<SharedAlready orgs={[ACME, { ...GLOBEX, name: '<img src=x onerror=alert(1)>' }]} />)
+    expect(textOf(html)).toContain(en('web.guest.invite.sharedAlready'))
+    expect([...html.matchAll(/href="([^"]+)"/g)].map(match => match[1])).toEqual([guestHomePath('acme'), guestHomePath('globex')])
+    expect(textOf(html)).toContain(en('web.guest.home.link').replace('{{org}}', 'Acme'))
+    expect(html).not.toContain('<img')
+  })
+
+  test('says nothing more to someone who is nobody\'s guest', () => {
+    expect(render(<SharedAlready orgs={[]} />)).toBe('')
   })
 })
 

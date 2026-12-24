@@ -171,7 +171,8 @@ Open the link in the email and sign in with the address it was sent to, or make 
 most: the link, your address, the code from a second email, and the legal documents the first time. You land on the
 document: its text, its comments beside it, and what you can do with it at the top. It works on a phone too. If your
 access ends while the document is open, the page says so within a few seconds. **Shared with you** lists all you were
-given by that organisation; what waits for you is first. You get an email when somebody mentions you, asks for your
+given by that organisation; what waits for you is first. The link of the email works once: opened again it says so, and
+leads you to **Shared with you**. You get an email when somebody mentions you, asks for your
 approval or gives you another document, and can turn each kind off. Being a guest costs nothing, and changes nothing
 about an organisation of your own.
 
