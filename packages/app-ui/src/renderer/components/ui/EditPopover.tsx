@@ -15,7 +15,11 @@ import { GripHorizontal } from 'lucide-react'
 import { motion, AnimatePresence } from 'motion/react' // motion used for backdrop only
 import { Popover, PopoverTrigger, PopoverContent } from './popover'
 import { Button } from './button'
+import { EDIT_CHANNELS, type EditContextKey } from './edit-channels'
+export type { EditContextKey } from './edit-channels'
 import { cn } from '@/lib/utils'
+import { useRoleAllows } from '@/host'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { navigate, routes } from '@/lib/navigate'
 import { usePlatform } from '@nexgile/ui'
 import type { ContentBadge, Session, CreateSessionOptions } from '../../../shared/types'
@@ -56,7 +60,7 @@ export interface EditContext {
  * Instead, use getEditConfig() exported from this file.
  *
  * To add a new edit context:
- * 1. Add a new key to EditContextKey type
+ * 1. Add a new key to EditContextKey (edit-channels.ts), with the channel that makes the change by hand
  * 2. Add the config to EDIT_CONFIGS
  * 3. Use via getEditConfig(key, location)
  *
@@ -65,32 +69,6 @@ export interface EditContext {
  * - Consistent messaging to the agent
  * - Easy updates when context format changes
  * ============================================================================ */
-
-/** Available edit context keys - add new ones here */
-export type EditContextKey =
-  | 'workspace-permissions'
-  | 'default-permissions'
-  | 'skill-instructions'
-  | 'skill-metadata'
-  | 'source-guide'
-  | 'source-config'
-  | 'source-permissions'
-  | 'source-tool-permissions'
-  | 'preferences-notes'
-  | 'add-source'
-  | 'add-source-api'   // Filter-specific: user is viewing APIs
-  | 'add-source-mcp'   // Filter-specific: user is viewing MCPs
-  | 'add-source-local' // Filter-specific: user is viewing Local Folders
-  | 'add-skill'
-  | 'add-plugin'
-  | 'edit-plugin'
-  | 'edit-statuses'
-  | 'edit-labels'
-  | 'edit-auto-rules'
-  | 'add-label'
-  | 'edit-views'
-  | 'edit-tool-icons'
-  | 'automation-config'
 
 /**
  * Full edit configuration including context for agent and example for UI.
@@ -117,6 +95,8 @@ export interface EditConfig {
   systemPromptPreset?: 'default' | 'mini'
   /** When true, executes inline within the popover instead of opening a new window */
   inlineExecution?: boolean
+  /** The channel whose lowest role the edit needs (`EDIT_CHANNELS`, filled in by `getEditConfig`) */
+  channel?: string
 }
 
 /**
@@ -620,6 +600,7 @@ export function getEditConfig(key: EditContextKey, location: string): EditConfig
   // context.label remains in English for agent prompts; displayLabel is used in UI
   return {
     ...config,
+    channel: EDIT_CHANNELS[key],
     displayLabel: config.displayLabelKey ? i18n.t(config.displayLabelKey) : config.context.label,
     example: config.exampleKey ? i18n.t(config.exampleKey) : config.example,
     overridePlaceholder: config.overridePlaceholderKey ? i18n.t(config.overridePlaceholderKey) : config.overridePlaceholder,
@@ -694,6 +675,8 @@ export interface EditPopoverProps {
    * opening a new window. Best for quick config edits with mini agents.
    */
   inlineExecution?: boolean
+  /** Nothing is shown to a person whose role in the workspace may not call this channel (default: start a chat) */
+  channel?: string
 }
 
 /**
@@ -774,8 +757,10 @@ export function EditPopover({
   modal = false,
   defaultValue = '',
   inlineExecution = false,
+  channel = RPC_CHANNELS.sessions.CREATE,
 }: EditPopoverProps) {
   const { t } = useTranslation()
+  const mayEdit = useRoleAllows(channel)
   const { onOpenFile, onOpenUrl } = usePlatform()
   const workspace = useActiveWorkspace()
 
@@ -1039,6 +1024,8 @@ export function EditPopover({
     }))
     setOpen(false)
   }, [context, displayLabel, workingDirectory, model, systemPromptPreset, permissionMode, setOpen])
+
+  if (!mayEdit) return null
 
   return (
     <>
