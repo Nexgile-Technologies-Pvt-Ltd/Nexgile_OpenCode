@@ -199,7 +199,10 @@ export function formatVolatileGitDeveloperContext(
 }
 
 function runGit(cwd: string, args: string[]): string | null {
-  const result = spawnSync('git', ['-c', 'core.quotePath=false', '-C', cwd, ...args], {
+  // --no-optional-locks: this runs before each message and is stopped after GIT_TIMEOUT_MS. A `git status` holds
+  // index.lock while it looks for untracked files; one stopped there can leave the lock, and it makes a commit that
+  // runs at the same moment fail.
+  const result = spawnSync('git', ['--no-optional-locks', '-c', 'core.quotePath=false', '-C', cwd, ...args], {
     encoding: 'utf8',
     timeout: GIT_TIMEOUT_MS,
     maxBuffer: 128 * 1024,

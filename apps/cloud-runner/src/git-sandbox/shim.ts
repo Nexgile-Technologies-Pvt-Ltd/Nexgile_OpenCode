@@ -10,7 +10,9 @@
  * - `git-client.mjs`: sends `{ argv, cwd, env }` to the runner's plan socket, then runs what the answer says (the
  *   real Git, or the launcher's `limit-run … bwrap … -- <real git> <argv>`) in the original folder with this process's
  *   stdin, stdout and stderr, passes SIGINT, SIGTERM, SIGHUP and SIGQUIT on, and exits with the command's code
- *   (128 + the signal's number when a signal ended it).
+ *   (128 + the signal's number when a signal ended it). In the sandbox the signal goes to Git itself: bubblewrap ends
+ *   at once with a signal of its own and takes its processes with it, so a Git that was stopped (a time limit) had no
+ *   time to remove its `index.lock`, and every later commit in that checkout failed.
  *
  * It fails closed: no socket, no answer within 30 s, an answer it cannot read or a refusal prints one `fatal:` line
  * and exits 128, and Git never runs outside the sandbox. The socket path, the real Git and the runtime are written
@@ -20,6 +22,8 @@
 export const SHIM_CWD_ENV = 'NEXGILE_GIT_SHIM_CWD'
 /** How long the client waits for the runner's answer. */
 export const PLAN_TIMEOUT_MS = 30_000
+/** How long a Git that got a signal has to remove its lock files before the sandbox is ended, too. */
+export const GIT_CLEANUP_MS = 2_000
 /**
  * `git --nexgile-shim-probe` (alone) prints the client's socket path and exits 0 without asking the runner: how the
  * runner checks, at start, that a synchronous spawn of `git` from its own process finds this shim (`probeSyncGit`).
@@ -53,6 +57,7 @@ export function shimScript(opts: { dir: string; runtime: string }): string {
 export function clientSource(opts: { socketPath: string; realGit: string }): string {
   return `// RUN-21: the cloud runner's Git client (apps/cloud-runner/src/git-sandbox/shim.ts). Written at start.
 import { spawn } from 'node:child_process'
+import { readdirSync, readFileSync } from 'node:fs'
 
 const SOCKET = ${JSON.stringify(opts.socketPath)}
 const REAL_GIT = ${JSON.stringify(opts.realGit)}
@@ -121,7 +126,40 @@ if (answer.mode === 'direct') {
 }
 
 const child = spawn(file, args, { cwd, env: childEnv, stdio: 'inherit' })
-for (const signal of Object.keys(SIGNALS)) process.on(signal, () => { try { child.kill(signal) } catch {} })
+
+// The Git the sandbox's launcher runs (the topmost one, not what that Git started)
+function gitBelow(launcher) {
+  const below = new Map()
+  for (const entry of readdirSync('/proc')) {
+    if (!/^[0-9]+$/.test(entry)) continue
+    try {
+      // "pid (name) state parent …": a name may hold spaces and brackets
+      const stat = readFileSync('/proc/' + entry + '/stat', 'latin1')
+      const end = stat.lastIndexOf(')')
+      const parent = Number(stat.slice(end + 2).split(' ')[1])
+      below.set(parent, [...(below.get(parent) ?? []), { pid: Number(entry), name: stat.slice(stat.indexOf('(') + 1, end) }])
+    } catch {}
+  }
+  let level = below.get(launcher) ?? []
+  while (level.length > 0) {
+    const git = level.find(p => p.name === 'git')
+    if (git) return git.pid
+    level = level.flatMap(p => below.get(p.pid) ?? [])
+  }
+  return null
+}
+
+let passed = false
+function pass(signal) {
+  const end = () => { try { child.kill(signal) } catch {} }
+  let git = null
+  if (answer.mode === 'sandbox' && !passed) try { git = gitBelow(child.pid) } catch {}
+  passed = true
+  if (git === null) return end()
+  try { process.kill(git, signal) } catch { return end() }
+  setTimeout(end, ${GIT_CLEANUP_MS}).unref()
+}
+for (const signal of Object.keys(SIGNALS)) process.on(signal, () => pass(signal))
 child.on('error', (error) => fatal('Git could not start: ' + (error && error.code ? error.code : 'error')))
 child.on('exit', (code, signal) => process.exit(signal ? 128 + (SIGNALS[signal] ?? 9) : (code ?? 128)))
 `

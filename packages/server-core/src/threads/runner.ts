@@ -3715,7 +3715,7 @@ export class ThreadRunner {
       for (const place of places) {
         if (!existsSync(place.worktree)) continue
         if (!options.unpushed) {
-          const dirty = await gitText(place.worktree, ['status', '--porcelain']).then(text => text.trim().length > 0, () => false)
+          const dirty = await gitText(place.worktree, ['--no-optional-locks', 'status', '--porcelain']).then(text => text.trim().length > 0, () => false)
           if (dirty) {
             kept.push(place.worktree)
             continue

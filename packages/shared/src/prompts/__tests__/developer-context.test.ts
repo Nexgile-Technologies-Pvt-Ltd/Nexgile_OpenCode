@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import * as fs from 'node:fs';
-import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -137,6 +137,21 @@ describe('git developer context', () => {
     } finally {
       readdir.mockRestore();
     }
+  });
+
+  it('never takes the index lock: a commit that runs at the same moment does not fail, and a status that is stopped leaves no lock', () => {
+    const { root } = createGitFixture();
+    const git = (...args: string[]) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8' });
+    git('add', '-A');
+    git('commit', '-q', '-m', 'one');
+    // The same text written again: a plain `git status` takes index.lock to note the file's new time
+    utimesSync(join(root, 'CLAUDE.md'), new Date(2020, 0, 1), new Date(2020, 0, 1));
+    const index = join(root, '.git', 'index');
+    const before = readFileSync(index);
+    expect(collectGitDeveloperContext(root)?.worktreeState).toBe('clean');
+    expect(readFileSync(index).equals(before)).toBe(true);
+    git('status');
+    expect(readFileSync(index).equals(before)).toBe(false);
   });
 });
 

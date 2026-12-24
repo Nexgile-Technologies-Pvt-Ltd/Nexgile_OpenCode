@@ -76,7 +76,7 @@ export interface LocalStatus {
 }
 
 export async function localStatus(dir: string, prHeadOid: string | null): Promise<LocalStatus> {
-  const porcelain = await runGit(dir, ['status', '--porcelain=v1', '--untracked-files=normal'])
+  const porcelain = await runGit(dir, ['--no-optional-locks', 'status', '--porcelain=v1', '--untracked-files=normal'])
   let ahead: string | null = null
   // The PR head is exact; when it isn't in the local object store (not fetched), compare with the
   // remote-tracking branch instead

@@ -327,10 +327,13 @@ describe.skipIf(NOT_ON_WINDOWS)('the plan socket and the shim (a stand-in launch
   const outcomes: GitCallOutcome[] = []
   const launches: LaunchRequest[] = []
   let refuse = false
+  let asBubblewrap = false
   // Runs the real Git as it is, with a marker variable: the launcher's plan is what the shim runs
   const launch: CommandLauncher = async (req) => {
     launches.push(req)
     if (refuse) throw new Error('bubblewrap cannot start a sandbox here')
+    // As bubblewrap with a process namespace of its own: a signal ends it, and the kernel then kills what it ran
+    if (asBubblewrap) return { file: '/bin/sh', args: ['-c', '"$@" & c=$!; trap "kill -9 $c; exit 143" TERM; wait $c', 'launcher', req.command, ...(req.args ?? [])], env: req.env }
     return { file: req.command, args: req.args ?? [], env: { ...req.env, RUN21_PLANNED: '1' } }
   }
   let repo: string
@@ -346,6 +349,7 @@ describe.skipIf(NOT_ON_WINDOWS)('the plan socket and the shim (a stand-in launch
   })
   afterEach(() => {
     refuse = false
+    asBubblewrap = false
   })
 
   it('makes its folder 0700, the socket 0600, the shim and client readable by the runner alone', () => {
@@ -417,6 +421,28 @@ describe.skipIf(NOT_ON_WINDOWS)('the plan socket and the shim (a stand-in launch
     child.kill('SIGTERM')
     const code = await new Promise<number | null>(resolve => child.on('exit', c => resolve(c)))
     expect(code).toBe(143)
+  })
+
+  it.skipIf(process.platform !== 'linux')('a Git that is stopped in the sandbox removes its lock: the next commit in the checkout works', async () => {
+    asBubblewrap = true
+    const own = join(root, 'stub', 'workspace', 'stopped')
+    mkdirSync(own)
+    gitDirect(own, 'init', '-q', '-b', 'main')
+    gitDirect(own, 'config', 'user.email', 'runner@example.com')
+    gitDirect(own, 'config', 'user.name', 'runner')
+    gitDirect(own, 'config', 'commit.gpgsign', 'false')
+    writeFileSync(join(own, 'a.txt'), 'one\n')
+    gitDirect(own, 'add', '-A')
+    // `commit --all` holds index.lock while the editor is open
+    const lock = join(own, '.git', 'index.lock')
+    const child = spawn(join(sandbox.binDir, 'git'), ['commit', '--all'], { cwd: own, env: { ...process.env, PATH: `${sandbox.binDir}:${process.env.PATH}`, GIT_EDITOR: 'sleep 3; true' }, stdio: 'ignore' })
+    const ended = new Promise<number | null>(resolve => child.on('exit', c => resolve(c)))
+    for (let i = 0; i < 100 && !existsSync(lock); i++) await Bun.sleep(50)
+    expect(existsSync(lock)).toBe(true)
+    child.kill('SIGTERM')
+    expect(await ended).toBe(143)
+    expect(existsSync(lock)).toBe(false)
+    expect((await runShim(sandbox.binDir, ['commit', '-q', '-m', 'one'], own)).code).toBe(0)
   })
 
   it('fails closed: a refusal or no socket prints one fatal line and exits 128, and Git does not run', async () => {
@@ -715,6 +741,19 @@ describe.skipIf(!!bwrapSkip)('the break-out (bubblewrap)', () => {
     expect({ code: committed.code, stderr: committed.stderr }).toMatchObject({ code: 0 })
     expect(gitDirect(repo, 'log', '-1', '--format=%s', 'thread/1')).toBe('thread commit')
     expect(outsideMarkers()).toEqual([])
+  })
+
+  it('a commit that is stopped while it holds index.lock leaves none', async () => {
+    writeFileSync(join(worktree, 'stopped.txt'), 'x\n')
+    expect((await git(['add', 'stopped.txt'], worktree)).code).toBe(0)
+    const lock = join(repo, '.git', 'worktrees', 'thread-1', 'index.lock')
+    const child = spawn(join(started.binDir, 'git'), ['commit', '--all'], { cwd: worktree, env: { ...process.env, PATH: env.PATH!, HOME: cfg.homeDir, GIT_EDITOR: 'sleep 3; true' }, stdio: 'ignore' })
+    const ended = new Promise<number | null>(resolve => child.on('exit', c => resolve(c)))
+    for (let i = 0; i < 100 && !existsSync(lock); i++) await Bun.sleep(50)
+    expect(existsSync(lock)).toBe(true)
+    child.kill('SIGTERM')
+    expect(await ended).toBe(143)
+    expect(existsSync(lock)).toBe(false)
   })
 
   it('a new worktree and its removal', async () => {

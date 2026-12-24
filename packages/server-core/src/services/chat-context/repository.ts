@@ -42,7 +42,7 @@ export async function resolveRepositoryContext(
       .map(line => line.trim().replace(/\s+\((fetch|push)\)$/, ''))
       .filter(Boolean))]
     if (remotes.length > 0) parts.push(`Remotes:\n${remotes.map(r => `  ${redactUrlCredentials(r)}`).join('\n')}`)
-    const status = (await git(top, ['status', '--porcelain'])).stdout.split('\n').filter(Boolean).length
+    const status = (await git(top, ['--no-optional-locks', 'status', '--porcelain'])).stdout.split('\n').filter(Boolean).length
     parts.push(`Uncommitted changes: ${status === 0 ? 'none' : `${status} file(s)`}`)
     const log = (await git(top, ['log', '-n', '10', '--date=short', '--format=%h %ad %an: %s'])).stdout.trim()
     if (log) parts.push(`Recent commits:\n${log.split('\n').map(l => `  ${l}`).join('\n')}`)

@@ -42,7 +42,7 @@ export async function submoduleWork(worktree: string, base?: string): Promise<{ 
     const path = entry.slice(entry.indexOf('\n') + 1)
     const folder = join(worktree, path)
     if (!isSubmodulePath(path) || !existsSync(join(folder, '.git'))) continue
-    const status = await runGitResult(folder, ['status', '--porcelain'], GIT_TIMEOUT_MS)
+    const status = await runGitResult(folder, ['--no-optional-locks', 'status', '--porcelain'], GIT_TIMEOUT_MS)
     if (!status.ok) throw new Error(`git status failed in ${path}`)
     const pinnedAt = async (commit: string) => (await runGitResult(worktree, ['rev-parse', '--verify', '--quiet', `${commit}:${path}`], GIT_TIMEOUT_MS)).stdout.trim()
     // Another commit than the one its repository pins is a change of that repository, which only a commit there keeps

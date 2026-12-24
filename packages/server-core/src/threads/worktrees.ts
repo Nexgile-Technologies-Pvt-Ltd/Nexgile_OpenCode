@@ -719,7 +719,7 @@ export class ThreadWorktrees {
     if (!worktree || !existsSync(worktree) || !thread.base) return { outcome: 'failed', detail: 'This thread has no worktree' }
     if (await this.mergeInProgress(worktree)) return { outcome: 'refused', detail: 'merging' }
     await putPointersBack(worktree)
-    const status = await git(worktree, ['status', '--porcelain', '--untracked-files=no'])
+    const status = await git(worktree, ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=no'])
     if (!status.ok) return { outcome: 'failed', detail: gitReason(status.stderr) }
     if (status.stdout.trim()) return { outcome: 'refused', detail: 'dirty' }
     const base = thread.base

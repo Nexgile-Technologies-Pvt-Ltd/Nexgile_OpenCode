@@ -330,7 +330,7 @@ export class ThreadReviewGit {
   /** The paths with uncommitted changes (staged, unstaged or untracked) in the checkout at `top`. */
   async dirtyPaths(top: string): Promise<Set<string>> {
     // Raw output: each entry starts with its two status letters, the first often a space.
-    const run = await git(top, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'])
+    const run = await git(top, ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'])
     if (!run.ok) throw new Error(gitReason(run.stderr) || 'git status failed')
     const out = new Set<string>()
     for (const entry of run.stdout.split('\0')) {

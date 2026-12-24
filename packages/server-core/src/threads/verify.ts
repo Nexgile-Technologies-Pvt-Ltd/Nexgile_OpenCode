@@ -231,7 +231,7 @@ export async function folderChanges(folder: string, base = 'HEAD'): Promise<{ fi
  */
 export async function folderGitState(folder: string, base?: string): Promise<ThreadGitState | undefined> {
   if (!existsSync(folder)) return undefined
-  const status = await git(folder, ['status', '--porcelain', '--untracked-files=all'])
+  const status = await git(folder, ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=all'])
   if (status === null) return undefined
   const branch = (await git(folder, ['symbolic-ref', '--quiet', '--short', 'HEAD']))?.trim()
   const parted = base && (await git(folder, ['merge-base', 'HEAD', base]))?.trim()
