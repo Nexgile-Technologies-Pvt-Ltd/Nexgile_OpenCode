@@ -102,7 +102,9 @@ saved as soon as it is picked. Viewers and Commenters read them.
   unassigned. One who leaves the organisation shows as **Former member** until someone picks another assignee, or passes
   on everything they looked after ([handover.md](handover.md)).
 - Deleting a label removes it from every theme. Two people changing the same theme at once both get saved, field by
-  field: the last change of a field wins.
+  field: the last change of a field wins. Labels are added and removed one by one, so a colleague's stay. A brief
+  somebody saved while you wrote yours is not overwritten: the page says so, shows it under your text, and saves yours
+  when you press **Save** again.
 - The activity log records which fields changed, never the brief's text.
 
 The **Themes** list shows each theme's type, priority, feature, assignee and labels under its title. Filter it by

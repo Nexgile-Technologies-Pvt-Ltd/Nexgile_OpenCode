@@ -296,6 +296,8 @@ function ThemeController({ org, project, themeKey, client }: { org: CurrentOrg; 
               // the brief's own refusal goes under its editor; the rest above the page's actions
               if (body.brief !== undefined && found.field === 'brief') setBriefProblem(found)
               else setProblem(found)
+              // somebody else changed the theme meanwhile: show it as it is now, with what was typed here kept
+              if (found.conflict) void read()
               if (found.key === 'specs.feedback.theme.errors.feature' || found.key === 'specs.feedback.theme.errors.assignee') setChoicesRound((n) => n + 1)
             },
           )

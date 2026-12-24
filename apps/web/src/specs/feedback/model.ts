@@ -17,6 +17,7 @@
  */
 import {
   FEEDBACK_KEY_PATTERN,
+  FEEDBACK_LIMITS,
   FEEDBACK_SOURCES,
   FEEDBACK_STATUSES,
   THEME_KEY_PATTERN,
@@ -337,6 +338,9 @@ export function feedbackProblem(error: unknown): FeedbackProblem {
   const path = refusedPath(error)
   if (code === 'validation_failed' && path === 'body.featureId') return { key: 'specs.feedback.theme.errors.feature', retryable: true }
   if (code === 'validation_failed' && path === 'body.assigneeId') return { key: 'specs.feedback.theme.errors.assignee', retryable: true }
+  // the labels a colleague added meanwhile leave no room for these
+  if (code === 'validation_failed' && path === 'body.labelsAdd') return { key: 'specs.feedback.themes.field.tooManyLabels', values: { max: FEEDBACK_LIMITS.themeLabels }, conflict: true }
+  if (code === 'stale' && detailString(error, 'field') === 'brief') return { key: 'specs.feedback.themes.field.briefChanged', field: 'brief', conflict: true }
   if (code === 'stale') return { key: 'specs.feedback.proposals.errors.stale', stale: true }
   if (code === 'invalid_target' && (detailString(error, 'reason') ?? reasonOf(error)) === 'no_new_items') return { key: 'specs.feedback.suggest.errors.noNewItems' }
   if (code === 'limit_reached') return { key: 'specs.feedback.errors.limitReached' }

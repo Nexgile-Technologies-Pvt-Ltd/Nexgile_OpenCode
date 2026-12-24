@@ -179,6 +179,17 @@ export function ThemeFieldsLine({ theme, orgSlug, projectKey }: { theme: Theme; 
   )
 }
 
+/** The brief a colleague saved while this person writes theirs. */
+export function BriefOfOthers({ brief }: { brief: string | null }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-col gap-1 rounded-md border border-border p-3" data-theme-brief-now="">
+      <p className="text-label-sm font-medium">{t('specs.feedback.themes.field.briefNow')}</p>
+      {brief ? <CommentMarkdown body={brief} mentionLabel={(name) => name} /> : <p className="text-label-sm text-foreground/70">{t('specs.feedback.themes.field.briefNowEmpty')}</p>}
+    </div>
+  )
+}
+
 const FIELD = `${SELECT} w-full max-w-xs`
 const BRIEF_BYTES = (text: string) => new TextEncoder().encode(text).length
 
@@ -200,7 +211,11 @@ export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, b
   const id = useId()
   const [labelDraft, setLabelDraft] = useState('')
   const [briefDraft, setBriefDraft] = useState<string | null>(null)
+  /** The brief the editor was opened on: another one by now is a colleague's, shown under it. */
+  const [briefOpened, setBriefOpened] = useState<string | null>(null)
   const [briefLocal, setBriefLocal] = useState<FeedbackProblem | null>(null)
+  /** This text was sent: a refusal from the server is about it, not about one that was cancelled. */
+  const [briefSent, setBriefSent] = useState(false)
   const label = 'text-label-sm font-medium'
   const toAdd = parseLabelLine(labelDraft).filter((n) => !theme.labels.some((l) => l.name.toLowerCase() === n.toLowerCase()))
   const tooMany = theme.labels.length + toAdd.length > FEEDBACK_LIMITS.themeLabels
@@ -208,7 +223,7 @@ export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, b
   // the theme's own feature and assignee stay offered when the lists do not hold them (a former member, a moved feature)
   const featureKnown = !theme.feature || choices.features.some((f) => f.id === theme.feature?.id)
   const assigneeKnown = !theme.assignee || choices.people.some((p) => p.userId === theme.assignee?.userId)
-  const shownBriefProblem = briefLocal ?? briefProblem ?? null
+  const shownBriefProblem = briefLocal ?? (briefSent ? briefProblem : null) ?? null
 
   const row = (field: string, title: string, control: ReactNode) => (
     <div className="grid grid-cols-[9rem_1fr] items-start gap-2 max-md:grid-cols-1" data-theme-field-row={field}>
@@ -293,14 +308,14 @@ export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, b
         <span className={label} id={`${id}-labels-h`}>{t('specs.feedback.themes.field.labels')}</span>
         <div className="flex min-w-0 flex-col gap-2" role="group" aria-labelledby={`${id}-labels-h`}>
           {theme.labels.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.feedback.themes.field.noLabels')}</p>}
-          <ThemeLabelChips labels={theme.labels} disabled={busy} {...(canTriage ? { onRemove: (labelId: string) => onChange({ labels: theme.labels.filter((l) => l.id !== labelId).map((l) => l.name) }) } : {})} />
+          <ThemeLabelChips labels={theme.labels} disabled={busy} {...(canTriage ? { onRemove: (labelId: string) => onChange({ labelsRemove: theme.labels.filter((l) => l.id === labelId).map((l) => l.name) }) } : {})} />
           {canTriage && (
             <form
               className="flex flex-wrap items-end gap-2"
               onSubmit={(event) => {
                 event.preventDefault()
                 if (toAdd.length === 0 || tooMany || tooLong) return
-                onChange({ labels: [...theme.labels.map((l) => l.name), ...toAdd] }, () => setLabelDraft(''))
+                onChange({ labelsAdd: toAdd }, () => setLabelDraft(''))
               }}
             >
               <label htmlFor={`${id}-label-add`} className="sr-only">{t('specs.feedback.themes.field.addLabels')}</label>
@@ -328,6 +343,8 @@ export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, b
               disabled={busy}
               onClick={() => {
                 setBriefLocal(null)
+                setBriefSent(false)
+                setBriefOpened(theme.brief)
                 setBriefDraft(theme.brief ?? '')
               }}
               data-theme-brief-edit=""
@@ -354,7 +371,8 @@ export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, b
               const found = checkThemeFields({ brief })
               if (found.length > 0) return setBriefLocal(fieldProblem(found[0]!))
               setBriefLocal(null)
-              onChange({ brief }, () => setBriefDraft(null))
+              setBriefSent(true)
+              onChange({ brief, briefWas: theme.brief }, () => setBriefDraft(null))
             }}
           >
             <label htmlFor={`${id}-brief`} className="sr-only">{t('specs.feedback.themes.field.brief')}</label>
@@ -379,6 +397,7 @@ export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, b
                 <FeedbackProblemNotice problem={shownBriefProblem} />
               </div>
             )}
+            {theme.brief !== briefOpened && <BriefOfOthers brief={theme.brief} />}
             <div className="flex flex-wrap gap-2">
               <PrimaryButton type="submit" disabled={busy} data-theme-brief-save="">{busy ? t('specs.feedback.theme.saving') : t('specs.feedback.theme.save')}</PrimaryButton>
               <SecondaryButton disabled={busy} onClick={() => setBriefDraft(null)} data-theme-brief-cancel="">{t('specs.feedback.new.cancel')}</SecondaryButton>

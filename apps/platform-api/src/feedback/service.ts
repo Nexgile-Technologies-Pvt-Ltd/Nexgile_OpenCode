@@ -18,6 +18,7 @@ import {
   checkFeedbackFields,
   checkFormIntro,
   checkQuoteFields,
+  FEEDBACK_LIMITS,
   FEEDBACK_QUOTE_LIMITS,
   checkThemeFields,
   feedbackKey,
@@ -310,12 +311,22 @@ async function checkThemeAssignee(tx: OrgTx, projectId: string, userId: string):
   if (!(await mayOnFeedback(tx, userId, projectId, 'feedback.triage'))) throw invalidRef('body.assigneeId', 'must be a member of the project who may triage feedback')
 }
 
+/** The labels `now` without those of `remove`, then those of `add` it does not have, each in any case. */
+function labelsAfter(now: readonly string[], add: readonly string[], remove: readonly string[]): string[] {
+  const gone = new Set(remove.map((n) => n.toLowerCase()))
+  const kept = now.filter((n) => !gone.has(n.toLowerCase()))
+  const have = new Set(kept.map((n) => n.toLowerCase()))
+  return [...kept, ...add.filter((n) => !have.has(n.toLowerCase()))]
+}
+
 type ThemeField = 'title' | 'description' | 'status' | 'type' | 'priority' | 'feature' | 'assignee' | 'labels' | 'brief'
 
 /**
  * Change a theme's title, description, status and FB-2's type, priority, feature, assignee, labels and brief: only the
  * fields given, and only when they differ. A label name the project does not have yet is added to its labels (as for a
- * work item). Answers the theme as stored after the change. The audit row names the fields, never their text.
+ * work item). `labelsAdd` and `labelsRemove` work on the labels as they are now, so two people who each add one keep both.
+ * A brief written on another one than `briefWas` answers 409 `stale`: it has no earlier version to go back to. Answers
+ * the theme as stored after the change. The audit row names the fields, never their text.
  */
 export async function updateTheme(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, themeId: string, input: UpdateThemeBody): Promise<ThemeRow> {
   const problems = checkThemeFields(input)
@@ -346,15 +357,21 @@ export async function updateTheme(tx: OrgTx, env: FeedbackEnv, actor: FeedbackAc
     fields.push('assignee')
   }
   let labels: string[] | undefined
-  if (input.labels !== undefined) {
-    const before = ((await themeExtras(tx, [row])).get(row.id)?.labels ?? []).map((l) => l.name.toLowerCase())
-    const after = input.labels.map((n) => n.toLowerCase())
+  if (input.labels !== undefined || input.labelsAdd !== undefined || input.labelsRemove !== undefined) {
+    const now = ((await themeExtras(tx, [row])).get(row.id)?.labels ?? []).map((l) => l.name)
+    const names = input.labels ?? labelsAfter(now, input.labelsAdd ?? [], input.labelsRemove ?? [])
+    if (names.length > FEEDBACK_LIMITS.themeLabels) throw invalidRef('body.labelsAdd', `would give the theme more than ${FEEDBACK_LIMITS.themeLabels} labels`)
+    const before = now.map((n) => n.toLowerCase())
+    const after = names.map((n) => n.toLowerCase())
     if (before.length !== after.length || before.some((n) => !after.includes(n))) {
-      labels = await labelIds(tx, { audit: env.audit, now: env.now }, { userId: actor.userId }, row.projectId, input.labels)
+      labels = await labelIds(tx, { audit: env.audit, now: env.now }, { userId: actor.userId }, row.projectId, names)
       fields.push('labels')
     }
   }
-  if (brief !== row.brief) fields.push('brief')
+  if (brief !== row.brief) {
+    if (input.briefWas !== undefined && (input.briefWas?.trim() || null) !== row.brief) throw new ApiError('stale', 'The brief was changed since you opened it. Nothing was changed.', { details: { field: 'brief' } })
+    fields.push('brief')
+  }
   if (fields.length === 0) return row
   if (labels) await setThemeLabels(tx, row.id, labels)
   const next = await writeTheme(tx, row.id, { title, description, status, type, priority, featureId, assigneeId, brief }, new Date(env.now()))

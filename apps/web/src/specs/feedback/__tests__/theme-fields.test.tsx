@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { checkThemeFields, FEEDBACK_LIMITS, type FeatureTreeNode, type SpecProjectMember, type ThemeDetail } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { feedbackProblem, NO_THEME_FILTERS, searchOfThemeFilters, themeFiltersOfSearch, themesQueryOf } from '../model'
-import { featureOptionLabel, ThemeDetails, ThemeFieldsLine, triagersOf, withOrgAdmins } from '../theme-fields'
+import { BriefOfOthers, featureOptionLabel, ThemeDetails, ThemeFieldsLine, triagersOf, withOrgAdmins } from '../theme-fields'
 import { ThemesView } from '../ThemesPage'
 import { theme, uuid } from './fixtures'
 
@@ -188,5 +188,16 @@ describe('the brief and refusals', () => {
     expect(feedbackProblem({ code: 'invalid_feedback', status: 422, details: { field: 'body.brief', rule: 'max_bytes', max: 8192 } })).toMatchObject({ key: 'specs.feedback.errors.maxBytes', field: 'brief', values: { max: 8192 } })
     expect(feedbackProblem({ code: 'validation_failed', status: 400, details: [{ path: 'body.featureId', message: 'must be a feature of the same project' }] }).key).toBe('specs.feedback.theme.errors.feature')
     expect(feedbackProblem({ code: 'validation_failed', status: 400, details: [{ path: 'body.assigneeId', message: 'x' }] }).key).toBe('specs.feedback.theme.errors.assignee')
+  })
+
+  test('a colleague who changed the theme meanwhile: the brief is read again and shown, the labels leave no room; a stale proposal keeps its own sentence', () => {
+    expect(feedbackProblem({ code: 'stale', status: 409, details: { field: 'brief' } })).toMatchObject({ key: 'specs.feedback.themes.field.briefChanged', field: 'brief', conflict: true })
+    expect(feedbackProblem({ code: 'validation_failed', status: 400, details: [{ path: 'body.labelsAdd', message: 'x' }] })).toMatchObject({ key: 'specs.feedback.themes.field.tooManyLabels', values: { max: 20 }, conflict: true })
+    expect(feedbackProblem({ code: 'stale', status: 409 })).toMatchObject({ key: 'specs.feedback.proposals.errors.stale', stale: true })
+    const now = render(<BriefOfOthers brief={`**Theirs** ${SCRIPT}`} />)
+    expect(now).toContain('<strong')
+    expect(now).not.toContain('<script>')
+    expect(textOf(now)).toContain(en('specs.feedback.themes.field.briefNow'))
+    expect(textOf(render(<BriefOfOthers brief={null} />))).toContain(en('specs.feedback.themes.field.briefNowEmpty'))
   })
 })

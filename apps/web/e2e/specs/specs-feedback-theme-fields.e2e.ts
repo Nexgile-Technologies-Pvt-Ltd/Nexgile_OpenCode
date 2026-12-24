@@ -153,6 +153,23 @@ test('FB-2: an Editor sets a theme’s type, priority, feature, assignee, labels
   await brief.fill('Changed my mind')
   await details(editor).locator('[data-theme-brief-cancel]').click()
   await expect(shown.locator('strong')).toHaveText('12 people')
+
+  // a colleague saves a label and another brief while this page is open: the label stays, and their brief is shown before mine replaces it
+  await details(editor).locator('[data-theme-brief-edit]').click()
+  await brief.fill('Mine')
+  const other = 'A colleague wrote **this**.'
+  await client.call('specs.themes.update', { params: { orgId: team.orgId, themeId: slow.id }, body: { labelsAdd: ['theirs'], brief: other } })
+  await details(editor).locator('[data-theme-brief-save]').click()
+  await expect(details(editor).locator('[data-theme-brief]')).toContainText(en('specs.feedback.themes.field.briefChanged'))
+  await expect(details(editor).locator('[data-theme-brief-now] strong')).toHaveText('this')
+  await expect(brief).toHaveValue('Mine')
+  expect((await themeOf(team, slow.id)).brief).toBe(other)
+  await brief.fill(text)
+  await details(editor).locator('[data-theme-brief-save]').click()
+  await expect(shown.locator('strong')).toHaveText('12 people')
+  await expect(details(editor).locator('[data-theme-brief-now]')).toHaveCount(0)
+  await details(editor).locator('[data-theme-label-remove="theirs"]').click()
+  await expectLabels(details(editor), ['Mobile', 'web 🌐'])
   await neverRan(editor)
   expect(dialogs, 'no markup opened a dialog').toBe(0)
   await expectNoSeriousViolations(editor)

@@ -249,6 +249,33 @@ describe("a theme's fields", () => {
     expect(ThemeAnswer.parse(emoji.body).theme.labels.map((l) => l.name).sort()).toEqual(['trimmed', '📱 mobile'])
   })
 
+  test('people who add and remove labels at once keep each other\'s; a brief written on an older one answers 409 stale and changes nothing', async () => {
+    const p = await project()
+    const theme = await newTheme(p, 'Search is slow')
+    const now = async () => ThemeAnswer.parse((await themeOf(P.editor, theme.id)).body).theme
+    expect((await patch(P.editor, theme.id, { labels: ['web', 'slow'] })).status).toBe(200)
+    // both pages were opened before the other's change
+    const both = await Promise.all([patch(P.editor, theme.id, { labelsAdd: ['mobile', 'WEB'] }), patch(P.second, theme.id, { labelsAdd: ['urgent'], labelsRemove: ['SLOW'] })])
+    expect(both.map((r) => r.status)).toEqual([200, 200])
+    expect((await now()).labels.map((l) => l.name)).toEqual(['mobile', 'urgent', 'web'])
+    // a label that is gone already changes nothing; more than 20 are refused, counted with a colleague's
+    expect((await patch(P.editor, theme.id, { labelsRemove: ['slow'] })).status).toBe(200)
+    const full = await patch(P.editor, theme.id, { labelsAdd: Array.from({ length: FEEDBACK_LIMITS.themeLabels - 2 }, (_, i) => `l${i}`) })
+    expect([full.status, full.body.error.code, full.body.error.details[0].path]).toEqual([400, 'validation_failed', 'body.labelsAdd'])
+    expect((await patch(P.editor, theme.id, { labels: ['one'], labelsAdd: ['two'] })).status).toBe(400)
+    expect((await patch(P.editor, theme.id, { briefWas: null })).status).toBe(400)
+    expect((await now()).labels).toHaveLength(3)
+
+    expect((await patch(P.second, theme.id, { brief: 'Twelve people wait.', briefWas: null })).status).toBe(200)
+    const late = await patch(P.editor, theme.id, { brief: 'Three people wait.', briefWas: null })
+    expect([late.status, late.body.error.code, late.body.error.details]).toEqual([409, 'stale', { field: 'brief' }])
+    expect((await now()).brief).toBe('Twelve people wait.')
+    // the same text as the one saved meanwhile is no conflict; on the brief as it is now, mine goes in its place
+    expect((await patch(P.editor, theme.id, { brief: 'Twelve people wait.', briefWas: null })).status).toBe(200)
+    expect((await patch(P.editor, theme.id, { brief: 'Three people wait.', briefWas: 'Twelve people wait.' })).status).toBe(200)
+    expect((await now()).brief).toBe('Three people wait.')
+  })
+
   test('two changes at once to different fields both stay; a deleted label leaves its themes; a feature in the trash shows as none; a feature removed for good leaves the theme', async () => {
     const p = await project()
     const f = await feature(p, 'export', 'Export')

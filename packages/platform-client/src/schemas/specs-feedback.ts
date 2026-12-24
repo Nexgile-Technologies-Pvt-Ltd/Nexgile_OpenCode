@@ -571,7 +571,9 @@ export const CreateThemeBody = z.strictObject({ title: ThemeTitle, description: 
 export type CreateThemeBody = z.infer<typeof CreateThemeBody>
 /**
  * A theme's change: only the fields given change. FB-2's fields: `type` and `featureId` and `assigneeId` take null
- * (clear it), `labels` replaces the theme's labels (empty: none), `brief` null or blank clears it. A feature must be a
+ * (clear it), `labels` replaces the theme's labels (empty: none), while `labelsAdd` and `labelsRemove` change only the
+ * labels they name and leave a colleague's alone; `brief` null or blank clears it. `briefWas` is the brief the writer
+ * started from: when it is another by now the answer is 409 `stale` and nothing changes. A feature must be a
  * live feature document of the theme's project and an assignee a member of it who may triage feedback (422
  * `validation_failed` naming the field otherwise); the brief over 8 KB answers 422 `invalid_feedback`.
  */
@@ -585,9 +587,13 @@ export const UpdateThemeBody = z
     featureId: Id.nullable().optional(),
     assigneeId: Id.nullable().optional(),
     labels: ThemeLabelNames.optional(),
+    labelsAdd: ThemeLabelNames.optional(),
+    labelsRemove: ThemeLabelNames.optional(),
     brief: ThemeBrief.nullable().optional(),
+    briefWas: ThemeBrief.nullable().optional(),
   })
-  .refine((b) => Object.keys(b).length > 0, { message: 'must change something' })
+  .refine((b) => Object.keys(b).some((k) => k !== 'briefWas'), { message: 'must change something' })
+  .refine((b) => b.labels === undefined || (b.labelsAdd === undefined && b.labelsRemove === undefined), { message: 'must not both replace the labels and add or remove some', path: ['labels'] })
 export type UpdateThemeBody = z.infer<typeof UpdateThemeBody>
 
 /** The work item made from a theme: its key and id (the theme now links to it). */
