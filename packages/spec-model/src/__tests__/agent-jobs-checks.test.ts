@@ -244,6 +244,17 @@ describe('checkout request', () => {
 });
 
 describe('applyCriterionRewrites', () => {
+  it('keeps the sources that a criterion names, unless its rewrite names some itself', () => {
+    const at = (criterion: string) => `# Requirements Document: x\n\n## Requirements\n\n### Requirement 1: One\n\n#### Acceptance Criteria\n\n1. ${criterion}\n`;
+    const rewrite = 'WHEN an agent retires a twin THEN THE platform SHALL remove the name';
+    const to = (criterion: string, text = rewrite) => applyCriterionRewrites(at(criterion), new Map([['1.1', text]])).markdown.split('\n').at(-2);
+    expect(to('THE platform SHALL remove the name on that day. Source: Policy.docx, section "Data"; Audit.pdf')).toBe(`1. ${rewrite}. Source: Policy.docx, section "Data"; Audit.pdf`);
+    expect(to('THE platform SHALL remove the name on that day (Source: Policy (2026).docx, Data)')).toBe(`1. ${rewrite} (Source: Policy (2026).docx, Data)`);
+    expect(to('THE platform SHALL remove the name.\n   Source: Policy.docx')).toBe(`1. ${rewrite}. Source: Policy.docx`);
+    expect(to('THE platform SHALL remove the name. Source: Policy.docx', `${rewrite}. Source: Audit.pdf`)).toBe(`1. ${rewrite}. Source: Audit.pdf`);
+    expect(to('THE platform SHALL remove the name on that day')).toBe(`1. ${rewrite}`);
+  });
+
   const doc = [
     '# Requirements',
     '',

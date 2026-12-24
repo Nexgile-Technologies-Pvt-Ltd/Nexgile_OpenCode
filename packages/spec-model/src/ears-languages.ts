@@ -83,6 +83,9 @@ export const withoutNames = (text: string): string => (/["“„«`]/.test(text)
 const CITED = /\s*\((?:Sources?|Knowledge|Quellen?)\s?:\s(?:[^()]|\([^()]*\))*\)|(?<=[.!?]["”)]?\s+)(?:Sources?|Quellen?)\s?:\s.*$/gis;
 export const withoutCitations = (text: string): string => (/\b(?:source|knowledge|quelle)/i.test(text) ? text.replace(CITED, '').trimEnd() : text);
 
+/** What `withoutCitations` leaves out, as it was written: `(Source: Fees.pdf, Limits)` or `Source: Fees.pdf`. */
+export const citationsIn = (text: string): string[] => (text.match(CITED) ?? []).map((cited) => cited.trim());
+
 /** "how many" asks for a number and "that many" repeats one: neither leaves it open. */
 const ASKED = /(?<![\p{L}\p{N}])(?:how|wie)\s+$/iu;
 const REPEATED = /(?<![\p{L}\p{N}])(?:that|as|so)\s+$/iu;

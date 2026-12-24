@@ -16,7 +16,7 @@
 import { formatRequirementsAnalysis, type FindingCategory, type FindingSeverity, type RequirementsAnalysis } from './analyze.ts';
 import { escapeUntrustedData, untrustedAttr, type SpecAgentDocument } from './agent-jobs.ts';
 import { isEarsStatement, parseRequirementsMd, requirementsPromptGuide } from './ears.ts';
-import { EARS_LANGUAGES, translatedUserStory, type SpecLanguage } from './ears-languages.ts';
+import { citationsIn, EARS_LANGUAGES, translatedUserStory, type SpecLanguage } from './ears-languages.ts';
 import { DEFAULT_REQUIREMENTS_STANDARD } from './requirement-ids.ts';
 import { parseImplementedVerdict, type SyncFilesVerdict } from './sync.ts';
 
@@ -249,6 +249,13 @@ const CRITERION_LINE = /^(\s*(?:\d+[.)]|[-*+])\s+)\S/;
 const CONTINUATION_LINE = /^\s{2,}\S/;
 const STORY_LINE = /^\s*(?:[-*]\s*)?\*{0,2}User Story/i;
 
+/** A better sentence rests on what the old one rested on: the sources that a criterion names stay when its rewrite has none. */
+function withCitations(rewrite: string, cited: readonly string[]): string {
+  if (!rewrite || cited.length === 0 || citationsIn(rewrite).length > 0) return rewrite;
+  const inBrackets = cited[0]!.startsWith('(');
+  return `${inBrackets || /[.!?]$/.test(rewrite) ? rewrite : `${rewrite}.`} ${cited.join(' ')}`;
+}
+
 /**
  * The requirements Markdown with these criteria's text replaced (SAG-08: an analysis's EARS rewrites, before SAG-01's
  * block diff turns the changed blocks into suggestions). Each criterion is found by its id as `parseRequirementsMd`
@@ -259,12 +266,18 @@ export function applyCriterionRewrites(markdown: string, rewrites: ReadonlyMap<s
   const eol = markdown.includes('\r\n') ? '\r\n' : '\n';
   const lines = markdown.split(/\r?\n/);
   const at = new Map<string, number>();
-  for (const r of parseRequirementsMd(markdown).requirements) for (const c of r.criteria) if (!at.has(c.id)) at.set(c.id, c.line);
+  const cited = new Map<string, string[]>();
+  for (const r of parseRequirementsMd(markdown).requirements)
+    for (const c of r.criteria) {
+      if (at.has(c.id)) continue;
+      at.set(c.id, c.line);
+      cited.set(c.id, citationsIn(c.text));
+    }
   const applied: string[] = [];
   const drop = new Set<number>();
   for (const [id, text] of rewrites) {
     const line = at.get(id);
-    const rewrite = cleanRewrite(text);
+    const rewrite = withCitations(cleanRewrite(text), cited.get(id) ?? []);
     const m = line === undefined ? null : CRITERION_LINE.exec(lines[line]!);
     if (line === undefined || !m || !rewrite) continue;
     lines[line] = `${m[1]}${rewrite}`;
