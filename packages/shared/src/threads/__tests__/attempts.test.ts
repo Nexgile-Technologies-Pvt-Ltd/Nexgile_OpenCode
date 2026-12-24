@@ -53,6 +53,10 @@ describe('expected cost (THR-17)', () => {
     expect(expectedCost(samples, { connection: 'a' })).toBe(2)
     expect(expectedCost(samples, { connection: 'b' })).toBeUndefined()
     expect(expectedCost({ basis: { kind: 'typical', count: 0 }, items: [] }, { pricing: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 } })).toBe(0.78)
+    // Chats on a model without a known price cost nothing in the app's books: that is not "$0.00" (#1112)
+    const unpriced = { ...samples, items: samples.items.map(item => ({ ...item, costUsd: 0 })) }
+    expect(expectedCost(unpriced, { connection: 'a' })).toBeUndefined()
+    expect(expectedCost(unpriced, { connection: 'a', pricing: { input: 0, output: 0 } })).toBe(0)
     // Never "$0.00" for something that costs anything.
     expect(expectedCost(samples, { connection: 'b', pricing: { input: 0.01, output: 0.01 } })).toBe(0.01)
     expect(attemptsTotal(card.attempts)).toBeUndefined()

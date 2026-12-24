@@ -126,9 +126,11 @@ function roundCents(usd: number): number {
 /**
  * One attempt's expected dollars: what the samples on its own connection cost, when there are
  * enough of them, else their typical use at its model's price; undefined when neither is known.
+ * A sample that used tokens and cost nothing ran on a model whose price the app does not know (a
+ * company's own endpoint): it says nothing about the cost, and "about $0.00" would say it is free.
  */
 export function expectedCost(samples: CostSamples, attempt: { connection?: string; pricing?: ModelPricing }): number | undefined {
-  const own = attempt.connection ? samples.items.filter(i => i.connection === attempt.connection) : []
+  const own = attempt.connection ? samples.items.filter(i => i.connection === attempt.connection && i.costUsd > 0) : []
   if (own.length >= SAME_PROFILE_MIN) return roundCents(median(own.map(i => i.costUsd)))
   if (!attempt.pricing) return undefined
   return roundCents(priceUsage(attempt.pricing, typicalUsage(samples.items)))
