@@ -693,24 +693,32 @@ describe('the daily validation', () => {
   test('a token that expires in 10 days: one git.token_expiring per owner and admin, none more when the job runs again that day; at 3 days left, one more', async () => {
     const s = await setup()
     const expires = new Date(w.clock.now + 10 * 86_400_000).toISOString().slice(0, 10)
-    const { token } = aProject(s, undefined, { expiresAt: expires })
+    const { token, projectId } = aProject(s, undefined, { expiresAt: expires })
     const id = (await create(s, gitlabBody(token))).body.installation.id as string
     const deps = withNotifier(s)
     expect(await validateConnection(deps, s.org.id, id)).toEqual({ result: 'valid', state: 'valid' })
     expect(await validateConnection(deps, s.org.id, id)).toEqual({ result: 'valid', state: 'valid' })
     const first = await notices(s, 'git.token_expiring')
     expect(first.map((n) => n.user_id).sort()).toEqual([s.owner.userId, s.admin.userId].sort())
-    expect(first.every((n) => n.dedupe_key === `git-token-expiring:${id}:14`)).toBe(true)
+    expect(first.every((n) => n.dedupe_key === `git-token-expiring:${id}:14:${expires}`)).toBe(true)
     expect(first[0]!.payload).toEqual({ installationId: id, host: 'gitlab.test', label: 'GitLab', expiresAt: `${expires}T23:59:59.999Z` })
     // the editor and the viewer are not told
     w.clock.now += 8 * 86_400_000
     await validateConnection(deps, s.org.id, id)
     await validateConnection(deps, s.org.id, id)
-    expect((await notices(s, 'git.token_expiring')).map((n) => n.dedupe_key).sort()).toEqual([`git-token-expiring:${id}:14`, `git-token-expiring:${id}:14`, `git-token-expiring:${id}:3`, `git-token-expiring:${id}:3`])
+    expect((await notices(s, 'git.token_expiring')).map((n) => n.dedupe_key).sort()).toEqual([14, 14, 3, 3].map((days) => `git-token-expiring:${id}:${days}:${expires}`))
     // the email goes out too (in-app on, email on)
     const emails = (await w.t.admin`select count(*)::int as n from email_outbox where org_id = ${s.org.id} and template = 'git.token_expiring'`) as Array<{ n: number }>
     expect(emails[0]!.n).toBe(4)
     w.clock.now -= 8 * 86_400_000
+    // the token that took its place ends too, and is told by its own days: nobody may think that the first warning was about it
+    const later = new Date(w.clock.now + 12 * 86_400_000).toISOString().slice(0, 10)
+    const next = newToken()
+    s.gitlab.addToken(next, { kind: 'project', targetId: projectId, scopes: ['read_api', 'read_repository'], expiresAt: later })
+    expect((await call(s, s.admin, 'PUT', connections(s, `/${id}/token`), { token: next })).status).toBe(200)
+    await validateConnection(deps, s.org.id, id)
+    await validateConnection(deps, s.org.id, id)
+    expect((await notices(s, 'git.token_expiring')).filter((n) => n.payload.expiresAt === `${later}T23:59:59.999Z`).map((n) => n.dedupe_key)).toEqual([`git-token-expiring:${id}:14:${later}`, `git-token-expiring:${id}:14:${later}`])
   })
 
   test('the GitLab revokes the token: invalid, one git.token_invalid per owner and admin, audited; git-credentials then answers 409 (multi-host test)', async () => {
@@ -742,6 +750,9 @@ describe('the daily validation', () => {
     s.gitlab.addToken(next, { kind: 'project', targetId: projectId, scopes: ['read_api', 'read_repository'] })
     expect((await call(s, s.admin, 'PUT', connections(s, `/${id}/token`), { token: next })).status).toBe(200)
     expect((await credentialRow(id)).state).toBe('valid')
+    s.gitlab.revoke(next)
+    expect(await validateConnection(deps, s.org.id, id)).toEqual({ result: 'invalid', state: 'invalid' })
+    expect((await notices(s, 'git.token_invalid')).filter((n) => n.payload.installationId === id)).toHaveLength(4)
   })
 
   test('the GitLab is down or answers 502: the connection stays valid with a last_error; nothing is told', async () => {

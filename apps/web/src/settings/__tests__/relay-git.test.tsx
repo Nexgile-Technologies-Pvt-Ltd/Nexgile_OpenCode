@@ -172,6 +172,12 @@ describe('what works through a relay', () => {
   })
   test('nothing works while nothing comes through', () => {
     expect(new Set(Object.values(states('gitlab', connection({}, { problem: 'relay_away' }))))).toEqual(new Set(['token']))
+    // each says what it waits for: the relay, or a line in the relay's file while the relay itself answers
+    const shown = (problem: string) => render(<ConnectionFunctions provider="generic" connection={connection({}, { problem })} />)
+    expect(shown('relay_away')).toContain(en('web.settings.git.relay.functions.waits'))
+    expect(shown('credential_refused')).toContain('Needs a new token in the relay')
+    expect(shown('source_not_listed')).toContain('Needs the server in the relay')
+    expect(shown('credential_refused')).not.toContain(en('web.settings.git.relay.functions.waits'))
   })
   test('the list says it in words of the relay; a server that is called from here keeps its own, and a plain one has none', () => {
     const html = render(<ConnectionFunctions provider="bitbucket" connection={connection({ canPush: false }, { webhooks: false })} />)

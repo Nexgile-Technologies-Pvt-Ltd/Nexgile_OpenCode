@@ -15,9 +15,10 @@ import type { WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { A, B, log, P, w } from '../../knowledge/__tests__/sync-world.ts'
 import { GitRelayError } from '../git-errors.ts'
 import type { GitAsk } from '../git.ts'
+import { validateConnection } from '../../modules/git/token-validate.ts'
 import { RelayService } from '../service.ts'
 import { GIT_RELAY_PER_WORKSPACE_MINUTE } from '../workspace-git.ts'
-import { clearGit, closeGitWorld, connectBody, connectedServer, create, HOST, openGitWorld, pairedWithGit, repository, TWO, workspaceWith } from './git-world.ts'
+import { clearGit, closeGitWorld, connectBody, connectedServer, create, gitTokens, HOST, openGitWorld, pairedWithGit, repository, TWO, workspaceWith } from './git-world.ts'
 import { MadeUpRelay } from './made-up-relay.ts'
 import { app, call, flip, ok, relays, shown } from './relay-world.ts'
 
@@ -142,6 +143,16 @@ describe('the Git servers of a relay', () => {
     expect([made.status, made.body.error.details[0].reason]).toEqual([400, 'relay_away'])
     expect(made.body.error.details[0].message).toContain(since.toISOString().slice(11, 16))
     expect(await count('relay_orders')).toBe(0)
+  })
+
+  test('refuses the credential of the relay later on: the Owner and the Admin are told that the relay needs a new one, once', async () => {
+    const c = await connectedServer()
+    const serving = c.relay.serve(async () => ({ failed: 'credential_refused' }) as never)
+    const deps = { ...gitTokens, relay: relays.git, notifier: w.deps.notifier! }
+    for (let i = 0; i < 2; i++) expect(await validateConnection(deps, A, c.installationId)).toEqual({ result: 'invalid', state: 'invalid' })
+    await serving.stop()
+    const told = (await w.t.admin`select payload from notifications where org_id = ${A} and type = 'git.token_invalid' and payload->>'installationId' = ${c.installationId}`) as Array<{ payload: { relay?: boolean } }>
+    expect(told.map((n) => n.payload.relay)).toEqual([true, true])
   })
 
   test('another list, or another problem, is looked at again soon; the same one is not', async () => {

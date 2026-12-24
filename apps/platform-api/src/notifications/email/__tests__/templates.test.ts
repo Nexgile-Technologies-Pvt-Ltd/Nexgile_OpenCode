@@ -134,6 +134,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const system of KNOWLEDGE_CONNECTION_KINDS) {
     for (const kind of ['ends', 'ended'] as const) one('knowledge.connection_ending', { ...SAMPLE_PAYLOADS['knowledge.connection_ending'], system, kind, ...(system === 'figma' ? { closesOn: null } : {}) }, ctx)
   }
+  // RPO-9: a server that a relay signs in to: its new token goes into the relay's file
+  one('git.token_invalid', { ...SAMPLE_PAYLOADS['git.token_invalid'], relay: true }, ctx)
   // SGN-2: an invitation and a new document for each role, with and without the name of who shares; and everything a guest
   // is sent, whose links and reason are a guest's (a personal space has none)
   for (const role of GUEST_ROLES) {
@@ -347,6 +349,14 @@ describe("a person's personal space (ADR 0014)", () => {
     expect(renderDigest([item, item, item], org).subject).toBe(`3 updates in ${SAMPLE_ORG.name}`)
     expect(renderEmail('quota.warning', SAMPLE_PAYLOADS['quota.warning'], org).text).toContain(`You get this email because of your notification settings in ${SAMPLE_ORG.name}.`)
   })
+})
+
+test('RPO-9: a Git server behind a relay: the new token goes into the file of the relay, and nobody is sent to a button that is not there', () => {
+  const { ctx } = ctxRecording()
+  const of = (relay: object) => renderEmail('git.token_invalid', { ...SAMPLE_PAYLOADS['git.token_invalid'], ...relay }, ctx).text
+  expect(of({ relay: true })).toContain('Whoever looks after the relay gives it a new access token there')
+  expect(of({ relay: true })).not.toContain('Replace sign-in')
+  expect(of({})).toContain('enter it there with “Replace sign-in”')
 })
 
 describe('escaping and header values', () => {

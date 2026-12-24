@@ -483,7 +483,8 @@ export const NOTIFICATION_TYPES = {
   'git.token_invalid': {
     category: 'security',
     owner: 'PLT-06',
-    payload: z.strictObject({ installationId: Id, host: Display, label: Display, expiresAt: z.iso.datetime({ offset: true }).nullable() }),
+    // `relay`: a relay in the customer's network signs in, so a new credential goes into the relay's file, not here (RPO-9)
+    payload: z.strictObject({ installationId: Id, host: Display, label: Display, expiresAt: z.iso.datetime({ offset: true }).nullable(), relay: z.literal(true).optional() }),
     defaults: { inApp: true, email: true },
   },
   'sso.domain_lapsed': {

@@ -145,10 +145,19 @@ const FUNCTIONS: Readonly<Record<string, ReadonlyArray<{ key: string; push?: tru
   bitbucket: [CLONE, { ...PUSH, key: 'web.settings.git.azure.functions.push' }, ...REVIEWS('web.settings.git.azure.functions.export', 'web.settings.git.azure.functions.drift')],
 }
 
+/** What the relay's file needs while the relay itself answers; every other problem ends when the relay or the server is reached again. */
+const FILE_NEEDS: Readonly<Record<string, string>> = {
+  credential_refused: 'web.settings.git.relay.functions.needsToken',
+  source_not_listed: 'web.settings.git.relay.functions.needsServer',
+  host_not_listed: 'web.settings.git.relay.functions.needsServer',
+}
+
 /** What works with a server behind a relay, and what each other thing needs in the relay's file. */
 export function relayFunctions(provider: string, connection: Pick<GitConnection, 'canPush' | 'relay'>): ConnectionFunction[] {
+  const problem = connection.relay?.problem
+  const needs = problem ? FILE_NEEDS[problem] : undefined
   return (FUNCTIONS[provider] ?? [CLONE, PUSH]).map(({ key, push, webhook }) => {
-    if (connection.relay?.problem) return { key, state: 'token' }
+    if (problem) return { key, state: 'token', ...(needs ? { needs } : {}) }
     const right = push === true && !connection.canPush
     const hook = webhook === 'needed' && !connection.relay?.webhooks
     if (right) return { key, state: hook ? 'both' : 'scope' }

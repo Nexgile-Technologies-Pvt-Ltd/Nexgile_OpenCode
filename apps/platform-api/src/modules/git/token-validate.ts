@@ -175,8 +175,9 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
             type: 'git.token_invalid',
             orgId: tx.orgId,
             recipients,
-            payload: { installationId, host: credential.host, label, expiresAt: credential.tokenExpiresAt ? credential.tokenExpiresAt.toISOString() : null },
-            dedupeKey: `git-token-invalid:${installationId}:${dayOf(now)}`,
+            payload: { installationId, host: credential.host, label, expiresAt: credential.tokenExpiresAt ? credential.tokenExpiresAt.toISOString() : null, ...(credential.relay ? { relay: true } : {}) },
+            // of each credential: one that was replaced today and stops working today is told as well
+            dedupeKey: `git-token-invalid:${installationId}:${credential.rotatedAt?.getTime() ?? 'first'}:${dayOf(now)}`,
           })
         }
       }
@@ -190,7 +191,8 @@ export async function validateConnection(deps: GitTokenDeps, orgId: string, inst
             orgId: tx.orgId,
             recipients,
             payload: { installationId, host: credential.host, label, expiresAt: expiresAt.toISOString() },
-            dedupeKey: `git-token-expiring:${installationId}:${due}`,
+            // of each end: a token that took the place of one which was about to end is told before its own end
+            dedupeKey: `git-token-expiring:${installationId}:${due}:${dayOf(expiresAt)}`,
           })
         }
       }

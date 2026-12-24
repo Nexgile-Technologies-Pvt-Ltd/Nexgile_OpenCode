@@ -334,7 +334,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
     return {
       subject,
       heading: subject,
-      paragraphs: [{ key: `${P}.git.token_invalid.body`, params }],
+      paragraphs: [{ key: `${P}.git.token_invalid.${data.relay ? 'relay' : 'body'}`, params }],
       action: { label: { key: `${P}.git.token_invalid.action` }, href: `${orgPath(ctx)}/settings/git` },
       reason: reason(ctx),
     }
