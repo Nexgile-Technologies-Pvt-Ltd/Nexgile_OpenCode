@@ -23,6 +23,7 @@ import { Button, IconButton } from '@/components/ui/button'
 import { PanelHeaderButton, PanelHeaderOverflowMenu, PanelHeaderRow, HEADER_HIDE_BELOW, type HeaderBreakpoint } from '../PanelHeaderRow'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { isConnectionOf } from './model-catalog'
 import type { KanbanModelProviderGroup, TaskEditorTarget } from './types'
 import { uid, buildSpec, specToSubtasks, canDependOn, quickAddNodeId, quickAddChildToSubtask, DEFAULT_REPAIR_ATTEMPTS, MAX_REPAIR_ATTEMPTS_CAP, type EditorSubtask, type TaskPermissionMode, isTaskPermissionMode } from './task-spec-form'
 import { resolveNodeStatePill } from './node-state-pill'
@@ -149,13 +150,16 @@ const SelectButton = React.forwardRef<
 
 function ModelSelect({
   value,
+  connection,
   onChange,
   groups,
   width = 168,
   size = 'md',
 }: {
   value: string
-  onChange: (id: string) => void
+  /** The connection the model is asked through, where one is set. */
+  connection?: string
+  onChange: (id: string, connection: string | undefined) => void
   groups: KanbanModelProviderGroup[]
   width?: number
   size?: 'sm' | 'md'
@@ -173,9 +177,9 @@ function ModelSelect({
             {gi > 0 && <DropdownMenuSeparator />}
             <DropdownMenuLabel>{g.label}</DropdownMenuLabel>
             {g.models.map((m) => (
-              <DropdownMenuItem key={m.id} onSelect={() => onChange(m.id)}>
+              <DropdownMenuItem key={m.id} onSelect={() => onChange(m.id, g.connection)}>
                 <span className="truncate">{m.name}</span>
-                {m.id === value && <Check className="ml-auto shrink-0" strokeWidth={2} />}
+                {m.id === value && isConnectionOf(g, connection) && <Check className="ml-auto shrink-0" strokeWidth={2} />}
               </DropdownMenuItem>
             ))}
           </React.Fragment>
@@ -382,6 +386,7 @@ function SubtaskCard({
   allSubtasks,
   groups,
   fallbackModel,
+  fallbackConnection,
   modelToConnection,
   onChange,
   onRemove,
@@ -393,6 +398,8 @@ function SubtaskCard({
   groups: KanbanModelProviderGroup[]
   /** Effective model shown when the node has no explicit one (it inherits the orchestrator default). */
   fallbackModel: string
+  /** The connection the inherited model is asked through. */
+  fallbackConnection?: string
   /** model id → connection slug, so picking a model pins the connection that serves it. */
   modelToConnection: Map<string, string>
   onChange: (patch: Partial<EditorSubtask>) => void
@@ -430,7 +437,8 @@ function SubtaskCard({
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             <ModelSelect
               value={subtask.model ?? fallbackModel}
-              onChange={(id) => onChange({ model: id, llmConnection: modelToConnection.get(id) })}
+              connection={subtask.model ? subtask.llmConnection ?? modelToConnection.get(subtask.model) : fallbackConnection}
+              onChange={(id, connection) => onChange({ model: id, llmConnection: connection ?? modelToConnection.get(id) })}
               groups={groups}
               width={128}
               size="sm"
@@ -542,7 +550,9 @@ export function TaskEditor({
       .map((g) => ({ ...g, models: allowedModels.filter(g.models) }))
       .filter((g) => g.models.length > 0)
   }, [modelGroups, allowedModels])
-  const fallbackModel = defaultModel || groups[0]?.models[0]?.id || DEFAULT_MODEL
+  // The workspace's own model, unless the organization does not allow it: then the first it allows
+  const offered = groups.flatMap(g => g.models.map(m => m.id))
+  const fallbackModel = offered.includes(defaultModel) ? defaultModel : offered[0] ?? (defaultModel || DEFAULT_MODEL)
   const { projects } = useProjects(workspaceId)
   const [tab, setTab] = React.useState<Tab>('definition')
   const [mode, setMode] = React.useState<Mode>('manual')
@@ -554,7 +564,9 @@ export function TaskEditor({
   // Create mode seeds the project from the board's active filter (so a new card stays
   // visible under that filter); edit mode starts empty and is prefilled from the spec below.
   const [projectId, setProjectId] = React.useState(target.mode === 'create' ? (target.initialProjectId ?? '') : '')
-  const [orchModel, setOrchModel] = React.useState(fallbackModel)
+  // Undefined until picked or loaded: it follows the workspace's model, also when the connections arrive later
+  const [pickedModel, setOrchModel] = React.useState<string>()
+  const orchModel = pickedModel ?? fallbackModel
   // Explicit connection serving the orch model; undefined lets buildSpec derive it from orchModel.
   // Preserved from the loaded spec so an authored connection isn't rewritten on save (round-trip).
   const [orchConnection, setOrchConnection] = React.useState<string | undefined>(undefined)
@@ -619,8 +631,6 @@ export function TaskEditor({
         return quickAddChildToSubtask({ sessionId: child.id, title, model: child.model, llmConnection: child.llmConnection })
       })
     },
-    // fallbackModel is stable for the life of an open editor (same reasoning as the prefill effect).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [store, editSessionId],
   )
 
@@ -778,7 +788,7 @@ export function TaskEditor({
       // the visible signal. A top-right toast would also overlap the editor's top-right
       // Cancel/Create/Create & Run buttons and swallow their clicks.
     },
-    [t, fallbackModel, discardDraft],
+    [t, discardDraft],
   )
 
   // Subscribe once for async generate results; ignore events for other generations/sessions.
@@ -916,7 +926,7 @@ export function TaskEditor({
         })
       }
       if (!run) {
-        toast.success(t('tasks.toastCreated'), { description: t('tasks.toastCreatedDesc', { slug: created.slug }) })
+        toast.success(t('tasks.toastCreated'), { description: t('tasks.toastCreatedDesc', { title: title.trim() }) })
         onClose()
         notifyCreated()
         return
@@ -926,7 +936,7 @@ export function TaskEditor({
         orchestratorSessionId: created.orchestratorSessionId,
       })
       toast.success(t('tasks.toastStarted'), {
-        description: t('tasks.toastStartedDesc', { slug: created.slug, runId: runResult.runId, count: runResult.nodes.length }),
+        description: t('tasks.toastStartedDesc', { title: title.trim(), count: runResult.nodes.length }),
       })
       onClose()
       notifyCreated()
@@ -1116,11 +1126,12 @@ export function TaskEditor({
             <FieldRow label={t('tasks.orchestratorModel')}>
               <ModelSelect
                 value={orchModel}
-                onChange={(m) => {
+                connection={orchConnection ?? modelToConnection.get(orchModel)}
+                onChange={(m, connection) => {
                   // Keep the connection in step with the model: an unchanged model preserves the loaded
-                  // (possibly custom) connection; changing it re-routes to the new model's connection.
+                  // (possibly custom) connection; changing it re-routes to the connection it was picked under.
                   setOrchModel(m)
-                  setOrchConnection(modelToConnection.get(m))
+                  setOrchConnection(connection ?? modelToConnection.get(m))
                 }}
                 groups={groups}
               />
@@ -1207,7 +1218,8 @@ export function TaskEditor({
                     subtask={st}
                     allSubtasks={subtasks}
                     groups={groups}
-                    fallbackModel={orchModel || fallbackModel}
+                    fallbackModel={orchModel}
+                    fallbackConnection={orchConnection ?? modelToConnection.get(orchModel)}
                     modelToConnection={modelToConnection}
                     onChange={(patch) => updateSubtask(st.uid, patch)}
                     onRemove={() => removeSubtask(st.uid)}

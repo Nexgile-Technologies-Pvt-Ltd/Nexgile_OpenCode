@@ -30,6 +30,7 @@ import {
 import { SessionStatusMenu } from '@/components/ui/session-status-menu'
 import { StatusBadge } from './StatusBadge'
 import { ModelChip } from './ModelChip'
+import { isConnectionOf } from './model-catalog'
 import { SubtaskRow } from './SubtaskRow'
 import { SubtaskProgress } from './SubtaskProgress'
 import type { KanbanModelProviderGroup, KanbanProject, KanbanTask } from './types'
@@ -67,7 +68,7 @@ interface TaskTileProps {
   /** Open a spawned subtask's session window. */
   onSubtaskClick?: (subtaskId: string) => void
   /** Spawn a new subtask from a typed title, routed to the chosen model. */
-  onAddSubtask?: (title: string, model: string) => void
+  onAddSubtask?: (title: string, model: string, connection?: string) => void
   /** Run all pending (created-but-not-yet-dispatched) subtasks. Shows the Play button when set. */
   onRunSubtasks?: () => void
   /** Provider→model catalog for the "Add subtask" composer's picker. */
@@ -432,7 +433,7 @@ function AddSubtask({
   modelGroups,
   defaultModel,
 }: {
-  onAdd: (title: string, model: string) => void
+  onAdd: (title: string, model: string, connection?: string) => void
   modelGroups?: KanbanModelProviderGroup[]
   defaultModel?: string
 }) {
@@ -444,19 +445,21 @@ function AddSubtask({
 
   const options = React.useMemo(() => (modelGroups ?? []).flatMap(g => g.models), [modelGroups])
   const [model, setModel] = React.useState(() => defaultModel ?? options[0]?.id ?? DEFAULT_MODEL)
+  // Picked by hand under one of the connections; until then the default connection serves the model
+  const [connection, setConnection] = React.useState<string>()
 
   React.useEffect(() => {
     if (composing) inputRef.current?.focus()
   }, [composing])
 
-  const selectedGroup = modelGroups?.find(g => g.models.some(m => m.id === model))
+  const selectedGroup = modelGroups?.find(g => isConnectionOf(g, connection) && g.models.some(m => m.id === model))
   const selectedName = options.find(o => o.id === model)?.name ?? getModelShortName(model)
   const selectedIcon = selectedGroup ? resolveProviderIcon(selectedGroup.provider) : null
 
   const submit = () => {
     const title = draft.trim()
     if (!title) return
-    onAdd(title, model)
+    onAdd(title, model, connection)
     setDraft('')
     setComposing(false)
   }
@@ -522,7 +525,7 @@ function AddSubtask({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="max-w-[240px]">
               {modelGroups.map((group, gi) => (
-                <React.Fragment key={group.provider}>
+                <React.Fragment key={group.connection ?? group.provider}>
                   {gi > 0 && <DropdownMenuSeparator />}
                   <DropdownMenuLabel className="flex items-center gap-1.5">
                     {resolveProviderIcon(group.provider) && (
@@ -536,9 +539,15 @@ function AddSubtask({
                     {group.label}
                   </DropdownMenuLabel>
                   {group.models.map(opt => (
-                    <DropdownMenuItem key={opt.id} onSelect={() => setModel(opt.id)}>
+                    <DropdownMenuItem
+                      key={opt.id}
+                      onSelect={() => {
+                        setModel(opt.id)
+                        setConnection(group.connection)
+                      }}
+                    >
                       <span className="truncate">{opt.name}</span>
-                      {opt.id === model && <Check className="ml-auto shrink-0" strokeWidth={2} />}
+                      {opt.id === model && group === selectedGroup && <Check className="ml-auto shrink-0" strokeWidth={2} />}
                     </DropdownMenuItem>
                   ))}
                 </React.Fragment>

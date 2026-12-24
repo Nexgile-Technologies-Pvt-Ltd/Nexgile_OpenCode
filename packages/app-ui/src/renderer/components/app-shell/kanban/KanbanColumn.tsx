@@ -37,7 +37,7 @@ interface KanbanColumnProps {
   onEditTask?: (taskId: string) => void
   onToggleSubtasks?: (taskId: string) => void
   onSubtaskClick?: (taskId: string, subtaskId: string) => void
-  onAddSubtask?: (taskId: string, title: string, model: string) => void
+  onAddSubtask?: (taskId: string, title: string, model: string, connection?: string) => void
   /** Run all pending subtasks of a task. Shows each tile's Play button when set. */
   onRunSubtasks?: (taskId: string) => void
   /** Provider→model catalog for each tile's "Add subtask" composer. */
@@ -190,7 +190,7 @@ export function KanbanColumn({
                 onEdit={onEditTask ? () => onEditTask(task.id) : undefined}
                 onToggleSubtasks={() => onToggleSubtasks?.(task.id)}
                 onSubtaskClick={onSubtaskClick ? subtaskId => onSubtaskClick(task.id, subtaskId) : undefined}
-                onAddSubtask={onAddSubtask ? (title, model) => onAddSubtask(task.id, title, model) : undefined}
+                onAddSubtask={onAddSubtask ? (title, model, connection) => onAddSubtask(task.id, title, model, connection) : undefined}
                 onRunSubtasks={onRunSubtasks ? () => onRunSubtasks(task.id) : undefined}
                 subtaskModelGroups={subtaskModelGroups}
                 defaultSubtaskModel={defaultSubtaskModel}

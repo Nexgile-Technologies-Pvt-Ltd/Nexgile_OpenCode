@@ -126,5 +126,7 @@ export interface KanbanModelProviderGroup {
   provider: string
   /** Section-header label (e.g. "Anthropic", "OpenAI"). */
   label: string
+  /** The connection behind the group: two connections may offer a model of the same id. */
+  connection?: string
   models: KanbanModelOption[]
 }

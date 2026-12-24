@@ -56,7 +56,7 @@ interface KanbanBoardProps {
   onEditTask?: (taskId: string) => void
   onToggleSubtasks?: (taskId: string) => void
   onSubtaskClick?: (taskId: string, subtaskId: string) => void
-  onAddSubtask?: (taskId: string, title: string, model: string) => void
+  onAddSubtask?: (taskId: string, title: string, model: string, connection?: string) => void
   /** Run all pending subtasks of a task. Shows each tile's Play button when set. */
   onRunSubtasks?: (taskId: string) => void
   /** Provider→model catalog for each tile's "Add subtask" composer. */
