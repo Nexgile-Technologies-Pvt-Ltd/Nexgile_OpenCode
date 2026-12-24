@@ -205,7 +205,7 @@ export function TakeOverDialog({ client, orgId, projectId, documentId, data, rel
   }
   async function discard(entry: PastVersion) {
     const next = proposed.find((e) => e.id !== entry.id)
-    await run(entry.id, async () => (await client.call('specs.pastVersions.remove', { params, body: { ids: [entry.id] } }), { key: 'specs.pastVersions.discarded' }))
+    await run(entry.id, async () => (await client.call('specs.pastVersions.remove', { params, body: { ids: [entry.id], onlyProposed: true } }), { key: 'specs.pastVersions.discarded' }))
     focusNext(next, entry)
   }
   const place = problem && problemPlace(problem.at, proposed)

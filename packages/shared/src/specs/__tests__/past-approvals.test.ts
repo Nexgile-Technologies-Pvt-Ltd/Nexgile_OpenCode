@@ -62,6 +62,22 @@ describe('what an answer may say', () => {
     });
   });
 
+  test('a row that says that nobody signed or approved it names nobody who did; its version, day and author stay', () => {
+    const rows = ['1.2 | 20.01.2012 | O. Lind | K. Weber | | (not signed)', '1.3 | 21.01.2012 | O. Lind | K. Weber | 22.01.2012 | rejected', '1.4 | 23.01.2012 | O. Lind | K. Weber | 24.01.2012 | nicht freigegeben', '1.5 | 25.01.2012 | O. Lind | K. Weber | 26.01.2012 | signed, not archived'];
+    const file = `| Version | Date | Author | Approver | Approved on | Signature |\n|---|---|---|---|---|---|\n${rows.map((line) => `| ${line} |`).join('\n')}`;
+    const entries = rows.map((line) => {
+      const [version, made, author, approvedBy, on, meaning] = line.split(' | ');
+      const date = (written?: string) => (written && /\d/.test(written) ? { written, day: written.split('.').toReversed().join('-') } : null);
+      return said({ row: line, version, date: date(made), author, approvedBy, approvedOn: date(on), meaning });
+    });
+    expect(checkedPastVersions(answer(...entries), file, LIMITS)!.rows.map((r) => [r.version, r.datedOn, r.author, r.approvedBy, r.approvedOn, r.meaning])).toEqual([
+      ['1.2', '2012-01-20', 'O. Lind', null, null, null],
+      ['1.3', '2012-01-21', 'O. Lind', null, null, null],
+      ['1.4', '2012-01-23', 'O. Lind', null, null, null],
+      ['1.5', '2012-01-25', 'O. Lind', 'K. Weber', '2012-01-26', 'signed, not archived'],
+    ]);
+  });
+
   test('the same row twice counts once, and an answer holds at most a hundred', () => {
     expect(checkedPastVersions(answer(WEBER, WEBER), FILE, LIMITS)).toMatchObject({ rows: [{}], skipped: 1 });
     const names = Array.from({ length: PAST_APPROVALS_MAX_ROWS + 20 }, (_, i) => `Person ${i}`);

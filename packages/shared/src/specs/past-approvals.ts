@@ -52,6 +52,7 @@ export function buildPastApprovalsPrompt(opts: { fileName: string; parts: readon
     '',
     '- Look for tables or lines with signatures or approvals (name, role, date, signature), and for lists of versions (version, date, author, change, approved by). They stand mostly on the first or the last pages, under words such as Approval, Sign-off, Released by, Document history, Freigabe, Änderungshistorie, Approbation or Historique.',
     '- Make one entry for each row that names a person or a version. A table with three signatures gives three entries.',
+    '- A row can name who should have signed and say that nobody did ("not signed", "rejected", "approval pending"), or leave the signature and its date empty where the other rows have them. Then "approvedBy", "approvedOn" and "meaning" are null: a version with its author and its date can still be an entry.',
     '- Leave out a row that is empty, one that has only its role or its label (nobody signed there), the headings, and names that are not in such a table or line.',
     '- "row": the words of that row, copied as they are, in one line.',
     '- "version": the version of the document the row speaks of, as written. When the file says once for all rows which version was signed, use that one. Otherwise null.',
@@ -94,6 +95,13 @@ const folded = (text: string): string =>
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
+
+/**
+ * Words of a row that say that its approval was not given: the name beside them is who should have signed. The entry then keeps
+ * the version, its day and its author.
+ */
+const NOT_APPROVED =
+  /\b(?:not|never)\s+(?:yet\s+)?(?:signed|approved|released)\b|\b(?:unsigned|unapproved|rejected)\b|\b(?:approval|signature)\s+(?:is\s+)?(?:pending|missing|refused|denied)\b|\bpending\s+(?:approval|signature)\b|\bnicht\s+(?:unterschrieben|unterzeichnet|freigegeben|genehmigt)\b|\babgelehnt\b|\bnon\s+(?:sign|approuv|valid)é|\brejeté/u;
 
 const wordChar = /[\p{L}\p{N}]/u;
 
@@ -149,8 +157,8 @@ function entriesOf(reply: string): unknown[] | null {
 
 /**
  * The rows of an answer that the file bears out, or null when it holds no list. `text` is the whole text of the file, not
- * only the prompt's part. A name, a version, a meaning or a date that does not stand there is left out of its entry, and
- * an entry without a name and without a version is left out whole.
+ * only the prompt's part. A name, a version, a meaning or a date that does not stand there is left out of its entry, so is
+ * the approval of a row that says that nobody gave it, and an entry without a name and without a version is left out whole.
  */
 export function checkedPastVersions(reply: string, text: string, limits: { versionChars: number; nameChars: number; meaningChars: number }): PastApprovalsReply | null {
   const entries = entriesOf(reply);
@@ -179,6 +187,7 @@ export function checkedPastVersions(reply: string, text: string, limits: { versi
       meaning: written(entry?.meaning, limits.meaningChars),
       quote: quote && [...quote].length <= QUOTE_CHARS && stands(file, folded(quote)) ? quote : null,
     };
+    if (row.quote && NOT_APPROVED.test(folded(row.quote))) Object.assign(row, { approvedBy: null, approvedOn: null, meaning: null });
     const key = JSON.stringify({ ...row, quote: null });
     if ((!row.author && !row.approvedBy && !(row.version && row.datedOn)) || seen.has(key)) continue;
     seen.add(key);

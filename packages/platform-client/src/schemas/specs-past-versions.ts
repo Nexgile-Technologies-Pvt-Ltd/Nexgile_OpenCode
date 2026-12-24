@@ -176,7 +176,11 @@ export const ConfirmPastVersionsBody = z.strictObject({
 })
 export type ConfirmPastVersionsBody = z.input<typeof ConfirmPastVersionsBody>
 
-export const RemovePastVersionsBody = z.strictObject({ ids: z.array(Id).min(1).max(PAST_VERSION_LIMITS.perRequest) })
+export const RemovePastVersionsBody = z.strictObject({
+  ids: z.array(Id).min(1).max(PAST_VERSION_LIMITS.perRequest),
+  /** To discard what waits: an entry that somebody took over meanwhile stays, and stops it (422 `decided`). */
+  onlyProposed: z.boolean().default(false),
+})
 
 /** Why a row of the table is not taken over. */
 export const PAST_VERSION_ROW_PROBLEMS = ['document_missing', 'document_unknown', 'document_ambiguous', 'day_missing', 'day_unreadable', 'day_too_new', 'nothing_said', 'too_long', 'link_invalid', 'too_many'] as const

@@ -371,13 +371,17 @@ export async function confirmPastVersions(tx: OrgTx, env: PastVersionsEnv, actor
   return rows.length
 }
 
-/** Removes entries, taken over or only proposed; an id the document does not have (any more) is passed over. */
-export async function removePastVersions(tx: OrgTx, env: PastVersionsEnv, actor: SpecsChangeActor, documentId: string, ids: readonly string[]): Promise<number> {
+/**
+ * Removes entries, taken over or only proposed; an id the document does not have (any more) is passed over. With `onlyProposed`,
+ * for somebody who discards what waits, one that was taken over meanwhile stops it (422 `decided`): nothing is removed.
+ */
+export async function removePastVersions(tx: OrgTx, env: PastVersionsEnv, actor: SpecsChangeActor, documentId: string, ids: readonly string[], onlyProposed = false): Promise<number> {
   const document = await lockPastDocument(tx, documentId)
   const rows = await tx.named('specs.past_versions.remove')<{ state: string }>`
     delete from spec_past_versions where org_id = ${tx.orgId} and document_id = ${document.id} and id = any(${uuidArray(ids)}::uuid[]) returning state`
   if (rows.length === 0) return 0
   const taken = rows.filter((r) => r.state === 'taken_over').length
+  if (onlyProposed && taken > 0) throw refused('decided', 'Somebody took over one of these entries already.')
   await recordSpecsEvent(tx, env.events, {
     projectId: document.projectId,
     verb: 'specs.past_version.removed',

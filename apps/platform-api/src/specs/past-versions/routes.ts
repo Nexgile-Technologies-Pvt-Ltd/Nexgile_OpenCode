@@ -132,7 +132,7 @@ export function pastVersionHandlers(deps: AppDeps): Handlers<typeof SPECS_PAST_V
       rateLimit: CHANGES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        return { removed: await removePastVersions(orgScope(ctx).tx, env, actorOf(ctx), params.documentId, body.ids) }
+        return { removed: await removePastVersions(orgScope(ctx).tx, env, actorOf(ctx), params.documentId, body.ids, body.onlyProposed) }
       },
     },
 

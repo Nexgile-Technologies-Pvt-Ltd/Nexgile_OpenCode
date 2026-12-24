@@ -3327,7 +3327,7 @@ nothing that restores, compares or approves can find one. Forced row-level secur
 | `POST …/past-versions/read` | `specs.pastVersions.read` (the agent job `read_past_versions`) | `specs.version.restore` |
 | `POST …/past-versions/from-source` | `specs.pastVersions.fromSource` (the versions the file's connected source lists) | `specs.version.restore` |
 | `POST …/past-versions/confirm` | `specs.pastVersions.confirm` (1 to 200 proposed entries, corrected or not; `withoutNames`; all or none) | `specs.version.restore` |
-| `DELETE /documents/:documentId/past-versions` | `specs.pastVersions.remove` (by ids, taken over or proposed) | `specs.version.restore` |
+| `DELETE /documents/:documentId/past-versions` | `specs.pastVersions.remove` (by ids, taken over or proposed; `onlyProposed` refuses when one was taken over meanwhile) | `specs.version.restore` |
 | `POST /spec-projects/:projectId/past-versions/table` | `specs.pastVersions.table` (reads a CSV file; with `confirm`, the sum the person saw, takes it over) | `specs.version.restore` on the project |
 
 - **Refusals.** 422 `past_version_refused` with `details.problem`: `day_missing`, `day_too_new` (after the UTC day of

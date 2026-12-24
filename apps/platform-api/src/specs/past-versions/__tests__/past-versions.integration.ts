@@ -597,6 +597,8 @@ test('a file that proves an entry is not deleted, and its version is not cleaned
   expect(await versions()).toEqual([1, 3, 4])
   const refusal = await w.call(P.editor, 'DELETE', `${org()}/knowledge/${fileId}`)
   expect([...errorOf(refusal), refusal.body.error.details]).toEqual([409, 'file_is_proof', { entries: 1 }])
+  const tried = await w.t.admin`select outcome, target_id, details from audit_events where org_id = ${A} and action = 'specs.knowledge.file_deleted' and target_id = ${fileId}`
+  expect([...tried]).toEqual([{ outcome: 'failure', target_id: fileId, details: {} }])
   expect((await list(made.documentId)).items[0]!.proof).toMatchObject({ fileVersion: 1, sha256: sha(signed) })
   // what is only proposed goes with its file
   script = agentSays(WEBER)
@@ -620,6 +622,10 @@ test('two people confirm the same entry at the same time: one does; an entry of 
   expect(errorOf(both.find((r) => r.status === 422)!)).toEqual([422, 'past_version_refused', 'decided'])
   expect(errorOf(await confirm(made.steeringId, [asEntry(obrien)]))).toEqual([422, 'past_version_refused', 'decided'])
   expect((await remove(made.steeringId, [obrien.id, weber.id])).body).toEqual({ removed: 0 })
+  // who still sees the entry waiting and discards it does not take away what was taken over meanwhile
+  expect(errorOf(await w.call(P.projectOwner, 'DELETE', past(made.documentId), { ids: [obrien.id, weber.id], onlyProposed: true }))).toEqual([422, 'past_version_refused', 'decided'])
+  const kept = await list(made.documentId)
+  expect([kept.items.map((i) => i.id), kept.proposed.map((i) => i.id)]).toEqual([[weber.id], [obrien.id]])
   // corrected into what is there already
   expect(errorOf(await confirm(made.documentId, [asEntry(obrien, { approvedBy: 'k. weber', approvedOn: '2023-03-12', meaning: 'released for production' })]))).toEqual([422, 'past_version_refused', 'already'])
   const after = await list(made.documentId)
