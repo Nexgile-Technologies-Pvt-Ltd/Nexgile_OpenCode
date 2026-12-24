@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { dirname, basename, join } from 'node:path'
 import type { HandlerDeps } from '@nexgile/server-core/handlers'
 import type { HandlerFn, RequestContext } from '@nexgile/server-core/transport'
 import { RPC_CHANNELS, type DirectoryListingResult } from '@nexgile/shared/protocol'
@@ -15,6 +15,7 @@ import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
 import { setLogWriters } from '../log.ts'
 import { DISK_FULL_CHANNELS } from '../disk-watch.ts'
 import { providerOverrides } from '../providers/channels.ts'
+import { setBuiltinSkillsDirForTests } from '@nexgile/shared/skills'
 import { CONFIG_FILE_CHANNELS, CONFIG_FILE_REFUSED, CONFINED_PATH_CHANNELS, configFileOverride, confinedPathOverride, folderPickerOverride, insideWorkspaceFolders, OUTSIDE_WORKSPACE_REFUSED, readUserAttachmentOverride, resetFolderOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER, WATCHED_PATH_CHANNELS, watchedPathsOverride, WORKING_FOLDER_CHANNELS, WORKING_FOLDER_REFUSED, workingFolderOverride } from '../overrides.ts'
 
 let lines: string[] = []
@@ -252,6 +253,31 @@ describe.skipIf(!posix)('confined path channels', () => {
     await handler(ctx('ws-unknown-to-config'), join(repo, 'README.md'))
     expect(calls).toHaveLength(1)
   })
+
+  it('opens the global skills, commands and agents and the organisation\'s skills that Settings lists, in the editor alone (#1113)', async () => {
+    const configDir = process.env.NEXGILE_CONFIG_DIR
+    const config = join(base, 'config')
+    process.env.NEXGILE_CONFIG_DIR = config
+    setBuiltinSkillsDirForTests(join(base, 'app', 'builtin-skills'))
+    try {
+      const own = [join(config, 'skills', 'night-shift', 'SKILL.md'), join(config, 'skills-debug', 'x', 'SKILL.md'), join(config, 'commands', 'hello.md'), join(config, 'agents', 'reader.md')]
+      const readOnly = [join(config, 'org-skills', 'library-1', 'checkouts', 'abc', 'depot-words', 'SKILL.md'), join(base, 'app', 'builtin-skills', 'code-graph', 'SKILL.md')]
+      for (const path of [...own, ...readOnly]) mkdirSync(dirname(path), { recursive: true })
+      const refused = async (channel: string, path: string) => {
+        const handler = confinedPathOverride(channel, deps, CONFINED_PATH_CHANNELS[channel]!)(recorder().core)
+        return handler(ctx(null), path).then(() => false, () => true)
+      }
+      const { READ_TEXT_FILE: read, WRITE_TEXT_FILE: write } = RPC_CHANNELS.workbench
+      for (const path of own) expect([path, await refused(read, path), await refused(write, path), await refused(RPC_CHANNELS.file.READ, path)]).toEqual([path, false, false, true])
+      for (const path of readOnly) expect([path, await refused(read, path), await refused(write, path)]).toEqual([path, false, true])
+      // The rest of the config folder stays closed: its sign-ins, settings and connections
+      for (const name of ['credentials.enc', 'config.json', 'skills/../credentials.enc']) expect(await refused(read, `${config}/${name}`)).toBe(true)
+    } finally {
+      setBuiltinSkillsDirForTests(undefined)
+      if (configDir === undefined) delete process.env.NEXGILE_CONFIG_DIR
+      else process.env.NEXGILE_CONFIG_DIR = configDir
+    }
+  })
 })
 
 describe.skipIf(!posix)('what a page watches', () => {
@@ -260,7 +286,7 @@ describe.skipIf(!posix)('what a page watches', () => {
   it('leaves out what lies outside the workspace and watches the rest: one refused tab does not stop the news of the others', async () => {
     const calls: unknown[][] = []
     const core: HandlerFn = async (_ctx, ...args) => { calls.push(args) }
-    const watch = watchedPathsOverride(deps)(core)
+    const watch = watchedPathsOverride(RPC_CHANNELS.workbench.WATCH_FILES, deps)(core)
     await watch(ctx('ws-unknown-to-config'), [join(home, '.gitconfig'), join(repo, 'README.md'), 42, 'relative.txt'])
     await watch(ctx('ws-unknown-to-config'), undefined)
     expect(calls).toEqual([[[join(repo, 'README.md')]], [[]]])

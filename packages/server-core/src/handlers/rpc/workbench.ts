@@ -3,8 +3,9 @@
  * client when an open file changes on disk (an agent edit, a git checkout, another app).
  *
  * Files are confined to the places a session can legitimately work: the home folder and
- * temp folder (as for other file reads), the workspace's folders, and every session's
- * working directory and data folder in the workspace.
+ * temp folder (as for other file reads), the workspace's folders, every session's
+ * working directory and data folder in the workspace, and the skills, commands and agents
+ * outside it that Settings opens (`editor-own-dirs.ts`).
  */
 
 import { readFile, writeFile, stat, mkdir } from 'fs/promises'
@@ -29,6 +30,7 @@ import { pushTyped } from '@nexgile/server-core/transport'
 import { getWorkspaceAllowedDirs, validateFilePath } from '../utils'
 import { carryProjectMcpApproval, projectRootOfMcpFile, readProjectMcpState } from '@nexgile/shared/mcp-config/project-files'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { globalEditorDirs, readOnlyEditorDirs } from './editor-own-dirs'
 import { getExplorerStatus, readExplorerDirectory } from '../../services/explorer'
 import { formLabel, missingCharacters, readTextBytes, UTF8, writeTextBytes } from '@nexgile/shared/utils/text-file'
 import type { HandlerDeps } from '../handler-deps'
@@ -59,6 +61,11 @@ export function getWorkbenchAllowedDirs(deps: HandlerDeps, workspaceId: string |
     }
   }
   return [...dirs]
+}
+
+/** The same, and the folders outside the workspace whose files Settings opens in the editor. */
+export function getEditorFileDirs(deps: HandlerDeps, workspaceId: string | null | undefined, use: 'read' | 'write'): string[] {
+  return [...getWorkbenchAllowedDirs(deps, workspaceId), ...globalEditorDirs(), ...(use === 'read' ? readOnlyEditorDirs() : [])]
 }
 
 function callerWorkspaceId(ctx: HandlerContext, deps: HandlerDeps): string | null | undefined {
@@ -223,7 +230,7 @@ export function registerWorkbenchHandlers(server: RpcServer, deps: HandlerDeps):
   const log = deps.platform.logger
 
   server.handle(RPC_CHANNELS.workbench.READ_TEXT_FILE, async (ctx, path: string): Promise<WorkbenchTextFile> => {
-    const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, callerWorkspaceId(ctx, deps)))
+    const safePath = await validateFilePath(path, getEditorFileDirs(deps, callerWorkspaceId(ctx, deps), 'read'))
     const info = await stat(safePath)
     if (!info.isFile()) throw new Error(`Not a file: ${path}`)
     if (info.size > WORKBENCH_MAX_TEXT_BYTES) {
@@ -236,7 +243,7 @@ export function registerWorkbenchHandlers(server: RpcServer, deps: HandlerDeps):
   server.handle(
     RPC_CHANNELS.workbench.WRITE_TEXT_FILE,
     async (ctx, path: string, content: string, eol?: 'LF' | 'CRLF', options?: WorkbenchWriteOptions): Promise<WorkbenchWriteResult> => {
-      const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, callerWorkspaceId(ctx, deps)))
+      const safePath = await validateFilePath(path, getEditorFileDirs(deps, callerWorkspaceId(ctx, deps), 'write'))
       // The user's own edit of a project's .nexgile/mcp.json keeps its approval (MCP-03).
       const mcpProjectRoot = projectRootOfMcpFile(safePath)
       const mcpBefore = mcpProjectRoot ? readProjectMcpState(mcpProjectRoot) : null
@@ -271,7 +278,7 @@ export function registerWorkbenchHandlers(server: RpcServer, deps: HandlerDeps):
   // Watch the files open in the caller's editor tabs. Each call replaces the set.
   server.handle(RPC_CHANNELS.workbench.WATCH_FILES, async (ctx, paths: string[]) => {
     const clientId = ctx.clientId
-    const allowed = getWorkbenchAllowedDirs(deps, callerWorkspaceId(ctx, deps))
+    const allowed = getEditorFileDirs(deps, callerWorkspaceId(ctx, deps), 'read')
     let state = clientWatches.get(clientId)
     if (!state) {
       state = { watchers: new Map(), pending: new Set(), timer: null }

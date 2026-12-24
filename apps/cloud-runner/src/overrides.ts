@@ -47,7 +47,7 @@ import { tmpdir, homedir } from 'node:os'
 import { realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path'
 import type { HandlerDeps } from '@nexgile/server-core/handlers'
-import { getWorkbenchAllowedDirs } from '@nexgile/server-core/handlers/rpc/workbench'
+import { getEditorFileDirs, getWorkbenchAllowedDirs } from '@nexgile/server-core/handlers/rpc/workbench'
 import { WORKSPACE_UPLOADS_DIR } from '@nexgile/server-core/handlers/rpc/files-upload'
 import type { RequestContext } from '@nexgile/server-core/transport'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
@@ -309,10 +309,17 @@ export function sessionFoldersOf(deps: HandlerDeps): PathContext['sessionFolders
 /** A path that is not in the workspace: `/`, `/data`, a repository that is not connected. */
 export const OUTSIDE_WORKSPACE_REFUSED = 'This path is outside the workspace\'s folders. In the cloud, only files in them can be opened.'
 
+/** The folders a channel's paths must be in: the editor also opens the skills, commands and agents that Settings lists. */
+function foldersOfChannel(channel: string, deps: HandlerDeps, workspaceId: string | null | undefined): string[] {
+  if (channel === RPC_CHANNELS.workbench.READ_TEXT_FILE || channel === RPC_CHANNELS.workbench.WATCH_FILES) return getEditorFileDirs(deps, workspaceId, 'read')
+  if (channel === RPC_CHANNELS.workbench.WRITE_TEXT_FILE) return getEditorFileDirs(deps, workspaceId, 'write')
+  return getWorkbenchAllowedDirs(deps, workspaceId)
+}
+
 export function confinedPathOverride(channel: string, deps: HandlerDeps, pathsOf: PathsOf): ChannelOverride {
   const at: PathContext = { sessionFolders: sessionFoldersOf(deps) }
   return core => async (ctx, ...args: unknown[]) => {
-    if (!(await insideWorkspaceFolders(pathsOf(args, at), getWorkbenchAllowedDirs(deps, ctx.workspaceId)))) {
+    if (!(await insideWorkspaceFolders(pathsOf(args, at), foldersOfChannel(channel, deps, ctx.workspaceId)))) {
       pathRefused(ctx, channel)
       throw new Error(OUTSIDE_WORKSPACE_REFUSED)
     }
@@ -327,9 +334,9 @@ export function confinedPathOverride(channel: string, deps: HandlerDeps, pathsOf
  */
 export const WATCHED_PATH_CHANNELS: readonly string[] = [RPC_CHANNELS.workbench.WATCH_FILES, RPC_CHANNELS.workbench.WATCH_FOLDERS]
 
-export function watchedPathsOverride(deps: HandlerDeps): ChannelOverride {
+export function watchedPathsOverride(channel: string, deps: HandlerDeps): ChannelOverride {
   return core => async (ctx, paths: unknown, ...rest: unknown[]) => {
-    const allowed = getWorkbenchAllowedDirs(deps, ctx.workspaceId)
+    const allowed = foldersOfChannel(channel, deps, ctx.workspaceId)
     const inside = await Promise.all(asList(paths).map(async path => ((await insideWorkspaceFolders([path], allowed)) ? path : undefined)))
     return core(ctx, inside.filter(path => typeof path === 'string'), ...rest)
   }
@@ -530,7 +537,7 @@ export function runnerOverrides(
 ): Record<string, ChannelOverride> {
   const out: Record<string, ChannelOverride> = { [RPC_CHANNELS.file.READ_USER_ATTACHMENT]: readUserAttachmentOverride() }
   for (const [channel, pathsOf] of Object.entries(CONFINED_PATH_CHANNELS)) out[channel] = confinedPathOverride(channel, deps, pathsOf)
-  for (const channel of WATCHED_PATH_CHANNELS) out[channel] = watchedPathsOverride(deps)
+  for (const channel of WATCHED_PATH_CHANNELS) out[channel] = watchedPathsOverride(channel, deps)
   out[RPC_CHANNELS.fs.LIST_DIRECTORY] = folderPickerOverride(deps, options.workspaceRoot ?? null)
   for (const [channel, foldersOf] of Object.entries(WORKING_FOLDER_CHANNELS)) {
     const working = workingFolderOverride(channel, options.workspaceRoot ?? null, foldersOf)
