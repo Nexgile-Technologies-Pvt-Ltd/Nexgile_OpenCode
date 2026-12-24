@@ -951,12 +951,13 @@ function oneLineOf(text: string): string {
   return line.length > 60 ? `${line.slice(0, 59)}…` : line
 }
 
-/** AGT-9: the second live region's words: that a message waits, or went into the answer being written. */
+/** AGT-9: the second live region's words: that the message sent last waits, or went into the answer being written. */
 export function queueWords(messages: readonly AgentChatMessage[], t: (key: string, values?: Record<string, unknown>) => string): string {
   const streaming = streamingAnswer(messages)
   if (!streaming) return ''
-  if (waitingMessages(messages).length > 0) return t('specs.agent.chat.queue.queuedLive')
-  return messages.some((m) => m.steeredInto === streaming.id) ? t('specs.agent.chat.queue.steeredLive') : ''
+  const sent = [...waitingMessages(messages), ...messages.filter((m) => m.steeredInto === streaming.id)]
+  const last = sent.sort((a, b) => (a.queuedAt ?? a.createdAt).localeCompare(b.queuedAt ?? b.createdAt)).at(-1)
+  return last ? t(last.steeredInto ? 'specs.agent.chat.queue.steeredLive' : 'specs.agent.chat.queue.queuedLive') : ''
 }
 
 /** The live region's words: the last whole sentence of the streaming answer, then that it ended. */

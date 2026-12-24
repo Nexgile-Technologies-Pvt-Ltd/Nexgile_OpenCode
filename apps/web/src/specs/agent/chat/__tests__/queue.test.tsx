@@ -333,6 +333,11 @@ describe('as drawn', () => {
     const t = (k: string) => en(k)
     expect(queueWords([first, answering, queued(Q2, 'x')], t)).toBe(en('specs.agent.chat.queue.queuedLive'))
     expect(queueWords([first, answering, msg({ id: Q2, role: 'person', status: 'done', steeredInto: A1 })], t)).toBe(en('specs.agent.chat.queue.steeredLive'))
+    // with one that waits, the words are those of the message sent last
+    const waits = queued(Q2, 'x', { queuedAt: '2026-12-24T10:00:01.000Z' })
+    const steered = (at: string) => msg({ id: '01a2273d-97a2-7000-9e62-0000000000b7', role: 'person', status: 'done', delivery: 'steer', queuedAt: at, steeredInto: A1 })
+    expect(queueWords([first, steered('2026-12-24T10:00:02.000Z'), answering, waits], t)).toBe(en('specs.agent.chat.queue.steeredLive'))
+    expect(queueWords([first, steered('2026-12-24T10:00:00.000Z'), answering, waits], t)).toBe(en('specs.agent.chat.queue.queuedLive'))
     expect(queueWords([first, msg({ status: 'done' })], t)).toBe('')
   })
 })

@@ -68,7 +68,7 @@ open (AGT-9), and its button becomes two:
   answer can no longer take it (it was ending), the message waits instead and is asked after the answer, as a queued
   one is (**Waiting: the answer could not take it, so it is asked after.**).
 
-- **At most 3 messages wait** in a chat. With 3 waiting, **Queue** is turned off and the box says "3 messages are
+- **At most 3 messages wait** in a chat. With 3 waiting, **Queue** and **Steer** are turned off and the box says "3 messages are
   waiting. Remove one to queue another."; the server refuses a fourth too.
 - **Remove** takes a waiting message away before it is asked: it is deleted, and its files come back to the box. A
   message that was already asked can no longer be removed ("This message no longer waits: it was asked, or
