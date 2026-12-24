@@ -5,6 +5,7 @@
 import i18n from 'i18next'
 import { normalizePath, pathStartsWith, stripPathPrefix } from '@nexgile/core/utils'
 import { parseDiffFromFile, type FileContents } from '@pierre/diffs'
+import { fileNameOfPath } from '../../../lib/file-name'
 import { getDiffStats, getUnifiedDiffStats } from '../../code-viewer'
 import type { ActivityItem } from '../TurnCard'
 
@@ -360,11 +361,11 @@ export function getActivityFileName(
   if (!input) return undefined
   if (!hasDiffStats && activity.toolName !== 'Read') return undefined
   if (typeof input.file_path === 'string') {
-    return normalizePath(input.file_path).split('/').pop()
+    return fileNameOfPath(input.file_path)
   }
   if (hasDiffStats && Array.isArray(input.changes)) {
     const firstChange = input.changes[0] as { path?: string } | undefined
-    if (firstChange?.path) return normalizePath(firstChange.path).split('/').pop()
+    if (firstChange?.path) return fileNameOfPath(firstChange.path)
   }
   return undefined
 }

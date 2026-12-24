@@ -13,6 +13,7 @@
 import i18n from 'i18next'
 import { normalizePath } from '@nexgile/core/utils'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
+import { fileNameOfPath } from '../../../lib/file-name'
 import type { ActivityItem } from '../TurnCard'
 import { stepWasStopped } from '../turn-utils'
 import { activityDiffStats, computeEditWriteDiffStats, getToolDisplayName } from './tool-display'
@@ -52,12 +53,6 @@ export function stepKind(toolName: string | undefined): StepKind {
 const text = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() ? value.trim() : undefined
 
-/** A file's name, from a path in any form */
-function baseName(path: string): string {
-  const parts = normalizePath(path).split('/').filter(Boolean)
-  return parts[parts.length - 1] ?? path
-}
-
 /** The file a read / edit / write works on (its full path, to tell files apart) */
 export function filePathOf(activity: Pick<ActivityItem, 'toolInput'>): string | undefined {
   const input = activity.toolInput
@@ -91,11 +86,11 @@ export function stepTarget(activity: ActivityItem): string | undefined {
     case 'edit':
     case 'write': {
       const path = filePathOf(activity)
-      return path ? baseName(path) : undefined
+      return path ? fileNameOfPath(path) : undefined
     }
     case 'list': {
       const path = text(input.path)
-      return path ? baseName(path) : undefined
+      return path ? fileNameOfPath(path) : undefined
     }
     case 'search': {
       const pattern = text(input.pattern) ?? text(input.query)
@@ -339,7 +334,7 @@ export function turnFileChanges(activities: ActivityItem[]): TurnFileChange[] {
       const current = created.get(key) ?? null
       created.set(key, kind === 'write' ? content : current === null ? null : replayEdit(current, activity.toolInput))
     }
-    const entry = byPath.get(key) ?? { path, name: baseName(path), additions: 0, deletions: 0, edited: true }
+    const entry = byPath.get(key) ?? { path, name: fileNameOfPath(path), additions: 0, deletions: 0, edited: true }
     const stats = activityDiffStats(activity)
     entry.additions += stats?.additions ?? 0
     entry.deletions += stats?.deletions ?? 0

@@ -8,6 +8,7 @@ import {
   PreviewOverlay,
   ShikiCodeViewer,
   deliverableExtension,
+  fileNameOfPath,
   htmlPreviewAssetBase,
   htmlPreviewSandbox,
   inlinePreviewAssets,
@@ -83,10 +84,6 @@ type OfficeState =
   | { status: 'error'; code: string; message: string }
 
 const FRAME_HEIGHT = 'calc(100vh - 200px)'
-
-function fileName(filePath: string): string {
-  return filePath.split(/[\\/]/).pop() ?? filePath
-}
 
 /** The folder a file is in, from a POSIX or Windows path. */
 function folderOf(filePath: string): string | undefined {
@@ -314,7 +311,7 @@ function HtmlDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'html' 
             scripts
             html={framed}
             component="DeliverablePreviewOverlay"
-            title={fileName(filePath)}
+            title={fileNameOfPath(filePath)}
             data-testid="deliverable-frame"
             // eslint-disable-next-line craft-styles/no-raw-palette-colors -- the delivered page's own canvas
             className="block min-h-0 w-full flex-1 border-0 bg-white"
@@ -437,7 +434,7 @@ function OfficeDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'offi
               scripts={false}
               html={state.html}
               component="DeliverablePreviewOverlay"
-              title={fileName(filePath)}
+              title={fileNameOfPath(filePath)}
               data-testid="deliverable-office-frame"
               className="block w-full border-0"
               style={{ height: FRAME_HEIGHT, minHeight: 400 }}

@@ -315,6 +315,7 @@ export {
   type FilePreviewType,
   type FileClassification,
 } from './lib/file-classification'
+export { fileNameOfPath } from './lib/file-name'
 
 // Utilities
 export { cn } from './lib/utils'

@@ -4,7 +4,7 @@ import { FILE_TYPES } from '@nexgile/shared/codebase-index/file-types'
 import { getLanguageFromPath } from '../../components/code-viewer/language-map'
 import { detectLinks } from '../../components/markdown/linkify'
 import { classifyFile } from '../file-classification'
-import { displayFileName } from '../file-name'
+import { displayFileName, fileNameOfPath } from '../file-name'
 
 describe('classifyFile: every type of text the product reads opens in the app (#1123)', () => {
   test('source of a phone network and its old call centre', () => {
@@ -75,4 +75,17 @@ test('the name shown for a picture: a # belongs to a file, a query only to an ad
   expect(displayFileName('/data/mast & #1 50%?.png')).toBe('mast & #1 50%?.png')
   expect(displayFileName('C:\\work\\mast #1.png')).toBe('mast #1.png')
   expect(displayFileName('https://example.com/a/mast.png?width=2#top')).toBe('mast.png')
+})
+
+test('a file attached to a chat has the name the person gave it, not the id it is stored under', () => {
+  const id = 'eebc1b83-bb68-4f82-b650-73c9b30c4bb7'
+  const folder = '/data/config/workspaces/cloud/.nexgile/sessions/261224-windy-canyon/attachments'
+  expect(fileNameOfPath(`${folder}/${id}_pasted-text-1.txt`)).toBe('pasted-text-1.txt')
+  expect(fileNameOfPath(`C:\\sessions\\a\\attachments\\${id}_mast_1.png`)).toBe('mast_1.png')
+  expect(displayFileName(`${folder}/${id}_mast #1.png`)).toBe('mast #1.png')
+  // The same letters anywhere else are the file's own name
+  expect(fileNameOfPath(`/data/workspace/fixtures/${id}_order.json`)).toBe(`${id}_order.json`)
+  expect(fileNameOfPath(`${folder}/${id}_`)).toBe(`${id}_`)
+  expect(fileNameOfPath('src/lib/')).toBe('lib')
+  expect(displayFileName('https://example.com/')).toBe('')
 })
