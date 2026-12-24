@@ -625,14 +625,23 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
           finish();
           return;
         }
+        // Ended below because the client left: the upstream refused nothing, and nobody waits for a 502
+        if (clientLeft) {
+          finish();
+          return;
+        }
         if (via) reportUpstream({ host, port, kind: 'http', status: null, reason: null });
         res.writeHead(502, { 'Content-Type': 'text/plain' });
         res.end(`Upstream error: ${error.message}\n`);
         finish();
       });
+      let clientLeft = false;
       res.on('close', () => {
         // The client went away before the answer was whole (Stop in a chat): the server need not go on with it
-        if (!res.writableFinished) forward.destroy();
+        if (!res.writableFinished) {
+          clientLeft = true;
+          forward.destroy();
+        }
         finish();
       });
       req.on('data', (chunk: Buffer) => {

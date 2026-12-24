@@ -96,3 +96,37 @@ describe('an answer that ends with its connection', () => {
     expect(answer.complete).toBe(true)
   })
 })
+
+describe('a client that leaves before the answer', () => {
+  it('ends its request at the server, and is no refusal of the upstream proxy', async () => {
+    let atServer: () => void
+    let serverSawEnd: () => void
+    const reached = new Promise<void>(resolve => { atServer = resolve })
+    const ended = new Promise<'ended'>(resolve => { serverSawEnd = () => resolve('ended') })
+    // The upstream proxy: it takes the request and never answers
+    const upstreamPort = await listening((socket) => {
+      socket.once('data', () => atServer())
+      socket.once('close', () => serverSawEnd())
+    })
+    const refusals: unknown[] = []
+    let closed: () => void
+    const done = new Promise<void>(resolve => { closed = resolve })
+    const proxy = await startEgressProxy({ port: 0, host: '127.0.0.1' }, {
+      isAllowed: () => true,
+      upstream: `http://127.0.0.1:${upstreamPort}`,
+      noProxy: '',
+      onUpstreamRefused: refusal => refusals.push(refusal),
+      onClosed: () => closed(),
+    })
+    cleanups.push(() => proxy.close())
+    const client = net.connect(proxy.port!, '127.0.0.1')
+    client.on('error', () => {})
+    client.write('GET http://slow.test/answer HTTP/1.1\r\nHost: slow.test\r\n\r\n')
+    await reached
+    client.destroy()
+    expect(await Promise.race([ended, later(3_000)])).toBe('ended')
+    await done
+    await later(50)
+    expect(refusals).toEqual([])
+  })
+})
