@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { analyzeRequirements, buildAnalyzeRequirementsPrompt, formatRequirementsAnalysis } from '../analyze.ts';
+import { builtInTemplate } from '../templates.ts';
 
 const DOC = `# Requirements Document: Uploads
 
@@ -68,6 +69,14 @@ describe('analyzeRequirements', () => {
     expect(msgs.some((m) => m.startsWith('missing-edge-case|1|') && m.includes('failure or timeout'))).toBe(true);
     expect(msgs.some((m) => m.startsWith('missing-edge-case|1|') && m.includes('empty state'))).toBe(true);
     expect(msgs.some((m) => m.startsWith('missing-edge-case|2|') && m.includes('without permission'))).toBe(true);
+  });
+
+  it('takes nothing from the words of a template that nobody filled in', () => {
+    const template = builtInTemplate('spec-requirements');
+    expect(template).toContain('As a <role>');
+    const edgeCases = (markdown: string) => analyzeRequirements(markdown).findings.filter((f) => f.category === 'missing-edge-case').map((f) => f.message);
+    expect(edgeCases(template)).toEqual([]);
+    expect(edgeCases(template.replaceAll('<role>', 'administrator'))).toContainEqual(expect.stringContaining('access rights'));
   });
 
   it('sorts errors first and numbers findings', () => {

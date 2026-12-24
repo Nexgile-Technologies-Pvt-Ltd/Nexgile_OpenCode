@@ -555,8 +555,10 @@ export function analyzeRequirements(
   for (const req of doc.requirements) {
     // SCP-5: a list of quality targets describes no feature whose errors and empty lists could be missing
     if (req.criteria.length === 0 || req.criteria.every((c) => c.quality)) continue;
-    const subject = [req.title, req.userStory ?? '', ...req.notes, ...req.criteria.map((c) => c.text)].join(' ');
-    const criteriaText = req.criteria.map((c) => c.text).join(' ');
+    // a template's "<role>" says nothing of the requirement yet; that it is still there is a finding of its own
+    const written = (text: string) => text.replace(/<[^<>]+>/g, ' ');
+    const subject = written([req.title, req.userStory ?? '', ...req.notes, ...req.criteria.map((c) => c.text)].join(' '));
+    const criteriaText = written(req.criteria.map((c) => c.text).join(' '));
     for (const [id, ec] of Object.entries(vocabulary.checks.edgeCases ?? {}) as Array<[EdgeCaseId, EdgeCaseWords]>) {
       if (ec.when.test(subject) && !ec.covered.test(criteriaText)) {
         add({
