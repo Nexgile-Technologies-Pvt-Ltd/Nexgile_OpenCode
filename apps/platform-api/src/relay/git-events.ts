@@ -77,6 +77,8 @@ const RefName = z.string().min(1).max(1024)
 const HostEventContent = z.strictObject({
   repositoryId: z.string().regex(/^\d{1,16}$/),
   defaultBranch: RefName.nullable(),
+  /** `KEY/slug`, so that a repository that was renamed is read under its new name at once (#1176) */
+  fullName: z.string().max(401).regex(/^[^\s/]+\/[^\s/]+$/).optional(),
   refs: z.array(z.strictObject({ name: RefName, before: Commit, after: Commit, forced: z.boolean().optional() })).max(1000).optional(),
   pullRequest: z.strictObject({ number: z.number().int().min(1), state: z.enum(['open', 'merged', 'closed']), branch: RefName, headSha: Commit, mergeCommitSha: Commit }).optional(),
 })
