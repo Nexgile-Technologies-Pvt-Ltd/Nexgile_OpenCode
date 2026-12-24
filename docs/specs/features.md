@@ -99,6 +99,8 @@ to an item. Escape or **Close** closes it.
 - A spec's header has a **Features** field: the features it changes, each linked to its page, or "None". People who
   may edit the spec's documents (Editors and above) see **Edit**, which opens the same list and saves the whole set.
   When two people change it at the same moment, one of the two sets is kept.
+- A spec that the agent proposes and you create in the chat is linked to the feature document of the same name by itself,
+  whichever of the two you create first.
 
 A spec changes at most 20 features; past 20 the other boxes are off. A feature that is deleted drops out of every
 spec's list; the specs themselves are kept.

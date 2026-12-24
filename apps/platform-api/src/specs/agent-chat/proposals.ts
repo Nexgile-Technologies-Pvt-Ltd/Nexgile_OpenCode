@@ -22,8 +22,9 @@ import type { OrgTx } from '@nexgile/db'
 import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTarget, type AgentChatTargetType } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { agentChatDocumentSections, type AgentChatPastProposal } from '@nexgile/shared/specs/agent-chat-prompt'
+import { MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
-import { designStartFor } from '@nexgile/spec-model/project-docs'
+import { designStartFor, projectDocNameOf } from '@nexgile/spec-model/project-docs'
 import { starterTitleOnly } from '@nexgile/spec-model/starter-documents'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
@@ -37,6 +38,7 @@ import { allowedSpecsActions, findLiveProject, type SpecsAction, type SpecsActor
 import { deleteComment, type CommentsEnv } from '../comments.ts'
 import type { CellByName } from '../config-tables/service.ts'
 import { moveFeature } from '../feature-tree.ts'
+import { setSpecFeatures, specFeatures } from '../features.ts'
 import { checkNamedSources, codeSource, conclusionSource, sourcesByPart, type CheckedSource, type NamedSource, type SourceOfText } from '../requirement-sources.ts'
 import { codeRepositories } from '../rule-evidence/check.ts'
 import type { CheckedCode } from '../rule-evidence/rows.ts'
@@ -350,6 +352,17 @@ export async function createProposedDocument(
     const { spec, documents } = await createSpec(tx, s.specs, person, projectId, { name: proposal.title, type, ...(proposal.flow ? { flow: proposal.flow } : {}), ...markdown })
     const doc = documents.find((d) => d.kind === kind) ?? documents[0]
     if (!doc) throw new Error('createSpec made no document')
+    if (type === 'feature') {
+      // the feature of the same name is what this spec changes: without the link its document was never brought up to date
+      // when the spec is finished, though the document says so ("the requirements come from its spec")
+      const [feature] = await tx.named('specs.agent_chat.spec_feature')<{ id: string }>`
+        select id from spec_documents
+        where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'feature' and deleted_at is null and retired_at is null
+          and (lower(title) = lower(${proposal.title.trim()}) or name = ${projectDocNameOf(proposal.title)})
+        order by lower(title) = lower(${proposal.title.trim()}) desc, created_at, id
+        limit 1`
+      if (feature) await setSpecFeatures(tx, s.specs, person, spec.id, [feature.id])
+    }
     return { type: 'spec', id: doc.id, specId: spec.id, specSlug: spec.slug, name: null }
   }
   if (proposal.documentType === 'note') throw new Error('a note is made by createProposedNote')
@@ -381,6 +394,14 @@ export async function createProposedDocument(
     // still at the top: an answer's proposals are in the order its tool calls ended, so Create may come child first
     const early = answer.filter((p) => p.kind === 'document' && p.id !== proposal.id && p.documentType === 'feature' && p.parent === name && p.applied?.created?.type === 'feature')
     await placeEarlyChildren(tx, s, person, projectId, early.map((p) => p.applied!.created!.id), doc.id)
+    // and the answer's spec of the same name, created before it, changes it
+    const sameTitle = (title: string) => title.trim().toLowerCase() === proposal.title.trim().toLowerCase() || projectDocNameOf(title) === name
+    for (const p of answer) {
+      const made = p.kind === 'document' && p.documentType === 'spec' && (p.specType ?? 'feature') === 'feature' && sameTitle(p.title) ? p.applied?.created : undefined
+      if (made?.type !== 'spec' || !made.specId || !(await getSpecRow(tx, made.specId))) continue
+      const linked = await specFeatures(tx, made.specId)
+      if (linked.length < MAX_FEATURES_PER_SPEC) await setSpecFeatures(tx, s.specs, person, made.specId, [...linked.map((f) => f.id), doc.id])
+    }
   }
   return { type: proposal.documentType, id: doc.id, specId: null, specSlug: null, name: doc.name }
 }

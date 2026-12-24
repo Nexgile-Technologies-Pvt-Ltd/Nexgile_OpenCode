@@ -1297,6 +1297,34 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     expect([same.status, same.body.proposal?.applied?.created?.type]).toEqual([200, 'feature'])
   })
 
+  test('GRN-1.2: a feature and the spec of the same name are linked, whichever is created first, so that the finished spec brings the feature up to date; another name is not', async () => {
+    const tag = Date.now().toString(36)
+    const spec = (title: string) => documentProposal({ documentType: 'spec', title, flow: 'requirements-first', markdown: '## Introduction\n\nNeighbours lend tools.\n' })
+    const feature = (title: string, name: string) => documentProposal({ documentType: 'feature', title, name, markdown: '## Overview\n\nNeighbours lend tools.\n' })
+    const { chatId, messageId } = await proposed(P.editor, [
+      feature(`Borrow requests ${tag}`, `requests-to-borrow-${tag}`),
+      spec(`Borrow requests ${tag}`),
+      spec(`Tool list ${tag}`),
+      feature(`Tool list ${tag}`, `tool-list-${tag}`),
+      spec(`Reminders ${tag}`),
+    ])
+    const created = async (id: string) => {
+      const res = await apply(P.editor, chatId, messageId, id)
+      expect([res.status, res.body.error ?? null]).toEqual([200, null])
+      return res.body.proposal.applied.created as NonNullable<AgentChatApplied['created']>
+    }
+    const featuresOf = async (specId: string | null) =>
+      ((await w.t.admin`select document_id as id from spec_feature_links where spec_id = ${specId}`) as Array<{ id: string }>).map((r) => r.id)
+    const first = await created('p1')
+    expect(await featuresOf((await created('p2')).specId)).toEqual([first.id])
+    // the spec first: linked once its feature is created
+    const early = await created('p3')
+    expect(await featuresOf(early.specId)).toEqual([])
+    const later = await created('p4')
+    expect(await featuresOf(early.specId)).toEqual([later.id])
+    expect(await featuresOf((await created('p5')).specId)).toEqual([])
+  })
+
   test('BRN-1.2: a feature document is created with its sections as suggestions, under the feature it names when the project has it by then, else at the top', async () => {
     const tag = Date.now().toString(36)
     const [checkout, payment, refunds] = [`checkout-${tag}`, `payment-${tag}`, `refunds-${tag}`]

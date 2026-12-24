@@ -118,7 +118,7 @@ activity it shows these things.
   | **Connect a repository** | A repository is connected. | **Open the Repositories settings** (owners and admins; others read that a project admin connects one) |
   | **Write the first feature** | Among the 20 newest specs, one has requirements (or a bug report) with no template placeholder such as `<trigger>` left and a line of its own beyond the starter text; or a spec's requirements (or bug report) are approved; or the agent's **Get started** workflow finished. | **Start a spec**, which opens **New spec** |
   | **Create work items** | The project has a work item. | **Open Work items** |
-  | **Connect a coding agent** | A coding agent's call of a Specs tool on this project succeeded ([connect a coding agent](connect-coding-agents.md)). A refused or failed call does not count. | **Set up the connection**, which opens **Connect a coding agent** |
+  | **Connect a coding agent** | A coding agent's call of a Specs tool on this project succeeded ([connect a coding agent](connect-coding-agents.md)). A refused or failed call does not count, nor do the calls of the product's own agent (**Ask the agent**). | **Set up the connection**, which opens **Connect a coding agent** |
 
   A step that stops being true opens again: a deleted spec or work item, or a repository disconnected. The heading
   collapses and opens the steps. **Hide checklist** hides it for you, in this project, in this browser: your
@@ -187,7 +187,8 @@ the team from what the project already knows to the first work items, one step a
 3. It proposes the features of the first release and asks whether to write one feature first (recommended) or all
    of them.
 4. For each chosen feature it proposes a living feature document and a Requirements-First spec whose requirements
-   follow the project's writing rules.
+   follow the project's writing rules. The two are linked ([features.md](features.md#linking-a-spec-to-its-features)),
+   so the feature document is brought up to date when the spec is finished.
 5. Once the requirements are approved, it asks what kind of app it is and the stack, and suggests the design: the
    Technology document, the system design documents and each spec's design.
 6. Once a design is approved, it asks which phases the work goes in and who takes the items of each, and proposes the
