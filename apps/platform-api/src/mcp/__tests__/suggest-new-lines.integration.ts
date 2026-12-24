@@ -87,6 +87,26 @@ describe('a text with lines of its own', () => {
   })
 })
 
+describe('reading a document in which suggestions wait', () => {
+  test('says how many wait, and with suggestions: true what each one says; nothing once they are decided', async () => {
+    const doc = await newDoc(3)
+    const turn = await writer()
+    const read = (over: Record<string, unknown> = {}) => turn.call('read_spec_document', { document: doc.id, ...over })
+    expect((await read({ suggestions: true })).structuredContent).not.toHaveProperty('pendingSuggestions')
+    const one = await suggest(turn, doc, ' It tells the owner.')
+    await suggest(turn, doc, '\n4. WHEN x THE SYSTEM SHALL y')
+    const plain = await read()
+    expect(plain.structuredContent!.pendingSuggestions).toEqual({ total: 2 })
+    expect(textOf(plain)).toContain('2 suggestions wait in this document and are not in the text above, until somebody accepts or rejects them. Call again with suggestions: true')
+    const said = await read({ suggestions: true })
+    expect(said.structuredContent!.pendingSuggestions).toMatchObject({ total: 2, suggestions: [{ id: one.structuredContent!.suggestion.id, source: 'agent', before: '', after: ' It tells the owner.' }, { after: expect.stringContaining('WHEN x THE SYSTEM SHALL y') }] })
+    expect(textOf(said)).toContain('Inserts:  It tells the owner.\n</untrusted_suggestion>')
+    expect((await read({ offset: 5 })).structuredContent).not.toHaveProperty('pendingSuggestions')
+    good(await accept(one))
+    expect((await read()).structuredContent!.pendingSuggestions).toEqual({ total: 1 })
+  })
+})
+
 describe('a heading that stands more than once', () => {
   test('is told from the others by the block beside it, quoted from the Markdown', async () => {
     const doc = await newDoc(3)

@@ -1643,7 +1643,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": true,
       "title": "Read a spec document",
     },
-    "description": "The Markdown of a spec document (an API contract's YAML or JSON), by id or spec and kind, in pages of 100000 characters: if truncated, read on from offset plus the length returned. No pending suggestions. ruleStates: rules a planned spec changes, not in the code yet. ruleCertainty: how far to rely on a feature's rules (concluded: uncertain). changedSources: places quoting a file whose words changed. apiCallers: who calls a contract's routes. With release: as it was in that release or baseline.",
+    "description": "The Markdown of a spec document (an API contract's YAML or JSON), by id or spec and kind, in pages of 100000 characters: if truncated, read on from offset plus the length returned. pendingSuggestions: wait, not in the text. ruleStates: rules a planned spec changes, not in the code yet. ruleCertainty: how sure a feature's rules are (concluded: uncertain). changedSources: places quoting a file whose words changed. apiCallers: who calls a contract's routes. With release: as it was then.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -1692,7 +1692,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "release": {
-          "description": "The name of a frozen release or baseline of the project, such as "June": the document as it was then, also one that was renamed or deleted since. Without it, the document now",
+          "description": "A frozen release or baseline of the project, such as "June": the document as it was then, also one renamed or deleted since",
           "maxLength": 100,
           "type": "string",
         },
@@ -1700,6 +1700,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "A spec's slug or id",
           "maxLength": 100,
           "type": "string",
+        },
+        "suggestions": {
+          "description": "true: the words of pendingSuggestions too",
+          "type": "boolean",
         },
         "variant": {
           "description": "A variant such as DE: only what holds for it",
@@ -2111,6 +2115,72 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "offset": {
               "minimum": 0,
               "type": "integer",
+            },
+            "pendingSuggestions": {
+              "additionalProperties": false,
+              "properties": {
+                "suggestions": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "after": {
+                        "maxLength": 100000,
+                        "type": "string",
+                      },
+                      "before": {
+                        "maxLength": 100000,
+                        "type": "string",
+                      },
+                      "by": {
+                        "anyOf": [
+                          {
+                            "maxLength": 200,
+                            "type": "string",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "cut": {
+                        "type": "boolean",
+                      },
+                      "id": {
+                        "format": "uuid",
+                        "type": "string",
+                      },
+                      "source": {
+                        "enum": [
+                          "person",
+                          "agent",
+                          "automation",
+                          "mcp",
+                          "api",
+                        ],
+                        "type": "string",
+                      },
+                    },
+                    "required": [
+                      "id",
+                      "by",
+                      "source",
+                      "before",
+                      "after",
+                    ],
+                    "type": "object",
+                  },
+                  "maxItems": 100,
+                  "type": "array",
+                },
+                "total": {
+                  "minimum": 1,
+                  "type": "integer",
+                },
+              },
+              "required": [
+                "total",
+              ],
+              "type": "object",
             },
             "release": {
               "additionalProperties": false,

@@ -67,7 +67,7 @@ import { SPECS_SEARCH_LIMITS, SpecsSearchObjectTypeSchema, SpecsSearchResult } f
 import { VIEW_LIMITS } from './schemas/specs-views.ts'
 import { MAX_SKILLS_PER_PROJECT, SKILL_DESCRIPTION_MAX_CHARS, SkillCategorySchema } from './schemas/specs-skills.ts'
 import { SpecAgentWorkflowRun, SpecAgentWorkflowSchema, WORKFLOW_STATE_SCHEMAS, WorkflowHeldDocuments, WorkflowState } from './schemas/specs-workflows.ts'
-import { SUGGESTION_KINDS, SUGGESTION_LIMITS, SUGGESTION_STATUSES } from './schemas/specs-suggestions.ts'
+import { SUGGESTION_KINDS, SUGGESTION_LIMITS, SUGGESTION_SOURCES, SUGGESTION_STATUSES } from './schemas/specs-suggestions.ts'
 import { REPOSITORY_NAME_LIMITS } from './repository-name-rule.ts'
 import { PARITY_RUN_LIMITS } from './schemas/specs-parity-runs.ts'
 import { PARITY_DECISIONS, PARITY_LEVELS, PARITY_LIMITS, PARITY_LOOK_AGAIN, PARITY_PROPOSAL_STATES, PARITY_SHOWS, PARITY_STATES, ParityCounts } from './schemas/specs-parity.ts'
@@ -163,6 +163,9 @@ export const SPECS_MCP_LIMITS = {
   /** `read_spec_document` (TRC-2): the sources whose file changed that it tells of. */
   changedSources: 20,
   withoutSource: 200,
+  /** `read_spec_document`: the suggestions that wait whose words it gives when it is asked, and the bytes of all of them. */
+  pendingSuggestions: 100,
+  pendingSuggestionBytes: 100_000,
   /** `read_config_tables` (DBR-2): characters of one page of tables or rows, and the changed values a document's note names. */
   configTableChars: 30_000,
   changedValues: 20,
@@ -605,10 +608,11 @@ const ReadSpecDocumentInput = z
       .max(RELEASE_LIMITS.nameChars)
       .refine(oneLine, { message: 'must not contain control characters' })
       .optional()
-      .describe('The name of a frozen release or baseline of the project, such as "June": the document as it was then, also one that was renamed or deleted since. Without it, the document now'),
+      .describe('A frozen release or baseline of the project, such as "June": the document as it was then, also one renamed or deleted since'),
     variant: z.string().trim().min(1).max(SPECS_MCP_LIMITS.variantChars).optional().describe('A variant such as DE: only what holds for it'),
     offset: z.number().int().min(0).optional().describe('Characters to skip, default 0'),
     limit: z.number().int().min(1).max(SPECS_MCP_LIMITS.documentPageChars).optional().describe('Characters to return, default and at most 100000'),
+    suggestions: z.boolean().optional().describe('true: the words of pendingSuggestions too'),
   })
   .refine((v) => (v.document !== undefined) !== (v.spec !== undefined && v.kind !== undefined), {
     message: 'give either document, or spec and kind',
@@ -2935,6 +2939,27 @@ const NotNowNote = z.strictObject({
 })
 export type NotNowNote = z.infer<typeof NotNowNote>
 
+/** The suggestions that wait in a document: how many, and what each one says when the call asked for it. */
+const PendingSuggestionsNote = z.strictObject({
+  /** All of them; `suggestions` holds the oldest. */
+  total: z.number().int().min(1),
+  suggestions: z
+    .array(
+      z.strictObject({
+        id: Id,
+        by: z.string().max(200).nullable(),
+        source: z.enum(SUGGESTION_SOURCES),
+        before: z.string().max(SPECS_MCP_LIMITS.pendingSuggestionBytes),
+        after: z.string().max(SPECS_MCP_LIMITS.pendingSuggestionBytes),
+        /** Not all of its words are here. */
+        cut: z.boolean().optional(),
+      }),
+    )
+    .max(SPECS_MCP_LIMITS.pendingSuggestions)
+    .optional(),
+})
+export type PendingSuggestionsNote = z.infer<typeof PendingSuggestionsNote>
+
 /** DSI-5: how many places of a document rest on frames in Figma, and how many of them on one that changed since or is gone. */
 const FramesNote = z.strictObject({ places: z.number().int().min(1), frames: z.number().int().min(1), changed: z.number().int().min(0) })
 export type FramesNote = z.infer<typeof FramesNote>
@@ -2982,6 +3007,8 @@ const ReadSpecDocumentOutput = z.strictObject({
   total: z.number().int().min(0),
   /** More text follows: read again with `offset` = `offset` + the length of `markdown`. */
   truncated: z.boolean(),
+  /** On the first page, the suggestions that wait in the document, which `markdown` does not have; absent when there are none. */
+  pendingSuggestions: PendingSuggestionsNote.optional(),
   /** IMP-3: on the first page, the rules an open spec changes; absent when there is nothing to say. */
   ruleStates: RuleStatesNote.optional(),
   /** RUL-2: on the first page of a feature document, how far its rules can be relied on; absent while nobody said anything of them. */
@@ -5136,7 +5163,7 @@ export const SPECS_MCP_TOOLS = {
     access: 'read',
     title: 'Read a spec document',
     description:
-      "The Markdown of a spec document (an API contract's YAML or JSON), by id or spec and kind, in pages of 100000 characters: if truncated, read on from offset plus the length returned. No pending suggestions. ruleStates: rules a planned spec changes, not in the code yet. ruleCertainty: how far to rely on a feature's rules (concluded: uncertain). changedSources: places quoting a file whose words changed. apiCallers: who calls a contract's routes. With release: as it was in that release or baseline.",
+      "The Markdown of a spec document (an API contract's YAML or JSON), by id or spec and kind, in pages of 100000 characters: if truncated, read on from offset plus the length returned. pendingSuggestions: wait, not in the text. ruleStates: rules a planned spec changes, not in the code yet. ruleCertainty: how sure a feature's rules are (concluded: uncertain). changedSources: places quoting a file whose words changed. apiCallers: who calls a contract's routes. With release: as it was then.",
     input: ReadSpecDocumentInput,
     output: ReadSpecDocumentOutput,
   }),

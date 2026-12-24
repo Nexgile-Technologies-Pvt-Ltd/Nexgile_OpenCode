@@ -201,8 +201,13 @@ Read. The Markdown of a document, by `document` (id), or by `spec` and `kind` (w
 by slug); an API contract's text is its YAML or JSON (DSI-1), and `kind` `contract` answers `ambiguous_item` when the
 spec has more than one. Pages of at most 100,000 characters: `offset` (default 0) and `limit` (default and at most 100,000) choose
 the page, and the answer has `markdown`, `offset`, `total` and `truncated`; while `truncated` is true, read again from
-`offset` plus the length of `markdown`. A page never splits a character made of two code units. Pending suggestions
-are not included.
+`offset` plus the length of `markdown`. A page never splits a character made of two code units.
+
+Suggestions that wait are not in the text. The first page says in `pendingSuggestions` how many there are (`total`), and with
+`suggestions: true` what each one says: `suggestions`, at most the 100 oldest and 100,000 bytes, each with its `id`, who made it
+(`by`, `source`), the words it takes out (`before`) and puts in (`after`), and `cut` when not all of them are here. So an agent
+that is asked to review a document whose content still waits does not call it empty. Absent when none waits, on later pages, and
+with `release`.
 
 The first page also says which rules do not hold as they are written (IMP-3,
 [features.md](features.md#live-planned-or-retired)), in `ruleStates` and in words after the text. For a feature
