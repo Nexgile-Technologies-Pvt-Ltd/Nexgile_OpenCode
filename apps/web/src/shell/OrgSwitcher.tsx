@@ -32,6 +32,14 @@ import { sessionStore, useKnownSession, type Membership } from './session'
 import { spaceWording } from './space-wording'
 import { organisationsOf, PERSONAL_SPACE_ONLY_YOU_KEY, personalSpaceOf, spaceName } from './spaces'
 
+/**
+ * What the button reads out on a guest's page. It holds what the button shows, the organisation's name and then the word
+ * for a guest, in that order: somebody who speaks to their computer says the words they see (WCAG 2.5.3).
+ */
+export function guestReadOut(name: string, t: (key: string, values?: Record<string, unknown>) => string): string {
+  return t('web.guest.switcher.label', { name, role: t('web.guest.switcher.guest') })
+}
+
 const ROLE_KEYS = {
   owner: 'web.orgs.role.owner',
   admin: 'web.orgs.role.admin',
@@ -115,7 +123,7 @@ export function OrgSwitcher() {
         <DropdownMenuTrigger ref={menu.trigger}
           autoMirrorHoverToOpen={false}
           className="group/switcher flex h-8 w-full max-w-60 min-w-0 items-center justify-between gap-0.5 rounded-lg border border-border bg-background px-1 text-label-sm text-foreground hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent data-[state=open]:border-accent/30 data-[state=open]:bg-accent-tint sm:h-9 sm:gap-2 sm:px-2.5"
-          aria-label={guestOf ? t('web.guest.switcher.label', { name: guestOf.name }) : !current ? t('web.orgs.switcher.choose') : t('web.orgs.switcher.label', { ...spaceWording(current), current: `${currentName}, ${roleLabel(current.role)}` })}
+          aria-label={guestOf ? guestReadOut(guestOf.name, t) : !current ? t('web.orgs.switcher.choose') : t('web.orgs.switcher.label', { ...spaceWording(current), current: `${currentName}, ${roleLabel(current.role)}` })}
           title={currentName ? `${currentName}${role ? ` · ${role}` : ''}` : undefined}
           data-org-switcher=""
         >

@@ -30379,7 +30379,7 @@
   "web.guest.signing.withdraw": "Take back my approval",
   "web.guest.switcher.guest": "Guest",
   "web.guest.switcher.heading": "You are a guest of",
-  "web.guest.switcher.label": "You are a guest of {{name}}. Open the menu",
+  "web.guest.switcher.label": "{{name}}, {{role}}. You are a guest here. Open the menu",
   "web.guest.until": "until {{date}}.",
   "web.guest.welcome.title": "Shared with you as a guest",
   "web.guest.withdraw.description": "The document then waits for your approval again.",

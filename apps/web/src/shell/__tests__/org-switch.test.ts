@@ -3,7 +3,9 @@
  * home from anywhere in the Specs area (so the project list switches, and no project of the old organisation shows).
  */
 import { describe, expect, test } from 'bun:test'
+import { en } from '../../specs/__tests__/fixtures'
 import { orgSwitchPath, switcherOrg } from '../org-switch'
+import { guestReadOut } from '../OrgSwitcher'
 
 describe('orgSwitchPath', () => {
   test('from the Specs area: the Specs home of the new organisation, never the old project', () => {
@@ -42,5 +44,17 @@ describe('switcherOrg', () => {
     expect(switcherOrg(mine, 'o2', '/o/%E0%A4%A/agents')).toBe(beta)
     expect(switcherOrg(mine, null, '/')).toBeUndefined()
     expect(switcherOrg([], 'o1', '/o/acme-dev/agents')).toBeUndefined()
+  })
+})
+
+describe("what the switcher reads out on a guest's page", () => {
+  // As axe's rule label-content-name-mismatch reads both: words only, and those that are seen follow each other
+  const words = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
+
+  test('holds what the button shows: the name of the organisation, then the word for a guest', () => {
+    for (const name of ['Open Data Office', 'E2E 0 c7097c0f', 'Büro für offene Daten']) {
+      const seen = `${name} · ${en('web.guest.switcher.guest')}`
+      expect(words(guestReadOut(name, en))).toContain(words(seen))
+    }
   })
 })
