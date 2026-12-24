@@ -194,13 +194,34 @@ export function speechRouteFor(connection: LlmConnection): SpeechRoute | null {
   }
 }
 
+/** For how long an address that answered "no such endpoint" is not offered again: its server may get one. */
+const SPEECHLESS_MS = 60 * 60 * 1000
+
+/**
+ * The addresses that turned out to have no speech service. A custom endpoint is offered on trust, and only a recording
+ * shows that it has none: without this each dictation is spoken first and refused afterwards.
+ */
+export class SpeechlessAddresses {
+  private readonly until = new Map<string, number>()
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  add(url: string): void {
+    this.until.set(url, this.now() + SPEECHLESS_MS)
+  }
+
+  has(url: string): boolean {
+    return (this.until.get(url) ?? 0) > this.now()
+  }
+}
+
 /** Every connection that can transcribe, the default connection first. */
-export function listVoiceEngines(connections: LlmConnection[], defaultSlug: string | null): VoiceEngine[] {
+export function listVoiceEngines(connections: LlmConnection[], defaultSlug: string | null, speechless?: SpeechlessAddresses): VoiceEngine[] {
   const ordered = [...connections].sort((a, b) => Number(b.slug === defaultSlug) - Number(a.slug === defaultSlug))
   const engines: VoiceEngine[] = []
   for (const connection of ordered) {
     const route = speechRouteFor(connection)
-    if (route) engines.push(engineOf(connection, route))
+    if (route && !speechless?.has(route.url)) engines.push(engineOf(connection, route))
   }
   return engines
 }
@@ -239,6 +260,8 @@ const LISTEN_INSTRUCTION =
 
 
 export interface VoiceTranscriptionDeps {
+  /** Addresses known to have no speech service; one more is added when it answers so. */
+  speechless?: SpeechlessAddresses
   connections: LlmConnection[]
   defaultSlug: string | null
   getApiKey: (slug: string) => Promise<string | null>
@@ -314,7 +337,7 @@ function errorDetailOf(body: string): string {
 }
 
 export async function transcribeVoice(request: VoiceTranscriptionRequest, deps: VoiceTranscriptionDeps): Promise<VoiceTranscriptionResult> {
-  const engines = listVoiceEngines(deps.connections, deps.defaultSlug)
+  const engines = listVoiceEngines(deps.connections, deps.defaultSlug, deps.speechless)
   const engine = (request.connectionSlug && engines.find(e => e.connectionSlug === request.connectionSlug)) || engines[0]
   if (!engine) {
     return {
@@ -354,6 +377,7 @@ export async function transcribeVoice(request: VoiceTranscriptionRequest, deps: 
       return { ok: false, code: 'not_authenticated', message: `${connection.name} refused the key for speech-to-text (${response.status}): ${detail}`, engine }
     }
     if (response.status === 404 || response.status === 405) {
+      deps.speechless?.add(route.url)
       return { ok: false, code: 'endpoint_missing', message: `${connection.name} has no speech-to-text endpoint (${response.status}).`, engine }
     }
     return { ok: false, code: 'request_failed', message: `${connection.name} could not transcribe (${response.status}): ${detail}`, engine }

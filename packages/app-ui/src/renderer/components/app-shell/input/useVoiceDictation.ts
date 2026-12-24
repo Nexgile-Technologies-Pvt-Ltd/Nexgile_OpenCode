@@ -7,12 +7,15 @@
  * asks which connections can transcribe before it opens the microphone, and says so when none can
  * (`web.voice.noTranscriber`) instead of recording.
  *
+ * A custom endpoint is offered on trust and may have no speech service; the next connection, or this
+ * computer, then transcribes the same recording.
+ *
  * One turn is idle → starting (asking for the microphone) → recording → transcribing → idle.
  * Cancel drops the recording at any point; a reply for a cancelled turn is ignored.
  */
 
 import * as React from 'react'
-import type { VoiceEngine } from '@nexgile/server-core/services'
+import type { VoiceEngine, VoiceTranscriptionResult } from '@nexgile/server-core/services'
 import { LocalWhisperError, transcribeLocally } from './local-whisper'
 import { SPEECH_SAMPLE_RATE, bytesToBase64, decodeToPcm, encodeWav, joinTranscripts, splitAtQuietPoints } from './voice-audio'
 
@@ -160,55 +163,64 @@ export function useVoiceDictation({ settings, onText, describeError, localModel 
       }
     }
 
-    try {
-      const language = DICTATION_LANGUAGE
-      const engines = await window.electronAPI.getVoiceEngines?.().catch(() => []) ?? []
-      if (!live()) return
-      const engine = pickVoiceEngine(engines)
-      let text: string
-
-      if (!engine && !localModelRef.current) {
-        setError(describeRef.current(NO_TRANSCRIBER_KEY))
-        return
-      } else if (!engine) {
-        // Whisper on this computer (downloads its model the first time)
-        const samples = await decode()
-        if (!samples || !live()) return
-        text = await transcribeLocally(samples, language, fraction => { if (live()) setProgress(fraction) })
-      } else if (engine.format === 'webm' && (!engine.maxSeconds || seconds <= engine.maxSeconds)) {
+    /** The words of the recording from one connection; null once the turn is over. */
+    const transcribeWith = async (engine: VoiceEngine): Promise<{ text: string } | { refused: Extract<VoiceTranscriptionResult, { ok: false }> } | null> => {
+      if (engine.format === 'webm' && (!engine.maxSeconds || seconds <= engine.maxSeconds)) {
         // The recording as it is
         const result = await window.electronAPI.transcribeVoice({
           audioBase64: await blobToBase64(blob),
           mimeType: blob.type || 'audio/webm',
-          language,
+          language: DICTATION_LANGUAGE,
           connectionSlug: engine.connectionSlug,
         })
-        if (!live()) return
-        if (!result.ok) {
-          setError(result.message)
+        return result.ok ? { text: result.text } : { refused: result }
+      }
+      // WAV, in pieces the service takes (DeepSeek 120 s, z.ai 30 s), cut at pauses
+      const samples = await decode()
+      if (!samples || !live()) return null
+      const texts: string[] = []
+      for (const piece of splitAtQuietPoints(samples, SPEECH_SAMPLE_RATE, engine.maxSeconds)) {
+        const result = await window.electronAPI.transcribeVoice({
+          audioBase64: bytesToBase64(encodeWav(piece, SPEECH_SAMPLE_RATE)),
+          mimeType: 'audio/wav',
+          language: DICTATION_LANGUAGE,
+          connectionSlug: engine.connectionSlug,
+        })
+        if (!live()) return null
+        if (!result.ok) return { refused: result }
+        texts.push(result.text)
+      }
+      return { text: joinTranscripts(texts) }
+    }
+
+    try {
+      const engines: VoiceEngine[] = await window.electronAPI.getVoiceEngines?.().catch(() => []) ?? []
+      if (!live()) return
+      let text: string | undefined
+      let refusal: string | undefined
+
+      for (let engine = pickVoiceEngine(engines); engine && text === undefined; engine = pickVoiceEngine(engines)) {
+        const result = await transcribeWith(engine)
+        if (!result || !live()) return
+        if ('text' in result) {
+          text = result.text
+        } else if (result.refused.code === 'endpoint_missing') {
+          refusal ??= result.refused.message
+          engines.splice(engines.indexOf(engine), 1)
+        } else {
+          setError(result.refused.message)
           return
         }
-        text = result.text
-      } else {
-        // WAV, in pieces the service takes (DeepSeek 120 s, z.ai 30 s), cut at pauses
+      }
+      if (text === undefined) {
+        if (!localModelRef.current) {
+          setError(refusal ?? describeRef.current(NO_TRANSCRIBER_KEY))
+          return
+        }
+        // Whisper on this computer (downloads its model the first time)
         const samples = await decode()
         if (!samples || !live()) return
-        const texts: string[] = []
-        for (const piece of splitAtQuietPoints(samples, SPEECH_SAMPLE_RATE, engine.maxSeconds)) {
-          const result = await window.electronAPI.transcribeVoice({
-            audioBase64: bytesToBase64(encodeWav(piece, SPEECH_SAMPLE_RATE)),
-            mimeType: 'audio/wav',
-            language,
-            connectionSlug: engine.connectionSlug,
-          })
-          if (!live()) return
-          if (!result.ok) {
-            setError(result.message)
-            return
-          }
-          texts.push(result.text)
-        }
-        text = joinTranscripts(texts)
+        text = await transcribeLocally(samples, DICTATION_LANGUAGE, fraction => { if (live()) setProgress(fraction) })
       }
 
       if (!live()) return

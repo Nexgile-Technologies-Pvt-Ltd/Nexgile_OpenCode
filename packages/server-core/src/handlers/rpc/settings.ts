@@ -575,10 +575,16 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   })
 
   // Voice input: the connections that can transcribe speech (the mic's menu)
+  let speechless: import('@nexgile/server-core/services').SpeechlessAddresses | undefined
+  const speechlessAddresses = async () => {
+    const { SpeechlessAddresses } = await import('@nexgile/server-core/services')
+    return speechless ??= new SpeechlessAddresses()
+  }
+
   server.handle(RPC_CHANNELS.input.GET_VOICE_ENGINES, async () => {
     const { getLlmConnections, getDefaultLlmConnection } = await import('@nexgile/shared/config')
     const { listVoiceEngines } = await import('@nexgile/server-core/services')
-    return listVoiceEngines(getLlmConnections(), getDefaultLlmConnection())
+    return listVoiceEngines(getLlmConnections(), getDefaultLlmConnection(), await speechlessAddresses())
   })
 
   // Voice input: one recording to text, through the chosen connection's speech-to-text endpoint
@@ -590,6 +596,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
       connections: getLlmConnections(),
       defaultSlug: getDefaultLlmConnection(),
       getApiKey: slug => getCredentialManager().getLlmApiKey(slug),
+      speechless: await speechlessAddresses(),
     })
     if (!result.ok) deps.platform.logger.warn(`[voice] transcription failed (${result.code}): ${result.message}`)
     return result

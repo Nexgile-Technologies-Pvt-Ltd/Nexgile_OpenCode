@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import type { LlmConnection } from '@nexgile/shared/config'
-import { audioFileName, listVoiceEngines, speechRouteFor, transcribeVoice } from './voice-transcription'
+import { SpeechlessAddresses, audioFileName, listVoiceEngines, speechRouteFor, transcribeVoice } from './voice-transcription'
 
 const compat = (over: Partial<LlmConnection> = {}): LlmConnection => ({
   slug: 'gateway',
@@ -184,6 +184,25 @@ describe('transcribeVoice', () => {
     expect(refused).toMatchObject({ ok: false, code: 'not_authenticated' })
     expect(JSON.stringify(refused)).not.toContain('sk-secret')
     expect(await run(500, 'boom')).toMatchObject({ ok: false, code: 'request_failed' })
+  })
+
+  it('no longer offers a connection whose endpoint turned out to have no speech service, for an hour', async () => {
+    let now = 1_000_000
+    const speechless = new SpeechlessAddresses(() => now)
+    const connections = [compat(), openai]
+    const names = () => listVoiceEngines(connections, 'gateway', speechless).map(engine => engine.connectionSlug)
+    expect(names()).toEqual(['gateway', 'openai'])
+
+    const deps = { connections, defaultSlug: 'gateway', getApiKey: async () => 'sk', speechless }
+    const answer = (status: number) => ({ ...deps, fetch: (async () => new Response('{"text":"hello"}', { status })) as unknown as typeof fetch })
+    expect(await transcribeVoice({ audioBase64, mimeType: 'audio/webm' }, answer(500))).toMatchObject({ code: 'request_failed' })
+    expect(names()).toEqual(['gateway', 'openai'])
+    expect(await transcribeVoice({ audioBase64, mimeType: 'audio/webm' }, answer(404))).toMatchObject({ code: 'endpoint_missing' })
+    expect(names()).toEqual(['openai'])
+    expect(await transcribeVoice({ audioBase64, mimeType: 'audio/webm' }, answer(200))).toMatchObject({ ok: true, engine: { connectionSlug: 'openai' } })
+
+    now += 60 * 60 * 1000
+    expect(names()).toEqual(['gateway', 'openai'])
   })
 
   it('refuses without an engine or audio', async () => {
