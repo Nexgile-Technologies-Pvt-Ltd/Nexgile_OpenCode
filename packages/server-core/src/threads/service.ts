@@ -1609,7 +1609,7 @@ export class ThreadsService {
     if (project.config.archivedAt) throw new Error('the project is archived')
     if (thread.resolvedAt) throw new Error('the thread is resolved')
     if (thread.stopped?.reason === 'person') throw new Error('the person stopped the thread')
-    this.runner.wakeWithNote(workspaceId, project.config.id, threadId, threadWakeMessage(text))
+    this.runner.wakeWithNote(workspaceId, project.config.id, threadId, threadWakeMessage(text), { sender: 'app' })
     this.host.log?.info(`[threads] ${project.config.slug}: a script's wake link woke thread ${threadId}`)
   }
 
@@ -1679,7 +1679,7 @@ export class ThreadsService {
     appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'moved_to_folder', threadId, folder, detail: files.join(', ') })
     await this.runner.resolveThread(workspaceId, config.id, threadId, 'person')
     // Its first line in the folder: it answers that it is ready, and nothing more runs.
-    void Promise.resolve().then(() => sessions.sendMessage(sessionId, movedBackMessage({ folder, files }))).catch((error: unknown) => {
+    void Promise.resolve().then(() => sessions.sendMessage(sessionId, movedBackMessage({ folder, files }), undefined, undefined, { sender: 'app' })).catch((error: unknown) => {
       this.host.log?.warn(`[threads] could not tell ${sessionId} it is back in ${folder}: ${error instanceof Error ? error.message : String(error)}`)
     })
     this.changed(workspaceId, config.id)

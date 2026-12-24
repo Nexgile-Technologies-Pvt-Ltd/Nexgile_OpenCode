@@ -319,6 +319,13 @@ export const DONE_WHEN_REMINDER = 'Your "Done when" checklist still shows no lin
 
 /** How long after a step the runner checks whether the thread waits on the person. */
 const ACTIVITY_CHECK_MS = 150
+/**
+ * A message the app itself writes to a thread: its chat draws no bubble of the person's for it, and
+ * auto mode does not take it for their words. Its Steps list it as the project's.
+ */
+const FROM_THE_APP = { sender: 'app' } as const
+/** The same for a message that carries `notes`; one that holds the person's own words stays theirs. */
+const fromTheApp = (notes: readonly string[]) => notes.some(note => isPersonsWords({ role: 'user', content: note })) ? undefined : FROM_THE_APP
 
 /** How long a report's summary made from a turn's last message may be. */
 const SUMMARY_MAX = 600
@@ -801,7 +808,7 @@ export class ThreadRunner {
       if (this.wake(workspaceId, project, thread, [
         `Update from base merged \`${thread.base}\` into your branch \`${thread.branch}\`, and it conflicts in: ${result.detail || 'some files'}.`,
         'Resolve each conflict, keeping what both sides meant, run the checks that apply, and commit the merge. Then report as before.',
-      ].join('\n'))) await this.turnStarted(thread.id)
+      ].join('\n'), FROM_THE_APP)) await this.turnStarted(thread.id)
     }
     this.host.changed(workspaceId, config.id)
     return result
@@ -1211,7 +1218,7 @@ export class ThreadRunner {
     this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} budget approved: ${usd(next.usd)}`)
     this.host.changed(workspaceId, config.id)
     if (approved.sessionId) {
-      this.wake(workspaceId, project, approved, `The person approved ${usd(before.base)} more for this thread: its budget is now ${usd(next.usd)}. Go on with your task where you left off, then report.`)
+      this.wake(workspaceId, project, approved, `The person approved ${usd(before.base)} more for this thread: its budget is now ${usd(next.usd)}. Go on with your task where you left off, then report.`, FROM_THE_APP)
     } else {
       void this.schedule(workspaceId, config.id)
     }
@@ -1584,7 +1591,7 @@ export class ThreadRunner {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const thread = this.threadOf(project, threadId)
     if (!thread.sessionId) throw new Error('This thread has no chat')
-    if (this.wake(workspaceId, project, thread, message)) await this.turnStarted(threadId)
+    if (this.wake(workspaceId, project, thread, message, FROM_THE_APP)) await this.turnStarted(threadId)
   }
 
   /**
@@ -2671,8 +2678,9 @@ export class ThreadRunner {
    * continues it, or a script's text from its own wake link. A Working thread reads them at its
    * next step, an idle one runs again with them, a Queued one that never started finds them at the
    * end of its task, and in a paused project they wait for Resume. A resolved thread takes none.
+   * `sender`: a script's text is the app's to hand on, never a bubble of the person's.
    */
-  wakeWithNote(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): 'sent' | 'added' | 'held' | 'woken' {
+  wakeWithNote(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, from?: Pick<SendMessageOptions, 'sender'>): 'sent' | 'added' | 'held' | 'woken' {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const thread = this.threadOf(project, threadId)
     if (thread.resolvedAt) throw new Error('The thread is resolved')
@@ -2683,7 +2691,7 @@ export class ThreadRunner {
     }
     const sessionId = thread.sessionId
     if (thread.running && this.bySession.has(sessionId)) {
-      void Promise.resolve().then(() => this.host.sessions.sendMessage(sessionId, text)).catch((error: unknown) => {
+      void Promise.resolve().then(() => from ? this.host.sessions.sendMessage(sessionId, text, undefined, undefined, from) : this.host.sessions.sendMessage(sessionId, text)).catch((error: unknown) => {
         this.host.log?.warn(`[threads] could not message thread ${threadId}: ${error instanceof Error ? error.message : String(error)}`)
       })
       return 'sent'
@@ -2701,7 +2709,7 @@ export class ThreadRunner {
       th.asks = undefined
       th.allowAll = undefined
     })
-    return this.wake(workspaceId, project, thread, text) ? 'woken' : 'held'
+    return this.wake(workspaceId, project, thread, text, from) ? 'woken' : 'held'
   }
 
   /** THR-16: a thread's PR was merged or closed: a Merge it grant for it ends early. */
@@ -3105,7 +3113,7 @@ export class ThreadRunner {
             ?? threadAppPort(project.config, thread.id, readThreadsIndex(project.workspaceRootPath, project.config.slug).threads)
           this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} sent back for screenshots of ${files.length} page file(s)`)
           await this.markTurnStart(live.workspaceId, project, thread.id)
-          void this.sendToThread(project.workspaceRootPath, project.config.slug, thread.id, evt.sessionId, screenshotsSentBackMessage(files, port)).catch((error: unknown) => {
+          void this.sendToThread(project.workspaceRootPath, project.config.slug, thread.id, evt.sessionId, screenshotsSentBackMessage(files, port), FROM_THE_APP).catch((error: unknown) => {
             if (!this.bySession.has(evt.sessionId)) return
             this.ended({ sessionId: evt.sessionId, workspaceId: live.workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
           })
@@ -3169,7 +3177,7 @@ export class ThreadRunner {
           // that turn ends, so it is not awaited while the check holds the thread.
           if (sendBack) {
             void this.markTurnStart(live.workspaceId, project, thread.id)
-              .then(() => this.sendToThread(project.workspaceRootPath, project.config.slug, thread.id, evt.sessionId, sendBack)).catch((error: unknown) => {
+              .then(() => this.sendToThread(project.workspaceRootPath, project.config.slug, thread.id, evt.sessionId, sendBack, FROM_THE_APP)).catch((error: unknown) => {
               if (!this.bySession.has(evt.sessionId)) return
               this.ended({ sessionId: evt.sessionId, workspaceId: live.workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
             })
@@ -3567,7 +3575,7 @@ export class ThreadRunner {
       const live = this.bySession.get(thread.sessionId!)
       if (live) live.report = undefined
       const message = [resumeText(thread.stopped?.reason, { automatic: options.automatic }), ...notes].join('\n\n')
-      if (!this.wake(workspaceId, project, thread, message)) continue
+      if (!this.wake(workspaceId, project, thread, message, fromTheApp(notes))) continue
       await this.turnStarted(thread.id)
       resumed.push(thread.id)
       this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} resumed${options.automatic ? ' by itself' : ''} after it stopped (${thread.stopped?.reason})`)
@@ -3600,7 +3608,7 @@ export class ThreadRunner {
       })
       const live = this.bySession.get(thread.sessionId)
       if (live) live.report = undefined
-      this.wake(workspaceId, project, thread, notes.join('\n\n'))
+      this.wake(workspaceId, project, thread, notes.join('\n\n'), fromTheApp(notes))
     }
     await this.schedule(workspaceId, config.id)
   }
@@ -3631,6 +3639,7 @@ export class ThreadRunner {
   /**
    * A message from the app to a thread: its waiting notes first (THR-06), then `text`. A message
    * from someone else (`sender`) comes first, so the notice the chat shows is its own first line.
+   * The app's own (`app`) is not shown, unless words of the person's waited and go with it.
    * The person's own words (`person`) are their bubble in the thread's chat, so nothing joins them:
    * a turn they start (`turn`) carries the waiting notes in its turn note, which the model reads and
    * the chat does not show; words that go into a running turn (`steer`) leave them waiting.
@@ -3659,6 +3668,7 @@ export class ThreadRunner {
     // it is set here and the thread is told what it is instead (never for someone else's message)
     const goal = notes.length > 0 && !options?.hidden && !options?.sender ? this.applyGoal(sessionId, text, slug, threadId) : null
     const body = goal ? buildGoalDirective(goal) : text
+    if (options?.sender === 'app') return send([...notes, body].join('\n\n'), { ...rest, sender: fromTheApp(notes)?.sender })
     const message = (options?.sender ? [body, ...notes] : [...notes, body]).join('\n\n')
     return send(message)
   }

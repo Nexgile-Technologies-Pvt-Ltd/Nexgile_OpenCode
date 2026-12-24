@@ -32,10 +32,12 @@ interface FakeChat { id: string; name: string; workingDirectory: string; project
 class FakeSessions {
   readonly chats = new Map<string, FakeChat>()
   readonly sent = new Map<string, string[]>()
+  /** Who the latest message to each chat is from (`SendMessageOptions.sender`). */
+  readonly from = new Map<string, string | undefined>()
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
   readonly api = {
     createSession: async () => { throw new Error('not in these tests') },
-    sendMessage: async (sessionId: string, message: string) => { this.sent.set(sessionId, [...(this.sent.get(sessionId) ?? []), message]) },
+    sendMessage: async (sessionId: string, message: string, _a?: unknown, _s?: unknown, options?: { sender?: string }) => { this.from.set(sessionId, options?.sender); this.sent.set(sessionId, [...(this.sent.get(sessionId) ?? []), message]) },
     onSessionComplete: (listener: (evt: SessionCompletionEvent) => void) => {
       this.complete.add(listener)
       return () => { this.complete.delete(listener) }
@@ -186,6 +188,7 @@ describe('Move This Chat to a Thread', () => {
     // It carries on as the thread, told where it works and how it reports.
     await waitFor(() => (sessions.sent.get(c.id)?.length ?? 0) > 0)
     const told = sessions.sent.get(c.id)![0]!
+    expect(sessions.from.get(c.id)).toBe('app')
     expect(told).toContain(thread.worktree!)
     expect(told).toContain('report_to_project')
     expect(readThreadsIndex(root, project.slug).threads[0]!.running).toBe(true)
@@ -230,6 +233,8 @@ describe('Move This Chat to a Thread', () => {
     expect(readProjectChat(root, project.slug).some(e => e.kind === 'event' && e.event === 'moved_to_folder')).toBe(true)
     await waitFor(() => (sessions.sent.get(c.id)?.length ?? 0) > 1)
     expect(sessions.sent.get(c.id)!.at(-1)).toContain(`in the person's folder, ${repo}`)
+    // The app's words, so the chat draws no bubble of the person's for them
+    expect(sessions.from.get(c.id)).toBe('app')
     // Back in the folder, it can move again.
     expect((await service.getMoveTargets('ws', c.id)).refusal).toBeUndefined()
   })

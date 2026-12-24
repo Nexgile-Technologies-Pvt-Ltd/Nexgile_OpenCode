@@ -5,6 +5,8 @@
  *   hidden); the other threads started for it show nothing of it.
  * - What the coordinator or another thread tells a thread is sent marked as theirs (`sender`), so
  *   the thread's chat does not show it as the person's words; the person's own words stay theirs.
+ * - What the app itself writes to a thread is marked as the app's: no bubble of the person's, and
+ *   nothing auto mode takes for their words.
  * - A thread with "Done when" lines that takes `DONE_WHEN_REMIND_AFTER_STEPS` steps without saying
  *   where it is gets one reminder, marked as the app's.
  */
@@ -17,7 +19,9 @@ import { join } from 'node:path'
 import { getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
 import { createProject, loadProject, loadProjectById } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
+import { threadWakeMessage } from '@nexgile/shared/threads/scheduled-tasks'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
+import { doneWhenChangedNote } from '@nexgile/shared/threads/verify'
 import type { CreateSessionOptions, SendMessageOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { DONE_WHEN_REMIND_AFTER_STEPS, DONE_WHEN_REMINDER, ThreadRunner, firstThreadFor, type ThreadRunnerSessions } from './runner'
@@ -212,6 +216,45 @@ describe('a thread\'s chat', () => {
     await runner.settled()
     await settle()
     expect(sessions.all(session).at(-1)).toEqual({ message: 'Also show the newest first.', options: { sender: 'coordinator' } })
+  })
+
+  it('what the app writes to a thread is marked as the app\'s, the person\'s words that waited are not', async () => {
+    const project = createProject(root, { name: 'Calc', workingDirectory: repo })
+    const fe = add(project.slug, 'Calculator frontend', { pinned: true, doneWhen: ['It adds'] })
+    await runner.schedule('ws', project.id)
+    await settle()
+    const session = get(project.slug, fe.id).sessionId!
+    const last = () => sessions.all(session).at(-1)!
+    sessions.end(session, 'Built it.')
+    await settle()
+
+    // The "Done when" lines were changed while the project was paused: Resume sends the app's note
+    await runner.pause('ws', project.id)
+    updateThreads(root, project.slug, threads => { threads.find(t => t.id === fe.id)!.pendingNotes = [doneWhenChangedNote(['It subtracts'])] })
+    await runner.resume('ws', project.id)
+    await runner.settled()
+    await settle()
+    expect(last()).toEqual({ message: doneWhenChangedNote(['It subtracts']), options: { sender: 'app' } })
+    sessions.end(session, 'Built it.')
+    await settle()
+
+    // The person wrote while it was paused: their words stay their bubble, the note goes with them
+    await runner.pause('ws', project.id)
+    updateThreads(root, project.slug, threads => { threads.find(t => t.id === fe.id)!.pendingNotes = [doneWhenChangedNote(['It divides']), 'And show a history'] })
+    await runner.resume('ws', project.id)
+    await runner.settled()
+    await settle()
+    expect(last().message).toEndWith('And show a history')
+    expect(last().options?.sender).toBeUndefined()
+    sessions.end(session, 'Built it.')
+    await settle()
+
+    // A script's text, sent with the thread's wake link
+    expect(runner.wakeWithNote('ws', project.id, fe.id, threadWakeMessage('build 42 passed'), { sender: 'app' })).toBe('woken')
+    await runner.settled()
+    await settle()
+    expect(last().message).toContain('build 42 passed')
+    expect(last().options).toEqual({ sender: 'app' })
   })
 })
 
