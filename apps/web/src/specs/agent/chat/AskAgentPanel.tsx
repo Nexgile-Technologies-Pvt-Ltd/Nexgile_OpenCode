@@ -987,10 +987,10 @@ function DeleteChat(props: { confirming: boolean; busy: boolean; onAsk(): void; 
   return (
     <span role="group" aria-label={t('specs.agent.chat.deleteConfirm')} className="flex items-center gap-1.5" data-chat-delete-confirm="">
       <span className="text-label-sm">{t('specs.agent.chat.deleteConfirm')}</span>
-      <DangerButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={props.onDelete} data-chat-delete-yes="">
+      <DangerButton className="h-7 shrink-0 whitespace-nowrap px-2 text-label-sm" disabled={props.busy} onClick={props.onDelete} data-chat-delete-yes="">
         {t('specs.agent.chat.deleteYes')}
       </DangerButton>
-      <SecondaryButton ref={keep} className="h-7 px-2 text-label-sm" onClick={props.onKeep} data-chat-delete-no="">
+      <SecondaryButton ref={keep} className="h-7 shrink-0 whitespace-nowrap px-2 text-label-sm" onClick={props.onKeep} data-chat-delete-no="">
         {t('specs.agent.chat.deleteNo')}
       </SecondaryButton>
     </span>

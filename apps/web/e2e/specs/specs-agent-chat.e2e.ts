@@ -398,6 +398,8 @@ test.describe('Ask the agent with runner containers', () => {
     // Delete chat asks first, then the chat is gone; the focus goes along at each step
     await chat(ana).locator('[data-chat-delete]').press('Enter')
     await expect(chat(ana).locator('[data-chat-delete-no]')).toBeFocused()
+    // its words stay on one line, inside the button
+    expect(await chat(ana).locator('[data-chat-delete-no]').evaluate((b) => b.scrollHeight <= b.clientHeight)).toBe(true)
     await ana.keyboard.press('Enter')
     await expect(chat(ana).locator('[data-chat-delete]')).toBeFocused()
     await ana.keyboard.press('Enter')
