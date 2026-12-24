@@ -41,6 +41,48 @@ describe('one file', () => {
     expect(differencesOf([same('src/refund.ts', REFUND, now)])).toEqual({ changed: [], lines: 0, moved: false })
   })
 
+  test('a comment behind the code of a line says nothing', () => {
+    const now = REFUND.replace('500', '500 // since 2024').replace("'approval'", "'approval' /* two people */")
+    expect(differencesOf([same('src/refund.ts', REFUND, now)]).changed).toEqual([])
+    expect(differencesOf([same('limits.py', 'LIMIT = 5', 'LIMIT = 5  # a day')]).changed).toEqual([])
+    expect(differencesOf([same('limits.sql', 'select 5 as days', 'select 5 as days -- a week')]).changed).toEqual([])
+    // no comment: a text in quotes, signs against a word, a template that goes on on the next line, code behind a comment
+    for (const [before, after] of [
+      ["say('a')", "say('a // b')"],
+      ['const at = x', 'const at = x//y'],
+      ['const t = `a', 'const t = `a // b'],
+      ['pay(5)', 'pay(5 /* days */, 6)'],
+    ] as const)
+      expect(said(differencesOf([same('src/a.ts', before, after)]))).toEqual([`src/a.ts -${before}`, `src/a.ts +${after}`])
+  })
+
+  test('of a line that says more now, what it said before is there too, also when the lines around it were broken anew', () => {
+    const before = `
+func quote(address Address, items []Item) (Money, error) {
+  payload, err := json.Marshal(map[string]interface{}{
+    "address": address,
+    "items":   items,
+  })
+  if err != nil {
+    return nil, err
+  }
+}`
+    const after = `
+func quote(address Address, items []Item) (Money, error) {
+  payload, err := json.Marshal(
+    map[string]interface{}{
+      "address": address, "fragile": true,
+      "items":   items,
+    },
+  )
+  if err != nil {
+    return nil, err
+  }
+}`
+    expect(said(differencesOf([same('src/quote.go', before, after)]))).toEqual(['src/quote.go -"address": address,', 'src/quote.go +"address": address, "fragile": true,'])
+    expect(differencesOf([same('src/quote.go', before, after.replace(' "fragile": true,', ' // where it goes'))]).changed).toEqual([])
+  })
+
   test('a formatter that breaks lines, indents anew and adds commas changes nothing', () => {
     const now = `
 import { log } from './log'

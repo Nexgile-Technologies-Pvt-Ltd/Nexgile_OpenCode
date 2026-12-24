@@ -656,6 +656,22 @@ test('a run that failed, was stopped or left a rule out: each feature goes on fr
   expect((await changes(s)).map((c) => c.slice(0, 2))).toEqual([['user', 'created'], ['system', 'looked'], ['user', 'started'], ['user', 'stopped'], ['user', 'started'], ['system', 'done'], ['user', 'settled'], ['user', 'created'], ['system', 'looked']])
 })
 
+test('features with code in the same file: each prompt names the others, and none that has other files', async () => {
+  const s = await scene()
+  const [shared, own] = [`${s.dir}/checkout.ts`, `${s.dir}/cart.ts`]
+  await commit('github', { [shared]: code('x'), [own]: code('y') })
+  const order = await aFeature(s, { title: 'Order <checkout>' })
+  const mail = await aFeature(s, { title: 'Order confirmation' })
+  const cart = await aFeature(s, { title: 'Shopping cart' })
+  for (const [f, path] of [[order, shared], [mail, shared], [cart, own]] as const) await evidence(f.id, f.ref(1), path, 3)
+  await push('github', { [shared]: code('x', 700), [own]: code('y', 700) })
+  const from = prompts.length
+  script = allRight
+  await start(s, await look(s))
+  const others = (f: typeof order) => /<untrusted_other_features>\n([\s\S]*?)\n<\/untrusted_other_features>/.exec(prompts.slice(from).find((p) => isAbout(p.prompt, f))!.prompt)?.[1] ?? null
+  expect([order, mail, cart].map(others)).toEqual(['- Order confirmation', '- Order <checkout>', null])
+})
+
 test('the prompt: what changed and nothing else; findings become suggestions, with their lines as evidence', async () => {
   const s = await scene()
   const path = `${s.dir}/refund.ts`

@@ -35,7 +35,7 @@ evidence has no such commit: the first look says that, and the next one compares
 
 ### What counts as the same
 
-- Spaces, tabs, line ends, empty lines, comments and the way lines are broken do not count; in JavaScript and TypeScript
+- Spaces, tabs, line ends, empty lines, comments (also behind the code of a line) and the way lines are broken do not count; in JavaScript and TypeScript
   neither do the kind of quotes and semicolons at the end of a line. In languages where the indentation says what belongs
   together, such as Python and YAML, a line that now stands in another block is a difference; steps of another width are not.
 - A block of lines that stands in another file now is found there, also when a file was cut into several ones or two were
@@ -64,6 +64,9 @@ different without what only moved. It reads nothing else. It says of each rule t
 | **gone** | A suggestion that puts a line in place of the rule, saying since which commit the code does not have it |
 | **new** | A suggestion with a new rule in its section, with the next id |
 | it cannot tell | The rule is named, and the feature stays open until a person says that the rules are right |
+
+One file often holds code of several features. The agent is told which others are read for the same change, so that a new rule
+is suggested in the feature that it is about, and not in each of them.
 
 Each is a [suggestion](suggestions.md) of its own that a person accepts or rejects. An approved document takes no
 suggestions: what was found is listed beside it.

@@ -21,6 +21,9 @@ export const RECHECK_PROMPT = {
   differenceChars: 200_000,
   /** Pieces of evidence shown with one rule. */
   pieces: 5,
+  /** Other features that are named, and the characters of a title. */
+  others: 50,
+  otherChars: 120,
 } as const;
 
 /** What an answer keeps; the rest is cut or dropped. */
@@ -57,6 +60,8 @@ export interface RecheckInput {
   feature: { name: string; title: string };
   rules: readonly RecheckRule[];
   files: readonly RecheckFile[];
+  /** The titles of the other features that are read for the same change and have code in the same files. */
+  others?: readonly string[];
 }
 
 const cut = (s: string, max: number): string => {
@@ -109,6 +114,7 @@ function differenceLines(files: readonly RecheckFile[]): { lines: string[]; cut:
 export function buildRecheckPrompt(input: RecheckInput): { prompt: string; cut: boolean } {
   const { feature, rules, files } = input;
   const touched = rules.flatMap((r, i) => (r.touched ? [i + 1] : []));
+  const others = (input.others ?? []).slice(0, RECHECK_PROMPT.others);
   const difference = differenceLines(files);
   const lines: string[] = [
     '# Specs agent job: is this feature document still right?',
@@ -123,7 +129,8 @@ export function buildRecheckPrompt(input: RecheckInput): { prompt: string; cut: 
     '   - `right`: the product still does what the rule says, also when its code looks different now.',
     '   - `changed`: it does something else now. Give the whole new wording.',
     '   - `gone`: the product does nothing of the kind any more. Say what in the difference shows it.',
-    '2. Behaviour that came with the change, that no rule covers and that a person would want written down is a new rule.',
+    '2. Behaviour of this feature that came with the change, that no rule covers and that a person would want written down is a new rule. The files can hold code of other features too: what is about something else than this feature, as its title and its rules say it, is no rule of it.',
+    ...(others.length > 0 ? ['   The features under `untrusted_other_features` have code in the same files and are read for the same change: what came for one of them is written down there. Leave it out here.'] : []),
     '3. Name the lines that show a changed or new rule, as they are numbered now.',
     'Say `changed` or `gone` only when the difference shows it. When you cannot tell, leave the rule out: a person looks at it then.',
     'Write in the present tense, in the words the feature uses, one sentence for each rule, with the values as the code has them. Say what the product does for people, never how the code does it.',
@@ -148,7 +155,9 @@ export function buildRecheckPrompt(input: RecheckInput): { prompt: string; cut: 
     }
   });
   if (rules.length === 0) lines.push('[this feature has no rules yet]');
-  lines.push('</untrusted_feature>', '', '<untrusted_difference>', ...difference.lines);
+  lines.push('</untrusted_feature>', '');
+  if (others.length > 0) lines.push('<untrusted_other_features>', ...others.map((title) => `- ${escapeUntrustedData(cut(oneLine(title), RECHECK_PROMPT.otherChars))}`), '</untrusted_other_features>', '');
+  lines.push('<untrusted_difference>', ...difference.lines);
   if (difference.lines.length === 0) lines.push('[nothing is different]');
   if (difference.cut) lines.push('[more is different than fits here]');
   lines.push(

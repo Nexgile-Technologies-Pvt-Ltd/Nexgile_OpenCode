@@ -6,12 +6,14 @@
  *
  * 1. Each file is compared with itself of before, line by line, without spaces (`blockScript`).
  * 2. Lines that say nothing about what the product does (`silentLines`): imports, comments, brackets alone, empty lines.
+ *    A comment behind the code of a line does not count either (`withoutEndComment`).
  * 3. **Format**: lines that were taken out and lines that came at one place with the same signs are the same code. In
  *    JavaScript and TypeScript the kind of quotes and a semicolon at a line's end are format too. Where the indentation
  *    says what belongs together (Python, YAML), two lines that follow each other as before keep their steps.
  * 4. **Moves**: a run of lines that was taken out in one place and put in at another, in any of the files, is the same
  *    code when it says enough (`MOVED_SIGNS`): `return false` alone stands everywhere. Every line is used once, so of two
- *    equal blocks that became one the second counts as taken out.
+ *    equal blocks that became one the second counts as taken out. A run ends where a line ends on both sides: of a line
+ *    that says more now, the agent sees what it said before as well.
  *
  * What is doubtful stays: it is better that the agent reads a line too many than that a changed rule is missed.
  * `others`: files that are not the feature's. They are looked at only for lines that went there or came from there; of one
@@ -87,6 +89,28 @@ const COMMENTS: ReadonlyArray<{ of: ReadonlySet<string>; line: RegExp | null; bl
 ]
 
 const endingOf = (path: string): string => /\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? ''
+
+/** Comments behind code, by how they begin; a sign inside a text in quotes begins none, and one that stands against a word may be part of it. */
+const END_COMMENTS: ReadonlyArray<{ of: ReadonlySet<string>; begins: RegExp }> = [
+  { of: COMMENTS[0]!.of, begins: /^(?:\/\/|\/\*(?:(?!\*\/).)*\*\/\s*$)/ },
+  { of: COMMENTS[1]!.of, begins: /^#(?:\s|$)/ },
+  { of: COMMENTS[2]!.of, begins: /^(?:--(?:\s|$)|\/\*(?:(?!\*\/).)*\*\/\s*$)/ },
+]
+
+/** A line without the comment behind its code. With quotes that do not close on it, it stays as it is. */
+function withoutEndComment(line: string, begins: RegExp | undefined): string {
+  if (!begins) return line
+  let quote: string | null = null
+  for (let i = 0; i < line.length; i++) {
+    const sign = line[i]!
+    if (quote !== null) {
+      if (sign === '\\') i++
+      else if (sign === quote) quote = null
+    } else if (sign === '"' || sign === "'" || sign === '`') quote = sign
+    else if (i > 0 && /\s/.test(line[i - 1]!) && begins.test(line.slice(i))) return line.slice(0, i).trimEnd()
+  }
+  return line
+}
 
 /** Which lines of a file say nothing about what the product does. */
 export function silentLines(lines: readonly string[], path: string): boolean[] {
@@ -189,7 +213,9 @@ function sideOf(lines: readonly string[] | null, path: string): Side {
   const all = lines ?? []
   const silent = silentLines(all, path)
   const ending = endingOf(path)
-  return { lines: all, signs: all.map(LOOSE.has(ending) ? looseSignsOf : signsOf), states: silent.map((s) => (s ? 'silent' : 'same')), depths: INDENTED.has(ending) ? depthsOf(all, silent) : null }
+  const comment = END_COMMENTS.find((c) => c.of.has(ending))?.begins
+  const signs = LOOSE.has(ending) ? looseSignsOf : signsOf
+  return { lines: all, signs: all.map((line) => signs(withoutEndComment(line, comment))), states: silent.map((s) => (s ? 'silent' : 'same')), depths: INDENTED.has(ending) ? depthsOf(all, silent) : null }
 }
 
 /** Of lines that are the same and follow each other as before, those that now belong to another block than the ones before them count as other lines. */
@@ -343,14 +369,26 @@ function findMoves(files: readonly Compared[]): { touched: Map<Side, number[]>; 
     while (last + 1 < run.lines.length && (run.starts[last + 2] ?? run.text.length) - run.starts[first]! <= signs && isFree(run, last + 1)) last++
     return last
   }
+  const signsUntil = (run: Run, first: number, last: number) => (run.starts[last + 1] ?? run.text.length) - run.starts[first]!
+  /** The last line of `run` that ends within `common` signs where a line of the other run ends too, and the signs until there. */
+  const lastOfBoth = (run: Run, first: number, there: Run, firstThere: number, common: number): { last: number; signs: number } => {
+    let last = lastWithin(run, first, common)
+    let other = lastWithin(there, firstThere, common)
+    while (last >= first && other >= firstThere) {
+      const [signs, signsThere] = [signsUntil(run, first, last), signsUntil(there, firstThere, other)]
+      if (signs === signsThere) return { last, signs }
+      if (signs > signsThere) last--
+      else other--
+    }
+    return { last: first - 1, signs: 0 }
+  }
   for (const run of files.flatMap((f) => runsOf(f, 'before'))) {
     for (let i = 0; i < run.lines.length; i++) {
       const start = run.starts[i]!
       let best: { at: { run: Run; line: number }; last: number; signs: number } | null = null
       for (const at of places.get(run.text.slice(start, start + KEY_SIGNS)) ?? []) {
         if (!isFree(at.run, at.line)) continue
-        const last = lastWithin(run, i, commonSigns(run.text, start, at.run.text, at.run.starts[at.line]!))
-        const signs = last < i ? 0 : (run.starts[last + 1] ?? run.text.length) - start
+        const { last, signs } = lastOfBoth(run, i, at.run, at.line, commonSigns(run.text, start, at.run.text, at.run.starts[at.line]!))
         if (signs >= MOVED_SIGNS && signs > (best?.signs ?? 0)) best = { at, last, signs }
       }
       if (!best) continue

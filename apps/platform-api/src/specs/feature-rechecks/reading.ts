@@ -36,7 +36,7 @@ import { differencesOf, type Difference } from './differences.ts'
 import { FEATURE_RECHECKS_FLAG, said, type RecheckEvents } from './events.ts'
 import { cutText, knownRules, sourcesOf, writeFindings, type FindingsEnv, type KnownRule, type RulePiece } from './findings.ts'
 import { readPairs } from './look.ts'
-import { itemOfJob, readItems, readRecheck, writeItem, writeRecheck, type RecheckItemRow, type RecheckRow } from './store.ts'
+import { itemOfJob, readItems, readRecheck, titlesOfSameFiles, writeItem, writeRecheck, type RecheckItemRow, type RecheckRow } from './store.ts'
 
 export const FEATURE_RECHECK_KIND = 'feature_recheck'
 export const RECHECK_READ_JOB = 'specs.recheck.read'
@@ -249,6 +249,7 @@ export function featureRecheckKind(envOf: () => RecheckReadEnv | null): AgentJob
       const { rules, left } = recheckRulesOf(doc.markdown)
       const known = await knownRules(tx, item.documentId, rules)
       const repositories = await projectRepositories(tx, job.projectId, PROJECT_REPOSITORIES_MAX)
+      const others = await titlesOfSameFiles(tx, item)
       const context: RecheckContext = { itemId: item.id, document: { id: item.documentId, title: doc.title, markdown: doc.markdown, approved: doc.approved }, commits: item.commits, rules: [], known, files: [], cut: false }
       return {
         prompt: '',
@@ -260,7 +261,7 @@ export function featureRecheckKind(envOf: () => RecheckReadEnv | null): AgentJob
             const { pieces } = known.get(rule.line)!
             return { rule, touched: isTouched(pieces, context.files), evidence: pieces.map(evidenceOf) }
           })
-          const built = buildRecheckPrompt({ feature: { name: doc.name, title: doc.title }, rules: context.rules, files: context.files })
+          const built = buildRecheckPrompt({ feature: { name: doc.name, title: doc.title }, rules: context.rules, files: context.files, others })
           context.cut = built.cut || left > 0
           return built.prompt
         },

@@ -143,6 +143,19 @@ export async function itemOfJob(tx: OrgTx, jobId: string): Promise<RecheckItemRo
   return row ?? null
 }
 
+/** The titles of the look's other features that have code in the files that changed for this one, in their order. */
+export async function titlesOfSameFiles(tx: OrgTx, item: Pick<RecheckItemRow, 'id' | 'recheckId'>): Promise<string[]> {
+  const rows = await tx.named('specs.feature_rechecks.same_files')<{ title: string }>`
+    with files as (
+      select i.document_id, i.position, i.id = ${item.id} as own, p ->> 'repositoryId' as repository, coalesce(p ->> 'path', p ->> 'previousPath') as path
+      from feature_recheck_items i cross join jsonb_array_elements(i.pairs) p
+      where i.org_id = ${tx.orgId} and i.recheck_id = ${item.recheckId} and not p ? 'other')
+    select d.title from files f join spec_documents d on d.org_id = ${tx.orgId} and d.id = f.document_id and d.deleted_at is null
+    where not f.own and exists (select 1 from files o where o.own and o.repository = f.repository and o.path = f.path)
+    group by d.id, d.title, f.position order by f.position`
+  return rows.map((r) => r.title)
+}
+
 export type NewItem = Pick<RecheckItemRow, 'documentId' | 'position' | 'verdict' | 'reason' | 'commits' | 'filesMoved' | 'filesChanged' | 'filesGone' | 'evidenceFound' | 'evidenceLost' | 'pairs' | 'settled'>
 
 /** Items in one statement: one can name some hundred files. */
