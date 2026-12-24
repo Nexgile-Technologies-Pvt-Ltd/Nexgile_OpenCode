@@ -51,6 +51,16 @@ describe('the catalogue', () => {
     expect(builtinSkillOf('builtin/plan', c)).toBe(c[3]);
   });
 
+  it('reverse engineering: the options of its first card speak to the person who reads them, not to the agent', () => {
+    const card = builtinSkillOf('builtin/reverse-engineering')!.markdown.split('Its three options')[1]!.split("Then save `{ step: 'mode'")[0]!;
+    const options = [...card.matchAll(/^- \*\*(\w+)\*\*(?: \(recommended\))?: (.+)$/gm)];
+    expect(options.map((o) => o[1])).toEqual(['Cooperative', 'Autonomous', 'Prototype']);
+    for (const [, , words] of options) {
+      expect(words).toMatch(/^".+"$/);
+      expect(words).not.toMatch(/\byou (?:show|settle|write|would)\b|the person/i);
+    }
+  });
+
   it('refuses a file that is not a usable skill, saying why', () => {
     const cases: Array<[string, string, RegExp]> = [
       ['plan.md', plan(null), /no `version`/],

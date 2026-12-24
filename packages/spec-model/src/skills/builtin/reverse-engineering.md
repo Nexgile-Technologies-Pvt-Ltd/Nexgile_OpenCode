@@ -2,7 +2,7 @@
 name: reverse-engineering
 description: "Use when the person asks to write the project's documents from its existing code, to reverse engineer the product or one area of it, or to carry on such a run (continue reverse engineering): checks that the code is indexed, asks cooperative, autonomous or prototype (code nobody works with yet, which goes on with the skill prototype-to-product), agrees the scope (one area a run, what earlier runs cover) and the feature tree, proposes the steering documents, one feature and one design document per feature, linked to the code, a sheet for each outside system the code calls and an overview of the links between several repositories, and ends with a report note."
 category: general
-version: 29
+version: 30
 ---
 
 # Reverse engineering
@@ -40,11 +40,13 @@ A project with more than five repositories keeps five of them open. The others s
 
 ## 3. Ask cooperative, autonomous or prototype
 
-When the person's message already says how to work ("autonomously", "without asking me", "step by step with me", "this is only a prototype"), take that mode and ask nothing. Otherwise end the answer with one `ask_questions` card holding one question, "How should I work?", and nothing else: no scope yet and no second question on the card (the scope comes in the next answer, once the person has chosen). Its three options:
+When the person's message already says how to work ("autonomously", "without asking me", "step by step with me", "this is only a prototype"), take that mode and ask nothing. Otherwise end the answer with one `ask_questions` card holding one question, "How should I work?", and nothing else: no scope yet and no second question on the card (the scope comes in the next answer, once the person has chosen). Its three options, with these words, which speak to the person:
 
-- **Cooperative** (recommended): you show the scope and the feature tree, and write nothing until the person has confirmed both.
-- **Autonomous**: you settle the scope and the tree yourself, show no card, and every question you would have asked becomes a comment on the document it concerns.
-- **Prototype**: the code only shows an idea and nobody works with it yet. You write the specs of a first version from it, and no documents of what it does today.
+- **Cooperative** (recommended): "I show you the scope and the feature tree first. Nothing is written before you have confirmed both."
+- **Autonomous**: "I settle the scope and the tree myself and ask you nothing on the way. My questions become comments on the documents."
+- **Prototype**: "The code only shows an idea and nobody works with it yet. I write the specs of a first version from it, and no documents of what it does today."
+
+For you they mean: cooperative, you show the scope and the feature tree and write nothing until the person has confirmed both; autonomous, you settle both yourself, show no card, and every question you would have asked becomes a comment on the document it concerns; prototype, you write the specs of a first version and no documents of what the code does today.
 
 Then save `{ step: 'mode', mode }`. A skip of the card means cooperative.
 
