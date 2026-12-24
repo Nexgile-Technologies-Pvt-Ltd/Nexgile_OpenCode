@@ -288,6 +288,14 @@ describe('naming one', () => {
     expect(JSON.stringify(await w.t.admin`select lines from open_point_code`)).not.toContain('ghp_')
   })
 
+  test('a whole file is taken whatever its first line says: a comment sign, nothing, a brace, one very long line', async () => {
+    await pushFiles({ 'src/licensed.ts': '/*\n * A licence.\n */\nexport const licensed = 1\n', 'src/blank.ts': '\n\nexport const blank = 1\n', 'src/data.json': '{\n  "a": 1\n}\n', 'src/packed.js': `const packed='${'x'.repeat(20_000)}'\n` })
+    const point = await added(p, { code: ['src/licensed.ts', 'src/blank.ts', 'src/data.json', 'src/packed.js'].map((path) => ({ path })) })
+    expect(point.code.map((x) => [x.path, x.lineFrom, x.text])).toEqual([['src/licensed.ts', null, null], ['src/blank.ts', null, null], ['src/data.json', null, null], ['src/packed.js', null, null]])
+    // each was read: its page does not say that it could not be
+    for (const code of point.code) expect(code.commit).toMatch(/^[0-9a-f]{40}$/)
+  })
+
   test('without any code, and without anything but what it does', async () => {
     expect(await added(p)).toMatchObject({ code: [], reliedOnBy: null, note: null, ownerId: null })
   })

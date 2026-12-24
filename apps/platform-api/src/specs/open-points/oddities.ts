@@ -65,7 +65,7 @@ export class PlacesRefused extends ApiError {
 }
 
 /** Of a whole file these say only that it has no lines to show: an oddity can be in a picture or a very long file as well. */
-const NO_LINES: readonly RequirementSourceProblem[] = ['no_text', 'file_too_large', 'lines_outside']
+const NO_LINES: readonly RequirementSourceProblem[] = ['no_text', 'file_too_large']
 
 /** The files as they are now, read with the person's rights. The same place twice is one. Asks the host: never inside a transaction that writes. */
 export async function readPlaces(env: OdditiesEnv, who: { orgId: string; projectId: string; userId: string }, named: readonly OpenPointCodeBody[]): Promise<OddityPlace[]> {
@@ -81,8 +81,8 @@ export async function readPlaces(env: OdditiesEnv, who: { orgId: string; project
     env.code,
     who,
     asked.map(({ c }) => {
-      const lines = linesNamed(c) ?? { from: 1, to: 1 }
-      return { repository: c.repository, path: c.path, lineFrom: lines.from, lineTo: lines.to, quote: c.quote ?? null }
+      const lines = linesNamed(c)
+      return { repository: c.repository, path: c.path, lineFrom: lines?.from ?? 1, lineTo: lines?.to ?? 1, quote: lines ? (c.quote ?? null) : null, whole: lines === null }
     }),
   )
   const places: OddityPlace[] = []

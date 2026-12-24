@@ -63,6 +63,8 @@ export interface NamedCode {
   part?: string | null | undefined
   /** The quote was kept with its credentials masked: it is compared with the file's lines masked the same way too. */
   masked?: boolean | undefined
+  /** The file as a whole is meant: that it is there is all that is checked, and no line of it is read out. */
+  whole?: boolean | undefined
 }
 
 /** Why a piece is refused; `places`: where its words stand in the file (of a test that is off, what switches it off), `lines`: how many the file has. */
@@ -321,6 +323,7 @@ export async function checkCodeSources(env: CodeCheckEnv, input: { orgId: string
     const file = await files.read(repo, head, n.path)
     if ('silent' in file) return unchecked(head, file.silent)
     if ('refused' in file) return file
+    if (n.whole) return { code: { ...code, commit: head, blob: file.sha, text: null, state: 'checked', checkedAt: new Date(env.now()), seen: !n.commit && !release } }
     const found = checkQuote(file, range, quote)
     const text = found.ok ? found.text : n.masked && quote !== null ? maskedMatch(file.lines, range, quote) : null
     if (!found.ok && text === null) return { refused: { problem: CODE_PROBLEMS[found.problem], ...(found.places.length > 0 ? { places: found.places } : {}), lines: found.lines, ...(file.export ? { export: true } : {}) } }
