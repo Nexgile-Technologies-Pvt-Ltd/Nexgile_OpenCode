@@ -40,7 +40,7 @@ mouse, keys and pastes back to the page when the browser is yours to use.
 - **Taking over.** Press Take over in the session bar to use the page yourself, for example to sign in or solve a
   check. The page is laid out for your panel's size, and your mouse, wheel, keys and input method (Japanese, Chinese,
   accents) go to it. The agent's next step waits until you press Give back. A tab you open yourself in the panel takes
-  your input at once.
+  your input at once, and its page is laid out for your panel's size too.
 - **Leaving the page with the keyboard.** While the page has the keyboard, it gets every key, Tab included. Press
   Escape twice, quickly, to move the focus back to the panel's tabs.
 - **Pasting.** Ctrl+V (Cmd+V on a Mac) pastes your clipboard into the page. Your browser may ask once whether the site

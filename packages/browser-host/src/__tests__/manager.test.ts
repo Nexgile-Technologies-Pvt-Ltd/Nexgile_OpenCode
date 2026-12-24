@@ -116,11 +116,11 @@ describe('what is refused before Chromium starts (RUN-06)', () => {
 })
 
 describe('the desktop\'s address rules (RUN-06)', () => {
-  test('a host gets https, anything else is searched, a scheme stays for the check', () => {
+  test('a host gets https, one of this machine http, anything else is searched, a scheme stays for the check', () => {
     expect(normalizeNavigationUrl('example.com')).toBe('https://example.com')
     expect(normalizeNavigationUrl(' shop.example.com/cart ')).toBe('https://shop.example.com/cart')
-    expect(normalizeNavigationUrl('localhost:3000')).toBe('https://localhost:3000')
-    expect(normalizeNavigationUrl('127.0.0.1:8080/x')).toBe('https://127.0.0.1:8080/x')
+    expect(normalizeNavigationUrl('localhost:3000')).toBe('http://localhost:3000')
+    expect(normalizeNavigationUrl('127.0.0.1:8080/x')).toBe('http://127.0.0.1:8080/x')
     expect(normalizeNavigationUrl('http://a.test/')).toBe('http://a.test/')
     expect(normalizeNavigationUrl('about:blank')).toBe('about:blank')
     expect(normalizeNavigationUrl('best pizza')).toBe('https://duckduckgo.com/?q=best%20pizza')

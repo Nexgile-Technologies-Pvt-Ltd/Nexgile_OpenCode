@@ -12,6 +12,7 @@ import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/
 import type { BrowserPaneFns } from '@nexgile/shared/agent'
 import { getBrowserSitePolicy } from '@nexgile/shared/config/storage'
 import { compileBrowserSitePolicy, evaluateSitePolicy, type CompiledSitePolicy } from '@nexgile/shared/config/browser-site-policy'
+import { typedHostAddress, typedSearchAddress } from '@nexgile/shared/utils/typed-address'
 import {
   SECURITY_CHALLENGE_PAGE_SCRIPT,
   classifySecurityChallenge,
@@ -27,12 +28,11 @@ const NAVIGATION_TIMEOUT_MS = 30_000
 const DEFAULT_WAIT_TIMEOUT_MS = 10_000
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
-/** Same rules as the built-in browser: bare hosts get https, anything else is a search. */
+/** Same rules as the built-in browser: a bare host gets its scheme, anything else is a search. */
 export function normalizeNavigationUrl(url: string): string {
   const trimmed = url.trim()
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) || trimmed.startsWith('about:')) return trimmed
-  const looksLikeHost = /^(localhost|\d{1,3}(?:\.\d{1,3}){3}|[\w-]+(?:\.[\w-]+)+)(?::\d+)?(?:\/|$)/i.test(trimmed)
-  return looksLikeHost ? `https://${trimmed}` : `https://duckduckgo.com/?q=${encodeURIComponent(trimmed)}`
+  return typedHostAddress(trimmed) ?? typedSearchAddress(trimmed)
 }
 
 /**

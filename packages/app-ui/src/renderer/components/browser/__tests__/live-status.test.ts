@@ -37,8 +37,10 @@ describe('input', () => {
 
   test('the person\'s own tab takes input at once; once the runner says another member opened it, no more', () => {
     const manual = { ...base, ownerType: 'manual' as const, boundSessionId: null, ownerSessionId: null }
-    expect(livePanelState(manual, { sub: ana.sub, role: 'editor', mayInput: true }).interactive).toBe(true)
-    expect(livePanelState(manual, { sub: ana.sub, role: 'editor', mayInput: true }, true).interactive).toBe(false)
+    // Its page is laid out for the panel too, or a page made for 1280 pixels is shown at a third of its size
+    expect(livePanelState(manual, { sub: ana.sub, role: 'editor', mayInput: true })).toMatchObject({ interactive: true, holding: false, fitted: true })
+    expect(livePanelState(manual, { sub: ana.sub, role: 'editor', mayInput: true }, true)).toMatchObject({ interactive: false, fitted: false })
+    expect(livePanelState(base, { sub: ana.sub, role: 'editor', mayInput: true }).fitted).toBe(false)
   })
 
   test('a viewer, or a role RUN-10 does not let send input, never sends any', () => {
@@ -47,7 +49,7 @@ describe('input', () => {
   })
 
   test('no browser: nothing', () => {
-    expect(livePanelState(undefined, { sub: ana.sub, role: 'owner', mayInput: true })).toEqual({ interactive: false, holding: false, withheld: false, otherHolder: null, lines: [] })
+    expect(livePanelState(undefined, { sub: ana.sub, role: 'owner', mayInput: true })).toEqual({ interactive: false, holding: false, fitted: false, withheld: false, otherHolder: null, lines: [] })
   })
 })
 

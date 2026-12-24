@@ -18,8 +18,10 @@ import type { WorkspaceAccess } from '../../host/types'
 export interface LivePanelState {
   /** Input goes to the page. */
   interactive: boolean
-  /** This person has the browser: the page is laid out for their panel (`browser-pane:set-view-size`). */
+  /** This person has the browser. */
   holding: boolean
+  /** The page is laid out for this person's panel (`browser-pane:set-view-size`): they have it, or it is their own tab. */
+  fitted: boolean
   /** Another member signs in: no picture for this person. */
   withheld: boolean
   /** The member who has it, when it is not this person. */
@@ -60,5 +62,5 @@ export function livePanelState(
     : []
   // An editor watches while another member has it: say so, as a viewer's view says
   if (otherHolder && me.role !== 'viewer') lines.unshift({ key: BROWSER_LIVE_VIEW_TEXT.viewOnly })
-  return { interactive, holding, withheld, otherHolder, lines }
+  return { interactive, holding, fitted: holding || interactive, withheld, otherHolder, lines }
 }

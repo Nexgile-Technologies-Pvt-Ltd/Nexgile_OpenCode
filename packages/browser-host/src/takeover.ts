@@ -299,11 +299,14 @@ export function noteHolderInput(browser: TakeoverBrowser, caller: BrowserPanelCa
   if (takeover?.holder && takeover.holder.sub === caller.sub) takeover.lastUserInputAt = now
 }
 
-/** Refuses a new page size from someone other than the holder while a member has the browser. */
+/** Refuses a new page size from someone other than the holder while a member has the browser, and of a tab another member opened. */
 export function assertMayResize(browser: TakeoverBrowser, caller: BrowserPanelCaller): void {
   if (caller.role === 'viewer') throw forbidden('A viewer can watch this browser but not change its page size.')
   const holder = browser.takeover?.holder
   if (holder && holder.sub !== caller.sub) throw forbidden(`${nameOf(holder)} has this browser: only they can change its page size now.`)
+  if (!holder && browser.ownerType === 'manual' && browser.openedBy && browser.openedBy.sub !== caller.sub) {
+    throw forbidden(`${nameOf(browser.openedBy)} opened this browser: take it over to change its page size.`)
+  }
 }
 
 /**

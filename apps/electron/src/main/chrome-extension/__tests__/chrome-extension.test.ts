@@ -166,6 +166,7 @@ describe('browser commands in Chrome', () => {
   it('normalizes addresses like the built-in browser', () => {
     expect(normalizeNavigationUrl('example.com/path')).toBe('https://example.com/path')
     expect(normalizeNavigationUrl('http://127.0.0.1:3000')).toBe('http://127.0.0.1:3000')
+    expect(normalizeNavigationUrl('localhost:3000/cart')).toBe('http://localhost:3000/cart')
     expect(normalizeNavigationUrl('cheap flights')).toBe('https://duckduckgo.com/?q=cheap%20flights')
   })
 

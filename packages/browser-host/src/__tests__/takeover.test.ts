@@ -355,6 +355,8 @@ describe('a manual browser (C15)', () => {
     expect(() => manager.checkPanelCall(id, ch.NAVIGATE, A)).not.toThrow()
     expect(await manager.panelInput(id, empty, B)).toEqual({ accepted: false, applied: 0, reason: 'not-holder' })
     expectForbidden(() => manager.checkPanelCall(id, ch.NAVIGATE, B), 'Member A opened this browser: take it over to use it.')
+    // Its page follows the opener's panel, not the panel of who looks on
+    await expect(manager.setViewSize(id, { width: 390, height: 844 }, B)).rejects.toThrow('Member A opened this browser: take it over to change its page size.')
     // B takes it over: now the opener waits
     manager.takeoverPanelAction(id, 'take-over', B)
     expect(await manager.panelInput(id, empty, B)).toEqual({ accepted: true, applied: 0 })

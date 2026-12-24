@@ -51,6 +51,7 @@ import {
   visibleCrop,
 } from '@nexgile/server-core/browser/page-picker'
 import type { SitePolicyDecision } from '@nexgile/shared/config/browser-site-policy'
+import { typedHostAddress, typedSearchAddress } from '@nexgile/shared/utils/typed-address'
 import {
   getWorkspaceAllowedDirs,
   type AccessibilitySnapshot,
@@ -379,13 +380,12 @@ function sessionKey(sessionId: string, browserSession: string): string {
   return `${sessionId}\u0000${browserSession}`
 }
 
-/** What the agent typed, as the desktop resolves an address: a host gets https, anything else is searched. */
+/** What the agent or a person typed, as the desktop resolves an address: a host gets its scheme, anything else is searched. */
 export function normalizeNavigationUrl(url: string): string {
   const trimmed = url.trim()
   const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
   if (hasScheme || trimmed.startsWith('about:') || /^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^[\w-]+(?:\.[\w-]+)*:\d+/.test(trimmed)) return trimmed
-  const looksLikeHost = /^(localhost|\d{1,3}(?:\.\d{1,3}){3}|[\w-]+(?:\.[\w-]+)+)(?::\d+)?(?:\/|$)/i.test(trimmed)
-  return looksLikeHost ? `https://${trimmed}` : `https://duckduckgo.com/?q=${encodeURIComponent(trimmed)}`
+  return typedHostAddress(trimmed) ?? typedSearchAddress(trimmed)
 }
 
 /** Requests a route may answer: the page's own requests over http(s), not page or frame loads and not CORS preflights. */
@@ -1143,7 +1143,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   }
 
   private async afterLoad(instance: HeadlessInstance, live: LivePage): Promise<void> {
-    instance.url = live.page.url()
+    instance.url = live.failedAddress ?? live.page.url()
     instance.title = await refreshTitle(live.page)
     await this.refreshHistory(instance, live)
   }

@@ -6,6 +6,7 @@
  */
 
 import { BrowserWindow, screen } from 'electron'
+import { typedHostAddress, typedSearchAddress } from '@nexgile/shared/utils/typed-address'
 import { mainLog } from '../logger'
 import type { BrowserPaneManager } from '../browser-pane-manager'
 import { ERR_BLOCKED_BY_CLIENT, SitePolicyBlockedError } from './site-policy'
@@ -19,12 +20,7 @@ export async function navigate(this: BrowserPaneManager, id: string, url: string
   const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(normalizedUrl)
   const isAbout = normalizedUrl.startsWith('about:')
   if (!hasScheme && !isAbout) {
-    const looksLikeHost = /^(localhost|\d{1,3}(?:\.\d{1,3}){3}|[\w-]+(?:\.[\w-]+)+)(?::\d+)?(?:\/|$)/i.test(normalizedUrl)
-    if (looksLikeHost) {
-      normalizedUrl = `https://${normalizedUrl}`
-    } else {
-      normalizedUrl = `https://duckduckgo.com/?q=${encodeURIComponent(normalizedUrl)}`
-    }
+    normalizedUrl = typedHostAddress(normalizedUrl) ?? typedSearchAddress(normalizedUrl)
   }
 
   // Site allow-list / block-list (issue #16): show why on the page, and give the caller (the agent's

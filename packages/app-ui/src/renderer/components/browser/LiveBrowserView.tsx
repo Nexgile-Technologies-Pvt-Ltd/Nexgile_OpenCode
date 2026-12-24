@@ -39,8 +39,8 @@ export interface LiveBrowserViewProps {
   interactive: boolean
   /** The person's Select element runs on this page: the mouse and the wheel go to the picker. */
   picking?: boolean
-  /** The person has the browser (after Take over): the page is laid out for the view. */
-  holding: boolean
+  /** The person has the browser (after Take over), or it is a tab of their own: the page is laid out for the view. */
+  fitted: boolean
   /** Another member signs in: this person gets no picture (RUN-14 step 5). */
   withheld: boolean
   /** Bumped when the page moved on (a navigation): a picture is due. */
@@ -66,7 +66,7 @@ function wheelPixels(delta: number, mode: number, page: number): number {
   return mode === 1 ? delta * 16 : mode === 2 ? delta * page : delta
 }
 
-export function LiveBrowserView({ instanceId, pageName, interactive, picking = false, holding, withheld, pageRevision, onNotHolder, onClosed, onLeave, className }: LiveBrowserViewProps) {
+export function LiveBrowserView({ instanceId, pageName, interactive, picking = false, fitted, withheld, pageRevision, onNotHolder, onClosed, onLeave, className }: LiveBrowserViewProps) {
   const { t } = useTranslation()
   // The stream lives as long as the browser shown, not as long as one `t` (a new one when translations load)
   const tRef = React.useRef(t)
@@ -173,7 +173,7 @@ export function LiveBrowserView({ instanceId, pageName, interactive, picking = f
   // A new holder, Take over again, or a picker started: input goes again
   React.useEffect(() => {
     if (interactive || picking) inputRef.current?.resume()
-  }, [interactive, holding, picking])
+  }, [interactive, fitted, picking])
 
   React.useEffect(() => { streamRef.current?.setWithheld(withheld) }, [withheld])
   React.useEffect(() => { if (pageRevision > 0) streamRef.current?.expectFrame() }, [pageRevision])
@@ -188,19 +188,19 @@ export function LiveBrowserView({ instanceId, pageName, interactive, picking = f
       const size = areaSize()
       if (size.width < 1 || size.height < 1) return
       streamRef.current?.resize(watchBox(size, window.devicePixelRatio))
-      if (holding) void window.electronAPI.browserPane.setViewSize(instanceId, size).catch(() => {})
+      if (fitted) void window.electronAPI.browserPane.setViewSize(instanceId, size).catch(() => {})
     }
     const observer = new ResizeObserver(() => {
       if (timer) clearTimeout(timer)
       timer = setTimeout(settle, RESIZE_SETTLE_MS)
     })
     observer.observe(area)
-    if (holding) settle()
+    if (fitted) settle()
     return () => {
       observer.disconnect()
       if (timer) clearTimeout(timer)
     }
-  }, [instanceId, holding])
+  }, [instanceId, fitted])
 
   const sendPointer = (event: BrowserPanelInput) => {
     if (pointerRef.current) inputRef.current?.push(event)
