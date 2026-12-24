@@ -219,8 +219,7 @@ about this release** on the page Releases, and it reads the code of that release
 ### Whose access the agent reads with
 
 BRN-4. By default the agent reads the code of every repository connected to the project, for anyone with a role on
-it. An owner or admin can turn on **Settings → Git → Agents read only repositories the person can open on the Git
-host**. Then, for each answer, agent job and test run that a person starts:
+it. An owner or admin can turn on **Settings → Git → Limit agents to each person’s GitHub access**. Then, for each answer, agent job and test run that a person starts:
 
 - a public GitHub repository is read for everyone;
 - a private GitHub repository is read only when the person linked their GitHub account (**Account → Git accounts**)

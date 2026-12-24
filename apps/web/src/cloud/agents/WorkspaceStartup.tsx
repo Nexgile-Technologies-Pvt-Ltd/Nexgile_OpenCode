@@ -232,6 +232,7 @@ export function RepositoryRow({ repo, syncing, mayRetry, onSync }: { repo: Cloud
           </>
         )}
       </div>
+      {repo.state === 'disconnected' && !repo.error && <p className="text-label-sm text-foreground/70">{t('cloud.workspace.startup.disconnected')}</p>}
       {repo.error && (
         <div className="flex flex-col items-start gap-2">
           <p className="text-label-sm text-destructive">{t(repositoryErrorKey(repo.error.code))}</p>

@@ -116,8 +116,8 @@ test.describe('creating a workspace', () => {
     await loadUntilShown(page, () => create.dblclick(), page.locator('[data-startup]'), { guard: consoleGuard, timeout: 30_000 })
     await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/agents/w/[0-9a-f-]{36}$`))
     expect(creates).toHaveLength(1)
-    const body = creates[0]!.postDataJSON() as { name: string; repositoryIds: string[]; timeZone: string }
-    expect(body).toEqual({ name: 'hello-world', repositoryIds: [installed.repositories[0]!.id], timeZone: 'Asia/Kolkata' })
+    const body = creates[0]!.postDataJSON() as { name: string; repositoryIds: string[]; timeZone: string; resourceClass: string }
+    expect(body).toEqual({ name: 'hello-world', repositoryIds: [installed.repositories[0]!.id], timeZone: 'Asia/Kolkata', resourceClass: 'small' })
     expect(creates[0]!.headers()['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/)
 
     await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents`), page.locator('[data-group="yours"]'), { guard: consoleGuard })

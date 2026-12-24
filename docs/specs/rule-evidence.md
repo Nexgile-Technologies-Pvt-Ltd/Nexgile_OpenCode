@@ -306,7 +306,7 @@ who is named only in the running text of a ticket, and wrote none of the texts, 
 
 **Who sees it.** Lines of code and what was written about them are for people of the project: a share of the document is not
 enough. Where the organisation lets agents read only what a person can open at the Git host
-([Agents read only repositories the person can open](../cloud/github-app.md#a-persons-github-account)), a person who cannot open the repository
+([Limit agents to each person’s GitHub access](../cloud/github-app.md#a-persons-github-account)), a person who cannot open the repository
 gets neither the answer nor the words of a source that was kept from it.
 
 ## When a rule looks wrong

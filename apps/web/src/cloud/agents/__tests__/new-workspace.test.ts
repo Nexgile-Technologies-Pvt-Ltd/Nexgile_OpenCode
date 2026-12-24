@@ -12,6 +12,7 @@ import {
   accountHosts,
   accountInitials,
   accountsLabelKey,
+  changedOnGitHub,
   checkWorkspaceName,
   createProblem,
   defaultNameFor,
@@ -160,6 +161,18 @@ describe('the repositories', () => {
     expect([github, azure, bitbucket].map(one => hosts.get(one.id))).toEqual(['web.gitHost.github', 'web.gitHost.azureDevOps', 'web.gitHost.bitbucket'])
     // a Git server is named by its address already
     expect(hosts.get(server.id)).toBeUndefined()
+  })
+})
+
+describe('an organisation whose code is not on GitHub', () => {
+  test('repositories are changed on GitHub for an installation of the App only, else in Settings, Git', () => {
+    expect(changedOnGitHub(installation())).toBe(true)
+    for (const provider of ['gitlab', 'generic', 'azure_devops', 'bitbucket'] as const) expect(changedOnGitHub(installation({ provider })), provider).toBe(false)
+    expect(changedOnGitHub(null)).toBe(false)
+  })
+
+  test('who may not connect is not told to ask for the GitHub App', () => {
+    expect(words['cloud.newWorkspace.askAdmin']).not.toContain('GitHub')
   })
 })
 

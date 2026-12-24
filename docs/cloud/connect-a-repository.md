@@ -1,7 +1,9 @@
 # Connecting a repository and working in a cloud workspace
 
-How a person connects GitHub repositories to their organisation, makes a cloud workspace from them, trusts what a
-repository loads, and stops or deletes a workspace. The pages are WEB-04's (`apps/web/src/cloud/agents/`); the server
+How a person connects repositories to their organisation, makes a cloud workspace from them, trusts what a
+repository loads, and stops or deletes a workspace. Repositories on GitHub come through the Nexgile GitHub App, as described
+here; those on GitLab, Bitbucket, Azure DevOps and other Git servers through a connection that an owner or admin makes in
+**Settings, Git** ([git-hosts.md](git-hosts.md)). The pages are WEB-04's (`apps/web/src/cloud/agents/`); the server
 side is PLT-05 ([github-app.md](github-app.md)) and PLT-07 ([workspaces-and-runners.md](workspaces-and-runners.md)),
 the checkout and trust happen in the runner (RUN-03, RUN-05).
 
@@ -39,7 +41,7 @@ once on a GitHub account (a person or a GitHub organisation).
 Right after an install GitHub's list of repositories may take a few seconds to arrive: New workspace says "Getting the
 repository list from GitHub…" and shows them when they come.
 
-Editors and viewers cannot install the App. New workspace tells them to ask an owner or admin, with a button that copies
+Editors cannot connect a Git account. New workspace tells them to ask an owner or admin, with a button that copies
 the page's link to send them.
 
 If the install did not finish, the Git page says why (you cancelled it on GitHub, GitHub did not answer, the
@@ -49,7 +51,8 @@ another organisation, your GitHub account cannot manage the installation) and of
 Only the owners of a GitHub organisation can install an App there. When somebody else tries, GitHub asks the owners,
 and the Git page says that your request was sent. Once they have approved it, install the App from the Git page again.
 
-To add or remove repositories later, use **Add or change repositories on GitHub** on New workspace. **Refresh list**
+To add or remove repositories later, use **Add or change repositories on GitHub** on New workspace, which is there while a
+GitHub account is chosen; for an account of another host **Manage Git connections** leads to **Settings, Git**. **Refresh list**
 (owners and admins) asks GitHub for the list again; it can be used once every 5 minutes per account.
 
 When the App is suspended on GitHub, New workspace says so: its repositories cannot be checked out until someone
@@ -59,7 +62,7 @@ unsuspends it on GitHub.
 
 Owners, admins and editors of the organisation can make workspaces. On **New workspace**:
 
-1. **Choose repositories.** Pick the GitHub account (when the App is installed on more than one), then 1 to 5
+1. **Choose repositories.** Pick the Git account (when there is more than one), then 1 to 5
    repositories. Search finds repositories by name; **Load more** shows the next 100. Archived repositories are not
    offered. The first repository you choose is the main one: the workspace opens its project.
 2. **Name and size.** The name starts as the main repository's name; it can be up to 80 characters. The time zone
@@ -76,7 +79,8 @@ disabled and says so.
 
 While a workspace starts you see its steps: queued, preparing and starting, then "Checking out <account/repository>"
 for each repository, each one ready, failed (with the reason and, for the workspace's owner and editors, **Try again**)
-or disconnected.
+or disconnected (Nexgile no longer reaches it; what was checked out stays in the workspace, and it is connected again by
+itself, within about a minute, when Nexgile reaches it again).
 
 Then each repository asks to be **trusted**. Trusting lets the workspace load what the repository brings with it:
 context files (`AGENTS.md`, `CLAUDE.md`), skills, agents, steering files and hooks. **Hooks run commands** on the
@@ -107,11 +111,11 @@ An owner or admin of the organisation keeps Stop, Settings and Delete when the w
 a viewer.
 
 A workspace may also stop by itself; its row then says why: after a while without activity, because a limit of the
-plan was reached, because a repository was removed from the App, because its owner left the organisation or changed, or
+plan was reached, because Nexgile no longer reaches one of its repositories, because its owner left the organisation or changed, or
 because it was suspended.
 
 **Delete** asks you to type the workspace's name exactly. It deletes the workspace's files, chats and any work that was
-not pushed; branches and pull requests already pushed to GitHub stay on GitHub. If someone else deleted the workspace
+not pushed; branches and pull requests already pushed stay in their repositories. If someone else deleted the workspace
 meanwhile, the page says it no longer exists and takes it off the list.
 
 ## Switching workspaces inside a workspace

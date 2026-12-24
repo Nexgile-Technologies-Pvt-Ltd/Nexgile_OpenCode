@@ -7,8 +7,8 @@
  *    install the App (`git.install`, same tab) or go to Settings, Git, for another host; others see "Ask an owner or admin of <org> …" with Copy link.
  *    With installations: one installation at a time (account login and initials, no image), its repositories
  *    searchable (server `query`, 300 ms after typing), paged ("Load more"), archived ones hidden, 1 to 5 chosen as
- *    checkboxes (the first chosen is the main repository). "Add or change repositories on GitHub" (`git.install`) and
- *    "Refresh list" (`repositories.sync`). A suspended installation says so, with the way to fix it. Uploaded code the
+ *    checkboxes (the first chosen is the main repository). "Add or change repositories on GitHub" (`git.install`; for an
+ *    account of another host the link to Settings, Git) and "Refresh list" (`repositories.sync`). A suspended installation says so, with the way to fix it. Uploaded code the
  *    person may take (RPO-17) is chosen beside them, also without an installation (`UploadedCodeChoice.tsx`).
  * 2. Name (defaults to the first repository's name), time zone (preset to the browser's) and size, then Create: one
  *    `workspaces.create` per click with the page's `Idempotency-Key`, then the workspace's page.
@@ -24,7 +24,7 @@ import { FolderGit2, Github, LockKeyhole, RefreshCw, Search, Settings2, X, type 
 import { createIdempotencyKey, WORKSPACE_REPOSITORIES_MAX, type GitInstallation, type Repository, type ResourceClassName } from '@nexgile/platform-client'
 import { browserPage } from '../../host/page'
 import { useErrorSummary } from '../../pages/error-summary'
-import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton, TextField } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { hostNameKey } from '../../shell/git-host-name'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -47,6 +47,7 @@ import {
   checkWorkspaceName,
   NAME_FAULT_KEYS,
   afterCreatePath,
+  changedOnGitHub,
   nameAfterSelection,
   NewWorkspaceForm,
   newWorkspaceRequest,
@@ -461,7 +462,11 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                     />
                     {mayInstall && (
                       <div className="flex flex-wrap items-start gap-2">
-                        <InstallButton orgId={org.orgId} client={client} label={t('cloud.github.changeRepositories')} className={ACTION_SIZE} secondary />
+                        {changedOnGitHub(currentInstallation) ? (
+                          <InstallButton orgId={org.orgId} client={client} label={t('cloud.github.changeRepositories')} className={ACTION_SIZE} secondary />
+                        ) : (
+                          <a href={gitSettingsPath(org.slug)} className={`${SECONDARY_BUTTON_CLASS} ${ACTION_SIZE}`} data-manage-connections="">{t('cloud.newWorkspace.installations.manage')}</a>
+                        )}
                         <SecondaryButton className={`${ACTION_SIZE} gap-2`} onClick={() => void refreshList()}>
                           <RefreshCw aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                           {t('cloud.newWorkspace.refresh.label')}

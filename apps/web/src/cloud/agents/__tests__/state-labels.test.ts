@@ -116,6 +116,11 @@ describe('repository checkouts (RUN-03)', () => {
     expectWords(REPOSITORY_ERROR_UNKNOWN_KEY)
   })
 
+  test('the words fit a repository of every host: a checkout does not say which one it is of', () => {
+    const keys = [...Object.values(REPOSITORY_STATE_KEYS), ...Object.values(REPOSITORY_ERROR_KEYS), REPOSITORY_ERROR_UNKNOWN_KEY, WORKSPACE_REASON_KEYS.repository_removed, 'web.notifications.email.workspace.retention_warning.repository']
+    for (const key of keys) expect(words[key], key).not.toMatch(/GitHub|GitLab|Bitbucket|Azure/)
+  })
+
   test('an unknown code, none, or a prototype name gets the generic words', () => {
     for (const code of [undefined, 'new_code', '', 'constructor', 'hasOwnProperty']) expect(repositoryErrorKey(code)).toBe(REPOSITORY_ERROR_UNKNOWN_KEY)
   })

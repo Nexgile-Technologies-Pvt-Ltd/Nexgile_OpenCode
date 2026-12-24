@@ -100,6 +100,11 @@ export function accountHosts(installations: ReadonlyArray<Pick<GitInstallation, 
   return new Map(installations.filter(one => one.provider !== 'generic').map(one => [one.id, hostNameKey(one.provider)]))
 }
 
+/** Which repositories a workspace may use is changed on GitHub for an installation of the App, else in Settings, Git. */
+export function changedOnGitHub(installation: Pick<GitInstallation, 'provider'> | null): boolean {
+  return installation?.provider === 'github'
+}
+
 /** The initials shown for an installation's account (no image is fetched): the first letters of its first two words. */
 export function accountInitials(login: string): string {
   const words = login.split(/[-_.\s]+/).filter(Boolean)

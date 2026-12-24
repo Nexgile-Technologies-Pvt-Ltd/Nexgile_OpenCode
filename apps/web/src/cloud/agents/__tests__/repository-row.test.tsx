@@ -49,3 +49,19 @@ describe('a failed checkout', () => {
     expect(row(false, { ...FAILED, state: 'ready', trusted: true, error: undefined } as unknown as CloudRepositoryStatus)).not.toContain('try again')
   })
 })
+
+describe('a repository that the connection lost', () => {
+  const LOST = { ...FAILED, state: 'disconnected', error: undefined } as unknown as CloudRepositoryStatus
+
+  test('says what became of it, to everybody, and offers nothing that cannot help', () => {
+    for (const mayRetry of [true, false]) {
+      const html = row(mayRetry, LOST)
+      expect(html).toContain('Nexgile no longer reaches this repository.')
+      expect(html).not.toContain('<button')
+    }
+  })
+
+  test('nothing of it at a repository that is there', () => {
+    expect(row(true, { ...LOST, state: 'ready' })).not.toContain('no longer reaches')
+  })
+})
