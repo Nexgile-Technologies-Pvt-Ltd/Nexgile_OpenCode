@@ -9,9 +9,9 @@ import { isToolOfferedInMode, piDisabledToolsForMode } from '../../modes/tool-gr
 import { teamToolsOffered } from '../../modes/agent-teams/offer.ts'
 import { mcpServerNamesLookup } from '../../sources/server-names.ts'
 import { spawn } from 'node:child_process'
-import { createInterface } from 'node:readline'
 import { wrapChildCommand } from '../../utils/child-command-wrapper.ts'
 import { bunStartFlags } from '../../utils/bun-start-flags.ts'
+import { readLines } from '../../utils/json-lines.ts'
 import { getBackendRuntime } from '../backend/internal/driver-types.ts'
 import { getLlmConnection } from '../../config/storage.ts'
 import { loadProjectById, buildProjectPromptContext } from '../../projects/storage.ts'
@@ -309,15 +309,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     child.once('error', end);
   }
 
-  // Set up readline for JSONL parsing from stdout
-  this.readline = createInterface({
-    input: child.stdout!,
-    crlfDelay: Infinity,
-  });
-
-  this.readline.on('line', (line: string) => {
-    this.handleLine(line);
-  });
+  // One JSON message per line
+  this.stdoutLines = readLines(child.stdout!, (line) => this.handleLine(line));
 
   // Always capture stderr into a bounded ring buffer so callers (e.g. the
   // connection-test timeout path in factory.ts) can surface it on failure.

@@ -14,9 +14,9 @@
  */
 
 import type { ChildProcess } from 'node:child_process'
-import type { Interface as ReadlineInterface } from 'node:readline'
 import type { AgentEvent } from '@nexgile/core/types'
 import type { FileAttachment } from '../utils/files.ts'
+import type { LineReader } from '../utils/json-lines.ts'
 import type { BackendConfig, BackendRuntimeUpdate, ChatOptions, PendingSteer, RedirectMetadata, SdkMcpServerConfig } from './backend/types.ts'
 import { AbortReason } from './backend/types.ts'
 import type { ThinkingLevel } from './thinking-levels.ts'
@@ -114,7 +114,7 @@ export class PiAgent extends BaseAgent {
   // Subprocess process handle
   subprocess: ChildProcess | null = null;
 
-  readline: ReadlineInterface | null = null;
+  stdoutLines: LineReader | null = null;
 
   subprocessReady: Promise<void> | null = null;
 

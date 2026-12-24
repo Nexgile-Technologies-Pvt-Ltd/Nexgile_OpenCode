@@ -104,6 +104,31 @@ describe('Pi subprocess ending while a turn waits for it', () => {
 describe('Pi subprocess ending in the middle of a turn', () => {
   beforeAll(() => ensureConfigDir())
 
+  it('a turn that read a text with U+2028 in it ends: its last message, which holds the text, is one line', async () => {
+    const agent = agentRunning(`
+      const say = message => process.stdout.write(JSON.stringify(message) + '\\n')
+      say({ type: 'ready', sessionId: null })
+      require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+        const { type, id } = JSON.parse(line)
+        if (id && type !== 'prompt') say({ type: type + '_result', id, enabled: true, updated: true })
+        if (type !== 'prompt') return
+        const read = { role: 'toolResult', content: [{ type: 'text', text: 'first line\\u2028second line\\u2029third line' }] }
+        say({ type: 'event', event: { type: 'agent_start' } })
+        say({ type: 'event', event: { type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text: 'one\\u2028two' }], stopReason: 'stop' } } })
+        say({ type: 'event', event: { type: 'agent_end', messages: [read] } })
+      })
+    `)
+    const events: { type: string; text?: string }[] = []
+    const giveUp = setTimeout(() => agent.destroy(), 10_000)
+    try {
+      for await (const event of agent.chat('Say ok')) events.push(event as never)
+    } finally {
+      clearTimeout(giveUp)
+      agent.destroy()
+    }
+    expect(events.filter(event => ['error', 'typed_error', 'text_complete', 'complete'].includes(event.type)).map(event => [event.type, event.text])).toEqual([['text_complete', 'one\u2028two'], ['complete', undefined]])
+  }, 20_000)
+
   it('killed after it was ready, while the model answers: the turn says so and ends', async () => {
     const agent = agentRunning(`
       const say = message => process.stdout.write(JSON.stringify(message) + '\\n')

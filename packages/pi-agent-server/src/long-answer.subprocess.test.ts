@@ -115,7 +115,8 @@ it('a long answer reaches the host piece by piece, not the whole of it again wit
     piAuth: { provider: 'openai', credential: { type: 'api_key', key: 'sk-test-endpoint-key' } },
   });
   await waitFor(() => ready, 'ready');
-  send({ type: 'prompt', id: 'turn-1', message: 'Write a long text.', systemPrompt: 'You are a test.' });
+  // U+2028 stands in a JSON line as it is, and is not the end of it: the prompt arrives whole
+  send({ type: 'prompt', id: 'turn-1', message: 'Write a long text.\u2028Then end.', systemPrompt: 'You are a test.' });
   await waitFor(() => ended, 'the turn to end');
 
   const answer = PIECE.repeat(PIECES);

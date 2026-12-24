@@ -16,7 +16,6 @@
 
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
-import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { mkdirSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -108,6 +107,7 @@ import {
 } from './custom-endpoint-models.ts';
 
 // Direct source imports from shared (bundled by bun build)
+import { readLines } from '../../shared/src/utils/json-lines.ts';
 import { handleLargeResponse, estimateTokens, resultTokenLimit, setLargeResultFilter } from '../../shared/src/utils/large-response.ts';
 import { getSessionPlansPath, getSessionPath } from '../../shared/src/sessions/storage.ts';
 import { buildCallLlmRequest } from '../../shared/src/agent/llm-tool.ts';
@@ -2445,9 +2445,7 @@ async function processMessage(msg: InboundMessage): Promise<void> {
 function main(): void {
   debugLog('Pi agent server starting');
 
-  const rl = createInterface({ input: process.stdin });
-
-  rl.on('line', (line: string) => {
+  const onLine = (line: string) => {
     if (!line.trim()) return;
     try {
       const msg = JSON.parse(line) as InboundMessage;
@@ -2459,9 +2457,9 @@ function main(): void {
     } catch (parseError) {
       debugLog(`Failed to parse JSONL: ${parseError}`);
     }
-  });
+  };
 
-  rl.on('close', () => {
+  readLines(process.stdin, onLine, () => {
     debugLog('stdin closed, shutting down');
     handleShutdown();
   });

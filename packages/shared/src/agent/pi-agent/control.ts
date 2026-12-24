@@ -258,9 +258,9 @@ export async function killSubprocessGracefully(this: PiAgent, timeoutMs = 2_000)
     ]);
   }
 
-  if (this.readline) {
-    this.readline.close();
-    this.readline = null;
+  if (this.stdoutLines) {
+    this.stdoutLines.close();
+    this.stdoutLines = null;
   }
   if (this.subprocess === child) {
     this.subprocess = null;
@@ -294,9 +294,9 @@ export function killSubprocess(this: PiAgent): void {
   this.cancelPendingCompactions();
   this.rejectAllPendingEphemeral(new Error('Pi subprocess stopped'));
 
-  if (this.readline) {
-    this.readline.close();
-    this.readline = null;
+  if (this.stdoutLines) {
+    this.stdoutLines.close();
+    this.stdoutLines = null;
   }
 
   if (this.subprocess) {

@@ -106,7 +106,7 @@ export function handleSubprocessExit(this: PiAgent, code: number | null, signal:
   // onboarding connection test showed only a raw request timeout).
   const readyReject = this.subprocessReadyReject;
   this.subprocess = null;
-  this.readline = null;
+  this.stdoutLines = null;
   this.resetSubprocessErrorDedup();
   this.subprocessReady = null;
   this.subprocessReadyResolve = null;
