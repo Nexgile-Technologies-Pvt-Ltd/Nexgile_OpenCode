@@ -139,8 +139,8 @@ async function connect(o: { account?: string; by?: 'principal' | 'token'; repos?
     fake.user(clientId, { projects })
     signIn = { method: 'client_secret', tenant: azure.tenantName, clientId, secret }
   }
-  // an organisation connects ten an hour at most (`git-connections`)
-  w.clock.now += 6 * 60_000
+  // an organisation connects ten an hour at most (`git-connections`): eight here, so that no hour of the clock holds more
+  w.clock.now += 8 * 60_000
   const a = await app.call(ctx.members.A.owner, 'POST', `/api/v1/orgs/${A()}/git/connections`, { provider: 'azure_devops', baseUrl: `https://dev.azure.com/${account}`, label: account, signIn }, { 'Idempotency-Key': randomUUID() })
   if (a.status !== 201) throw new Error(`create answered ${a.status} ${a.text}`)
   return { id: a.body.installation.id, account, fake, clientId, repos: a.body.repositories.map((r: { id: string; fullName: string }) => ({ id: r.id, fullName: r.fullName })) }

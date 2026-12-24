@@ -274,10 +274,18 @@ export async function insertEvent(tx: OrgTx, workspaceId: string, from: Workspac
     values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${workspaceId}, ${at}, ${from}, ${to}, ${reason}, ${actor.type}, ${actor.id})`
 }
 
-/** Events of a workspace with `reason` since `since` (the crash-restart window). */
-export async function countEvents(tx: OrgTx, workspaceId: string, reason: string, since: Date): Promise<number> {
-  const rows = await tx.named('runners.events_count')<{ n: number }>`
-    select count(*)::int as n from workspace_events where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and reason = ${reason} and at >= ${since}`
+/**
+ * Crash restarts since `since`, or since the workspace last started for another reason (a person pressed Start, a
+ * connection or a scheduled task woke it): from there on it has the full number of restarts again.
+ */
+export async function countCrashRestarts(tx: OrgTx, workspaceId: string, since: Date): Promise<number> {
+  const rows = await tx.named('runners.crash_restarts_count')<{ n: number }>`
+    select count(*)::int as n from workspace_events
+    where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and reason = 'crash_restart' and at >= ${since}
+      and at > coalesce((
+        select max(at) from workspace_events
+        where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and to_state = 'starting' and reason is distinct from 'crash_restart' and at >= ${since}
+      ), '-infinity')`
   return rows[0]?.n ?? 0
 }
 

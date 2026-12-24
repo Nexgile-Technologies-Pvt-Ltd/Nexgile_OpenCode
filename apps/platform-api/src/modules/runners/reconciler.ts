@@ -39,7 +39,7 @@ import type { RunnerProvider, RunnerStatus } from './provider.ts'
 import type { ReadinessChecks } from './readiness.ts'
 import {
   activeInstance,
-  countEvents,
+  countCrashRestarts,
   dueWakes,
   dueWorkspaces,
   getWorkspace,
@@ -589,7 +589,7 @@ export class Reconciler {
     const ref = inst?.providerRef ?? null
     const status: RunnerStatus = ref ? await call('status', () => this.o.provider.status(ref)) : { phase: 'absent' }
     if (status.phase === 'running') return 'settled'
-    const restarts = await countEvents(tx, ws.id, 'crash_restart', new Date(at.getTime() - CRASH_WINDOW_MS))
+    const restarts = await countCrashRestarts(tx, ws.id, new Date(at.getTime() - CRASH_WINDOW_MS))
     if (inst) await stopInstance(tx, inst.id, 'crash', at, status.exitCode ?? null)
     this.o.logger.warn('A runner stopped while its workspace should run', { event: 'runner_crashed', org_id: ws.orgId, workspace_id: ws.id, runner_instance_id: inst?.id ?? null, phase: status.phase, exit_code: status.exitCode ?? null, restarts_in_window: restarts })
     if (afterCrash(restarts, this.o.config.runners.maxRestarts) === 'crash_loop') return this.fail(tx, ws, 'crash_loop', at, restarts)

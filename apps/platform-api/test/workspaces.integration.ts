@@ -391,6 +391,11 @@ describe('stop, start and crashes', () => {
     expect(evs.status).toBe(200)
     expect(evs.body.items.filter((e: { reason: string }) => e.reason === 'crash_restart')).toHaveLength(3)
     expect(evs.body.items[0]).toMatchObject({ fromState: 'starting', toState: 'running', reason: 'ready', actorType: 'system', actorId: 'runner.reconcile' })
+    // Minutes after the crashes, one more is again the first of three, not the end
+    fake.kill((await row(ws.id)).provider_ref)
+    w.clock.now += 60_000
+    await settle(ws.id)
+    expect([(await row(ws.id)).state, (await row(ws.id)).restart_count]).toEqual(['running', 1])
   })
 
   test("a crash restart may take the crashed runner's volume lease (90 s) on top of the start timeout; then it ends start_timeout", async () => {
