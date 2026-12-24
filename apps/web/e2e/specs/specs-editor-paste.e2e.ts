@@ -41,11 +41,11 @@ const vscode = (text: string, mode: string) => ({
   'vscode-editor-data': JSON.stringify({ version: 1, isFromEmptySelection: false, multicursorText: null, mode }),
 })
 
-async function setUp(browser: Parameters<Parameters<typeof test>[2]>[0]['browser'], specsTeam: Parameters<Parameters<typeof test>[2]>[0]['specsTeam']) {
+async function setUp(browser: Parameters<Parameters<typeof test>[2]>[0]['browser'], specsTeam: Parameters<Parameters<typeof test>[2]>[0]['specsTeam'], text = DOC) {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'PA')
   const documentId = target.documents.requirements!
-  await seedDocument(team, documentId, DOC)
+  await seedDocument(team, documentId, text)
   const page = team.people[EDITOR]!.page
   await openDocument(page, team, target, 'requirements')
   await expect(page.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'editing')
@@ -199,9 +199,7 @@ test('corner cases: blocks mid-paragraph, inline code, Markdown from VS Code, pa
 })
 
 test("a starting document's hint: what is written over it or below it does not take over its italics", async ({ browser, browserName, specsTeam }) => {
-  const { team, target, documentId, page } = await setUp(browser, specsTeam)
-  await seedDocument(team, documentId, ['## Typed', '', '_Who uses it._', '', '## Below', '', '_What it does._', '', '## Pasted', '', '_When it is used._', '', '## Composed', '', '_Where it runs._', ''].join('\n'))
-  await openDocument(page, team, target, 'requirements')
+  const { team, documentId, page } = await setUp(browser, specsTeam, ['## Typed', '', '_Who uses it._', '', '## Below', '', '_What it does._', '', '## Pasted', '', '_When it is used._', '', '## Composed', '', '_Where it runs._', ''].join('\n'))
   const hint = (text: string) => editorContent(page).locator('p em', { hasText: text })
 
   await hint('Who uses it.').click({ clickCount: 3 })
