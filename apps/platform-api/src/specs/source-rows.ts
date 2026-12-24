@@ -142,7 +142,8 @@ export async function activateSourcesInTx(tx: OrgTx, input: AcceptedSuggestions,
 
 /**
  * RUL-2: what sources that count from now on (`ids`) take the place of, so that a rule never says two things: the same
- * lines of code named for earlier words of the rule, and an older conclusion once lines or a new conclusion are named.
+ * lines of code named for earlier words of the rule (or what a push made of these lines), and an older conclusion once lines or
+ * a new conclusion are named.
  * SGN-6: and another version of the same shared requirement.
  * Versions keep the ones they had.
  */
@@ -155,7 +156,10 @@ export async function replaceSourcesInTx(tx: OrgTx, documentId: string, ids: rea
         select 1 from requirement_sources r
         where r.org_id = o.org_id and r.id = any(${uuidArray(ids)}::uuid[]) and r.document_id = o.document_id and r.anchor = o.anchor and r.activated_at is not null and r.anchor_gone_at is null
           and case when o.kind = 'shared' then r.kind = 'shared' and r.ref_id = o.ref_id
-            else r.wording_key is not null and (o.kind = 'conclusion' or (r.kind = 'code' and r.quote_sha256 = o.quote_sha256 and o.wording_key is distinct from r.wording_key)) end)`
+            else r.wording_key is not null and (o.kind = 'conclusion' or (r.kind = 'code' and o.wording_key is distinct from r.wording_key and (r.quote_sha256 = o.quote_sha256 or exists (
+              select 1 from requirement_source_code was join requirement_source_code is_now on is_now.org_id = was.org_id and is_now.source_id = r.id
+              where was.org_id = o.org_id and was.source_id = o.id and was.state = 'changed' and is_now.repository = was.repository and is_now.path = coalesce(was.now_path, was.path)
+                and is_now.line_from <= was.now_line_to and is_now.line_to >= was.now_line_from)))) end)`
 }
 
 /**

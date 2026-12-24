@@ -728,11 +728,10 @@ test('the prompt: what changed and nothing else; findings become suggestions, wi
   expect(rules.body.items.map((r: { ref: string }) => r.ref)).toEqual([f.ref(1), f.ref(2), f.ref(4)])
   const sources = RequirementSourceList.parse((await app.call(P.viewer, 'GET', `${org()}/documents/${f.id}/sources`)).body).items
   expect(sources.filter((x) => x.anchor === f.ref(4)).map((x) => [x.code!.state, x.code!.path, x.code!.lineFrom])).toEqual([['checked', path, line]])
-  // the evidence of the changed rule names the old line until somebody takes the new one over
-  expect((await states(f.id)).get(old)).toBe('changed refund.ts:3')
-  const taken = await act(s, r.id, `features/${f.id}/take-lines`)
-  expect([taken.status, TakenRecheckLines.parse(taken.body)]).toEqual([200, { taken: 1, left: 0 }])
-  expect((await states(f.id)).get(old)).toBe('checked refund.ts:3')
+  // the lines that the agent named for the new words take the place of the ones that the push changed: nothing is left to do
+  expect((await states(f.id)).get(old)).toBeUndefined()
+  expect(sources.filter((x) => x.anchor === f.ref(1)).map((x) => [x.code!.state, x.code!.path, x.code!.lineFrom])).toEqual([['checked', path, 3]])
+  expect(rules.body.items.map((x: { certainty: { state: string } }) => x.certainty.state)).toEqual(['read', 'read', 'read'])
   expect((await act(s, r.id, `features/${f.id}/take-lines`)).body).toEqual({ taken: 0, left: 0 })
   expect((await latest(s)).recheck!.items[0]!.findings.map((x) => x.suggestion!.status)).toEqual(['accepted', 'accepted', 'accepted'])
 })
@@ -746,13 +745,17 @@ test('a rule that gets other words keeps its evidence when the agent names lines
   await evidence(f.id, f.ref(1), path, 11, 12)
   await push('github', { [path]: code('fee', 700) })
   script = () => answer({ rules: [{ rule: 1, verdict: 'changed', text: changedText, why: 'The limit is 700.', code: { path, from: 11, to: 12 } }] })
-  await start(s, await look(s))
+  const r = await start(s, await look(s))
   const [changed] = await suggestionsOf(f.id)
   await decide(changed!.id, 'accept')
   const rules = (await app.call(P.viewer, 'GET', `${org()}/documents/${f.id}/rules`)).body.items as Array<{ ref: string; text: string; certainty: { state: string } }>
   expect(rules.map((r) => [r.ref, r.text, r.certainty.state])).toContainEqual([f.ref(1), changedText, 'read'])
   // the lines count once
   expect([...(await states(f.id)).values()].sort()).toEqual(['changed fee.ts:3', 'checked fee.ts:11'])
+  // the changed line, which the agent did not name, waits for a person
+  const taken = await act(s, r.id, `features/${f.id}/take-lines`)
+  expect([taken.status, TakenRecheckLines.parse(taken.body)]).toEqual([200, { taken: 1, left: 0 }])
+  expect([...(await states(f.id)).values()].sort()).toEqual(['checked fee.ts:11', 'checked fee.ts:3'])
 })
 
 test('rules that are right although their lines changed: the new lines are taken over with one press', async () => {

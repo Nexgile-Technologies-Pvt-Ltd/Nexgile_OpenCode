@@ -92,11 +92,12 @@ export const sourcesOf = (rule: KnownRule | undefined): RightSource[] =>
 
 /**
  * The rule has these lines already. Evidence counts for the words it was named for (rule-certainty.ts): for a rule that
- * gets other words the lines that still stand are named again, those that changed wait for a person (`sourcesOf`).
+ * gets other words the agent's lines are named again, and take the place of the ones that a push changed once the words are
+ * accepted (`replaceSourcesInTx`). Changed lines that the agent did not name wait for a person (`sourcesOf`).
  */
 const isThere = (rule: KnownRule | undefined, code: RecheckCode, reworded: boolean): boolean =>
+  !reworded &&
   (rule?.pieces ?? []).some((p) => {
-    if (reworded && p.state === 'checked') return false
     const [path, from, to] = p.state === 'changed' ? [p.nowPath, p.nowFrom, p.nowTo] : [p.path, p.lineFrom, p.lineTo]
     return p.state !== 'gone' && path === code.path && from! <= code.to && to! >= code.from
   })
