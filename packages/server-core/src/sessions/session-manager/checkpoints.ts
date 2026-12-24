@@ -53,6 +53,7 @@ import { sessionLog } from './runtime'
 import { getClaudeTurnAnchor, getPiTurnAnchor, isClaudeMessageUuid } from './turn-anchors'
 import { findPiCutBeforePrompt } from './pi-session-cut'
 import type { ManagedSession } from './managed-session'
+import { assertPersonsPrompt } from '../persons-prompt'
 import type { SessionManager } from '../SessionManager'
 
 /** Where a restore moves the Pi session files it forks from (inside the checkpoints folder, so it stays out of the Files panel). */
@@ -175,7 +176,8 @@ export async function listSessionCheckpoints(this: SessionManager, sessionId: st
   const sessionPath = sessionFolder(managed)
   const latest = latestVisiblePrompt(managed.messages)
   const checkpoints: SessionCheckpoint[] = []
-  for (const turnId of await checkpointTurnsInOrder(sessionPath, managed.messages)) {
+  // The app's own message, such as a thread's brief, is no prompt anyone goes back to
+  for (const turnId of await checkpointTurnsInOrder(sessionPath, managed.messages.filter(m => !m.hidden))) {
     const manifest = await readCheckpointManifest(sessionPath, turnId)
     if (!manifest) continue
     const isLatest = turnId === latest?.id
@@ -198,6 +200,7 @@ export async function listSessionCheckpoints(this: SessionManager, sessionId: st
 async function restorePlanFor(managed: ManagedSession, messageId: string): Promise<{ index: number; plan: CheckpointRestoreEntry[]; turnIds: string[] }> {
   const index = managed.messages.findIndex(m => m.id === messageId && m.role === 'user')
   if (index === -1) throw new Error('That message is no longer in this conversation.')
+  assertPersonsPrompt(managed.messages[index])
   const sessionPath = sessionFolder(managed)
   await checkpointsSettled(sessionPath)
   const turnIds = await checkpointTurnsInOrder(sessionPath, managed.messages.slice(index))

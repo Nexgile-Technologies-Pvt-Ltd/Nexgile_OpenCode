@@ -57,6 +57,7 @@ import { appendAutomationHistoryEntry, createPromptHistoryEntry } from '@nexgile
 import { GitHubEventWatcher, type GitHubEventReader, type GitHubTriggerTask } from './github-event-watcher'
 import { IssueWatcher, type IssueReader } from './issue-watcher'
 import { issueThreadTask, issueThreadTitle } from '@nexgile/shared/threads/issue-threads'
+import { assertPersonsPrompt } from '../sessions/persons-prompt'
 import type { ScheduledThreadStart } from '../sessions/session-manager/runtime'
 import { resolveAutomationsConfigPath } from '@nexgile/shared/automations/resolve-config-path'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, threadState, ThreadsRecordError, updateThreads, updateThreadsIndex } from '@nexgile/shared/threads'
@@ -1084,6 +1085,8 @@ export class ThreadsService {
     const chat = await this.threadOfChat(workspaceId, sessionId)
     if (!chat) return undefined
     const { slug, thread, messages } = chat
+    // Before anything stops for it
+    assertPersonsPrompt(messages.find(m => m.id === messageId) as Message | undefined)
     if (await this.runner.rewindFromChat(workspaceId, slug, thread.id, messageId, messages as unknown as RewindMessage[], options)) {
       return { written: [], deleted: [], skipped: [], failed: [] }
     }
@@ -1103,6 +1106,7 @@ export class ThreadsService {
     const words = text.trim()
     if (!words) throw new Error('Write the message to send')
     const original = chat.messages.find(m => m.id === messageId) as Message | undefined
+    assertPersonsPrompt(original)
     // Files are not sent to a thread: a message from before the chat became one keeps its own through the chat
     if (original?.attachments?.length) {
       const outcome = await this.host.sessions!.editCheckpointMessage!(sessionId, messageId, words, author)

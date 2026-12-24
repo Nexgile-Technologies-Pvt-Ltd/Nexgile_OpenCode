@@ -524,6 +524,12 @@ describe('Restore and Edit in the chat of a thread', () => {
     await expect(service.editChat('ws', th.sessionId!, second, '  ')).rejects.toThrow('Write the message to send')
     expect((await service.previewChatRestore('ws', th.sessionId!, second))?.changes.map(c => c.displayPath)).toEqual(['app.ts', 'draft.ts', 'later.ts'])
 
+    // Its first message is its brief: without it the thread knows nothing of its task
+    const brief = Object.assign(messagesOf(th).find(m => m.role === 'user')!, { hidden: true, shownAs: 'Make it two' })
+    await expect(service.restoreChat('ws', th.sessionId!, brief.id)).rejects.toThrow('This message started the thread')
+    await expect(service.editChat('ws', th.sessionId!, brief.id, 'Make it nine')).rejects.toThrow('This message started the thread')
+    expect(get(th.id).rewound).toBeUndefined()
+
     expect(await service.editChat('ws', th.sessionId!, second, 'Now make it four')).toEqual({ written: [], deleted: [], skipped: [], failed: [] })
     // The answer comes before the words are sent, which waits for git
     for (let tries = 0; sessions.texts.get(th.sessionId!)?.at(-1) !== 'Now make it four' && tries < 200; tries++) await new Promise(resolve => setTimeout(resolve, 25))

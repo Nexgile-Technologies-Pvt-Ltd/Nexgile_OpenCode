@@ -1975,8 +1975,9 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             onToggleReaction={toggleReaction}
                             // Edit and Restore sit beside Copy, under the bubble. They work while a reply
                             // runs (the server stops it first); only a message the server has not taken
-                            // in yet has nothing to rewind to.
-                            restore={!compactMode && session && (checkpoints.has(turn.message.serverId ?? turn.message.id) || (turn.message.serverId ?? turn.message.id) === runningPromptId)
+                            // in yet has nothing to rewind to, and a thread's first one (`shownAs`), which
+                            // stands for the brief that started it.
+                            restore={!compactMode && session && !turn.message.shownAs && (checkpoints.has(turn.message.serverId ?? turn.message.id) || (turn.message.serverId ?? turn.message.id) === runningPromptId)
                               ? { sessionId: session.id, messageId: turn.message.serverId ?? turn.message.id, disabled: !!turn.message.isPending }
                               : undefined}
                           />

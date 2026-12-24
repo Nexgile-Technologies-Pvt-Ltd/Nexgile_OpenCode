@@ -81,6 +81,22 @@ describe('session checkpoints', () => {
     expect(checkpoints.map(c => c.isLatest)).toEqual([false, true])
   })
 
+  // A thread's first message is its brief. Restore there left the thread without its task, and put the brief's instructions
+  // to the model into the person's message box (#1112).
+  it('does not go back to before a message that the app wrote, whatever words the chat shows for it', async () => {
+    const managed = await session('brief')
+    await sm.sendMessage(managed.id, 'write a.txt one', [], [], { hidden: true, shownAs: 'Please write it' })
+    await sm.sendMessage(managed.id, 'write a.txt two')
+    const [brief, second] = userIds(managed)
+    expect((await sm.listSessionCheckpoints(managed.id)).map(c => c.messageId)).toEqual([second!])
+    await expect(sm.previewCheckpointRestore(managed.id, brief!)).rejects.toThrow('This message started the thread')
+    await expect(sm.restoreCheckpoint(managed.id, brief!)).rejects.toThrow('This message started the thread')
+    expect(readFileSync(file('a.txt'), 'utf-8')).toBe('two')
+    await sm.restoreCheckpoint(managed.id, second!)
+    expect(readFileSync(file('a.txt'), 'utf-8')).toBe('one')
+    expect(userIds(managed)).toEqual([brief!])
+  })
+
   it('offers nothing to revert after an edit that wrote nothing', async () => {
     const managed = await session('failed-edit')
     await sm.sendMessage(managed.id, 'write a.txt one')
