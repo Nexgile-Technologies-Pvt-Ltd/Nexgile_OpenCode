@@ -370,7 +370,7 @@ export class ImageUploads {
     if (state.phase === 'failed') {
       el.setAttribute('data-reason', state.reason)
       text.setAttribute('role', 'alert')
-      text.textContent = t(upload.embed ? uploadFailureKey(state.reason, upload.file) : attachmentFailureKey(state.reason))
+      text.textContent = t(uploadFailureKey(state.reason, upload.file))
       el.append(text)
       if (state.retryable) el.append(this.button(t('specs.editor.attachments.retry'), 'retry', () => this.retry(upload.id)))
       el.append(this.button(t('specs.editor.attachments.remove'), 'remove', () => this.remove(upload.id)))

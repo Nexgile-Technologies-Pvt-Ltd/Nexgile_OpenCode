@@ -91,7 +91,7 @@ export function SentSet({ set, me, around, at, orgId, projectId, client, onSet, 
       >
         <p className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm text-foreground/70">
           <SetStateBadge state={set.state} />
-          <span className="min-w-0 wrap-anywhere" dir="auto">{facts(set, day).join(' · ')}</span>
+          <span className="min-w-0 wrap-anywhere" dir="auto">{(set.closed?.early ? facts({ ...set, closed: null }, null) : facts(set, day)).join(' · ')}</span>
         </p>
         {set.closed && <p className="text-label-sm text-foreground/70" data-set-closed={set.closed.early ? 'early' : 'over'}>{t(set.closed.early ? 'specs.questionSets.closedEarly' : 'specs.questionSets.closedOver', { date: formatDate(set.closed.at, { locale }) })}</p>}
         {set.sentAt && <p className="text-label-sm text-foreground/70">{set.sentByName ? t('specs.questionSets.sentBy', { name: set.sentByName, date: formatDate(set.sentAt, { locale }) }) : t('specs.questionSets.sentOn', { date: formatDate(set.sentAt, { locale }) })}</p>}

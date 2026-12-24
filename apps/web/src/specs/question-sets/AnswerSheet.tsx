@@ -19,7 +19,7 @@ import { dayWords } from '../deputies/model'
 import { useOneAction } from '../hooks/useOneAction'
 import { useUnsaved } from '../hooks/useUnsaved'
 import { ProgressBar } from '../rule-checks/ProgressBar'
-import { answerForm, answerOf, charsOf, givenWords, isTyped, nextWaiting, oneLine, questionSetsProblem, type AnswerForm, type Fault } from './model'
+import { answerForm, answerOf, charsOf, givenWords, isTyped, lastDayKey, nextWaiting, oneLine, questionSetsProblem, type AnswerForm, type Fault } from './model'
 import { useWords } from './parts'
 
 /** The two requests of the sheet; a guest has routes of their own. Both must keep their identity between renders. */
@@ -92,6 +92,7 @@ export function AnswerSheet({ source, orgName, people, onNeedPeople, me, above }
   const set = state.status === 'ready' ? state.set : null
   useShellTitle(set ? 'specs.questionSets.mine.pageTitle' : null, set ? { title: shortName(set.title, 80) } : undefined)
   const until = set ? dayWords(set.dueOn, i18n.language || 'en') : ''
+  const untilKey = set ? lastDayKey(set, new Date()) : null
   const answered = set?.items.filter((q) => q.state !== 'waiting').length ?? 0
   const question = set && at !== null ? set.items[at] : undefined
   /** The answer as the server stored it, and the question after it. */
@@ -107,8 +108,7 @@ export function AnswerSheet({ source, orgName, people, onNeedPeople, me, above }
         <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none wrap-anywhere" dir="auto">{set ? set.title : t('specs.questionSets.mine.title')}</h1>
         {set && (
           <p className="text-label-sm text-foreground/70 wrap-anywhere" data-answer-until={set.dueOn}>
-            {set.askedByName && <>{t('specs.questionSets.mine.askedBy', { name: set.askedByName })} · </>}
-            {t(set.open ? 'specs.questionSets.mine.until' : 'specs.questionSets.wasUntil', { date: until })}
+            {[set.askedByName && t('specs.questionSets.mine.askedBy', { name: set.askedByName }), untilKey && t(untilKey, { date: until })].filter(Boolean).join(' · ')}
           </p>
         )}
       </div>

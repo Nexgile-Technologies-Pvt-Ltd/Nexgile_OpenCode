@@ -303,7 +303,7 @@ describe('refused before any request (the server answers the same)', () => {
     expect(uploadFailureKey('tooLarge', { name: 'shot.png' })).toBe('specs.editor.attachments.tooLarge')
     expect(uploadFailureKey('typeNotAllowed', { name: 'checkout.html' })).toBe('specs.editor.embeds.typeNotAllowed')
     expect(uploadFailureKey('typeNotAllowed', { name: 'notes.pdf' })).toBe('specs.editor.embeds.typeNotAllowed')
-    expect(uploadFailureKey('typeNotAllowed', { name: 'shot.png' })).toBe('specs.editor.attachments.typeNotAllowed')
+    expect(uploadFailureKey('typeNotAllowed', { name: 'shot.png' })).toBe('specs.editor.embeds.typeNotAllowed')
     expect(uploadFailureKey('uploadFailed', { name: 'demo.mp4' })).toBe('specs.editor.attachments.uploadFailed')
     for (const key of ['specs.editor.embeds.tooLargeHtml', 'specs.editor.embeds.tooLargeVideo', 'specs.editor.embeds.typeNotAllowed']) {
       expect(messages[key]).toBeString()

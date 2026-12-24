@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MergedQuestion, PersonsAnswer, PlatformClient, QuestionSetState, QuestionSetSummary } from '@nexgile/platform-client'
-import { formatList, numberFormat } from '../../format'
+import { formatDate, formatList, numberFormat } from '../../format'
 import { BADGE } from '../standards/parts'
 import { givenWords, SET_STATE_WORDS } from './model'
 
@@ -36,13 +36,15 @@ export function useAnswerWords() {
 
 /** "3 of 8 people have answered everything · until 12 January 2027" */
 export function useSetFacts() {
-  const { t } = useTranslation()
-  return (s: Pick<QuestionSetSummary, 'state' | 'forRole' | 'questions' | 'people' | 'done'>, day: string | null): string[] =>
+  const { t, i18n } = useTranslation()
+  // closed by hand before the last day, that day may still be to come
+  const closedOn = (at: string) => t('specs.questionSets.wasClosedOn', { date: formatDate(at, { locale: i18n.language || 'en' }) })
+  return (s: Pick<QuestionSetSummary, 'state' | 'forRole' | 'questions' | 'people' | 'done' | 'closed'>, day: string | null): string[] =>
     [
       s.forRole,
       t('specs.questionSets.counts.questions', { count: s.questions }),
       s.state === 'open' || s.state === 'closed' ? t('specs.questionSets.counts.done', { count: s.people, done: s.done }) : t('specs.questionSets.counts.people', { count: s.people }),
-      day === null ? null : t(s.state === 'closed' ? 'specs.questionSets.wasUntil' : 'specs.questionSets.until.day', { date: day }),
+      s.closed?.early ? closedOn(s.closed.at) : day === null ? null : t(s.state === 'closed' ? 'specs.questionSets.wasUntil' : 'specs.questionSets.until.day', { date: day }),
     ].filter((x): x is string => x !== null)
 }
 

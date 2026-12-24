@@ -27,6 +27,7 @@ import {
   hasFaults,
   isChanged,
   isTyped,
+  lastDayKey,
   KIND_WORDS,
   lacksDate,
   looksLikeEmail,
@@ -325,4 +326,11 @@ test('each refusal has a sentence of its own, and says when the page is older th
   expect(of(422, 'limit_reached', { limit: 'question_sets', max: 500 })).toEqual({ key: 'specs.questionSets.errors.limit', values: { max: 500 } })
   expect(of(400, 'validation_failed', { issues: [] }).stale).toBeUndefined()
   expect(of(404, 'not_found').gone).toBe(true)
+})
+
+test('the last day as the person who is asked reads it: a set that was closed before it says nothing of it', () => {
+  const now = new Date('2027-01-12T23:59:00Z')
+  expect(lastDayKey({ open: true, dueOn: '2027-01-12' }, now)).toBe('specs.questionSets.mine.until')
+  expect(lastDayKey({ open: false, dueOn: '2027-01-12' }, now)).toBeNull()
+  expect(lastDayKey({ open: false, dueOn: '2027-01-11' }, now)).toBe('specs.questionSets.wasUntil')
 })

@@ -50,6 +50,10 @@ describe('the list', () => {
     expect(text).toContain('Dispatch · 2 questions · 1 person')
     expect(text).toContain('2 questions · 3 of 8 people finished · Until Jan 12, 2027')
     expect(text).toContain('The last day was Jan 12, 2027')
+    // closed by hand, the last day may still be to come
+    const early = textOf(lists([summary(5, { ...SENT, state: 'closed', closed: { at: '2026-12-24T09:00:00.000Z', early: true } })]))
+    expect(early).toContain('Closed on Dec 24, 2026')
+    expect(early).not.toContain('Jan 12, 2027')
     expect(html).toContain(`href="/o/acme/specs/WINE/question-sets/${ID(3)}"`)
   })
 

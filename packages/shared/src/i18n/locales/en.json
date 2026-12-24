@@ -22560,6 +22560,7 @@
   "specs.questionSets.verdicts.one": "One answer",
   "specs.questionSets.verdicts.same": "Everybody agrees",
   "specs.questionSets.verdicts.waiting": "Waiting for answers",
+  "specs.questionSets.wasClosedOn": "Closed on {{date}}",
   "specs.questionSets.wasUntil": "The last day was {{date}}",
   "specs.recovery.area.actionOf": "{{action}}: {{name}}",
   "specs.recovery.area.changed_one": "{{files}} file changed since",

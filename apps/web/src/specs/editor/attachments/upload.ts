@@ -92,7 +92,7 @@ export function uploadFailureKey(reason: AttachmentFailure, file: Pick<UploadFil
   const type = attachmentContentType(file.name, file.type ?? '')
   if (reason === 'tooLarge' && type === ATTACHMENT_HTML_TYPE) return 'specs.editor.embeds.tooLargeHtml'
   if (reason === 'tooLarge' && isAttachmentVideoType(type)) return 'specs.editor.embeds.tooLargeVideo'
-  if (reason === 'typeNotAllowed' && !isAttachmentImageType(type)) return 'specs.editor.embeds.typeNotAllowed'
+  if (reason === 'typeNotAllowed') return 'specs.editor.embeds.typeNotAllowed'
   return FAILURE_KEYS[reason]
 }
 

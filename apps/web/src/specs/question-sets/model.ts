@@ -14,6 +14,7 @@ import {
   type GivenAnswer,
   type MergedQuestion,
   type MyQuestion,
+  type MyQuestionSet,
   type PersonsAnswer,
   type QuestionInput,
   type QuestionKind,
@@ -418,4 +419,10 @@ export function questionSetsProblem(error: unknown): QuestionSetsProblem {
     if (fields.some((f) => f === 'dueOn')) return { key: 'specs.questionSets.form.dayOver' }
   }
   return specsProblem(error)
+}
+
+/** What the person who is asked reads of the last day (a UTC day): nothing when somebody closed the set before it. */
+export function lastDayKey(set: Pick<MyQuestionSet, 'open' | 'dueOn'>, now: Date): string | null {
+  if (set.open) return 'specs.questionSets.mine.until'
+  return set.dueOn < now.toISOString().slice(0, 10) ? 'specs.questionSets.wasUntil' : null
 }

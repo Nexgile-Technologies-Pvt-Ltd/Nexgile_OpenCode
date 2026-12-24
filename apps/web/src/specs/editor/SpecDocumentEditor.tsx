@@ -376,8 +376,9 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
           <VersionStage client={platform} orgId={orgId} documentId={documentInfo.id} kind={documentInfo.kind} view={view} allowed={allowed} locked={facts.locked} onAnnounce={announce} />
         )}
         {unsent !== null && <UnsentChangesBanner text={unsent} reason={denied ? 'noAccess' : 'changed'} onDismiss={() => setUnsentDismissed(unsent)} />}
+        {/* at the caret's height nobody sees the top of a long document: the notice stays in sight */}
         {refusal && (
-          <div data-paste-refused="" data-edit-refused={refusal}>
+          <div className="sticky top-2 z-20 rounded-md bg-background" data-paste-refused="" data-edit-refused={refusal}>
             <Notice>{t(refusal)}</Notice>
           </div>
         )}
