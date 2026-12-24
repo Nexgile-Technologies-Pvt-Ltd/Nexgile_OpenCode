@@ -15,7 +15,7 @@
  *
  * Names and descriptions other people chose are React text, never HTML.
  */
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Archive, CalendarClock, ChevronRight, ClipboardCheck, Clock, FileText, FolderOpen, Gauge, GitCompare, Library, ListChecks, ListTodo, Plug, RotateCcw, Scale, Plus, type LucideIcon } from 'lucide-react'
 import type { SpecArchivedProjectItem, SpecProjectListItem } from '@nexgile/platform-client'
@@ -57,12 +57,9 @@ interface PageLinkProps {
 }
 
 function PageLink({ icon: Icon, color, label, description, ...props }: PageLinkProps) {
-  const descriptionId = useId()
   return (
     <ShellLink
       {...props}
-      aria-label={label}
-      aria-describedby={descriptionId}
       className="group flex min-w-0 items-center gap-3 rounded-xl border border-border bg-raised p-3 shadow-lift-1 transition-colors hover:border-accent/40 hover:bg-accent-tint/30 focus-visible:border-accent 2xl:px-4"
     >
       <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${iconColors[color]}`}>
@@ -70,7 +67,7 @@ function PageLink({ icon: Icon, color, label, description, ...props }: PageLinkP
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 [overflow-wrap:anywhere]">
         <span className="text-label font-semibold group-hover:text-accent group-focus-visible:text-accent">{label}</span>
-        <span id={descriptionId} className="text-label-sm text-muted-foreground">{description}</span>
+        <span className="text-label-sm text-muted-foreground">{description}</span>
       </span>
       <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-hover:text-accent group-focus-visible:text-accent motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5 rtl:rotate-180 rtl:motion-safe:group-hover:-translate-x-0.5" />
     </ShellLink>
