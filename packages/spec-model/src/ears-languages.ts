@@ -200,6 +200,8 @@ export interface EarsLanguage {
     };
     /** A second behaviour in one response. */
     compound?: RegExp;
+    /** "refuse the pause and show that …": a refusal and the message that says so are one behaviour. */
+    refusal?: RegExp;
     edgeCases?: Readonly<Record<EdgeCaseId, EdgeCaseWords>>;
     /** Units of amounts, and the marks between thousands and before decimals. */
     quantities?: { units: readonly QuantityUnit[]; thousands: string; decimal: string };
@@ -306,11 +308,13 @@ const en: EarsLanguage = {
       open: /\b(?:etc\.?|and so on|and\/or|TBD|TBC|to be (?:decided|defined|confirmed))\b|\?{2,}/i,
       // A TODO placeholder is written in capitals: "a todo with a title" (a todo-list app) is a word, not a gap
       todo: /\b(TODO|FIXME)\b/,
-      verb: /\b(supports?|handles?|manages?)\b/i,
+      // the verb: "the support team" and "contact support" name people
+      verb: /\b(?:handles?|manages?|(?<!\b(?:the|our|a|an|and|or|by|from|with|contacts?|asks?|tells?|calls?|notif(?:y|ies)|customer|technical|phone|premium|level) )supports?(?![- ](?:teams?|desks?|staff|agents?|people|persons?|members?|engineers?|cent(?:er|re)s?|cases?|tickets?|requests?|hotlines?|contacts?|pages?|hours|portals?|tools?)\b))\b/i,
     },
     pronoun: { response: /^(it|they|this|that|these|those)\b/i, subject: /^(it|they|this)\b/i, objectFirst: false },
     // Two behaviours in one criterion are hard to test separately.
     compound: /\b(and|also)\s+(?:then\s+)?(?:shall\s+)?(show|display|send|save|store|create|delete|update|notify|redirect|log|return|open|close|start|stop)\b/i,
+    refusal: /^(?:refuse|reject|deny|decline|block|keep|leave)\b.*?\band\s+(?:show|display|return|notify|tell)\b/i,
     edgeCases: {
       'invalid-input': {
         when: /\b(input|enter|enters|type|types|form|field|submit|upload|import|paste|email|password|name|value)s?\b/i,
@@ -318,13 +322,14 @@ const en: EarsLanguage = {
         suggestion: 'IF the <input> is empty or invalid THEN THE system SHALL <reject it with a message>',
       },
       failure: {
-        when: /\b(save|saves|sync|send|sends|request|api|server|network|download|upload|fetch|load|loads|connect|payment|email|notification|database|store|stores)\b/i,
+        // "the request" alone is what a person asks for
+        when: /\b(save|saves|sync|send|sends|(?:http|web|network) requests?|api|server|network|download|upload|fetch|load|loads|connect|payment|email|notification|database|store|stores)\b/i,
         covered: /\b(fail(s|ed|ing|ures?)?|errors?|time-?outs?|times out|unavailable|unreachable|offline|retry|retries|lost|interrupted|cannot|can't|unable|(does|do|did) not (answer|respond|reply|arrive)|not (reachable|available|responding|delivered)|no (answer|response|reply|connection)|is down)\b/i,
         suggestion: 'IF the <operation> fails or times out THEN THE system SHALL <keep the data and show a retry option>',
       },
       'empty-state': {
-        // "records" a person looks through; "SHALL record a breach" and "records the time" show no collection
-        when: /\b(list|lists|search|results?|table|feed|history|items?|(?:the|all|no|of|these|those|matching|shows?|displays?) records|records(?!\s+(?:an?|the|that|this|each|every|its|their|it|them|when|how|which|whether)\b)|dashboard|inbox|catalog(ue)?)\b/i,
+        // "records" a person looks through; "SHALL record a breach" and "records the time" show no collection, nor does one work item
+        when: /\b(list|lists|search|results?|table|feed|history|(?<!\b(?:work|line) )items?|(?:the|all|no|of|these|those|matching|shows?|displays?) records|records(?!\s+(?:an?|the|that|this|each|every|its|their|it|them|when|how|which|whether)\b)|dashboard|inbox|catalog(ue)?)\b/i,
         covered: /\b(empty|no (results?|items?|records?|matches)|there (?:are|is) no|(?:contains?|holds?|has|have|finds?) no [\w-]+s|none|zero|nothing)\b/i,
         suggestion: 'WHEN there are no <items> THEN THE system SHALL show <an empty-state message>',
       },
@@ -334,8 +339,8 @@ const en: EarsLanguage = {
         suggestion: 'IF the <quantity> exceeds <limit> THEN THE system SHALL <response>',
       },
       permissions: {
-        when: /\b(admin|administrator|role|roles|permission|permissions|owner|authori[sz]ed|signed[- ]in|logged[- ]in|account|private|access)\b/i,
-        covered: /\b(unauthori[sz]ed|not (signed|logged) in|without (the |a |an |any )?(?:[\w-]+ ){0,3}?(permissions?|access|right|rights|role)|(does|do) not have (the |a |an |any )?(?:[\w-]+ ){0,3}?(permissions?|access|right|rights|role)|who (is|are) not|forbidden|denied|deny|not allowed|lacks?|anonymous|guest)\b/i,
+        when: /\b(admin|administrator|role|roles|permission|permissions|owner|authori[sz]ed|signed[- ]in|logged[- ]in|account|private(?! (?:and business|or business|customers?|subscribers?|contracts?|persons?|people|individuals?|households?)\b)|access)\b/i,
+        covered: /\b(not (?:theirs|his|hers|their own|one's own)|(?:belongs?|belonging) to (?:another|someone else|somebody else)|(?:another|someone else's|somebody else's) (?:user|person|customer|member)'s|unauthori[sz]ed|not (signed|logged) in|without (the |a |an |any )?(?:[\w-]+ ){0,3}?(permissions?|access|right|rights|role)|(does|do) not have (the |a |an |any )?(?:[\w-]+ ){0,3}?(permissions?|access|right|rights|role)|who (is|are) not|forbidden|denied|deny|not allowed|lacks?|anonymous|guest)\b/i,
         suggestion: 'IF a user without <permission> attempts <action> THEN THE system SHALL <deny it and explain why>',
       },
       concurrency: {
@@ -458,6 +463,7 @@ const de: EarsLanguage = {
     },
     pronoun: { response: /^(?:es|er|sie|ihn|ihm|ihnen|dies)(?![\p{L}\p{N}_-])/iu, subject: /^(?:es|er|sie|dies)(?![\p{L}\p{N}_-])/iu, objectFirst: true },
     compound: word('(?:anzeigen|senden|speichern|anlegen|löschen|aktualisieren|benachrichtigen|weiterleiten|protokollieren|zurückgeben|öffnen|schließen|starten|stoppen|sperren|drucken) (?:und|sowie)'),
+    refusal: word('(?:ablehnen|zurückweisen|verweigern|sperren|behalten) (?:und|sowie)'),
     edgeCases: {
       'invalid-input': {
         when: stem('eingabe|eingeb|eingib|formular|(?<!um)feld|absende|hoch(?:lädt|lad|gelad)|upload|import|einfüg|e-mail|passwort|kennwort|name'),
@@ -603,6 +609,7 @@ const fr: EarsLanguage = {
     },
     pronoun: { response: /^(?:cela|ceci|ça)(?![\p{L}\p{N}_-])/iu, subject: /^(?:il|elle|ils|elles|cela|ceci|ça)(?![\p{L}\p{N}_-])/iu, objectFirst: false },
     compound: word('(?:et|puis) (?:afficher|envoyer|enregistrer|créer|supprimer|mettre à jour|notifier|rediriger|journaliser|renvoyer|ouvrir|fermer|démarrer|arrêter|bloquer|imprimer)'),
+    refusal: /^(?:refuser|rejeter|bloquer|garder|conserver|laisser)(?![\p{L}\p{N}_-]).*?(?<![\p{L}\p{N}_-])et (?:afficher|renvoyer|notifier)(?![\p{L}\p{N}_-])/iu,
     edgeCases: {
       'invalid-input': {
         when: word("saisi(?:e|s|es|r|t|ssent)?|formulaires?|champs?|soumet(?:tre|tent)?|téléverse(?:r|nt)?|import(?:e|er|ent)?|coll(?:e|er)|e-mails?|courriels?|mots? de passe|noms?|valeurs?"),

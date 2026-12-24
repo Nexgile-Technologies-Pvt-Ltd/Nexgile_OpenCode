@@ -514,8 +514,9 @@ export function analyzeRequirements(
       const said = (c.language ?? documentLanguage) === 'en' ? 'it/they/this' : pronoun[0];
       add({ category: 'ambiguity', severity: 'warning', requirementId: req.id, criterionId: c.id, line: c.line, message: `Criterion ${c.id} refers to "${said}" without saying what.` });
     }
-    // Two behaviours in one criterion are hard to test separately.
-    if (c.ears && checks.compound?.test(c.ears.response)) {
+    // Two behaviours in one criterion are hard to test separately. "Refuse it and show why" is one, and a third still counts.
+    const behaviours = checks.refusal ? c.ears?.response.replace(checks.refusal, '') : c.ears?.response;
+    if (behaviours !== undefined && checks.compound?.test(behaviours)) {
       add({
         category: 'ambiguity',
         severity: 'info',

@@ -118,6 +118,9 @@ number ("faster than the old one"), what nothing can prove ("never fail", "100% 
 5"), and what is still open ("TBD", "???"). What stands in quotation marks or in code is a name, such as the button "Secure erase",
 and is not judged; neither are "how many" and "that many".
 
+A criterion that asks for two things is hard to test, so the analysis says to split it. A refusal and the message that says why
+("refuse the pause and show that an end date is required") are one thing.
+
 ### Languages
 
 Acceptance criteria are read in English, German and French (LNG-3). One dictionary,

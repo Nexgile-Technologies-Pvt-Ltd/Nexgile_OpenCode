@@ -466,6 +466,20 @@ describe('the analysis', () => {
     }
   });
 
+  test('a refusal and its message are one behaviour in each language, a third one still counts', () => {
+    const cases = {
+      en: ['IF the end date is missing THEN THE system SHALL refuse the pause and show that an end date is required', ' and send an email'],
+      de: ['WENN dreimal ein falsches Kennwort kommt, MUSS das System das Konto sperren und eine Meldung anzeigen', ''],
+      fr: ['SI la date de fin manque, ALORS le système DOIT refuser la pause et afficher que la date est obligatoire', ' et envoyer un e-mail'],
+    } as const;
+    for (const language of ['en', 'de', 'fr'] as const) {
+      const found = (criterion: string) => analyzeRequirements(documentOf(language, [criterion])).findings.filter((f) => f.message.includes('more than one behaviour')).length;
+      const [refusal, third] = cases[language];
+      expect([language, found(refusal)]).toEqual([language, 0]);
+      if (third) expect([language, found(refusal + third)]).toEqual([language, 1]);
+    }
+  });
+
   test('a user story, a pronoun and two behaviours are judged in the language', () => {
     expect(german(['Das System MUSS die Datei speichern und den Kunden benachrichtigen']).findings.some((f) => f.message.includes('more than one behaviour'))).toBe(true);
     expect(german(['WENN der Kunde bestellt, MUSS es eine Nachricht senden']).findings.some((f) => f.message === 'Criterion 1.1 refers to "es" without saying what.')).toBe(true);

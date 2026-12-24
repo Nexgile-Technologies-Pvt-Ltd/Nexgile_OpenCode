@@ -189,6 +189,39 @@ Personal notes.
   });
 });
 
+describe('words that only look like what the analysis asks about', () => {
+  const doc = (title: string, note: string, ...criteria: string[]) =>
+    `# Requirements Document: x\n\n## Introduction\n\nA text.\n\n## Requirements\n\n### Requirement 1: ${title}\n\n**User Story:** As a subscriber, I want ${title.toLowerCase()}, so that I keep my number\n\n${note}\n\n#### Acceptance Criteria\n\n${criteria.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n`;
+  const messages = (markdown: string) => analyzeRequirements(markdown).findings.map((f) => f.message);
+  const refusal = 'IF the contract is paused already THEN THE system SHALL refuse the pause';
+
+  it("a person's request, a private customer and one work item need no failure, permission or empty state", () => {
+    expect(
+      messages(doc('Pause a contract', "It rests on the work item's purpose (Source: TEL-11).", 'WHEN a private customer asks for a pause THEN THE system SHALL start it 24 hours after the request', refusal)),
+    ).toEqual([]);
+    expect(messages(doc('Pause a contract', '', 'WHEN a customer asks for a pause THEN THE system SHALL send an API request to the partner network', refusal))).toEqual([
+      'Requirement 1 depends on I/O (network, storage or another service) but no criterion covers a failure or timeout.',
+    ]);
+    expect(messages(doc('See my pauses', '', 'WHEN a customer opens the page THEN THE system SHALL show the items of the last year', refusal))).toEqual(['Requirement 1 shows a collection but no criterion covers the empty state.']);
+  });
+
+  it('a contract that is not theirs covers the person without the right to it', () => {
+    const owner = 'WHEN the owner of a contract asks for a pause THEN THE system SHALL record it';
+    expect(messages(doc('Pause a contract', '', owner, refusal))).toEqual(['Requirement 1 involves access rights but no criterion covers a user without permission.']);
+    for (const other of ['IF a customer asks to pause a contract that is not theirs THEN THE system SHALL refuse it', 'IF the contract belongs to another customer THEN THE system SHALL refuse the pause'])
+      expect([other, messages(doc('Pause a contract', '', owner, other))]).toEqual([other, []]);
+  });
+
+  it('"support" is vague as what a system does, not as the name of a team', () => {
+    const vague = (text: string) => messages(doc('Pause a contract', '', text, refusal)).filter((m) => m.includes('vague'));
+    expect(vague('WHEN a pause cannot end THEN THE system SHALL notify the support team')).toEqual([]);
+    expect(vague('WHEN a member of customer support opens a contract THEN THE system SHALL show the end date')).toEqual([]);
+    expect(vague('WHEN a pause cannot end THEN THE system SHALL tell the customer to contact support')).toEqual([]);
+    expect(vague('THE system SHALL support pauses')).toEqual(['Criterion 1.1 uses the vague term "support".']);
+    expect(vague('WHEN the support team opens a contract THEN THE system SHALL support pauses')).toEqual(['Criterion 1.1 uses the vague term "support".']);
+  });
+});
+
 describe('criteria that belong together are no contradiction', () => {
   const pairs: Array<[string, SpecLanguage, string, string]> = [
     ['valid, and not valid', 'en', 'WHEN the card of the customer is valid THEN THE shop SHALL take the payment', 'WHEN the card of the customer is not valid THEN THE shop SHALL NOT take the payment'],
