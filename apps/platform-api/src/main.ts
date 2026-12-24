@@ -73,6 +73,7 @@ import { closingRemindersEnv, registerClosingJob } from './specs/parity/closing/
 import { registerRetirementJob, retirementJobEnv } from './specs/retirement/job.ts'
 import { registerStandardsJobs, standardsSweepEnv, startStandards } from './standards/sweep.ts'
 import { approvalsEnv, startApprovals } from './specs/approvals.ts'
+import { startProjectMembers } from './specs/members.ts'
 import { registerSpecsResolvers, specsCheckOf } from './specs/authz.ts'
 import { registerFindingResolver } from './specs/finding-access.ts'
 import { registerWorkItemResolver } from './specs/work-items/records.ts'
@@ -609,6 +610,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // organisation loses their open approvals
     const stopApprovals = startApprovals(approvalsEnv(deps))
     deps.lifecycle.onShutdown('specs.approvals', async () => stopApprovals())
+    // SPC-01: whoever leaves the organisation loses their roles on its projects
+    const stopProjectMembers = startProjectMembers(() => approvalsEnv(deps).events)
+    deps.lifecycle.onShutdown('specs.project_members', async () => stopProjectMembers())
     // DSI-2: a Design phase somebody asked to be reviewed is checked against the company's standards (both roles
     // enqueue the subscriber's job in the change's transaction)
     const stopStandards = startStandards(() => standardsSweepEnv(deps))

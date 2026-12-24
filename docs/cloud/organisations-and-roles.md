@@ -178,7 +178,7 @@ inside the transaction that deletes the membership, after `member.left` or `memb
 `{ orgId, userId, role, reason, actor, at, audit }`; what a hook writes commits or rolls back with the removal, and a
 hook that throws fails it. PLT-07 removes the person's workspace access (`workspace.access_revoked`, reason
 `left_organization`) and stops the workspaces they owned (`workspace.stopped`, reason `owner_left`) until an admin
-transfers them. The removal holds the membership row until it commits; code that gives someone access or ownership
+transfers them. SPC-01 ends their roles on spec projects ([roles.md](../specs/roles.md#roles)). The removal holds the membership row until it commits; code that gives someone access or ownership
 reads their membership `for share` first (PLT-07's `lockMembership`), so it waits for a removal in progress and then
 sees that they are gone.
 

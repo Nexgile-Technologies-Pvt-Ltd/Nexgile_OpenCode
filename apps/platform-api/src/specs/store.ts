@@ -20,6 +20,7 @@ import { AGENT_WORKSPACE_REPOSITORIES, PROGRAMME_LIMITS, PROJECT_REPOSITORIES_MA
 import type { AuditSink } from '../audit/sink.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
 import { ApiError } from '../http/errors.ts'
+import type { MemberRemoved } from '../modules/orgs/hooks.ts'
 import { effectiveRole, type SpecsActor, type SpecsRole } from './authz.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from './activity.ts'
 import { stepRulesOf } from './approval-policy.ts'
@@ -337,8 +338,9 @@ export interface PutMemberResult {
  * organisation), 409 `last_owner`, 422 `limit_reached`, 403 for an owner change by a non-owner.
  */
 export async function putMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, userId: string, role: SpecsRole): Promise<PutMemberResult> {
+  // the membership before the project, as `removeOrgMember` locks them: a removal in progress is waited for, and then they are gone
+  const orgMember = await tx.named('specs.member.org_member')<{ ok: number }>`select 1 as ok from memberships where org_id = ${tx.orgId} and user_id = ${userId} for share`
   const project = await requireProject(tx, projectId, { forUpdate: true })
-  const orgMember = await tx.named('specs.member.org_member')<{ ok: number }>`select 1 as ok from memberships where org_id = ${tx.orgId} and user_id = ${userId}`
   if (orgMember.length === 0) throw new ApiError('not_org_member')
   const from = await memberRole(tx, projectId, userId)
   if (from === role) {
@@ -404,6 +406,36 @@ export async function removeMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   })
   await notifyRightsChanged(tx, projectId)
   await touchProject(tx, projectId, at)
+}
+
+/**
+ * Whoever left the organisation, or was removed from it, has no role on its projects any more: an invitation later starts
+ * without them. Only the last Owner of a project keeps the row, since a project always has one. It gives nothing while
+ * they are away, and **Pass on** takes it when it makes somebody else the Owner (`handover/kinds/specs.ts`).
+ */
+export async function removeOrgMember(tx: OrgTx, events: SpecsEventContext, e: Pick<MemberRemoved, 'userId' | 'actor' | 'at'>): Promise<number> {
+  // the projects first, always in the same order: two Owners who leave at once are counted one after the other
+  await tx.named('specs.member.lock_projects')`
+    select p.id from spec_projects p join spec_project_members pm on pm.org_id = p.org_id and pm.project_id = p.id and pm.user_id = ${e.userId}::uuid
+    where p.org_id = ${tx.orgId} order by p.id for no key update of p`
+  const gone = await tx.named('specs.member.left_org')<{ projectId: string; role: SpecsRole }>`
+    delete from spec_project_members pm where pm.org_id = ${tx.orgId} and pm.user_id = ${e.userId}::uuid
+      and (pm.role <> 'owner' or exists (select 1 from spec_project_members o where o.project_id = pm.project_id and o.role = 'owner' and o.user_id <> pm.user_id))
+    returning pm.project_id::text as "projectId", pm.role`
+  const { userId, ...meta } = e.actor
+  for (const { projectId, role } of gone.sort((a, b) => a.projectId.localeCompare(b.projectId))) {
+    await recordSpecsEvent(tx, events, {
+      projectId,
+      verb: 'specs.member.removed',
+      objectType: 'user',
+      objectId: e.userId,
+      source: userId ? 'person' : 'system',
+      actorUserId: userId,
+      data: { project_id: projectId, role },
+      meta,
+    })
+  }
+  return gone.length
 }
 
 /**

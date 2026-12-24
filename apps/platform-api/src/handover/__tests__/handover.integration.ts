@@ -18,6 +18,7 @@ import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } fro
 import { startAutomationAccessPauses } from '../../automations/access.ts'
 import { automationsEnvOf } from '../../automations/routes.ts'
 import { approvalsEnv, startApprovals } from '../../specs/approvals.ts'
+import { startProjectMembers } from '../../specs/members.ts'
 import { registerSavedViewHooks } from '../../specs/work-items/views.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
@@ -52,7 +53,7 @@ beforeAll(async () => {
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 10_000 }, now: () => w.clock.now }
   // as main.ts starts them, passing on last: it runs before them all the same
   registerSavedViewHooks()
-  stops.push(startApprovals(approvalsEnv(w.deps)), startAutomationAccessPauses({ db: w.t.db, logger: w.deps.logger, env: () => automationsEnvOf(w.deps) }), startHandover(w.deps, w.deps.logger))
+  stops.push(startApprovals(approvalsEnv(w.deps)), startProjectMembers(() => approvalsEnv(w.deps).events), startAutomationAccessPauses({ db: w.t.db, logger: w.deps.logger, env: () => automationsEnvOf(w.deps) }), startHandover(w.deps, w.deps.logger))
   registerHandoverJobs(registry, () => w.deps)
   queue = createJobQueue(w.t.db)
   const killed = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.handover', { enabled: false }]])), logger: w.deps.logger })
@@ -719,6 +720,27 @@ describe('somebody leaves', () => {
     expect(again.spec).toBeUndefined()
     const waits = countsOf(await thingsOf(P.owner, kim.userId, '?left=true'))
     expect<unknown>([waits.spec, waits.approval_step, waits.work_item]).toEqual([1, all.approval_step!.length, undefined])
+  })
+
+  test('their roles on the projects end too, so an invitation later starts without them; the last Owner is one until the project is passed on', async () => {
+    const kim = await newMember('kim')
+    const [editing, owning] = [await aProject([[kim, 'editor']]), await aProject([[kim, 'owner']])]
+    const alone = await aProject([[kim, 'owner']])
+    await w.t.admin`delete from spec_project_members where project_id = ${alone.id} and user_id = ${P.owner.userId}`
+    const roles = async () => (await w.t.admin`select project_id::text as id, role from spec_project_members where user_id = ${kim.userId} order by project_id`).map((r: { id: string; role: string }) => [r.id, r.role])
+    expect(await roles()).toEqual([[editing.id, 'editor'], [owning.id, 'owner'], [alone.id, 'owner']])
+    expect((await call(P.admin, 'DELETE', `${org}/${A}/members/${kim.userId}`)).status).toBe(204)
+    expect(await roles()).toEqual([[alone.id, 'owner']])
+    expect(await column(w.t.admin`select object_id::text from spec_activity where project_id = ${editing.id} and verb = 'specs.member.removed'`)).toEqual([kim.userId])
+
+    await addMember(w, A, kim, 'editor')
+    expect((await call(kim, 'GET', `${org}/${A}/spec-projects/${editing.id}`)).status).toBe(404)
+    expect((await call(kim, 'GET', `${org}/${A}/spec-projects/${owning.id}`)).status).toBe(404)
+    expect((await call(P.admin, 'DELETE', `${org}/${A}/members/${kim.userId}`)).status).toBe(204)
+
+    expect((await pass(P.owner, orgHand(kim.userId), { left: true, groups: [{ kind: 'project', to: P.dana.userId }] })).passed).toBe(1)
+    expect(await roles()).toEqual([])
+    expect(await column(w.t.admin`select user_id::text from spec_project_members where project_id = ${alone.id}`)).toEqual([P.dana.userId])
   })
 
   test('what was closed or taken since waits no more, and its row goes with the next action', async () => {

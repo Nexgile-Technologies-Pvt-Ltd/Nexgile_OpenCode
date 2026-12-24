@@ -46,6 +46,10 @@ const project: OwnedKind = (() => {
           insert into spec_project_members (org_id, project_id, user_id, role, added_by, created_at, updated_at)
           values (${tx.orgId}, ${p.id}, ${g.to}::uuid, 'owner', ${g.actor.userId}::uuid, ${g.at}, ${g.at})
           on conflict (project_id, user_id) do update set role = 'owner', updated_at = excluded.updated_at`
+        // the row of the last Owner outlives their membership until here (`removeOrgMember`)
+        await tx.named('handover.project_left')`
+          delete from spec_project_members pm where pm.org_id = ${tx.orgId} and pm.project_id = ${p.id}
+            and not exists (select 1 from memberships m where m.org_id = pm.org_id and m.user_id = pm.user_id)`
         await recordSpecsEvent(tx, env.approvals.events, {
           projectId: p.id,
           verb: before ? 'specs.member.role_changed' : 'specs.member.added',

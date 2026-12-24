@@ -8,18 +8,21 @@
  * Removing a person unassigns them from their open work items in the project (SPC-10's `unassignRemovedMember`), and a
  * person who may no longer write test cases there stops being their default assignee (TST-1). A person who may no
  * longer triage the project's feedback stops being the assignee of its themes (FB-2).
+ * Whoever leaves the organisation loses their roles on its projects (`startProjectMembers`).
  */
 import type { SPECS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
 import { guestsOfDocument, guestsWithRole } from '../authz/guest.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
+import { registerOnMemberRemoved } from '../modules/orgs/hooks.ts'
+import type { SpecsEventContext } from './activity.ts'
 import { withdrawStaleApprovals } from './approvals.ts'
 import { areasOn } from './areas/reach.ts'
 import { peopleWithParts } from './areas/store.ts'
 import { actorOf, memberJson, noteLastOwner, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
 import { getMember, listMembers, type MemberView } from './reads.ts'
-import { putMember, removeMember } from './store.ts'
+import { putMember, removeMember, removeOrgMember } from './store.ts'
 import { workItemsContext } from './work-items/routes.ts'
 import { unassignRemovedMember } from './work-items/service.ts'
 import { clearDefaultAssigneeUnlessWriter } from '../testing/service.ts'
@@ -27,6 +30,13 @@ import { unassignThemesUnlessTriager } from '../feedback/service.ts'
 
 type R = typeof SPECS_ROUTES
 type MemberRoutes = 'specs.members.list' | 'specs.members.put' | 'specs.members.remove'
+
+/** main.ts: who leaves the organisation loses their roles on its projects. Returns a function that removes the hook (tests). */
+export function startProjectMembers(events: () => Pick<SpecsEventContext, 'onActivityJob'>): () => void {
+  return registerOnMemberRemoved('specs.project_members', async (tx, e) => {
+    await removeOrgMember(tx, { ...events(), audit: e.audit }, e)
+  })
+}
 
 export function memberHandlers(deps: AppDeps): Pick<Handlers<R>, MemberRoutes> {
   return {
