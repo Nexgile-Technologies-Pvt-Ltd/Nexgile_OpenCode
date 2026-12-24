@@ -223,6 +223,16 @@ describe('a run', () => {
     expect(judgeAiTarget(target, run(0, 0))).toBe('unknown');
   });
 
+  test('with too few cases misses a target that no further case could bring back', () => {
+    const none = { kind: 'dangerous', share: 0, isLeast: false, minCases: 210 } as const;
+    expect(judgeAiTarget(none, run(188, 207, 3))).toBe('missed');
+    expect(judgeAiTarget(none, run(207, 207, 0))).toBe('too_few');
+    expect(judgeAiTarget({ ...none, share: 1 }, run(188, 207, 3))).toBe('too_few');
+    expect(judgeAiTarget({ ...target, share: 100 }, run(98, 99))).toBe('missed');
+    expect(judgeAiTarget({ ...target, share: 100 }, run(99, 99))).toBe('too_few');
+    expect(judgeAiTarget(target, run(80, 99))).toBe('too_few');
+  });
+
   test('a share never reads as if the target were reached when it was not', () => {
     expect([shareOf100(9499, 10_000), shareOf100(1, 199, true), shareOf100(93, 100), shareOf100(1, 3), shareOf100(0, 0)]).toEqual([94.9, 0.6, 93, 33.3, 0]);
   });

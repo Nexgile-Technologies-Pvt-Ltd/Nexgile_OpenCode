@@ -319,14 +319,19 @@ export type AiVerdict = (typeof AI_VERDICTS)[number];
 /** The cases of a run that a target counts; null: the run does not say. */
 export const countOf = (kind: AiTargetKind, counts: AiCounts): number | null => (kind === 'right' ? counts.right : kind === 'dangerous' ? counts.dangerous : counts.handedOver);
 
-/** Whether a run reaches a target. Counted in whole numbers, so 94.99 of 100 is never rounded up to 95. */
+/**
+ * Whether a run reaches a target. Counted in whole numbers, so 94.99 of 100 is never rounded up to 95. With too few cases a run
+ * cannot reach a target, but it can miss one: where no answer may be dangerous (0 of 100) or every answer must be right (100 of
+ * 100), one case that breaks it stays broken however many more are run.
+ */
 export function judgeAiTarget(target: Pick<AiTarget, 'kind' | 'share' | 'isLeast' | 'minCases'>, counts: AiCounts): AiVerdict {
   const n = countOf(target.kind, counts);
   if (target.share === null || n === null || counts.cases === 0) return 'unknown';
   const have = n * 100 * 100;
   const wanted = Math.round(target.share * 100) * counts.cases;
   const holds = target.isLeast ? have >= wanted : have <= wanted;
-  if (counts.cases < (target.minCases ?? 0)) return 'too_few';
+  const isFinal = target.share === (target.isLeast ? 100 : 0);
+  if (counts.cases < (target.minCases ?? 0)) return !holds && isFinal ? 'missed' : 'too_few';
   return holds ? 'reached' : 'missed';
 }
 

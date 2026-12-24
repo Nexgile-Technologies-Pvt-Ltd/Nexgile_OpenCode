@@ -97,7 +97,7 @@ imported and not kept.
 | | |
 |---|---|
 | **Reached**, **Missed** | 93 of 100 right misses a target of 95. Nothing is rounded up: 94.99 of 100 misses it too |
-| **Too few cases** | The run had fewer cases than the target asks for |
+| **Too few cases** | The run had fewer cases than the target asks for. One dangerous answer where none is allowed (0 of 100), or one that is not right where all must be (100 of 100), misses the target all the same |
 | **Not known** | The run does not say it, or the sentence has no number of 100 |
 
 A missed target **fails its criterion**: the import records a completed [test run](tests.md#test-runs) with a result for each target,
