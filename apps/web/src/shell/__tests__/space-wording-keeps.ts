@@ -149,6 +149,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.titles.newOrg': 'organisations',
   'web.welcome.createOrg': 'organisations',
   'web.welcome.org.description': 'organisations',
+  'web.welcome.ssoNotAdded': 'organisations',
 
   // Before sign-in
   'web.browser.unsupported.report': 'signedOut',
@@ -156,6 +157,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.signIn.description': 'signedOut',
   'web.signIn.error.seats_full': 'signedOut',
   'web.signIn.error.sso_unavailable': 'signedOut',
+  'web.signIn.error.token_invalid': 'signedOut',
   'web.signIn.ssoRequired': 'signedOut',
   'web.signIn.workEmail.hint': 'signedOut',
   'web.signIn.workEmail.sso': 'signedOut',
