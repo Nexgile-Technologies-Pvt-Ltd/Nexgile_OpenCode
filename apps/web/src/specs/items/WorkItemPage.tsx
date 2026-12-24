@@ -329,7 +329,7 @@ export function WorkItemView(props: WorkItemViewProps) {
         </div>
       )}
       {item.detachedAt && <Notice tone="info"><span data-item-detached="">{t('specs.workItems.page.detached')}</span></Notice>}
-      {canceled && <Notice tone="info"><span data-item-canceled="">{t('specs.workItems.page.canceledNotice')}</span></Notice>}
+      {canceled && <Notice tone="info"><span data-item-canceled="">{item.taskRef ? t('specs.workItems.page.canceledNotice') : t('specs.workItems.page.canceledPlainNotice')}</span></Notice>}
       {item.securityFinding && (
         <p className="text-label-sm" data-item-security-finding={item.securityFinding.id}>
           <ShellLink href={securityFindingPath(orgSlug, project.key, item.securityFinding.id)} className="underline underline-offset-2">{t('specs.workItems.page.securityFinding')}</ShellLink>

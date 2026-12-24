@@ -62,6 +62,13 @@ describe('the item page', () => {
     expect(textOf(page({ item: workItem({ phaseId: 'ph-9' }), phases }))).toContain(en('specs.workItems.page.phaseSet'))
   })
 
+  test('a canceled item speaks of tasks.md only when a line there is its own', () => {
+    expect(textOf(page({ item: workItem({ status: 'canceled' }) }))).toContain(en('specs.workItems.page.canceledNotice'))
+    const own = textOf(page({ item: workItem({ status: 'canceled', specId: null, taskRef: null }) }))
+    expect(own).toContain(en('specs.workItems.page.canceledPlainNotice'))
+    expect(own).not.toContain('tasks.md')
+  })
+
   test('shows every field with a label, the linked criterion text and the task line that sets the title', () => {
     const html = page({ tasksHref: '/o/acme-dev/specs/NEX/s/demo/tasks' })
     const text = textOf(html)

@@ -40,7 +40,8 @@ export const FIELDS: Readonly<Record<string, readonly [string, string]>> = {
   [FIELD.due]: ['Due Date', 'dateTime'], [FIELD.target]: ['Target Date', 'dateTime'], [FIELD.start]: ['Start Date', 'dateTime'], [FIELD.finish]: ['Finish Date', 'dateTime'],
 }
 
-const COMMON: string[] = Object.keys(FIELDS).filter((f) => f.startsWith('System.') && f !== FIELD.parent).concat(FIELD.parent, FIELD.stateChangedAt, FIELD.closedAt, FIELD.priority)
+/** The fields that every type has, also one that a customer made. */
+export const COMMON: string[] = Object.keys(FIELDS).filter((f) => f.startsWith('System.') && f !== FIELD.parent).concat(FIELD.parent, FIELD.stateChangedAt, FIELD.closedAt, FIELD.priority)
 const s = (category: AzureCategory, ...names: string[]) => names.map((name) => ({ name, category }))
 const OWN = 'Microsoft.VSTS.WorkItemTypes.'
 const type = (name: string, states: FakeType['states'], fields: string[], categories: string[], ways?: FakeType['ways'], own = name.replaceAll(' ', '')): FakeType => ({ name, reference: OWN + own, states, fields: [...COMMON, ...fields], categories: categories.map((c) => `Microsoft.${c}Category`), ...(ways ? { ways } : {}) })

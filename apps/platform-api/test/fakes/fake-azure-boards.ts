@@ -21,7 +21,7 @@
  * that are in #1104. What the pages leave open is marked `Not documented` where it is decided here.
  */
 import { createHash } from 'node:crypto'
-import { FIELD, FIELDS, PROCESSES, REASONS, type AzureCategory, type AzureProcess, type FakeType } from './azure-processes.ts'
+import { COMMON, FIELD, FIELDS, PROCESSES, REASONS, type AzureCategory, type AzureProcess, type FakeType } from './azure-processes.ts'
 import { countOf, type SourceAnswer, type SourceRequest } from './source-server.ts'
 
 const HOST = 'dev.azure.com'
@@ -711,7 +711,7 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
       need(typeIn(need(projectBy(project), `project ${project}`).id, type), `type ${type}`).states.push({ name, category })
     },
     type(project, type) {
-      processOf(need(projectBy(project), `project ${project}`).id).types.push(type)
+      processOf(need(projectBy(project), `project ${project}`).id).types.push({ ...type, fields: [...new Set([...COMMON, ...type.fields])] })
     },
     renameType(project, from, to) {
       need(typeIn(need(projectBy(project), `project ${project}`).id, from), `type ${from}`).name = to
