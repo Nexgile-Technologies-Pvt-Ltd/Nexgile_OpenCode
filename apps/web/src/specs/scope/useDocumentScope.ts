@@ -38,7 +38,7 @@ export function followScope(editor: SourcesEditor, store: DocumentScopeStore, ki
       const [r] = group.sources
       const effort = !r?.effort ? null : 'size' in r.effort ? r.effort.size : t('specs.scope.days', { count: r.effort.days, days: daysText(r.effort.days, formatNumber) })
       const text = r ? [t(COLUMN_KEYS[columnOf(r.importance)]), effort].filter(Boolean).join(' · ') : ''
-      return { toCheck: 0, text, label: t('specs.scope.mark', { place: placeName(place, t), decision: r ? decisionText(r, t, formatNumber) : '' }) }
+      return { toCheck: 0, text, label: t('specs.scope.mark', { shown: text, place: placeName(place, t), decision: r ? decisionText(r, t, formatNumber) : '' }) }
     })
   return followMarks(editor, store, kind, SCOPE_LOOK, { ...rest, marks })
 }

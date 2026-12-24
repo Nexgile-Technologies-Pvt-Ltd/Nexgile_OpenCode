@@ -216,7 +216,7 @@ test('a source that begins later says so at the mark; one that ends, and one tha
     await openDocument(page, team, target, 'requirements')
     const mark = (criterion: string) => page.locator(`[data-spec-editor-content] [data-source-mark="${criterion}"]`)
     await expect(mark('1.2')).toContainText(`from ${inWords(day(21))}`)
-    await expect(mark('1.2')).toHaveAccessibleName(new RegExp(`, from ${inWords(day(21))}$`))
+    await expect(mark('1.2')).toHaveAccessibleName(`1 from ${inWords(day(21))} (1 source: Criterion 1.2)`)
     await expect(mark('1.1')).not.toContainText('from')
     await expectNoSeriousViolations(page)
     await narrow(page)

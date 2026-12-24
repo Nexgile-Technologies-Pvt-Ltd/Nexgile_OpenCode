@@ -304,21 +304,29 @@
   background: color-mix(in srgb, var(--accent-solid) 26%, transparent);
   border-bottom-color: var(--accent-solid);
 }
+/* The button is 24px each way, which a finger or an unsteady hand can hit (WCAG 2.5.8); the mark in its middle stays small */
 .spec-editor .spec-comment-marker {
   position: absolute;
-  inset-inline-start: 0.2rem;
-  width: 0.8rem;
-  height: 0.8rem;
-  margin-top: 0.4em;
+  inset-inline-start: -0.15rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: 0.05em;
   padding: 0;
-  border: 1px solid var(--accent-solid);
-  border-radius: 0.2rem 0.2rem 0.2rem 0;
-  background: color-mix(in srgb, var(--accent-solid) 35%, var(--background));
+  border: 0;
+  background: none;
   cursor: pointer;
   user-select: none;
 }
+.spec-editor .spec-comment-marker::before {
+  content: '';
+  position: absolute;
+  inset: 0.35rem;
+  border: 1px solid var(--accent-solid);
+  border-radius: 0.2rem 0.2rem 0.2rem 0;
+  background: color-mix(in srgb, var(--accent-solid) 35%, var(--background));
+}
 .spec-editor .spec-text-block .spec-comment-marker,
-.spec-editor .spec-suggest-block .spec-comment-marker { inset-inline-start: -1.05rem; }
+.spec-editor .spec-suggest-block .spec-comment-marker { inset-inline-start: -1.4rem; }
 
 /*
  * DSI-1: the text of an API contract with its line gutter (nodes/SourceBlockView.ts). Lines do not wrap: the block
@@ -366,7 +374,7 @@
   overflow-wrap: normal;
   tab-size: 2;
 }
-.spec-editor .spec-source-block .spec-comment-marker { inset-inline-start: 0.25rem; z-index: 2; margin-top: 0.25em; }
+.spec-editor .spec-source-block .spec-comment-marker { inset-inline-start: -0.1rem; z-index: 2; margin-top: -0.18em; }
 
 /*
  * A large document (over LARGE_DOCUMENT_BLOCKS top-level blocks, extensions.ts) lays out and paints only the blocks
@@ -383,12 +391,12 @@
     contain-intrinsic-block-size: auto 2.5rem;
     overflow-clip-margin: 1.5rem;
   }
-  .spec-editor .spec-editor-content.is-large-document > * .spec-comment-marker { inset-inline-start: -1.05rem; }
+  .spec-editor .spec-editor-content.is-large-document > * .spec-comment-marker { inset-inline-start: -1.4rem; }
 }
-.spec-editor .spec-comment-marker[aria-pressed="true"] { background: var(--accent-solid); }
-.spec-editor .spec-comment-marker:hover { background: var(--accent-solid); }
-.spec-editor .spec-comment-marker:focus-visible {
-  outline: none;
+.spec-editor .spec-comment-marker[aria-pressed="true"]::before,
+.spec-editor .spec-comment-marker:hover::before { background: var(--accent-solid); }
+.spec-editor .spec-comment-marker:focus-visible { outline: none; }
+.spec-editor .spec-comment-marker:focus-visible::before {
   box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--accent-solid);
 }
 

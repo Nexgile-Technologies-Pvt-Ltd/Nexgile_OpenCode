@@ -108,7 +108,7 @@ export function marksOf(groups: readonly SourceGroup[], placed: readonly PlacedA
     const doubted = states.reduce((mark, key) => t('specs.sources.markDoubt', { mark, state: t(key) }), named)
     const start = startsOn(group.sources)
     const from = start && t('specs.knowledge.validity.period.from', { from: dayWords(start) })
-    const label = from ? t('specs.sources.markFrom', { mark: doubted, from }) : doubted
+    const label = from ? t('specs.sources.markFrom', { count: group.sources.length, mark: doubted, from }) : doubted
     return { toCheck: checks, label, ...(states.length > 0 ? { doubtful: true as const } : {}), ...(from ? { from } : {}) }
   })
 }

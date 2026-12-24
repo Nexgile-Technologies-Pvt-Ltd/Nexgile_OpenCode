@@ -9,7 +9,7 @@ import { ySyncPlugin } from '@tiptap/y-tiptap'
 import { SPEC_COLLAB_FIELD, specSchema, yjsAdapter, type CollabDoc, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { SpecCommentThread } from '@nexgile/platform-client'
 import { fakeEditor } from '../../suggestions/__tests__/fake-editor'
-import { commentDecorations, commentHighlightsKey, installCommentHighlights, isNewCommentShortcut, placeThreads, selectionAnchor, type RangeAnchor } from '../CommentHighlights'
+import { commentDecorations, commentHighlightsKey, installCommentHighlights, isNewCommentShortcut, nextOnTheLine, placeThreads, selectionAnchor, type RangeAnchor } from '../CommentHighlights'
 import { createCommentStore } from '../store'
 import { t, thread } from './fixtures'
 
@@ -157,6 +157,31 @@ describe('which threads are highlighted, and where', () => {
     store.upsert({ ...lock, status: 'open' })
     rebuild()
     expect(commentHighlightsKey.getState(view.state)!.placed.has(lock.id)).toBe(true)
+  })
+})
+
+describe('several comments on one line', () => {
+  /** Markers as the browser draws them: `top` is where each stands, and those of one line stand at the same place. */
+  const drawn = (tops: Record<string, number>, open: string | null) => {
+    const content = { querySelectorAll: () => markers }
+    const markers = Object.entries(tops).map(([id, top]) => ({
+      dataset: { commentMarker: id },
+      getAttribute: (name: string) => (name === 'aria-pressed' ? String(id === open) : null),
+      getBoundingClientRect: () => ({ top }),
+      closest: () => content,
+    }))
+    return (id: string) => nextOnTheLine(markers.find((m) => m.dataset.commentMarker === id) as unknown as HTMLElement)
+  }
+
+  test('a click on their markers, which lie on each other, opens the first and then the next', () => {
+    const tops = { a: 100, b: 100.4, c: 100, elsewhere: 126 }
+    // the mouse always lands on the topmost one, which is the last
+    expect([null, 'a', 'b', 'c'].map((open) => drawn(tops, open)('c'))).toEqual(['a', 'b', 'c', 'a'])
+    expect(drawn(tops, 'elsewhere')('c')).toBe('a')
+  })
+
+  test('a comment that is alone on its line is opened, whatever is open elsewhere', () => {
+    expect([null, 'a', 'elsewhere'].map((open) => drawn({ a: 100, elsewhere: 126 }, open)('elsewhere'))).toEqual(['elsewhere', 'elsewhere', 'elsewhere'])
   })
 })
 

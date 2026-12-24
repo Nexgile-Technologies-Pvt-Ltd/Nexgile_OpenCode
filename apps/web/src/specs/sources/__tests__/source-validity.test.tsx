@@ -87,11 +87,13 @@ describe('the mark of a place', () => {
     const sources = [later('2027-07-01'), source({ anchor: '1.2', anchorText: B })]
     const marks = marksOf(groupSources(sources, placesOfList(sources, new Map(), anchors), anchors), placeAnchors(anchors, { doc: state.doc, ...serializeSpecDocWithLines(state.doc) }), (key, values) => en(key, values))
     expect(marks.map((m) => [m.anchor, m.from])).toEqual([['1.1', 'from Jul 1, 2027'], ['1.2', undefined]])
-    expect(marks[0]!.label).toEndWith('Criterion 1.1, from Jul 1, 2027')
+    expect(marks[0]!.label).toBe('1 from Jul 1, 2027 (1 source: Criterion 1.1)')
 
     const made: string[] = []
-    const element = () => ({ setAttribute: noop, appendChild: noop, append: noop, addEventListener: noop, set textContent(value: string) { made.push(value) } })
+    const element = () => ({ setAttribute: noop, appendChild: noop, append: (...parts: unknown[]) => made.push(...parts.filter((part) => typeof part === 'string')), addEventListener: noop, set textContent(value: string) { made.push(value) } })
     markElement(marks[0]!, noop, { createElement: element, createElementNS: element } as unknown as Document)
-    expect(made).toEqual(['1', 'from Jul 1, 2027'])
+    expect(made).toEqual(['1', 'from Jul 1, 2027', ' '])
+    // the button is named by the words on it first, so that it can be spoken to
+    expect(marks[0]!.label).toStartWith('1 from Jul 1, 2027')
   })
 })

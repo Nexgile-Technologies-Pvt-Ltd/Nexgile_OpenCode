@@ -188,7 +188,7 @@ describe('the marks in the text', () => {
     w.event('scope.changed')
     await tick(15)
     expect(at.marks()).toEqual(['1'])
-    expect(at.labels()).toEqual(['Requirement 1: Must · Value 4 · M, 3 days. Open the Scope board.'])
+    expect(at.labels()).toEqual(['Must · M: Requirement 1, Must · Value 4 · M, 3 days. Open the Scope board.'])
     now.value = answer([])
     w.event('scope.changed')
     await tick(15)

@@ -24,7 +24,7 @@ export interface SourceMark {
   count: number
   /** RUL-1.2: how many of them have to be looked at; the mark then has a sign and another colour. */
   toCheck: number
-  /** What a screen reader hears: "2 sources of criterion 1.2", and how many are to check. */
+  /** What a screen reader hears: "2 sources of criterion 1.2", and how many are to check. It begins with what the mark shows. */
   label: string
   /** REG-3: one of them is a draft or replaced, or looks like it. */
   doubtful?: boolean
@@ -90,7 +90,8 @@ export function markElement(mark: SourceMark, open: (anchor: string) => void, do
     const from = doc.createElement('span')
     from.className = 'spec-source-mark-from'
     from.textContent = mark.from
-    button.append(from)
+    // the space is for who reads the words of the button, not for the eye: its parts stand apart anyway
+    button.append(' ', from)
   }
   // a click keeps the caret where it was
   button.addEventListener('mousedown', (event) => event.preventDefault())

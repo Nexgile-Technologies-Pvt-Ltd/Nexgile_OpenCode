@@ -76,9 +76,22 @@ function markerButton(id: string, label: string, active: boolean, onOpen: (id: s
   button.addEventListener('mousedown', (e) => e.preventDefault())
   button.addEventListener('click', (e) => {
     e.preventDefault()
-    onOpen(id)
+    // The keyboard is on this very marker; the mouse only ever reaches the topmost of those on one line
+    onOpen(e.detail === 0 ? id : nextOnTheLine(button))
   })
   return button
+}
+
+/**
+ * The markers of all comments on one line lie on each other, because each stands in the margin at its line. So a click
+ * opens the first of them, and one more click the next.
+ */
+export function nextOnTheLine(marker: HTMLElement): string {
+  const top = (one: Element) => one.getBoundingClientRect().top
+  const all = marker.closest('.spec-editor-content')?.querySelectorAll<HTMLElement>('.spec-comment-marker') ?? []
+  const here = [...all].filter((one) => Math.abs(top(one) - top(marker)) < 8)
+  const open = here.findIndex((one) => one.getAttribute('aria-pressed') === 'true')
+  return (here[(open + 1) % here.length] ?? marker).dataset.commentMarker!
 }
 
 /** The anchor of `from..to` in the shared document behind `state`, or null when the editor is not bound to one. */

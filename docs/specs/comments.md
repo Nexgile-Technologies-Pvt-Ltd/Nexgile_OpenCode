@@ -23,7 +23,8 @@ text, and works on an approved document too.
 - Commented text has a light background and a solid line under it, and a small marker sits in the margin where it
   starts, so a comment never shows by colour alone. The open thread's text is drawn stronger.
 - The marker is a button: Tab reaches it, and Enter (or a click) opens its thread in the Comments tab. Screen readers
-  read it as "Comment by <name>. Open the thread."
+  read it as "Comment by <name>. Open the thread." When several comments start on one line, their markers lie on each
+  other: a click opens the first of them, and each further click the next.
 - The highlight follows the words while anyone types before or inside them. Resolved threads show no highlight.
 - When the commented words are deleted, or were a suggestion's new text and the suggestion is rejected, the thread
   says "The text this comment was on was removed" with the words it was on. It stays in the list and can still be resolved. If the words come back (an undo), so does the highlight.
