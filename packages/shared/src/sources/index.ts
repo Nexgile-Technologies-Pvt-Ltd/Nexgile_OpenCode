@@ -71,6 +71,8 @@ export {
   extractTagline,
 } from './storage.ts';
 
+export { headerValueProblem } from './header-value.ts';
+
 // Credential Manager (unified credential operations)
 export {
   SourceCredentialManager,

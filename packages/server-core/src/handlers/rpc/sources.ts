@@ -95,12 +95,16 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     // An empty key would replace the working one and show the source as signed in
     if (typeof credential !== 'string' || !credential.trim()) throw new Error('Enter the key or token to save')
-    const { loadSource, getSourceCredentialManager, markSourceAuthenticated } = await import('@nexgile/shared/sources')
+    const { loadSource, getSourceCredentialManager, headerValueProblem, markSourceAuthenticated } = await import('@nexgile/shared/sources')
 
     const source = loadSource(workspace.rootPath, sourceSlug)
     if (!source) {
       throw new Error(`Source not found: ${sourceSlug}`)
     }
+    // A name and password are encoded, and a key in the address is escaped: those may hold any character
+    const authType = source.config.api?.authType
+    const problem = authType === 'basic' || authType === 'query' ? null : headerValueProblem(credential)
+    if (problem) throw new Error(problem)
 
     // SourceCredentialManager handles credential type resolution
     const credManager = getSourceCredentialManager()

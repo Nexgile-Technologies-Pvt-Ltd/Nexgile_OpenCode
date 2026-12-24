@@ -9,7 +9,7 @@
 import '@nexgile/shared/config/provider-credentials'
 import type { AuthRequest, AuthResult, CredentialAuthRequest } from '@nexgile/shared/agent'
 import { resetManagedAnthropicAuthEnvVars } from '@nexgile/shared/config'
-import { serializeHeaderCredential } from '@nexgile/shared/sources'
+import { headerValueProblem, serializeHeaderCredential } from '@nexgile/shared/sources'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
@@ -242,6 +242,9 @@ export async function handleCredentialInput(
   }
 
   try {
+    const inHeader = request.mode === 'multi-header' ? Object.values(response.headers ?? {}) : request.mode === 'bearer' || request.mode === 'header' ? [response.value ?? ''] : []
+    const problem = inHeader.map(headerValueProblem).find(Boolean)
+    if (problem) throw new Error(problem)
     const credManager = getCredentialManager()
     // The name a source looks its credential up by. The last segment of the path alone is `.nexgile` in every
     // workspace that has its data folder inside its folder, and a key saved under that was never found again.

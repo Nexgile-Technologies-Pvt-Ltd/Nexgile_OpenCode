@@ -20,16 +20,18 @@ async function enterOnCard(rootPath: string, mode: 'bearer' | 'header' | 'basic'
     name: `Search ${mode}`, provider: 'lighthouse', type: 'api',
     api: { baseUrl: 'http://127.0.0.1:9/api/', authType: mode, ...(mode === 'header' ? { headerName: 'X-Key' } : {}) },
   })
+  const events: Array<{ type: string; error?: string }> = []
   const sm = new SessionManager()
   Object.assign(sm as unknown as Record<string, unknown>, {
-    decisionFeatureActive: () => false, persistSession: () => {}, sendEvent: () => {}, sendMessage: async () => {},
+    decisionFeatureActive: () => false, persistSession: () => {}, sendEvent: (event: { type: string; error?: string }) => { events.push(event) }, sendMessage: async () => {},
   })
   const managed = createManagedSession({ id: 's1', name: 's1' }, { id: 'ws-1', name: 'Night', rootPath, createdAt: Date.now() } as never, { messagesLoaded: true })
   managed.pendingAuthRequest = { type: 'credential', requestId: 'cred-1', sessionId: 's1', sourceSlug: source.slug, sourceName: source.name, mode } as AuthRequest
   managed.pendingAuthRequestId = 'cred-1'
   ;(sm as unknown as { sessions: Map<string, unknown> }).sessions.set('s1', managed)
   expect(await sm.respondToCredential('s1', 'cred-1', { type: 'credential', cancelled: false, ...response })).toBe(true)
-  return getSourceCredentialManager().getApiCredential(loadSource(rootPath, source.slug)!)
+  const error = events.find(e => e.type === 'auth_completed')?.error
+  return error ?? getSourceCredentialManager().getApiCredential(loadSource(rootPath, source.slug)!)
 }
 
 it('a key entered on the card is the one the source sends, in either layout of a workspace', async () => {
@@ -39,4 +41,14 @@ it('a key entered on the card is the one the source sends, in either layout of a
     expect(await enterOnCard(root, 'header', { value: 'k2' })).toBe('k2')
     expect(await enterOnCard(root, 'basic', { username: 'night', password: 'p' })).toEqual({ username: 'night', password: 'p' })
   }
+})
+
+it('a key that no header can hold is refused where it was entered, and is not saved', async () => {
+  const root = join(folder, 'late', WORKSPACE_DATA_DIR)
+  const refused = 'Character 7 of this key cannot be sent: a key has no line breaks, curly quotes or letters of other alphabets. Copy it again from where you got it.'
+  expect(await enterOnCard(root, 'bearer', { value: 'token-夜' })).toBe(refused)
+  expect(await enterOnCard(root, 'header', { value: 'token-\u201d' })).toBe(refused)
+  expect(await getSourceCredentialManager().getApiCredential(loadSource(root, 'search-bearer')!)).toBeNull()
+  // A name and password are encoded before they are sent
+  expect(await enterOnCard(root, 'basic', { username: 'nacht', password: '夜' })).toEqual({ username: 'nacht', password: '夜' })
 })

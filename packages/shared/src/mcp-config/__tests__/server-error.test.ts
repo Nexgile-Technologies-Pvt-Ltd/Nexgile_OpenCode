@@ -89,6 +89,8 @@ describe('isSignInError', () => {
     expect(isSignInError('Error POSTing to endpoint (HTTP 401): {"error":"invalid_token"}')).toBe(true)
     expect(isSignInError('Streamable HTTP error: Unauthorized')).toBe(true)
     expect(isSignInError(MCP_AUTH_REQUIRED_ERROR)).toBe(true)
+    // A token saved with a letter no header can hold (#1116): without Authenticate there was no way to enter another
+    expect(isSignInError("Header 'Authorization' has invalid value")).toBe(true)
     expect(isSignInError('spawn npx ENOENT')).toBe(false)
     expect(isSignInError('HTTP 403 Forbidden')).toBe(false)
     expect(isSignInError(undefined)).toBe(false)

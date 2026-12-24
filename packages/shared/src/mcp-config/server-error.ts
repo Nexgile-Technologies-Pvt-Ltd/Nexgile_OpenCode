@@ -20,6 +20,9 @@ export interface ServerErrorSummary {
 /** Added to the words of a server that answers 401 and publishes no sign-in: Authenticate cannot help there. */
 export const NO_SIGN_IN_FOUND = 'No sign-in was found for this server. If it wants a key, add it under "headers" where the server is declared.'
 
+/** A saved token with a character that no header can hold: entering another is the way out. */
+const BAD_TOKEN = "header 'authorization' has invalid value"
+
 export type ServerErrorKey =
   | 'keyNeeded'
   | 'unauthorized'
@@ -89,7 +92,8 @@ const PATTERNS: { key: ServerErrorKey; matches: (text: string) => boolean }[] = 
       text.includes('unauthorized') ||
       text.includes('unauthenticated') ||
       text.includes('authentication required') ||
-      text.includes('missing authorization'),
+      text.includes('missing authorization') ||
+      text.includes(BAD_TOKEN),
   },
   {
     key: 'forbidden',
@@ -183,10 +187,10 @@ export function summariseServerError(error: string | undefined): ServerErrorSumm
 }
 
 /**
- * Only a 401-shaped failure is something signing in can fix; offering Authenticate on every
+ * Only a 401-shaped failure (or a token that cannot be sent) is something signing in can fix; offering Authenticate on every
  * error would send people to a browser that cannot help them.
  */
-const SIGN_IN_MARKERS = ['401', 'unauthorized', 'unauthenticated', 'invalid_token', 'authentication required']
+const SIGN_IN_MARKERS = ['401', 'unauthorized', 'unauthenticated', 'invalid_token', 'authentication required', BAD_TOKEN]
 
 export function isSignInError(error: string | undefined): boolean {
   const text = (error ?? '').toLowerCase()
