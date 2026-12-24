@@ -150,7 +150,7 @@ export async function getSession(this: SessionManager, sessionId: string): Promi
 }
 
 /** Live requests, not transcript guesses: an answered or stopped request cannot be restored. */
-export function pendingSessionInputs(this: SessionManager, sessionId: string): Pick<Session, 'pendingPermissions' | 'pendingUserQuestions'> {
+export function pendingSessionInputs(this: SessionManager, sessionId: string): Pick<Session, 'pendingPermissions' | 'pendingUserQuestions' | 'pendingElicitations'> {
   const pendingPermissions = [...this.pendingPermissionRequests.values()]
     .filter(p => p.sessionId === sessionId && p.request)
     .map(p => p.request!)
@@ -162,6 +162,8 @@ export function pendingSessionInputs(this: SessionManager, sessionId: string): P
   return {
     pendingPermissions,
     pendingUserQuestions: [...this.pendingUserQuestions.values()]
+      .filter(p => p.sessionId === sessionId).map(p => p.request),
+    pendingElicitations: [...this.pendingMcpElicitations.values()]
       .filter(p => p.sessionId === sessionId).map(p => p.request),
   }
 }

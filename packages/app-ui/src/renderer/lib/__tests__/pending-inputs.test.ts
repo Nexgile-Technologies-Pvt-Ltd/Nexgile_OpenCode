@@ -39,4 +39,16 @@ describe('pending approval recovery', () => {
     const recovered = applyPendingInputEvent(state, { type: 'user_question_closed', sessionId: 'child', requestId: 'q', withdrawn: false })
     expect(recovered.questions).toEqual({})
   })
+  test('reload restores the forms of MCP servers; one answered or stopped during the fetch stays away (#1248)', () => {
+    const form = (requestId: string, sessionId = 'child') => ({ requestId, sessionId, server: 'desk', serverName: 'Order desk', message: 'What goes back?', mode: 'form' as const })
+    const state = inputsFromSessions([{ id: 'child', pendingElicitations: [form('one'), form('two')] }, { id: 'other', pendingElicitations: [form('three', 'other')] }])
+    const answered = [
+      { type: 'elicitation_closed', sessionId: 'child', requestId: 'one', withdrawn: false } as SessionEvent,
+      { type: 'elicitation_request', sessionId: 'child', request: form('two') } as SessionEvent,
+      { type: 'elicitation_request', sessionId: 'child', request: form('four') } as SessionEvent,
+    ].reduce(applyPendingInputEvent, state)
+    expect(answered.elicitations.child?.map(r => r.requestId)).toEqual(['two', 'four'])
+    const stopped = applyPendingInputEvent(answered, { type: 'interrupted', sessionId: 'child' } as SessionEvent)
+    expect(Object.keys(stopped.elicitations)).toEqual(['other'])
+  })
 })
