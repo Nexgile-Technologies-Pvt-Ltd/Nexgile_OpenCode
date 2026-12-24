@@ -98,6 +98,7 @@ describe('the answer', () => {
       ],
       right: [2],
       unsaid: [],
+      weaknesses: [],
     })
   })
 
@@ -117,7 +118,7 @@ describe('the answer', () => {
       }),
       input,
     )
-    expect(got).toEqual({ findings: [{ verdict: 'new', section: 'requirements', text: 'New one.', why: '', code: null }], right: [0], unsaid: [1, 2] })
+    expect(got).toEqual({ findings: [{ verdict: 'new', section: 'requirements', text: 'New one.', why: '', code: null }], right: [0], unsaid: [1, 2], weaknesses: [] })
   })
 
   test('lines that are no lines, or too many, are no evidence', () => {

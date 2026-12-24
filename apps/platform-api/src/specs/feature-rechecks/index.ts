@@ -3,6 +3,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { SpecsEventContext } from '../activity.ts'
 import { coverageEnv } from '../design-docs/routes.ts'
+import { weaknessEnv } from '../job-weaknesses.ts'
 import { ruleChecksEnv } from '../rule-checks/service.ts'
 import { codeCheckEnv } from '../rule-evidence/env.ts'
 import { suggestionsEnv } from '../suggestions.ts'
@@ -26,6 +27,7 @@ export const recheckReadEnv = (deps: AppDeps): RecheckReadEnv => ({
   suggestions: suggestionsEnv(deps),
   evidence: codeCheckEnv(deps),
   ruleChecks: ruleChecksEnv(deps),
+  weaknesses: weaknessEnv(deps),
   evidenceOn: (who) => deps.flags.isEnabled('specs.rule_evidence', who),
   flagEnabled: (key, who) => deps.flags.isEnabled(key, who),
 })

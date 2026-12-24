@@ -479,6 +479,34 @@ test('lines count only where they stand in the code: wrong numbers are put right
   expect(rules.find((r) => r.text.startsWith('Nobody'))!.certainty).toMatchObject({ state: 'concluded', reason: 'No code sends a message after a failure.' })
 })
 
+test('a weakness of the code goes to the security contacts alone, and nothing of it stays with the look', async () => {
+  const s = await scene()
+  const weakness = { title: 'Orders are approved for anybody', description: `No sign-in is asked for.\u0007 The ${SECRET} is open.`, kind: 'access_check', severity: 'high', code: [{ path: 'src/checkout/approval.ts', from: 2, to: 8, place: 'approve' }] }
+  const answer = `\`\`\`feature-rules\n${JSON.stringify({ rules: [FOUND.approval], weaknesses: [weakness, { ...weakness, title: 'The key stands in the code', kind: 'a new word', severity: 'very', code: [{ path: 'src/checkout/session.ts' }] }] })}\n\`\`\``
+  const l = await look(s, answer)
+  expect(l).toMatchObject({ state: 'done', errorCode: null })
+  expect(pairs(l).filter((p) => p[1])).toEqual([['001', 'approval', 'code', null]])
+  expect(requests.at(-1)!.prompt).toContain('put that into `weaknesses` of your answer')
+
+  const findings = async (who: Person) => (await app.call(who, 'GET', `${org()}/spec-projects/${s.projectId}/security-findings`)).body.items as Array<{ id: string; title: string; kind: string; severity: string; state: string; reports: number }>
+  const reported = await findings(P.owner)
+  expect(reported.map((f) => [f.title, f.kind, f.severity, f.state, f.reports]).sort()).toEqual([
+    ['Orders are approved for anybody', 'access_check', 'high', 'open', 1],
+    ['The key stands in the code', 'other', 'medium', 'open', 1],
+  ])
+  const one = await app.call(P.owner, 'GET', `${org()}/security-findings/${reported.find((f) => f.kind === 'access_check')!.id}`)
+  expect(one.body).toMatchObject({ description: `No sign-in is asked for.  The ${SECRET} is open.`, evidence: [{ repository: SHOP, path: 'src/checkout/approval.ts', startLine: 2, endLine: 8, place: 'approve' }], reportedFor: { userId: P.editor.userId } })
+
+  // who started the look learns nothing of it, and neither does anybody else who reads it
+  expect(await findings(P.editor)).toEqual([])
+  const kept = JSON.stringify([l, await read(s), await w.t.admin`select result, error_code from agent_jobs where project_id = ${s.projectId}`, await w.t.admin`select data from spec_activity where project_id = ${s.projectId}`])
+  for (const part of [weakness.title, 'The key stands in the code', 'weakness', 'finding']) expect(kept).not.toContain(part)
+
+  // the same again is one entry
+  await look(s, answer)
+  expect((await findings(P.owner)).map((f) => f.reports)).toEqual([2, 2])
+})
+
 test('while the Git host is silent the rules are still compared, by the lines as the agent named them', async () => {
   const s = await scene()
   script = () => all()

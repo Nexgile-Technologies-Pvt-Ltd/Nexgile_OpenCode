@@ -10,6 +10,7 @@
  * - `compareRules` pairs the rules, by their lines of code first and by their words then. The result is the job's report.
  *   Nothing in the document changes: a person takes over what they want. Where a rule that people confirmed is
  *   contradicted, an open point about it is proposed (points.ts).
+ * - A weakness in the code goes to the project's security contacts and into no rule (`../job-weaknesses.ts`).
  */
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
@@ -24,6 +25,7 @@ import { authorizeSpecs } from '../authz.ts'
 import { cutText } from '../feature-rechecks/findings.ts'
 import { suggestionsOf } from '../feature-rechecks/store.ts'
 import { syncFeatureRules } from '../feature-rules.ts'
+import { reportJobWeaknesses } from '../job-weaknesses.ts'
 import { rulesOfFeature, wordingKey } from '../rule-certainty.ts'
 import { checkCodeSources, type CodeOutcome } from '../rule-evidence/check.ts'
 import { projectWritingStandard } from '../templates.ts'
@@ -151,6 +153,8 @@ export function secondLookKind(envOf: () => SecondLookEnv): AgentJobKind {
       if (!env.flagEnabled({ orgId, userId: requestedBy })) return { error: 'feature_disabled', status: 'canceled' }
       const commit = job.baseCommit ?? result.checkout?.commit ?? null
       if (!commit || !COMMIT.test(commit)) return { error: 'turn_failed', detail: 'no_commit' }
+
+      await reportJobWeaknesses(env.weaknesses, job, requestedBy, answer.weaknesses.map((w) => ({ ...w, repository: repository.fullName })))
 
       const pieces = await checkedPieces(env, { orgId, projectId, userId: requestedBy }, repository.fullName, commit, answer.rules.flatMap((r) => r.code))
       const second = answer.rules.map((r) => ({ rule: r, code: r.code.flatMap((c) => pieces.get(c) ?? []) }))

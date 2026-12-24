@@ -11,6 +11,7 @@
  *   rules are right at the commit of now (commits.ts). Not when the difference did not fit into the prompt, the agent could
  *   not judge a rule, a suggestion could not be written or the job failed: the next look compares from the same commit,
  *   unless a person says that the rules are right (`settleFeature`).
+ * - A weakness in the code goes to the project's security contacts and into no suggestion (`../job-weaknesses.ts`).
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { PROJECT_REPOSITORIES_MAX, RECHECK_LIMITS } from '@nexgile/platform-client'
@@ -29,6 +30,7 @@ import { projectRepositories, unreadable, type CoverageEnv } from '../design-doc
 import type { ProjectRepository } from '../design-docs/code-rules.ts'
 import { syncFeatureRules } from '../feature-rules.ts'
 import { reasonOfRefusal } from '../feature-updates.ts'
+import { reportJobWeaknesses, type WeaknessEnv } from '../job-weaknesses.ts'
 import { hostFailure } from '../rule-evidence/check.ts'
 import type { RepoRef } from '../repo-sync/git-host.ts'
 import { commitsOf, writeCommits } from './commits.ts'
@@ -49,6 +51,8 @@ const UNSAID_CHARS = 300
 
 export interface RecheckReadEnv extends CoverageEnv, RecheckEvents, FindingsEnv {
   db: Db
+  /** IMP-10: where a weakness goes that the agent came across. */
+  weaknesses: WeaknessEnv
   logger: Logger
   now: () => number
   flagEnabled: (key: typeof FEATURE_RECHECKS_FLAG | 'specs.agent_drafting', who: { orgId: string; userId?: string }) => boolean
@@ -283,6 +287,7 @@ export function featureRecheckKind(envOf: () => RecheckReadEnv | null): AgentJob
       if (!env || !env.flagEnabled(FEATURE_RECHECKS_FLAG, { orgId: job.orgId })) return { error: 'feature_disabled', status: 'canceled' }
       const { requestedBy } = job
       if (!requestedBy) return { error: 'target_gone', detail: 'requester_deleted' }
+      await reportJobWeaknesses(env.weaknesses, job, requestedBy, reading.weaknesses)
       const { findings, made, error } = await writeFindings(env, {
         job,
         requestedBy,

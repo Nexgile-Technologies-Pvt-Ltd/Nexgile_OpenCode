@@ -69,6 +69,8 @@ different without what only moved. It reads nothing else. It says of each rule t
 One file often holds code of several features. The agent is told which others are read for the same change, so that a new rule
 is suggested in the feature that it is about, and not in each of them.
 
+A weakness in the changed code goes to the project's [security contacts](security-findings.md) and into no suggestion.
+
 Each is a [suggestion](suggestions.md) of its own that a person accepts or rejects. An approved document takes no
 suggestions: what was found is listed beside it.
 

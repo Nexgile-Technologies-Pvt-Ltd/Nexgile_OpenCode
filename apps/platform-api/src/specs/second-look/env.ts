@@ -5,6 +5,7 @@ import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import { personScopeCheck, type PersonScopeCheck } from '../agent-jobs/person-scope.ts'
 import { configuredAgentJobsEnv, registerAgentJobKind, type AgentJobsEnv } from '../agent-jobs/service.ts'
 import type { FindingsEnv } from '../feature-rechecks/findings.ts'
+import { weaknessEnv, type WeaknessEnv } from '../job-weaknesses.ts'
 import { openPointsEnv } from '../open-points/routes.ts'
 import type { OpenPointsEnv } from '../open-points/service.ts'
 import { ruleChecksEnv } from '../rule-checks/service.ts'
@@ -17,6 +18,8 @@ export interface SecondLookEnv extends FindingsEnv {
   db: Db
   jobs: () => AgentJobsEnv
   points: OpenPointsEnv
+  /** IMP-10: where a weakness goes that the agent came across. */
+  weaknesses: WeaknessEnv
   /** BRN-4: what a person may have the agent read. */
   personScope: PersonScopeCheck
   flagEnabled: (who: { orgId: string; userId?: string }) => boolean
@@ -34,6 +37,7 @@ export const secondLookEnv = (deps: AppDeps): SecondLookEnv => ({
   ruleChecks: ruleChecksEnv(deps),
   evidenceOn: (who) => deps.flags.isEnabled('specs.rule_evidence', who),
   points: openPointsEnv(deps),
+  weaknesses: weaknessEnv(deps),
   personScope: personScopeCheck({ db: deps.db, git: deps.git }),
   flagEnabled: (who) => deps.flags.isEnabled(SECOND_LOOK_FLAG, who),
 })

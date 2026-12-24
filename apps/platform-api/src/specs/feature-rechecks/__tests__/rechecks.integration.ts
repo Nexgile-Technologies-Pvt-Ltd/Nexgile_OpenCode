@@ -752,6 +752,24 @@ test('the prompt: what changed and nothing else; findings become suggestions, wi
   expect((await latest(s)).recheck!.items[0]!.findings.map((x) => x.suggestion!.status)).toEqual(['accepted', 'accepted', 'accepted'])
 })
 
+test('a weakness in what changed goes to the security contacts alone, and into no suggestion', async () => {
+  const s = await scene()
+  const path = `${s.dir}/refund.ts`
+  await commit('github', { [path]: code('x') })
+  const f = await aFeature(s, { rules: RULES, links: `#[[folder:${s.dir}]]` })
+  await evidence(f.id, f.ref(1), path, 3)
+  await push('github', { [path]: code('x', 700) })
+  const title = 'Refunds are paid to anybody'
+  script = () => `\`\`\`feature-recheck\n${JSON.stringify({ rules: [{ rule: 1, verdict: 'right' }], weaknesses: [{ title, description: 'Nobody is asked who they are.', kind: 'access_check', severity: 'high', code: [{ path, from: 3, to: 3, place: 'refund' }] }, { title: 'Elsewhere', description: '', kind: 'other', severity: 'low', code: [{ path: 'etc/passwd', from: 1 }] }] })}\n\`\`\``
+  const done = await start(s, await look(s))
+  expect(done.items[0]).toMatchObject({ state: 'done', findings: [] })
+  expect(prompts.at(-1)!.prompt).toContain('put that into `weaknesses` of your answer')
+  const findings = async (who: Person) => (await app.call(who, 'GET', `${org()}/spec-projects/${s.projectId}/security-findings`)).body.items as Array<{ title: string; kind: string; severity: string }>
+  expect((await findings(P.owner)).map((x) => [x.title, x.kind, x.severity])).toEqual([[title, 'access_check', 'high']])
+  expect(await findings(P.viewer)).toEqual([])
+  expect(JSON.stringify([done, await latest(s), await suggestionsOf(f.id), await w.t.admin`select result from agent_jobs where project_id = ${s.projectId}`])).not.toContain(title)
+})
+
 test('the evidence of a rule that is gone from the document counts no more', async () => {
   const s = await scene()
   const at = (name: string) => `${s.dir}/${name}.ts`

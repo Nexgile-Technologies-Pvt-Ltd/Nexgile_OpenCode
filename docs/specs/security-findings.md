@@ -56,8 +56,11 @@ misuse is no weakness, and is treated like anything else.
 - Secrets in the text are masked before it is kept.
 - One answer reports at most 10 new findings, and the agent at most 30 an hour for one person, so that text in the code
   cannot make it fill the list.
-- **Not covered:** the reports of Check against code, of a drift check and of the test agent. These runs have no tool to
-  report with, and their reports are read by the whole project.
+- A [second look at the code](second-look.md) of a feature and the reading of
+  [what changed in it](feature-rechecks.md) have no tools. They are told the same, name a weakness apart from the rules in
+  their answer, and the app takes it to the contacts. What the project reads of such a run does not say that there was one.
+- **Not covered:** the reports of every other agent job, such as Check against code or a drift check, and of the test
+  agent. These runs have no way to report, and their reports are read by the whole project.
 
 ## Working on one
 
@@ -78,7 +81,8 @@ A notification (in the app and by email) says that there is a finding to look at
   ([database.md](../cloud/database.md)); they are in no export ([data-inventory.md](../privacy/data-inventory.md)).
 - `apps/platform-api/src/specs/finding-access.ts` has the rule of who sees one, in SQL (`visibleTo`). **Every read of the
   table for a person goes through it.** `findings.ts` has the changes and the routes, `finding-match.ts` when two reports
-  are one finding.
+  are one finding. `job-weaknesses.ts` reports what an agent job without tools names in its answer
+  (`packages/spec-model/src/job-weaknesses.ts` has the prompt).
 - A change of a finding never uses `recordSpecsEvent`: the activity is the project's. It writes the audit log alone
   (`specs.finding.*`, `specs.findings.listed`, `specs.security_contacts.changed`, [audit-log.md](../cloud/audit-log.md)).
 - The kill switch `specs.security_findings` takes the tool from the agent

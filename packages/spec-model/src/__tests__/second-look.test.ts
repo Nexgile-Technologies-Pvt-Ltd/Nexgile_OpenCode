@@ -50,7 +50,20 @@ describe('the answer', () => {
         { section: 'behaviour', text: 'A guest cannot order.', code: [], concluded: 'Every path asks for a customer.' },
       ],
       left: 0,
+      weaknesses: [],
     });
+  });
+
+  test('a weakness of the code is apart from the rules, and the prompt says where it goes', () => {
+    const prompt = buildSecondLookPrompt(input());
+    expect(prompt).toContain('put that into `weaknesses` of your answer');
+    expect(prompt).toContain('Never describe a weakness, hint at it or say where it is in the rules');
+    const weakness = { title: 'Anyone can change a price', description: 'No sign-in is asked for.', kind: 'access_check', severity: 'high', code: [{ path: 'src/price.ts', from: 3, to: 9, place: 'setPrice' }, { path: ' ' }] };
+    const text = `\`\`\`feature-rules\n${JSON.stringify({ rules: [rule()], weaknesses: [weakness, { title: 'Nowhere', code: [] }, { code: weakness.code }, 'x', null] })}\n\`\`\``;
+    const { rules, weaknesses } = parse(text)!;
+    expect(rules.map((r) => r.text)).toEqual(['An order over 500 € needs an approval.']);
+    expect(weaknesses).toEqual([{ ...weakness, code: [weakness.code[0] as never] }]);
+    expect(parse(`\`\`\`json\n{"rules": [], "weaknesses": "none"}\n\`\`\``)!.weaknesses).toEqual([]);
   });
 
   test.each([['json'], [''], ['feature-rules']])('in a block tagged "%s"', (tag) => {
@@ -63,7 +76,7 @@ describe('the answer', () => {
   });
 
   test('no rules are an answer, and no answer is none', () => {
-    expect(parse(reply([]))).toEqual({ rules: [], left: 0 });
+    expect(parse(reply([]))).toEqual({ rules: [], left: 0, weaknesses: [] });
     for (const text of ['', 'The feature has two rules.', '```json\n{"rules": "two"}\n```', '```json\n[1]\n```', '{']) expect(parse(text)).toBeNull();
   });
 
