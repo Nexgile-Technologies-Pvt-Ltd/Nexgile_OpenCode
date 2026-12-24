@@ -1022,7 +1022,6 @@ describe('tasks.md', () => {
     expect(await boxOf(s.documentId, k2)).toBe('-')
   })
 
-<<<<<<< HEAD
   test('while a suggestion for the plan waits, only its own lines are items, and an item made on the record keeps its title and its line', async () => {
     const s = await aPlan('# Implementation Plan\n')
     const suggested = (parseSpecMarkdown('- [ ] 1. Build the service\n  - _Requirements: 1.1_\n- [ ] 2. Send the messages\n', 'tasks').doc.content ?? []).map((json) => specSchema('tasks').nodeFromJSON(json))
@@ -1045,7 +1044,8 @@ describe('tasks.md', () => {
     expect(await markdown(s.documentId)).toBe(`# Implementation Plan\n\n${lines}`)
     expect(await items()).toEqual(theirs)
     expect((await getItem(first.body.key)).status).not.toBe('canceled')
-=======
+  })
+
   test('items made one after the other get their lines together: a sub-task stays under its parent, and a title changed while the lines are written is not lost', async () => {
     const s = await aPlan()
     await generate(s.planId)
@@ -1092,7 +1092,6 @@ describe('tasks.md', () => {
     await reconcileSpec(env, A, s.planId)
     expect((await linesOf(s.documentId)).filter((t) => t.itemKey === made.body.key)).toHaveLength(1)
     expect((await getItem(made.body.key)).taskRef).toMatchObject({ taskId: '4' })
->>>>>>> f01c65c03 (MCP: Items made one after the other keep their parent and a corrected title in tasks.md; a refusal says which argument; every tool gives a document's own address; a suggestion with a credential is refused (dev223))
   })
 
   test("SPC-06's restore of a tasks.md version without an item's line detaches the item; the other items keep theirs (#476 AC9)", async () => {

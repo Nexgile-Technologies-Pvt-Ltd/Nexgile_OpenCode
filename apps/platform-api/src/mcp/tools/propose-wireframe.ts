@@ -30,7 +30,7 @@ import { agentTurnOf, checkTurnWrite, withTurnWrite } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
 import { checkTurnRules } from '../turn-rules.ts'
 import { defineSpecsTool } from './define.ts'
-import { authorizeAction, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf } from './lookup.ts'
+import { authorizeAction, documentPlaceOf, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf } from './lookup.ts'
 import { quoteForms } from './quote-forms.ts'
 import { changeActorOf, suggestionsEnvOf } from './services.ts'
 
@@ -107,11 +107,7 @@ export const proposeWireframeTool = defineSpecsTool('propose_wireframe', async (
       }
       throw err
     }
-    const rows = await tx.named('mcp.wireframe.document')<{ projectKey: string; specSlug: string | null }>`
-      select p.key as "projectKey", s.slug as "specSlug"
-      from spec_documents d join spec_projects p on p.id = d.project_id and p.org_id = d.org_id left join specs s on s.id = d.spec_id and s.org_id = d.org_id
-      where d.org_id = ${tx.orgId} and d.id = ${doc.id}`
-    const link = rows[0]
+    const link = await documentPlaceOf(tx, doc.id)
     if (!link) return null
     if (input.wireframe === undefined) return { link, wireframe: null }
     const wf = await wireframeOfAttachment(tx, doc.id, input.wireframe)
