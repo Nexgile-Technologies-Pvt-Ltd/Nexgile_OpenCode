@@ -181,6 +181,21 @@ describe('ThreadRunner', () => {
 
   // Found in the app: the skill list points a thread at a shipped skill's SKILL.md, and a thread
   // was refused wcag-audit's as "outside your folders"
+  // The scheduler calls a project by its id, its page by its slug (#1193)
+  it('starts a thread once when it is asked for by both names of the project at the same moment', async () => {
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', ...args], { cwd: folder, stdio: 'pipe' })
+    git('init', '-q')
+    writeFileSync(join(folder, 'a.txt'), 'a')
+    git('add', '.')
+    git('commit', '-qm', 'First')
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['One', 'Two', 'Three', 'Four'])
+    await Promise.all([runner.schedule('ws', project.id), runner.schedule('ws', project.slug), runner.schedule('ws', project.id)])
+    expect(sessions.created.map(s => s.name)).toEqual(['One', 'Two', 'Three'])
+    expect(states(project.slug)).toEqual({ One: 'working', Two: 'working', Three: 'working', Four: 'queued' })
+    expect(reports).toEqual([])
+  }, 30_000)
+
   it('lets a thread read the skills the app ships', () => {
     const shipped = join(dir, 'app', 'resources', 'skills')
     mkdirSync(join(shipped, 'wcag-audit'), { recursive: true })

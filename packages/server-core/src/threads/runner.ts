@@ -499,10 +499,11 @@ export class ThreadRunner {
 
   /**
    * Starts the project's Queued threads while it has free places. Calls for one project run one
-   * after another, so two never take the same place.
+   * after another, so two never take the same place or start the same thread, by whichever of its
+   * two names the project is called: the page says its slug, the scheduler its id.
    */
   schedule(workspaceId: string, projectIdOrSlug: string): Promise<void> {
-    const key = `${workspaceId}:${projectIdOrSlug}`
+    const key = `${workspaceId}:${this.projectId(workspaceId, projectIdOrSlug)}`
     const previous = this.scheduling.get(key) ?? Promise.resolve()
     const next = previous.then(() => this.fill(workspaceId, projectIdOrSlug)).catch((error: unknown) => {
       this.host.log?.warn(`[threads] could not start threads: ${error instanceof Error ? error.message : String(error)}`)
@@ -510,6 +511,14 @@ export class ThreadRunner {
     this.scheduling.set(key, next)
     void next.finally(() => { if (this.scheduling.get(key) === next) this.scheduling.delete(key) })
     return next
+  }
+
+  private projectId(workspaceId: string, projectIdOrSlug: string): string {
+    try {
+      return this.resolve(workspaceId, projectIdOrSlug).config.id
+    } catch {
+      return projectIdOrSlug // deleted meanwhile: `fill` finds nothing to start
+    }
   }
 
   /**
