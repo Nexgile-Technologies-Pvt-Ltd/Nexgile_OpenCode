@@ -1,7 +1,8 @@
 /** Brings up, on one machine, everything a test with an open-source repository needs, and takes it down again. */
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, openSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { exec } from '../cloud-dev/exec.ts'
 import { stackPaths } from '../cloud-dev/paths.ts'
@@ -13,6 +14,8 @@ const IMAGE = process.env.RUNNER_IMAGE || 'nexgile/cloud-runner:dev'
 const PID_FILE = join(DATA_DIR, 'oss-harness', 'recorder.pid')
 const RECORDER_LOG = join(DATA_DIR, 'logs', 'oss-harness.log')
 const FREE_GB = 20
+/** In a cloud session: the public roots and the certificates of the proxies that open its HTTPS connections. */
+const PROXY_CA_BUNDLE = join(homedir(), '.ccr', 'ca-bundle.crt')
 
 /** What a runner image is made of: when none of it changed since the image's commit, the image is still right. */
 const IMAGE_SOURCES = ['apps/cloud-runner', 'packages', 'infra/runner', 'infra/Dockerfile.runner', 'bun.lock', 'patches']
@@ -62,13 +65,48 @@ export function imageBuildEnv(env: Readonly<Record<string, string | undefined>>,
   return { ...(env.NXGRAPH_VERSION ? {} : { NXGRAPH_VERSION: 'repository' }), ...(!env.RUNNER_BUILD_CA_FILE && proxyCa ? { RUNNER_BUILD_CA_FILE: proxyCa } : {}) }
 }
 
+const PROXY_CA_LABEL = 'nexgile.harness.proxy-ca'
+
+/**
+ * One more layer on the runner image, for a cloud session only: a proxy opens every HTTPS connection of its containers
+ * and signs it with a certificate of its own, so without that certificate a workspace here can download nothing, neither
+ * a package nor a tool, where a real one can.
+ */
+export const proxyCaDockerfile = (image: string, caHash: string): string => `FROM ${image}
+USER 0:0
+COPY proxy-ca.crt /tmp/proxy-ca.crt
+RUN cat /tmp/proxy-ca.crt >> /etc/ssl/certs/ca-certificates.crt && rm /tmp/proxy-ca.crt
+ENV NODE_USE_SYSTEM_CA=1
+LABEL ${PROXY_CA_LABEL}=${caHash}
+USER 10001:10001
+`
+
+function trustProxyCa(): void {
+  const file = PROXY_CA_BUNDLE
+  if (!existsSync(file)) return
+  const ca = readFileSync(file)
+  const caHash = createHash('sha256').update(ca).digest('hex')
+  const has = spawnSync('docker', ['image', 'inspect', IMAGE, '--format', `{{index .Config.Labels "${PROXY_CA_LABEL}"}}`], { encoding: 'utf8' })
+  if (has.stdout?.trim() === caHash) return
+  say("adding this session's proxy certificate to the runner image")
+  const folder = mkdtempSync(join(tmpdir(), 'oss-harness-ca-'))
+  try {
+    writeFileSync(join(folder, 'proxy-ca.crt'), ca)
+    writeFileSync(join(folder, 'Dockerfile'), proxyCaDockerfile(IMAGE, caHash))
+    shown('docker', ['build', '--quiet', '--tag', IMAGE, folder])
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+}
+
 function ensureImage(): void {
-  if (imageCommit()) return
-  say(`building the runner image ${IMAGE} (about 5 minutes)`)
-  const proxyCa = join(homedir(), '.ccr', 'ca-bundle.crt')
-  shown('bash', ['infra/runner/build-image.sh'], imageBuildEnv(process.env, existsSync(proxyCa) ? proxyCa : null))
-  // About 15 GB that a cloud session's disk cannot spare
-  quiet('docker', ['builder', 'prune', '--force'])
+  if (!imageCommit()) {
+    say(`building the runner image ${IMAGE} (about 5 minutes)`)
+    shown('bash', ['infra/runner/build-image.sh'], imageBuildEnv(process.env, existsSync(PROXY_CA_BUNDLE) ? PROXY_CA_BUNDLE : null))
+    // About 15 GB that a cloud session's disk cannot spare
+    quiet('docker', ['builder', 'prune', '--force'])
+  }
+  trustProxyCa()
 }
 
 const alive = (pid: number | null): pid is number => {

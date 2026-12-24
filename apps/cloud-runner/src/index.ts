@@ -506,7 +506,7 @@ const [
   { installRunnerCredentials },
   { setExtraCommandEnv },
   { CLAUDE_AUTH_ENV_KEYS },
-  { MANAGED_ANTHROPIC_AUTH_ENV_KEYS, setConfigFolderTrustRule, getThreadsSettings },
+  { MANAGED_ANTHROPIC_AUTH_ENV_KEYS, setConfigFolderTrustRule, setHostFolderTrustRule, getThreadsSettings },
   { createWorkspaceSecrets, fetchInitialSecrets },
   { startHeartbeat },
   githubHostHooks,
@@ -515,6 +515,7 @@ const [
   { setTrustService },
   { pushCloudWorkspaceStatus },
   { worktreeTrustRule },
+  { workspaceRootTrustRule },
   { createHeadlessBrowserHost },
   { createRunnerPortRouter },
   { createRunnerSealedPages, installRunnerArtifactHosts, setRunnerSealedPages },
@@ -558,6 +559,7 @@ const [
   import('./trust/channels.ts'),
   import('./github/cloud-workspace.ts'),
   import('./trust/worktree-trust.ts'),
+  import('./trust/workspace-root-trust.ts'),
   import('./browser.ts'),
   import('./dev-server-ports.ts'),
   import('./artifacts.ts'),
@@ -819,6 +821,8 @@ const trust = new TrustService({
   },
 })
 setTrustService(trust)
+// The folder that holds the checkouts, where a chat starts when there are several, is trusted while all of them are.
+setHostFolderTrustRule(workspaceRootTrustRule(cfg.workspaceRoot, () => github?.checkouts.connected() ?? []))
 github?.setTrust({ decorate: status => trust.decorate(status), afterSync: () => trust.refreshChanges() })
 {
   const { untrusted } = await trust.reconcile()

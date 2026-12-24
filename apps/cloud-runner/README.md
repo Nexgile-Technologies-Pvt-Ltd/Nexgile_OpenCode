@@ -1052,6 +1052,11 @@ installs `setConfigFolderTrustRule` (`src/trust/worktree-trust.ts`): a worktree 
 Git links it to (both ways) is. So untrusting reaches the worktrees too, and a thread resumed after an untrust works
 untrusted (its commands ask).
 
+**The workspace root follows all of them.** A chat of a workspace with several repositories starts in the folder that
+holds them, which cannot be trusted itself. `setHostFolderTrustRule` (`src/trust/workspace-root-trust.ts`) makes that one
+folder, not what is below it, trusted while every connected repository is: its commands ask only until the last
+repository is trusted, and again once one is not.
+
 **Changes since trust.** After each sync (RUN-03's fetch), for each trusted checkout, the files in the folders above that
 differ between the trusted commit and HEAD or the fetched `origin/<default branch>` (`git diff --name-only --no-renames`)
 are its `changedSinceTrust`, in the summary and in each repository of the status. A new non-empty list is pushed and

@@ -7,7 +7,7 @@ import { ROUTES } from '../../packages/platform-client/src/routes.ts'
 import { SPEC_PROJECT_KEY_PATTERN } from '../../packages/platform-client/src/schemas/specs.ts'
 import { countLine, coverageByGroup, emptyCoverage, personChannels, personRoutes, readJson, troubleIn } from '../oss-harness/coverage.ts'
 import { FEATURE_GROUPS, groupOfChannel, groupOfRoute, OPERATOR_PAGES, pageFile, pagesFor } from '../oss-harness/features.ts'
-import { imageBuildEnv, stackStep } from '../oss-harness/machine.ts'
+import { imageBuildEnv, proxyCaDockerfile, stackStep } from '../oss-harness/machine.ts'
 import { addUsage, MODELS, modelServer, newLines, upstreamBody, usageIn, type Spent } from '../oss-harness/recorder.ts'
 import { ASSIGNMENTS, assignmentOf, DEVS, projectKeys } from '../oss-harness/repositories.ts'
 import { allCoverage, readResults, recordPage, recordUnreachable, remaining, report, RESULTS_DIR, withCoverage, type Results } from '../oss-harness/results.ts'
@@ -241,6 +241,13 @@ describe('the runner image', () => {
   it('trusts the proxy of a cloud session, unless another certificate file is named', () => {
     expect(imageBuildEnv({}, '/root/ca.crt').RUNNER_BUILD_CA_FILE).toBe('/root/ca.crt')
     expect(imageBuildEnv({ RUNNER_BUILD_CA_FILE: '/own.pem' }, '/root/ca.crt').RUNNER_BUILD_CA_FILE).toBeUndefined()
+  })
+
+  it('gets the proxy of a cloud session added for the workspaces too, and runs as the same user as before', () => {
+    const lines = proxyCaDockerfile('nexgile/cloud-runner:dev', 'abc').trim().split('\n')
+    expect(lines[0]).toBe('FROM nexgile/cloud-runner:dev')
+    expect(lines).toContain('LABEL nexgile.harness.proxy-ca=abc')
+    expect(lines.at(-1)).toBe('USER 10001:10001')
   })
 })
 

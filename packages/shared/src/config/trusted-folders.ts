@@ -141,6 +141,16 @@ export function setConfigFolderTrustRule(rule: ((target: string) => boolean) | n
 }
 
 /**
+ * A host's rule for a folder that is on no list and that nobody can put on it: the cloud runner's workspace root, which
+ * holds the checkouts and takes its trust from them. It can only add trust to the folder it names.
+ */
+let hostFolderRule: ((target: string) => boolean) | null = null;
+
+export function setHostFolderTrustRule(rule: ((target: string) => boolean) | null): void {
+  hostFolderRule = rule;
+}
+
+/**
  * Whether a folder is trusted: inside a trusted folder, or one of the app's own
  * folders. No folder (null/undefined/empty) means the session's own folder: trusted.
  */
@@ -148,5 +158,5 @@ export function isFolderTrusted(path: string | null | undefined): boolean {
   if (!path) return true;
   const target = normalizeFolderPath(path);
   if (isPathInside(normalizeFolderPath(resolveConfigDir()), target)) return configFolderRule ? configFolderRule(target) : true;
-  return listTrustedFolders().some(f => isPathInside(normalizeFolderPath(f.path), target));
+  return listTrustedFolders().some(f => isPathInside(normalizeFolderPath(f.path), target)) || (hostFolderRule?.(target) ?? false);
 }
