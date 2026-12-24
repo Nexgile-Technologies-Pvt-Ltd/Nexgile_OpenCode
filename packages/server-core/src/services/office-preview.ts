@@ -5,10 +5,11 @@
  *
  * The conversion runs here, in-process, from the file's own XML (Office files are zip archives
  * of XML parts), so it needs nothing installed, starts no process and makes no network call.
- * It keeps what a reader needs: a document's headings, paragraphs, lists, emphasis and tables;
- * a workbook's sheets as grids with each formula's last computed value, dates and money as Excel
- * shows them; a deck's slides in order with their titles, text and tables. Results are cached by
- * the file's sha256.
+ * It keeps what a reader needs: a document's headings, paragraphs, lists, emphasis, tables, text
+ * boxes, notes and pictures; a workbook's sheets as grids with each formula's last computed value,
+ * dates and money as Excel shows them; a deck's slides in order with their titles, text, tables and
+ * pictures. What it cannot draw (a chart, a diagram, a picture in Office's own format) it names.
+ * Results are cached by the file's sha256.
  */
 
 import { createHash } from 'crypto'
@@ -105,13 +106,13 @@ export function convertOfficeBytes(
     }
   }
   try {
-    if (format === 'docx') return { format, parts: 1, html: page(title, docxBody(part)) }
+    if (format === 'docx') return { format, parts: 1, html: page(title, docxBody(part, picturesOf(files))) }
     if (format === 'xlsx') {
       const styles = files['xl/styles.xml']
       const { body, sheets } = xlsxBody(part, cellFormats(styles ? strFromU8(styles) : ''))
       return { format, parts: sheets, html: page(title, body) }
     }
-    const { body, slides } = pptxBody(part)
+    const { body, slides } = pptxBody(part, picturesOf(files))
     return { format, parts: slides, html: page(title, body) }
   } catch (err) {
     if (err instanceof OfficePreviewError) throw err
@@ -221,6 +222,11 @@ h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 1.4em 0 0.5em; font-weight: 
 h1 { font-size: 1.8em; } h2 { font-size: 1.4em; } h3 { font-size: 1.2em; } h4, h5, h6 { font-size: 1em; }
 p { margin: 0 0 0.8em; }
 ul, ol { margin: 0 0 0.8em; padding-left: 1.6em; }
+li > ul, li > ol { margin-bottom: 0; }
+img { max-width: 100%; height: auto; vertical-align: middle; }
+hr { border: 0; border-top: 1px solid #d0d7de; margin: 24px 0 12px; }
+.box { border: 1px solid #d0d7de; border-radius: 4px; padding: 8px 12px; margin: 0 0 0.8em; }
+.box > :last-child { margin-bottom: 0; }
 table { border-collapse: collapse; margin: 0 0 1em; font-size: 14px; }
 th, td { border: 1px solid #d0d7de; padding: 4px 8px; vertical-align: top; text-align: left; }
 th { background: #f6f8fa; font-weight: 600; }
@@ -230,10 +236,11 @@ th { background: #f6f8fa; font-weight: 600; }
 .sheet td.n { text-align: right; }
 .note { color: #57606a; font-size: 13px; }
 .deck { display: flex; flex-direction: column; gap: 24px; }
-.slide { position: relative; aspect-ratio: 16 / 9; width: 100%; border: 1px solid #d0d7de; border-radius: 8px; padding: 5% 6%; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.slide { position: relative; aspect-ratio: 16 / 9; width: 100%; border: 1px solid #d0d7de; border-radius: 8px; padding: 5% 6%; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
 .slide h2 { margin-top: 0; font-size: 1.6em; }
 .slide .num { position: absolute; right: 14px; bottom: 10px; color: #57606a; font-size: 12px; }
 .slide p { margin: 0 0 0.4em; }
+.slide img { max-height: 360px; margin: 0 12px 0.4em 0; }
 .empty { color: #57606a; font-style: italic; }
 `
 
@@ -242,95 +249,289 @@ function page(title: string, body: string): string {
 }
 
 // ---------------------------------------------------------------------------
+// Pictures
+// ---------------------------------------------------------------------------
+
+/** What a browser draws; Office's own drawing formats (EMF, WMF) are named instead. */
+const PICTURE_TYPES: Record<string, string> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml',
+}
+
+/** All pictures of one preview together: the page goes to the reader as one message. */
+export const OFFICE_PREVIEW_MAX_PICTURE_BYTES = 6 * 1024 * 1024
+
+const leftOut = (what: string) => `<span class="note">[${what} that this preview does not show]</span>`
+
+interface Pictures {
+  /** The picture a drawing names, by its part's relationships. */
+  show(rels: ReadonlyMap<string, string>, id: string | undefined, description: string): string
+}
+
+function picturesOf(files: Record<string, Uint8Array>): Pictures {
+  let left = OFFICE_PREVIEW_MAX_PICTURE_BYTES
+  return {
+    show(rels, id, description) {
+      const name = rels.get(id ?? '') ?? ''
+      const data = files[name]
+      const type = PICTURE_TYPES[name.toLowerCase().split('.').pop() ?? '']
+      if (!data || !type || data.length > left) return leftOut(description ? `A picture (${escapeHtml(description)})` : 'A picture')
+      left -= data.length
+      return `<img src="data:${type};base64,${Buffer.from(data).toString('base64')}" alt="${escapeHtml(description)}">`
+    },
+  }
+}
+
+/** What a drawing holds besides pictures and text: named, so that nobody takes the preview for the whole file. */
+function chartsIn(node: XmlNode): string {
+  const charts = descendants(node, 'c:chart').length + descendants(node, 'cx:chart').length
+  const diagrams = descendants(node, 'dgm:relIds').length
+  return leftOut('A chart').repeat(charts) + leftOut('A diagram').repeat(diagrams)
+}
+
+// ---------------------------------------------------------------------------
 // Word (.docx)
 // ---------------------------------------------------------------------------
 
-function docxBody(part: (name: string) => XmlNode | null): string {
+/** What the document's body needs from its other parts. */
+interface WordFile {
+  styleNames: Map<string, string>
+  /** The list a style puts its paragraphs in (List Bullet, List Number). */
+  styleLists: Map<string, ListPlace>
+  /** Numbering id → its levels. */
+  lists: Map<string, Map<number, ListLevel>>
+  /** The last number given, by numbering id and level: a list goes on after a paragraph between its lines. */
+  counted: Map<string, number[]>
+  picture(id: string | undefined, description: string): string
+  /** The numbers of the notes met so far, by their part and id. */
+  notes: Map<string, number>
+}
+
+interface ListPlace { numId: string; level: number }
+interface ListLevel { format: string; start: number }
+interface ListItem { level: number; format: string; number: number; html: string }
+
+/** The kinds of number HTML can count with; any other one is shown as 1, 2, 3. */
+const NUMBER_TYPES: Record<string, string> = { lowerLetter: 'a', upperLetter: 'A', lowerRoman: 'i', upperRoman: 'I' }
+
+/** Elements that only wrap content: a content control (Word's cover pages and tables of contents), a tracked insertion. */
+const WORD_WRAPPERS = new Set(['w:hyperlink', 'w:ins', 'w:moveTo', 'w:smartTag', 'w:sdt', 'w:sdtContent', 'w:fldSimple', 'w:customXml', 'w:dir', 'w:bdo'])
+
+const listPlace = (pPr: XmlNode | undefined): ListPlace | undefined => {
+  const numId = path(pPr, 'w:numPr', 'w:numId')?.attrs['w:val']
+  return numId === undefined ? undefined : { numId, level: Number(path(pPr, 'w:numPr', 'w:ilvl')?.attrs['w:val'] ?? 0) }
+}
+
+function docxBody(part: (name: string) => XmlNode | null, pictures: Pictures): string {
   const doc = part('word/document.xml')
   const body = path(doc, 'w:document', 'w:body')
   if (!body) throw new OfficePreviewError('unreadable', 'The document has no body')
-  const styleNames = new Map<string, string>()
+  const rels = relationships(part, 'word/_rels/document.xml.rels', 'word')
+  const word: WordFile = {
+    styleNames: new Map(), styleLists: new Map(), lists: wordLists(part('word/numbering.xml')), counted: new Map(), notes: new Map(),
+    picture: (id, description) => pictures.show(rels, id, description),
+  }
   for (const style of descendants(part('word/styles.xml'), 'w:style')) {
     const id = style.attrs['w:styleId']
     const name = child(style, 'w:name')?.attrs['w:val']
-    if (id && name) styleNames.set(id, name.toLowerCase())
+    if (id && name) word.styleNames.set(id, name.toLowerCase())
+    const list = listPlace(child(style, 'w:pPr'))
+    if (id && list) word.styleLists.set(id, list)
   }
-  const out: string[] = []
-  let list: string[] = []
-  const flushList = () => {
-    if (list.length) out.push(`<ul>${list.join('')}</ul>`)
-    list = []
-  }
-  for (const block of body.children) {
-    if (block.name === 'w:p') {
-      const { tag, html, isList } = docxParagraph(block, styleNames)
-      if (isList) {
-        list.push(`<li>${html}</li>`)
-        continue
-      }
-      flushList()
-      if (html || tag !== 'p') out.push(`<${tag}>${html}</${tag}>`)
-    } else if (block.name === 'w:tbl') {
-      flushList()
-      out.push(docxTable(block, styleNames))
-    }
-  }
-  flushList()
-  return out.length ? out.join('\n') : '<p class="empty">This document is empty.</p>'
+  const html = docxBlocks(body, word)
+  return html ? html + docxNotes(part, word) : '<p class="empty">This document is empty.</p>'
 }
 
-function docxParagraph(p: XmlNode, styleNames: Map<string, string>): { tag: string; html: string; isList: boolean } {
+function wordLists(numbering: XmlNode | null): Map<string, Map<number, ListLevel>> {
+  const kinds = new Map(descendants(numbering, 'w:abstractNum').map(kind => [
+    kind.attrs['w:abstractNumId'] ?? '',
+    new Map(children(kind, 'w:lvl').map(level => [Number(level.attrs['w:ilvl'] ?? 0), {
+      format: child(level, 'w:numFmt')?.attrs['w:val'] ?? 'decimal',
+      start: Number(child(level, 'w:start')?.attrs['w:val'] ?? 1),
+    }])),
+  ]))
+  return new Map(descendants(numbering, 'w:num').map(num => [
+    num.attrs['w:numId'] ?? '', kinds.get(child(num, 'w:abstractNumId')?.attrs['w:val'] ?? '') ?? new Map(),
+  ]))
+}
+
+/** The paragraphs and tables under `node`, in order, also those in a wrapper. */
+function wordBlocks(node: XmlNode): XmlNode[] {
+  return node.children.flatMap(c => c.name === 'w:p' || c.name === 'w:tbl' ? [c] : WORD_WRAPPERS.has(c.name) ? wordBlocks(c) : [])
+}
+
+function docxBlocks(node: XmlNode, word: WordFile): string {
+  const out: string[] = []
+  let items: ListItem[] = []
+  const flushList = () => {
+    if (items.length) out.push(listHtml(items))
+    items = []
+  }
+  for (const block of wordBlocks(node)) {
+    if (block.name === 'w:tbl') {
+      flushList()
+      out.push(docxTable(block, word))
+      continue
+    }
+    const { tag, html, boxes, item } = docxParagraph(block, word)
+    if (item) {
+      items.push({ ...item, html: html + boxes })
+      continue
+    }
+    if (!html && !boxes && tag === 'p') continue
+    flushList()
+    if (html || tag !== 'p') out.push(`<${tag}>${html}</${tag}>`)
+    if (boxes) out.push(boxes)
+  }
+  flushList()
+  return out.join('\n')
+}
+
+/** Lines of a list, each deeper level inside the line above it. */
+function listHtml(items: readonly ListItem[]): string {
+  let at = 0
+  const list = (): string => {
+    const { level, format, number } = items[at]!
+    let lines = ''
+    while (at < items.length && items[at]!.level === level && items[at]!.format === format) {
+      let line = items[at++]!.html
+      while (at < items.length && items[at]!.level > level) line += list()
+      lines += `<li>${line}</li>`
+    }
+    if (format === 'bullet') return `<ul>${lines}</ul>`
+    const type = NUMBER_TYPES[format]
+    return `<ol${type ? ` type="${type}"` : ''}${number === 1 ? '' : ` start="${number}"`}>${lines}</ol>`
+  }
+  let html = ''
+  while (at < items.length) html += list()
+  return html
+}
+
+function docxParagraph(p: XmlNode, word: WordFile): { tag: string; html: string; boxes: string; item?: Omit<ListItem, 'html'> } {
   const pPr = child(p, 'w:pPr')
   const styleId = child(pPr, 'w:pStyle')?.attrs['w:val'] ?? ''
-  const styleName = styleNames.get(styleId) ?? styleId.toLowerCase()
+  const styleName = word.styleNames.get(styleId) ?? styleId.toLowerCase()
   let tag = 'p'
   const heading = /^heading\s*([1-6])$/.exec(styleName)
   if (heading) tag = `h${heading[1]}`
   else if (styleName === 'title') tag = 'h1'
   else if (styleName === 'subtitle') tag = 'h2'
-  const isList = Boolean(child(pPr, 'w:numPr')) || /^list (bullet|number|paragraph)/.test(styleName)
-  return { tag, html: docxRuns(p), isList: isList && tag === 'p' }
+  const boxes: string[] = []
+  const html = docxRuns(p, word, boxes)
+  const item = tag === 'p' ? listItem(listPlace(pPr) ?? word.styleLists.get(styleId), styleName, word) : undefined
+  return { tag, html, boxes: boxes.join(''), ...(item ? { item } : {}) }
 }
 
-function docxRuns(node: XmlNode): string {
+/** Where a paragraph stands in its list, or undefined for one in none. */
+function listItem(place: ListPlace | undefined, styleName: string, word: WordFile): Omit<ListItem, 'html'> | undefined {
+  // Numbering id 0 takes a paragraph out of the list its style puts it in
+  if (place?.numId === '0') return undefined
+  const byName = /^list (bullet|number)/.exec(styleName)?.[1]
+  if (!place && !byName) return undefined
+  const { numId, level } = place ?? { numId: styleName, level: 0 }
+  const { format, start } = word.lists.get(numId)?.get(level) ?? { format: byName === 'number' ? 'decimal' : 'bullet', start: 1 }
+  if (format === 'none') return undefined
+  const counted = word.counted.get(numId) ?? []
+  const number = counted[level] === undefined ? start : counted[level]! + 1
+  // A line begins the levels under it anew
+  word.counted.set(numId, [...counted.slice(0, level), number])
+  return { level, format, number }
+}
+
+/** The text of a paragraph's runs. The text boxes in it go to `boxes`: they are paragraphs of their own. */
+function docxRuns(node: XmlNode, word: WordFile, boxes: string[]): string {
   let html = ''
   for (const c of node.children) {
-    if (c.name === 'w:r') {
-      const rPr = child(c, 'w:rPr')
-      let text = ''
-      for (const piece of c.children) {
-        if (piece.name === 'w:t') text += escapeHtml(piece.text)
-        else if (piece.name === 'w:tab') text += '&emsp;'
-        else if (piece.name === 'w:br' || piece.name === 'w:cr') text += '<br>'
-      }
-      if (!text) continue
-      const on = (name: string) => {
-        const flag = child(rPr, name)
-        return Boolean(flag) && flag!.attrs['w:val'] !== '0' && flag!.attrs['w:val'] !== 'false'
-      }
-      if (on('w:b')) text = `<strong>${text}</strong>`
-      if (on('w:i')) text = `<em>${text}</em>`
-      if (child(rPr, 'w:u') && child(rPr, 'w:u')!.attrs['w:val'] !== 'none') text = `<u>${text}</u>`
-      if (on('w:strike')) text = `<s>${text}</s>`
-      html += text
-    } else if (c.name === 'w:hyperlink' || c.name === 'w:ins' || c.name === 'w:smartTag' || c.name === 'w:sdt' || c.name === 'w:sdtContent' || c.name === 'w:fldSimple') {
-      html += docxRuns(c)
-    }
+    if (c.name === 'w:r') html += docxRun(c, word, boxes)
+    else if (c.name === 'm:oMath' || c.name === 'm:oMathPara') html += escapeHtml(descendants(c, 'm:t').map(t => t.text).join(''))
+    else if (WORD_WRAPPERS.has(c.name)) html += docxRuns(c, word, boxes)
   }
   return html
 }
 
-function docxTable(tbl: XmlNode, styleNames: Map<string, string>): string {
-  const rows = children(tbl, 'w:tr').map((tr, rowIndex) => {
-    const cells = children(tr, 'w:tc').map(tc => {
+function docxRun(run: XmlNode, word: WordFile, boxes: string[]): string {
+  const rPr = child(run, 'w:rPr')
+  let text = ''
+  let drawn = ''
+  for (const written of run.children) {
+    // The same drawing twice, for newer and for older versions of Word: the first is taken
+    const piece = written.name === 'mc:AlternateContent' ? (child(written, 'mc:Choice') ?? child(written, 'mc:Fallback'))?.children[0] : written
+    if (!piece) continue
+    if (piece.name === 'w:t') text += escapeHtml(piece.text)
+    else if (piece.name === 'w:tab') text += '&emsp;'
+    else if (piece.name === 'w:noBreakHyphen') text += '&#8209;'
+    // The preview has no pages, so the end of one is no empty line
+    else if ((piece.name === 'w:br' && piece.attrs['w:type'] !== 'page') || piece.name === 'w:cr') text += '<br>'
+    else if (piece.name === 'w:footnoteReference' || piece.name === 'w:endnoteReference') {
+      const key = `${piece.name === 'w:footnoteReference' ? 'footnote' : 'endnote'} ${piece.attrs['w:id'] ?? ''}`
+      if (!word.notes.has(key)) word.notes.set(key, word.notes.size + 1)
+      text += `<sup>${word.notes.get(key)}</sup>`
+    } else if (piece.name === 'w:drawing' || piece.name === 'w:pict' || piece.name === 'w:object') drawn += docxDrawing(piece, word, boxes)
+  }
+  if (!text) return drawn
+  const on = (name: string) => {
+    const flag = child(rPr, name)
+    return Boolean(flag) && flag!.attrs['w:val'] !== '0' && flag!.attrs['w:val'] !== 'false'
+  }
+  if (on('w:b')) text = `<strong>${text}</strong>`
+  if (on('w:i')) text = `<em>${text}</em>`
+  if (child(rPr, 'w:u') && child(rPr, 'w:u')!.attrs['w:val'] !== 'none') text = `<u>${text}</u>`
+  if (on('w:strike')) text = `<s>${text}</s>`
+  return text + drawn
+}
+
+/** A drawing: its pictures (in the line), and the text of its boxes and shapes (after the paragraph). */
+function docxDrawing(drawing: XmlNode, word: WordFile, boxes: string[]): string {
+  const description = descendants(drawing, 'wp:docPr')[0]?.attrs.descr ?? ''
+  let html = ''
+  const walk = (node: XmlNode) => {
+    for (const c of node.children) {
+      if (c.name === 'w:txbxContent') {
+        const inner = docxBlocks(c, word)
+        if (inner) boxes.push(`<div class="box">${inner}</div>`)
+      } else if (c.name === 'a:blip') html += word.picture(c.attrs['r:embed'] ?? c.attrs['r:link'], description)
+      else if (c.name === 'v:imagedata') html += word.picture(c.attrs['r:id'], c.attrs['o:title'] ?? '')
+      else if (c.name === 'mc:AlternateContent') {
+        const taken = child(c, 'mc:Choice') ?? child(c, 'mc:Fallback')
+        if (taken) walk(taken)
+      } else walk(c)
+    }
+  }
+  walk(drawing)
+  return html + chartsIn(drawing)
+}
+
+/** The footnotes and endnotes the text refers to, in the order of their numbers. */
+function docxNotes(part: (name: string) => XmlNode | null, word: WordFile): string {
+  if (word.notes.size === 0) return ''
+  const texts = new Map<string, XmlNode>(['footnote', 'endnote'].flatMap(kind =>
+    descendants(part(`word/${kind}s.xml`), `w:${kind}`).map(note => [`${kind} ${note.attrs['w:id'] ?? ''}`, note] as const)))
+  // A note's own pictures and notes are not looked up: their ids belong to its part
+  const own: WordFile = { ...word, notes: new Map(), picture: () => leftOut('A picture') }
+  const lines = [...word.notes.keys()].map(key => {
+    const note = texts.get(key)
+    return `<li>${note ? wordBlocks(note).map(p => p.name === 'w:p' ? docxRuns(p, own, []) : docxTable(p, own)).filter(Boolean).join('<br>') : ''}</li>`
+  })
+  return `\n<hr><ol class="note">${lines.join('')}</ol>`
+}
+
+function docxTable(tbl: XmlNode, word: WordFile): string {
+  const rows = children(tbl, 'w:tr').map(tr => {
+    const heads = Boolean(path(tr, 'w:trPr', 'w:tblHeader'))
+    const cells = tr.children.flatMap(c => c.name === 'w:sdt' ? children(child(c, 'w:sdtContent'), 'w:tc') : c.name === 'w:tc' ? [c] : []).map(tc => {
       const span = Number(path(tc, 'w:tcPr', 'w:gridSpan')?.attrs['w:val'] ?? '1')
-      const inner = children(tc, 'w:p').map(p => docxParagraph(p, styleNames).html).filter(Boolean).join('<br>')
-      const cellTag = rowIndex === 0 && path(tr, 'w:trPr', 'w:tblHeader') ? 'th' : 'td'
-      return `<${cellTag}${span > 1 ? ` colspan="${span}"` : ''}>${inner}</${cellTag}>`
+      const cellTag = heads ? 'th' : 'td'
+      return `<${cellTag}${span > 1 ? ` colspan="${span}"` : ''}>${docxCell(tc, word)}</${cellTag}>`
     })
     return `<tr>${cells.join('')}</tr>`
   })
   return `<table>${rows.join('')}</table>`
+}
+
+/** A cell's content: lines of text as they are, anything more (a list, a box, a table) as in the body. */
+function docxCell(tc: XmlNode, word: WordFile): string {
+  const html = docxBlocks(tc, word)
+  const lines = html.split('\n')
+  return lines.every(line => /^<p>.*<\/p>$/.test(line)) ? lines.map(line => line.slice(3, -4)).join('<br>') : html
 }
 
 // ---------------------------------------------------------------------------
@@ -390,7 +591,8 @@ function xlsxBody(part: (name: string) => XmlNode | null, formats: readonly Cell
   const sections = sheetNodes.map((sheet, index) => {
     const name = sheet.attrs.name ?? `Sheet ${index + 1}`
     const target = rels.get(sheet.attrs['r:id'] ?? '') ?? `xl/worksheets/sheet${index + 1}.xml`
-    const data = path(part(target), 'worksheet', 'sheetData')
+    const worksheet = child(part(target), 'worksheet')
+    const data = child(worksheet, 'sheetData')
     const grid = new Map<number, Map<number, { text: string; numeric: boolean }>>()
     let maxRow = -1
     let maxCol = -1
@@ -431,9 +633,10 @@ function xlsxBody(part: (name: string) => XmlNode | null, formats: readonly Cell
     const note = truncated
       ? `<p class="note">Showing the first ${OFFICE_PREVIEW_MAX_ROWS} rows and ${OFFICE_PREVIEW_MAX_COLS} columns.</p>`
       : ''
+    const drawn = child(worksheet, 'drawing') ? '<p class="note">This sheet also has pictures or charts, which this preview does not show.</p>' : ''
     // A sheet that Excel hides is shown here, and says so, as the text the agent gets does
     const hidden = /hidden$/i.test(sheet.attrs.state ?? '') ? ' <small class="note">(hidden sheet)</small>' : ''
-    return `<section class="sheet"><h2>${escapeHtml(name)}${hidden}</h2>${table}${note}</section>`
+    return `<section class="sheet"><h2>${escapeHtml(name)}${hidden}</h2>${table}${note}${drawn}</section>`
   })
   return { body: sections.join('\n'), sheets: sheetNodes.length }
 }
@@ -467,7 +670,7 @@ function xlsxCellText(c: XmlNode, shared: string[], formats: readonly CellFormat
 // PowerPoint (.pptx)
 // ---------------------------------------------------------------------------
 
-function pptxBody(part: (name: string) => XmlNode | null): { body: string; slides: number } {
+function pptxBody(part: (name: string) => XmlNode | null, pictures: Pictures): { body: string; slides: number } {
   const presentation = part('ppt/presentation.xml')
   const ids = descendants(presentation, 'p:sldId')
   if (!presentation) throw new OfficePreviewError('unreadable', 'The deck has no presentation part')
@@ -475,30 +678,46 @@ function pptxBody(part: (name: string) => XmlNode | null): { body: string; slide
   const slides = ids.map((id, index) => {
     const target = rels.get(id.attrs['r:id'] ?? '') ?? `ppt/slides/slide${index + 1}.xml`
     const tree = path(part(target), 'p:sld', 'p:cSld', 'p:spTree')
+    const slash = target.lastIndexOf('/')
+    const slideRels = relationships(part, `${target.slice(0, slash)}/_rels/${target.slice(slash + 1)}.rels`, target.slice(0, slash))
     let title = ''
     const blocks: string[] = []
-    for (const shape of descendants(tree, 'p:sp')) {
-      const ph = path(shape, 'p:nvSpPr', 'p:nvPr', 'p:ph')
+    const shape = (node: XmlNode) => {
+      const ph = path(node, 'p:nvSpPr', 'p:nvPr', 'p:ph')
       const phType = ph?.attrs.type ?? ''
-      const paragraphs = descendants(child(shape, 'p:txBody'), 'a:p')
+      // Taken from the slide's master, the same on each: its number, date and footer
+      if (phType === 'sldNum' || phType === 'dt' || phType === 'ftr') return
+      const paragraphs = descendants(child(node, 'p:txBody'), 'a:p')
         .map(p => descendants(p, 'a:t').map(t => escapeHtml(t.text)).join(''))
         .filter(Boolean)
-      if (paragraphs.length === 0) continue
+      if (paragraphs.length === 0) return
       if (!title && (phType === 'title' || phType === 'ctrTitle')) {
         title = paragraphs.join(' ')
-        continue
+        return
       }
       blocks.push(paragraphs.length > 1 || phType === 'body' || phType === ''
         ? `<ul>${paragraphs.map(p => `<li>${p}</li>`).join('')}</ul>`
         : `<p>${paragraphs[0]}</p>`)
     }
-    for (const tbl of descendants(tree, 'a:tbl')) {
-      const rows = children(tbl, 'a:tr').map(tr =>
-        `<tr>${children(tr, 'a:tc').map(tc => `<td>${descendants(tc, 'a:t').map(t => escapeHtml(t.text)).join('')}</td>`).join('')}</tr>`)
-      blocks.push(`<table>${rows.join('')}</table>`)
+    // Groups hold shapes too
+    const walk = (node: XmlNode | undefined) => {
+      for (const c of node?.children ?? []) {
+        if (c.name === 'p:sp') shape(c)
+        else if (c.name === 'p:pic') blocks.push(pictures.show(slideRels, path(c, 'p:blipFill', 'a:blip')?.attrs['r:embed'], path(c, 'p:nvPicPr', 'p:cNvPr')?.attrs.descr ?? ''))
+        else if (c.name === 'p:graphicFrame') {
+          for (const tbl of descendants(c, 'a:tbl')) {
+            const rows = children(tbl, 'a:tr').map(tr =>
+              `<tr>${children(tr, 'a:tc').map(tc => `<td>${descendants(tc, 'a:t').map(t => escapeHtml(t.text)).join('')}</td>`).join('')}</tr>`)
+            blocks.push(`<table>${rows.join('')}</table>`)
+          }
+          blocks.push(chartsIn(c))
+        } else if (c.name === 'mc:AlternateContent') walk(child(c, 'mc:Choice') ?? child(c, 'mc:Fallback'))
+        else if (c.name === 'p:grpSp') walk(c)
+      }
     }
+    walk(tree)
     const n = index + 1
-    return `<section class="slide" aria-label="Slide ${n}">${title ? `<h2>${title}</h2>` : ''}${blocks.join('')}${!title && blocks.length === 0 ? '<p class="empty">This slide has no text.</p>' : ''}<span class="num">${n}</span></section>`
+    return `<section class="slide" aria-label="Slide ${n}">${title ? `<h2>${title}</h2>` : ''}${blocks.join('')}${!title && blocks.join('') === '' ? '<p class="empty">This slide has no text.</p>' : ''}<span class="num">${n}</span></section>`
   })
   const body = slides.length ? `<div class="deck">${slides.join('\n')}</div>` : '<p class="empty">This deck has no slides.</p>'
   return { body, slides: slides.length }

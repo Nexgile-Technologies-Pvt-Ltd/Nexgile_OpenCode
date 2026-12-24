@@ -3,6 +3,7 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { zipSync, strToU8 } from 'fflate'
 import {
+  OFFICE_PREVIEW_MAX_PICTURE_BYTES,
   OfficePreviewError,
   columnIndex,
   columnName,
@@ -56,6 +57,74 @@ describe('Office previews (ART-02 #235)', () => {
     expect([...html.matchAll(/<td class="n">([^<]*)<\/td>/g)].map(m => m[1])).toEqual(['2026-03-01', '1,129.90 €', '20%', '46082', '1.5'])
     expect(html).toContain('<h2>Prices</h2>')
     expect(html).toContain('<h2>Margins <small class="note">(hidden sheet)</small></h2>')
+  })
+
+  /** A Word file of these paragraphs, with the parts a test needs beside them. */
+  const word = (body: string, more: Record<string, string | Uint8Array> = {}) => convertOfficeBytes(zipSync({
+    'word/document.xml': strToU8(`<w:document><w:body>${body}</w:body></w:document>`),
+    ...Object.fromEntries(Object.entries(more).map(([name, data]) => [name, typeof data === 'string' ? strToU8(data) : data])),
+  }), 'docx').html.replace(/^[\s\S]*<main>|<\/main>[\s\S]*$/g, '')
+  const p = (text: string, pPr = '') => `<w:p><w:pPr>${pPr}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`
+  const inList = (numId: number, level = 0) => `<w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="${numId}"/></w:numPr>`
+
+  it('a Word document numbers its lists, with their levels, and goes on after a paragraph between', () => {
+    const level = (ilvl: number, format: string) => `<w:lvl w:ilvl="${ilvl}"><w:start w:val="1"/><w:numFmt w:val="${format}"/></w:lvl>`
+    const numbering = `<w:numbering><w:abstractNum w:abstractNumId="7">${level(0, 'decimal')}${level(1, 'lowerLetter')}</w:abstractNum><w:abstractNum w:abstractNumId="8">${level(0, 'bullet')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="7"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="8"/></w:num></w:numbering>`
+    const styles = `<w:styles><w:style w:styleId="Steps"><w:name w:val="Release steps"/><w:pPr>${inList(1)}</w:pPr></w:style><w:style w:styleId="LP"><w:name w:val="List Paragraph"/></w:style></w:styles>`
+    const html = word(
+      p('Freeze', inList(1)) + p('Tell the teams', inList(1, 1)) + p('Close the gate', inList(1, 1)) + p('Check', '<w:pStyle w:val="Steps"/>')
+      + p('Wait a day.', '<w:pStyle w:val="LP"/>') + p('Open again', inList(1)) + p('Mail', inList(1, 1)) + p('eu-north', inList(2)) + p('Out of the list', `<w:pStyle w:val="Steps"/>${inList(0)}`),
+      { 'word/numbering.xml': numbering, 'word/styles.xml': styles },
+    )
+    expect(html).toBe([
+      '<ol><li>Freeze<ol type="a"><li>Tell the teams</li><li>Close the gate</li></ol></li><li>Check</li></ol>',
+      '<p>Wait a day.</p>',
+      '<ol start="3"><li>Open again<ol type="a"><li>Mail</li></ol></li></ol><ul><li>eu-north</li></ul>',
+      '<p>Out of the list</p>',
+    ].join('\n'))
+  })
+
+  it('a Word document leaves none of its text out: content controls, text boxes, notes and formulas', () => {
+    const box = (text: string) => `<w:txbxContent>${p(text)}</w:txbxContent>`
+    const drawn = `<w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wps:wsp><wps:txbx>${box('Order arrives')}</wps:txbx></wps:wsp></w:drawing></mc:Choice><mc:Fallback><w:pict>${box('Order arrives')}</w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>`
+    const html = word(
+      `<w:sdt><w:sdtContent>${p('Contents')}</w:sdtContent></w:sdt>${drawn}`
+      + '<w:p><w:r><w:br w:type="page"/><w:t>Frozen</w:t><w:footnoteReference w:id="2"/></w:r><m:oMath><m:r><m:t>a=b</m:t></m:r></m:oMath></w:p>'
+      + `<w:tbl><w:tr><w:tc>${p('One')}${p('Two')}</w:tc><w:tc><w:tbl><w:tr><w:tc>${p('Inner')}</w:tc></w:tr></w:tbl>${p('')}</w:tc></w:tr></w:tbl>`,
+      { 'word/footnotes.xml': `<w:footnotes><w:footnote w:id="2">${p('Until the 27th.')}</w:footnote></w:footnotes>` },
+    )
+    expect(html).toBe([
+      '<p>Contents</p>',
+      '<div class="box"><p>Order arrives</p></div>',
+      '<p>Frozen<sup>1</sup>a=b</p>',
+      '<table><tr><td>One<br>Two</td><td><table><tr><td>Inner</td></tr></table></td></tr></table>',
+      '<hr><ol class="note"><li>Until the 27th.</li></ol>',
+    ].join('\n'))
+  })
+
+  it('shows the pictures of a document and of a deck, and names what it cannot draw', () => {
+    const rels = '<Relationships><Relationship Id="r1" Target="media/a.png"/><Relationship Id="r2" Target="media/b.emf"/></Relationships>'
+    const drawing = (id: string, description: string) => `<w:p><w:r><w:drawing><wp:inline><wp:docPr descr="${description}"/><a:blip r:embed="${id}"/></wp:inline></w:drawing></w:r></w:p>`
+    const chart = '<w:p><w:r><w:drawing><a:graphicData><c:chart r:id="r9"/></a:graphicData></w:drawing></w:r></w:p>'
+    const files = { 'word/_rels/document.xml.rels': rels, 'word/media/a.png': new Uint8Array([1, 2, 3]), 'word/media/b.emf': new Uint8Array([4]) }
+    expect(word(drawing('r1', 'The &quot;gate&quot;') + drawing('r2', '') + chart, files)).toBe([
+      '<p><img src="data:image/png;base64,AQID" alt="The &quot;gate&quot;"></p>',
+      '<p><span class="note">[A picture that this preview does not show]</span></p>',
+      '<p><span class="note">[A chart that this preview does not show]</span></p>',
+    ].join('\n'))
+    const large = { ...files, 'word/media/a.png': new Uint8Array(OFFICE_PREVIEW_MAX_PICTURE_BYTES - 1) }
+    expect(word(drawing('r1', 'First') + drawing('r1', 'Second'), large)).toContain('[A picture (Second) that this preview does not show]')
+
+    const slide = '<p:sld><p:cSld><p:spTree><p:pic><p:nvPicPr><p:cNvPr descr="Map"/></p:nvPicPr><p:blipFill><a:blip r:embed="r1"/></p:blipFill></p:pic>'
+      + '<p:grpSp><p:sp><p:txBody><a:p><a:r><a:t>Grouped</a:t></a:r></a:p></p:txBody></p:sp></p:grpSp><p:graphicFrame><c:chart r:id="r3"/></p:graphicFrame></p:spTree></p:cSld></p:sld>'
+    const deck = convertOfficeBytes(zipSync({
+      'ppt/presentation.xml': strToU8('<p:presentation><p:sldIdLst><p:sldId r:id="s1"/></p:sldIdLst></p:presentation>'),
+      'ppt/_rels/presentation.xml.rels': strToU8('<Relationships><Relationship Id="s1" Target="slides/slide1.xml"/></Relationships>'),
+      'ppt/slides/slide1.xml': strToU8(slide),
+      'ppt/slides/_rels/slide1.xml.rels': strToU8('<Relationships><Relationship Id="r1" Target="../media/a.png"/></Relationships>'),
+      'ppt/media/a.png': new Uint8Array([1, 2, 3]),
+    }), 'pptx').html
+    expect(deck).toContain('<img src="data:image/png;base64,AQID" alt="Map"><ul><li>Grouped</li></ul><span class="note">[A chart that this preview does not show]</span>')
   })
 
   it('a PowerPoint deck shows its slides in order with titles and text', () => {
