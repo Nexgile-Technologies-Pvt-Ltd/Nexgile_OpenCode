@@ -1186,6 +1186,11 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   const openInBrowser = () => void openArtifactInBrowser(activeWorkspaceId, { id: config.id, ...(chosen ? { version: chosen } : {}), name: config.name })
 
+  // The side panel's header: the width below which its less used tools move into one ⋯ menu
+  const panelCrowdedBelow = sourceLanguage ? 'lg' : 'md'
+  const toggleHistory = () => { setCompare(null); setTab(tab === 'history' ? 'preview' : 'history') }
+  const togglePermissions = () => setTab(tab === 'permissions' ? 'preview' : 'permissions')
+
   return (
     <div className="flex h-full min-w-0 flex-col" data-testid="artifact-view" data-surface={surface} data-tab-scope="local" data-artifact-id={config.id} data-renderer={renderer ? 'registered' : 'none'}>
       {/* Header: back, icon, name, versions, byline, actions (the browser view: its own toolbar) */}
@@ -1282,7 +1287,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         <div
           role="group"
           aria-label={t('artifacts.viewer.versions')}
-          className="flex shrink-0 items-center"
+          className={cn('flex shrink-0 items-center', inPanel && HEADER_HIDE_BELOW.xs)}
           onKeyDown={onVersionKey}
           data-testid="artifact-versions"
         >
@@ -1294,7 +1299,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             className={viewing <= 1 ? 'opacity-40' : undefined}
             onClick={() => { if (viewing > 1) goToVersion(viewing - 1) }}
           />
-          <span className="px-1 text-label-sm tabular-nums text-secondary" aria-live="polite" data-testid="artifact-version-label">
+          <span className={cn('px-1 text-label-sm tabular-nums text-secondary', inPanel && HEADER_HIDE_BELOW.sm)} aria-live="polite" data-testid="artifact-version-label">
             {t('artifacts.viewer.versionOf', { n: viewing, total: current })}
           </span>
           <IconButton
@@ -1339,28 +1344,43 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
                 data-testid="artifact-edit"
               />
             )}
-            {canEdit && <EditByHandMenu onEditByHand={startEditing} />}
-            <IconButton
-              icon={<History />}
-              aria-label={t('artifacts.history.tab')}
-              aria-pressed={tab === 'history'}
-              tooltip
-              disabled={editing}
-              onClick={() => { setCompare(null); setTab(tab === 'history' ? 'preview' : 'history') }}
-            />
-            {declared.length > 0 && (
+            {/* Crowded, these leave the row for the ⋯ menu after them: Open full page and Close always show */}
+            <div className={cn('contents', HEADER_HIDE_BELOW[panelCrowdedBelow])}>
+              {canEdit && <EditByHandMenu onEditByHand={startEditing} />}
               <IconButton
-                icon={<ShieldCheck />}
-                aria-label={t('artifacts.capabilities.tab')}
-                aria-pressed={tab === 'permissions'}
+                icon={<History />}
+                aria-label={t('artifacts.history.tab')}
+                aria-pressed={tab === 'history'}
                 tooltip
-                onClick={() => setTab(tab === 'permissions' ? 'preview' : 'permissions')}
-                data-testid="artifact-permissions-toggle"
+                disabled={editing}
+                onClick={toggleHistory}
               />
-            )}
-            <IconButton icon={<Copy />} aria-label={t('artifacts.viewer.copy')} tooltip disabled={content === null} onClick={() => void copyContent()} />
-            {canDownload && <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />}
-            <IconButton icon={<Globe />} aria-label={t('artifacts.browser.open')} tooltip onClick={openInBrowser} data-testid="artifact-open-in-browser" />
+              {declared.length > 0 && (
+                <IconButton
+                  icon={<ShieldCheck />}
+                  aria-label={t('artifacts.capabilities.tab')}
+                  aria-pressed={tab === 'permissions'}
+                  tooltip
+                  onClick={togglePermissions}
+                  data-testid="artifact-permissions-toggle"
+                />
+              )}
+              <IconButton icon={<Copy />} aria-label={t('artifacts.viewer.copy')} tooltip disabled={content === null} onClick={() => void copyContent()} />
+              {canDownload && <IconButton icon={<Download />} aria-label={t('artifacts.viewer.download')} tooltip onClick={() => void download()} />}
+              <IconButton icon={<Globe />} aria-label={t('artifacts.browser.open')} tooltip onClick={openInBrowser} data-testid="artifact-open-in-browser" />
+            </div>
+            <PanelHeaderOverflowMenu
+              showBelow={panelCrowdedBelow}
+              onCloseAutoFocus={keepMenuFocus.onCloseAutoFocus}
+              items={[
+                ...(canEdit ? [{ key: 'by-hand', icon: <FilePen />, label: t('artifacts.edit.byHand'), onSelect: () => { keepMenuFocus.chose(); startEditing() } }] : []),
+                { key: 'history', icon: <History />, label: t('artifacts.history.tab'), onSelect: toggleHistory, disabled: editing },
+                ...(declared.length > 0 ? [{ key: 'permissions', icon: <ShieldCheck />, label: t('artifacts.capabilities.tab'), onSelect: togglePermissions }] : []),
+                { key: 'copy', icon: <Copy />, label: t('artifacts.viewer.copy'), onSelect: () => void copyContent(), disabled: content === null },
+                ...(canDownload ? [{ key: 'download', icon: <Download />, label: t('artifacts.viewer.download'), onSelect: () => void download() }] : []),
+                { key: 'browser', icon: <Globe />, label: t('artifacts.browser.open'), onSelect: openInBrowser },
+              ]}
+            />
             <IconButton
               icon={<Maximize2 />}
               aria-label={t('artifacts.card.openFullPage')}

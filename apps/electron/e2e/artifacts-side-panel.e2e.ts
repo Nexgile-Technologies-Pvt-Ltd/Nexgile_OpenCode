@@ -222,6 +222,23 @@ test('ART-22: the artifact panel beside the chat', async ({ launch }) => {
   await expect.poll(() => widthOf(panel(window))).toBe(620)
   await expect(chip(window)).toHaveText('Looking at: Launch plan v1')
 
+  // Made narrow, no button leaves the header: the less used ones move into its ⋯ menu, Close stays in reach (#1113)
+  const header = panel(window).locator('[data-panel-header]')
+  const beyond = () => header.evaluate(el => [...el.querySelectorAll('button')]
+    .filter(button => button.getBoundingClientRect().right > el.getBoundingClientRect().right + 0.5).map(button => button.getAttribute('aria-label')))
+  for (const [to, left] of [[440, 180], [320, 300]] as const) {
+    await drag(window, edge, 620 - to)
+    await expect.poll(() => widthOf(panel(window))).toBe(to)
+    expect(await beyond()).toEqual([])
+    await expect(header.getByRole('button', { name: 'Close creation', exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(header.getByRole('button', { name: 'Copy', exact: true })).toHaveCount(0)
+    await header.getByRole('button', { name: 'More', exact: true }).click()
+    for (const name of ['History', 'Copy', 'Download', 'Open in browser']) await expect(window.getByRole('menuitem', { name, exact: true })).toBeVisible()
+    await window.keyboard.press('Escape')
+    await drag(window, edge, -left)
+    await expect.poll(() => widthOf(panel(window))).toBe(620)
+  }
+
   // Open full page: the same artifact at the same version, in the full page view
   const panelText = await panel(window).getByTestId('artifact-view').locator('[data-artifact-theme]').innerText()
   await panel(window).locator('[data-panel-header]').getByRole('button', { name: 'Open full page', exact: true }).click()
