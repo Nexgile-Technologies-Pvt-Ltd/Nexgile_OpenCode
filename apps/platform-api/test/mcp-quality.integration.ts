@@ -260,6 +260,24 @@ describe('suggest_quality_targets', () => {
     expect(after.notRelevant.map((n) => n.name)).toEqual(['Languages', 'Cost of running it'])
   })
 
+  test('a target that the document has already is not suggested a second time, and the sentences call the system what the document calls it', async () => {
+    const doc = await aRequirements(SHOP.replaceAll('THE shop', 'THE assistant'))
+    const target = { ...FAST, measuredBy: `load test ${MARKER}` }
+    const given = (targets: unknown[]) => args(doc, { called: undefined, targets, notRelevant: [] })
+    await withTurn(f.people.editor, async (c) => {
+      const made = (await call(c, 'suggest_quality_targets', given([target]))).structuredContent
+      expect(made.criteria).toEqual([{ id: '2.1', text: 'WHEN 500 people search at the same time THEN THE assistant SHALL answer 95 of 100 searches within 800 ms', measuredBy: `load test ${MARKER}` }])
+      for (const s of made.suggestions) await accept(s.id)
+
+      const again = await call(c, 'suggest_quality_targets', given([{ ...FAST, measuredBy: 'another test' }, { ...FAST, answers: { ...FAST.answers, time: '900' } }]))
+      expect([codeOf(again), messageOf(again)]).toEqual(['invalid_input', expect.stringContaining('The document has this target already, so leave it out: answer-time: 2.1.')])
+      // with other numbers it is another target
+      const other = await call(c, 'suggest_quality_targets', given([{ ...FAST, answers: { ...FAST.answers, time: '900' } }]))
+      expect(other.structuredContent.criteria).toMatchObject([{ id: '2.2' }])
+    })
+    expect(await suggestionsOf(doc)).toBe(2)
+  })
+
   test('a German document gets German sentences, headings and names', async () => {
     const doc = await aRequirements(LADEN)
     const out = await withTurn(f.people.editor, async (c) =>

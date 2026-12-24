@@ -105,3 +105,27 @@ export function qualityTargetsOf(markdown: string, options: { language?: SpecLan
   }
   return out;
 }
+
+/**
+ * What the criteria of a document call the system (`the assistant`): the name that most of them use, the first of those
+ * that are used as often. Null: no criterion names it yet, or only a placeholder does.
+ */
+export function systemCalledIn(parsed: Pick<ParsedRequirementsMd, 'requirements'>): string | null {
+  const seen = new Map<string, { name: string; count: number }>();
+  for (const c of parsed.requirements.flatMap((r) => r.criteria)) {
+    const name = oneLine(c.ears?.system ?? '').replace(/^the\s+(?=\S)/i, 'the ');
+    if (!name || /[<>{}]/.test(name)) continue;
+    const at = seen.get(name.toLowerCase());
+    if (at) at.count++;
+    else seen.set(name.toLowerCase(), { name, count: 1 });
+  }
+  let most: { name: string; count: number } | null = null;
+  for (const one of seen.values()) if (!most || one.count > most.count) most = one;
+  return most?.name ?? null;
+}
+
+/** The target of a document that says the same as this sentence, whatever measures it. */
+export function sameTarget(targets: readonly QualityTarget[], one: { name: string; text: string }): QualityTarget | null {
+  const plain = (text: string) => oneLine(text).toLowerCase();
+  return targets.find((t) => plain(t.name) === plain(one.name) && plain(t.text) === plain(one.text)) ?? null;
+}

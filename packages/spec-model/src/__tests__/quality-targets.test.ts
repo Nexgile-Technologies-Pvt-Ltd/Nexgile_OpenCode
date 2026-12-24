@@ -6,11 +6,28 @@ import { parseRequirementsMd } from '../ears.ts';
 import { parseRequirements } from '../grammar/spec/requirements.ts';
 import { answerQuestions, organisationCatalogue } from '../quality-entries.ts';
 import { formatQualityNote, qualityTopicOfVague, readQualityNote } from '../quality-note.ts';
-import { qualityTargetsOf } from '../quality-targets.ts';
+import { qualityTargetsOf, sameTarget, systemCalledIn } from '../quality-targets.ts';
 import { requirementItemsOf } from '../requirement-changes.ts';
 
 const doc = (criteria: string, rest = '') => `# Requirements Document: Shop\n\n## Introduction\n\nA shop.\n\n### Requirement 1: Quality targets\n\n**User Story:** As a person, I want numbers, so that a test shows them\n\n**Kind of system:** Web shop\n\n#### Acceptance Criteria\n\n${criteria}\n${rest}`;
 const TARGET = '1. THE shop SHALL answer within 5 s\n\n   _Quality target: Answer time. Measured by: load test_\n\n2. THE shop SHALL keep each order for 10 days\n\n   _Quality target: Keeping times_\n';
+
+describe('what a document says already', () => {
+  test('is what its criteria call the system: the name most of them use, never a placeholder', () => {
+    const called = (criteria: string) => systemCalledIn(parseRequirementsMd(doc(criteria)));
+    expect(called(TARGET)).toBe('the shop');
+    expect(called('1. WHEN a person asks THEN THE Assistant SHALL answer\n2. THE shop SHALL be there\n3. THE assistant SHALL be polite\n')).toBe('the Assistant');
+    expect(called('1. WHEN <trigger> THEN THE <system> SHALL <response>\n')).toBeNull();
+    expect(called('1. Something\n')).toBeNull();
+  });
+
+  test('is a target with the same sentence, whatever measures it', () => {
+    const { targets } = qualityTargetsOf(doc(TARGET));
+    expect(sameTarget(targets, { name: 'Answer time', text: 'THE shop SHALL  answer within 5 s' })?.criterionId).toBe('1.1');
+    expect(sameTarget(targets, { name: 'Answer time', text: 'THE shop SHALL answer within 6 s' })).toBeNull();
+    expect(sameTarget(targets, { name: 'Keeping times', text: 'THE shop SHALL answer within 5 s' })).toBeNull();
+  });
+});
 
 describe('the note', () => {
   test('is read in each language, with either mark, as a bullet too, and with a measurement or without', () => {

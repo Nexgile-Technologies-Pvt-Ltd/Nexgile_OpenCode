@@ -6,7 +6,8 @@
  *
  * - Every answer is checked first: a blank that is empty, no number or out of its range, a text that makes the sentence
  *   vague again, a question the organisation does not have. Anything wrong refuses the whole call `invalid_input`, with
- *   the question and the blank: nothing is written in parts.
+ *   the question and the blank: nothing is written in parts. So does a target that the document has already.
+ * - Without `called` the sentences call the system what most criteria of the document call it, else by its kind.
  * - A new section is one suggestion; in a document that has the section, its kind of system, its new targets and its new
  *   reasons are one each. While a suggestion with targets waits, a second one is refused: it would take the same numbers.
  * - Only from an Ask the agent answer (chat-only), in the chat's project, with the rights, the writing rules, the limits
@@ -14,6 +15,8 @@
  */
 import { QUALITY_SYSTEM_NAMES } from '@nexgile/spec-model/quality-catalogue'
 import { answerQuestions, type QualityAnswerIssue } from '@nexgile/spec-model/quality-entries'
+import { parseRequirementsMd } from '@nexgile/spec-model/ears'
+import { qualityTargetsOf, sameTarget, systemCalledIn } from '@nexgile/spec-model/quality-targets'
 import { qualitySection, type QualityPlace, type QualitySectionInput } from '@nexgile/spec-editor/quality-section'
 import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { organisationEntries, QUALITY_FLAG } from '../../specs/quality.ts'
@@ -66,13 +69,20 @@ export const suggestQualityTargetsTool = defineSpecsTool('suggest_quality_target
 
   const { language } = doc
   const names = QUALITY_SYSTEM_NAMES[input.system]
+  const parsed = parseRequirementsMd(doc.markdown, { language })
   const answered = answerQuestions(entries, {
     language,
-    called: input.called ?? names.called[language],
+    called: input.called ?? systemCalledIn(parsed) ?? names.called[language],
     targets: input.targets.map((t) => ({ entry: t.question, answers: t.answers, measuredBy: t.measuredBy ?? null })),
     notRelevant: input.notRelevant.map((n) => ({ entry: n.question, reason: n.reason })),
   })
   if (answered.issues.length > 0) throw new McpToolFailure('invalid_input', `Nothing was suggested. ${answered.issues.slice(0, 20).map(issueText).join('; ')}.`)
+  const { targets: written } = qualityTargetsOf(doc.markdown, { language, parsed })
+  const there = answered.targets.flatMap((t, i) => {
+    const same = sameTarget(written, t)
+    return same ? [`${input.targets[i]?.question ?? t.name}: ${same.criterionId}`] : []
+  })
+  if (there.length > 0) throw new McpToolFailure('invalid_input', `Nothing was suggested. The document has ${there.length === 1 ? 'this target' : 'these targets'} already, so leave ${there.length === 1 ? 'it' : 'them'} out: ${there.slice(0, 20).join('; ')}.`)
 
   const section: QualitySectionInput = { language, idStyle: doc.standard.requirementIds, system: names.name[language], targets: answered.targets, notRelevant: answered.notRelevant }
   // the text is a few hundred bytes a target: about its size, before anything is kept
