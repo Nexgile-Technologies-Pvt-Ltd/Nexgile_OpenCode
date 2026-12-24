@@ -4,7 +4,7 @@
  * egress check, which only a cloud runner offers.
  */
 import { afterEach, describe, expect, it } from 'bun:test'
-import { CHECK_EGRESS_CHANNEL, hostOf, isOAuthSource, refusedHosts, signInLinkHref, sourceHosts } from '../source-hosts'
+import { CHECK_EGRESS_CHANNEL, hostOf, isOAuthSource, refusedHosts, signInLinkHref, sourceHosts, sourcesNotAllowed } from '../source-hosts'
 import { PROVIDER_SIGN_IN_HOSTS } from '../provider-hosts'
 
 type Config = Parameters<typeof sourceHosts>[0]
@@ -89,5 +89,18 @@ describe('refusedHosts (cloud-workspace:check-egress)', () => {
     expect(await refusedHosts([])).toEqual([])
     runner(async () => { throw new Error('runner gone') })
     expect(await refusedHosts(['x.example.com'])).toEqual([])
+  })
+})
+
+describe('sourcesNotAllowed (a marketplace whose registries did not answer)', () => {
+  it('names the registries the workspace’s network rules refuse, and none that only failed or has no host', () => {
+    const failed = [
+      { name: 'MCP Registry', host: 'registry.modelcontextprotocol.io' },
+      { name: 'Smithery', host: 'Registry.Smithery.ai' },
+      { name: 'Down', host: 'down.example.com' },
+      { name: 'No host' },
+    ]
+    expect(sourcesNotAllowed(failed, ['registry.modelcontextprotocol.io', 'registry.smithery.ai']).map(s => s.name)).toEqual(['MCP Registry', 'Smithery'])
+    expect(sourcesNotAllowed(failed, [])).toEqual([])
   })
 })

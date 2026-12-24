@@ -27,7 +27,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import matter from 'gray-matter';
 import { CONFIG_DIR } from '../../config/paths.ts';
-import { SMITHERY_REGISTRY_ID, liveRegistryUrl } from '../../catalog/live.ts';
+import { SMITHERY_REGISTRY_ID, hostOfUrl, liveRegistryUrl } from '../../catalog/live.ts';
 import { SOURCE_NAMES } from './types.ts';
 import type {
   MarketplaceSkill,
@@ -516,10 +516,12 @@ function matchesQuery(skill: MarketplaceSkill, query: string): boolean {
 function statusFor(id: SkillsCatalogSourceId, loaded: { error?: SkillsCatalogError; fromCache?: boolean; fetchedAt?: number }): SkillsCatalogSourceStatus {
   const base: SkillsCatalogSourceStatus = { id, name: SOURCE_NAMES[id], tier: tierOf(id), state: 'ok' };
   if (!loaded.error) return base;
+  const host = hostOfUrl(id === 'smithery' ? liveRegistryUrl(SMITHERY_REGISTRY_ID) : githubApiUrl());
   return {
     ...base,
     state: loaded.error.kind === 'network' ? 'unreachable' : loaded.error.kind === 'rate_limited' ? 'rate_limited' : 'error',
     error: loaded.error.message,
+    ...(host ? { host } : {}),
     ...(loaded.error.resetAt ? { resetAt: loaded.error.resetAt } : {}),
     ...(loaded.fromCache ? { fromCache: true } : {}),
     ...(loaded.fetchedAt ? { fetchedAt: loaded.fetchedAt } : {}),

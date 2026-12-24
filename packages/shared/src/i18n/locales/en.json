@@ -2123,6 +2123,7 @@
   "cloud.sources.notReachable": "Not reachable from the cloud",
   "cloud.sources.notReachableDescription": "This workspace's network allow-list does not include the source's host, so the agent cannot connect to it from the cloud.",
   "cloud.sources.ownerOnly": "Only the workspace's owner can change this.",
+  "cloud.sources.registryRefused": "This workspace's network does not let it reach {{names}}, so what is listed there is missing.",
   "cloud.sso.samlPost.continue": "Continue",
   "cloud.sso.samlPost.title": "Signing in…",
   "cloud.task.durationLimit": "This task was stopped at the {{minutes}}-minute limit for one task in Nexgile Cloud. Send a message to continue from here.",

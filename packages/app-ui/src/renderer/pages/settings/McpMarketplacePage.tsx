@@ -37,6 +37,7 @@ import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import { useRoleAllows } from '@/host'
+import { EgressRefusedNotice, sourcesNotAllowed, useEgressCheck } from '@/components/sources/SourceSignIn'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type {
   CatalogListingEntry,
@@ -355,13 +356,18 @@ function InstalledRow({ item, workspaceId, onChanged }: { item: McpInstalledItem
 function StatusBanner({ page, offline, onRetry, retrying, hasEntries }: { page: McpMarketplacePage | null; offline: boolean; onRetry: () => void; retrying: boolean; hasEntries: boolean }) {
   const { t } = useTranslation()
   const status = offline ? 'offline' : page?.status ?? 'ok'
-  if (status === 'ok') return null
   const failed = (page?.sources ?? []).filter((s: McpMarketplaceSourceStatus) => s.state !== 'ok')
+  // In the cloud a registry may be out of reach by the workspace's network rules: then trying again helps nobody
+  const refused = useEgressCheck(failed.flatMap(s => s.host ?? []))
+  if (status === 'ok') return null
+  const notAllowed = sourcesNotAllowed(failed, refused)
   // A registry failing while results show means the list is short, not that the store is offline.
   // An empty list says the MCP Registry could not be reached only when it is one that failed: with it
   // answering and only another registry (Smithery) down, the search simply found nothing there.
   const registryFailed = failed.some((s: McpMarketplaceSourceStatus) => s.id === 'mcp-registry')
-  const message = status === 'offline'
+  const message = !offline && notAllowed.length > 0
+    ? t('cloud.sources.registryRefused', { names: notAllowed.map(s => s.name).join(', ') })
+    : status === 'offline'
     ? t('mcpMarketplace.errors.offline')
     : status === 'unavailable' || (!hasEntries && registryFailed)
       ? t('mcpMarketplace.errors.unavailable')
@@ -376,9 +382,10 @@ function StatusBanner({ page, offline, onRetry, retrying, hasEntries }: { page: 
       {status === 'offline' ? <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden /> : null}
       <div className="min-w-0 flex-1">
         <p className="text-foreground">{message}</p>
+        <EgressRefusedNotice refused={refused} className="mt-0.5 flex flex-col gap-0.5" />
         {status === 'degraded' && failed.length > 0 && (
           <p className="mt-0.5 text-caption text-tertiary">
-            {failed.map(s => s.fromCache ? t('mcpMarketplace.errors.cached', { name: s.name }) : `${s.name}: ${s.error ?? ''}`).join(' · ')}
+            {failed.filter(s => s.fromCache || !notAllowed.includes(s)).map(s => s.fromCache ? t('mcpMarketplace.errors.cached', { name: s.name }) : `${s.name}: ${s.error ?? ''}`).join(' · ')}
           </p>
         )}
       </div>

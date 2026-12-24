@@ -337,6 +337,8 @@ export interface McpMarketplaceSourceStatus {
   kind: 'live' | 'curated' | 'registry';
   state: 'ok' | 'error' | 'unreachable';
   error?: string;
+  /** Of a live registry that failed: the host it was asked at, which a cloud workspace's network rules may refuse */
+  host?: string;
   /** Its entries are the copy saved when it last answered */
   fromCache?: boolean;
   fetchedAt?: number;

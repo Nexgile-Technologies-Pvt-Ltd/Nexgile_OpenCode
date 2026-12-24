@@ -51,6 +51,13 @@ function codedFailure(message: string, cause: unknown): Error {
   return isErrorCode(code) ? new CodedError(code, message) : new Error(message)
 }
 
+/** An address as the log may hold it: without its query and fragment, where a link carries a message, a code or a key. */
+export function loggableUrl(url: string): string {
+  const rest = url.search(/[?#]/)
+  const address = (rest === -1 ? url : `${url.slice(0, rest)}?…`).replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@]*@/i, '$1')
+  return address.slice(0, 300)
+}
+
 export function registerSystemCoreHandlers(server: RpcServer, deps: HandlerDeps): void {
   const windowManager = deps.windowManager
 
@@ -180,7 +187,7 @@ export function registerSystemCoreHandlers(server: RpcServer, deps: HandlerDeps)
 
   // Shell operations - open URL in external browser (or handle nexgilecode:// internally)
   server.handle(RPC_CHANNELS.shell.OPEN_URL, async (ctx, url: string) => {
-    deps.platform.logger.info('[OPEN_URL] Received request:', url)
+    deps.platform.logger.info('[OPEN_URL] Received request:', loggableUrl(url))
     try {
       const classification = classifyExternalUrl(url)
       if (classification.kind === 'dangerous') {

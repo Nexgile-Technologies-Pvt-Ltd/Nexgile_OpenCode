@@ -53,6 +53,7 @@ import { useAppShellContext, WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { notifyModesChanged, useCustomModes } from '@/hooks/useCustomModes'
 import { routes } from '@/lib/navigate'
+import { useSharedWorkspace } from '@/host'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 
@@ -132,6 +133,8 @@ export default function ModesSettingsPage() {
   const session = sessionId ? sessionMeta.get(sessionId) : undefined
   const workingDirectory = activeSessionWorkingDirectory ?? session?.workingDirectory
   const workspaceId = activeWorkspaceId ?? undefined
+  // A cloud workspace's runner keeps its own settings files to itself: only the folder's files open there
+  const sharedWorkspace = useSharedWorkspace()
   const { listing, customModes, refresh } = useCustomModes(workspaceId, workingDirectory)
 
   const [selected, setSelected] = React.useState<string>(() => session?.modeSlug || 'code')
@@ -417,9 +420,11 @@ export default function ModesSettingsPage() {
               </DropdownMenuTrigger>
               {/* Above the settings dialog (z-modal) */}
               <StyledDropdownMenuContent align="end" className="z-floating-menu">
-                <StyledDropdownMenuItem onClick={() => void openConfig('global')} data-testid="edit-global-modes">
-                  <span className="flex-1">{t('prompts.modes.editGlobalModes')}</span>
-                </StyledDropdownMenuItem>
+                {!sharedWorkspace && (
+                  <StyledDropdownMenuItem onClick={() => void openConfig('global')} data-testid="edit-global-modes">
+                    <span className="flex-1">{t('prompts.modes.editGlobalModes')}</span>
+                  </StyledDropdownMenuItem>
+                )}
                 <StyledDropdownMenuItem onClick={() => void openConfig('project')} data-testid="edit-folder-modes">
                   <span className="flex-1">{t('prompts.modes.editFolderModes')}</span>
                 </StyledDropdownMenuItem>
@@ -599,7 +604,7 @@ export default function ModesSettingsPage() {
               values={{ mode: current.name, slug }}
               components={{
                 span: <RulesLink testId="mode-rules-folder-link" onOpen={() => void openRulesFile(slug, 'project')} />,
-                0: <RulesLink testId="mode-rules-global-link" onOpen={() => void openRulesFile(slug, 'global')} />,
+                0: sharedWorkspace ? <span className="font-mono" /> : <RulesLink testId="mode-rules-global-link" onOpen={() => void openRulesFile(slug, 'global')} />,
               }}
             />
           </p>
@@ -619,7 +624,7 @@ export default function ModesSettingsPage() {
             i18nKey="prompts.globalCustomInstructions.loadFromFile"
             components={{
               span: <RulesLink testId="global-rules-folder-link" onOpen={() => void openRulesFile(null, 'project')} />,
-              0: <RulesLink testId="global-rules-global-link" onOpen={() => void openRulesFile(null, 'global')} />,
+              0: sharedWorkspace ? <span className="font-mono" /> : <RulesLink testId="global-rules-global-link" onOpen={() => void openRulesFile(null, 'global')} />,
             }}
           />
         </p>

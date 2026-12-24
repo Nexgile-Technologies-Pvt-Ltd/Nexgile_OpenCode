@@ -39,7 +39,7 @@ import { requestProjectMcpReview } from '@/atoms/project-mcp'
 import { McpServerDetails } from '@/components/mcp/McpServerDetails'
 import { SkillMcpServersSection } from '@/components/mcp/SkillMcpServers'
 import { McpServerAuthButton, McpServerErrorPanel, serverErrorSentenceKey, useMcpServerAuth } from '@/components/mcp/McpServerError'
-import { useRoleAllows } from '@/host'
+import { useRoleAllows, useSharedWorkspace } from '@/host'
 import { summariseServerError } from '@nexgile/shared/mcp-config/server-error'
 import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
@@ -309,6 +309,7 @@ export default function McpServersSettingsPage() {
   const mayConfigure = useRoleAllows('mcpConfig:serversSetToolSettings')
   const maySwitchAll = useRoleAllows('mcpConfig:serversSetEnabled')
   const mayRefresh = useRoleAllows('mcpConfig:serversRefresh')
+  const sharedWorkspace = useSharedWorkspace()
 
   const load = React.useCallback(async () => {
     if (!activeWorkspaceId) return
@@ -539,7 +540,8 @@ export default function McpServersSettingsPage() {
 
           <SettingsSection title={t('mcpServers.configSection')}>
             <div className="grid grid-cols-1 gap-2 min-[560px]:grid-cols-2">
-              {configButton(<Pencil aria-hidden />, t('mcpServers.editGlobalMCP'), () => openConfig('user'), 'mcp-edit-global')}
+              {/* A cloud workspace's runner keeps its own settings files to itself: only the folder's file opens there */}
+              {!sharedWorkspace && configButton(<Pencil aria-hidden />, t('mcpServers.editGlobalMCP'), () => openConfig('user'), 'mcp-edit-global')}
               {configButton(<Pencil aria-hidden />, t('mcpServers.editFolderMCP'), () => openConfig('project'), 'mcp-edit-project')}
               {mcpEnabled && configButton(<RefreshCw aria-hidden />, t('mcpServers.refreshMCP'), () => void refresh(), 'mcp-refresh-all')}
             </div>

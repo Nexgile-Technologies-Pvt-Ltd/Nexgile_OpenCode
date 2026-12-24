@@ -26,7 +26,7 @@ import type { LoadedSource } from '../../../shared/types'
 import { CHECK_EGRESS_CHANNEL, CHECK_EGRESS_MAX_HOSTS, isOAuthSource, signInLinkHref } from './source-hosts'
 import { sourceSignInKey, startSignInRun, updateSignInRun, useSignInRun } from './sign-in-runs'
 
-export { CHECK_EGRESS_CHANNEL, hostOf, isOAuthSource, refusedHosts, signInLinkHref, sourceHosts } from './source-hosts'
+export { CHECK_EGRESS_CHANNEL, hostOf, isOAuthSource, refusedHosts, signInLinkHref, sourceHosts, sourcesNotAllowed } from './source-hosts'
 
 /** "Continue sign-in": the provider's page in a new tab, from the person's own click (the popup was blocked). */
 export function ContinueSignInLink({ url, className }: { url: string | null | undefined; className?: string }) {

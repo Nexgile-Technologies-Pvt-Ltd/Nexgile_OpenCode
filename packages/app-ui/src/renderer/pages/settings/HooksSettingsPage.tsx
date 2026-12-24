@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { openFileInWorkbench } from '@/atoms/workbench'
+import { useSharedWorkspace } from '@/host'
 import { markJsoncFile } from '@/components/workbench/jsonc-files'
 import {
   SettingsPage,
@@ -91,6 +92,8 @@ export default function HooksSettingsPage() {
   const workingDirectory = activeSessionWorkingDirectory ?? session?.workingDirectory
   const workspaceId = activeWorkspaceId ?? undefined
   const { data, reload } = useHooksList(workspaceId, workingDirectory)
+  // A cloud workspace's runner keeps its own settings files to itself: only the folder's file opens there
+  const sharedWorkspace = useSharedWorkspace()
   const { data: trustData, reload: reloadTrust } = useHookTrust(workspaceId, workingDirectory)
   const [pending, setPending] = useState<Partial<HooksSettingsState>>({})
   const [reviewOpen, setReviewOpen] = useState(false)
@@ -269,7 +272,7 @@ export default function HooksSettingsPage() {
                 onClick={() => { void refresh() }}
               />
             )}
-            {(list.length > 0 || issues.length > 0) && (
+            {(list.length > 0 || issues.length > 0) && !(sharedWorkspace && scope === 'global') && (
               <IconButton
                 aria-label={t(`settings.hooks.edit.${scope}`)}
                 title={t(`settings.hooks.edit.${scope}`)}
@@ -300,6 +303,8 @@ export default function HooksSettingsPage() {
       </section>
     )
   }
+
+  const showsGlobal = !sharedWorkspace || items.global.length > 0 || (data?.issues ?? []).some(issue => issue.scope === 'global')
 
   return (
     <SettingsPage
@@ -368,8 +373,8 @@ export default function HooksSettingsPage() {
                 )}
               </div>
             )}
-            {renderScope('global', items.global, settings?.globalFile, true)}
-            {renderScope('project', items.project, settings?.projectFile, false)}
+            {showsGlobal && renderScope('global', items.global, settings?.globalFile, true)}
+            {renderScope('project', items.project, settings?.projectFile, !showsGlobal)}
             {items.plugins.length > 0 && (
               <section aria-label={t('settings.hooks.scopes.plugins')} className="flex flex-col gap-2">
                 <span className="text-label font-semibold text-foreground">{t('settings.hooks.scopes.plugins')}</span>

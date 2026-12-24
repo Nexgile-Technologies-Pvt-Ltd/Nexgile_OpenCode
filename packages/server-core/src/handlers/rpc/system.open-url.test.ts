@@ -8,6 +8,7 @@ import type { HandlerDeps } from '../handler-deps'
 import { registerSystemCoreHandlers } from './system'
 
 function createTestHarness(overrides?: { workspaceId?: string | null }) {
+  const logged: string[] = []
   const handlers = new Map<string, HandlerFn>()
   const invokeClientCalls: Array<{ clientId: string; channel: string; args: any[] }> = []
   const pushCalls: Array<{ channel: string; target: any; args: any[] }> = []
@@ -37,7 +38,7 @@ function createTestHarness(overrides?: { workspaceId?: string | null }) {
       appVersion: '0.0.0-test',
       isDebugMode: true,
       logger: {
-        info: () => {},
+        info: (...args: unknown[]) => { logged.push(args.map(String).join(' ')) },
         warn: () => {},
         error: () => {},
         debug: () => {},
@@ -62,10 +63,20 @@ function createTestHarness(overrides?: { workspaceId?: string | null }) {
     webContentsId: 101,
   }
 
-  return { openUrl, ctx, invokeClientCalls, pushCalls }
+  return { openUrl, ctx, invokeClientCalls, pushCalls, logged }
 }
 
 describe('registerSystemCoreHandlers OPEN_URL', () => {
+  it('logs where an address goes, never the message, the code or the password it carries', async () => {
+    const { openUrl, ctx, logged } = createTestHarness()
+    await openUrl(ctx, 'nexgilecode://action/new-session?input=Our%20secret%20plan&send=true')
+    await openUrl(ctx, 'https://kim:hunter2@login.example.com/authorize?state=abc#code=xyz').catch(() => {})
+    const lines = logged.join('\n')
+    expect(lines).toContain('nexgilecode://action/new-session?…')
+    expect(lines).toContain('https://login.example.com/authorize?…')
+    for (const secret of ['secret', 'hunter2', 'abc', 'xyz']) expect(lines).not.toContain(secret)
+  })
+
   it('routes nexgilecode action links internally via deeplink:navigate', async () => {
     const { openUrl, ctx, invokeClientCalls, pushCalls } = createTestHarness()
 

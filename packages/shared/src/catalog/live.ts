@@ -72,6 +72,11 @@ export function liveRegistryUrl(id: LiveRegistryId): string {
   return (fromEnv || DEFAULT_URLS[id]).replace(/\/+$/, '');
 }
 
+/** The host name of an address, for a status that says where nothing answered; none for what is no address. */
+export function hostOfUrl(url: string): string | undefined {
+  return URL.canParse(url) ? new URL(url).hostname || undefined : undefined;
+}
+
 // ============================================================
 // Fetching
 // ============================================================
@@ -570,6 +575,7 @@ export async function searchLiveRegistries(options: LiveSearchOptions): Promise<
           ...status,
           state: error.kind === 'network' ? 'unreachable' : 'error',
           error: error.message,
+          ...(hostOfUrl(liveRegistryUrl(id)) ? { host: hostOfUrl(liveRegistryUrl(id)) } : {}),
           fromCache: loaded.fromCache,
           fetchedAt: loaded.fetchedAt,
         };

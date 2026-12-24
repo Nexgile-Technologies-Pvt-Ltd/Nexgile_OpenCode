@@ -35,6 +35,7 @@ import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { skillsAtom } from '@/atoms/skills'
 import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
+import { EgressRefusedNotice, sourcesNotAllowed, useEgressCheck } from '@/components/sources/SourceSignIn'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type { LoadedSkill } from '../../../shared/types'
 import { SCOPE_LABEL_KEYS, SkillDetailView, SkillsErrorNotice } from './SkillDetailView'
@@ -330,8 +331,11 @@ function StatusBanner({ page, offline, onRetry, retrying }: { page: MarketplaceP
   const sources = page?.sources ?? []
   const limited = sources.filter((s: SkillsCatalogSourceStatus) => s.state === 'rate_limited')
   const status = offline ? 'offline' : page?.status ?? 'ok'
-  if (status === 'ok' && limited.length === 0) return null
   const failed = sources.filter(s => s.state !== 'ok' && s.state !== 'rate_limited')
+  // In the cloud a source may be out of reach by the workspace's network rules: then trying again helps nobody
+  const refused = useEgressCheck(failed.flatMap(s => s.host ?? []))
+  if (status === 'ok' && limited.length === 0) return null
+  const notAllowed = sourcesNotAllowed(failed, refused)
   const resetAt = limited.map(s => s.resetAt ?? 0).reduce((a, b) => Math.max(a, b), 0)
   return (
     <div className="mb-3 flex flex-col gap-2">
@@ -367,15 +371,18 @@ function StatusBanner({ page, offline, onRetry, retrying }: { page: MarketplaceP
           {status === 'offline' ? <WifiOff className="mt-0.5 size-4 shrink-0" aria-hidden /> : null}
           <div className="min-w-0 flex-1">
             <p className="text-foreground">
-              {status === 'offline'
+              {!offline && notAllowed.length > 0
+                ? t('cloud.sources.registryRefused', { names: notAllowed.map(s => s.name).join(', ') })
+                : status === 'offline'
                 ? t('skillsMarketplace.errors.offline')
                 : status === 'unavailable'
                   ? t('skillsMarketplace.errors.unavailable')
                   : t('skillsMarketplace.errors.degraded', { sources: failed.map(s => s.name).join(', ') })}
             </p>
+            <EgressRefusedNotice refused={refused} className="mt-0.5 flex flex-col gap-0.5" />
             {failed.length > 0 && (
               <p className="mt-0.5 text-caption text-tertiary">
-                {failed.map(s => s.fromCache ? t('skillsMarketplace.errors.cached', { name: s.name }) : `${s.name}: ${s.error ?? ''}`).join(' · ')}
+                {failed.filter(s => s.fromCache || !notAllowed.includes(s)).map(s => s.fromCache ? t('skillsMarketplace.errors.cached', { name: s.name }) : `${s.name}: ${s.error ?? ''}`).join(' · ')}
               </p>
             )}
           </div>

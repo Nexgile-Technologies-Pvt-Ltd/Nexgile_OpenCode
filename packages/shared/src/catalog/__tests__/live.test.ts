@@ -331,6 +331,8 @@ describe('searchMcpMarketplace', () => {
     const offline = await searchMcpMarketplace(workspaceRoot, { query: 'x', configDir });
     expect(offline.status).toBe('offline');
     expect(offline.sources.filter(s => s.kind === 'live').every(s => s.state === 'unreachable')).toBe(true);
+    // Where nothing answered, so that a cloud workspace can say that its network rules refuse the host
+    expect(offline.sources.filter(s => s.kind === 'live').map(s => s.host)).toEqual(['127.0.0.1', '127.0.0.1']);
   });
 
   it('keeps the last answer on disk and shows it while a registry is down', async () => {

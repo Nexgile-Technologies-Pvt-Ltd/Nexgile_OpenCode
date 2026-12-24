@@ -71,6 +71,8 @@ export interface SkillsCatalogSourceStatus {
   tier: SkillsCatalogTier
   state: SkillsCatalogSourceState
   error?: string
+  /** Of a source that failed: the host it was asked at, which a cloud workspace's network rules may refuse */
+  host?: string
   /** GitHub rate limit: when it resets (ms since epoch) */
   resetAt?: number
   /** The list comes from the copy saved last time the source answered */

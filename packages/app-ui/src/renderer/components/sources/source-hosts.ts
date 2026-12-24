@@ -74,3 +74,8 @@ export async function refusedHosts(hosts: readonly (string | null | undefined)[]
     return []
   }
 }
+
+/** Of the registries that did not answer, those whose host is among the hosts the workspace's allow-list refuses. */
+export function sourcesNotAllowed<T extends { host?: string }>(failed: readonly T[], refused: readonly string[]): T[] {
+  return failed.filter(source => !!source.host && refused.includes(source.host.toLowerCase()))
+}

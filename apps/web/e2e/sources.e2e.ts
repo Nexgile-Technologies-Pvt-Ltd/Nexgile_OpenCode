@@ -504,6 +504,14 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
     await expect(panel).toHaveAttribute('data-state', 'connected', { timeout: 15_000 })
   })
 
+  test('no button leads to the runner\'s own settings files, which open in no browser', async ({ page, org, fakeGithub, fakeModel }) => {
+    test.setTimeout(480_000)
+    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
+    await page.goto(workspaceAddress(org, workspace, 'settings/mcp'))
+    await expect(page.getByTestId('mcp-edit-project')).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByTestId('mcp-edit-global')).toHaveCount(0)
+  })
+
   test('a stdio MCP server from the catalog, installed by the owner, starts inside the sandbox and lists its tools', async ({ page, org, fakeGithub, fakeModel }) => {
     test.setTimeout(480_000)
     const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
