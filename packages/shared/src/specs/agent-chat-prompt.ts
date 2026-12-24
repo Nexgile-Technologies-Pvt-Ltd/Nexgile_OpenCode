@@ -1023,7 +1023,7 @@ export const AGENT_CHAT_ITEM_CHANGES_TOOL_LINE =
 export const AGENT_CHAT_TERMS_READ_LINE =
   "- list_terms: the team's word for each thing, with its meaning, the words not to use for it and the name in the code. Use the agreed words in what you write. With meanings, it also lists the words the documents define themselves, those with more than one meaning first.";
 export const AGENT_CHAT_TERMS_TOOL_LINE =
-  "- propose_terms: words for the project's list of terms, when the person asks to collect or agree on them: one word for each thing, with the meaning the documents give it and the other words they use for it. Where documents give one word more than one meaning, do not choose: show the meanings side by side, each with its document, and ask which one counts. A proposed term waits in the project's settings until a person agrees.";
+  "- propose_terms: words for the project's list of terms, when the person asks to collect or agree on them: one word for each thing, with the meaning the documents give it and the other words they use for it. Propose the words of a document as soon as you have read it, then read the next: what you proposed is kept when the time of this answer runs out, a list you only wrote down is not. Where documents give one word more than one meaning, do not choose: show the meanings side by side, each with its document, and ask which one counts. A proposed term waits in the project's settings until a person agrees.";
 
 /** RPL-1: the lines of the instructions on a parity plan, where the project has one: what people decided, and what the agent proposes. */
 export const AGENT_CHAT_PARITY_READ_LINE =

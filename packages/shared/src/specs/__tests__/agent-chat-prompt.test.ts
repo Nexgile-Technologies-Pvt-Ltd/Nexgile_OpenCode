@@ -803,6 +803,8 @@ describe('buildAgentChatInstructions', () => {
     const both = buildAgentChatInstructions(input({ writesAvailable: true, termsAvailable: true }));
     expect(both).toContain(AGENT_CHAT_TERMS_READ_LINE);
     expect(both).toContain(AGENT_CHAT_TERMS_TOOL_LINE);
+    // #1121: an answer of three minutes read every document first and proposed nothing
+    expect(AGENT_CHAT_TERMS_TOOL_LINE).toContain('Propose the words of a document as soon as you have read it, then read the next');
     const read = buildAgentChatInstructions(input({ termsAvailable: true }));
     expect(read).toContain(AGENT_CHAT_TERMS_READ_LINE);
     expect(read).not.toContain('propose_terms');
