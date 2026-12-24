@@ -237,6 +237,15 @@ describe('bearer authentication and scopes', () => {
     expect(audit.map((a) => [a.actor_type, a.actor_id])).toEqual([['api_token', editorToken.id]])
   })
 
+  test('the list of organisations tells a service token its own role, also after its creator left', async () => {
+    const o = await org()
+    const { token } = await mint(o, o.admin, ['org:read'], { service: 'viewer' })
+    const listed = async () => (await get(token, '/api/v1/orgs')).body.items.map((i: { id: string; role: string }) => [i.id, i.role])
+    expect(await listed()).toEqual([[o.org.id, 'viewer']])
+    await w.t.admin`delete from memberships where org_id = ${o.org.id} and user_id = ${o.admin.userId}`
+    expect(await listed()).toEqual([[o.org.id, 'viewer']])
+  })
+
   test('the same Idempotency-Key and body with a service token create one workspace; the stored answer is keyed token:<id>', async () => {
     const o = await org()
     const repo = await repository(o.org.id)

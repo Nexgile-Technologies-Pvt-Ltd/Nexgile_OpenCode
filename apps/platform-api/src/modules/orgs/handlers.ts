@@ -221,10 +221,15 @@ export function orgHandlers(
       audit: null,
       async handle(ctx) {
         const p = ctx.principal
-        const all = await store.listForUser(p.kind === 'api_token' ? p.userId : signedInUser(ctx).userId)
-        // A token is bound to one organisation (a service token's creator may belong to others, or to none any more).
-        const rows = p.kind === 'api_token' ? all.filter((r) => r.orgId === p.orgId) : all
         ctx.responseHeaders.set('Cache-Control', 'no-store')
+        // A service token is the organisation's, with a role of its own: whoever made it may have another one, or be gone.
+        if (p.kind === 'api_token' && p.serviceRole) {
+          const org = await store.orgOfToken(p.orgId)
+          return { items: org ? [{ ...orgJson(org), role: p.serviceRole }] : [] }
+        }
+        // A personal token is bound to one of its owner's organisations.
+        const all = await store.listForUser(p.kind === 'api_token' ? p.userId : signedInUser(ctx).userId)
+        const rows = p.kind === 'api_token' ? all.filter((r) => r.orgId === p.orgId) : all
         return { items: rows.map((r) => ({ id: r.orgId, slug: r.slug, name: r.name, createdAt: iso(r.createdAt), role: r.role, ...(r.personal ? { personal: true as const } : {}) })) }
       },
     },

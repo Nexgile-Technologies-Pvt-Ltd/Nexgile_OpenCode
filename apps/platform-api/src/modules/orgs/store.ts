@@ -291,6 +291,16 @@ export class OrgStore {
     return rows.map((r) => ({ orgId: r.id, slug: r.slug, name: r.name, role: r.role, createdAt: r.created_at, ...(r.personal ? { personal: true as const } : {}) }))
   }
 
+  /** The organisation a service token belongs to, whoever made the token; null once it is deleted. */
+  async orgOfToken(orgId: string): Promise<OrgRow | null> {
+    try {
+      return await this.db.withOrg(orgId, (tx) => this.getOrg(tx), { name: 'orgs.of_token' })
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'not_found') return null
+      throw error
+    }
+  }
+
   /** `/me`: the person's organisations and the organisation their session chose (null when they left it). */
   async meOrganisations(userId: string, sessionId: string): Promise<{ memberships: MembershipRow[]; currentOrgId: string | null }> {
     return this.db.withUser(
