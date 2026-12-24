@@ -54,6 +54,7 @@ export function ContactsView({ contacts, people, busy, problem, said, onAdd, onR
         {contacts.mayChange && !full && (
           <PersonPicker people={people} exclude={exclude} busy={busy} label={t('specs.security.contacts.add')} addLabel={t('specs.security.people.addButton')} onAdd={person => onAdd({ userId: person.userId, name: personLabel(person, unnamed) })} />
         )}
+        {contacts.mayChange && <p className="text-label-sm text-foreground/70" data-security-contacts-leaving="">{t(named ? 'specs.security.contacts.leaving' : 'specs.security.contacts.ownersLeave')}</p>}
         {contacts.mayChange && full && <p className="text-label-sm text-foreground/70">{t('specs.security.contacts.full', { max: SECURITY_FINDING_LIMITS.contacts })}</p>}
         {!contacts.mayChange && <p className="text-label-sm text-foreground/70" data-security-contacts-read-only="">{t('specs.security.contacts.ownersChange')}</p>}
         <SpecsProblemNotice problem={problem} />

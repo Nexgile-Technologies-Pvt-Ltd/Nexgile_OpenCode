@@ -193,6 +193,13 @@ describe('the security contacts', () => {
     expect(markup).toContain('data-person-input')
   })
 
+  test('whoever may change them reads first what somebody loses who is no contact any more', () => {
+    expect(textOf(show(contacts({ source: 'owners' })))).toContain('the Owners are no longer contacts and no longer see the findings they had as one')
+    expect(textOf(show(contacts()))).toContain('A person you remove no longer sees the findings they had as a contact')
+    expect(show(contacts({ mayChange: false }))).not.toContain('data-security-contacts-leaving')
+    expect(show(contacts({ source: 'owners', mayChange: false }))).not.toContain('data-security-contacts-leaving')
+  })
+
   test('at the limit: no box to name another, and why', () => {
     const people = Array.from({ length: SECURITY_FINDING_LIMITS.contacts }, (_, i) => ({ userId: `00000000-0000-4000-8000-${(i + 0x100).toString(16).padStart(12, '0')}`, displayName: `P${i}` }))
     expect(show(contacts({ people }))).not.toContain('data-person-input')
