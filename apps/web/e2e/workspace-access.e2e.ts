@@ -245,16 +245,16 @@ test.describe('the person added in Settings opens the workspace', () => {
       await expect(window.getByRole('switch', { name: new RegExp(en('settings.sandbox.enabled')) })).toBeDisabled()
       await window.getByRole('button', { name: en('settings.input.title'), exact: true }).click()
       await window.getByRole('switch', { name: new RegExp(en('settings.input.spellCheck')) }).click()
-      const refused = editor.locator('[data-sonner-toast]').filter({ hasText: en('cloud.workspace.ownerOnlyRefused') }).first()
+      const refused = editor.locator('[data-sonner-toast]').filter({ hasText: en('cloud.workspace.ownerOnlyRefused') })
       await expect(refused).toBeVisible()
-      // (a modal window takes the pointer from everything outside it, and with it `elementFromPoint`)
-      await expect.poll(() => refused.evaluate((toast: HTMLElement) => {
-        toast.style.pointerEvents = 'auto'
+      await expect(refused, 'one refusal, one message').toHaveCount(1)
+      await expect.poll(() => refused.evaluate(toast => {
         const box = toast.getBoundingClientRect()
-        const onTop = toast.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
-        toast.style.pointerEvents = ''
-        return onTop
+        return toast.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
       })).toBe(true)
+      await refused.getByRole('button').click()
+      await expect(refused).toHaveCount(0)
+      await expect(window).toBeVisible()
       await window.getByRole('button', { name: en('common.close'), exact: true }).click()
 
       // What the editor types and does not send is theirs (#1172): the owner's box is empty, and typing there takes nothing away

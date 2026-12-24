@@ -519,7 +519,9 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
     test.setTimeout(480_000)
     const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
     await page.goto(workspaceAddress(org, workspace, 'settings/mcp'))
-    await expect(page.getByTestId('mcp-edit-project')).toBeVisible({ timeout: 60_000 })
+    // A new workspace has no chat to lie under the Settings window: its page shows the same settings there
+    const settings = page.getByRole('dialog', { name: en('sidebar.settings') })
+    await expect(settings.getByTestId('mcp-edit-project')).toBeVisible({ timeout: 60_000 })
     await expect(page.getByTestId('mcp-edit-global')).toHaveCount(0)
   })
 

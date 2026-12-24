@@ -168,12 +168,13 @@ export function isEmptyTableHead(node: unknown): boolean {
 }
 
 /**
- * Inline code in a table cell breaks only where it has to. Inline code wraps anywhere so a long
+ * A table's words and inline code break only where they have to. Both wrap anywhere in a chat, so a long
  * token never widens a paragraph, but in a table that lets the column shrink to a letter or two:
  * a summary's File column of `agent_generated/architecture/diagrams/ARCH-001-….mmd` paths was
- * 47px wide, one or two letters a line. The table scrolls sideways instead.
+ * 47px wide, one or two letters a line, and a Service column read "socia / l- / grap / h-" beside an almost
+ * empty one. The table scrolls sideways instead.
  */
-const TABLE_INLINE_CODE = '[&_.inline-code]:wrap-break-word'
+const TABLE_WRAP = 'wrap-break-word [&_.inline-code]:wrap-break-word'
 
 function stableHash(input: string): string {
   let hash = 2166136261
@@ -473,7 +474,7 @@ function createComponents(
       // Clean tables
       table: ({ children }) => (
         <div className="my-3 overflow-x-auto">
-          <table className={cn('min-w-full text-label-lg', TABLE_INLINE_CODE)}>{children}</table>
+          <table className={cn('min-w-full text-label-lg', TABLE_WRAP)}>{children}</table>
         </div>
       ),
       thead: ({ children, node }) => (isEmptyTableHead(node) ? null : <thead className="border-b">{children}</thead>),
@@ -608,7 +609,7 @@ function createComponents(
     // Beautiful tables
     table: ({ children }) => (
       <div className="my-4 overflow-x-auto rounded-md border">
-        <table className={cn('min-w-full divide-y divide-border', TABLE_INLINE_CODE)}>{children}</table>
+        <table className={cn('min-w-full divide-y divide-border', TABLE_WRAP)}>{children}</table>
       </div>
     ),
     thead: ({ children, node }) => (isEmptyTableHead(node) ? null : <thead className="bg-fill-hover">{children}</thead>),

@@ -1384,11 +1384,11 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `workbench:readTextFile` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `workbench:writeTextFile` | Served by runner | editor and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
-| `workbench:watchFiles` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
+| `workbench:watchFiles` | Served by runner | viewer and up | A path outside the workspace's folders and the temporary folder is left out, the others are watched (runner override). |
 | `workbench:filesChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `workbench:readDirectory` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `workbench:explorerStatus` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
-| `workbench:watchFolders` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
+| `workbench:watchFolders` | Served by runner | viewer and up | A path outside the workspace's folders and the temporary folder is left out, the others are watched (runner override). |
 | `workbench:foldersChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `workbench:listFiles` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `workbench:searchText` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |

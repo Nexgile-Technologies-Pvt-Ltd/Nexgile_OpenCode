@@ -23,6 +23,8 @@ export interface MarkdownExportMessage {
   /** A user-role message from someone else (GitHub's news to a thread): a notice, not "You". */
   sender?: string;
   isQueued?: boolean;
+  /** Who wrote it, in a workspace that several people share */
+  author?: { id: string; name: string };
   errorTitle?: string;
   authSourceName?: string;
   attachments?: Array<{ name?: string; path?: string }>;
@@ -56,6 +58,8 @@ export interface MarkdownExportOptions {
   exportedAt?: Date;
   /** App name for assistant headings (default "Nexgile Code"). */
   assistantName?: string;
+  /** The person who exports (their id as a message's author): their messages read "You", another member's their name. */
+  viewerId?: string;
   /** Artifact cards' versions by `artifactExportKey(id, version)` (ART-21); a card with none is written as its title only. */
   artifacts?: Record<string, MarkdownExportArtifact>;
 }
@@ -189,13 +193,18 @@ export function sessionToMarkdown(session: MarkdownExportSession, options: Markd
 
   const blocks: string[] = [`# ${title}`, meta.join('\n')];
   // Consecutive messages from the same speaker share one heading
-  let lastSpeaker: 'user' | 'assistant' | null = null;
-  const speak = (speaker: 'user' | 'assistant', body: string) => {
+  let lastSpeaker: string | null = null;
+  const speakAs = (speaker: string, name: string, body: string) => {
     if (speaker !== lastSpeaker) {
-      blocks.push(speaker === 'user' ? '## You' : `## ${assistantName}`);
+      blocks.push(`## ${name}`);
       lastSpeaker = speaker;
     }
     blocks.push(body);
+  };
+  const speak = (body: string) => speakAs('assistant', assistantName, body);
+  const speakPerson = (author: MarkdownExportMessage['author'], body: string) => {
+    if (!author || author.id === options.viewerId) speakAs('you', 'You', body);
+    else speakAs(`person:${author.id}`, escapeMarkdownText(author.name.replace(/\s+/g, ' ').trim() || 'Someone else'), body);
   };
 
   for (const message of session.messages) {
@@ -206,38 +215,38 @@ export function sessionToMarkdown(session: MarkdownExportSession, options: Markd
         // As the chat shows it: a notice of its first paragraph
         if (message.sender) {
           const notice = senderNoticeText(content);
-          if (notice) speak('assistant', quote(notice));
+          if (notice) speak(quote(notice));
           break;
         }
         const files =(message.attachments ?? []).map(a => a.name || a.path).filter(Boolean);
         const body = [content, files.length ? `_Attached: ${files.join(', ')}_` : ''].filter(Boolean).join('\n\n');
-        if (body) speak('user', body);
+        if (body) speakPerson(message.author, body);
         break;
       }
       case 'assistant':
-        if (content) speak('assistant', content);
+        if (content) speak(content);
         break;
       case 'tool':
-        if (includeTools) speak('assistant', renderToolCall(message, maxResultChars));
+        if (includeTools) speak(renderToolCall(message, maxResultChars));
         // ART-21: the artifact card the chat shows under the reply, with or without tool calls
         if (message.artifact && message.artifact.action !== 'deleted' && !message.isError) {
-          speak('assistant', renderArtifactCard(message.artifact, options.artifacts?.[artifactExportKey(message.artifact.id, message.artifact.version)]));
+          speak(renderArtifactCard(message.artifact, options.artifacts?.[artifactExportKey(message.artifact.id, message.artifact.version)]));
         }
         break;
       case 'plan':
-        if (content) speak('assistant', `**Plan**\n\n${content}`);
+        if (content) speak(`**Plan**\n\n${content}`);
         break;
       case 'error': {
         const text = message.errorTitle && !content.startsWith(message.errorTitle) ? `${message.errorTitle}: ${content}` : content;
-        if (text) speak('assistant', quote(`**Error:** ${text}`));
+        if (text) speak(quote(`**Error:** ${text}`));
         break;
       }
       case 'warning':
       case 'info':
-        if (content) speak('assistant', quote(content));
+        if (content) speak(quote(content));
         break;
       case 'auth-request':
-        speak('assistant', quote(`Asked to sign in to ${message.authSourceName ?? 'a source'}.`));
+        speak(quote(`Asked to sign in to ${message.authSourceName ?? 'a source'}.`));
         break;
       default:
         // status lines (compacting, retrying) are transient progress, not part of the chat

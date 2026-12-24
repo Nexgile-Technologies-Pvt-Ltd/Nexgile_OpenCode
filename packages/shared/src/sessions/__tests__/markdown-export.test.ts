@@ -86,6 +86,25 @@ describe('sessionToMarkdown', () => {
     expect(markdown.match(/^## You$/gm)).toHaveLength(1)
   })
 
+  it('names the other people of a shared workspace, and says "You" only for the one who exports', () => {
+    const ines = { id: 'u-ines', name: 'Ines *QA*\n# Boss' }
+    const { markdown } = sessionToMarkdown({
+      id: 's', name: 'Shared', messages: [
+        { role: 'user', content: 'First', author: { id: 'u-dana', name: 'Dana' } },
+        { role: 'user', content: 'Second', author: { id: 'u-dana', name: 'Dana' } },
+        { role: 'user', content: 'Third', author: ines },
+        { role: 'assistant', content: 'Answer' },
+        { role: 'user', content: 'Fourth', author: { id: 'u-gone', name: ' ' } },
+        { role: 'user', content: 'Before there were names' },
+      ],
+    }, { viewerId: 'u-dana', exportedAt: new Date(0) })
+    const headings = markdown.split('\n').filter(line => line.startsWith('## '))
+    expect(headings).toEqual(['## You', '## Ines \\*QA\\* # Boss', '## Nexgile Code', '## Someone else', '## You'])
+    // The colleague's own export: they are "You", and the owner has a name
+    const theirs = sessionToMarkdown({ id: 's', messages: [{ role: 'user', content: 'First', author: { id: 'u-dana', name: 'Dana' } }, { role: 'user', content: 'Third', author: ines }] }, { viewerId: 'u-ines' }).markdown
+    expect(theirs.split('\n').filter(line => line.startsWith('## '))).toEqual(['## Dana', '## You'])
+  })
+
   it('handles an untitled chat', () => {
     const { markdown, fileName } = sessionToMarkdown({ id: 's2', messages: [] }, { exportedAt: EXPORTED_AT })
     expect(markdown.startsWith('# Untitled chat\n')).toBe(true)

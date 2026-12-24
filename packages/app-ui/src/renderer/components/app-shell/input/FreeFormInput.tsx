@@ -69,7 +69,7 @@ import { QueuedMessages } from './QueuedMessages'
 import { RichTextInput, type RichTextInputHandle } from '@/components/ui/rich-text-input'
 import { useInputAvailableHeight } from '@/hooks/useInputAvailableHeight'
 import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
-import { getComposerMaxHeight } from './composer-height'
+import { composerFitsNotices, getComposerMaxHeight } from './composer-height'
 import { getContextDisplay, getContextDisplayLabels, type ContextStatus } from './context-display'
 import { createPendingPlanDispatcher } from './pending-plan-dispatch'
 import { scrollFocusedCaretIntoView } from '@/lib/scroll-focused-caret'
@@ -605,6 +605,7 @@ export function FreeFormInput({
   const contentScrollRef = React.useRef<HTMLDivElement>(null)
   const availableHeight = useInputAvailableHeight(containerRef, maxHeight === undefined)
   const composerMaxHeight = maxHeight ?? getComposerMaxHeight(availableHeight, 'freeform')
+  const showsFolderNotices = composerFitsNotices(composerMaxHeight)
   const sourceButtonRef = React.useRef<HTMLButtonElement>(null)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
 
@@ -2177,7 +2178,7 @@ export function FreeFormInput({
         {/* Notices the person acts on (trust this folder, review its hooks) sit just above the
             message box, outside it, as in the project chat (on desktop; compact keeps them at the
             top of its box) */}
-        {hasWorkingFolder && workingDirectory && !folderTrusted && (
+        {showsFolderNotices && hasWorkingFolder && workingDirectory && !folderTrusted && (
           <FolderTrustBanner
             folder={workingDirectory}
             onTrust={() => void trustFolder(workingDirectory)}
@@ -2188,7 +2189,7 @@ export function FreeFormInput({
         {/* A cloud workspace without an AI connection: a chat needs one (WEB-06) */}
         <NoConnectionNotice className={detachedToolbar ? 'mb-2' : 'mx-1.5 mt-1.5'} />
         {/* Project hooks run only once approved (MSH-15) */}
-        {workspaceId && folderTrusted && (
+        {showsFolderNotices && workspaceId && folderTrusted && (
           <HookReviewBanner
             workspaceId={workspaceId}
             workingDirectory={workingDirectory}

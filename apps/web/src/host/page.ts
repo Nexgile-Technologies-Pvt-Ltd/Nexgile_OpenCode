@@ -13,7 +13,16 @@ import type { BroadcastChannelLike, HostToast, NotificationApi, WebPage } from '
  */
 export const HOST_NOTICE_CLASS = 'web-host-notice'
 
-function showToast({ message, description, kind, action, secondaryAction, sticky, id, onDismiss }: HostToast): void {
+export function showToast(notice: HostToast): void {
+  if (!notice.unlessSaid) return show(notice)
+  // The screen hears of the failure after this call: it has said what it wants to say by the next task
+  setTimeout(() => {
+    const said = toast.getToasts().some(shown => shown.id !== notice.id && 'title' in shown && shown.title === notice.message)
+    if (!said) show(notice)
+  }, 0)
+}
+
+function show({ message, description, kind, action, secondaryAction, sticky, id, onDismiss }: HostToast): void {
   const options = {
     description,
     className: HOST_NOTICE_CLASS,

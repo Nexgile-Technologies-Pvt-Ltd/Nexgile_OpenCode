@@ -628,7 +628,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         if (!session) return { success: false, error: `Session ${sessionId} not found` }
         const { sessionToMarkdown } = await import('@nexgile/shared/sessions')
         const artifacts = await exportArtifactsFor(session)
-        const { markdown, fileName } = sessionToMarkdown(session, { includeToolCalls: command.includeToolCalls !== false, artifacts })
+        const { markdown, fileName } = sessionToMarkdown(session, { includeToolCalls: command.includeToolCalls !== false, artifacts, viewerId: authorOf(ctx.principal)?.id })
         return { success: true, markdown, fileName }
       }
       case 'exportHtml': {
@@ -637,7 +637,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         if (!session) return { success: false, error: `Session ${sessionId} not found` }
         const { sessionToHtml } = await import('@nexgile/shared/export')
         const artifacts = await exportArtifactsFor(session)
-        const { html, baseName } = sessionToHtml(session, { includeToolCalls: command.includeToolCalls !== false, artifacts })
+        const { html, baseName } = sessionToHtml(session, { includeToolCalls: command.includeToolCalls !== false, artifacts, viewerId: authorOf(ctx.principal)?.id })
         return { success: true, html, baseName }
       }
       case 'refreshTitle':

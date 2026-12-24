@@ -9,8 +9,9 @@ platform's in [workspaces-and-runners.md](workspaces-and-runners.md), "Idle stop
 ## Who can do what
 
 In a workspace that several people use, only its **owner** makes, changes, switches and deletes a scheduled task, and
-only the owner is offered `/schedule`. An **editor** can press **Run now**. A **viewer** reads the tasks, their next run
-and their history.
+only the owner is offered `/schedule` in a chat, which opens the form for a new one. In a workstream's own chat
+`/schedule` shows the workstream's tasks, to everybody. An **editor** can press **Run now**. A **viewer** reads the tasks,
+their next run and their history.
 
 ## The workspace's time zone
 

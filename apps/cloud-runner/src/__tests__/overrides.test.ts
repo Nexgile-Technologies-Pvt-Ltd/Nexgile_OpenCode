@@ -15,7 +15,7 @@ import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
 import { setLogWriters } from '../log.ts'
 import { DISK_FULL_CHANNELS } from '../disk-watch.ts'
 import { providerOverrides } from '../providers/channels.ts'
-import { CONFIG_FILE_CHANNELS, CONFIG_FILE_REFUSED, CONFINED_PATH_CHANNELS, configFileOverride, confinedPathOverride, insideWorkspaceFolders, OUTSIDE_WORKSPACE_REFUSED, readUserAttachmentOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER, WORKING_FOLDER_CHANNELS, WORKING_FOLDER_REFUSED, workingFolderOverride } from '../overrides.ts'
+import { CONFIG_FILE_CHANNELS, CONFIG_FILE_REFUSED, CONFINED_PATH_CHANNELS, configFileOverride, confinedPathOverride, insideWorkspaceFolders, OUTSIDE_WORKSPACE_REFUSED, readUserAttachmentOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER, WATCHED_PATH_CHANNELS, watchedPathsOverride, WORKING_FOLDER_CHANNELS, WORKING_FOLDER_REFUSED, workingFolderOverride } from '../overrides.ts'
 
 let lines: string[] = []
 let restoreLog: () => void
@@ -172,8 +172,6 @@ describe.skipIf(!posix)('confined path channels', () => {
     const at = (channel: string, args: unknown[]) => CONFINED_PATH_CHANNELS[channel]!(args, { sessionFolders: () => [] })
     expect(at(RPC_CHANNELS.file.READ, ['/a'])).toEqual(['/a'])
     expect(at(RPC_CHANNELS.fs.SEARCH, ['/base', 'query'])).toEqual(['/base'])
-    expect(at(RPC_CHANNELS.workbench.WATCH_FILES, [['/a', '/b']])).toEqual(['/a', '/b'])
-    expect(at(RPC_CHANNELS.workbench.WATCH_FOLDERS, ['/a'])).toEqual(['/a'])
     expect(at(RPC_CHANNELS.workbench.SEARCH_TEXT, [{ root: '/r', roots: ['/s'], paths: ['/p'], query: 'x' }])).toEqual(['/r', '/s', '/p'])
     expect(at(RPC_CHANNELS.workbench.REPLACE_TEXT, [undefined])).toEqual([undefined, undefined, undefined, undefined])
     expect(at(RPC_CHANNELS.workbench.REPLACE_TEXT, [{ root: '/r', skipPaths: ['/k'] }])).toEqual(['/r', undefined, undefined, '/k'])
@@ -256,13 +254,27 @@ describe.skipIf(!posix)('confined path channels', () => {
   })
 })
 
+describe.skipIf(!posix)('what a page watches', () => {
+  const deps = { sessionManager: { getSessions: () => [{ workingDirectory: repo, additionalDirectories: [], sessionFolderPath: undefined }] } } as unknown as HandlerDeps
+
+  it('leaves out what lies outside the workspace and watches the rest: one refused tab does not stop the news of the others', async () => {
+    const calls: unknown[][] = []
+    const core: HandlerFn = async (_ctx, ...args) => { calls.push(args) }
+    const watch = watchedPathsOverride(deps)(core)
+    await watch(ctx('ws-unknown-to-config'), [join(home, '.gitconfig'), join(repo, 'README.md'), 42, 'relative.txt'])
+    await watch(ctx('ws-unknown-to-config'), undefined)
+    expect(calls).toEqual([[[join(repo, 'README.md')]], [[]]])
+  })
+})
+
 describe('runnerOverrides', () => {
   const deps = { sessionManager: { getSessions: () => [] } } as unknown as HandlerDeps
 
-  it('covers file:readUserAttachment, every confined channel, the channels refused while the disk is full, Stop and delete, every working folder channel, trust:add and trust:remove, the providers\', Settings > Browser\'s and the source sign-in\'s', () => {
+  it('covers file:readUserAttachment, every confined channel, the watched ones, the channels refused while the disk is full, Stop and delete, every working folder channel, trust:add and trust:remove, the providers\', Settings > Browser\'s and the source sign-in\'s', () => {
     const expected = new Set([
       RPC_CHANNELS.file.READ_USER_ATTACHMENT,
       ...Object.keys(CONFINED_PATH_CHANNELS),
+      ...WATCHED_PATH_CHANNELS,
       ...DISK_FULL_CHANNELS,
       RPC_CHANNELS.sessions.CANCEL,
       RPC_CHANNELS.sessions.DELETE,

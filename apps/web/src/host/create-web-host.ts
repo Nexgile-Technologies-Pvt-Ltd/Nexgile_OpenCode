@@ -245,7 +245,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
           const words = ai ? aiRoleRefusalKey(error) : roleRefusalKey(channel, error)
           if (words) {
             const message = i18n.t(words, hostWording())
-            page.toast({ id: VIEW_ONLY_TOAST_ID, kind: 'error', message })
+            page.toast({ id: VIEW_ONLY_TOAST_ID, kind: 'error', message, unlessSaid: true })
             // A screen that shows the error as well says the same, not the gateway's words about a channel
             if (!ai && error instanceof Error) error.message = message
           }

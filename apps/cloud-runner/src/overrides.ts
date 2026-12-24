@@ -176,8 +176,6 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.workbench.LIST_FILES]: firstArg,
   [RPC_CHANNELS.workbench.READ_DIRECTORY]: firstArg,
   [RPC_CHANNELS.workbench.EXPLORER_STATUS]: firstArg,
-  [RPC_CHANNELS.workbench.WATCH_FILES]: list(0),
-  [RPC_CHANNELS.workbench.WATCH_FOLDERS]: list(0),
   [RPC_CHANNELS.workbench.SEARCH_TEXT]: searchArgs,
   [RPC_CHANNELS.workbench.REPLACE_TEXT]: searchArgs,
   // Git in a folder: fileDiff shows an untracked file's text, init and stage would take in any folder
@@ -322,6 +320,21 @@ export function confinedPathOverride(channel: string, deps: HandlerDeps, pathsOf
 }
 
 /**
+ * The channels that take every file or folder a page shows, to watch them. One of them may lie outside the workspace,
+ * such as the tab of a link that leads out of it and was refused: it is left out here, since refusing the whole call
+ * left every other open file unwatched, and a change the agent or a colleague made to it was not shown.
+ */
+export const WATCHED_PATH_CHANNELS: readonly string[] = [RPC_CHANNELS.workbench.WATCH_FILES, RPC_CHANNELS.workbench.WATCH_FOLDERS]
+
+export function watchedPathsOverride(deps: HandlerDeps): ChannelOverride {
+  return core => async (ctx, paths: unknown, ...rest: unknown[]) => {
+    const allowed = getWorkbenchAllowedDirs(deps, ctx.workspaceId)
+    const inside = await Promise.all(asList(paths).map(async path => ((await insideWorkspaceFolders([path], allowed)) ? path : undefined)))
+    return core(ctx, inside.filter(path => typeof path === 'string'), ...rest)
+  }
+}
+
+/**
  * WEB-09: the channels that make a settings file and answer its path for the app's editor, each with the scopes a
  * runner opens: the workspace's and a folder's (`project`), never the person's own (`user`, `global`).
  */
@@ -442,6 +455,7 @@ export function runnerOverrides(
 ): Record<string, ChannelOverride> {
   const out: Record<string, ChannelOverride> = { [RPC_CHANNELS.file.READ_USER_ATTACHMENT]: readUserAttachmentOverride() }
   for (const [channel, pathsOf] of Object.entries(CONFINED_PATH_CHANNELS)) out[channel] = confinedPathOverride(channel, deps, pathsOf)
+  for (const channel of WATCHED_PATH_CHANNELS) out[channel] = watchedPathsOverride(deps)
   for (const [channel, foldersOf] of Object.entries(WORKING_FOLDER_CHANNELS)) {
     const working = workingFolderOverride(channel, options.workspaceRoot ?? null, foldersOf)
     const confined = out[channel]

@@ -35,6 +35,8 @@ export interface HostToast {
    * through its phases this way (WEB-14), and `dismissToast` closes it.
    */
   id?: string
+  /** Not shown when the screen that made the call shows a message with the same words itself: one refusal, one message. */
+  unlessSaid?: boolean
   /** The notice went away without its button: the person closed it, or its time ran out (WEB-14). */
   onDismiss?: () => void
 }
