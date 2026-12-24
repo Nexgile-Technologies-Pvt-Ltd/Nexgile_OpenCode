@@ -12,7 +12,7 @@ import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { cut } from '../modules/identity/store.ts'
 import { areasOf, hasParts } from './areas/store.ts'
-import { allowedSpecsActions, type SpecsRole } from './authz.ts'
+import { allowedSpecsActions, combineRoles, type SpecsRole } from './authz.ts'
 import type { OrgTx } from '@nexgile/db'
 import { seesFindings } from './finding-access.ts'
 import { switchedOffJson } from './parity/closing/switched-off.ts'
@@ -116,7 +116,8 @@ export async function projectDetailJson(tx: OrgTx, userId: string, p: SpecProjec
 }
 
 export function memberJson(m: MemberView) {
-  return { userId: m.userId, displayName: m.displayName, role: m.role as SpecsRole, addedBy: m.addedBy, addedAt: iso(m.addedAt), updatedAt: iso(m.updatedAt) }
+  const countsAs = combineRoles(m.orgRole, m.role, 'private')
+  return { userId: m.userId, displayName: m.displayName, role: m.role, ...(m.orgRole === 'viewer' && countsAs && countsAs !== m.role ? { countsAs } : {}), addedBy: m.addedBy, addedAt: iso(m.addedAt), updatedAt: iso(m.updatedAt) }
 }
 
 export function repositoryJson(r: RepositoryView) {

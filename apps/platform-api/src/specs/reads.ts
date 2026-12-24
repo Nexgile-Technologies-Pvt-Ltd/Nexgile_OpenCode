@@ -125,20 +125,21 @@ export interface MemberView {
   userId: string
   displayName: string | null
   role: SpecsRole
+  orgRole: OrgRole | null
   addedBy: string | null
   addedAt: Date
   updatedAt: Date
 }
 
 const MEMBER_VIEW = (tx: OrgTx) => tx.fragment`
-  pm.user_id as "userId", u.display_name as "displayName", pm.role, pm.added_by as "addedBy", pm.created_at as "addedAt", pm.updated_at as "updatedAt"`
+  pm.user_id as "userId", u.display_name as "displayName", pm.role, m.role as "orgRole", pm.added_by as "addedBy", pm.created_at as "addedAt", pm.updated_at as "updatedAt"`
 
 /** The project's members, in the order they were added. */
 export async function listMembers(tx: OrgTx, projectId: string, page: PageRequest): Promise<PageOf<MemberView>> {
   const after = decodeCursor(page.cursor)
   const rows = await tx.named('specs.member.list')<MemberView & { us: string }>`
     select ${MEMBER_VIEW(tx)}, (extract(epoch from pm.created_at) * 1000000)::bigint::text as us
-    from spec_project_members pm join users u on u.id = pm.user_id
+    from spec_project_members pm join users u on u.id = pm.user_id left join memberships m on m.org_id = pm.org_id and m.user_id = pm.user_id
     where pm.org_id = ${tx.orgId} and pm.project_id = ${projectId}
       and (${after?.us ?? null}::bigint is null
            or (pm.created_at, pm.user_id) > (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
@@ -149,7 +150,7 @@ export async function listMembers(tx: OrgTx, projectId: string, page: PageReques
 
 export async function getMember(tx: OrgTx, projectId: string, userId: string): Promise<MemberView | null> {
   const rows = await tx.named('specs.member.view')<MemberView>`
-    select ${MEMBER_VIEW(tx)} from spec_project_members pm join users u on u.id = pm.user_id
+    select ${MEMBER_VIEW(tx)} from spec_project_members pm join users u on u.id = pm.user_id left join memberships m on m.org_id = pm.org_id and m.user_id = pm.user_id
     where pm.org_id = ${tx.orgId} and pm.project_id = ${projectId} and pm.user_id = ${userId}`
   return rows[0] ?? null
 }

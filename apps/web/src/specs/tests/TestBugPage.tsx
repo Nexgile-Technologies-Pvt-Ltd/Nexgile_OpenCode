@@ -53,6 +53,7 @@ import { useAgentContext } from '../agent/chat/drawer-state'
 import { WithProject } from '../pages/ProjectHomePage'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { testBugsPath, testCasePath, testRunPath, workItemPath } from '../paths'
+import { roleThatCounts } from '../permissions'
 import { BugStatusBadge } from './bug-parts'
 import { BUG_STATUS_KEYS, bugFaults, bugHistoryLine, fieldMax } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
@@ -873,7 +874,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
           answer={answer}
           events={events.items}
           comments={comments.items}
-          people={members.items.map((m) => ({ userId: m.userId, displayName: m.displayName, role: m.role }))}
+          people={members.items.map((m) => ({ userId: m.userId, displayName: m.displayName, role: roleThatCounts(m) }))}
           now={Date.now()}
           saving={saving}
           problem={problem}

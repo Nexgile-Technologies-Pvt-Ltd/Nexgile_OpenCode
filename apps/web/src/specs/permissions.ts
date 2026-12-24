@@ -18,6 +18,9 @@ import type { SettingsTab } from './paths'
 /** SAG-05: the project roles that triage feedback (the server's `feedback.triage`; `feedback/model.ts` `mayTriage`). */
 export const FEEDBACK_TRIAGERS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
 
+/** The role to choose people by for work: an organisation viewer is at most a Viewer here, whatever the project gives. */
+export const roleThatCounts = (member: { role: SpecsRole; countsAs?: SpecsRole }): SpecsRole => member.countsAs ?? member.role
+
 export function canCreateProject(orgRole: OrgRole): boolean {
   return roleAllows(orgRole, 'specs.project.create')
 }

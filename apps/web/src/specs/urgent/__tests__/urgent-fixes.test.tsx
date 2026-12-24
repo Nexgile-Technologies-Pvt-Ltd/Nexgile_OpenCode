@@ -125,6 +125,8 @@ describe('the words and rules', () => {
     const m = (n: number, displayName: string | null, role: SpecProjectMember['role']): SpecProjectMember => ({ userId: id(n), displayName, role, addedBy: null, addedAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z' })
     const members = [m(10, 'Olivia', 'owner'), m(13, 'Zoe', 'editor'), m(12, 'Adam', 'admin'), m(14, 'Carl', 'commenter'), m(15, 'Vic', 'viewer'), m(16, null, 'editor')]
     expect(ownerChoices(members, id(10), { me: 'Me', unnamed: 'Someone' }).map((o) => o.name)).toEqual(['Me', 'Adam', 'Someone', 'Zoe'])
+    // an editor here who may only view in the organisation cannot be asked for work: the server refuses them
+    expect(ownerChoices([...members, { ...m(17, 'Vera', 'editor'), countsAs: 'viewer' }], id(10), { me: 'Me', unnamed: 'Someone' }).map((o) => o.name)).toEqual(['Me', 'Adam', 'Someone', 'Zoe'])
   })
 
   test('failed calls: each reason in words, whether to read again, and the fix that is recorded already', () => {

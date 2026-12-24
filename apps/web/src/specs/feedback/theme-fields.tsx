@@ -20,6 +20,7 @@ import {
   WORK_ITEM_LIMITS,
   WORK_ITEM_PRIORITIES,
   type FeatureTreeNode,
+  type SpecProjectMember,
   type Theme,
   type ThemeDetail,
   type ThemeType,
@@ -33,7 +34,7 @@ import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { PRIORITY_KEYS } from '../items/model'
 import { featurePath } from '../paths'
-import { FEEDBACK_TRIAGERS } from '../permissions'
+import { FEEDBACK_TRIAGERS, roleThatCounts } from '../permissions'
 import { parseLabelLine } from '../tests/model'
 import { fieldProblem, THEME_TYPE_KEYS, type FeedbackProblem } from './model'
 import { FeedbackProblemNotice, SELECT, TEXTAREA } from './parts'
@@ -45,6 +46,10 @@ export interface ThemePerson {
   userId: string
   displayName: string | null
 }
+
+/** The members a theme can be given to: those who may triage feedback, as the server counts it. */
+export const triagersOf = (members: readonly SpecProjectMember[]): ThemePerson[] =>
+  members.filter((m) => FEEDBACK_TRIAGERS.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName }))
 
 export interface ThemeChoices {
   /** The project's members who may triage feedback, by name. */
@@ -68,7 +73,7 @@ export function useThemeChoices(client: SpecsClient, orgId: string, projectId: s
       try {
         for (let page = 0; page < PEOPLE_PAGES_MAX; page++) {
           const answer = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-          out.push(...answer.items.filter((m) => FEEDBACK_TRIAGERS.includes(m.role)).map((m) => ({ userId: m.userId, displayName: m.displayName })))
+          out.push(...triagersOf(answer.items))
           if (!answer.nextCursor || answer.nextCursor === cursor) break
           cursor = answer.nextCursor
         }

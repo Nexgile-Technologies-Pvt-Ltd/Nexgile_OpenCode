@@ -59,12 +59,11 @@ import { ItemAttachments } from '../items/ItemAttachments'
 import { CaseRules } from './CaseRules'
 import { CaseRuns } from './CaseRuns'
 import { CaseVariants } from './CaseVariants'
-import { seesLess } from '../permissions'
 import { writtenMarkWords } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { WithProject } from '../pages/ProjectHomePage'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
-import { onPartsOnly } from '../permissions'
+import { onPartsOnly, roleThatCounts, seesLess } from '../permissions'
 import { askPath, specPath, testBugPath, testsPath, workItemPath } from '../paths'
 import { testsProblem, type TestsProblem } from './errors'
 import { caseFaults, draftedFromChat, draftsOf, faultOf, historyLine, mentionOf, parseLabelLine, reapplyCase, sameSteps, SOURCE_KEYS, STATUS_KEYS, stepsOf, testsRights, type CaseChange, type CaseFault, type StepDraft, type TestsRights } from './model'
@@ -902,7 +901,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           allowed={state.allowed}
           events={events.items}
           comments={comments.items}
-          people={members.items.map((m) => ({ userId: m.userId, displayName: m.displayName, role: m.role }))}
+          people={members.items.map((m) => ({ userId: m.userId, displayName: m.displayName, role: roleThatCounts(m) }))}
           specs={specs.items.map((s) => ({ id: s.id, slug: s.slug, title: s.title }))}
           now={Date.now()}
           saving={saving}

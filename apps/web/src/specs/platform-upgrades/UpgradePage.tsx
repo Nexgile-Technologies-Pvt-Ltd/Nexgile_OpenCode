@@ -24,6 +24,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { knowledgeFilePath, platformUpgradesPath, testRunPath } from '../paths'
 import { NewTestRunDialog } from '../tests/NewTestRunDialog'
+import { roleThatCounts } from '../permissions'
 import { askAboutUpgrade, askAboutUpgradeShown } from './ask-agent'
 import { Components, NO_FILTERS, type Filters, type Place } from './Components'
 import { SayDialog, UpgradeDialog } from './dialogs'
@@ -124,7 +125,7 @@ function UpgradeOf({ org, project, client, upgradeId }: { org: CurrentOrg; proje
   const openRun = (plan: PlatformTestPlan) =>
     run(async () => {
       const members = await client.call('specs.members.list', { params, query: { limit: 100 } })
-      setDialog({ kind: 'run', cases: new Map(plan.cases.filter((c) => c.active).map((c) => [c.id, c.key])), people: members.items.filter((m) => TESTERS.includes(m.role)).map((m) => ({ userId: m.userId, displayName: m.displayName })) })
+      setDialog({ kind: 'run', cases: new Map(plan.cases.filter((c) => c.active).map((c) => [c.id, c.key])), people: members.items.filter((m) => TESTERS.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName })) })
     })
 
   const mayEdit = value?.enabled === true && value.mayEdit

@@ -49,7 +49,7 @@ import { bugFiltersOf, bugFiltersSearch, bugNumberOf, NO_BUG_FILTERS, type BugFi
 import { testsProblem, type TestsProblem } from './errors'
 import { EditTestRunDialog } from './EditTestRunDialog'
 import { ExecutionPanel, type Recorded } from './ExecutionPanel'
-import { seesLess } from '../permissions'
+import { roleThatCounts, seesLess } from '../permissions'
 import { oneName } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { testsRights, type TestsRights } from './model'
@@ -642,7 +642,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
   const variants = useProjectVariants(org.orgId, seesLess(project) ? null : project.id, client)
-  const people = useMemo(() => members.items.filter((m) => WRITER_ROLES.includes(m.role)).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
+  const people = useMemo(() => members.items.filter((m) => WRITER_ROLES.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
   const everyone = useMemo(() => members.items.map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
   const bugs = useBugList({ client, orgId: org.orgId, projectId: project.id, filters: bugFilters, scope: { run: runId }, enabled: view === 'bugs' })
   useEffect(() => {

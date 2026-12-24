@@ -1979,6 +1979,21 @@ describe('the last owner', () => {
     expect((await api(P.owner, 'DELETE', member(P.owner.userId))).status).toBe(204)
   })
 
+  test('the list says what a role counts for: an editor who may only view in the organisation counts as a Viewer', async () => {
+    const s = await scene()
+    const path = `${org()}/spec-projects/${s.projectId}/members`
+    const put = await api(P.owner, 'PUT', `${path}/${P.orgViewer.userId}`, { role: 'editor' })
+    expect({ status: put.status, role: put.body.role, countsAs: put.body.countsAs }).toEqual({ status: 200, role: 'editor', countsAs: 'viewer' })
+    const list = await api(P.owner, 'GET', path)
+    const roles = Object.fromEntries((list.body.items as { userId: string; role: string; countsAs?: string }[]).map((m) => [m.userId, [m.role, m.countsAs]]))
+    expect(roles[P.orgViewer.userId]).toEqual(['editor', 'viewer'])
+    // nobody else has a second role: theirs counts as it is
+    expect(roles[P.editor.userId]).toEqual(['editor', undefined])
+    expect(roles[P.owner.userId]).toEqual(['owner', undefined])
+    // a role that is no more than a Viewer's needs no second one
+    expect((await api(P.owner, 'PUT', `${path}/${P.orgViewer.userId}`, { role: 'viewer' })).body.countsAs).toBeUndefined()
+  })
+
   test('two owners demoting each other at once leave exactly one owner; the other request answers 409 last_owner', async () => {
     const s = await scene()
     expect((await api(P.owner, 'PUT', `${org()}/spec-projects/${s.projectId}/members/${P.editor.userId}`, { role: 'owner' })).status).toBe(200)

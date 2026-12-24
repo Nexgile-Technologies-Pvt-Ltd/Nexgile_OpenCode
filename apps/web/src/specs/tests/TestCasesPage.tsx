@@ -34,7 +34,7 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testCasePath } from '../paths'
-import { onPartsOnly, seesLess } from '../permissions'
+import { onPartsOnly, roleThatCounts, seesLess } from '../permissions'
 import { VariantSelects } from '../variants/fields'
 import { markWords } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
@@ -492,7 +492,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
   const variants = useProjectVariants(org.orgId, seesLess(project) ? null : project.id, client)
-  const people = useMemo(() => members.items.filter((m) => WRITER_ROLES.includes(m.role)).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
+  const people = useMemo(() => members.items.filter((m) => WRITER_ROLES.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
   // the list's answer says what the person may do (nothing to change before it, or when it failed)
   const rights = testsRights(list.allowed)
   // TST-2.2: Draft from requirements, while Ask the agent, its writes, the Tests tab and drafting test cases are on

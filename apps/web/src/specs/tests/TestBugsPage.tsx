@@ -21,6 +21,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testBugPath } from '../paths'
+import { roleThatCounts } from '../permissions'
 import { BugsSection, NewBugDialog, useBugList } from './bug-parts'
 import { bugFiltersOf, bugFiltersSearch, type BugFilters } from './bugs-model'
 import { testsRights } from './model'
@@ -39,7 +40,7 @@ function BugsController({ org, project, client }: { org: CurrentOrg; project: Sp
     client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
   const everyone = useMemo(() => members.items.map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
-  const writers = useMemo(() => members.items.filter((m) => WRITER_ROLES.includes(m.role)).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
+  const writers = useMemo(() => members.items.filter((m) => WRITER_ROLES.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName })), [members.items])
   const { list, reload, more } = useBugList({ client, orgId: org.orgId, projectId: project.id, filters })
   const rights = testsRights(list.allowed)
 

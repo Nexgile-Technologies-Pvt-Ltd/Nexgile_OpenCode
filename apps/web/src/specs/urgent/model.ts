@@ -4,6 +4,7 @@ import { quarterOf } from '@nexgile/spec-model/urgent-fix'
 import { formatDate, formatNumber } from '../../format'
 import { codeOf, detailNumber, detailString, invalidFields, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { roleThatCounts } from '../permissions'
 
 /** What the list shows (`?show=`): one state, or the open ones past their date. */
 export const URGENT_FIX_FILTERS = [...URGENT_FIX_STATES, 'overdue'] as const
@@ -134,7 +135,7 @@ export interface OwnerChoice {
 /** Who may owe the spec: the person themselves first, then the others by name. */
 export function ownerChoices(members: readonly SpecProjectMember[], me: string | null, words: { me: string; unnamed: string }): OwnerChoice[] {
   const others = members
-    .filter((m) => m.userId !== me && WRITERS.includes(m.role))
+    .filter((m) => m.userId !== me && WRITERS.includes(roleThatCounts(m)))
     .map((m) => ({ userId: m.userId, name: m.displayName ?? words.unnamed }))
     .sort((a, b) => a.name.localeCompare(b.name))
   return me === null ? others : [{ userId: me, name: words.me }, ...others]

@@ -5,10 +5,10 @@
  * the sentence of a refused feature or assignee.
  */
 import { describe, expect, test } from 'bun:test'
-import { checkThemeFields, FEEDBACK_LIMITS, type FeatureTreeNode, type ThemeDetail } from '@nexgile/platform-client'
+import { checkThemeFields, FEEDBACK_LIMITS, type FeatureTreeNode, type SpecProjectMember, type ThemeDetail } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { feedbackProblem, NO_THEME_FILTERS, searchOfThemeFilters, themeFiltersOfSearch, themesQueryOf } from '../model'
-import { featureOptionLabel, ThemeDetails, ThemeFieldsLine } from '../theme-fields'
+import { featureOptionLabel, ThemeDetails, ThemeFieldsLine, triagersOf } from '../theme-fields'
 import { ThemesView } from '../ThemesPage'
 import { theme, uuid } from './fixtures'
 
@@ -100,6 +100,12 @@ describe('a row of the themes list', () => {
     // a label from the address that no theme has any more is still shown in its select
     expect(filtered).toMatch(/<option value="gone" selected="">gone<\/option>/)
     expect(textOf(filtered)).toContain(en('specs.feedback.themes.noMatch'))
+  })
+
+  test('a theme is offered to those who may triage: not to an editor who may only view in the organisation, whom the server refuses', () => {
+    const m = (n: number, role: SpecProjectMember['role'], o: Partial<SpecProjectMember> = {}): SpecProjectMember => ({ userId: uuid('0e00', n), displayName: `P${n}`, role, addedBy: null, addedAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', ...o })
+    const people = [m(1, 'owner'), m(2, 'admin'), m(3, 'editor'), m(4, 'commenter'), m(5, 'viewer'), m(6, 'editor', { countsAs: 'viewer' })]
+    expect(triagersOf(people).map((p) => p.displayName)).toEqual(['P1', 'P2', 'P3'])
   })
 
   test('a feature under another is indented in the selects', () => {

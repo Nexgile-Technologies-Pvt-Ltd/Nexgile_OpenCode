@@ -274,6 +274,11 @@ export const SpecProjectMember = z.strictObject({
   userId: Id,
   displayName: z.string().max(200).nullable(),
   role: SpecsRoleSchema,
+  /**
+   * What the role counts for, when that is less than `role`: an organisation viewer is at most a Viewer on a project
+   * (`docs/specs/roles.md`). Who can be asked for work is chosen by this one; absent when the role counts as it is.
+   */
+  countsAs: SpecsRoleSchema.optional(),
   addedBy: Id.nullable(),
   addedAt: Timestamp,
   updatedAt: Timestamp,

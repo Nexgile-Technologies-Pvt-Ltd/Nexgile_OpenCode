@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
-import { WORK_ITEM_TICKET_FIELDS, type SpecProjectDetail, type Tracker, type TrackerSendingBody, type TrackerSync, type TrackerSyncBody } from '@nexgile/platform-client'
+import { WORK_ITEM_TICKET_FIELDS, type SpecProjectDetail, type SpecProjectMember, type Tracker, type TrackerSendingBody, type TrackerSync, type TrackerSyncBody } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -21,6 +21,7 @@ import { FIELD_KEYS } from '../items/model'
 import { TONES } from '../knowledge/model'
 import { whenWords } from '../knowledge/sources-model'
 import { projectSettingsPath } from '../paths'
+import { roleThatCounts } from '../permissions'
 import type { SpecsProblem } from '../specs-errors'
 import { TRACKERS_REFRESH_MS, TRACKERS_WORKING_MS } from './model'
 import { Section } from './parts'
@@ -106,8 +107,8 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
       const all: Member[] = []
       let cursor: string | null = null
       for (let page = 0; page < MEMBER_PAGES && !gone; page++) {
-        const answer: { items: Array<Member & { role: string }>; nextCursor: string | null } = await client.call('specs.members.list', { params: { orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-        all.push(...answer.items.filter((m) => m.role !== 'viewer' && m.role !== 'commenter'))
+        const answer: { items: SpecProjectMember[]; nextCursor: string | null } = await client.call('specs.members.list', { params: { orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+        all.push(...answer.items.filter((m) => !['viewer', 'commenter'].includes(roleThatCounts(m))))
         cursor = answer.nextCursor
         if (!cursor) break
       }
