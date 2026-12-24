@@ -13,6 +13,7 @@ import { useRegisterModal } from '@/context/ModalContext'
 import type { DirectoryListingResult } from '../../shared/types'
 import { FolderIcon, FolderSymlinkIcon, ChevronRightIcon } from 'lucide-react'
 import { Spinner } from '@nexgile/ui'
+import { directoryProblemKey, directoryToSelect } from './server-directory'
 
 /**
  * Detect paths that are clearly from the wrong platform.
@@ -56,8 +57,14 @@ export function ServerDirectoryBrowser({
   const [serverHomePath, setServerHomePath] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  // Navigate to a directory (for browse mode)
-  const navigateTo = useCallback(async (dirPath: string) => {
+  const wordsOf = useCallback((err: unknown) => {
+    const message = err instanceof Error ? err.message : ''
+    const key = directoryProblemKey(message)
+    return key ? t(key) : message || t('settings.server.directory.failed')
+  }, [t])
+
+  // Navigate to a directory (for browse mode); its own path, or null when it could not be listed
+  const navigateTo = useCallback(async (dirPath: string): Promise<string | null> => {
     setLoading(true)
     setError(null)
     setSelectedEntry(null)
@@ -65,13 +72,14 @@ export function ServerDirectoryBrowser({
       const result = await window.electronAPI.listServerDirectory(dirPath)
       setListing(result)
       setPathInput(result.currentPath)
+      return result.currentPath
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to list directory'
-      setError(message)
+      setError(wordsOf(err))
+      return null
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [wordsOf])
 
   // Load initial directory when opened
   useEffect(() => {
@@ -120,7 +128,7 @@ export function ServerDirectoryBrowser({
             }
           }
         } catch (err) {
-          setError(err instanceof Error ? err.message : 'Failed to list directory')
+          setError(wordsOf(err))
         } finally {
           setLoading(false)
         }
@@ -131,7 +139,7 @@ export function ServerDirectoryBrowser({
       }
     }
     void init()
-  }, [open, mode, initialPath, navigateTo])
+  }, [open, mode, initialPath, navigateTo, wordsOf])
 
   // Handle path input submission (Enter key or navigate button)
   const handlePathSubmit = useCallback(() => {
@@ -159,14 +167,11 @@ export function ServerDirectoryBrowser({
       return
     }
 
-    if (selectedEntry) {
-      onSelect(selectedEntry)
-    } else if (listing) {
-      onSelect(listing.currentPath)
-    } else if (pathInput.trim()) {
-      onSelect(pathInput.trim())
-    }
-  }, [mode, selectedEntry, listing, pathInput, onSelect, handlePathSubmit])
+    const wanted = directoryToSelect({ highlighted: selectedEntry, typed: pathInput, listed: listing?.currentPath ?? null })
+    if (!wanted) return
+    if (!wanted.open) onSelect(wanted.path)
+    else void navigateTo(wanted.path).then(opened => { if (opened) onSelect(opened) })
+  }, [mode, selectedEntry, listing, pathInput, onSelect, handlePathSubmit, navigateTo])
 
   // Handle double-click on an entry to navigate into it
   const handleEntryDoubleClick = useCallback((entryPath: string) => {
@@ -186,7 +191,10 @@ export function ServerDirectoryBrowser({
         <Input
           ref={inputRef}
           value={pathInput}
-          onChange={e => setPathInput(e.target.value)}
+          onChange={e => {
+            setPathInput(e.target.value)
+            setSelectedEntry(null)
+          }}
           onKeyDown={e => {
             if (e.key === 'Enter') handlePathSubmit()
           }}
