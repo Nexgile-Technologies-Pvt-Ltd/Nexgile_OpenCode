@@ -14,8 +14,8 @@ import type { Backlink, DocumentMention, MentionTarget } from '@nexgile/platform
 import { render, textOf } from '../../__tests__/fixtures'
 import { MentionedInList, mentionerPath } from '../MentionedIn'
 import { mentionChipsKey, mentionChipsPlugin, mentionDecorations } from '../MentionChips'
-import { insertMention, MentionPickerDialog, mentionTriggerPlugin } from '../MentionPicker'
-import { chipOfTarget, chipText, headingsOfMarkdown, mentionLink, mentionPath, startsMention, statusKey } from '../mentions-model'
+import { insertMention, MentionPickerDialog, mentionTriggerPlugin, typedMention } from '../MentionPicker'
+import { chipOfTarget, chipText, headingsOfMarkdown, mentionLink, mentionPath, startsMention, statusKey, typedAfterAt } from '../mentions-model'
 
 const docOf = (markdown: string, kind: SpecDocumentKind) => ProseMirrorNode.fromJSON(specSchema(kind), parseSpecMarkdown(markdown, kind).doc)
 const t = (key: string, values?: Record<string, unknown>) => (values ? `${key}(${JSON.stringify(values)})` : key)
@@ -120,6 +120,24 @@ describe('when @ opens the picker', () => {
     expect(serializeSpecDoc(state.doc)).toBe('# T\n\nNo at sign[Design](design.md)\n')
     // a read-only editor changes nothing
     expect(insertMention({ ...editor, isEditable: false } as never, null, 'x', 'x')).toBe(false)
+  })
+
+  test('what was typed after the @ before the picker had the keyboard is its first search, and the link takes its place too', () => {
+    const doc = docOf('# T\n\nSee @loan now\n', 'requirements')
+    const at = 3 + 'See '.length + 1
+    const caret = at + '@loan'.length
+    let state = EditorState.create({ doc, selection: TextSelection.create(doc, caret) })
+    const editor = { isEditable: true, get state() { return state }, view: { dispatch: (tr: never) => (state = state.apply(tr)) } }
+    expect(doc.textBetween(at, caret)).toBe('@loan')
+    expect(typedMention(state, at)).toBe('loan')
+    expect(insertMention(editor as never, at, 'design.md', 'Design', null, '@loan')).toBe(true)
+    expect(serializeSpecDoc(state.doc)).toBe('# T\n\nSee [Design](design.md) now\n')
+    // the toolbar's picker, a caret that went elsewhere, no @ there any more: nothing was typed for it
+    expect(typedMention(state, null)).toBe('')
+    expect(typedMention(EditorState.create({ doc, selection: TextSelection.create(doc, 1) }), at)).toBe('')
+    expect(typedMention(EditorState.create({ doc, selection: TextSelection.create(doc, caret) }), at - 1)).toBe('')
+    // Ask the agent's box
+    expect([typedAfterAt('a @lo', 2, 5), typedAfterAt('a @', 2, 3), typedAfterAt('a @x\ny', 2, 6), typedAfterAt('a b', 2, 3)]).toEqual(['lo', '', '', ''])
   })
 
   test("someone else's edit moved the @: the @ just before the cursor is replaced, not what is at the old place", () => {

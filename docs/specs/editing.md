@@ -70,7 +70,8 @@ the box, or Ctrl+Enter (Cmd+Enter on macOS) on the line, moves it on: Not starte
   new line, in Editing: the line becomes a task with the next free number (1 in an empty document), and what follows
   is its title.
 - To write below the instruction or the block of code that ends a document, click below it, or press ArrowDown on its
-  last line; Ctrl+Enter anywhere in it does the same. A line that blinks shows where the next words go.
+  last line; Ctrl+Enter anywhere in it does the same, and so do Ctrl+End (Cmd+Down on macOS) anywhere in the document
+  and Ctrl+Home (Cmd+Up) for one that starts it. A line that blinks shows where the next words go.
 - Enter at the end of a task opens the next one with the next free id (after 2.1 comes 2.2); Tab makes it a sub-task
   of the task above (2.2 becomes 2.1.1) and Shift+Tab moves it back up a level.
 - If two people press Enter at the same moment they can get the same id. The second one is marked "Duplicate id 2.3"
@@ -100,7 +101,7 @@ someone writes, imports or pastes at the top level of a document. A table inside
   Shift+Enter does nothing. Backspace at a cell's start and Delete at its end stay in the cell; with every cell
   selected (drag across them), either deletes the table. ArrowDown in the last row (or ArrowRight at the end of the
   last cell) of a table that ends the document puts the caret after it, where typing starts a paragraph; ArrowUp (or
-  ArrowLeft) before a table that starts it does the same above.
+  ArrowLeft) before a table that starts it does the same above. Ctrl+End and Ctrl+Home go there from anywhere.
 - **The table menu.** With the caret in a table, a **Table** button at its top-right corner (below the corner when
   there is no room above) opens the menu: Insert row above or below, Delete row, Insert column left or right, Delete
   column, Align left, centre or right (a tick shows the column's alignment; choosing it again takes it off), and

@@ -33,7 +33,7 @@ import { platform } from '../../shell/platform'
 import { codeOf } from '../../shell/errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { blockNamesOf } from './DesignBlockView'
-import { headingsOfMarkdown, mentionLink, chipOfTarget, startsComponentMention, startsMention, statusKey, TARGET_KIND_KEYS, type PickedHeading } from './mentions-model'
+import { headingsOfMarkdown, mentionLink, chipOfTarget, startsComponentMention, startsMention, statusKey, TARGET_KIND_KEYS, typedAfterAt, type PickedHeading } from './mentions-model'
 import { rememberMention } from './mentions-store'
 import { linksView } from './links-store'
 import { afterCodeBlock, focusAfterDialog } from './CodeLinkPicker'
@@ -196,6 +196,16 @@ export function insertMention(editor: Pick<Editor, 'state' | 'view' | 'isEditabl
   return true
 }
 
+/** What stands between the typed `@` and the caret (`typedAfterAt`), wherever others' edits have moved both. */
+export function typedMention(state: EditorState, at: number | null, anchor: RelativePosition | null = null): string {
+  const { selection, doc } = state
+  const from = at === null ? null : (anchorPosition(state, anchor) ?? at)
+  if (from === null || !selection.empty || from < 0 || from > doc.content.size) return ''
+  const $from = doc.resolve(from)
+  if (!$from.parent.isTextblock || !$from.sameParent(selection.$from)) return ''
+  return typedAfterAt($from.parent.textBetween(0, $from.parent.content.size, '\n', '\ufffc'), $from.parentOffset, selection.$from.parentOffset)
+}
+
 /** How many characters of a component's name (letters, digits, `_`, `.`, `-`) follow `pos` in its text block. */
 export function nameRunAfter(doc: ProseMirrorNode, pos: number): number {
   const $pos = doc.resolve(pos)
@@ -244,6 +254,8 @@ export interface MentionPickerProps {
   /** `component`: `#`'s picker of the registry's names (DOC-3), searched from `initialQuery`. */
   mode?: MentionMode
   initialQuery?: string
+  /** What was typed after the `@` before the dialog took the keyboard, read once it has it: the first query. */
+  typedSoFar?(): string
   client?: Pick<SpecsClient, 'call'>
   /** AGT-4.3: only these kinds of what the search finds (Ask the agent: not components). */
   kinds?: readonly MentionTargetKind[]
@@ -256,7 +268,7 @@ export interface MentionPickerProps {
   onClose(): void
 }
 
-export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item', initialQuery = '', client = platform, kinds, people, onChoosePerson, title: titleOverride, onChoose, onClose }: MentionPickerProps) {
+export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item', initialQuery = '', typedSoFar, client = platform, kinds, people, onChoosePerson, title: titleOverride, onChoose, onClose }: MentionPickerProps) {
   const { t } = useTranslation()
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
@@ -274,7 +286,16 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
   useEffect(() => {
     const dialog = ref.current
     showDialog(dialog)
+    const typed = typedSoFar?.()
+    if (typed) {
+      setQ(typed)
+      // in the field at once too: the next key may come before React has drawn it
+      const field = dialog?.querySelector<HTMLInputElement>('[data-mention-query]')
+      if (field) field.value = typed
+    }
     return () => dialog?.close()
+    // once: from here on the keys are the dialog's
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   /**
    * Escape and Cancel: the dialog closes now, not when React removes it, so the page is no longer inert and the
@@ -466,6 +487,8 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
 /** The picker of one editor; rendered by the document page (through `DesignDocsHost`) while it is open. */
 export function MentionPickerHost({ orgId, projectId, documentId, orgSlug, projectKey, editor }: { orgId: string; projectId: string; documentId: string; orgSlug: string | null; projectKey: string | null; editor: Editor | null }) {
   const picker = useOpenMention(documentId)
+  /** The text the link replaces: what opened the picker, and what was typed after it before the picker had the keyboard. */
+  const typed = useRef('')
   useEffect(() => () => {
     if (open?.documentId === documentId) setOpen(null)
   }, [documentId])
@@ -481,6 +504,11 @@ export function MentionPickerHost({ orgId, projectId, documentId, orgSlug, proje
       documentId={documentId}
       mode={picker.mode}
       initialQuery={picker.mode === 'component' ? picker.typed.slice(1) : ''}
+      typedSoFar={() => {
+        const more = picker.mode === 'component' || editor.isDestroyed ? '' : typedMention(editor.state, picker.at, picker.anchor)
+        typed.current = picker.typed + more
+        return more
+      }}
       onClose={close}
       onChoose={(target, heading) => {
         if (editor.isDestroyed || !editor.isEditable || !orgSlug || !projectKey) return close()
@@ -488,7 +516,7 @@ export function MentionPickerHost({ orgId, projectId, documentId, orgSlug, proje
         const link = mentionLink(target, { origin: window.location.origin, orgSlug, projectKey, filePath }, heading)
         close()
         if (!link) return
-        if (insertMention(editor, picker.at, link.href, link.text, picker.anchor, picker.typed)) rememberMention(documentId, chipOfTarget(target, link, heading))
+        if (insertMention(editor, picker.at, link.href, link.text, picker.anchor, typed.current)) rememberMention(documentId, chipOfTarget(target, link, heading))
       }}
     />
   )

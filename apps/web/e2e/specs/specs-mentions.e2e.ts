@@ -307,4 +307,14 @@ test('the picker at 320 px, a failed search, the longest query, and two tabs at 
     await expect(chip(second, 'work_item', 'MEN-1')).toHaveCount(2, { timeout: 30_000 })
     await second.close()
   })
+
+  await test.step('typed fast: the letters after the @ are the search, whoever got them, and none stays in the text', async () => {
+    await page.keyboard.type(' or @Store the card')
+    await expect(query(page)).toHaveValue('Store the card')
+    await expect(page.locator('[data-mention-choice="work_item"]')).toContainText('Store the card token')
+    await query(page).press('Enter')
+    await expect(picker(page)).toHaveCount(0)
+    await page.keyboard.type('.')
+    await untilStored(team, docs.requirements!, md => md.includes(`! or [MEN-1](${itemHref(team, 'MEN-1')}).\n`), 'the link in place of the @ and what was typed after it')
+  })
 })

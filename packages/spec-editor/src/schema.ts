@@ -299,10 +299,14 @@ const SpecTableRoles = Extension.create({
  * Blocks whose keys and clicks keep the caret inside: Markdown kept as written and code. Where one ends or starts the
  * document (a new `tasks.md` ends with its instruction, an HTML comment), or stands next to another, the arrow keys and
  * a click beside it put the caret there, as at a table: typing makes a paragraph (`prosemirror-gapcursor`).
+ *
+ * Between the cells of a row there is no such place. A cell holds text, so ProseMirror would allow one there, and what is
+ * typed would become one more cell of that row, and an empty column in all the others.
  */
 const SpecGapCursors = Extension.create({
   name: 'specGapCursors',
   extendNodeSchema(extension) {
+    if (extension.name === N.specTableRow) return { allowGapCursor: false }
     return extension.name === N.rawBlock || extension.name === N.specCodeBlock ? { createGapCursor: true } : {}
   },
 })

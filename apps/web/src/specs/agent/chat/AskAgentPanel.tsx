@@ -47,7 +47,7 @@ import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
 import { formatBytes, formatNumber } from '../../../format'
 import { useFlag } from '../../../shell/flags'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
-import { startsMention } from '../../design-docs/mentions-model'
+import { startsMention, typedAfterAt } from '../../design-docs/mentions-model'
 import { KNOWLEDGE_ACCEPT } from '../../knowledge/model'
 import { ReadingNoteLine } from '../../knowledge/ReadingNotes'
 import { KeepQuestions } from '../../open-points/KeepQuestions'
@@ -1603,13 +1603,16 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     },
     [questionRef],
   )
+  /** What was typed after the `@` before the picker had the keyboard. */
+  const typedAhead = useRef('')
+  const typedSoFar = () => (typedAhead.current = picking?.at == null ? '' : typedAfterAt(store.snapshot().draft, picking.at, question.current?.selectionStart ?? 0))
   const closePicker = (chosen: boolean) => {
     const at = picking?.at ?? null
     setPicking(null)
-    // an item chosen takes the place of the typed `@`; Escape leaves it as typed
+    // an item chosen takes the place of the typed `@`, and of what was typed after it; Escape leaves it as typed
     const draft = store.snapshot().draft
     const caret = chosen && at !== null && draft[at] === '@' ? at : null
-    if (caret !== null) store.setDraft(draft.slice(0, caret) + draft.slice(caret + 1))
+    if (caret !== null) store.setDraft(draft.slice(0, caret) + draft.slice(caret + 1 + typedAhead.current.length))
     setTimeout(() => {
       const el = question.current
       if (!el || !el.isConnected) return
@@ -1708,6 +1711,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           kinds={CHAT_PICK_KINDS}
           people={people}
           title={t('specs.agent.chat.refs.pickerTitle')}
+          typedSoFar={typedSoFar}
           onChoose={(target, heading) => {
             const ref = refOfTarget(target, heading)
             if (ref) store.addReferences([ref])

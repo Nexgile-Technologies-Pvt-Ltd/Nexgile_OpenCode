@@ -7,6 +7,7 @@ import { describe, expect, it } from 'bun:test'
 import { GapCursor } from '@tiptap/pm/gapcursor'
 import { EditorState } from '@tiptap/pm/state'
 import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
+import { toDocumentEdge } from '../document-edges.ts'
 import { N } from '../nodes.ts'
 import { specSchema } from '../schema.ts'
 
@@ -39,5 +40,27 @@ describe('the caret beside a block that keeps it', () => {
     expect(stands(doc, second)).toBe(true)
     expect(stands(doc, second + doc.child(1).nodeSize)).toBe(false)
     expect(stands(doc, doc.content.size)).toBe(false)
+  })
+
+  it('stands after a table, but never between its rows or cells, where typing would make one more cell', () => {
+    const doc = docOf('| a | b |\n|---|---|\n| 1 | 2 |\n')
+    const places: number[] = []
+    for (let pos = 0; pos <= doc.content.size; pos++) if (stands(doc, pos)) places.push(pos)
+    expect(places).toEqual([0, doc.content.size])
+  })
+
+  it('Ctrl+End and Ctrl+Home go beside a table, code or an instruction that ends or starts the document, and are the browser\'s elsewhere', () => {
+    const go = (markdown: string, edge: 'start' | 'end') => {
+      const doc = docOf(markdown)
+      let state = EditorState.create({ doc })
+      const applied = toDocumentEdge(edge)(state, (tr) => (state = state.apply(tr)))
+      return applied ? serializeSpecDoc(state.apply(state.tr.insertText('Words')).doc) : null
+    }
+    for (const block of ['| a |\n| --- |\n| 1 |', '```\ncode\n```', '<!-- an instruction -->']) {
+      expect(go(`Text.\n\n${block}\n`, 'end')).toBe(`Text.\n\n${block}\n\nWords\n`)
+      expect(go(`${block}\n\nText.\n`, 'start')).toBe(`Words\n\n${block}\n\nText.\n`)
+      expect(go(`${block}\n\nText.\n`, 'end')).toBeNull()
+    }
+    expect(go('- one\n- two\n', 'end')).toBeNull()
   })
 })

@@ -124,6 +124,15 @@ export function chipOfTarget(target: MentionTarget, link: { href: string }, head
 }
 
 /**
+ * What was typed after the `@` at `at`, up to the caret, before the picker took the keyboard: it opens a moment after the
+ * `@`, and somebody who types fast is ahead of it. The picker searches it, and the choice takes its place too.
+ */
+export function typedAfterAt(text: string, at: number, caret: number): string {
+  const typed = text[at] === '@' && caret > at + 1 ? text.slice(at + 1, caret) : ''
+  return typed.includes('\n') ? '' : typed
+}
+
+/**
  * Whether `@` typed at `offset` of a block's text starts a mention: at the start of the block or after a space or an
  * opening bracket or quote, so an address (`ana@example.com`) never opens the picker.
  */
