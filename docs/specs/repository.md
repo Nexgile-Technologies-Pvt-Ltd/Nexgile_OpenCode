@@ -122,7 +122,7 @@ checks say so (`SPEC_LANGUAGE_UNKNOWN`).
 ## Export
 
 **Export to repository** on a project (Editors, Admins and Owners) picks the connected repository, the specs (all of
-them when none is picked), whether to include the product, steering and design documents, the skills and the
+them; on a spec's page that spec or all), whether to include the product, steering and design documents, the skills and the
 features, the base
 branch (the repository's default branch unless changed) and the pull request's title.
 
@@ -138,6 +138,8 @@ branch (the repository's default branch unless changed) and the pull request's t
    the next export adds its commit to that branch and updates the pull request's description instead of opening
    another. If someone pushed to the branch, the export never writes over their commit: it opens a new branch and
    pull request.
+5. When nothing changed since then, no commit is added. When the base branch has every file already as it is here, no
+   pull request opens, and the export says so (`already_in_repository`).
 
 The pull request's description lists each file with the document revision it holds, the phases approved and who
 approved them (display names, never email addresses), the number of work items and their keys, the spec grammar's
@@ -180,7 +182,7 @@ lose it: it carries on from the last step it finished, and opens exactly one pul
 ## Import
 
 **Import from repository** on a project (Admins and Owners) picks the connected repository and a branch or
-commit (the default branch unless changed), and optionally some folders or files. Nothing changes until the preview
+commit (the default branch unless changed), and optionally some folders or files, one on a line. Nothing changes until the preview
 is applied.
 
 **The preview** reads the repository's tree once and lists every file of the spec folders and the steering folder

@@ -11,7 +11,7 @@ import { SPEC_IMPORT_REFUSALS, type SpecImport, type SpecImportFile, type SpecRe
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { ConflictView } from '../ConflictView'
 import { Plan } from '../ImportDialog'
-import { exportOutcome, exportRequestKeys, importedCount, importsFrom, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionOf, resolutionsFor, sortedPlan, statusItems, textWith } from '../model'
+import { exportOutcome, exportRequestKeys, importedCount, importsFrom, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionOf, resolutionsFor, sortedPlan, statusItems, textWith, typedPaths } from '../model'
 import { isSynced, RepositoryOptions, type RepoChoice } from '../parts'
 import { StatusRows } from '../RepoSyncStatus'
 import { documentDownloadPath } from '../index'
@@ -228,6 +228,20 @@ describe('refusals', () => {
     expect(repoProblem(err('forbidden', {}, 403)).key).toBe('specs.project.errors.forbidden')
   })
 
+  test('a branch name or a folder that is not one says so, and not that control characters are in it; an export with nothing new says that', () => {
+    const invalid = (path: string) => repoProblem({ status: 422, code: 'validation_failed', details: [{ path, message: 'English never shown' }] })
+    expect(invalid('body.baseBranch')).toEqual({ key: 'specs.repo.errors.invalidBranch' })
+    expect(invalid('ref')).toEqual({ key: 'specs.repo.errors.invalidBranch' })
+    expect(invalid('body.paths.0')).toEqual({ key: 'specs.repo.errors.folders' })
+    expect(invalid('body.title').key).toBe('specs.project.errors.invalidText')
+    expect(repoProblem(err('conflict', { reason: 'already_in_repository', branch: 'main' }))).toEqual({ key: 'specs.repo.errors.alreadyInRepository', values: { branch: 'main' } })
+  })
+
+  test('the folders of an import are read as a person writes them: with a slash or a dot at the start, a slash at the end, empty lines', () => {
+    expect(typedPaths('')).toEqual([])
+    expect(typedPaths(' .nexgile/specs/refunds/ \n\n/docs/specs\n./docs/specs\n')).toEqual(['.nexgile/specs/refunds', 'docs/specs'])
+  })
+
   test("RPO-3.2, Azure DevOps' reasons: the permission by its name, the sign-in refused, a refusal, busy (retryable), turned off, a repository gone from the connection", () => {
     const missing = repoProblem(err('conflict', { reason: 'azure_devops_permission_missing', scope: 'Contribute to pull requests' }))
     expect(en(missing.key, missing.values)).toBe('Azure DevOps does not let the connection do this. It needs "Contribute to pull requests" on the repository.')
@@ -316,6 +330,13 @@ describe('the import plan', () => {
     expect(said([same])).toBe('Nothing to import: the repository has no changes for these files.')
     expect(said([same, file({ status: 'refused', reason: 'document_locked' })])).toBe('Nothing can be imported now. The list says why for each changed file.')
     expect(said([same, file({ status: 'fast_forward' })])).toBeUndefined()
+  })
+
+  test('rendered: what was read has no spec and no steering file, which is not the same as no changes', () => {
+    const plan = (list: SpecImportFile[]) => textOf(render(createElement(Plan, { plan: anImport(list), files: list, choices: {}, onChoice: noop, busy: false, changes: false })))
+    expect(plan([])).toContain(en('specs.repo.import.noFiles'))
+    expect(plan([])).not.toContain(en('specs.repo.import.result'))
+    expect(plan([files[0]!])).toContain(en('specs.repo.import.nothing'))
   })
 
   test("SSK-1: a skill's refusals say its own size limit and a name a deleted skill still holds; every reason has words", () => {

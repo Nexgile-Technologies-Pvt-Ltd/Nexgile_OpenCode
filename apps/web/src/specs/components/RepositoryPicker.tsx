@@ -322,7 +322,13 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           onClose={() => setDisconnecting(null)}
           onConfirm={async () => {
             const connection = disconnecting
-            await client.call('specs.repositories.disconnect', { params: { orgId: org.orgId, projectId: project.id, repositoryId: connection.id } })
+            try {
+              await client.call('specs.repositories.disconnect', { params: { orgId: org.orgId, projectId: project.id, repositoryId: connection.id } })
+            } catch (error) {
+              // somebody else took it out in the meantime, which is what was asked for; the list says what else changed
+              if (!specsProblem(error).gone) throw error
+              void connectedList.refresh()
+            }
             connectedList.update(items => items.filter(r => r.id !== connection.id))
             setNotice(t('specs.project.repositories.disconnected', { name: connection.fullName }))
             setDisconnecting(null)

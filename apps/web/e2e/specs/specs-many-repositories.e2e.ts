@@ -213,7 +213,7 @@ test.describe('A project with twelve repositories, with runner containers', () =
     for (const [i, name] of names.entries()) await expect(reads(owner, name)).toHaveAttribute('data-agent-reads', i < 5 ? 'kept_open' : 'when_needed')
     await expectNoSeriousViolations(owner)
     // chosen first: the ninth takes the place of the last one that nobody chose
-    await owner.getByRole('button', { name: `Keep ${names[8]} open` }).click()
+    await owner.getByRole('button', { name: `Keep open: ${names[8]}` }).click()
     await expect(reads(owner, names[8]!)).toHaveAttribute('data-agent-reads', 'kept_open')
     await expect(owner.getByText(`The agent now keeps ${names[8]} open.`)).toBeVisible()
     await expect(reads(owner, names[4]!)).toHaveAttribute('data-agent-reads', 'when_needed')
@@ -221,7 +221,7 @@ test.describe('A project with twelve repositories, with runner containers', () =
     expect(await sideways(owner)).toBeLessThanOrEqual(0)
     await expectNoSeriousViolations(owner)
     await owner.setViewportSize({ width: 1280, height: 800 })
-    await owner.getByRole('button', { name: `Open ${names[0]} when needed` }).press('Enter')
+    await owner.getByRole('button', { name: `Open when needed: ${names[0]}` }).press('Enter')
     await expect(reads(owner, names[0]!)).toHaveAttribute('data-agent-reads', 'when_needed')
     // the place that it left goes to the first connected that nobody chose for
     await expect(reads(owner, names[4]!)).toHaveAttribute('data-agent-reads', 'kept_open')

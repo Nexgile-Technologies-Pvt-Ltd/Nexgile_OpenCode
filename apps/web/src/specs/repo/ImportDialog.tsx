@@ -15,7 +15,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SkeletonRows } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ConflictView } from './ConflictView'
-import { IMPORT_STATUS_KEYS, importedCount, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionsFor, sortedPlan, type ConflictChoice, type RepoProblem } from './model'
+import { IMPORT_STATUS_KEYS, importedCount, planChangesSomething, planCounts, refusalKey, repoProblem, resolutionsFor, sortedPlan, typedPaths, type ConflictChoice, type RepoProblem } from './model'
 import { isSynced, ProblemWithPaths, RepositoryOptions, type RepoChoice } from './parts'
 
 export interface ImportDialogProps {
@@ -47,6 +47,7 @@ export function ImportDialog({ client, orgId, projectId, repositories, repositor
   const chosen = repositories.find((r) => r.id === repo) ?? null
   const [ref, setRef] = useState(chosen?.defaultBranch ?? 'main')
   const [scope, setScope] = useState<'spec' | 'all'>(spec ? 'spec' : 'all')
+  const [folders, setFolders] = useState('')
   const [phase, setPhase] = useState<Phase>(importId ? { kind: 'loading' } : { kind: 'form' })
   const [choices, setChoices] = useState<Record<string, ConflictChoice>>({})
   const [problem, setProblem] = useState<RepoProblem | null>(null)
@@ -98,7 +99,8 @@ export function ImportDialog({ client, orgId, projectId, repositories, repositor
     run(async () => {
       if (!chosen) return
       const folder = chosen.specsRoot && spec ? `${chosen.specsRoot}/${spec.slug}` : null
-      const body = { repositoryId: chosen.id, ...(ref.trim() ? { ref: ref.trim() } : {}), ...(scope === 'spec' && folder ? { paths: [folder] } : {}) }
+      const only = scope === 'spec' && folder ? [folder] : typedPaths(folders)
+      const body = { repositoryId: chosen.id, ...(ref.trim() ? { ref: ref.trim() } : {}), ...(only.length > 0 ? { paths: only } : {}) }
       try {
         const value = await client.call('specs.imports.create', { params: { orgId, projectId }, body }, { idempotencyKey: key.current })
         if (open.current) {
@@ -115,8 +117,18 @@ export function ImportDialog({ client, orgId, projectId, repositories, repositor
   const files = plan ? sortedPlan(plan.files) : []
   const { resolutions, missing } = resolutionsFor(files, choices)
 
+  const unresolved = plan !== null && tried && missing.length > 0
+  const refusal = useRef<HTMLDivElement>(null)
+  const [presses, setPresses] = useState(0)
+  // Apply stands below the plan's scroll area: why it did nothing is brought into it, wherever the person has scrolled to
+  useEffect(() => {
+    if (unresolved || problem) refusal.current?.scrollIntoView({ block: 'nearest' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- each press that is refused, not each conflict that is resolved
+  }, [presses, problem])
+
   const apply = () => {
     setTried(true)
+    setPresses((n) => n + 1)
     if (!plan || missing.length > 0) return
     return run(async () => {
       const value = await client.call('specs.imports.apply', { params: { orgId, importId: plan.id }, body: Object.keys(resolutions).length > 0 ? { resolutions } : {} })
@@ -208,16 +220,33 @@ export function ImportDialog({ client, orgId, projectId, repositories, repositor
               </label>
             </fieldset>
           )}
+          {(scope === 'all' || !chosen?.specsRoot) && (
+            <label className="flex flex-col gap-1 text-label-sm">
+              <span className="font-medium">{t('specs.repo.import.folders')}</span>
+              <textarea
+                value={folders}
+                onChange={(event) => setFolders(event.target.value)}
+                rows={2}
+                placeholder={`${chosen?.specsRoot ?? '.nexgile/specs'}/refunds`}
+                className="rounded-md border border-border bg-background px-2 py-1 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                data-import-folders=""
+              />
+              <span className="text-foreground/70">{t('specs.repo.import.foldersHint')}</span>
+            </label>
+          )}
           <p className="text-label-sm text-foreground/70">{t('specs.repo.import.readOnly')}</p>
         </fieldset>
       )}
+      {/* Before the plan, which is as long as the repository has files */}
+      <div ref={refusal} className="empty:hidden flex flex-col gap-2">
+        {unresolved && <ProblemWithPaths problem={{ key: 'specs.repo.errors.unresolvedConflicts', paths: missing }} name="unresolved" />}
+        {problem && <ProblemWithPaths problem={problem} name="import" />}
+      </div>
       {plan && <Plan plan={plan} files={files} choices={choices} onChoice={(path, choice) => setChoices((c) => ({ ...c, [path]: choice }))} busy={busy} changes={changes} />}
-      {plan && tried && missing.length > 0 && <ProblemWithPaths problem={{ key: 'specs.repo.errors.unresolvedConflicts', paths: missing }} name="unresolved" />}
       {phase.kind === 'applied' && (
         <p role="status" className="text-label-sm" data-import-applied={importedCount(phase.value)}>{t('specs.repo.import.applied', { count: importedCount(phase.value) })}</p>
       )}
       {phase.kind === 'discarded' && <p role="status" className="text-label-sm" data-import-discarded="">{t('specs.repo.import.discarded')}</p>}
-      {problem && <ProblemWithPaths problem={problem} name="import" />}
     </SettingsDialog>
   )
 }
@@ -238,8 +267,15 @@ export function Plan({ plan, files, choices, onChoice, busy, changes }: { plan: 
           <li key={s} data-import-count={s}>{t(IMPORT_STATUS_KEYS[s])}: {counts[s]}</li>
         ))}
       </ul>
-      {!changes && <p className="text-label-sm text-foreground/70" data-import-nothing="">{t(counts.refused > 0 ? 'specs.repo.import.onlyRefused' : 'specs.repo.import.nothing')}</p>}
-      <table className="w-full border-collapse text-label-sm" data-import-files="">
+      {!changes && <p className="text-label-sm text-foreground/70" data-import-nothing="">{t(files.length === 0 ? 'specs.repo.import.noFiles' : counts.refused > 0 ? 'specs.repo.import.onlyRefused' : 'specs.repo.import.nothing')}</p>}
+      {/* What a person has to decide comes before the list, which holds every file that is the same too */}
+      {conflicts.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <h3 className="text-label-lg font-semibold">{t('specs.repo.conflict.title', { count: conflicts.length })}</h3>
+          {conflicts.map((f) => <ConflictView key={f.path} file={f} choice={choices[f.path]} onChange={(choice) => onChoice(f.path, choice)} disabled={busy} />)}
+        </div>
+      )}
+      {files.length > 0 && <table className="w-full border-collapse text-label-sm" data-import-files="">
         <caption className="sr-only">{t('specs.repo.import.files')}</caption>
         <thead>
           <tr className="text-left text-foreground/70">
@@ -263,13 +299,7 @@ export function Plan({ plan, files, choices, onChoice, busy, changes }: { plan: 
             </tr>
           ))}
         </tbody>
-      </table>
-      {conflicts.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <h3 className="text-label-lg font-semibold">{t('specs.repo.conflict.title', { count: conflicts.length })}</h3>
-          {conflicts.map((f) => <ConflictView key={f.path} file={f} choice={choices[f.path]} onChange={(choice) => onChoice(f.path, choice)} disabled={busy} />)}
-        </div>
-      )}
+      </table>}
     </div>
   )
 }

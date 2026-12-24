@@ -152,6 +152,7 @@ export function repoProblem(error: unknown): RepoProblem {
     return typeof name === 'string' && name ? { key: 'specs.repo.errors.exportRunningBy', values: { name }, retryable: true } : { key: 'specs.repo.errors.exportRunning', retryable: true }
   }
   if (code === 'unresolved_conflicts') return { key: CODE_KEYS[code]!, paths: pathsOf(error) }
+  if (reason === 'already_in_repository') return { key: 'specs.repo.errors.alreadyInRepository', values: { branch: detailString(error, 'branch') ?? '' } }
   if (code === 'not_found' && reason === 'base_branch_not_found') return { key: detailsOf(error).isDefault === true ? 'specs.repo.errors.noDefaultBranch' : 'specs.repo.errors.baseBranchNotFound', values: { branch: detailString(error, 'branch') ?? '' } }
   if (code === 'not_found' && reason === 'ref_not_found') return { key: detailsOf(error).isDefault === true ? 'specs.repo.errors.noDefaultRef' : 'specs.repo.errors.refNotFound', values: { ref: detailString(error, 'ref') ?? '' } }
   if (invalidFields(error).some((field) => field === 'baseBranch' || field === 'ref')) return { key: 'specs.repo.errors.invalidBranch' }
@@ -169,11 +170,18 @@ export function repoProblem(error: unknown): RepoProblem {
     return { key: REASON_KEYS[reason]!, ...(retryable ? { retryable } : {}) }
   }
   if (code && Object.hasOwn(CODE_KEYS, code)) return { key: CODE_KEYS[code]! }
+  if (code === 'validation_failed') {
+    const fields = invalidFields(error)
+    if (fields.some((f) => /(^|\.)paths(\.|$)/.test(f))) return { key: 'specs.repo.errors.folders' }
+  }
   return specsProblem(error)
 }
 
 /** A failed export read back (`specs.exports.get`) as the refusal its route would have answered. */
 export const exportProblem = (e: Pick<SpecExport, 'error' | 'errorDetails'>): RepoProblem => repoProblem({ code: e.error ?? 'internal', details: e.errorDetails ?? {} })
+
+/** The folders and files that a person typed, one on a line, as the import reads them: from the root of the repository. */
+export const typedPaths = (text: string): string[] => [...new Set(text.split('\n').map((line) => line.trim().replace(/^(\.?\/)+/, '').replace(/\/+$/, '')).filter(Boolean))]
 
 /** The export's result: still running, a pull request, or a refusal. */
 export function exportOutcome(e: SpecExport): { kind: 'running' } | { kind: 'pullRequest'; number: number; url: string; updated: boolean } | { kind: 'failed'; problem: RepoProblem } {

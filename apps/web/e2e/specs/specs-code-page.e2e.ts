@@ -173,4 +173,11 @@ test('the code page of mainframe files: keyboard, reload, slow and failed saves,
   await save(page, shop.fullName).click()
   await expect(problem(page, shop.fullName)).toBeVisible()
   await page.locator('[data-code-pages]').screenshot({ path: test.info().outputPath('code-page-gone.png') })
+
+  // disconnecting it here as well is no failure: it is out of the project, which is what was asked for
+  await page.getByRole('button', { name: `Disconnect ${shop.fullName}`, exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Disconnect', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByText(`${shop.fullName} is disconnected.`)).toBeAttached()
+  await expect(page.locator('[data-repository-name]', { hasText: shop.fullName })).toHaveCount(0)
 })

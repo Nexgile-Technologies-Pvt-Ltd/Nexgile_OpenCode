@@ -287,6 +287,18 @@ export async function changedInRepository(
   return changed
 }
 
+/** Whether the tree has each of the files as the export writes it, so that a commit of them would change nothing. */
+export async function allInRepository(host: GitHostClient, ref: RepoRef, treeSha: string, files: readonly Pick<SpecExportFile, 'path' | 'blobSha'>[], roots?: readonly string[]): Promise<boolean> {
+  const tree = new Map((await host.readTree(ref, treeSha, roots)).map((e) => [e.path, e]))
+  return files.every((f) => {
+    const there = tree.get(f.path)
+    return there?.type === 'blob' && there.mode !== '120000' && there.sha === f.blobSha
+  })
+}
+
+const alreadyInRepository = (branch: string) =>
+  new ApiError('conflict', `The branch ${branch} has all of these documents already, as they are here. There is nothing to merge.`, { details: { reason: 'already_in_repository', branch } })
+
 export const repositoryChanged = (paths: string[]) =>
   new ApiError('repository_changed', `Someone changed ${paths.length === 1 ? `${paths[0]} ` : `${paths.length} files `}in the repository since the last sync. Import first, or export again and overwrite them.`, {
     details: { paths: paths.slice(0, 100), choices: ['import_first', 'overwrite'] },
@@ -537,9 +549,14 @@ export async function runExport(env: ExportEnv, orgId: string, exportId: string,
       const bytes = assets.length > 0 ? await assetBytes(env.objects!, orgId, assets) : []
       const changes = [...files.map((f) => ({ path: f.path, content: f.content as string | Uint8Array })), ...assets.map((a, i) => ({ path: a.path, content: bytes[i]! }))]
       const records = [...files.map(fileRecord), ...assets.map((a, i) => ({ path: a.path, blobSha: gitBlobSha(bytes[i]!), documentId: null, specId: a.specId, revision: null }))]
-      const { commitSha } = await waitingOutRateLimits(env, () =>
-        host.createCommit(ref, { parentSha: parent.commitSha, baseTreeSha: parent.treeSha, files: changes, message, branch, roots: rootsOfRepo(repo) }),
-      )
+      // The branch has every file already: a second press of Export. No commit, and no request for a merge that changes nothing
+      const same = await waitingOutRateLimits(env, () => allInRepository(host, ref, parent.treeSha, records, rootsOfRepo(repo)))
+      if (same && !reused) throw alreadyInRepository(row.baseBranch)
+      const { commitSha } = same
+        ? parent
+        : await waitingOutRateLimits(env, () =>
+            host.createCommit(ref, { parentSha: parent.commitSha, baseTreeSha: parent.treeSha, files: changes, message, branch, roots: rootsOfRepo(repo) }),
+          )
       await env.db.withOrg(orgId, (tx) => updateExport(tx, exportId, { step: 'committed', branch, commitSha, parentSha: parent.commitSha, reusedBranch: reused, files: records }), {
         name: 'specs.repo_sync.export.committed',
       })

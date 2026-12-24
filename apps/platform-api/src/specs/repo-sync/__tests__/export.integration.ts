@@ -244,6 +244,30 @@ describe('an export', () => {
     expect(host.fileAt(branch, 'notes.md')).toBe('a reviewer pushed this\n')
   })
 
+  test('nothing changed since the last export: no empty commit, and no pull request that would change nothing', async () => {
+    const m = await newProject()
+    const first = await start(m)
+    await runExport(env(), A, first.exportId)
+    const made = await exportRow(first.exportId)
+    expect(host.count('createCommit')).toBe(1)
+
+    // its pull request is open: it stays as it is, with its one commit
+    const second = await start(m)
+    await runExport(env(), A, second.exportId)
+    expect(await exportRow(second.exportId)).toMatchObject({ status: 'updated', branch: made.branch, prNumber: 1, commitSha: made.commitSha })
+    expect(host.count('createCommit')).toBe(1)
+
+    // it was merged: the base branch has all of it
+    const files = Object.fromEntries(made.files.map((f) => [f.path, host.fileAt(made.branch!, f.path)!]))
+    host.push('main', files)
+    await w.t.admin`update spec_exports set status = 'merged' where project_id = ${m.projectId}`
+    const third = await start(m)
+    await runExport(env(), A, third.exportId)
+    expect(await exportRow(third.exportId)).toMatchObject({ status: 'failed', error: 'conflict', errorDetails: { reason: 'already_in_repository', branch: 'main' } })
+    expect(host.count('createCommit')).toBe(1)
+    expect(host.pulls).toHaveLength(1)
+  })
+
   test('an export stopped after its commit resumes from that step and opens one pull request', async () => {
     const m = await newProject()
     const { exportId } = await start(m)
