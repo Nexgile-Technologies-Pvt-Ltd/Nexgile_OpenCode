@@ -17,11 +17,15 @@ describe('checkCloudEndpointUrl', () => {
       'https://my-resource.openai.azure.com/openai/v1',
       'https://gateway.ai.cloudflare.com/v1/abc/def/compat',
       'https://bedrock-runtime.eu-west-1.amazonaws.com',
-      'https://litellm.example.com:8443/v1',
+      'https://litellm.example.com:443/v1',
+      'https://litellm.example.com:80/v1',
       'https://api.example.com./v1',
-      'https://[2606:4700:4700::1111]/v1',
-      'https://8.8.8.8/v1',
     ]) expect(reason(url)).toBe('ok')
+  })
+
+  it('refuses a port the gateway keeps closed and an IP address, which no admin can allow (#1113)', () => {
+    for (const url of ['https://litellm.example.com:8443/v1', 'https://litellm.example.com:4000']) expect(reason(url)).toBe('cloud.ai.url.closedPort')
+    for (const url of ['https://8.8.8.8/v1', 'https://8.8.8.8:8443/v1', 'https://[2606:4700:4700::1111]/v1']) expect(reason(url)).toBe('cloud.ai.url.ipAddress')
   })
 
   it('refuses local addresses: localhost names, loopback and unspecified, every spelling', () => {

@@ -99,6 +99,9 @@ describe('addresses', () => {
     expect(at('https://10.0.0.5/v1')).toEqual([{ field: 'baseUrl', reasonKey: 'cloud.ai.url.privateAddress' }])
     expect(at('https://169.254.169.254/latest')).toEqual([{ field: 'baseUrl', reasonKey: 'cloud.ai.url.privateAddress' }])
     expect(at('https://[::ffff:10.0.0.1]/v1')).toEqual([{ field: 'baseUrl', reasonKey: 'cloud.ai.url.privateAddress' }])
+    // Accepted before #1113: a shared connection that no workspace could use
+    expect(at('https://llm.example.com:8443/v1')).toEqual([{ field: 'baseUrl', reasonKey: 'cloud.ai.url.closedPort' }])
+    expect(at('https://8.8.8.8/v1')).toEqual([{ field: 'baseUrl', reasonKey: 'cloud.ai.url.ipAddress' }])
     expect(at('https://user:pass@llm.example.com/v1')).toEqual([{ field: 'baseUrl', reasonKey: 'cloud.ai.url.invalid' }])
     expect(at('not a url')).toEqual([{ field: 'baseUrl', reasonKey: 'cloud.ai.url.invalid' }])
   })

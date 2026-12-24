@@ -42,7 +42,7 @@ the API refuse with the same reasons:
 | A provider the cloud does not offer (Qwen Code's local credential file, an unknown preset) | RUN-11's key (`cloud.ai.localCredentialFile`, `cloud.ai.unknownProvider`) |
 | A provider type that is not the preset's (Anthropic is `anthropic`; a custom endpoint `pi_compat` or `anthropic`; Manifest, OpenCode Go and a catalog provider reached as OpenAI-compatible `pi_compat`; every other preset `pi`) | `web.settings.ai.providerTypeMismatch` |
 | A custom endpoint, LiteLLM or LM Studio without a base URL | `web.settings.ai.baseUrlRequired` |
-| A base URL that is not `https`, local, private, link-local (the metadata address), or holds a user name, a query or a fragment | `cloud.ai.url.notHttps`, `cloud.ai.url.localAddress`, `cloud.ai.url.privateAddress`, `cloud.ai.url.invalid` |
+| A base URL that is not `https`, local, private, link-local (the metadata address), on another port than 80 and 443, an IP address instead of a name, or holds a user name, a query or a fragment | `cloud.ai.url.notHttps`, `cloud.ai.url.localAddress`, `cloud.ai.url.privateAddress`, `cloud.ai.url.closedPort`, `cloud.ai.url.ipAddress`, `cloud.ai.url.invalid` |
 | No model listed where the provider brings no list of its own: a custom endpoint, an OpenAI-compatible one (`pi_compat`), Manifest, OpenCode Go, a catalog provider, Anthropic at another address | `web.settings.ai.modelRequired` |
 | A default model that is not one of the listed models | `web.settings.ai.defaultModelNotListed` |
 

@@ -12,7 +12,9 @@
  *   `169.254.169.254` included), multicast, reserved or documentation address, the IPv6 equivalents (unique
  *   local, link-local, and IPv4 addresses inside IPv6 ones: `::ffff:10.0.0.1`, NAT64, 6to4), names under
  *   `.internal`, `.local` and `.home.arpa`, and a name of one label (an intranet name);
- * - `cloud.ai.url.notHttps`: a scheme other than `https:`.
+ * - `cloud.ai.url.notHttps`: a scheme other than `https:`;
+ * - `cloud.ai.url.closedPort`, `cloud.ai.url.ipAddress`: another port than 80 and 443, or an IP address instead of a
+ *   name. RUN-09's gateway lets no workspace reach either, and no admin can allow it.
  *
  * The address reasons come before the scheme, so `http://10.0.0.5:8000/v1` says why it can never work rather
  * than asking for https. The URL parser reads every IPv4 spelling (`2130706433`, `0x7f.1`, `127.1`) as the
@@ -22,8 +24,8 @@
  * connection, so a name that resolves to a public address now and a private one later is still refused there.
  *
  * `allowHosts` is for the local stack only: exact `host:port` entries (lower case, port required). A URL whose
- * host and port equal an entry skips the `notHttps`, `localAddress` and `privateAddress` refusals and nothing
- * else. An entry with `*`, a range, a scheme or no port throws a `TypeError`. The web app passes it only in
+ * host and port equal an entry skips the `notHttps`, `localAddress`, `privateAddress`, `closedPort` and
+ * `ipAddress` refusals and nothing else. An entry with `*`, a range, a scheme or no port throws a `TypeError`. The web app passes it only in
  * development builds, the runner only when `NEXGILE_ENV` is `development` or `test` (`NEXGILE_DEV_ENDPOINT_HOSTS`).
  */
 
@@ -31,6 +33,8 @@ export type CloudEndpointUrlReason =
   | 'cloud.ai.url.notHttps'
   | 'cloud.ai.url.localAddress'
   | 'cloud.ai.url.privateAddress'
+  | 'cloud.ai.url.closedPort'
+  | 'cloud.ai.url.ipAddress'
   | 'cloud.ai.url.invalid'
 
 export type CloudEndpointUrlCheck = { ok: true } | { ok: false; reasonKey: CloudEndpointUrlReason }
@@ -42,6 +46,9 @@ export interface CloudEndpointUrlOptions {
 
 /** The longest address accepted. */
 export const CLOUD_ENDPOINT_URL_MAX_LENGTH = 2048
+
+/** The ports RUN-09's gateway lets a workspace reach. */
+const OPEN_PORTS: ReadonlySet<string> = new Set(['80', '443'])
 
 /** Names that are never public: the machine itself, and suffixes that name a private network. */
 const LOCAL_NAME = /(^|\.)localhost$/
@@ -187,6 +194,8 @@ export function checkCloudEndpointUrl(url: string, opts: CloudEndpointUrlOptions
   if (kind === 'local') return { ok: false, reasonKey: 'cloud.ai.url.localAddress' }
   if (kind === 'private') return { ok: false, reasonKey: 'cloud.ai.url.privateAddress' }
   if (parsed.protocol !== 'https:') return { ok: false, reasonKey: 'cloud.ai.url.notHttps' }
+  if (cloudAddressClass(parsed.hostname.replace(/^\[|\]$/g, '')) !== null) return { ok: false, reasonKey: 'cloud.ai.url.ipAddress' }
+  if (!OPEN_PORTS.has(portOf(parsed))) return { ok: false, reasonKey: 'cloud.ai.url.closedPort' }
   return { ok: true }
 }
 

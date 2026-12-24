@@ -416,6 +416,7 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
       ['a 7-character key', connectionBody('short-key', { apiKey: 'sk-1234' }), null],
       ['a private address', connectionBody('private', { baseUrl: 'http://10.0.0.5/v1' }), 'cloud.ai.url.privateAddress'],
       ['a local address', connectionBody('local', { baseUrl: 'http://localhost:1234/v1' }), 'cloud.ai.url.localAddress'],
+      ['a port no workspace reaches', connectionBody('port', { baseUrl: 'https://models.example.test:8443/v1' }), 'cloud.ai.url.closedPort'],
       ['a preset the cloud cannot share', connectionBody('bedrock', { presetId: 'amazon-bedrock', providerType: 'pi', baseUrl: undefined }), 'web.settings.ai.notShareable'],
     ]
     for (const [what, body, reason] of refusedBodies) {

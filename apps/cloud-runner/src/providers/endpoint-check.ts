@@ -124,7 +124,8 @@ export async function endpointRefusal(url: string, options: EndpointCheckOptions
   const devHosts = options.devHosts ?? []
   const text = checkCloudEndpointUrl(url, { allowHosts: devHosts })
   const host = cloudEndpointHost(url)
-  if (!text.ok) {
+  // A port and an IP address are step 4's: the list of a deployment may name `host:port`
+  if (!text.ok && text.reasonKey !== 'cloud.ai.url.closedPort' && text.reasonKey !== 'cloud.ai.url.ipAddress') {
     const reason: EndpointRefusalReason = text.reasonKey === 'cloud.ai.url.invalid' ? 'invalid'
       : text.reasonKey === 'cloud.ai.url.notHttps' ? 'not_https'
         : text.reasonKey === 'cloud.ai.url.localAddress' ? 'local_address' : 'private_address'
