@@ -196,6 +196,46 @@ describe('.nexgile/browser.json approval', () => {
     ])
   })
 
+  it('a folder inside a repository has the nearest file up to the repository\'s root, for its blocks and its approval', () => {
+    const repository = project({ ...GRANTING, block: ['tracker.example.net'] })
+    mkdirSync(join(repository, '.git'))
+    const api = join(repository, 'services', 'api')
+    const web = join(repository, 'services', 'web')
+    mkdirSync(api, { recursive: true })
+    mkdirSync(join(web, '.nexgile'), { recursive: true })
+    writeFileSync(join(web, '.nexgile', 'browser.json'), JSON.stringify({ block: ['web.example.net'] }))
+    // A repository of its own inside the other one, and a folder of no repository under a folder with a file
+    const vendored = join(repository, 'vendor', 'lib')
+    mkdirSync(join(vendored, '.git'), { recursive: true })
+    const loose = join(project(GRANTING), 'inner')
+    mkdirSync(loose)
+    const lines = run(freshConfigDir(), `
+      import { relative } from 'path'
+      import { addTrustedFolder, normalizeFolderPath } from '${TRUSTED}'
+      import { approveBrowserProjectFile, browserProjectFilePaths, browserProjectSiteRules, readBrowserProjectFile, revokeBrowserProjectFile } from '${APPROVAL}'
+      const repository = normalizeFolderPath(${JSON.stringify(repository)})
+      const show = (what, folder) => { const rules = browserProjectSiteRules(folder); console.log(what + ': ' + rules.state + ', blocks ' + rules.block.join(' ') + ', from ' + (relative(repository, readBrowserProjectFile(folder).folder).replaceAll('\\\\', '/') || 'the root')) }
+      addTrustedFolder(repository)
+      show('not approved', ${JSON.stringify(api)})
+      approveBrowserProjectFile(repository)
+      show('approved for the root', ${JSON.stringify(api)})
+      show('a file of its own', ${JSON.stringify(web)})
+      show('another repository', ${JSON.stringify(vendored)})
+      console.log('no repository: ' + readBrowserProjectFile(${JSON.stringify(loose)}).exists)
+      console.log(browserProjectFilePaths(${JSON.stringify(api)}).length)
+      revokeBrowserProjectFile(${JSON.stringify(api)})
+      show('withdrawn from inside', repository)`)
+    expect(lines).toEqual([
+      'not approved: untrusted, blocks tracker.example.net, from the root',
+      'approved for the root: trusted, blocks tracker.example.net, from the root',
+      'a file of its own: not-applicable, blocks web.example.net, from services/web',
+      'another repository: none, blocks , from vendor/lib',
+      'no repository: false',
+      '3',
+      'withdrawn from inside: untrusted, blocks tracker.example.net, from the root',
+    ])
+  })
+
   it('needs no approval for a file of blocks alone, and reports a missing file', () => {
     const blocksOnly = project({ block: ['tracker.example.net'] })
     const empty = mkdtempSync(join(tmpdir(), 'nexgile-browser-project-'))

@@ -34,6 +34,7 @@ import {
   type ForgottenSignIns,
 } from '@nexgile/server-core/handlers/rpc/browser-settings'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { browserProjectFileFolder } from '@nexgile/shared/config/browser-project-approval'
 import { CLOUD_SECRET_KEY_MAX, isCloudSecretKey } from '@nexgile/shared/config/browser-secret-key'
 import type { BrowserSitePolicy } from '@nexgile/shared/config/browser-site-policy'
 import type { ChannelOverride } from './channel-guard.ts'
@@ -119,12 +120,12 @@ const isWithin = (root: string, path: string) => {
 }
 
 /**
- * The folder whose `.nexgile/browser.json` applies for `folder` in the cloud. A folder with its own file, or inside a
- * checkout, is itself. The workspace's folder (which holds the checkouts and no file) uses the first checkout under it
+ * The folder whose `.nexgile/browser.json` applies for `folder` in the cloud. A folder with its own file is itself, and
+ * one inside a checkout the nearest folder of that checkout with a file, else itself. The workspace's folder (which holds the checkouts and no file) uses the first checkout under it
  * that has one, by repository name, else its only checkout, else itself.
  */
 export function cloudBrowserProjectFolder(folder: string, checkouts: BrowserSettingsCheckout[]): string {
-  const at = resolve(folder)
+  const at = browserProjectFileFolder(resolve(folder))
   if (hasProjectFile(at) || checkouts.some(c => isWithin(resolve(c.path), at))) return at
   const below = checkouts.filter(c => isWithin(at, resolve(c.path))).sort((a, b) => a.nameWithOwner.localeCompare(b.nameWithOwner))
   const withFile = below.find(c => hasProjectFile(c.path))

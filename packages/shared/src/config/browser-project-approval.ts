@@ -14,8 +14,8 @@
  */
 
 import { createHash } from 'node:crypto'
-import { closeSync, openSync, readSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import {
   BROWSER_PROJECT_FILE_MAX_BYTES,
   BROWSER_PROJECT_FILE_NAME,
@@ -87,17 +87,38 @@ export function computeBrowserProjectDigest(parsed: ParsedBrowserProjectFile): s
   return createHash('sha256').update(canonicalJson(parsed.raw)).digest('hex')
 }
 
-/** The files that decide what applies in `folder`: its own, and for a thread's worktree the checkout's too. */
+/** `folder` and the folders above it, up to the root of the repository it is in; outside a repository only itself. */
+function foldersToRepositoryRoot(folder: string): string[] {
+  const start = normalizeFolderPath(folder)
+  const folders: string[] = []
+  for (let at = start; ; at = dirname(at)) {
+    folders.push(at)
+    if (existsSync(join(at, '.git'))) return folders
+    if (dirname(at) === at) return [start]
+  }
+}
+
+/**
+ * The folder whose file applies in `folder`: the nearest one with a file up to the root of its repository, so a chat in
+ * a repository's `services/api` has the repository's blocks and accounts. `folder` itself when none has one.
+ */
+export function browserProjectFileFolder(folder: string): string {
+  const folders = foldersToRepositoryRoot(folder)
+  const nearest = folders.findIndex((at) => existsSync(browserProjectFilePath(at)))
+  return nearest > 0 ? folders[nearest]! : resolve(folder)
+}
+
+/** The files that can decide what applies in `folder`: its own and those above it in its repository, and for a thread's worktree the checkout's too. */
 export function browserProjectFilePaths(folder: string): string[] {
   const checkout = checkoutFolderOf(folder)
-  return [folder, ...(checkout ? [checkout] : [])].map(browserProjectFilePath)
+  return [folder, ...(checkout ? [checkout] : [])].flatMap(foldersToRepositoryRoot).map(browserProjectFilePath)
 }
 
 export function readBrowserProjectFile(folder: string): BrowserProjectFileRead {
-  const own = readFileIn(folder)
+  const own = readFileIn(browserProjectFileFolder(folder))
   const checkout = checkoutFolderOf(folder)
   if (!checkout) return own
-  const theirs = readFileIn(checkout)
+  const theirs = readFileIn(browserProjectFileFolder(checkout))
   if (!theirs.exists) return own
   // The same content (or none, when the file is not in the worktree's branch): the checkout's, with its saved sign-ins
   return !own.exists || (own.digest !== undefined && own.digest === theirs.digest) ? theirs : own
@@ -158,7 +179,8 @@ export function approveBrowserProjectFile(folder: string, expectedDigest?: strin
 export function revokeBrowserProjectFile(folder: string): BrowserProjectFileInfo {
   const config = loadStoredConfig()
   if (config) {
-    const next = listBrowserProjectApprovals().filter((a) => !sameFolder(a.folder, folder))
+    const approved = readBrowserProjectFile(folder).folder
+    const next = listBrowserProjectApprovals().filter((a) => !sameFolder(a.folder, folder) && !sameFolder(a.folder, approved))
     if (next.length === 0) delete config.browserProjectApprovals
     else config.browserProjectApprovals = next
     saveConfig(config)

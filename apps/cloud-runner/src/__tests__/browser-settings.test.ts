@@ -14,7 +14,7 @@
  * `namespace-smoke.test.ts`.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import type { HandlerFn, RequestContext } from '@nexgile/server-core/transport'
@@ -243,6 +243,10 @@ describe('the folder whose project file applies in the cloud', () => {
     const web = { nameWithOwner: 'acme/web', path: withFile(folder('four', 'acme', 'web')) }
     expect(cloudBrowserProjectFolder(api.path, [api, web])).toBe(api.path)
     expect(cloudBrowserProjectFolder(join(api.path, 'packages', 'ui'), [api, web])).toBe(join(api.path, 'packages', 'ui'))
+    // The checkout's own file applies in its folders too: its blocks and accounts are for the whole repository
+    folder('four', 'acme', 'web', '.git')
+    const inWeb = folder('four', 'acme', 'web', 'packages', 'ui')
+    expect(cloudBrowserProjectFolder(inWeb, [api, web])).toBe(realpathSync(web.path))
     // A folder outside every checkout and without any under it
     expect(cloudBrowserProjectFolder(folder('elsewhere'), [api, web])).toBe(join(root, 'elsewhere'))
     // A sibling whose name starts the same is not under the folder

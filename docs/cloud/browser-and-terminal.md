@@ -89,6 +89,8 @@ mouse, keys and pastes back to the page when the browser is yours to use.
   workspace's credential store on the runner for 30 days, not on your computer. Every member's browser sessions in this workspace use it. Nothing is kept for
   production.
 - **A folder's browser file.** `.nexgile/browser.json` in a folder names sites, environments and test accounts for it.
+  At the root of a repository it is for the whole repository: a chat in one of its folders uses the nearest file on the
+  way up to the root.
   Its blocks apply at once; the rest waits until the workspace's owner approves the file under Settings > Browser >
   Sites. "Review and approve" lists each environment with its address, its other sites and the test accounts typed
   there, because an account's values and a kept sign-in go only to those. A file that changes afterwards is not used
