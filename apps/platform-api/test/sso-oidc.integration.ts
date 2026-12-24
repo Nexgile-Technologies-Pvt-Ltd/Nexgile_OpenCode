@@ -299,8 +299,23 @@ describe('starting a sign-in through an organisation (steps 5; acceptance criter
     // the person picks themselves on the provider's page
     page.searchParams.set('login_hint', `slug@${o.domain}`)
     const landed = await sessionOf(await callback(await authorize(page.toString(), BASE), bindingOf(start.headers), { fetch: app.fetch }), `slug@${o.domain}`)
-    expect(landed.location).toBe('/')
+    // Acme does not add people on their first sign-in, and this one has no other organisation: the start page says so
+    expect(landed.location).toBe('/welcome?sso=not_added')
     expect(landed.person).not.toBeNull()
+  })
+
+  test('somebody the provider let in and nobody added is told so where they would find nothing, and goes on to a page of their own', async () => {
+    const o = await ssoOrg()
+    await activated(o)
+    const email = `new@${o.domain}`
+    for (const home of [`/o/${o.org.slug}`, `/o/${o.org.slug}/agents`, '/']) expect((await ssoSignIn(email, home)).location).toBe('/welcome?sso=not_added')
+    // an invitation and a document shared with a guest say themselves what is wrong with them
+    for (const page of ['/invitations/accept', `/o/${o.org.slug}/shared/doc`]) expect((await ssoSignIn(email, page)).location).toBe(page)
+    // somebody with another organisation goes on to it, and hears it only at this organisation's door
+    const elsewhere = (await ssoSignIn(email, '/')).person!
+    await createOrg(app, elsewhere, 'Side project', `side-${Date.now().toString(36)}`)
+    expect((await ssoSignIn(email, '/')).location).toBe('/')
+    expect((await ssoSignIn(email, `/o/${o.org.slug}/agents`)).location).toBe('/welcome?sso=not_added')
   })
 
   test('discover answers sso for an email of a verified domain with an active provider, default otherwise, and nothing more', async () => {
@@ -381,7 +396,9 @@ describe('membership, linking and the session (step 6; acceptance criteria 4, 6 
     expect(await membership(o.org.id, person.userId)).toBe('viewer')
     expect((await app.call(o.owner, 'DELETE', `/api/v1/orgs/${o.org.id}/members/${person.userId}`)).status).toBe(204)
 
-    const back = (await ssoSignIn(`moved@${o.domain}`)).person!
+    const again = await ssoSignIn(`moved@${o.domain}`, `/o/${o.org.slug}/agents`)
+    expect(again.location).toBe('/welcome?sso=not_added')
+    const back = again.person!
     expect(back.userId).toBe(person.userId)
     expect(await membership(o.org.id, person.userId)).toBeNull()
     expect((await orgAudit(o.org.id, 'auth.sso.sign_in.succeeded')).at(-1)!.details).toEqual({ provider_id: p.id, user_id: person.userId, created: false, linked: false, jit: 'skipped', jit_skipped: 'removed' })

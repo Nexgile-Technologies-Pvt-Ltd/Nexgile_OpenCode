@@ -93,13 +93,19 @@ export default function SsoPage() {
     return { domains: domains.items, providers: providers.items }
   })
   const loadProblem = loaded.state.status === 'error' ? ssoProblem(loaded.state.error) : null
-  const [outcome] = useState(() => testOutcomeFromQuery(window.location.search))
+  const [outcome, setOutcome] = useState(() => testOutcomeFromQuery(window.location.search))
 
   // Said once: a reload, or a new sign-in that a change asks for, does not repeat the result of a test long ago
   useEffect(() => {
     const clean = withoutTestReturn(window.location.href)
     if (clean) window.history.replaceState(window.history.state, '', clean)
   }, [])
+
+  // A change is newer than the test the page came back from: its result is no longer said above everything
+  const changed = () => {
+    setOutcome(null)
+    return loaded.refresh()
+  }
 
   return (
     <SettingsColumn>
@@ -125,9 +131,9 @@ export default function SsoPage() {
       ) : <ProblemNotice problem={loadProblem} inline />}
       {loaded.state.status === 'ready' && (
         <>
-          <DomainsSection domains={loaded.state.data.domains} onChange={loaded.refresh} />
-          <ProvidersSection providers={loaded.state.data.providers} onChange={loaded.refresh} />
-          <EnforcementSection data={loaded.state.data} onChange={loaded.refresh} />
+          <DomainsSection domains={loaded.state.data.domains} onChange={changed} />
+          <ProvidersSection providers={loaded.state.data.providers} onChange={changed} />
+          <EnforcementSection data={loaded.state.data} onChange={changed} />
         </>
       )}
     </SettingsColumn>

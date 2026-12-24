@@ -64,10 +64,12 @@ export default function WelcomePage() {
   const { session } = useSession()
   const guests = useGuestOrgs(session !== null).items
   const [deleted] = useState(() => deletedNoticeOf(window.location.search))
+  // Their company's sign-in let them in, and nobody has added them to its organisation (platform-api's sso/sign-in-flow.ts)
+  const [notAdded] = useState(() => new URLSearchParams(window.location.search).get('sso') === 'not_added')
   // Shown once: the query leaves the address, so a reload or Back does not repeat it
   useEffect(() => {
-    if (deleted) navigateShell('/welcome', { replace: true })
-  }, [deleted])
+    if (deleted || notAdded) navigateShell('/welcome', { replace: true })
+  }, [deleted, notAdded])
   const [starter] = useState(() => new PersonalSpaceStarter({ client: platform, setCurrentOrg: orgId => sessionStore.setCurrentOrg(orgId) }))
   const [starting, setStarting] = useState(false)
   const [problem, setProblem] = useState<PersonalSpaceProblem | null>(null)
@@ -99,6 +101,7 @@ export default function WelcomePage() {
             : t('web.settings.general.deleted', { name: deleted.name })}
         </Notice>
       )}
+      {notAdded && session && <Notice tone="info">{t('web.welcome.ssoNotAdded', { email: session.user.email })}</Notice>}
       <div className="flex items-center justify-between gap-5">
         <div className="flex min-w-0 flex-col gap-2">
           <h1 ref={heading} tabIndex={-1} className="line-clamp-3 text-2xl font-semibold tracking-tight outline-none sm:text-display">

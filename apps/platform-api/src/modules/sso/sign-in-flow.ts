@@ -230,7 +230,24 @@ export function signInFlows(deps: AppDeps) {
         duration_ms: Math.round(ownMs * 100) / 100,
         provider_ms: Math.round(state.providerMs * 100) / 100,
       })
-      return { location: attempt.returnTo }
+      return { location: jit === 'off' || jit === 'removed' ? await landingWithout(org.orgId, result.userId, attempt.returnTo) : attempt.returnTo }
+    }
+
+    /**
+     * Where somebody lands whom the provider let in and nobody has added to the organisation. The start page would offer
+     * them an organisation of their own, and the organisation's home is not found for them, both without a word: they go
+     * to `/welcome?sso=not_added`, which says so. A page of their own (an invitation, a document shared with a guest) and
+     * the start page of somebody who has another organisation stay.
+     */
+    const landingWithout = async (orgId: string, userId: string, returnTo: string): Promise<string> => {
+      const [row] = await deps.db.withOrg(
+        orgId,
+        (tx) => tx.named('sso.not_added')<{ slug: string; elsewhere: boolean }>`
+          select o.slug, exists (select 1 from memberships m where m.user_id = ${userId}) as elsewhere from organizations o where o.id = ${orgId}`,
+        { userId, name: 'sso.not_added' },
+      )
+      const home = row ? [`/o/${row.slug}`, `/o/${row.slug}/agents`] : []
+      return home.includes(returnTo) || (returnTo === '/' && !row?.elsewhere) ? '/welcome?sso=not_added' : returnTo
     }
 
     return { state, checkLock, fail, succeed }
