@@ -470,6 +470,7 @@ describe('who signs, and what', () => {
     const begun = await x.w.call(guest, 'POST', `${base}/signing-requests`, body)
     expect(errorOf(begun)).toEqual([201])
     const request = SigningRequest.parse(begun.body)
+    expect(request).toMatchObject({ printedName: 'Gina Guest', guest: { domain: 'client.test' } })
     const again = await x.signInAgain(guest, request)
     expect(errorOf(await x.sign(again, request.id))).toEqual([200])
     const [shown] = await listed(spec.docs.requirements!, again)
@@ -490,7 +491,9 @@ describe('who signs, and what', () => {
     const set = await x.w.call(P.kim, 'POST', `/api/v1/orgs/${x.A}/spec-deputies`, { deputyUserId: P.ed.userId, from: day(0), until: day(5), timeZone: 'UTC', projectIds: null })
     expect(errorOf(set)).toEqual([201])
     x.w.clock.now += MINUTE
-    const { result } = await x.signed(P.ed, spec)
+    const { request, result } = await x.signed(P.ed, spec)
+    // what they read before they sign is what is printed
+    expect(request).toMatchObject({ printedName: 'Ed Editor', signedFor: 'Kim | “Kimmy” Example' })
     expect(await listed(spec.docs.requirements!)).toMatchObject([{ id: result.signatureId, printedName: 'Ed Editor', signedFor: 'Kim | “Kimmy” Example' }])
     expect((await check(spec.docs.requirements!, result.signatureId)).fits).toBe(true)
     await x.w.t.admin`delete from person_deputies where org_id = ${x.A}`

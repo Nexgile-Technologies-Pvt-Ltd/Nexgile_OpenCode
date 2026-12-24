@@ -103,6 +103,9 @@ describe('approving with a signature', () => {
     expect(html).not.toContain('<i>')
     for (const words of ['Kim', 'Approver', 'design.md, revision 7', 'Asia/Kolkata', 'Two', 'Nobody can change or delete a signature']) expect(textOf(html)).toContain(words)
     expect(render(<SigningFacts request={request({})} />)).not.toContain('data-sign-fact="note"')
+    // whom a deputy signs for, and where a guest is from, are printed too
+    expect(textOf(render(<SigningFacts request={request({ printedName: 'Dana', signedFor: 'Kim' })} />))).toContain('Dana for Kim')
+    expect(textOf(render(<SigningFacts request={request({ printedName: 'Gina', guest: { domain: 'client.test' } })} />))).toContain('Gina (guest, client.test)')
     const said = (state: SigningRequest['state']) => textOf(render(<SigningFacts request={request({ state, signBy: null })} />))
     expect(said('sign_in')).toContain('Sign in again to sign')
     expect(said('old_sign_in')).toContain('without being asked to sign in again')

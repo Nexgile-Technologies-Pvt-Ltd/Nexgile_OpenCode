@@ -95,6 +95,9 @@ export const SigningRequest = z.strictObject({
   revision: z.number().int().min(1),
   /** What will be printed; null for an account without a name (409 `conflict`, reason `name_missing`, on starting). */
   printedName: Name.nullable(),
+  /** Printed with the name: the mail domain of a guest, and the person a deputy signs for. */
+  guest: PRINTED.guest,
+  signedFor: PRINTED.signedFor,
   timeZone: TimeZoneName,
   /** Signs the person in again and comes back to the page. */
   signInUrl: z.string().max(8192),

@@ -32,6 +32,8 @@ export interface SigningInput {
   note?: string
   stepId?: string
   contracts?: ApproveContract[]
+  /** SGN-8: whom the approval was for when it was tried, so the person reads it before they sign. */
+  forUserId?: string
 }
 
 export interface RequestRow {
@@ -51,6 +53,8 @@ export interface RequestRow {
   /** The sign-in of the person who asks gave a signature already. */
   spent: boolean
   printedName: string | null
+  guestDomain: string | null
+  signedFor: string | null
 }
 
 /** Their own request; undefined for anybody else's. `lock`: until the end of the transaction. */
@@ -61,7 +65,9 @@ export async function readRequest(tx: OrgTx, id: string, userId: string, session
       r.created_at as "createdAt", r.expires_at as "expiresAt", r.closed_at as "closedAt",
       exists (select 1 from approval_signatures g where g.org_id = r.org_id and g.id = r.id) as signed,
       exists (select 1 from approval_signatures g where g.session_id = ${sessionId}) as spent,
-      (select nullif(left(btrim(u.display_name), 200), '') from users u where u.id = r.user_id) as "printedName"
+      (select nullif(left(btrim(u.display_name), 200), '') from users u where u.id = r.user_id) as "printedName",
+      case when r.as_guest then (select g.email_domain from org_guests g where g.org_id = r.org_id and g.user_id = r.user_id order by g.created_at desc limit 1) end as "guestDomain",
+      (select nullif(left(btrim(u.display_name), 200), '') from users u where u.id = (r.input ->> 'forUserId')::uuid) as "signedFor"
     from approval_signing_requests r where r.org_id = ${tx.orgId} and r.id = ${id} and r.user_id = ${userId}`
   return row
 }
@@ -146,7 +152,7 @@ export const inputOf = (body: StartSigningBody): SigningInput => ({
 })
 
 /** Ends the person's other open requests for the phase and stores this one. */
-export async function storeRequest(tx: OrgTx, actor: SpecsChangeActor, spec: { id: string; phase: SpecPhase }, body: StartSigningBody, asGuest: boolean, now: Date): Promise<string> {
+export async function storeRequest(tx: OrgTx, actor: SpecsChangeActor, spec: { id: string; phase: SpecPhase }, body: StartSigningBody, { asGuest, forUserId }: { asGuest: boolean; forUserId: string | null }, now: Date): Promise<string> {
   const id = Bun.randomUUIDv7()
   await tx.named('specs.signing.supersede')`
     update approval_signing_requests set closed_at = ${now} where org_id = ${tx.orgId} and user_id = ${actor.userId} and spec_id = ${spec.id} and phase = ${spec.phase} and closed_at is null`
@@ -156,7 +162,7 @@ export async function storeRequest(tx: OrgTx, actor: SpecsChangeActor, spec: { i
   requireTimeZone(now, body.timeZone)
   const stored = await tx.named('specs.signing.insert')<{ id: string }>`
     insert into approval_signing_requests (id, org_id, project_id, spec_id, phase, user_id, as_guest, meaning, input, time_zone, return_to, created_at, expires_at)
-    select ${id}, ${tx.orgId}, s.project_id, s.id, ${spec.phase}, ${actor.userId}, ${asGuest}, ${body.meaning}, ${inputOf(body)}::jsonb, ${body.timeZone}, ${pageOf(body.returnTo, id)}, ${now},
+    select ${id}, ${tx.orgId}, s.project_id, s.id, ${spec.phase}, ${actor.userId}, ${asGuest}, ${body.meaning}, ${{ ...inputOf(body), ...(forUserId ? { forUserId } : {}) }}::jsonb, ${body.timeZone}, ${pageOf(body.returnTo, id)}, ${now},
       ${new Date(now.getTime() + SIGNATURE_LIMITS.requestMinutes * MINUTE)}
     from specs s where s.org_id = ${tx.orgId} and s.id = ${spec.id} and s.deleted_at is null
     returning id`
@@ -180,6 +186,8 @@ export async function requestJson(tx: OrgTx, row: RequestRow, session: Proof & {
     note: row.input.note ?? null,
     revision: row.input.revision,
     printedName: row.printedName,
+    ...(row.guestDomain ? { guest: { domain: row.guestDomain } } : {}),
+    ...(row.signedFor ? { signedFor: row.signedFor } : {}),
     timeZone: row.timeZone,
     signInUrl: await signInAgainUrl(tx, session, row.returnTo),
     expiresAt: row.expiresAt.toISOString(),

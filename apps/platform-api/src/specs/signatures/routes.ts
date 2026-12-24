@@ -35,9 +35,9 @@ export function signatureHandlers(deps: AppDeps): Handlers<R> {
   const start = async (ctx: RequestContext, orgId: string, spec: { id: string; phase: SpecPhase }, body: StartSigningBody, asGuest: boolean): Promise<SigningRequest> => {
     const session = browserSession(ctx)
     const actor = actorOf(ctx)
-    await rehearseApproval(approvalsEnv(deps), actor, orgId, spec.id, spec.phase, { ...inputOf(body), asGuest })
+    const forUserId = await rehearseApproval(approvalsEnv(deps), actor, orgId, spec.id, spec.phase, { ...inputOf(body), asGuest })
     return inOrg(ctx, orgId, 'specs.signing.start', async (tx) => {
-      const id = await storeRequest(tx, actor, spec, body, asGuest, new Date(deps.now()))
+      const id = await storeRequest(tx, actor, spec, body, { asGuest, forUserId }, new Date(deps.now()))
       return requestJson(tx, (await readRequest(tx, id, actor.userId, session.sessionId))!, session, deps.now())
     })
   }

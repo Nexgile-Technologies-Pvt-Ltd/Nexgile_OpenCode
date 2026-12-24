@@ -16,7 +16,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { approvalProblem, type ApprovalProblem } from '../approvals/model'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { isState, leaveToSignIn, signingIdOf, STATE_KEYS, withoutSigning } from './model'
+import { isState, leaveToSignIn, signerWords, signingIdOf, STATE_KEYS, withoutSigning } from './model'
 
 export interface SignReturnProps {
   client: SpecsClient
@@ -162,7 +162,7 @@ export function SigningFacts({ request }: { request: SigningRequest }) {
     )
   }
   const facts = [
-    { key: 'name', label: t('specs.signatures.file.name'), value: request.printedName ?? '' },
+    { key: 'name', label: t('specs.signatures.file.name'), value: request.printedName ? signerWords({ ...request, printedName: request.printedName }, t) : '' },
     { key: 'meaning', label: t('specs.signatures.file.meaning'), value: request.meaning },
     { key: 'text', label: t('specs.signatures.file.signed'), value: t('specs.signatures.sign.text', { file: SPEC_DOC_FILE_NAMES[request.phase], revision: request.revision }) },
     { key: 'time', label: t('specs.signatures.file.when'), value: t('specs.signatures.sign.when', { zone: request.timeZone }) },

@@ -956,7 +956,7 @@ async function runApproval(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: st
         })
         const signer = input.asGuest ? await guestSigner(tx, actor.userId) : null
         const printedName = asked ? (signer?.name ?? (await printedNameOf(tx, actor.userId))) : null
-        if (mode === 'rehearse') throw new Rehearsed()
+        if (mode === 'rehearse') throw new Rehearsed(forUserId)
         const approvalId = Bun.randomUUIDv7()
         const at = new Date(env.now())
         const signing = input.signing ? await claimRequest(tx, actor.userId, input.signing, at) : null
@@ -1018,18 +1018,24 @@ async function runApproval(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: st
   return ran
 }
 
-/** Thrown at the end of a rehearsal, so its transaction is rolled back. */
-class Rehearsed extends Error {}
+/** Thrown at the end of a rehearsal, so its transaction is rolled back. `forUserId`: whom the approval would be for (SGN-8). */
+class Rehearsed extends Error {
+  constructor(readonly forUserId: string | null) {
+    super()
+  }
+}
 
 export const approvePhaseOf = (env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase, input: ApproveInput): Promise<SpecPhaseApprovalResult> => runApproval(env, actor, orgId, specId, phase, input, 'approve')
 
-/** SGN-11: every check of an approval, as `approvePhaseOf` throws them, before the person signs in again for its signature. Nothing is written. */
-export async function rehearseApproval(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase, input: ApproveInput): Promise<void> {
+/** SGN-11: every check of an approval, as `approvePhaseOf` throws them, before the person signs in again for its signature. Nothing is written. Answers whom the approval would be for: the person a deputy stands in for, or null. */
+export async function rehearseApproval(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase, input: ApproveInput): Promise<string | null> {
   const { versionsWritten: _none, ...metrics } = env.metrics
   try {
     await runApproval({ ...env, metrics }, actor, orgId, specId, phase, input, 'rehearse')
+    return null
   } catch (err) {
-    if (!(err instanceof Rehearsed)) throw err
+    if (err instanceof Rehearsed) return err.forUserId
+    throw err
   }
 }
 
