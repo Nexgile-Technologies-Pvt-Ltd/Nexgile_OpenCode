@@ -121,7 +121,7 @@ test.describe('with a workspace', () => {
   // OPS-13 (WEB-11 case): the platform's refusal at the environment's cap. The cap is PLATFORM_MAX_RUNNING_RUNNERS, a
   // setting the stack starts with (the refusal itself: platform-api's capacity tests), so the start answers it here as
   // the platform does: 503 capacity_full, Retry-After 60, details.max.
-  test('a Start or an open refused at capacity says cloud.capacity.full as an alert, on the home and on the workspace page', async ({ page, org, consoleGuard }) => {
+  test('a Start or an open refused at capacity says cloud.capacity.full, in a toast on the home and as an alert on the workspace page', async ({ page, org, consoleGuard }) => {
     test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
     // The browser logs each refused start (the 503 this test answers) as a failed resource
     consoleGuard.allow(/status of 503/)
@@ -141,7 +141,8 @@ test.describe('with a workspace', () => {
       })
     })
     await row(page, ws.id).getByRole('button', { name: en('cloud.agents.action.start') }).click()
-    await expect(page.getByRole('alert').filter({ hasText: en('cloud.capacity.full') })).toBeVisible()
+    // the home says what passes by itself in a toast (request-toasts.ts), the start-up view below where the workspace would be
+    await expect(page.locator('[data-sonner-toast]').filter({ hasText: en('cloud.capacity.full') })).toBeVisible()
     await expect(stateOf(page, ws.id)).toHaveText(en('cloud.workspace.state.stopped'))
     await expectNoSeriousViolations(page)
 

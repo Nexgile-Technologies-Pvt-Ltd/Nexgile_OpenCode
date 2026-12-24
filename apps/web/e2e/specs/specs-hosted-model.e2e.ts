@@ -5,7 +5,7 @@
  *
  * - Not allowed yet: Settings > AI has no "Nexgile's model" section, and the Editor's agent shows ACC-2's setup card.
  * - Allowed: the Editor's Agent tab and Ask the agent show no setup card, **Draft with agent** starts a job, and the
- *   job's request names `org-platform-default` (with runner containers: it reaches the runner and its cost is the
+ *   job's request names `org-platform-default` (with runner containers: it reaches the runner and its tokens are the
  *   organisation's `platform` usage).
  * - Settings > AI: the owner sees the section with the switch on and the day's cap; an Editor sees whether it is in
  *   use and that owners change it, no switch. axe finds no serious violation; the section fits 320 px; the switch works
@@ -73,12 +73,13 @@ test("Nexgile's model: a new organisation drafts with no shared connection; owne
   await expect(panel(editor).locator('[data-agent-status]')).toBeVisible()
   expect(await jobsOf(team, target.project.id)).toBe(1)
   if (runnerContainers()) {
-    // the job reaches the runner on Nexgile's model, and its cost is the organisation's platform usage
+    // the job reaches the runner on Nexgile's model, and its tokens are the organisation's platform usage (the fake model
+    // has no price, so there is no cost to count)
     await expect(panel(editor).locator('[data-agent-status]')).not.toContainText(en('specs.agent.status.queued'), { timeout: 300_000 })
     const today = new Date().toISOString().slice(0, 10)
     await expect
       .poll(async () => {
-        const { series } = await clientOf(team).call('usage.daily', { params: { orgId: team.orgId }, query: { meter: 'ai.cost_estimate_microusd', groupBy: 'connectionKind', from: today, to: today } })
+        const { series } = await clientOf(team).call('usage.daily', { params: { orgId: team.orgId }, query: { meter: 'ai.tokens.input', groupBy: 'connectionKind', from: today, to: today } })
         return series.map((s) => s.key)
       }, { timeout: 120_000 })
       .toContain('platform')

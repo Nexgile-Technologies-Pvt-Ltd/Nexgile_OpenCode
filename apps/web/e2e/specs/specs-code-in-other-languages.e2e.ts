@@ -165,11 +165,11 @@ test.describe('Code in another language, with runner containers', () => {
     await test.step('with the list, the English words find the names of the code', async () => {
       const surcharge = await ask(SURCHARGE)
       await expect(surcharge).toContainText(`${TERMS[0]!.codeName} for surcharge`)
-      // the column of the table, or the COBOL program that fills it once the index reads COBOL (CIX-6)
+      // the column of the table, or the COBOL program that fills it: the index reads COBOL (CIX-6)
       await expect(surcharge.locator('[data-citation="code"]')).toHaveAttribute('href', new RegExp(`/${laden}/blob/[0-9a-f]{40}/(db/tabellen\\.sql#L12|batch/ZUSCHLAG\\.cbl#L\\d+)$`))
       const number = await ask(NUMBER)
       await expect(number).toContainText(`${TERMS[1]!.codeName} for customer number`)
-      await expect(number.locator('[data-citation="code"]')).toHaveAttribute('href', cited('db/tabellen\\.sql', 2, laden))
+      await expect(number.locator('[data-citation="code"]')).toHaveAttribute('href', new RegExp(`/${laden}/blob/[0-9a-f]{40}/(db/tabellen\\.sql#L2|batch/ZUSCHLAG\\.cbl#L\\d+)$`))
     })
 
     await test.step('a word of a Japanese comment finds its file', async () => {
