@@ -549,6 +549,8 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
     const settings = page.getByRole('dialog', { name: en('sidebar.settings') })
     await expect(settings.getByTestId('mcp-edit-project')).toBeVisible({ timeout: 60_000 })
     await expect(page.getByTestId('mcp-edit-global')).toHaveCount(0)
+    // The page may still be loading when the run deletes the organisation
+    await page.goto('about:blank')
   })
 
   test('a stdio MCP server from the catalog, installed by the owner, starts inside the sandbox and lists its tools', async ({ page, org, fakeGithub, fakeModel }) => {
