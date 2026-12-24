@@ -14,7 +14,8 @@
  *   are hints, PLT-02), so a lost notification only delays text.
  * - Resume: `Last-Event-ID` (or `?lastEventId=`) `<messageId>:<seq>`: an answer at a later `seq` is sent again whole
  *   (offset 0), then `done` when it ended; an answer at that `seq` already is not sent again. A new stream sends the
- *   text of an answer that streams now (offset 0) and nothing of finished ones (the page read them with the chat).
+ *   text of an answer that streams now (offset 0) and nothing of finished ones (the page read them with the chat). The web
+ *   app names the answer it follows from its first stream on, so one that ended before the stream was open is not missed.
  * - A heartbeat comment every 25 s; at most 5 open streams per person on an instance (the 6th answers 429
  *   `rate_limited`). Each read checks the chat again: a chat deleted, or no longer the person's project, ends the stream.
  */

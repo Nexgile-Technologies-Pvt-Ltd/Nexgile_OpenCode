@@ -276,6 +276,18 @@ describe('asking', () => {
 })
 
 describe('the answer stream', () => {
+  test('the first stream names the answer the page follows, so one that ended before the stream was open still ends here', async () => {
+    const { store, streams } = setup({ 'specs.agentChats.get': () => ({ chat: chat({ streaming: true }), messages: [question('Q'), message()] }) })
+    await store.open(CHAT)
+    await settle()
+    expect(streams.map((s) => s.lastEventId)).toEqual([`${A}:${message().seq}`])
+    ;(streams[0]!.stream as Stream).send('done', { message: message({ status: 'done', text: 'Quick.', seq: message().seq + 1 }) }, `${A}:${message().seq + 1}`)
+    await settle()
+    expect(store.snapshot().messages[1]).toMatchObject({ status: 'done', text: 'Quick.' })
+    expect(streams[0]!.signal.aborted).toBe(true)
+    store.stop()
+  })
+
   test('a break opens it again with Last-Event-ID after 1 s, doubling to 15 s', async () => {
     const { store, streams, timers } = setup({ 'specs.agentChats.get': () => ({ chat: chat({ streaming: true }), messages: [question('Q'), message({ text: 'Ab', seq: 3 })] }) })
     await store.open(CHAT)
@@ -309,7 +321,7 @@ describe('the answer stream', () => {
     store.stop()
   })
 
-  test('a delta past the text read so far is a gap: the stream is opened again without Last-Event-ID, for the whole text', async () => {
+  test('a delta past the text read so far is a gap: the stream is opened again at what the page has, for the whole text', async () => {
     const { store, streams } = setup({ 'specs.agentChats.get': () => ({ chat: chat({ streaming: true }), messages: [message({ text: 'Ab', seq: 3 })] }) })
     await store.open(CHAT)
     await settle()
@@ -317,7 +329,7 @@ describe('the answer stream', () => {
     await settle()
     expect(streams[0]!.signal.aborted).toBe(true)
     expect(streams).toHaveLength(2)
-    expect(streams[1]!.lastEventId).toBeUndefined()
+    expect(streams[1]!.lastEventId).toBe(`${A}:3`)
     ;(streams[1]!.stream as Stream).send('delta', { messageId: A, seq: 5, offset: 0, text: 'Abcdefghiz' }, `${A}:5`)
     await settle()
     expect(store.snapshot().messages[0]!.text).toBe('Abcdefghiz')

@@ -9,8 +9,9 @@
  *   person removed the chip); the chat's title is its first question, as the server makes it.
  * - A streaming answer is read from the answer stream (`specs.agentChats.events`, Server-Sent Events): `delta`
  *   `{ messageId, seq, offset, text }` puts text at `offset` (0: the whole text so far), `done` `{ message }` gives the
- *   answer as stored, with its citations and proposals. The stream is opened again after a break with
- *   `Last-Event-ID`, waiting 1 s and doubling to 15 s; once nothing streams it is closed.
+ *   answer as stored, with its citations and proposals. The stream is opened with `Last-Event-ID` for the answer this
+ *   page follows, also the first time: an answer that ended after the page read it, before the stream was open, is sent
+ *   too. After a break it is opened again, waiting 1 s and doubling to 15 s; once nothing streams it is closed.
  * - `cancel()`, `remove(id)` and `apply(messageId, proposalId, confirm?)` are the chat's buttons. Nothing here changes a
  *   document: Suggest this change, Create, Rename, Move and Delete run as the person on the server (a move or a delete
  *   with `confirm` once the person confirmed it in its dialog, AGT-2.2). A proposal applied meanwhile (another tab)
@@ -472,7 +473,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       if (m.status !== 'streaming' || data.seq <= m.seq) return
       const text = data.offset === 0 ? data.text : data.offset <= m.text.length ? m.text.slice(0, data.offset) + data.text : null
       if (text === null) {
-        // a gap: the next stream sends the whole text again
+        // a gap: the next stream starts at what this page has, so it sends the whole text again
         lastEventId = null
         closeStream()
         connect(chatId)
@@ -519,13 +520,14 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   }
 
   const connect = (chatId: string) => {
-    if (stopped || stream || !streamingAnswer(state.messages)) return
+    const answer = streamingAnswer(state.messages)
+    if (stopped || stream || !answer) return
     const abort = new AbortController()
     stream = { chatId, abort }
     void (async () => {
       let gone = false
       try {
-        const res = await o.client.events('specs.agentChats.events', { params: { orgId: o.orgId, chatId } }, { signal: abort.signal, ...(lastEventId ? { lastEventId } : {}) })
+        const res = await o.client.events('specs.agentChats.events', { params: { orgId: o.orgId, chatId } }, { signal: abort.signal, lastEventId: lastEventId ?? `${answer.id}:${answer.seq}` })
         delay = RECONNECT_MS
         if (res.body) await readSse(res.body, { onEvent: (e) => onEvent(chatId, e) }, abort.signal)
       } catch (error) {
