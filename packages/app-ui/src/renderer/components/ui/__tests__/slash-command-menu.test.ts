@@ -137,6 +137,16 @@ describe('slash menu sections (E8-6, MSH-18)', () => {
     expect(ids(sections, 'api-style')[0]).toBe('steering:api-style')
   })
 
+  it('a name that starts with the typed letters comes before the skills of a folder that only have them in order', () => {
+    const folder = (name: string): SlashInvocation => ({ kind: 'skill', name: `transit-depot:${name}`, label: name, description: '', skillSlug: name, path: `/r/${name}/SKILL.md`, folder: 'transit/depot' })
+    const sections = buildSlashSections(input({ invocations: [folder('meeting-notes'), folder('theme-work-item')], agents: [{ id: 'timetable-checker', name: 'Checks timetables', description: '' }] }), t)
+    const found = ids(sections, 'time')
+    expect(found[0]).toBe('agent:timetable-checker')
+    expect(found.slice(1).sort()).toEqual(['skill:transit-depot:meeting-notes', 'skill:transit-depot:theme-work-item'])
+    // A folder's skill by its own name, without the folder's
+    expect(ids(sections, 'meet')[0]).toBe('skill:transit-depot:meeting-notes')
+  })
+
   // MSH-09 / MSH-18: the chat's /btw and /context first, /compact, the other editor commands; /memory last, also under Commands
   it('lists /btw, /context and /compact first under Commands and /memory last, with no "More commands" heading', () => {
     const sections = buildSlashSections(input({ editorCommands: true }), t)
@@ -251,6 +261,18 @@ describe('modes as /slug commands (MSH-04)', () => {
     expect(section.label).toBe('slash.section.modes')
     expect(items('session-modes', sections)[0]).toMatchObject({ id: 'mode:plan', label: '/plan', hint: 'Plan' })
     expect(items('session-modes', sections).some(item => item.id === 'mode:explore')).toBe(false)
+  })
+
+  it("a custom agent's file is a mode too (NAM-02): Enter on its name takes the agent, as `/its-name` sent with a message does", () => {
+    const own = { slug: 'reviewer', name: 'Reviewer', description: 'Reviews code' }
+    const sections = buildSlashSections(input({ sessionModes: [...sessionModes!, own] }), t)
+    for (const typed of ['reviewer', 'reviewe']) {
+      expect(ids(sections, typed)[0]).toBe('agent:reviewer')
+      expect(ids(sections, typed)).toContain('mode:reviewer')
+    }
+    // Another mode keeps its place before the agents
+    const both = buildSlashSections(input({ sessionModes, agents: [{ id: 'debtor-list', name: 'Debtor list', description: '' }] }), t)
+    expect(ids(both, 'deb')[0]).toBe('mode:debug')
   })
 
   it('typing /deb shows Debug first in the whole menu', () => {

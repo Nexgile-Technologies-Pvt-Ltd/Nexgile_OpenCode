@@ -306,9 +306,21 @@ export function rankSlashItems<T extends SlashCommand>(items: readonly T[], filt
     .map(entry => entry.item)
 }
 
+/** How well an item's name fits what was typed: 0 is that name, 1 starts with it, 2 only has its characters in order. */
+function nameFit(item: SlashCommand, lower: string): number {
+  const name = itemName(item).toLowerCase()
+  if (name === lower) return 0
+  // A folder's skill is `folder:name`: its own name counts too
+  return name.startsWith(lower) || name.slice(name.lastIndexOf(':') + 1).startsWith(lower) ? 1 : 2
+}
+
 /**
  * Filter sections by a typed `/name`, keeping sections grouped (MSH-18). A section holding the
- * name typed in full moves to the top, so Enter runs exactly that command.
+ * name typed in full moves to the top, so Enter runs exactly that command; then come the sections
+ * with a name that starts with the typed letters, and last those that only have them in order.
+ *
+ * A custom agent's file is a mode too (NAM-02), so its name is there twice. The agent comes first: `/agent-id` sent with a
+ * message is the agent, with its permissions, tools and hooks, which the mode of its name does not have.
  */
 export function filterSections(sections: SlashSection[], filter: string): SlashSection[] {
   if (!filter) return sections
@@ -319,9 +331,13 @@ export function filterSections(sections: SlashSection[], filter: string): SlashS
       items: section.filterItems ? section.filterItems(filter) : rankSlashItems(section.items, filter),
     }))
     .filter(section => section.items.length > 0)
-  const exact = filtered.findIndex(section => section.items.some(item => itemName(item).toLowerCase() === lower))
-  if (exact > 0) filtered.unshift(...filtered.splice(exact, 1))
+  const agents = new Set(filtered.find(section => section.id === 'agents')?.items.map(itemName))
+  const place = (section: SlashSection) => Math.min(...section.items.map(item => nameFit(item, lower)))
+    + (section.id === 'session-modes' && section.items.some(item => agents.has(itemName(item))) ? 0.5 : 0)
   return filtered
+    .map(section => ({ section, place: place(section) }))
+    .sort((a, b) => a.place - b.place)
+    .map(entry => entry.section)
 }
 
 /** Flatten sections into a single array of items */
