@@ -739,8 +739,26 @@ function writtenMarks(node: InlineJSON): MarkJSON[] {
   return sortMarks(((node.marks ?? []) as MarkJSON[]).filter((m) => m.type !== N.suggestionInsert && m.type !== N.suggestionDelete && m.type !== N.code))
 }
 
+const isCodeText = (node: InlineJSON) => node.type === N.text && (node.marks ?? []).some((m) => m.type === N.code)
+
+/**
+ * The nodes to write: pending insertions left out, and code that a pending deletion cuts in two put together again. Two
+ * code spans side by side would be written as `` `a``b` ``, which reads as one span with two backticks in it.
+ */
+function nodesToWrite(nodes: readonly InlineJSON[]): InlineJSON[] {
+  const out: InlineJSON[] = []
+  for (const node of nodes) {
+    if (isPendingInsertion(node)) continue
+    const last = out[out.length - 1]
+    if (last && isCodeText(last) && isCodeText(node) && marksForm(last.marks as MarkJSON[]) === marksForm(node.marks as MarkJSON[])) {
+      out[out.length - 1] = { ...last, text: (last.text ?? '') + (node.text ?? '') }
+    } else out.push(node)
+  }
+  return out
+}
+
 function writeInlineRaw(nodes: readonly InlineJSON[], options: InlineWriteOptions): string {
-  const kept = nodes.filter((n) => !isPendingInsertion(n))
+  const kept = nodesToWrite(nodes)
   let out = ''
   const open: MarkJSON[] = []
   const closeTo = (keep: number) => {

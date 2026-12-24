@@ -94,6 +94,39 @@ describe('a pending suggestion is not in the Markdown', () => {
     expect(A.toMarkdown(doc, KIND)).toContain('Sign-in links for **the desktop app** expire')
   })
 
+  it('a replacement takes what its whole range has; names of the code and links in it keep theirs where the new words have them', () => {
+    const cases: Array<[before: string, exact: string, text: string, after: string]> = [
+      ['`Getbudget`, `Getprice`, `Gettenantcost` and `Getwindow` each return the integer 1.', 'Getbudget, Getprice, Gettenantcost and Getwindow each return the integer', 'Getbudget returns 2, and Getprice and Getwindow each return', '`Getbudget` returns 2, and `Getprice` and `Getwindow` each return 1.'],
+      ['`max` is the limit.', 'max is the limit', 'The maximum of maxima is max', 'The maximum of maxima is `max`.'],
+      ['[The runbook](https://docs.acme.test/run) says who is called.', 'The runbook says who', 'Nobody', 'Nobody is called.'],
+      ['**A price** is refused.', 'A price is', 'Two prices are', 'Two prices are refused.'],
+      ['**A price of `1`** is refused.', 'price of 1', 'cost of 1', '**A cost of `1`** is refused.'],
+    ]
+    for (const [before, exact, text, after] of cases) {
+      const md = REQUIREMENTS.replace('Sign-in links for **the web app** expire after 15 minutes.', before)
+      const doc = A.fromMarkdown(md, KIND)
+      propose(doc, { id: 'c1', kind: 'replace', exact, text })
+      expect(suggestionsIn(A.read(doc, KIND)).get('c1')).toMatchObject({ inserted: text, deleted: exact })
+      expect(A.toMarkdown(doc, KIND)).toBe(md)
+      decide(doc, 'c1', 'accept')
+      expect(A.toMarkdown(doc, KIND)).toBe(REQUIREMENTS.replace('Sign-in links for **the web app** expire after 15 minutes.', after))
+    }
+  })
+
+  it('a suggestion for a part of a code span leaves the span as it is written, in a line that was edited too', () => {
+    const line = (end: string) => REQUIREMENTS.replace('Sign-in links for **the web app** expire after 15 minutes.', `Run \`make test and lint\` ${end}.`)
+    const md = line('always')
+    for (const s of [{ kind: 'delete', exact: ' and lint' }, { kind: 'replace', exact: 'test and', text: 'check, then' }] as const) {
+      const doc = A.fromMarkdown(line('first'), KIND)
+      propose(doc, { id: 'e1', kind: 'replace', exact: 'first', text: 'always' })
+      decide(doc, 'e1', 'accept')
+      propose(doc, { id: 'p1', ...s })
+      expect(A.toMarkdown(doc, KIND)).toBe(md)
+      decide(doc, 'p1', 'reject')
+      expect(A.toMarkdown(doc, KIND)).toBe(md)
+    }
+  })
+
   it('a line of guidance (a paragraph all in italics) replaced whole becomes plain text; part of it, or italics in a sentence, stay italic (BRN-3.3)', () => {
     const md = REQUIREMENTS.replace('Sign-in links for **the web app** expire after 15 minutes.', '_What the feature is for._\n\nLinks are _short-lived_ by design.\n\n_**Bold guidance.**_')
     const cases: Array<[exact: string, text: string, before: string, after: string]> = [

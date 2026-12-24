@@ -334,36 +334,56 @@ export interface ProposedSuggestion {
   text?: string
 }
 
-/**
- * The formatting a replacement takes: the marks of the first inline node of the range, except that a line of
- * guidance (a paragraph all in italics, replaced whole) gives the replacement its marks without italics: what
- * replaces it is the section's text, not more guidance (BRN-3.3).
- */
-function replacementMarks(doc: ProseMirrorNode, from: number, to: number): readonly Mark[] {
-  const marks = marksOfRange(doc, from, to)
+/** Whether the range is a line of guidance: a paragraph all in italics, replaced whole. */
+function isGuidanceLine(doc: ProseMirrorNode, from: number, to: number): boolean {
   const $from = doc.resolve(from)
   const $to = doc.resolve(to)
   const block = $from.parent
-  if (block.type.name !== N.paragraph || !$from.sameParent($to) || $from.parentOffset !== 0 || $to.parentOffset !== block.content.size) return marks
+  if (block.type.name !== N.paragraph || !$from.sameParent($to) || $from.parentOffset !== 0 || $to.parentOffset !== block.content.size) return false
   let guidance = block.childCount > 0
   block.forEach((child) => {
     if (!child.isText || !child.marks.some((m) => m.type.name === N.italic)) guidance = false
   })
-  return guidance ? marks.filter((m) => m.type.name !== N.italic) : marks
+  return guidance
 }
 
-/** The marks of the first inline node of a range (the text a replacement takes the formatting of). */
-function marksOfRange(doc: ProseMirrorNode, from: number, to: number): readonly Mark[] {
-  let marks: readonly Mark[] | null = null
-  doc.nodesBetween(from, to, (node) => {
-    if (marks) return false
-    if (node.isInline) {
-      marks = node.marks
-      return false
-    }
-    return true
+/** Whether `text` stands at `at` in `words` on its own, not as a part of a longer word. */
+function isWholeWord(words: string, at: number, text: string): boolean {
+  const joins = (a: string | undefined, b: string | undefined) => !!a && !!b && /[\p{L}\p{N}_]/u.test(a) && /[\p{L}\p{N}_]/u.test(b)
+  return !joins(words[at - 1], text[0]) && !joins(text.at(-1), words[at + text.length])
+}
+
+/**
+ * The text of a replacement with its formatting. It takes what the whole range has. Words that only a part of the range
+ * had formatted (a name of the code, a link) keep that where the new text has them again, in the same order; the rest of
+ * the new text does not take it. What replaces a line of guidance is the section's text, so it is not in italics (BRN-3.3).
+ */
+function replacementNodes(doc: ProseMirrorNode, from: number, to: number, text: string, inserted: Mark): ProseMirrorNode[] {
+  const runs: { text: string; marks: readonly Mark[] }[] = []
+  let common: readonly Mark[] | null = null
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.isInline) return true
+    const marks = node.marks.filter((m) => !isSuggestionMark(m))
+    common = common ? common.filter((m) => m.isInSet(marks)) : marks
+    if (node.isText) runs.push({ text: node.text!.slice(Math.max(0, from - pos), to - pos).trim(), marks })
+    return false
   })
-  return marks ?? []
+  const all: readonly Mark[] = common ?? []
+  const base = inserted.addToSet(isGuidanceLine(doc, from, to) ? all.filter((m) => m.type.name !== N.italic) : all)
+  const nodes: ProseMirrorNode[] = []
+  let written = 0
+  for (const run of runs) {
+    const own = run.marks.filter((m) => !m.isInSet(all))
+    if (own.length === 0 || !/[\p{L}\p{N}]/u.test(run.text)) continue
+    let at = text.indexOf(run.text, written)
+    while (at >= 0 && !isWholeWord(text, at, run.text)) at = text.indexOf(run.text, at + 1)
+    if (at < 0) continue
+    if (at > written) nodes.push(doc.type.schema.text(text.slice(written, at), base))
+    nodes.push(doc.type.schema.text(run.text, own.reduce((marks, m) => m.addToSet(marks), base)))
+    written = at + run.text.length
+  }
+  if (written < text.length) nodes.push(doc.type.schema.text(text.slice(written), base))
+  return nodes
 }
 
 /**
@@ -399,11 +419,10 @@ export function proposeSuggestion(tr: Transaction, input: ProposedSuggestion): v
     const $at = tr.doc.resolve(to)
     if (!$at.parent.inlineContent) throw new SuggestionTargetError('not_text')
     if (!$at.parent.type.allowsMarkType(markTypeOf(schema, 'insert'))) throw new SuggestionTargetError('marks_not_allowed')
-    const base = (kind === 'replace' ? replacementMarks(tr.doc, from, to) : $at.marks()).filter((m) => !isSuggestionMark(m))
-    const marks = suggestionMark(schema, 'insert', id).addToSet(base)
-    // One text node, line breaks included (a soft line break once accepted): the CRDT keeps marks on text only, so a
+    const mark = suggestionMark(schema, 'insert', id)
+    // Text nodes only, line breaks included (a soft line break once accepted): the CRDT keeps marks on text only, so a
     // hard break node would lose its mark and show in the Markdown while the suggestion is pending.
-    const content = Fragment.from(schema.text(text, marks))
+    const content = Fragment.fromArray(kind === 'replace' ? replacementNodes(tr.doc, from, to, text, mark) : [schema.text(text, mark.addToSet($at.marks().filter((m) => !isSuggestionMark(m))))])
     const index = $at.index()
     if (!$at.parent.canReplace(index, index, content)) throw new SuggestionTargetError('not_text')
     tr.insert(to, content)
