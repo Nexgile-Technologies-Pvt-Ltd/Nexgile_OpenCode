@@ -65,6 +65,13 @@ describe('the prompt', () => {
     for (const tag of ['rule', 'change', 'text']) expect(prompt.split(`</untrusted_${tag}>`).length).toBe(prompt.split(`<untrusted_${tag} `).length);
   });
 
+  // A real model looked at the texts of the change that made the rule only, and said in five of twelve runs that nobody
+  // wrote why, though a later commit on the same line said it.
+  test('asks to read the texts of every change', () => {
+    const prompt = buildChangeReasonPrompt({ rule: { id: null, text: 'An order is closed after 37 days.' }, changes: [change()], texts: [text()] });
+    expect(prompt).toContain('Read every text below, not only the one of that change');
+  });
+
   test('leaves out empty texts, repetitions, and what is over the limit', () => {
     const long = 'word '.repeat(5_000);
     const kept = fittingTexts([text(), text({ text: '  ' }), text({ text: '---' }), text({ name: 'other', text: 'raise the limit to 37 days,  because the auditors demanded it.' }), ...Array.from({ length: 40 }, (_, i) => text({ text: `${i} ${long}` }))]);

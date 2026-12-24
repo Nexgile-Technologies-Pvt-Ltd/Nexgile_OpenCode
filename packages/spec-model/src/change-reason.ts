@@ -180,7 +180,7 @@ export function buildChangeReasonPrompt({ rule, changes, texts }: ChangeReasonIn
     '## Task',
     '',
     '1. Find the change that made the lines say what the rule says: often the newest one that touches its value, not always the newest one.',
-    '2. Look for a text that says why. A reason says what the change is for: a demand, a law, a decision, an incident, a customer\'s wish, a measurement. That something was changed, and from what to what, is no reason.',
+    '2. Read every text below, not only the one of that change, and look for one that says why: people often write the reason down later, in a change that touches the lines for another purpose. A reason says what the change is for: a demand, a law, a decision, an incident, a customer\'s wish, a measurement. That something was changed, and from what to what, is no reason.',
     '3. When a text gives a reason, answer with it in one or two plain sentences, with the number of that text and the words in it that say so, copied exactly.',
     '4. When no text gives a reason, answer that there is none. Never guess one, also not one that is likely. That is a good answer: the person then knows that they have to ask somebody.',
     `5. Say nothing about who made or asked for a change. \`${NAME_LEFT_OUT}\` stands where a name was.`,
