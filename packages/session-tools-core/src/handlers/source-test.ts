@@ -806,6 +806,7 @@ async function testMcpConnection(
           env: source.mcp.env,
           slug: source.slug,
           name: source.name,
+          ...(source.projectMcp ? { cwd: source.projectMcp.projectRoot } : {}),
         });
         if (result.success) {
           success = true;

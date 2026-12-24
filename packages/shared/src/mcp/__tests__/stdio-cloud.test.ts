@@ -6,13 +6,15 @@
  * - A real server (fixtures/mcp-server-env.mjs) reports the names it was started with: through `CraftMcpClient`,
  *   a session-less pool (which goes through the runner's launcher) and `validateStdioMcpConnection`.
  * - With the forced mode on and no launcher, a session-less server does not start.
+ * - A client that nobody gave a wrapper (a source's page asks for the server's tools) goes through the launcher too.
+ * - A server that a folder's mcp.json declares runs in that folder, so its relative paths are found.
  * - Without a rule, a launcher or the forced mode (the desktop), everything is as before.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CraftMcpClient, stdioServerEnv } from '../client.ts'
-import { McpClientPool } from '../mcp-pool.ts'
+import { McpClientPool, serverFolder } from '../mcp-pool.ts'
 import { proxyToolName } from '../proxy-tool-name.ts'
 import { MCP_NO_LAUNCHER_MESSAGE, SANDBOX_TOOL_CACHE_ENV, withSandboxToolCache } from '../stdio-launch.ts'
 import { validateStdioMcpConnection } from '../validation.ts'
@@ -108,6 +110,65 @@ describe('a stdio server started by the client', () => {
       await client.close()
     }
   }, 20_000)
+
+  it('goes through the runner\'s launcher though the caller named no wrapper, and never starts beside a sandbox that is not there', async () => {
+    const requests: LaunchRequest[] = []
+    recordingLauncher(requests)
+    const client = new CraftMcpClient({ transport: 'stdio', command: process.execPath, args: [SERVER] })
+    try {
+      const result = await client.callTool('env', {}) as { content: Array<{ text: string }> }
+      expect(parse(result.content[0]!.text).launched).toBe('1')
+      expect(requests).toHaveLength(1)
+      expect(requests[0]).toMatchObject({ purpose: 'mcp', limitsApplied: true })
+    } finally {
+      await client.close()
+    }
+    setCommandLauncher(null)
+    process.env[SANDBOX_REQUIRED_ENV] = '1'
+    const refused = new CraftMcpClient({ transport: 'stdio', command: process.execPath, args: [SERVER] })
+    await expect(refused.connect()).rejects.toThrow(MCP_NO_LAUNCHER_MESSAGE)
+  }, 20_000)
+
+  it('runs in its config\'s folder: a script named from that folder is found, on the desktop and through the launcher', async () => {
+    const folder = join(HERE, 'fixtures')
+    const config = { transport: 'stdio' as const, command: process.execPath, args: ['mcp-server-env.mjs'], cwd: folder }
+    const here = new CraftMcpClient(config)
+    expect(await here.listTools()).toHaveLength(1)
+    await here.close()
+
+    expect((await validateStdioMcpConnection({ command: process.execPath, args: ['mcp-server-env.mjs'], cwd: folder, timeout: 8000 })).success).toBe(true)
+
+    const requests: LaunchRequest[] = []
+    setCommandLauncher(async (req) => {
+      requests.push(req)
+      return { file: req.command, args: [join(req.cwd, req.args![0]!)], env: req.env }
+    })
+    const pool = new McpClientPool({ sessionPath: HERE })
+    try {
+      await pool.connect('envsrc', { type: 'stdio', command: process.execPath, args: ['mcp-server-env.mjs'], cwd: folder })
+      expect(requests.map(request => request.cwd)).toEqual([folder])
+    } finally {
+      await pool.disconnectAll()
+    }
+  }, 20_000)
+
+  it('that stops says why: the error itself, not the call stack under it', async () => {
+    const client = new CraftMcpClient({ transport: 'stdio', command: 'node', args: [join(HERE, 'fixtures', 'no-such-server.mjs')] }, { logSource: 'gone' })
+    const error = await client.connect().then(() => null, (caught: Error) => caught.message)
+    expect(error).toContain('Cannot find module')
+    expect(error).not.toMatch(/^\s+at /m)
+  }, 20_000)
+})
+
+describe('serverFolder', () => {
+  it('is the declaring folder for a session in or below it, and the worktree for a thread in one', () => {
+    expect(serverFolder('/repo', '/repo')).toBe('/repo')
+    expect(serverFolder('/repo', '/repo/mall-portal')).toBe('/repo')
+    expect(serverFolder('/repo', '/worktrees/thread-1')).toBe('/worktrees/thread-1')
+    expect(serverFolder('/repo', '/repo-2')).toBe('/repo-2')
+    expect(serverFolder('/repo', undefined)).toBe('/repo')
+    expect(serverFolder(undefined, '/repo')).toBe('/repo')
+  })
 })
 
 describe('a session-less pool (Settings, pages)', () => {

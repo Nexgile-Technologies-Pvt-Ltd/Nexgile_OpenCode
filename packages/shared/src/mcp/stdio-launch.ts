@@ -23,6 +23,8 @@ export interface StdioSpec {
   command: string;
   args: string[];
   env: Record<string, string>;
+  /** Where the server runs, when its config says: the folder whose mcp.json declares it. */
+  cwd?: string;
 }
 
 export const MCP_NO_LAUNCHER_MESSAGE = 'Local MCP servers run only in the sandbox in the cloud, and the sandbox is not set up.';
@@ -53,7 +55,8 @@ function ownFolder(): string {
 /**
  * The spec to start: through the launcher when one is set; unchanged without one on the desktop. Throws
  * `SandboxUnavailableError` in forced mode without a launcher, and whatever the launcher throws.
- * `cwd`: the server's folder (writable inside the sandbox); default an empty folder of this process's.
+ * The server's folder (writable inside the sandbox) is the spec's own, then `cwd`, then an empty folder of this
+ * process's.
  */
 export async function launchStdioServer(spec: StdioSpec, opts: { cwd?: string; sessionId?: string; env?: NodeJS.ProcessEnv } = {}): Promise<StdioSpec> {
   const launcher = getCommandLauncher();
@@ -64,7 +67,7 @@ export async function launchStdioServer(spec: StdioSpec, opts: { cwd?: string; s
   const plan = await launcher({
     command: spec.command,
     args: spec.args,
-    cwd: opts.cwd || ownFolder(),
+    cwd: spec.cwd || opts.cwd || ownFolder(),
     env: withSandboxToolCache(spec.env),
     purpose: 'mcp',
     ...(opts.sessionId ? { sessionId: opts.sessionId } : {}),

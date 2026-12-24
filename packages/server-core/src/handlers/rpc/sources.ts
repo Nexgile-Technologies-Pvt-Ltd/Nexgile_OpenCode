@@ -216,6 +216,7 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
           command: mcp.command,
           args: mcp.args,
           env: mcp.env,
+          ...(source.config.projectMcp ? { cwd: source.config.projectMcp.projectRoot } : {}),
         }, { logSource: sourceSlug, serverName: source.config.name })
       } else {
         if (!mcp.url) {

@@ -10,6 +10,9 @@ import { mcpServerNotAllowedMessage, type McpServerIdentity } from '../managed-s
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { wrapChildCommand } from '../utils/child-command-wrapper.ts';
 import { withoutDeniedEnv } from '../sandbox/command-env.ts';
+import { getCommandLauncher } from '../sandbox/command-launcher.ts';
+import { isSandboxForced } from '../sandbox/settings.ts';
+import { launchStdioServer } from './stdio-launch.ts';
 import { getExtraCommandEnv } from '../agent/extra-env.ts';
 import type { RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -47,6 +50,8 @@ export interface StdioMcpClientConfig {
   command: string;
   args?: string[];
   env?: Record<string, string>;
+  /** Where the server runs: the folder whose mcp.json declares it, so its relative paths are found. */
+  cwd?: string;
 }
 
 /**
@@ -159,6 +164,8 @@ export interface StdioLaunchSpec {
   command: string;
   args: string[];
   env: Record<string, string>;
+  /** Where the server runs, when its config says (`StdioMcpClientConfig.cwd`). */
+  cwd?: string;
 }
 
 /**
@@ -182,6 +189,8 @@ const SPAWN_ERROR_WAIT_MS = 250;
 /** How much of a failed server's stderr its error shows. */
 const LAST_WORDS_LINES = 8;
 const LAST_WORDS_LINE = 300;
+/** A call stack's line (Node, Java, .NET) or an empty one: kept, they push the error itself out of the last lines. */
+const STACK_LINE = /^\s*(?:at\s.*|\.\.\. \d+ more)?$/;
 
 /** The structured content `withoutErrorStructuredContent` took off an error result, by the result it gave instead. */
 const takenOffStructuredContent = new WeakMap<object, unknown>();
@@ -295,7 +304,9 @@ export class CraftMcpClient implements PoolClient {
    * @param options.logSource Name shown in the Output panel's MCP channel (the
    *   source slug). When set, a stdio server's stderr is captured line by line
    *   into that channel instead of being inherited by the app's own stderr.
-   * @param options.wrapStdio Changes how a stdio server is started (sandbox).
+   * @param options.wrapStdio Changes how a stdio server is started (sandbox). Without one a server
+   *   still goes through the cloud runner's launcher (`stdio-launch.ts`), so that no caller starts
+   *   one outside the sandbox; on the desktop it starts as it is.
    * @param options.serverName The source's display name, matched against the
    *   organization's MCP allow-list (managed settings, issue #79) with the slug.
    * @param options.managedCheckDone The caller already checked the allow-list
@@ -337,7 +348,7 @@ export class CraftMcpClient implements PoolClient {
       });
     }
     this.logSource = options.logSource;
-    this.wrapStdio = options.wrapStdio;
+    this.wrapStdio = options.wrapStdio ?? (getCommandLauncher() || isSandboxForced() ? (spec) => launchStdioServer(spec) : undefined);
     this.managedCheckDone = !!options.managedCheckDone;
     this.identity = config.transport === 'stdio'
       ? { slug: options.logSource, name: options.serverName, command: config.command, args: config.args ?? [] }
@@ -345,7 +356,7 @@ export class CraftMcpClient implements PoolClient {
 
     // Create transport based on config type
     if (config.transport === 'stdio') {
-      this.stdioSpec = { command: config.command, args: config.args ?? [], env: stdioServerEnv(config.env) };
+      this.stdioSpec = { command: config.command, args: config.args ?? [], env: stdioServerEnv(config.env), ...(config.cwd ? { cwd: config.cwd } : {}) };
       // Without a wrapper the transport is ready now; with one it is built on connect()
       if (!this.wrapStdio) this.transport = this.createStdioTransport(this.stdioSpec);
     } else {
@@ -370,12 +381,14 @@ export class CraftMcpClient implements PoolClient {
       command: launch.command,
       args: launch.args,
       env: spec.env,
+      ...(spec.cwd ? { cwd: spec.cwd } : {}),
       ...(logSource ? { stderr: 'pipe' as const } : {}),
     });
     if (logSource) {
       this.lastWords = [];
       const splitter = createLineSplitter((line) => {
         appendOutputLog({ channel: 'mcp', level: 'info', source: logSource, message: `[stderr] ${line}` });
+        if (STACK_LINE.test(line)) return;
         this.lastWords = [...this.lastWords, redactSecretsInText(line).slice(0, LAST_WORDS_LINE)].slice(-LAST_WORDS_LINES);
       });
       stdio.stderr?.on('data', (chunk: Buffer | string) => splitter.write(chunk));

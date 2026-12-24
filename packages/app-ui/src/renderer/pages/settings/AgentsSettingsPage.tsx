@@ -17,7 +17,7 @@ import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
-import { openFileInWorkbench } from '@/atoms/workbench'
+import { openFileFromSettings } from '@/atoms/workbench'
 import { useCustomAgents } from '@/hooks/useCustomAgents'
 import { NewCustomAgentDialog } from '@/components/app-shell/input/NewCustomAgentDialog'
 import { BUGFIX_AGENT_ID, DEFAULT_AGENT_ID, QUICK_SPEC_AGENT_ID, RESERVED_AGENT_IDS, SPEC_AGENT_ID } from '@nexgile/shared/agents'
@@ -122,7 +122,7 @@ export default function AgentsSettingsPage() {
                 agent.scope === 'user' ? t('agents.picker.user') : t('agents.picker.workspace'),
               ].filter(Boolean).join(' · ')}
               action={agent.filePath ? (
-                <Button variant="ghost" size="sm" onClick={() => openFileInWorkbench(agent.filePath!)}>
+                <Button variant="ghost" size="sm" onClick={() => openFileFromSettings(agent.filePath!)}>
                   {t('agents.new.openFile')}
                 </Button>
               ) : undefined}

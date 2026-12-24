@@ -53,6 +53,17 @@ export function openReadOnlyFileInWorkbench(path: string): void {
   openFileInWorkbench(path)
 }
 
+/** Leave the Settings window (`AppShell` closes it) for the editor, a chat or another page. */
+export function closeSettings(): void {
+  window.dispatchEvent(new CustomEvent('craft:close-settings'))
+}
+
+/** Open a file from a settings page: the window closes, because the editor is behind it. */
+export function openFileFromSettings(path: string, position?: Omit<RevealRequest, 'path'>): void {
+  openFileInWorkbench(path, position)
+  closeSettings()
+}
+
 export function openChatInWorkbench(sessionId: string): void {
   update(state => openTab(state, makeChatTab(sessionId)))
 }

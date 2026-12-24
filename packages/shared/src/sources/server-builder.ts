@@ -39,7 +39,7 @@ export const SERVER_BUILD_ERRORS = {
  */
 export type McpServerConfig =
   | { type: 'http' | 'sse'; url: string; headers?: Record<string, string> }
-  | { type: 'stdio'; command: string; args?: string[]; env?: Record<string, string> };
+  | { type: 'stdio'; command: string; args?: string[]; env?: Record<string, string>; cwd?: string };
 
 /**
  * Source with its credential pre-loaded
@@ -120,6 +120,8 @@ export class SourceServerBuilder {
         command: mcp.command,
         args: mcp.args,
         env: mcp.env,
+        // A server that a folder's mcp.json declares runs in that folder: `args: ["tools/server.mjs"]` is found
+        ...(source.config.projectMcp ? { cwd: source.config.projectMcp.projectRoot } : {}),
       };
     }
 

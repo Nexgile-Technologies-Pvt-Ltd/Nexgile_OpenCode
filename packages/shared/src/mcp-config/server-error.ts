@@ -54,6 +54,11 @@ const PATTERNS: { key: ServerErrorKey; matches: (text: string) => boolean }[] = 
       text.includes('proxy refused to open a tunnel: 403'),
   },
   {
+    // The sandbox's own words when the server's program is not there (`sandbox/bridge-script.ts`).
+    key: 'commandMissing',
+    matches: (text) => /\[nexgile sandbox\] spawn .* enoent/.test(text),
+  },
+  {
     // A local server that ended before it answered. What it wrote to stderr follows and names codes of its own.
     key: 'stopped',
     matches: (text) => text.startsWith('mcp error -32000: connection closed') && !/\((executable not found|spawn |enoent)/.test(text),

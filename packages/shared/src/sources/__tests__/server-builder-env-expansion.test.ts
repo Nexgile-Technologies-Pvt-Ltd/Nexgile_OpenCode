@@ -57,6 +57,13 @@ describe('SourceServerBuilder ${VAR} expansion', () => {
     expect(source.config.mcp?.command).toBe('${HOME}/bin/server');
   });
 
+  test('stdio: a server that a folder declares runs in that folder, any other says no folder', () => {
+    const source = mcpSource('local', { transport: 'stdio', command: 'node', args: ['tools/server.mjs'] });
+    expect(builder.buildMcpServer(source, null, null, [])).not.toHaveProperty('cwd');
+    source.config.projectMcp = { projectRoot: '/repo', file: '.nexgile/mcp.json', tool: 'Nexgile Code', name: 'local' } as FolderSourceConfig['projectMcp'];
+    expect(builder.buildMcpServer(source, null, null, [])).toMatchObject({ args: ['tools/server.mjs'], cwd: '/repo' });
+  });
+
   test('http: url and static headers expand; the bearer token still wins', () => {
     const source = mcpSource('remote', {
       transport: 'http',

@@ -34,7 +34,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { SettingsPage, SettingsSection, SettingsCard, SettingsToggle, SettingsMenuSelectRow } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { activeSessionIdAtom } from '@/atoms/sessions'
-import { openFileInWorkbench } from '@/atoms/workbench'
+import { openFileFromSettings } from '@/atoms/workbench'
 import { requestProjectMcpReview } from '@/atoms/project-mcp'
 import { McpServerDetails } from '@/components/mcp/McpServerDetails'
 import { SkillMcpServersSection } from '@/components/mcp/SkillMcpServers'
@@ -385,7 +385,7 @@ export default function McpServersSettingsPage() {
   const openConfig = (scope: 'user' | 'project') => {
     if (!activeWorkspaceId) return
     window.electronAPI.openMcpConfigFile(activeWorkspaceId, scope, scope === 'project' ? sessionId ?? undefined : undefined)
-      .then((path) => openFileInWorkbench(path))
+      .then((path) => openFileFromSettings(path))
       .catch((error) => toast.error(t('mcpInstall.openFailed'), { description: error instanceof Error ? error.message : String(error) }))
   }
 

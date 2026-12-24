@@ -246,6 +246,8 @@ export interface StdioValidationConfig {
   /** Source slug and name, matched against the organization's MCP allow-list (managed settings, issue #79). */
   slug?: string;
   name?: string;
+  /** Where the server runs: the folder whose mcp.json declares it. */
+  cwd?: string;
 }
 
 /**
@@ -441,12 +443,13 @@ async function runStdioValidation(
   try {
     // In the cloud, in its sandbox through the runner's launcher (RUN-16), and through the runner's process limits
     // when it set them (RUN-09)
-    const spec = await launchStdioServer({ command, args, env: { ...processEnv, ...env } });
+    const spec = await launchStdioServer({ command, args, env: { ...processEnv, ...env }, ...(config.cwd ? { cwd: config.cwd } : {}) });
     const launch = wrapChildCommand(spec.command, spec.args);
     transport = new StdioClientTransport({
       command: launch.command,
       args: launch.args,
       env: spec.env,
+      ...(spec.cwd ? { cwd: spec.cwd } : {}),
       stderr: 'pipe',
     });
     // Set before connect: the client keeps it and calls it ahead of its own handler.

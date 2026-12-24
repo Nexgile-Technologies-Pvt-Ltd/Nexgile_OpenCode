@@ -1833,6 +1833,8 @@ export interface StdioMcpConfig {
   /** Source slug and name, matched against the organization's MCP allow-list (managed settings, issue #79). */
   slug?: string;
   name?: string;
+  /** Where the server runs: the folder whose mcp.json declares it. */
+  cwd?: string;
 }
 
 /**

@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Building2 } from 'lucide-react'
 import { policyRestricts, type SkillsPolicySummary } from '@nexgile/shared/skills/skills-policy'
 import { useManagedSettings } from '@/hooks/useManagedSettings'
-import { openReadOnlyFileInWorkbench } from '@/atoms/workbench'
+import { closeSettings, openReadOnlyFileInWorkbench } from '@/atoms/workbench'
 
 const K = 'settings.skills.policy'
 
@@ -63,7 +63,7 @@ export function SkillsPolicyBanner({ policy }: { policy: SkillsPolicySummary | u
           type="button"
           className="w-fit cursor-pointer border-0 bg-transparent p-0 text-left text-accent underline"
           data-testid="skills-policy-open-file"
-          onClick={() => { openReadOnlyFileInWorkbench(file); window.dispatchEvent(new CustomEvent('craft:close-settings')) }}
+          onClick={() => { openReadOnlyFileInWorkbench(file); closeSettings() }}
         >
           {t(`${K}.openFile`)}
         </button>

@@ -27,7 +27,7 @@ import { routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
-import { openFileInWorkbench } from '@/atoms/workbench'
+import { openFileFromSettings } from '@/atoms/workbench'
 import { useSharedWorkspace } from '@/host'
 import { markJsoncFile } from '@/components/workbench/jsonc-files'
 import {
@@ -130,7 +130,7 @@ export default function HooksSettingsPage() {
       const { path, created } = await window.electronAPI.openHooksJsonFile(workspaceId, scope, workingDirectory)
       // The global file may live outside a .nexgile folder (a custom config folder): JSONC all the same
       markJsoncFile(path)
-      openFileInWorkbench(path)
+      openFileFromSettings(path)
       if (created) toast.success(t(scope === 'global' ? 'settings.hooks.createdGlobal' : 'settings.hooks.createdProject'))
       await reload()
     } catch (err) {

@@ -13,6 +13,7 @@
  * - Runtime source switching without session restart
  */
 
+import { isAbsolute, relative } from 'node:path';
 import {
   CraftMcpClient,
   type McpClientConfig,
@@ -230,9 +231,21 @@ function sdkConfigToClientConfig(config: SdkMcpServerConfig): McpClientConfig | 
       command: config.command,
       args: config.args,
       env: config.env,
+      ...(config.cwd ? { cwd: config.cwd } : {}),
     };
   }
   return null;
+}
+
+/**
+ * Where a session's server runs: the session's folder, or the folder whose mcp.json declares the server when the
+ * session is in a folder below it. A thread in a worktree of its own keeps to its worktree: the server never gets
+ * the checkout it came from.
+ */
+export function serverFolder(declaredIn: string | undefined, session: string | undefined): string | undefined {
+  if (!declaredIn || !session) return session ?? declaredIn;
+  const path = relative(declaredIn, session);
+  return path.startsWith('..') || isAbsolute(path) ? session : declaredIn;
 }
 
 /**
@@ -378,7 +391,9 @@ export class McpClientPool {
     return async (spec) => {
       // The cloud's forced mode (RUN-16) applies whoever supplies the settings
       const settings = applyForcedSandboxSettings((options.loadSettings ?? readSandboxSettings)());
-      if (!settings.enabled || !settings.mcpServers) return spec;
+      const cwd = serverFolder(spec.cwd, options.workingDirectory?.()) || this.sessionPath || this.workspaceRootPath;
+      const here = spec.cwd ? { ...spec, cwd } : spec;
+      if (!settings.enabled || !settings.mcpServers) return here;
       this.sandbox ??= new SessionSandbox({
         sessionId: options.sessionId,
         sessionPath: this.sessionPath,
@@ -387,12 +402,11 @@ export class McpClientPool {
         detectBackend: options.detectBackend,
         log: (msg) => this.outputLog(slug, 'warn', msg),
       });
-      const cwd = options.workingDirectory?.() || this.sessionPath || this.workspaceRootPath;
       if (!cwd) return isSandboxForced() ? this.launchWithoutSession(slug, spec) : spec;
       const wrapped = await this.sandbox.wrapSpawn(spec.command, spec.args, cwd);
       if (!wrapped.sandboxed) {
         this.outputLog(slug, 'warn', 'MCP sandboxing is on, but no sandbox is available here; the server runs on this computer.');
-        return spec;
+        return here;
       }
       this.outputLog(slug, 'info', `Running in the session sandbox (network: ${wrapped.env.NEXGILE_SANDBOX_NETWORK ?? settings.network})`);
       return { command: wrapped.file, args: wrapped.args, env: { ...spec.env, ...wrapped.env } };

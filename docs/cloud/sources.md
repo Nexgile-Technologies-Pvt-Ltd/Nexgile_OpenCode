@@ -118,7 +118,8 @@ their changes next to yours, says so, and saves nothing until you press it again
   must be in the runner's image (`node`, `npx`, `bun`, `bunx`, `python3`, `uv` and `uvx`) or installed in the workspace. A
   command that downloads its package when it starts (`npx`, `uvx`, `bunx`) keeps it in the sandbox's temporary folder, since
   the home folder is read only (`SANDBOX_TOOL_CACHE_ENV` in `packages/shared/src/mcp/stdio-launch.ts`); the package
-  index (`pypi.org`, `registry.npmjs.org`) is on every workspace's list. An MCP server on your own computer is not offered
+  index (`pypi.org`, `registry.npmjs.org`) is on every workspace's list. A server that a
+  folder's `mcp.json` declares runs in that folder, so it can name its script from there (`tools/prices.mjs`). An MCP server on your own computer is not offered
   in the cloud; the desktop app keeps it.
 - A folder source must be a folder inside the cloud workspace; any other path is refused with "Only folders in this
   cloud workspace can be used". A source that the agent adds (**Add Source**) is tested by the same rules: a folder

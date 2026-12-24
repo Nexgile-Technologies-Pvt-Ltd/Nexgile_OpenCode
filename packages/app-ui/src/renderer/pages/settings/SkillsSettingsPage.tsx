@@ -56,7 +56,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { navigate, routes } from '@/lib/navigate'
 import { isReadOnlySkill } from '@/lib/read-only-skills'
-import { openFileInWorkbench, openReadOnlyFileInWorkbench } from '@/atoms/workbench'
+import { closeSettings, openFileFromSettings, openReadOnlyFileInWorkbench } from '@/atoms/workbench'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
 import { LibraryInstallList, libraryOrgId } from './LibraryInstallList'
@@ -77,16 +77,12 @@ type StateFilter = 'all' | SkillOverrideState
 /** Above the Settings dialog (z-modal), which otherwise covers a select's menu */
 const ABOVE_SETTINGS = 'z-floating-menu'
 
-/** Leave the Settings modal for the editor or a chat. */
-function closeSettings() {
-  window.dispatchEvent(new CustomEvent('craft:close-settings'))
-}
-
 function openSkillFile(path: string, line?: number, readOnly = false) {
   // Skills that ship with Nexgile or come from the organisation's repository open read only
-  if (readOnly) openReadOnlyFileInWorkbench(path)
-  else openFileInWorkbench(path, line ? { line, column: 1 } : undefined)
-  closeSettings()
+  if (readOnly) {
+    openReadOnlyFileInWorkbench(path)
+    closeSettings()
+  } else openFileFromSettings(path, line ? { line, column: 1 } : undefined)
 }
 
 // ── Commands in skills and commands (SKL-07) ───────────────────────────

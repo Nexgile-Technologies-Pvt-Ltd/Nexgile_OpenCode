@@ -40,7 +40,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { SettingsPage, SettingsSection, SettingsCard, SettingsToggle } from '@/components/settings'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
-import { openFileInWorkbench } from '@/atoms/workbench'
+import { openFileFromSettings } from '@/atoms/workbench'
 import { useCustomModes } from '@/hooks/useCustomModes'
 import { routes } from '@/lib/navigate'
 import { useHostCapabilities } from '@/host'
@@ -59,16 +59,6 @@ const ABOVE_SETTINGS = 'z-floating-menu'
 
 /** A select value for "no mode" (Radix refuses an empty value) */
 const NO_MODE = '__none__'
-
-/** Leave the Settings modal for the editor. */
-function closeSettings() {
-  window.dispatchEvent(new CustomEvent('craft:close-settings'))
-}
-
-function openCommandFile(path: string) {
-  openFileInWorkbench(path)
-  closeSettings()
-}
 
 const ORIGIN_LABEL_KEYS: Record<Exclude<CommandFileInfo['origin'], 'nexgile'>, string> = {
   claude: 'settings.slashCommands.origin.claude',
@@ -149,7 +139,7 @@ function CommandRow({ file, files, onDelete }: { file: CommandFileInfo; files: r
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <Button variant="ghost" size="icon-sm" aria-label={t('settings.slashCommands.editCommand')} title={t('settings.slashCommands.editCommand')}
-          onClick={() => openCommandFile(file.path)} data-testid="edit-command-button">
+          onClick={() => openFileFromSettings(file.path)} data-testid="edit-command-button">
           <Pencil aria-hidden />
         </Button>
         {canDelete && (
@@ -411,7 +401,7 @@ export default function SlashCommandsSettingsPage() {
     await refresh()
     toast.success(t('settings.slashCommands.created', { name: result.name }))
     // As in the reference: the new file opens for editing
-    openCommandFile(result.path)
+    openFileFromSettings(result.path)
     return null
   }
 

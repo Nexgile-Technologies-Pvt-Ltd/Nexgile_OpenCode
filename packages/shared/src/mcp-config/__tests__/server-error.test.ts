@@ -42,6 +42,9 @@ describe('summariseServerError', () => {
     ['MCP error -32000: Connection closed', 'stopped'],
     ['MCP error -32000: Connection closed\nnpm error 404 Not Found - GET https://registry.npmjs.org/x', 'stopped'],
     ['MCP error -32000: Connection closed (spawn npx ENOENT)', 'commandMissing'],
+    // The cloud's sandbox starts the program, so its own words say that it is not there
+    ['MCP error -32000: Connection closed\n[nexgile sandbox] spawn no-such-program ENOENT', 'commandMissing'],
+    ['MCP error -32000: Connection closed\nError: spawn git ENOENT', 'stopped'],
   ])('maps %j to %j', (raw, key) => {
     expect(summariseServerError(raw)?.key).toBe(key as never)
   })
