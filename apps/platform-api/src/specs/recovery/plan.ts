@@ -18,11 +18,15 @@
  */
 import type { RecoveryLeftOut, RecoveryLeftOutReason, RecoveryPath } from '@nexgile/platform-client'
 import { RECOVERY_LIMITS } from '@nexgile/platform-client'
+import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 
-/** Tests and what belongs to them: a recovery run describes the product, and its tests say what it does only by name. */
-const TEST_PATH = /(?:^|\/)(?:__tests__|__mocks__|__fixtures__|tests?|spec|e2e|testdata|test[-_]fixtures|cypress)\/|(?:^|\/)(?:test_[^/]+\.py|conftest\.py)$|[._-](?:test|tests|spec|e2e|stories)\.[a-z0-9]+$|(?:^|\/)[^/]*[a-z0-9](?:Test|Tests|TestCase|IT|Spec)\.(?:java|kt|kts|cs|vb|scala|groovy|php|swift)$/
-
-export const isTestFile = (path: string): boolean => TEST_PATH.test(path)
+/**
+ * Tests and what belongs to them: a recovery run describes the product, and its tests say what it does only by name.
+ * The rule is the one of the code coverage (`isTestPath`), so that the plan and the Code coverage panel count the same
+ * files: a rule of its own once planned the settings of Storybook and a folder of test helpers as code, left a picture
+ * called `more-stories.svg` out as a test, and would have left out a product's folder `spec`.
+ */
+export const isTestFile = (path: string): boolean => isTestPath(path)
 
 export interface PlannedArea {
   name: string

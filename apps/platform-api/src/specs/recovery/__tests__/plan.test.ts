@@ -8,6 +8,7 @@ import { parentsFirst } from '../service.ts'
 import { planFiles } from '../jobs.ts'
 import type { TreeFile } from '../../design-docs/tree-cache.ts'
 import { areaFinder, areaName, areasOf, isTestFile, LeftOutFiles, planRepository, type PlanFile } from '../plan.ts'
+import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 
 const files = (folder: string, n: number, ext = 'ts') => Array.from({ length: n }, (_, i) => `${folder}f${String(i).padStart(4, '0')}.${ext}`)
 const plan = (paths: readonly string[], opts: Partial<Parameters<typeof planRepository>[2]> & { covered?: (path: string) => boolean } = {}) => {
@@ -293,7 +294,22 @@ describe('what is planned and what is left out (RPO-7.1)', () => {
     ['src/specs/index.ts', false],
     ['src/main/java/com/acme/Latest.java', false],
     ['src/testing.ts', false],
+    // found with Magda: the plan had a rule of its own, and counted 435 tests where the Code coverage panel counted 438
+    ['web/.storybook/preview.js', true],
+    ['web/src/settings/testUtils/mocks.tsx', true],
+    ['web/src/assets/arrow-more-stories.svg', false],
+    ['src/spec/price.ts', false],
+    ['web/src/Button.stories.tsx', true],
   ])('is %s a test: %p', (path, is) => expect(isTestFile(path)).toBe(is))
+
+  test('the plan calls a test what the code coverage calls one, so that both count the same files', () => {
+    const paths = ['src/a.ts', 'src/__tests__/a.ts', 'web/.storybook/preview.js', 'web/src/settings/testUtils/mocks.tsx', 'web/src/assets/arrow-more-stories.svg', 'src/spec/price.ts', 'spec/models/user_spec.rb', 'integ_tests/run.ts', 'src/Fixtures/orders.sql', 'checkout.feature']
+    expect(paths.filter(isTestFile)).toEqual(paths.filter(isTestPath))
+    const out = new LeftOutFiles()
+    const plan = planRepository(paths.map((path) => ({ path, covered: false })), out, { filesPerArea: 100, withCovered: false, withTests: false, repository: 'acme/shop', room: 10 })
+    expect(plan.planned).toBe(paths.filter((p) => !isTestPath(p)).length)
+    expect(out.rows().find((r) => r.reason === 'tests')?.files).toBe(paths.filter(isTestPath).length)
+  })
 })
 
 describe('the estimate (RPO-7.1)', () => {
