@@ -28,7 +28,7 @@ import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath, featuresPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
-import { CLOSED, codeWords, GROUP_WORDS, groupsOf, isQuiet, recheckProblem, type Words } from './model'
+import { CLOSED, codeWords, GROUP_WORDS, groupsOf, isQuiet, recheckProblem, saidByPerson, type Words } from './model'
 import { RecheckRow, type RowActions } from './RecheckRow'
 
 const AT_WORK_MS = 4_000
@@ -108,7 +108,8 @@ function RunWords({ recheck, locale }: { recheck: FeatureRecheck; locale: string
   const { t } = useTranslation()
   const n = (count: number) => ({ count, number: formatNumber(count, { locale }) })
   const { state, estimate, items, spentUsd } = recheck
-  const read = items.filter((i) => i.state !== null)
+  // what a person said to be right is not read by the agent
+  const read = items.filter((i) => i.state !== null && !saidByPerson(i))
   const code = recheck.error === null ? null : codeWords(recheck.error)
   const lines: Words[] =
     state === 'looking'

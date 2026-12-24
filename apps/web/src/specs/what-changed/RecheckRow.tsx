@@ -9,7 +9,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
 import { shortSha } from '../design-docs/links-model'
-import { codeWords, FINDING_WORDS, maySettle, STATE_WORDS, SUGGESTION_WORDS } from './model'
+import { codeWords, FINDING_WORDS, maySettle, stateKey, SUGGESTION_WORDS } from './model'
 
 export interface RowActions {
   /** Whether the person may change anything here now. */
@@ -25,6 +25,7 @@ export function RecheckRow({ item, href, mayLook, busy, onSettle, onTakeLines }:
   const n = (count: number) => ({ count, number: formatNumber(count, { locale }) })
   const { files, evidence } = item
   const title = item.feature.title
+  const state = stateKey(item)
   const code = [
     ...(files.changed > 0 ? [t('specs.whatChanged.files.changed', n(files.changed))] : []),
     ...(files.moved > 0 ? [t('specs.whatChanged.files.moved', n(files.moved))] : []),
@@ -36,7 +37,7 @@ export function RecheckRow({ item, href, mayLook, busy, onSettle, onTakeLines }:
     <li className="flex min-w-0 flex-col gap-3 p-4 text-label-sm" data-recheck-feature={item.feature.name} data-recheck-verdict={item.verdict} data-recheck-state={item.state ?? ''} data-recheck-settled={item.settled}>
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <ShellLink href={href} className="min-w-0 text-label font-semibold wrap-anywhere underline-offset-2 hover:underline"><span {...nameProps(title, 160)} dir="auto" /></ShellLink>
-        {item.state && <span className="shrink-0 rounded-sm border border-border px-1.5 py-0.5">{t(STATE_WORDS[item.state])}</span>}
+        {state && <span className="shrink-0 rounded-sm border border-border px-1.5 py-0.5">{t(state)}</span>}
       </div>
       {(code.length > 0 || evidence.lost > 0 || item.verdict === 'changed') && (
         <div className="flex min-w-0 flex-col gap-0.5 text-foreground/70">

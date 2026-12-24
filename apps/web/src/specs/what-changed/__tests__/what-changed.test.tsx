@@ -28,7 +28,7 @@ const item = (over: Partial<FeatureRecheckItem> = {}): FeatureRecheckItem =>
     costUsd: 0,
     ...over,
   })
-const changed = (over: Partial<FeatureRecheckItem> = {}) => item({ verdict: 'changed', state: 'waiting', files: { moved: 0, changed: 2, gone: 0 }, ...over })
+const changed = (over: Partial<FeatureRecheckItem> = {}) => item({ verdict: 'changed', state: 'waiting', jobId: over.state === undefined ? null : id(60), files: { moved: 0, changed: 2, gone: 0 }, ...over })
 const recheck = (over: Partial<FeatureRecheck> = {}): FeatureRecheck =>
   FeatureRecheck.parse({ id: id(1_000), state: 'ready', error: null, createdBy: { id: id(1), name: 'Eddie Editor' }, startedBy: null, createdAt: T0, lookedAt: T0, endedAt: null, items: [], estimate: null, spentUsd: 0, allowed: [], ...over })
 const nothing = () => {}
@@ -110,6 +110,14 @@ describe('one feature', () => {
     const text = textOf(view({ recheck: recheck({ items: [changed({ reason: 'access_refused' }), changed({ state: 'failed', error: 'timeout' })] }) }))
     expect(text).toContain(`${en('specs.whatChanged.leftOut')} ${en('specs.whatChanged.reason.accessRefused')}`)
     expect(text).toContain(en(AGENT_JOB_ERRORS.timeout))
+  })
+  test('what a person said to be right is not counted as read by the agent', () => {
+    const items = [changed({ state: 'done', jobId: null, settled: true }), changed({ state: 'done', settled: true }), changed({ state: 'reading' })]
+    const html = view({ recheck: recheck({ state: 'reading', items }) })
+    expect(textOf(html)).toContain(en('specs.whatChanged.run.reading_other', { done: '1', number: '2' }))
+    expect(textOf(html).split(en('specs.whatChanged.state.byPerson'))).toHaveLength(2)
+    // nobody started the agent, and nothing is left for it
+    expect(textOf(view({ recheck: recheck({ state: 'done', endedAt: T0, items: [items[0]!] }) }))).toContain(en('specs.whatChanged.run.nothingToRead'))
   })
   test('nothing can be said of what is being read, was not compared, or is settled', () => {
     expect([changed(), item({ verdict: 'gone' }), changed({ state: 'reading' }), item({ verdict: 'unknown', reason: 'no_code', commits: [] }), item({ settled: true })].map(maySettle)).toEqual([true, true, false, false, false])
