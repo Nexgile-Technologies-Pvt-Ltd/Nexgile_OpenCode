@@ -20,6 +20,7 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 7. Key | It was done before: the first result comes back, and nothing else happens. The same key with another input is refused | `key_reused` |
 | 8. Approval | The package wants one, or a check of the content does: the result is `waiting`. With the approval, the request begins at check 1 again | `approval_refused` |
 | 9. Data | [What the decision rests on](observations.md) is read again and has changed, or cannot be read any more | `data_changed` |
+| 9. Data | The read, or the connection it goes through, is stopped, so nobody can look | `stopped` |
 | 10. Limit | The amount is not left. The key and the amounts are taken in one transaction | `over_limit` |
 | 11. Do it | The business system refuses. Between 10 and 11 the stops are asked once more | the system's code |
 | 12. Look | The `check` of the action does not show it | |

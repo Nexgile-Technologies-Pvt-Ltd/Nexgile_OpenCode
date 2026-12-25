@@ -315,6 +315,69 @@ test('text from outside stands in a box that says so, is only text, and cannot r
   await expectAccessible(page)
 })
 
+test('what is different now in the system is marked at its source, with what it was, and nobody is asked any more after the decision', async ({ context, bench }) => {
+  const role = newRole()
+  const { id: ada } = await bench.tell('person', { name: 'Ada Adler', roles: { finance: ['builder'] } })
+  const { id } = await bench.tell('ask', { role, reads: [{ tool: 'get-invoice', output: { invoice: 'INV-77', open: '800.00' } }, { tool: 'get-salary', forPerson: ada, output: { salary: '99999' } }] })
+  await bench.signInAs(context, 'Mia', { finance: [role, 'approver'] })
+  const page = await context.newPage()
+  const seen = ((await (await page.request.get(`${bench.address}/api/v1/areas/finance/approvals/${id}`)).json()) as { seen: Array<{ receipt: string }> }).seen
+  const [invoice, salary] = seen.map(({ receipt }) => receipt)
+  // the approvals here belong to no package, so the Runtime has nobody to ask, and says so. What it says with a real system: overlaps.integration.ts
+  let answer: object | null = null
+  let asked = 0
+  await page.route(`**/approvals/${id}/now`, (route) => {
+    asked += 1
+    return answer === null ? route.continue() : route.fulfill({ json: { why: null, at: new Date().toISOString(), changes: [], isCut: false, ...answer } })
+  })
+  await page.goto(place(bench, id))
+  const behind = main(page).getByRole('region', { name: 'The data behind it' })
+  await expect(behind.getByRole('status')).toContainText('Nobody could look whether this still holds')
+  await expect(behind.getByRole('status')).toContainText('The system could not be asked. Look into it yourself before you say yes.')
+  await expect(yes(page)).toBeVisible()
+  await expectAccessible(page)
+
+  const again = behind.getByRole('button', { name: 'Ask the system again' })
+  answer = { kind: 'same' }
+  await again.click()
+  await expect(behind.getByRole('status')).toHaveText(/^Asked again on .*: nothing that counts for this has changed\.$/)
+
+  answer = {
+    kind: 'changed', changes: [
+      { receipt: invoice, record: 'INV-77', field: 'open', isGone: false, values: 'shown', before: '800.00', now: '<b>300.00</b>' },
+      { receipt: invoice, record: 'INV-78', field: null, isGone: true, values: 'shown' },
+      { receipt: salary, record: null, field: null, isGone: false, values: 'other_person' },
+    ],
+  }
+  await again.click()
+  await expect(behind.getByRole('status')).toContainText('After a yes, nothing is done with the old data: the run reads it again and decides anew.')
+  const box = behind.getByRole('figure', { name: 'get-invoice' })
+  await expect(box.getByRole('listitem')).toHaveText([/INV-77: open.*When it was read.*800\.00.*Now.*<b>300\.00<\/b>/s, /INV-78.*It is not there any more, or cannot be read any more\./s])
+  // what it rests on stands there as it was
+  await expect(box).toContainText('INV-77')
+  const hidden = behind.getByRole('figure', { name: 'get-salary' })
+  await expect(hidden).toContainText('Something in it has changed. What it is, only this person and auditors see.')
+  await expect(main(page)).not.toContainText('99999')
+  await expectAccessible(page)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await fits(page)
+
+  answer = { kind: 'cannot_tell', why: 'stopped' }
+  await again.click()
+  await expect(behind.getByRole('status')).toContainText('A person has stopped the run, the action or the system')
+  await expect(box.getByText('Different now')).toHaveCount(0)
+
+  const { id: ben } = await bench.tell('person', { name: 'Ben', roles: { finance: ['approver', role] } })
+  await bench.tell('decide', { approval: id, person: ben, answer: 'yes' })
+  await expect(main(page).getByText('Approved by Ben')).toBeVisible()
+  await expect(again).toHaveCount(0)
+  await expect(box).toContainText('800.00')
+  const before = asked
+  await page.reload()
+  await expect(box).toContainText('800.00')
+  expect(asked).toBe(before)
+})
+
 test('no needs a reason, and can say what the person wants instead', async ({ context, bench }) => {
   const role = newRole()
   const { id } = await bench.tell('ask', { role, isOfRefund: true })

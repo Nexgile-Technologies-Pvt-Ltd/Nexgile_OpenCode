@@ -61,10 +61,25 @@ The agent or the step gets the code `data_changed` and a sentence that names wha
 - What was deleted, or may not be read any more, counts as changed.
 - A value that changed and changed back is the same.
 - When the system does not answer, the action is refused as `unavailable` and nothing happens.
+- When the read or its system is [stopped](stops.md), it is not asked, and the action is refused as `stopped`.
 - A record that cannot be read any more is named by its key, and an answer without a key as "the whole answer".
+
+## While an approval waits
+
+Hours can lie between the request and the yes. The page of an approval shows the data as the run read it, and that stays so for ever. While the approval is open, the Runtime also asks the business system what the check before the write would ask, and marks at each source what is different: the field, what it was and what it is.
+
+| The page says | When |
+| --- | --- |
+| Nothing that counts for this has changed | The [values that count](#what-is-compared) are the same. What does not count is not named, because it would not hold the action back either |
+| Something is different now | It is marked. A yes does no harm: the action is refused as `data_changed`, and the run reads again and decides anew |
+| Nobody could look | A person [stopped](stops.md) the run, the action or the system, the account of a person has to be connected again, or the system does not answer |
+
+- It is asked with the same account as the read, when the page opens, once a minute, and when somebody presses **Ask the system again**. Whoever looks within ten seconds of another person gets the same answer, so many open pages are one question.
+- Who may not read a value does not read the new one either. For data that was read with the access of a person, others see only that something changed: [the rule](database.md#who-reads-what-was-read).
+- Nothing of it stands in the record, because the decision does not rest on it. The second read before the write does, when it finds a change.
 
 ## For developers
 
-`packages/agent-runtime/src/observations` holds `StoredObservations`, which keeps and compares, and `deleteOldObservations(…, areaId)`, which the program calls once a day. `what-counts.ts` decides on what an action rests, and only computes. The gateway brings what the package says (`PreparedRelease.countsIn`) and the second read. Whether the version may go along with the write is the word of the connector (`ToolConnector.isSameRecord`).
+`packages/agent-runtime/src/observations` holds `StoredObservations`, which keeps and compares, and `deleteOldObservations(…, areaId)`, which the program calls once a day. `what-counts.ts` decides on what an action rests, and only computes. The gateway brings what the package says (`PreparedRelease.countsIn`) and the second read. Whether the version may go along with the write is the word of the connector (`ToolConnector.isSameRecord`). `Gateway.lookAgain` compares for an open approval, and `apps/agent-runtime/src/inbox/look-again.ts` decides who sees what of the answer.
 
 In the program it is made in `apps/agent-runtime/src/program.ts`. The names of the objects are `<area>/runs/<run>/observations/<observation>/<sha256>`.

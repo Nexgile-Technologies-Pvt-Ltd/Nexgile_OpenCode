@@ -1720,6 +1720,30 @@ export interface ApiRoutes {
       }
     }
   }
+  /** What is different now of the data behind an open approval. The business systems are asked, at most every 10 seconds. Only what counts for the action is compared. For whoever sees the values of the approval. */
+  'approvals.now': {
+    params: {
+      area: string
+      approval: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      kind: "same" | "changed" | "cannot_tell"
+      why: "stopped" | "no_access" | "unavailable" | null
+      at: string
+      changes: Array<{
+        receipt: string
+        record: string | null
+        field: string | null
+        isGone: boolean
+        values: "shown" | "other_person" | "too_large"
+        before?: unknown
+        now?: unknown
+      }>
+      isCut: boolean
+    }
+  }
   /** Says yes to exactly what is shown, or no with a reason. It cannot be taken back. The same answer a second time changes nothing. */
   'approvals.decide': {
     params: {
@@ -2917,6 +2941,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'inbox.list': { method: 'GET', path: '/api/v1/areas/{area}/inbox', roles: ['*'] },
   'inbox.count': { method: 'GET', path: '/api/v1/areas/{area}/inbox/count', roles: ['*'] },
   'approvals.get': { method: 'GET', path: '/api/v1/areas/{area}/approvals/{approval}', roles: ['*'] },
+  'approvals.now': { method: 'GET', path: '/api/v1/areas/{area}/approvals/{approval}/now', roles: ['*'] },
   'approvals.decide': { method: 'POST', path: '/api/v1/areas/{area}/approvals/{approval}/decide', roles: ['*'] },
   'approvals.ask_back': { method: 'POST', path: '/api/v1/areas/{area}/approvals/{approval}/ask-back', roles: ['*'] },
   'approvals.hand_over': { method: 'POST', path: '/api/v1/areas/{area}/approvals/{approval}/hand-over', roles: ['*'] },

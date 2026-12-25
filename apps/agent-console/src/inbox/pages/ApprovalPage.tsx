@@ -12,10 +12,11 @@ import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
 import { moneyIn } from '../money.ts'
-import { askerOf, limitWords, roleName, toolName, type Approval } from '../words.ts'
+import { askerOf, limitWords, type Now, roleName, toolName, type Approval } from '../words.ts'
 import { Before } from './Before.tsx'
 import { Changes } from './Changes.tsx'
 import { Decide } from './Decide.tsx'
+import { NowOfAll, NowOfOne, useNowOf } from './Now.tsx'
 import { CaseLine, Section, Until, Ways, type InboxPlace } from './parts.tsx'
 import { Earlier, SaidBefore } from './Said.tsx'
 import { OutsideBox, Values } from './Values.tsx'
@@ -40,7 +41,7 @@ export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: str
         <div className="max-w-3xl space-y-6">
           <Standing place={place} view={view} times={times} />
           <Head place={place} view={view} times={times} />
-          {view.values === 'shown' && <Basis view={view} times={times} />}
+          {view.values === 'shown' && <Basis place={place} view={view} times={times} />}
           <Before place={place} view={view} times={times} />
           <SaidBefore view={view} times={times} />
           <Earlier view={view} times={times} />
@@ -126,7 +127,7 @@ export function Undo({ effect, id }: { effect: Approval['effect']; id?: string }
 }
 
 /** What it is done with, the data behind it, what is different from the last time, and why a person is asked. */
-function Basis({ view, times }: { view: Approval; times: Times }) {
+function Basis({ place, view, times }: { place: InboxPlace; view: Approval; times: Times }) {
   const texts = useTexts()
   const { t } = texts
   return (
@@ -139,14 +140,10 @@ function Basis({ view, times }: { view: Approval; times: Times }) {
       <Section title={t('inbox.data')}>
         {view.seen.length === 0 ? (
           <p className="text-label text-secondary">{t('inbox.data.none')}</p>
+        ) : view.state === 'open' ? (
+          <SeenAndNow place={place} view={view} times={times} />
         ) : (
-          <ul className="space-y-3">
-            {view.seen.map((seen) => (
-              <li key={seen.receipt}>
-                <Seen seen={seen} view={view} times={times} />
-              </li>
-            ))}
-          </ul>
+          <AllSeen view={view} times={times} />
         )}
       </Section>
       <Changes view={view} />
@@ -162,12 +159,36 @@ function Basis({ view, times }: { view: Approval; times: Times }) {
   )
 }
 
-function Seen({ seen: { source, at, forPerson, values, question, data, titles }, view, times }: { seen: Approval['seen'][number]; view: Approval; times: Times }) {
+/** Once it is decided, the data stands there as it was, and no system is asked any more. */
+function SeenAndNow({ place, view, times }: { place: InboxPlace; view: Approval; times: Times }) {
+  const now = useNowOf(place, view.id)
+  return (
+    <>
+      <NowOfAll now={now} times={times} />
+      <AllSeen view={view} times={times} now={now.data} />
+    </>
+  )
+}
+
+function AllSeen({ view, times, now }: { view: Approval; times: Times; now?: Now }) {
+  return (
+    <ul className="space-y-3">
+      {view.seen.map((seen) => (
+        <li key={seen.receipt}>
+          <Seen seen={seen} view={view} times={times} now={now} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Seen({ seen: { receipt, source, at, forPerson, values, question, data, titles }, view, times, now }: { seen: Approval['seen'][number]; view: Approval; times: Times; now: Now | undefined }) {
   const { t } = useTexts()
   const name = source.kind === 'unknown' ? t('inbox.data.unknown') : toolName(view.names, source.kind, source.id)
   const note = [at && t('inbox.data.at', { at: times.moment(at) }), forPerson && t('inbox.data.for', { person: visible(forPerson) }), values === 'shown' && t('inbox.fromOutside')].filter(Boolean).join(' · ')
   return (
     <OutsideBox source={name} note={note}>
+      <NowOfOne now={now} receipt={receipt} titles={titles} />
       {values !== 'shown' ? (
         <p className="font-medium">{t(`inbox.data.${values}`, { person: visible(forPerson ?? '') })}</p>
       ) : (

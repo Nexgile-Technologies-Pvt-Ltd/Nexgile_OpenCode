@@ -16,6 +16,7 @@ import { Id, RoleName, Time } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { alikeOf, AlikeLine } from '../inbox/alike.ts'
 import { ApprovalView, approvalView } from '../inbox/approval-view.ts'
+import { Now, whatIsNow } from '../inbox/look-again.ts'
 import { QuestionFileView, QuestionView, questionView } from '../inbox/question-view.ts'
 import { UnknownLine, unknownLines, UnknownView, unknownView } from '../inbox/unknown-view.ts'
 import { Told, toldOf } from '../runs/told.ts'
@@ -177,6 +178,24 @@ export const inboxRoutes = [
     params: ApprovalPath,
     answer: ApprovalView,
     handle: (ctx) => approvalOf(ctx, ctx.params.approval),
+  }),
+  route({
+    id: 'approvals.now',
+    method: 'GET',
+    path: `${AREA}/approvals/:approval/now`,
+    who: PEOPLE,
+    summary: 'What is different now of the data behind an open approval. The business systems are asked, at most every 10 seconds. Only what counts for the action is compared. For whoever sees the values of the approval.',
+    params: ApprovalPath,
+    answer: Now,
+    async handle(ctx) {
+      const { runtime, area, params } = ctx
+      const { values, state, run } = await approvalOf(ctx, params.approval)
+      if (values !== 'shown') throw new HttpError('forbidden', 'You do not see the values of this approval.')
+      if (state !== 'open') throw new HttpError('conflict', 'This approval is not open any more, so nobody looks again.')
+      const now = await whatIsNow(runtime, area, { id: params.approval, runId: run.id }, await personHere(ctx))
+      if (now === null) throw nothing()
+      return now
+    },
   }),
   route({
     id: 'approvals.decide',

@@ -44,7 +44,7 @@ Only this command stops the whole Runtime, and only it takes such a stop away. I
 | a workflow | Every run of it, the runs inside them, and those that start later |
 | a release | Every run that began with it, and the runs inside them. Runs of another version of the package go on. The id is the one that the list of releases shows |
 | an agent | Its steps. Steps of others in the same run go on |
-| a tool, a connection | Steps that use it wait. For an agent it is a refusal that it reads, because it may go on without the tool |
+| a tool, a connection | Steps that use it wait. For an agent it is a refusal that it reads, because it may go on without the tool. An action in another system that [rests on data](observations.md) from it is held back too, because the data cannot be read again |
 | a model | Calls of this model wait. With `allowsReserve`, the [reserve model](models.md) answers in its place, if the role has one |
 | the area | Every run of the area |
 | the whole Runtime | Every run of every area. Only the command on the server does this |

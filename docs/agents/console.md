@@ -55,6 +55,7 @@ An email links to `inbox/<id>`, an approval or a question.
 | --- | --- |
 | What happens after a yes, whether it can be undone, the amount, and what the limits have left now and after a yes | The action in the package, and the ledger |
 | The values of the action, and the data behind them with their source and time | What the run asked for, and its receipts |
+| What is different in that data now | The business system, which is asked while the page is open: [observations.md](observations.md#while-an-approval-waits) |
 | What is different from the last request for the same step, with the old value beside the new one | The request before |
 | The rule that asked for a person, and its condition | The package |
 | What the agent did before, in sentences without the values | The record. At most the last 200 events |

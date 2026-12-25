@@ -179,6 +179,22 @@ describe('an approval of such a run', () => {
   })
 })
 
+test('what is different now of such data: that something is, and neither the record nor the values', async () => {
+  const run = await runForIvan()
+  const id = await askApproval(program, { run, role: 'finance-lead', requestKey: 'book/now', observationIds: [`mail-${run}`, `invoice-${run}`] })
+  const change = (receipt: string, before: string) => ({ observationId: receipt, record: before, field: 'text', isGone: false, before, now: `${before} now` })
+  program.runtime.gateway.lookAgain = async () => ({ kind: 'changed', changes: [change(`mail-${run}`, MAIL), change(`invoice-${run}`, INVOICE)] })
+  const at = expect.any(String)
+  const mine = { receipt: `invoice-${run}`, record: INVOICE, field: 'text', isGone: false, values: 'shown', before: INVOICE, now: `${INVOICE} now` }
+  for (const caller of [who['finance-lead'], who.operator]) {
+    expect((await get(`/approvals/${id}/now`, caller)).body).toEqual({ kind: 'changed', why: null, at, isCut: false, changes: [{ receipt: `mail-${run}`, record: null, field: null, isGone: false, values: 'other_person' }, mine] })
+  }
+  for (const caller of [who.auditor, who.ivan]) expect((await get(`/approvals/${id}/now`, caller)).body.changes).toEqual([{ ...mine, receipt: `mail-${run}`, record: MAIL, before: MAIL, now: `${MAIL} now` }, mine])
+  // the stand-in is not asked yet, and somebody who only started it sees no values
+  const later = await askApproval(program, { run, role: 'finance-lead', standIn: 'finance-head', requestKey: 'book/later', observationIds: [`invoice-${run}`] })
+  expect((await get(`/approvals/${later}/now`, who['finance-head'])).status).toBe(403)
+})
+
 describe('the decision record of such a run', () => {
   test('an operator reads that it rests on data of a person, and is not offered it; the reviewer and an auditor read it', async () => {
     const run = await runForIvan()

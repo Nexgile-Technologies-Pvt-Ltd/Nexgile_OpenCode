@@ -120,7 +120,7 @@ let door: ReturnType<typeof Bun.serve>
 let t: TestInstallation
 let runtime: Runtime
 let program: Program
-let lead: string
+let lead: TestCaller & { id: string }
 let head: TestCaller
 let operator: TestCaller
 const scopes = {} as Record<'refund' | 'terms', RunScope>
@@ -157,7 +157,7 @@ beforeAll(async () => {
   const settings = t.settings((text) => text.replace('  sales:\n', `    connections:\n      ledgerly: { kind: http, settings: { url: "http://127.0.0.1:${door.port}", sign_in: { header: X-Api-Key } }, secret: { env: LEDGERLY_KEY } }\n  sales:\n`) + MODELS)
   program = await t.start({ env: { LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk, MODEL_KEY: 'none' } }, settings)
   runtime = program.runtime
-  lead = (await addPerson(program, 'lead', { finance: ['finance-lead'] })).id
+  lead = await addPerson(program, 'lead', { finance: ['finance-lead'] })
   head = await addPerson(program, 'head', { finance: ['finance-head'] })
   operator = await addPerson(program, 'otto', { finance: ['operator'] })
   const files = new Map([...new Bun.Glob('**/*').scanSync(EXAMPLE)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(EXAMPLE, file)))]))
@@ -282,7 +282,7 @@ describe('100 planned overlaps', () => {
       const waiting = await book()
       if (waiting.kind !== 'waiting') throw new Error(JSON.stringify(waiting))
       await change(invoiceId)
-      expect((await runtime.approvals.decide({ areaId: 'finance', approvalId: waiting.approvalId, person: lead, answer: 'yes', reason: null })).kind).toBe('taken')
+      expect((await runtime.approvals.decide({ areaId: 'finance', approvalId: waiting.approvalId, person: lead.id, answer: 'yes', reason: null })).kind).toBe('taken')
 
       calls.length = 0
       const result = await book(waiting.approvalId)
@@ -298,6 +298,63 @@ describe('100 planned overlaps', () => {
 
   test('all 100 were there, and none was written wrong', () => {
     expect({ done, wrong }).toEqual({ done: 100, wrong: 0 })
+  })
+})
+
+describe('an approval says what is different now in the system, before anybody decides', () => {
+  /** A refund that waits for the lead, and rests on the invoice as it was read. */
+  async function waits(): Promise<{ id: string; invoiceId: string; receipt: string }> {
+    const { id: invoiceId } = await invoice()
+    const receipt = await seen(act('refund', { kind: 'read', id: 'get-invoice' }, { invoiceId }))
+    const waiting = await act('refund', { kind: 'action', id: 'book-refund' }, { invoiceId, amount: '600.00', reason: 'late' }, { requestKey: `book-${invoiceId}`, observationIds: [receipt] })
+    if (waiting.kind !== 'waiting') throw new Error(JSON.stringify(waiting))
+    calls.length = 0
+    return { id: waiting.approvalId, invoiceId, receipt }
+  }
+  const now = (id: string, caller: TestCaller = lead) => call(program, caller, 'GET', `/api/v1/areas/finance/approvals/${id}/now`)
+  const at = expect.any(String)
+
+  test('nothing is, and ten people who look at the same time are one question to the system', async () => {
+    const { id, invoiceId } = await waits()
+    const answers = await Promise.all(Array.from({ length: 10 }, () => now(id)))
+    for (const { status, body } of answers) expect({ status, body }).toEqual({ status: 200, body: { kind: 'same', why: null, at, changes: [], isCut: false } })
+    expect(calls).toEqual([{ method: 'GET', path: `/invoices/${invoiceId}` }])
+  })
+
+  test('somebody paid a part back: which field, what it was and what it is. The data of the request stays as it was, also after the end', async () => {
+    const { id, invoiceId, receipt } = await waits()
+    await byHand('POST', '/refunds', { invoiceId, amount: '5.00', currency: 'EUR', reason: 'other' })
+    expect((await now(id)).body).toEqual({ kind: 'changed', why: null, at, isCut: false, changes: [{ receipt, record: invoiceId, field: 'refunded', isGone: false, values: 'shown', before: '0.00', now: '5.00' }] })
+    const asItWas = async () => (await call(program, lead, 'GET', `/api/v1/areas/finance/approvals/${id}`)).body.seen
+    expect(await asItWas()).toMatchObject([{ receipt, values: 'shown', data: { refunded: '0.00' } }])
+    expect((await runtime.approvals.decide({ areaId: 'finance', approvalId: id, person: lead.id, answer: 'no', reason: 'It was paid.' })).kind).toBe('taken')
+    // decided: nobody asks the system any more, and what they decided on is there as it was
+    expect((await now(id)).status).toBe(409)
+    expect(await asItWas()).toMatchObject([{ receipt, values: 'shown', data: { refunded: '0.00' } }])
+  })
+
+  test('the system does not answer, or says no to the read', async () => {
+    const [away, gone] = [await waits(), await waits()]
+    readsGet = 503
+    expect((await now(away.id)).body).toEqual({ kind: 'cannot_tell', why: 'unavailable', at, changes: [], isCut: false })
+    readsGet = 404
+    expect((await now(gone.id)).body).toEqual({ kind: 'changed', why: null, at, isCut: false, changes: [{ receipt: gone.receipt, record: gone.invoiceId, field: null, isGone: true, values: 'shown' }] })
+    readsGet = null
+  })
+
+  test('a stop of the system holds the question back too', async () => {
+    const { id } = await waits()
+    const { body } = await call(program, operator, 'POST', '/api/v1/areas/finance/stops', { covers: 'connection', id: 'ledgerly', form: 'pause', reason: 'Odd amounts.' })
+    expect((await now(id)).body).toEqual({ kind: 'cannot_tell', why: 'stopped', at, changes: [], isCut: false })
+    expect(calls).toEqual([])
+    expect((await call(program, operator, 'DELETE', `/api/v1/areas/finance/stops/${body.stop.stopId}`, { reason: 'They are right.' })).status).toBeLessThan(300)
+  })
+
+  test('who has nothing to do with it is not told that it exists', async () => {
+    const { id } = await waits()
+    const other = await addPerson(program, 'Bea', { finance: ['approver'] })
+    expect([(await now(id, other)).status, (await now('nothing')).status, (await now(id, operator)).status]).toEqual([404, 404, 200])
+    expect(calls).toHaveLength(1)
   })
 })
 

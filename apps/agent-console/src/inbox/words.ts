@@ -7,6 +7,8 @@ import { calculate, moneyIn, type Money } from './money.ts'
 
 export type Approval = Answer<'approvals.get'>
 export type Question = Answer<'questions.get'>
+export type Now = Answer<'approvals.now'>
+export type NowChange = Now['changes'][number]
 export type PackageNames = Approval['names']
 export type Unknown = Answer<'unknown_results.get'>
 export type Entry = Answer<'inbox.list'>['entries'][number]

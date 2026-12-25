@@ -24,7 +24,7 @@
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import {
-  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, notJson, type Principal, type RunScope, type Stop, undoKey,
+  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, notJson, type Principal, type Refusal, type RunScope, type Stop, undoKey,
 } from '../contracts/index.ts'
 import { NO_PERSON_ACCESS, VERSION_CHANGED } from '../connectors/failure.ts'
 import { type AttemptTools, carryOut, compareAmounts, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt, windowOf } from '../ledger/index.ts'
@@ -77,6 +77,13 @@ export interface UndoLook {
   /** The attempt that takes it back or has done so, unless that one failed. */
   undoneBy: LedgerAttempt | null
 }
+
+/** What became of the data of an approval. The values in `changes` are what was read and what is there now, so they go to nobody who may not read them. */
+export type LookedAgain =
+  | { kind: 'same' }
+  | { kind: 'changed'; changes: Change[] }
+  /** Nobody could look, and why. */
+  | { kind: 'refused'; code: Refusal; message: string }
 
 /** One request, as the record knows it. */
 interface Asked {
@@ -209,6 +216,38 @@ export class Gateway implements ActionGateway {
       return result.kind === 'done' && !passage.isNew ? { kind: 'undone_before', attemptId: result.receipt } : result
     } catch (err) {
       return await this.no(asked, err, signal)
+    }
+  }
+
+  /**
+   * What is different now of the data on which an approval rests, for whoever decides about it. It asks the business systems what the check of
+   * the data would ask after a yes. It changes nothing, and nothing of it stands in the record. Null: there is no such approval.
+   */
+  lookAgain({ areaId, approvalId }: { areaId: string; approvalId: string }, signal?: AbortSignal): Promise<LookedAgain | null> {
+    return this.counted(this.lookAgainNow(areaId, approvalId, signal))
+  }
+
+  private async lookAgainNow(areaId: string, approvalId: string, signal?: AbortSignal): Promise<LookedAgain | null> {
+    signal?.throwIfAborted()
+    const approval = await this.parts.approvals.get(areaId, approvalId)
+    if (approval === null) return null
+    const { scope, requestKey, actionId, input, observationIds } = approval.request
+    try {
+      const { run, release } = await this.begin(scope)
+      const tool = release.tool({ kind: 'action', id: actionId })
+      if (tool?.kind !== 'action') throw new Refused('not_valid', 'The release of this run does not have this action.')
+      const by = { kind: 'workflow', id: run.workflowId } as const
+      const { own, others } = await this.parts.facts.accounts(areaId, release.name, by)
+      const request: ActionRequest = { scope, requestKey, tool: { kind: 'action', id: actionId }, input, agentId: null, forPerson: null, observationIds }
+      const passage: Passage = { request, undoes: null, by, shown: input, run, release, signal, first: null, accounts: new Map([...others, ...own]) }
+      await this.stop(passage, tool)
+      const result = await this.compared(passage, tool, { ...this.asking(passage), note: async () => {} }, null)
+      return result.kind === 'same' ? { kind: 'same' } : result
+    } catch (err) {
+      if (signal?.aborted) throw signal.reason
+      if (err instanceof AccessMissing) return { kind: 'refused', code: 'no_access', message: `It was read with the account of a person, and they have to connect their account of "${err.connection}" again.` }
+      const { code, message } = err instanceof Refused ? err : this.unavailable(actionId, err)
+      return { kind: 'refused', code, message }
     }
   }
 
@@ -543,10 +582,17 @@ export class Gateway implements ActionGateway {
 
   /** What the decision rests on is read again. Gives the version that the record must have when it is written. */
   private async data(p: Passage, tool: PreparedAction, trueInput: JsonObject): Promise<Pick<AttemptNote, 'version' | 'versionOf'>> {
+    if (p.request.observationIds.length === 0) return { version: null }
+    const result = await this.compared(p, tool, this.asking(p), trueInput)
+    if (result.kind === 'same') return { version: result.version, versionOf: result.versionOf }
+    const { changes } = result
+    throw new Refused('data_changed', `${wordsOf(changes)} Read it again and decide again.`, { changes: changes.slice(0, MOST_CHANGES).map(({ observationId, record, field, isGone }) => ({ observationId, record, field, isGone })) }, [...new Set(changes.map(({ observationId }) => observationId))])
+  }
+
+  /** `trueInput`: what the write goes out with, when there is one. Without it nobody needs a version. */
+  private compared(p: Passage, tool: PreparedAction, asking: Asking, trueInput: JsonObject | null): Promise<Comparison> {
     const { scope, observationIds } = p.request
-    if (observationIds.length === 0) return { version: null }
-    const asking = this.asking(p)
-    const result = await this.parts.observations.compare({
+    return this.parts.observations.compare({
       scope,
       observationIds,
       about: { object: tool.action.object, input: p.shown },
@@ -557,9 +603,11 @@ export class Gateway implements ActionGateway {
         const { value, unknown } = await this.parts.content.reveal({ areaId: scope.areaId, caseId: scope.caseId, value: observation.input })
         if (unknown.length > 0) return null
         const question = value as JsonObject
+        // a stop of this system, or of this read, says nothing about the action, and holds the call all the same
+        await this.stop({ ...p, request: { ...p.request, tool: { kind: 'read', id: again.id } } }, again)
         const seen = await this.systems.read(asking, again, question, personOf(again, observation.forPerson))
         if (seen.kind === 'done') {
-          const isIts = seen.version !== null && (await this.systems.isSameRecord(asking, { tool: again, input: question }, { tool, input: trueInput }))
+          const isIts = seen.version !== null && trueInput !== null && (await this.systems.isSameRecord(asking, { tool: again, input: question }, { tool, input: trueInput }))
           return seen.shown && { output: seen.shown.value, version: isIts ? seen.version : null }
         }
         if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(p.accounts.get(again.connection.name)!, observation.forPerson!)
@@ -568,9 +616,6 @@ export class Gateway implements ActionGateway {
         throw new Error(`The read "${again.id}" gave no answer: ${seen.code}`)
       },
     })
-    if (result.kind === 'same') return { version: result.version, versionOf: result.versionOf }
-    const { changes } = result
-    throw new Refused('data_changed', `${wordsOf(changes)} Read it again and decide again.`, { changes: changes.slice(0, MOST_CHANGES).map(({ observationId, record, field, isGone }) => ({ observationId, record, field, isGone })) }, [...new Set(changes.map(({ observationId }) => observationId))])
   }
 
   private claimOf(p: Passage, tool: PreparedAction, checked: CheckedInput, timeZone: string): Claim {
