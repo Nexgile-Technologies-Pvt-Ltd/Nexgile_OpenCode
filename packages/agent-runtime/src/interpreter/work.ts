@@ -237,3 +237,5 @@ export const listsSeenFrom = (step: Step): Array<readonly Step[]> => listsInside
 export const isLoop = ({ kind }: Step): boolean => kind === 'each' || kind === 'repeat'
 export const stepsInside = (step: Step): Step[] => listsSeenFrom(step).flatMap(list => list.flatMap(one => [one, ...stepsInside(one)]))
 const idsInside = (step: Step): string[] => stepsInside(step).map(({ id }) => id)
+/** Each `end` in a step, also in a loop, and the step itself when it is one. */
+export const endsIn = (step: Step): string[] => [...(step.kind === 'end' ? [step.id] : []), ...listsInside(step).flatMap(({ steps }) => steps.flatMap(endsIn))]

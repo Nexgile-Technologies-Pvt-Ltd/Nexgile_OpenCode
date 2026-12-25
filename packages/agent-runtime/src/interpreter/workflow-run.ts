@@ -28,7 +28,7 @@ import { StepProblem } from './problems.ts'
 import { type DoneBefore, type InterpreterServices, type RunEnding, runSignal, type RunResult, type RunStart, type StepName, type Trial } from './services.ts'
 import {
   asFailed, type Back, broughtBy, DATA_CHANGED, type Done, type Failed, forget, type Frame, hasActed, InsideFailed, isLoop, ITEM, layAside, leftOut, type ListEnd, newStretch, OVERDUE, type Overdue, type Read, readBefore, readersOf, type StepEnd,
-  listsSeenFrom, passedIn, putBack, stepsInside, takeUp, together, type Tries, type Work,
+  endsIn, listsSeenFrom, passedIn, putBack, stepsInside, takeUp, together, type Tries, type Work,
 } from './work.ts'
 
 /** How often an action sends the run back to read again. Then a person decides (KDL-4). */
@@ -119,11 +119,19 @@ export class WorkflowRun {
     const order = this.checked.orderIn(this.checked.workflow.steps)
     const before = this.checked.notAfter(step) ?? []
     const inside = new Map(before.map(one => [one.id, [one, ...stepsInside(one)]]))
+    const ends = new Map(before.map(one => [one.id, endsIn(one)]))
+    const allBefore = this.checked.allBefore(step)
     const work = this.durable('@from', async () => {
-      const found = tries ? await tries.stepsOf(this.scope, runId, [...inside.values()].flat().map(({ id }) => id)) : []
+      const found = tries ? await tries.stepsOf(this.scope, runId, [...new Set([...inside.values()].flat().map(({ id }) => id).concat(...ends.values()))]) : []
       const byId = new Map(found.map(one => [one.id, one]))
-      // a step that comes after one that is done now is done now too
-      const isTaken = (id: string): boolean => byId.has(id) && !('failed' in byId.get(id)!.result) && order.get(id)!.every(isTaken)
+      // It ended there, so nothing behind it may be done. Whoever begins behind it wants to go past it
+      const isOver = (id: string): boolean => !allBefore.has(id) && ends.get(id)!.some(one => 'output' in (byId.get(one)?.result ?? {}))
+      // a step that comes after one that is done now is done now too. Each is looked at once: there are more ways through a workflow than time
+      const seen = new Map<string, boolean>()
+      const isTaken = (id: string): boolean => {
+        if (!seen.has(id)) seen.set(id, byId.has(id) && !('failed' in byId.get(id)!.result) && !isOver(id) && order.get(id)!.every(isTaken))
+        return seen.get(id)!
+      }
       const taken = before.filter(({ id }) => isTaken(id)).flatMap(({ id }) => inside.get(id)!).flatMap(({ id, kind }) => (byId.has(id) ? [{ ...byId.get(id)!, kind }] : []))
       for (const { id, kind, result } of taken) {
         const output = 'output' in result ? (result.output as Json) : null

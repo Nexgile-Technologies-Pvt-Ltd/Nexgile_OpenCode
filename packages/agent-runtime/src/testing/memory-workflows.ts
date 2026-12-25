@@ -22,6 +22,7 @@ export interface MemoryWorkflowsOptions {
   functions?: Functions['call']
   content?: Partial<ContentChecks>
   stops?: Stops
+  tries?: InterpreterServices['tries']
   agents?: InterpreterServices['agents']
   /** Before a release is read, for one that cannot be read at the moment. */
   onOpen?: () => void
@@ -74,6 +75,7 @@ export class MemoryWorkflows {
       approvals: { withdraw: (areaId, runId) => this.questions.withdraw(areaId, runId) },
       content: { ...letsAllThrough, ...options.content },
       stops: options.stops ?? { covering: async () => null },
+      ...(options.tries && { tries: options.tries }),
       rights: this.rights,
       budgets: this.budgets,
       sources: this.sources,

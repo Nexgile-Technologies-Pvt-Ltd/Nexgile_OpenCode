@@ -40,7 +40,7 @@ steps:
 output: { by: "\${steps.paid.output.by}", why: "\${steps.why.output.note}", refund: "\${steps.book.output.id}", total: "\${steps.look.output.total}" }
 deadline: 10d
 `
-const POLICY = ['practice', 'short'].map((id) => `permit (principal == Workflow::"${id}", action in [Action::"get-invoice", Action::"book-refund"], resource);
+const POLICY = ['practice', 'short', 'strands', 'strand-of-rounds'].map((id) => `permit (principal == Workflow::"${id}", action in [Action::"get-invoice", Action::"book-refund"], resource);
 `).join('')
 const example = (): Map<string, string> => new Map([...new Bun.Glob('**/*').scanSync(EXAMPLE)].map((file) => [file.replaceAll('\\', '/'), readFileSync(join(EXAMPLE, file), 'utf8')]))
 function draft(change: (files: Map<string, string>) => void = () => {}): Uint8Array {
@@ -50,9 +50,17 @@ function draft(change: (files: Map<string, string>) => void = () => {}): Uint8Ar
   if (!packed.ok) throw new Error(JSON.stringify(packed.problems))
   return packed.archive
 }
+/** Beside the first step, the run can end in a branch or in a round, and an action stands behind that. */
+const ENDS = (holder: string) => [
+  'invoiceId: { type: string }, amount: { type: string, format: decimal, currency: EUR }, isClosed: { type: boolean }',
+  `{ id: tell, title: Tell, kind: wait, for: 1s, after: [] }, { id: guard, title: Guard, after: [], ${holder} }, { id: book, title: Book, kind: action, action: book-refund, after: [guard], with: { invoiceId: "\${input.invoiceId}", amount: "\${input.amount}", reason: other }, on_failure: stop }`,
+  '{ refund: "${steps.book.output.id}" }',
+]
 /** One action alone, the same as a step of another workflow, and a long value on its way. */
 const MORE = {
   short: ['invoiceId: { type: string }, amount: { type: string, format: decimal, currency: EUR }', '{ id: book, title: Book, kind: action, action: book-refund, with: { invoiceId: "${input.invoiceId}", amount: "${input.amount}", reason: other }, on_failure: stop }', '{ refund: "${steps.book.output.id}" }'],
+  strands: ENDS('kind: choose, branches: [{ id: closed, title: Closed, when: "${input.isClosed}", steps: [{ id: stop, title: Stop, kind: end, result: closed }] }], otherwise: { steps: [] }'),
+  'strand-of-rounds': ENDS('kind: repeat, max: 2, until: "${input.isClosed}", steps: [{ id: stop, title: Stop, kind: end, result: closed, when: "${input.isClosed}" }], on_failure: stop'),
   outer: ['invoiceId: { type: string }, amount: { type: string, format: decimal, currency: EUR }', '{ id: inside, title: Inside, kind: workflow, workflow: short, with: { invoiceId: "${input.invoiceId}", amount: "${input.amount}" } }', '{ refund: "${steps.inside.output.refund}" }'],
   long: ['note: { type: string }', '{ id: first, title: First, kind: workflow, workflow: same, with: { note: "${input.note}" } }, { id: second, title: Second, kind: workflow, workflow: same, with: { note: "${steps.first.output.note}" } }', '{ note: "${steps.second.output.note}" }'],
   same: ['note: { type: string }', '{ id: rest, title: Rest, kind: wait, for: 1s }', '{ note: "${input.note}" }'],
@@ -435,6 +443,28 @@ describe('several tries', () => {
     await waits(third, 'paid')
     expect([...stepsOf(third).values()].map(({ key, state }) => [key, state])).toEqual([['look', 'taken_over'], ['pause', 'taken_over'], ['paid', 'waiting']])
     expect(await stopped(third)).toBe('canceled')
+  }, 60_000)
+
+  test.each(['strands', 'strand-of-rounds'])('the earlier try had ended beside the step (%s): the next one ends there too, and does nothing that stands behind it', async (workflow) => {
+    const invoiceId = await newInvoice(business)
+    const first = order({ start: { workflow }, input: { invoiceId, amount: '20.00', isClosed: true } })
+    const ended = await resultOf(first)
+    expect(ended.state).toBe('done')
+    const inside = workflow === 'strands' ? 'stop' : 'stop/1'
+    expect(step(first, inside)).toMatchObject({ state: 'done' })
+
+    const again = order({ start: { workflow }, input: { invoiceId, amount: '20.00', isClosed: true }, from: { order: first, step: 'tell' } })
+    const { state, output, problem } = await resultOf(again)
+    expect({ state, output, problem }).toStrictEqual({ state: ended.state, output: ended.output, problem: ended.problem })
+    expect(step(again, inside)).toMatchObject({ state: 'done' })
+    expect(step(again, 'book')).toBeUndefined()
+    expect(refundsOf(business, invoiceId)).toEqual([])
+
+    // whoever begins behind the end wants to see what stands there
+    const behind = order({ start: { workflow }, input: { invoiceId, amount: '20.00', isClosed: true }, from: { order: first, step: 'book' } })
+    await resultOf(behind)
+    expect([step(behind, 'guard')?.state, step(behind, 'book')?.state]).toEqual(['taken_over', 'done'])
+    expect(refundsOf(business, invoiceId)).toEqual(['booked'])
   }, 60_000)
 
   test('what cannot be gone on from is refused with words', async () => {

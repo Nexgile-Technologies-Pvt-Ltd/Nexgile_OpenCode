@@ -37,7 +37,8 @@ export class StoredTrySupport implements TrySupport {
     const wanted = new Set(ids)
     const last = new Map<string, StepRow>()
     for (const row of rows) {
-      if (!wanted.has(row.step) || !KEY.test(row.key) || !isSame(row.step)) continue
+      const isEnd = row.kind === 'end' && row.state === 'done'
+      if (!wanted.has(row.step) || !(KEY.test(row.key) || isEnd) || !isSame(row.step)) continue
       const there = last.get(row.step)
       if (!there || roundOf(row) > roundOf(there) || (roundOf(row) === roundOf(there) && row.attempt > there.attempt)) last.set(row.step, row)
     }

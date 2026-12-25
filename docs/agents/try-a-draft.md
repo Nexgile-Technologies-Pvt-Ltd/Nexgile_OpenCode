@@ -177,8 +177,9 @@ count as done with the results of the earlier try, and are marked as taken over.
 - the earlier try was of the same workflow, in the same area, and is still kept, with the [systems](#a-system-for-each-try) that were made for it;
 - the step stands in the workflow itself. A step inside an `each`, a `repeat` or a branch is begun with the step around it.
 
-A step whose text is another one in the new draft is done again, and so is every step that comes after it. What the earlier try had read is
-not read again, so an action is not told when the data has changed since then.
+A step whose text is another one in the new draft is done again, and so is every step that comes after it. The same holds for a step beside
+the chosen one in which the earlier try had come to an `end`: it ends there again, and what stands behind it is not done. What the earlier
+try had read is not read again, so an action is not told when the data has changed since then.
 
 ## Another model
 

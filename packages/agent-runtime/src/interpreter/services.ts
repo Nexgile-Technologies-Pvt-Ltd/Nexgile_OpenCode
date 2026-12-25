@@ -172,7 +172,8 @@ export interface TrySupport {
   isForTests(areaId: string, connection: string): Promise<boolean>
   /**
    * What the try `runId` did of these steps, for the try `scope`: the values that the area hides have the signs of this one. A step is left
-   * out when it did not come to its end, or when the draft says something else about it now. Rejects with `StepProblem` when its data is gone.
+   * out when it did not come to its end, or when the draft says something else about it now. What was done in a loop is left out too, but for an
+   * `end` that was reached there. Rejects with `StepProblem` when its data is gone.
    */
   stepsOf(scope: RunScope, runId: string, ids: readonly string[]): Promise<DoneBefore[]>
 }

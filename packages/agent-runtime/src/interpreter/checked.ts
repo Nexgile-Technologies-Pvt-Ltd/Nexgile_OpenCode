@@ -97,6 +97,15 @@ export class CheckedWorkflow {
     return steps.filter(step => !after.has(step.id))
   }
 
+  /** The steps of the workflow itself that this one waits for, also through others. */
+  allBefore(id: string): Set<string> {
+    const order = this.orderIn(this.workflow.steps)
+    const before = new Set(order.get(id))
+    // what is added while it goes through them is gone through too
+    for (const one of before) for (const other of order.get(one)!) before.add(other)
+    return before
+  }
+
   /**
    * When these steps of a list are done `first`, all that may have to be done with them (`again`): each one that takes something from one of
    * them, and each one around them. Whoever takes something from inside another step takes it from that step too, because it may go another way

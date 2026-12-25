@@ -5,7 +5,8 @@ import type { ActionGateway, JsonObject, RunEvent } from '../../contracts/index.
 import { MemoryGateway, MemoryWorkflows } from '../../testing/index.ts'
 import { flow } from './made-up.ts'
 import { randomFrom } from '../../testing/random.ts'
-import { expected, type Fate, type FateOf, fateOf, type MadeUp, madeUpWorkflow, outsideOf, placeOf, reactOf, RUN, start, worldOf } from './random-workflows.ts'
+import type { InterpreterServices } from '../services.ts'
+import { expected, type Fate, type FateOf, fateOf, INPUT, type MadeUp, madeUpWorkflow, outsideOf, placeOf, reactOf, RUN, start, worldOf } from './random-workflows.ts'
 
 const SEEDS = Array.from({ length: 1_000 }, (_, seed) => seed)
 
@@ -190,6 +191,43 @@ test('where the data changes under a run, it reads again, and each step ends as 
   expect(wentBack).toBeGreaterThan(20)
   expect(others).toBeGreaterThan(10)
 }, 60_000)
+
+test('a try that begins at a step of an earlier one comes to the same end, and does nothing that the earlier one did not', async () => {
+  let ended = 0
+  for (const seed of SEEDS.slice(0, 500)) {
+    const made = madeUpWorkflow(30_000 + seed, { most: 14 })
+    const { workflows, run } = await play(made)
+    const first = workflows.journal.stepsOf(RUN)
+    const rows = [...workflows.journal.steps.values()].filter(({ runId }) => runId === RUN)
+    if (rows.some(({ kind, state }) => kind === 'end' && state === 'done')) ended++
+    // as the table of the steps gives it: of what was done in a loop, only the ends
+    const tries: InterpreterServices['tries'] = {
+      isForTests: async () => true,
+      stepsOf: async (_scope, _runId, ids) => rows.filter(({ id, key, kind, state }) => ids.includes(id) && (key === id || (kind === 'end' && state === 'done'))).map(({ id, state, output }) => (
+        state === 'skipped' ? { id, end: 'skipped', result: { skipped: true } } : { id, end: 'finished', result: state === 'failed' ? { failed: true } : { output } }
+      )),
+    }
+    // the page offers the steps that were there
+    for (const { id: step } of made.workflow.steps) {
+      if (first[step] === undefined) continue
+      const again = new MemoryWorkflows(made.pkg, { ...outsideOf(made), tries })
+      const second = await again.play(await again.start('flow', INPUT, { trial: { from: { runId: RUN, step } } }), reactOf(made))
+      expect({ seed, step, result: second.result, problem: second.problem }).toEqual({ seed, step, result: run.result, problem: run.problem })
+      expect(first).toMatchObject(again.journal.stepsOf(RUN))
+    }
+  }
+  expect(ended).toBeGreaterThan(30)
+}, 60_000)
+
+test('a try begins at once behind many steps that stand side by side', async () => {
+  const layers = Array.from({ length: 60 }, (_, at) => ['a', 'b'].map(side => ({ id: `${side}${at}`, after: at === 0 ? [] : [`a${at - 1}`, `b${at - 1}`] })))
+  const steps = [...layers.flat(), { id: 'last', after: ['a59', 'b59'] }].map(one => `- ${JSON.stringify({ ...one, title: one.id, kind: 'wait', for: '1s' })}`)
+  const tries: InterpreterServices['tries'] = { isForTests: async () => true, stepsOf: async (_scope, _runId, ids) => ids.map(id => ({ id, end: 'finished', result: { output: null } })) }
+  const workflows = new MemoryWorkflows(flow(steps.join('\n')), { tries })
+  const { result } = await workflows.play(await workflows.start('flow', INPUT, { trial: { from: { runId: RUN, step: 'last' } } }))
+  expect(result).toBe('done')
+  expect(workflows.record.of(RUN, 'step.started')).toMatchObject([{ step: 'last' }])
+})
 
 describe('100 made-up workflows with a stop after every single step', () => {
   test.each([1, 2, 3, 4, 5])('the same result and the same events as without a stop (group %i)', async group => {
