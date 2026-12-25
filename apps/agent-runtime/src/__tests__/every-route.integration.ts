@@ -50,13 +50,14 @@ async function everybody(): Promise<Map<string, Kind>> {
 }
 
 /** The status that the entry of a route means for a caller. */
-function wanted({ who, keys, status }: RouteFixture, { signedIn, isKey, roles }: Kind): number {
+function wanted({ who, keys, status, onlyFor }: RouteFixture, { signedIn, isKey, roles }: Kind): number {
   if (who === 'anyone') return status
   if (!signedIn) return 401
   if (who === 'signed_in') return isKey && keys === false ? 403 : status
   if (roles.length === 0) return 404
   if (isKey && keys === false) return 403
-  return who === 'any_role' || who.some((role) => roles.includes(role)) ? status : 403
+  if (who !== 'any_role' && !who.some((role) => roles.includes(role))) return 403
+  return !onlyFor || onlyFor.some((role) => roles.includes(role)) ? status : 404
 }
 
 describe('every route', () => {

@@ -79,6 +79,8 @@ export interface LedgerAttempt extends Attempt {
   note: JsonObject
   endedBy: SettledBy | null
   contradiction: Contradiction | null
+  /** Who took note of the loud entry. */
+  notedBy: string | null
 }
 
 export type EvidenceResult =

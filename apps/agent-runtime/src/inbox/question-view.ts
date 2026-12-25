@@ -1,0 +1,91 @@
+/** One question as a person reads it: the text, the form, what it is about, and whether this person may answer. */
+import type { Json } from '@nexgile/agent-runtime/contracts'
+import { mayDecide, stepDue, whoOf } from '@nexgile/agent-runtime/people'
+import { getApproval, getPersonInArea, getQuestion, getRunFacts, listQuestionFiles, listRuns, namesOfIds, type PersonInArea, type QuestionRow } from '@nexgile/agent-runtime/store'
+import { z } from 'zod'
+import { Id, Time } from '../http/fields.ts'
+import type { Runtime } from '../runtime.ts'
+import { RunOf, runOf } from './run-of.ts'
+import { seesAll } from './sight.ts'
+
+const File = z.object({ id: Id, field: z.string(), name: z.string(), type: z.string(), size: z.int(), addedAt: Time })
+export const QuestionFileView = File
+
+export const QuestionView = z.object({
+  id: Id,
+  state: z.enum(['open', 'answered', 'over', 'withdrawn']),
+  /** `no_right`: the person asked it back, or answered it once, and has not the role that it waits for. */
+  values: z.enum(['shown', 'not_yet', 'no_right', 'deleted']),
+  title: z.string(),
+  text: z.string(),
+  /** An object of a package (`docs/agents/packages.md`): each field with its kind, its title and its limits. */
+  form: z.record(z.string(), z.unknown()),
+  answer: z.unknown(),
+  answeredBy: z.string().nullable(),
+  /** The files that this person has given for an answer. Afterwards: those of the answer. */
+  files: z.array(File),
+  role: z.string().nullable(),
+  standIn: z.string().nullable(),
+  standInAskedAt: Time.nullable(),
+  /** The persons who are asked in place of a role. */
+  to: z.array(z.string()),
+  /** The approval that somebody wants to know more about. `mayOpen`: this person can read it too. */
+  about: z.object({ approval: Id, title: z.string(), askedBy: z.string() }).nullable(),
+  askedAt: Time,
+  until: Time,
+  endsAt: Time,
+  endedAt: Time.nullable(),
+  run: RunOf,
+  you: z.object({ may: z.boolean(), why: z.enum(['closed', 'not_here', 'not_asked', 'not_yet']).nullable(), asStandIn: z.boolean() }),
+})
+export type QuestionView = z.input<typeof QuestionView>
+
+function asOf(row: QuestionRow, now: Date): QuestionRow {
+  const due = row.state === 'open' ? stepDue(row, now) : null
+  if (due === null) return row
+  return due.nextAt === null ? { ...due.row, state: 'over', endedAt: due.row.endsAt } : due.row
+}
+
+/** As `PostgresQuestions` decides it when the answer comes. */
+function mayAnswer(row: QuestionRow, person: PersonInArea): { may: true; asStandIn: boolean } | { may: false; why: 'not_here' | 'not_asked' | 'not_yet' } {
+  if (!person.active) return { may: false, why: 'not_here' }
+  if (row.toPeople?.includes(person.id) && person.roles.length > 0) return { may: true, asStandIn: false }
+  const may = mayDecide({ role: whoOf(row.role ?? ''), standInRole: row.standIn, standInAsked: row.standInAskedAt !== null, excluded: [], ownAllowed: null, wantedBy: [] }, person)
+  if (may.may) return { may: true, asStandIn: may.role !== row.role }
+  return { may: false, why: may.why === 'not_yet' || may.why === 'not_here' ? may.why : 'not_asked' }
+}
+
+/** Null: there is no such question, or it is not this person's business. */
+export async function questionView(runtime: Runtime, area: string, personId: string, id: string): Promise<QuestionView | null> {
+  const { store, clock } = runtime
+  const found = await store.inArea(area, async (tx) => {
+    const kept = await getQuestion(tx, { id })
+    const person = kept && (await getPersonInArea(tx, personId))
+    if (!kept || !person) return null
+    const [run] = await listRuns(tx, { ids: [kept.runId], limit: 1 })
+    const facts = await getRunFacts(tx, kept.runId)
+    if (!run || !facts) return null
+    return {
+      row: asOf(kept, clock.now()), person, run: await runOf(tx, run), files: await listQuestionFiles(tx, id), about: kept.about && (await getApproval(tx, kept.about.approvalId)),
+      names: (await namesOfIds(tx, { people: kept.toPeople ?? [] })).people, valuesDeleted: facts.valuesDeleted,
+    }
+  }, 'inbox.question')
+  if (!found) return null
+  const { row, person, about, names } = found
+  const may = mayAnswer(row, person)
+  const right = seesAll(person) || may.may ? 'shown' : may.why === 'not_yet' ? 'not_yet' : row.about?.askedBy === personId ? 'shown' : row.answeredBy?.id === personId ? 'no_right' : null
+  if (right === null) return null
+  const values = found.valuesDeleted ? 'deleted' : right
+  const shows = values === 'shown'
+  const request = shows ? ((await store.load(area, row.request)) as unknown as { text: string; form: Record<string, unknown> }) : null
+  const isOpen = row.state === 'open'
+  return {
+    id, state: row.state, values, title: shows ? row.title : '', text: request?.text ?? '', form: request?.form ?? {},
+    answer: shows && row.answer ? ((await store.load(area, row.answer)) satisfies Json) : null, answeredBy: row.answeredBy?.name ?? null,
+    files: shows ? found.files.filter((file) => file.personId === (isOpen ? personId : row.answeredBy?.id)).map(({ id, field, name, type, size, addedAt }) => ({ id, field, name, type, size, addedAt })) : [],
+    role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, to: (row.toPeople ?? []).map((one) => names[one] ?? one),
+    about: about && { approval: about.id, title: shows ? about.title : '', askedBy: row.askedByName ?? '' },
+    askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, run: found.run,
+    you: { may: isOpen && may.may, why: !isOpen ? 'closed' : may.may ? null : may.why, asStandIn: may.may && may.asStandIn },
+  }
+}

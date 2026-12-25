@@ -1,0 +1,45 @@
+/** Equal small approvals that a person can decide at once, because the package says so (`approval.together`). */
+import type { ApprovalRequest } from '@nexgile/agent-runtime/contracts'
+import { listApprovalsAlike, listDecisions, listRuns, type ApprovalRow, type PersonInArea } from '@nexgile/agent-runtime/store'
+import { z } from 'zod'
+import { Id, Time } from '../http/fields.ts'
+import type { Runtime } from '../runtime.ts'
+import { mayDecideNow } from './sight.ts'
+
+export const AlikeLine = z.object({
+  id: Id,
+  title: z.string(),
+  amount: z.object({ value: z.string(), currency: z.string() }).nullable(),
+  input: z.record(z.string(), z.unknown()),
+  until: Time,
+  run: Id,
+  caseKey: z.string(),
+})
+export type AlikeLine = z.input<typeof AlikeLine>
+
+/**
+ * With `approvalId` first. Empty: the package does not allow it, or this person cannot decide it now. The others are open, for the same
+ * action of the same workflow, asked for by the same rule in the same currency, and this person can decide each of them.
+ */
+export async function alikeOf(runtime: Runtime, area: string, person: PersonInArea, approvalId: string, most: number): Promise<{ reason: string | null; approvals: AlikeLine[] }> {
+  const { store, clock } = runtime
+  const now = clock.now()
+  const { rows, keys } = await store.inArea(area, async (tx) => {
+    const rows: ApprovalRow[] = []
+    for (const row of await listApprovalsAlike(tx, approvalId)) {
+      if (row.endsAt <= now || !mayDecideNow(row, person).may) continue
+      if ((await listDecisions(tx, row.id)).some((d) => d.person === person.id && d.answer === 'yes')) continue
+      rows.push(row)
+    }
+    const runs = await listRuns(tx, { ids: [...new Set(rows.map(({ runId }) => runId))], limit: 200 })
+    return { rows, keys: new Map(runs.map(({ id, caseKey }) => [id, caseKey])) }
+  }, 'inbox.alike')
+  const all = await Promise.all(rows.map(async (row) => ({ row, request: (await store.load(area, row.request)) as unknown as ApprovalRequest })))
+  const first = all.find(({ row }) => row.id === approvalId)
+  if (!first?.request.together) return { reason: null, approvals: [] }
+  const alike = all.filter(({ row, request }) => row !== first.row && Boolean(request.together) && request.actionId === first.request.actionId && row.amount?.currency === first.row.amount?.currency)
+  return {
+    reason: first.request.together,
+    approvals: [first, ...alike].slice(0, most).map(({ row, request }) => ({ id: row.id, title: row.title, amount: row.amount, input: request.input, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, run: row.runId, caseKey: keys.get(row.runId) ?? '' })),
+  }
+}

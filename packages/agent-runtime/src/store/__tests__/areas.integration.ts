@@ -121,6 +121,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   appendRunEvent: { call: (tx, ids) => store.appendRunEvent(tx, ids.runId, 'another', () => NEW_EVENT), answer: null },
   getRunEvent: { call: (tx, ids) => store.getRunEvent(tx, ids.runId, 'read'), answer: null },
   listRunEvents: { call: (tx, ids) => store.listRunEvents(tx, ids.runId), answer: [] },
+  placesOfReceipts: { call: (tx, ids) => store.placesOfReceipts(tx, ids.runId, ['RECEIPT']), answer: [] },
+  placesOfLooks: { call: (tx, ids) => store.placesOfLooks(tx, ids.runId, 'attempt'), answer: [] },
   isRunMarked: { call: (tx, ids) => store.isRunMarked(tx, ids.runId), answer: false },
   // the record of an area begins with its own number 1
   appendAreaEvent: { call: (tx) => store.appendAreaEvent(tx, () => ({ at, type: 'stop.set', v: 1, actor: { kind: 'system' }, details: {}, digest: 'b'.repeat(64) })).then((e) => [e?.number, e?.previousDigest]), answer: [1, null] },
@@ -245,6 +247,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   endSignal: { call: (tx) => store.endSignal(tx, 'approval', 'given'), answer: undefined },
   listInbox: { call: (tx) => store.listInbox(tx, { personId: PERSON, who: ['operator'] }), answer: [] },
   countInbox: { call: (tx) => store.countInbox(tx, { personId: PERSON, who: ['operator'] }), answer: 0 },
+  listApprovalsOfRequest: { call: (tx, ids) => store.listApprovalsOfRequest(tx, { runId: ids.runId, requestKey: 'refund/1' }), answer: [] },
+  listApprovalsAlike: { call: (tx) => store.listApprovalsAlike(tx, 'approval'), answer: [] },
   // a notice names no row by a key: the reader of the notice looks for it in the area
   addNotices: { call: (tx) => store.addNotices(tx, { about: 'approval', id: 'approval' }, 'asked', [PERSON], at), answer: undefined },
   takeNotices: { call: (tx) => store.takeNotices(tx, new Date('2030-01-01'), at, new Date('2030-01-02')), answer: null },

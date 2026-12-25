@@ -5,7 +5,7 @@
  */
 import type { Json } from '../contracts/json.ts'
 import type { Actor } from '../contracts/scope.ts'
-import { one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
 
 /** The place of the next event: its number, and the digest of the one before it (null for the first). */
@@ -115,6 +115,34 @@ export async function getRunEvent(tx: AreaTx, runId: string, key: string): Promi
       from run_events where area_id = ${tx.area} and run_id = ${runId} and key = ${key}`,
   )
   return row && toEvent(runId, row)
+}
+
+/** Where in the record of a run the result with this receipt stands, and the request that it answers. */
+export interface ReceiptPlace {
+  receipt: string
+  requestKey: string
+  done: number
+  asked: number | null
+}
+
+/** The places of the results with these receipts, in the order of the record. What another run read is not here. */
+export async function placesOfReceipts(tx: AreaTx, runId: string, receipts: readonly string[]): Promise<ReceiptPlace[]> {
+  if (receipts.length === 0) return []
+  return all(
+    await sqlOf(tx)<ReceiptPlace>`
+      select d.details->>'receipt' as receipt, d.details->>'requestKey' as "requestKey", d.number as done,
+        (select max(a.number) from run_events a where a.area_id = d.area_id and a.run_id = d.run_id and a.type = 'action.asked' and a.number < d.number and a.details->>'requestKey' = d.details->>'requestKey') as asked
+      from run_events d
+      where d.area_id = ${tx.area} and d.run_id = ${runId} and d.type = 'action.done' and d.details->>'receipt' = any(array(select jsonb_array_elements_text(${JSON.stringify(receipts)}::text::jsonb)))
+      order by d.number`,
+  )
+}
+
+/** The numbers of the events in which a person looked for this attempt and could not tell. */
+export async function placesOfLooks(tx: AreaTx, runId: string, attemptId: string): Promise<number[]> {
+  const rows = await sqlOf(tx)<{ number: number }>`
+    select number from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'action.looked_for' and details->>'attemptId' = ${attemptId} order by number desc limit 20`
+  return rows.map(({ number }) => number).reverse()
 }
 
 /** The events of a run in their order, those after the number `after`: a long record is read page by page. */

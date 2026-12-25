@@ -12,7 +12,7 @@ export { checkAnswer, FORM_LIMITS, formProblem, type AnswerProblem, type AnswerP
 export { fileMailer, MailDelayed, MailRefused, smtpMailer, type Mail, type Mailer, type SmtpOptions } from './mail/mailer.ts'
 export { COLLECT_MS, inboxLink, MOST_TRIES, type OutboxOptions } from './mail/outbox.ts'
 export { PostgresQuestions } from './questions.ts'
-export { LONGEST_REASON, type Refused } from './refusals.ts'
+export { INBOX_REFUSALS, LONGEST_REASON, type InboxRefusal, type Refused } from './refusals.ts'
 export { EFFECT_WORDS, shownText, type AskedBack } from './shown.ts'
 export { tellRun } from './signals.ts'
 export { deadlinesOf, dueNow, LONGEST_DEADLINE_MS, nextStep, planAskedLate, planHandedOver, planOf, SHORTEST_DEADLINE_MS, stepDue, stepsOf, type DueStep, type Plan } from './times.ts'

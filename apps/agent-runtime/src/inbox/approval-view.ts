@@ -1,0 +1,218 @@
+/**
+ * One approval as a person reads it: what will happen, what is left of the limits, the data behind it with its source and time, what is
+ * different from the request before, what people asked and said, and what this person may do now.
+ */
+import { isUndoKey, type ApprovalRequest, type Json, type JsonObject } from '@nexgile/agent-runtime/contracts'
+import { limitsLeft, type LimitLeft } from '@nexgile/agent-runtime/ledger'
+import { stepDue, type MayDecide } from '@nexgile/agent-runtime/people'
+import {
+  getApproval, getPersonInArea, getRunFacts, listApprovalsOfRequest, listDecisions, listQuestionsAbout, listRuns, namesOfIds,
+  type ApprovalRow, type DecisionRow, type Kept, type PersonInArea, type QuestionRow,
+} from '@nexgile/agent-runtime/store'
+import { z } from 'zod'
+import { Id, Time } from '../http/fields.ts'
+import { PackageNames } from '../runs/package-names.ts'
+import { namesOfRun } from '../runs/packages.ts'
+import type { Runtime } from '../runtime.ts'
+import { differences, type Difference } from './changes.ts'
+import { dataBehind, Seen } from './data-behind.ts'
+import { RunOf, runOf } from './run-of.ts'
+import { mayDecideNow, seesAll, Sight, sightOf } from './sight.ts'
+
+/** Values of a case, in the form in which the action or the system has them. */
+const Values = z.record(z.string(), z.unknown())
+const Money = z.object({ value: z.string(), currency: z.string() })
+const Effect = z.enum(['reversible', 'compensated', 'final'])
+const State = z.enum(['open', 'given', 'refused', 'over', 'withdrawn', 'used'])
+
+const Decision = z.object({
+  person: z.string(),
+  isMine: z.boolean(),
+  answer: z.enum(['yes', 'no']),
+  reason: z.string().nullable(),
+  /** With a no: what the person wants instead. */
+  wanted: Values.nullable(),
+  /** The role with which they decided. */
+  role: z.string().nullable(),
+  at: Time,
+  /** What the person had before them, word for word. */
+  saw: z.string(),
+})
+
+export const ApprovalView = z.object({
+  id: Id,
+  state: State,
+  values: Sight,
+  /** What will happen, in the words of the package. */
+  title: z.string(),
+  action: z.string(),
+  /** An operator wants to take an action back, and this is what does it. */
+  takesBack: z.boolean(),
+  effect: Effect,
+  amount: Money.nullable(),
+  /** What the action takes from each limit, and what is left of it now, before it. Empty once it is decided. */
+  limits: z.array(z.object({ name: z.string(), per: z.string(), max: z.string(), takes: z.string(), left: z.string(), currency: z.string().nullable(), until: Time.nullable() })),
+  /** What the action is done with. */
+  input: Values,
+  /** The data on which it rests. */
+  seen: z.array(Seen),
+  /** The rule or the action of the package that asks for people, and its condition. */
+  askedBy: z.string(),
+  because: z.string().nullable(),
+  ownAllowed: z.string().nullable(),
+  /** The package lets equal small ones be decided at once, for this reason. */
+  together: z.string().nullable(),
+  peopleNeeded: z.int(),
+  role: z.string(),
+  standIn: z.string().nullable(),
+  /** Since when the stand-in is asked too. */
+  standInAskedAt: Time.nullable(),
+  handedOverBy: z.string().nullable(),
+  askedAt: Time,
+  /** When the stand-in is asked, or when it is over. */
+  until: Time,
+  endsAt: Time,
+  endedAt: Time.nullable(),
+  /** Why it is over: the reason of a no, or a sentence of the Runtime. */
+  endedReason: z.string().nullable(),
+  /** The run asks for something else now: this is the request that holds. */
+  replacedBy: Id.nullable(),
+  /** What the same step of the run asked for before, the newest first. */
+  earlier: z.array(z.object({ id: Id, state: State, amount: Money.nullable(), askedAt: Time, endedReason: z.string().nullable(), decisions: z.array(Decision) })),
+  /** What is different from the newest of them. `data`: of a system, whose name is `source`. */
+  changes: z.array(z.object({ in: z.enum(['input', 'amount', 'data']), source: z.string().nullable(), path: z.array(z.string()), before: z.unknown().optional(), now: z.unknown().optional() })),
+  questions: z.array(z.object({ id: Id, text: z.string(), askedBy: z.string(), askedAt: Time, state: z.enum(['open', 'answered', 'over', 'withdrawn']), to: z.array(z.string()), role: z.string().nullable(), answer: z.string().nullable(), answeredBy: z.string().nullable(), answeredAt: Time.nullable() })),
+  decisions: z.array(Decision),
+  run: RunOf,
+  you: z.object({
+    may: z.boolean(),
+    /** Why not. `closed`: it is decided or over. `said_yes`: a second person is needed now. */
+    why: z.enum(['closed', 'said_yes', 'not_here', 'not_asked', 'not_yet', 'own', 'wanted']).nullable(),
+    asStandIn: z.boolean(),
+    mayAskBack: z.boolean(),
+    mayHandOver: z.boolean(),
+  }),
+  names: PackageNames,
+})
+export type ApprovalView = z.input<typeof ApprovalView>
+
+/** What the store has of an approval, at one moment. */
+interface Found {
+  row: ApprovalRow
+  person: PersonInArea
+  decisions: DecisionRow[]
+  questions: QuestionRow[]
+  /** Everything that this request of the run asked for, the newest first. */
+  all: ApprovalRow[]
+  decisionsOf: Map<string, DecisionRow[]>
+  run: z.input<typeof RunOf>
+  release: string
+  valuesDeleted: boolean
+  names: Record<string, string>
+}
+
+/** The approval with what is due by now: nobody reads that they can still answer because the clockwork is a second late. */
+function asOf(row: ApprovalRow, now: Date): ApprovalRow {
+  const due = row.state === 'open' ? stepDue(row, now) : null
+  if (due === null) return row
+  return due.nextAt === null ? { ...due.row, state: 'over', endedAt: due.row.endsAt } : due.row
+}
+
+async function find(runtime: Runtime, area: string, personId: string, id: string): Promise<Found | null> {
+  return await runtime.store.inArea(area, async (tx) => {
+    const kept = await getApproval(tx, id)
+    const person = kept && (await getPersonInArea(tx, personId))
+    if (!kept || !person) return null
+    const row = asOf(kept, runtime.clock.now())
+    const all = await listApprovalsOfRequest(tx, row)
+    const [run] = await listRuns(tx, { ids: [row.runId], limit: 1 })
+    const facts = await getRunFacts(tx, row.runId)
+    if (!run || !facts) return null
+    const decisionsOf = new Map<string, DecisionRow[]>()
+    for (const each of all) decisionsOf.set(each.id, await listDecisions(tx, each.id))
+    const questions = await listQuestionsAbout(tx, id)
+    const ids = [...(row.handedOverBy === null ? [] : [row.handedOverBy]), ...questions.flatMap(({ toPeople }) => toPeople ?? [])]
+    return {
+      row, person, all, decisionsOf, decisions: decisionsOf.get(id) ?? [], questions, run: await runOf(tx, run), release: facts.release.digest, valuesDeleted: facts.valuesDeleted,
+      names: (await namesOfIds(tx, { people: [...new Set(ids)] })).people,
+    }
+  }, 'inbox.approval')
+}
+
+/** Null: there is no such approval, or it is not this person's business. */
+export async function approvalView(runtime: Runtime, area: string, personId: string, id: string): Promise<ApprovalView | null> {
+  const found = await find(runtime, area, personId, id)
+  if (!found) return null
+  const { row, person, run, names } = found
+  const may = mayDecideNow(row, person)
+  const right = sightOf(may, person, row.notBy.includes(personId) || found.decisions.some((d) => d.person === personId))
+  if (right === null) return null
+  const sight: Sight = found.valuesDeleted ? 'deleted' : right
+  const shows = sight === 'shown'
+  const load = async (kept: Kept): Promise<ApprovalRequest> => (await runtime.store.load(area, kept)) as unknown as ApprovalRequest
+
+  const request = shows ? await load(row.request) : null
+  const limits = request && row.state === 'open' ? await runtime.store.inArea(area, (tx) => limitsLeft(tx, request.limits ?? [], row.caseId, runtime.clock.now()), 'inbox.limits') : []
+  const seen = request ? await dataBehind(runtime, area, row.runId, request.observationIds, person) : []
+
+  const place = found.all.findIndex((each) => each.id === row.id)
+  const earlier = place < 0 ? [] : found.all.slice(place + 1)
+  const newest = place > 0 ? found.all[0]! : null
+  const before = shows && earlier[0] ? await load(earlier[0].request) : null
+  const changes = request && before ? changesOf(before, await dataBehind(runtime, area, row.runId, before.observationIds, person), request, seen) : []
+
+  const decisionsOf = (rows: readonly DecisionRow[]): z.input<typeof Decision>[] =>
+    rows.flatMap(({ person: by, personName, answer, reason, wanted, role, at, saw }) =>
+      answer === 'yes' || answer === 'no'
+        ? [{ person: personName, isMine: by === personId, answer, reason: shows ? reason : null, wanted: shows ? (wanted as JsonObject | null) : null, role, at, saw: shows ? saw : '' }]
+        : [])
+
+  return {
+    id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
+    limits: limits.map(limitView), input: request?.input ?? {}, seen,
+    askedBy: row.rule, because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
+    peopleNeeded: row.peopleNeeded, role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
+    askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
+    replacedBy: newest?.id ?? null,
+    earlier: earlier.map((each) => ({ id: each.id, state: each.state, amount: shows ? each.amount : null, askedAt: each.askedAt, endedReason: shows ? each.endedReason : null, decisions: decisionsOf(found.decisionsOf.get(each.id) ?? []) })),
+    changes,
+    questions: found.questions.map((q) => ({
+      id: q.id, text: shows ? textOf(q.request) : '', askedBy: q.askedByName ?? '', askedAt: q.askedAt, state: q.state, to: (q.toPeople ?? []).map((one) => names[one] ?? one), role: q.role,
+      answer: shows && q.answer ? textOf(q.answer) : null, answeredBy: q.answeredBy?.name ?? null, answeredAt: q.answeredBy ? q.endedAt : null,
+    })),
+    decisions: decisionsOf(found.decisions),
+    run,
+    you: rightsOf(row, may, found.decisions.some((d) => d.person === personId && d.answer === 'yes')),
+    names: await namesOfRun(runtime, area, { release: found.release, workflow: run.workflow }),
+  }
+}
+
+function rightsOf(row: ApprovalRow, may: MayDecide, hasSaidYes: boolean): ApprovalView['you'] {
+  const isOpen = row.state === 'open'
+  const why = !isOpen ? 'closed' : !may.may ? may.why : hasSaidYes ? 'said_yes' : null
+  return {
+    may: why === null,
+    why,
+    asStandIn: may.may && may.role !== row.role,
+    mayAskBack: isOpen && may.may,
+    // who started it cannot decide it, and can still give it away
+    mayHandOver: isOpen && row.standIn !== null && row.standInAskedAt === null && (may.may || may.why === 'own' || may.why === 'wanted'),
+  }
+}
+
+/** The name of a limit is made by the gateway: `<package>/<action>/<number>/<what it counts for>`. */
+const limitView = ({ use, left, until }: LimitLeft): ApprovalView['limits'][number] => ({ name: use.counter, per: use.per, max: use.max, takes: use.amount, left, currency: use.currency, until })
+
+/** What was asked back, or answered to it: always one text, which stands in its row. */
+const textOf = (kept: Kept): string => ('inline' in kept ? String((kept.inline as { text?: Json } | null)?.text ?? '') : '')
+
+function changesOf(before: ApprovalRequest, dataBefore: readonly z.input<typeof Seen>[], now: ApprovalRequest, dataNow: readonly z.input<typeof Seen>[]): ApprovalView['changes'] {
+  const as = (part: 'input' | 'amount' | 'data', source: string | null, list: Difference[]) => list.map(({ path, ...values }) => ({ in: part, source, path, ...values }))
+  const amounts = before.amount?.value === now.amount?.value && before.amount?.currency === now.amount?.currency ? [] : [{ path: [], before: before.amount, now: now.amount }]
+  const data = dataNow.flatMap((one) => {
+    if (one.values !== 'shown') return []
+    const same = dataBefore.find((other) => other.values === 'shown' && other.source.id === one.source.id && differences(other.question as Json, one.question as Json, 1).length === 0)
+    return same ? as('data', one.source.id, differences(same.data as Json, one.data as Json)) : []
+  })
+  return [...as('amount', null, amounts), ...as('input', null, differences(before.input, now.input)), ...data].slice(0, 100)
+}

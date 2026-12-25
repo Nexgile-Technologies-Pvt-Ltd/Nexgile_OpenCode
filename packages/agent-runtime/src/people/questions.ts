@@ -3,7 +3,7 @@
  * output of the step.
  */
 import type { ObjectData } from '@nexgile/agent-spec/schema'
-import type { Json, Problem, Question, QuestionRequest, Questions } from '../contracts/index.ts'
+import type { Json, Question, QuestionRequest, Questions } from '../contracts/index.ts'
 import {
   addDecision, addNotices, addQuestion, addQuestionFile, getPersonInArea, getQuestion, listQuestionFiles, lockInboxOfRun, sha256,
   type AreaTx, type PersonInArea, type QuestionFile, type QuestionRow,
@@ -149,5 +149,5 @@ function fileName(given: string): string | null {
 
 const refusedAnswer = (problems: ReadonlyArray<AnswerProblem>): Refused => ({
   kind: 'refused',
-  problem: { code: 'answer_refused', message: 'The answer does not fit the form.', details: { problems: problems as unknown as Json } } satisfies Problem,
+  problem: { code: 'answer_refused', message: 'The answer does not fit the form.', details: { problems: problems as unknown as Json } },
 })

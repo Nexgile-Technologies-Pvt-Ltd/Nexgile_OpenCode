@@ -165,6 +165,25 @@ export async function lockApprovalsLike(tx: AreaTx, request: { runId: string; re
   return await listApprovalsById(tx, held.map(row => row.id))
 }
 
+/** Everything that a run asked for one request, the newest first: a no and what was wanted instead stand beside what is asked now. */
+export async function listApprovalsOfRequest(tx: AreaTx, request: { runId: string; requestKey: string }): Promise<ApprovalRow[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`
+    select id from approvals where area_id = ${tx.area} and run_id = ${request.runId} and request_key = ${request.requestKey} order by created_at desc, id desc limit 20`
+  return await listApprovalsById(tx, rows.map(row => row.id))
+}
+
+/** Open approvals that the same rule asked the same people for, in runs of the same workflow: those that could be decided together. */
+export async function listApprovalsAlike(tx: AreaTx, approvalId: string, limit = 200): Promise<ApprovalRow[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`
+    select a.id from approvals like_this
+      join runs its_run on its_run.area_id = like_this.area_id and its_run.id = like_this.run_id
+      join approvals a on a.area_id = like_this.area_id and a.state = 'open' and a.role = like_this.role and a.rule = like_this.rule and a.effect = like_this.effect
+      join runs r on r.area_id = a.area_id and r.id = a.run_id and r.package = its_run.package and r.workflow = its_run.workflow
+    where like_this.area_id = ${tx.area} and like_this.id = ${approvalId}
+    order by a.due_at, a.id limit ${limit}`
+  return await listApprovalsById(tx, rows.map(row => row.id))
+}
+
 /** `hold`: `no` only reads; `wait` holds the row until the transaction ends; `skip` gives null when somebody else holds it. */
 export async function getApproval(tx: AreaTx, id: string, hold: 'no' | 'wait' | 'skip' = 'no'): Promise<ApprovalRow | null> {
   const sql = sqlOf(tx)
@@ -444,6 +463,8 @@ export interface InboxQuestion {
   personId: string
   /** The roles and names under which the person can be meant. */
   who: readonly string[]
+  /** False: without what an approver asked this person back. Then `who` alone says what is meant. */
+  withAskedBack?: boolean
   kinds?: readonly InboxKind[]
   /** Only what ends before this time. */
   until?: Date
@@ -461,6 +482,7 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
   const limit = pageSize(q.limit)
   const who = JSON.stringify(q.who)
   const [untilTime, afterTime, afterId] = [q.until ?? null, q.after?.until ?? null, q.after?.id ?? '']
+  const askedBack = q.withAskedBack === false ? null : q.personId
   const approvals = q.kinds !== undefined && !q.kinds.includes('approval') ? [] : await sql<InboxEntry>`
     select 'approval' as kind, id, title, run_id as "runId", role, stand_in_role as "standIn", effect, amount, currency, created_at as "askedAt",
       case when stand_in_asked_at is null then due_at else ends_at end as until, ends_at as "endsAt", stand_in_asked_at is not null as "standInAsked",
@@ -477,7 +499,7 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
       case when stand_in_asked_at is null then due_at else ends_at end as until, ends_at as "endsAt", stand_in_asked_at is not null as "standInAsked", false as "isOwn", false as "hasSaidYes"
     from questions
     where area_id = ${tx.area} and state = 'open'
-      and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or ${q.personId} = any(to_people)
+      and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or ${askedBack}::text = any(to_people)
         or (stand_in_asked_at is not null and stand_in_role = any(array(select jsonb_array_elements_text(${who}::text::jsonb)))))
       and (${untilTime}::timestamptz is null or case when stand_in_asked_at is null then due_at else ends_at end < ${untilTime}::timestamptz)
       and (${afterTime}::timestamptz is null or (case when stand_in_asked_at is null then due_at else ends_at end, id) > (${afterTime}::timestamptz, ${afterId}))

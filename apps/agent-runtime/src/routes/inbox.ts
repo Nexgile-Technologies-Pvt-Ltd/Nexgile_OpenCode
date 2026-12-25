@@ -1,0 +1,379 @@
+/**
+ * The inbox (CNS-2): what waits for a person, one approval, one question, one result that nobody knows, and what people decide and answer.
+ *
+ * Everybody with a role in the area may call these routes, also with one that only a package knows, and each one looks what the person has to do with the thing. Who
+ * has nothing to do with it is not told that it exists. Access keys may not: people decide here.
+ *
+ * What a person sends can be right and come too late, or a rule can speak against it. That is an answer and no error: `outcome`, with the
+ * thing as it is now, so that the page shows what holds.
+ */
+import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { FORM_LIMITS, INBOX_REFUSALS, LONGEST_REASON, namesOf, type AnswerProblem, type InboxRefusal, type Refused } from '@nexgile/agent-runtime/people'
+import { countInbox, getPersonInArea, listInbox, listRuns, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
+import { z } from 'zod'
+import { readBody } from '../http/body.ts'
+import { HttpError } from '../http/errors.ts'
+import { Id, RoleName, Time } from '../http/fields.ts'
+import { route, type RouteContext } from '../http/routes.ts'
+import { alikeOf, AlikeLine } from '../inbox/alike.ts'
+import { ApprovalView, approvalView } from '../inbox/approval-view.ts'
+import { QuestionFileView, QuestionView, questionView } from '../inbox/question-view.ts'
+import { UnknownLine, unknownLines, UnknownView, unknownView } from '../inbox/unknown-view.ts'
+import { personOf } from './people.ts'
+
+const PEOPLE = { kind: 'any_role', people: true } as const
+const OPERATORS = { kind: 'roles', roles: ['operator'], people: true } as const
+const AREA = '/api/v1/areas/:area'
+/** At most so many at once: a person has to be able to read the list. */
+const MOST_TOGETHER = 50
+
+const ApprovalPath = z.object({ area: z.string(), approval: Id })
+const QuestionPath = z.object({ area: z.string(), question: Id })
+const UnknownPath = z.object({ area: z.string(), attempt: Id })
+
+/** `late`: somebody was first, or it is over. `refused`: `problem` says why. Nothing was changed then. */
+const Outcome = z.enum(['taken', 'late', 'refused'])
+const Problem = z.object({
+  code: z.enum(INBOX_REFUSALS),
+  message: z.string(),
+  /** What does not fit in an answer to a question, by its field. */
+  fields: z.array(z.object({ field: z.string(), code: z.string(), message: z.string() })).optional(),
+})
+const Said = z.string().trim().min(1).max(LONGEST_REASON)
+
+const Entry = z.object({
+  kind: z.enum(['approval', 'question']),
+  id: Id,
+  title: z.string(),
+  effect: z.enum(['reversible', 'compensated', 'final']).nullable(),
+  amount: z.object({ value: z.string(), currency: z.string() }).nullable(),
+  /** Null: the persons are asked by name, because somebody asked them back. */
+  role: z.string().nullable(),
+  /** The deadline of the role is over, and the stand-in is asked. */
+  standInAsked: z.boolean(),
+  askedAt: Time,
+  /** The list is in the order of this time: the deadline, or the last end once the stand-in is asked. */
+  until: Time,
+  /** The person started it, or wanted exactly this: another person decides. */
+  isOwn: z.boolean(),
+  /** The person said yes, and a second one is needed. */
+  hasSaidYes: z.boolean(),
+  run: Id,
+  caseKey: z.string(),
+  isTest: z.boolean(),
+})
+
+/** `2026-12-25T08:00:00.000Z~<id>`: the last entry of a page. */
+const Cursor = z.string().max(300).transform((text, ctx) => {
+  const [at = '', id = ''] = text.split('~')
+  const until = new Date(at)
+  if (!Id.safeParse(id).success || Number.isNaN(until.getTime())) {
+    ctx.addIssue({ code: 'custom', message: 'is not one that a list has given' })
+    return z.NEVER
+  }
+  return { until, id }
+})
+
+type Context = Pick<RouteContext, 'runtime' | 'area' | 'caller'>
+
+/** The person with their roles as they are now, which can be fewer than at the sign-in. */
+async function personHere({ runtime, area, caller }: Context): Promise<PersonInArea> {
+  const person = await runtime.store.inArea(area, (tx) => getPersonInArea(tx, personOf(caller).id), 'inbox.person')
+  if (!person) throw new HttpError('forbidden', 'There is no such person here any more.')
+  return person
+}
+
+const nothing = () => new HttpError('not_found', 'This does not exist here, or it is not for you.')
+
+async function approvalOf({ runtime, area, caller }: Context, id: string): Promise<ApprovalView> {
+  const view = await approvalView(runtime, area, personOf(caller).id, id)
+  if (!view) throw nothing()
+  return view
+}
+
+async function questionOf({ runtime, area, caller }: Context, id: string): Promise<QuestionView> {
+  const view = await questionView(runtime, area, personOf(caller).id, id)
+  if (!view) throw nothing()
+  return view
+}
+
+const problemOf = ({ problem: { code, message, details } }: Refused): z.input<typeof Problem> => {
+  const fields = (details as { problems?: AnswerProblem[] } | undefined)?.problems
+  return { code: code satisfies InboxRefusal, message, ...(fields ? { fields } : {}) }
+}
+
+/** What became of what a person sent, with the approval as it is now. */
+async function approvalAnswer(ctx: Context, id: string, result: { kind: 'taken' | 'late' } | Refused) {
+  // who may not see it gets no word about it
+  const approval = await approvalOf(ctx, id)
+  return { outcome: result.kind, problem: result.kind === 'refused' ? problemOf(result) : null, approval }
+}
+
+const ApprovalAnswer = z.object({ outcome: Outcome, problem: Problem.nullable(), approval: ApprovalView })
+
+export const inboxRoutes = [
+  route({
+    id: 'inbox.list',
+    method: 'GET',
+    path: `${AREA}/inbox`,
+    who: PEOPLE,
+    summary: 'What waits for the person who asks, the next deadline first. `for`: `me` for what names the person, `role` for what waits for one of their roles.',
+    query: z.object({
+      for: z.enum(['me', 'role']).optional(),
+      /** One of the person's roles alone. */
+      role: RoleName.optional(),
+      kind: z.enum(['approval', 'question']).optional(),
+      /** Only what ends before this time. */
+      until: z.iso.datetime().transform((text) => new Date(text)).optional(),
+      /** `next` of the page before. */
+      after: Cursor.optional(),
+      limit: z.coerce.number().int().min(1).max(100).default(50),
+    }),
+    answer: z.object({ entries: z.array(Entry), next: z.string().nullable(), roles: z.array(z.string()) }),
+    async handle(ctx) {
+      const { runtime, area, query } = ctx
+      const person = await personHere(ctx)
+      const names = namesOf(person).filter((name) => {
+        const isPerson = name.startsWith('person:')
+        return query.role !== undefined ? name === query.role : query.for === 'me' ? isPerson : query.for === 'role' ? !isPerson : true
+      })
+      const withAskedBack = query.for !== 'role' && query.role === undefined
+      return await runtime.store.inArea(area, async (tx) => {
+        const entries = await listInbox(tx, { personId: person.id, who: names, withAskedBack, ...(query.kind ? { kinds: [query.kind] } : {}), until: query.until, after: query.after, limit: query.limit })
+        const runs = new Map((await listRuns(tx, { ids: [...new Set(entries.map(({ runId }) => runId))], limit: 200 })).map((run) => [run.id, run]))
+        const last = entries.length === query.limit ? entries.at(-1) : undefined
+        return {
+          entries: entries.map((entry) => ({ ...entryView(entry), caseKey: runs.get(entry.runId)?.caseKey ?? '', isTest: runs.get(entry.runId)?.isTest ?? false })),
+          next: last ? `${last.until.toISOString()}~${last.id}` : null,
+          roles: person.roles,
+        }
+      }, 'inbox.list')
+    },
+  }),
+  route({
+    id: 'inbox.count',
+    method: 'GET',
+    path: `${AREA}/inbox/count`,
+    who: PEOPLE,
+    summary: 'How many approvals and questions wait for the person who asks (1,000 at most), and for operators and auditors how many results nobody knows (100 at most).',
+    answer: z.object({ waiting: z.int(), unknown: z.int() }),
+    async handle(ctx) {
+      const { runtime, area } = ctx
+      const person = await personHere(ctx)
+      const waiting = await runtime.store.inArea(area, (tx) => countInbox(tx, { personId: person.id, who: namesOf(person) }), 'inbox.count')
+      const looks = person.roles.includes('operator') || person.roles.includes('auditor')
+      return { waiting, unknown: looks ? (await unknownLines(runtime, area)).length : 0 }
+    },
+  }),
+
+  route({
+    id: 'approvals.get',
+    method: 'GET',
+    path: `${AREA}/approvals/:approval`,
+    who: PEOPLE,
+    summary: 'One approval: what will happen, the limits, the data behind it, what changed since the request before, what people said, and what the person who asks may do.',
+    params: ApprovalPath,
+    answer: ApprovalView,
+    handle: (ctx) => approvalOf(ctx, ctx.params.approval),
+  }),
+  route({
+    id: 'approvals.decide',
+    method: 'POST',
+    path: `${AREA}/approvals/:approval/decide`,
+    who: PEOPLE,
+    summary: 'Says yes to exactly what is shown, or no with a reason. It cannot be taken back. The same answer a second time changes nothing.',
+    params: ApprovalPath,
+    body: z.strictObject({
+      answer: z.enum(['yes', 'no']),
+      reason: z.string().nullable().default(null),
+      /** With a no: the input that the person wants instead. The run may ask for it anew. */
+      wanted: z.record(z.string(), z.unknown()).nullable().default(null),
+    }),
+    answer: ApprovalAnswer,
+    async handle(ctx) {
+      const { runtime, area, params, body, caller } = ctx
+      const result = await runtime.approvals.decide({ areaId: area, approvalId: params.approval, person: personOf(caller).id, answer: body.answer, reason: body.reason, wanted: body.wanted as JsonObject | null })
+      return await approvalAnswer(ctx, params.approval, result)
+    },
+  }),
+  route({
+    id: 'approvals.ask_back',
+    method: 'POST',
+    path: `${AREA}/approvals/:approval/ask-back`,
+    who: PEOPLE,
+    summary: 'Asks the person who started the run, or the operators, before the decision. The clock goes on.',
+    params: ApprovalPath,
+    body: z.strictObject({ question: z.string() }),
+    answer: ApprovalAnswer,
+    async handle(ctx) {
+      const { runtime, area, params, body, caller } = ctx
+      return await approvalAnswer(ctx, params.approval, await runtime.approvals.askBack({ areaId: area, approvalId: params.approval, person: personOf(caller).id, question: body.question }))
+    },
+  }),
+  route({
+    id: 'approvals.hand_over',
+    method: 'POST',
+    path: `${AREA}/approvals/:approval/hand-over`,
+    who: PEOPLE,
+    summary: 'Gives it to the stand-in before the deadline. The last end stays.',
+    params: ApprovalPath,
+    answer: ApprovalAnswer,
+    async handle(ctx) {
+      const { runtime, area, params, caller } = ctx
+      return await approvalAnswer(ctx, params.approval, await runtime.approvals.handOver({ areaId: area, approvalId: params.approval, person: personOf(caller).id }))
+    },
+  }),
+  route({
+    id: 'approvals.alike',
+    method: 'GET',
+    path: `${AREA}/approvals/:approval/alike`,
+    who: PEOPLE,
+    summary: 'The approvals that the person can decide together with this one, itself included. Only when the package allows it, and says why.',
+    params: ApprovalPath,
+    answer: z.object({ reason: z.string().nullable(), approvals: z.array(AlikeLine) }),
+    async handle(ctx) {
+      const { reason, approvals } = await alikeOf(ctx.runtime, ctx.area, await personHere(ctx), ctx.params.approval, MOST_TOGETHER)
+      return { reason, approvals }
+    },
+  }),
+  route({
+    id: 'approvals.decide_together',
+    method: 'POST',
+    path: `${AREA}/approvals/decide-together`,
+    who: PEOPLE,
+    summary: 'One answer for several approvals of a list from `approvals.alike`. Each is decided by itself, so one that somebody was faster with does not hold up the others.',
+    body: z.strictObject({
+      approvals: z.array(Id).min(1).max(MOST_TOGETHER).refine((ids) => new Set(ids).size === ids.length, 'names one twice'),
+      answer: z.enum(['yes', 'no']),
+      reason: z.string().nullable().default(null),
+    }),
+    answer: z.object({ results: z.array(z.object({ id: Id, outcome: z.enum([...Outcome.options, 'not_together']), problem: Problem.nullable() })) }),
+    async handle(ctx) {
+      const { runtime, area, body, caller } = ctx
+      const person = personOf(caller).id
+      const { approvals: together } = await alikeOf(runtime, area, await personHere(ctx), body.approvals[0]!, MOST_TOGETHER)
+      const results: Array<{ id: string; outcome: z.input<typeof Outcome> | 'not_together'; problem: z.input<typeof Problem> | null }> = []
+      for (const id of body.approvals) {
+        if (!together.some((one) => one.id === id)) {
+          // decided since the page was read, or never one of the list
+          const view = await approvalView(runtime, area, person, id)
+          results.push({ id, outcome: view !== null && view.state !== 'open' ? 'late' : 'not_together', problem: null })
+          continue
+        }
+        const result = await runtime.approvals.decide({ areaId: area, approvalId: id, person, answer: body.answer, reason: body.reason })
+        results.push({ id, outcome: result.kind, problem: result.kind === 'refused' ? problemOf(result) : null })
+      }
+      return { results }
+    },
+  }),
+
+  route({
+    id: 'questions.get',
+    method: 'GET',
+    path: `${AREA}/questions/:question`,
+    who: PEOPLE,
+    summary: 'One question: its text, its form, its answer when there is one, and whether the person who asks may answer.',
+    params: QuestionPath,
+    answer: QuestionView,
+    handle: (ctx) => questionOf(ctx, ctx.params.question),
+  }),
+  route({
+    id: 'questions.answer',
+    method: 'POST',
+    path: `${AREA}/questions/:question/answer`,
+    who: PEOPLE,
+    summary: 'Answers. The first answer that fits the form counts; what does not fit is said for each field, and the question stays open.',
+    params: QuestionPath,
+    body: z.strictObject({ answer: z.record(z.string(), z.unknown()) }),
+    answer: z.object({ outcome: Outcome, problem: Problem.nullable(), question: QuestionView }),
+    async handle(ctx) {
+      const { runtime, area, params, body, caller } = ctx
+      const result = await runtime.questions.answer({ areaId: area, questionId: params.question, person: personOf(caller).id, answer: body.answer as JsonObject })
+      return { outcome: result.kind, problem: result.kind === 'refused' ? problemOf(result) : null, question: await questionOf(ctx, params.question) }
+    },
+  }),
+  route({
+    id: 'questions.add_file',
+    method: 'POST',
+    path: `${AREA}/questions/:question/files`,
+    who: PEOPLE,
+    summary: 'Keeps a file for a field of the form. The body is the file itself. The answer to the question names it by the id that comes back.',
+    params: QuestionPath,
+    query: z.object({ field: z.string().min(1).max(200), name: z.string().min(1).max(1000) }),
+    answer: z.object({ outcome: Outcome, problem: Problem.nullable(), file: QuestionFileView.nullable() }),
+    async handle(ctx) {
+      const { runtime, area, params, query, caller, request } = ctx
+      // whoever has nothing to do with it does not send 50 MB first
+      await questionOf(ctx, params.question)
+      const bytes = await readBody(request, FORM_LIMITS.fileBytes)
+      const type = request.headers.get('content-type') ?? ''
+      const result = await runtime.questions.addFile({ areaId: area, questionId: params.question, person: personOf(caller).id, ...query, type, bytes })
+      return { outcome: result.kind, problem: result.kind === 'refused' ? problemOf(result) : null, file: result.kind === 'taken' ? result.file : null }
+    },
+  }),
+
+  route({
+    id: 'unknown_results.list',
+    method: 'GET',
+    path: `${AREA}/unknown-results`,
+    who: { kind: 'roles', roles: ['operator', 'auditor'], people: true },
+    summary: 'What was sent to a business system and nobody knows whether it happened, and what was seen later and does not fit. The oldest first, 100 of each at most.',
+    answer: z.object({ results: z.array(UnknownLine) }),
+    handle: async ({ runtime, area }) => ({ results: await unknownLines(runtime, area) }),
+  }),
+  route({
+    id: 'unknown_results.get',
+    method: 'GET',
+    path: `${AREA}/unknown-results/:attempt`,
+    who: { kind: 'roles', roles: ['operator', 'auditor'], people: true },
+    summary: 'One of them: what was sent, what the system said when it was last asked, and who has looked.',
+    params: UnknownPath,
+    answer: UnknownView,
+    handle: (ctx) => unknownOf(ctx, ctx.params.attempt),
+  }),
+  route({
+    id: 'unknown_results.answer',
+    method: 'POST',
+    path: `${AREA}/unknown-results/:attempt/answer`,
+    who: OPERATORS,
+    summary: 'Says what a person saw in the business system. `cannot_tell` settles nothing: it stands in the record, and the system is asked again.',
+    params: UnknownPath,
+    body: z.strictObject({ saw: z.enum(['happened', 'not_happened', 'cannot_tell']), where: z.string().trim().min(1, 'say where you looked').max(200), words: Said }),
+    answer: z.object({ outcome: z.enum(['taken', 'late']), result: UnknownView }),
+    async handle(ctx) {
+      const { runtime, area, params, body, caller } = ctx
+      // also: it exists, and it is one for people
+      await unknownOf(ctx, params.attempt)
+      const { saw, ...words } = body
+      const said = { person: personOf(caller).id, ...words }
+      const isTaken = saw === 'cannot_tell' ? (await runtime.ledger.cannotTell(area, params.attempt, said)) !== null : (await runtime.ledger.answer(area, params.attempt, { ...said, saw })).kind === 'settled'
+      return { outcome: isTaken ? ('taken' as const) : ('late' as const), result: await unknownOf(ctx, params.attempt) }
+    },
+  }),
+  route({
+    id: 'unknown_results.note',
+    method: 'POST',
+    path: `${AREA}/unknown-results/:attempt/note`,
+    who: OPERATORS,
+    summary: 'Takes note of something that was seen later and does not fit. It leaves the list, and stays in the record.',
+    params: UnknownPath,
+    answer: z.object({ outcome: z.enum(['taken', 'late']), result: UnknownView }),
+    async handle(ctx) {
+      const { runtime, area, params, caller } = ctx
+      await unknownOf(ctx, params.attempt)
+      const isTaken = await runtime.ledger.noted(area, params.attempt, personOf(caller).id)
+      return { outcome: isTaken ? ('taken' as const) : ('late' as const), result: await unknownOf(ctx, params.attempt) }
+    },
+  }),
+]
+
+async function unknownOf(ctx: Context, id: string): Promise<UnknownView> {
+  const { roles } = await personHere(ctx)
+  const view = await unknownView(ctx.runtime, ctx.area, id, roles.includes('operator'))
+  if (!view) throw nothing()
+  return view
+}
+
+const entryView = ({ kind, id, title, effect, amount, currency, role, standInAsked, askedAt, until, isOwn, hasSaidYes, runId }: InboxEntry) => ({
+  kind, id, title, effect, amount: amount === null ? null : { value: amount, currency: currency ?? '' }, role, standInAsked, askedAt, until, isOwn, hasSaidYes, run: runId,
+})

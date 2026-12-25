@@ -7,15 +7,14 @@
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
 import { exportRecords, personalFieldsOf, verifyRecord, withoutPersonal } from '@nexgile/agent-runtime/record'
 import { getRunFacts, listRuns, listWaitsFor, namesOfIds, ROLES, searchRuns, type AreaTx, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Id, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
-import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
 import { maySeeValues } from '../runs/may-see.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
+import { packageOf } from '../runs/packages.ts'
 import { hasDecisionRecord } from './decision.ts'
 
 const STATES = ['queued', 'running', 'waiting', 'paused', 'done', 'failed', 'canceled', 'overdue'] as const
@@ -38,16 +37,6 @@ const Run = z.object({
   /** Whom it waits for now. `role`: whoever has it; `people`: these persons. */
   waitsFor: z.array(z.object({ about: z.enum(['approval', 'question']), id: Id, role: z.string().nullable(), people: z.array(z.string()), since: Time, until: Time })),
 })
-
-/** For its names alone: a run is shown without them when the store of the files is away. */
-async function packageOf({ releases, log }: Runtime, area: string, digest: string): Promise<AgentPackage | null> {
-  try {
-    return await releases.load(area, digest)
-  } catch (err) {
-    log.warn('run_shown_without_names', { area, ...errorWords(err) })
-    return null
-  }
-}
 
 /** Runs with the names of those who started them and of those they wait for. */
 async function described(tx: AreaTx, runs: readonly RunSummary[]): Promise<Array<z.input<typeof Run>>> {

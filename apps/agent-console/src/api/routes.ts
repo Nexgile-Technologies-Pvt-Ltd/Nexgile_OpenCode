@@ -896,6 +896,1148 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
+  /** What waits for the person who asks, the next deadline first. `for`: `me` for what names the person, `role` for what waits for one of their roles. */
+  'inbox.list': {
+    params: {
+      area: string
+    }
+    query: {
+      for?: "me" | "role"
+      role?: string
+      kind?: "approval" | "question"
+      until?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      entries: Array<{
+        kind: "approval" | "question"
+        id: string
+        title: string
+        effect: "reversible" | "compensated" | "final" | null
+        amount: {
+          value: string
+          currency: string
+        } | null
+        role: string | null
+        standInAsked: boolean
+        askedAt: string
+        until: string
+        isOwn: boolean
+        hasSaidYes: boolean
+        run: string
+        caseKey: string
+        isTest: boolean
+      }>
+      next: string | null
+      roles: Array<string>
+    }
+  }
+  /** How many approvals and questions wait for the person who asks (1,000 at most), and for operators and auditors how many results nobody knows (100 at most). */
+  'inbox.count': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      waiting: number
+      unknown: number
+    }
+  }
+  /** One approval: what will happen, the limits, the data behind it, what changed since the request before, what people said, and what the person who asks may do. */
+  'approvals.get': {
+    params: {
+      area: string
+      approval: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+      values: "shown" | "not_yet" | "no_right" | "deleted"
+      title: string
+      action: string
+      takesBack: boolean
+      effect: "reversible" | "compensated" | "final"
+      amount: {
+        value: string
+        currency: string
+      } | null
+      limits: Array<{
+        name: string
+        per: string
+        max: string
+        takes: string
+        left: string
+        currency: string | null
+        until: string | null
+      }>
+      input: Record<string, unknown>
+      seen: Array<{
+        receipt: string
+        source: {
+          kind: "read" | "action" | "unknown"
+          id: string
+        }
+        at: string | null
+        forPerson: string | null
+        values: "shown" | "other_person" | "deleted" | "too_large" | "not_here"
+        question: unknown
+        data: unknown
+      }>
+      askedBy: string
+      because: string | null
+      ownAllowed: string | null
+      together: string | null
+      peopleNeeded: number
+      role: string
+      standIn: string | null
+      standInAskedAt: string | null
+      handedOverBy: string | null
+      askedAt: string
+      until: string
+      endsAt: string
+      endedAt: string | null
+      endedReason: string | null
+      replacedBy: string | null
+      earlier: Array<{
+        id: string
+        state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+        amount: {
+          value: string
+          currency: string
+        } | null
+        askedAt: string
+        endedReason: string | null
+        decisions: Array<{
+          person: string
+          isMine: boolean
+          answer: "yes" | "no"
+          reason: string | null
+          wanted: Record<string, unknown> | null
+          role: string | null
+          at: string
+          saw: string
+        }>
+      }>
+      changes: Array<{
+        in: "input" | "amount" | "data"
+        source: string | null
+        path: Array<string>
+        before?: unknown
+        now?: unknown
+      }>
+      questions: Array<{
+        id: string
+        text: string
+        askedBy: string
+        askedAt: string
+        state: "open" | "answered" | "over" | "withdrawn"
+        to: Array<string>
+        role: string | null
+        answer: string | null
+        answeredBy: string | null
+        answeredAt: string | null
+      }>
+      decisions: Array<{
+        person: string
+        isMine: boolean
+        answer: "yes" | "no"
+        reason: string | null
+        wanted: Record<string, unknown> | null
+        role: string | null
+        at: string
+        saw: string
+      }>
+      run: {
+        id: string
+        caseKey: string
+        package: string
+        workflow: string
+        isTest: boolean
+        createdAt: string
+        startedBy: {
+          kind: "person" | "api" | "schedule" | "event" | "workflow"
+          id: string
+          name: string | null
+        }
+      }
+      you: {
+        may: boolean
+        why: "closed" | "said_yes" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | null
+        asStandIn: boolean
+        mayAskBack: boolean
+        mayHandOver: boolean
+      }
+      names: {
+        workflows: Record<string, string>
+        steps: Record<string, {
+          title: string
+          kind: string
+          parent: string | null
+          branch?: string
+        }>
+        tools: Record<string, string>
+        rules: Record<string, {
+          title: string
+          notes: Record<string, string>
+        }>
+        agents: Record<string, string>
+      }
+    }
+  }
+  /** Says yes to exactly what is shown, or no with a reason. It cannot be taken back. The same answer a second time changes nothing. */
+  'approvals.decide': {
+    params: {
+      area: string
+      approval: string
+    }
+    query: undefined
+    body: {
+      answer: "yes" | "no"
+      reason?: string | null
+      wanted?: Record<string, unknown> | null
+    }
+    answer: {
+      outcome: "taken" | "late" | "refused"
+      problem: {
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_name" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        message: string
+        fields?: Array<{
+          field: string
+          code: string
+          message: string
+        }>
+      } | null
+      approval: {
+        id: string
+        state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+        values: "shown" | "not_yet" | "no_right" | "deleted"
+        title: string
+        action: string
+        takesBack: boolean
+        effect: "reversible" | "compensated" | "final"
+        amount: {
+          value: string
+          currency: string
+        } | null
+        limits: Array<{
+          name: string
+          per: string
+          max: string
+          takes: string
+          left: string
+          currency: string | null
+          until: string | null
+        }>
+        input: Record<string, unknown>
+        seen: Array<{
+          receipt: string
+          source: {
+            kind: "read" | "action" | "unknown"
+            id: string
+          }
+          at: string | null
+          forPerson: string | null
+          values: "shown" | "other_person" | "deleted" | "too_large" | "not_here"
+          question: unknown
+          data: unknown
+        }>
+        askedBy: string
+        because: string | null
+        ownAllowed: string | null
+        together: string | null
+        peopleNeeded: number
+        role: string
+        standIn: string | null
+        standInAskedAt: string | null
+        handedOverBy: string | null
+        askedAt: string
+        until: string
+        endsAt: string
+        endedAt: string | null
+        endedReason: string | null
+        replacedBy: string | null
+        earlier: Array<{
+          id: string
+          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          amount: {
+            value: string
+            currency: string
+          } | null
+          askedAt: string
+          endedReason: string | null
+          decisions: Array<{
+            person: string
+            isMine: boolean
+            answer: "yes" | "no"
+            reason: string | null
+            wanted: Record<string, unknown> | null
+            role: string | null
+            at: string
+            saw: string
+          }>
+        }>
+        changes: Array<{
+          in: "input" | "amount" | "data"
+          source: string | null
+          path: Array<string>
+          before?: unknown
+          now?: unknown
+        }>
+        questions: Array<{
+          id: string
+          text: string
+          askedBy: string
+          askedAt: string
+          state: "open" | "answered" | "over" | "withdrawn"
+          to: Array<string>
+          role: string | null
+          answer: string | null
+          answeredBy: string | null
+          answeredAt: string | null
+        }>
+        decisions: Array<{
+          person: string
+          isMine: boolean
+          answer: "yes" | "no"
+          reason: string | null
+          wanted: Record<string, unknown> | null
+          role: string | null
+          at: string
+          saw: string
+        }>
+        run: {
+          id: string
+          caseKey: string
+          package: string
+          workflow: string
+          isTest: boolean
+          createdAt: string
+          startedBy: {
+            kind: "person" | "api" | "schedule" | "event" | "workflow"
+            id: string
+            name: string | null
+          }
+        }
+        you: {
+          may: boolean
+          why: "closed" | "said_yes" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | null
+          asStandIn: boolean
+          mayAskBack: boolean
+          mayHandOver: boolean
+        }
+        names: {
+          workflows: Record<string, string>
+          steps: Record<string, {
+            title: string
+            kind: string
+            parent: string | null
+            branch?: string
+          }>
+          tools: Record<string, string>
+          rules: Record<string, {
+            title: string
+            notes: Record<string, string>
+          }>
+          agents: Record<string, string>
+        }
+      }
+    }
+  }
+  /** Asks the person who started the run, or the operators, before the decision. The clock goes on. */
+  'approvals.ask_back': {
+    params: {
+      area: string
+      approval: string
+    }
+    query: undefined
+    body: {
+      question: string
+    }
+    answer: {
+      outcome: "taken" | "late" | "refused"
+      problem: {
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_name" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        message: string
+        fields?: Array<{
+          field: string
+          code: string
+          message: string
+        }>
+      } | null
+      approval: {
+        id: string
+        state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+        values: "shown" | "not_yet" | "no_right" | "deleted"
+        title: string
+        action: string
+        takesBack: boolean
+        effect: "reversible" | "compensated" | "final"
+        amount: {
+          value: string
+          currency: string
+        } | null
+        limits: Array<{
+          name: string
+          per: string
+          max: string
+          takes: string
+          left: string
+          currency: string | null
+          until: string | null
+        }>
+        input: Record<string, unknown>
+        seen: Array<{
+          receipt: string
+          source: {
+            kind: "read" | "action" | "unknown"
+            id: string
+          }
+          at: string | null
+          forPerson: string | null
+          values: "shown" | "other_person" | "deleted" | "too_large" | "not_here"
+          question: unknown
+          data: unknown
+        }>
+        askedBy: string
+        because: string | null
+        ownAllowed: string | null
+        together: string | null
+        peopleNeeded: number
+        role: string
+        standIn: string | null
+        standInAskedAt: string | null
+        handedOverBy: string | null
+        askedAt: string
+        until: string
+        endsAt: string
+        endedAt: string | null
+        endedReason: string | null
+        replacedBy: string | null
+        earlier: Array<{
+          id: string
+          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          amount: {
+            value: string
+            currency: string
+          } | null
+          askedAt: string
+          endedReason: string | null
+          decisions: Array<{
+            person: string
+            isMine: boolean
+            answer: "yes" | "no"
+            reason: string | null
+            wanted: Record<string, unknown> | null
+            role: string | null
+            at: string
+            saw: string
+          }>
+        }>
+        changes: Array<{
+          in: "input" | "amount" | "data"
+          source: string | null
+          path: Array<string>
+          before?: unknown
+          now?: unknown
+        }>
+        questions: Array<{
+          id: string
+          text: string
+          askedBy: string
+          askedAt: string
+          state: "open" | "answered" | "over" | "withdrawn"
+          to: Array<string>
+          role: string | null
+          answer: string | null
+          answeredBy: string | null
+          answeredAt: string | null
+        }>
+        decisions: Array<{
+          person: string
+          isMine: boolean
+          answer: "yes" | "no"
+          reason: string | null
+          wanted: Record<string, unknown> | null
+          role: string | null
+          at: string
+          saw: string
+        }>
+        run: {
+          id: string
+          caseKey: string
+          package: string
+          workflow: string
+          isTest: boolean
+          createdAt: string
+          startedBy: {
+            kind: "person" | "api" | "schedule" | "event" | "workflow"
+            id: string
+            name: string | null
+          }
+        }
+        you: {
+          may: boolean
+          why: "closed" | "said_yes" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | null
+          asStandIn: boolean
+          mayAskBack: boolean
+          mayHandOver: boolean
+        }
+        names: {
+          workflows: Record<string, string>
+          steps: Record<string, {
+            title: string
+            kind: string
+            parent: string | null
+            branch?: string
+          }>
+          tools: Record<string, string>
+          rules: Record<string, {
+            title: string
+            notes: Record<string, string>
+          }>
+          agents: Record<string, string>
+        }
+      }
+    }
+  }
+  /** Gives it to the stand-in before the deadline. The last end stays. */
+  'approvals.hand_over': {
+    params: {
+      area: string
+      approval: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      outcome: "taken" | "late" | "refused"
+      problem: {
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_name" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        message: string
+        fields?: Array<{
+          field: string
+          code: string
+          message: string
+        }>
+      } | null
+      approval: {
+        id: string
+        state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+        values: "shown" | "not_yet" | "no_right" | "deleted"
+        title: string
+        action: string
+        takesBack: boolean
+        effect: "reversible" | "compensated" | "final"
+        amount: {
+          value: string
+          currency: string
+        } | null
+        limits: Array<{
+          name: string
+          per: string
+          max: string
+          takes: string
+          left: string
+          currency: string | null
+          until: string | null
+        }>
+        input: Record<string, unknown>
+        seen: Array<{
+          receipt: string
+          source: {
+            kind: "read" | "action" | "unknown"
+            id: string
+          }
+          at: string | null
+          forPerson: string | null
+          values: "shown" | "other_person" | "deleted" | "too_large" | "not_here"
+          question: unknown
+          data: unknown
+        }>
+        askedBy: string
+        because: string | null
+        ownAllowed: string | null
+        together: string | null
+        peopleNeeded: number
+        role: string
+        standIn: string | null
+        standInAskedAt: string | null
+        handedOverBy: string | null
+        askedAt: string
+        until: string
+        endsAt: string
+        endedAt: string | null
+        endedReason: string | null
+        replacedBy: string | null
+        earlier: Array<{
+          id: string
+          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          amount: {
+            value: string
+            currency: string
+          } | null
+          askedAt: string
+          endedReason: string | null
+          decisions: Array<{
+            person: string
+            isMine: boolean
+            answer: "yes" | "no"
+            reason: string | null
+            wanted: Record<string, unknown> | null
+            role: string | null
+            at: string
+            saw: string
+          }>
+        }>
+        changes: Array<{
+          in: "input" | "amount" | "data"
+          source: string | null
+          path: Array<string>
+          before?: unknown
+          now?: unknown
+        }>
+        questions: Array<{
+          id: string
+          text: string
+          askedBy: string
+          askedAt: string
+          state: "open" | "answered" | "over" | "withdrawn"
+          to: Array<string>
+          role: string | null
+          answer: string | null
+          answeredBy: string | null
+          answeredAt: string | null
+        }>
+        decisions: Array<{
+          person: string
+          isMine: boolean
+          answer: "yes" | "no"
+          reason: string | null
+          wanted: Record<string, unknown> | null
+          role: string | null
+          at: string
+          saw: string
+        }>
+        run: {
+          id: string
+          caseKey: string
+          package: string
+          workflow: string
+          isTest: boolean
+          createdAt: string
+          startedBy: {
+            kind: "person" | "api" | "schedule" | "event" | "workflow"
+            id: string
+            name: string | null
+          }
+        }
+        you: {
+          may: boolean
+          why: "closed" | "said_yes" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | null
+          asStandIn: boolean
+          mayAskBack: boolean
+          mayHandOver: boolean
+        }
+        names: {
+          workflows: Record<string, string>
+          steps: Record<string, {
+            title: string
+            kind: string
+            parent: string | null
+            branch?: string
+          }>
+          tools: Record<string, string>
+          rules: Record<string, {
+            title: string
+            notes: Record<string, string>
+          }>
+          agents: Record<string, string>
+        }
+      }
+    }
+  }
+  /** The approvals that the person can decide together with this one, itself included. Only when the package allows it, and says why. */
+  'approvals.alike': {
+    params: {
+      area: string
+      approval: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      reason: string | null
+      approvals: Array<{
+        id: string
+        title: string
+        amount: {
+          value: string
+          currency: string
+        } | null
+        input: Record<string, unknown>
+        until: string
+        run: string
+        caseKey: string
+      }>
+    }
+  }
+  /** One answer for several approvals of a list from `approvals.alike`. Each is decided by itself, so one that somebody was faster with does not hold up the others. */
+  'approvals.decide_together': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      approvals: Array<string>
+      answer: "yes" | "no"
+      reason?: string | null
+    }
+    answer: {
+      results: Array<{
+        id: string
+        outcome: "taken" | "late" | "refused" | "not_together"
+        problem: {
+          code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_name" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+          message: string
+          fields?: Array<{
+            field: string
+            code: string
+            message: string
+          }>
+        } | null
+      }>
+    }
+  }
+  /** One question: its text, its form, its answer when there is one, and whether the person who asks may answer. */
+  'questions.get': {
+    params: {
+      area: string
+      question: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      state: "open" | "answered" | "over" | "withdrawn"
+      values: "shown" | "not_yet" | "no_right" | "deleted"
+      title: string
+      text: string
+      form: Record<string, unknown>
+      answer: unknown
+      answeredBy: string | null
+      files: Array<{
+        id: string
+        field: string
+        name: string
+        type: string
+        size: number
+        addedAt: string
+      }>
+      role: string | null
+      standIn: string | null
+      standInAskedAt: string | null
+      to: Array<string>
+      about: {
+        approval: string
+        title: string
+        askedBy: string
+      } | null
+      askedAt: string
+      until: string
+      endsAt: string
+      endedAt: string | null
+      run: {
+        id: string
+        caseKey: string
+        package: string
+        workflow: string
+        isTest: boolean
+        createdAt: string
+        startedBy: {
+          kind: "person" | "api" | "schedule" | "event" | "workflow"
+          id: string
+          name: string | null
+        }
+      }
+      you: {
+        may: boolean
+        why: "closed" | "not_here" | "not_asked" | "not_yet" | null
+        asStandIn: boolean
+      }
+    }
+  }
+  /** Answers. The first answer that fits the form counts; what does not fit is said for each field, and the question stays open. */
+  'questions.answer': {
+    params: {
+      area: string
+      question: string
+    }
+    query: undefined
+    body: {
+      answer: Record<string, unknown>
+    }
+    answer: {
+      outcome: "taken" | "late" | "refused"
+      problem: {
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_name" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        message: string
+        fields?: Array<{
+          field: string
+          code: string
+          message: string
+        }>
+      } | null
+      question: {
+        id: string
+        state: "open" | "answered" | "over" | "withdrawn"
+        values: "shown" | "not_yet" | "no_right" | "deleted"
+        title: string
+        text: string
+        form: Record<string, unknown>
+        answer: unknown
+        answeredBy: string | null
+        files: Array<{
+          id: string
+          field: string
+          name: string
+          type: string
+          size: number
+          addedAt: string
+        }>
+        role: string | null
+        standIn: string | null
+        standInAskedAt: string | null
+        to: Array<string>
+        about: {
+          approval: string
+          title: string
+          askedBy: string
+        } | null
+        askedAt: string
+        until: string
+        endsAt: string
+        endedAt: string | null
+        run: {
+          id: string
+          caseKey: string
+          package: string
+          workflow: string
+          isTest: boolean
+          createdAt: string
+          startedBy: {
+            kind: "person" | "api" | "schedule" | "event" | "workflow"
+            id: string
+            name: string | null
+          }
+        }
+        you: {
+          may: boolean
+          why: "closed" | "not_here" | "not_asked" | "not_yet" | null
+          asStandIn: boolean
+        }
+      }
+    }
+  }
+  /** Keeps a file for a field of the form. The body is the file itself. The answer to the question names it by the id that comes back. */
+  'questions.add_file': {
+    params: {
+      area: string
+      question: string
+    }
+    query: {
+      field: string
+      name: string
+    }
+    body: undefined
+    answer: {
+      outcome: "taken" | "late" | "refused"
+      problem: {
+        code: "not_found" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "reason_missing" | "question_missing" | "too_long" | "bad_character" | "wanted_with_yes" | "wanted_unusable" | "said_before" | "too_many_questions" | "no_stand_in" | "answer_refused" | "unknown_field" | "file_empty" | "file_too_large" | "file_name" | "changed" | "used_before" | "said_no" | "nobody_answered" | "withdrawn" | "stopped"
+        message: string
+        fields?: Array<{
+          field: string
+          code: string
+          message: string
+        }>
+      } | null
+      file: {
+        id: string
+        field: string
+        name: string
+        type: string
+        size: number
+        addedAt: string
+      } | null
+    }
+  }
+  /** What was sent to a business system and nobody knows whether it happened, and what was seen later and does not fit. The oldest first, 100 of each at most. */
+  'unknown_results.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      results: Array<{
+        id: string
+        kind: "unknown" | "happened_after_all" | "did_not_happen" | "more_than_once"
+        action: string
+        since: string
+        run: string
+        caseKey: string
+      }>
+    }
+  }
+  /** One of them: what was sent, what the system said when it was last asked, and who has looked. */
+  'unknown_results.get': {
+    params: {
+      area: string
+      attempt: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      state: "claimed" | "sent" | "done" | "failed" | "unknown"
+      action: string
+      values: "shown" | "deleted"
+      input: Record<string, unknown>
+      key: Array<string>
+      sentKey: string | null
+      sentAt: string | null
+      sent: number
+      system: {
+        code: string
+        message: string
+        at: string | null
+        nextAt: string | null
+        saidDone: boolean
+      }
+      looks: Array<{
+        person: string
+        at: string
+        where: string
+        words: string
+      }>
+      answered: {
+        person: string
+        saw: string
+        at: string
+      } | null
+      contradiction: {
+        kind: "happened_after_all" | "did_not_happen" | "more_than_once"
+        message: string
+        at: string
+        times: number
+        isNoted: boolean
+      } | null
+      step: string
+      run: {
+        id: string
+        caseKey: string
+        package: string
+        workflow: string
+        isTest: boolean
+        createdAt: string
+        startedBy: {
+          kind: "person" | "api" | "schedule" | "event" | "workflow"
+          id: string
+          name: string | null
+        }
+        state: string
+      }
+      you: {
+        mayAnswer: boolean
+        mayNote: boolean
+      }
+      names: {
+        workflows: Record<string, string>
+        steps: Record<string, {
+          title: string
+          kind: string
+          parent: string | null
+          branch?: string
+        }>
+        tools: Record<string, string>
+        rules: Record<string, {
+          title: string
+          notes: Record<string, string>
+        }>
+        agents: Record<string, string>
+      }
+    }
+  }
+  /** Says what a person saw in the business system. `cannot_tell` settles nothing: it stands in the record, and the system is asked again. */
+  'unknown_results.answer': {
+    params: {
+      area: string
+      attempt: string
+    }
+    query: undefined
+    body: {
+      saw: "happened" | "not_happened" | "cannot_tell"
+      where: string
+      words: string
+    }
+    answer: {
+      outcome: "taken" | "late"
+      result: {
+        id: string
+        state: "claimed" | "sent" | "done" | "failed" | "unknown"
+        action: string
+        values: "shown" | "deleted"
+        input: Record<string, unknown>
+        key: Array<string>
+        sentKey: string | null
+        sentAt: string | null
+        sent: number
+        system: {
+          code: string
+          message: string
+          at: string | null
+          nextAt: string | null
+          saidDone: boolean
+        }
+        looks: Array<{
+          person: string
+          at: string
+          where: string
+          words: string
+        }>
+        answered: {
+          person: string
+          saw: string
+          at: string
+        } | null
+        contradiction: {
+          kind: "happened_after_all" | "did_not_happen" | "more_than_once"
+          message: string
+          at: string
+          times: number
+          isNoted: boolean
+        } | null
+        step: string
+        run: {
+          id: string
+          caseKey: string
+          package: string
+          workflow: string
+          isTest: boolean
+          createdAt: string
+          startedBy: {
+            kind: "person" | "api" | "schedule" | "event" | "workflow"
+            id: string
+            name: string | null
+          }
+          state: string
+        }
+        you: {
+          mayAnswer: boolean
+          mayNote: boolean
+        }
+        names: {
+          workflows: Record<string, string>
+          steps: Record<string, {
+            title: string
+            kind: string
+            parent: string | null
+            branch?: string
+          }>
+          tools: Record<string, string>
+          rules: Record<string, {
+            title: string
+            notes: Record<string, string>
+          }>
+          agents: Record<string, string>
+        }
+      }
+    }
+  }
+  /** Takes note of something that was seen later and does not fit. It leaves the list, and stays in the record. */
+  'unknown_results.note': {
+    params: {
+      area: string
+      attempt: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      outcome: "taken" | "late"
+      result: {
+        id: string
+        state: "claimed" | "sent" | "done" | "failed" | "unknown"
+        action: string
+        values: "shown" | "deleted"
+        input: Record<string, unknown>
+        key: Array<string>
+        sentKey: string | null
+        sentAt: string | null
+        sent: number
+        system: {
+          code: string
+          message: string
+          at: string | null
+          nextAt: string | null
+          saidDone: boolean
+        }
+        looks: Array<{
+          person: string
+          at: string
+          where: string
+          words: string
+        }>
+        answered: {
+          person: string
+          saw: string
+          at: string
+        } | null
+        contradiction: {
+          kind: "happened_after_all" | "did_not_happen" | "more_than_once"
+          message: string
+          at: string
+          times: number
+          isNoted: boolean
+        } | null
+        step: string
+        run: {
+          id: string
+          caseKey: string
+          package: string
+          workflow: string
+          isTest: boolean
+          createdAt: string
+          startedBy: {
+            kind: "person" | "api" | "schedule" | "event" | "workflow"
+            id: string
+            name: string | null
+          }
+          state: string
+        }
+        you: {
+          mayAnswer: boolean
+          mayNote: boolean
+        }
+        names: {
+          workflows: Record<string, string>
+          steps: Record<string, {
+            title: string
+            kind: string
+            parent: string | null
+            branch?: string
+          }>
+          tools: Record<string, string>
+          rules: Record<string, {
+            title: string
+            notes: Record<string, string>
+          }>
+          agents: Record<string, string>
+        }
+      }
+    }
+  }
   /** Whether the traces of the area hold what goes in and out of its steps now, and until when. */
   'telemetry.content': {
     params: {
@@ -974,6 +2116,21 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'runs.export': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/export', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.decision': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/decision', roles: ['*'] },
   'runs.decision_page': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/decision/page', roles: ['*'] },
+  'inbox.list': { method: 'GET', path: '/api/v1/areas/{area}/inbox', roles: ['*'] },
+  'inbox.count': { method: 'GET', path: '/api/v1/areas/{area}/inbox/count', roles: ['*'] },
+  'approvals.get': { method: 'GET', path: '/api/v1/areas/{area}/approvals/{approval}', roles: ['*'] },
+  'approvals.decide': { method: 'POST', path: '/api/v1/areas/{area}/approvals/{approval}/decide', roles: ['*'] },
+  'approvals.ask_back': { method: 'POST', path: '/api/v1/areas/{area}/approvals/{approval}/ask-back', roles: ['*'] },
+  'approvals.hand_over': { method: 'POST', path: '/api/v1/areas/{area}/approvals/{approval}/hand-over', roles: ['*'] },
+  'approvals.alike': { method: 'GET', path: '/api/v1/areas/{area}/approvals/{approval}/alike', roles: ['*'] },
+  'approvals.decide_together': { method: 'POST', path: '/api/v1/areas/{area}/approvals/decide-together', roles: ['*'] },
+  'questions.get': { method: 'GET', path: '/api/v1/areas/{area}/questions/{question}', roles: ['*'] },
+  'questions.answer': { method: 'POST', path: '/api/v1/areas/{area}/questions/{question}/answer', roles: ['*'] },
+  'questions.add_file': { method: 'POST', path: '/api/v1/areas/{area}/questions/{question}/files', roles: ['*'] },
+  'unknown_results.list': { method: 'GET', path: '/api/v1/areas/{area}/unknown-results', roles: ['operator', 'auditor'] },
+  'unknown_results.get': { method: 'GET', path: '/api/v1/areas/{area}/unknown-results/{attempt}', roles: ['operator', 'auditor'] },
+  'unknown_results.answer': { method: 'POST', path: '/api/v1/areas/{area}/unknown-results/{attempt}/answer', roles: ['operator'] },
+  'unknown_results.note': { method: 'POST', path: '/api/v1/areas/{area}/unknown-results/{attempt}/note', roles: ['operator'] },
   'telemetry.content': { method: 'GET', path: '/api/v1/areas/{area}/telemetry/content', roles: ['operator', 'auditor', 'administrator'] },
   'telemetry.show_content': { method: 'PUT', path: '/api/v1/areas/{area}/telemetry/content', roles: ['administrator'] },
   'telemetry.hide_content': { method: 'DELETE', path: '/api/v1/areas/{area}/telemetry/content', roles: ['administrator'] },

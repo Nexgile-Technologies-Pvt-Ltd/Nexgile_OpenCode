@@ -330,6 +330,7 @@ export class PostgresLedger implements Ledger {
       note: r.note,
       endedBy: r.settledBy,
       contradiction: r.contradiction as Contradiction | null,
+      notedBy: r.notedBy,
     }
   }
 

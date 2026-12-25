@@ -9,6 +9,7 @@ import { addTrouble, type Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
+import { askApproval, askQuestion, unknownResult } from './inbox-things.ts'
 import { recordedRun } from './recorded-run.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
 import { failedTestRun } from './test-runs.ts'
@@ -19,6 +20,8 @@ export interface RouteFixture {
   /** False: an access key may not, whatever its role. */
   keys?: false
   status: number
+  /** What the route acts on is the matter of these roles alone. Others who may call the route are told that it does not exist. */
+  onlyFor?: readonly Role[]
   /** The call ends the session that it comes with. */
   endsSession?: true
   /** `roles`: those of the caller in the area `finance`. */
@@ -27,6 +30,8 @@ export interface RouteFixture {
 
 const at = (path: string) => async () => ({ path })
 const EVERY_ROLE: readonly Role[] = ['builder', 'approver', 'operator', 'auditor', 'administrator']
+/** An approval that waits for `approver`: these can do so, and those two read everything. */
+const ASKED: readonly Role[] = ['approver', 'operator', 'auditor']
 
 const decidesFor = new WeakMap<Program, Map<string, Promise<string>>>()
 /** A run whose decision the people with this role look at again. */
@@ -126,4 +131,20 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'tools.get_change': { who: 'any_role', status: 200, request: async (program) => ({ path: await changedTool(program) }) },
   // whoever is not the owner is refused by the route itself: here every role that calls is one
   'tools.confirm_change': { who: 'any_role', keys: false, status: 204, request: async (program, roles) => ({ path: `${await changedTool(program, { owner: roles[0] })}/confirm`, body: { digest: NEW_TOOL } }) },
+  'inbox.list': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/inbox?for=role&kind=approval&limit=10') },
+  'inbox.count': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/inbox/count') },
+  'approvals.get': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}` }) },
+  'approvals.decide': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/decide`, body: { answer: 'yes' } }) },
+  'approvals.ask_back': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/ask-back`, body: { question: 'Was it paid before?' } }) },
+  'approvals.hand_over': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program, { standIn: 'finance-head' })}/hand-over` }) },
+  // an empty list for whoever cannot decide it
+  'approvals.alike': { who: 'any_role', keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/alike` }) },
+  'approvals.decide_together': { who: 'any_role', keys: false, status: 200, request: async (program) => ({ path: '/api/v1/areas/finance/approvals/decide-together', body: { approvals: [await askApproval(program, { together: 'small ones' })], answer: 'yes' } }) },
+  'questions.get': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}` }) },
+  'questions.answer': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}/answer`, body: { answer: { address: 'new' } } }) },
+  'questions.add_file': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}/files?field=letter&name=letter.txt`, body: 'Dear all' }) },
+  'unknown_results.list': { who: ['operator', 'auditor'], keys: false, status: 200, request: at('/api/v1/areas/finance/unknown-results') },
+  'unknown_results.get': { who: ['operator', 'auditor'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/unknown-results/${await unknownResult(program)}` }) },
+  'unknown_results.answer': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/unknown-results/${await unknownResult(program)}/answer`, body: { saw: 'happened', where: 'the list of refunds', words: 'It is there.' } }) },
+  'unknown_results.note': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/unknown-results/${await unknownResult(program, { loud: true })}/note` }) },
 }

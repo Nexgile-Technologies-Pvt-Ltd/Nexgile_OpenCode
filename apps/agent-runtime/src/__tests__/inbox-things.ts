@@ -1,0 +1,84 @@
+/** What waits in an inbox, made through the parts of the program as a run makes it: approvals, questions, and results that nobody knows. */
+import type { ApprovalRequest, JsonObject, QuestionRequest, RunEvent } from '@nexgile/agent-runtime/contracts'
+import { approvalDigest } from '@nexgile/agent-runtime/people'
+import type { Program } from '../program.ts'
+import { addEvents, recordedRun, scopeOf, type RecordedOptions } from './recorded-run.ts'
+
+const HOUR = 3_600_000
+const ago = (program: Program, ms: number) => new Date(program.runtime.clock.now().getTime() + ms).toISOString()
+
+/** An open run with its first event. */
+export const openRun = (program: Program, options: RecordedOptions = {}): Promise<string> => {
+  const startedBy = options.startedBy ?? { kind: 'event' as const, id: 'trigger-1' }
+  return recordedRun(program, { isOver: false, events: [{ type: 'run.started', v: 1, workflow: 'refund', startedBy, input: { customer: 'Ada Example' } }], ...options, startedBy })
+}
+
+export interface ReadOptions {
+  tool?: string
+  input?: JsonObject
+  forPerson?: string | null
+  receipt?: string
+}
+
+/** A run asked a system, and the answer stands in its record. Returns the receipt. */
+export async function readBefore(program: Program, run: string, output: JsonObject, { tool = 'get-invoice', input = { invoiceId: 'INV-1' }, forPerson = null, receipt = `seen-${crypto.randomUUID()}` }: ReadOptions = {}): Promise<string> {
+  const requestKey = `read/${receipt}`
+  await addEvents(program, await scopeOf(program, run), [
+    { type: 'action.asked', v: 1, requestKey, step: 'read', tool: { kind: 'read', id: tool }, agentId: null, forPerson, input, undoes: null },
+    { type: 'action.done', v: 1, requestKey, receipt, output, allowedBy: [], saw: null },
+  ] satisfies RunEvent[])
+  return receipt
+}
+
+export interface AskOptions extends Partial<Omit<ApprovalRequest, 'scope' | 'digest' | 'people'>> {
+  run?: string
+  role?: string
+  standIn?: string | null
+  /** Hours until the stand-in is asked, or until it is over. */
+  hours?: number
+}
+
+/** `book-refund` over 800.00 EUR, which waits for `role`. Returns its id. */
+export async function askApproval(program: Program, { run, role = 'approver', standIn = null, hours = 48, ...more }: AskOptions = {}): Promise<string> {
+  const scope = await scopeOf(program, run ?? (await openRun(program)))
+  const request = {
+    requestKey: 'book', actionId: 'book-refund', input: { invoice_id: 'INV-1', amount: '800.00', currency: 'EUR' }, title: 'Book the refund', amount: { value: '800.00', currency: 'EUR' }, effect: 'final' as const,
+    observationIds: [], limits: [{ counter: 'refunds/book-refund/0/all', amount: '800.00', max: '5000.00', currency: 'EUR', per: 'day' as const, timeZone: 'Europe/Berlin' }], askedBy: 'action:book-refund', because: 'decimal(${input.amount}) > 500',
+    excluded: [], twoPeople: false, together: null, ...more,
+  } satisfies Omit<ApprovalRequest, 'scope' | 'digest' | 'people'>
+  const digest = approvalDigest({ scope, actionId: request.actionId, input: request.input, amount: request.amount, seen: request.observationIds })
+  const people = { role: `role:${role}`, standInRole: standIn && `role:${standIn}`, deadline: ago(program, hours * HOUR), end: ago(program, (standIn ? 2 : 1) * hours * HOUR) }
+  return (await program.runtime.approvals.ask({ ...request, scope, digest, people })).approvalId
+}
+
+export const ADDRESS_FORM: JsonObject = {
+  type: 'object',
+  properties: {
+    address: { type: 'string', enum: ['old', 'new'], title: 'Which address is right?' },
+    from: { type: 'string', format: 'date', title: 'From when?' },
+    letter: { type: 'string', format: 'file', title: 'The letter' },
+  },
+  required: ['address'],
+}
+
+export async function askQuestion(program: Program, { run, role = 'approver', standIn = null, hours = 48, ...more }: { run?: string; role?: string; standIn?: string | null; hours?: number } & Partial<Omit<QuestionRequest, 'scope' | 'people'>> = {}): Promise<string> {
+  const scope = await scopeOf(program, run ?? (await openRun(program)))
+  const people = { role: `role:${role}`, standInRole: standIn && `role:${standIn}`, deadline: ago(program, hours * HOUR), end: ago(program, (standIn ? 2 : 1) * hours * HOUR) }
+  return (await program.runtime.questions.ask({ scope, requestKey: 'ask', title: 'Which address is right?', text: 'The letter of the customer has another address than the master data.', form: ADDRESS_FORM, people, ...more })).questionId
+}
+
+/** A refund was sent, and nobody knows whether it happened. With `loud`, a person said no, and it shows that it did happen. */
+export async function unknownResult(program: Program, { run, input = { invoice_id: 'INV-1', amount: '800.00' }, loud = false }: { run?: string; input?: JsonObject; loud?: boolean } = {}): Promise<string> {
+  const { ledger } = program.runtime
+  const scope = await scopeOf(program, run ?? (await openRun(program)))
+  const claimed = await ledger.claim({ scope, requestKey: 'book', actionId: 'book-refund', key: [crypto.randomUUID()], input, keyIsSent: true, limits: [] })
+  if (claimed.kind !== 'claimed') throw new Error(claimed.kind)
+  const { attemptId } = claimed.attempt
+  await ledger.send('finance', attemptId)
+  await ledger.settle('finance', attemptId, { state: 'unknown', problem: { code: 'timeout', message: 'No answer for 60 seconds.' } })
+  if (loud) {
+    await ledger.answer('finance', attemptId, { person: 'person-1', saw: 'not_happened', where: 'the list of refunds', words: 'It is not there.' })
+    await ledger.saw('finance', attemptId, { saw: 'happened', output: { refund: 'R-9' } }, 'check')
+  }
+  return attemptId
+}
