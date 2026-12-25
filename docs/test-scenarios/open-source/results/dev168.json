@@ -310,6 +310,39 @@
       "outcome": "pass",
       "checked": "CSV, flagd, Unleash and LaunchDarkly files read, two different states refused, changed, gone and new flags after an import again, a rule that names its flag, 4 of 4 places in the code right; the agent's answer about Ollama right in 14 of 14 lines; not seen: a list with more than 50 environments",
       "at": "2026-12-25T01:06:49.135Z"
+    },
+    "specs/code-owners": {
+      "outcome": "fixed",
+      "checked": "A file with ten patterns and three lines that say nothing read as documented, names given to people, areas of a run along the owners, people proposed for checking rules and for a review, the owner's name beside them, a second request within ten minutes refused",
+      "commit": "c3377d5a1",
+      "at": "2026-12-25T01:10:06.860Z"
+    },
+    "specs/features": {
+      "outcome": "pass",
+      "checked": "Features made, renamed, moved with the keyboard, filtered, listed by name and by time, on a phone; one retired with a plan, approved by somebody else, its work items made, brought back with a reason, then deleted while another person had it open; ten names refused",
+      "at": "2026-12-25T01:10:07.799Z"
+    },
+    "specs/rule-evidence": {
+      "outcome": "pass",
+      "checked": "62 rules compared with the code, 60 right; read, confirmed and without evidence, Why? beside a rule, It looks wrong, and what a push does to the evidence of the rules it touches",
+      "at": "2026-12-25T01:10:08.793Z"
+    },
+    "specs/hold-behavior": {
+      "outcome": "fixed",
+      "checked": "Two rules held as they are today, one with a work item by hand and one with a test case; each says the values to test; a list of versions was taken for values (6f004652's commit on main); not seen: a rule held twice and the check on a pull request",
+      "commit": "06140d49c",
+      "at": "2026-12-25T01:10:09.876Z"
+    },
+    "specs/impact": {
+      "outcome": "fixed",
+      "checked": "Report for a spec with three changed rules compared with the code: 3 files, 6 routes, 23 rules; starts added and removed, names with several meanings asked back; tests that call a route were not counted, now 2 rules without a test instead of 21 (#1332)",
+      "commit": "06140d49c",
+      "at": "2026-12-25T01:10:10.892Z"
+    },
+    "specs/open-points": {
+      "outcome": "pass",
+      "checked": "Nine points of four kinds: decided and in the decision log, an assumption, a contradiction of two rules, oddities; two people settle one at the same time and the second is told; not seen here: Find contradictions, which part 5 does, and a block before an approval",
+      "at": "2026-12-25T01:10:11.787Z"
     }
   },
   "unreachable": {
@@ -602,6 +635,7 @@
       "specs.codeImports.list",
       "specs.codeImports.version",
       "specs.codeOwners.get",
+      "specs.codeOwners.ofSpec",
       "specs.codeOwners.read",
       "specs.codeOwners.setPeople",
       "specs.codeRepositories.get",
@@ -736,9 +770,11 @@
       "specs.phases.approve",
       "specs.phases.list",
       "specs.phases.reopen",
+      "specs.phases.requestReview",
       "specs.places.ofFeature",
       "specs.programmes.list",
       "specs.projectDocs.create",
+      "specs.projectDocs.delete",
       "specs.projectDocs.list",
       "specs.projectDocs.starterSet",
       "specs.projectDocs.update",
@@ -792,7 +828,11 @@
       "specs.repositoryTemplates.list",
       "specs.repositoryTemplates.rule",
       "specs.repositoryTemplates.update",
+      "specs.retirement.bringBack",
+      "specs.retirement.decide",
       "specs.retirement.get",
+      "specs.retirement.makeItems",
+      "specs.retirement.plan",
       "specs.ruleChanges.list",
       "specs.ruleChanges.update",
       "specs.ruleChecks.answer",
