@@ -47,7 +47,8 @@ const without = <T>(map: ReadonlyMap<string, T>, id: string): Map<string, T> => 
  * screen then: the server has it on the page as long as it waits.
  */
 export function loaded(queue: Queue, page: Pick<MyRuleChecks, 'items' | 'counts'>, since: number, first: string | null): Queue {
-  const fresh = page.items.filter((c) => !queue.sending.has(c.id) && (queue.stored.get(c.id) ?? -1) <= since)
+  // an answer from another device can come while the server puts the list together: the rule is on it then with its answer, and waits no more
+  const fresh = page.items.filter((c) => c.answer === null && !queue.sending.has(c.id) && (queue.stored.get(c.id) ?? -1) <= since)
   const byId = new Map(fresh.map((c) => [c.id, c]))
   const [shown] = queue.items
   const whole = page.items.length >= page.counts.waiting

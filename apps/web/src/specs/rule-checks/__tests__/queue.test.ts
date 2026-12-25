@@ -68,6 +68,14 @@ describe('a read of the list', () => {
     expect(refs(loaded(q, page([one, two, three]), q.clock, two.id))).toEqual(['2', '3'])
   })
 
+  test('leaves out a rule that was answered on another device while the server put the list together', () => {
+    // the list was made when it waited, its state read a moment later: it is not offered as an answer to change
+    const elsewhere = { ...one, answer: answer('confirmed') }
+    expect(refs(loaded(start(one), page([elsewhere], 1, 29), 0, one.id))).toEqual([])
+    expect(refs(loaded(start(one, two), page([elsewhere, two], 2, 28), 0, one.id))).toEqual(['2'])
+    expect(refs(loaded(emptyQueue, page([one, { ...two, answer: answer('confirmed') }, three]), 0, null))).toEqual(['1', '3'])
+  })
+
   test('keeps the rule on the screen where it is, with its new words', () => {
     const reworded = { ...two, rule: { ...two.rule, text: 'Other words.' }, changed: { from: two.rule.text, code: false } }
     const q = loaded(start(two, three), page([one, reworded, three]), 0, two.id)
