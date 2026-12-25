@@ -63,7 +63,13 @@ export function Composer({ text, onText, isFirst, isWriting, isSending, isStoppi
     onSend()
   }
   const mistake = isTooLong ? t('studio.assistant.write.tooLong', { count: formatNumber(count), max: formatNumber(max) }) : isAsked && isReading ? t('studio.assistant.documents.wait') : isAsked && isMissing ? t('studio.assistant.write.empty') : null
-  const hint = hasDocuments && isEmpty ? t('studio.assistant.documents.noWords') : `${t('studio.assistant.write.hint')}${isFirst && documents.length === 0 ? ` ${t('studio.assistant.documents.hint')}` : ''}`
+  const hint = hasDocuments && isEmpty ? t('studio.assistant.documents.noWords') : (
+    <>
+      {/* A phone has no such keys */}
+      <span className="pointer-coarse:hidden">{t('studio.assistant.write.hint')} </span>
+      {isFirst && documents.length === 0 && t('studio.assistant.documents.hint')}
+    </>
+  )
   return (
     <form
       onSubmit={(event: FormEvent) => send(event)}

@@ -90,7 +90,7 @@ order of the file, and each one says the condition under which it is done.
 | Home, End | the first step, the last | |
 | Enter | opens the step | opens and closes the step |
 | Esc | closes the step; the focus is on it again | the same |
-| `+`, `-` | larger, smaller. Ctrl and the wheel do the same where the pointer is | |
+| `+`, `-` | larger, smaller. Ctrl and the wheel do the same where the pointer is, and two fingers between them | |
 
 ## How it is made
 

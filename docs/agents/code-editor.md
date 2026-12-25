@@ -75,6 +75,8 @@ the chosen one, and where that leads to a next choice, the next list opens. So a
 - The list opens by itself behind a letter, `: `, `- `, `${`, a point and a quote. Behind a word that is already whole, Enter makes a new
   line. In the first moment of a list Enter does so too.
 - What a word means is shown when the pointer rests on it, and with Ctrl+Shift+Space, also to a person who may only read.
+- Below the text, **What fits here** and **What this word means** do the same without a key, for a tablet and a phone, and so do **Undo** and
+  **Redo**. Where nothing is known, the page says so at the cursor.
 - It runs in a worker of its own, beside the check. When that fails, nothing is offered and writing goes on.
 
 ## Nothing is lost

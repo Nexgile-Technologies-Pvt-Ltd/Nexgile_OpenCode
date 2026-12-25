@@ -153,6 +153,8 @@ export function PictureView({ picture, context, words, arrangement, zoom, onZoom
   // A wheel can turn twice before the next picture is drawn
   const wanted = useRef(zoom)
   const zoomAt = useCallback((next: number, point: { left: number; top: number } | null = null) => {
+    // At the smallest and the largest size nothing is drawn anew, and the next change of the size would take the point for its own
+    if (next === wanted.current) return
     pointer.current = point
     wanted.current = next
     onZoom(next)
@@ -196,6 +198,48 @@ export function PictureView({ picture, context, words, arrangement, zoom, onZoom
     box?.addEventListener('wheel', onWheel, { passive: false })
     return () => box?.removeEventListener('wheel', onWheel)
   }, [zoomAt])
+
+  // Two fingers change the size too, and the picture goes with them. `touch-action` leaves the browser the finger that scrolls, and keeps it
+  // from making the whole page larger, with the tools out of sight.
+  const isPulling = held !== null
+  useEffect(() => {
+    const box = room.current
+    if (!box || isPulling) return
+    let last: { apart: number; zoom: number; left: number; top: number } | null = null
+    const fingersOf = (event: TouchEvent) => {
+      const [one, other, ...more] = [...event.touches].filter(({ target }) => box.contains(target as Node))
+      if (!one || !other || more.length > 0) return null
+      const { left, top } = box.getBoundingClientRect()
+      return { apart: Math.hypot(one.clientX - other.clientX, one.clientY - other.clientY), left: (one.clientX + other.clientX) / 2 - left, top: (one.clientY + other.clientY) / 2 - top }
+    }
+    // A finger more or less: what is between the fingers now is what stays between them
+    const onFingers = (event: TouchEvent) => {
+      const fingers = fingersOf(event)
+      last = fingers && { ...fingers, zoom: wanted.current }
+    }
+    const onMove = (event: TouchEvent) => {
+      const fingers = fingersOf(event)
+      if (!last || !fingers) return
+      // Where the browser scrolls already, because one finger came first, it goes on with that by itself
+      if (event.cancelable) {
+        event.preventDefault()
+        box.scrollBy({ left: last.left - fingers.left, top: last.top - fingers.top, behavior: 'instant' })
+      }
+      before.current = { ...before.current, left: box.scrollLeft, top: box.scrollTop }
+      zoomAt(clampZoom((last.zoom * fingers.apart) / Math.max(last.apart, 1)), fingers)
+      last = { ...last, left: fingers.left, top: fingers.top }
+    }
+    box.addEventListener('touchstart', onFingers, { passive: true })
+    box.addEventListener('touchmove', onMove, { passive: false })
+    box.addEventListener('touchend', onFingers)
+    box.addEventListener('touchcancel', onFingers)
+    return () => {
+      box.removeEventListener('touchstart', onFingers)
+      box.removeEventListener('touchmove', onMove)
+      box.removeEventListener('touchend', onFingers)
+      box.removeEventListener('touchcancel', onFingers)
+    }
+  }, [zoomAt, isPulling])
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return
@@ -274,7 +318,7 @@ export function PictureView({ picture, context, words, arrangement, zoom, onZoom
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-      className="relative min-h-0 min-w-0 flex-1 cursor-grab overflow-auto overscroll-contain bg-navigator active:cursor-grabbing"
+      className="relative min-h-0 min-w-0 flex-1 cursor-grab touch-pan-x touch-pan-y overflow-auto overscroll-contain bg-navigator active:cursor-grabbing"
       data-canvas-picture=""
       data-zoom={zoom}
     >

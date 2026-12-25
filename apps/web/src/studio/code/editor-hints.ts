@@ -76,8 +76,6 @@ export function resultOf(state: EditorState, { from, to, hints }: Hints, isAsked
   }
 }
 
-const say = (view: EditorView, text: string) => view.dispatch({ effects: EditorView.announce.of(text) })
-
 /** Behind these a list opens by itself, and behind each letter. */
 const OPENS = /[\w-]$|\$\{\s*$|[:-] $|["'.(]$/
 
@@ -87,8 +85,8 @@ function complete(source: () => HintsSource) {
     if (state.readOnly || (!explicit && !OPENS.test(state.sliceDoc(Math.max(0, pos - 40), pos)))) return null
     const found = await source().hintsAt(state.doc.toString(), pos)
     const result = found && resultOf(state, found, explicit)
-    // Somebody who does not see the list would wait for it
-    if (!result && explicit && view && !context.aborted) say(view, state.phrase('Nothing to offer here'))
+    // Somebody would wait for the list
+    if (!result && explicit && view && !context.aborted) answer(view, state.phrase('Nothing to offer here'))
     return result
   }
 }
@@ -111,7 +109,7 @@ const tooltipOf = (state: EditorState, { from, to, title, about, type }: About):
 }
 
 const explain = StateEffect.define<Tooltip | null>()
-/** What Ctrl+Shift+Space has shown. It goes with the next move of the cursor. */
+/** What was asked with Ctrl+Shift+Space or with the button. It goes with the next move of the cursor. */
 const explained = StateField.define<Tooltip | null>({
   create: () => null,
   update(shown, transaction) {
@@ -121,12 +119,18 @@ const explained = StateField.define<Tooltip | null>({
   provide: (field) => showTooltip.from(field),
 })
 
-function explainAtCursor(source: () => HintsSource): Command {
+/** Said and shown at the cursor, because whoever pressed a button and sees nothing takes it for broken. */
+function answer(view: EditorView, text: string): void {
+  const tooltip: Tooltip = { pos: view.state.selection.main.head, above: true, create: () => ({ dom: words(undefined, text) }) }
+  view.dispatch({ effects: [explain.of(tooltip), EditorView.announce.of(text)] })
+}
+
+export function explainAtCursor(source: () => HintsSource): Command {
   return (view) => {
     const { state } = view
     void source().aboutAt(state.doc.toString(), state.selection.main.head).then((about) => {
       if (view.state.doc !== state.doc || !view.state.selection.eq(state.selection)) return
-      if (!about) return say(view, state.phrase('Nothing is known about this word'))
+      if (!about) return answer(view, state.phrase('Nothing is known about this word'))
       const tooltip = tooltipOf(state, about)
       view.dispatch({ effects: [explain.of(tooltip), EditorView.announce.of([about.title, about.about].filter(Boolean).join('. '))] })
     })
@@ -148,6 +152,7 @@ const theme = EditorView.theme({
   '.cm-completionDetail': { minWidth: '0', marginLeft: '0', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--text-secondary)', fontFamily: 'var(--font-sans)', fontStyle: 'normal' },
   '.cm-tooltip.cm-completionInfo': { padding: '6px 10px', whiteSpace: 'normal' },
   '.cm-about, .cm-about-title': { padding: '0 10px', overflowWrap: 'anywhere' },
+  '.cm-about:only-child': { paddingBlock: '6px' },
   '.cm-completionInfo .cm-about': { padding: '0' },
   '.cm-about-title': { paddingTop: '6px', fontWeight: '600' },
   '.cm-about-title:last-child, .cm-about-title + .cm-about': { paddingBottom: '6px' },

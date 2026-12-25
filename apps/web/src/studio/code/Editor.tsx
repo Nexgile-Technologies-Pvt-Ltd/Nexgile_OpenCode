@@ -10,8 +10,8 @@
  */
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { closeBrackets, closeBracketsKeymap, startCompletion } from '@codemirror/autocomplete'
+import { defaultKeymap, history, historyKeymap, indentWithTab, redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language'
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search'
 import { Annotation, Compartment, EditorState, Prec, Transaction, type Extension, type StateEffect } from '@codemirror/state'
@@ -19,7 +19,7 @@ import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutt
 import type { Finding } from '@nexgile/agent-spec/check'
 import type { Undecided } from '@nexgile/agent-spec/merge'
 import { editorFindings, showFindings } from './editor-findings'
-import { editorHints, type HintsSource } from './editor-hints'
+import { editorHints, explainAtCursor, type HintsSource } from './editor-hints'
 import { decided, editorPlaces, placesIn, setPlaces } from './editor-places'
 import { wordsOfEditor } from './editor-words'
 import { isFindInFiles } from './keys'
@@ -93,8 +93,17 @@ export interface EditorProps {
   onText(path: string, text: string, places: readonly Undecided[]): void
   /** Escape was pressed, and nothing in the editor needed it. */
   onLeave(): void
-  onPlace(place: { line: number; column: number }): void
+  onPlace(place: EditorPlace): void
 }
+
+/** Where the cursor is, and what the buttons beside the text can do there. */
+export interface EditorPlace {
+  line: number
+  column: number
+  canUndo: boolean
+  canRedo: boolean
+}
+export type EditorCommand = 'undo' | 'redo' | 'fits' | 'about'
 
 export interface EditorHandle {
   /** Tells what was typed in this moment. */
@@ -106,6 +115,8 @@ export interface EditorHandle {
   decide(index: number, takeTheirs: boolean): void
   /** Puts the cursor at the beginning of a line, in the middle of the window, or selects words of the line. */
   goTo(line: number, words?: { at: number; length: number }): void
+  /** What the keys do, for whoever has none. */
+  press(command: EditorCommand): void
 }
 
 /** The part that is different, so that everything else in the editor stays where it is. */
@@ -189,7 +200,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
   const tellPlace = (state: EditorState) => {
     const { head } = state.selection.main
     const line = state.doc.lineAt(head)
-    now.current.onPlace({ line: line.number, column: [...line.text.slice(0, head - line.from)].length + 1 })
+    now.current.onPlace({ line: line.number, column: [...line.text.slice(0, head - line.from)].length + 1, canUndo: undoDepth(state) > 0, canRedo: redoDepth(state) > 0 })
   }
 
   useLayoutEffect(() => {
@@ -265,6 +276,14 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
       const { from, to } = editor.state.doc.line(Math.min(Math.max(1, line), editor.state.doc.lines))
       const anchor = Math.min(from + (words?.at ?? 0), to)
       editor.dispatch({ selection: { anchor, head: Math.min(anchor + (words?.length ?? 0), editor.state.doc.length) }, effects: EditorView.scrollIntoView(anchor, { y: 'center' }) })
+    },
+    press(command) {
+      const editor = view.current!
+      if (command === 'undo') return void undo(editor)
+      if (command === 'redo') return void redo(editor)
+      // The arrows go through the list, and both go away when the text loses the focus
+      editor.focus()
+      void (command === 'fits' ? startCompletion(editor) : explainAtCursor(() => now.current.hints)(editor))
     },
   }), [flush])
 

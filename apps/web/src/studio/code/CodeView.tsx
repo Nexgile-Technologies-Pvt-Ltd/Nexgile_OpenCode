@@ -24,7 +24,8 @@ import { studioProjectPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
 import { CodeStore, textNow, textOf, type CodeSnapshot } from './code-store'
 import { DecideFile, DecidePlaces, ToDecideNote } from './Decide'
-import { Editor, type EditorHandle } from './Editor'
+import { Editor, type EditorHandle, type EditorPlace } from './Editor'
+import { EditorTools } from './EditorTools'
 import { NO_PLACES } from './editor-places'
 import { groupsOf } from './file-groups'
 import { FileChoice, FileList } from './FileList'
@@ -294,7 +295,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
 
   // --- The page --------------------------------------------------------------------------------------------------------------------------
 
-  const [place, setPlace] = useState({ line: 1, column: 1 })
+  const [place, setPlace] = useState<EditorPlace>({ line: 1, column: 1, canUndo: false, canRedo: false })
   const [moves, setMoves] = useState(tabMoves)
   const keys = useRef<HTMLInputElement>(null)
   const versionsPath = (from: number, to: number) => studioProjectPath(org.slug, project.id, 'versions', { from: String(from), to: String(to) })
@@ -379,12 +380,14 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
                       onText={onText} onLeave={() => keys.current?.focus()} onPlace={setPlace}
                     />
                     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-border bg-navigator px-3 py-1 text-label-sm text-secondary sm:px-4">
-                      <span className="tabular-nums" data-code-place="">{t('studio.code.place', place)}</span>
+                      <span className="tabular-nums" data-code-place="">{t('studio.code.place', { line: place.line, column: place.column })}</span>
                       <label className="flex items-center gap-1.5">
                         <input ref={keys} type="checkbox" checked={moves} onChange={(event) => { setMoves(event.target.checked); keepTabMoves(event.target.checked) }} className="size-4 accent-[var(--accent-solid)]" data-tab-moves="" />
                         {t('studio.code.tabMoves')}
                       </label>
-                      <span id={`${id}-keys`}>{t(mayEdit ? 'studio.code.hints.keys' : 'studio.code.hints.keysToRead')} {t('studio.code.escape')}</span>
+                      {/* Behind the box, which Escape goes to: from there one Shift+Tab leads back into the text */}
+                      <EditorTools place={place} mayEdit={mayEdit} onPress={(command) => editor.current?.press(command)} />
+                      <span id={`${id}-keys`} className="pointer-coarse:hidden">{t(mayEdit ? 'studio.code.hints.keys' : 'studio.code.hints.keysToRead')} {t('studio.code.escape')}</span>
                     </div>
                   </div>
                 )}

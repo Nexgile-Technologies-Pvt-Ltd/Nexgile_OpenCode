@@ -107,6 +107,9 @@ Writing into the empty line below the rows makes a new row. A paste with more li
 line of a paste has the names of the columns, the columns are found by their names. **Copy the table** gives the whole table with this line,
 so that it can go into a spreadsheet and come back.
 
+With a finger, a tap chooses a cell and a second tap changes its text. A tap on the number of a row chooses the row. **Paste here** does what
+Ctrl+V does, from the chosen cell on; the browser may ask first.
+
 ## Rows have a name
 
 Each row has an id, such as `middle`, which stands beside its number and stays the same when rows move. A run says which row decided, the

@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDown, ArrowUp, Columns3Cog, Copy, Plus, Redo2, Tag, Trash2, Undo2, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowUp, ClipboardPaste, Columns3Cog, Copy, Plus, Redo2, Tag, Trash2, Undo2, type LucideIcon } from 'lucide-react'
 import { STUDIO_PROJECT_LIMITS, type StudioProject } from '@nexgile/platform-client'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { addColumn, changeColumn, clarified, paste, readSheet, removeColumn, renameRow, sheetOf, writeCondition, writeSheet, type BothChanged, type Cases, type ColumnSaid, type Writing } from '@nexgile/agent-spec/tables'
@@ -176,6 +176,17 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
       setTold(t('studio.tables.told.copied'))
     } catch {
       setTold(t('studio.tables.told.notCopied'))
+    }
+  }
+  /** Without Ctrl+V. The browser may ask the person first. */
+  const pasteHere = async () => {
+    grid.current?.flush()
+    try {
+      const text = await navigator.clipboard.readText()
+      if (readSheet(text).length === 0) setTold(t('studio.tables.told.nothingToPaste'))
+      else onPaste(text)
+    } catch {
+      setTold(t('studio.tables.told.notPasted'))
     }
   }
   const addRowFor = ({ when }: Cases) => {
@@ -385,7 +396,10 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
                 <Tool icon={Columns3Cog} label={t('studio.tables.tools.changeColumn')} disabled={!activeColumn} onPress={() => ask({ column: area.active.column })} name="change-column" withWords />
               </span>
             )}
-            <Tool icon={Copy} label={t('studio.tables.tools.copy')} onPress={() => void copyAll()} name="copy-all" withWords />
+            <span className="flex flex-wrap items-center gap-1">
+              <Tool icon={Copy} label={t('studio.tables.tools.copy')} onPress={() => void copyAll()} name="copy-all" withWords />
+              {mayEdit && <Tool icon={ClipboardPaste} label={t('studio.tables.tools.paste')} onPress={() => void pasteHere()} name="paste" withWords />}
+            </span>
           </div>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col max-[49.99rem]:h-[70dvh] max-[49.99rem]:flex-none">
             <Grid
@@ -393,10 +407,12 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
               area={area} onArea={setArea} onWrite={onWrite} onTyping={setTyping} onPaste={onPaste} onHead={ask} onCommand={onCommand}
             />
             <div className="flex min-h-14 min-w-0 flex-col gap-0.5 bg-navigator px-3 py-1.5 sm:px-4" data-cell-bar="">
-              <p className="min-w-0 truncate" dir="auto"><span className="text-secondary" data-cell-place="">{t('studio.tables.findings.place', { row: rowWords(t, numbersOf(draft.rows), activeKey === 'otherwise' ? 'otherwise' : (draft.rows[activeKey]?.id ?? '')), column: activeColumn?.title ?? t('studio.tables.column.note') })}{activeColumn && ` (${columnWords(t, activeColumn.schema)})`}</span> <span data-cell-text="">{activeText}</span></p>
+              {/* Whoever may not write in the table cannot open a long cell */}
+              <p className={`min-w-0 ${mayEdit ? 'truncate' : 'line-clamp-4 wrap-anywhere'}`} dir="auto"><span className="text-secondary" data-cell-place="">{t('studio.tables.findings.place', { row: rowWords(t, numbersOf(draft.rows), activeKey === 'otherwise' ? 'otherwise' : (draft.rows[activeKey]?.id ?? '')), column: activeColumn?.title ?? t('studio.tables.column.note') })}{activeColumn && ` (${columnWords(t, activeColumn.schema)})`}</span> <span data-cell-text="">{activeText}</span></p>
               <p id={`${id}-cell`} dir="auto" className={`min-w-0 wrap-anywhere ${activeMistake?.severity === 'error' ? 'text-destructive' : 'text-secondary'}`} data-cell-words="">{activeWords}</p>
             </div>
-            <p className="px-3 py-1.5 text-secondary sm:px-4">{t(mayEdit ? 'studio.tables.grid.keys' : 'studio.tables.grid.keysToRead')}</p>
+            <p className="px-3 py-1.5 text-secondary sm:px-4 pointer-coarse:hidden">{t(mayEdit ? 'studio.tables.grid.keys' : 'studio.tables.grid.keysToRead')}</p>
+            <p className="hidden px-3 py-1.5 text-secondary sm:px-4 pointer-coarse:block">{t(mayEdit ? 'studio.tables.grid.touch' : 'studio.tables.grid.touchToRead')}</p>
           </div>
         </section>
         <aside aria-label={t('studio.tables.beside')} className="flex min-w-0 flex-col gap-5 border-t border-border bg-navigator p-3 sm:p-4 min-[50rem]:max-h-[45%] min-[50rem]:overflow-y-auto min-[64rem]:max-h-none min-[64rem]:w-[22rem] min-[64rem]:flex-none min-[64rem]:border-s min-[64rem]:border-t-0">

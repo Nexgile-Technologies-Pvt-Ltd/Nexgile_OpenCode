@@ -137,6 +137,10 @@ export function usePull({ stage, card, picture, pulling }: { stage: RefObject<HT
     const onCancel = (canceled: globalThis.PointerEvent) => {
       if (canceled.pointerId === pointerId) end()
     }
+    // Two fingers change the size of the picture, and the first one may be still meanwhile
+    const onOther = (other: globalThis.PointerEvent) => {
+      if (other.pointerId !== pointerId && !isHeld) end()
+    }
     const onKey = (pressed: KeyboardEvent) => {
       if (!isHeld || pressed.key !== 'Escape') return
       // It takes back the pull, and does not close the page at the side too
@@ -151,6 +155,7 @@ export function usePull({ stage, card, picture, pulling }: { stage: RefObject<HT
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('pointerdown', onOther)
     window.addEventListener('blur', end)
     window.addEventListener('keydown', onKey, true)
     stop.current = () => {
@@ -158,6 +163,7 @@ export function usePull({ stage, card, picture, pulling }: { stage: RefObject<HT
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('pointerdown', onOther)
       window.removeEventListener('blur', end)
       window.removeEventListener('keydown', onKey, true)
     }

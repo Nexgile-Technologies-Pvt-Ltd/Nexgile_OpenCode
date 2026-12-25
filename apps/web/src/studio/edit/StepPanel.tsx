@@ -1,5 +1,5 @@
 /** The side page of a step for who may change it: what can be done with it, its form, and below it the same in words. */
-import { forwardRef, useMemo } from 'react'
+import { forwardRef, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, CopyPlus, MoveRight, Trash2 } from 'lucide-react'
 import { lookAt } from '@nexgile/agent-spec/files'
@@ -46,6 +46,9 @@ export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function
   const [up, down] = [oneUpOrDown(picture, step, -1), oneUpOrDown(picture, step, 1)]
   const used = step.known === 'action' ? step.value.action : step.known === 'read' ? step.value.read : null
   const tool = typeof used === 'string' ? used : null
+  /** A finger and the keyboard see no title, so the page says it when somebody presses. */
+  const [asked, setAsked] = useState<{ id: unknown; name: 'up' | 'down' } | null>(null)
+  const why = asked && asked.id === step.id && !(asked.name === 'up' ? up : down) ? t(`studio.edit.step.${asked.name}Not`) : null
   const does = [
     { name: 'up', Icon: ArrowUp, act: () => onMove(-1), disabled: !up }, { name: 'down', Icon: ArrowDown, act: () => onMove(1), disabled: !down },
     { name: 'moveTo', Icon: MoveRight, act: onMoveTo, disabled: false }, { name: 'copy', Icon: CopyPlus, act: onCopy, disabled: false }, { name: 'remove', Icon: Trash2, act: onRemove, disabled: false },
@@ -56,11 +59,12 @@ export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function
       <div role="group" aria-label={t('studio.edit.step.label', { title })} className="flex min-w-0 flex-wrap gap-1.5">
         {does.map(({ name, Icon: Sign, act, disabled }) => (
           // Where it cannot go it stays in the order of Tab, and says why
-          <button key={name} type="button" aria-disabled={disabled || undefined} disabled={isLocked} onClick={() => { if (!disabled) act() }} title={disabled ? t(name === 'up' ? 'studio.edit.step.upNot' : 'studio.edit.step.downNot') : undefined} className={`${PANEL_BUTTON} aria-disabled:opacity-50`} data-step-do={name}>
+          <button key={name} type="button" aria-disabled={disabled || undefined} disabled={isLocked} onClick={() => { if (!disabled) act(); else if (name === 'up' || name === 'down') setAsked({ id: step.id, name }) }} title={disabled ? t(name === 'up' ? 'studio.edit.step.upNot' : 'studio.edit.step.downNot') : undefined} className={`${PANEL_BUTTON} aria-disabled:opacity-50`} data-step-do={name}>
             <Sign aria-hidden="true" className={`size-4 shrink-0 ${name === 'moveTo' ? 'rtl:rotate-180' : ''}`} />{t(`studio.edit.step.${name}`)}
           </button>
         ))}
       </div>
+      <p role="status" className="-mt-2 text-label-sm text-secondary empty:sr-only" data-step-why-not="">{why}</p>
       <StepFindings step={step} isFolded />
       {tool !== null && <AllowIt editing={editing} who={{ part: 'workflows', id: partOfPath(path)?.id ?? '' }} tools={[tool]} />}
       {step.known === 'action' && <FourQuestions editing={editing} context={context} step={step} at={stepAt(picture, step)} path={path} onOpenThing={onOpenThing} onNewThing={onNewThing} />}

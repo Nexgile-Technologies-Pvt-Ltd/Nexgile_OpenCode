@@ -120,7 +120,10 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
                 return (
                   <li key={key} className={`flex min-w-0 items-start gap-2 rounded-lg border p-2.5 ${isOpen ? 'border-accent bg-fill-selected' : 'border-border bg-raised hover:bg-sunken'}`} data-map-row={key}>
                     {onChoose && (mayGoTogether(item) ? (
-                      <input type="checkbox" checked={chosen.has(key)} disabled={isFull && !chosen.has(key)} onChange={(event) => onChoose([item], event.target.checked)} aria-label={t('studio.map.together.choose', { name })} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]" />
+                      // The whole edge of the row, so that a finger beside the box does not open the entry
+                      <label className="-my-2.5 -ms-2.5 -me-2 flex shrink-0 items-start self-stretch py-2.5 ps-2.5 pe-2">
+                        <input type="checkbox" checked={chosen.has(key)} disabled={isFull && !chosen.has(key)} onChange={(event) => onChoose([item], event.target.checked)} aria-label={t('studio.map.together.choose', { name })} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]" />
+                      </label>
                     ) : <span aria-hidden="true" className="size-4 shrink-0" />)}
                     <ShellLink href={hrefOf(item)} onClick={onOpen} aria-current={isOpen ? 'true' : undefined} className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <Marks item={item} withState={withState && item.state !== 'draft'} />
