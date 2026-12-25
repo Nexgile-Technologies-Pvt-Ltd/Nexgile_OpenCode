@@ -78,6 +78,7 @@ describe('verifyAccessToken', () => {
       clientId: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA',
       clientName: 'Inspector',
       grantId: '0193a0a0-0000-7000-8000-000000000001',
+      identityProviderId: null,
       scopes: ['specs:read'],
       resource: `${URL_}/mcp`,
       expiresAt: Math.floor((NOW + 3_600_000) / 1000),

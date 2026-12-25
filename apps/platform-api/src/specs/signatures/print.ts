@@ -7,7 +7,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { DocFileAppendix } from '../../doc-files/content.ts'
 import { translator, type Translate } from '../doc-files/words.ts'
-import { file, plainWords, table, words } from '../markdown-table.ts'
+import { file, table, words } from '../markdown-table.ts'
 import { printedMoment } from './record.ts'
 import { signaturesWhere, textIn, type SignatureRow } from './store.ts'
 
@@ -102,7 +102,7 @@ export function withSignatures(markdown: string, signatures: readonly PrintedSig
     '---',
     `## ${t('specs.signatures.file.title')}`,
     t('specs.signatures.file.intro'),
-    `${table([...columns(t), t('specs.signatures.file.signed')], signatures.map((s) => [...cells(s, t).map(plainWords), textWords(s, sha256, variant?.name ?? null, t).map(plainWords).join(' · ')]))}\n`,
+    `${table([...columns(t), t('specs.signatures.file.signed')], signatures.map((s) => [...cells(s, t).map(words), textWords(s, sha256, variant?.name ?? null, t).map(words).join(' · ')]))}\n`,
   ].join('\n\n')
 }
 
