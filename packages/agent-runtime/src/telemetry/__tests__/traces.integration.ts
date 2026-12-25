@@ -134,6 +134,21 @@ describe('the trace of a case', () => {
     expect(receiver.lines()[0]!.resourceSpans[0]).toMatchObject({ resource: { attributes: expect.arrayContaining([{ key: 'service.name', value: { stringValue: 'nexgile-agent-runtime' } }]) }, scopeSpans: [{ scope: { name: 'nexgile.agent-runtime', version: '1.0.0' } }] })
   })
 
+  test('says that one person was asked, and not who', async () => {
+    const [role, deadline] = ['person:person-7', '2027-12-31T10:00:00.000Z']
+    await then(0, begins)
+    await then(SECOND, started('ask', 'ask'))
+    await then(SECOND, { type: 'question.asked', v: 1, questionId: 'q-1', step: 'ask', title: 'Connect your account', role, deadline })
+    await then(SECOND, { type: 'question.answered', v: 1, questionId: 'q-1', result: 'answered', answer: null, person: 'person-7' })
+    await then(SECOND, { type: 'approval.asked', v: 1, approvalId: 'a-1', requestKey: 'ask', title: 'Refund', digest: 'c'.repeat(64), role, deadline, askedBy: 'over-250' } as RunEvent)
+    await then(SECOND, { type: 'approval.decided', v: 1, approvalId: 'a-1', requestKey: 'ask', result: 'given', people: ['person-7'], reason: null, askedBy: 'over-250', decisions: [], saw: 'Refund' } as unknown as RunEvent)
+    await then(SECOND, finished('ask'))
+    await then(SECOND, ends())
+    expect(await follower().sendAll()).toBe(true)
+    for (const name of ['question', 'approval']) expect(said_(spans().find((span) => span.name === name)!)).toMatchObject({ 'nexgile.role': 'person' })
+    expect(JSON.stringify(receiver.got)).not.toContain('person-7')
+  })
+
   test('of an agent that asks helpers has them within its step, with who asked them, also after it began anew', async () => {
     const lead = { actor: { kind: 'agent', id: 'lead' } } as const
     const clerk = { actor: { kind: 'agent', id: 'clerk', calledBy: 'lead' } } as const

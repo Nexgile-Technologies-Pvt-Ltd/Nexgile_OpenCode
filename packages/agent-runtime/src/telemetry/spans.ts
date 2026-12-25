@@ -8,6 +8,7 @@
  */
 import { createHmac } from 'node:crypto'
 import type { Json, RunEvent, RunEventType } from '../contracts/index.ts'
+import { personIn } from '../people/who.ts'
 import type { RunEventRow, RunOfEvent } from '../store/index.ts'
 import { AI, AI_OPERATIONS, ERROR_TYPE, OUR } from './names.ts'
 import type { Attributes, Span } from './otlp.ts'
@@ -40,6 +41,8 @@ const saidOf = <T extends RunEventType>(event: RunEventRow | null): Said<T> => (
 const retriesOf = (key: string): string => /:(\d+)$/.exec(key)?.[1] ?? '0'
 /** Codes and names come from packages and connectors. One that looks like a sentence or an address is not sent. */
 const plain = (text: unknown): string | null => (typeof text !== 'string' ? null : /^[A-Za-z0-9_.:/#-]{1,200}$/.test(text) ? text : '_OTHER')
+/** Who is asked: a role, or that it is one person, and not which. */
+const whoAnswers = (role: string | undefined): string | null => (role !== undefined && personIn(role) !== null ? 'person' : plain(role))
 /** A step without its places in loops: a name that few spans have in common is of no use in a list. */
 const nameOf = (step: string): string => plain(step.split('/')[0]) ?? '_OTHER'
 
@@ -224,7 +227,7 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
         parent: asked ? ids.part(runId, 'action', requestKey) : (stepSpan(await stepStart(requestKey)) ?? (await inRun())),
         name: 'approval',
         start,
-        attributes: { [OUR.result]: result, [OUR.role]: plain(saidOf<'approval.asked'>(start).role) },
+        attributes: { [OUR.result]: result, [OUR.role]: whoAnswers(saidOf<'approval.asked'>(start).role) },
       })
     }
     case 'question.answered': {
@@ -236,7 +239,7 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
         parent: stepSpan(await stepStart(step)) ?? (await inRun()),
         name: 'question',
         start,
-        attributes: { [OUR.result]: result, [OUR.role]: plain(role), [OUR.step]: plain(step) },
+        attributes: { [OUR.result]: result, [OUR.role]: whoAnswers(role), [OUR.step]: plain(step) },
       })
     }
     default:

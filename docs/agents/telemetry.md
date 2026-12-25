@@ -55,7 +55,7 @@ A **case** is one trace. In it there is one span for each run, and below it:
 | `chat <model>` | A call of a model. It begins with the last thing before it in the same step | `gen_ai.*`, `nexgile.role`, `nexgile.cost.usd` |
 | `execute_tool <tool>` | A read or an action through the gateway, with the wait for an approval | `gen_ai.tool.name`, `gen_ai.agent.name`, `nexgile.tool.kind`, `nexgile.result` |
 | `settled` | From an unknown result to the time at which it was known what had happened | `nexgile.result` |
-| `approval`, `question` | From the question to the answer of a person | `nexgile.result`, `nexgile.role` |
+| `approval`, `question` | From the question to the answer of a person | `nexgile.result`, `nexgile.role` (`person` when one person was asked, and not a role) |
 
 All of them have `nexgile.area`, `nexgile.package`, `nexgile.workflow`, `nexgile.case.id`, `nexgile.run.id` and `nexgile.event.number`, with which you find the place in the [record](record.md). A span with an error has `error.type` with the code.
 
