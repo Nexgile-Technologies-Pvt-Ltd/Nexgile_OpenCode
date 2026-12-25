@@ -7,6 +7,7 @@
  * What it says is made up, so the check finds everything in it that has to be real: a rule that nobody approved, a policy without an agent.
  */
 import type { PackageFiles } from '../files/read.ts'
+import { onOneLine } from '../files/scalar.ts'
 import { Here } from '../hints/here.ts'
 import { filePath, idProblem, PACKAGE_LIMITS, PACKAGE_PARTS, type PartName } from '../schema/index.ts'
 
@@ -188,10 +189,12 @@ export function newFile(part: PartName, id: string, files: PackageFiles, day: st
   const names = (value: unknown): string[] => (value !== null && typeof value === 'object' ? Object.keys(value) : [])
   const first: Names = (part, otherwise) => (part === 'models' ? names((here.value('models') as { models?: unknown } | undefined)?.models) : here.ids(part))[0] ?? otherwise
   const owner = (here.value('manifest') as { owner?: unknown } | undefined)?.owner
+  /** A name such as 2026 or true needs quotes in YAML, or it is no text. A policy has quotes of its own. */
+  const written = (text: string) => (part === 'policies' ? text : onOneLine(text, true))
   return STARTERS[part]({
-    id, day, first, title: titleOf(id),
+    day, id: written(id), first: (part, otherwise) => written(first(part, otherwise)), title: part === 'skills' ? titleOf(id) : written(titleOf(id)),
     owner: typeof owner === 'string' && /^(?:role|person):\S+$/.test(owner) ? owner : 'role:owner',
-    connection: names((here.value('connections') as { connections?: unknown } | undefined)?.connections)[0] ?? 'my-system',
+    connection: written(names((here.value('connections') as { connections?: unknown } | undefined)?.connections)[0] ?? 'my-system'),
   })
 }
 

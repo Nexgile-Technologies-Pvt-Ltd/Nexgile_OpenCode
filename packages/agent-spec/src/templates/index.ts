@@ -9,6 +9,7 @@
  */
 import { type Migration, migratePackage } from '../files/migrate.ts'
 import type { PackageFiles } from '../files/read.ts'
+import { onOneLine } from '../files/scalar.ts'
 
 export interface Template {
   id: TemplateId
@@ -79,7 +80,7 @@ export async function templateFiles(id: TemplateId, name: string = id): Promise<
 /** The texts of a template as a package of this name, in the newest format, also when the template was written for an older one. */
 export function newPackage(texts: Readonly<Record<string, string>>, id: string, name: string, migrations?: readonly Migration[]): PackageFiles {
   const encoder = new TextEncoder()
-  const files = new Map(Object.entries(texts).map(([path, text]) => [path, encoder.encode(path === 'agent-package.yaml' ? text.replace(`\nname: ${id}\n`, `\nname: ${name}\n`) : text)]))
+  const files = new Map(Object.entries(texts).map(([path, text]) => [path, encoder.encode(path === 'agent-package.yaml' ? text.replace(`\nname: ${id}\n`, `\nname: ${onOneLine(name, false)}\n`) : text)]))
   const migrated = migratePackage(files, migrations)
   if (!migrated.ok) throw new Error(`The template "${id}": ${migrated.problems.map(({ message }) => message).join(' ')}`)
   return migrated.files

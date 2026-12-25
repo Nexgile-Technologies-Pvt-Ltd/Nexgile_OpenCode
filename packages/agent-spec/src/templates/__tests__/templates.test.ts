@@ -54,6 +54,10 @@ describe.each([...TEMPLATE_IDS])('%s', (id) => {
   })
 })
 
+test.each(['2026', 'true', 'null', '1e5'])('a package called %s, which is no text in YAML without quotes', async (name) => {
+  expect((await open('fixed-flow', name)).manifest.name).toBe(name)
+})
+
 test('there are five, each with words that say when to take it and when not', async () => {
   expect(TEMPLATES.map(({ id }) => id)).toEqual([...TEMPLATE_IDS])
   for (const template of TEMPLATES) for (const words of [template.title, template.description, template.when, template.whenNot]) expect(words.length).toBeGreaterThan(5)

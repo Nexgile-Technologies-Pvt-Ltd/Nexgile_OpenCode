@@ -1,7 +1,8 @@
 import { basename, join, resolve } from 'node:path'
 import { existsSync } from 'node:fs'
+import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { idProblem } from '@nexgile/agent-spec/schema'
-import { isTemplateId, TEMPLATE_IDS, templateFiles, TEMPLATES } from '@nexgile/agent-spec/templates'
+import { isTemplateId, newPackage, TEMPLATE_IDS, templateFiles, TEMPLATES } from '@nexgile/agent-spec/templates'
 import type { Command } from '../command.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { shown } from '../folder.ts'
@@ -19,12 +20,10 @@ const nameFrom = (folder: string): string =>
     .replace(/^-+|-+$/g, '')
 
 /** The files of a new package, by their paths in it. */
-async function filesOf(template: string | undefined, name: string): Promise<Map<string, Uint8Array>> {
-  const encoder = new TextEncoder()
-  const small = Object.entries(AGENT_TEMPLATE).map(([path, text]) => [path, encoder.encode(text.replaceAll('{{name}}', name))] as const)
-  if (template === undefined) return new Map(small)
+async function filesOf(template: string | undefined, name: string): Promise<PackageFiles> {
+  if (template === undefined) return newPackage(AGENT_TEMPLATE, '{{name}}', name)
   if (!isTemplateId(template)) throw wrongUse(`There is no template "${template.slice(0, 80)}". Choose one of these: ${TEMPLATE_IDS.join(', ')}.`)
-  return new Map([...(await templateFiles(template, name)), ...small.filter(([path]) => path === '.gitignore')])
+  return new Map(await templateFiles(template, name)).set('.gitignore', new TextEncoder().encode(AGENT_TEMPLATE['.gitignore']))
 }
 
 export const init: Command = {

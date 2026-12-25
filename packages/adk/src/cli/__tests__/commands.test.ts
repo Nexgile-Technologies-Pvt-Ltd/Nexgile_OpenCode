@@ -90,6 +90,14 @@ describe('init', () => {
     }
   })
 
+  // `name: 2026` is a number in YAML, and `name: true` is no text either
+  test.each(['2026', 'true', 'null'])('a folder called %s gives a package without findings too, with and without a template', async (name) => {
+    for (const template of [[], ['--template', 'fixed-flow']]) {
+      await call('init', '--name', name, ...template, '--', `${name}${template.length}`)
+      expect((await call('check', `${name}${template.length}`, '--json')).json).toMatchObject({ ok: true, name, findings: [] })
+    }
+  })
+
   test('with a template: a whole process under its own name, without findings, and with tests', async () => {
     for (const template of TEMPLATE_IDS) {
       const made = await call('init', `my ${template}`, '--template', template, '--json')

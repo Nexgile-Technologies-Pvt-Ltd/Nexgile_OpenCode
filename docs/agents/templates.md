@@ -21,6 +21,10 @@ and its approval. No model decides about money.
 
 ## Try one
 
+In Studio, a new project begins empty or with one of the five. It becomes a package with the name of your project, and you change it on the canvas, in the forms or in its files.
+
+With the [command](command-line.md):
+
 ```sh
 nexgile-agents init claims --template side-by-side   # a folder with the whole process, under your name
 bun infra/dev/fake-business.ts --port 4151           # the made-up business systems, in another window

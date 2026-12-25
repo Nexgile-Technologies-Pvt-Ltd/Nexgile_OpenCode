@@ -30,6 +30,17 @@ describe('a new file', () => {
     expect(findings.filter(({ message }) => /There is no (?:agent|read|object|model|connection)/.test(message))).toEqual([])
     expect(findings.filter(({ severity }) => severity === 'error').map(({ file, message }) => `${file}: ${message}`)).toEqual([])
   })
+  test.each(['2026', 'true', '1e5', 'null'])('things called %s, which are no texts in YAML without quotes', (id) => {
+    let files: PackageFiles = new Map()
+    for (const part of ['manifest', 'models', 'connections', 'objects', 'reads', 'rules', 'actions', 'agents', 'workflows', 'policies', 'skills', 'tests'] as const) files = withNew(files, part, id)
+    for (const [path, thing] of [['models.yaml', 'main'], ['connections.yaml', 'my-system']] as const) files = new Map(files).set(path, bytes(text(files.get(path)).replace(`  ${thing}:`, `  "${id}":`)))
+    // Once more, now that each of them has a thing with such a name to name
+    for (const part of ['objects', 'reads', 'rules', 'actions', 'agents', 'workflows', 'policies', 'tests'] as const) files = withNew(files, part, id)
+    const { findings } = checkPackage(files, { cedar: null })
+    // (a read and an action may not have the same name)
+    expect(findings.filter(({ severity, message }) => severity === 'error' && !message.includes('cannot tell the two apart')).map(({ file, message }) => `${file}: ${message}`)).toEqual([])
+    expect(text(files.get(filePath('policies', id)))).toContain(`Agent::"${id}"`)
+  })
   test('it names what the package has: the model, the owner, the object and the connection', () => {
     const files = good('refund')
     expect(newFile('agents', 'a', files, DAY)).toContain('\nmodel: main\n')
