@@ -277,6 +277,21 @@ describe('room for new versions', () => {
     expect(await lines(id)).toEqual(['14', '2-13', '1'])
   })
 
+  test('one that stands for others can go too once nothing names it, and no change is left out of the count', async () => {
+    const id = await project()
+    await several(id, 11)
+    await report(id, 6)
+    now += 2 * DAY
+    await room(id)
+    // the report ends the line before it and has one of its own
+    expect((await sittings(id)).map(({ last: { version }, changes }) => [version, changes])).toEqual([[12, 6], [6, 1], [5, 4], [1, 1]])
+    expect(await numbers(id)).toEqual([1, 2, 5, 6, 7, 12])
+    await w.t.admin`delete from studio_test_reports where project_id = ${id}`
+    await room(id)
+    expect(await numbers(id)).toEqual([1, 2, 12])
+    expect(await sittings(id)).toMatchObject([{ first: 2, last: { version: 12, standsFor: 10 }, versions: 2, changes: 11 }, { changes: 1 }])
+  })
+
   test('whose words came in with a version that went is still known, so none of them approves the release', async () => {
     const id = await project()
     const made = await several(id, 6)

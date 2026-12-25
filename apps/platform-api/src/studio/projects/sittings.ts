@@ -162,9 +162,7 @@ export async function makeRoom(tx: OrgTx, projectId: string, endedBefore: Date, 
       based_on = case when v.based_on in (select version from moved)
         then (select max(b.version) from studio_versions b where b.org_id = v.org_id and b.project_id = v.project_id and b.version < v.version and b.version not in (select version from moved)) else v.based_on end,
       changed_count = (select count(distinct f.path) from studio_files f where f.org_id = v.org_id and f.project_id = v.project_id and (f.from_version = v.version or f.to_version = v.version)),
-      written_by = array(
-        select distinct w from (select unnest(v.written_by) as w union select one::uuid from jsonb_array_elements(t.writers) as many, jsonb_array_elements_text(many) as one) as people
-        where v.made_by = 'review' or w is distinct from v.created_by)
+      written_by = array(select unnest(v.written_by) union select one::uuid from jsonb_array_elements(t.writers) as many, jsonb_array_elements_text(many) as one)
     from taken t where v.org_id = ${tx.orgId} and v.project_id = ${projectId} and v.version = t.stays`
   await tx.named('studio.versions.leave')`delete from studio_versions where org_id = ${tx.orgId} and project_id = ${projectId} and version in (select version from (${moved}) as m)`
   const bytes = gone.reduce((sum, { sizeBytes }) => sum + sizeBytes, 0)
