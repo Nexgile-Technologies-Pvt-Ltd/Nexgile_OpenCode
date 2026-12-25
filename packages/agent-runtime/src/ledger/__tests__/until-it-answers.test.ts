@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { LedgerRefused, type Clock } from '../../contracts/index.ts'
+import { NotRecorded } from '../../record/index.ts'
 import { StoreError } from '../../store/index.ts'
 import { untilItAnswers } from '../resolve.ts'
 
@@ -78,6 +79,13 @@ test('every way of being away counts, and each other error ends it after twenty 
 test('what the ledger refuses, it refuses at once', async () => {
   const w = world()
   await expect(w.ask(() => { throw new LedgerRefused('a-1', 'done', 'sent', 'test') })).rejects.toBeInstanceOf(LedgerRefused)
+  expect([w.asked, w.at]).toEqual([1, 0])
+})
+
+test('what the record will never take, such as an event for another release than that of its run, is not asked for again', async () => {
+  const w = world()
+  const never = new NotRecorded('test')
+  await expect(w.ask(() => { throw never })).rejects.toBe(never)
   expect([w.asked, w.at]).toEqual([1, 0])
 })
 

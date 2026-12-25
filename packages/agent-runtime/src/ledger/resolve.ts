@@ -5,6 +5,7 @@
  */
 import { pause } from '../clock/index.ts'
 import { LedgerRefused, type Clock, type Problem } from '../contracts/index.ts'
+import { NotRecorded } from '../record/run-record.ts'
 import { isAway } from '../store/index.ts'
 import type { PostgresLedger } from './ledger.ts'
 import { STALE_CLAIM_MS } from './schedule.ts'
@@ -61,7 +62,8 @@ export async function untilItAnswers<T>({ clock, signal }: Pick<ResolveOptions, 
     try {
       return await ask()
     } catch (err) {
-      if (err instanceof LedgerRefused || (signal.aborted && ++last >= LAST_TRIES)) throw err
+      // what the ledger or the record refuses, it refuses the next time too: to ask again would only hold up whoever looks after the other calls
+      if (err instanceof LedgerRefused || err instanceof NotRecorded || (signal.aborted && ++last >= LAST_TRIES)) throw err
       const wait = SAVE_PAUSES_MS[tries] ?? (isAway(err) && waited < LONGEST_AWAY_MS ? SAVE_PAUSES_MS.at(-1)! : null)
       if (wait === null) throw err
       waited += wait
