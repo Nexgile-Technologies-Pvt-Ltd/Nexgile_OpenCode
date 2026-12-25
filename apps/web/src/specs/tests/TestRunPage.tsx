@@ -358,7 +358,7 @@ function ExecutionRows({ items, tick, selected, now, onToggle, onOpen }: { items
               )}
               <td className="whitespace-nowrap py-2 pr-3 font-mono">{e.caseKey}</td>
               <td className="max-w-md py-2 pr-3">
-                <button type="button" className="break-words text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => onOpen(e.id)} data-execution-open={e.caseKey}>
+                <button type="button" className="wrap-anywhere text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => onOpen(e.id)} data-execution-open={e.caseKey}>
                   <span {...nameProps(e.caseTitle, 300)} />
                 </button>
                 {(e.caseChanged || e.caseDeleted) && (

@@ -36,6 +36,12 @@ const LIMIT_KEYS: Readonly<Record<string, string>> = {
   cases_per_bug: 'specs.tests.bugs.errors.casesPerBug',
 }
 
+/** What stops one case of a bulk change, by the API's rule: the sentence names the case, which may be one of hundreds. */
+const CASE_KEYS: Readonly<Record<string, string>> = {
+  step_incomplete: 'specs.tests.errors.stepIncompleteOf',
+  max_items: 'specs.tests.errors.labelsOf',
+}
+
 const COMMENT_KEYS: Readonly<Record<string, string>> = {
   secret_in_comment: 'specs.tests.errors.secretInComment',
   too_many_mentions: 'specs.tests.errors.tooManyMentions',
@@ -48,8 +54,8 @@ function details(error: unknown): Record<string, unknown> {
 }
 
 /**
- * The problem of a failed call. `keys` turns the ids of a bulk change's missing cases into their keys (`TC-3`) for the
- * sentence; an id it does not know is left out of the sentence. `isPartly`: cases of the same change were changed before
+ * The problem of a failed call. `keys` turns the ids of a bulk change's cases that are missing or that stopped it into
+ * their keys (`TC-3`) for the sentence; an id it does not know is left out of the sentence. `isPartly`: cases of the same change were changed before
  * this call, so the sentence does not say that nothing was.
  */
 export function testsProblem(error: unknown, keys: (id: string) => string | null = () => null, isPartly = false): TestsProblem {
@@ -66,6 +72,9 @@ export function testsProblem(error: unknown, keys: (id: string) => string | null
   if (code === 'invalid_test_case' || code === 'invalid_test_run' || code === 'invalid_test_bug' || (code === 'validation_failed' && faultsOfError(error).length > 0)) {
     const faults = faultsOfError(error)
     const first = faults[0]
+    const { caseId, rule, max } = details(error)
+    const named = typeof caseId === 'string' ? keys(caseId) : null
+    if (named && typeof rule === 'string' && Object.hasOwn(CASE_KEYS, rule)) return { key: CASE_KEYS[rule]!, values: { key: named, ...(typeof max === 'number' ? { max } : {}) } }
     const fallback = code === 'invalid_test_bug' ? 'specs.tests.bugs.errors.invalid' : 'specs.tests.errors.invalid'
     return { key: first?.key ?? fallback, ...(first?.values ? { values: first.values } : {}), faults }
   }

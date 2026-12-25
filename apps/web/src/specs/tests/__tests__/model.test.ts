@@ -27,6 +27,7 @@ import {
   stepsOf,
   testsRights,
 } from '../model'
+import { testsProblem } from '../errors'
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
@@ -238,6 +239,15 @@ describe('TST-2.2: draftedFromChat', () => {
 })
 
 describe('one change of many cases', () => {
+  test('a case that stops the change is named: it may be one of hundreds', () => {
+    const key = (id: string) => (id === ID(7) ? 'TC-7' : null)
+    const refused = (details: object) => testsProblem({ code: 'invalid_test_case', status: 422, details }, key)
+    expect(refused({ field: 'steps.0.expected', rule: 'step_incomplete', caseId: ID(7) })).toEqual({ key: 'specs.tests.errors.stepIncompleteOf', values: { key: 'TC-7' } })
+    expect(refused({ field: 'body.labelsAdd', rule: 'max_items', max: 20, caseId: ID(7) })).toEqual({ key: 'specs.tests.errors.labelsOf', values: { key: 'TC-7', max: 20 } })
+    // on the case's own page nobody has to be told which one it is
+    expect(refused({ field: 'steps.0.expected', rule: 'step_incomplete' }).key).toBe('specs.tests.errors.stepIncomplete')
+  })
+
   const ids = Array.from({ length: 250 }, (_, i) => ID(i))
 
   test('goes in groups of what one request takes, and counts them together', async () => {
