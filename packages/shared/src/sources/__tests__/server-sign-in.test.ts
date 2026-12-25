@@ -83,6 +83,7 @@ describe('the sign-in of a server an mcp.json declares', () => {
     await adoptServerSignIn(source(), REFUSED)
     await signIn()
     declare({ url: address('/other') })
+    // eslint-disable-next-line craft-shared/no-inline-source-auth-check -- the test asserts the stored flag itself
     expect(source().config.isAuthenticated).toBeUndefined()
     expect(source().config.mcp?.authType).toBeUndefined()
     expect(await getSourceCredentialManager().getToken(source())).toBeNull()
@@ -91,6 +92,7 @@ describe('the sign-in of a server an mcp.json declares', () => {
     declare({ url: address('/third'), authType: 'oauth' })
     await signIn()
     declare({ url: address('/fourth'), authType: 'oauth' })
+    // eslint-disable-next-line craft-shared/no-inline-source-auth-check -- the test asserts the stored flag itself
     expect(source().config.isAuthenticated).toBeUndefined()
     expect(await getSourceCredentialManager().getToken(source())).toBeNull()
   })

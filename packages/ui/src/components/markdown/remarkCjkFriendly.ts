@@ -1,3 +1,5 @@
+// Gives `data()` its `micromarkExtensions`, also in a program that takes this file without the parser itself
+import type {} from 'remark-parse'
 import type { Processor } from 'unified'
 import { cjkFriendlyExtension } from 'micromark-extension-cjk-friendly'
 

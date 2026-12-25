@@ -8,7 +8,7 @@
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "rootDir": "../..",
-    "lib": ["ES2022", "DOM"],
+    "lib": ["ESNext", "DOM"],
     "types": ["bun", "node"],
     "skipLibCheck": true,
     "resolveJsonModule": true
