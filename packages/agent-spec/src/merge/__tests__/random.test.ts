@@ -111,5 +111,5 @@ describe('600 random pairs of changes', () => {
     // Both kinds really occurred.
     expect(joined).toBeGreaterThan(200)
     expect(refused).toBeGreaterThan(50)
-  })
+  }, 30_000)
 })

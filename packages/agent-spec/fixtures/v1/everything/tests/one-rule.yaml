@@ -1,0 +1,9 @@
+id: one-rule
+title: The rule alone
+rule: may-close
+made_from:
+  entry: rule:may-close
+  digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+  test: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+input: { country: DE, amount: "9.99", days: 3 }
+expect: { output: ["${output.yes} == true"] }

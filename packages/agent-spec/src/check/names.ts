@@ -136,6 +136,8 @@ export function checkNames(known: Known, add: Add): void {
     const from = filePath('tests', id)
     if (test.workflow !== undefined) file(from, ['workflow'], 'workflows', test.workflow)
     if (test.agent !== undefined) file(from, ['agent'], 'agents', test.agent)
+    if (test.rule !== undefined) file(from, ['rule'], 'rules', test.rule)
+    if (test.action !== undefined) file(from, ['action'], 'actions', test.action)
     const { systems, actions, output, judge, result, state } = test.expect
     systems?.forEach(({ read }, index) => file(from, ['expect', 'systems', index, 'read'], 'reads', read))
     actions?.forEach(({ action }, index) => file(from, ['expect', 'actions', index, 'action'], 'actions', action))

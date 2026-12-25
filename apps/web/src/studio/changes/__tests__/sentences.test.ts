@@ -44,6 +44,9 @@ const RAW = /studio\.(changes|words|canvas)|\{\{|\}\}|undefined|\[object|NaN|[\u
 /** Changes of who somebody is. Elsewhere `role:a` is a value that somebody wrote. */
 const PEOPLE = /^(approval|entry\.owner|entry\.approved|manifest\.owner|rule\.|step\.(to|stand_in|kind)|agent|action)\b/
 
+/** Only a digest is another one, and both of them say nothing to a person. */
+const DIGESTS = ['call.digest.changed', 'test.made_from.changed']
+
 describe('a sentence for each kind of change', () => {
   test('every pair of key and kind has one in every language, and there is none too many', () => {
     const sentences = Object.keys(en).filter((key) => key.startsWith('studio.changes.say.')).map((key) => key.slice('studio.changes.say.'.length))
@@ -66,8 +69,8 @@ describe('a sentence for each kind of change', () => {
         const shown = (name: string) => sentence.pieces.some(({ value }) => value === name)
         // a column has the name that the business system gives it
         if (RAW.test(text) || text.includes('{"') || (PEOPLE.test(pair) && /\b(role|person):[a-z]/.test(text)) || (!pair.startsWith('call.columns.') && /\$\{(input|output|steps|run|item)/.test(text))) wrong.push(`${pair}: ${text}`)
-        // both sides are there: in the sentence, or below it. A digest says nothing to a person
-        if (one.kind === 'changed' && pair !== 'call.digest.changed' && !(shown('before') && shown('after')) && sentence.below === null) wrong.push(`${pair} shows no values: ${text}`)
+        // both sides are there: in the sentence, or below it
+        if (one.kind === 'changed' && !DIGESTS.includes(pair) && !(shown('before') && shown('after')) && sentence.below === null) wrong.push(`${pair} shows no values: ${text}`)
         // and what is different looks different
         const [before, after] = ['before', 'after'].map((name) => sentence.pieces.find(({ value }) => value === name)?.text)
         if (one.kind !== 'added' && one.kind !== 'removed' && before !== undefined && before === after) wrong.push(`${pair} says the same twice: ${text}`)

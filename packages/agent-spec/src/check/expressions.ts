@@ -1,7 +1,7 @@
 /** Mistakes in expressions, with what repairs each of them. The sentences about what is wrong come from `../expr` and `../tables`. */
 import type { ExprCode } from '../expr/index.ts'
 import type { PackageExprProblem } from '../places/index.ts'
-import { filePath, partOfPath, pathText, type Step } from '../schema/index.ts'
+import { filePath, partOfPath, pathText, testedBy, type Step } from '../schema/index.ts'
 import type { BrokenOrder } from './order.ts'
 import { askedIn } from './finding.ts'
 import type { Known } from './known.ts'
@@ -93,7 +93,8 @@ export class Consequences {
     if (part !== 'tests') return false
     const test = this.known.pkg.tests[id]!
     if (path[1] === 'systems') return this.known.is('reads', test.expect.systems![path[2] as number]!.read) !== 'there'
-    return test.workflow === undefined ? this.known.is('agents', test.agent!) !== 'there' : this.known.is('workflows', test.workflow) !== 'there' || this.unknown.get(filePath('workflows', test.workflow))!.size > 0
+    const { kind, id: tested } = testedBy(test)
+    return this.known.is(`${kind}s`, tested) !== 'there' || (kind === 'workflow' && this.unknown.get(filePath('workflows', tested))!.size > 0)
   }
 }
 

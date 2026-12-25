@@ -147,6 +147,8 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('a person decides no more', rule({ decided_by: 'role:a' }), rule({ expressions: { a: 'true' } }))
   const tested = (one: Partial<PackageTest>) => versionOf({ tests: { t: { ...whole.tests['one-agent'], workflow: undefined, agent: undefined, ...one } as PackageTest } })
   yield pair('a test of an agent', tested({ workflow: 'w' }), tested({ agent: 'a' }))
+  yield pair('a test of a rule', tested({ rule: 'r' }), tested({ action: 'a' }))
+  yield pair('a test of another rule', tested({ rule: 'r' }), tested({ rule: 's' }))
   const field = (more: object) => versionOf({ agents: { a: { ...whole.agents.helper, output: { type: 'object', properties: { x: { type: 'string', format: 'decimal', ...more } } } } } as unknown as AgentPackage['agents'] })
   yield pair('another field names the currency', field({ currency_field: 'a' }), field({ currency_field: 'b' }))
   const manifest = (name: string) => versionOf({ manifest: { ...whole.manifest, name } })

@@ -1,30 +1,50 @@
-/** A test of one agent alone: the agent gets a workflow with nothing else in it, and the Runtime runs it as any other. */
-import type { AgentPackage, PackageTest, Workflow } from '@nexgile/agent-spec/schema'
+/**
+ * A test of one part alone: an agent, a rule or an action gets a workflow with nothing else in it, and the Runtime runs it as any other. So
+ * an action goes through the same gateway, with its approval, its limit and its key.
+ */
+import { type AgentPackage, type ObjectData, type PackageTest, type Step, testedBy, withoutLimits, type Workflow } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { CannotTest } from './check.ts'
 
-const STEP = 'agent'
+const NOTHING: ObjectData = { type: 'object', properties: {} }
 
 /** What to run for a test: the package, the id of the workflow, and what of its output the test means. */
 export function runnableOf(pkg: AgentPackage, test: PackageTest): { pkg: AgentPackage; workflow: string; outputOf(output: Json): Json } {
-  if (test.workflow !== undefined) {
-    if (!Object.hasOwn(pkg.workflows, test.workflow)) throw new CannotTest('bad_test', `The package has no workflow "${test.workflow}".`)
-    return { pkg, workflow: test.workflow, outputOf: (output) => output }
-  }
-  const agent = Object.hasOwn(pkg.agents, test.agent!) ? pkg.agents[test.agent!]! : null
-  if (!agent) throw new CannotTest('bad_test', `The package has no agent "${test.agent}".`)
-  let id = `test-${agent.id}`
-  while (Object.hasOwn(pkg.workflows, id)) id = `${id}-alone`
+  const { kind, id: tested } = testedBy(test)
+  const files = { workflow: pkg.workflows, agent: pkg.agents, rule: pkg.rules, action: pkg.actions }[kind]
+  if (!Object.hasOwn(files, tested)) throw new CannotTest('bad_test', `The package has no ${kind} "${tested}".`)
+  if (kind === 'workflow') return { pkg, workflow: tested, outputOf: (output) => output }
+
+  const { title, input, hasOutput } = partOf(pkg, kind, tested)
+  // the step has the name of its kind, so that a test can answer for it
+  const base = { id: kind, title, with: Object.fromEntries(Object.keys(test.input).map((field) => [field, `\${input.${field}}`])) }
+  const step: Step = kind === 'agent' ? { ...base, kind, agent: tested } : kind === 'rule' ? { ...base, kind, rule: tested } : { ...base, kind, action: tested }
+  let id = `test-${tested}`.slice(0, LONGEST_ID)
+  while (Object.hasOwn(pkg.workflows, id)) id = `${id.slice(0, LONGEST_ID - 6)}-alone`
   const workflow: Workflow = {
     id,
-    title: agent.title,
+    title,
     time_zone: 'UTC',
     case: { key: '${run.id}' },
     triggers: [],
-    input: agent.input ?? { type: 'object', properties: {} },
-    steps: [{ id: STEP, title: agent.title, kind: 'agent', agent: agent.id, with: Object.fromEntries(Object.keys(test.input).map((field) => [field, `\${input.${field}}`])) }],
-    output: { answer: `\${steps.${STEP}.output}` },
-    deadline: '1d',
+    input,
+    steps: [step],
+    ...(hasOutput && { output: { answer: `\${steps.${kind}.output}` } }),
+    deadline: LONGEST_RUN,
   }
   return { pkg: { ...pkg, workflows: { ...pkg.workflows, [id]: workflow } }, workflow: id, outputOf: (output) => (output as JsonObject | null)?.answer ?? null }
+}
+
+const LONGEST_ID = 64
+/** An approval that nobody gives may take twice its deadline, and that is up to 366 days. The time of a test does not wait for it. */
+const LONGEST_RUN = '800d'
+
+function partOf(pkg: AgentPackage, kind: 'agent' | 'rule' | 'action', id: string): { title: string; input: ObjectData; hasOutput: boolean } {
+  if (kind === 'agent') {
+    const agent = pkg.agents[id]!
+    return { title: agent.title, input: agent.input ?? NOTHING, hasOutput: true }
+  }
+  const entry = kind === 'rule' ? pkg.rules[id]! : pkg.actions[id]!
+  // the step itself has to refuse a wrong input
+  return { title: entry.title, input: withoutLimits(entry.input), hasOutput: entry.output !== undefined }
 }

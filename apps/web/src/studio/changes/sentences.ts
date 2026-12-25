@@ -40,10 +40,10 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('data.currency data.currency_field data.title entry.title form_field.label form_field.types.value', PLAIN),
   ...all('link.from.object link.to.object manifest.name manifest.title manifest.version model.reserve model.tested_with object.table object_field.column', PLAIN),
   ...all('read.connection read.object step.action step.agent step.connection step.event step.function step.read step.result step.rule step.title', PLAIN),
-  ...all('step.version step.workflow test.agent test.expect.judge test.expect.result test.title test.workflow trigger.time_zone trigger.title', PLAIN),
+  ...all('step.version step.workflow test.action test.agent test.expect.judge test.expect.result test.rule test.title test.workflow trigger.time_zone trigger.title', PLAIN),
   ...all('workflow.time_zone workflow.title', PLAIN),
   // the sentence says it all
-  ...all('manifest model skill test data.required', {}),
+  ...all('manifest model skill test test.made_from data.required', {}),
   // texts for people and for models
   ...all('agent.description agent.instructions agent.role connection.description data.description entry.description form_field.help manifest.description', TEXT),
   ...all('model.description policy policy.statement row.note skill.body skill.description step.description step.message step.question test.description', TEXT),

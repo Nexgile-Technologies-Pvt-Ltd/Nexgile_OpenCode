@@ -10,11 +10,13 @@ import { checkExpression, checkTemplate, checkValue, typeOfData } from '../expr/
 import type { CheckedExpression, CheckedTemplate, CheckedValue, ExprField, ExprProblem, ExprReference, ExprType, ExprTypes, Json } from '../expr/index.ts'
 import type { Action } from '../schema/actions.ts'
 import { limitsOf } from '../schema/actions.ts'
+import { withoutLimits } from '../schema/data.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
 import { formShape } from '../schema/forms.ts'
 import { filePath } from '../schema/package.ts'
 import type { AgentPackage, PartName } from '../schema/package.ts'
 import type { Read } from '../schema/reads.ts'
+import { testedBy } from '../schema/tests.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import { listsInside, stepsBefore, walkSteps } from '../schema/workflows.ts'
 import type { Step, StepPath, Workflow } from '../schema/workflows.ts'
@@ -345,12 +347,28 @@ export function placesOfRead(read: Read): Place[] {
   return (call.where ?? []).flatMap((condition, index): Place[] => (condition.value === undefined ? [] : [{ form: 'value', path: ['call', 'where', index, 'value'], value: condition.value, types }]))
 }
 
+/** What a test hands to the part that it tests, and what comes back from it. */
+function sidesOfTest(test: PackageTest, known: Known): { schema: ObjectData | undefined; output: ExprType } {
+  const { kind, id } = testedBy(test)
+  const typeOf = (schema: DataSchema | undefined) => (schema ? typeOfData(schema) : UNKNOWN)
+  switch (kind) {
+    case 'workflow': {
+      const workflow = own(known.workflows, id)
+      return { schema: workflow?.input, output: workflow ? workflowOutput(workflow, known, []) : UNKNOWN }
+    }
+    case 'agent': return { schema: own(known.agents, id)?.input, output: typeOf(own(known.agents, id)?.output) }
+    // it is tested with a wrong input too, and then the step has to refuse it
+    case 'rule':
+    case 'action': {
+      const entry = kind === 'rule' ? own(known.rules, id) : own(known.actions, id)
+      return { schema: entry && withoutLimits(entry.input), output: typeOf(entry?.output) }
+    }
+  }
+}
+
 function placesOfTest(test: PackageTest, known: Known): Place[] {
-  const workflow = test.workflow === undefined ? undefined : own(known.workflows, test.workflow)
-  const agent = test.agent === undefined ? undefined : own(known.agents, test.agent)
-  const schema = workflow?.input ?? agent?.input
+  const { schema, output } = sidesOfTest(test, known)
   const input = schema ? typeOfData(schema) : UNKNOWN
-  const output = workflow ? workflowOutput(workflow, known, []) : agent ? typeOfData(agent.output) : UNKNOWN
   return [
     ...(schema ? [{ form: 'value' as const, path: ['input'], value: test.input, types: {}, into: schema }] : []),
     ...(test.expect.systems ?? []).flatMap((system, index): Place[] => {

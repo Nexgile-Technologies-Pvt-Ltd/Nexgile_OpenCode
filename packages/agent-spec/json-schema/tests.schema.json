@@ -36,6 +36,45 @@
           "maxLength": 64,
           "description": "A file in agents/, to test one agent alone."
         },
+        "rule": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "A file in ontology/rules/, to test one rule alone."
+        },
+        "action": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "A file in ontology/actions/, to test one action alone: its limit, its approval and what it does."
+        },
+        "made_from": {
+          "type": "object",
+          "properties": {
+            "entry": {
+              "type": "string",
+              "pattern": "^(rule|action):[a-z0-9][a-z0-9-]*$",
+              "description": "The rule or the action, such as \"rule:refund-allowed\"."
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "description": "The digest of what it said when the test was made. When it says something else now, the test is made again."
+            },
+            "test": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "description": "The digest of this test as the program made it. A test that a person changed has another one, and the program leaves it alone."
+            }
+          },
+          "required": [
+            "entry",
+            "digest",
+            "test"
+          ],
+          "additionalProperties": false,
+          "description": "The program made this test. Without this field it is a test by hand, and nothing makes it again."
+        },
         "must": {
           "type": "boolean",
           "description": "This test has to pass in every run before a release. True when nothing is written."
@@ -63,7 +102,7 @@
             "maxLength": 64
           },
           "additionalProperties": {},
-          "description": "The input of the workflow or the agent."
+          "description": "The input of what is tested."
         },
         "answers": {
           "minItems": 1,

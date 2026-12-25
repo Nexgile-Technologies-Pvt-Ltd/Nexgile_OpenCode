@@ -1298,6 +1298,10 @@ expect:
 The end is read from the business systems and from the record of the actions, never from what the agent says. A change
 that no action of the test names is a failure.
 
+A test names what it tests: a workflow, or one agent, one rule or one action alone. Then it runs as a workflow of one step, which is
+called `agent`, `rule` or `action`, and this is the name for its `answers`. The input of a rule or an action may be wrong on purpose:
+the step has to refuse it. The tests of rules and limits can be [made by a program](make-tests.md).
+
 <!-- fields: tests -->
 
 | Field | Needed | What stands there | Meaning |
@@ -1307,10 +1311,16 @@ that no action of the test names is a failure.
 | `description` |  | text | What it is for, in a few sentences. |
 | `workflow` |  | text | A file in workflows/. |
 | `agent` |  | text | A file in agents/, to test one agent alone. |
+| `rule` |  | text | A file in ontology/rules/, to test one rule alone. |
+| `action` |  | text | A file in ontology/actions/, to test one action alone: its limit, its approval and what it does. |
+| `made_from` |  | fields | The program made this test. Without this field it is a test by hand, and nothing makes it again. |
+| `made_from.entry` | yes | text | The rule or the action, such as "rule:refund-allowed". |
+| `made_from.digest` | yes | text | The digest of what it said when the test was made. When it says something else now, the test is made again. |
+| `made_from.test` | yes | text | The digest of this test as the program made it. A test that a person changed has another one, and the program leaves it alone. |
 | `must` |  | `true`, `false` | This test has to pass in every run before a release. True when nothing is written. |
 | `at` |  | moment | What time it is when the test begins. |
 | `start` |  | by name: any value | What each business system holds at the start, by the name of its connection. |
-| `input` | yes | by name: any value | The input of the workflow or the agent. |
+| `input` | yes | by name: any value | The input of what is tested. |
 | `answers` |  | list: fields | What people answer. |
 | `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. |
 | `answers[].by` |  | text | In which role the person answers. |

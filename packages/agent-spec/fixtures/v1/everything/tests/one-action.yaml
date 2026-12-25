@@ -1,0 +1,5 @@
+id: one-action
+title: The action alone
+action: close-order
+input: { amount: "1.00" }
+expect: { state: failed, actions: [{ action: close-order, times: 0 }] }

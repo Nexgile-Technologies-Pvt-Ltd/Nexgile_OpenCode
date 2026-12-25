@@ -17,7 +17,8 @@ import { runs } from './runs.ts'
 import { sign } from './sign.ts'
 import { stop } from './stop.ts'
 import { stops, stopsLift } from './stops.ts'
+import { testsMake } from './tests-make.ts'
 import { verify } from './verify.ts'
 import { version } from './version.ts'
 
-export const COMMANDS: readonly Command[] = [init, check, build, diff, mapDraft, mapCheck, mapApprove, mapApprovals, mapTypes, keygen, sign, verify, install, activate, releases, runs, stop, stops, stopsLift, version]
+export const COMMANDS: readonly Command[] = [init, check, build, diff, mapDraft, mapCheck, mapApprove, mapApprovals, mapTypes, testsMake, keygen, sign, verify, install, activate, releases, runs, stop, stops, stopsLift, version]

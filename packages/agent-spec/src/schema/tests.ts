@@ -3,11 +3,14 @@
  *
  * The end is read from the business systems and the ledger, never from what the agent says. Everything that changed and is not named here
  * is a failure.
+ *
+ * What is tested is a workflow, or one part alone: an agent, a rule or an action. The one step of such a test is called `agent`, `rule` or
+ * `action`, and its input may be wrong on purpose. The program makes tests of rules and actions itself (`../make-tests`).
  */
 import { z } from 'zod'
 import { PACKAGE_LIMITS } from './limits.ts'
-import { DescriptionSchema, FieldNameSchema, IdSchema, ReasonSchema, RoleSchema, TitleSchema, text } from './text.ts'
-import { DurationSchema, ExpressionSchema, JsonSchema, MomentSchema } from './values.ts'
+import { DescriptionSchema, FieldNameSchema, IdSchema, ReasonSchema, RoleSchema, TitleSchema, reference, text } from './text.ts'
+import { DurationSchema, ExpressionSchema, JsonSchema, MomentSchema, Sha256Schema } from './values.ts'
 
 /** What a made-up business system does wrong when a test asks for it (AFD-5). */
 export const FAULTS = ['slow', 'lost_answer', 'late', 'twice', 'error_500', 'limit_429', 'wrong_shape'] as const
@@ -53,6 +56,16 @@ export const ExpectSchema = z
     if (Object.keys(value).filter((field) => field !== 'other_changes').length === 0) ctx.addIssue({ code: 'custom', message: 'A test expects at least one thing. Best is "systems": what a business system shows at the end.' })
   })
 
+/** What one test can test, by the name of the field that says it. */
+export const TESTED = ['workflow', 'agent', 'rule', 'action'] as const
+export type Tested = (typeof TESTED)[number]
+
+export const MadeFromSchema = z.strictObject({
+  entry: reference(['rule', 'action'], 'rule:refund-allowed').describe('The rule or the action, such as "rule:refund-allowed".'),
+  digest: Sha256Schema.describe('The digest of what it said when the test was made. When it says something else now, the test is made again.'),
+  test: Sha256Schema.describe('The digest of this test as the program made it. A test that a person changed has another one, and the program leaves it alone.'),
+})
+
 export const TestSchema = z
   .strictObject({
     id: IdSchema.describe('The same as the name of the file.'),
@@ -60,10 +73,13 @@ export const TestSchema = z
     description: DescriptionSchema.optional(),
     workflow: IdSchema.describe('A file in workflows/.').optional(),
     agent: IdSchema.describe('A file in agents/, to test one agent alone.').optional(),
+    rule: IdSchema.describe('A file in ontology/rules/, to test one rule alone.').optional(),
+    action: IdSchema.describe('A file in ontology/actions/, to test one action alone: its limit, its approval and what it does.').optional(),
+    made_from: MadeFromSchema.describe('The program made this test. Without this field it is a test by hand, and nothing makes it again.').optional(),
     must: z.boolean().describe('This test has to pass in every run before a release. True when nothing is written.').optional(),
     at: MomentSchema.describe('What time it is when the test begins.').optional(),
     start: z.record(IdSchema, JsonSchema).describe('What each business system holds at the start, by the name of its connection.').optional(),
-    input: z.record(FieldNameSchema, JsonSchema).describe('The input of the workflow or the agent.'),
+    input: z.record(FieldNameSchema, JsonSchema).describe('The input of what is tested.'),
     answers: list(AnswerSchema).describe('What people answer.').optional(),
     faults: list(
       z.strictObject({
@@ -79,7 +95,16 @@ export const TestSchema = z
     expect: ExpectSchema.describe('What is true at the end.'),
   })
   .superRefine((value, ctx) => {
-    if ((value.workflow === undefined) === (value.agent === undefined)) ctx.addIssue({ code: 'custom', message: 'Say what is tested: either "workflow" or "agent".' })
+    if (TESTED.filter((field) => value[field] !== undefined).length !== 1) ctx.addIssue({ code: 'custom', message: 'Say what is tested: exactly one of "workflow", "agent", "rule" and "action".' })
+    const { made_from: madeFrom } = value
+    if (madeFrom && /^(?:rule|action):/.test(madeFrom.entry) && madeFrom.entry !== `rule:${value.rule}` && madeFrom.entry !== `action:${value.action}`) ctx.addIssue({ code: 'custom', message: 'A test is made from the rule or the action that it tests.', path: ['made_from', 'entry'] })
   })
   .meta({ id: 'Test', title: 'Test' })
 export type PackageTest = z.infer<typeof TestSchema>
+
+/** What this test tests: the kind and the id. */
+export function testedBy(test: Pick<PackageTest, Tested>): { kind: Tested; id: string } {
+  const kind = TESTED.find((field) => test[field] !== undefined)
+  if (!kind) throw new TypeError('This test does not say what it tests.')
+  return { kind, id: test[kind]! }
+}

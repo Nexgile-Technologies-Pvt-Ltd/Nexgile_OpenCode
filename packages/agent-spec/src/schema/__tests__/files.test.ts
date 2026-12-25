@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ConnectionsSchema, FormSchema, ManifestSchema, ModelsSchema, PACKAGE_LIMITS as L, PolicySchema, SkillSchema, TestSchema, checkData, formShape } from '../index.ts'
+import { ConnectionsSchema, FormSchema, ManifestSchema, ModelsSchema, PACKAGE_LIMITS as L, PolicySchema, SkillSchema, TestSchema, testedBy, checkData, formShape } from '../index.ts'
 import { long } from './examples.ts'
 import { onlyProblem, places, valid, without } from './helpers.ts'
 
@@ -98,6 +98,23 @@ describe('a test', () => {
     expect(places(TestSchema, { ...one, expect: { other_changes: [{ connection: 'a', place: 'b', reason: 'c' }] } })).toEqual(['expect wrong_value'])
     expect(places(TestSchema, without(one, 'workflow'))).toEqual([' wrong_value'])
     expect(places(TestSchema, { ...one, agent: 'a' })).toEqual([' wrong_value'])
+    for (const kind of ['agent', 'rule', 'action'] as const) {
+      const alone = { ...without(one, 'workflow'), [kind]: 'a' }
+      valid(TestSchema, alone)
+      expect(testedBy(alone)).toEqual({ kind, id: 'a' })
+    }
+    expect(onlyProblem(TestSchema, { ...one, rule: 'a' }, '')).toContain('exactly one of "workflow", "agent", "rule" and "action"')
+  })
+
+  test('one that the program made says from what', () => {
+    const digest = `sha256:${'0'.repeat(64)}`
+    const made = (from: object, tested: object = { rule: 'a' }) => ({ ...without(one, 'workflow'), ...tested, made_from: { entry: 'rule:a', digest, test: digest, ...from } })
+    valid(TestSchema, made({}))
+    valid(TestSchema, made({ entry: 'action:b' }, { action: 'b' }))
+    expect(places(TestSchema, made({ digest: 'sha256:1' }))).toEqual(['made_from.digest wrong_value'])
+    expect(places(TestSchema, made({ entry: 'read:a' }))).toEqual(['made_from.entry wrong_value'])
+    expect(onlyProblem(TestSchema, made({ entry: 'rule:b' }), 'made_from.entry')).toBe('A test is made from the rule or the action that it tests.')
+    expect(places(TestSchema, made({ entry: 'action:a' }))).toEqual(['made_from.entry wrong_value'])
   })
 
   test('answers of people, and faults', () => {

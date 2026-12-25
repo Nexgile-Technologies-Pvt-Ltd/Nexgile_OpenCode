@@ -19,6 +19,14 @@ describe('who uses it', () => {
     expect(tested!.through).toEqual([{ part: 'workflows', id: 'refund', title: 'Refund a customer' }])
   })
 
+  test('the tests of a rule or an action alone', () => {
+    const alone = { title: 'T', input: {}, expect: { state: 'done' as const } }
+    const model = { ...refund, tests: { ...refund.tests, one: { id: 'one', rule: 'refund-allowed', ...alone }, two: { id: 'two', action: 'book-refund', ...alone } } }
+    expect(says(model, 'rules', 'refund-allowed')).toContain('tests/one')
+    expect(says(model, 'actions', 'book-refund')).toContain('tests/two')
+    expect(says(model, 'rules', 'refund-allowed')).not.toContain('tests/two')
+  })
+
   test('many things of one package, and the opposite: what one of them names', () => {
     const uses = usesIn(refund)
     for (const id of ['refund-allowed', 'nothing']) expect(uses({ part: 'rules', id })).toEqual(usesOf(refund, { part: 'rules', id }))

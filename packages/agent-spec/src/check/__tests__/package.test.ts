@@ -160,6 +160,25 @@ describe('a package without any action', () => {
   })
 })
 
+describe('a test of a rule or an action alone', () => {
+  const alone = (tested: string, output: string) => {
+    const files = new Map(good('refund'))
+    files.set('tests/alone.yaml', bytes(`id: alone\ntitle: Alone\n${tested}\ninput: { amount: "1.00", status: paid }\nexpect: { output: ["${output}"] }\n`))
+    return checkPackage(files).findings.map(({ code, path }) => `${code} ${path.join('.')}`)
+  }
+
+  test('its expectations are checked against the output of the rule', () => {
+    expect(alone('rule: refund-allowed', '${output.allowed} == true')).toEqual([])
+    expect(alone('rule: refund-allowed', '${output.alowed} == true')).toEqual(['unknown_field expect.output.0'])
+    expect(alone('rule: refund-allowed', "${output.allowed} == 'yes'")).toHaveLength(1)
+  })
+
+  test('one that is not there is said once', () => {
+    expect(alone('rule: refund-alowed', '${output.allowed} == true')).toEqual(['UNKNOWN_NAME rule'])
+    expect(alone('action: book-refunds', '${output.refundId} != null')).toEqual(['UNKNOWN_NAME action'])
+  })
+})
+
 test('it never throws, whatever a file holds', () => {
   // cut every example at many places, and swap parts of its lines
   let seed = 7
