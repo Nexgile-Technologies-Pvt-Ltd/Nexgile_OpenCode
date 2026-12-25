@@ -5,23 +5,23 @@
 The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/mall-swarm) at `04c442fe3183` (Java, with Chinese comments and documents), which replaces
 [macrozheng/mall](https://github.com/macrozheng/mall) (Java). How it is done: [README](../README.md).
 
-57 pages pass, 26 were repaired, 0 are blocked, 91 are not checked yet.
+62 pages pass, 34 were repaired, 0 are blocked, 78 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
-| Accounts, organisations, roles and sign-in | 16 of 16 | 139 of 149 | 9 of 16 |
+| Accounts, organisations, roles and sign-in | 16 of 16 | 141 of 149 | 9 of 16 |
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 46 of 47 | 10 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 0 of 9 | 34 of 40 | 222 of 313 |
-| What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 8 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 76 of 140 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 0 of 10 | 40 of 124 | 41 of 152 |
+| What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 11 of 14 | 131 of 140 | 1 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 2 of 10 | 87 of 124 | 41 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 24 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
 | From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 25 of 110 | 0 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over (in depth) | 12 of 12 | 110 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 8 of 86 | 0 of 0 |
-| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 34 of 72 | 0 of 0 |
+| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 35 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 38 of 122 |
 
 ## Accounts, organisations, roles and sign-in
@@ -79,6 +79,29 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | [specs/security-findings](../../../../docs/specs/security-findings.md) | pass | Twelve findings of the recovery run compared with the code: all are there, one says 'without any login' although the gateway asks for one; telling work item title refused, work item made, a viewer added by name, mail says nothing, admin sees no trace on the item, in the search or the menu, contacts named and taken back |
 | [specs/removed-files](../../../../docs/specs/removed-files.md) | pass | Rule of 30 days on a source, legal deletion of an uploaded and a pushed file, list without names, places where 52 characters still stand, script refused |
 | [specs/second-look](../../../../docs/specs/second-look.md) | pass | Second look on Order lifecycle service operations: 12 rules compared with OmsOrderServiceImpl and the order settings service, all right; suggestions wait in the document, a contradiction became an open point, viewer reads only |
+
+## Writing specs together: documents, designs, contracts, templates, versions, files
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/editing](../../../../docs/specs/editing.md) | fixed (#1339, `c84729361`) | Markdown as you type, tables with keys and menu, pasted Markdown, web page and code, highlight, mentions in Chinese text, offline writing merged with another person's, undo and redo; repaired: bold words in the middle of a Chinese sentence |
+| [specs/attachments](../../../../docs/specs/attachments.md) | fixed (`a68deaf07`) | png, svg, html prototype, mp4, wrong type, too large in bytes and in pixels, Chinese and emoji names, describe the picture, interact with a prototype in its sandbox, several files at once; repaired: each refused file says its name |
+| [specs/comments](../../../../docs/specs/comments.md) | pass | commenter, phone editor, admin, viewer: thread on a list item with a Chinese mention (mail arrived), edited, a reply with a key refused and an IBAN hidden, HTML shown as text, resolved, reopened with a reply, deleted by the admin, opened by link as viewer without buttons, anchor lost with the text and back after the restore |
+| [specs/suggestions](../../../../docs/specs/suggestions.md) | pass | commenter: typed in Chinese, taken back, written without a connection and sent by itself after it; admin in Suggesting mode, formatting refused with its reason, review bar and accepting with the keys; rejected by an editor on the phone, notices and Decided list right; bulk accept of 78 suggestions in 13 documents from a chat; one on an approved document rejected |
+| [specs/versions](../../../../docs/specs/versions.md) | fixed (`e0a3f3c48`) | named, same name refused, renamed, compared as document and line by line, downloaded, restored with Before restore and the notice to others, whole spec to a point in time: refused when approved, nothing that old, two documents restored and undone; commenter reads only; Repaired: initials of Chinese names broke into two lines |
+| [specs/templates](../../../../docs/specs/templates.md) | pass | organisation's and project's template, copied into new documents, reset to the built-in one, placeholders, starter set of product documents, viewer reads only, commenter cannot save |
+| [specs/terms](../../../../docs/specs/terms.md) | fixed (#1335, `30ecfe3fe`) | Chinese terms: hint and card in documents, definitions of 术语 sections collected, add, edit, delete, agree, define for this project, organisation's list, another person sees each change in a second, agent collected five terms with sources; repaired: words without spaces were not found, list did not follow the agent |
+| [specs/word-and-pdf](../../../../docs/specs/word-and-pdf.md) | fixed (`d151206a7`) | Chinese document with pictures, prototype and video as Word and as PDF, opened and read, contents, page numbers, comments and suggestions chosen; repaired: a picture in a heading is named in the contents |
+| [specs/product-documents](../../../../docs/specs/product-documents.md) | pass | new document, name taken, inclusion file match, manual and always, front matter with Chinese and quotes, too long always document said, paste over 256 KB refused, starter set, deleted while another person reads it, characters on the Product page |
+| [specs/design-documents](../../../../docs/specs/design-documents.md) | pass | categories created, duplicated, renamed and deleted, document in a category, code links found, missing and by line, checked again, component page, linked from, coverage with left-out files, viewer reads only |
+| [specs/api-contracts](../../../../docs/specs/api-contracts.md) | fixed (`a68deaf07`) | added from a file with a Chinese name, read, checks of type, network reference and duplicate key, breaking and other changes, replaced, deleted; repaired: the contract takes the spec's name |
+
+## The agent: Ask the agent, drafting, skills, automations, MCP, questions for people
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/question-sets](../../../../docs/specs/question-sets.md) | fixed (`bde4f49cc`) | Two sets asked: one by hand (4 questions; choice, number, several, words) to two members, one passed on, and a customer by email on a phone; one written by the agent for two roles in 2:50 min (8 good questions with their open points); answers side by side, open points made by themselves, requirement suggested, nothing more, assumption, change after the answer, close, open again, past day refused, copy, delete, remind; viewer, foreign person and signed out see nothing; numbers with full-width digits were refused, repaired |
+| [specs/expert-interviews](../../../../docs/specs/expert-interviews.md) | fixed (#1363, `f8afc268f`) | 14 questions written by the agent in 4 minutes from 23 gaps, 10 claims compared with the code, all true; questions edited, moved, removed, added, empty refused; expert answered 9 on a phone in Chinese (choice, words, do not know with a name, later); read the sentences: yes, corrected, wrong; owner saw suggestions, a confirmed rule and a contradiction with the code as open point; one question passed on; found that sentences with Chinese numbers were dropped and translations called our words, repaired |
 
 ## Knowledge: files, document systems, sources, feedback, designs in Figma, old specs
 
