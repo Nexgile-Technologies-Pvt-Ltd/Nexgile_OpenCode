@@ -204,6 +204,15 @@ export async function listRunEvents(tx: AreaTx, runId: string, page: { after?: n
   return rows.map((row) => toEvent(runId, row))
 }
 
+/** The events of a run with these numbers, in their order. As many reads of one event each sort the rest of the run every time, until PostgreSQL has counted its rows. */
+export async function listRunEventsOf(tx: AreaTx, runId: string, numbers: readonly number[]): Promise<RunEventRow[]> {
+  if (numbers.length === 0) return []
+  const rows = await sqlOf(tx)<RawRunEvent>`
+    select number, key, at, type, v, actor_kind, actor_id, actor_called_by, actor_key, release_digest, details::text as details, details_digest, details_size, private, previous_digest, digest
+    from run_events where area_id = ${tx.area} and run_id = ${runId} and number = any(array(select jsonb_array_elements_text(${JSON.stringify(numbers)}::text::jsonb)::integer)) order by number`
+  return rows.map((row) => toEvent(runId, row))
+}
+
 export type AreaActor = { kind: 'person'; id: string } | { kind: 'access_key'; id: string } | { kind: 'system' }
 
 export interface NewAreaEvent {

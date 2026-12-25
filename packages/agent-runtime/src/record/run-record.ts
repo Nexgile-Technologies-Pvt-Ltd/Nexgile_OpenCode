@@ -8,7 +8,7 @@
  */
 
 import type { Actor, Clock, JsonObject, KeptEvent, RunEvent, RunRecord, RunScope } from '../contracts/index.ts'
-import { appendRunEvent, type AreaTx, getCaseKey, getRun, holdRunRecord, type Kept, listRunEvents, type RunEventRow, setCaseKey, type Store } from '../store/index.ts'
+import { appendRunEvent, type AreaTx, getCaseKey, getRun, holdRunRecord, type Kept, listRunEvents, listRunEventsOf, type RunEventRow, setCaseKey, type Store } from '../store/index.ts'
 import { newCaseKey, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from './case-keys.ts'
 import { digestOf, jsonDigest, runEventDigest } from './digest.ts'
 import { checkEvent, joinPersonal, personalFieldsOf, splitPersonal } from './event-schemas.ts'
@@ -101,14 +101,15 @@ export class StoredRunRecord implements RunRecord {
     return this.add(tx, await this.prepareWith(input, () => openCaseKey(this.options.keys, tx, input.scope)))
   }
 
-  async read(input: { areaId: string; runId: string; after: number; limit: number }): Promise<KeptEvent[]> {
-    const { areaId, runId, after, limit } = input
+  /** A page of the events of a run, or the ones with these numbers, in their order. */
+  async read(input: { areaId: string; runId: string } & ({ after: number; limit: number } | { numbers: readonly number[] })): Promise<KeptEvent[]> {
+    const { areaId, runId } = input
     const page = await this.options.store.inArea(
       areaId,
       async (tx) => {
         const run = await getRun(tx, runId)
         if (!run) return null
-        return { caseId: run.caseId, rows: await listRunEvents(tx, runId, { after, limit }), caseKey: await readCaseKey(this.options.keys, tx, { areaId, caseId: run.caseId }) }
+        return { caseId: run.caseId, rows: await ('numbers' in input ? listRunEventsOf(tx, runId, input.numbers) : listRunEvents(tx, runId, input)), caseKey: await readCaseKey(this.options.keys, tx, { areaId, caseId: run.caseId }) }
       },
       'record.read',
     )

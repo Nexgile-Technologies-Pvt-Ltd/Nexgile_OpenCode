@@ -47,10 +47,20 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
   const wanted = [...new Set(receipts.map(readOf))]
   const places = await store.inArea(areaId, (tx) => placesOfReceipts(tx, runId, wanted), 'inbox.data')
   const { receipts: others } = await othersDataOf(runtime, areaId, runId, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') })
-  const eventAt = async (of: string, number: number | null) => (number === null ? undefined : (await record.read({ areaId, runId: of, after: number - 1, limit: 1 }))[0])
-  const requestOf = async ({ runId: of, asked }: ReceiptPlace) => {
-    const event = (await eventAt(of, asked))?.event
-    return event?.type === 'action.asked' ? event : null
+  // One question for each run, however many events are wanted of it
+  const eventsAt = async (some: readonly ReceiptPlace[], number: 'asked' | 'done') => {
+    const numbers = new Map<string, number[]>()
+    for (const place of some) if (place[number] !== null) numbers.set(place.runId, [...(numbers.get(place.runId) ?? []), place[number]])
+    const events = (await Promise.all([...numbers].map(([of, wantedOf]) => record.read({ areaId, runId: of, numbers: wantedOf })))).flat()
+    const byPlace = new Map(events.map((event) => [`${event.runId} ${event.number}`, event]))
+    return (place: ReceiptPlace) => byPlace.get(`${place.runId} ${place[number]}`)
+  }
+  const requestsOf = async (some: readonly ReceiptPlace[]) => {
+    const asked = await eventsAt(some, 'asked')
+    return (place: ReceiptPlace) => {
+      const event = asked(place)?.event
+      return event?.type === 'action.asked' ? event : null
+    }
   }
 
   const found = new Set(places.map(({ receipt }) => receipt))
@@ -60,9 +70,11 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
   const newest = new Map<string, string>()
   let bytes = 0
   // when all of it is too much for a page, the older answers have to go
-  for (const place of (await theNewest(places, MOST_SEEN - missing.length, requestOf)).toReversed()) {
+  const chosen = await theNewest(places, MOST_SEEN - missing.length, requestsOf)
+  const [doneOf, requestOf] = await Promise.all([eventsAt(chosen, 'done'), requestsOf(chosen)])
+  for (const place of chosen.toReversed()) {
     const { receipt } = place
-    const [done, request] = await Promise.all([eventAt(place.runId, place.done), requestOf(place)])
+    const [done, request] = [doneOf(place), requestOf(place)]
     if (done?.event.type !== 'action.done') {
       seen.push(notHere(receipt))
       continue
@@ -90,14 +102,16 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
 const notHere = (receipt: string): Seen => ({ receipt, source: { kind: 'unknown', id: '' }, at: null, forPerson: null, values: 'not_here', question: null, data: null, newest: null })
 
 /** The answers for one page, the oldest first: the newest one to each question, and then the ones before, as long as there is `room`. */
-async function theNewest(places: readonly ReceiptPlace[], room: number, requestOf: (place: ReceiptPlace) => Promise<Parameters<typeof questionOf>[0] | null>): Promise<ReceiptPlace[]> {
+async function theNewest(places: readonly ReceiptPlace[], room: number, requestsOf: (some: readonly ReceiptPlace[]) => Promise<(place: ReceiptPlace) => Parameters<typeof questionOf>[0] | null>): Promise<ReceiptPlace[]> {
   if (places.length <= room) return [...places]
   const lastFirst = places.toReversed()
+  const lookedAt = lastFirst.slice(0, MOST_LOOKED)
+  const requestOf = await requestsOf(lookedAt)
   const questions = new Set<string>()
   const newest = new Set<ReceiptPlace>()
-  for (const place of lastFirst.slice(0, MOST_LOOKED)) {
+  for (const place of lookedAt) {
     if (newest.size === MOST_SEEN) break
-    const request = await requestOf(place)
+    const request = requestOf(place)
     const question = request ? questionOf(request) : place.receipt
     if (!questions.has(question)) newest.add(place)
     questions.add(question)
