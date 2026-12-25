@@ -73,6 +73,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { DRAG_FILE, folderPath, orderFolders } from './folders-model'
+import { useAnnouncement } from './announcements'
 import { AttachedFiles } from './AttachedFiles'
 import { FileReadersLine } from './FileReaders'
 import { FileRecording } from './FileRecording'
@@ -705,7 +706,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   const [round, setRound] = useState(0)
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map())
   const [progress, setProgress] = useState<KnowledgeUploadProgress | null>(null)
-  const [announcement, setAnnouncement] = useState('')
+  const { announcement, setAnnouncement, announceNews } = useAnnouncement()
   const [actionProblem, setActionProblem] = useState<SpecsProblem | null>(null)
   const [leftOut, setLeftOut] = useState<{ problems: SpecsProblem[]; others: boolean }>({ problems: [], others: false })
   const [erasing, setErasing] = useState<KnowledgeFile | null>(null)
@@ -955,9 +956,9 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     const readOut = (f: KnowledgeFile) =>
       [t('specs.knowledge.announce.status', { name: f.name, status: t(statusWords(f.status).key) }), ...(isLocked(f) ? [t(reasonWords(f)!.key)] : []), ...(f.readingReport ?? []).map((n) => t(readingNoteKeys(n.code).said, { total: n.count }))].join(' ')
     const said = [...done.arrived.map(readOut), ...read.arrived.map((f) => t('specs.knowledge.announce.scansRead', { name: f.name }))]
-    if (said.length > 0) setAnnouncement(said.join(' '))
+    if (said.length > 0) announceNews(said.join(' '))
     if ([...done.arrived, ...read.arrived].some((f) => f.personalData)) void loadUndecided()
-  }, [listed, t, loadUndecided])
+  }, [listed, t, loadUndecided, announceNews])
 
   async function loadMore() {
     if (list.status !== 'ready' || !list.nextCursor || list.loadingMore) return

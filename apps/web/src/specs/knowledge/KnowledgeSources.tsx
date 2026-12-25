@@ -27,6 +27,7 @@ import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
+import { useAnnouncement } from './announcements'
 import { ChoosePlaceDialog } from './ChoosePlaceDialog'
 import { KnowledgePreviewRow } from './KnowledgePreviewRow'
 import { KnowledgeSourceRow, type NotCopiedState } from './KnowledgeSourceRow'
@@ -85,7 +86,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
   const [scripts, setScripts] = useState<readonly KnowledgeSource[]>([])
   const [loadProblem, setLoadProblem] = useState<SpecsProblem | null>(null)
   const [rows, setRows] = useState<Readonly<Record<string, RowState>>>({})
-  const [announcement, setAnnouncement] = useState('')
+  const { announcement, setAnnouncement, announceNews } = useAnnouncement()
   const [now, setNow] = useState(() => Date.now())
   const [dialog, setDialog] = useState<OpenDialog | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -109,14 +110,14 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
         if (news === 'counted') return [t('specs.knowledge.sources.announce.counted', { source: source.name })]
         return news === 'ended' ? [t('specs.knowledge.sources.announce.ended', { source: source.name, status: t(phaseWords(phaseOf(source, Date.now())).key) })] : []
       })
-      if (said.length > 0) setAnnouncement(said.join(' '))
+      if (said.length > 0) announceNews(said.join(' '))
       const differ = next.some((source) => filesDiffer(seen.current.find((s) => s.id === source.id), source))
       seen.current = next
       if (differ) told.current.onFilesChanged?.()
       setSources(next)
       setNow(Date.now())
     },
-    [t],
+    [t, announceNews],
   )
 
   const refresh = useCallback(async () => {
