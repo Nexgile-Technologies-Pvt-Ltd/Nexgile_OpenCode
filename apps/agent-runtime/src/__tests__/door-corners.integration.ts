@@ -59,6 +59,11 @@ const refundsAt = (): string[] => (ledgerly.state() as { ledgerly: { refunds: Ar
 const asksToBook = (): number => ledgerly.calls.filter(({ method, path }) => method === 'POST' && path === '/refunds').length
 const counters = async (): Promise<Array<{ reserved: number; spent: number }>> => ((await t.owner`select reserved, spent from limit_counters`) as Array<{ reserved: string; spent: string }>).map(({ reserved, spent }) => ({ reserved: Number(reserved), spent: Number(spent) }))
 const emptyTheDay = async (): Promise<void> => void (await t.owner`update limit_counters set reserved = 0, spent = 0`)
+/**
+ * The same as one sum. A test that moves its clock by ten minutes can end on the next day, when it runs shortly before midnight in the time
+ * zone of the workflow: the new day has a counter of its own, and the limit of the agent is counted there.
+ */
+const countedInAll = async (): Promise<{ reserved: number; spent: number }> => (await counters()).reduce((sum, one) => ({ reserved: sum.reserved + one.reserved, spent: sum.spent + one.spent }), { reserved: 0, spent: 0 })
 const runsOf = async (keyId: string): Promise<Array<{ id: string; state: string; key: string }>> =>
   [...((await t.owner`
     select r.id, r.state, c.key from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
@@ -196,7 +201,7 @@ describe('the agent asks for the state of an approval every second', () => {
     expect(await eventsOfArea()).toBe(before.events)
     expect(sentBack(id)).toBe(0)
     expect(((await t.owner`select state from approvals where id = ${approvalId}`) as Array<{ state: string }>).map(({ state }) => state)).toEqual(['open'])
-    expect(await counters()).toEqual([{ reserved: 0, spent: 0 }])
+    expect(await countedInAll()).toEqual({ reserved: 0, spent: 0 })
 
     const yes = await call(timed, lead, 'POST', `/api/v1/areas/finance/approvals/${approvalId}/decide`, { answer: 'yes' })
     expect([yes.status, yes.body.error]).toEqual([200, undefined])
@@ -211,7 +216,7 @@ describe('the agent asks for the state of an approval every second', () => {
     expect(refundsAt().slice(before.refunds)).toEqual(['inv-130 700.00'])
     expect(asksToBook()).toBe(ledgerly.calls.slice(0, before.calls).filter(({ method, path }) => method === 'POST' && path === '/refunds').length + 1)
     expect(await typesOf(runId!)).toEqual([...before.record, 'approval.said', 'approval.decided', 'action.done'])
-    expect(await counters()).toEqual([{ reserved: 0, spent: 700 }])
+    expect(await countedInAll()).toEqual({ reserved: 0, spent: 700 })
   })
 })
 
