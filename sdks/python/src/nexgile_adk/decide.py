@@ -29,7 +29,7 @@ class Decision:
 
 def expressions(outputs: Mapping[str, Condition[Requested]]) -> Decision:
     """For each field of the output an expression: ``decide.expressions({"allowed": lambda c: decimal(c.input.amount) <= 500})``."""
-    return Decision({"expressions": {name: expression_text(value, Requested()) for name, value in outputs.items()}})
+    return Decision(written(expressions={name: expression_text(value, Requested()) for name, value in outputs.items()}))
 
 
 def person(role: Role) -> Decision:

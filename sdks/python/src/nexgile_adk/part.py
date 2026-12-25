@@ -68,6 +68,8 @@ def amount_text(value: Amount) -> str:
 def duration_text(value: Duration) -> str:
     if isinstance(value, str):
         return value
+    if not isinstance(value, timedelta):
+        raise WrongPackage(f'{value!r} is no duration. Write a number with its unit, such as "48h" or "10d", or a timedelta.')
     seconds, rest = divmod(value, timedelta(seconds=1))
     if rest or seconds <= 0:
         raise WrongPackage(f"{value!r} is no duration for a package. It has whole seconds, and at least one.")
@@ -81,6 +83,8 @@ def maybe_duration(value: Duration | None) -> str | None:
 def day_text(value: Day) -> str:
     if isinstance(value, datetime):
         raise WrongPackage(f"{value!r} is a moment, and here stands a day: value.date().")
+    if not isinstance(value, str | date):
+        raise WrongPackage(f'{value!r} is no day. Write a text such as "2027-01-31", or a date.')
     return value if isinstance(value, str) else value.isoformat()
 
 
@@ -137,6 +141,8 @@ def title_from(id: str, title: str | None) -> str:
     """A title for people. Without one, the words of the id: ``read-letter`` is ``Read letter``."""
     if title is not None:
         return title
+    if not isinstance(id, str):
+        raise WrongPackage(f'{id!r} is no id. An id is a text, such as "read-letter".')
     words = id.replace("-", " ").strip()
     return words[:1].upper() + words[1:]
 
@@ -176,6 +182,8 @@ def person(name: str) -> Person:
     >>> person("mia@acme.test")
     'person:mia@acme.test'
     """
+    if not isinstance(name, str) or not name.strip():
+        raise WrongPackage(f'{name!r} cannot be a person. Write the name with which this person signs in: person("mia@acme.test").')
     return Person(f"person:{name}")
 
 
@@ -320,4 +328,6 @@ def text_or_file(text: str | Path, place: Place) -> str:
             text = path.read_bytes().decode("utf-8-sig")
         except UnicodeDecodeError:
             raise WrongPackage(f"{path} is no text in UTF-8.") from None
+    if not isinstance(text, str):
+        raise WrongPackage(f'{text!r} is no text. Write the text itself, or the path of its file: Path("refund.cedar").')
     return text.replace("\r\n", "\n")

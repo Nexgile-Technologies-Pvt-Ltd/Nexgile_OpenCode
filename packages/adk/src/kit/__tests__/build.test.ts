@@ -190,6 +190,54 @@ describe('build', () => {
     expect(found.find(({ path }) => path[0] === 'valid')!.message).toBe('There is no day 2026-02-30 in the calendar.')
   })
 
+  test('a value that is not there is said in one sentence, with the line of the code, and never as an error of the language', () => {
+    const base = { key: ['id'], fields: { id: 'text' }, ...ENTRY } as const
+    const table = { input: { a: 'text' }, output: { b: 'text' }, ...ENTRY } as const
+    const wrong: [entry: Contents, more: object, says: string][] = [
+      [object('a', { ...base, key: null as never }), {}, 'The object "a": "key" is missing. '],
+      [object('a', { ...base, fields: null as never }), {}, 'The object "a": "fields" is missing. '],
+      [object('a', { ...base, source: 'ledgerly' as never }), {}, 'The object "a": "source" is an object with these fields: kind, ref, place, quote, digest, readAt, foundBy. This is the text "ledgerly".'],
+      [object('a', { ...base, source: { kind: 'code', ref: 'x', qoute: 'y' } as never }), {}, 'The object "a": "source" has no field "qoute". Did you mean "quote"? '],
+      [object('a', { ...base, source: [{ kind: 'code', ref: 'x' }, { kind: 'code', ref: 'x', read_at: 'y' }] as never }), {}, 'The object "a": "source" has no field "read_at". Write "readAt".'],
+      [rule('r', { ...table, table: {} as never }), {}, 'The rule "r": "rows" of a table is a list of rows: '],
+      [rule('r', { ...table, table: { rows: null } as never }), {}, 'The rule "r": "rows" of a table is a list of rows: '],
+      [rule('r', { ...table, table: { rows: [undefined] } as never }), {}, 'The rule "r": A row is an object with these fields: id, when, then, note. This is undefined.'],
+      [rule('r', { ...table, table: { rows: [{ id: 'x', when: { a: { expr: 'true', note: 'x' } }, then: { b: 'x' } }] } as never }), {}, 'The rule "r": A cell with "expr" has no field "note". '],
+      [read('t', { connection: 'ledgerly', call: { table: 'x', columns: { b: 'B' }, where: [{ column: 'A', is: 'equals', vlaue: 1 }], limit: 1 } as never, input: {}, output: { b: 'text' }, ...ENTRY }), {}, 'The read "t": call.where[0] has no field "vlaue". Did you mean "value"? '],
+      [link('l', { from: undefined, to: undefined, many: 'from', ...ENTRY } as never), {}, 'The link "l": "from", "to" are missing. '],
+      [link('l', { from: 'invoice', to: 'invoice', many: 'from', ...ENTRY } as never), {}, 'The link "l": The side "from" of a link is an object with these fields: object, fields. This is the text "invoice".'],
+      [invoice, { connections: null }, '"connections" holds the business systems by name: '],
+      [invoice, { connections: { crm: undefined } }, 'The connection "crm" is an object with these fields: kind, title, description, access. This is undefined.'],
+      [invoice, { models: ['main'] }, '"models" holds the models by their role: '],
+      [invoice, { models: { main: null } }, 'The model "main" is an object with these fields: description, testedWith, reserve. This is null.'],
+    ]
+    for (const [entry, more, says] of wrong) {
+      const [first] = problems(entry, more)
+      expect(first).toMatchObject({ code: 'code', source: { file: import.meta.path } })
+      expect(first!.message.slice(0, says.length)).toBe(says)
+    }
+  })
+
+  test('what no sentence of the kit knows has the line of its entry too, and an error of the project stays its own', () => {
+    // a list that is none: the kit goes through it
+    const [strange] = problems(object('strange', { key: 5 as never, fields: { id: 'text' }, ...ENTRY }))
+    expect(strange).toMatchObject({ file: 'ontology/objects/strange.yaml', code: 'code', source: { file: import.meta.path } })
+    expect(strange!.message).toStartWith('The object "strange": one of its fields has a value that cannot stand there. ')
+    const ofTheProject = action('own', { object: invoice, connection: 'ledgerly', call: () => { throw new TypeError('a mistake of the project') }, input: {}, effect: 'final', key: ['a'], keySentAs: 'none', check: { read: getInvoice, with: { invoiceId: 'a' }, expect: 'true' }, limit: { max: 'none', reason: 'x' }, approval: { when: 'never', reason: 'x' }, ...ENTRY })
+    expect(() => build(agentPackage({ ...HEAD, connections: CONNECTIONS, contents: ofTheProject }))).toThrow('a mistake of the project')
+  })
+
+  test('a role, a person and an amount are texts: a name that is not there is said where it is used', () => {
+    const gone = undefined as unknown as string
+    for (const given of [gone, null, '', 7, 'Finance Lead', '-lead', 'a'.repeat(65)]) expect(() => role(given as string)).toThrow(/ cannot be a role\. The name of a role has at most 64 small letters/)
+    expect(() => role(gone)).toThrow('undefined cannot be a role.')
+    expect(() => role('Finance Lead')).toThrow('the text "Finance Lead" cannot be a role.')
+    expect(role('a'.repeat(64))).toBe(`role:${'a'.repeat(64)}`)
+    for (const given of [gone, null, '', '  ', 7]) expect(() => person(given as string)).toThrow(/ cannot be a person\. Write the name with which this person signs in/)
+    expect(() => money(500 as never, 'EUR')).toThrow("An amount of money is two texts, so that no digit is lost: money('5000.00', 'EUR'). Here the amount is the number 500.")
+    expect(() => money('500', gone as never)).toThrow('Here the currency is undefined.')
+  })
+
   test('500 entries are built in a moment, each in its own file', () => {
     const many = Array.from({ length: 500 }, (_, index) => object(`thing-${index}`, { key: ['id'], fields: { id: 'text', [`field${index}`]: optional(decimal()) }, ...ENTRY }))
     const start = performance.now()
@@ -372,7 +420,7 @@ describe('a rule', () => {
     expect(problems([rule('r', { ...shape, decidedBy: role('x'), expressions: { allowed: 'true' } })])[0]!.message).toContain('Here are "expressions" and "decided_by".')
     expect(messages([rule('r', { ...shape, table: { rows: [{ id: 'a', when: {} } as never] } })])).toEqual(['The rule "r": "then" is missing. Every one of them has to be said, also when the answer is "none".'])
     expect(messages([rule('r', { ...shape, table: { rows: [{ id: 'a', when: { amount: { at_least: '1' } as never }, then: {} }] } })])).toEqual(['The rule "r": A range has no field "at_least". Write "atLeast".'])
-    expect(messages([rule('r', { ...shape, table: { rows: [], fit: 'one' } as never })])).toEqual(['The rule "r": A table has no field "fit". Its fields are: fits, rows, otherwise.'])
+    expect(messages([rule('r', { ...shape, table: { rows: [], fit: 'one' } as never })])).toEqual(['The rule "r": A table has no field "fit". Did you mean "fits"? Its fields are: fits, rows, otherwise.'])
     const sign = problems([rule('r', { ...shape, expressions: { allowed: (({ input }: { input: { amount: number } }) => input.amount > 500) as never } })])
     expect(sign).toMatchObject([{ file: 'ontology/rules/r.yaml', code: 'code', source: { file: import.meta.path } }])
     expect(sign[0]!.message).toStartWith('The rule "r": A sign of JavaScript (such as >, <, +, - or ==) does not work on a value of the case.')

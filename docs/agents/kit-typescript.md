@@ -294,10 +294,12 @@ A mistake shows at the earliest place that can see it.
 | Where | What it finds | Example |
 | --- | --- | --- |
 | The editor and `tsc` | A field that is not there, a value of the wrong kind, an entry of the wrong kind, a rule of an action that is missing | `Property 'approval' is missing`, `Type '"actions"' is not assignable to type '"reads"'` |
-| `build()` | What only shows when the code runs: an id that is there twice, an `if` or a sign of JavaScript on a value of the case | `The id "look" is there twice in this workflow`, each with the file and the line of your code |
+| `build()` | What only shows when the code runs: an id that is there twice, an `if` or a sign of JavaScript on a value of the case, a value of another file that is `undefined`. And what `tsc` finds, when nobody ran it: a field or an option that the kit does not know | `The id "look" is there twice in this workflow`, `text() has no field "maxLenght". Did you mean "maxLength"?`, each with the file and the line of your code |
 | The checks of the format | What needs the whole package: a read that no policy allows, an action without a way for its failure | `No policy allows the read "get-order" for the agent "order-helper"` |
 
 A finding of the checks stands at the line of your code that wrote the place, and names the file of the package behind it. What it wants written into `policies/<name>.cedar` goes into a `policy('<name>', '…')` of your `contents`.
+
+`check`, `build`, `sign` and `dev` run your code and do not look at its types. So let `tsc` run too before you build a release, as in any other project: it names every mistake at once, and `build()` stops at the first one that it meets in a word such as `text()` or `role()`.
 
 More than thirty wrong programs with the message of each are in `packages/adk/src/kit/__tests__/wrong`.
 

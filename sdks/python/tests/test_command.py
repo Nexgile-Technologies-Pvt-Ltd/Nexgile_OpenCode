@@ -104,6 +104,67 @@ def test_what_the_kit_refuses_leads_to_the_line_too(folder: Path, capsys: pytest
     assert capsys.readouterr().err == "There is no file none.py.\n"
 
 
+def test_a_value_that_is_not_there_is_said_with_its_name_and_its_line(folder: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code = folder / "refund.py"
+    given = code.read_text("utf-8")
+    for before, after, at, says in [
+        (
+            'call=call.http("GET", "/invoices/{invoiceId}")',
+            "call=None",
+            "get_invoice = read(",
+            'read() cannot use what it was given. "call" is None. ',
+        ),
+        (
+            "source=source(",
+            "source=None and source(",
+            "invoice = business_object(",
+            'business_object() cannot use what it was given. "source" is None. ',
+        ),
+        ('timeout="5m"', "timeout=5", "letter_reader = agent(", '5 is no duration. Write a number with its unit, such as "48h"'),
+        (
+            'valid_from="2027-01-01"',
+            "valid_from=None",
+            "invoice = business_object(",
+            'None is no day. Write a text such as "2027-01-31", or a date.',
+        ),
+        (
+            'when={"status": "paid", "amount": decide.range_of(at_most="5000.00")}',
+            "when=None",
+            "decide.row(",
+            'row() cannot use what it was given. "when" is None. ',
+        ),
+        ('form.text("note"', "form.text(7", "form.text(7", "7 is no id of a field. "),
+        ('Path("refund.cedar")', "None", 'policy("refund"', "None is no text. Write the text itself, or the path of its file"),
+    ]:
+        assert before in given, before
+        code.write_text(given.replace(before, after, 1), "utf-8")
+        sys.modules.pop("refund", None)
+        assert main(["check", "refund.py"]) == 1
+        said = capsys.readouterr()
+        assert said.err.startswith(f"{code}:{line_of(code, at)}: error: {says}"), said.err
+        assert said.err.count("\n") == 1
+        # what Python says stands behind it, for whoever knows it
+        assert (
+            "cannot use" not in says
+            or "Python says: AttributeError: 'NoneType' object has no attribute" in said.err
+            or "TypeError" in said.err
+        )
+
+
+def test_a_mistake_beside_the_words_of_the_kit_stays_as_python_says_it(folder: Path) -> None:
+    code = folder / "refund.py"
+    given = code.read_text("utf-8")
+    for line, kind in [
+        ("import json\njson.loads('{')", json.JSONDecodeError),
+        ("(None).anything", AttributeError),
+        ("{}['name']", KeyError),
+    ]:
+        code.write_text(f"{given}\n{line}\n", "utf-8")
+        sys.modules.pop("refund", None)
+        with pytest.raises(kind):
+            main(["check", "refund.py"])
+
+
 def test_a_warning_is_no_error(folder: Path, capsys: pytest.CaptureFixture[str]) -> None:
     file = folder / "refund.py"
     code = file.read_text("utf-8")

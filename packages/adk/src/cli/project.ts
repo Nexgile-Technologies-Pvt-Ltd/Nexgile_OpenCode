@@ -60,9 +60,12 @@ try {
     const { files, ...written } = write()
     send({ is: 'package', written: { ...written, files: files.map(([path, bytes]) => [path, Buffer.from(bytes).toString('base64')]) } })
   }
-} catch (error) {
+} catch (thrown) {
+  // Bun gives several mistakes in the form of a file as one error that names none of them. The first one is where to begin
+  const all = Array.isArray(thrown?.errors) ? thrown.errors.filter((one) => one?.position) : []
+  const error = all[0] ?? thrown
   const isError = typeof error === 'object' && error !== null && 'message' in error
-  send({ is: 'error', text: isError ? (error.name && !['Error', 'BuildMessage', 'ResolveMessage'].includes(error.name) ? error.name + ': ' : '') + error.message : String(error), code: error?.code, stack: error?.stack, position: error?.position })
+  send({ is: 'error', text: isError ? (error.name && !['Error', 'BuildMessage', 'ResolveMessage'].includes(error.name) ? error.name + ': ' : '') + error.message : String(error), code: error?.code, stack: error?.stack, position: error?.position, more: all.length - 1 })
 }`
 
 interface Failed {
@@ -72,6 +75,8 @@ interface Failed {
   stack?: string
   /** What Bun says about a file that it cannot read as code. */
   position?: CodePlace | null
+  /** How many more mistakes of this kind there are. */
+  more?: number
 }
 type Sent = { is: 'nothing' } | { is: 'other' } | { is: 'package'; written: Omit<WrittenProject, 'form' | 'files'> & { form: number; files: [string, string][] } } | Failed | { is: 'ended'; how: string; said: string }
 
@@ -177,7 +182,7 @@ export async function openProject(entry: string, folder: string, show: (path: st
     case 'ended':
       return wrong('project_failed', `The code of the project ${sent.how} before it gave a package.${sent.said === '' ? '' : ` It said: ${sent.said.slice(-1_000)}`}`)
     case 'error':
-      return wrong('project_failed', wordsOf(sent.text), lineAt(placeOfError(sent, real)), repairOf(sent))
+      return wrong('project_failed', `${wordsOf(sent.text)}${sent.more! > 0 ? `. Bun names ${sent.more} more after this one, and many of them are gone when it is repaired.` : ''}`, lineAt(placeOfError(sent, real)), repairOf(sent))
     case 'package':
   }
   const { form, problems, files, places } = sent.written

@@ -538,11 +538,13 @@ describe('what a workflow cannot be', () => {
     expect(message((w) => w.end('done'), { time_zone: 'UTC' })).toBe('The workflow "w": A workflow has no field "time_zone". Write "timeZone".')
     expect(message((w) => { w.read('look', getInvoice, { invoiceId: 'a' }, { on_failure: 'stop' } as never) })).toBe('The workflow "w": The step "look" (read) has no field "on_failure". Write "onFailure".')
     expect(message((w) => { w.rule('decide', refundAllowed, { amount: '1.00', status: 'paid' }, { retry: { attempts: 2, wait: '1s' } } as never) })).toBe('The workflow "w": The step "decide" (rule) has no field "retry". Its fields are: title, description, after, when, onFailure.')
-    expect(message((w) => { w.read('look', getInvoice, { invoiceId: 'a' }, { retry: { attempts: 2, wait: '1s', error: 'any_error' } } as never) })).toBe('The workflow "w": "retry" of the step "look" has no field "error". Its fields are: attempts, wait, errors.')
+    expect(message((w) => { w.read('look', getInvoice, { invoiceId: 'a' }, { retry: { attempts: 2, wait: '1s', error: 'any_error' } } as never) })).toBe('The workflow "w": "retry" of the step "look" has no field "error". Did you mean "errors"? Its fields are: attempts, wait, errors.')
+    expect(message((w) => { w.read('look', getInvoice, { invoiceId: 'a' }, { onFailure: { steps: () => {}, than: 'stop' } } as never) })).toBe('The workflow "w": "onFailure" of the step "look" has no field "than". Did you mean "then"? Its fields are: steps, then.')
+    expect(message((w) => { w.choose('ways', { branches: { a: { when: 'true', steps: (b: W) => b.end('x') } }, otherwise: { titel: 'No', steps: (b: W) => b.end('y') } } as never) })).toBe('The workflow "w": "otherwise" of the step "ways" has no field "titel". Did you mean "title"? Its fields are: title, steps.')
     expect(message((w) => { w.end('done', { onFailure: 'stop' } as never) })).toStartWith('The workflow "w": The end "done" has no field "onFailure". Its fields are: id, title, description, after, when, state, message.')
     expect(message((w) => { w.ask('ask', { to: role('a'), question: 'What?', deadline: '1h', form: [{ id: 'note', label: 'Why?', kind: 'text', max_length: 5 } as never] }) })).toBe('The workflow "w": A field of the form of the step "ask" has no field "max_length". Write "maxLength".')
     expect(message((w) => w.end('done'), { triggers: [{ id: 'a', kind: 'manual', case_key: 'x' }] })).toBe('The workflow "w": A trigger has no field "case_key". Write "caseKey".')
-    expect(message((w) => w.end('done'), { case: { key: 'x', keeps: '1d' } })).toBe('The workflow "w": "case" has no field "keeps". Its fields are: key, keep.')
+    expect(message((w) => w.end('done'), { case: { key: 'x', keeps: '1d' } })).toBe('The workflow "w": "case" has no field "keeps". Did you mean "keep"? Its fields are: key, keep.')
   })
 
   test('what is wrong in the description itself has the line of workflow(), and never the line that called build()', () => {

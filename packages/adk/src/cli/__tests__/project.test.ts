@@ -113,6 +113,10 @@ describe.each(ENGINES)('a package in code, with %s', (_, call) => {
 
   const failures: Array<[what: string, code: string, reads: RegExp]> = [
     ['a file that is no code', `${HEAD}const a = = 1\n`, /^src\/index\.ts(:3:11 project_failed \S.+| project_failed SyntaxError: Expression expected, in line 3 of a file that Node\.js 22\.\d+\.\d+ does not name: const a = = 1)$/m],
+    // Bun names each of them, and Node.js the first one
+    ['a file with several mistakes in its form', `${HEAD}const a = { x: 1 }, y: 2 }, z: 3 }\nconst b = = 2\nfunction ( {\n`, /^src\/index\.ts(:3:\d+ project_failed (SyntaxError: .+|.+ Bun names \d+ more after this one, .+)| project_failed SyntaxError: .+, in line 3 of a file that Node\.js 22\.\d+\.\d+ does not name: const a = .+)$/m],
+    ['an option that nobody knows', `${HEAD}const input = {\n  amount: text({ maxLenght: 40 }),\n}\nexport default input\n`, /^src\/index\.ts:4:\d+ project_failed text\(\) has no field "maxLenght"\. Did you mean "maxLength"\? .+$/m],
+    ['a role from a variable that is not set', `${HEAD}export const lead = role(process.env.NO_SUCH_ROLE as string)\n`, /^src\/index\.ts:3:\d+ project_failed undefined cannot be a role\. .+$/m],
     ['an error while it runs', `${HEAD}const nothing: any = globalThis\nexport default nothing.a.b\n`, /^src\/index\.ts:4:\d+ project_failed TypeError: .+$/m],
     ['an error that is only a text', "throw 'only this'\n", /^src\/index\.ts project_failed only this$/m],
     ['a head that is none', `${HEAD}\nexport default agentPackage('refund' as never)\n`, /^src\/index\.ts:4:\d+ project_failed agentPackage\(\) takes an object .+$/m],

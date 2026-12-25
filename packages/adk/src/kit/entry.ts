@@ -1,4 +1,5 @@
 /** What every function of the kit gives back: an entry that knows its id, its place in the code, and how to write itself in the format. */
+import { closest } from '@nexgile/agent-spec/expr'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { Day, Shape } from './data.ts'
 import { callerPlace, type CodePlace } from './place.ts'
@@ -62,6 +63,8 @@ export type Sha256 = `sha256:${string}`
  * approval: { when: 'always', by: role('finance-lead'), deadline: '48h', standIn: role('finance-head') }
  */
 export function role<const Id extends string>(id: Id): `role:${Id}` {
+  // a name that comes from somewhere else and is not there would be the role "undefined", which nobody has
+  if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(id)) throw new DescriptionError(`${inWords(id)} cannot be a role. The name of a role has at most 64 small letters a to z, digits and hyphens, and does not begin with a hyphen: role('finance-lead').`)
   return `role:${id}`
 }
 
@@ -72,6 +75,7 @@ export function role<const Id extends string>(id: Id): `role:${Id}` {
  * owner: person('mia@acme.test')
  */
 export function person<const Name extends string>(name: Name): `person:${Name}` {
+  if (typeof name !== 'string' || name.trim() === '') throw new DescriptionError(`${inWords(name)} cannot be a person. Write the name with which this person signs in: person('mia@acme.test').`)
   return `person:${name}`
 }
 
@@ -87,6 +91,7 @@ export interface Money {
  * limit: { sumOf: 'amount', max: money('5000.00', 'EUR'), per: 'day', for: 'area' }
  */
 export function money(amount: `${number}`, currency: Uppercase<string>): Money {
+  if (typeof amount !== 'string' || typeof currency !== 'string') throw new DescriptionError(`An amount of money is two texts, so that no digit is lost: money('5000.00', 'EUR'). Here ${typeof amount !== 'string' ? `the amount is ${inWords(amount)}` : `the currency is ${inWords(currency)}`}.`)
   return { amount, currency }
 }
 
@@ -135,7 +140,12 @@ export function said<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T
 }
 
-const sourceOf = ({ kind, ref, place, quote, digest, readAt, foundBy }: SourceSpec) => said({ kind, ref, place, quote, digest, read_at: readAt, found_by: foundBy && said({ ...foundBy }) })
+function sourceOf(source: SourceSpec) {
+  only(source, '"source"', SOURCE_FIELDS)
+  const { kind, ref, place, quote, digest, readAt, foundBy } = source
+  return said({ kind, ref, place, quote, digest, read_at: readAt, found_by: foundBy && said({ ...foundBy }) })
+}
+const SOURCE_FIELDS = ['kind', 'ref', 'place', 'quote', 'digest', 'readAt', 'foundBy'] as const satisfies readonly (keyof SourceSpec)[]
 
 /** The first fields of an entry of the map, in the words of the format. */
 export const headOf = (id: string, spec: { title?: string; description?: string }) => said({ id, title: spec.title ?? titleOf(id), description: spec.description })
@@ -143,7 +153,7 @@ export const headOf = (id: string, spec: { title?: string; description?: string 
 /** The last fields of an entry of the map, in the words of the format. */
 export function fieldsOf(spec: EntryFields) {
   needs(spec, 'state', 'source', 'owner', 'valid')
-  const source = Array.isArray(spec.source) ? (spec.source as SourceSpec[]).map(sourceOf) : isGroup(spec.source) ? sourceOf(spec.source as SourceSpec) : spec.source
+  const source = Array.isArray(spec.source) ? (spec.source as SourceSpec[]).map(sourceOf) : sourceOf(spec.source as SourceSpec)
   return said({ state: spec.state, source, owner: spec.owner, valid: spec.valid && { ...spec.valid }, approved: spec.approved && said({ ...spec.approved }) })
 }
 
@@ -152,20 +162,31 @@ export const CIRCLE = 'When two files import each other, the one that is loaded 
 
 export const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** A value in a sentence: `undefined`, `null`, `the number 7`, `the text "EUR"`, `a list`. */
+export function inWords(value: unknown): string {
+  if (value === undefined || value === null) return String(value)
+  if (typeof value === 'string') return `the text "${value.slice(0, 40)}"`
+  if (typeof value === 'number' || typeof value === 'bigint') return `the number ${value}`
+  if (Array.isArray(value)) return 'a list'
+  return typeof value === 'boolean' ? `"${value}"` : typeof value === 'object' ? 'an object' : `a ${typeof value}`
+}
+
 /** Says in one sentence which fields are missing. The types say it first; this is for code without types. */
 export function needs(spec: object, ...names: string[]): void {
   if (!isGroup(spec)) throw new DescriptionError('The second argument is an object with the fields of the entry.')
-  const missing = names.filter((name) => (spec as Record<string, unknown>)[name] === undefined)
+  const missing = names.filter((name) => ((spec as Record<string, unknown>)[name] ?? undefined) === undefined)
   if (missing.length > 0) throw new DescriptionError(`${missing.map((name) => `"${name}"`).join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing. Every one of them has to be said, also when the answer is "none".`)
 }
 
 /** Refuses a field that the kit does not know, with the one that was probably meant. */
 export function only(spec: object, what: string, names: readonly string[]): void {
+  if (!isGroup(spec)) throw new DescriptionError(`${what} is an object with these fields: ${names.join(', ')}. This is ${inWords(spec)}.`)
   for (const name of Object.keys(spec)) {
     if (names.includes(name)) continue
     const camel = name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())
-    const near = names.includes(camel) ? camel : names.find((known) => known.toLowerCase() === name.toLowerCase())
-    throw new DescriptionError(`${what} has no field "${name}".${near ? ` Write "${near}".` : ` Its fields are: ${names.join(', ')}.`}`)
+    const same = names.includes(camel) ? camel : names.find((known) => known.toLowerCase() === name.toLowerCase())
+    const near = same === undefined ? closest(name, names) : null
+    throw new DescriptionError(`${what} has no field "${name}".${same ? ` Write "${same}".` : `${near ? ` Did you mean "${near}"?` : ''} Its fields are: ${names.join(', ')}.`}`)
   }
 }
 

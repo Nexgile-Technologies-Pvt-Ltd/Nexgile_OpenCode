@@ -1,6 +1,6 @@
 /** The business map in code: objects, links, reads, rules and actions (`ontology/` of a package). */
 import { dataOf, objectOf, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
-import { CIRCLE, DescriptionError, fieldsOf, headOf, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type EntryFields, type Money, type Ref, type Role, type Sha256 } from './entry.ts'
+import { CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type EntryFields, type Money, type Ref, type Role, type Sha256 } from './entry.ts'
 import { conditionText, describing, expressionText, passedOn, root, runRoot, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 
 const ENTRY_FIELDS = ['title', 'description', 'state', 'source', 'owner', 'valid', 'approved'] as const
@@ -15,6 +15,7 @@ export const MAP_FIELDS = {
   rule: ['input', 'output', 'expressions', 'table', 'decidedBy', ...ENTRY_FIELDS],
   table: ['fits', 'rows', 'otherwise'],
   row: ['id', 'when', 'then', 'note'],
+  cell: ['expr'],
   range: ['more', 'atLeast', 'less', 'atMost'],
   action: ['object', 'connection', 'call', 'input', 'output', 'effect', 'undo', 'key', 'keySentAs', 'check', 'limit', 'approval', 'dependsOn', ...ENTRY_FIELDS],
   check: ['read', 'with', 'expect', 'times', 'late'],
@@ -28,6 +29,7 @@ export const MAP_FIELDS = {
   toolCall: ['tool', 'digest'],
   functionCall: ['function', 'version'],
   tableCall: ['table', 'columns', 'where', 'person', 'order', 'limit', 'behind'],
+  condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
   searchCall: ['search', 'limit'],
   recordCall: ['table', 'change', 'record', 'values'],
@@ -115,8 +117,8 @@ export function link<const From extends Shape, const To extends Shape>(id: strin
     needs(spec, 'from', 'to', 'many')
     only(spec, 'A link', MAP_FIELDS.link)
     const end = (side: 'from' | 'to') => {
-      needs(spec[side], 'fields')
       only(spec[side], `The side "${side}" of a link`, MAP_FIELDS.linkEnd)
+      needs(spec[side], 'fields')
       return { object: compiler.use(spec[side].object as Ref<ObjectEntry>, `${side}.object`, 'objects').id, fields: [...spec[side].fields] }
     }
     if (spec.when) only(spec.when, '"when" of a link', MAP_FIELDS.linkWhen)
@@ -215,7 +217,10 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
   }
   if ('columns' in call) {
     only(call, 'A call with "table"', MAP_FIELDS.tableCall)
-    const where = (call.where as { column: string; is: string; value?: unknown }[] | undefined)?.map((condition, index) => said({ column: condition.column, is: condition.is, value: sent(condition.value, `call.where[${index}].value`) }))
+    const where = (call.where as { column: string; is: string; value?: unknown }[] | undefined)?.map((condition, index) => {
+      only(condition, `call.where[${index}]`, MAP_FIELDS.condition)
+      return said({ column: condition.column, is: condition.is, value: sent(condition.value, `call.where[${index}].value`) })
+    })
     return said({ table: call.table, columns: call.columns, where, person: call.person, order: call.order, limit: call.limit, behind: call.behind })
   }
   if ('query' in call) return only(call, 'A call with "query"', MAP_FIELDS.queryCall) ?? said({ query: call.query, person: call.person, limit: call.limit, behind: call.behind })
@@ -358,16 +363,20 @@ export function rule<const I extends Shape, const O extends Shape>(id: string, s
     const expressions = spec.expressions && Object.fromEntries(Object.entries(spec.expressions).map(([name, given]) => [name, called(given, `expressions.${name}`, 'value')]))
     const cell = (given: unknown, where: string): unknown => {
       if (!isGroup(given)) return Array.isArray(given) ? [...given] : given
+      if ('expr' in given) only(given, 'A cell with "expr"', MAP_FIELDS.cell)
       if ('expr' in given) return { expr: called(given.expr, `${where}.expr`, 'condition') }
       only(given, 'A range', MAP_FIELDS.range)
       return said({ more: given.more, at_least: given.atLeast, less: given.less, at_most: given.atMost })
     }
-    if (spec.table) only(spec.table, 'A table', MAP_FIELDS.table)
+    if (spec.table) {
+      only(spec.table, 'A table', MAP_FIELDS.table)
+      if (!Array.isArray(spec.table.rows)) throw new DescriptionError(`"rows" of a table is a list of rows: [{ id: 'small', when: { amount: { atMost: '500.00' } }, then: { allowed: true } }]. This is ${inWords(spec.table.rows)}.`)
+    }
     const table = spec.table && said({
       fits: spec.table.fits,
       rows: spec.table.rows.map((row, index) => {
-        needs(row, 'id', 'when', 'then')
         only(row, 'A row', MAP_FIELDS.row)
+        needs(row, 'id', 'when', 'then')
         const when = Object.fromEntries(Object.entries(row.when).filter(([, given]) => given !== undefined).map(([name, given]) => [name, cell(given, `table.rows[${index}].when.${name}`)]))
         return said({ id: row.id, when, then: passedOn(row.then, `table.rows[${index}].then`), note: row.note })
       }),
@@ -510,8 +519,8 @@ export function action<const I extends Shape, const O extends Shape = {}, const 
     const key = typeof spec.key === 'function' ? describing(() => (spec.key as (values: object) => unknown)(known()), (parts) => Array.isArray(parts) && parts.map((part, index) => templateText(part, `key[${index}]`))) : spec.key
     if (!Array.isArray(key)) throw new DescriptionError('"key" is a list of what makes this order the same as another one: ({ run, input }) => [run.caseId, input.invoiceId].')
 
-    needs(spec.check, 'expect')
     only(spec.check, '"check"', MAP_FIELDS.check)
+    needs(spec.check, 'expect')
     const checker = compiler.use(spec.check.read as Ref<ReadEntry>, 'check.read', 'reads')
     const given = spec.check.with
     const checkWith = typeof given === 'function' ? describing(() => (given as (values: object) => unknown)({ input: input() }), (value) => passedOn(value, 'check.with')) : given

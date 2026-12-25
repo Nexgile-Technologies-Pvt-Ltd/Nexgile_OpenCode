@@ -91,7 +91,7 @@ def compute_tax(input: dict[str, Any], call: Call) -> dict[str, Any]:
 - **Conditions are written with the operators of Python** and calculated by the Runtime: `lambda c: decimal(c.input.amount) > 500`. Python cannot hand on `and`, `or`, `not`, `if` and `in`; the kit refuses them with the word to write instead: `all_of`, `any_of`, `none_of`, `one_of`. All of them are in `nexgile_adk.expr`, and [the page about expressions](../../docs/agents/expressions.md) explains them.
 - **Nothing is calculated in a text or in the input of a step.** There stand references: `{"amount": letter.output.amount}`, `f"You get {letter.output.amount} euros back."`
 - **Money is a text or a `Decimal`**: `money("5000.00", "EUR")`. A `float` is refused, and so are a `set`, which has another order after each start, and a moment without a time zone.
-- **A type check finds a missing field before anything runs**: an action without `limit`, a role that is only a text, a GET as an action. The kit is checked with `mypy --strict`.
+- **A type check finds a missing field before anything runs**: an action without `limit`, a role that is only a text, a GET as an action. The kit is checked with `mypy --strict`. Without a type check, the command `check` says it when it meets such a mistake, with the line: `read() cannot use what it was given. "call" is None.`
 - **What a part uses comes with it.** `parts` needs only what nothing else names: workflows, policies, tests, and an action that others name by its id.
 - The words are those of the format. Where Python needs its word for itself, a `_` stands behind it: `for_`, `with_`, `from_`.
 

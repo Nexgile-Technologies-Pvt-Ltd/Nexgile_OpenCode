@@ -5,11 +5,13 @@ from __future__ import annotations
 import argparse
 import importlib
 import importlib.util
+import inspect
 import sys
+import sysconfig
 import traceback
 from io import TextIOWrapper
 from pathlib import Path
-from types import ModuleType
+from types import FrameType, ModuleType
 
 from nexgile_adk.errors import WrongPackage
 from nexgile_adk.package import AgentPackage, build
@@ -61,10 +63,38 @@ def place_of(error: BaseException) -> Place | None:
     """The line of the code that the kit refused, or None when no code of a package was at work."""
     place = None
     for frame, line in traceback.walk_tb(error.__traceback__):
-        # Python's own frames between this command and the file, such as those of an import
-        if frame.f_globals.get("__package__") != __package__ and not frame.f_code.co_filename.startswith("<frozen "):
+        if frame.f_globals.get("__package__") != __package__ and _is_code_of_package(frame):
             place = Place(frame.f_code.co_filename, line)
     return place
+
+
+def what_was_given(error: Exception) -> str | None:
+    """What a word of the kit could not use, in one sentence. None for a mistake in the other code of a package: Python says that itself.
+
+    The types say it before anything runs. This is for code that nobody checked, where a variable holds None.
+    """
+    frames = [frame for frame, _ in traceback.walk_tb(error.__traceback__)]
+    of_kit = [frame.f_globals.get("__package__") == __package__ for frame in frames]
+    own = max((index for index, is_kit in enumerate(of_kit) if not is_kit and _is_code_of_package(frames[index])), default=None)
+    if own is None or not any(of_kit[own + 1 : own + 2]):
+        return None
+    word = frames[own + 1]
+    name, given = word.f_code.co_name, word.f_locals
+    function = getattr(type(given["self"]), name, None) if "self" in given else word.f_globals.get(name)
+    parameters = inspect.signature(function).parameters.values() if callable(function) else []
+    missing = [f'"{one.name}"' for one in parameters if given.get(one.name) is None and not _may_be_none(str(one.annotation))]
+    which = f"{' and '.join(missing)} {'is' if len(missing) == 1 else 'are'} None. " if missing else ""
+    return f"{name}() cannot use what it was given. {which}Python says: {type(error).__name__}: {error}"
+
+
+def _may_be_none(annotation: str) -> bool:
+    return "None" in annotation or "Value" in annotation or annotation in ("object", str(inspect.Parameter.empty))
+
+
+def _is_code_of_package(frame: FrameType) -> bool:
+    """Not Python's own: the frames of an import between this command and the file, and what the kit uses, such as json or re."""
+    file = frame.f_code.co_filename
+    return not file.startswith("<frozen ") and not file.startswith(sysconfig.get_path("stdlib"))
 
 
 def main(arguments: list[str] | None = None) -> int:
@@ -78,17 +108,23 @@ def main(arguments: list[str] | None = None) -> int:
     write.add_argument("source", help=SOURCE)
     write.add_argument("folder")
     write.add_argument("--replace", action="store_true", help="delete the files of a package in the folder that this package does not have")
-    given = parser.parse_args(arguments)
+    asked = parser.parse_args(arguments)
     try:
-        built = build(package_in(given.source))
-        if given.command == "write":
-            built.write(given.folder, replace=given.replace)
-            print(f"{given.folder}: {len(built.files)} files, digest {built.digest}")
+        built = build(package_in(asked.source))
+        if asked.command == "write":
+            built.write(asked.folder, replace=asked.replace)
+            print(f"{asked.folder}: {len(built.files)} files, digest {built.digest}")
             return 0
         findings = built.check()
     except WrongPackage as error:
         place = place_of(error)
         print(f"{place}: error: {error}" if place else error, file=sys.stderr)
+        return 1
+    except Exception as error:
+        given = what_was_given(error)
+        if given is None:
+            raise
+        print(f"{place_of(error)}: error: {given}", file=sys.stderr)
         return 1
     for finding in findings:
         print(finding)

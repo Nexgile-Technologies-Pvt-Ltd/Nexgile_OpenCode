@@ -8,7 +8,7 @@ import { writePackage } from '@nexgile/agent-spec/files'
 import { filePath, readPackageParts, PACKAGE_FORMAT, type AgentPackage } from '@nexgile/agent-spec/schema'
 import { CONNECTION_FIELDS, entriesIn, isPackage, MODEL_FIELDS, PACKAGE, PACKAGE_FIELDS, type PackageDescription, type WrittenProject } from './agent.ts'
 import { ShapeError } from './data.ts'
-import { CIRCLE, DescriptionError, ENTRY, isEntry, isGroup, needs, only, said, type Compiler, type Entry, type EntryPart, type Ref } from './entry.ts'
+import { CIRCLE, DescriptionError, ENTRY, isEntry, inWords, isGroup, needs, only, said, type Compiler, type Entry, type EntryPart, type Ref } from './entry.ts'
 import { ExpressionError } from './expr.ts'
 import { callerPlace, nearestPlace, placeIn, sayPlace, type CodePlace, type NotedPlace } from './place.ts'
 
@@ -132,6 +132,7 @@ function write(description: PackageDescription): { result: BuildResult; places: 
   }, filePath('manifest'))
   head(() => {
     if (spec.connections === undefined) return
+    if (!isGroup(spec.connections)) throw new DescriptionError(`"connections" holds the business systems by name: { ledgerly: { kind: 'http', access: 'itself' } }. This is ${inWords(spec.connections)}.`)
     model.connections = { connections: Object.fromEntries(byName(spec.connections).map(([name, connection]) => {
       only(connection, `The connection "${name}"`, CONNECTION_FIELDS)
       return [name, said({ kind: connection.kind, title: connection.title, description: connection.description, access: connection.access })]
@@ -139,6 +140,7 @@ function write(description: PackageDescription): { result: BuildResult; places: 
   }, filePath('connections'))
   head(() => {
     if (spec.models === undefined) return
+    if (!isGroup(spec.models)) throw new DescriptionError(`"models" holds the models by their role: { main: { description: 'Reads letters.' } }. This is ${inWords(spec.models)}.`)
     model.models = { models: Object.fromEntries(byName(spec.models).map(([name, one]) => {
       only(one, `The model "${name}"`, MODEL_FIELDS)
       return [name, said({ description: one.description, tested_with: one.testedWith, reserve: one.reserve })]
@@ -172,11 +174,14 @@ function write(description: PackageDescription): { result: BuildResult; places: 
     try {
       model[entry.part][entry.id] = sameLineEnds(entry[ENTRY].compile(compiler))
     } catch (error) {
-      if (!(error instanceof DescriptionError || error instanceof ExpressionError || error instanceof ShapeError)) throw error
+      const isSaid = error instanceof DescriptionError || error instanceof ExpressionError || error instanceof ShapeError
+      if (!(error instanceof Error)) throw error
       // the line of the function of the project that was running, such as the line of a step; else the line that made the entry
-      const inside = (error instanceof ExpressionError ? error.place : null) ?? placeIn(error.stack)
-      const source = (inside && !samePlace(inside, outside) ? inside : null) ?? entry[ENTRY].place
-      problems.push({ file, path: [], code: 'code', message: `The ${PART_WORDS[entry.part]} "${entry.id}": ${error.message}`, source })
+      const place = (error instanceof ExpressionError ? error.place : null) ?? placeIn(error.stack)
+      const inside = place && !samePlace(place, outside) ? place : null
+      // an error of the project itself, with its own line. Without one, a value was given that the kit cannot use, and nothing said so before
+      if (!isSaid && inside) throw error
+      problems.push({ file, path: [], code: 'code', message: `The ${PART_WORDS[entry.part]} "${entry.id}": ${isSaid ? error.message : `one of its fields has a value that cannot stand there. ${error.message}`}`, source: inside ?? entry[ENTRY].place })
     }
   }
 

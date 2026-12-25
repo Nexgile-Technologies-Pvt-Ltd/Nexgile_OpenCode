@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { DataSchemaSchema, ObjectDataSchema, readPart } from '@nexgile/agent-spec/schema'
 import { boolean, dataOf, date, dateTime, decimal, email, fields, file, integer, list, objectOf, oneOf, optional, text, time, uri, type FieldSpec } from '../data.ts'
+import { DescriptionError } from '../entry.ts'
 
 describe('one field', () => {
   const cases: [string, FieldSpec, object][] = [
@@ -43,6 +44,53 @@ describe('one field', () => {
     const shape = objectOf({ total: decimal({ currencyField: 'currency' }), currency: oneOf('EUR', 'USD') })
     expect(shape.properties.total).toEqual({ type: 'string', format: 'decimal', currency_field: 'currency' })
     expect(readPart(ObjectDataSchema, shape)).toMatchObject({ ok: true })
+  })
+})
+
+describe('an option that a word does not know', () => {
+  const message = (run: () => unknown): string => {
+    try {
+      run()
+    } catch (error) {
+      if (error instanceof DescriptionError) return error.message
+      throw error
+    }
+    return 'nothing'
+  }
+  const options = (given: object) => given as never
+
+  test('is refused by every word, with the one that was probably meant', () => {
+    expect(message(() => text(options({ maxLenght: 40 })))).toBe('text() has no field "maxLenght". Did you mean "maxLength"? Its fields are: oneOf, minLength, maxLength, title, description, nullable.')
+    expect(message(() => decimal(options({ currency: 'EUR', currency_field: 'x' })))).toBe('decimal() has no field "currency_field". Write "currencyField".')
+    expect(message(() => decimal(options({ maximun: '500.00' })))).toStartWith('decimal() has no field "maximun". Did you mean "maximum"?')
+    expect(message(() => integer(options({ MINIMUM: 1 })))).toBe('integer() has no field "MINIMUM". Write "minimum".')
+    expect(message(() => list('text', options({ max: 5 })))).toBe('list() has no field "max". Its fields are: minItems, maxItems, title, description, nullable.')
+    expect(message(() => fields({ id: 'text' }, options({ tittle: 'x' })))).toStartWith('fields() has no field "tittle". Did you mean "title"?')
+    const words: [string, (given: never) => unknown][] = [['text', text], ['decimal', decimal], ['integer', integer], ['boolean', boolean], ['date', date], ['dateTime', dateTime], ['time', time], ['email', email], ['uri', uri], ['file', file], ['list', (given) => list('text', given)], ['fields', (given) => fields({}, given)]]
+    for (const [word, make] of words) expect(message(() => make(options({ strange: 1 })))).toStartWith(`${word}() has no field "strange". Its fields are: `)
+    // a file has no length, and a day no values
+    expect(message(() => file(options({ maxLength: 5 })))).toBe('file() has no field "maxLength". Its fields are: title, description, nullable.')
+    expect(message(() => date(options({ oneOf: ['2027-01-01'] })))).toBe('date() has no field "oneOf". Its fields are: title, description, nullable.')
+  })
+
+  test('what is no group of options says what to write', () => {
+    // as it is written in the kit for Python
+    expect(message(() => decimal('EUR' as never))).toBe('The options of decimal() are an object: decimal({ currency: \'EUR\', minimum: \'0.01\' }). This is the text "EUR".')
+    expect(message(() => text(40 as never))).toBe('The options of text() are an object: text({ maxLength: 80 }). This is the number 40.')
+    expect(message(() => integer(null as never))).toEndWith('This is null.')
+    expect(message(() => list('text', ['a'] as never))).toEndWith('This is a list.')
+    expect(message(() => list('text', undefined))).toBe('nothing')
+  })
+
+  test('oneOf() takes texts, and at least one', () => {
+    expect(message(() => oneOf('open', { title: 'State' } as never))).toBe("oneOf() takes the texts that are possible: oneOf('open', 'paid'). One of these is an object. For a title, or for null as a possible value, write text({ oneOf: ['open', 'paid'], title: 'State' }).")
+    expect(message(() => oneOf('open', undefined as never))).toContain('One of these is undefined.')
+    expect(message(() => oneOf(...([1, 2] as never[])))).toContain('One of these is the number 1.')
+    expect(message(() => oneOf())).toContain('Here is none.')
+  })
+
+  test('an option that is there and undefined is as one that is not there', () => {
+    expect(dataOf(text({ maxLength: undefined }))).toEqual({ type: 'string' })
   })
 })
 

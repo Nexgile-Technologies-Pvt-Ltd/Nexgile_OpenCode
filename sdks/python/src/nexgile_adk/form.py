@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from nexgile_adk._yaml import Json
+from nexgile_adk.errors import WrongPackage
 from nexgile_adk.part import Amount, amount_text, day_text, written
 
 __all__ = ["FormField", "choice", "date", "file", "number", "text"]
@@ -25,6 +26,8 @@ class FormField:
 
 
 def _field(id: str, kind: str, label: str | None, help: str | None, required: bool | None, **more: object) -> FormField:
+    if not isinstance(id, str):
+        raise WrongPackage(f'{id!r} is no id of a field. An id is a text, such as "note".')
     words = id.replace("_", " ").strip()
     return FormField(
         written(id=id, label=words[:1].upper() + words[1:] if label is None else label, kind=kind, help=help, required=required, **more)

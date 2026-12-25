@@ -399,6 +399,7 @@ class Builder {
     only(given, `The step "${id}" (${kind})`, known)
     if (given.retry) only(given.retry, `"retry" of the step "${id}"`, STEP_FIELDS.retry)
     const failure = given.onFailure as 'stop' | 'continue' | { steps: unknown; then: 'stop' | 'continue' } | undefined
+    if (isGroup(failure)) only(failure, `"onFailure" of the step "${id}"`, ['steps', 'then'])
     const inside = fields(path)
     this.steps.push(said({
       id,
@@ -493,6 +494,7 @@ class Builder {
         const when = conditionText(branch.when, `"when" of the branch "${name}" of the step "${id}"`)
         return { id: name, title: branch.title ?? titleOf(name), when, steps: inside([...path, 'branches', index, 'steps'], name, branch.steps, `the steps of the branch "${name}"`) }
       })
+      if (isGroup(other)) only(other, `"otherwise" of the step "${id}"`, ['title', 'steps'])
       const rest = other === undefined ? undefined : isGroup(other) ? said({ title: other.title, steps: inside([...path, 'otherwise', 'steps'], null, other.steps, `"otherwise" of the step "${id}"`) }) : { steps: inside([...path, 'otherwise', 'steps'], null, other, `"${long ? 'otherwise' : 'no'}" of the step "${id}"`) }
       return said({ branches: written, otherwise: rest })
     }, () => noOutput(id, 'choose'), FAILING, () => (long ? given : { yes: given.branches.yes, no: given.otherwise }))

@@ -37,7 +37,7 @@ describe('the types', () => {
     // @ts-expect-error may be null, and the output says that it may not
     defineFunction({ ...add, input: { a: integer({ nullable: true }) }, run: ({ a }) => ({ sum: a }) })
     // @ts-expect-error there is no such option
-    expect(decimal({ curency: 'EUR' })).toBeDefined()
+    expect(() => decimal({ curency: 'EUR' })).toThrow('decimal() has no field "curency". Did you mean "currency"?')
     expect(defineFunction({ ...add, input: { a: integer({ nullable: true }) }, run: ({ a }) => ({ sum: a ?? 0 }) }).input.properties.a).toEqual({ type: 'integer', nullable: true })
   })
 })
