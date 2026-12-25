@@ -8,9 +8,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Mode, NewCall, PlayedCall, RuntimeOfTests, Times } from '@nexgile/adk/worker/__tests__'
-import { revokeAccessKey } from '@nexgile/agent-runtime/store'
+import { putConnection, revokeAccessKey } from '@nexgile/agent-runtime/store'
 import { addTestRelease, addTestRun } from '@nexgile/agent-runtime/store/testing'
-import type { WorkerTimes } from '@nexgile/agent-runtime/workers'
+import { withSystem, type WorkerTimes } from '@nexgile/agent-runtime/workers'
 import type { Program } from '../program.ts'
 import { addKey, type TestCaller } from './callers.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
@@ -25,6 +25,8 @@ export class RealRuntime implements RuntimeOfTests {
   private readonly asked = new Map<string, Promise<string>>()
   private readonly tickets = new Map<string, PlayedCall>()
   private how: Mode = 'good'
+  /** What the settings of the connection say now (`withSystem`). They hold for every call. */
+  private system: string | undefined
 
   private constructor(
     private readonly t: TestInstallation,
@@ -68,11 +70,15 @@ export class RealRuntime implements RuntimeOfTests {
     await this.t.drop()
   }
 
-  add({ function: name, version = '1', kind = 'read', input = {}, timeoutSeconds = 60, secrets = {} }: NewCall): PlayedCall {
+  add({ function: name, version = '1', kind = 'read', input = {}, timeoutSeconds = 60, secrets = {}, system }: NewCall): PlayedCall {
     const call: PlayedCall = { id: Bun.randomUUIDv7(), run: Bun.randomUUIDv7(), function: name, version, kind, input, timeoutSeconds, secrets, key: crypto.randomUUID(), state: 'waiting', ticket: null, givenTo: [], begun: 0, beats: 0 }
     const { store, workers } = this.program.runtime
     this.calls.set(call.id, call)
     const ask = async (): Promise<string> => {
+      if (system !== this.system) {
+        this.system = system
+        await store.inArea('finance', (tx) => putConnection(tx, { name: 'probe', kind: 'worker', settings: system === undefined ? {} : withSystem({}, system), by: 'test', at: new Date() }))
+      }
       await addTestRun(store, 'finance', { id: call.run, releaseId: this.releaseId })
       const scope = { areaId: 'finance', runId: call.run }
       return workers.ask({ scope, question: 'step', step: `step-${call.id}`, connection: 'probe', name, version, kind, input: input as never, outputSchema: null, endsWithRun: true }, { repeatKey: call.key, timeoutMs: timeoutSeconds * 1_000, beginWithinMs: null })
