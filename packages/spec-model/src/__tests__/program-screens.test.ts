@@ -100,6 +100,32 @@ describe('what is still to be looked at', () => {
   });
 });
 
+describe('a menu that stands on every screen', () => {
+  const on = (name: string, buttons: Record<string, string | null>) => screen(name, { buttons: Object.entries(buttons).map(([n, leadsTo]) => ({ name: n, leadsTo })) });
+  const leads = (...screens: SeenScreen[]) => wantedThings(screens).flatMap((w) => (w.kind === 'leads' ? [`${w.name} on ${w.screenId!.slice(3)}`] : []));
+  test('is asked for until its buttons opened the same screen from two others', () => {
+    const start = on('Start', { Renew: 'Renew', Save: null });
+    const renew = on('Renew', { Renew: null, Save: 'Saved' });
+    expect(leads(start, renew, on('Saved', { Renew: null }))).toEqual(['Save on Start', 'Renew on Renew', 'Renew on Saved']);
+    expect(leads(start, on('Renew', { Renew: 'renew', Save: 'Saved' }), on('Saved', { Renew: null }))).toEqual(['Save on Start']);
+  });
+  test('a button that opens another screen from each one stays, and one that nobody pressed is asked for once', () => {
+    const screens = [on('A', { Back: 'Start', Live: null }), on('B', { Back: 'A', Live: null }), on('Start', { Back: null, Live: null }), on('Saved', {})];
+    expect(leads(...screens)).toEqual(['Live on A', 'Back on Start']);
+  });
+});
+
+describe('how large a number may be', () => {
+  const years = (...tries: ProgramTry[]) => wantedThings([screen('Renew', { fields: [field('Amount', 'number')], tries: [tried('', false), ...tries] })]).map((w) => [w.kind, w.name, w.missing]);
+  test('is still open while only small ones were refused, until a large one was tried', () => {
+    expect(years(tried('0', false, 'At least 1 year.'), tried('3', true))).toEqual([['limit', 'Amount', 'larger']]);
+    expect(years(tried('0', false), tried('5', true), tried('6', false, 'At most 5 years.'))).toEqual([]);
+    expect(years(tried('0', false), tried('3', true), tried('999999999', true))).toEqual([]);
+    // letters were refused, which says nothing of numbers
+    expect(years(tried('abc', false), tried('3', true))).toEqual([['limit', 'Amount', 'larger']]);
+  });
+});
+
 describe('the rules', () => {
   const s = screen('New invoice', {
     fields: [field('Amount', 'number'), field('Code', 'text', { maxLength: 1 }), field('Terms', 'choice', { options: ['14 days', '30 days'] })],

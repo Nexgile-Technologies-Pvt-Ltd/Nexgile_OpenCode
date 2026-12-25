@@ -169,12 +169,41 @@ export interface WantedThing {
   name: string | null;
   /** Of a screen that is missing: the button that leads there. */
   button: string | null;
-  /** Of a limit: whether a value that is taken, one that is refused or both are missing. */
-  missing: 'taken' | 'refused' | 'both' | null;
+  /** Of a limit: whether a value that is taken, one that is refused or both are missing. `larger`: a number was refused for being too small, and no large one was tried. */
+  missing: 'taken' | 'refused' | 'both' | 'larger' | null;
+}
+
+/** A number that shows whether a field has an upper limit: one that takes it has none that matters. */
+export const LARGE_NUMBER = 999_999_999;
+
+/** Whether nobody knows yet how large a number the field takes. "At least 1" is found at once, and "at most 5" is on no screen. */
+function noLargeNumber(tries: readonly ProgramTry[]): boolean {
+  const { high } = fieldLimits({ kind: 'number' }, tries);
+  return high.taken !== null && high.refused === null && numberOf(high.taken.value)! < LARGE_NUMBER;
 }
 
 const LIMITED: ReadonlySet<ProgramFieldKind> = new Set<ProgramFieldKind>(['number', 'date', 'text']);
 const CAN_BE_EMPTY: ReadonlySet<ProgramFieldKind> = new Set<ProgramFieldKind>(['number', 'date', 'text', 'choice']);
+
+/**
+ * The buttons that need no further look because they are a menu's: they stand on many screens and open the same one from each.
+ * Two screens from which a button opened the same one, and none from which it opened another, are taken for a menu; "Save" opens
+ * something else on each screen. While nobody pressed such a button, it is asked for on the first screen only.
+ */
+function menuButtons(screens: readonly SeenScreen[]): { known: ReadonlySet<string>; unpressed: ReadonlyMap<string, string> } {
+  const opens = new Map<string, string[]>();
+  const on = new Map<string, string[]>();
+  for (const s of screens) {
+    for (const b of s.buttons) {
+      const name = programKey(b.name);
+      on.set(name, [...(on.get(name) ?? []), s.id]);
+      if (b.leadsTo !== null) opens.set(name, [...(opens.get(name) ?? []), programKey(b.leadsTo)]);
+    }
+  }
+  const known = new Set([...opens].filter(([, to]) => to.length >= 2 && new Set(to).size === 1).map(([name]) => name));
+  const unpressed = new Map([...on].filter(([name, where]) => where.length >= 3 && !opens.has(name)).map(([name, where]) => [name, where[0]!]));
+  return { known, unpressed };
+}
 
 /** What to look at next, in the order of the screens; the picture of a screen comes last. */
 export function wantedThings(screens: readonly SeenScreen[]): WantedThing[] {
@@ -185,8 +214,11 @@ export function wantedThings(screens: readonly SeenScreen[]): WantedThing[] {
   const add = (w: WantedThing) => {
     if (!out.has(w.key)) out.set(w.key, w);
   };
+  const menu = menuButtons(screens);
   for (const s of screens) {
     for (const b of s.buttons) {
+      const name = programKey(b.name);
+      if (b.leadsTo === null && (menu.known.has(name) || (menu.unpressed.has(name) && menu.unpressed.get(name) !== s.id))) continue;
       if (b.leadsTo === null) add({ ...none, key: `leads:${s.id}:${programKey(b.name)}`, kind: 'leads', screenId: s.id, name: b.name });
       else if (!known.has(programKey(b.leadsTo))) add({ ...none, key: `screen:${programKey(b.leadsTo)}`, kind: 'screen', screenId: s.id, name: b.leadsTo, button: b.name });
     }
@@ -198,6 +230,7 @@ export function wantedThings(screens: readonly SeenScreen[]): WantedThing[] {
         const taken = filled.some((t) => t.taken);
         const refused = filled.some((t) => !t.taken);
         if (!taken || !refused) add({ ...at, key: `limit:${s.id}:${programKey(f.name)}`, kind: 'limit', missing: taken ? 'refused' : refused ? 'taken' : 'both' });
+        else if (f.kind === 'number' && noLargeNumber(tries)) add({ ...at, key: `limit:${s.id}:${programKey(f.name)}`, kind: 'limit', missing: 'larger' });
       }
       if (CAN_BE_EMPTY.has(f.kind) && !tries.some((t) => t.value.trim() === '')) add({ ...at, key: `empty:${s.id}:${programKey(f.name)}`, kind: 'empty' });
     }

@@ -226,9 +226,9 @@ export async function insertTry(tx: OrgTx, screen: Pick<ScreenRow, 'id' | 'proje
 }
 
 /** A try of the screen with the same value and the same outcome; one whose answer was found before one whose answer was not. */
-export async function sameTry(tx: OrgTx, screenId: string, t: Pick<TryRow, 'field' | 'value' | 'taken' | 'answer'>): Promise<{ id: string; missing: boolean } | null> {
-  const rows = await tx.named('specs.lost_programs.try_same')<{ id: string; missing: boolean }>`
-    select id, missing from lost_program_tries
+export async function sameTry(tx: OrgTx, screenId: string, t: Pick<TryRow, 'field' | 'value' | 'taken' | 'answer'>): Promise<{ id: string; missing: boolean; accepted: boolean } | null> {
+  const rows = await tx.named('specs.lost_programs.try_same')<{ id: string; missing: boolean; accepted: boolean }>`
+    select id, missing, accepted from lost_program_tries
     where org_id = ${tx.orgId} and screen_id = ${screenId} and field = ${t.field} and value = ${t.value} and taken = ${t.taken} and answer is not distinct from ${t.answer} order by missing, created_at limit 1`
   return rows[0] ?? null
 }
@@ -236,6 +236,10 @@ export async function sameTry(tx: OrgTx, screenId: string, t: Pick<TryRow, 'fiel
 /** A person accepts the screen as they saw it, with what the agent tried on it. */
 export const acceptTries = (tx: OrgTx, screenId: string) =>
   tx.named('specs.lost_programs.tries_accept')`update lost_program_tries set accepted = true where org_id = ${tx.orgId} and screen_id = ${screenId} and not accepted`
+
+/** A person says the same as a try that is there already: it counts at once, with the picture that they name. */
+export const confirmTry = (tx: OrgTx, id: string, attachmentId: string | null) =>
+  tx.named('specs.lost_programs.try_confirm')`update lost_program_tries set accepted = true, unchecked = false, attachment_id = coalesce(${attachmentId}, attachment_id) where org_id = ${tx.orgId} and id = ${id}`
 
 export async function deleteTry(tx: OrgTx, screenId: string, id: string): Promise<boolean> {
   if (!UUID.test(id)) return false

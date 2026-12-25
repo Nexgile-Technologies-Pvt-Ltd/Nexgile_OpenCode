@@ -37,6 +37,7 @@ describe('in words', () => {
     expect(of({ missing: 'both' })).toBe('The limit of “Amount” on “New invoice”: a value it takes, and one it refuses')
     expect(of({ missing: 'taken' })).toBe('The limit of “Amount” on “New invoice”: a value it takes')
     expect(of({ missing: 'refused' })).toBe('The limit of “Amount” on “New invoice”: a value it refuses')
+    expect(of({ missing: 'larger' })).toBe('The largest number that “Amount” on “New invoice” takes: no large one was tried')
     expect(of({ kind: 'empty', missing: null })).toBe('What happens when “Amount” on “New invoice” is left empty')
     expect(of({ kind: 'picture', name: null, missing: null })).toBe('A picture of “New invoice”')
     // a name with markup is text

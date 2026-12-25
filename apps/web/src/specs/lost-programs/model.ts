@@ -80,7 +80,7 @@ export function wantedWords(w: WantedThingJson, screen: string): Words {
       // here the entry is about the button itself, so its name is the button's
       return { key: 'specs.lostPrograms.wanted.leads', values: { ...values, button: w.name ?? '' } }
     case 'limit':
-      return { key: w.missing === 'taken' ? 'specs.lostPrograms.wanted.limitTaken' : w.missing === 'refused' ? 'specs.lostPrograms.wanted.limitRefused' : 'specs.lostPrograms.wanted.limitBoth', values }
+      return { key: w.missing === 'taken' ? 'specs.lostPrograms.wanted.limitTaken' : w.missing === 'refused' ? 'specs.lostPrograms.wanted.limitRefused' : w.missing === 'larger' ? 'specs.lostPrograms.wanted.limitLarger' : 'specs.lostPrograms.wanted.limitBoth', values }
     case 'empty':
       return { key: 'specs.lostPrograms.wanted.empty', values }
     case 'picture':

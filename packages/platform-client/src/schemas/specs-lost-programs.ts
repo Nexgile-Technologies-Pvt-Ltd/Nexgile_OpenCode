@@ -217,7 +217,7 @@ export const WantedThingJson = z.strictObject({
   name: z.string().nullable(),
   /** Only of a screen that is missing: the button that leads there. */
   button: z.string().nullable(),
-  missing: z.enum(['taken', 'refused', 'both']).nullable(),
+  missing: z.enum(['taken', 'refused', 'both', 'larger']).nullable(),
 })
 export type WantedThingJson = z.infer<typeof WantedThingJson>
 

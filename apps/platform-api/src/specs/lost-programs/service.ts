@@ -386,9 +386,18 @@ export async function addTry(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeAct
   await requireTestSystem(tx, program)
   const field = fieldOf(screen, body.field)
   if (!field) throw invalid('body.field', 'must be a field of the screen')
-  if ((await store.countTries(tx, screenId)) >= LIMITS.tries) throw limitReached(ctx, 'lost_program_tries', LIMITS.tries)
   if (body.pictureId && !((await readyAttachmentsOf(tx, 'program_screen', [screenId])).get(screenId) ?? []).some((p) => p.id === body.pictureId)) throw invalid('body.pictureId', 'must be a picture of the screen')
-  await store.insertTry(tx, screen, { field, value: keptValue(field, body.value), taken: body.taken, answer: body.answer, byAgent: false, createdBy: actor.userId, attachmentId: body.pictureId }, new Date(ctx.now()))
+  const value = keptValue(field, body.value)
+  // the same value with the same outcome is kept once, whoever tried it; one whose answer no page said is made anew
+  const same = await store.sameTry(tx, screenId, { field, value, taken: body.taken, answer: body.answer })
+  if (same?.missing) await store.deleteTry(tx, screenId, same.id)
+  else if (same) {
+    if (same.accepted && !body.pictureId) return
+    await store.confirmTry(tx, same.id, body.pictureId)
+    return record(tx, ctx, actor, program, 'specs.lost_program.screen_changed', { screen_id: screenId, change: 'value_added', ...sizes(screen.entry) })
+  }
+  if ((await store.countTries(tx, screenId)) >= LIMITS.tries) throw limitReached(ctx, 'lost_program_tries', LIMITS.tries)
+  await store.insertTry(tx, screen, { field, value, taken: body.taken, answer: body.answer, byAgent: false, createdBy: actor.userId, attachmentId: body.pictureId }, new Date(ctx.now()))
   await record(tx, ctx, actor, program, 'specs.lost_program.screen_changed', { screen_id: screenId, change: 'value_added', ...sizes(screen.entry) })
 }
 

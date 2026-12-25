@@ -49,7 +49,7 @@ function inWords(w: WantedThing, screens: ReadonlyMap<string, string>): string {
     case 'leads':
       return `Where the button "${w.name}"${on} leads to.`
     case 'limit':
-      return `The limits of the field "${w.name}"${on}: ${w.missing === 'both' ? 'no value was tried yet' : w.missing === 'refused' ? 'no value was refused yet' : 'no value was taken yet'}.`
+      return `The limits of the field "${w.name}"${on}: ${w.missing === 'both' ? 'no value was tried yet' : w.missing === 'refused' ? 'no value was refused yet' : w.missing === 'larger' ? 'only small numbers were refused, and no large one was tried yet' : 'no value was taken yet'}.`
     case 'empty':
       return `What happens when the field "${w.name}"${on} is left empty.`
     default:

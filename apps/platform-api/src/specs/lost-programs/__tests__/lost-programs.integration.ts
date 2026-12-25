@@ -200,6 +200,21 @@ describe('tried values', () => {
     expect((await call(P.editor, 'deleteTry', { ...on, tryId: p.screens[0]!.tries[0]!.id })).status).toBe(404)
   })
 
+  test('the same value with the same outcome is kept once, and counts when a person says it too', async () => {
+    const { id: projectId } = await aProject()
+    const { on } = await recorded(projectId)
+    const amounts = async () => (await get(projectId, on.programId)).screens[0]!.tries.filter((t) => t.value === '10000')
+    good(await tryIt(on, 'Amount', '10000', false, MESSAGE), 201)
+    expect(await amounts()).toHaveLength(1)
+    // another answer to the same value is another thing that was seen
+    good(await tryIt(on, 'Amount', '10000', false, 'Come back tomorrow.'), 201)
+    expect(await amounts()).toHaveLength(2)
+    // one of the agent's that still waits is not doubled: a person saw it as well
+    await world.w.t.admin`update lost_program_tries set accepted = false, by_agent = true where screen_id = ${on.screenId} and answer = ${MESSAGE} and value = '10000'`
+    good(await tryIt(on, 'Amount', '10000', false, MESSAGE), 201)
+    expect((await amounts()).map((t) => t.waits)).toEqual([false, false])
+  })
+
   test('other scripts, emoji and the longest value stay as they were typed', async () => {
     const { id: projectId } = await aProject()
     const at = { projectId, programId: (await aProgram(projectId, { name: '請求書 💶' })).id }

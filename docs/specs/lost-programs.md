@@ -49,8 +49,8 @@ is kept once.
 ### Still to look at
 
 The list says what the screens leave open: a screen that a button leads to and nobody described, a button that nobody pressed, a
-limit of which one side is missing, a field that nobody left empty, a screen without a picture. Each entry opens the form for it,
-or is **set aside** with a reason. People add what they want looked at; the agent reads that first.
+limit of which one side is missing, a number of which no large one was tried, a field that nobody left empty, a screen without a picture. Each entry opens the form for it,
+or is **set aside** with a reason. A button of a menu that stands on every screen is asked for until it opened the same screen from two of them. People add what they want looked at; the agent reads that first.
 
 ### Pictures and recordings
 
