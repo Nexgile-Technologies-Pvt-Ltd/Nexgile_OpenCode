@@ -79,7 +79,9 @@ describe('hidden values in the database', () => {
     const rows = await owner`select to_jsonb(v)::text as row, encode(ciphertext, 'escape') as bytes from hidden_values v`
     const text = JSON.stringify(rows)
     expect(rows.length).toBeGreaterThan(1)
-    for (const word of ['4111', 'readable', 'example.com', Buffer.from('4111').toString('hex'), Bun.SHA256.hash('4111111111111111', 'hex') as string]) expect(text).not.toContain(word)
+    for (const word of ['41111111', '4111 1111', 'readable', 'example.com', Buffer.from('41111111').toString('hex'), Buffer.from('4111 1111').toString('hex'), Bun.SHA256.hash('4111111111111111', 'hex') as string]) expect(text).not.toContain(word)
+    // a digest and an id are signs by chance, and once in a hundred runs four of them are "4111"
+    expect(text.replace(/[0-9a-f-]{32,}/g, '')).not.toContain('4111')
     // the same card in two cases: the rows do not show that it is the same
     const digests = (await owner`select digest from hidden_values where kind = 'card'`).map((row: { digest: string }) => row.digest)
     expect(new Set(digests).size).toBe(digests.length)
