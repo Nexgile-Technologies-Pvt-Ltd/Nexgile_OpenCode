@@ -11,11 +11,11 @@ import { type AreaTx, getActiveRelease, listAreaEvents, listTroubles, noteTroubl
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock, type Reply } from '../../testing/index.ts'
 import { type ActivateResult, StoredReleases, type ReleasesOptions } from '../index.ts'
-import { madeUpPart, madeUpReport, refundFiles, type TestKey, testKey, testRelease, type TestReleaseOptions } from '../testing/index.ts'
+import { madeUpPart, madeUpReport, refundFiles, TESTED, type TestKey, testKey, testRelease, type TestReleaseOptions } from '../testing/index.ts'
 
 const MIA = { kind: 'person', id: 'mia' } as const
 const by = { actor: MIA, reason: 'The limit is new.' }
-const TESTED = new Date('2026-12-20T09:00:00Z')
+const TESTED_ON = TESTED.toISOString().slice(0, 10)
 const read = readPackage(refundFiles())
 if (!read.ok) throw new Error('The example package is broken')
 const pkg = read.package.model as AgentPackage
@@ -103,7 +103,7 @@ describe('what time does to the tests', () => {
     expect(await activate(old.id)).toMatchObject({ kind: 'active', warnings: [] })
     expect((await activate(young.id)).kind).toBe('active')
     later(91)
-    expect(await activate(never.id)).toMatchObject({ kind: 'refused', reasons: [{ code: 'too_old', message: expect.stringContaining('The tests ran on 2026-12-20, and they count for 90 days.') }] })
+    expect(await activate(never.id)).toMatchObject({ kind: 'refused', reasons: [{ code: 'too_old', message: expect.stringContaining(`The tests ran on ${TESTED_ON}, and they count for 90 days.`) }] })
     expect(await activate(old.id)).toMatchObject({ kind: 'active', release: { id: old.id }, warnings: [{ code: 'too_old' }] })
     expect((await activations()).map(({ version, tests = null }) => [version, tests])).toEqual([['1.0.0', ['too_old']], ['1.1.0', null], ['1.0.0', null]])
     // pressed twice
@@ -131,7 +131,7 @@ describe('what time does to the tests', () => {
     // Bun writes the matchers into the object that it compares
     const { id, times } = told!
     expect(more).toEqual([])
-    expect(told).toMatchObject({ code: 'release.tests', about: { release: active.id, package: 'refund', version: '1.1.0', why: 'too_old' }, message: expect.stringMatching(/^refund 1\.1\.0 is active and goes on\. The tests ran on 2026-12-20/) })
+    expect(told).toMatchObject({ code: 'release.tests', about: { release: active.id, package: 'refund', version: '1.1.0', why: 'too_old' }, message: expect.stringMatching(new RegExp(`^refund 1\\.1\\.0 is active and goes on\\. The tests ran on ${TESTED_ON}`)) })
     expect(await activeId()).toBe(active.id)
     await inArea((tx) => noteTrouble(tx, id, { by: 'mia', at: now, times }))
     expect(await releases.lookAtTests(area)).toEqual([])

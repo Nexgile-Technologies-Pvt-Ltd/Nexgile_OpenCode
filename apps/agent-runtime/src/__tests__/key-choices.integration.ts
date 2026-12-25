@@ -1,5 +1,6 @@
 /** What an administrator can choose for a new access key: the functions of the action workers, and the agents of other kits with their workflows. */
 import { activateRelease, putConnection, putIdentity } from '@nexgile/agent-runtime/store'
+import { LAST_DAY } from '@nexgile/agent-runtime/store/testing'
 import { packageOf } from '@nexgile/agent-runtime/triggers/testing'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -31,7 +32,7 @@ const activeIn = async (files: Map<string, Uint8Array>, area = 'finance'): Promi
 }
 /** An administrator lets one of the package `orders` use a connection of the area in the place of `shop`. */
 const mayUse = (kind: 'agent' | 'workflow', id: string, behind: string, name = 'orders'): Promise<boolean> =>
-  program.runtime.store.inArea('finance', (tx) => putIdentity(tx, { kind, package: name, id, sponsor: admin.id, until: '2027-11-30', connections: { shop: behind }, by: 'test', at: new Date() }))
+  program.runtime.store.inArea('finance', (tx) => putIdentity(tx, { kind, package: name, id, sponsor: admin.id, until: LAST_DAY, connections: { shop: behind }, by: 'test', at: new Date() }))
 
 /** A release with an agent is active only where its role has a model. Nothing here asks it. */
 const WITH_MODEL = `models:

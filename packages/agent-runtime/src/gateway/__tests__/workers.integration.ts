@@ -401,7 +401,7 @@ test('after a restore the exchange does not know what a worker had: the function
   await cut
   expect(await w.attempts(scope)).toMatchObject([{ state: 'sent' }])
   await workers.sql`delete from worker_calls`
-  await workers.sql`insert into recoveries (area_id, id, why, began_at, opened_at, opened_by, look_until) values ('finance', 'restore-1', 'older', now(), now(), 'otto', ${new Date(w.people.clock.now().getTime() + 24 * 3_600_000)})`
+  await workers.sql`insert into recoveries (area_id, id, why, began_at, opened_at, opened_by, look_until) values ('finance', 'restore-1', 'older', now(), now(), 'otto', now() + interval '1 day')`
   try {
     w.restart()
     expect(await act(request)).toMatchObject({ kind: 'refused', code: 'unavailable' })

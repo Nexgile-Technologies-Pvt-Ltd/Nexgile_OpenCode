@@ -53,7 +53,10 @@ beforeAll(async () => {
   const endsAt = new Date('2028-06-01T00:00:00Z')
   lead = await addPerson(program, 'Lena', { finance: ['finance-lead'] }, { endsAt })
   clerk = await addPerson(program, 'Olga', { finance: ['operator'] }, { endsAt })
-  const releaseId = await installedRelease(program, { files: FILES, report: null, add: { 'workflows/decide-twice.yaml': WORKFLOW } })
+  const releaseId = await installedRelease(program, {
+    files: FILES, report: null, add: { 'workflows/decide-twice.yaml': WORKFLOW },
+    change: { 'ontology/rules/refund-allowed.yaml': ['until: null', 'until: 2027-12-31'] },
+  })
   const did = await program.runtime.releases.activate({ areaId: 'finance', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
   if (did.kind === 'refused') throw new Error(did.message)
 }, 60_000)

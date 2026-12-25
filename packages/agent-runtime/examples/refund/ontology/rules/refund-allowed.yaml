@@ -42,4 +42,4 @@ table:
 state: approved
 source: { kind: document, ref: refund-policy.pdf, place: page 2, quote: Only paid invoices can be refunded. }
 owner: role:finance-head
-valid: { from: 2026-01-01, until: 2027-12-31 }
+valid: { from: 2026-01-01, until: null }

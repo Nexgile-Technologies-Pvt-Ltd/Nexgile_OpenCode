@@ -17,6 +17,8 @@ const DAY = 24 * 3_600_000
 beforeAll(async () => {
   w = await gatewayWorld()
   const { t, questions, clock } = w.people
+  // how long the Runtime looks after a restore is asked with the time of the database
+  clock.forward(Math.max(0, Date.now() - clock.now().getTime()))
   installation = new Installation({ store: t.store, clock })
   recoveries = new Recoveries({ store: t.store, questions, clock, lostLists: async () => null })
   w.parts.operators = recoveries

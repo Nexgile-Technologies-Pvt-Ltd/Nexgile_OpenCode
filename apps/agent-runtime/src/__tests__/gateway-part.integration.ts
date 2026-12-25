@@ -112,8 +112,11 @@ test('a day further than the database: a limit for a day counts in the day of th
 
 const book = (scope: RunScope): ActionRequest => ({ scope, requestKey: 'book', tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId: 'inv-secret', amount: '10.00' }, agentId: null, forPerson: null, observationIds: [] })
 
-/** The example holds from 2027 on. */
-const HOLDS = Object.fromEntries(['actions/book-refund', 'objects/invoice', 'reads/get-invoice', 'reads/get-refund', 'rules/refund-allowed'].map((entry) => [`ontology/${entry}.yaml`, ['from: 2027-01-01', 'from: 2026-01-01'] as [string, string]]))
+/** The example holds from 2027 on, and one entry of it for a year. */
+const HOLDS = Object.fromEntries(['actions/book-refund', 'objects/invoice', 'reads/get-invoice', 'reads/get-refund', 'rules/refund-allowed'].map((entry) => [
+  `ontology/${entry}.yaml`,
+  (entry === 'rules/refund-allowed' ? ['from: 2027-01-01, until: 2027-12-31', 'from: 2026-01-01, until: null'] : ['from: 2027-01-01', 'from: 2026-01-01']) as [string, string],
+]))
 const POLICY = 'policies/refund.cedar'
 /** What the record says about a refund that a release with these policies was asked for. */
 async function booked(release: TestReleaseOptions, more: Partial<ActionRequest> = {}) {

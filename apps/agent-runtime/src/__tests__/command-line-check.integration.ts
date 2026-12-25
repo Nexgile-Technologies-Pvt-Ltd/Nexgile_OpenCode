@@ -41,7 +41,8 @@ test('Stockly: what is wrong is named, what passed is tested, and the rest of ea
   expect(error).toMatch(/^\d+ entries checked: \d+ passed, \d+ failed, \d+ not known\.\nWhat is not known is not tested\. It stays a draft\.\n$/)
   // one sentence for each thing that was planted, in the order of STOCKLY_WRONG
   const sentences = [
-    '3 of 300 rows (1%) find no partner, such as shipment_id "sh-', /3 of 300 rows \(1%\) find no partner, such as shipment_id "SH-\d+", line_no "\d+", sku "/, '2 of 29 rows (7%) find no partner, such as id "19", shipment_id "SH-', '"shipment_id" and "line_no" together are not different in each row: 2 of 300 rows share theirs',
+    // which of the three stands first is a matter of how the database sorts capital letters
+    /3 of 300 rows \(1%\) find no partner, such as .*shipment_id "sh-/, /3 of 300 rows \(1%\) find no partner, such as shipment_id "SH-\d+", line_no "\d+", sku "/, '2 of 29 rows (7%) find no partner, such as id "19", shipment_id "SH-', '"shipment_id" and "line_no" together are not different in each row: 2 of 300 rows share theirs',
     '6 of 54 rows find more than one partner', '"ean" is empty in 38 of 40 rows.', '"name" and "description" say the same in all 40 rows', 'The newest row is of 2023-11-30 ("AEDAT")',
   ]
   expect(sentences).toHaveLength(STOCKLY_WRONG.length)

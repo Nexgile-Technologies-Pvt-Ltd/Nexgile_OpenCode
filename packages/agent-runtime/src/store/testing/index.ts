@@ -84,6 +84,9 @@ export async function addTestRun(store: Store, area: string, options: { releaseI
   return id
 }
 
+/** The last day on which somebody answers for an agent or a workflow of a test: far ahead, because a program that starts pauses one whose day is over. */
+export const LAST_DAY = new Date(Date.now() + 400 * 86_400_000).toISOString().slice(0, 10)
+
 /** Lets each agent and each workflow of a package use every connection that the package names, with its own account. */
 export async function openConnections(store: Store, area: string, pkg: Pick<AgentPackage, 'manifest' | 'agents' | 'workflows' | 'connections'>, options: { except?: string[] } = {}): Promise<void> {
   const at = new Date('2026-12-01T09:30:00Z')
@@ -91,6 +94,6 @@ export async function openConnections(store: Store, area: string, pkg: Pick<Agen
   const connections = Object.fromEntries(Object.keys(pkg.connections?.connections ?? {}).map((name) => [name, name]))
   const all = [...Object.keys(pkg.agents).map((id) => ({ kind: 'agent' as const, id })), ...Object.keys(pkg.workflows).map((id) => ({ kind: 'workflow' as const, id }))]
   await store.inArea(area, async (tx) => {
-    for (const who of all) if (!options.except?.includes(who.id)) await putIdentity(tx, { ...who, package: pkg.manifest.name, sponsor, until: '2027-11-30', connections, by: 'test', at })
+    for (const who of all) if (!options.except?.includes(who.id)) await putIdentity(tx, { ...who, package: pkg.manifest.name, sponsor, until: LAST_DAY, connections, by: 'test', at })
   })
 }

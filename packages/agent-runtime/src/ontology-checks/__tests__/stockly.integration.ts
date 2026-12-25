@@ -100,7 +100,11 @@ describe('the state of an entry', () => {
     const after = await withResults(map, looks, by, '2026-12-25T10:00:00Z')
     const link = after.entries.find((entry) => keyOf(entry) === 'link/shipment-line-2-shipment-2')!
     expect(link.state).toBe('tested')
-    expect(link.checks!.results[0]).toEqual({ name: 'partner', outcome: 'passed', note: '3 of 300 rows (1%) find no partner, such as shipment_id "sh-000050", line_no "3"; shipment_id "SH-000900", line_no "1"; shipment_id "SH-000901", line_no "2".' })
+    // which of the three stands first is a matter of how the database sorts capital letters
+    const [, start, rows] = /^(.* such as )(.*)\.$/.exec(link.checks!.results[0]!.note!)!
+    expect(link.checks!.results[0]).toMatchObject({ name: 'partner', outcome: 'passed' })
+    expect(start).toBe('3 of 300 rows (1%) find no partner, such as ')
+    expect(rows!.split('; ').sort()).toEqual(['shipment_id "SH-000900", line_no "1"', 'shipment_id "SH-000901", line_no "2"', 'shipment_id "sh-000050", line_no "3"'])
   })
 
   test('stays as it was for an entry that somebody has changed meanwhile, that nobody checked, and that a person has approved', async () => {

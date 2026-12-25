@@ -1,7 +1,7 @@
 /** Releases through HTTP, through the watched folder, and in the runs of the running program, with real signatures and a real database. */
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { PROGRAM, type RunStart } from '@nexgile/agent-runtime/interpreter'
-import { refundFiles, testKey, testRelease, type TestReleaseOptions } from '@nexgile/agent-runtime/releases/testing'
+import { refundFiles, TESTED, testKey, testRelease, type TestReleaseOptions } from '@nexgile/agent-runtime/releases/testing'
 import { addRun, getRelease, getRun, listAreaEvents, putConnection, releaseForNewRun, type RunRow, takeCase } from '@nexgile/agent-runtime/store'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
@@ -88,7 +88,7 @@ test('a build server installs a release and does it again; an operator sets the 
   expect(await call(program, operator, 'POST', `${at}/${id}/retire`, { reason: 'It books twice' })).toMatchObject({ status: 200, body: { release: { state: 'retired', stateReason: 'It books twice', isActive: false }, openRuns: 0 } })
   expect((await call(program, operator, 'POST', `${at}/${id}/delete`, { reason: 'Old' })).status).toBe(204)
   expect(await call(program, auditor, 'GET', `${at}/${id}`)).toMatchObject({ status: 404, body: { error: { reason: 'not_found' } } })
-  expect(await call(program, auditor, 'GET', `${at}/${next}`)).toMatchObject({ status: 200, body: { version: '2.1.0', needsConnections: ['ledgerly'], missingConnections: [], canBeOpened: true, openRuns: 0, tests: { result: 'passed', testedAt: '2026-12-20T09:00:00.000Z', testedBy: 'person:mia@acme.test', reasons: [] } } })
+  expect(await call(program, auditor, 'GET', `${at}/${next}`)).toMatchObject({ status: 200, body: { version: '2.1.0', needsConnections: ['ledgerly'], missingConnections: [], canBeOpened: true, openRuns: 0, tests: { result: 'passed', testedAt: TESTED.toISOString(), testedBy: 'person:mia@acme.test', reasons: [] } } })
   expect((await events()).map(({ type, actor }) => [type, actor])).toEqual([
     ['release.installed', { kind: 'access_key', id: server.id }],
     ['release.activated', { kind: 'person', id: operator.id }],
@@ -290,13 +290,14 @@ test('20 runs that wait on version 1 end with its limit although version 2 with 
 test('tests that have become too old: the program says so once to the operators, and the active release goes on', async () => {
   const id = await activated({ version: '9.0.0', add: FILES })
   const DAY = 86_400_000
-  const later = { ...quick, now: () => new Date(quick.now().getTime() + 200 * DAY), waitUntil: (time: Date, signal?: AbortSignal) => quick.waitUntil(new Date(time.getTime() - 200 * DAY), signal) }
+  const ahead = TESTED.getTime() + 100 * DAY - firstDay
+  const later = { ...quick, now: () => new Date(quick.now().getTime() + ahead), waitUntil: (time: Date, signal?: AbortSignal) => quick.waitUntil(new Date(time.getTime() - ahead), signal) }
   const startLater = () => t.start({ parts: (base) => [releasesPart(base)], env: {}, clock: later }, t.settings((text) => text.replace('    releasesFolder: ./drop\n', '')))
   const told = async () => ((await call(program, operator, 'GET', '/api/v1/areas/finance/troubles')).body.troubles as any[]).filter(({ code }) => code === 'release.tests')
   const second = await startLater()
   await until('the operators are told', async () => (await told()).length > 0)
   const [one] = await told()
-  expect(one).toMatchObject({ about: { release: id, package: 'refund', version: '9.0.0', why: 'too_old' }, message: expect.stringMatching(/^refund 9\.0\.0 is active and goes on\. The tests ran on 2026-12-20, and they count for 90 days\./) })
+  expect(one).toMatchObject({ about: { release: id, package: 'refund', version: '9.0.0', why: 'too_old' }, message: expect.stringMatching(new RegExp(`^refund 9\\.0\\.0 is active and goes on\\. The tests ran on ${TESTED.toISOString().slice(0, 10)}, and they count for 90 days\\.`)) })
   expect(t.lines).toContainEqual(expect.objectContaining({ level: 'warn', event: 'release_tests', area: 'finance', release: id, why: 'too_old' }))
   // every sign-in of today is over by then
   expect((await call(second, await addPerson(second, 'Lea', { finance: ['auditor'] }), 'GET', `${at}/${id}`)).body).toMatchObject({ isActive: true, tests: { result: 'passed', reasons: [{ code: 'too_old' }] } })
