@@ -65,6 +65,32 @@ describe('rooms and time', () => {
   }, 60_000)
 })
 
+test('a change that shows only after 3 seconds is waited for, with a limit', async () => {
+  const input = { customerId: 'cus-1', paidBy: 'cus-1', amount: '120.00', total: '120.00', refunded: '0.00', currency: 'EUR', status: 'paid' }
+  const waits = (within: string): PackageTest => ({
+    id: 'late', title: 'Somebody else books later', rule: 'refund-allowed', start: small.start!, input,
+    expect: {
+      systems: [{ read: 'list-refunds', with: { invoiceId: 'inv-1' }, expect: 'len(${output.items}) == 1', within }],
+      other_changes: ['refunds', 'invoices'].map((place) => ({ connection: 'ledgerly', place, reason: 'Another program books it.' })),
+    },
+  })
+  /** Another program, which books in the world of the test 3 seconds after it is there. */
+  const later = async () => {
+    for (;; await Bun.sleep(10)) {
+      const [made] = ((await (await fetch(`${world.systems.url}/_dev/worlds`)).json()) as { worlds: Array<{ url: string }> }).worlds
+      if (!made) continue
+      await Bun.sleep(3_000)
+      return fetch(`${made.url}/ledgerly/refunds`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': world.installation.env.LEDGERLY_KEY!, 'idempotency-key': 'k-1' }, body: JSON.stringify({ invoiceId: 'inv-1', amount: '120.00', currency: 'EUR', reason: 'broken' }) })
+    }
+  }
+  const own = world.bench()
+  const [enough, booked] = await Promise.all([run(own, withTests(waits('20s'))), later()])
+  expect([booked.status, saysOf(enough)]).toEqual([201, [['late', 'passed', null, []]]])
+  expect(enough.results[0]!.ms).toBeGreaterThan(2_900)
+  const [short] = await Promise.all([run(own, withTests(waits('1s'))), later()])
+  expect(saysOf(short)).toEqual([['late', 'failed', null, ['list-refunds: len(${output.items}) == 1 is not true, also not after 1s']]])
+}, 60_000)
+
 describe('could not run is no result', () => {
   test('a model that does not answer says nothing about the package', async () => {
     world.model.refuses = 503

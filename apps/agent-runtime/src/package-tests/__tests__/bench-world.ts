@@ -13,8 +13,10 @@ import { type ScriptedModelServer, startScriptedModel } from './scripted-model.t
 
 const EXAMPLES = join(import.meta.dir, '../../../../../packages/agent-runtime/examples')
 
-/** A package of `packages/agent-runtime/examples`, changed for a test: `[in this file, this text, becomes this]`. */
-export function exampleWith(name: string, ...changes: Array<[file: string, from: string, to: string]>): AgentPackage {
+type FileChange = [file: string, from: string, to: string]
+
+/** The files of a package of `packages/agent-runtime/examples`, changed for a test: `[in this file, this text, becomes this]`. */
+export function filesWith(name: string, ...changes: FileChange[]): Map<string, Uint8Array> {
   const folder = join(EXAMPLES, name)
   const files = new Map([...new Bun.Glob('**/*').scanSync(folder)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(folder, file)))]))
   for (const [file, from, to] of changes) {
@@ -22,7 +24,12 @@ export function exampleWith(name: string, ...changes: Array<[file: string, from:
     if (!text.includes(from)) throw new Error(`${file} has no ${JSON.stringify(from)}`)
     files.set(file, new TextEncoder().encode(text.replace(from, to)))
   }
-  const read = readPackage(files)
+  return files
+}
+
+/** The same as the package that they make. */
+export function exampleWith(name: string, ...changes: FileChange[]): AgentPackage {
+  const read = readPackage(filesWith(name, ...changes))
   if (!read.ok) throw new Error(read.problems.map(({ file, message }) => `${file}: ${message}`).join('\n'))
   return read.package.model
 }

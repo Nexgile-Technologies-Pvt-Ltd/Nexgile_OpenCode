@@ -1,11 +1,13 @@
 /** The model that judges: what it is asked, and that a judgement that nobody can read is none. */
 import { describe, expect, test } from 'bun:test'
+import type { ModelClient } from '../../contracts/index.ts'
+import { sum } from '../../models/decimal.ts'
 import { type Reply, ScriptedModel } from '../../testing/index.ts'
 import { modelJudge } from '../index.ts'
 
 const QUESTION = 'Is the answer polite?'
 const { signal } = new AbortController()
-const ask = (model: ScriptedModel, output: string = 'We are sorry.') => modelJudge(model, () => 'finance').ask({ question: QUESTION, input: { letter: 'My lamp is broken.' }, output: { answer: output } }, signal)
+const ask = (model: Pick<ModelClient, 'call'>, output: string = 'We are sorry.') => modelJudge(model, () => 'finance').ask({ question: QUESTION, input: { letter: 'My lamp is broken.' }, output: { answer: output } }, signal)
 const verdict = (yes: boolean, reason = 'It says sorry.') => JSON.stringify({ reason, yes })
 
 describe('a model as a judge', () => {
@@ -32,10 +34,17 @@ describe('a model as a judge', () => {
 
   test('is asked once more when nobody can read its answer, and then it is no judgement', async () => {
     const second = new ScriptedModel(['Yes, very polite!', verdict(true)])
-    const once = await ask(new ScriptedModel([verdict(true)]))
-    const twice = await ask(second)
+    const costs: string[] = []
+    const twice = await ask({
+      call: async (request, signal) => {
+        const answer = await second.call(request, signal)
+        costs.push(answer.costUsd!)
+        return answer
+      },
+    })
     expect(twice.yes).toBe(true)
-    expect(Number(twice.costUsd)).toBeGreaterThan(Number(once.costUsd))
+    // both calls were paid for
+    expect([costs.length, twice.costUsd]).toEqual([2, sum(costs)])
     expect(second.requests[1]!.messages).toHaveLength(3)
     for (const wrong of ['yes', '{"yes":"true","reason":"x"}', '{"yes":true}', `${verdict(true)} ${verdict(false)}`, '']) {
       const says: Reply = () => wrong

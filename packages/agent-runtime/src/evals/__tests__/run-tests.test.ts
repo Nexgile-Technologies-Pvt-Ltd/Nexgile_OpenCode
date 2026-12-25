@@ -277,26 +277,38 @@ describe('could not run', () => {
   })
 })
 
-test('whoever stops many tests goes on when every room is closed, and no other one opens', async () => {
-  const stop = new AbortController()
-  let looks = 0
-  const bench = new MemoryBench({
-    model: () => reader,
-    change: (room) => {
-      const { close } = room
-      room.look = async () => {
-        if (++looks === 10) stop.abort(new Error('Ctrl+C'))
-        return { kind: 'busy' }
-      }
-      room.close = async () => {
-        for (let turn = 0; turn < 50; turn++) await Promise.resolve()
-        await close.call(room)
-      }
-    },
-  })
+describe('whoever stops many tests', () => {
   const tests = Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`case-${index}`, refund({ id: `case-${index}` })]))
-  await expect(runTests(bench, { ...EXAMPLE, tests }, { atOnce: 4, signal: stop.signal })).rejects.toThrow('Ctrl+C')
-  expect([bench.openNow, bench.rooms.length]).toEqual([0, 4])
+  /** Stops at the tenth look. The rooms take their time to close. */
+  async function stopped(more: MemoryBenchOptions): Promise<MemoryBench> {
+    const stop = new AbortController()
+    let looks = 0
+    const bench = new MemoryBench({
+      model: () => reader,
+      change: (room) => {
+        const { close } = room
+        room.look = async () => {
+          if (++looks === 10) stop.abort(new Error('Ctrl+C'))
+          return { kind: 'busy' }
+        }
+        room.close = async () => {
+          for (let turn = 0; turn < 50; turn++) await Promise.resolve()
+          await close.call(room)
+        }
+      },
+      ...more,
+    })
+    await expect(runTests(bench, { ...EXAMPLE, tests }, { atOnce: 4, signal: stop.signal })).rejects.toThrow('Ctrl+C')
+    return bench
+  }
+
+  test('goes on when every room is closed, and no other one opens', async () => {
+    const own = await stopped({})
+    expect([own.openNow, own.rooms.length]).toEqual([0, 4])
+    // three wait for their turn, and do not take it any more
+    const shared = await stopped({ shared: new SmallFinance(start('100.00').ledgerly) })
+    expect([shared.openNow, shared.rooms.length]).toEqual([0, 1])
+  })
 })
 
 describe('a model judges', () => {
