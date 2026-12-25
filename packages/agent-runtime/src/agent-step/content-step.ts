@@ -151,7 +151,7 @@ export async function askPerson(
           'With a yes, all values of these kinds go to the model until the step ends. With a no, the step ends.',
         form: {
           type: 'object',
-          properties: { letThrough: { enum: ['yes', 'no'] } },
+          properties: { letThrough: { type: 'boolean' } },
           required: ['letThrough'],
           additionalProperties: false,
         },
@@ -169,5 +169,5 @@ export async function askPerson(
   const signal = await ctx.waitFor(questionSignal(asked as string), {})
   if (signal.kind !== 'signal') return false
   const { state, answer } = signal.value as unknown as Pick<Question, 'state' | 'answer'>
-  return state === 'answered' && (answer as { letThrough?: unknown } | null)?.letThrough === 'yes'
+  return state === 'answered' && (answer as { letThrough?: unknown } | null)?.letThrough === true
 }

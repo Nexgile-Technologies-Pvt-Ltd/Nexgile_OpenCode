@@ -65,10 +65,12 @@ export async function hideValues(
     return { kind: value.kind, number }
   })
   if (added.length > 0) {
+    // the personal data of the case was deleted: a sign is given, and nobody keeps what it stands for
     await sql`
       insert into hidden_values (area_id, case_id, kind, number, digest, ciphertext, key_id, hidden_at)
       select ${tx.area}, ${caseId}, v.kind, v.number, v.digest, decode(v.ciphertext, 'hex'), v."keyId", ${at}
-      from jsonb_to_recordset(${JSON.stringify(added)}::text::jsonb) as v (kind text, number int, digest text, ciphertext text, "keyId" text)`
+      from jsonb_to_recordset(${JSON.stringify(added)}::text::jsonb) as v (kind text, number int, digest text, ciphertext text, "keyId" text)
+      where not exists (select from cases where area_id = ${tx.area} and id = ${caseId} and data_key_destroyed_at is not null)`
     await sql`update case_signs set counts = ${JSON.stringify(counts)}::text::jsonb where area_id = ${tx.area} and case_id = ${caseId}`
   }
   return { tag: signs!.tag, values: refs }

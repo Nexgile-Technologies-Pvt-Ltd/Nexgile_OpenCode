@@ -200,7 +200,7 @@ describe('an area that refuses or asks', () => {
   })
 
   const asking = { places: { to_model: { email: 'ask' } } }
-  const answered = (letThrough: string) => ({ state: 'answered', answer: { letThrough } })
+  const answered = (letThrough: boolean) => ({ state: 'answered', answer: { letThrough } })
 
   test('ask: the run waits without a process; with a yes the address goes, what is hidden stays hidden, and nobody is asked twice', async () => {
     const kept = nothingKept()
@@ -216,7 +216,7 @@ describe('an area that refuses or asks', () => {
     const { deadline, end } = questions.asked[0]!.people
     expect(Date.parse(end) - Date.parse(deadline)).toBe(24 * 3_600_000)
 
-    kept.signals.set('question:question-check/model-1/content', [answered('yes')])
+    kept.signals.set('question:question-check/model-1/content', [answered(true)])
     const parts = services(model, gateway, life())
     const result = await runAgentStep(withMail(), parts)
     expect(result.kind).toBe('done')
@@ -227,11 +227,12 @@ describe('an area that refuses or asks', () => {
   })
 
   test.each([
-    ['a no', answered('no')],
+    ['a no', answered(false)],
     ['no answer in time', { state: 'over', answer: null }],
     ['a run that ended', { state: 'withdrawn', answer: null }],
     ['an answer of another shape', { state: 'answered', answer: 'yes' }],
-    ['a yes that is not an answer', { state: 'open', answer: { letThrough: 'yes' } }],
+    ['a text for a yes', { state: 'answered', answer: { letThrough: 'true' } }],
+    ['a yes that is not an answer', { state: 'open', answer: { letThrough: true } }],
   ])('ask: %s ends the step, and the model is never asked', async (_, signal) => {
     const kept = nothingKept()
     kept.signals.set('question:question-check/model-1/content', [signal as Json])

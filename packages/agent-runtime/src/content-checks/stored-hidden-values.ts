@@ -3,18 +3,21 @@
  * installation and after a restart.
  */
 import type { ContentKind } from '../contracts/index.ts'
-import type { Sealer } from '../sealing/index.ts'
+import type { RuntimeKeys } from '../record/case-keys.ts'
 import { forgetHiddenValues, getHiddenValues, hideValues, type NewHiddenValue, type Store } from '../store/index.ts'
 import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
+import { createSealer } from './seal.ts'
 import { newTag, signOf, signsIn } from './signs.ts'
 
 export interface StoredHiddenValuesOptions {
   store: Store
-  sealer: Sealer
+  /** The keys of the Runtime from its settings (`readRuntimeKeys`). */
+  keys: RuntimeKeys
   now?: () => Date
 }
 
-export function storedHiddenValues({ store, sealer, now = () => new Date() }: StoredHiddenValuesOptions): HiddenValues {
+export function storedHiddenValues({ store, keys, now = () => new Date() }: StoredHiddenValuesOptions): HiddenValues {
+  const sealer = createSealer(keys)
   const about = (ref: CaseRef, kind: ContentKind) => ['hidden value', ref.areaId, ref.caseId, kind]
   return {
     async signsFor(ref, values) {

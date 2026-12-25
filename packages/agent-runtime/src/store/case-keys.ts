@@ -1,4 +1,5 @@
 /** The key that encrypts the personal data of a case (RTM-8). It is itself encrypted: `../record/case-keys.ts` says how. */
+import { forgetHiddenValues } from './hidden-values.ts'
 import { one, sqlOf, type AreaTx } from './internal.ts'
 
 /** `none`: nothing personal was written yet. `destroyed`: what was written cannot be read any more, and nothing new is kept. */
@@ -22,9 +23,10 @@ export async function setCaseKey(tx: AreaTx, caseId: string, key: Uint8Array): P
   return rows.length > 0
 }
 
-/** Destroys the key of a case. False: it was destroyed before, or there is no such case. */
+/** Destroys the key of a case, and deletes what its signs stand for, which has no key of its own. False: it was destroyed before, or there is no such case. */
 export async function destroyCaseKey(tx: AreaTx, caseId: string, at: Date): Promise<boolean> {
   const rows = await sqlOf(tx)`
     update cases set data_key = null, data_key_destroyed_at = ${at} where area_id = ${tx.area} and id = ${caseId} and data_key_destroyed_at is null returning id`
+  await forgetHiddenValues(tx, caseId)
   return rows.length > 0
 }

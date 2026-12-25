@@ -3,12 +3,12 @@ import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { FolderObjects, openStore } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
-import { createSealer, SealError } from '../../sealing/index.ts'
+import { CannotDecrypt, type RuntimeKeys } from '../../record/index.ts'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues, type HiddenValues, type ValueToHide } from '../index.ts'
 
 const CARD = '4111 1111 1111 1111'
 const OTHER_CARD = '5555 5555 5555 4444'
-const key = (byte: number) => new Uint8Array(32).fill(byte)
+const keys = (...bytes: number[]): RuntimeKeys => ({ current: `key-${bytes[0]}`, keys: new Map(bytes.map((byte) => [`key-${byte}`, new Uint8Array(32).fill(byte)])) })
 const card = (value: string): ValueToHide => ({ kind: 'card', key: value.replaceAll(' ', ''), value })
 const email = (value: string): ValueToHide => ({ kind: 'email', key: value.toLowerCase(), value })
 
@@ -18,7 +18,7 @@ let values: HiddenValues
 beforeAll(async () => {
   t = await createTestStore()
   owner = new SQL(t.ownerUrl, { max: 2 })
-  values = storedHiddenValues({ store: t.store, sealer: createSealer({ current: key(1) }) })
+  values = storedHiddenValues({ store: t.store, keys: keys(1) })
 })
 afterAll(async () => {
   await owner?.close()
@@ -36,7 +36,7 @@ describe('hidden values in the database', () => {
     expect(signs).toEqual([`[card 1 ${tag}]`, `[email 1 ${tag}]`, `[card 1 ${tag}]`, `[card 2 ${tag}]`])
 
     const store = await openStore({ url: t.ownerUrl, objects: new FolderObjects(t.folder), allowOwner: true, connections: 2 })
-    const restarted = storedHiddenValues({ store, sealer: createSealer({ current: key(1) }) })
+    const restarted = storedHiddenValues({ store, keys: keys(1) })
     expect(await restarted.signsFor(ref, [card(OTHER_CARD), email('new@example.com'), card(CARD)])).toEqual([signs[3]!, `[email 2 ${tag}]`, signs[0]!])
     // as it was first written, for the action that needs it
     expect(await restarted.valuesOf(ref, signs)).toEqual(new Map([[signs[0]!, CARD], [signs[1]!, 'kim@example.com'], [signs[3]!, OTHER_CARD]]))
@@ -90,13 +90,13 @@ describe('hidden values in the database', () => {
     await values.signsFor(ref, [card(CARD)])
     const [sign] = await values.signsFor(thief, [card(OTHER_CARD)])
     await owner`update hidden_values set ciphertext = (select ciphertext from hidden_values where case_id = ${ref.caseId} and area_id = 'finance') where case_id = ${thief.caseId}`
-    expect(values.valuesOf(thief, [sign!])).rejects.toBeInstanceOf(SealError)
+    expect(values.valuesOf(thief, [sign!])).rejects.toBeInstanceOf(CannotDecrypt)
   })
 
   test('after a change of the key a value keeps its sign, and new values take the new key', async () => {
     const ref = newCase()
     const [sign] = await values.signsFor(ref, [card(CARD)])
-    const changed = storedHiddenValues({ store: t.store, sealer: createSealer({ current: key(2), older: [key(1)] }) })
+    const changed = storedHiddenValues({ store: t.store, keys: keys(2, 1) })
     const [again, next] = await changed.signsFor(ref, [card(CARD), card(OTHER_CARD)])
     expect([again, next]).toEqual([sign!, sign!.replace('card 1', 'card 2')])
     expect((await changed.valuesOf(ref, [again!, next!])).get(again!)).toBe(CARD)
@@ -126,7 +126,7 @@ describe('hidden values in the database', () => {
 describe('the content checks on the database', () => {
   test('hide a card on its way to a model and give it back to the action, also in another program', async () => {
     const ref = newCase()
-    const checks = () => createContentChecks({ values: storedHiddenValues({ store: t.store, sealer: createSealer({ current: key(1) }) }), policyOf: () => DEFAULT_CONTENT_POLICY })
+    const checks = () => createContentChecks({ values: storedHiddenValues({ store: t.store, keys: keys(1) }), policyOf: () => DEFAULT_CONTENT_POLICY })
     const hidden = await checks().check({ ...ref, place: 'to_model', value: { note: `Refund ${CARD} please` } })
     expect(JSON.stringify(hidden.value)).not.toContain('4111')
     const back = await checks().reveal({ ...ref, value: hidden.value })
