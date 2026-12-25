@@ -66,7 +66,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 # OPS-14: the notices of what is in the bundle.
 FROM deps AS notices
 COPY LICENSE NOTICE TRADEMARK.md /app/
-COPY scripts/licenses/collect.ts scripts/licenses/spdx.ts scripts/licenses/policy.json scripts/licenses/binaries.json /app/scripts/licenses/
+COPY scripts/licenses/collect.ts scripts/licenses/python-kit.ts scripts/licenses/spdx.ts scripts/licenses/policy.json scripts/licenses/binaries.json /app/scripts/licenses/
 COPY scripts/licenses/texts/ /app/scripts/licenses/texts/
 WORKDIR /
 RUN bun /app/scripts/licenses/collect.ts --entry apps/relay --check --out /licenses

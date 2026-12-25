@@ -8,6 +8,8 @@
  * - on the built image (NEXGILE_IMAGE_TESTS=1): LICENSE, NOTICE and TRADEMARK.md in /usr/share/doc/nexgile equal the
  *   repository's, THIRD_PARTY_LICENSES.txt lists the npm packages and the Debian packages, and the labels are there.
  */
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { parseThirdPartyList } from '../scripts/licenses/collect.ts'
 import { parseDockerfile, type Instruction } from './dockerfile-rules.ts'
 import { labelPairs, SOURCE_URL } from './image-rules.ts'
@@ -20,6 +22,18 @@ const LABEL = 'org.opencontainers.image.'
 
 /** The app whose production install each image of infra/images.json lists (scripts/licenses/collect.ts CLOUD_ENTRIES). */
 export const IMAGE_APPS: Record<string, string> = { 'platform-api': 'apps/platform-api', 'knowledge-extract': 'apps/platform-api', 'cloud-runner': 'apps/cloud-runner', backup: 'apps/platform-api', 'agent-runtime': 'apps/agent-runtime' }
+
+const COLLECTOR = 'scripts/licenses'
+/** What the stage of the collector needs of the repository: the collector with every file that it loads, its rules, and our own texts. */
+export const COLLECTOR_FILES = [
+  'LICENSE', 'NOTICE', 'TRADEMARK.md',
+  ...['collect.ts', ...importsOf('collect.ts'), 'policy.json', 'binaries.json', 'texts/'].map(name => `${COLLECTOR}/${name}`),
+]
+
+function importsOf(name: string): string[] {
+  const text = readFileSync(join(resolve(import.meta.dir, '..'), COLLECTOR, name), 'utf8')
+  return [...text.matchAll(/^import .* from '\.\/([^']+)'$/gm)].map(match => match[1]!.replace(/(\.ts)?$/, '.ts')).flatMap(file => [file, ...importsOf(file)])
+}
 
 /** A step that installs Debian packages: the listing must come after the last one. */
 const INSTALLS_DEBIAN = /\bapt-get\s+(install|upgrade|dist-upgrade)\b|\bapt\s+install\b|\bdpkg\s+-i\b|--with-deps\b/
@@ -38,7 +52,7 @@ export function noticeDockerfileProblems(text: string, app: string): string[] {
     if (!/--out \/licenses\b/.test(args)) problems.push(`line ${collect.line}: the collector does not write to /licenses (--out /licenses)`)
     const stage = instructions.filter(i => i.stage === collect.stage && i.line < collect.line)
     const copied = stage.filter(i => i.keyword === 'COPY').map(i => i.args).join(' ')
-    for (const file of ['LICENSE', 'NOTICE', 'TRADEMARK.md', 'scripts/licenses/collect.ts', 'scripts/licenses/spdx.ts', 'scripts/licenses/policy.json', 'scripts/licenses/binaries.json', 'scripts/licenses/texts/']) {
+    for (const file of COLLECTOR_FILES) {
       if (!new RegExp(`(^|\\s)${file.replace(/\./g, '\\.')}(\\s|$)`).test(copied)) problems.push(`the ${collect.stage} stage does not copy ${file}`)
     }
   }

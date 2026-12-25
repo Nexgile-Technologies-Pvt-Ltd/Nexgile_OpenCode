@@ -17,7 +17,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseThirdPartyList, renderThirdPartyList } from '../../scripts/licenses/collect.ts'
-import { builtNoticeProblems, DEBIAN_SCRIPT, IMAGE_APPS, NOTICE_DIR, NOTICE_FILES, noticeDockerfileProblems, VENDOR } from '../image-notices.ts'
+import { builtNoticeProblems, COLLECTOR_FILES, DEBIAN_SCRIPT, IMAGE_APPS, NOTICE_DIR, NOTICE_FILES, noticeDockerfileProblems, VENDOR } from '../image-notices.ts'
 import { readImageList, ROOT, SOURCE_URL } from '../image-rules.ts'
 
 const images = readImageList()
@@ -44,7 +44,7 @@ describe('the Dockerfile of each image', () => {
 
   test('.dockerignore keeps the notices, the collector and the Debian listing in the build context', () => {
     const ignore = readFileSync(join(ROOT, '.dockerignore'), 'utf8').split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#'))
-    for (const file of ['LICENSE', 'NOTICE', 'TRADEMARK.md', 'scripts/licenses/collect.ts', 'scripts/licenses/spdx.ts', 'scripts/licenses/policy.json', 'scripts/licenses/binaries.json', 'scripts/licenses/texts/ours.txt']) {
+    for (const file of COLLECTOR_FILES) {
       expect({ file, ignored: ignore.some(pattern => pattern === file || pattern === `/${file}` || file.startsWith(pattern.replace(/^\//, '').replace(/\/$/, '') + '/')) }).toEqual({ file, ignored: false })
     }
     // infra/ is ignored as a whole; the listing is let back in
@@ -54,12 +54,12 @@ describe('the Dockerfile of each image', () => {
 })
 
 describe('the Dockerfile rules on fixtures', () => {
-  const good = (overrides: { collect?: string; copy?: string; listing?: string; after?: string; labels?: string } = {}) => [
+  const good = (overrides: { files?: string; collect?: string; copy?: string; listing?: string; after?: string; labels?: string } = {}) => [
     'FROM oven/bun:1.3.10-slim@sha256:' + 'a'.repeat(64) + ' AS deps',
     'RUN bun install --production',
     'FROM deps AS notices',
     'COPY LICENSE NOTICE TRADEMARK.md /app/',
-    'COPY scripts/licenses/collect.ts scripts/licenses/spdx.ts scripts/licenses/policy.json scripts/licenses/binaries.json /app/scripts/licenses/',
+    overrides.files ?? 'COPY scripts/licenses/collect.ts scripts/licenses/python-kit.ts scripts/licenses/spdx.ts scripts/licenses/policy.json scripts/licenses/binaries.json /app/scripts/licenses/',
     'COPY scripts/licenses/texts/ /app/scripts/licenses/texts/',
     overrides.collect ?? 'RUN bun /app/scripts/licenses/collect.ts --entry apps/platform-api --check --out /licenses',
     'FROM oven/bun:1.3.10-slim@sha256:' + 'a'.repeat(64),
@@ -81,6 +81,11 @@ describe('the Dockerfile rules on fixtures', () => {
       'line 7: the collector does not write to /licenses (--out /licenses)',
     ])
     expect(noticeDockerfileProblems(good({ collect: 'RUN true' }), 'apps/platform-api')).toEqual(['no stage runs scripts/licenses/collect.ts', `the final stage does not copy /licenses from the collector's stage to ${NOTICE_DIR}/`])
+  })
+
+  test('the files of the collector: each one that it loads', () => {
+    expect(COLLECTOR_FILES).toContain('scripts/licenses/python-kit.ts')
+    expect(noticeDockerfileProblems(good({ files: 'COPY scripts/licenses/collect.ts scripts/licenses/spdx.ts scripts/licenses/policy.json scripts/licenses/binaries.json /app/scripts/licenses/' }), 'apps/platform-api')).toEqual(['the notices stage does not copy scripts/licenses/python-kit.ts'])
   })
 
   test('the copy, the Debian listing and a package installed after it', () => {

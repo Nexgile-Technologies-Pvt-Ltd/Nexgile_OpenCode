@@ -134,7 +134,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 # denied or unreviewed licence fails the build). The collector needs only its own files and the installed tree.
 FROM deps AS notices
 COPY LICENSE NOTICE TRADEMARK.md /app/
-COPY scripts/licenses/collect.ts scripts/licenses/spdx.ts scripts/licenses/policy.json scripts/licenses/binaries.json /app/scripts/licenses/
+COPY scripts/licenses/collect.ts scripts/licenses/python-kit.ts scripts/licenses/spdx.ts scripts/licenses/policy.json scripts/licenses/binaries.json /app/scripts/licenses/
 COPY scripts/licenses/texts/ /app/scripts/licenses/texts/
 COPY --from=speech-package /speech/node_modules/ /app/node_modules/
 # Run from /: the root bunfig.toml's preload (the network interceptor, whose source this stage does not have) applies
