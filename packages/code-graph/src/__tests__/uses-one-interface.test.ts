@@ -75,6 +75,31 @@ public class Resend
     }
 }
 `,
+  'launch/Launcher.java': `package launch;
+
+public class Launcher {
+  private final int slots;
+
+  public Launcher(int slots) {
+    this.slots = slots;
+  }
+
+  public Launcher() {
+    this(1);
+  }
+
+  public void start(String name) {}
+}
+`,
+  'launch/Release.java': `package launch;
+
+public class Release {
+  void run() {
+    Launcher launcher = new Launcher(2);
+    launcher.start("orders");
+  }
+}
+`,
 }
 
 describe.skipIf(!hasNode)('what uses one of the classes behind an interface', () => {
@@ -108,5 +133,14 @@ describe.skipIf(!hasNode)('what uses one of the classes behind an interface', ()
   it('of the interface itself both classes are named, since a change of it changes them', async () => {
     const [handle] = await uses({ symbol: 'Bus.IHandler.Handle', steps: 1 })
     expect(lines(handle!)).toEqual(['1 calls Deliver Bus/Dispatcher.cs:7', '1 uses Handle Mail/ShippedHandler.cs:6', '1 uses Handle Stock/PaidHandler.cs:8'])
+  }, 60_000)
+
+  it('a class and its constructors are one thing, so nobody is asked which one is meant', async () => {
+    const [launcher] = await uses({ symbol: 'Launcher', steps: 1 })
+    expect({ matches: launcher!.matches, target: launcher!.target }).toMatchObject({ matches: [], target: { name: 'Launcher', what: 'class', file: 'launch/Launcher.java', line: 3 } })
+    expect(launcher!.rows.map(row => `${row.name} ${row.file}`)).toContain('run launch/Release.java')
+    // a link that somebody sent before, to the constructor's line
+    const [linked] = await uses({ symbol: 'Launcher', match: 'launch/Launcher.java:6', steps: 1 })
+    expect(linked!.target).toMatchObject({ what: 'class', line: 3 })
   }, 60_000)
 })

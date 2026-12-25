@@ -71,7 +71,7 @@ export function codeUsesHandlers(deps: AppDeps): Handlers<typeof SPECS_CODE_USES
           if (!(err instanceof RunnerCallError)) throw err
           return notAnswered(err)
         }
-        const answer = codeUsesAnswer(raw, { url: (file, line, commit) => codeUrl(repo, file, line, commit), behind: machine.behind })
+        const answer = codeUsesAnswer(raw, { url: (file, line, commit) => codeUrl(repo, file, line, commit), pendingCommit: machine.pendingCommit })
         if (answer) return answer
         ctx.log.warn('The runner answered uses of code in a form that does not read', { event: 'specs.code_uses.bad_answer', project_id: projectId })
         return { state: 'unavailable', reason: 'no_answer' }

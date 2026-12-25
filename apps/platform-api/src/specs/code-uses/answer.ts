@@ -72,8 +72,8 @@ const RunnerAnswer = z.discriminatedUnion('state', [
 export interface UsesSource {
   /** The address of a line of a file at the graph's commit; null when there is none. */
   url: (file: string, line: number | null, commit: string | null) => string | null
-  /** A push has arrived that the runner has not read yet. */
-  behind: boolean
+  /** A push that the runner was told of or missed; the graph has it when it is of this commit. */
+  pendingCommit: string | null
 }
 
 export function codeUsesAnswer(raw: unknown, source: UsesSource): CodeUsesAnswer | null {
@@ -88,7 +88,7 @@ export function codeUsesAnswer(raw: unknown, source: UsesSource): CodeUsesAnswer
   const use = (u: z.output<typeof Use>): CodeUse => ({ ...u, url: source.url(u.file, u.line, commit) })
   return {
     ...a,
-    graph: { ...a.graph, builtAt: new Date(a.graph.builtAt).toISOString(), newer: a.graph.newer || source.behind },
+    graph: { ...a.graph, builtAt: new Date(a.graph.builtAt).toISOString(), newer: a.graph.newer || (source.pendingCommit !== null && source.pendingCommit !== commit) },
     target: a.target && thing(a.target),
     matches: a.matches.map(thing),
     similar: a.similar.map(thing),

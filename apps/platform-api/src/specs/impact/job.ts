@@ -73,7 +73,7 @@ async function ask(env: ImpactEnv, orgId: string, report: AskedReport, repo: Con
     env.logger.warn('The runner answered what a change reaches in a form that does not read', { event: 'specs.impact.bad_answer', org_id: orgId, project_id: report.projectId })
     return 'no_answer'
   }
-  if (answer.state === 'answered') return { ...answer, graph: { ...answer.graph, newer: answer.graph.newer || machine.behind } }
+  if (answer.state === 'answered') return { ...answer, graph: { ...answer.graph, newer: answer.graph.newer || (machine.pendingCommit !== null && machine.pendingCommit !== answer.graph.commit) } }
   if (answer.state === 'building') return 'building'
   return answer.state === 'failed' || answer.code === 'timeout' ? answer.code : 'no_answer'
 }

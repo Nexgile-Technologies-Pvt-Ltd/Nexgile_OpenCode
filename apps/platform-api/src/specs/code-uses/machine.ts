@@ -49,7 +49,7 @@ export async function connectedRepository(tx: OrgTx, projectId: string, connecti
 }
 
 /** What the project's agent workspace is doing, for one of its repositories; `workspaceId` where it runs with it. */
-export type Machine = { workspaceId: string; behind: boolean } | { answer: NotAnswered }
+export type Machine = { workspaceId: string; /** The last push that its machine did not tell about, which it may have read since. */ pendingCommit: string | null } | { answer: NotAnswered }
 
 export async function machineOf(tx: OrgTx, projectId: string, repositoryId: string, onDemand: boolean): Promise<Machine> {
   const facts = await projectRunnerFacts(tx, projectId, onDemand)
@@ -61,7 +61,7 @@ export async function machineOf(tx: OrgTx, projectId: string, repositoryId: stri
   const row = (await indexRows(tx, facts.workspaceId)).find((r) => r.repositoryId === repositoryId)
   if (!row) return { answer: { state: 'not_fetched' } }
   if (ws.state !== 'running') return { answer: { state: 'starting' } }
-  return { workspaceId: facts.workspaceId, behind: row.pendingCommit !== null }
+  return { workspaceId: facts.workspaceId, pendingCommit: row.pendingCommit }
 }
 
 /** The answer for a runner that did not give one. */

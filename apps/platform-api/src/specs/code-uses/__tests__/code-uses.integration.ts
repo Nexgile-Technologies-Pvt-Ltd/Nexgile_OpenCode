@@ -248,6 +248,9 @@ describe('an answer', () => {
     await w.t.admin`update workspace_repositories set index_pending_commit = ${'ab'.repeat(20)}, index_pending_pushes = 1 where workspace_id = ${p.workspaceId} and repository_id = ${p.hubRepository}`
     expect((await uses(p)).body.graph.newer).toBe(true)
     expect((await uses(p, { repository: p.lab })).body.graph.newer).toBe(false)
+    // it caught up at its start, and nobody has asked for its status since
+    await w.t.admin`update workspace_repositories set index_pending_commit = ${COMMIT}, index_pending_pushes = 1 where workspace_id = ${p.workspaceId} and repository_id = ${p.hubRepository}`
+    expect((await uses(p)).body.graph.newer).toBe(false)
   })
 
   test('what a runner may answer is checked: other fields, paths out of the repository and long names', async () => {

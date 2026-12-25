@@ -53,6 +53,8 @@ const UNDECLARED = ['reads', 'writes', 'executes', 'calls', 'instantiates']
 const NOT_A_THING = new Set(['import', 'export', 'parameter', 'section', 'package'])
 
 const SQL = new Set(['sql', 'plsql', 'tsql'])
+/** What has a constructor of its own name. */
+const MADE_BY_NAME = new Set(['class', 'struct', 'enum'])
 /** Languages in which NAME and name are one name. */
 const CASELESS = new Set([...SQL, 'cobol', 'jcl', 'rpg', 'cl', 'pascal', 'vbnet', 'abap'])
 
@@ -275,13 +277,21 @@ function reader({ graph, db }, view, hiddenFiles) {
       for (const [other, held] of [...groups]) if (other !== key && held.every(node => ids.has(node.id))) groups.delete(other)
       groups.set(key, [...nodes, ...made])
     }
+    // The constructor of a class has its name too, and is a part of it: nobody has to say which of the two is meant, and
+    // who makes one by it uses the class
+    for (const [key, nodes] of [...groups]) {
+      const { kind, name, qualifiedName, filePath } = nodes[0]
+      const owner = kind === 'method' || kind === 'function' ? /^(.*?([^:.]+))(?:::|\.)([^:.]+)$/.exec(qualifiedName) : null
+      if (owner?.[2] !== name || owner[3] !== name) continue
+      const of = [...groups].find(([, held]) => held[0] !== nodes[0] && held[0].filePath === filePath && held[0].qualifiedName === owner[1] && MADE_BY_NAME.has(held[0].kind))
+      if (!of) continue
+      groups.set(of[0], [...of[1], ...nodes])
+      groups.delete(key)
+    }
     // A field or a client in it is the same again under another name (`Order.Customer`)
     if (found.some(node => node.language === 'protobuf')) {
       for (const [key, nodes] of [...groups]) if (nodes.every(node => node.language === 'go' && protobuf.isMadeOfAny(node.filePath))) groups.delete(key)
     }
-    // The constructor of a class has its name too, and is a part of it: nobody has to say which of the two is meant
-    const classes = new Set(found.filter(node => node.kind === 'class' || node.kind === 'struct').map(node => `${node.filePath}\0${plain(node.qualifiedName)}`))
-    for (const [key, nodes] of [...groups]) if (nodes.every(node => node.kind === 'method' && classes.has(`${node.filePath}\0${plain(node.qualifiedName).slice(0, -node.name.length - 1)}`))) groups.delete(key)
     const declared = [...groups.values()].map(thingOf)
     // What the code names and no file here declares: a table of the database, a program of another repository
     const refs = new Map()
