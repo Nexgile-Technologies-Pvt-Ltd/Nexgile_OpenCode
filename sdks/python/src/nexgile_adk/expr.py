@@ -18,15 +18,13 @@ from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import ClassVar, Final, NoReturn, TypeAlias
 
+from nexgile_adk.errors import WrongExpression
+
 __all__ = [
     "Expr", "Operand", "Reference", "RunReference", "StepReference", "WrongExpression", "all_of", "any_of", "contains", "days_between",
     "decimal", "ends_with", "is_missing", "length", "literal", "lower", "matches", "max_of", "min_of", "none_of", "number", "one_of", "round_to",
     "starts_with", "today", "trim",
 ]  # fmt: skip
-
-
-class WrongExpression(TypeError):
-    """Something in the code is no expression of an agent package. The message says what to write."""
 
 
 Operand: TypeAlias = "Expr | str | int | Decimal | date"
@@ -223,15 +221,15 @@ class RunReference:
     __slots__ = ()
 
     @property
-    def id(self) -> Expr:
+    def id(self) -> Reference:
         return Reference("run", "id")
 
     @property
-    def case_id(self) -> Expr:
+    def case_id(self) -> Reference:
         return Reference("run", "caseId")
 
     @property
-    def started_at(self) -> Expr:
+    def started_at(self) -> Reference:
         return Reference("run", "startedAt")
 
 

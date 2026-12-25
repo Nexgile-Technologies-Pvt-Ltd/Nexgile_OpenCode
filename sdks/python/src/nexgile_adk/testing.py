@@ -1,0 +1,209 @@
+"""Tests of a package: one case, what people answer, what goes wrong on purpose, and what has to be true at the end::
+
+    from nexgile_adk import testing
+
+    testing.package_test(
+        "small-refund", refund, input={"invoiceId": "INV-1", "letter": "The lamp arrived broken."},
+        expect=testing.expect(result="booked", actions=[testing.happened(book_refund, 1)]),
+    )
+
+The end is read from the business systems and the ledger, never from what the agent says.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import ClassVar, Literal, TypeAlias
+
+from nexgile_adk._yaml import Json
+from nexgile_adk.agents import Agent
+from nexgile_adk.entries import Action, Read
+from nexgile_adk.expr import StepReference
+from nexgile_adk.part import (
+    Condition,
+    Duration,
+    Found,
+    Given,
+    Part,
+    Role,
+    Used,
+    Value,
+    checked_id,
+    expression_text,
+    maybe_duration,
+    moment_text,
+    place_of_caller,
+    title_from,
+    value_with,
+    written,
+)  # fmt: skip
+from nexgile_adk.resources import Connection
+from nexgile_adk.workflows import Workflow
+
+__all__ = ["PackageTest", "answer", "expect", "fault", "filled", "happened", "other_change", "package_test", "shows"]
+
+Values: TypeAlias = Mapping[str, Value]
+
+
+@dataclass(frozen=True, slots=True)
+class Answer:
+    value: Mapping[str, Json]
+
+
+def _answer(step: StepReference | str, by: Role | None, reason: str | None, after: Duration | None, **more: object) -> Answer:
+    id = step.id if isinstance(step, StepReference) else step
+    return Answer(written(step=id, by=by, **more, reason=reason, after=maybe_duration(after)))
+
+
+def answer(
+    step: StepReference | str,
+    says: Literal["yes", "no", "none"],
+    *,
+    by: Role | None = None,
+    reason: str | None = None,
+    after: Duration | None = None,
+) -> Answer:
+    """What a person says to an approval: ``testing.answer("book", "no", by=role("finance-lead"), reason="The delay was agreed.")``.
+
+    ``none``: nobody answers. ``after`` is how long the person takes.
+    """
+    return _answer(step, by, reason, after, answer=says)
+
+
+def filled(
+    step: StepReference | str, form: Values, *, by: Role | None = None, reason: str | None = None, after: Duration | None = None
+) -> Answer:
+    """What a person fills in: ``testing.filled("ask-finance", {"note": "We told the customer why."})``."""
+    return _answer(step, by, reason, after, value=form)
+
+
+@dataclass(frozen=True, slots=True)
+class Fault:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def fault(
+    connection: Connection | str,
+    kind: Literal["slow", "lost_answer", "late", "twice", "error_500", "limit_429", "wrong_shape"],
+    *,
+    tool: Read | Action | str | None = None,
+    times: int | None = None,
+    delay: Duration | None = None,
+) -> Fault:
+    """What a business system does wrong on purpose, for this many calls: ``testing.fault(ledgerly, "lost_answer", tool=book_refund)``."""
+    used = Used()
+    value = written(connection=used.id(connection), fault=kind, tool=used.id(tool), times=times, delay=maybe_duration(delay))
+    return Fault(value, tuple(used.parts))
+
+
+@dataclass(frozen=True, slots=True)
+class Shown:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def shows(
+    read: Read | str,
+    expect: Condition[Found],
+    *,
+    with_: Values | Callable[[Given], Values] | None = None,
+    within: Duration | None = None,
+) -> Shown:
+    """What a business system shows: ``testing.shows(get_refund, lambda c: c.output.status == "booked", with_={"invoiceId": "INV-1"})``."""
+    used = Used()
+    value = written(
+        read=used.id(read), with_=None if with_ is None else value_with(with_, Given()), expect=expression_text(expect, Found()),
+        within=maybe_duration(within),
+    )  # fmt: skip
+    return Shown(value, tuple(used.parts))
+
+
+@dataclass(frozen=True, slots=True)
+class Happened:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def happened(action: Action | str, times: int, *, with_: Values | None = None) -> Happened:
+    """How often an action happened, as the ledger holds it. 0: it must not happen."""
+    used = Used()
+    return Happened(written(action=used.id(action), times=times, with_=with_), tuple(used.parts))
+
+
+@dataclass(frozen=True, slots=True)
+class OtherChange:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def other_change(connection: Connection | str, place: str, reason: str) -> OtherChange:
+    """A change that is allowed although no action names it. Every other one is a failure."""
+    used = Used()
+    return OtherChange(written(connection=used.id(connection), place=place, reason=reason), tuple(used.parts))
+
+
+@dataclass(frozen=True, slots=True)
+class Expect:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def expect(
+    *,
+    result: str | None = None,
+    state: Literal["done", "failed", "overdue", "waiting"] | None = None,
+    systems: Sequence[Shown] | None = None,
+    actions: Sequence[Happened] | None = None,
+    output: Sequence[Condition[Found]] | None = None,
+    judge: Sequence[str] | None = None,
+    other_changes: Sequence[OtherChange] | None = None,
+) -> Expect:
+    """What is true at the end. Best is ``systems``: what a business system shows.
+
+    ``result`` is the word of the ``end`` that was reached. ``judge`` holds questions for a model, each to be answered with yes.
+    """
+    groups: list[Sequence[Shown | Happened | OtherChange]] = [group for group in (systems, actions, other_changes) if group is not None]
+    value = written(
+        result=result, state=state, systems=None if systems is None else [one.value for one in systems],
+        actions=None if actions is None else [one.value for one in actions],
+        output=None if output is None else [expression_text(one, Found()) for one in output], judge=judge,
+        other_changes=None if other_changes is None else [one.value for one in other_changes],
+    )  # fmt: skip
+    return Expect(value, tuple(part for group in groups for one in group for part in one.uses))
+
+
+class PackageTest(Part):
+    __slots__ = ()
+    kind: ClassVar[str] = "test"
+    before: ClassVar[str] = "tests/"
+    after: ClassVar[str] = ".yaml"
+
+
+def package_test(
+    id: str,
+    of: Workflow | Agent,
+    *,
+    title: str | None = None,
+    description: str | None = None,
+    must: bool | None = None,
+    at: str | datetime | None = None,
+    start: Mapping[str, Value] | None = None,
+    input: Values,
+    answers: Sequence[Answer] | None = None,
+    faults: Sequence[Fault] | None = None,
+    expect: Expect,
+) -> PackageTest:
+    """One test, of a workflow or of an agent alone. It has to pass in every run before a release, unless ``must=False``.
+
+    ``start`` says what each business system holds at the start, by the name of its connection, and ``at`` what time it is.
+    """
+    value = written(
+        id=checked_id(id, "a test"), title=title_from(id, title), description=description, **{of.kind: of.id}, must=must,
+        at=None if at is None else moment_text(at), start=start, input=input, answers=None if answers is None else [one.value for one in answers],
+        faults=None if faults is None else [one.value for one in faults], expect=expect.value,
+    )  # fmt: skip
+    uses = (of, *(part for one in faults or () for part in one.uses), *expect.uses)
+    return PackageTest(id, value, place_of_caller(), uses)

@@ -1,0 +1,220 @@
+"""The shape of an input, an output or a business object::
+
+    from nexgile_adk import data
+
+    input={"invoiceId": data.text(max=40), "amount": data.decimal("EUR", minimum="0.01"), "note": data.text(optional=True)}
+
+A field has to be there, unless it is ``optional``. A value cannot be null, unless it is ``nullable``. A field that is not named is refused
+in an input and left out of an output. There is no ``float``: it loses digits, so an amount is ``data.decimal``.
+"""
+
+from __future__ import annotations
+
+import builtins
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import TypeAlias
+
+from nexgile_adk._yaml import Json
+from nexgile_adk.errors import WrongPackage
+from nexgile_adk.part import Amount, amount_text, written
+
+__all__ = [
+    "Fields", "Group", "Shape", "boolean", "choice", "date", "decimal", "email", "field", "file", "integer", "list", "moment", "object", "text", "time", "uri",
+]  # fmt: skip
+
+
+@dataclass(frozen=True, slots=True)
+class Shape:
+    """The shape of one value. The functions of this module make it."""
+
+    value: Mapping[str, Json]
+    optional: bool = False
+
+
+class Group(Shape):
+    """The shape of a value with fields. ``data.object`` makes it."""
+
+    __slots__ = ()
+
+
+Fields: TypeAlias = Mapping[str, Shape] | Group
+"""Fields by their name, or ``data.object`` when they have a title or a description of their own."""
+
+
+def _shape(type: str, optional: bool, title: str | None, description: str | None, nullable: bool | None, **more: builtins.object) -> Shape:
+    return Shape(written(type=type, title=title, description=description, nullable=nullable, **more), optional)
+
+
+def text(
+    *,
+    max: int | None = None,
+    min: int | None = None,
+    optional: bool = False,
+    nullable: bool | None = None,
+    title: str | None = None,
+    description: str | None = None,
+) -> Shape:
+    """A text. ``max`` and ``min`` count its characters: ``data.text(max=40)``."""
+    return _shape("string", optional, title, description, nullable, minLength=min, maxLength=max)
+
+
+def choice(
+    *values: str, optional: bool = False, nullable: bool | None = None, title: str | None = None, description: str | None = None
+) -> Shape:
+    """One of these texts: ``data.choice("open", "paid")``."""
+    return _shape("string", optional, title, description, nullable, enum=values)
+
+
+def decimal(
+    currency: str | None = None,
+    *,
+    currency_field: str | None = None,
+    minimum: Amount | None = None,
+    maximum: Amount | None = None,
+    sent_as_number: bool = False,
+    optional: bool = False,
+    nullable: bool | None = None,
+    title: str | None = None,
+    description: str | None = None,
+) -> Shape:
+    """An exact number, such as an amount of money: ``data.decimal("EUR", minimum="0.01")``.
+
+    ``currency_field`` names the field beside this one that holds the currency, when it is not always the same. With ``sent_as_number``,
+    the business system wants and gives a JSON number; inside a run it stays exact.
+    """
+    return _shape(
+        "string", optional, title, description, nullable, format="decimal",
+        minimum=None if minimum is None else amount_text(minimum), maximum=None if maximum is None else amount_text(maximum),
+        currency=currency, currency_field=currency_field, sent_as="number" if sent_as_number else None,
+    )  # fmt: skip
+
+
+def integer(
+    *values: int,
+    minimum: int | None = None,
+    maximum: int | None = None,
+    optional: bool = False,
+    nullable: bool | None = None,
+    title: str | None = None,
+    description: str | None = None,
+) -> Shape:
+    """A whole number: ``data.integer(minimum=1)``, or one of a few: ``data.integer(1, 2, 3)``."""
+    return _shape("integer", optional, title, description, nullable, enum=values or None, minimum=minimum, maximum=maximum)
+
+
+def boolean(*, optional: bool = False, nullable: bool | None = None, title: str | None = None, description: str | None = None) -> Shape:
+    """True or false."""
+    return _shape("boolean", optional, title, description, nullable)
+
+
+def date(*, optional: bool = False, nullable: bool | None = None, title: str | None = None, description: str | None = None) -> Shape:
+    """A day, such as 2027-01-31."""
+    return _shape("string", optional, title, description, nullable, format="date")
+
+
+def moment(*, optional: bool = False, nullable: bool | None = None, title: str | None = None, description: str | None = None) -> Shape:
+    """A day, a time and its time zone, such as 2027-01-31T14:30:00Z."""
+    return _shape("string", optional, title, description, nullable, format="date-time")
+
+
+def time(*, optional: bool = False, nullable: bool | None = None, title: str | None = None, description: str | None = None) -> Shape:
+    """A time of day, such as 14:30."""
+    return _shape("string", optional, title, description, nullable, format="time")
+
+
+def email(
+    *,
+    max: int | None = None,
+    optional: bool = False,
+    nullable: bool | None = None,
+    title: str | None = None,
+    description: str | None = None,
+) -> Shape:
+    """An address for mail."""
+    return _shape("string", optional, title, description, nullable, format="email", maxLength=max)
+
+
+def uri(
+    *,
+    max: int | None = None,
+    optional: bool = False,
+    nullable: bool | None = None,
+    title: str | None = None,
+    description: str | None = None,
+) -> Shape:
+    """An address on the web."""
+    return _shape("string", optional, title, description, nullable, format="uri", maxLength=max)
+
+
+def file(*, optional: bool = False, nullable: bool | None = None, title: str | None = None, description: str | None = None) -> Shape:
+    """A file that a person gave as an answer."""
+    return _shape("string", optional, title, description, nullable, format="file")
+
+
+def list(
+    of: Shape,
+    *,
+    min: int | None = None,
+    max: int | None = None,
+    optional: bool = False,
+    nullable: bool | None = None,
+    title: str | None = None,
+    description: str | None = None,
+) -> Shape:
+    """A list of values of one shape: ``data.list(data.text(), max=10)``. ``max`` and ``min`` count its items."""
+    return _shape("array", optional, title, description, nullable, items=_value_of(of), minItems=min, maxItems=max)
+
+
+def object(
+    of: Mapping[str, Shape],
+    *,
+    optional: bool = False,
+    nullable: bool | None = None,
+    title: str | None = None,
+    description: str | None = None,
+) -> Group:
+    """Fields inside a field: ``data.object({"street": data.text(), "city": data.text()})``."""
+    required = [name for name, shape in of.items() if not _checked(shape).optional]
+    group = _shape(
+        "object",
+        optional,
+        title,
+        description,
+        nullable,
+        properties={name: dict(shape.value) for name, shape in of.items()},
+        required=required or None,
+    )
+    return Group(group.value, group.optional)
+
+
+def field(shape: Shape, *, column: str | None = None, personal: bool | None = None, ignore_changes: bool | None = None) -> Shape:
+    """A field of a business object, with what its source says about it: ``data.field(data.text(), column="KUNNR", personal=True)``.
+
+    ``personal``: it says something about a person. ``ignore_changes``: it changes all the time and decides nothing.
+    """
+    return Shape({**shape.value, **written(column=column, personal=personal, ignore_changes=ignore_changes)}, shape.optional)
+
+
+def _checked(shape: Shape) -> Shape:
+    if not isinstance(shape, Shape):
+        raise WrongPackage(f"{shape!r} is no shape. Write data.text(), data.decimal(), data.list(...) or another one of nexgile_adk.data.")
+    return shape
+
+
+def _value_of(shape: Shape) -> dict[str, Json]:
+    return dict(_checked(shape).value)
+
+
+def shape_of(value: Fields | Shape) -> dict[str, Json]:
+    """The shape as it stands in a file. Fields make an object."""
+    return _value_of(value if isinstance(value, Shape) else object(value))
+
+
+def maybe_shape(value: Fields | None) -> dict[str, Json] | None:
+    return None if value is None else shape_of(value)
+
+
+def object_fields(value: Mapping[str, Shape]) -> dict[str, Json]:
+    """The fields of a business object, by their name."""
+    return {name: _value_of(shape) for name, shape in value.items()}

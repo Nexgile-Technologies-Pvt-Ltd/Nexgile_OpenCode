@@ -1,0 +1,735 @@
+"""A workflow: how a case is worked on, step by step.
+
+The function under ``@workflow`` runs once, when the package is built, and describes the steps. It does not run for a case. So a loop of Python
+makes many steps, and a decision about the case is a step of its own: ``choose``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from types import TracebackType
+from typing import ClassVar, Literal, TypeAlias
+
+from nexgile_adk._yaml import Json
+from nexgile_adk.agents import Agent
+from nexgile_adk.data import Fields, Shape, maybe_shape, shape_of
+from nexgile_adk.entries import Action, Read, Rule
+from nexgile_adk.errors import WrongPackage
+from nexgile_adk.expr import Expr, Reference, RunReference, StepReference
+from nexgile_adk.form import FormField
+from nexgile_adk.part import (
+    Condition,
+    Duration,
+    Given,
+    Part,
+    Place,
+    Role,
+    Used,
+    Value,
+    checked_id,
+    duration_text,
+    expression_text,
+    json_of,
+    maybe_duration,
+    maybe_expression,
+    place_of_caller,
+    title_from,
+    written,
+)  # fmt: skip
+from nexgile_adk.resources import Connection
+from nexgile_adk.start import Trigger
+
+__all__ = [
+    "Choose",
+    "DecidesAbout",
+    "Each",
+    "Parallel",
+    "Repeat",
+    "Retry",
+    "Step",
+    "Steps",
+    "Workflow",
+    "decides_about",
+    "retry",
+    "workflow",
+]
+
+StepValue: TypeAlias = dict[str, Json]
+StepPath: TypeAlias = tuple[str | int, ...]
+Input: TypeAlias = Mapping[str, Value]
+OnFailure: TypeAlias = Literal["stop", "continue"]
+StepCondition: TypeAlias = Expr | bool | str
+
+
+@dataclass(frozen=True, slots=True)
+class Retry:
+    value: Mapping[str, Json]
+
+
+def retry(attempts: int, wait: Duration, *, errors: Literal["before_effect", "any_error"] | None = None) -> Retry:
+    """Trying again: ``retry(3, "10s")``. ``attempts`` counts the first one too, and the time between them doubles.
+
+    Without ``errors``, only when it is proven that nothing has happened.
+    """
+    return Retry(written(attempts=attempts, wait=duration_text(wait), errors=errors))
+
+
+class Step(StepReference):
+    """A step of a workflow. What it gives stands in ``output``: ``letter.output.amount``."""
+
+    __slots__ = ("_steps", "_value")
+
+    def __init__(self, steps: Steps, value: StepValue) -> None:
+        super().__init__(str(value["id"]))
+        self._steps = steps
+        self._value = value
+
+    def _set(self, name: str, value: Json) -> None:
+        """A field that is known later. What happens after a failure stays the last one."""
+        last = self._value.pop("on_failure", None)
+        self._value[name] = value
+        if last is not None:
+            self._value["on_failure"] = last
+
+    def on_failure(self, then: OnFailure) -> Inside:
+        """Steps for the case that this one has failed for good, and what comes after them.
+
+        ::
+
+            booked = w.action("book", book_refund, {"invoiceId": w.input.invoiceId})
+            with booked.on_failure(then="stop"):
+                w.ask("ask-finance", to=role("finance-lead"), ...)
+        """
+        if "on_failure" in self._value:
+            raise WrongPackage(f'The step "{self.id}" says already what happens when it fails.')
+        steps: list[StepValue] = []
+        self._value["on_failure"] = {"steps": steps, "then": then}
+        return Inside(self._steps, steps, f'"{self.id}".on_failure(...)')
+
+
+class Inside:
+    """A list of steps. What is written under ``with`` stands in it."""
+
+    __slots__ = ("_list", "_name", "_place", "_steps", "_used")
+
+    def __init__(self, steps: Steps, list: list[StepValue], name: str) -> None:
+        self._steps = steps
+        self._list = list
+        self._name = name
+        self._place = place_of_caller()
+        self._used = False
+        steps._inside.append(self)
+
+    def __enter__(self) -> None:
+        if self._used:
+            raise WrongPackage(f"{self._name} is written already. All its steps stand under one `with`.")
+        self._used = True
+        self._steps._open.append(self._list)
+
+    def __exit__(self, error: type[BaseException] | None, value: BaseException | None, trace: TracebackType | None) -> None:
+        self._steps._open.pop()
+
+
+class Choose(Step):
+    """A step that takes one of several ways. ``when`` makes a branch, and ``otherwise`` is for the rest."""
+
+    __slots__ = ("_branches",)
+
+    def __init__(self, steps: Steps, value: StepValue, branches: list[StepValue]) -> None:
+        super().__init__(steps, value)
+        self._branches = branches
+
+    def when(self, id: str, condition: StepCondition, *, title: str | None = None) -> Inside:
+        """The first branch whose condition is true is taken."""
+        steps: list[StepValue] = []
+        self._branches.append(
+            {"id": checked_id(id, "a branch"), "title": title_from(id, title), "when": expression_text(condition, Given()), "steps": steps}
+        )
+        return Inside(self._steps, steps, f'"{self.id}".when("{id}", ...)')
+
+    def otherwise(self, *, title: str | None = None) -> Inside:
+        """What happens when no branch fits. Write ``pass`` under it when nothing has to be done."""
+        if "otherwise" in self._value:
+            raise WrongPackage(f'The step "{self.id}" has an `otherwise` already.')
+        steps: list[StepValue] = []
+        self._set("otherwise", {**written(title=title), "steps": steps})
+        return Inside(self._steps, steps, f'"{self.id}".otherwise()')
+
+
+class Parallel(Step):
+    """A step that does several things side by side. ``branch`` makes one of them."""
+
+    __slots__ = ("_branches",)
+
+    def __init__(self, steps: Steps, value: StepValue, branches: list[StepValue]) -> None:
+        super().__init__(steps, value)
+        self._branches = branches
+
+    def branch(self, id: str, *, title: str | None = None) -> Inside:
+        """All branches are done, side by side."""
+        steps: list[StepValue] = []
+        self._branches.append({"id": checked_id(id, "a branch"), "title": title_from(id, title), "steps": steps})
+        return Inside(self._steps, steps, f'"{self.id}".branch("{id}")')
+
+
+class _Loop(Step):
+    __slots__ = ("_inside",)
+
+    def __init__(self, steps: Steps, value: StepValue, inside: list[StepValue]) -> None:
+        super().__init__(steps, value)
+        self._inside = Inside(steps, inside, f'"{self.id}"')
+
+    def __exit__(self, error: type[BaseException] | None, value: BaseException | None, trace: TracebackType | None) -> None:
+        self._inside.__exit__(error, value, trace)
+
+    def gives(self, output: Input) -> None:
+        """What a round gives: ``each.gives({"refundId": booked.output.refundId})``. Outside of the loop, only this can be used."""
+        self._set("output", json_of(output))
+
+
+class Each(_Loop):
+    """The steps for each item of a list. ``item`` is the one of this round, and ``index`` its place, from 0."""
+
+    __slots__ = ()
+
+    def __enter__(self) -> Each:
+        self._inside.__enter__()
+        return self
+
+    @property
+    def item(self) -> Reference:
+        return Reference("item")
+
+    @property
+    def index(self) -> Reference:
+        return Reference("index")
+
+
+class Repeat(_Loop):
+    """Steps that are done again ``until`` something is true."""
+
+    __slots__ = ()
+
+    def __enter__(self) -> Repeat:
+        self._inside.__enter__()
+        return self
+
+    def until(self, condition: StepCondition) -> None:
+        """True: this was the last round. It can use the steps of the round, so it stands after them."""
+        self._value["until"] = expression_text(condition, Given())
+
+
+class Steps:
+    """What the function of a workflow is given. Each method adds a step behind those that are there.
+
+    A step begins when the one before it is finished, unless ``after`` names others: ``after=[letter, invoice]``, or ``after=[]`` for at once.
+    With ``when`` a step is skipped unless the condition is true. ``on_failure`` says what happens when a step has failed for good:
+    ``"stop"``, ``"continue"``, or steps of its own, with `Step.on_failure`. Without a ``title``, the words of the id are taken.
+    """
+
+    def __init__(self) -> None:
+        self._list: list[StepValue] = []
+        self._open = [self._list]
+        self._inside: list[Inside] = []
+        self._places: dict[str, Place] = {}
+        self._used = Used()
+        self._after_failure: list[StepValue] | None = None
+
+    @property
+    def input(self) -> Reference:
+        """What the case was started with: ``w.input.invoiceId``."""
+        return Reference("input")
+
+    @property
+    def run(self) -> RunReference:
+        """The run: ``w.run.case_id``."""
+        return RunReference()
+
+    def _add(
+        self,
+        id: str,
+        kind: str,
+        title: str | None,
+        description: str | None,
+        after: Sequence[StepReference | str] | None,
+        when: StepCondition | None,
+        **more: object,
+    ) -> StepValue:
+        place = place_of_caller()
+        checked_id(id, "a step")
+        if other := self._places.get(id):
+            raise WrongPackage(
+                f'There are two steps "{id}" in this workflow: {other} and {place}. Every step has its own id, also inside other steps.'
+            )
+        self._places[id] = place
+        names = None if after is None else [step.id if isinstance(step, StepReference) else step for step in after]
+        value = written(
+            id=id,
+            title=title_from(id, title),
+            description=description,
+            kind=kind,
+            after=names,
+            when=maybe_expression(when, Given()),
+            **more,
+        )
+        self._open[-1].append(value)
+        return value
+
+    # --- Work ---------------------------------------------------------------------------------------------------------------------------
+
+    def agent(
+        self,
+        id: str,
+        agent: Agent | str,
+        input: Input | None = None,
+        *,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        retry: Retry | None = None,
+        timeout: Duration | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """An agent works: ``letter = w.agent("read-letter", reader, {"letter": w.input.letter})``."""
+        return self._work(id, "agent", agent, input, title, description, after, when, retry, timeout, on_failure)
+
+    def read(
+        self,
+        id: str,
+        read: Read | str,
+        input: Input | None = None,
+        *,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        retry: Retry | None = None,
+        timeout: Duration | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Something is read: ``invoice = w.read("invoice", get_invoice, {"invoiceId": w.input.invoiceId})``."""
+        return self._work(id, "read", read, input, title, description, after, when, retry, timeout, on_failure)
+
+    def rule(
+        self,
+        id: str,
+        rule: Rule | str,
+        input: Input | None = None,
+        *,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """A rule decides: ``verdict = w.rule("decide", may_refund, {"amount": letter.output.amount})``."""
+        return self._work(id, "rule", rule, input, title, description, after, when, None, None, on_failure)
+
+    def action(
+        self,
+        id: str,
+        action: Action | str,
+        input: Input | None = None,
+        *,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        retry: Retry | None = None,
+        timeout: Duration | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Something is changed: ``booked = w.action("book", book_refund, {"invoiceId": w.input.invoiceId}, on_failure="stop")``."""
+        return self._work(id, "action", action, input, title, description, after, when, retry, timeout, on_failure)
+
+    def _work(
+        self,
+        id: str,
+        kind: str,
+        part: Part | str,
+        input: Input | None,
+        title: str | None,
+        description: str | None,
+        after: Sequence[StepReference | str] | None,
+        when: StepCondition | None,
+        retry: Retry | None,
+        timeout: Duration | None,
+        on_failure: OnFailure | None,
+    ) -> Step:
+        named = {kind: self._used.id(part)}
+        rest = {
+            "with_": input,
+            "retry": None if retry is None else retry.value,
+            "timeout": maybe_duration(timeout),
+            "on_failure": on_failure,
+        }
+        return Step(self, self._add(id, kind, title, description, after, when, **named, **rest))
+
+    def workflow(
+        self,
+        id: str,
+        workflow: Workflow | str,
+        input: Input | None = None,
+        *,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Another workflow runs, as a part of this one."""
+        return self._work(id, "workflow", workflow, input, title, description, after, when, None, None, on_failure)
+
+    def code(
+        self,
+        id: str,
+        connection: Connection | str,
+        function: str,
+        version: str,
+        input: Input | None = None,
+        *,
+        output: Fields | Shape,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        retry: Retry | None = None,
+        timeout: Duration | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """A function of your own that only reads or calculates, in a worker. One that changes something is an action."""
+        return Step(
+            self,
+            self._add(
+                id, "code", title, description, after, when, connection=self._used.id(connection), function=function, version=version,
+                output=shape_of(output), with_=input, retry=None if retry is None else retry.value, timeout=maybe_duration(timeout),
+                on_failure=on_failure,
+            ),
+        )  # fmt: skip
+
+    # --- People and time ----------------------------------------------------------------------------------------------------------------
+
+    def ask(
+        self,
+        id: str,
+        *,
+        to: Role,
+        question: str,
+        form: Sequence[FormField],
+        deadline: Duration,
+        stand_in: Role | None = None,
+        give_up: Duration | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """A person answers a question. The answers are the output of the step.
+
+        After the ``deadline`` the ``stand_in`` is asked too, and after ``give_up`` the step fails.
+        """
+        return Step(
+            self,
+            self._add(
+                id, "ask", title, description, after, when, to=to, question=question, form=[field.value for field in form],
+                deadline=duration_text(deadline), stand_in=stand_in, give_up=maybe_duration(give_up), on_failure=on_failure,
+            ),
+        )  # fmt: skip
+
+    def wait(
+        self,
+        id: str,
+        for_: Duration,
+        *,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Nothing happens for this long: ``w.wait("rest", "2d")``."""
+        return Step(self, self._add(id, "wait", title, description, after, when, for_=duration_text(for_), on_failure=on_failure))
+
+    def wait_until(
+        self,
+        id: str,
+        moment: Expr | str,
+        *,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Nothing happens until this day or moment: ``w.wait_until("morning", plan.output.day)``."""
+        return Step(
+            self, self._add(id, "wait", title, description, after, when, until=expression_text(moment, Given()), on_failure=on_failure)
+        )
+
+    def wait_for_event(
+        self,
+        id: str,
+        event: str,
+        *,
+        key: Expr | str,
+        deadline: Duration,
+        output: Fields | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Something has to happen outside: ``w.wait_for_event("paid", "invoice-paid", key=w.input.invoiceId, deadline="14d")``.
+
+        ``key`` says which event belongs to this case, and ``output`` what the event brings. After the ``deadline`` the step fails.
+        """
+        return Step(
+            self,
+            self._add(
+                id, "wait", title, description, after, when, event=event, key=expression_text(key, Given()), deadline=duration_text(deadline),
+                output=maybe_shape(output), on_failure=on_failure,
+            ),
+        )  # fmt: skip
+
+    # --- Ways ---------------------------------------------------------------------------------------------------------------------------
+
+    def choose(
+        self,
+        id: str,
+        *,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Choose:
+        """One of several ways is taken.
+
+        ::
+
+            allowed = w.choose("allowed")
+            with allowed.when("yes", verdict.output.allowed):
+                w.action("book", book_refund, {"invoiceId": w.input.invoiceId})
+            with allowed.otherwise():
+                w.end("refused")
+        """
+        value = self._add(id, "choose", title, description, after, when)
+        branches: list[StepValue] = []
+        value["branches"] = branches
+        value.update(written(on_failure=on_failure))
+        return Choose(self, value, branches)
+
+    def parallel(
+        self,
+        id: str,
+        *,
+        at_once: int | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Parallel:
+        """Several things are done side by side, at most ``at_once`` at the same time.
+
+        ::
+
+            both = w.parallel("look-around")
+            with both.branch("invoice"):
+                w.read("get-invoice", get_invoice, {"invoiceId": w.input.invoiceId})
+            with both.branch("customer"):
+                w.read("get-customer", get_customer, {"customerId": w.input.customerId})
+        """
+        value = self._add(id, "parallel", title, description, after, when)
+        branches: list[StepValue] = []
+        value["branches"] = branches
+        value.update(written(at_once=at_once, on_failure=on_failure))
+        return Parallel(self, value, branches)
+
+    def each(
+        self,
+        id: str,
+        items: Expr | str,
+        *,
+        at_once: int,
+        max: int,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Each:
+        """The same steps for each item of a list. A list of more than ``max`` items is an error, never a part of the work.
+
+        ::
+
+            with w.each("pay-all", found.output.invoices, at_once=1, max=100) as each:
+                paid = w.action("pay", pay_invoice, {"invoiceId": each.item.invoiceId})
+                each.gives({"paymentId": paid.output.paymentId})
+        """
+        value = self._add(id, "each", title, description, after, when, items=expression_text(items, Given()), at_once=at_once, max=max)
+        steps: list[StepValue] = []
+        value["steps"] = steps
+        value.update(written(on_failure=on_failure))
+        return Each(self, value, steps)
+
+    def repeat(
+        self,
+        id: str,
+        *,
+        max: int,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Repeat:
+        """The same steps again, at most ``max`` times.
+
+        ::
+
+            with w.repeat("ask-again", max=3) as again:
+                answer = w.ask("ask", ...)
+                again.until(answer.output.ready)
+        """
+        value = self._add(id, "repeat", title, description, after, when, until="", max=max)
+        steps: list[StepValue] = []
+        value["steps"] = steps
+        value.update(written(on_failure=on_failure))
+        return Repeat(self, value, steps)
+
+    def end(
+        self,
+        result: str,
+        *,
+        message: str | None = None,
+        state: Literal["done", "failed"] | None = None,
+        id: str | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+    ) -> None:
+        """The case ends here, with a result in one word: ``w.end("booked", message=f"You get {letter.output.amount} euros back.")``.
+
+        The id of the step is the word of the result, unless two steps end the same way. A refusal by a rule is ``done``, not ``failed``.
+        """
+        self._add(result if id is None else id, "end", title, description, after, when, result=result, state=state, message=message)
+
+    def on_failure(self) -> Inside:
+        """What is done when the run fails or is overdue: ``with w.on_failure(): w.end("failed", state="failed")``."""
+        if self._after_failure is not None:
+            raise WrongPackage("This workflow says already what happens when it fails.")
+        self._after_failure = []
+        return Inside(self, self._after_failure, "on_failure()")
+
+    def _finished(self) -> None:
+        for inside in self._inside:
+            if not inside._used:
+                raise WrongPackage(f"{inside._name} at {inside._place} holds no steps. Write them under it: with ... :")
+        for _, step in _walk(self._list, ("steps",)):
+            if step.get("until") == "" and step["kind"] == "repeat":
+                raise WrongPackage(
+                    f'"{step["id"]}" at {self._places[str(step["id"])]} does not say when it ends. Write again.until(...) under `with ... as again:`.'
+                )
+
+
+def _walk(steps: list[StepValue], path: StepPath) -> list[tuple[StepPath, StepValue]]:
+    """Every step with its path in the file, those inside others too."""
+    found: list[tuple[StepPath, StepValue]] = []
+    for index, step in enumerate(steps):
+        found.append(((*path, index), step))
+        found.extend(_walk_inside(step, (*path, index)))
+    return found
+
+
+def _walk_inside(value: Json, path: StepPath) -> list[tuple[StepPath, StepValue]]:
+    if not isinstance(value, dict):
+        return []
+    found = _walk(value["steps"], (*path, "steps")) if isinstance(value.get("steps"), list) else []
+    for index, branch in enumerate(value.get("branches", ())):
+        found.extend(_walk_inside(branch, (*path, "branches", index)))
+    for name in ("otherwise", "on_failure"):
+        found.extend(_walk_inside(value.get(name), (*path, name)))
+    return found
+
+
+# --- The workflow -------------------------------------------------------------------------------------------------------------------------
+
+
+class Workflow(Part):
+    __slots__ = ()
+    kind: ClassVar[str] = "workflow"
+    before: ClassVar[str] = "workflows/"
+    after: ClassVar[str] = ".yaml"
+
+
+@dataclass(frozen=True, slots=True)
+class DecidesAbout:
+    value: Mapping[str, Json]
+
+
+def decides_about(person: str, *, review_by: Role, how: str) -> DecidesAbout:
+    """This workflow decides about a person: ``decides_about("the customer who wrote the letter", review_by=role("finance-head"), how="...")``.
+
+    Then each run has a decision record, and the ``message`` of each ``end`` says to the person what was decided. ``how`` tells the person how to
+    ask for a review, and until when.
+    """
+    return DecidesAbout({"person": person, "review": {"by": review_by, "how": how}})
+
+
+def workflow(
+    id: str,
+    *,
+    title: str | None = None,
+    description: str | None = None,
+    time_zone: str,
+    case_key: Condition[Given],
+    case_keep: Duration | None = None,
+    triggers: Sequence[Trigger] = (),
+    input: Fields,
+    deadline: Duration,
+    decides_about: DecidesAbout | None = None,
+) -> Callable[[Callable[[Steps], Input | None]], Workflow]:
+    """How a case is worked on, step by step.
+
+    ::
+
+        @workflow(
+            "refund", time_zone="Europe/Berlin", case_key=lambda c: c.input.invoiceId, triggers=[start.manual("by-hand")],
+            input={"invoiceId": data.text(), "letter": data.text()}, deadline="10d",
+        )
+        def refund(w: Steps) -> dict[str, Value]:
+            letter = w.agent("read-letter", reader, {"letter": w.input.letter})
+            booked = w.action("book", book_refund, {"invoiceId": w.input.invoiceId, "amount": letter.output.amount}, on_failure="stop")
+            return {"refundId": booked.output.refundId}
+
+    What the function returns is the output of the workflow. ``case_key`` says what makes two starts the same case, and for ``case_keep`` the
+    same key gives the run that is there. After the ``deadline`` the case is overdue: the run ends, and ``w.on_failure()`` is done.
+    """
+    place = place_of_caller()
+
+    def describe(function: Callable[[Steps], Input | None]) -> Workflow:
+        w = Steps()
+        output = function(w)
+        w._finished()
+        value = {
+            **written(
+                id=checked_id(id, "a workflow"), title=title_from(id, title), description=description, time_zone=time_zone,
+                case=written(key=expression_text(case_key, Given()), keep=maybe_duration(case_keep)),
+                triggers=[trigger.value for trigger in triggers], input=shape_of(input),
+            ),
+            "steps": w._list,
+            **written(
+                output=output, deadline=duration_text(deadline), on_failure=None if w._after_failure is None else {"steps": w._after_failure},
+                decides_about=None if decides_about is None else decides_about.value,
+            ),
+        }  # fmt: skip
+        walked = [*_walk(w._list, ("steps",)), *_walk(w._after_failure or [], ("on_failure", "steps"))]
+        return Workflow(id, value, place, tuple(w._used.parts), {path: w._places[str(step["id"])] for path, step in walked})
+
+    return describe

@@ -1,0 +1,421 @@
+"""packages/agent-spec/fixtures/v1/everything in Python: every field of the format at least once. It is no sensible process."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from datetime import UTC, date, datetime, timedelta, timezone
+from decimal import Decimal
+
+from nexgile_adk import (
+    Step,
+    Steps,
+    Value,
+    action,
+    agent,
+    agent_package,
+    approval,
+    approved,
+    business_object,
+    call,
+    check,
+    connection,
+    data,
+    decide,
+    decides_about,
+    form,
+    found_by,
+    limit,
+    link,
+    model,
+    money,
+    person,
+    policy,
+    read,
+    retry,
+    role,
+    rule,
+    sent_in_field,
+    sent_in_header,
+    skill,
+    source,
+    start,
+    testing,
+    workflow,
+)  # fmt: skip
+from nexgile_adk.expr import decimal, is_missing, none_of
+
+DIGEST = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+LEAD, HEAD, MIA = role("shop-lead"), role("shop-head"), person("mia@acme.test")
+SHOP = source("code", "shop")
+NOON = datetime(2028, 2, 29, 9, tzinfo=UTC)
+FROM, UNTIL = "2027-01-01", date(2027, 12, 31)
+OF_2028 = date(2028, 2, 29)
+
+finance = connection("finance", "http", title="Finance", description="Invoices and refunds.", access="itself")
+tools = connection("tools", "mcp", access="person")
+warehouse = connection("warehouse", "sql", access="person")
+handbook = connection("handbook", "sharepoint", access="person")
+desk = connection("desk", "servicenow", access="itself")
+own = connection("own", "worker", access="itself")
+
+small = model("small", tested_with="maker/model-small-1")
+main = model("main", description="Does the work.", tested_with="maker/model-large-1", reserve=small)
+
+order = business_object(
+    "order",
+    description="What a customer has ordered.",
+    table="shop.orders",
+    key=["orderId", "line"],
+    fields={
+        # an address that is one of two words: only `Shape` itself can say it
+        "orderId": data.field(
+            data.Shape(
+                {"type": "string", "title": "Number", "description": "The number.", "nullable": False, "format": "uri", "enum": ["a", "b"], "minLength": 1, "maxLength": 20}
+            ),
+            column="ORDER_NO", personal=False, ignore_changes=False,
+        ),
+        "price": data.decimal("EUR", minimum="0.00", maximum=Decimal("9.99"), sent_as_number=True),
+        "other": data.decimal(currency_field="currency"),
+        "currency": data.text(),
+        "line": data.field(
+            data.integer(1, 2, minimum=1, maximum=2, title="Line", description="Its place.", nullable=False), column="LINE_NO", personal=False, ignore_changes=False
+        ),
+        "open": data.field(data.boolean(title="Open", description="Still open.", nullable=False), column="OPEN", personal=False, ignore_changes=True),
+        "tags": data.field(
+            data.list(data.text(), min=0, max=5, title="Tags", description="Words.", nullable=True), column="TAGS", personal=False, ignore_changes=True
+        ),
+        "buyer": data.field(
+            data.object({"name": data.text()}, title="Buyer", description="Who ordered.", nullable=True), column="BUYER", personal=True, ignore_changes=False
+        ),
+    },
+    state="approved",
+    source=[
+        source(
+            "document", "handbook.pdf", place="page 4", quote="An order has a number.", digest=DIGEST,
+            read_at=datetime(2027, 1, 31, 14, 30, tzinfo=timezone(timedelta(hours=1))), found_by=found_by("model", model="maker/model-large-1", prompt="v3"),
+        ),
+        source("person", "Mia"),
+    ],
+    owner=LEAD,
+    valid_from=OF_2028,
+    approved=approved(MIA, NOON, DIGEST, tested=True, note="Compared with the handbook."),
+)  # fmt: skip
+
+order_buyer = link(
+    "order-buyer",
+    title="The buyer of an order",
+    description="Who ordered it. The same column names a company when the type is 2.",
+    from_=(order, ["orderId", "line"]),
+    to=("person", ["orderId", "line"]),
+    many="from",
+    when=("type", 1),
+    state="approved",
+    source=source("database", "shop.orders", place="orders.buyer", found_by=found_by("match", share=98)),
+    owner=LEAD,
+    valid_from=OF_2028,
+    approved=approved(MIA, "2028-02-29T09:00:00Z", DIGEST, tested=True),
+)
+
+ORDER_ID = {"orderId": data.text(optional=True)}
+
+one_order = read(
+    "one-order",
+    description="By its number.",
+    object=order,
+    connection=finance,
+    call=call.http(
+        "POST", "/orders/{orderId}/search", query={"lang": "en"}, headers={"Accept-Language": "en"},
+        body=lambda c: {"all": True, "number": c.input.orderId}, is_error=lambda c: none_of(is_missing(c.output.error)),
+    ),
+    input={"orderId": data.text()},
+    output={"status": data.text(), "lines": data.list(data.text()), "error": data.text(optional=True)},
+    state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL, approved=approved(MIA, NOON, DIGEST, tested=False),
+)  # fmt: skip
+by_table = read(
+    "by-table",
+    connection=warehouse,
+    call=call.table(
+        "shop.orders", {"orderId": "ORDER_NO"}, where=[call.where("ORDER_NO", "equals", lambda c: c.input.orderId), call.where("CLOSED_AT", "is_empty")],
+        person="BUYER_MAIL", order=[("ORDER_NO", "down")], limit=1000, behind=timedelta(days=1),
+    ),
+    input=ORDER_ID, output=data.list(data.object(ORDER_ID)), title="By a table",
+    state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
+)  # fmt: skip
+QUERY = 'select ORDER_NO as "orderId"\nfrom shop.orders where ORDER_NO = :orderId and BUYER_MAIL = :for_person\n'
+by_query = read(
+    "by-query",
+    connection=warehouse,
+    call=call.query(QUERY, person="in_query", limit=10, behind="10m"),
+    input=ORDER_ID, output=data.list(data.object(ORDER_ID)), title="By a query",
+    state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
+)  # fmt: skip
+by_search = read(
+    "by-search", title="By a search", connection=handbook, call=call.search(lambda c: c.input.question, limit=5),
+    input={"question": data.text(optional=True)}, output=data.list(data.text()),
+    state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
+)  # fmt: skip
+by_tool = read(
+    "by-tool", title="By a tool", connection=tools, call=call.tool("find_order", DIGEST), input={}, output=data.text(),
+    state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
+)  # fmt: skip
+by_function = read(
+    "by-function", title="By a function", connection=own, call=call.function("findOrder", "3"), input={}, output=data.text(),
+    state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
+)  # fmt: skip
+
+YES = {"yes": data.boolean(optional=True)}
+may_close = rule(
+    "may-close",
+    title="May it be closed?",
+    description="Only what is paid.",
+    input={"country": data.text(optional=True), "amount": data.decimal(optional=True), "days": data.integer(optional=True)},
+    output={**YES, "who": data.text(optional=True)},
+    decided=decide.table(
+        [
+            decide.row(
+                "near", when={"country": ["DE", "AT"], "amount": decide.range_of(at_least="0.00", less=Decimal("10.00")), "days": 3},
+                then=lambda c: {"yes": True, "who": c.input.country}, note="From the handbook.",
+            ),
+            decide.row(
+                "far", when={"country": "CH", "amount": decide.range_of(more="10.00", at_most="20.00"), "days": lambda c: c.input.days > 5}, then={"yes": False}
+            ),
+        ],
+        fits="first", otherwise={"yes": False},
+    ),
+    state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL, approved=approved(MIA, NOON, DIGEST, tested=False),
+)  # fmt: skip
+by_words = rule(
+    "by-words", title="By an expression", input={"amount": data.decimal(optional=True)}, output=YES,
+    decided=decide.expressions({"yes": lambda c: decimal(c.input.amount) <= 500}),
+    state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
+)  # fmt: skip
+by_person = rule(
+    "by-person", title="By a person", description="Whoever knows the customer decides.", input={}, output=YES, decided=decide.person(LEAD),
+    state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
+)  # fmt: skip
+
+close_order = action(
+    "close-order",
+    title="Close an order",
+    description="It can be opened again.",
+    object=order,
+    connection=finance,
+    call=call.http(
+        "PATCH", "/orders/{orderId}", query={"lang": "en"}, headers={"X-Version": "3"}, body={"status": "closed"},
+        is_error=lambda c: none_of(is_missing(c.output.error)),
+    ),
+    input={"orderId": data.text(), "amount": data.decimal(optional=True)},
+    output={"status": data.text(optional=True), "error": data.text(optional=True)},
+    effect="reversible",
+    undo="open-order",
+    key=lambda c: [c.input.orderId],
+    key_sent_as=sent_in_field("request_id"),
+    check=check(one_order, lambda c: c.output.status == "closed", with_=lambda c: {"orderId": c.input.orderId}, late=timedelta(minutes=15)),
+    limit=[limit.sum("amount", money("500.00", "EUR"), per="week", for_="area"), limit.count(20, per="hour", for_="person")],
+    approval=approval.needed(
+        by=LEAD, people=2, deadline="4h", stand_in=HEAD, give_up="24h", own="There are only two people.",
+        together=approval.together(money("50.00", "EUR"), "They are many and small."),
+    ),
+    depends_on=["open", "customer.country"],
+    state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL, approved=approved(MIA, NOON, DIGEST, tested=False),
+)  # fmt: skip
+open_order = action(
+    "open-order",
+    title="Open an order again",
+    object=order,
+    connection=desk,
+    call=call.update("incident", lambda c: c.input.orderId, {"state": 2, "note": "Open again"}),
+    input={"orderId": data.text()},
+    effect="compensated",
+    undo=close_order,
+    key=lambda c: [c.run.case_id],
+    key_sent_as="none",
+    check=check(one_order, lambda c: c.output.status == "open"),
+    limit=limit.none("It only sets a mark."),
+    approval=approval.never("It only sets a mark."),
+    state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
+)  # fmt: skip
+AMOUNT = {"amount": data.decimal()}
+by_tool_ = action(
+    "by-tool", title="By a tool", object=order, connection=tools, call=call.tool("close_order", DIGEST), input=AMOUNT, effect="final",
+    key=["${run.caseId}"], key_sent_as=sent_in_header("X-Request-Id"), check=check(one_order, lambda c: True), limit=limit.count(1, per="case", for_="workflow"),
+    approval=approval.needed(when=lambda c: c.input.amount == Decimal("1.00"), by=LEAD, deadline="1m", stand_in=HEAD),
+    state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
+)  # fmt: skip
+by_function_ = action(
+    "by-function", title="By a function", object=order, connection=own, call=call.function("closeOrder", "3"), input=AMOUNT, effect="final",
+    key=lambda c: [c.run.case_id], key_sent_as="none", check=check("one-order", "true"),
+    limit=limit.sum(lambda c: c.input.amount, money("1.00", "USD"), per="month", for_="agent"), approval=approval.never("Nobody has to."),
+    state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
+)  # fmt: skip
+
+helper = agent(
+    "helper",
+    description="Looks and acts.",
+    role="You help.",
+    instructions="Help.\n\n  With an indented line, 指示, and تعليمات.\n",
+    model=main,
+    mode="act",
+    tools=[one_order, close_order, may_close],
+    knows=[order, may_close],
+    skills=[skill("tidy-desk", "How to keep a desk tidy.", "Put things back.\n")],
+    input=data.object(
+        {"orderId": data.text(title="Number", description="The number of the order.", min=1, max=20, optional=True)},
+        title="What it gets",
+        description="One order.",
+    ),
+    output=data.object(
+        {
+            "text": data.text(nullable=True),
+            "kind": data.choice("a", "b", optional=True),
+            "price": data.decimal(minimum="0.00", maximum="99.99", currency_field="currency", sent_as_number=True, optional=True),
+            "fee": data.decimal("EUR", optional=True),
+            "currency": data.text(optional=True),
+            "count": data.integer(1, 2, 3, title="Count", description="How many.", nullable=True, minimum=1, maximum=3, optional=True),
+            "ready": data.boolean(title="Ready", description="Whether it is ready.", nullable=True, optional=True),
+            "buyer": data.object({"name": data.text()}, title="Buyer", description="Who ordered.", nullable=True, optional=True),
+            "lines": data.list(data.text(), title="Lines", description="Its lines.", nullable=True, min=0, max=9, optional=True),
+        },
+        nullable=False,
+    ),
+    budget=money("1.00", "EUR"),
+    budget_tokens=100_000,
+    max_model_calls=5,
+    max_answer_tokens=2000,
+    max_tool_calls=5,
+    timeout="10m",
+)
+
+
+@workflow(
+    "everything",
+    description="Every kind of step, with every field.",
+    time_zone="Europe/Berlin",
+    case_key=lambda c: c.input.orderId,
+    case_keep="7d",
+    triggers=[
+        start.manual("by-hand", title="By hand", case_key=lambda c: c.run.id, at_once=1, per_hour=10),
+        start.api("by-program", title="By a program", case_key=lambda c: c.run.id, at_once=1),
+        start.event("by-event", "access_key", title="By an event", case_key=lambda c: c.run.id, at_once=1),
+        start.schedule(
+            "at-night", "30 2 * * *", title="At night", time_zone="UTC", when_missed="once", input={"orderId": "all"}, case_key=lambda c: c.run.id, at_once=1
+        ),
+    ],
+    input=ORDER_ID,
+    deadline="30d",
+)  # fmt: skip
+def everything(w: Steps) -> Mapping[str, Value]:
+    a: Mapping[str, Value] = {"orderId": "a"}
+    think = w.agent(
+        "think",
+        helper,
+        a,
+        description="First.",
+        after=[],
+        when=True,
+        retry=retry(2, "1s", errors="any_error"),
+        timeout="1m",
+        on_failure="continue",
+    )
+    look = w.read(
+        "look", one_order, a, description="Then.", after=[think], when=True, retry=retry(2, "1s"), timeout="1m", on_failure="continue"
+    )
+    judge = w.rule("judge", may_close, {"country": "DE"}, description="Then.", after=["look"], when=True, on_failure="continue")
+    close = w.action(
+        "close",
+        close_order,
+        a,
+        description="Then.",
+        after=[judge],
+        when=True,
+        retry=retry(2, "1s", errors="before_effect"),
+        timeout=timedelta(minutes=1),
+    )
+    with close.on_failure(then="continue"):
+        w.end("sorry")
+    ask = w.ask(
+        "ask",
+        description="Then.",
+        after=[close],
+        when=True,
+        to=LEAD,
+        question="What now?",
+        form=[
+            form.choice("choice", {"x": "The X"}, help="Take one.", required=True),
+            form.number("number", help="Write one.", required=False, min=0, max="9.5"),
+            form.date("day", help="Take one.", required=False, min="2027-01-01", max=date(2027, 12, 31)),
+            form.text("words", help="Write some.", required=False, max_length=100),
+            form.file("file", help="Take one.", required=False, max_bytes=1_000_000, types=["application/pdf", "image/*"]),
+        ],
+        deadline="1h",
+        stand_in=HEAD,
+        give_up="3h",
+        on_failure="stop",
+    )
+    fork = w.choose("fork", description="Then.", after=[ask], when=True, on_failure="stop")
+    with fork.when("left", False):
+        w.read("left-look", one_order, a, title="Look")
+    with fork.otherwise(title="Neither"):
+        pass
+    both = w.parallel("both", description="Then.", after=[fork], when=True, at_once=1, on_failure="stop")
+    with both.branch("up"):
+        w.read("up-look", one_order, a, title="Look")
+    with w.each("every", look.output.lines, description="Then.", after=[both], when=True, at_once=2, max=10, on_failure="stop") as every:
+        inside: Step = w.read("every-look", one_order, a, title="Look")
+        every.gives({"status": inside.output.status})
+    with w.repeat("again", description="Then.", after=[every], when=True, max=2, on_failure="stop") as again:
+        inside = w.read("again-look", one_order, a, title="Look")
+        again.until(True)
+        again.gives({"status": inside.output.status})
+    w.wait("rest", timedelta(hours=1), description="Then.", after=[again], when=True, on_failure="stop")
+    w.wait_until("morning", ask.output.day)
+    news = w.wait_for_event("news", "order-paid", key=w.input.orderId, deadline="2d", output={})
+    compute = w.code(
+        "compute", own, "sum", "1", {"a": 1}, output=data.integer(), description="Then.", after=[news], when=True, retry=retry(1, "1s"), timeout="5s", on_failure="stop"
+    )  # fmt: skip
+    more = w.workflow("more", "everything", {"orderId": "b"}, description="Then.", after=[compute], when=True, on_failure="stop")
+    w.end("closed", id="over", description="Last.", after=[more], when=True, state="done", message=f"Closed {w.input.orderId}.")
+    with w.on_failure():
+        w.end("failed", state="failed")
+    return {"text": think.output.text}
+
+
+@workflow(
+    "about-a-person",
+    title="Decide about a person",
+    time_zone="Europe/Berlin",
+    case_key="${input.orderId}",
+    input=ORDER_ID,
+    deadline="1d",
+    decides_about=decides_about("the customer", review_by=HEAD, how="Write to us within a month."),
+)
+def about_a_person(w: Steps) -> None:
+    w.end("closed", id="over", message="Your order is closed.")
+
+
+package = agent_package(
+    "everything",
+    version="2.0.0-draft.1",
+    title="كل شيء · 一切 · Everything 🧰",
+    description="Every field of the format at least once.\nIt is no sensible process.\n",
+    owner=MIA,
+    parts=[
+        everything, about_a_person, order_buyer, by_table, by_query, by_search, by_tool, by_function, by_words, by_person, open_order, by_tool_, by_function_,
+        policy("all", 'permit (principal == Agent::"helper", action, resource);\n'),
+        testing.package_test(
+            "all", everything, title="Everything that a test can say", description="It would not pass.", must=False, at="2027-03-28T01:59:00+01:00",
+            start={"finance": {"orders": []}, "desk": {"incident": [{"state": 1}]}}, input={"orderId": "a"},
+            answers=[
+                testing.answer("close", "none", by=LEAD, reason="On holiday.", after="2h"),
+                testing.filled("ask", {"choice": "x"}),
+            ],
+            faults=[testing.fault(finance, "slow", tool=one_order, times=2, delay="10s")],
+            expect=testing.expect(
+                result="closed", state="overdue", systems=[testing.shows(one_order, "true", with_={"orderId": "a"}, within="3s")],
+                actions=[testing.happened(close_order, 0, with_={"orderId": "a"})], output=[lambda c: c.output.text != ""], judge=["Is the text polite?"],
+                other_changes=[testing.other_change(finance, "orders.last_seen", "The system sets it at each read.")],
+            ),
+        ),
+        testing.package_test("one-agent", helper, title="The agent alone", input={}, expect=testing.expect(state="done")),
+    ],
+)  # fmt: skip

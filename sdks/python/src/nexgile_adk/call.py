@@ -1,0 +1,185 @@
+"""How a read or an action reaches a business system::
+
+    from nexgile_adk import call
+
+    call=call.http("GET", "/invoices/{invoiceId}")
+
+No address and no secret stands here: they are in the settings of the area. Which form fits is decided by the kind of the connection.
+
+========================  ================================================================
+kind of the connection    call
+========================  ================================================================
+``http``                  ``call.http``
+``mcp``                   ``call.tool``
+``sql``                   ``call.table`` or ``call.query``, for a read
+``servicenow``            ``call.table`` for a read, ``call.create`` or ``call.update`` for an action
+``sharepoint``            ``call.search``, for a read
+``worker``                ``call.function``
+========================  ================================================================
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Literal, TypeAlias, overload
+
+from nexgile_adk._yaml import Json
+from nexgile_adk.part import Answered, Condition, Duration, Requested, Value, maybe_duration, maybe_expression, value_with, written
+
+__all__ = [
+    "ActionCall", "AnyCall", "Comparison", "ReadCall", "Where", "create", "function", "http", "query", "search", "table", "tool", "update", "where",
+]  # fmt: skip
+
+
+@dataclass(frozen=True, slots=True)
+class ReadCall:
+    """A call that changes nothing."""
+
+    value: Mapping[str, Json]
+
+
+@dataclass(frozen=True, slots=True)
+class ActionCall:
+    """A call that changes something."""
+
+    value: Mapping[str, Json]
+
+
+@dataclass(frozen=True, slots=True)
+class AnyCall:
+    """A call that can be a read or an action."""
+
+    value: Mapping[str, Json]
+
+
+Texts: TypeAlias = Mapping[str, Value]
+Asked: TypeAlias = Callable[[Requested], Texts] | Texts
+
+
+@overload
+def http(
+    method: Literal["GET", "HEAD"],
+    path: str,
+    *,
+    query: Asked | None = None,
+    headers: Mapping[str, str] | None = None,
+    is_error: Condition[Answered] | None = None,
+) -> ReadCall: ...
+@overload
+def http(
+    method: Literal["POST"],
+    path: str,
+    *,
+    query: Asked | None = None,
+    headers: Mapping[str, str] | None = None,
+    body: Value | Callable[[Requested], Value] = None,
+    is_error: Condition[Answered] | None = None,
+) -> AnyCall: ...
+@overload
+def http(
+    method: Literal["PUT", "PATCH", "DELETE"],
+    path: str,
+    *,
+    query: Asked | None = None,
+    headers: Mapping[str, str] | None = None,
+    body: Value | Callable[[Requested], Value] = None,
+    is_error: Condition[Answered] | None = None,
+) -> ActionCall: ...
+def http(
+    method: str,
+    path: str,
+    *,
+    query: Asked | None = None,
+    headers: Mapping[str, str] | None = None,
+    body: Value | Callable[[Requested], Value] = None,
+    is_error: Condition[Answered] | None = None,
+) -> ReadCall | AnyCall | ActionCall:
+    """A request. A field of the input stands in the path in braces: ``"/invoices/{invoiceId}"``.
+
+    Without ``body`` and ``query``, each input that is not in the path is sent by itself. A GET is a read, a PUT, PATCH or DELETE an action, and
+    a POST can be both: as a read, it is a search that changes nothing.
+
+    ``is_error`` is for a system that answers an error with a good code: ``lambda c: none_of(is_missing(c.output.error))``.
+    """
+    value = written(
+        method=method, path=path, query=None if query is None else value_with(query, Requested()), headers=headers,
+        body=value_with(body, Requested()), is_error=maybe_expression(is_error, Answered()),
+    )  # fmt: skip
+    return ReadCall(value) if method in ("GET", "HEAD") else AnyCall(value) if method == "POST" else ActionCall(value)
+
+
+def tool(name: str, digest: str) -> AnyCall:
+    """A tool of an MCP server, with the digest of its name, its description and its schemas.
+
+    When the server changes one of them, the tool is refused until somebody looked at it.
+    """
+    return AnyCall(written(tool=name, digest=digest))
+
+
+def function(name: str, version: str) -> AnyCall:
+    """A function of your own, in a worker."""
+    return AnyCall(written(function=name, version=version))
+
+
+Comparison: TypeAlias = Literal[
+    "equals", "not_equals", "less", "at_most", "more", "at_least", "one_of", "begins_with", "is_empty", "is_not_empty"
+]  # fmt: skip
+
+
+@dataclass(frozen=True, slots=True)
+class Where:
+    """One condition for the rows of a table. ``call.where`` makes it."""
+
+    value: Mapping[str, Json]
+
+
+def where(column: str, is_: Comparison, value: Value | Callable[[Requested], Value] = None) -> Where:
+    """Only the rows of which this is true: ``call.where("ORDER_NO", "equals", lambda c: c.input.orderId)``."""
+    return Where(written(column=column, is_=is_, value=value_with(value, Requested())))
+
+
+def table(
+    name: str,
+    columns: Mapping[str, str],
+    *,
+    limit: int,
+    where: Sequence[Where] | None = None,
+    person: Literal["row_rules"] | str | None = None,
+    order: Sequence[tuple[str, Literal["up", "down"]]] | None = None,
+    behind: Duration | None = None,
+) -> ReadCall:
+    """The rows of a table or a view: ``call.table("shop.orders", {"orderId": "ORDER_NO"}, limit=100)``.
+
+    ``columns`` says for each field of the output from which column it comes. ``person`` is for a connection with the rights of the person:
+    the column that holds the person, or ``"row_rules"`` when the database has rules about rows. ``order`` sorts, by ``("ORDER_NO", "down")``.
+    ``behind`` says how old the rows can be, when the database is a copy.
+    """
+    return ReadCall(
+        written(
+            table=name, columns=columns, where=None if where is None else [condition.value for condition in where],
+            person=person if person is None or person == "row_rules" else {"column": person},
+            order=None if order is None else [{"column": column, "direction": direction} for column, direction in order],
+            limit=limit, behind=maybe_duration(behind),
+        )
+    )  # fmt: skip
+
+
+def query(text: str, *, limit: int, person: Literal["row_rules", "in_query"] | None = None, behind: Duration | None = None) -> ReadCall:
+    """A query that a person wrote and approved. A field of the input is a parameter: ``where invoice_no = :invoiceId``."""
+    return ReadCall(written(query=text, person=person, limit=limit, behind=maybe_duration(behind)))
+
+
+def search(text: str | Callable[[Requested], Value], *, limit: int) -> ReadCall:
+    """Parts of documents: ``call.search(lambda c: c.input.question, limit=5)``."""
+    return ReadCall(written(search=value_with(text, Requested()), limit=limit))
+
+
+def create(table: str, values: Asked) -> ActionCall:
+    """A new record: ``call.create("incident", lambda c: {"short_description": c.input.title})``."""
+    return ActionCall(written(table=table, change="create", values=value_with(values, Requested())))
+
+
+def update(table: str, record: str | Callable[[Requested], Value], values: Asked) -> ActionCall:
+    """A change of a record that is there: ``call.update("incident", lambda c: c.input.id, {"state": 2})``."""
+    return ActionCall(written(table=table, change="update", record=value_with(record, Requested()), values=value_with(values, Requested())))

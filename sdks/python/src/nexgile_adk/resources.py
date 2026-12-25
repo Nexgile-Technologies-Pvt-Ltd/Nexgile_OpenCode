@@ -1,0 +1,77 @@
+"""What a package needs around its agents: connections, models, policies and skills."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import ClassVar, Literal
+
+from nexgile_adk.part import Part, Used, checked_id, place_of_caller, text_or_file, written
+
+__all__ = ["Connection", "Model", "Policy", "Skill", "connection", "model", "policy", "skill"]
+
+
+class Connection(Part):
+    __slots__ = ()
+    kind: ClassVar[str] = "connection"
+
+
+def connection(
+    id: str,
+    kind: Literal["http", "mcp", "sql", "sharepoint", "servicenow", "worker"],
+    *,
+    access: Literal["person", "itself"],
+    title: str | None = None,
+    description: str | None = None,
+) -> Connection:
+    """A business system by its name: ``connection("ledgerly", "http", access="itself")``.
+
+    ``access`` says with whose rights it is used: those of the ``person`` for whom the agent works, or those of an account of the agent
+    ``itself``. Where the system is, and with which account it is called, stands in the settings of the area.
+    """
+    value = written(kind=kind, title=title, description=description, access=access)
+    return Connection(checked_id(id, "a connection"), value, place_of_caller())
+
+
+class Model(Part):
+    __slots__ = ()
+    kind: ClassVar[str] = "model"
+
+
+def model(id: str, *, description: str | None = None, tested_with: str | None = None, reserve: Model | str | None = None) -> Model:
+    """A model by the role it has here: ``model("main", reserve=small)``.
+
+    The settings of the area decide which one is used. ``tested_with`` is the exact name of the one with which the package was tested, and
+    ``reserve`` is used when this one cannot be reached.
+    """
+    used = Used()
+    value = written(description=description, tested_with=tested_with, reserve=used.id(reserve))
+    return Model(checked_id(id, "a model"), value, place_of_caller(), tuple(used.parts))
+
+
+class Policy(Part):
+    __slots__ = ()
+    kind: ClassVar[str] = "policy"
+    before: ClassVar[str] = "policies/"
+    after: ClassVar[str] = ".cedar"
+
+
+def policy(id: str, text: str | Path) -> Policy:
+    """Who may do what, in the language Cedar: the text itself, or ``Path("refund.cedar")`` for a file beside the code."""
+    place = place_of_caller()
+    return Policy(checked_id(id, "a policy"), {"text": text_or_file(text, place)}, place)
+
+
+class Skill(Part):
+    __slots__ = ()
+    kind: ClassVar[str] = "skill"
+    before: ClassVar[str] = "skills/"
+    after: ClassVar[str] = "/SKILL.md"
+
+
+def skill(name: str, description: str, body: str | Path) -> Skill:
+    """Know-how that an agent reads when it needs it. The model decides by the ``description`` whether to read the ``body``.
+
+    The ``body`` is Markdown: the text itself, or ``Path("letters.md")`` for a file beside the code.
+    """
+    place = place_of_caller()
+    return Skill(checked_id(name, "a skill"), written(name=name, description=description, body=text_or_file(body, place)), place)

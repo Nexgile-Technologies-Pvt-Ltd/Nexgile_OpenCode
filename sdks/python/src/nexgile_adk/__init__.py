@@ -1,1 +1,43 @@
-"""The Nexgile ADK for Python: describe an agent package in code. It describes, and runs nothing."""
+"""The Nexgile ADK for Python: describe an agent package in code.
+
+It describes and runs nothing. `build` gives the files of the package, the same ones that a person writes by hand or in Studio::
+
+    from nexgile_adk import agent_package, build, role
+
+    package = agent_package("refund", version="1.0.0", description="...", owner=role("finance-head"), parts=[refund])
+    build(package).write("dist/refund")
+"""
+
+from nexgile_adk import approval, call, data, decide, expr, form, limit, start, testing
+from nexgile_adk.agents import Agent, agent
+from nexgile_adk.checking import Finding
+from nexgile_adk.entries import (
+    Action,
+    BusinessObject,
+    Link,
+    Read,
+    Rule,
+    action,
+    approved,
+    business_object,
+    check,
+    found_by,
+    link,
+    read,
+    rule,
+    sent_in_field,
+    sent_in_header,
+    source,
+)  # fmt: skip
+from nexgile_adk.errors import WrongExpression, WrongPackage
+from nexgile_adk.package import AgentPackage, Built, agent_package, build
+from nexgile_adk.part import Money, Place, Value, money, person, role
+from nexgile_adk.resources import Connection, Model, Policy, Skill, connection, model, policy, skill
+from nexgile_adk.workflows import Step, Steps, Workflow, decides_about, retry, workflow
+
+__all__ = [
+    "Action", "Agent", "AgentPackage", "Built", "BusinessObject", "Connection", "Finding", "Link", "Model", "Money", "Place", "Policy", "Read", "Rule", "Skill", "Step",
+    "Steps", "Value", "Workflow", "WrongExpression", "WrongPackage", "action", "agent", "agent_package", "approval", "approved", "build",
+    "business_object", "call", "check", "connection", "data", "decide", "decides_about", "expr", "form", "found_by", "limit", "link", "model", "money",
+    "person", "policy", "read", "retry", "role", "rule", "sent_in_field", "sent_in_header", "skill", "source", "start", "testing", "workflow",
+]  # fmt: skip

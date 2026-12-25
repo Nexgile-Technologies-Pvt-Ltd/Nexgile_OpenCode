@@ -1,0 +1,487 @@
+from __future__ import annotations
+
+import hashlib
+import os
+import runpy
+import subprocess
+import sys
+from collections.abc import Callable, Iterator, Mapping
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from enum import Enum
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from nexgile_adk import (
+    AgentPackage,
+    Built,
+    Place,
+    Steps,
+    Value,
+    Workflow,
+    WrongPackage,
+    agent,
+    agent_package,
+    build,
+    call,
+    connection,
+    data,
+    form,
+    limit,
+    model,
+    money,
+    person,
+    policy,
+    read,
+    retry,
+    role,
+    skill,
+    source,
+    workflow,
+)  # fmt: skip
+from nexgile_adk._yaml import block
+from nexgile_adk.part import duration_text, json_of
+
+LEAD = role("shop-lead")
+EXAMPLE = Path(__file__).parents[1] / "examples/refund/refund.py"
+
+
+def packed(*parts: Any) -> Built:
+    return build(agent_package("shop", version="1.0.0", description="A shop.", owner=LEAD, parts=parts))
+
+
+def text(built: Built, path: str) -> str:
+    return built.files[path].decode()
+
+
+def a_read(id: str = "get-order", title: str | None = None) -> Any:
+    shop = connection("shop", "http", access="itself")
+    return read(
+        id, title=title, connection=shop, call=call.http("GET", "/orders"), input={"id": data.text()}, output={"lines": data.list(data.text())},
+        source=source("person", "Mia"), owner=LEAD, valid_from="2027-01-01",
+    )  # fmt: skip
+
+
+def a_workflow(describe: Callable[[Steps], Mapping[str, Value] | None], id: str = "work") -> Workflow:
+    return workflow(id, time_zone="UTC", case_key=lambda c: c.input.id, input={"id": data.text()}, deadline="1d")(describe)
+
+
+def steps_of(describe: Callable[[Steps], Mapping[str, Value] | None]) -> list[Any]:
+    steps = a_workflow(describe).value["steps"]
+    assert isinstance(steps, list)
+    return steps
+
+
+def says(make: Callable[[], Any]) -> str:
+    with pytest.raises(WrongPackage) as error:
+        make()
+    return str(error.value)
+
+
+def here() -> int:
+    """The line of the code that calls this."""
+    return sys._getframe(1).f_lineno
+
+
+# --- The package as a whole ---------------------------------------------------------------------------------------------------------------
+
+
+def test_the_example_builds_from_the_command_line_the_same_each_time(tmp_path: Path) -> None:
+    printed = set()
+    for number, seed in enumerate(("1", "2", "random")):
+        folder = tmp_path / str(number)
+        ended = subprocess.run(
+            [sys.executable, str(EXAMPLE), str(folder)],
+            env={**os.environ, "PYTHONHASHSEED": seed},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        lines = sorted(
+            f"{path.relative_to(folder).as_posix()} {len(path.read_bytes())} {hashlib.sha256(path.read_bytes()).hexdigest()}"
+            for path in folder.rglob("*")
+            if path.is_file()
+        )
+        assert len(lines) == 14
+        # as docs/agents/release.md describes it: SHA-256, number of bytes, path
+        content = "".join(f"{digest} {size} {path}\n" for path, size, digest in (line.split(" ") for line in lines))
+        assert ended.stdout.strip() == hashlib.sha256(content.encode()).hexdigest()
+        printed.add(ended.stdout)
+    assert len(printed) == 1
+
+
+def test_what_a_part_uses_comes_with_it_also_when_nobody_named_it() -> None:
+    small = model("small")
+    reader = agent(
+        "reader", role="You read.", instructions="Read.", model=model("main", reserve=small), mode="read", tools=[a_read()], output={}, budget=money("0.10", "EUR"),
+        max_model_calls=1,
+    )  # fmt: skip
+
+    def describe(w: Steps) -> None:
+        w.agent("read", reader)
+
+    built = packed(a_workflow(describe))
+    assert sorted(built.files) == [
+        "agent-package.yaml", "agents/reader.yaml", "connections.yaml", "models.yaml", "ontology/reads/get-order.yaml", "workflows/work.yaml",
+    ]  # fmt: skip
+    assert text(built, "models.yaml") == "models:\n  main: { reserve: small }\n  small: {}\n"
+    assert packed(a_read(), reader).files["connections.yaml"] == built.files["connections.yaml"]
+
+
+def test_two_parts_with_one_id_are_an_error_that_names_both_lines() -> None:
+    first, one = a_workflow(lambda w: w.end("done")), here()
+    second, two = a_workflow(lambda w: w.end("over")), here()
+    # the line is the one in `a_workflow`, where the word of the kit stands
+    said = says(lambda: packed(first, second))
+    assert said.startswith('There are two of the kind "workflow" with the id "work": ')
+    assert said.count(f"{__file__}:") == 2
+    assert one != two
+    # one part that is named twice is one part, and a read and a rule can have the same id
+    assert len(packed(first, first).files) == 2
+    # nothing depends on the order
+    assert packed(a_read("a"), a_read("b")).digest == packed(a_read("b"), a_read("a")).digest
+
+
+def test_a_file_that_python_loads_twice_is_no_second_part() -> None:
+    # `python refund.py` and another file that imports `refund`
+    loaded = [runpy.run_path(str(EXAMPLE), run_name=name) for name in ("refund", "refund_again")]
+    twice = agent_package("refund", version="1.0.0", description="Twice.", owner=LEAD, parts=[loaded[0]["refund"], loaded[1]["refund"]])
+    # all 14 without the policy and the two tests, which nothing here names
+    assert len(build(twice).files) == 11
+
+
+def test_every_place_of_a_file_leads_to_a_line_of_the_code() -> None:
+    lines = {}
+
+    def describe(w: Steps) -> None:
+        lines["look"] = here() + 1
+        look = w.read("look", a_read())
+        with look.on_failure(then="stop"):
+            lines["sorry"] = here() + 1
+            w.end("sorry")
+        fork = w.choose("fork")
+        with fork.when("left", look.output.lines == "a"), w.each("every", look.output.lines, at_once=1, max=3):
+            lines["inner"] = here() + 1
+            w.read("inner", "get-order")
+        with fork.otherwise():
+            lines["over"] = here() + 1
+            w.end("over")
+        with w.on_failure():
+            lines["failed"] = here() + 1
+            w.end("failed")
+
+    built = packed(a_workflow(describe))
+    file = "workflows/work.yaml"
+
+    def line(*path: str | int) -> int:
+        place = built.place_of(file, path)
+        assert isinstance(place, Place)
+        assert place.file == __file__
+        return place.line
+
+    assert line("steps", 0, "with", "id") == lines["look"]
+    assert line("steps", 0, "on_failure", "steps", 0) == lines["sorry"]
+    assert line("steps", 1, "branches", 0, "steps", 0, "steps", 0, "read") == lines["inner"]
+    assert line("steps", 1, "otherwise", "steps", 0, "result") == lines["over"]
+    assert line("on_failure", "steps", 0) == lines["failed"]
+    # a place that nobody knows is that of the workflow
+    assert line("deadline") == line() != lines["look"]
+    assert built.place_of("connections.yaml", ["connections", "shop", "kind"]) is not None
+    assert built.place_of("no/such/file.yaml") is None
+
+
+# --- Workflows ----------------------------------------------------------------------------------------------------------------------------
+
+
+def test_a_loop_of_python_makes_ten_steps() -> None:
+    def describe(w: Steps) -> None:
+        for number in range(10):
+            w.wait(f"wait-{number}", timedelta(hours=number + 1))
+
+    steps = steps_of(describe)
+    assert [step["id"] for step in steps] == [f"wait-{number}" for number in range(10)]
+    assert steps[9] == {"id": "wait-9", "title": "Wait 9", "kind": "wait", "for": "10h"}
+
+
+def test_two_steps_with_one_id_are_an_error_also_inside_other_steps() -> None:
+    def describe(w: Steps) -> None:
+        w.wait("rest", "1h")
+        fork = w.choose("fork")
+        with fork.when("left", True):
+            w.wait("rest", "2h")
+
+    said = says(lambda: a_workflow(describe))
+    assert said.startswith('There are two steps "rest" in this workflow: ')
+    assert said.count(__file__) == 2
+
+
+def test_after_and_when() -> None:
+    def describe(w: Steps) -> None:
+        first = w.wait("first", "1h", after=[])
+        w.wait("second", "1h", after=[first, "other"], when=w.input.number > 5)
+        w.wait("third", "1h", when="not is_missing(${input.number})", on_failure="continue")
+
+    steps = steps_of(describe)
+    assert [step.get("after") for step in steps] == [[], ["first", "other"], None]
+    assert [step.get("when") for step in steps] == [None, "${input.number} > 5", "not is_missing(${input.number})"]
+    assert list(steps[2]) == ["id", "title", "kind", "when", "for", "on_failure"]
+
+
+def test_steps_that_python_would_leave_out_without_a_word() -> None:
+    def no_with(w: Steps) -> None:
+        w.choose("fork").when("left", True)
+        w.end("over")
+
+    said = says(lambda: a_workflow(no_with))
+    assert said.startswith(f'"fork".when("left", ...) at {__file__}:')
+    assert "holds no steps. Write them under it: with ... :" in said
+
+    def no_with_around_a_loop(w: Steps) -> None:
+        w.each("every", w.input.lines, at_once=1, max=5)
+
+    assert '"every" at ' in says(lambda: a_workflow(no_with_around_a_loop))
+
+    def twice(w: Steps) -> None:
+        left = w.choose("fork").when("left", True)
+        with left:
+            w.wait("a", "1h")
+        with left:
+            w.wait("b", "1h")
+
+    assert "All its steps stand under one `with`" in says(lambda: a_workflow(twice))
+
+    def no_end(w: Steps) -> None:
+        with w.repeat("again", max=3):
+            w.wait("a", "1h")
+
+    assert "does not say when it ends" in says(lambda: a_workflow(no_end))
+
+
+def test_what_can_be_said_once() -> None:
+    def failure(w: Steps) -> None:
+        rest = w.wait("rest", "1h", on_failure="stop")
+        with rest.on_failure(then="stop"):
+            w.end("sorry")
+
+    assert 'The step "rest" says already what happens when it fails' in says(lambda: a_workflow(failure))
+
+    def otherwise(w: Steps) -> None:
+        fork = w.choose("fork")
+        for _ in range(2):
+            with fork.otherwise():
+                pass
+
+    assert 'The step "fork" has an `otherwise` already' in says(lambda: a_workflow(otherwise))
+
+    def whole(w: Steps) -> None:
+        for _ in range(2):
+            with w.on_failure():
+                pass
+
+    assert "This workflow says already what happens when it fails" in says(lambda: a_workflow(whole))
+
+
+def test_a_question_that_python_would_decide_at_once_is_refused() -> None:
+    def describe(w: Steps) -> None:
+        if w.input.amount > 500:
+            w.end("too-much")
+
+    assert 'for a decision between steps a "choose"' in says(lambda: a_workflow(describe))
+
+
+# --- Values -------------------------------------------------------------------------------------------------------------------------------
+
+
+class Country(str, Enum):  # noqa: UP042
+    DE = "DE"
+
+
+def once() -> Iterator[int]:
+    yield 1
+
+
+def any_of(value: object) -> Any:
+    """For what the type check refuses before."""
+    return value
+
+
+def test_what_a_step_is_given() -> None:
+    def describe(w: Steps) -> None:
+        w.read(
+            "look",
+            "get-order",
+            {
+                "reference": w.input.lines,
+                "text": f"Order {w.input.id} of {w.run.case_id}",
+                "decimal": Decimal("1E+3"),
+                "day": date(2027, 1, 31),
+                "moment": datetime(2027, 1, 31, 9, tzinfo=UTC),
+                "country": Country.DE,
+                "list": [1, (True, None)],
+                "group": {"inside": w.input["unit-price"]},
+            },
+        )
+
+    assert steps_of(describe)[0]["with"] == {
+        "reference": "${input.lines}",
+        "text": "Order ${input.id} of ${run.caseId}",
+        "decimal": "1000",
+        "day": "2027-01-31",
+        "moment": "2027-01-31T09:00:00Z",
+        "country": "DE",
+        "list": [1, [True, None]],
+        "group": {"inside": "${input.unit-price}"},
+    }
+
+
+@pytest.mark.parametrize(
+    ("value", "why"),
+    [
+        (0.1, 'Write Decimal("0.1")'),
+        ([{"a": 1.5}], 'Write Decimal("1.5")'),
+        (Decimal("Infinity"), "is no number"),
+        ({"DE", "AT"}, "A set has no order"),
+        (frozenset(["DE"]), "sorted(the_set)"),
+        (once(), "gone through only once"),
+        (map(str, [1]), "gone through only once"),
+        (datetime(2027, 1, 1), "no time zone"),
+        (2**53, 'Write it as a text: "9007199254740992"'),
+        ({1: "a"}, "The name of a field is a text. This one is 1"),
+        (b"bytes", "A value of the type bytes"),
+        (len, '"len" is a function of Python'),
+        (a_read(), "is a part of the package and no value"),
+        (Steps().input.a + 1, "Nothing is calculated inside a text"),
+    ],
+)
+def test_what_is_no_value_of_a_file(value: Any, why: str) -> None:
+    assert why in says(lambda: json_of(value))
+    assert why in says(lambda: steps_of(lambda w: w.end("over", message=value)))
+
+
+def test_money_is_exact() -> None:
+    assert (money("5000.00", "EUR").amount, money(Decimal("0.10"), "EUR").amount, money(5, "EUR").amount) == ("5000.00", "0.10", "5")
+    assert 'Write Decimal("0.1")' in says(lambda: money(any_of(0.1), "EUR"))
+    assert "is no amount" in says(lambda: money(True, "EUR"))
+    assert 'Write Decimal("0.01")' in says(lambda: data.decimal("EUR", minimum=any_of(0.01)))
+    assert 'Write money("5000.00", "EUR")' in says(lambda: limit.sum("amount", any_of("5000.00"), per="day", for_="agent"))
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        ("48h", "48h"),
+        (timedelta(days=2), "2d"),
+        (timedelta(hours=36), "36h"),
+        (timedelta(minutes=90), "90m"),
+        (timedelta(seconds=61), "61s"),
+    ],
+)
+def test_durations(value: str | timedelta, text: str) -> None:
+    assert duration_text(value) == text
+
+
+@pytest.mark.parametrize("value", [timedelta(0), timedelta(seconds=-1), timedelta(milliseconds=1500)])
+def test_what_is_no_duration(value: timedelta) -> None:
+    assert "at least one" in says(lambda: duration_text(value))
+
+
+@pytest.mark.parametrize("id", ["", "Read", "read_letter", "-a", "größe", "a" * 65, "a/b", "../a", "a\n", 5])
+def test_an_id_is_the_name_of_a_file(id: Any) -> None:
+    for make in (
+        lambda: a_read(id),
+        lambda: model(id),
+        lambda: skill(id, "d", "b"),
+        lambda: role(id),
+        lambda: a_workflow(lambda w: w.end("over", id=id)),
+    ):
+        assert "cannot be the id of" in says(make)
+
+
+def test_a_day_is_no_moment() -> None:
+    assert "value.date()" in says(lambda: form.date("day", min=datetime(2027, 1, 1, tzinfo=UTC)))
+    assert form.date("day", min=date(2027, 1, 1)).value["min"] == "2027-01-01"
+
+
+def test_titles_come_from_the_id() -> None:
+    assert a_read().value["title"] == "Get order"
+    assert a_read(title="An order").value["title"] == "An order"
+    assert form.text("new_amount").value["label"] == "New amount"
+
+
+def test_people_roles_and_attempts() -> None:
+    assert (role("finance-lead"), person("mia@acme.test")) == ("role:finance-lead", "person:mia@acme.test")
+    assert retry(3, timedelta(seconds=10)).value == {"attempts": 3, "wait": "10s"}
+
+
+# --- Files --------------------------------------------------------------------------------------------------------------------------------
+
+
+def test_a_text_beside_the_code_in_a_folder_with_an_umlaut(tmp_path: Path) -> None:
+    folder = tmp_path / "Prüfung für Köln 指示"
+    folder.mkdir()
+    # as Windows writes it, with a mark at the beginning
+    (folder / "letters.md").write_bytes(b"\xef\xbb\xbf# Letters\r\n\r\nGr\xc3\xbc\xc3\x9fe\r\n")
+    (folder / "old.cedar").write_bytes("// Grüße".encode("latin-1"))
+    code = folder / "package.py"
+    code.write_text(
+        "from pathlib import Path\nfrom nexgile_adk import policy, skill\nletters = skill('letters', 'How to write.', Path('letters.md'))\n"
+        "def old(): return policy('old', Path('old.cedar'))\ndef none(): return policy('none', Path('none.cedar'))\n",
+        encoding="utf-8",
+    )
+    # the folder in which Python runs is another one
+    found = runpy.run_path(str(code))
+    built = packed(found["letters"])
+    assert text(built, "skills/letters/SKILL.md") == "---\nname: letters\ndescription: How to write.\n---\n\n# Letters\n\nGrüße\n"
+    assert built.place_of("skills/letters/SKILL.md") == Place(str(code), 3)
+    assert "is no text in UTF-8" in says(found["old"])
+    with pytest.raises(FileNotFoundError, match=r"none\.cedar"):
+        found["none"]()
+
+    built.write(folder / "gebaut")
+    assert (folder / "gebaut/skills/letters/SKILL.md").read_bytes() == built.files["skills/letters/SKILL.md"]
+
+
+def test_writing_into_a_folder_that_holds_something(tmp_path: Path) -> None:
+    both, one = packed(a_read("a"), a_read("b")), packed(a_read("a"))
+    both.write(tmp_path)
+    (tmp_path / "README.md").write_text("mine")
+    (tmp_path / "ontology/reads/notes.txt").write_text("mine")
+    before = (tmp_path / "ontology/reads/a.yaml").stat().st_mtime_ns
+
+    # somebody may have written the other file by hand
+    said = says(lambda: one.write(tmp_path))
+    assert "holds files of a package that are not in this one: ontology/reads/b.yaml." in said
+    assert (tmp_path / "ontology/reads/b.yaml").is_file()
+
+    one.write(tmp_path, replace=True)
+    written = sorted(path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*") if path.is_file())
+    assert written == ["README.md", "agent-package.yaml", "connections.yaml", "ontology/reads/a.yaml", "ontology/reads/notes.txt"]
+    # a file with the same content is not written again
+    assert (tmp_path / "ontology/reads/a.yaml").stat().st_mtime_ns == before
+
+
+def test_what_cannot_be_saved() -> None:
+    assert "agent-package.yaml would hold half of a character" in says(
+        lambda: build(agent_package("shop", version="1.0.0", description="\ud83d", owner=LEAD, parts=[]))
+    )
+    assert "is no part of a package" in says(lambda: packed("agents/reader.yaml"))
+
+
+def test_the_same_text_for_a_name_that_is_a_number_as_in_javascript() -> None:
+    assert block({"b": 1, "10": 2, "9": 3, "01": 4, "4294967295": 5}) == '"9": 3\n"10": 2\nb: 1\n"01": 4\n"4294967295": 5'
+
+
+def test_a_policy_as_a_text() -> None:
+    assert (
+        text(packed(policy("all", "permit (principal, action, resource);\r\n")), "policies/all.cedar")
+        == "permit (principal, action, resource);\n"
+    )
+
+
+def test_a_package_without_parts_is_only_its_head() -> None:
+    empty = agent_package("my-shop", version="1.0.0", description="Nothing yet.", owner=LEAD, parts=())
+    assert isinstance(empty, AgentPackage)
+    assert list(build(empty).files) == ["agent-package.yaml"]
+    assert "title: My shop\n" in text(build(empty), "agent-package.yaml")
