@@ -175,6 +175,11 @@ export interface Question {
   /** The answer, when there is one. */
   answer: Json
   answeredBy: string | null
+  /**
+   * The answer was looked at before it was kept (SHP-3): it holds signs in place of what the area hides, and what was found is in the record.
+   * Missing: whoever uses the answer has to look at it. A sign in it would then be one that the person wrote, and no value stands behind it.
+   */
+  isLookedAt?: true
 }
 
 /** Asks a person for something that nobody else knows (GTW-4). The run gets the signal `questionSignal(questionId)` with the question. */
