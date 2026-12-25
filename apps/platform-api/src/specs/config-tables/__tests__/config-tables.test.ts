@@ -111,6 +111,22 @@ describe('what may not be stored', () => {
     expect(byName.hidden([0, 1])).toBe(1)
   })
 
+  test('a value that sounds like the name of a secret itself is hidden beside its name: the weakest passwords are such words', () => {
+    // `DB_PASSWORD` with the value `password` kept both: two names, and nothing beside them
+    const weak = judgeFile(read([['SETTING', 'VALUE'], ['DB_PASSWORD', 'password'], ['JWT_SECRET', 'my-secret-1'], ['API_TOKEN', 'token'], ['PASSWORD_MAX_AGE', '90'], ['SMTP_HOST', 'mail.intern']]), null)
+    expect([0, 1, 2].map((row) => weak.cell(row, 1))).toEqual(['[REDACTED]', '[REDACTED]', '[REDACTED]'])
+    expect([0, 1, 2].map((row) => weak.cell(row, 0))).toEqual(['DB_PASSWORD', 'JWT_SECRET', 'API_TOKEN'])
+    expect([weak.cell(3, 1), weak.cell(4, 1), weak.hidden([0, 1])]).toEqual(['90', 'mail.intern', 3])
+    expect(weak.columns.map((c) => c.found)).toEqual([null, null])
+    // the names stand in the column that has most of them, wherever it is
+    const turned = judgeFile(read([['VALUE', 'SETTING'], ['secret', 'DB_PASSWORD'], ['Tr0ub4dor-and-3', 'SMTP_PASSWORD'], ['90', 'PASSWORD_MAX_AGE']]), null)
+    expect([turned.cell(0, 0), turned.cell(1, 0), turned.cell(2, 0)]).toEqual(['[REDACTED]', '[REDACTED]', '90'])
+    expect([turned.cell(0, 1), turned.cell(1, 1)]).toEqual(['DB_PASSWORD', 'SMTP_PASSWORD'])
+    // what stands for "all" or "none" beside the name opens nothing, and a row is still told apart by it
+    const scoped = judgeFile(read([['SETTING', 'BUCKET', 'VALUE'], ['SMTP_PASSWORD', '*', 'Tr0ub4dor-and-3'], ['MAX_MIB', '*', '32']]), null)
+    expect([scoped.cell(0, 0), scoped.cell(0, 1), scoped.cell(0, 2), scoped.hidden([0, 1, 2])]).toEqual(['SMTP_PASSWORD', '*', '[REDACTED]', 1])
+  })
+
   test('names that say so, and names that only look like it', () => {
     for (const name of ['PASSWORD', 'smtpPassword', 'api-key', 'ACCESS_TOKEN', 'client_secret', 'DB_PWD_PROD', 'Passwort', '数据库密码', '密钥']) expect([name, namesSecret(name)]).toEqual([name, true])
     for (const name of ['KEY', 'SETTING_KEY', 'TOKENS_PER_DAY', 'PASSWORD_MIN_LENGTH', 'AUTH_METHOD', 'MAX_AMOUNT', '密码最小长度', 'the password is kept somewhere']) expect([name, namesSecret(name)]).toEqual([name, false])

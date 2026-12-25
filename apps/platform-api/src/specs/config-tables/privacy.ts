@@ -7,7 +7,7 @@
  *   `mask` and `refuse` it goes; `allow` is not looked for. A column with secrets always goes.
  * - A single value in another column is hidden, whatever the rule but `allow`: a table of settings is no list of people.
  * - In a table of names and values, the value beside a name such as `SMTP_PASSWORD` is hidden, unless it is a number, a day
- *   or a yes or no.
+ *   or a yes or no. Also a value that sounds like such a name itself (`password`).
  */
 import type { ConfigColumnFind, PersonalDataPolicy } from '@nexgile/platform-client'
 import { findPersonalData, judgeTable, maskPersonalData, PERSONAL_DATA_KINDS, type PersonalDataKind } from '@nexgile/shared/personal-data'
@@ -42,7 +42,8 @@ export const namesSecret = (name: string): boolean => name.length <= 200 && !/\s
 
 /** A number, a day, a yes or no: nothing that opens a door. */
 const PLAIN = /^(?:[-+]?[\d.,]+\s?%?|\d{4}-\d\d-\d\d(?:[T ][\d:.]+Z?)?|\d{1,2}[./]\d{1,2}[./]\d{2,4}|true|false|yes|no|y|n|on|off|null|none|n\/a|-)$/i
-const opens = (value: string) => value !== '' && value !== REDACTED_VALUE && !PLAIN.test(value) && !/\s/.test(value)
+/** What can open something: one word that is no number, no day and no yes or no, and has a letter or a digit (`*` and `…` stand for all or for nothing). */
+const opens = (value: string) => value !== '' && value !== REDACTED_VALUE && !PLAIN.test(value) && !/\s/.test(value) && /[\p{L}\p{N}]/u.test(value)
 
 /**
  * DBR-5: a list of flags, each of its columns by itself: a flag called `reset-password` is no password, and its state no
@@ -67,10 +68,20 @@ export function judgeFile(table: Pick<ReadTable, 'columns' | 'rows'>, policy: Pe
   const personal = new Map(judged.columns.filter((c) => kinds.includes(c.kind)).map((c) => [c.column, c]))
   const codes = new Set(judged.codes)
 
-  /** Rows whose cell in this column says that the others of the row are secrets. */
-  const secretRows = new Set<number>()
+  /**
+   * Rows with a cell that says that the others of the row are secrets, and the column of that cell. A value can sound
+   * like such a name too (`password`, `my-secret-1`: the weakest passwords do). So one cell of a row is its name, the one
+   * in the column that has most of these names, the first of them when two have as many; the others are what it opens.
+   */
+  const names = (cell: string) => cell !== '' && !/\s/.test(cell) && namesSecret(cell)
+  const named = columns.map((_, column) => rows.filter((row) => names(row.cells[column]!)).length)
+  const secretRows = new Map<number, number>()
   rows.forEach((row, index) => {
-    if (row.cells.some((cell) => cell !== '' && !/\s/.test(cell) && namesSecret(cell))) secretRows.add(index)
+    let at = -1
+    row.cells.forEach((cell, column) => {
+      if (names(cell) && (at < 0 || named[column]! > named[at]!)) at = column
+    })
+    if (at >= 0) secretRows.set(index, at)
   })
 
   const hiddenCells = columns.map((_, column) => {
@@ -84,7 +95,7 @@ export function judgeFile(table: Pick<ReadTable, 'columns' | 'rows'>, policy: Pe
       let shown = cell
       if (mayHold.secrets) shown = redactSecretsInText(shown)
       if (mayHold.personal) shown = maskPersonalData(shown, { kinds: looked }).text
-      if (secretRows.has(index) && !namesSecret(cell) && opens(shown)) shown = REDACTED_VALUE
+      if (secretRows.has(index) && secretRows.get(index) !== column && opens(shown)) shown = REDACTED_VALUE
       if (shown !== cell) found.set(index, shown)
     })
     return found
@@ -105,7 +116,7 @@ export function judgeFile(table: Pick<ReadTable, 'columns' | 'rows'>, policy: Pe
       const shown = hiddenCells[column]!.get(row)
       if (shown === undefined) return cell
       if (!personal.has(column)) return shown
-      return secretRows.has(row) && opens(cell) ? REDACTED_VALUE : redactSecretsInText(cell)
+      return secretRows.has(row) && secretRows.get(row) !== column && opens(cell) ? REDACTED_VALUE : redactSecretsInText(cell)
     },
     hidden: (of) => of.reduce((n, column) => n + (personal.has(column) ? 0 : hiddenCells[column]!.size), 0),
   }
