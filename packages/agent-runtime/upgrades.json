@@ -1,5 +1,5 @@
 {
-  "about": "The versions from which an upgrade of the Runtime is tested, the oldest first. Every version since the first one here can be upgraded in one step. `back`: one can also step back to it, onto the tables of a newer version. As long as nothing is published, they are commits of main. After a release, add its tag and, as `image`, its published image with the digest; take an entry away only when that version is not supported any more.",
+  "about": "The versions from which an upgrade of the Runtime is tested, the oldest first. Every version since the first one here can be upgraded in one step. `back`: one can also step back to it, onto the tables of a newer version. `everyKind`: the update is tested as well while a case stands at every place at which one can wait; the older versions are no measure for that, because their actions fail beside a newer version. `readsNewer`: after a step back it can show what the newer version wrote into the record. As long as nothing is published, they are commits of main. After a release, add its tag and, as `image`, its published image with the digest; take an entry away only when that version is not supported any more.",
   "from": [
     {
       "name": "the first version whose agents can read",
@@ -12,6 +12,13 @@
       "ref": "d8e218a14f066f021f7ccf5c0f6766d5e95d6adf",
       "migration": 28,
       "back": true
+    },
+    {
+      "name": "the version of noon on 25 December 2026",
+      "ref": "97a0d5a2a7fb996f80aad80e6623b31609457329",
+      "migration": 39,
+      "back": true,
+      "everyKind": true
     }
   ]
 }

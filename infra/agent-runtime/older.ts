@@ -20,6 +20,10 @@ export interface OlderVersion {
   migration: number
   /** Whether one can step back to it, onto the tables of a newer version. */
   back: boolean
+  /** Whether it can work beside a newer version while there is work of every kind (./every-kind). */
+  everyKind?: boolean
+  /** Whether it can show, after a step back, what a newer version wrote into the record (#1533). Versions from before 26 December 2026 cannot. */
+  readsNewer?: boolean
   /** The published image, by its digest. */
   image?: string
 }

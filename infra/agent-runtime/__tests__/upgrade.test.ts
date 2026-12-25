@@ -16,6 +16,9 @@ import { letterOf } from '../../load/agents/cases.ts'
 import { compare } from '../../load/agents/compare.ts'
 import { Installation, type InstallationOptions, until, type Version } from '../../load/agents/installation.ts'
 import { openRuns, toldCases } from '../../load/agents/measure.ts'
+import { OpenCases } from '../every-kind/cases.ts'
+import { type Company, openCompany } from '../every-kind/company.ts'
+import { ALL_PLACES, everyKind } from '../every-kind/package.ts'
 import { imageOf, olderVersions } from '../older.ts'
 
 const ROOT = resolve(import.meta.dir, '../../..')
@@ -53,6 +56,7 @@ describe.skipIf(!ENABLED)(`cases that are open while the version or the database
   let world: Installation
   /** Every case for which the API said that it takes it. */
   let given: string[]
+  let company: Company | undefined
   const databases: Database[] = []
 
   const open = async (options: InstallationOptions): Promise<void> => {
@@ -101,7 +105,11 @@ describe.skipIf(!ENABLED)(`cases that are open while the version or the database
     docker('image', 'inspect', CURRENT.image)
     databases.push((database = await startDatabase()))
   }, 5 * MINUTE)
-  afterEach(() => world?.close(), 2 * MINUTE)
+  afterEach(async () => {
+    await world?.close()
+    await company?.stop()
+    company = undefined
+  }, 2 * MINUTE)
   afterAll(() => {
     for (const { name } of databases) docker('rm', '--force', '--volumes', name)
   })
@@ -151,6 +159,65 @@ describe.skipIf(!ENABLED)(`cases that are open while the version or the database
       await allRight()
       recordIsWhole()
     }, 10 * MINUTE)
+
+    // A refund waits for a person only. Here a case stands at each place at which one can wait: a time, an event, a form, two people, another run,
+    // an item of a list, the round of a loop, a worker, an agent of another kit, and so on. What one version began, the other one goes on with
+    test.skipIf(!older.everyKind)(`a case stands at every place at which one can wait, and a stop holds while the versions change${older.back ? ', forward and back' : ''}`, async () => {
+      company = openCompany()
+      await open({
+        from: version,
+        files: everyKind(ALL_PLACES),
+        around: { connections: `      ledger: { kind: http, settings: { url: "${company.url}/ledger", sign_in: bearer }, secret: { env: LOAD_SYSTEM } }\n      own: { kind: worker }\n`, modelUrl: `${company.url}/model/v1`, env: {} },
+      })
+      const cases = new OpenCases(world, company, !older.readsNewer)
+      const canBeRead = async (by: 'the version that wrote it' | 'an older one'): Promise<void> => expect(await cases.unreadable(by)).toEqual([])
+      /** Nothing goes on while the programs change. */
+      const paused = async (change: () => Promise<void>): Promise<void> => {
+        const goOn = await cases.stop()
+        await change()
+        await goOn()
+      }
+
+      // some wait for a time that is over beside both versions, some for one that is over later, and some longer than a run stays in memory
+      for (const [group, seconds] of [['a', 5], ['b', 30], ['c', 60], ['d', 90]] as const) await cases.begin(group, ALL_PLACES, seconds)
+      await cases.settle(['a', 'b', 'c', 'd'])
+      await cases.move(['b', 'd'])
+      await cases.settle(['b', 'd'])
+
+      await paused(async () => {
+        await world.addProgram({}, CURRENT)
+        await canBeRead('the version that wrote it')
+      })
+      await cases.begin('e', ALL_PLACES, 20)
+      await cases.settle(['e'])
+      await cases.finish(['a'])
+      await cases.move(['e'])
+      await cases.settle(['e'])
+      await world.leave(0)
+      await world.leave(0)
+      await cases.finish(['b'])
+      await cases.begin('f', ALL_PLACES, 25)
+      await cases.settle(['f'])
+
+      if (older.back) {
+        await paused(async () => {
+          await world.addProgram({}, version)
+          await world.leave(0)
+          if (older.readsNewer) await canBeRead('an older one')
+        })
+        // the cases that both versions know. Those that the newer one began may have to wait for it
+        await cases.finish(['c'])
+        await cases.begin('g', ALL_PLACES, 15)
+        await cases.settle(['g'])
+        await world.addProgram({}, CURRENT)
+        await world.leave(0)
+      }
+      await cases.finish(older.back ? ['c', 'd', 'e', 'f', 'g'] : ['c', 'd', 'e', 'f'])
+      await cases.finishTheLine()
+      expect(await cases.mistakes()).toEqual({})
+      await canBeRead('the version that wrote it')
+      recordIsWhole()
+    }, 15 * MINUTE)
   })
 
   test('the disk of the database is full in the middle of an upgrade: the new version says so and ends, the old one works on, and with room again the upgrade goes on', async () => {

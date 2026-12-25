@@ -86,6 +86,9 @@ export interface Version {
   isOlder?: true
 }
 
+/** The program that starts the runs, and three people: two of the finance team, and the one who runs the area. */
+export type Who = 'program' | 'lead' | 'second' | 'operator'
+
 export interface Program {
   address: string
   pid: number
@@ -183,7 +186,7 @@ export class Installation {
   private readonly databases: OwnDatabase[] = []
   private store!: Store
   private address = ''
-  private headers!: { program: Record<string, string>; lead: Record<string, string>; operator: Record<string, string> }
+  private headers!: Record<Who, Record<string, string>>
   private next = 0
 
   private constructor(private readonly options: InstallationOptions) {}
@@ -360,7 +363,7 @@ export class Installation {
     for (const program of this.programs) await this.start(program)
     await this.connect()
     // after a restore nobody is signed in any more
-    Object.assign(this.headers, { operator: await this.signIn('otto'), lead: await this.signIn('lea') })
+    Object.assign(this.headers, { operator: await this.signIn('otto'), lead: await this.signIn('lea'), second: await this.signIn('mia') })
   }
 
   private async stopAll(): Promise<void> {
@@ -400,17 +403,17 @@ export class Installation {
     return { status, said: stdout + stderr }
   }
 
-  /** Two people with their roles, and a key for the program that starts the runs. Only with columns that every version has had: see `from`. */
+  /** Three people with their roles, and a key for the program that starts the runs. Only with columns that every version has had: see `from`. */
   private async people(): Promise<void> {
     const { owner } = this
     const [at, key] = [new Date(), `${KEY_START}${newSessionToken()}`]
-    for (const id of ['otto', 'lea']) await owner`insert into people (id, issuer, subject, email, name, created_at) values (${id}, 'https://id.example.com', ${id}, ${`${id}@acme.test`}, ${id}, ${at})`
-    for (const [personId, role] of [['otto', 'operator'], ['otto', 'administrator'], ['lea', 'finance-lead']] as const)
+    for (const id of ['otto', 'lea', 'mia']) await owner`insert into people (id, issuer, subject, email, name, created_at) values (${id}, 'https://id.example.com', ${id}, ${`${id}@acme.test`}, ${id}, ${at})`
+    for (const [personId, role] of [['otto', 'operator'], ['otto', 'administrator'], ['lea', 'finance-lead'], ['mia', 'finance-lead']] as const)
       await owner`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${AREA}, ${personId}, ${role}, 'hand', 'load', ${at})`
     await owner`
       insert into access_keys (area_id, id, name, key_hash, key_start, role, created_by, created_at, ends_at)
       values (${AREA}, 'load', 'load', ${sha256(key)}, ${key.slice(0, 10)}, 'operator', 'otto', ${at}, ${new Date(at.getTime() + 30 * DAY)})`
-    this.headers = { operator: await this.signIn('otto'), lead: await this.signIn('lea'), program: { authorization: `Bearer ${key}` } }
+    this.headers = { operator: await this.signIn('otto'), lead: await this.signIn('lea'), second: await this.signIn('mia'), program: { authorization: `Bearer ${key}` } }
   }
 
   private async signIn(personId: string): Promise<Record<string, string>> {
@@ -432,12 +435,12 @@ export class Installation {
   }
 
   /** A request to the area, to the programs in turn. */
-  async call(who: 'program' | 'lead' | 'operator', method: string, path: string, body?: unknown): Promise<{ status: number; body: unknown }> {
+  async call(who: Who, method: string, path: string, body?: unknown): Promise<{ status: number; body: unknown }> {
     const { address } = this.programs[this.next++ % this.programs.length]!
     const isFile = body instanceof Uint8Array
     const response = await fetch(`${address}/api/v1/areas/${AREA}${path}`, {
       method,
-      headers: { ...this.headers[who], ...(body === undefined ? {} : { 'content-type': isFile ? 'application/gzip' : 'application/json' }) },
+      headers: { ...this.headers[who], ...(body === undefined ? {} : { 'content-type': !isFile ? 'application/json' : path === '/releases' ? 'application/gzip' : 'application/octet-stream' }) },
       ...(body === undefined ? {} : { body: isFile ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body) }),
       signal: AbortSignal.timeout(60_000),
     })
