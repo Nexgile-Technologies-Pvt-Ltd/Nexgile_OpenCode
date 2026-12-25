@@ -156,7 +156,7 @@
                   "no",
                   "none"
                 ],
-                "description": "For an approval. \"none\": nobody answers."
+                "description": "For an approval. \"none\", for a question too: nobody answers."
               },
               "value": {
                 "type": "object",

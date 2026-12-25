@@ -22,13 +22,13 @@ export const AnswerSchema = z
   .strictObject({
     step: IdSchema.describe('The step that asks, or the action step that needs an approval.'),
     by: RoleSchema.describe('In which role the person answers.').optional(),
-    answer: z.enum(['yes', 'no', 'none']).describe('For an approval. "none": nobody answers.').optional(),
+    answer: z.enum(['yes', 'no', 'none']).describe('For an approval. "none", for a question too: nobody answers.').optional(),
     value: z.record(FieldNameSchema, JsonSchema).describe('For a question: the filled form.').optional(),
     reason: ReasonSchema.optional(),
     after: DurationSchema.describe('How long the person takes.').optional(),
   })
   .superRefine((value, ctx) => {
-    if ((value.answer === undefined) === (value.value === undefined)) ctx.addIssue({ code: 'custom', message: 'Write either "answer" for an approval, or "value" for a question.' })
+    if ((value.answer === undefined) === (value.value === undefined)) ctx.addIssue({ code: 'custom', message: 'Write either "answer" for an approval, or "value" for a question, or "answer: none" when nobody answers.' })
   })
 
 export const ExpectSchema = z

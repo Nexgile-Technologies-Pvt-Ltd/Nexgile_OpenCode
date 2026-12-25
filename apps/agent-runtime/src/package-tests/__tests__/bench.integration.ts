@@ -46,11 +46,33 @@ describe('rooms and time', () => {
     // the latest one stands first, and one says no time
     const pkg = withTests(at('summer', '2027-03-28T00:30:00.000Z'), at('today'), at('winter', '2026-12-31T22:59:00.000Z'), at('winter-too', '2026-12-31T22:59:00.000Z'))
     const startOf = async (areaId: string | null) => ((await world.installation.owner`select started_at as at from runs where area_id = ${areaId} and parent_run_id is null`) as Array<{ at: Date }>)[0]!.at.getTime()
-    const report = await run(world.bench(), pkg)
-    expect(saysOf(report)).toEqual(['summer', 'today', 'winter', 'winter-too'].map((id) => [id, 'passed', null, []]))
-    for (const [index, { at }] of Object.values(pkg.tests).entries()) {
-      const late = (await startOf(report.results[index]!.areaId)) - (at === undefined ? Date.now() - 60_000 : Date.parse(at))
-      expect([at, late >= 0 && late < 60_000]).toEqual([at, true])
+    const bench = world.bench()
+    // a second time in the same program, as with the version of before: it has the time of the last one, and for "today" it is now all the same
+    for (let time = 1; time <= 2; time++) {
+      const report = await run(bench, pkg)
+      expect(saysOf(report)).toEqual(['summer', 'today', 'winter', 'winter-too'].map((id) => [id, 'passed', null, []]))
+      for (const [index, { at }] of Object.values(pkg.tests).entries()) {
+        const late = (await startOf(report.results[index]!.areaId)) - (at === undefined ? Date.now() - 60_000 : Date.parse(at))
+        expect([time, at, late >= 0 && late < 60_000]).toEqual([time, at, true])
+      }
+    }
+  }, 60_000)
+
+  test('it is now for a test that says no time, also after one of last year and after one in which nobody answered for days', async () => {
+    const large = REFUND.tests['large-refund']!
+    const longAgo: PackageTest = { ...large, id: 'long-ago', at: '2026-01-15T12:00:00.000Z' }
+    const nobody: PackageTest = { ...large, id: 'nobody', answers: [{ step: 'book', answer: 'none' }, { step: 'ask-finance', answer: 'none' }], expect: { state: 'failed', actions: [{ action: 'book-refund', times: 0 }] } }
+    const today: PackageTest = { ...large, id: 'today' }
+    const bench = world.bench()
+    const startedLate = async () => {
+      const { results: [result] } = await run(bench, withTests(today))
+      expect(result!.result).toBe('passed')
+      const [{ at }] = (await world.installation.owner`select started_at as at from runs where area_id = ${result!.areaId} and parent_run_id is null`) as [{ at: Date }]
+      return Math.abs(at.getTime() - Date.now()) > 60_000
+    }
+    for (const before of [longAgo, nobody]) {
+      expect(saysOf(await run(bench, withTests(before)))).toEqual([[before.id, 'passed', null, []]])
+      expect([before.id, await startedLate()]).toEqual([before.id, false])
     }
   }, 60_000)
 

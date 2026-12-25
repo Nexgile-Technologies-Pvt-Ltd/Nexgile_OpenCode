@@ -36,6 +36,8 @@ export interface ProgramBenchOptions extends Pick<ProgramOptions, 'log' | 'env' 
 const ROOMS = 100
 /** A test that says what time it is begins at most so much later. */
 const LATE_MS = 30_000
+/** One that says nothing begins now, or later by what the others let pass: after an approval that took hours, the program does not start anew. */
+const LATE_TODAY_MS = 86_400_000
 /** Three for each role: who starts a run may not approve what it does, an action can need two, and one more says no. */
 const EACH_ROLE = 3
 /** With this, the name of each area begins. */
@@ -147,14 +149,12 @@ export class ProgramBench implements Bench {
 
   async open(pkg: AgentPackage, test: PackageTest): Promise<Room> {
     this.key ??= throwawayKey().then((key) => ({ key, releases: new TestReleases(key) }))
-    const { archive, workflow, outputOf } = await (await this.key).releases.of(pkg, test)
-    const functions = functionsOf(pkg).filter(({ connection }) => this.connections.some(({ name, kind }) => name === connection && kind === 'worker'))
     // before it has a room: the time of the others would stand still
-    if (functions.length > 0) {
-      if (!this.options.workers) throw new CannotTest('worker_away', `The package uses functions of the connection "${functions[0]!.connection}", and no worker can come to these tests.`)
-      await this.options.workers.ready(functions)
-    }
-    const { areaId, program: { runtime }, time, inbox, people, leave } = await this.place(test.at === undefined ? null : new Date(test.at))
+    const prepared = this.prepare(this.key, pkg, test)
+    // whoever takes the turn hears of it
+    prepared.catch(() => {})
+    // in the order in which the tests come: one with a time of its own must not overtake those for which it is now
+    const { archive, workflow, outputOf, functions, areaId, program: { runtime }, time, inbox, people, leave } = await this.inTurn(async () => ({ ...(await prepared), ...(await this.place(test.at === undefined ? null : new Date(test.at))) }))
     try {
       const named = this.connections.filter(({ name }) => isNamed(pkg, name))
       const systems = await openSystems(named, (test.start ?? {}) as Parameters<typeof openSystems>[1], runtime.network.fetch, actsIn(pkg))
@@ -196,6 +196,17 @@ export class ProgramBench implements Bench {
     }
   }
 
+  /** The release that the test installs. When the package uses own functions, their worker is there. */
+  private async prepare(key: NonNullable<ProgramBench['key']>, pkg: AgentPackage, test: PackageTest) {
+    const tested = await (await key).releases.of(pkg, test)
+    const functions = functionsOf(pkg).filter(({ connection }) => this.connections.some(({ name, kind }) => name === connection && kind === 'worker'))
+    if (functions.length > 0) {
+      if (!this.options.workers) throw new CannotTest('worker_away', `The package uses functions of the connection "${functions[0]!.connection}", and no worker can come to these tests.`)
+      await this.options.workers.ready(functions)
+    }
+    return { ...tested, functions }
+  }
+
   /** The people of the package, and the connections, which lead to the systems of this test. */
   private async furnish({ store, clock }: Runtime, areaId: string, { roles, person, people, urls }: { roles: readonly string[]; person: PackageTest['person']; people: Running['people']; urls: ReadonlyMap<string, string> }): Promise<void> {
     const at = clock.now()
@@ -223,37 +234,37 @@ export class ProgramBench implements Bench {
 
   // --- The program ----------------------------------------------------------------------------------------------------------------------------
 
-  /** An area at the right time. One after the other, so that nobody comes in while the program starts anew. */
-  private place(at: Date | null): Promise<Running & { areaId: string; leave(): void }> {
-    return this.inTurn(async () => {
-      for (;;) {
-        const now = this.running?.time.clock.now().getTime() ?? 0
-        const isLate = at !== null && now > at.getTime() + LATE_MS
-        const isEarly = at !== null && now < at.getTime()
-        if (this.running && this.running.free.length > 0 && !isLate && !isEarly) break
-        // nobody's time is set while they are at work
-        if (this.inside > 0) await this.empty.promise
-        else if (this.running && this.running.free.length > 0 && isEarly) this.running.time.set(at)
-        else await this.begin(at)
-      }
-      const running = this.running!
-      const leaveTime = running.time.enter()
-      this.inside++
-      let isIn = true
-      return {
-        ...running,
-        areaId: running.free.shift()!,
-        leave: () => {
-          if (!isIn) return
-          isIn = false
-          leaveTime()
-          if (--this.inside > 0) return
-          this.empty.resolve()
-          this.empty = Promise.withResolvers()
-        },
-      }
-    })
+  /** An area at the right time. Only in turn, so that nobody comes in while the program starts anew. */
+  private async place(at: Date | null): Promise<Running & { areaId: string; leave(): void }> {
+    for (;;) {
+      const wanted = at ?? new Date()
+      const now = this.running?.time.clock.now().getTime() ?? 0
+      const isLate = now > wanted.getTime() + (at ? LATE_MS : LATE_TODAY_MS)
+      const isEarly = now < wanted.getTime()
+      if (this.running && this.running.free.length > 0 && !isLate && !isEarly) break
+      // nobody's time is set while they are at work
+      if (this.inside > 0) await this.empty.promise
+      else if (this.running && this.running.free.length > 0 && isEarly) this.running.time.set(wanted)
+      else await this.begin(at)
+    }
+    const running = this.running!
+    const leaveTime = running.time.enter()
+    this.inside++
+    let isIn = true
+    return {
+      ...running,
+      areaId: running.free.shift()!,
+      leave: () => {
+        if (!isIn) return
+        isIn = false
+        leaveTime()
+        if (--this.inside > 0) return
+        this.empty.resolve()
+        this.empty = Promise.withResolvers()
+      },
+    }
   }
+
   private async begin(at: Date | null): Promise<void> {
     await this.stop()
     const { rooms = ROOMS, workers, ...options } = this.options

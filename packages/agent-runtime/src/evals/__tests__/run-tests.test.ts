@@ -12,6 +12,8 @@ const start = (amount: string, status = 'paid') => ({ ledgerly: { invoices: [{ i
 const input = { invoiceId: 'INV-1', letter: 'The lamp arrived broken. I want my money back.' }
 /** One case of the example. */
 const refund = (more: Partial<PackageTest> = {}): PackageTest => ({ id: 'case', title: 'A case', workflow: 'refund', start: start('120.00'), input, expect: { result: 'booked', actions: [{ action: 'book-refund', times: 1 }] }, ...more })
+/** A refund for which somebody is asked. */
+const large = (more: Partial<PackageTest>) => refund({ start: start('900.00'), ...more })
 
 /** The agent that reads the letter: it looks at the invoice and wants all of it back. */
 const reader: Reply = (request, place) => {
@@ -166,8 +168,6 @@ describe('an agent alone', () => {
 })
 
 describe('people', () => {
-  const large = (more: Partial<PackageTest>) => refund({ start: start('900.00'), ...more })
-
   test('a yes and a no', async () => {
     expect((await run(large({ answers: [{ ...yes, by: 'role:finance-lead' }] }))).result).toBe('passed')
     const no = await run(large({ answers: [{ step: 'book', answer: 'no', reason: 'The delay was agreed.' }, { step: 'ask-finance', value: { note: 'We told them.' } }], expect: { state: 'failed', actions: [{ action: 'book-refund', times: 0 }] } }))
@@ -182,6 +182,12 @@ describe('people', () => {
     expect(performance.now() - began).toBeLessThan(2_000)
     const { clock } = result.bench.rooms[0]!.workflows
     expect(clock.now().toISOString()).toBe('2027-01-08T08:00:00.000Z')
+  })
+
+  test('nobody answers a question either', async () => {
+    const result = await run(large({ answers: [{ step: 'book', answer: 'none' }, { step: 'ask-finance', answer: 'none' }], expect: { state: 'failed', actions: [{ action: 'book-refund', times: 0 }] } }))
+    expect(messages(result)).toEqual([])
+    expect(result.result).toBe('passed')
   })
 
   test('the stand-in answers after the deadline, and somebody takes two hours', async () => {
@@ -329,6 +335,9 @@ describe('could not run', () => {
     expect((await run(refused, { change: change(false, 'not_allowed', false) })).result).toBe('failed')
     // the reserve did the work, or the workflow goes on without it, and the end is right
     expect((await run(refund(), { change: change(false) })).result).toBe('passed')
+    // that the run failed is what the test expects, and it failed for another reason
+    const no = large({ answers: [{ step: 'book', answer: 'no', reason: 'The delay was agreed.' }, { step: 'ask-finance', value: { note: 'We told them.' } }], expect: { state: 'failed', actions: [{ action: 'book-refund', times: 0 }] } })
+    expect([(await run(no)).result, (await run(no, { change: change(false) })).result, (await run(no, { change: change(false, 'answer_invalid') })).result]).toEqual(['passed', 'could_not_run', 'passed'])
   })
 
   test('whoever stops the tests gets no result', async () => {

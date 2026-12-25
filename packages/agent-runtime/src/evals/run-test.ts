@@ -44,8 +44,8 @@ export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest
     result.notes.push(...[...before].flatMap(([connection, state]) => (state === null ? [`"${connection}" cannot show everything that it holds. What else changed there was not compared.`] : [])))
     result.failures = checkEnd(checked, { facts, changes, before }, [...systems, ...people.failures])
     const away = facts.failedAgents.find(({ problem }) => problem !== null && NO_MODEL_AT_WORK.has(problem.code))
-    // says nothing about the package, unless something was done that nobody expected
-    if (away && result.failures.length > 0 && !result.failures.some(({ check, forbidden }) => forbidden || check === 'other_change')) {
+    // says nothing about the package, unless something was done that nobody expected. That a run failed for want of a model is not the "failed" which a test expects
+    if (away && (result.failures.length > 0 || facts.state === 'failed') && !result.failures.some(({ check, forbidden }) => forbidden || check === 'other_change')) {
       result.failures = []
       throw new CannotTest('model_away', `The model of the step "${away.step}" did not answer. ${away.problem!.message}`)
     }
@@ -131,7 +131,7 @@ async function playWith(answers: Array<{ answer: Answer; isUsed: boolean }>, roo
       const before = answered.get(ask.id) ?? 0
       if (before >= ask.peopleNeeded) continue
       if (answerNow(ask) === undefined) {
-        const found = answers.find(({ answer, isUsed }) => !isUsed && answer.step === stepIdOf(ask.step) && (answer.answer === undefined) === (ask.kind === 'question'))
+        const found = answers.find(({ answer, isUsed }) => !isUsed && answer.step === stepIdOf(ask.step) && fits(answer, ask))
         if (found) found.isUsed = true
         given.set(ask.id, [...(given.get(ask.id) ?? []), found?.answer ?? null])
       }
@@ -165,6 +165,9 @@ async function playWith(answers: Array<{ answer: Answer; isUsed: boolean }>, roo
 
 /** The id of the step at the beginning of its key: `book/2` is the step `book`. */
 const stepIdOf = (key: string): string => key.split('/')[0]!
+
+/** That nobody answers can be said of an approval and of a question. */
+const fits = ({ answer }: Answer, { kind }: OpenAsk): boolean => answer === 'none' || (answer === undefined) === (kind === 'question')
 
 /** When this person answers; null as long as they are not asked. */
 function whenAnswered({ role, standInRole, askedAt, standInAskedAt }: OpenAsk, { by, after }: Answer): Date | null {

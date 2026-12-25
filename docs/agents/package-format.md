@@ -1381,7 +1381,7 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `answers` |  | list: fields | What people answer. |
 | `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. |
 | `answers[].by` |  | text | In which role the person answers. |
-| `answers[].answer` |  | `yes`, `no`, `none` | For an approval. "none": nobody answers. |
+| `answers[].answer` |  | `yes`, `no`, `none` | For an approval. "none", for a question too: nobody answers. |
 | `answers[].value` |  | by name: any value | For a question: the filled form. |
 | `answers[].reason` |  | text | Why this was decided. A person reads it at the release. |
 | `answers[].after` |  | text | How long the person takes. |

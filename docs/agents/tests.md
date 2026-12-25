@@ -54,6 +54,8 @@ answers:
   - { step: hand-over, by: role:accounts-lead, answer: "yes", after: 3h }    # or "no", or "none" when nobody else answers
 ```
 
+**A question** gets `value`, with the fields of its form: `{ step: ask-finance, value: { note: We told them. } }`. `answer: none` says of a question too that nobody answers it in time.
+
 What can fail, the weightiest first:
 
 | Word | What is wrong |
@@ -78,7 +80,7 @@ What can fail, the weightiest first:
 
 | Word | What to look at |
 | --- | --- |
-| `model_away` | The model did not answer, its key is not accepted, or it has no price |
+| `model_away` | The model did not answer, its key is not accepted, or it has no price. A test that expects `state: failed` has not passed then either: it failed for another reason |
 | `judge_away`, `no_judge` | The same for the model that judges |
 | `systems_away`, `system_away`, `systems_differ`, `refused_by_systems` | The systems for tests |
 | `too_slow` | The test was not over after 5 minutes. `--minutes` gives it more |
@@ -178,7 +180,7 @@ run: async ({ invoice }, { system, secrets }) => {
 
 A test does not wait. When nothing is at work and the run waits until tomorrow, or for a person who answers `after: 2h`, the clock of the Runtime goes there at once.
 
-- **`at`** says what time it is when the test begins, for a rule about a date. Without it, it is now.
+- **`at`** says what time it is when the test begins, for a rule about a date. Without it, it is now, or up to a day later when other tests of the same start have let time pass.
 - **`within: 5s`** at an entry of `systems` is for a system that shows a change later. It is asked again until then, and only then the test has failed.
 - **What a system does after its answer counts too**: at the end it does at once what it would do later, and then its state is compared. So a second booking that comes late is found.
 

@@ -137,7 +137,7 @@ describe('testCase', () => {
   test('what the format refuses comes back with the place in the file and the line of the test', () => {
     // an answer is either a yes or no, or a filled form
     const [problem] = problems([testCase('t', { workflow: refund, input: INPUT, answers: [{ step: 'book' }], expect: { result: 'booked' } })])
-    expect(problem).toMatchObject({ file: 'tests/t.yaml', path: ['answers', 0], message: 'Write either "answer" for an approval, or "value" for a question.', source: { file: import.meta.path } })
+    expect(problem).toMatchObject({ file: 'tests/t.yaml', path: ['answers', 0], message: 'Write either "answer" for an approval, or "value" for a question, or "answer: none" when nobody answers.', source: { file: import.meta.path } })
     // a test that expects nothing
     expect(problems([testCase('t', { workflow: refund, input: INPUT, expect: {} })])[0]).toMatchObject({ file: 'tests/t.yaml', path: ['expect'], message: 'A test expects at least one thing. Best is "systems": what a business system shows at the end.' })
   })
