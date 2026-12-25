@@ -421,7 +421,8 @@ describe('what the report reads', () => {
     library_skills: 'state target',
     studio_projects: '',
     studio_chats: '',
-    studio_chat_messages: 'role status error_code note model',
+    // `reading` holds three numbers: how far an answer is with the documents
+    studio_chat_messages: 'role status error_code note model reading',
     studio_drafts: '',
     studio_chat_documents: '',
     studio_chat_readings: 'question model',
