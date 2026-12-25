@@ -316,10 +316,16 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
         idleTimeout: 120,
         async fetch(request) {
           running++
+          let isOnItsWay = false
           try {
-            return await answer(request)
+            const response = await answer(request)
+            // An answer that is written piece by piece is on its way until its last piece. The open door answers a client of an older
+            // version of its protocol so, and a stop of the program must not cut that answer off while it waits for the others
+            if (!response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) return response
+            isOnItsWay = true
+            return new Response(untilOver(response.body, () => running--), response)
           } finally {
-            running--
+            if (!isOnItsWay) running--
           }
         },
       })
@@ -355,4 +361,31 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     await logSender?.stop()
     throw err
   }
+}
+
+/** The same body, and `over` is called once when its last piece was read, when its reader went away, or when it broke. */
+function untilOver(body: ReadableStream<Uint8Array>, over: () => void): ReadableStream<Uint8Array> {
+  const reader = body.getReader()
+  let isOver = false
+  const end = (): void => {
+    if (!isOver) over()
+    isOver = true
+  }
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read()
+        if (!done) return controller.enqueue(value)
+        end()
+        controller.close()
+      } catch (err) {
+        end()
+        controller.error(err)
+      }
+    },
+    async cancel(reason) {
+      end()
+      await reader.cancel(reason)
+    },
+  })
 }

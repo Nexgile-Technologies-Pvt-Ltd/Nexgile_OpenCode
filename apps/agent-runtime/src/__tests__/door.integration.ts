@@ -82,7 +82,7 @@ const until = async (what: string, look: () => Promise<boolean>): Promise<void> 
 
 beforeAll(async () => {
   business = await startFakeBusiness({ port: 0 })
-  ledgerly = business.openWorld({ ledgerly: { customers: [{ id: 'cus-1' }], invoices: Array.from({ length: 13 }, (_, n) => ({ id: `inv-${n + 1}`, customerId: 'cus-1', total: '900.00', description: 'Sofa' })) } })
+  ledgerly = business.openWorld({ ledgerly: { customers: [{ id: 'cus-1' }], invoices: Array.from({ length: 15 }, (_, n) => ({ id: `inv-${n + 1}`, customerId: 'cus-1', total: '900.00', description: 'Sofa' })) } })
   t = await createInstallation((text) =>
     // the package names a model for its agent, so the area must have one; the Runtime never calls it for an agent of another kit
     `${text}network: { noProxy: [127.0.0.1] }\nmodels:\n  connections:\n    own: { kind: openai-compatible, address: "http://127.0.0.1:1/v1", key: none }\n  areas:\n    finance:\n      main: { connection: own, model: made-up }\n`.replace(
@@ -695,4 +695,31 @@ describe('too many requests of one key (#1473)', () => {
   test('without a setting a key has 300 requests in a minute, so 100 calls at once go through', async () => {
     expect(program.runtime.settings.areas.map(({ doorRequestsPerMinute }) => doorRequestsPerMinute)).toEqual([300, 300])
   })
+})
+
+describe('the program is told to stop while a booking is out at Ledgerly', () => {
+  for (const older of [true, false]) {
+    test(`a client of ${older ? 'an older version of the protocol, whose answer is written as a stream,' : 'the version 2026-07-28'} still gets its answer, and the refund is booked once`, async () => {
+      // the tests above have used the limit of the day as they needed it
+      await t.owner`update limit_counters set reserved = 0, spent = 0`
+      // a second program beside the first, so that the stop is its own. It has the part that waits for calls that are out; the engine is
+      // left out, because one process can have only one
+      const second = await t.start({ env: t.env, parts: ({ actions, door }) => [actions, door] })
+      try {
+        const clerk = await agent(`letter at the stop, ${older ? 'older' : 'newer'} client`, { older, at: second })
+        const slow = await fetch(`${ledgerly.url}/_dev/faults`, { method: 'POST', body: JSON.stringify({ fault: 'slow', ms: 1500, system: 'ledgerly', method: 'POST', path: '/refunds' }) })
+        expect(slow.status).toBeLessThan(300)
+        const before = booked().length
+        const answer = clerk.call('book-refund', refund(older ? 'inv-14' : 'inv-15', '10.00')).catch((err: unknown) => ({ state: `no answer: ${String(err)}` }))
+        await until('Ledgerly works on the call', async () => ((await (await fetch(`${ledgerly.url}/_dev/faults`)).json()) as { waiting: unknown[] }).waiting.length === 0)
+        // as SIGTERM does it: the program waits for the call that is out, and then for the answers that are on their way
+        const stopped = second.stop()
+        expect(await answer).toMatchObject({ state: 'done', output: { id: expect.any(String) } })
+        await stopped
+        expect(booked().length - before).toBe(1)
+      } finally {
+        await second.stop()
+      }
+    })
+  }
 })
