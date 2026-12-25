@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { build, type Rollup } from 'vite'
-import { ROUTES } from '@nexgile/platform-client'
+import { ERROR_CODES, ROUTES } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { bundleReport, chunksWithDevRunnerMarker, DEV_RUNNER_MARKER_TEXT, devEndpointHostsProblem, findForbiddenWebModules, studioAtStart, webBuildGuards } from '../guards'
 
@@ -96,6 +96,9 @@ describe('studioAtStart (STU-1)', () => {
     const texts = Object.keys(en).filter(key => key.startsWith('studio.'))
     expect(texts.length).toBeGreaterThan(500)
     expect(Object.keys(ROUTES).filter(id => texts.some(text => text === id || text.startsWith(`${id}_`)))).toEqual([])
+  })
+  test('no refusal of platform-api is said with a text of Studio, because the start knows all refusals', () => {
+    expect(Object.values(ERROR_CODES).map(({ i18nKey }) => i18nKey).filter(key => key.startsWith('studio.'))).toEqual([])
   })
   const bundle = (over: Record<string, Partial<Rollup.OutputChunk> & { code?: string }> = {}) => {
     const chunks: Record<string, Rollup.OutputChunk> = {

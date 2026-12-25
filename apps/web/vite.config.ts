@@ -62,7 +62,8 @@ export default defineConfig(({ command }): UserConfig => ({
     // OPS-05: /.well-known/security.txt (RFC 9116), SECURITY.md's address, renewed by every build
     webSecurityTxtPlugin(),
   ],
-  worker: { plugins: () => [notices.workerPlugin()] },
+  // As modules, because a worker may load a part of itself later: the check of a package takes 4 MB of Cedar only when there is a policy (STU-6)
+  worker: { format: 'es', plugins: () => [notices.workerPlugin()] },
   define: editionViteDefine('standard'),
   root: resolve(__dirname, 'src'),
   publicDir: resolve(__dirname, 'src/public'),
