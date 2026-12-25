@@ -6,15 +6,25 @@
  *
  * A list is one block, and its items cannot be suggested one by one: a new item goes after the last one, with a number
  * the list does not have yet, since the ID of a criterion or a task never changes.
+ *
+ * A quote of several lines (two items of a list) gets its new words line by line, each in the line it belongs to. In a
+ * table the text is read as the Markdown it was written for: it takes the place of the quote in the table's Markdown, so
+ * that a further row is a row and not a word of the cell before it.
  */
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import type { Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model'
+import { Transform } from '@tiptap/pm/transform'
+import { serializeSpecDoc } from './codec.ts'
 import { atxHeading, FENCE_OPEN, indentOf, isBlank, isQuoteLine, listMarker, taskLine } from './lines.ts'
 import { N } from './nodes.ts'
+import { isSuggestionMark } from './suggestions.ts'
+import { splitTableRow } from './tables.ts'
 
 export type NewLinesPlace =
   /** As whole blocks: those between `from` and `to` go, `markdown` is added at `to`. */
   | { from: number; to: number; markdown: string }
-  /** It belongs into the quoted text as it is: it has no lines of its own, or the quote is in code or it is about a table's cell or row. */
+  /** The lines of a quote of several, each with its own new words: one suggestion with these replacements. */
+  | { lines: Array<{ from: number; to: number; text: string }> }
+  /** It belongs into the quoted text as it is: it has no lines of its own, or the quote is in code or it is about the words of a table's cell. */
   | 'inline'
   /** Its first line is indented under a list item, which has no place of its own. */
   | { refused: 'under_item' }
@@ -24,6 +34,12 @@ export type NewLinesPlace =
   | { refused: 'part_replaced' }
   /** An insert goes on in the quoted line, and has further blocks below it. */
   | { refused: 'part_inserted' }
+  /** The quote has several lines and the text another number of them: nobody could say which is for which. */
+  | { refused: 'lines_replaced'; quoted: number; given: number }
+  /** A row the text makes in a table does not have the table's number of cells. */
+  | { refused: 'row_cells'; columns: number }
+  /** A row more or less makes the table anew, and changes of its cells wait. */
+  | { refused: 'table_waits' }
 
 const LISTS: readonly string[] = [N.specTaskList, N.bulletList, N.orderedList]
 const TEXTS: readonly string[] = [N.paragraph, N.heading]
@@ -50,8 +66,8 @@ const hasMoreBlocks = (text: string): boolean => {
   return lines.some((line, i) => i > 0 && !isBlank(line) && (startsBlock(line) || isBlank(lines[i - 1]!)))
 }
 
-/** Whether the text of a change has lines of its own, wherever it goes: only then is `newLinesPlace` worth asking. */
-export const hasNewLines = (kind: 'insert' | 'replace', text: string): boolean => (kind === 'insert' ? newLinesOf(text, true) !== null : hasMoreBlocks(text))
+/** Whether the text of a change has lines of its own, wherever it goes, or replaces several: only then is `newLinesPlace` worth asking. */
+export const hasNewLines = (kind: 'insert' | 'replace', text: string, quoted: string): boolean => (kind === 'insert' ? newLinesOf(text, true) !== null : hasMoreBlocks(text) || quoted.trim().includes('\n'))
 
 const isPendingInsert = (node: ProseMirrorNode) => typeof node.attrs.suggestion === 'string' && node.attrs.suggestion.startsWith('insert:')
 
@@ -82,6 +98,87 @@ function afterBlock(doc: ProseMirrorNode, index: number, end: number): { from: n
   return { from: to, to, next }
 }
 
+const isRowLine = (line: string) => line.trimStart().startsWith('|')
+/** Stand for the two ends of the quote in the Markdown of its table. */
+const [QUOTE_FROM, QUOTE_TO] = ['\ue000', '\ue001']
+
+/** `text` for the cells from `$from` to `$to`: its pipes at the edges of a row are the table's own, and cells written one to a line stand side by side. */
+function cellsText(text: string, $from: ResolvedPos, $to: ResolvedPos): string {
+  const [row, index] = [$from.depth - 1, $to.depth - 1]
+  let out = text.trim()
+  if (!/(?<!\\)\|/.test(out)) {
+    const lines = out.split('\n').filter((line) => !isBlank(line))
+    if ($from.node(row) === $to.node(row) && lines.length === $to.index(index) - $from.index(row) + 1) return lines.join(' | ')
+  }
+  if ($from.index(row) === 0 && $from.parentOffset === 0) out = out.replace(/^\|/, '')
+  if ($to.index(index) === $to.node(index).childCount - 1 && $to.parentOffset === $to.parent.content.size) out = out.replace(/(?<!\\)\|$/, '')
+  return out.trim()
+}
+
+/** Where a text goes whose quote is in the table at `start`: `inline` while it is about the words of one cell. */
+function tablePlace(doc: ProseMirrorNode, start: number, input: { kind: 'insert' | 'replace'; from: number; to: number; text: string }): NewLinesPlace {
+  const [$from, $to] = [doc.resolve(input.kind === 'insert' ? input.to : input.from), doc.resolve(input.to)]
+  const text = input.text.replace(/\r\n?/g, '\n')
+  const given = text.split('\n')
+  if ($from.sameParent($to) && !given.slice(1).some(isRowLine)) return 'inline'
+  const table = doc.nodeAt(start)!
+  const columns = table.child(0).childCount
+  const tr = new Transform(doc).insert(input.to, doc.type.schema.text(QUOTE_TO)).insert($from.pos, doc.type.schema.text(QUOTE_FROM))
+  const lines = serializeSpecDoc({ type: 'doc', content: [tr.doc.nodeAt(start)!.toJSON()] }, { eol: '\n', finalNewline: true }).trimEnd().split('\n')
+  const row = lines.findIndex((line) => line.includes(QUOTE_TO))
+  let markdown: string
+  if (input.kind === 'insert' && /^[ \t|]*$/.test(given[0]!)) {
+    // rows after the quoted one; after the header they stand below its line of dashes
+    const rows = given.slice(1).filter((line) => !isBlank(line)).map((line) => `${line.trim().replace(/(?<!\\)\|$/, '').trimEnd()} |`)
+    lines.splice(Math.max(row, 1) + 1, 0, ...rows)
+    markdown = lines.join('\n').replace(QUOTE_FROM, '').replace(QUOTE_TO, '')
+  } else {
+    const all = lines.join('\n')
+    markdown = `${all.slice(0, all.indexOf(QUOTE_FROM))}${input.kind === 'insert' ? text.trimEnd() : cellsText(text, $from, $to)}${all.slice(all.indexOf(QUOTE_TO) + 1)}`
+  }
+  const made = markdown.split('\n')
+  if (made.some((line) => !isRowLine(line) || splitTableRow(line).length !== columns)) return { refused: 'row_cells', columns }
+  if (made.length !== lines.length || input.kind === 'insert') {
+    let waits = false
+    table.descendants((node) => {
+      waits ||= node.marks.some(isSuggestionMark)
+    })
+    if (waits) return { refused: 'table_waits' }
+  }
+  return { from: start, to: start + table.nodeSize, markdown: `${markdown}\n` }
+}
+
+/** The words of a line without the marks its block has anyway: a bullet, a number, a task's box, a heading's `#`s. */
+const wordsOf = (line: string): string => line.trim().replace(/^(?:#{1,6}[ \t]+|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+(?:\d+(?:\.\d+)*\.?[ \t]+)?)?)/, '')
+
+/** The replacement of a quote that goes over several lines, each a block of text of its own. */
+function linesPlace(doc: ProseMirrorNode, input: { from: number; to: number; text: string }): NewLinesPlace {
+  const quoted: Array<{ from: number; to: number }> = []
+  let code = false
+  doc.nodesBetween(input.from, input.to, (node, pos) => {
+    if (!node.isTextblock) return true
+    code ||= node.type.spec.code === true
+    const range = { from: Math.max(input.from, pos + 1), to: Math.min(input.to, pos + 1 + node.content.size) }
+    if (range.from < range.to) quoted.push(range)
+    return false
+  })
+  const text = input.text.replace(/\r\n?/g, '\n').trim()
+  const lines = text.split('\n').filter((line) => !isBlank(line))
+  // one line for all of them joins them
+  if (code || quoted.length < 2 || lines.length === 1) return 'inline'
+  const paragraphs = text.split(/\n(?:[ \t]*\n)+/)
+  const given = [lines, paragraphs].find((parts) => parts.length === quoted.length)
+  if (given) return { lines: quoted.map((range, i) => ({ ...range, text: wordsOf(given[i]!) })) }
+  const [first, last] = [doc.resolve(input.from), doc.resolve(input.to)]
+  // whole paragraphs and headings become what the text says, however many it has
+  if (first.depth === 1 && last.depth === 1 && first.parentOffset === 0 && last.parentOffset === last.parent.content.size && TEXTS.includes(first.parent.type.name) && TEXTS.includes(last.parent.type.name)) {
+    let texts = true
+    for (let i = first.index(0); i <= last.index(0); i++) texts &&= TEXTS.includes(doc.child(i).type.name)
+    if (texts) return { from: first.before(1), to: last.after(1), markdown: `${text}\n` }
+  }
+  return { refused: 'lines_replaced', quoted: quoted.length, given: lines.length }
+}
+
 /** Where the text of an insert or a replacement goes whose quote was found at `from`..`to`. */
 export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'replace'; from: number; to: number; text: string }): NewLinesPlace {
   const $to = doc.resolve(input.to)
@@ -90,18 +187,19 @@ export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'r
   const block = doc.child(index)
   const isList = LISTS.includes(block.type.name)
   const start = $to.before(1)
-  if (block.type.name === N.specTable && input.kind === 'insert') {
+  if (block.type.name === N.specTable && (input.kind === 'insert' || doc.resolve(input.from).index(0) === index)) {
     // no cell holds a heading, a list or a paragraph of its own: they stand below the table
-    const below = newLinesOf(input.text)
-    if (below === null || below.first.startsWith('|')) return 'inline'
+    const below = input.kind === 'insert' ? newLinesOf(input.text) : null
+    if (below === null || isRowLine(below.first)) return tablePlace(doc, start, input)
     const { from, to } = afterBlock(doc, index, start + block.nodeSize)
     return { from, to, markdown: below.markdown }
   }
+  if (input.kind === 'replace' && !doc.resolve(input.from).sameParent($to)) return linesPlace(doc, input)
   if (!isList && !TEXTS.includes(block.type.name)) return 'inline'
 
   if (input.kind === 'replace') {
-    // a quote of several lines is replaced by what the program wrote for all of them
-    if (!hasMoreBlocks(input.text) || doc.resolve(input.from).parent !== $to.parent || doc.textBetween(input.from, input.to, '\n', '\n').includes('\n')) return 'inline'
+    // the lines of one paragraph are replaced by what the program wrote for all of them
+    if (!hasMoreBlocks(input.text) || doc.textBetween(input.from, input.to, '\n', '\n').includes('\n')) return 'inline'
     if (isList || input.from !== start + 1 || input.to !== start + block.nodeSize - 1) return { refused: 'part_replaced' }
     // the words of a heading, quoted without its marks, stay a heading
     const marks = block.type.name === N.heading && !input.text.split('\n').some((line) => atxHeading(line) !== undefined) ? `${'#'.repeat(Number(block.attrs.level ?? 1))} ` : ''

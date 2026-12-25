@@ -10,11 +10,15 @@
  * replacement text loses its block markers with it and keeps its bold words and code, which the document formats
  * (`proposeSuggestion`'s `markdown`). Last come the forms whose prefix and suffix have one line ending between two blocks, as the
  * document's text has: the Markdown has a blank line there (`#### Acceptance Criteria\n\n1. WHEN …`), and a client may
- * leave the line ending out. Without them the block beside it never told one repeated heading from the others. A form
+ * leave the line ending out. Without them the block beside it never told one repeated heading from the others. A quote
+ * with the pipes of a table (`| batch.size | 500 |`) is also looked for as the document's text has it, one cell to a line,
+ * and then without its prefix and suffix, which only choose between places that the quote alone tells apart. A form
  * that is empty or repeats an earlier one is left out. One that changes nothing stays: where the passage is found, the
  * suggestion is refused for that (`replacesNothing`) and not for a passage that is not there.
  */
 import { markdownTextLevels } from '@nexgile/shared/specs/agent-chat-prompt'
+import { isTableDelimiterRow } from '@nexgile/spec-editor/lines'
+import { splitTableRow } from '@nexgile/spec-editor/tables'
 import { ApiError } from '../../http/errors.ts'
 
 export interface QuotedPassage {
@@ -27,6 +31,8 @@ export interface QuoteForm {
   quote: QuotedPassage
   /** The replacement with the quote's block markers and indentation, or without them (only when one was given). */
   text?: string
+  /** The quote was read as cells of a table, and `text` lost the pipes around a single one. */
+  cells?: true
 }
 
 /** The forms to try, in order (see the file comment). With `replacement`, a form whose quote equals it is left out. */
@@ -67,7 +73,35 @@ export function quoteForms(quote: QuotedPassage, replacement?: string): QuoteFor
       ),
     )
   }
+  // several paragraphs or criteria: the text has one line ending where the Markdown has a blank line
+  if (/\n[ \t]*\n/.test(quote.exact.trim())) passages.forEach((q, i) => add({ ...q, exact: oneLineEnding(q.exact.trim()) }, i))
+  exact.forEach((words, i) => {
+    const cells = cellsOf(words)
+    if (!cells) return
+    const key = JSON.stringify([cells.join('\n'), null, null])
+    if (cells.join('').trim() === '' || seen.has(key)) return
+    seen.add(key)
+    const written = text && marked(text, i)
+    forms.push({ quote: { exact: cells.join('\n') }, ...(written !== null ? { text: cells.length === 1 ? withoutEdges(written, words) : written } : {}), cells: true })
+  })
   return forms
+}
+
+/** The cells of a passage copied from a table's Markdown, in order; null when it has no pipe between or around cells. */
+function cellsOf(words: string): string[] | null {
+  if (!/(?<!\\)\|/.test(words)) return null
+  return words
+    .split('\n')
+    .filter((line) => line.trim() !== '' && !isTableDelimiterRow(line))
+    .flatMap((line) => splitTableRow(line).map((cell) => cell.trim().replaceAll('\\|', '|')))
+}
+
+/** The text for a single cell without the pipes that the quote has at its edges too. */
+function withoutEdges(text: string, quote: string): string {
+  let out = text.trim()
+  if (/^\s*\|/.test(quote)) out = out.replace(/^\|/, '')
+  if (/(?<!\\)\|\s*$/.test(quote)) out = out.replace(/(?<!\\)\|$/, '')
+  return out.trim()
 }
 
 /** A block marker at the start of a passage: a heading's `#`s, a quote's `>`, a list item's bullet or number. */

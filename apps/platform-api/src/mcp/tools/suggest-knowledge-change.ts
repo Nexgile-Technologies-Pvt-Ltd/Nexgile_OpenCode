@@ -27,6 +27,7 @@ import { requireCodingAgentWrites } from './coding-agent-writes.ts'
 import { personalDataPolicyFor, refusePersonalData, refuseSecrets, requireKnowledgeDocuments } from './create-knowledge-note.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { authorizeAction, findOne, inOrg, knowledgeNoteUrl, organisationsOf } from './lookup.ts'
+import { newLinesAt } from './new-lines.ts'
 import { firstFoundForm, quoteForms } from './quote-forms.ts'
 import { changeActorOf, suggestionsEnvOf } from './services.ts'
 
@@ -78,14 +79,16 @@ async function suggest(deps: McpToolDeps, input: SpecsMcpToolInput<'suggest_know
   const quote = { exact: input.quote.exact, ...(input.quote.prefix !== undefined ? { prefix: input.quote.prefix } : {}), ...(input.quote.suffix !== undefined ? { suffix: input.quote.suffix } : {}) }
   // as suggest_spec_change: a quote copied with its Markdown marks is looked for without them too (quote-forms.ts)
   const forms = quoteForms(quote, input.kind === 'replace' ? input.text : undefined)
-  const row = await firstFoundForm(forms.length > 0 ? forms : [{ quote }], (form) =>
-    createSuggestion(env, changeActorOf(ctx), found.org.id, docId, {
+  const row = await firstFoundForm(forms.length > 0 ? forms : [{ quote }], async (form) => {
+    const asLines = input.kind === 'delete' || input.text === undefined ? 'inline' : await newLinesAt(env, ctx, found.org.id, docId, { kind: input.kind, text: input.text, note: input.note }, form)
+    if (asLines !== 'inline') return asLines.row
+    return createSuggestion(env, changeActorOf(ctx), found.org.id, docId, {
       kind: input.kind,
       anchor: { quote: form.quote },
       ...(input.text !== undefined ? { text: form.text ?? input.text } : {}),
       note: input.note,
-    }),
-  )
+    })
+  })
   const s = suggestionJson(row)
   const url = `${knowledgeNoteUrl(deps, found.org.slug, docId)}?suggestion=${s.id}`
   return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested a change (${input.kind}) to the note ${file.name}; it waits for a person to accept it: ${url}` }

@@ -71,6 +71,20 @@ describe('quoteForms', () => {
     expect(quoteForms({ exact: '#### Acceptance Criteria' }).map((f) => f.quote.exact)).toEqual(['#### Acceptance Criteria', 'Acceptance Criteria'])
   })
 
+  test('a row copied from a table, or a part of one, has its cells one to a line, as the document\'s text has', () => {
+    const last = (quote: Parameters<typeof quoteForms>[0], text?: string) => quoteForms(quote, text).at(-1)!
+    expect(last({ exact: '| `batch` | 500 | a \\| b |', prefix: '| --- | --- | --- |\n' }, '| `batch` | 600 | a \\| b |')).toEqual({ quote: { exact: 'batch\n500\na | b' }, text: '| `batch` | 600 | a \\| b |', cells: true })
+    expect(last({ exact: '| Key | For |\n| --- | --- |\n| **a** | b |' }).quote).toEqual({ exact: 'Key\nFor\na\nb' })
+    // the pipes of a single cell are the table's own
+    expect(last({ exact: '| 500 |' }, '| 600 |')).toEqual({ quote: { exact: '500' }, text: '600', cells: true })
+    expect(last({ exact: '500 |' }, '600 |\n| `max` | 2')).toEqual({ quote: { exact: '500' }, text: '600 |\n| `max` | 2', cells: true })
+    for (const exact of ['a \\| b', '| --- | --- |']) expect(quoteForms({ exact }).some((f) => f.cells)).toBe(false)
+  })
+
+  test('several lines have one line ending where the Markdown has a blank line', () => {
+    expect(quoteForms({ exact: '1. WHEN a\n\n2. WHEN b' }).at(-1)!.quote).toEqual({ exact: 'WHEN a\nWHEN b' })
+  })
+
   test('leaves out a form that is empty or repeats one, and keeps one that changes nothing', () => {
     expect(quoteForms({ exact: '## ' }).map((f) => f.quote.exact)).toEqual(['## '])
     expect(quoteForms({ exact: '**' }).map((f) => f.quote.exact)).toEqual(['**'])

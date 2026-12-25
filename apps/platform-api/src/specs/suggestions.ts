@@ -846,7 +846,8 @@ class StaysInline extends Error {}
 
 /**
  * A program's text with lines of its own at a quote (#1240): a further criterion, a heading with its text. It becomes
- * whole blocks beside the quoted one (`newLinesPlace`), where `makeSuggestion` would write it into the quoted line.
+ * whole blocks beside the quoted one (`newLinesPlace`), where `makeSuggestion` would write it into the quoted line. The
+ * lines of a quote of several are replaced one by one, and a table's further row is a row.
  * Answers the record, why it has no place, or `inline` when it is a text for `makeSuggestion`; nothing is written then.
  */
 export async function suggestNewLines(
@@ -858,7 +859,7 @@ export async function suggestNewLines(
 ): Promise<MadeSuggestion | { skipped: BlockSuggestionSkip } | Extract<NewLinesPlace, { refused: string }> | 'inline'> {
   const { kind, quote, text, ...rest } = input
   checkCreateInput({ kind, anchor: { quote }, text })
-  if (!hasNewLines(kind, text)) return 'inline'
+  if (!hasNewLines(kind, text, quote.exact)) return 'inline'
   let refused: Extract<NewLinesPlace, { refused: string }> | null = null
   try {
     return await createWrittenSuggestion(env, actor, orgId, documentId, {
@@ -871,8 +872,15 @@ export async function suggestNewLines(
           throw new StaysInline()
         }
         return (tr, id) => {
-          const blocks = (parseSpecMarkdown(place.markdown, documentKind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json))
-          proposeBlockSuggestion(tr, { id, from: place.from, to: place.to, blocks })
+          if ('lines' in place) {
+            const changed = place.lines.map((line) => ({ ...line, id, kind: 'replace' as const, markdown: true })).filter((line) => !replacesNothing(tr.doc, line))
+            // from the end, so that the earlier positions stay right
+            for (const line of changed.reverse()) proposeSuggestion(tr, line)
+          } else {
+            const blocks = (parseSpecMarkdown(place.markdown, documentKind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json))
+            proposeBlocksChange(tr, { id, from: place.from, to: place.to, blocks })
+          }
+          if (!tr.docChanged) throw new SuggestionTargetError('unchanged')
           return true
         }
       },

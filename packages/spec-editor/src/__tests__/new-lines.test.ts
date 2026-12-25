@@ -6,7 +6,7 @@ import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
 import type { SpecDocumentKind } from '../kinds.ts'
 import { newLinesPlace, type NewLinesPlace } from '../new-lines.ts'
 import { specSchema } from '../schema.ts'
-import { decideSuggestion, proposeBlockSuggestion } from '../suggestions.ts'
+import { decideSuggestion, proposeBlockSuggestion, proposeSuggestion } from '../suggestions.ts'
 
 const REQUIREMENTS = `# Requirements Document
 
@@ -42,8 +42,12 @@ const accepted = (markdown: string, changes: Array<['insert' | 'replace', string
     const at = newLinesPlace(state.doc, { kind, ...find(state.doc, exact), text })
     if (at === 'inline' || 'refused' in at) throw new Error(JSON.stringify(at))
     const tr = state.tr
-    const blocks = (parseSpecMarkdown(at.markdown, documentKind).doc.content ?? []).map((json) => state.schema.nodeFromJSON(json))
-    proposeBlockSuggestion(tr, { id: `s${i}`, from: at.from, to: at.to, blocks })
+    if ('lines' in at) {
+      for (const line of [...at.lines].reverse()) proposeSuggestion(tr, { id: `s${i}`, kind: 'replace', ...line, markdown: true })
+    } else {
+      const blocks = (parseSpecMarkdown(at.markdown, documentKind).doc.content ?? []).map((json) => state.schema.nodeFromJSON(json))
+      proposeBlockSuggestion(tr, { id: `s${i}`, from: at.from, to: at.to, blocks })
+    }
     state = state.apply(tr)
   })
   // while it waits, the Markdown is as it was
@@ -106,13 +110,64 @@ describe('a text with lines of its own beside a quote', () => {
     expect(accepted(design, [['insert', 'two', '\n\n### Which number\n\nThe first.'], ['insert', 'one', '\n\n- b']], 'design')).toBe('# Design\n\n| a | b |\n| --- | --- |\n| one | two |\n\n### Which number\n\nThe first.\n\n- b\n\nEnd.\n')
   })
 
-  test('words that go on in the same line, a soft line break, code and a cell or row of a table stay where the quote is', () => {
+  test('words that go on in the same line, a soft line break, code and the words of a cell stay where the quote is', () => {
     expect(place(REQUIREMENTS, 'insert', 'SHALL wait', ' for 5 minutes')).toBe('inline')
     expect(place(REQUIREMENTS, 'insert', 'What the bell does.', '\nIt rings.')).toBe('inline')
     const design = '# Design\n\n```ts\nconst a = 1\n```\n\n| a | b |\n| --- | --- |\n| one | two |\n'
     expect(place(design, 'insert', 'const a = 1', '\n\n- b', 'design')).toBe('inline')
     expect(place(design, 'insert', 'one', ' more', 'design')).toBe('inline')
-    expect(place(design, 'insert', 'two', '\n| three | four |', 'design')).toBe('inline')
+    expect(place(design, 'replace', 'one', 'more', 'design')).toBe('inline')
+  })
+
+  describe('a table', () => {
+    const design = '# Design\n\n| Key | Default | For |\n| --- | :---: | --- |\n| `batch` | 500 | the size |\n| `max.wait` | 2 s | |\n\nEnd.\n'
+    const table = (...rows: string[]) => ['# Design', '', '| Key | Default | For |', '| --- | :---: | --- |', ...rows, '', 'End.', ''].join('\n')
+    const [batch, wait] = ['| `batch` | 500 | the size |', '| `max.wait` | 2 s |  |']
+
+    test('a further row is a row, however the text begins, and stands after the quoted one', () => {
+      const added = table(batch, '| `retries` | 3 | a pipe \\| too |', wait)
+      expect(accepted(design, [['insert', 'the size', '\n| `retries` | 3 | a pipe \\| too |']], 'design')).toBe(added)
+      expect(accepted(design, [['insert', '500', '\n| `retries` | 3 | a pipe \\| too |\n']], 'design')).toBe(added)
+      expect(accepted(design, [['insert', 'the size', ' |\n| `retries` | 3 | a pipe \\| too']], 'design')).toBe(added)
+      expect(accepted(design, [['replace', 'the size', 'the size |\n| `retries` | 3 | a pipe \\| too']], 'design')).toBe(added)
+      expect(accepted(design, [['replace', 'batch\n500\nthe size', '| `batch` | 500 | the size |\n| `retries` | 3 | a pipe \\| too |']], 'design')).toBe(added)
+      expect(accepted(design, [['insert', 'For', '\n| `first` | 1 | x |']], 'design')).toBe(table('| `first` | 1 | x |', batch, wait))
+      expect(accepted(design, [['replace', 'the size', 'the number |\n| `retries` | 3 | x']], 'design')).toBe(table('| `batch` | 500 | the number |', '| `retries` | 3 | x |', wait))
+    })
+
+    test('a quote of several cells is replaced cell by cell, written with pipes or one to a line', () => {
+      for (const text of ['`batch` | 600 | the most', '| `batch` | 600 | the most |', '`batch`\n600\nthe most']) {
+        expect(accepted(design, [['replace', 'batch\n500\nthe size', text]], 'design')).toBe(table('| `batch` | 600 | the most |', wait))
+      }
+      expect(accepted(design, [['replace', '500\nthe size\nmax.wait\n2 s', '600 | the size |\n| `max.wait` | 3 s']], 'design')).toBe(table('| `batch` | 600 | the size |', '| `max.wait` | 3 s |  |'))
+    })
+
+    test('a row with another number of cells is refused, and a new row while cells of the table wait', () => {
+      for (const text of ['\n| `retries` | 3 |', '\n| a | b | c | d |', '\n| a | b | c |\nand words']) expect(place(design, 'insert', 'the size', text, 'design')).toEqual({ refused: 'row_cells', columns: 3 })
+      expect(place(design, 'replace', 'batch\n500\nthe size', '`batch` | 600', 'design')).toEqual({ refused: 'row_cells', columns: 3 })
+      const state = EditorState.create({ doc: open(design, 'design') })
+      const tr = state.tr
+      proposeSuggestion(tr, { id: 'w', kind: 'replace', ...find(state.doc, '2 s'), text: '3 s' })
+      expect(newLinesPlace(tr.doc, { kind: 'insert', ...find(tr.doc, 'the size'), text: '\n| `retries` | 3 | x |' })).toEqual({ refused: 'table_waits' })
+    })
+  })
+
+  describe('a quote of several lines', () => {
+    const list = '# Design\n\n- **Inputs:** the call.\n- Output: `ok`.\n- Else\n'
+    test('is replaced line by line, with the marks of the list or without', () => {
+      for (const text of ['**Inputs:** the call and its order.\nOutput: `ok` or `late`.', '- **Inputs:** the call and its order.\n- Output: `ok` or `late`.\n']) {
+        expect(accepted(list, [['replace', 'Inputs: the call.\nOutput: ok.', text]], 'design')).toBe('# Design\n\n- **Inputs:** the call and its order.\n- Output: `ok` or `late`.\n- Else\n')
+      }
+      const criteria = '# Requirements Document\n\n### Requirement 1: Door\n\n#### Acceptance Criteria\n\n1. WHEN a guest rings THE SYSTEM SHALL open the door\n2. WHEN nobody rings THE SYSTEM SHALL wait\n'
+      expect(accepted(criteria, [['replace', 'SHALL open the door\nWHEN nobody rings THE SYSTEM SHALL wait', 'SHALL open the gate\n\n2. WHEN nobody rings THE SYSTEM SHALL sleep']])).toBe(criteria.replace('door\n2.', 'gate\n2.').replace('SHALL wait', 'SHALL sleep'))
+    })
+
+    test('with another number of lines is refused in a list; whole paragraphs become what the text says; one line joins them', () => {
+      expect(place(list, 'replace', 'Inputs: the call.\nOutput: ok.', 'Inputs: a.\nMore: b.\nOutput: ok.', 'design')).toEqual({ refused: 'lines_replaced', quoted: 2, given: 3 })
+      expect(place(list, 'replace', 'Inputs: the call.\nOutput: ok.', 'Inputs and output', 'design')).toBe('inline')
+      const paragraphs = '# Design\n\nOne.\n\nTwo.\n\nThree.\n'
+      expect(accepted(paragraphs, [['replace', 'One.\nTwo.', 'First.\n\n- a\n- b\n\nSecond.']], 'design')).toBe('# Design\n\nFirst.\n\n- a\n- b\n\nSecond.\n\nThree.\n')
+    })
   })
 
   test('a line under an item has no place of its own', () => {

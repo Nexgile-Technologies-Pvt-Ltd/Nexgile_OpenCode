@@ -38,7 +38,7 @@ import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { secretIn } from '../../knowledge/hide-secrets.ts'
 import { unconnectedNamesIn, unconnectedSentence } from '../../specs/design-docs/proposal-links.ts'
 import type { SuggestedSources } from '../../specs/requirement-sources.ts'
-import { suggestionJson, createBlockSuggestion, makeSuggestion, suggestNewLines, SuggestionTrialDone, trialEnv, type BlockSuggestionSkip, type SuggestionsEnv } from '../../specs/suggestions.ts'
+import { suggestionJson, createBlockSuggestion, makeSuggestion, SuggestionTrialDone, trialEnv, type SuggestionsEnv } from '../../specs/suggestions.ts'
 import { checkTurnWrite, withTurnWrite } from '../agent-turn.ts'
 import { checkTurnRules } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -47,6 +47,7 @@ import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define
 import { authorizeAction, documentUrl, findOne, findVisibleDocument, inOrg, organisationsOf } from './lookup.ts'
 import { documentText } from './answer-markers.ts'
 import { checkedEvidence, checkedNamedSources, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedItems, namedSourcesOn, refusingSources, SOURCES_OFF_NOTE, sourcesNote, STATES_OFF_NOTE, uncheckedNote } from './named-sources.ts'
+import { newLinesAt, NOT_PLACED } from './new-lines.ts'
 import { firstFoundForm, quoteForms } from './quote-forms.ts'
 import { refusingRuleIds, suggestedRuleIds, type SuggestedRuleIds } from './rule-ids.ts'
 import { changeActorOf, suggestionsEnvOf } from './services.ts'
@@ -106,7 +107,7 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
           const forms = quoteForms(quote, input.kind === 'replace' ? input.text : undefined)
           return firstFoundForm(forms.length > 0 ? forms : [{ quote }], async (form) => {
             // #1240: a text with lines of its own (a further criterion) goes beside the quoted block, not into it
-            const asLines = input.kind === 'delete' || input.text === undefined ? 'inline' : await newLinesAt(env, ctx, found.org.id, found.hit.id, { ...input, kind: input.kind, text: input.text }, form.quote, sources, ids)
+            const asLines = input.kind === 'delete' || input.text === undefined ? 'inline' : await newLinesAt(env, ctx, found.org.id, found.hit.id, { ...input, kind: input.kind, text: input.text }, form, { ...(sources ? { sources } : {}), ...(ids ? { check: ids.check } : {}) })
             if (asLines !== 'inline') {
               ownLines = true
               return asLines
@@ -161,53 +162,6 @@ export const suggestSpecChangeTool = defineSpecsTool('suggest_spec_change', (dep
     }
   },
 })
-
-const NO_PLACE = {
-  under_item: () =>
-    'a line indented under a list item cannot be added on its own: it would become part of the line of the item. Write it into the item with kind replace, or add an item of its own.',
-  number_taken: (p: { number: number; next: number }) =>
-    `the list has an item ${p.number} already, or one waits in another suggestion, and an item keeps its number. Number the new one ${p.next}: it goes after the last item.`,
-  part_inserted: () =>
-    'its first line would go on in the quoted line, and the lines below it would become words of that line. Begin the text with an empty line to add it as lines of its own after the quoted passage, or insert the words of the line alone.',
-  part_replaced: () =>
-    'a replacement stays inside the quoted line, so its further lines would become part of that line. Replace the line alone, and add the new lines with kind insert in a call of their own.',
-}
-
-/** A change with lines of its own (`suggestNewLines`), or `inline` when it is not one. */
-async function newLinesAt(
-  env: SuggestionsEnv,
-  ctx: Parameters<typeof changeActorOf>[0],
-  orgId: string,
-  documentId: string,
-  input: { kind: 'insert' | 'replace'; text: string; note: string; answersThread?: string | undefined },
-  quote: { exact: string; prefix?: string; suffix?: string },
-  sources: SuggestedSources | undefined,
-  ids: SuggestedRuleIds | null | undefined,
-) {
-  const out = await suggestNewLines(env, changeActorOf(ctx), orgId, documentId, {
-    kind: input.kind,
-    quote,
-    text: input.text,
-    note: input.note,
-    ...(input.answersThread !== undefined ? { answersThreadId: input.answersThread } : {}),
-    ...(sources ? { sources } : {}),
-    ...(ids ? { check: ids.check } : {}),
-  })
-  if (out === 'inline') return out
-  if ('refused' in out) throw new McpToolFailure('invalid_input', `text: ${out.refused === 'number_taken' ? NO_PLACE.number_taken(out) : NO_PLACE[out.refused]()} Nothing was suggested.`)
-  if ('skipped' in out) throw new McpToolFailure('invalid_input', out.skipped === 'misfit' || out.skipped === 'empty' || out.skipped === 'changed' ? SKIPPED[out.skipped] : 'New lines cannot be added at this passage. Nothing was suggested.')
-  return out
-}
-
-const SKIPPED: Record<BlockSuggestionSkip, string> = {
-  changed: 'The document changed while the suggestion was written; read it again and retry.',
-  empty: 'The text makes no block to add.',
-  range: 'Nothing can be added at the end of this document.',
-  not_text: 'Nothing can be added at the end of this document.',
-  marks_not_allowed: 'Nothing can be added at the end of this document.',
-  unchanged: 'The text is there already, so nothing would change.',
-  misfit: 'The text would leave a document that does not fit its kind (for example a heading or a block it does not allow).',
-}
 
 /**
  * RPO-1: a code link names its repository as the project connects it: text that names another one is refused before
@@ -272,6 +226,6 @@ async function appendAtEnd(env: SuggestionsEnv, ctx: Parameters<typeof changeAct
     ...(sources ? { sources } : {}),
     ...(ids ? { check: ids.check } : {}),
   })
-  if ('skipped' in out) throw new McpToolFailure('invalid_input', SKIPPED[out.skipped])
+  if ('skipped' in out) throw new McpToolFailure('invalid_input', NOT_PLACED[out.skipped])
   return out
 }

@@ -117,14 +117,14 @@ export interface Doc {
   id: string
   specId: string
 }
-export async function newDoc(criteria = 5, of = project): Promise<Doc> {
+export async function newDoc(criteria = 5, of = project, design?: string): Promise<Doc> {
   const lines = Array.from({ length: criteria }, (_, i) => `${i + 1}. WHEN case ${i + 1} is open THE SYSTEM SHALL close it within 14 days.`).join('\n')
   return w.t.db.withOrg(
     A,
     async (tx) => {
       const spec = await createSpec(tx, sctx, { userId: P.owner.userId, source: 'person' }, of, {
         name: `Limits ${++n}`, type: 'feature', description: '',
-        markdown: { requirements: `# Requirements: Limits\n\n## Requirements\n\n### Requirement 1: Order\n\n**User Story:** As a buyer, I want to order.\n\n#### Acceptance Criteria\n\n${lines}\n` },
+        markdown: { requirements: `# Requirements: Limits\n\n## Requirements\n\n### Requirement 1: Order\n\n**User Story:** As a buyer, I want to order.\n\n#### Acceptance Criteria\n\n${lines}\n`, ...(design === undefined ? {} : { design }) },
       })
       return { id: spec.documents.find((d) => d.kind === 'requirements')!.id, specId: spec.spec.id }
     },

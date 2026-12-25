@@ -21,9 +21,9 @@ afterAll(async () => {
 }, 60_000)
 beforeEach(clear)
 
-async function writer(): Promise<Turn> {
+async function writer(skill = 'requirements-writing-rules'): Promise<Turn> {
   const turn = await turnOf(P.editor)
-  const rules = await turn.call('read_skill', { project: 'SHO', skill: 'requirements-writing-rules' })
+  const rules = await turn.call('read_skill', { project: 'SHO', skill })
   if (rules.isError) throw new Error(textOf(rules))
   return turn
 }
@@ -109,6 +109,49 @@ describe('a text with lines of its own', () => {
     expect(await markdownOf(doc)).toContain(`${LAST} It tells the owner.`)
     expect(refusal(await suggest(turn, doc, '\n4. WHEN x THE SYSTEM SHALL y', { quote: { exact: 'not there' } }))).toBe('anchor_not_found')
     expect(refusal(await suggest(turn, doc, '\n4. WHEN x THE SYSTEM SHALL y', { quote: { exact: 'is open THE SYSTEM SHALL close it' } }))).toBe('anchor_ambiguous')
+  })
+})
+
+describe('a table and a quote of several lines', () => {
+  const ROWS = '| Key | Default | For |\n| --- | --- | --- |\n| `batch` | 500 | the size |\n| `wait` | 2 s | the pause |'
+  const DESIGN = `# Design Document: Limits\n\n## Overview\n\n- Inputs: the call.\n- Output: \`ok\`.\n\n## Data Models\n\n${ROWS}\n`
+  async function design(): Promise<Doc> {
+    const { specId } = await newDoc(1, world.project, DESIGN)
+    return { id: ((await world.w.t.admin`select id from spec_documents where spec_id = ${specId} and kind = 'design'`) as Array<{ id: string }>)[0]!.id, specId }
+  }
+
+  test('a further row is a row once it is accepted, and one that does not fit is refused with what to write', async () => {
+    const doc = await design()
+    const turn = await writer('design-writing-rules')
+    const short = await suggest(turn, doc, '\n| `retries` | 3 |', { quote: { exact: 'the size' } })
+    expect([refusal(short), textOf(short)]).toEqual(['invalid_input', expect.stringContaining('the table has 3 columns')])
+    const made = await suggest(turn, doc, 'the size |\n| `retries` | 3 | how often', { kind: 'replace', quote: { exact: 'the size' } })
+    expect(textOf(made)).toContain('Suggested a change (replace)')
+    good(await accept(made))
+    expect(await markdownOf(doc)).toContain(ROWS.replace('| the size |', '| the size |\n| `retries` | 3 | how often |'))
+  })
+
+  test('a row quoted as the Markdown has it is found, and only its changed cells are marked', async () => {
+    const doc = await design()
+    const turn = await writer('design-writing-rules')
+    const made = await suggest(turn, doc, '| `wait` | 3 s | the pause |', { kind: 'replace', quote: { exact: '| `wait` | 2 s | the pause |' } })
+    expect((await world.w.t.admin`select before_text as before, after_text as after from spec_suggestions where document_id = ${doc.id}`)[0]).toEqual({ before: '2', after: '3' })
+    const waits = await suggest(turn, doc, '\n| `retries` | 3 | how often |', { quote: { exact: 'the size' } })
+    expect([refusal(waits), textOf(waits)]).toEqual(['invalid_input', expect.stringContaining('wait for a person')])
+    const same = await suggest(turn, doc, '| `batch` | 500 | the size |', { kind: 'replace', quote: { exact: '| `batch` | 500 | the size |' } })
+    expect([refusal(same), textOf(same)]).toEqual(['invalid_input', expect.stringContaining('nothing would change')])
+    good(await accept(made))
+    expect(await markdownOf(doc)).toContain(ROWS.replace('2 s', '3 s'))
+  })
+
+  test('two items of a list stay two', async () => {
+    const doc = await design()
+    const turn = await writer('design-writing-rules')
+    const made = await suggest(turn, doc, 'Inputs: the call and its order.\nOutput: `ok` or `late`.', { kind: 'replace', quote: { exact: '- Inputs: the call.\n- Output: `ok`.' } })
+    good(await accept(made))
+    expect(await markdownOf(doc)).toContain('\n- Inputs: the call and its order.\n- Output: `ok` or `late`.\n')
+    const more = await suggest(turn, doc, 'Inputs: a.\nMore: b.\nOutput: c.', { kind: 'replace', quote: { exact: 'Inputs: the call and its order.\nOutput: ok or late.' } })
+    expect([refusal(more), textOf(more)]).toEqual(['invalid_input', expect.stringContaining('the quote has 2 lines and the text 3')])
   })
 })
 
