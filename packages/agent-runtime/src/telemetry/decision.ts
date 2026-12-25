@@ -80,6 +80,8 @@ const MOST_LETTERS = 2000
 const idOf = (step: string): string => step.split('/')[0]!
 /** The step with its places in the loops: the same each time that it is done, and for everything inside an agent. */
 const placeOf = (step: string): string => /^[^/]+(?:\/\d+)*/.exec(step)?.[0] ?? step
+/** Its places in the loops alone, such as `/2/1`. */
+const loopsOf = (step: string): string => placeOf(step).slice(idOf(step).length)
 const isAgain = (step: string): boolean => /\/back-\d+$/.test(step)
 
 /** `invoiceId` and `invoice_id` are "Invoice id". */
@@ -106,8 +108,10 @@ const allSaid = (values: Json, schema: ObjectData | undefined): Said[] =>
 /** Reads the events of one run, in their order, and holds only what the document needs. */
 export class DecisionReader {
   private readonly steps = new Map<string, Step>()
-  /** With the place of the step that each comes from. */
-  private readonly reasons: Array<{ place: string; reason: Reason }> = []
+  /** For each step, what the workflow does when it or one around it fails, with the number of loops around that. */
+  private readonly afterFailure = new Map<string, Array<{ steps: readonly Step[]; loops: number }>>()
+  /** With the place of the step that each comes from, and what an approval was asked for. */
+  private readonly reasons: Array<{ place: string; reason: Reason; requestKey?: string }> = []
   private reasonCount = 0
   /** With the places of the steps that used it. */
   private readonly data = new Map<string, { said: Said & { from: Source[] }; places: Set<string> }>()
@@ -128,6 +132,20 @@ export class DecisionReader {
     private readonly workflow: Workflow,
   ) {
     walkSteps(workflow, (step) => this.steps.set(step.id, step))
+    const walk = (steps: readonly Step[], around: Array<{ steps: readonly Step[]; loops: number }>, loops: number): void => {
+      for (const step of steps) {
+        const failure = step.kind !== 'end' && typeof step.on_failure === 'object' ? step.on_failure.steps : null
+        const own = failure ? [...around, { steps: failure, loops }] : around
+        this.afterFailure.set(step.id, own)
+        // a step of an `on_failure` does not take back what stands beside it when it goes again
+        for (const inside of listsInside(step)) {
+          if (inside.steps === failure) walk(failure, around, loops)
+          else walk(inside.steps, own, step.kind === 'each' || step.kind === 'repeat' ? loops + 1 : loops)
+        }
+      }
+    }
+    walk(workflow.steps, workflow.on_failure ? [{ steps: workflow.on_failure.steps, loops: 0 }] : [], 0)
+    if (workflow.on_failure) walk(workflow.on_failure.steps, [], 0)
   }
 
   add({ number, at, digest, event }: Pick<KeptEvent, 'number' | 'at' | 'digest' | 'event'>): void {
@@ -138,6 +156,9 @@ export class DecisionReader {
         return
       case 'step.started':
         if (isAgain(event.step)) this.forget(place => place === placeOf(event.step))
+        return
+      case 'step.retried':
+        this.goesAgain(event.step.split('@')[0]!)
         return
       case 'step.finished':
         if (event.result === 'canceled' && event.problem?.code === 'data_changed') this.wentBack(event.step, event.problem.details)
@@ -180,7 +201,9 @@ export class DecisionReader {
       case 'approval.decided': {
         const asked = this.asked.get(event.approvalId)
         for (const { person } of event.decisions) this.took(person)
-        this.because(placeOf(event.requestKey), { kind: 'approval', at, title: asked?.title ?? '', result: event.result, role: asked?.role ?? null, words: event.reason })
+        // when people were asked more than once about the same, the last word counts
+        this.drop(({ requestKey }) => requestKey === event.requestKey)
+        this.because(placeOf(event.requestKey), { kind: 'approval', at, title: asked?.title ?? '', result: event.result, role: asked?.role ?? null, words: event.reason }, event.requestKey)
         return
       }
       case 'question.answered':
@@ -219,8 +242,10 @@ export class DecisionReader {
   private finished(name: string, result: string, output: Json, at: string): void {
     const step = this.steps.get(idOf(name))
     // It was needed the last time and is not any more
-    if (step && result === 'skipped' && isAgain(name)) this.forget(this.isIn([[step]], name))
+    if (step && result === 'skipped' && isAgain(name)) this.forget(this.isIn([[step]], loopsOf(name)))
     if (!step || result !== 'done') return
+    // It had failed before, a person let it go again, and now it has happened
+    if (step.kind === 'action') this.drop(({ place, reason }) => place === placeOf(name) && reason.kind === 'action')
     const fields = output !== null && typeof output === 'object' && !Array.isArray(output) ? output : {}
     if (step.kind === 'end') {
       this.decision = { result: step.result, words: typeof fields.message === 'string' ? fields.message : null, at }
@@ -231,7 +256,7 @@ export class DecisionReader {
       if (known) known.times++
       else this.ai.set(step.id, { title: step.title, wrote: Object.keys(fields).map((field) => nameOf(field, agent?.output)), models: [], times: 1 })
     } else if (step.kind === 'choose') {
-      if (isAgain(name)) this.forget(this.isIn([...step.branches.filter(({ id }) => id !== fields.branch), ...(step.otherwise && fields.branch !== 'otherwise' ? [step.otherwise] : [])].map(({ steps }) => steps), name))
+      if (isAgain(name)) this.forget(this.isIn([...step.branches.filter(({ id }) => id !== fields.branch), ...(step.otherwise && fields.branch !== 'otherwise' ? [step.otherwise] : [])].map(({ steps }) => steps), loopsOf(name)))
       const references = step.branches.flatMap(({ when }) => checkExpression(when, { steps: {} }, { result: ['boolean'] }).references)
       // The rule before it is a reason already, and this only follows from it
       if (this.kindsOf(references).includes('rule')) return
@@ -248,13 +273,26 @@ export class DecisionReader {
    */
   private wentBack(name: string, details: Json | undefined): void {
     const again = details !== null && typeof details === 'object' && !Array.isArray(details) && Array.isArray(details.readAgain) ? details.readAgain : []
-    const loops = placeOf(name).slice(idOf(name).length)
+    const loops = loopsOf(name)
     this.forget(place => place === placeOf(name) || again.some(id => place === `${String(id)}${loops}`))
-    if (`${this.decidedAt.slice(idOf(this.decidedAt).length)}/`.startsWith(`${loops}/`)) this.decision = null
+    if (`${loopsOf(this.decidedAt)}/`.startsWith(`${loops}/`)) this.decision = null
   }
 
-  /** Whether a place is one of the steps in these lists, in the same item or round as the step `name`. */
-  private isIn(lists: ReadonlyArray<readonly Step[]>, name: string): (place: string) => boolean {
+  /** A person let a failed step go again: what was decided because it had failed decides nothing any more. */
+  private goesAgain(name: string): void {
+    for (const { steps, loops } of this.afterFailure.get(idOf(name)) ?? []) {
+      const isThere = this.isIn([steps], loopsOf(name).split('/').slice(0, loops + 1).join('/'))
+      this.forget(isThere)
+      if (isThere(this.decidedAt)) this.decision = null
+    }
+    // It asks for everything anew
+    if (this.steps.get(idOf(name))?.kind === 'agent') {
+      this.drop(({ place, reason }) => place === placeOf(name) && ((reason.kind === 'action' && reason.result !== 'unknown') || (reason.kind === 'approval' && reason.result !== 'given')))
+    }
+  }
+
+  /** Whether a place is one of the steps in these lists, in the same item or round: `loops` are the places in the loops around the lists. */
+  private isIn(lists: ReadonlyArray<readonly Step[]>, loops: string): (place: string) => boolean {
     const ids = new Set<string>()
     const walk = (steps: readonly Step[]): void => {
       for (const step of steps) {
@@ -263,14 +301,17 @@ export class DecisionReader {
       }
     }
     for (const list of lists) walk(list)
-    const loops = placeOf(name).slice(idOf(name).length)
-    return place => ids.has(idOf(place)) && `${place.slice(idOf(place).length)}/`.startsWith(`${loops}/`)
+    return place => ids.has(idOf(place)) && `${loopsOf(place)}/`.startsWith(`${loops}/`)
+  }
+
+  private drop(isIt: (one: (typeof this.reasons)[number]) => boolean): void {
+    const left = this.reasons.filter(one => !isIt(one))
+    this.reasonCount -= this.reasons.length - left.length
+    this.reasons.splice(0, this.reasons.length, ...left)
   }
 
   private forget(isIt: (place: string) => boolean): void {
-    const left = this.reasons.filter(({ place }) => !isIt(place))
-    this.reasonCount -= this.reasons.length - left.length
-    this.reasons.splice(0, this.reasons.length, ...left)
+    this.drop(({ place }) => isIt(place))
     for (const [key, { places }] of this.data) {
       for (const place of places) if (isIt(place)) places.delete(place)
       if (places.size > 0) continue
@@ -279,9 +320,9 @@ export class DecisionReader {
     }
   }
 
-  private because(place: string, reason: Reason): void {
+  private because(place: string, reason: Reason, requestKey?: string): void {
     this.reasonCount++
-    this.reasons.push({ place, reason })
+    this.reasons.push({ place, reason, ...(requestKey !== undefined && { requestKey }) })
     if (this.reasons.length > MOST_REASONS) this.reasons.shift()
   }
 

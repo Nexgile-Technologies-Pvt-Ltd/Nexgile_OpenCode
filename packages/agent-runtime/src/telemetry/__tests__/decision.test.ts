@@ -182,6 +182,63 @@ describe('other ways to an end', () => {
     })
   })
 
+  describe('a person let the failed step go again', () => {
+    const YES = ruled(true, 'paid', 'The invoice is paid.')
+    const until = [started, ...readBy({}), done('found', { branch: 'otherwise' }), ...YES, booking]
+    const retried = (step: string): RunEvent => ({ type: 'step.retried', v: 1, step, person: 'otto', reason: 'Once more.' })
+    const fails = (step: string): RunEvent => ({ type: 'step.finished', v: 1, step, result: 'failed', output: null, problem: { code: 'x', message: 'x' }, observationIds: [] })
+    const over: RunEvent = { type: 'run.finished', v: 1, result: 'failed', output: null, problem: { code: 'x', message: 'x' }, costUsd: '0' }
+    const failed: RunEvent = { type: 'action.failed', v: 1, requestKey: 'book', attemptId: 'x', problem: { code: 'http_500', message: 'secret words' }, saw: null }
+    const reasons = (events: readonly RunEvent[], of?: AgentPackage) => recordOf(events, of).reasons.map((reason) => ('result' in reason ? `${reason.kind} ${reason.result}` : reason.kind))
+    const booked = [done('book', { id: 'R-1' }), end('booked', 'booked', 'You get 120.00 euros back.')]
+
+    test('what had failed and happened then is no reason; as long as it does not happen, it is one', () => {
+      expect(reasons([...until, failed, fails('book'), over])).toEqual(['rule', 'action failed'])
+      expect(reasons([...until, failed, fails('book'), over, retried('book'), fails('book'), over])).toEqual(['rule', 'action failed'])
+      const record = recordOf([...until, failed, fails('book'), over, retried('book'), ...booked])
+      expect(record.reasons.map(({ kind }) => kind)).toEqual(['rule'])
+      expect(record).toMatchObject({ decidedBy: 'rule', moreReasons: 0, decision: { result: 'booked' } })
+      expect(wordsOf(record)).not.toContain('This was tried and did not happen')
+    })
+
+    test('the last word of a person counts, and a yes stays when only the booking had failed', () => {
+      const refused: RunEvent = { type: 'action.refused', v: 1, requestKey: 'book', problem: { code: 'approval_refused', message: 'x' } }
+      const anew = { ...asked, approvalId: 'b' } as RunEvent
+      const no = [...until, asked, answered('refused', 'Too early.'), refused, fails('book'), over, retried('book@approval-1'), anew]
+      const yes = recordOf([...no, { ...answered('given', null), approvalId: 'b' } as RunEvent, ...booked])
+      expect(yes.reasons).toMatchObject([{ kind: 'rule' }, { kind: 'approval', result: 'given' }])
+      expect(yes).toMatchObject({ decidedBy: 'person', people: ['lea'] })
+      expect(reasons([...no, { ...answered('refused', 'No.'), approvalId: 'b' } as RunEvent])).toEqual(['rule', 'approval refused'])
+      expect(reasons([...until, asked, answered('given', null), anew, { ...answered('refused', 'It is another amount now.'), approvalId: 'b' } as RunEvent])).toEqual(['rule', 'approval refused'])
+      expect(reasons([...until, asked, answered('given', null), failed, fails('book'), over, retried('book'), ...booked])).toEqual(['rule', 'approval given'])
+    })
+
+    test('what was decided because of the failure decides nothing any more, in the same item only', () => {
+      const own = structuredClone(pkg)
+      const { steps } = own.workflows.refund!
+      const rule = steps.find(({ id }) => id === 'decide')!
+      const after = (id: string) => ({ steps: [{ ...rule, id }], then: 'stop' as const })
+      const read = steps.find(({ id }) => id === 'invoice')!
+      own.workflows.refund!.steps = [{ id: 'all', title: 'All', kind: 'each', items: '${input.list}', at_once: 1, max: 9, steps: [{ ...read, id: 'one', on_failure: after('of-one') }], on_failure: after('of-all') }, { ...rule, id: 'last' }] as never
+      own.workflows.refund!.on_failure = { steps: [{ ...rule, id: 'of-run' }, { id: 'stopped', title: 'Stopped', kind: 'end', result: 'stopped', state: 'failed' }] } as never
+      const rules = (...ids: string[]): RunEvent[] => ids.map((step) => ({ ...YES[0]!, step }) as RunEvent)
+      const before = [started, ...rules('of-one/1', 'of-one/2', 'of-all', 'of-run'), end('stopped', 'stopped', 'Not now.'), over]
+      expect(recordOf(before, own)).toMatchObject({ reasons: [{}, {}, {}, {}], decision: { result: 'stopped' } })
+      const record = recordOf([...before, retried('one/2'), ...rules('last')], own)
+      // the first item had gone on after its failure, and that counts
+      expect(record).toMatchObject({ reasons: [{ kind: 'rule' }, { kind: 'rule' }], decision: null, moreReasons: 0 })
+      expect(record.data).toEqual(recordOf([started, ...rules('of-one/1', 'last')], own).data)
+      // what stood before a failed step of the `on_failure` itself stays
+      expect(recordOf([...before, retried('of-one/2')], own).reasons).toHaveLength(2)
+    })
+
+    test('an agent begins anew, so what it was refused before is no reason', () => {
+      const own = [{ ...booking, requestKey: 'read-letter/book-refund/1', step: 'read-letter' }, { type: 'action.refused', v: 1, requestKey: 'read-letter/book-refund/1', problem: { code: 'x', message: 'x' } }] as RunEvent[]
+      expect(reasons([started, ...own, fails('read-letter'), over])).toEqual(['action refused'])
+      expect(reasons([started, ...own, fails('read-letter'), over, retried('read-letter/attempt-2@end'), ...readBy({})])).toEqual([])
+    })
+  })
+
   test('the run ends before anything is decided', () => {
     const record = recordOf([started])
     expect(record).toMatchObject({ decision: null, reasons: [], ai: [], decidedBy: 'steps' })

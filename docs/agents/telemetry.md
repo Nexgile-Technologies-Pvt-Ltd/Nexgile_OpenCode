@@ -148,6 +148,7 @@ The page of the run in the [Console](console.md) has a link to it. The first she
 - **Who can read it**: `operator`, `auditor`, and who has the role that the package names for the review (`decides_about.review.by`). An operator does not read one that rests on data that was read with the own access of a person ([the rule](database.md#who-reads-what-was-read)). Everybody else gets a no that is the same for every run.
 - **Nobody sends it out.** A person gives it to the person about whom was decided. The words of an approval and the values of the case stand in it, so read it before it leaves the house.
 - **It is only as clear as the package.** The person reads the `message` of the `end` step, the title and the description of the rule, the words of its output, the titles of the fields and of the steps, and `review.how`. Write these for somebody outside. The texts of the package stay in its own language, also on the German page.
+- **It says on what the decision rests**, and not everything that happened. When a person lets a failed step go again and it goes well, that it had failed is no reason any more, nor is what was decided because of that. When people are asked once more, their last word counts. The record of the run has all of it, and the second sheet keeps who took part.
 - **There is none** while the run goes on (409), after the personal data of the case was deleted, and when the files of the release are gone (404, with the reason).
 
 ## When a receiver is away
