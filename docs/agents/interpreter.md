@@ -62,7 +62,7 @@ In a test, the day is the one of its field `at`.
 
 Right before an action, the gateway [reads again](observations.md) what [the action rests on](observations.md#on-what-an-action-rests), which is all that decided about it. When something is different, nothing is written, and the run goes back:
 
-1. The step that read it is done once more. So is each step that took something else from it than it would get now, and the action. A condition that turns out otherwise takes the other branch, or the run ends at an `end` that it had passed before.
+1. The step that read it is done once more, also when it had failed after that and the run went on without it. So is each step that took something else from it than it would get now, and the action. A condition that turns out otherwise takes the other branch, or the run ends at an `end` that it had passed before.
 2. **Every other step keeps its result.** Nobody gets the same question twice, and an event is not waited for a second time. A question whose text has changed is asked again, and an approval is asked for again, because the first one was for the old data.
 3. What stands beside the action comes to its end before.
 
@@ -70,7 +70,7 @@ A person decides, and the step fails with `data_changed`, so that its `on_failur
 
 - The same action has sent the run back twice already, and the data has changed once more.
 - The run has changed something outside with the old data since it was read, or because of it, also behind an `end` or a `wait` that it would decide about otherwise now: an action, an agent that did one, or a run of a workflow that can do one. Going back could mean that the case says one thing and the business system another. This also happens when the first action changes the very record that the second one rests on. Read the record again between the two.
-- The data was read outside of the loop in which the action stands. An item or a round goes back to its own steps only, as do the steps of an `on_failure`.
+- The data was read outside of the loop in which the action stands, or in an earlier round of it. An item or a round goes back to its own steps only, as do the steps of an `on_failure`.
 - The data was read by the run that started this one. The action stands in a run of its own, which cannot go back into the other one: it fails with `data_changed`, and the step that started it with `run_failed`.
 
 When an operator lets the failed step go again, the run goes back in the first two cases, and may do so twice more.

@@ -41,6 +41,7 @@ class Maker {
   constructor(
     private readonly random: Random,
     private left: number,
+    private readonly doesMore = false,
   ) {}
 
   list(depth: number, most: number): JsonObject[] {
@@ -62,11 +63,13 @@ class Maker {
     this.left--
     const id = `s${++this.count}`
     const kinds = ['read', 'read', 'action', 'rule', 'ask', 'code', 'wait', 'event', 'workflow', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat', 'choose', 'parallel', 'each', 'repeat'] : []), ...(random.below(3) === 0 ? ['end'] : [])]
+    if (this.doesMore) kinds.push('read', 'read', 'action', 'action', 'action', 'action')
     const step: JsonObject = { id, title: id, ...this.kind(random.pick(kinds), depth, id) }
     const luck = random.below(10)
     if (luck === 0) step.when = '${input.no}'
     else if (luck === 1) step.when = '${input.yes}'
     else if (luck < 5 && before.length > 0) step.when = `${random.pick(['', 'not '])}is_missing(\${steps.${random.pick(before)}.output})`
+    else if (this.doesMore && step.kind !== 'end' && before.length > 0) step.when = `not is_missing(\${steps.${random.pick(before)}.output})`
     if (step.kind !== 'end' && random.below(3) > 0) {
       step.on_failure = random.pick([() => 'continue', () => 'stop', () => ({ steps: this.list(3, 2), then: random.pick(['stop', 'continue']) })])()
     }
@@ -111,6 +114,8 @@ export interface MakeOptions {
   /** About the most steps. */
   most?: number
   deadline?: string
+  /** More reads and actions, and most steps only if one before them has a result. So many actions rest on what was read. */
+  doesMore?: boolean
 }
 
 /** One workflow that the check of packages finds right, the same for the same seed. */
@@ -122,8 +127,8 @@ export function madeUpWorkflow(seed: number, options: MakeOptions = {}): MadeUp 
   }
 }
 
-function tried(seed: number, { most = 25, deadline = '30d' }: MakeOptions): MadeUp {
-  const maker = new Maker(randomFrom(seed), most)
+function tried(seed: number, { most = 25, deadline = '30d', doesMore }: MakeOptions): MadeUp {
+  const maker = new Maker(randomFrom(seed), most, doesMore)
   const steps = maker.list(0, 6)
   const file = { id: 'flow', title: 'Flow', time_zone: 'Europe/Berlin', case: { key: '${run.id}' }, triggers: [], input: INPUT_SCHEMA, deadline, steps, ...(seed % 3 === 0 && { on_failure: { steps: maker.list(3, 2) } }) }
   const read = WorkflowSchema.safeParse(file)
@@ -132,7 +137,7 @@ function tried(seed: number, { most = 25, deadline = '30d' }: MakeOptions): Made
 }
 
 /** The systems outside for this workflow. `nameOf` gives a run the name by which its fate is known: `run-flow`, and `run-flow>s5` for one that its step s5 started. */
-export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = runId => runId, of: FateOf = name => fateOf(seed, name)): { gateway: MemoryGateway; functions: Functions['call'] } {
+export function outsideOf({ seed }: MadeUp, nameOf: (runId: string) => string = placeOf, of: FateOf = name => fateOf(seed, name)): { gateway: MemoryGateway; functions: Functions['call'] } {
   const act = (runId: string, key: string) => {
     const fate = of(nameOf(runId) + key)
     if (fate !== 'done') throw new SystemSays(fate, fate)
@@ -153,11 +158,11 @@ export const worldOf = (made: MadeUp): MemoryWorkflows => new MemoryWorkflows(ma
 export const reactOf = ({ seed }: MadeUp) => async (workflows: MemoryWorkflows): Promise<boolean> => {
   const [question] = workflows.questions.open
   if (question) {
-    if (fateOf(seed, RUN + question.request.requestKey) !== 'done') await workflows.questions.giveUp(question.questionId)
+    if (fateOf(seed, RUN + placeOf(question.request.requestKey)) !== 'done') await workflows.questions.giveUp(question.questionId)
     else await workflows.questions.answer({ areaId: 'finance', questionId: question.questionId, person: 'lea', answer: { why: 'So.' } })
     return true
   }
-  const wait = workflows.waits.find(({ scope, step }) => fateOf(seed, scope.runId + step) === 'done')
+  const wait = workflows.waits.find(({ scope, step }) => fateOf(seed, scope.runId + placeOf(step)) === 'done')
   if (!wait) return false
   // It is heard once: until the step has gone on, another one of these waits may be told
   workflows.waits.splice(workflows.waits.indexOf(wait), 1)

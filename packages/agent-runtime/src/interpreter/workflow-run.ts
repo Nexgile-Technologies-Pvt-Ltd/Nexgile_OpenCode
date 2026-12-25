@@ -27,7 +27,7 @@ import { nextSteps, type Standing, stopThatCounts } from './next.ts'
 import { StepProblem } from './problems.ts'
 import { type DoneBefore, type InterpreterServices, type RunEnding, runSignal, type RunResult, type RunStart, type StepName, type Trial } from './services.ts'
 import {
-  asFailed, type Back, broughtBy, DATA_CHANGED, type Done, type Failed, forget, type Frame, hasActed, InsideFailed, isLoop, ITEM, layAside, leftOut, type ListEnd, newStretch, OVERDUE, type Overdue, type Read, readersOf, type StepEnd,
+  asFailed, type Back, broughtBy, DATA_CHANGED, type Done, type Failed, forget, type Frame, hasActed, InsideFailed, isLoop, ITEM, layAside, leftOut, type ListEnd, newStretch, OVERDUE, type Overdue, type Read, readBefore, readersOf, type StepEnd,
   listsSeenFrom, passedIn, putBack, stepsInside, takeUp, together, type Tries, type Work,
 } from './work.ts'
 
@@ -76,7 +76,7 @@ export class WorkflowRun {
   async all(): Promise<RunOutcome> {
     const { workflow, deadlineMs } = this.checked
     const deadline = new Date(Date.parse(this.start.startedAt) + deadlineMs)
-    const frame: Frame = { loops: [], items: [], steps: {}, rests: new Map(), passed: new Map(), because: this.start.rests?.because ?? [], deadline, stretch: newStretch(workflow.steps) }
+    const frame: Frame = { loops: [], items: [], steps: {}, rests: new Map(), passed: new Map(), because: this.start.rests?.because ?? [], deadline, stretch: newStretch(workflow.steps, readBefore(together(this.start.rests?.because ?? [], this.start.rests?.input ?? []))) }
     const notBegun = this.start.trial?.from ? await this.takeOver(this.start.trial.from, frame) : null
     let end = notBegun ?? (await this.stretch(frame))
     let output: Json = null
@@ -99,7 +99,7 @@ export class WorkflowRun {
     let last = end.kind === 'ended' ? end : null
     if ((end.kind === 'overdue' || end.kind === 'failed') && !notBegun && workflow.on_failure) {
       // How these steps go stands in the record. The run stays what it was: failed, or overdue
-      const after = await this.stretch({ ...frame, deadline: null, stretch: newStretch(workflow.on_failure.steps) })
+      const after = await this.stretch({ ...frame, deadline: null, stretch: newStretch(workflow.on_failure.steps, { stretch: frame.stretch, holder: '' }) })
       if (after.kind === 'ended') last = after
     }
     const result = end.kind === 'overdue' ? 'overdue' : end.kind === 'failed' || (end.kind === 'ended' && end.state === 'failed') ? 'failed' : 'done'
@@ -308,8 +308,10 @@ export class WorkflowRun {
         around.steps[step.id] = { output: done.output }
         around.rests.set(step.id, done.rests)
         // it could have failed with this input, and then the run would have ended
-        goesOn(together(done.passed ?? [], this.checked.canStopOnFailure(step) ? this.restsOfAll(step, work.frame) : []))
-        broughtBy(step.id, done.rests, stretch)
+        const cameBy = together(done.passed ?? [], this.checked.canStopOnFailure(step) ? this.restsOfAll(step, work.frame) : [])
+        goesOn(cameBy)
+        // Also what it read and does not hand on: what comes after rests on that too, when the run could have stopped in it
+        broughtBy(step.id, together(done.rests, cameBy), stretch)
         for (const id of done.rests) if (!this.seenBy.has(id)) this.seenBy.set(id, [step.id, ...around.items].join('/'))
         stretch.ended.set(step.id, 'finished')
         return { kind: 'finished' }
@@ -361,6 +363,8 @@ export class WorkflowRun {
     frame.rests.set(step.id, rests)
     leftOut([step], frame, rests)
     const { stretch } = frame
+    // It may have read something itself before it failed, and nothing that comes after can read that again
+    broughtBy(step.id, rests, stretch)
     const goesOn = (): StepEnd => {
       stretch.ended.set(step.id, 'finished')
       return { kind: 'finished' }

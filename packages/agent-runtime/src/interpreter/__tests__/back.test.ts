@@ -460,7 +460,7 @@ describe('runs that belong together', () => {
   const GIVES = (id: string) => `output: { amount: "${FROM(id)}" }`
   const start = async (shop: Shop, ...files: Array<[path: string, text: string]>) => {
     const workflows = new MemoryWorkflows(packageWith(...files), { gateway: shop.gateway })
-    return { workflows, run: await workflows.run('flow') }
+    return { workflows, run: await workflows.run('flow', {}, answers) }
   }
   const actionsOf = (shop: Shop) => shop.gateway.requests.filter(({ tool }) => tool.kind === 'action').map(({ scope, observationIds }) => [scope.runId, observationIds])
 
@@ -499,6 +499,16 @@ describe('runs that belong together', () => {
       expect(actionsOf(shop)).toEqual([[`${RUN}>pay${files.length === 1 ? '' : '>deeper'}`, ['observation-1']]])
       expect(ends(workflows)).toEqual(['invoice done', 'other done', 'pay failed run_failed'])
     })
+
+  test('nor does it ask a person the same question again: that would change nothing about what the other run has read', async () => {
+    const shop = new Shop([amount('A', '35.00')])
+    const sure = [ask('sure', 'Is ${input.amount} right?'), book('refund', '${input.amount}', 'A', `, when: "\${steps.sure.output.note} != 'no'"`)]
+    const { run, workflows } = await start(shop, workflowFile('flow', lines(read('invoice', 'A'), own('pay', 'inner', `, with: { amount: "${FROM('invoice')}" }`))), workflowFile('inner', lines(...sure)))
+    expect(run).toMatchObject({ result: 'failed', problem: { code: 'run_failed' } })
+    expect(workflows.record.of(`${RUN}>pay`, 'step.finished').map(({ step, result, problem }) => [step, result, problem?.code])).toEqual([['sure', 'done', undefined], ['refund', 'failed', 'data_changed']])
+    expect(workflows.questions.asked).toHaveLength(1)
+    expect(shop.booked).toEqual([])
+  })
 
   test('it acts with it when nothing has changed', async () => {
     const shop = new Shop([])
@@ -566,6 +576,32 @@ describe('loops and steps after a failure', () => {
     expect(ends(workflows)).toEqual(['invoice done', 'refund/1 failed data_changed', 'all failed items_failed'])
   })
 
+  test('data that was read in an earlier round: the round does not read its own data again in vain, but fails at once', async () => {
+    const shop = new Shop([amount('A', '35.00')])
+    shop.invoices.A!.status = 'open'
+    const loop = (inside: string[]) => `{ id: look, title: Look, kind: repeat, max: 3, until: "\${steps.invoice.output.status} == 'paid'", steps: [${[ask('which', 'Which invoice?'), read('invoice', '"${steps.which.output.note}"'), ...inside].join(', ')}], output: { id: "\${steps.which.output.note}" } }`
+    const which: React = async ({ questions }) => {
+      const [question] = questions.open
+      if (question) await questions.answer({ areaId: 'finance', questionId: question.questionId, person: 'lea', answer: { note: questions.asked.length % 2 === 1 ? 'A' : 'B' } })
+      return question !== undefined
+    }
+    const inside = make(shop, [loop([book('refund', '1.00', '"${steps.which.output.note}"', `, when: "\${steps.invoice.output.status} == 'paid'"`)])])
+    expect(await inside.run('flow', {}, which)).toMatchObject({ result: 'failed', problem: { code: 'data_changed', message: 'What the decision rests on has changed since it was read.' } })
+    expect(ends(inside)).toEqual(['which/1 done', 'invoice/1 done', 'refund/1 skipped', 'which/2 done', 'invoice/2 done', 'refund/2 failed data_changed', 'look failed inside_failed'])
+    expect(shop.booked).toEqual([])
+
+    // behind the loop, the loop as a whole is what has read it
+    const again = new Shop([amount('A', '30.00')])
+    again.invoices.A!.status = 'open'
+    const after = make(again, [loop([]), book('refund', '1.00', '"${steps.look.output.id}"')])
+    expect(await after.run('flow', {}, which)).toMatchObject({ result: 'done' })
+    expect(ends(after)).toEqual([
+      'which/1 done', 'invoice/1 done', 'which/2 done', 'invoice/2 done', 'look done', 'refund canceled data_changed',
+      'which/1/back-1 done', 'invoice/1/back-1 done', 'which/2/back-1 done', 'invoice/2/back-1 done', 'look/back-1 done', 'refund/back-1 done',
+    ])
+    expect(again.booked).toEqual([{ invoiceId: 'B', amount: '1.00' }])
+  })
+
   test('a loop that read is done again as a whole, when an action after it met a change', async () => {
     const shop = new Shop([amount('B', '35.00')])
     const each = `{ id: all, title: All, kind: each, items: "\${input.list}", at_once: 1, max: 5, steps: [${read('invoice', '"${item}"')}], output: { amount: "${FROM('invoice')}" } }`
@@ -574,6 +610,18 @@ describe('loops and steps after a failure', () => {
     expect(shop.booked).toEqual([{ invoiceId: 'A', amount: '1.00' }])
     expect(workflows.record.of(RUN, 'step.finished').find(({ step }) => step === 'all/back-1')!.output).toEqual([{ amount: '40.00' }, { amount: '35.00' }])
     expect(ends(workflows)).toEqual(['invoice/1 done', 'invoice/2 done', 'all done', 'refund canceled data_changed', 'invoice/1/back-1 done', 'invoice/2/back-1 done', 'all/back-1 done', 'refund/back-1 done'])
+  })
+
+  test('the same for a loop that hands nothing on: that no item had stopped the run is enough', async () => {
+    const shop = new Shop([invoices => (invoices.B!.status = 'open')])
+    const each = `{ id: all, title: All, kind: each, items: "\${input.list}", at_once: 1, max: 5, steps: [${read('invoice', '"${item}"')}, { id: stop, title: Stop, kind: end, result: over, when: "\${steps.invoice.output.status} == 'open'" }], output: {} }`
+    const workflows = make(shop, [each, ask('sure', 'Shall we?'), book('refund', '1.00', 'A', `, when: "\${steps.sure.output.note} != 'no'"`)])
+    expect(await workflows.run('flow', { list: ['A', 'B'] }, answers)).toMatchObject({ result: 'done', engine: { output: { end: { result: 'over' } } } })
+    expect(ends(workflows)).toEqual([
+      'invoice/1 done', 'stop/1 skipped', 'invoice/2 done', 'stop/2 skipped', 'all done', 'sure done', 'refund canceled data_changed',
+      'invoice/1/back-1 done', 'stop/1/back-1 skipped', 'invoice/2/back-1 done', 'stop/2/back-1 done', 'all/back-1 done',
+    ])
+    expect(shop.booked).toEqual([])
   })
 
   test('steps after a failure go back among themselves, and the step that failed is not tried again', async () => {
@@ -594,6 +642,39 @@ describe('loops and steps after a failure', () => {
     expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
     expect(ends(workflows)).toEqual(['lost failed closed', 'invoice done', 'refund canceled data_changed', 'lost/back-1 failed closed', 'invoice/back-1 done', 'refund/back-1 done'])
     expect(shop.booked).toEqual([{ invoiceId: 'A', amount: '35.00' }])
+  })
+
+  test('what a step had read itself before it failed: its "on_failure" cannot read that again, so it fails at once, and nobody gets the same question twice', async () => {
+    const shop = new Shop([null, null, amount('B', '35.00')])
+    shop.closed.add('B')
+    const each = `{ id: all, title: All, kind: each, items: "\${input.list}", at_once: 1, max: 5, steps: [${read('invoice', '"${item}"')}, ${book('refund', FROM('invoice'), '"${item}"')}], output: {}, on_failure: { steps: [${ask('what', 'What now?')}, ${book('repair', '1.00', 'C')}], then: continue } }`
+    const workflows = make(shop, [each])
+    expect(await workflows.run('flow', { list: ['A', 'B'] }, answers)).toMatchObject({ result: 'failed' })
+    expect(ends(workflows)).toEqual(['invoice/1 done', 'refund/1 done', 'invoice/2 done', 'refund/2 failed closed', 'all failed items_failed', 'what done', 'repair failed data_changed'])
+    expect(workflows.record.of(RUN, 'step.finished').at(-1)!.problem!.message).toBe('What the decision rests on has changed since it was read.')
+    expect(workflows.questions.asked).toHaveLength(1)
+  })
+
+  test('what a step before the failure had read: the "on_failure" of the workflow does not ask twice either', async () => {
+    const shop = new Shop([null, amount('A', '35.00')])
+    shop.closed.add('B')
+    const workflows = make(shop, [read('invoice', 'A'), book('refund', '1.00', 'B')], `on_failure: { steps: [${ask('what', `Is ${FROM('invoice')} right?`)}, ${book('repair', FROM('invoice'), 'C')}] }`)
+    expect(await workflows.run('flow', {}, answers)).toMatchObject({ result: 'failed', problem: { code: 'closed' } })
+    expect(ends(workflows)).toEqual(['invoice done', 'refund failed closed', 'what done', 'repair failed data_changed'])
+    expect(workflows.questions.asked).toHaveLength(1)
+    expect(shop.booked).toEqual([])
+  })
+
+  test('the same in the steps that come after it: the run goes back to the step that failed, and not to the first one behind it', async () => {
+    const shop = new Shop([invoices => (invoices.A!.status = 'paid')])
+    shop.invoices.A!.status = 'open'
+    const look = `{ id: look, title: Look, kind: repeat, max: 1, until: "\${steps.invoice.output.status} == 'paid'", steps: [${read('invoice', 'A')}], output: { ok: true }, on_failure: continue }`
+    const isOpen = ', when: "is_missing(${steps.look.output.ok})"'
+    const workflows = make(shop, [look, ask('what', 'What now?').replace(', to:', `${isOpen}, to:`), book('repair', '1.00', 'C', isOpen)])
+    expect(await workflows.run('flow', {}, answers)).toMatchObject({ result: 'done' })
+    expect(ends(workflows)).toEqual(['invoice/1 done', 'look failed max_reached', 'what done', 'repair canceled data_changed', 'invoice/1/back-1 done', 'look/back-1 done', 'what/back-1 skipped', 'repair/back-1 skipped'])
+    expect(workflows.questions.asked).toHaveLength(1)
+    expect(shop.booked).toEqual([])
   })
 })
 

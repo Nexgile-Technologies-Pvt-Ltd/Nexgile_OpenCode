@@ -20,7 +20,7 @@ import { stopThatCounts } from './next.ts'
 import { placeOf, StepProblem } from './problems.ts'
 import { eventSignal, goOnSignal, runSignal } from './services.ts'
 import {
-  type Back, type Done, type Failed, type Frame, hasActed, InsideFailed, ITEM, leftOut, type ListEnd, newStretch, OVERDUE, passedIn, type Read, together, type Tries,
+  type Back, broughtBy, type Done, type Failed, type Frame, hasActed, InsideFailed, ITEM, leftOut, type ListEnd, newStretch, OVERDUE, passedIn, type Read, together, type Tries,
   type Work,
 } from './work.ts'
 import { lookedAtEvent } from './told-event.ts'
@@ -592,6 +592,8 @@ async function repeat(run: WorkflowRun, work: Work<RepeatStep>): Promise<Done> {
     const went = together(until.rests, passedIn(step.steps, inside))
     if (!until.value) {
       before = went
+      // for the rounds after it this was read outside: they cannot read it again
+      broughtBy(step.id, went, frame.stretch)
       continue
     }
     const output = run.value(run.checked.partOf('value', step, 'output'), { ...inside, because: together(inside.because, until.rests) })

@@ -80,7 +80,7 @@ limit: { max: none, reason: It moves no money. }
 approval: { when: never, reason: Purchasing changes it back in Ledgerly. }
 depends_on: [paymentTermsDays, status]
 ${ENTRY}`,
-  'policies/suppliers.cedar': ['terms', 'terms-if-active', 'terms-twice', 'look-at-supplier', 'terms-by-others', 'change-it', 'reads-twice', 'reads-on', 'reads-if-active', 'ends-if-blocked', 'asks-first'].flatMap((workflow) => ['change-terms', 'get-supplier'].map((action) => `permit (principal == Workflow::"${workflow}", action == Action::"${action}", resource);\n`)).join(''),
+  'policies/suppliers.cedar': ['terms', 'terms-if-active', 'terms-twice', 'look-at-supplier', 'terms-by-others', 'change-it', 'reads-twice', 'reads-on', 'reads-if-active', 'ends-if-blocked', 'asks-first', 'gives-up-looking'].flatMap((workflow) => ['change-terms', 'get-supplier'].map((action) => `permit (principal == Workflow::"${workflow}", action == Action::"${action}", resource);\n`)).join(''),
   'workflows/terms-twice.yaml': `id: terms-twice
 title: Change twice when a supplier is paid
 time_zone: Europe/Berlin
@@ -110,6 +110,10 @@ deadline: 1d
   ...ofItsOwn('asks-first', `${LOOK_FIRST}
   - { id: person, title: Ask about it, kind: ask, to: role:finance-head, question: "It is \${steps.first.output.status}. Change it?", form: [{ id: note, label: Why?, kind: text, required: true, max_length: 1000 }], deadline: 48h, stand_in: role:finance-lead }
   - ${changeWhen("${steps.person.output.note} == 'So.'")}`),
+  // the step that read has failed, and the others are there for that
+  ...ofItsOwn('gives-up-looking', `{ id: look, title: Look until somebody has done it, kind: repeat, max: 1, until: "\${steps.first.output.paymentTermsDays} == \${input.days}", steps: [${LOOK_FIRST}], output: { isDone: true }, on_failure: continue }
+  - { id: person, title: Nobody has done it, kind: ask, when: "is_missing(\${steps.look.output.isDone})", to: role:finance-head, question: "Nobody has done it. Shall we?", form: [{ id: note, label: Why?, kind: text, required: true, max_length: 1000 }], deadline: 48h, stand_in: role:finance-lead }
+  - ${changeWhen('is_missing(${steps.look.output.isDone})')}`),
   // runs that belong together, two deep in each direction: the one that reads is not the one that writes
   ...ofItsOwn('look-at-supplier', '{ id: supplier, title: Look at the supplier, kind: read, read: get-supplier, with: { supplierId: "${input.supplierId}" } }', 'output: { status: "${steps.supplier.output.status}" }'),
   ...ofItsOwn('look-deeper', '{ id: deeper, title: Look, kind: workflow, workflow: look-at-supplier, with: { supplierId: "${input.supplierId}", days: "${input.days}" } }', 'output: { status: "${steps.deeper.output.status}" }'),
@@ -540,6 +544,21 @@ describe('a whole run that meets an overlap goes back to the step that read', ()
     await comesTo(runId, 'done')
     expect(await endsOf(runId)).toEqual(['first done', 'person done', 'change canceled data_changed', 'first/back-1 done', 'person/back-1 done', 'change/back-1 done'])
     expect(state().suppliers.find((one) => one.id === id)).toMatchObject({ paymentTermsDays: 60 })
+    await recordIsWhole(runId)
+  })
+
+  test('a loop had looked and given up, and while a person thinks about that, somebody does it: the loop looks again, nobody is asked twice, and nothing is written', async () => {
+    const { id } = await newSupplier()
+    beforeRead = async (time) => time === 2 && supplier(id, { paymentTermsDays: 60, status: 'blocked' })
+    const runId = await start(id, 'gives-up-looking')
+    await headAnswers('Nobody has done it')
+    await comesTo(runId, 'done')
+    expect(await endsOf(runId)).toEqual([
+      'first/1 done', 'look failed max_reached', 'person done', 'change canceled data_changed',
+      'first/1/back-1 done', 'look/back-1 done', 'person/back-1 skipped', 'change/back-1 skipped',
+    ])
+    expect(calls.map(({ method }) => method)).toEqual(['GET', 'GET', 'GET'])
+    expect(state().suppliers.find((one) => one.id === id)).toMatchObject({ paymentTermsDays: 60, status: 'blocked' })
     await recordIsWhole(runId)
   })
 

@@ -33,7 +33,7 @@ export interface Frame {
  */
 export interface Stretch {
   steps: readonly Step[]
-  /** The stretch around it, and its step that holds this one. Null: the whole workflow, or what it does after a failure. */
+  /** The stretch around it, and its step that holds this one. For the whole workflow, what the runs above have read. */
   outer: { stretch: Stretch; holder: string } | null
   /** By the number of an observation: the step in here that brought it. */
   readBy: Map<string, string>
@@ -60,6 +60,8 @@ export interface KeptStep {
 export const newStretch = (steps: readonly Step[], outer: Stretch['outer'] = null): Stretch => ({
   steps, outer, readBy: new Map(), ended: new Map(), acted: new Set(), kept: new Map(), back: new Set(), allowed: new Set(), retries: 0,
 })
+/** Around a stretch whose steps can rest on this and never read it again. */
+export const readBefore = (observations: Iterable<string>): NonNullable<Stretch['outer']> => ({ stretch: { ...newStretch([]), readBy: new Map([...observations].map(id => [id, ''])) }, holder: '' })
 export const ITEM = ''
 /** The code of a failure for the reason that data had changed since it was read. */
 export const DATA_CHANGED = 'data_changed'

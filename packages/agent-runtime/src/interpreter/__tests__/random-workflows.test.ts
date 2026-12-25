@@ -1,10 +1,11 @@
 /** Thousands of made-up workflows: each comes to its known end, in the right order, and a stop of the process changes nothing. */
 import { describe, expect, test } from 'bun:test'
 import { listsInside, type Step } from '@nexgile/agent-spec/schema'
-import type { JsonObject, RunEvent } from '../../contracts/index.ts'
+import type { ActionGateway, JsonObject, RunEvent } from '../../contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows } from '../../testing/index.ts'
 import { flow } from './made-up.ts'
-import { expected, type MadeUp, madeUpWorkflow, reactOf, RUN, start, worldOf } from './random-workflows.ts'
+import { randomFrom } from './random.ts'
+import { expected, type Fate, type FateOf, fateOf, type MadeUp, madeUpWorkflow, outsideOf, placeOf, reactOf, RUN, start, worldOf } from './random-workflows.ts'
 
 const SEEDS = Array.from({ length: 1_000 }, (_, seed) => seed)
 
@@ -97,6 +98,98 @@ test('with a deadline in the middle, each comes to a known end all the same, and
   }
   expect([...results].sort()).toEqual(['done', 'failed', 'overdue'])
 }, 30_000)
+
+/**
+ * The same world, in which other people change what a run has read: up to twice for each action, the gateway finds something new. What is read
+ * again is then there in half of all cases, whatever it was before. `of`: what each step met the last time. `inVain`: the actions that came
+ * back although the run had not gone back to the step, or to the loop, that had read what had changed. Such an action would be done on old data,
+ * or be refused for ever.
+ */
+function worldThatChanges(made: MadeUp) {
+  const { seed } = made
+  const met = new Map<string, Fate>()
+  const of: FateOf = name => met.get(name) ?? fateOf(seed, name)
+  const outside = outsideOf(made, placeOf, of)
+  const luck = (key: string, below: number) => randomFrom(seed ^ Bun.hash.crc32(key)).below(below)
+  /** By step: the one of the workflow itself in which it stands. */
+  const top = new Map<string, string>()
+  const under = (step: Step, holder: string): void => {
+    top.set(step.id, holder)
+    for (const { steps } of listsInside(step)) for (const one of steps) under(one, holder)
+  }
+  for (const step of [...made.workflow.steps, ...(made.workflow.on_failure?.steps ?? [])]) under(step, step.id)
+  const topOf = (key: string) => top.get(/s\d+/.exec(key)![0])!
+  /** By the number of an observation: in which step it was read. */
+  const readIn = new Map<string, string>()
+  const changed = new Set<string>()
+  const times = new Map<string, number>()
+  /** By action: the steps of which at least one has to read again. */
+  const open = new Map<string, Set<string>>()
+  const inVain: string[] = []
+  const gateway: ActionGateway = {
+    act: async (request, signal) => {
+      const { scope, requestKey, observationIds, tool } = request
+      const key = scope.runId + requestKey
+      const place = placeOf(key)
+      if (tool.kind === 'read') {
+        if (place !== key) met.set(place, luck(key, 2) === 0 ? 'done' : 'refused')
+        for (const [action, steps] of open) if (steps.has(topOf(key))) open.delete(action)
+        const answer = await outside.gateway.act(request, signal)
+        if (answer.kind === 'done') readIn.set(answer.receipt, topOf(key))
+        return answer
+      }
+      if (open.has(place)) inVain.push(key)
+      const before = times.get(place) ?? 0
+      if (observationIds.length > 0 && before < 2 && luck(`${key} changed`, 3) > 0) {
+        times.set(place, before + 1)
+        for (const [at, id] of observationIds.entries()) if (at === 0 || luck(`${key} ${id}`, 2) === 0) changed.add(id)
+      }
+      const old = observationIds.filter(id => changed.has(id))
+      if (old.length === 0) return outside.gateway.act(request, signal)
+      open.set(place, new Set(old.map(id => readIn.get(id)!)))
+      return { kind: 'refused', code: 'data_changed', message: 'It has changed.', changed: old }
+    },
+  }
+  return { workflows: new MemoryWorkflows(made.pkg, { ...outside, gateway }), of, inVain }
+}
+
+test('where the data changes under a run, it reads again, and each step ends as the data of today asks for', async () => {
+  let same = 0
+  let wentBack = 0
+  let others = 0
+  for (const seed of SEEDS) {
+    const made = madeUpWorkflow(20_000 + seed, { doesMore: true })
+    const { workflows, of, inVain } = worldThatChanges(made)
+    const { run } = await play(made, workflows)
+    const last = new Map<string, { round: number; state: string }>()
+    for (const [key, state] of Object.entries(workflows.journal.stepsOf(RUN))) {
+      expect({ seed, key, isOver: state !== 'running' && state !== 'waiting' }).toEqual({ seed, key, isOver: true })
+      const round = Number(/\/back-(\d+)$/.exec(key)?.[1] ?? 0)
+      if (round >= (last.get(placeOf(key))?.round ?? 0)) last.set(placeOf(key), { round, state })
+    }
+    expect({ seed, inVain }).toEqual({ seed, inVain: [] })
+    // Rightly another end: the run had changed something with what it would read again, or something beside the action ended the list first
+    const ends = workflows.record.of(RUN, 'step.finished')
+    const isStale = ends.some(({ result, problem }) => result === 'failed' && problem?.code === 'data_changed') || run.problem?.code === 'data_changed'
+    const isCutOff = ends.some(({ step, result, problem }, at) => {
+      if (result !== 'canceled') return false
+      const again = (problem!.details as { readAgain: string[] }).readAgain.map(id => placeOf(step).replace(/^[^/]+/, id))
+      return !ends.slice(at).some(({ step: later }) => later !== placeOf(later) && again.includes(placeOf(later)))
+    })
+    if (isStale || isCutOff) continue
+    same++
+    const isBack = [...last.values()].some(({ round }) => round > 0)
+    const right = expected(made, of)
+    if (isBack) wentBack++
+    if (!Bun.deepEquals(right, expected(made))) others++
+    // A step that was only done before the run went back, and that nothing asks for today, is no end that counts
+    const steps = Object.fromEntries([...last].flatMap(([place, { state }]) => (isBack && !(place in right.steps) ? [] : [[place, state]])))
+    expect({ seed, result: run.result, steps }).toEqual({ seed, ...right })
+  }
+  expect(same).toBeGreaterThan(900)
+  expect(wentBack).toBeGreaterThan(20)
+  expect(others).toBeGreaterThan(10)
+}, 60_000)
 
 describe('100 made-up workflows with a stop after every single step', () => {
   test.each([1, 2, 3, 4, 5])('the same result and the same events as without a stop (group %i)', async group => {
