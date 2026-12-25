@@ -395,7 +395,7 @@ export interface ApiRoutes {
       endsAt: string
     }
   }
-  /** What a new key can be for: the connections of the kind `worker` with the functions that the active packages call and the settings name, and the agents of the active packages with the workflows in which they work. */
+  /** What a new key can be for: the connections of the kind `worker` with the functions that the active packages call and the settings name, and the agents of the active packages with the workflows in which they work and those of their tools that the open door does not give, because they need a person. */
   'access_keys.choices': {
     params: {
       area: string
@@ -420,6 +420,11 @@ export interface ApiRoutes {
         agent: string
         title: string
         workflows: Array<{
+          id: string
+          title: string
+        }>
+        forPerson: Array<{
+          kind: "read" | "action"
           id: string
           title: string
         }>

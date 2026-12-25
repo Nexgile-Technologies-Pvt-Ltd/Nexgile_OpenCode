@@ -190,9 +190,10 @@ function ForWorker({ choices: { workers }, draft, change, errorOf }: PartProps) 
 
 /** Which agent of another kit, and the workflow whose cases it works on. */
 function ForAgent({ choices: { agents }, draft, change, errorOf }: PartProps) {
-  const { t } = useTexts()
+  const { t, language } = useTexts()
   if (agents.length === 0) return <NothingToChoose field="agent" text={t('keys.agent.none')} isWrong={errorOf('agent') !== null} />
-  const workflows = agents.find((one) => nameOfAgent(one) === draft.agent)?.workflows ?? []
+  const { workflows, forPerson } = agents.find((one) => nameOfAgent(one) === draft.agent) ?? { workflows: [], forPerson: [] }
+  const left = new Intl.ListFormat(language).format(forPerson.map(({ title }) => t('runs.quoted', { text: visible(title) })))
   const choose = (name: string): void => {
     const found = agents.find((one) => nameOfAgent(one) === name)?.workflows ?? []
     change({ agent: name, workflow: found.length === 1 ? found[0]!.id : '' })
@@ -211,6 +212,13 @@ function ForAgent({ choices: { agents }, draft, change, errorOf }: PartProps) {
           </select>
         )}
       </Field>
+      <div role="status" className="empty:hidden">
+        {left !== '' && (
+          <Notice>
+            <p className="break-words">{t('keys.agent.forPerson', { titles: left })}</p>
+          </Notice>
+        )}
+      </div>
       {workflows.length > 0 && (
         <Field field="workflow" label={t('keys.workflow')} hint={t('keys.workflow.more')} error={errorOf('workflow')}>
           {(shared) => (

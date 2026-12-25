@@ -5,9 +5,9 @@ const NOW = new Date(2026, 11, 25, 15, 30)
 const CHOICES: KeyChoices = {
   workers: [{ connection: 'prices', functions: [{ name: 'computeTax', usedBy: [], secrets: [] }] }],
   agents: [
-    { package: 'refunds', packageTitle: 'Refunds', agent: 'clerk', title: 'Clerk', workflows: [{ id: 'by-clerk', title: 'By the clerk' }, { id: 'late', title: 'Late ones' }] },
+    { package: 'refunds', packageTitle: 'Refunds', agent: 'clerk', title: 'Clerk', workflows: [{ id: 'by-clerk', title: 'By the clerk' }, { id: 'late', title: 'Late ones' }], forPerson: [] },
     // the same id in another package is another agent
-    { package: 'claims', packageTitle: 'Claims', agent: 'clerk', title: 'Clerk', workflows: [{ id: 'claims', title: 'Claims' }] },
+    { package: 'claims', packageTitle: 'Claims', agent: 'clerk', title: 'Clerk', workflows: [{ id: 'claims', title: 'Claims' }], forPerson: [] },
   ],
 }
 const draft = (more: Partial<KeyDraft> = {}): KeyDraft => ({ ...emptyDraft(NOW), name: 'Build server', role: 'operator', ...more })

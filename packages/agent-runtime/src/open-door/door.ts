@@ -7,6 +7,7 @@
  *
  * This file knows nothing about MCP. `./mcp.ts` puts it behind an MCP server.
  */
+import { toolNeedsPerson } from '@nexgile/agent-spec/changes'
 import { parseExpression } from '@nexgile/agent-spec/expr'
 import { jsonSchemaOf, whyNotInUse, type Action, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
 import { toolNames } from '../agent-step/index.ts'
@@ -177,8 +178,8 @@ export class OpenDoor {
   constructor(private readonly parts: DoorParts) {}
 
   /**
-   * What this agent may use now: the reads and actions that its file names and that are approved and hold today. An agent that only reads
-   * gets no action. Empty when it has no door any more.
+   * What this agent may use now: the reads and actions that its file names, that are approved and hold today, and that need no person for
+   * whom they are done. An agent that only reads gets no action. Empty when it has no door any more.
    *
    * `caseId`: the case that the program around the agent named. While a run of it is open, the tools are those of the release of that
    * run, with their fields of then: the gateway checks each call of the case by that release. What the active release does not name for
@@ -299,10 +300,11 @@ function toolsOf(agent: OutsideAgent, { active, own }: { active: DoorRelease; ow
   return tools.filter(({ ref }) => still.has(`${ref.kind}:${ref.id}`))
 }
 
-function toolsIn(agent: OutsideAgent, { pkg, today }: DoorRelease): DoorTool[] {
-  const file = Object.hasOwn(pkg.agents, agent.agentId) ? pkg.agents[agent.agentId] : undefined
+/** The reads and actions that the file of the agent names. An agent that only reads gets no action. */
+function namedFor(pkg: AgentPackage, agentId: string): Array<{ ref: ToolRef; entry: Read | Action }> {
+  const file = Object.hasOwn(pkg.agents, agentId) ? pkg.agents[agentId] : undefined
   if (!file) return []
-  const named: Array<{ ref: ToolRef; entry: Read | Action }> = []
+  const named: ReturnType<typeof namedFor> = []
   for (const tool of file.tools) {
     const [kind, id] = [tool.slice(0, tool.indexOf(':')), tool.slice(tool.indexOf(':') + 1)]
     // a rule is decided inside the Runtime and reaches no business system: it is no tool of the door
@@ -310,12 +312,24 @@ function toolsIn(agent: OutsideAgent, { pkg, today }: DoorRelease): DoorTool[] {
     if (kind === 'action' && file.mode !== 'act') continue
     const entries: Record<string, Read | Action> = kind === 'read' ? pkg.reads : pkg.actions
     const entry = Object.hasOwn(entries, id) ? entries[id] : undefined
-    if (!entry || whyNotInUse(entry, today) !== null) continue
-    named.push({ ref: { kind, id }, entry })
+    if (entry) named.push({ ref: { kind, id }, entry })
   }
+  return named
+}
+
+/**
+ * The tools that an agent of the Runtime can use for a person, and that this agent never gets through the door: nobody stands behind its
+ * calls, so the gateway would refuse each one.
+ */
+export const toolsForPerson = (pkg: AgentPackage, agentId: string): Array<{ kind: ToolRef['kind']; id: string; title: string }> =>
+  namedFor(pkg, agentId).filter(({ ref }) => toolNeedsPerson(pkg, ref)).map(({ ref, entry }) => ({ ...ref, title: entry.title }))
+
+function toolsIn(agent: OutsideAgent, { pkg, today }: DoorRelease): DoorTool[] {
+  const named = namedFor(pkg, agent.agentId).filter(({ entry }) => whyNotInUse(entry, today) === null)
   // the same names as for an agent of the Runtime: the vendors of models take them
   const names = toolNames(named.map(({ ref }) => `${ref.kind}:${ref.id}`))
-  return named.map(({ ref, entry }) => ({
+  // a tool that is left out keeps its name, so no other one is called by it
+  return named.filter(({ ref }) => !toolNeedsPerson(pkg, ref)).map(({ ref, entry }) => ({
     name: names.get(`${ref.kind}:${ref.id}`)!,
     ref,
     title: entry.title,

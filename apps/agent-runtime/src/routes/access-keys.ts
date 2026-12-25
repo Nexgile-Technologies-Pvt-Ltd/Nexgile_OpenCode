@@ -74,7 +74,7 @@ export const accessKeyRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/access-keys/choices',
     who: { kind: 'roles', roles: ['administrator'], people: true },
-    summary: 'What a new key can be for: the connections of the kind `worker` with the functions that the active packages call and the settings name, and the agents of the active packages with the workflows in which they work.',
+    summary: 'What a new key can be for: the connections of the kind `worker` with the functions that the active packages call and the settings name, and the agents of the active packages with the workflows in which they work and those of their tools that the open door does not give, because they need a person.',
     answer: z.object({
       workers: z.array(
         z.object({
@@ -83,7 +83,7 @@ export const accessKeyRoutes = [
           functions: z.array(z.object({ name: z.string(), usedBy: z.array(z.object({ package: z.string(), title: z.string() })), /** The names of the secrets that it gets, never a value. */ secrets: z.array(z.string()) })),
         }),
       ),
-      agents: z.array(z.object({ package: z.string(), packageTitle: z.string(), agent: z.string(), title: z.string(), workflows: z.array(z.object({ id: Id, title: z.string() })) })),
+      agents: z.array(z.object({ package: z.string(), packageTitle: z.string(), agent: z.string(), title: z.string(), workflows: z.array(z.object({ id: Id, title: z.string() })), /** Its tools that need a person: through the open door it does not get them. */ forPerson: z.array(z.object({ kind: z.enum(['read', 'action']), id: Id, title: z.string() })) })),
     }),
     handle: ({ runtime, area }) => choicesForKeys(runtime, area),
   }),

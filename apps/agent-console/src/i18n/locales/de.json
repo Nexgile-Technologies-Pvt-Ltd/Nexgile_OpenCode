@@ -1127,6 +1127,7 @@
   "inbox.why.takenBack": "Ein Mensch muss entscheiden, ob das noch einmal geschieht, weil es schon einmal zurückgenommen wurde.",
   "inbox.why.when": "Das gilt, wenn:",
   "keys.agent": "Welcher Agent?",
+  "keys.agent.forPerson": "Diese seiner Werkzeuge bekommt der Agent nicht: {{titles}}. Sie brauchen eine Person, für die sie benutzt werden, und ein Agent eines anderen Kits arbeitet für niemanden.",
   "keys.agent.more": "Ein Agent eines aktiven Pakets. Das Programm liest und handelt als dieser Agent.",
   "keys.agent.none": "Kein aktives Paket dieses Bereichs hat einen Agenten, der in einem Workflow arbeitet. Installieren und aktivieren Sie zuerst sein Paket.",
   "keys.agent.of": "{{agent}} · {{package}}",

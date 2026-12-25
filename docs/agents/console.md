@@ -222,7 +222,7 @@ Both lists have 50 at a time. An area with more has a search above each: for peo
 | Role | The page also asks for |
 | --- | --- |
 | **Action worker** ([workers.md](workers.md#let-it-in)) | The connection, and the functions that the worker may offer. The page lists those that the active packages call and those that the settings name, with the secrets that each one gets. Others are written, one in each line |
-| **Agent of another kit** ([open-door.md](open-door.md#set-it-up)) | The agent of an active package, and the workflow whose cases it works on |
+| **Agent of another kit** ([open-door.md](open-door.md#set-it-up)) | The agent of an active package, and the workflow whose cases it works on. When some tools of the agent need a person for whom they are used, the page names them: such an agent [does not get them](open-door.md#what-this-level-does-not-give) |
 
 **The key is shown once**, until the administrator says that they have kept it. It is not in the list, not in the address and not in the storage of the browser. When no answer came, nobody has seen the key: the page says whether it was made, and then it is taken back.
 

@@ -155,6 +155,22 @@ test('the key of an agent of another kit names the agent and its workflow, and o
   expect([tools.status, await tools.text()]).toEqual([200, expect.stringContaining('book-refund')])
 })
 
+test('the form names the tools of an agent that need a person, before the key is made (#1607)', async ({ context, bench }) => {
+  await bench.tell('bookings', { area: 'dock' })
+  await bench.tell('bookings', { area: 'dock', name: 'own-limits', title: 'Limits for each person', limit: '{ count_of: actions, max: 3, per: day, for: person }' })
+  const page = await open(bench, context, 'dock')
+  await keys(page).getByRole('button', { name: 'Make an access key' }).click()
+  await form(page).getByRole('radio', { name: 'Agent of another kit' }).check()
+  const left = form(page).getByText('The agent does not get these of its tools: “Book a refund”.')
+  await form(page).getByLabel('Which agent?').selectOption({ label: 'Books refunds · Limits for each person' })
+  await expect(left).toBeVisible()
+  await expectAccessible(page)
+  // the same agent of the package without such a limit gets all of them
+  await form(page).getByLabel('Which agent?').selectOption({ label: 'Books refunds · Bookings' })
+  await expect(form(page).getByLabel('For which workflow?')).toBeVisible()
+  await expect(left).toBeHidden()
+})
+
 test('nobody but an administrator gets the buttons, and an area without packages has no agent to choose', async ({ context, browser, bench }) => {
   const page = await open(bench, context, 'logistics')
   await keys(page).getByRole('button', { name: 'Make an access key' }).click()

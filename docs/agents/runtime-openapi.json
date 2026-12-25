@@ -3262,7 +3262,7 @@
     "/api/v1/areas/{area}/access-keys/choices": {
       "get": {
         "operationId": "access_keys.choices",
-        "summary": "What a new key can be for: the connections of the kind `worker` with the functions that the active packages call and the settings name, and the agents of the active packages with the workflows in which they work.",
+        "summary": "What a new key can be for: the connections of the kind `worker` with the functions that the active packages call and the settings name, and the agents of the active packages with the workflows in which they work and those of their tools that the open door does not give, because they need a person.",
         "description": "Needs the role administrator in the area. Not with an access key.",
         "parameters": [
           {
@@ -3378,6 +3378,36 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          "forPerson": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "read",
+                                    "action"
+                                  ]
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                },
+                                "title": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "id",
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
@@ -3385,7 +3415,8 @@
                           "packageTitle",
                           "agent",
                           "title",
-                          "workflows"
+                          "workflows",
+                          "forPerson"
                         ],
                         "additionalProperties": false
                       }

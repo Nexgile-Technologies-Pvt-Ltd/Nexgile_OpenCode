@@ -1127,6 +1127,7 @@
   "inbox.why.takenBack": "A person has to say whether this is done once more, because it was taken back before.",
   "inbox.why.when": "It does so when:",
   "keys.agent": "Which agent?",
+  "keys.agent.forPerson": "The agent does not get these of its tools: {{titles}}. They need a person for whom they are used, and an agent of another kit works for nobody.",
   "keys.agent.more": "An agent of an active package. Its program reads and acts as this agent.",
   "keys.agent.none": "No active package of this area has an agent that works in a workflow. Install and activate its package first.",
   "keys.agent.of": "{{agent}} · {{package}}",

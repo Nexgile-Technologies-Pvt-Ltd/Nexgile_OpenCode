@@ -1,8 +1,8 @@
 /** The open door (ADK-7), in front of the gateway double: what an agent of another kit sees, and what becomes of its calls. */
-import { jsonSchemaOf } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, jsonSchemaOf } from '@nexgile/agent-spec/schema'
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/client/validators/ajv'
 import { describe, expect, test } from 'bun:test'
-import { isCaseId, MAY_HAVE_HAPPENED, MOST_CASE_ID, NEEDS_CASE, requestKeysOf, type DoorAnswer, type OutsideAgent } from '../door.ts'
+import { isCaseId, MAY_HAVE_HAPPENED, MOST_CASE_ID, NEEDS_CASE, requestKeysOf, toolsForPerson, type DoorAnswer, type OutsideAgent } from '../door.ts'
 import { CLERK, DIGEST, examplePackage, keyed, NOT_CHECKED, packageIn, refund, world } from './world.ts'
 
 const UNKNOWN = 'Nobody can say yet whether this happened. A person looks at it. Do not ask for it in another way. Ask for the same again later to hear how it ended: nothing is sent a second time.'
@@ -74,6 +74,47 @@ describe('what an outside agent sees', () => {
       w.pkg.actions['book-refund']!.valid = valid
       expect((await w.door.tools(CLERK)).length).toBe(2)
     }
+  })
+
+  test('no tool that needs a person for whom it is used, and a call of one does nothing (#1607)', async () => {
+    const CHANGES: Array<[string, (pkg: AgentPackage) => void, string[]]> = [
+      ['the read, with which the action is looked at too', (pkg) => void (pkg.reads['get-invoice']!.connection = 'own'), ['get-invoice', 'book-refund']],
+      ['an action', (pkg) => void (pkg.actions['book-refund']!.connection = 'own'), ['book-refund']],
+      ['only the look at what became of an action', (pkg) => {
+        pkg.reads['get-refund'] = { ...pkg.reads['get-invoice']!, id: 'get-refund', connection: 'own' }
+        pkg.actions['book-refund']!.check.read = 'get-refund'
+      }, ['book-refund']],
+      ['a limit for each person', (pkg) => void (pkg.actions['book-refund']!.limit = { count_of: 'actions', max: 3, per: 'day', for: 'person' }), ['book-refund']],
+    ]
+    for (const [what, change, gone] of CHANGES) {
+      const w = world()
+      expect(toolsForPerson(w.pkg, 'refund-clerk')).toEqual([])
+      w.pkg.connections!.connections.own = { kind: 'http', title: 'With their own account', access: 'person' }
+      change(w.pkg)
+      const left = (await w.door.tools(CLERK)).map(({ name }) => name)
+      expect([what, left]).toEqual([what, ['get-invoice', 'book-refund'].filter((name) => !gone.includes(name))])
+      expect(toolsForPerson(w.pkg, 'refund-clerk').map(({ kind, id }) => `${kind}:${id}`)).toEqual(gone.map((id) => (id === 'get-invoice' ? `read:${id}` : `action:${id}`)))
+      for (const tool of gone) {
+        const input = tool === 'get-invoice' ? { invoiceId: 'inv-1' } : refund('inv-1', '10.00')
+        for (const caseId of ['case-1', null]) expect(await w.door.call(CLERK, { tool, input, caseId })).toEqual({ state: 'refused', code: 'not_named', message: `There is no tool "${tool}" for you.` })
+      }
+      expect([w.gateway.requests, w.runs.runs]).toEqual([[], []])
+    }
+    // whoever only reads has no action that could need somebody, and an agent that is not there has nothing
+    const w = world()
+    CHANGES[3]![1](w.pkg)
+    w.pkg.agents['refund-clerk']!.mode = 'read'
+    expect([toolsForPerson(w.pkg, 'refund-clerk'), toolsForPerson(w.pkg, 'constructor')]).toEqual([[], []])
+  })
+
+  test('a tool that is left out because it needs a person keeps its name: no other one is called by it', async () => {
+    const w = world()
+    w.pkg.connections!.connections.own = { kind: 'http', title: 'With their own account', access: 'person' }
+    w.pkg.reads['book-refund'] = { ...w.pkg.reads['get-invoice']!, id: 'book-refund', title: 'Read a refund', connection: 'own' }
+    w.pkg.agents['refund-clerk']!.tools.push('read:book-refund')
+    expect((await w.door.tools(CLERK)).map(({ name }) => name)).toEqual(['get-invoice', 'action-book-refund'])
+    expect(await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-1', '10.00'), caseId: 'c' })).toMatchObject({ state: 'refused', code: 'not_named' })
+    expect(w.booked).toEqual([])
   })
 
   test('a read and an action with one id get two names', async () => {
@@ -330,6 +371,18 @@ describe('a new release while a case is open (#1473)', () => {
     await reader.door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: 'open case' })
     reader.activate(next((pkg) => void (pkg.agents['refund-clerk']!.mode = 'read')), NEWER)
     expect((await reader.door.tools(CLERK, 'open case')).map(({ name }) => name)).toEqual(['get-invoice'])
+  })
+
+  test('in the new release an action needs a person: it is closed in the open case too, also after somebody has said yes, and what the case can read stays', async () => {
+    const w = world()
+    const asked = await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-1', '600.00'), caseId: 'open case' })
+    if (asked.state !== 'waits_for_approval') throw new Error(asked.state)
+    w.activate(next((pkg) => void (pkg.actions['book-refund']!.limit = { count_of: 'actions', max: 3, per: 'day', for: 'person' })), NEWER)
+    expect((await w.door.tools(CLERK, 'open case')).map(({ name }) => name)).toEqual(['get-invoice'])
+    w.gateway.decide(asked.approvalId, 'given')
+    expect(await w.door.approval(CLERK, asked.approvalId)).toMatchObject({ state: 'refused', code: 'not_named' })
+    expect(w.booked).toEqual([])
+    expect((await w.door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: 'open case' })).state).toBe('done')
   })
 
   test('the area does not have the release of the open case any more: the agent sees what a new case would, and the gateway decides', async () => {

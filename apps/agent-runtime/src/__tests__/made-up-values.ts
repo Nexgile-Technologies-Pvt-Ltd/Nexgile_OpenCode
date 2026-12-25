@@ -10,6 +10,8 @@ import { randomFrom, type Random } from '@nexgile/agent-runtime/testing'
 import type { MadeUpMicrosoft } from './made-up-microsoft.ts'
 
 export const WORKFLOWS = 24
+/** The workflow whose cases an agent of another kit works on, through the open door. */
+export const DOOR = 'door'
 const INNER = 6
 /** Every third workflow decides about a person, and has a decision record. */
 export const DECIDES = /^flow-\d*[0369]$/
@@ -176,7 +178,7 @@ class Maker {
 
   workflow(id: string): string {
     const { random } = this
-    const { steps, seen } = id === 'flow-0' ? this.always() : this.list(0, ['${input.text}'], 6)
+    const { steps, seen } = id === DOOR ? { steps: [{ id: 'clerk', title: 'clerk', kind: 'agent', agent: 'clerk', with: { text: '${input.text}' } }], seen: ['${input.text}'] } : id === 'flow-0' ? this.always() : this.list(0, ['${input.text}'], 6)
     const message = random.below(3) === 0 ? 'It is done.' : random.below(3) === 0 ? 'Done: ${input.text}' : `Done: ${this.text(seen)}`
     const isInner = id.startsWith('inner')
     const file = {
@@ -215,6 +217,7 @@ export class MadeUpValues {
     this.random = randomFrom(seed)
     for (let index = 0; index < INNER; index++) this.workflows.set(`inner-${index}`, new Maker(this.random, index, 5).workflow(`inner-${index}`))
     for (let index = 0; index < WORKFLOWS; index++) this.workflows.set(`flow-${index}`, new Maker(this.random, INNER, 12).workflow(`flow-${index}`))
+    this.workflows.set(DOOR, new Maker(this.random, 0, 1).workflow(DOOR))
     this.server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => this.answer(request) })
     this.library = microsoft.docs.graph.site('/sites/procedures', 'Procedures').library('Documents')
     this.writeDocuments()
@@ -236,6 +239,12 @@ export class MadeUpValues {
   private documentOf(readers: readonly string[], days = this.random.pick([7, 14])): string {
     const mark = () => this.mark(`own-${readers.join('.')}`)
     return `# Handbook ${mark()}\n\nThis handbook of ${mark()} says: ${mark()} gives ${days} days for each case.\n`
+  }
+  /** What an agent of another kit asks next: a tool, with one or two of the texts that it knows. */
+  doorCall(tools: readonly string[], known: readonly string[]): { name: string; arguments: Record<string, string> } {
+    const name = this.random.pick(tools)
+    const text = Array.from({ length: 1 + this.random.below(2) }, () => this.random.pick(known)).join(' and ')
+    return { name, arguments: { text, ...(name.startsWith('act-') && { n: `d${this.count}` }) } }
   }
   /** Somebody writes a new version of one of the documents. */
   changeOne(): void {

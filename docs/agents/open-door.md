@@ -22,7 +22,7 @@ Each call of a tool takes the way of a call of a native agent:
 | | |
 | --- | --- |
 | Its own identity | The agent acts in the business systems with [its own account](identities.md), with a person who answers for it and an end date. Without an identity, nothing leaves the Runtime |
-| Only its tools | The door shows the reads and actions that the package names for this agent, with the descriptions of the package. Nothing else can be called, and nothing of another area |
+| Only its tools | The door shows the reads and actions that the package names for this agent, with the descriptions of the package, except those that [need a person](#what-this-level-does-not-give). Nothing else can be called, and nothing of another area |
 | The rules of the package | The policies and the limit of each action. Before an action, the Runtime reads again [what the agent read](#what-an-action-rests-on) through the door in the same case, and refuses the action when that has changed |
 | Approvals | An action that needs a person waits. The answer says "waits for approval", and nothing happens before a person has said yes |
 | At most once | The same call again does not do the same thing twice, also when the answer got lost on the way |
@@ -39,7 +39,7 @@ The Runtime cannot see into a program that it does not run. So for a governed ag
 - **It does not wait for the agent.** After "waits for approval" your program has to ask how it stands. When the time of the workflow is over, the run ends as overdue, and that is all: nobody is asked and nothing is undone.
 - **It cannot make the agent look first.** The check of the data works on what the agent read through the door in the same case. An agent that reads nothing before it acts, or reads without the door, gets no such check, and the Runtime cannot know whether the agent used what it read.
 - **It believes the case that your program names.** Nobody but your program knows which calls belong together. A program that names a new case for every call loses what holds for a case: the check of the data and the time of the case. What holds for the agent and for a day still holds, such as the limit of a day.
-- **It does not act for a person.** A native agent can use the [access of the person](person-access.md) it works for. A governed agent always acts with its own identity.
+- **It does not act for a person.** A native agent can use the [access of the person](person-access.md) it works for. A governed agent always acts with its own identity. So the door leaves out each tool that needs a person for whom it is used: a read or an action of a connection with `access: person`, such as [SharePoint](sharepoint.md), an action whose `check` reads through one, and an action with a limit `for: person`. The page on which the key is made names them.
 - **It does not test the agent.** The tests of the package try the actions: their approval, their limit and what they book. No test of the Runtime says anything about your agent. Test it with your kit.
 - **It does not start the agent.** Your program decides when a governed agent works. A run that is started in the Runtime itself, by a person, a schedule or an event, is a native run: there the Runtime runs the agent of the package with the model of the area.
 - **It does not keep the key of the agent safe on your side.** Whoever has the key can use the tools of the agent, within the same rules. Keep it where your program keeps its other secrets.

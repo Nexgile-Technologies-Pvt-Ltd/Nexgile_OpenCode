@@ -10,6 +10,19 @@ export interface PersonNeed {
   limits: { id: string; title: string }[]
 }
 
+/**
+ * Whether one read or action cannot be called without a person for whom it is done: it goes to a system with the access of a person, the
+ * look at what became of it does, or it has a limit for each person. The gateway refuses such a call when nobody is named. How somebody takes
+ * the action back does not count here: whoever does that is a person.
+ */
+export function toolNeedsPerson(model: Pick<PackageModel, 'reads' | 'actions' | 'connections'>, { kind, id }: { kind: 'read' | 'action'; id: string }): boolean {
+  const readOf = (name: string) => (Object.hasOwn(model.reads, name) ? [model.reads[name]!] : [])
+  const action = kind === 'action' && Object.hasOwn(model.actions, id) ? model.actions[id]! : null
+  const connections = model.connections?.connections ?? {}
+  const isOfPerson = ({ connection }: { connection: string }) => Object.hasOwn(connections, connection) && connections[connection]!.access === 'person'
+  return (action ? [action, ...readOf(action.check.read)] : kind === 'read' ? readOf(id) : []).some(isOfPerson) || (action !== null && limitsOf(action).some((limit) => limit.for === 'person'))
+}
+
 /** What calls a system, or leads to something that does. An object or a rule calls nothing. */
 const LEADS_ON: ReadonlySet<string> = new Set(['workflows', 'agents', 'reads', 'actions'])
 

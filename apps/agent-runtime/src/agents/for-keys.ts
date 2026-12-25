@@ -1,5 +1,6 @@
 /** What the key of a program can be for: the functions of the action workers, and the agents with their workflows. For the form of a new key. */
 import { type ConnectionRow, listConnections } from '@nexgile/agent-runtime/store'
+import { toolsForPerson } from '@nexgile/agent-runtime/open-door'
 import type { WorkerSettings } from '@nexgile/agent-runtime/workers'
 import { type AgentPackage, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
@@ -15,7 +16,8 @@ export interface OfferedByWorker {
 
 export interface KeyChoices {
   workers: Array<{ connection: string; functions: OfferedByWorker[] }>
-  agents: Array<{ package: string; packageTitle: string; agent: string; title: string; workflows: Named[] }>
+  /** `forPerson`: the tools of the agent that need a person for whom they are used. An agent of another kit works for nobody and does not get them. */
+  agents: Array<{ package: string; packageTitle: string; agent: string; title: string; workflows: Named[]; forPerson: ReturnType<typeof toolsForPerson> }>
 }
 
 /** What a package calls through its connections: the function, by the name that the package has for the connection. */
@@ -58,7 +60,7 @@ export async function choicesForKeys(runtime: Pick<Runtime, 'store' | 'releases'
     workers: [...workers].map(([connection, functions]) => ({ connection, functions: [...functions.values()].sort((a, b) => a.name.localeCompare(b.name, 'en')) })),
     // the door works with the active release alone, and with the cases of a workflow
     agents: agents.filter(({ release, workflows }) => release.isActive && workflows.length > 0)
-      .map(({ release, pkg, agent, workflows }) => ({ package: release.package, packageTitle: pkg.manifest.title, agent: agent.id, title: agent.title, workflows })),
+      .map(({ release, pkg, agent, workflows }) => ({ package: release.package, packageTitle: pkg.manifest.title, agent: agent.id, title: agent.title, workflows, forPerson: toolsForPerson(pkg, agent.id) })),
   }
 }
 

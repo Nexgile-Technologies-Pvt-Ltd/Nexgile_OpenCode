@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { example } from '../../files/__tests__/helpers.ts'
 import { readPackage } from '../../files/index.ts'
 import type { AgentPackage } from '../../schema/index.ts'
-import { personNeedOf } from '../index.ts'
+import { personNeedOf, toolNeedsPerson } from '../index.ts'
 
 const packageOf = (name: string): AgentPackage => structuredClone(readPackage(example(`v1/${name}`)).package.model as AgentPackage)
 const OWN = { kind: 'http', title: 'With their own account', access: 'person' } as const
@@ -67,5 +67,37 @@ describe('what a workflow needs a person for', () => {
     const pkg = withOwn('refund', (pkg) => { pkg.reads['get-invoice']!.connection = 'own' })
     delete (pkg.connections!.connections.own as { title?: string }).title
     expect(personNeedOf(pkg, 'refund')!.connections).toEqual([{ id: 'own', title: 'own' }])
+  })
+})
+
+describe('whether one tool needs a person', () => {
+  const [READ, ACTION, CHECK] = [{ kind: 'read', id: 'get-invoice' }, { kind: 'action', id: 'book-refund' }, { kind: 'read', id: 'get-refund' }] as const
+  const needs = (pkg: AgentPackage) => [READ, ACTION, CHECK].map((tool) => toolNeedsPerson(pkg, tool))
+
+  test('none, when each connection has an account of the agents, also beside one of a person', () => {
+    expect(packageOf('refund').actions['book-refund']!.check.read).toBe(CHECK.id)
+    expect(needs(packageOf('refund'))).toEqual([false, false, false])
+    expect(needs(withOwn('refund', () => {}))).toEqual([false, false, false])
+  })
+  test.each<[string, boolean[], (pkg: AgentPackage) => void]>([
+    ['a read with the access of a person', [true, false, false], (pkg) => { pkg.reads['get-invoice']!.connection = 'own' }],
+    ['an action with it', [false, true, false], (pkg) => { pkg.actions['book-refund']!.connection = 'own' }],
+    ['an action whose look at what became of it has it', [false, true, true], (pkg) => { pkg.reads['get-refund']!.connection = 'own' }],
+    ['an action with a limit for each person', [false, true, false], (pkg) => { pkg.actions['book-refund']!.limit = { count_of: 'actions', max: 3, per: 'day', for: 'person' } }],
+    ['one of several limits is for each person', [false, true, false], (pkg) => { pkg.actions['book-refund']!.limit = [{ count_of: 'actions', max: 9, per: 'day', for: 'area' }, { count_of: 'actions', max: 3, per: 'day', for: 'person' }] }],
+    ['a limit for each agent needs nobody', [false, false, false], (pkg) => { pkg.actions['book-refund']!.limit = { count_of: 'actions', max: 3, per: 'day', for: 'agent' } }],
+  ])('%s', (_, needed, change) => {
+    expect(needs(withOwn('refund', change))).toEqual(needed)
+  })
+  test('how somebody takes an action back does not count: that is a person', () => {
+    const pkg = withOwn('credit', (pkg) => { pkg.actions['remove-note']!.connection = 'own' })
+    const undone = Object.values(pkg.actions).filter(({ undo }) => undo === 'remove-note')
+    expect(undone.length).toBeGreaterThan(0)
+    for (const { id } of undone) expect(toolNeedsPerson(pkg, { kind: 'action', id })).toBe(false)
+    expect(toolNeedsPerson(pkg, { kind: 'action', id: 'remove-note' })).toBe(true)
+  })
+  test('of a tool that is not there, of a name that everything has, and without connections nothing is known', () => {
+    for (const id of ['none', 'constructor', 'toString']) for (const kind of ['read', 'action'] as const) expect(toolNeedsPerson(withOwn('refund', () => {}), { kind, id })).toBe(false)
+    expect(needs(withOwn('refund', (pkg) => { pkg.connections = null as never }))).toEqual([false, false, false])
   })
 })

@@ -122,11 +122,23 @@ test('what only an older release has is not offered, also while one of its runs 
 test('the agents of the active packages, each with the workflows in which it works', async () => {
   await activeIn(CLERK)
   expect((await choices()).agents).toEqual([
-    { package: 'orders', packageTitle: 'Orders', agent: 'clerk', title: 'Writes the reason', workflows: [{ id: 'returns', title: 'Take back an order' }] },
-    { package: 'refund-clerk', packageTitle: expect.any(String), agent: 'refund-clerk', title: expect.any(String), workflows: [{ id: 'refunds-by-clerk', title: expect.any(String) }] },
+    { package: 'orders', packageTitle: 'Orders', agent: 'clerk', title: 'Writes the reason', workflows: [{ id: 'returns', title: 'Take back an order' }], forPerson: [] },
+    { package: 'refund-clerk', packageTitle: expect.any(String), agent: 'refund-clerk', title: expect.any(String), workflows: [{ id: 'refunds-by-clerk', title: expect.any(String) }], forPerson: [] },
   ])
   // the Runtime takes a key for what it has offered. That such a key opens the door is a test of the Console (keys.e2e.ts)
   const { package: name, agent, workflows } = (await choices()).agents[1]!
   const made = await call(program, admin, 'POST', '/api/v1/areas/finance/access-keys', { name: 'The clerk', role: 'agent', agent: { package: name, agent, workflow: workflows[0]!.id }, endsAt: new Date(Date.now() + 86_400_000).toISOString() })
   expect(made.status).toBe(201)
+})
+
+test('the tools of an agent that need a person are named, and the door does not give them (#1607)', async () => {
+  const files = new Map(CLERK)
+  const path = 'ontology/actions/book-refund.yaml'
+  const text = new TextDecoder().decode(files.get(path))
+  const forEach = text.replace(/for: agent/, 'for: person')
+  expect(forEach).not.toBe(text)
+  files.set(path, new TextEncoder().encode(forEach))
+  await activeIn(files, 'sales')
+  const clerk = (await choices('sales')).agents.find(({ agent }) => agent === 'refund-clerk')!
+  expect(clerk.forPerson).toEqual([{ kind: 'action', id: 'book-refund', title: expect.any(String) }])
 })

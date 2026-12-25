@@ -3,6 +3,7 @@
  * and the steps hand it on in every way that a package knows. Then everybody asks for everything about these runs, while they go on and after
  * their end, and no mark may stand in an answer that is not for whoever asks (docs/agents/database.md, "Who reads what was read").
  */
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { startWorker, type RunningWorker } from '@nexgile/adk/worker'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { hasOpenssl } from '@nexgile/agent-runtime/testing'
@@ -10,7 +11,7 @@ import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { type MadeUpMicrosoft, openMicrosoft } from './made-up-microsoft.ts'
-import { ACCOUNTS, FUNCTIONS, MadeUpValues, type Marks, SITE, WORKFLOWS } from './made-up-values.ts'
+import { ACCOUNTS, DOOR, FUNCTIONS, MadeUpValues, type Marks, SITE, WORKFLOWS } from './made-up-values.ts'
 import { activate } from './orders.ts'
 import { createInstallation, quietSignInService, type TestInstallation } from './test-program.ts'
 
@@ -24,6 +25,7 @@ let program: Program
 let values: MadeUpValues
 let worker: RunningWorker
 let microsoft: MadeUpMicrosoft
+let doorKey: string
 type Name = 'mia' | 'otto' | 'olga' | 'max' | 'lea' | 'rita' | 'ada' | 'key of an operator' | 'key of an auditor' | 'key of a builder'
 const who = {} as Record<Name, TestCaller>
 
@@ -65,6 +67,9 @@ ${microsoft.network}`)
   for (const name of ['mia', 'otto', 'lea'] as const) await microsoft.connect(program, who[name], 'books', ACCOUNTS[name])
   await approvePages()
   const { headers } = await addKey(program, 'finance', 'worker', { worker: { connection: 'far', functions: FUNCTIONS } })
+  const made = await call(program, admin, 'POST', `${AREA}/access-keys`, { name: 'Another kit', role: 'agent', agent: { package: 'orders', agent: 'clerk', workflow: DOOR }, endsAt: `${until}T00:00:00.000Z` })
+  if (made.status !== 201) throw new Error(`${made.status} ${JSON.stringify(made.body)}`)
+  doorKey = made.body.key
   worker = startWorker({ address: program.url, key: headers.authorization!.slice(7), connection: 'far', functions: values.functions(), atOnce: 10, log: () => {}, stopsAtSignals: false })
 })
 afterAll(async () => {
@@ -96,8 +101,49 @@ async function approvePages(): Promise<number> {
   return body.documents.length
 }
 
-/** How often two documents have disagreed. Each person has three, so two answers are enough for a decision, unless none is right. */
-let disagreed = 0
+/**
+ * An agent of another kit, which has a case and calls its tools in it: it hands on what it has heard, and asks again for what waits for a person.
+ * Returns whether it did something.
+ */
+class DoorCase {
+  private client: Client | null = null
+  private tools: string[] = []
+  private readonly known: string[] = [values.mark('came-')]
+  private waits: ReturnType<MadeUpValues['doorCall']> | null = null
+  private left = 8
+  constructor(private readonly id: string) {}
+
+  async next(): Promise<boolean> {
+    if (this.client === null) {
+      this.client = new Client({ name: 'another-kit', version: '1.0.0' }, { versionNegotiation: { mode: { pin: '2026-07-28' } } })
+      await this.client.connect(new StreamableHTTPClientTransport(new URL(`${program.url}/api/v1/door/mcp`), { requestInit: { headers: { authorization: `Bearer ${doorKey}`, 'nexgile-case': this.id } } }))
+      this.tools = (await this.client.listTools()).tools.map(({ name }) => name).filter((name) => /^(read|fail|find|act)-/.test(name))
+    }
+    if (this.waits === null && this.left-- <= 0) return false
+    const asked = this.waits ?? values.doorCall(this.tools, this.known)
+    const { structuredContent } = (await this.client.callTool(asked)) as { structuredContent?: { state: string } }
+    const state = structuredContent!.state
+    // it sees no tool that it can never use, because nobody stands behind its calls (#1607)
+    if (JSON.stringify(structuredContent).includes('nobody is named')) found.set(`the door ${asked.name}`, 'needs a person')
+    doorSaid.set(state, (doorSaid.get(state) ?? 0) + 1)
+    this.waits = ['waits_for_approval', 'not_known_yet'].includes(state) ? asked : null
+    // it works with an account of its own, so nothing that somebody's own account has read comes to it
+    for (const { mark, at } of marksAt(structuredContent)) if (mark.startsWith('own-')) found.set(`the door ${asked.name} ${at}`, mark)
+    this.known.push(...values.marksIn(JSON.stringify(structuredContent)))
+    return true
+  }
+  close = () => this.client?.close()
+}
+/** What the door has answered, and how often. */
+const doorSaid = new Map<string, number>()
+
+/** The run of the workflow that is the same with each seed, and whether its step by documents has come to a decision. Before that, nobody says that none of two documents is right: else there could be no decision at all. */
+let first: string | null = null
+let isDecided = false
+async function hasDecided(): Promise<boolean> {
+  isDecided ||= first !== null && (await get('ada', `/runs/${first}/events`)).body.events.some(({ event }: { event: { type: string; result?: string } }) => event.type === 'sources.compared' && event.result === 'decided')
+  return isDecided
+}
 /** Everything that waits for these people is answered, an operator says of some lost actions what became of them, and whoever waits for an event gets one. */
 async function answerAll(): Promise<number> {
   const { status, body } = await call(program, who.olga, 'POST', `${AREA}/events`, { event: 'something-came', key: 'all', value: { text: values.mark('came-') } })
@@ -110,7 +156,7 @@ async function answerAll(): Promise<number> {
       const word = values.mark(`said-${name}`)
       // which of two approved documents is right, or one of the questions of the workflows
       const isAboutSources = kind === 'question' && (await get(name, `/questions/${id}`)).body.form.properties.right !== undefined
-      const { status, body: said } = await call(program, who[name], 'POST', `${AREA}${path}`, kind === 'approval' ? { answer: values.random.below(5) === 0 ? 'no' : 'yes', reason: word } : { answer: isAboutSources ? { right: values.random.pick(disagreed++ < 4 ? ['a', 'b'] : ['a', 'b', 'none']), note: word } : { text: word } })
+      const { status, body: said } = await call(program, who[name], 'POST', `${AREA}${path}`, kind === 'approval' ? { answer: values.random.below(5) === 0 ? 'no' : 'yes', reason: word } : { answer: isAboutSources ? { right: values.random.pick((await hasDecided()) ? ['a', 'b', 'none'] : ['a', 'b']), note: word } : { text: word } })
       if (status !== 200) throw new Error(`${name} ${path}: ${status} ${JSON.stringify(said)}`)
       count++
     }
@@ -209,11 +255,14 @@ test.skipIf(!hasOpenssl)('nobody reads a value that is not for them', async () =
     const { status, body } = await call(program, who[name], 'POST', `${AREA}/workflows/flow-${index}/runs`, { input, inMyName: true })
     if (status !== 201) throw new Error(`flow-${index}: ${status} ${JSON.stringify(body)}`)
     runs.push(body.runId)
+    first ??= body.runId
   }
+  const door = Array.from({ length: 5 }, (_, index) => new DoorCase(`door-${index}`))
   const stateOf = async (run: string) => (await get('ada', `/runs/${run}`)).body.state as string
   let open = runs
   for (let round = 0; open.length > 0 && round < 200; round++) {
-    if ((await answerAll()) === 0) await Bun.sleep(100)
+    const moved = await Promise.all(door.map((one) => one.next()))
+    if ((await answerAll()) === 0 && !moved.includes(true)) await Bun.sleep(100)
     // a new version of a document, which Lea has not approved yet
     if (round === 3) values.changeOne()
     if (round === 6) await approvePages()
@@ -222,14 +271,16 @@ test.skipIf(!hasOpenssl)('nobody reads a value that is not for them', async () =
     open = open.filter((_, index) => !['done', 'failed', 'canceled', 'overdue'].includes(states[index]!))
   }
   expect(open).toEqual([])
+  await Promise.all(door.map((one) => one.close()))
   const all = new Set(runs)
+  for (const { id, caseKey } of (await get('ada', '/runs?limit=100')).body.runs) if (caseKey.startsWith('door-')) all.add(id)
   for (const run of all) for (const { id } of (await get('ada', `/runs/${run}`)).body.children) all.add(id)
   for (const run of all) await takeBack(run)
   for (const run of all) await lookAt(run)
   for (const name of Object.keys(who) as Name[]) for (const path of AREA_PAGES) await look(name, path)
 
   const states = await Promise.all(runs.map(stateOf))
-  console.log(`runs ${all.size}, done ${states.filter((state) => state === 'done').length} of ${runs.length}, marks ${values.count}, taken back ${undone.filter((outcome) => outcome === 'done').length}, by documents: ${[...compared].map(([result, steps]) => `${steps.size} ${result}`).join(', ')}`)
+  console.log(`runs ${all.size}, done ${states.filter((state) => state === 'done').length} of ${runs.length}, marks ${values.count}, taken back ${undone.filter((outcome) => outcome === 'done').length}, by documents: ${[...compared].map(([result, steps]) => `${steps.size} ${result}`).join(', ')}, at the door: ${[...doorSaid].map(([state, count]) => `${count} ${state}`).join(', ')}`)
   const everywhere = ['/runs/…/events', '/runs/…/export', '/runs/…/decision', '/runs/…/decision/page', '/approvals/…', '/approvals/…/steps', '/questions/…', '/actions/…', '/unknown-results/…', '/pages', '/pages/answers'].map((page) => `ada ${page}`)
   const inPlaces = ['otto /runs/…/decision', 'olga /runs/…/events', 'olga /actions/…', 'olga /unknown-results/…', 'key of an operator /runs/…/export', 'mia /runs/…/events', 'mia /runs/…/export', 'lea /approvals/…', 'rita /runs/…/decision']
   expect([...everywhere, ...inPlaces].filter((page) => !read.has(page))).toEqual([])

@@ -216,7 +216,9 @@ test('the same call after a new key of the Runtime, or after an update from a ve
 
 describe('what an outside agent sees', () => {
   test('the tools of its agent in the active release, and nothing without one', async () => {
-    expect((await door.tools(CLERK)).map(({ name }) => name)).toEqual(['get-invoice', 'get-refund', 'book-refund', 'book-small-refund', 'send-letter', 'personal-refund'])
+    // "personal-refund" has a limit for each person, and nobody stands behind a call through the door (#1607)
+    expect(w.package.agents['refund-agent']!.tools).toContain('action:personal-refund')
+    expect((await door.tools(CLERK)).map(({ name }) => name)).toEqual(['get-invoice', 'get-refund', 'book-refund', 'book-small-refund', 'send-letter'])
     expect((await door.tools(SECOND)).map(({ name }) => name)).toEqual(['book-refund'])
     expect((await door.tools({ ...CLERK, agentId: 'reader' })).map(({ name }) => name)).toEqual(['get-invoice'])
     // an agent, a workflow or a package that the area does not have
@@ -241,7 +243,7 @@ describe('what an outside agent sees', () => {
     } finally {
       await store.inArea('finance', (tx) => setReleaseState(tx, RELEASE_ID, 'installed', 'For a test'))
     }
-    expect((await door.tools(CLERK)).length).toBe(6)
+    expect((await door.tools(CLERK)).length).toBe(5)
     expect(await doorRuns('x')).toEqual([])
   })
 
@@ -509,7 +511,7 @@ describe('what the second look found (#1465)', () => {
     w.package.agents['refund-agent']!.tools.push('action:close-month')
     w.restart()
     openDoor()
-    expect((await door.tools(CLERK)).map(({ name, needsCase }) => [name, needsCase])).toEqual([['get-invoice', false], ['get-refund', false], ['book-refund', false], ['book-small-refund', false], ['send-letter', false], ['personal-refund', false], ['close-month', true]])
+    expect((await door.tools(CLERK)).map(({ name, needsCase }) => [name, needsCase])).toEqual([['get-invoice', false], ['get-refund', false], ['book-refund', false], ['book-small-refund', false], ['send-letter', false], ['close-month', true]])
     const before = (await doorRuns()).length
     // a kit that sends the call again after its own timeout: without a case, each call would be a case of its own and close the month again
     for (const _ of [1, 2]) expect(await door.call(CLERK, { tool: 'close-month', input: {}, caseId: null })).toEqual({ state: 'refused', code: 'bad_input', message: NEEDS_CASE })
