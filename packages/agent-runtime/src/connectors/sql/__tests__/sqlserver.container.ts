@@ -1,9 +1,10 @@
 /** What the connector for databases does on a real SQL Server: `bun run test:sqlserver`. The same questions as in `read.integration.ts`. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { databaseEvidence, type DatabaseNeed } from '@nexgile/agent-ontology/evidence'
 import type { JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 import { connectorTests } from '../../../testing/index.ts'
 import { startSqlServer, type TestSqlServer } from '../../../testing/sqlserver.ts'
-import { createSqlConnector } from '../index.ts'
+import { createSqlConnector, type DatabaseLook } from '../index.ts'
 import { ATTACKS } from './attacks.ts'
 import { startProxy } from './proxy.ts'
 import { openSqlServerShop, type SqlServerShop } from './sqlserver-world.ts'
@@ -58,6 +59,79 @@ describe('SQL Server', () => {
   const read = (...call: Parameters<typeof callOf>): Promise<ToolOutcome> => shop.connector.read(callOf(...call))
   const table = (more: JsonObject): JsonObject => ({ table: 'shop.orders', columns: { id: 'order_no' }, order: [{ column: 'order_no', direction: 'up' }], limit: 10, ...more })
   const where = async (column: string, is: string, value?: unknown, input: JsonObject = {}, connection = 'warehouse') => idsOf(await read(table({ where: [{ column, is, ...(value !== undefined && { value: value as string }) }] }), input, { connection }))
+
+  describe('what the watch over the business map learns', () => {
+    const need = (...tables: DatabaseNeed['tables']): DatabaseNeed => ({ kind: 'database', ref: 'warehouse', tables, hasQuery: false })
+    const ORDERS = need({ table: 'shop.orders', columns: [{ name: 'order_no' }, { name: 'amount' }, { name: 'shipped_at' }, { name: 'placed_at' }, { name: 'open' }], key: ['order_no'] })
+    const look = async (needs: DatabaseNeed[], queries: Record<string, JsonObject> = {}, connection = 'warehouse'): Promise<Extract<DatabaseLook, { ok: true }>> => {
+      const seen = await shop.connector.look('sales', connection, { needs, queries: Object.entries(queries).map(([name, operation]) => ({ name, operation })) })
+      if (!seen.ok) throw new Error(`${seen.code}: ${seen.message}`)
+      return seen
+    }
+
+    test('which tables there are, and only those described that somebody needs', async () => {
+      const { now } = await look([ORDERS, need({ table: 'countries', columns: [] }), need({ table: 'shop.nothing', columns: [] })])
+      expect(now.engine).toBe('sqlserver')
+      expect(now.tables.map(({ name }) => name)).toContain('tickets')
+      expect([...now.described.keys()].toSorted()).toEqual(['shop.countries', 'shop.orders'])
+      expect(databaseEvidence(ORDERS, now, 'object/order')).toMatchObject({ ok: true, evidence: { missing: [], wrong: [], facts: {
+        'shop.orders.order_no': { sort: 'text' },
+        'shop.orders.amount': { sort: 'decimal' },
+        'shop.orders.shipped_at': { sort: 'date-time' },
+        'shop.orders.placed_at': { sort: 'date-time' },
+        'shop.orders.open': { sort: 'true or false' },
+        'shop.orders (order_no)': { says: { unique: 'yes' } },
+      } } })
+      expect((await look([])).now.tables).toEqual([])
+    })
+
+    test('a column that is gone, one of another sort, and a table that the account may not read', async () => {
+      await shop.run('create table shop.bills (id int primary key, total decimal(12, 2), day date)')
+      const BILLS = need({ table: 'shop.bills', columns: [{ name: 'id' }, { name: 'total' }, { name: 'day' }], key: ['id'] })
+      const seen = async () => databaseEvidence(BILLS, (await look([BILLS])).now, 'object/bill')
+      const hidden = await seen()
+      await shop.run(`grant select on shop.bills to ${shop.reader}`)
+      const before = await seen()
+      await shop.run("exec sp_rename 'shop.bills.total', 'sum', 'COLUMN'; alter table shop.bills alter column day varchar(20)")
+      const after = await seen()
+      await shop.run('drop table shop.bills')
+      const whole = { ok: true, evidence: { missing: [{ place: 'shop.bills', isWhole: true }], facts: {} } }
+      expect({ hidden, before, after, gone: await seen() }).toMatchObject({
+        hidden: whole,
+        before: { ok: true, evidence: { missing: [], wrong: [], facts: { 'shop.bills.total': { sort: 'decimal' }, 'shop.bills.day': { sort: 'date' } } } },
+        after: { ok: true, evidence: { missing: [{ place: 'shop.bills.total', isWhole: false }], wrong: [], facts: { 'shop.bills': { names: { sum: 'decimal' } }, 'shop.bills.day': { sort: 'text' } } } },
+        gone: whole,
+      })
+    })
+
+    test('the columns of a query that a person wrote, which never runs', async () => {
+      const { queries } = await look([], {
+        sums: query('select country, sum(amount) as total, count(*) as orders, max(shipped_at) as last from shop.orders where country = :country group by country'),
+        person: query('select order_no from shop.orders where buyer_mail = :person', { person: 'row_rules' }),
+        kinds: query('select weight, [open], due, placed_at, photo, lines from shop.orders'),
+      })
+      expect(queries.get('sums')).toEqual({ kind: 'columns', columns: [{ name: 'country', sort: 'text' }, { name: 'total', sort: 'decimal' }, { name: 'orders', sort: 'whole number' }, { name: 'last', sort: 'date-time without a zone' }] })
+      expect(queries.get('person')).toEqual({ kind: 'columns', columns: [{ name: 'order_no', sort: 'text' }] })
+      expect(queries.get('kinds')).toEqual({ kind: 'columns', columns: [{ name: 'weight', sort: 'number' }, { name: 'open', sort: 'true or false' }, { name: 'due', sort: 'date' }, { name: 'placed_at', sort: 'date-time' }, { name: 'photo', sort: 'binary' }, { name: 'lines', sort: 'whole number' }] })
+    })
+
+    test('what is gone in such a query, and the queries after it all the same', async () => {
+      const { queries } = await look([ORDERS], { column: query('select total from shop.orders'), table: query('select x from shop.nothing'), secret: query('select salary from shop.orders'), right: query('select 1 as one') })
+      expect(queries.get('column')).toEqual({ kind: 'gone', message: expect.stringContaining('total'), isTable: false })
+      expect(queries.get('table')).toEqual({ kind: 'gone', message: expect.stringContaining('shop.nothing'), isTable: true })
+      // the account may not read it: that is no word about the query
+      expect(queries.get('secret')).toEqual({ kind: 'not_read', message: 'The account of the connection may not read this table or one of its columns.' })
+      expect(queries.get('right')).toEqual({ kind: 'columns', columns: [{ name: 'one', sort: 'whole number' }] })
+    })
+
+    test('a look that fails says why, without a secret', async () => {
+      shop.connections.nobody = { settings: { ...shop.settings, user: 'nobody_here' }, password: 'not-the-password' }
+      const seen = [await shop.connector.look('sales', 'nobody', { needs: [ORDERS], queries: [] }), await shop.connector.look('sales', 'warehouse', { needs: [ORDERS], queries: [] }, AbortSignal.abort())]
+      expect(seen).toMatchObject([{ ok: false, code: 'no_login' }, { ok: false, code: 'canceled' }])
+      expect(JSON.stringify(seen)).not.toContain('not-the-password')
+      expect((await look([ORDERS])).now.described.size).toBe(1)
+    })
+  })
 
   describe('a table with its columns', () => {
     test('gives its rows as the output names them', async () => {
