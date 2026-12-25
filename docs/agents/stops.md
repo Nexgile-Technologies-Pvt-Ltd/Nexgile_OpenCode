@@ -34,7 +34,7 @@ bun run apps/agent-runtime/src/main.ts stops list
 bun run apps/agent-runtime/src/main.ts stops lift --stop <id> --reason "It is repaired."
 ```
 
-Only this command stops the whole Runtime, and only it takes such a stop away. It can take away what a person has set. When no Runtime runs, the stop holds from the next start on, and that start ends the runs of a stop of the form `end`. Without `--by`, the record has the name of the login on this machine.
+Only this command stops the whole Runtime, and only it takes such a stop away. It can take away what a person has set. When no Runtime runs, the stop holds from the next start on, and that start ends the runs of a stop of the form `end`. Without `--by`, the record has the name of the login on this machine. In a container everybody has the same login there, often only a number: say `--by`.
 
 ## What each one covers
 

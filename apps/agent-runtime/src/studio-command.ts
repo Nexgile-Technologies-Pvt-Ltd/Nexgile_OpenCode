@@ -1,10 +1,10 @@
 /** `studio pair`, `studio status` and `studio leave`: the connection with Nexgile Studio, for whoever may use the server. The Runtime may run meanwhile, and it sees the change within seconds. */
-import { userInfo } from 'node:os'
 import { parseArgs } from 'node:util'
 import { PAIRING_CODE, STUDIO_LINK_LIMITS } from '@nexgile/agent-spec/studio-link'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { getStudioLink, listUntoldDays, openStore, type Store, type StudioLinkRow } from '@nexgile/agent-runtime/store'
 import { clockWords, leaveStudio, pairRuntime, StudioAway, StudioRefused } from '@nexgile/agent-runtime/studio-link'
+import { loginName } from './login.ts'
 import type { Output } from './main.ts'
 import { type Environment, openOutside } from './models-part.ts'
 import { objectsForCommand } from './objects-part.ts'
@@ -32,7 +32,7 @@ export function readStudioCommand(args: string[]): StudioCommand | null {
     return null
   }
   if (Object.values(values).includes('')) return null
-  const { settings, code, by = userInfo().username } = values
+  const { settings, code, by = loginName() } = values
   const common = settings === undefined ? {} : { settings }
   if (what === 'status') return { what, ...common }
   if (what === 'leave') return { what, by, ...common }

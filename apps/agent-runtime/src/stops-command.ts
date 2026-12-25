@@ -2,12 +2,12 @@
  * `stops list`, `stops set` and `stops lift`: the switches for whoever may use the server, when the sign-in service, Studio, a model or the
  * Runtime itself is down. They need the settings and the database and nothing else. Only they stop the whole Runtime.
  */
-import { userInfo } from 'node:os'
 import { parseArgs } from 'node:util'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { type NewStop, type OpenStop, StopSwitches } from '@nexgile/agent-runtime/stops'
 import { listAreas, openStore } from '@nexgile/agent-runtime/store'
 import { reason as reasonField } from './http/fields.ts'
+import { loginName } from './login.ts'
 import type { Output } from './main.ts'
 import type { Environment } from './models-part.ts'
 import { objectsForCommand } from './objects-part.ts'
@@ -50,7 +50,7 @@ export function readStopsCommand(args: string[]): StopsCommand | null {
   }
   if (Object.values(values).includes('')) return null
   const { settings, area, everything = false, form, stop } = values as { settings?: string; area?: string; everything?: boolean; form?: string; stop?: string }
-  const common = { by: (values.by as string | undefined) ?? userInfo().username, ...(settings !== undefined && { settings }) }
+  const common = { by: (values.by as string | undefined) ?? loginName(), ...(settings !== undefined && { settings }) }
   if (what === 'list') return { what, ...common, ...(area !== undefined && { area }) }
 
   const { success, data: reason } = reasonField('is missing').safeParse(values.reason)

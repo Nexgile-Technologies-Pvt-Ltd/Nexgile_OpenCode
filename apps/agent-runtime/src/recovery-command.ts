@@ -2,13 +2,13 @@
  * `recovery check`, `recovery status`, `recovery restored` and `recovery open`: after the database came back from a backup, for whoever may use
  * the server. They need the settings, the database and the object store and nothing else. docs/agents/restore.md is the guide.
  */
-import { userInfo } from 'node:os'
 import { parseArgs } from 'node:util'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { createRecordVerifier, signersOf } from '@nexgile/agent-runtime/record'
 import { type AreaRecovery, checkRestored, Installation, isWhole, openArea, recoveryOf, type RestoredArea } from '@nexgile/agent-runtime/recovery'
 import { listAreas, openStore, type RecoveryReason, type Store } from '@nexgile/agent-runtime/store'
 import { reason as reasonField } from './http/fields.ts'
+import { loginName } from './login.ts'
 import type { Output } from './main.ts'
 import type { Environment } from './models-part.ts'
 import { objectsForCommand } from './objects-part.ts'
@@ -41,7 +41,7 @@ export function readRecoveryCommand(args: string[]): RecoveryCommand | null {
     return null
   }
   if (Object.values(values).includes('')) return null
-  const { settings, area, by = userInfo().username } = values
+  const { settings, area, by = loginName() } = values
   const common = settings === undefined ? {} : { settings }
   if (what === 'check' || what === 'status') return { what, ...common, ...(area === undefined ? {} : { area }) }
   if (what === 'restored') {

@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import manifest from '../../package.json'
+import { loginName } from '../login.ts'
 import { main } from '../main.ts'
 import { RECORD_USAGE } from '../record-command.ts'
 import { DEFAULT_PORT } from '../settings.ts'
@@ -51,6 +52,13 @@ describe('the program', () => {
     expect(readStopsCommand(['set', '--area', 'finance', '--model', 'glm-4', '--allows-reserve', '--by', 'Otto', ...why])).toEqual({ what: 'set', everything: false, area: 'finance', by: 'Otto', stop: { covers: 'model', id: 'glm-4', form: 'pause', allowsReserve: true, reason: 'x' } })
     expect(readStopsCommand(['set', '--area', 'finance', '--release', 'r-1', '--by', 'Otto', ...why])).toMatchObject({ stop: { covers: 'release', id: 'r-1' } })
     expect(readStopsCommand(['set', '--area', 'finance', ...why])).toMatchObject({ stop: { covers: 'area', id: null, allowsReserve: false }, by: expect.stringMatching(/./) })
+  })
+
+  test('who works on the machine has a name in the record, also where the environment has none', () => {
+    expect(loginName({ USER: 'otto' })).toBe('otto')
+    expect(loginName({ USERNAME: 'Otto on Windows' })).toBe('Otto on Windows')
+    if (process.platform !== 'win32') expect(loginName({})).toBe(Bun.spawnSync(['id', '-un']).stdout.toString().trim())
+    expect(loginName({}, 4_000_000_001)).toBe('user 4000000001')
   })
 
   test('studio: refuses what it does not know or what lacks something, and says how it is used', async () => {
