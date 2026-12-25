@@ -10,6 +10,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { momentIn } from '../../ui/time.ts'
+import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { daysFor, emptyDraft, fieldsNamed, KEY_ROLES, nameOfAgent, newKeyOf, type KeyChoices, type KeyDraft, type KeyField } from '../draft.ts'
 
 interface Made {
@@ -46,14 +47,14 @@ function KeyForm({ area, refresh, close, made }: { area: string; refresh(): Prom
   const [draft, setDraft] = useState<KeyDraft>(() => emptyDraft(new Date()))
   const [missing, setMissing] = useState<readonly KeyField[]>([])
   const { state, send } = useSend(refresh)
+  const focusOn = useFocusAfterDrawing()
   const days = daysFor(new Date())
   const change = (more: Partial<KeyDraft>): void => setDraft((all) => ({ ...all, ...more }))
   useEffect(() => form.current?.querySelector('input')?.focus(), [])
 
   const lacks = (fields: readonly KeyField[]): void => {
     setMissing(fields)
-    // the fields are drawn with their errors first
-    if (fields[0]) setTimeout(() => form.current?.querySelector<HTMLElement>(`[data-field="${fields[0]}"] :is(input, select, textarea)`)?.focus(), 0)
+    if (fields[0]) focusOn(() => form.current?.querySelector<HTMLElement>(`[data-field="${fields[0]}"] :is(input, select, textarea)`))
   }
   // what the Runtime says about a field stands beside it, and everything else below the form
   useEffect(() => {

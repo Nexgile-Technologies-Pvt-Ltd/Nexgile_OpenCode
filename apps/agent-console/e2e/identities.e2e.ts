@@ -2,13 +2,12 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { settled } from './support/settled.ts'
 
 const part = (page: Page) => page.getByRole('region', { name: 'Who answers for agents, and what they may use' })
 const row = (page: Page, title: string) => part(page).getByRole('listitem').filter({ has: page.getByRole('heading', { level: 3, name: title, exact: true }) })
 const form = (page: Page) => page.getByRole('form', { name: /^Who answers for / })
 const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
-/** The form takes nothing in its first moment, because a second click could still come. */
-const settled = (page: Page) => page.waitForTimeout(800)
 const dayAfter = (days: number): string => {
   const at = new Date()
   at.setDate(at.getDate() + days)

@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { settled } from './support/settled.ts'
 
 interface Refund {
   run: string
@@ -14,8 +15,6 @@ const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
 const button = (page: Page) => main(page).getByRole('button', { name: 'Take it back: Cancel a refund' })
 const standing = (page: Page) => main(page).getByRole('status')
 const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
-/** The page lets nobody send in its first moment: a second click of a double click on the page before could still come. */
-const settled = (page: Page) => page.waitForTimeout(800)
 const runAt = (bench: Bench, { run }: Refund) => `${bench.address}/areas/finance/runs/${run}`
 const actionAt = (bench: Bench, refund: Refund) => `${runAt(bench, refund)}/actions/${refund.receipt}`
 const inLedgerly = (bench: Bench, { invoice }: Refund): Promise<string[]> => bench.tell('refundsOf', { invoice })

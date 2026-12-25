@@ -2,13 +2,12 @@
 import { devices, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { settled } from './support/settled.ts'
 
 const keys = (page: Page) => page.getByRole('region', { name: 'Access keys of programs' })
 const row = (page: Page, name: string) => keys(page).getByRole('listitem').filter({ hasText: name })
 const form = (page: Page) => page.getByRole('form', { name: 'Make an access key' })
 const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
-/** The form takes nothing in its first moment, because a second click could still come. */
-const settled = (page: Page) => page.waitForTimeout(800)
 const dayAfter = (days: number): string => {
   const at = new Date()
   at.setDate(at.getDate() + days)

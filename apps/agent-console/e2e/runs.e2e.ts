@@ -276,7 +276,8 @@ test('who asked whom, with what each agent did cost, also in the runs inside', a
   await page.getByRole('link', { name: 'Agents and costs' }).click()
   const rows = page.getByRole('table').getByRole('row')
   await expect(rows).toHaveCount(7)
-  const texts = async () => (await rows.allInnerTexts()).slice(1).map((text) => text.split(/\s*[\t\n]\s*/).filter(Boolean).join(' | '))
+  // WebKit writes no line end behind the words that only a screen reader says
+  const texts = async () => (await rows.allInnerTexts()).slice(1).map((text) => text.replace(/^(Asked by \w+:)/, '$1\n').split(/\s*[\t\n]\s*/).filter(Boolean).join(' | '))
   expect(await texts()).toEqual([
     'refund · workflow | 1 | 1 under way | 0.124',
     'Asked by refund: | assessor · in the step “assess” | 1 | 1 under way | 1 | 0.004 | 0.024',

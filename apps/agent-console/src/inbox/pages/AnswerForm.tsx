@@ -6,6 +6,7 @@ import { Button } from '../../ui/Button.tsx'
 import { Field, fieldProblem, sizeOf } from '../../ui/FormField.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { isBlocked, useSend } from '../use-send.ts'
 import { problemText, type Question } from '../words.ts'
 import { Section, SendingNotice, type InboxPlace } from './parts.tsx'
@@ -22,6 +23,7 @@ export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; vi
   const { client } = useConsole()
   const { state, send } = useSend(refresh)
   const form = useRef<HTMLFormElement>(null)
+  const focusOn = useFocusAfterDrawing()
   // the file that was given last for a field is the one that is chosen, also after the page was loaded again
   const [files, setFiles] = useState<Record<string, Given>>(() => Object.fromEntries(view.files.map((file) => [file.field, file])))
   const [written, setWritten] = useState<Written>({})
@@ -34,8 +36,7 @@ export function AnswerForm({ place, view, at, refresh }: { place: InboxPlace; vi
   const show = (found: Record<string, string>): void => {
     setProblems(found)
     const first = fields.find(({ name }) => Object.hasOwn(found, name))
-    // the fields are drawn with their errors first
-    if (first) setTimeout(() => form.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(first.name)}"] :is(input, select, textarea)`)?.focus(), 0)
+    if (first) focusOn(() => form.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(first.name)}"] :is(input, select, textarea)`))
   }
   const answer = async (event: FormEvent): Promise<void> => {
     event.preventDefault()

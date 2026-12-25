@@ -10,12 +10,11 @@ import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { devices, type Browser, type Locator, type Page } from '@playwright/test'
 import { expect, REPOSITORY, test, type Company, type Person, type Step } from './support/company.ts'
+import { settled } from './support/settled.ts'
 
 const EXAMPLE = join(REPOSITORY, 'packages/adk/examples/returned-goods')
 const FINANCE = '/areas/finance'
 const main = (page: Page) => page.getByRole('main')
-/** The inbox takes no decision in its first moment: a second click of a double click on the page before could still come. */
-const settled = (page: Page) => page.waitForTimeout(800)
 /** A button that is not there is a mistake at once, and not after the whole time of the journey. */
 test.use({ actionTimeout: 15_000 })
 

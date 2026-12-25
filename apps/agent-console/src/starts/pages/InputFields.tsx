@@ -6,6 +6,7 @@ import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Field } from '../../ui/FormField.tsx'
 import { visible } from '../../ui/outside.ts'
+import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { fieldOf, groupOf, listOf, needs, ownOf, rowsOf, type Draft } from '../input.ts'
 
 interface Shared {
@@ -86,7 +87,8 @@ function Rows({ schema, field, place, isRequired, draft, onWrite, ...shared }: O
   const rows = rowsOf(schema, isRequired, draft)
   const nameOf = (index: number): string => t('starts.form.row', { title: schema.items.title ?? field.title, number: index + 1 })
   /** The keyboard goes on where the person is: in the new row, or at the button that is still there. */
-  const focus = (what: string): void => void setTimeout(() => list.current?.querySelector<HTMLElement>(what)?.focus(), 0)
+  const focusOn = useFocusAfterDrawing()
+  const focus = (what: string): void => focusOn(() => list.current?.querySelector<HTMLElement>(what))
   const add = (): void => {
     onWrite([...rows, undefined])
     focus(`[data-field="${CSS.escape(`${place}.${rows.length}`)}"] :is(input, select, textarea, button)`)

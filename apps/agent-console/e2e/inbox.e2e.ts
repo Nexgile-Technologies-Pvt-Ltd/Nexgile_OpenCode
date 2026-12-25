@@ -2,6 +2,7 @@
 import { devices, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { settled } from './support/settled.ts'
 
 /** A role that only one test has: the tests of a worker share a Runtime. */
 const newRole = () => `lead-${Math.random().toString(36).slice(2, 10)}`
@@ -9,8 +10,6 @@ const place = (bench: Bench, path = '') => `${bench.address}/areas/finance/inbox
 const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
 const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
-/** The page lets nobody decide in its first moment: a second click of a double click on the page before could still come. */
-const settled = (page: Page) => page.waitForTimeout(800)
 const euro = (value: string) => ({ value, currency: 'EUR' })
 
 async function open(bench: Bench, context: BrowserContext, role: string, path = '', name = 'Mia', more: string[] = ['approver']): Promise<{ page: Page; id: string }> {
@@ -619,6 +618,22 @@ test('a question: every kind of field, what does not fit beside its field, and a
   // with the words of the form, in its order
   await expect(answer).toHaveText(/Which address is right\?The one in <b>your mail<\/b>.*Did they agree\?no.*Which parts\?door, wall.*Which country\?Switzerland.*How much\?1250\.5.*When did they call\?24 Dec 2026, 14:30.*09:15.*mia@example\.com.*https:\/\/example\.com\/a.*The letterBrief ä\.txt.*They called twice\./s)
   await expect(send).toHaveCount(0)
+})
+
+test('a file that is missing: the keyboard goes to its field, also when the page takes its time to ask what holds', async ({ context, bench }) => {
+  const role = newRole()
+  const form = { type: 'object', properties: { letter: { type: 'string', format: 'file', title: 'The letter' } }, required: ['letter'] }
+  const { id } = await bench.tell('question', { role, form })
+  const { page } = await open(bench, context, role, id)
+  await settled(page)
+  // until it knows, the page takes no file
+  await page.route(`**/questions/${id}`, async (route) => {
+    await new Promise((go) => setTimeout(go, 500))
+    await route.continue()
+  })
+  await page.getByRole('button', { name: 'Send the answer' }).click()
+  await expect(page.getByText('This needs an answer.')).toBeVisible()
+  await expect(page.getByLabel('The letter')).toBeFocused()
 })
 
 test('a result that nobody knows: where to look, three answers, and a sentence', async ({ browser, context, bench }) => {

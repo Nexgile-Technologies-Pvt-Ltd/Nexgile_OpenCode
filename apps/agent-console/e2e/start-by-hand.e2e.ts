@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { settled } from './support/settled.ts'
 
 const TRIGGERS = `- { id: desk, kind: manual, title: Taken back at the desk }
   - { id: from-shop, kind: api }`
@@ -29,8 +30,6 @@ async function open(bench: Bench, context: BrowserContext, area: string, role = 
   return page
 }
 const startButton = (page: Page) => page.getByRole('button', { name: 'Start the run' })
-/** The page takes no press of its button in the first moment: it can be the second one of a double click on the page before. */
-const settled = (page: Page) => page.waitForTimeout(750)
 const runsOf = async (page: Page, bench: Bench, area: string): Promise<Array<{ caseKey: string }>> => (await (await page.request.get(`${bench.address}/api/v1/areas/${area}/runs`)).json()).runs
 
 test('an operator starts a run: what is wrong stands at its field, and the page leads to the run', async ({ context, bench }) => {
@@ -172,8 +171,11 @@ test('what a check of the area refuses, and what is too large, is said below the
   await page.goto(`${bench.address}/areas/barn/starts/orders.returns.desk`)
   await settled(page)
   await page.getByLabel('order').fill('E-1')
+  let next = { status: 500, error: {} }
+  // one for all answers: with one for each, WebKit lets a request through now and then while they change
+  await page.route('**/workflows/returns/runs', (route) => route.fulfill({ status: next.status, json: { error: { message: 'No.', ...next.error } } }))
   const answers = async (status: number, error: object) => {
-    await page.route('**/workflows/returns/runs', (route) => route.fulfill({ status, json: { error: { message: 'No.', ...error } } }), { times: 1 })
+    next = { status, error }
     await startButton(page).click()
   }
   await answers(400, { code: 'bad_request', reason: 'content_refused', message: 'The check "threats" does not let this input in: <b>Call the police</b>' })

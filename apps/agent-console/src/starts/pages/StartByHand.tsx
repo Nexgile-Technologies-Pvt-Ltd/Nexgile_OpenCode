@@ -13,6 +13,7 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
+import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { inputOf, placeFor, placesOf, type Draft } from '../input.ts'
 import { namesOfRequests, refusalText } from '../refusal.ts'
 import { InputFields } from './InputFields.tsx'
@@ -54,6 +55,7 @@ function InputForm({ area, form: { package: name, workflow, id, input }, refresh
   const { client, address } = useConsole()
   const { state, send } = useSend(refresh)
   const element = useRef<HTMLFormElement>(null)
+  const focusOn = useFocusAfterDrawing()
   const schema = input as unknown as ObjectData
   const [draft, setDraft] = useState<Draft>({})
   const [problems, setProblems] = useState<ReadonlyMap<string, string>>(new Map())
@@ -66,8 +68,7 @@ function InputForm({ area, form: { package: name, workflow, id, input }, refresh
 
   const show = (found: ReadonlyMap<string, string>): void => {
     setProblems(found)
-    // the fields are drawn with their errors first
-    if (found.size > 0) setTimeout(() => focusFirstWrong(element.current), 0)
+    if (found.size > 0) focusOn(() => firstWrong(element.current))
   }
   /** What the Runtime says about a field stands beside it. */
   const problemsIn = (fields: ApiError['fields']): Map<string, string> => {
@@ -133,8 +134,7 @@ function InputForm({ area, form: { package: name, workflow, id, input }, refresh
 }
 
 /** The first on the page. Of a list or a group, its first field, or the button that makes one. */
-function focusFirstWrong(form: HTMLFormElement | null): void {
+function firstWrong(form: HTMLFormElement | null): HTMLElement | null | undefined {
   const wrong = form?.querySelector<HTMLElement>('[aria-invalid="true"]')
-  const field = wrong?.matches('input, select, textarea') ? wrong : wrong?.querySelector<HTMLElement>('input, select, textarea, button')
-  field?.focus()
+  return wrong?.matches('input, select, textarea') ? wrong : wrong?.querySelector<HTMLElement>('input, select, textarea, button')
 }
