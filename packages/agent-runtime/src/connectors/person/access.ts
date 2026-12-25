@@ -118,7 +118,7 @@ export class PersonAccess {
     if (!found) return { kind: 'gone', message: `Nobody connects an account of their own to "${connection}".` }
     let given: GivenTokens
     try {
-      given = await this.asked(areaId, found, { grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier })
+      given = await this.asked(found, await this.clientSecret(areaId, found.row), { grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier })
     } catch (error) {
       if (!(error instanceof CallFailure)) throw error
       return { kind: error instanceof TokenRefused && error.error === 'invalid_grant' ? 'ended' : error.mayPass ? 'down' : 'wrong', message: error.message }
@@ -149,7 +149,7 @@ export class PersonAccess {
     const key = JSON.stringify([areaId, connection, personId])
     let renewing = this.renewing.get(key)
     if (!renewing) {
-      renewing = this.renew(areaId, connection, personId, refused).finally(() => this.renewing.delete(key))
+      renewing = this.renew(areaId, connection, personId, refused, kept.found).finally(() => this.renewing.delete(key))
       this.renewing.set(key, renewing)
     }
     return renewing
@@ -229,19 +229,28 @@ export class PersonAccess {
     return access !== refused && this.deps.clock.now().getTime() < renewAt
   }
 
-  /** The row is held until the answer is written: with a refresh token that holds only once, two questions at the same time would end the access. */
-  private async renew(areaId: string, connection: string, personId: string, refused: string | null): Promise<string> {
+  /**
+   * The row is held until the answer is written: with a refresh token that holds only once, two questions at the same time would end the access.
+   * The secret of the client is read before that, because it takes a connection to the database too: whoever waits for a second one while
+   * holding the first can wait for others who do the same.
+   */
+  private async renew(areaId: string, connection: string, personId: string, refused: string | null, { row }: Found): Promise<string> {
     const { store, clock } = this.deps
     const leave = await this.renewals.enter(RENEWALS, AbortSignal.timeout(RENEW_WITHIN_MS)).catch(() => {
       throw new CallFailure('not_sent', 'sign_in_not_possible', `The service that signs in to "${connection}" is too slow at the moment.`, true)
     })
+    // a secret that cannot be read is no hindrance as long as the old token holds
+    const secret = await this.clientSecret(areaId, row).then((value) => () => value, (error: unknown) => () => { throw error })
     const token = await store.inArea(areaId, async (tx): Promise<string | null> => {
       const { found, ...kept } = await this.keptIn(tx, connection, personId, { hold: true })
       if (this.holds(kept, refused)) return kept.access
       const stillHolds = kept.access !== refused && clock.now().getTime() < kept.endsAt
       let given: GivenTokens | null = null
       try {
-        if (kept.refresh !== null) given = await this.asked(areaId, found, { grant_type: 'refresh_token', refresh_token: kept.refresh })
+        if (kept.refresh !== null) {
+          if (found.row.secret !== row.secret) throw new CallFailure('not_sent', 'no_settings', `The settings of the connection "${connection}" have just changed.`, true)
+          given = await this.asked(found, secret(), { grant_type: 'refresh_token', refresh_token: kept.refresh })
+        }
       } catch (error) {
         if (!(error instanceof TokenRefused && error.error === 'invalid_grant') && !stillHolds) throw error
       }
@@ -259,15 +268,17 @@ export class PersonAccess {
     return sealSecret(this.deps.keys, ['access', areaId, connection, personId], JSON.stringify(kept))
   }
 
-  private async asked(areaId: string, { row, signIn }: Found, grant: Record<string, string>): Promise<GivenTokens> {
+  private async clientSecret(areaId: string, row: ConnectionRow): Promise<string> {
     if (row.secret === null) throw new CallFailure('not_sent', 'no_secret', `The connection "${row.name}" needs the secret of its client, and none is stored.`)
-    let secret: string
     try {
-      secret = await this.deps.secretOf(areaId, row.secret)
+      return await this.deps.secretOf(areaId, row.secret)
     } catch {
       // why stays out of the message: it can name where the secret is
       throw new CallFailure('not_sent', 'no_settings', `The secret of the connection "${row.name}" cannot be read at the moment.`)
     }
+  }
+
+  private asked({ row, signIn }: Found, secret: string, grant: Record<string, string>): Promise<GivenTokens> {
     return askForTokens({ settings: signIn, secret, system: `"${row.name}"` }, grant, { fetch: this.deps.fetch, now: () => this.deps.clock.now(), withinMs: SERVICE_WITHIN_MS })
   }
 

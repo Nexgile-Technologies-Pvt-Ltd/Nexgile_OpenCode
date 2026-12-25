@@ -6,7 +6,7 @@ import type { JsonObject, RunScope } from '../../../contracts/index.ts'
 import type { Fetch } from '../../../http/index.ts'
 import { peopleWorld, type PeopleWorld } from '../../../people/__tests__/world.ts'
 import type { RuntimeKeys } from '../../../record/index.ts'
-import { putConnection, putSecret } from '../../../store/index.ts'
+import { getSecret, openStore, putConnection, putSecret } from '../../../store/index.ts'
 import { callOf, object, text } from '../../http/__tests__/world.ts'
 import { connectorsOf } from '../../index.ts'
 import { PersonAccess, type PersonAccessDeps } from '../index.ts'
@@ -213,6 +213,48 @@ test('a slow service takes only two connections to the database, and whoever has
   resolve()
   expect(await Promise.all(waiting)).toEqual(people.map(() => 'a'))
   expect(most).toBe(2)
+})
+
+test('two people whose access is renewed at the same moment do not wait for each other, also when the program has two connections to the database', async () => {
+  for (const person of ['sam', 'ben']) await agree(person, 'olivia.owner')
+  w.clock.forward(DAY)
+  const store = await openStore({ url: w.t.ownerUrl, objects: w.t.store.objects, allowOwner: true, connections: 2, acquireTimeoutMs: 1_000 })
+  try {
+    // the secret lies in the same database, as in the program
+    const secretOf = async (areaId: string, name: string) => ((await store.inArea(areaId, (tx) => getSecret(tx, name))) ? oauth.clientSecret : Promise.reject(new Error('none')))
+    // both hold their row before one of them goes on
+    const both = Promise.withResolvers<void>()
+    let renewing = 0
+    instead = async () => {
+      if (++renewing === 2) both.resolve()
+      await both.promise
+      return Response.json({ access_token: `new-${renewing}`, expires_in: 600 })
+    }
+    const small = open({ store, secretOf })
+    expect(await Promise.all(['sam', 'ben'].map((person) => small.tokenOf('finance', 'desk', person)))).toEqual(['new-2', 'new-2'])
+  } finally {
+    await store.close()
+  }
+})
+
+test('the connection gets another secret while the access is renewed: nothing goes out with the old one, and the next call works', async () => {
+  await agree('sam', 'olivia.owner')
+  w.clock.forward(DAY)
+  const read: string[] = []
+  const changes = open({
+    secretOf: async (_, name) => {
+      read.push(name)
+      if (read.length === 1) await w.t.store.inArea('finance', async (tx) => {
+        await putSecret(tx, { name: 'client-2', source: 'environment', reference: 'CLIENT_2', by: 'olivia', at: w.clock.now() })
+        await putConnection(tx, { name: 'desk', kind: 'http', settings: { url: desk.urls.servicely, sign_in: { person: signIn() } }, secret: 'client-2', by: 'olivia', at: w.clock.now() })
+      })
+      return oauth.clientSecret
+    },
+  })
+  await expect(changes.tokenOf('finance', 'desk', 'sam')).rejects.toMatchObject({ code: 'no_settings', mayPass: true })
+  expect(asked).toEqual(['authorization_code'])
+  expect(await changes.tokenOf('finance', 'desk', 'sam')).toStartWith('made-up-servicely-access-')
+  expect([read, asked]).toEqual([['client', 'client-2'], ['authorization_code', 'refresh_token']])
 })
 
 test('the service has ended the access: nothing is kept of it, and the person is asked again', async () => {

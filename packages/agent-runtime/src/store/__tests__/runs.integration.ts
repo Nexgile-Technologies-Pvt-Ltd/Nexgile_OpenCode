@@ -241,6 +241,21 @@ describe('when something is wrong with the database', () => {
     expect(await codeOf(small.ping())).toBe('closed')
   })
 
+  test('work that asks for a second connection while it holds one is found by every test that runs it, and what is only begun there goes on', async () => {
+    const other = (name: string) => t.store.inArea('finance', (tx) => countOpenRuns(tx, releaseId), name)
+    const all = t.store.asAdministrator(async () => 'read', 'inner.admin')
+    expect(await all).toBe('read')
+    for (const [outer, inner] of [[(work: () => Promise<unknown>) => t.store.inArea('finance', work, 'outer'), () => other('inner')], [(work: () => Promise<unknown>) => t.store.asAdministrator(work, 'outer'), () => t.store.asAdministrator(async () => null, 'inner')]] as const) {
+      await expect(outer(inner)).rejects.toThrow('"inner" asks for a connection to the database while "outer" holds one.')
+      // also behind something else that was waited for
+      await expect(outer(async () => (await Bun.sleep(1), inner()))).rejects.toThrow('while "outer" holds one')
+    }
+    // beside it and after it nobody waits for the other
+    let later: Promise<number> | undefined
+    await t.store.inArea('finance', async () => void (later = Bun.sleep(20).then(() => other('later'))), 'outer')
+    for (const count of await Promise.all([later, other('a'), other('b')])) expect(count).toBeGreaterThanOrEqual(0)
+  })
+
   test('the database goes away and comes back: an error, then work again without a restart', async () => {
     const { hostname, port } = new URL(t.ownerUrl)
     const proxy = startTcpProxy({ host: hostname, port: Number(port) })

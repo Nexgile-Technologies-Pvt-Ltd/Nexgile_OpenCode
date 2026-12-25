@@ -8,6 +8,7 @@
  * Every transaction is in one area (`inArea`) or in all of them (`asAdministrator`, for the functions of `admin.ts` alone).
  */
 import { SQL } from 'bun'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { resolve } from 'node:path'
 import { sqlState } from '@nexgile/db/src/errors.ts'
 import { ensureDatabase, pad, planMigrations, readMigrationFiles, runMigrations, type AppliedMigration, type MigrationEvent } from '@nexgile/db/src/migrate.ts'
@@ -240,10 +241,16 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
   const pingSql = new SQL(options.url, { max: 1, idleTimeout: 60, connectionTimeout: 2 })
   const gate = new PoolGate(connections, options.acquireTimeoutMs ?? ACQUIRE_TIMEOUT_MS, (inUse, waiting) => options.observer?.onPool?.(inUse, waiting))
   const { objects } = options
+  /** The transaction in which work asks for something here. */
+  const holding = new AsyncLocalStorage<{ name: string; isOpen: boolean }>()
   let closed = false
 
   async function run<Tx extends AreaTx | AdminTx, T>(tx: Tx, name: string, work: (tx: Tx) => Promise<T>): Promise<T> {
     if (closed) throw new StoreError('closed', 'The store is closed.')
+    // whoever waits for a second connection while holding one can wait for others who do the same, until all of them give up. A test says it at once
+    const outer = holding.getStore()
+    if (outer?.isOpen && process.env.NODE_ENV === 'test') throw new Error(`"${name}" asks for a connection to the database while "${outer.name}" holds one. Do it before or after that, or in the same transaction.`)
+    const mine = { name, isOpen: true }
     let release: (() => void) | undefined
     try {
       release = await gate.acquire(name)
@@ -252,8 +259,9 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
         await raw`select set_config('role', ${PROGRAM_ROLE}, true), set_config('agent_runtime.area_id', ${tx.area}, true), set_config('statement_timeout', ${statementTimeout}, true), set_config('jit', 'off', true)`
         bindSql(tx, createSqlTag(raw, name, options.observer), createFragmentTag(raw))
         try {
-          return { value: await work(tx) }
+          return { value: await holding.run(mine, () => work(tx)) }
         } finally {
+          mine.isOpen = false
           unbindSql(tx)
         }
       })) as { value: T }
