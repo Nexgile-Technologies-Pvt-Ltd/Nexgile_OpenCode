@@ -364,9 +364,15 @@
     "packages/adk": {
       "name": "@nexgile/adk",
       "version": "0.0.0",
+      "bin": {
+        "nexgile-agents": "./dist/nexgile-agents.mjs",
+      },
       "dependencies": {
         "@nexgile/agent-ontology": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
+      },
+      "devDependencies": {
+        "yaml": "^2.8.2",
       },
     },
     "packages/agent-ontology": {

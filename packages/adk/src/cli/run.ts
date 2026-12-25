@@ -1,0 +1,129 @@
+/** The frame of the command line: finds the command, reads its arguments, and prints what it gives back. */
+import { parseArgs } from 'node:util'
+import type { Command, Option, Result, Surroundings } from './command.ts'
+import { COMMANDS } from './commands/index.ts'
+import { CommandError, EXIT, wrongUse, type ExitCode } from './exit.ts'
+import { countFindings, sayFinding } from './findings.ts'
+
+const NAME = 'nexgile-agents'
+
+/** What every command has. */
+const COMMON: Record<string, Option> = {
+  json: { says: 'Print one JSON object for programs, also for an error.' },
+  yes: { says: 'Ask nothing. Without a terminal nothing is ever asked.' },
+  help: { says: 'Show this.' },
+}
+
+export interface Streams {
+  out(text: string): void
+  error(text: string): void
+}
+
+const table = (rows: ReadonlyArray<readonly [string, string]>): string => {
+  const width = Math.max(...rows.map(([left]) => left.length))
+  return rows.map(([left, right]) => `  ${left.padEnd(width)}  ${right}`).join('\n')
+}
+
+function helpForAll(): string {
+  return `${NAME} describes, checks, signs and installs agent packages.
+
+Use: ${NAME} <command> [options]
+
+Commands:
+${table(COMMANDS.map(({ name, summary }) => [name, summary]))}
+
+"${NAME} <command> --help" says more about one of them. Begin with "${NAME} init my-agent".
+`
+}
+
+function helpFor(command: Command): string {
+  const options = { ...command.options, ...COMMON }
+  return `${command.summary}
+
+Use: ${NAME} ${command.name}${command.words ? ` ${command.words}` : ''} [options]
+${command.more ? `\n${command.more}\n` : ''}
+Options:
+${table(Object.entries(options).map(([name, { value, says }]) => [`--${name}${value ? ` ${value}` : ''}`, says]))}
+
+Exit codes:
+${table(Object.entries(command.exits).map(([code, reason]) => [code, reason]))}
+
+${command.examples.length === 1 ? 'Example' : 'Examples'}:
+${command.examples.map(({ line, says }) => `  ${line}\n      ${says}`).join('\n')}
+`
+}
+
+/** The words, options and switches after the name of the command, or an error that says what is wrong without repeating a value. */
+function readCall(command: Command, args: string[]): { words: string[]; options: Record<string, string>; switches: Set<string> } {
+  const known = { ...command.options, ...COMMON }
+  const see = `See "${NAME} ${command.name} --help".`
+  const parsed = parseArgs({
+    args,
+    strict: false,
+    allowPositionals: true,
+    tokens: true,
+    options: { ...Object.fromEntries(Object.entries(known).map(([name, { value }]) => [name, { type: value ? ('string' as const) : ('boolean' as const) }])), help: { type: 'boolean', short: 'h' } },
+  })
+  const words: string[] = []
+  const options: Record<string, string> = {}
+  const switches = new Set<string>()
+  for (const token of parsed.tokens) {
+    if (token.kind === 'positional') words.push(token.value)
+    if (token.kind !== 'option') continue
+    const option = Object.hasOwn(known, token.name) ? known[token.name] : undefined
+    if (!option) {
+      const secret = /^(?:key|secret|password|token|access-key|private-key)$/.test(token.name)
+      throw wrongUse(`There is no option ${token.rawName}. ${secret ? 'A secret is never an argument, because others on this machine can see arguments: use a variable or a file. ' : ''}${see}`)
+    }
+    if (!option.value) {
+      if (token.value !== undefined) throw wrongUse(`--${token.name} is a switch and takes no value. ${see}`)
+      switches.add(token.name)
+    } else {
+      // "--out --json" is a value that was forgotten, and no file called "--json"
+      if (token.value === undefined || token.value === '' || (!token.inlineValue && token.value.startsWith('--'))) throw wrongUse(`--${token.name} needs a value: --${token.name} ${option.value}. ${see}`)
+      if (Object.hasOwn(options, token.name)) throw wrongUse(`--${token.name} is there twice. ${see}`)
+      options[token.name] = token.value
+    }
+  }
+  const most = command.words ? (command.mostWords ?? 1) : 0
+  if (!switches.has('help') && words.length > most) throw wrongUse(`"${command.name}" takes ${most === 0 ? 'nothing' : command.words} after its name, and there is more. ${see}`)
+  return { words, options, switches }
+}
+
+/** Runs one command line. It never throws. */
+export async function run(args: string[], around: Surroundings, streams: Streams): Promise<ExitCode> {
+  const json = args.includes('--json')
+  const lines = (texts: readonly string[] | undefined): string => (texts ?? []).map((text) => `${text}\n`).join('')
+  try {
+    const [name = '', ...rest] = args
+    if (['--help', '-h', 'help'].includes(name) && (rest.length === 0 || name !== 'help')) {
+      streams.out(helpForAll())
+      return EXIT.ok
+    }
+    if (name === '' || (name.startsWith('-') && name !== '--version')) throw wrongUse(`Name a command: ${COMMANDS.map((command) => command.name).join(', ')}. See "${NAME} --help".`)
+    const wanted = name === 'help' ? rest[0]! : name === '--version' ? 'version' : name
+    const command = COMMANDS.find((one) => one.name === wanted)
+    if (!command) throw wrongUse(`There is no command "${wanted.slice(0, 40)}". There are: ${COMMANDS.map((one) => one.name).join(', ')}.`)
+    const call = readCall(command, name === 'help' ? [] : rest)
+    if (name === 'help' || call.switches.has('help')) {
+      streams.out(helpFor(command))
+      return EXIT.ok
+    }
+    const result: Result = await command.run(call, { ...around, ask: call.switches.has('yes') || json ? null : around.ask })
+    const { findings } = result
+    if (json) streams.out(`${JSON.stringify({ ok: result.exit === EXIT.ok, ...result.json, ...(findings ? { findings } : {}) }, null, 2)}\n`)
+    else {
+      if (findings) (command.name === 'check' ? streams.out : streams.error)(lines(findings.map(sayFinding)))
+      streams.out(lines(result.lines))
+      streams.error(lines([...(findings && result.exit !== EXIT.ok ? [`${countFindings(findings)}.`] : []), ...(result.notes ?? [])]))
+    }
+    return result.exit
+  } catch (err) {
+    // anything else than a CommandError is a mistake of ours. Its text may hold a value that nobody should see in a log of a build server
+    const known = err instanceof CommandError ? err : new CommandError(EXIT.problem, 'own_mistake', `This is a mistake of ${NAME} and not yours. Set NEXGILE_DEBUG=1 to see where it is, and tell us.`)
+    if (json) streams.out(`${JSON.stringify({ ok: false, error: { code: known.code, message: known.message } }, null, 2)}\n`)
+    else streams.error(`${known.message}\n`)
+    if (known !== err && around.env.NEXGILE_DEBUG) streams.error(`${err instanceof Error ? err.stack : String(err)}\n`)
+    return known.exit
+  }
+}

@@ -1,0 +1,24 @@
+id: reader
+title: Reads a letter
+role: You work in the customer service of a shop.
+instructions: |
+  Read the letter and choose the topic that fits best.
+  Choose "other" when none of them fits.
+model: main
+# "read": this agent changes nothing. An action needs a limit, an approval and a way back; the page about the format says how.
+mode: read
+tools: []
+input:
+  type: object
+  properties:
+    letter: { type: string, maxLength: 20000 }
+  required: [letter]
+# The answer always has this form, or the step fails.
+output:
+  type: object
+  properties:
+    topic: { type: string, enum: [refund, delivery, other] }
+  required: [topic]
+budget:
+  money: { amount: "0.05", currency: EUR }
+max_model_calls: 3

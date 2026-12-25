@@ -1,0 +1,25 @@
+id: sort-letter
+title: Sort a letter
+time_zone: Europe/Berlin
+case:
+  # The same letter is not sorted twice.
+  key: ${input.letterId}
+triggers:
+  - id: by-hand
+    kind: manual
+input:
+  type: object
+  properties:
+    letterId: { type: string, minLength: 1, maxLength: 40 }
+    letter: { type: string, maxLength: 20000 }
+  required: [letterId, letter]
+steps:
+  - id: read
+    title: Read the letter
+    kind: agent
+    agent: reader
+    with:
+      letter: ${input.letter}
+output:
+  topic: ${steps.read.output.topic}
+deadline: 1h

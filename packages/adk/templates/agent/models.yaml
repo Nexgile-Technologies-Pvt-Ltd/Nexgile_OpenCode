@@ -1,0 +1,4 @@
+# The names under which agents ask for a model. Which model answers is in the settings of the Runtime, never here.
+models:
+  main:
+    description: Reads short texts and chooses from a list.

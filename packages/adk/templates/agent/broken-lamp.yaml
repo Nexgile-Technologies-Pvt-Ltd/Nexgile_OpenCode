@@ -1,0 +1,10 @@
+id: broken-lamp
+title: A broken lamp is about a refund
+workflow: sort-letter
+input:
+  letterId: L-1
+  letter: The lamp arrived broken. I want my money back.
+expect:
+  state: done
+  output:
+    - "${output.topic} == 'refund'"

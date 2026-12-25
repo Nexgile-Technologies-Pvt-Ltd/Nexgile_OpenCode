@@ -1,0 +1,8 @@
+# The head of the package. Every package begins with this file.
+format: nexgile.agents/v1
+name: {{name}}
+version: "0.1.0"
+title: Sort letters of customers
+description: An agent reads a letter of a customer and says what it is about.
+# Who answers for this package. The Runtime knows who has this role.
+owner: role:customer-service-lead
