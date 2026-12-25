@@ -2,7 +2,7 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { agentRequests } from '../agent-step/index.ts'
 import type { ActionGateway, ContentChecks, Json, JsonObject, ModelClient, Stops } from '../contracts/index.ts'
 import {
-  cancelRun, CannotRun, type EventWaits, eventSignal, type Functions, type InnerRuns, type InterpreterServices, PROGRAM, registerInterpreter, type RunResult, type RunStart,
+  cancelRun, CannotRun, type EventWaits, eventSignal, type Functions, type InnerRuns, type InterpreterServices, lookAtEvent, PROGRAM, registerInterpreter, type RunResult, type RunStart,
 } from '../interpreter/index.ts'
 import { spelled } from '../ledger/key.ts'
 import { ManualClock, turn } from './manual-clock.ts'
@@ -28,7 +28,7 @@ export interface MemoryWorkflowsOptions {
 }
 
 /** Finds nothing and changes nothing. */
-const letsAllThrough: ContentChecks = {
+export const letsAllThrough: ContentChecks = {
   check: async ({ value }) => ({ verdict: 'pass', value: value as never, found: [], marks: [], raisesApproval: false, gaps: [] }),
   reveal: async ({ value }) => ({ value: value as never, revealed: [], unknown: [] }),
 }
@@ -127,7 +127,7 @@ export class MemoryWorkflows {
   /** An event arrives from outside. Gives how many steps waited for it. */
   async tell(event: string, key: string, value: Json, eventId = `${event}-${key}`): Promise<number> {
     const waiting = this.waits.filter(one => one.event === event && spelled(one.key) === spelled(key))
-    for (const { scope, step } of waiting) await this.engine.signal({ runId: scope.runId, name: eventSignal(step), signalId: `${eventId}:${step}`, value })
+    for (const { scope, step, takes } of waiting) await this.engine.signal({ runId: scope.runId, name: eventSignal(step), signalId: `${eventId}:${step}`, value: await lookAtEvent(this.services.content, scope, takes, value) })
     return waiting.length
   }
 

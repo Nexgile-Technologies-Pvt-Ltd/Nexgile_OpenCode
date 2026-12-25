@@ -167,7 +167,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async waits({ run, event, key }) {
     const [at, until] = [new Date(), new Date(Date.now() + 86_400_000)]
     await program!.runtime.store.inArea('finance', async (tx) => {
-      await putEventWait(tx, { runId: run, step: 'money', event, key, until, at })
+      await putEventWait(tx, { runId: run, step: 'money', event, key, takes: null, until, at })
       await startStep(tx, { runId: run, key: 'rest', step: 'rest', kind: 'wait', at })
       await moveStep(tx, { runId: run, key: 'rest', to: 'waiting', until })
     })

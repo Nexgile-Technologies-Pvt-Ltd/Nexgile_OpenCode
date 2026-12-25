@@ -104,11 +104,11 @@ export class World {
     const log = { warn: (event: string, details?: unknown) => void this.log.push(`${event} ${JSON.stringify(details ?? null)}`) }
     const record = (this.record = new StoredRunRecord({ store, clock, keys: KEYS }))
     const engine = (this.engine = new PostgresEngine({ databaseUrl: t.ownerUrl, objects: store.objects, clock, beatEveryMs: 200, deadAfterMs: 5_000, lookEveryMs: 20 }))
-    const people = { store, record, engine, clock, log }
+    const content = (this.content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: (area) => this.policies.get(area) ?? DEFAULT_CONTENT_POLICY }))
+    const people = { store, record, engine, clock, content, log }
     const approvals = (this.approvals = new PostgresApprovals(people))
     const questions = (this.questions = new PostgresQuestions(people))
     this.clockwork = new InboxClockwork(people, { mail: null })
-    const content = (this.content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: (area) => this.policies.get(area) ?? DEFAULT_CONTENT_POLICY }))
     const stops = (this.stops = new StoredStops({ store, record, clock }))
     this.switches = new StopSwitches({ store, clock })
     const releases = (this.releases = new StoredReleases({ store, clock, keys: [KEY.trust], models: () => ({ main: 'made-up' }), isForTests: () => false }))
@@ -136,7 +136,7 @@ export class World {
         budgetOf: (budget) => agentRequests({ dollarsFor: dollarsFor(this.models) }).budgetOf(budget),
       },
       runs: new StoredInnerRuns({ store, clock, journal, releases, engine, approvals }),
-      events: new StoredEventWaits({ store, engine, clock }),
+      events: new StoredEventWaits({ store, engine, clock, content, keys: KEYS }),
       functions: { call: () => Promise.reject(new Error('This package has no functions.')) },
     }
     registerInterpreter(engine, this.services)

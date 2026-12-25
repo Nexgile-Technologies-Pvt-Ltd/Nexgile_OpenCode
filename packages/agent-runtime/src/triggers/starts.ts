@@ -7,7 +7,7 @@
  */
 import { type CheckedExpression, evaluate, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type AgentPackage, checkData, type DataProblem, fitData } from '@nexgile/agent-spec/schema'
-import { type ContentNote, saysSomething } from '../agent-step/content-step.ts'
+import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { CannotRun, type RunStart } from '../interpreter/index.ts'
 import { spelled } from '../ledger/key.ts'

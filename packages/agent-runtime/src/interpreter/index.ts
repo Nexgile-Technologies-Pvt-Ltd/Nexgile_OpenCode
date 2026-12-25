@@ -7,6 +7,7 @@ export { checkedWorkflow, type CheckedWorkflow, lengthOf } from './checked.ts'
 export { MOST_LEVELS } from './kinds.ts'
 export { CannotRun, StepProblem } from './problems.ts'
 export { PROGRAM, registerInterpreter } from './program.ts'
+export { lookAtEvent } from './told-event.ts'
 export {
   type AgentRequests, type DoneBefore, eventSignal, type EventWaits, type FunctionCall, type FunctionResult, type Functions, type InnerRuns, type InterpreterServices, type Journal, type Releases, type RunEnding,
   goOnSignal, type RunResult, runSignal, type RunStart, type StartedBy, type StepEnding, type StepName, type Trial, type TrySupport,

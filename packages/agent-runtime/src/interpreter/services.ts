@@ -3,7 +3,7 @@ import type { StepResult } from '@nexgile/agent-spec/expr'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
 import type { AgentRequestInput, AgentStepRequest, BudgetLimits, Budgets, RulesInUse } from '../agent-step/index.ts'
 import type { SourceAnswers } from '../knowledge/index.ts'
-import type { ContentNote } from '../agent-step/content-step.ts'
+import type { ContentNote } from '../content-checks/note.ts'
 import type {
   ActionGateway, Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, ModelClient, Problem, Questions, RunEvent, RunRecord, RunScope, SeenBy, Stops, Time,
 } from '../contracts/index.ts'
@@ -148,8 +148,8 @@ export interface InnerRuns {
 
 /** Runs that wait for an event from outside. */
 export interface EventWaits {
-  /** From now on, the event with this key goes to the run as the signal `eventSignal(step)`. The same step twice is once. */
-  expect(wait: { scope: RunScope; step: string; event: string; key: string; /** The key holds a value that the area hides, so nobody may read it where it is kept. */ isHidden: boolean; until: Date }): Promise<void>
+  /** From now on, the event with this key goes to the run as the signal `eventSignal(step)`, looked at by `lookAtEvent`. The same step twice is once. */
+  expect(wait: { scope: RunScope; step: string; event: string; key: string; /** The key holds a value that the area hides, so nobody may read it where it is kept. */ isHidden: boolean; /** What the step takes from the event. */ takes: DataSchema; until: Date }): Promise<void>
   /** The step waits no longer. */
   forget(wait: { scope: RunScope; step: string }): Promise<void>
 }

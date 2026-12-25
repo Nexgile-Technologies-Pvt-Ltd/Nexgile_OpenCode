@@ -3,6 +3,7 @@ import { SQL } from 'bun'
 import type { Actor, ApprovalRequest, Json, QuestionRequest } from '../../contracts/index.ts'
 import { StoredRunRecord } from '../../record/index.ts'
 import { sha256 } from '../../store/index.ts'
+import { letsAllThrough } from '../../testing/index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { PostgresApprovals, PostgresQuestions, type PeopleDeps, type RecordInTx } from '../index.ts'
 
@@ -83,7 +84,7 @@ export async function peopleWorld(options: { connections?: number } = {}): Promi
     },
   }
   const warnings: PeopleWorld['warnings'] = []
-  const deps: PeopleDeps = { store: t.store, record, engine, clock, log: { warn: (event, details) => void warnings.push({ event, details }) } }
+  const deps: PeopleDeps = { store: t.store, record, engine, clock, content: letsAllThrough, log: { warn: (event, details) => void warnings.push({ event, details }) } }
   return {
     t, sql, deps, clock, engine, record, warnings, give,
     approvals: new PostgresApprovals(deps),

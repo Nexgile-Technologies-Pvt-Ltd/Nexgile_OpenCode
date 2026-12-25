@@ -22,6 +22,9 @@ export class CannotRun extends Error {
   override readonly name = 'CannotRun'
 }
 
+/** Where a value does not fit its schema, as the end of a sentence. */
+export const placeOf = ({ path, message }: { path: ReadonlyArray<string | number>; message: string }): string => `${path.length === 0 ? '' : `, at "${path.join('.')}"`}. ${message}`
+
 const CODED = /^\[([a-z][a-z0-9_.-]{0,99})\] ([\s\S]+)$/i
 
 /** What the record and the pages say about a step that failed in the engine. */

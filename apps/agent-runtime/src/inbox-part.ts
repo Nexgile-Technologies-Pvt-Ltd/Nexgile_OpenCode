@@ -1,5 +1,5 @@
 /** Approvals and questions in the program, and the part that works for them by itself: reminders, stand-ins, last ends, emails. */
-import type { Clock, DurableEngine } from '@nexgile/agent-runtime/contracts'
+import type { Clock, ContentChecks, DurableEngine } from '@nexgile/agent-runtime/contracts'
 import { fileMailer, InboxClockwork, PostgresApprovals, PostgresQuestions, smtpMailer, type Mailer, type PeopleDeps, type RecordInTx } from '@nexgile/agent-runtime/people'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
@@ -14,9 +14,9 @@ export interface Inbox {
 
 const mailerOf = (mail: MailSettings): Mailer => (mail.kind === 'folder' ? fileMailer(mail.folder) : smtpMailer(mail))
 
-export function createInbox(base: { settings: Settings; store: Store; record: RecordInTx; engine: Pick<DurableEngine, 'signal'>; log: Log; clock: Clock }): Inbox {
-  const { settings, store, record, engine, log, clock } = base
-  const deps: PeopleDeps & { clock: Clock } = { store, record, engine, clock, log }
+export function createInbox(base: { settings: Settings; store: Store; record: RecordInTx; engine: Pick<DurableEngine, 'signal'>; content: ContentChecks; log: Log; clock: Clock }): Inbox {
+  const { settings, store, record, engine, content, log, clock } = base
+  const deps: PeopleDeps & { clock: Clock } = { store, record, engine, content, clock, log }
   return { approvals: new PostgresApprovals(deps), questions: new PostgresQuestions(deps), part: inboxPart(deps, settings, log) }
 }
 

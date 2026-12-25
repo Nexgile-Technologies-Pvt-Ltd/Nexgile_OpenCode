@@ -9,10 +9,10 @@
  */
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, type Step } from '@nexgile/agent-spec/schema'
 import { type StudioLinkOrder, TRY_LIMITS, type TryProgress, type TryResult, TrySaid, type TryStep } from '@nexgile/agent-spec/studio-link'
-import { saysSomething } from '../agent-step/content-step.ts'
+import { saysSomething } from '../content-checks/note.ts'
 import { pause } from '../clock/index.ts'
 import type { Approvals, Clock, ContentChecks, DurableEngine, Json, JsonObject, Problem, Questions } from '../contracts/index.ts'
-import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, PROGRAM, type RunStart } from '../interpreter/index.ts'
+import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, lookAtEvent, PROGRAM, type RunStart } from '../interpreter/index.ts'
 import { type AnswerProblem, TESTERS } from '../people/index.ts'
 import { CaseIsOpen, type DeletionOptions, deletePersonalData } from '../record/index.ts'
 import { connectionsOf, problemsOf } from '../releases/index.ts'
@@ -58,6 +58,7 @@ type TryOrder = Extract<StudioLinkOrder, { do: 'try' }>
 interface Begun {
   areaId: string
   runId: string
+  caseId: string
   workflow: string
   pkg: AgentPackage
 }
@@ -147,12 +148,13 @@ export class Tries {
     if (!opened.ok) throw new OrderFailed('package_refused', opened.message)
     const pkg = asTried(opened.package.model)
     const workflow = 'agent' in start ? aloneId(start.agent) : start.workflow
-    const begun: Begun = { areaId, runId, workflow, pkg }
 
     const { there, isTry } = await store.inArea(areaId, async (tx) => {
       const run = await getRun(tx, runId)
       return { there: run, isTry: run !== null && (await isTryCase(tx, run.caseId)) }
     }, 'tries.find')
+    const caseId = there?.caseId ?? Bun.randomUUIDv7()
+    const begun: Begun = { areaId, runId, caseId, workflow, pkg }
     // Studio gives the number. Of a run that is no try it hears nothing, and it does not stop one
     if (there && !isTry) throw new OrderFailed('input_refused', 'The number of this try belongs to other work of this Runtime. Start a new one.')
     if (there && there.state !== 'queued') return begun
@@ -161,7 +163,6 @@ export class Tries {
     if (!Object.hasOwn(pkg.workflows, workflow)) throw new OrderFailed('package_refused', 'agent' in start ? `The draft has no agent "${start.agent}".` : `The draft has no workflow "${start.workflow}".`)
     if (model !== undefined && !area.models.includes(model)) throw new OrderFailed('input_refused', `The settings of the Runtime name no model "${model}" for the area "${areaId}".`)
 
-    const caseId = there?.caseId ?? Bun.randomUUIDv7()
     const at = there?.createdAt ?? clock.now()
     const checked = async (value: unknown, form: ObjectData, what: string): Promise<Pick<RunStart, 'content'> & { input: JsonObject }> => {
       const refuse = (words: string) => new OrderFailed('input_refused', `${what} ${words}`)
@@ -241,8 +242,8 @@ export class Tries {
   // --- What the person says ---------------------------------------------------------------------------------------------------------------
 
   /** Null: it is done. Else why it is not. It can come again after a stop of a program: then it changes nothing. */
-  private async hear({ areaId }: Begun, steps: TrySteps, testers: Map<string, number[]>, number: number, value: unknown): Promise<string | null> {
-    const { approvals, questions, engine } = this.options
+  private async hear({ areaId, caseId }: Begun, steps: TrySteps, testers: Map<string, number[]>, number: number, value: unknown): Promise<string | null> {
+    const { approvals, questions, engine, content } = this.options
     const { data: what } = TrySaid.safeParse(value)
     if (!what) return 'This version of the Runtime does not know what this means. Install a newer one.'
     if (what.do === 'go_on') {
@@ -251,9 +252,10 @@ export class Tries {
       const { step, runId, key } = place
       let brings: Json = null
       if (step.event !== undefined) {
-        const fitted = fitData(step.output ?? NOTHING, what.brings ?? {})
+        const takes = step.output ?? NOTHING
+        const fitted = fitData(takes, what.brings ?? {})
         if (!fitted.ok) return `The event does not bring what the step takes from it: ${placesOf(fitted.problems)}`
-        brings = fitted.value as Json
+        brings = await lookAtEvent(content, { areaId, caseId }, takes, fitted.value as Json)
       }
       const answer = await engine.signal({ runId, name: step.event === undefined ? goOnSignal(key) : eventSignal(key), signalId: `go-on:${key}:${number}`, value: brings })
       return answer === 'run_over' ? 'This run is over.' : null

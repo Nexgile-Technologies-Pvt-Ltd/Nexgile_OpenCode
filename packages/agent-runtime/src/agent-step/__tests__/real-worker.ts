@@ -20,6 +20,7 @@ import { InboxClockwork, PostgresApprovals, PostgresQuestions } from '../../peop
 import { StoredRunRecord } from '../../record/index.ts'
 import { FolderObjects, openStore } from '../../store/index.ts'
 import { StoredSourceAnswers } from '../../knowledge/index.ts'
+import { letsAllThrough } from '../../testing/index.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { agentRequests, runAgentStep } from '../index.ts'
 
@@ -96,7 +97,7 @@ async function work(settings: RealWorkerSettings): Promise<void> {
     reserveTested: async () => false, stops: { covering: async () => null }, tell: async () => {}, clock,
   })
   const record = new StoredRunRecord({ store, clock, keys: KEYS })
-  const people = { store, record, engine, clock, log: { warn: () => {} } }
+  const people = { store, record, engine, clock, content: letsAllThrough, log: { warn: () => {} } }
   const [questions, approvals] = [new PostgresQuestions(people), new PostgresApprovals(people)]
   // when the process dies between an answer and its signal, this one sends the signal again
   const clockwork = new InboxClockwork(people, { mail: null })

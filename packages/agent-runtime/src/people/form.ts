@@ -17,7 +17,7 @@ export const FORM_LIMITS = {
   fileName: 200,
 } as const
 
-export type AnswerProblemCode = 'unknown_field' | 'missing' | 'wrong_kind' | 'not_an_option' | 'not_possible' | 'too_small' | 'too_large' | 'too_short' | 'too_long' | 'bad_character' | 'file_unknown'
+export type AnswerProblemCode = 'unknown_field' | 'missing' | 'wrong_kind' | 'not_an_option' | 'not_possible' | 'too_small' | 'too_large' | 'too_short' | 'too_long' | 'bad_character' | 'file_unknown' | 'not_taken'
 
 export interface AnswerProblem {
   field: string

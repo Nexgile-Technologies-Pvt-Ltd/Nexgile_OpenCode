@@ -6,7 +6,7 @@ import type { RunEnding, StepEnding, StepName } from '../../interpreter/index.ts
 import { addRun, getRun, sha256, takeCase } from '../../store/index.ts'
 import { addTestRelease } from '../../store/testing/index.ts'
 import { innerRunId, RunIsOver, StoredEventWaits } from '../index.ts'
-import { RunsWorld } from './world.ts'
+import { KEYS, RunsWorld } from './world.ts'
 
 let w: RunsWorld
 let scope: RunScope
@@ -77,7 +77,7 @@ test('two that end the same step at once: one is written, and both are given it'
 test('after the end of the run nothing begins, waits or ends any more, and it is not canceled', async () => {
   await begin()
   await stepBegins('open')
-  await w.waits.expect({ scope, step: 'open', event: 'paid', key: 'R-8', isHidden: false, until: w.clock.now() })
+  await w.waits.expect({ scope, step: 'open', event: 'paid', key: 'R-8', isHidden: false, takes: { type: 'object', properties: {} }, until: w.clock.now() })
   await w.journal.runEnds(scope, runEnding({ result: 'failed', problem: { code: 'refused', message: 'No.', details: { step: 'open' } } }))
   const before = await types()
   for (const late of [() => stepBegins('late'), () => w.journal.stepWaits(scope, name('open')), () => w.journal.stepEnds(scope, ending('open')), () => begin()]) await expect(late()).rejects.toBeInstanceOf(RunIsOver)
@@ -170,8 +170,8 @@ test('an event goes to every step that waits, also when the engine has forgotten
       return 'taken' as const
     },
   }
-  const waits = new StoredEventWaits({ store: w.t.store, engine, clock: w.clock })
-  const wait = { scope, event: 'paid', key: 'R-7', isHidden: false, until: new Date(w.clock.now().getTime() + 1_000) }
+  const waits = new StoredEventWaits({ store: w.t.store, engine, clock: w.clock, content: w.services.content, keys: KEYS })
+  const wait = { scope, event: 'paid', key: 'R-7', isHidden: false, takes: { type: 'object', properties: {} } as const, until: new Date(w.clock.now().getTime() + 1_000) }
   for (const step of ['forgotten', 'over', 'one', 'two', 'one']) await waits.expect({ ...wait, step })
   const event = { areaId: 'finance', event: 'paid', key: 'R-7', value: null, eventId: 'e-1' }
   expect(await waits.tell(event)).toBe(2)
@@ -182,7 +182,7 @@ test('an event goes to every step that waits, also when the engine has forgotten
   await waits.forget({ scope, step: 'one' })
   expect(await waits.tell(event)).toBe(1)
   // Any other error is no answer: whoever has the event brings it again
-  const away = new StoredEventWaits({ store: w.t.store, engine: { signal: () => Promise.reject(new Error('The database is away')) }, clock: w.clock })
+  const away = new StoredEventWaits({ store: w.t.store, engine: { signal: () => Promise.reject(new Error('The database is away')) }, clock: w.clock, content: w.services.content, keys: KEYS })
   await expect(away.tell(event)).rejects.toThrow('away')
   await w.journal.runIsCanceled('finance', scope.runId, 'Over.')
   expect(await waits.tell(event)).toBe(0)

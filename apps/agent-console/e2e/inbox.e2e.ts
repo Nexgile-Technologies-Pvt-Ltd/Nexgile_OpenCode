@@ -574,7 +574,7 @@ test('equal small ones are ticked one by one, and one that somebody was faster w
   expect(await Promise.all(small.map(async ({ id }) => (await stateOf(page, bench, id)).state))).toEqual(['given', 'refused', 'given', 'open'])
 })
 
-test('a question: every kind of field, what does not fit beside its field, and a file', async ({ context, bench }) => {
+test('a question: every kind of field, what does not fit beside its field, a file, and a card number that nobody keeps', async ({ context, bench }) => {
   const role = newRole()
   const form = {
     type: 'object',
@@ -635,7 +635,7 @@ test('a question: every kind of field, what does not fit beside its field, and a
   await page.getByLabel('At what time each day?').fill('09:15')
   await page.getByLabel('Which email address?').fill(' mia@example.com ')
   await page.getByLabel('Which web page?').fill('https://example.com/a')
-  await page.getByLabel('Anything else?').fill('They called twice.')
+  await page.getByLabel('Anything else?').fill('They called twice, and paid with 4111 1111 1111 1111.')
   await page.getByLabel('The letter').setInputFiles({ name: 'empty.txt', mimeType: 'text/plain', buffer: Buffer.alloc(0) })
   await expect(page.getByText('This file is empty.')).toBeVisible()
   await expect(page.getByLabel('The letter')).toHaveAccessibleDescription(/Only these kinds of files: text\/plain, image\/\*\. At most 1 kB\./)
@@ -653,7 +653,7 @@ test('a question: every kind of field, what does not fit beside its field, and a
   await expect(page.getByText('Mia answered this.')).toBeVisible()
   const answer = page.getByRole('figure', { name: 'Written by Mia' })
   // with the words of the form, in its order
-  await expect(answer).toHaveText(/Which address is right\?The one in <b>your mail<\/b>.*Did they agree\?no.*Which parts\?door, wall.*Which country\?Switzerland.*How much\?1250\.5.*When did they call\?24 Dec 2026, 14:30.*09:15.*mia@example\.com.*https:\/\/example\.com\/a.*The letterBrief ä\.txt.*They called twice\./s)
+  await expect(answer).toHaveText(/Which address is right\?The one in <b>your mail<\/b>.*Did they agree\?no.*Which parts\?door, wall.*Which country\?Switzerland.*How much\?1250\.5.*When did they call\?24 Dec 2026, 14:30.*09:15.*mia@example\.com.*https:\/\/example\.com\/a.*The letterBrief ä\.txt.*They called twice, and paid with \[card 1 \w{5}\]\./s)
   await expect(send).toHaveCount(0)
 })
 

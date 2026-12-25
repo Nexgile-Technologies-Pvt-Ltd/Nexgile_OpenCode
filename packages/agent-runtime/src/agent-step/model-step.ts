@@ -7,7 +7,8 @@ import type { DurableContext, Json, ModelAnswer, ModelClient, ModelRequest, RunS
 import { LONGEST_TIMER_MS } from '../engine/settings.ts'
 import { untilContinued } from '../stops/index.ts'
 import { type Budgets, type CallUse, type SharedBudget, unweighable } from './budget.ts'
-import type { CheckedRequest, ContentNote } from './content-step.ts'
+import type { ContentNote } from '../content-checks/note.ts'
+import type { CheckedRequest } from './content-step.ts'
 import { type LimitHit, limitForModelCall, moneyToBillionths, outOfTime, type StepLimits, type StepUse } from './limits.ts'
 import { modelOptions, RECORD_OPTIONS } from './steps.ts'
 

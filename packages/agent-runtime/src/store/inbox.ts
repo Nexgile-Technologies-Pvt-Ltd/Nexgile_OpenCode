@@ -253,6 +253,8 @@ export interface QuestionRow extends NewQuestion, OfRun {
   state: QuestionRowState
   answer: Kept | undefined
   answeredBy: { id: string; name: string } | null
+  /** The answer was looked at before it was kept. */
+  isLookedAt: boolean
   askedByName: string | null
   endedAt: Date | null
   endedReason: string | null
@@ -323,7 +325,7 @@ async function listQuestionsWhere(tx: AreaTx, by: { id?: string; approvalId?: st
   const rows = await sqlOf(tx)<RawQuestion>`
     select q.id, q.run_id as "runId", r.case_id as "caseId", rel.digest as "releaseDigest", q.request_key as "requestKey", q.title,
       q.request::text as "requestJson", q.request_digest as "requestDigest", q.request_size as "requestSize", q.role, q.to_people as "toPeople", q.stand_in_role as "standIn",
-      q.about_approval as "aboutApproval", q.asked_by as "askedBy", asker.name as "askedByName", q.state, q.answer::text as "answerJson", q.answer_digest as "answerDigest",
+      q.about_approval as "aboutApproval", q.asked_by as "askedBy", asker.name as "askedByName", q.state, q.answer::text as "answerJson", q.answer_digest as "answerDigest", q.is_looked_at as "isLookedAt",
       q.answer_size as "answerSize", d.person_id as "answeredById", answerer.name as "answeredByName", q.created_at as "askedAt", q.remind_at as "remindAt",
       q.due_at as "deadlineAt", q.remind_stand_in_at as "remindStandInAt", q.ends_at as "endsAt", q.last_step as "lastStep", q.stand_in_asked_at as "standInAskedAt",
       q.ended_at as "endedAt", q.ended_reason as "endedReason", q.signal_due as "signalDue"
@@ -351,10 +353,11 @@ export async function moveQuestion(tx: AreaTx, id: string, times: InboxTimes & {
 }
 
 /** Ends a question. The run hears of it, unless it took the question back itself, or an approver had asked. */
+/** An `answer` holds signs in place of what the area hides. */
 export async function endQuestion(tx: AreaTx, q: Pick<QuestionRow, 'id' | 'runId' | 'about'>, end: { state: 'answered' | 'over' | 'withdrawn'; reason: string | null; answer?: Kept; at: Date }): Promise<void> {
   const answer = toColumns(end.answer, `runs/${q.runId}`)
   await sqlOf(tx)`
-    update questions set state = ${end.state}, ended_at = ${end.at}, ended_reason = ${end.reason}, answer = ${answer.json}::text::jsonb, answer_digest = ${answer.digest}, answer_size = ${answer.size},
+    update questions set state = ${end.state}, ended_at = ${end.at}, ended_reason = ${end.reason}, answer = ${answer.json}::text::jsonb, answer_digest = ${answer.digest}, answer_size = ${answer.size}, is_looked_at = ${end.answer !== undefined},
       next_at = null, signal_due = ${end.state !== 'withdrawn' && q.about === null}
     where area_id = ${tx.area} and id = ${q.id} and state = 'open'`
 }

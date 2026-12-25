@@ -178,7 +178,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listOpenSteps: { call: (tx, ids) => store.listOpenSteps(tx, ids.runId), answer: [] },
   listOpenInnerRuns: { call: (tx, ids) => store.listOpenInnerRuns(tx, ids.runId), answer: [] },
   // event-waits.ts
-  putEventWait: { call: (tx, ids) => store.putEventWait(tx, { runId: ids.runId, step: 'wait', event: 'paid', key: 'R-1', until: at, at }), answer: 'refused' },
+  putEventWait: { call: (tx, ids) => store.putEventWait(tx, { runId: ids.runId, step: 'wait', event: 'paid', key: 'R-1', until: at, takes: null, at }), answer: 'refused' },
   listEventWaits: { call: (tx) => store.listEventWaits(tx, 'paid', ['R-1']), answer: [] },
   deleteEventWaits: { call: (tx, ids) => store.deleteEventWaits(tx, ids.runId), answer: undefined },
   // events.ts
@@ -598,7 +598,7 @@ beforeAll(async () => {
     await store.putRight(tx, theirCase, 'invoice', { runId, step: 'read', agentId: 'reader', givenTo: 'clerk', givenStep: 'read/clerk/1' }, at)
     await store.holdBudget(tx, { runId, key: 'case' }, at)
     await store.takeFromBudget(tx, { runId, key: 'case' }, { id: 'call', usd: 5, tokens: 5, until: new Date('2030-01-01') })
-    await store.putEventWait(tx, { runId, step: 'wait', event: 'paid', key: 'R-1', until: at, at })
+    await store.putEventWait(tx, { runId, step: 'wait', event: 'paid', key: 'R-1', until: at, takes: null, at })
     await store.setEntryState(tx, { package: 'refunds', entry: 'invoice', digest: 'd1', state: 'approved', at })
     await store.putToolVersion(tx, { connection: 'service-desk', tool: 'pay', digest: TOOL.new, definition: { name: 'pay' }, at })
     await store.putToolChange(tx, toolChange('invoice', 'changed'))

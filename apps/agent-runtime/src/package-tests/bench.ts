@@ -273,8 +273,8 @@ export class ProgramBench implements Bench {
       areas: free.map((id) => ({ ...area, id, name: id, connections: this.connections, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
     const program = await startProgram(own, { ...options, connectionsIn: 'database', clock, aroundCalls: this.aroundCalls, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, parts: partsOf })
-    const { store, record, engine, log } = program.runtime
-    this.running = { program, anyArea: free[0]!, free, people: new Map(), inbox: new InboxClockwork({ store, record, engine, clock, log }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
+    const { store, record, engine, content, log } = program.runtime
+    this.running = { program, anyArea: free[0]!, free, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
   }
 
   /** Around each call of the program: what a write changes belongs to its attempt. */

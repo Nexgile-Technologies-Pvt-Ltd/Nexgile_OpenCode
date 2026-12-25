@@ -2,7 +2,6 @@
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { PROGRAM, type RunStart } from '@nexgile/agent-runtime/interpreter'
 import { refundFiles, testKey, testRelease, type TestReleaseOptions } from '@nexgile/agent-runtime/releases/testing'
-import { StoredEventWaits } from '@nexgile/agent-runtime/runs'
 import { addRun, getRelease, getRun, listAreaEvents, putConnection, releaseForNewRun, type RunRow, takeCase } from '@nexgile/agent-runtime/store'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
@@ -201,7 +200,7 @@ const activated = async (options: TestReleaseOptions): Promise<string> => {
 const rowsOf = (runs: string[]): Promise<RunRow[]> => inFinance((tx) => Promise.all(runs.map((id) => getRun(tx, id))))
 const areAll = (runs: string[], state: string) => until(`${runs.length} runs are ${state}`, async () => (await rowsOf(runs)).every((run) => run.state === state))
 /** The word from outside, for every run that waits for it with this amount. */
-const sayGo = (amount: string, eventId: string) => new StoredEventWaits(program.runtime).tell({ areaId: 'finance', event: 'go', key: amount, value: {}, eventId })
+const sayGo = (amount: string, eventId: string) => program.runtime.workflows.events.tell({ areaId: 'finance', event: 'go', key: amount, value: {}, eventId })
 /** The row of the table that has decided, out of the record of the run. */
 const rowOf = async (runId: string): Promise<string | null | undefined> =>
   (await program.runtime.record.read({ areaId: 'finance', runId, after: 0, limit: 50 })).flatMap(({ event }) => (event.type === 'rule.decided' ? [event.row] : []))[0]

@@ -145,7 +145,7 @@ The operators of the area see each of these but the last two in their [list](run
 
 ### For a run that waits
 
-A step of the kind `wait` can wait for an event of a name and a key. A program with an access key, or a person, brings it with `POST /api/v1/areas/<area>/events` and `{ "event": "parcel-came", "key": "A-17", "value": { … } }`. It needs the role `operator` or `builder`. The answer is `{ "heard": 1 }`: so many steps waited for it. With `heard: 0` nobody did, and nobody keeps the event: send it again later. With `Idempotency-Key`, a request that is sent again is heard once.
+A step of the kind `wait` can wait for an event of a name and a key. A program with an access key, or a person, brings it with `POST /api/v1/areas/<area>/events` and `{ "event": "parcel-came", "key": "A-17", "value": { … } }`. It needs the role `operator` or `builder`. The answer is `{ "heard": 1 }`: so many steps waited for it. With `heard: 0` nobody did, and nobody keeps the event: send it again later. With `Idempotency-Key`, a request that is sent again is heard once. The value is [looked at](content-checks.md) before anything of it is kept, and only the fields are kept that the step names in its `output`.
 
 ## The clock
 

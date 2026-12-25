@@ -2,7 +2,7 @@
  * What approvals and questions need from the other parts of the Runtime. A decision, its event in the record and its emails are written in
  * one transaction of the area: they are there together or not at all.
  */
-import type { Actor, DurableEngine, RunEvent, RunScope } from '../contracts/index.ts'
+import type { Actor, ContentChecks, DurableEngine, RunEvent, RunScope } from '../contracts/index.ts'
 import type { AreaTx, Store } from '../store/index.ts'
 
 /** `StoredRunRecord` inside the transaction of the caller (RTM-8). When it rejects, nothing of the transaction holds. */
@@ -20,6 +20,8 @@ export interface PeopleDeps {
   record: RecordInTx
   engine: Pick<DurableEngine, 'signal'>
   clock: { now(): Date }
+  /** What a person answers is looked at before it is kept. */
+  content: Pick<ContentChecks, 'check'>
   log: PeopleLog
 }
 

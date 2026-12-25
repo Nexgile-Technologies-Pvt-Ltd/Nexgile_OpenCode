@@ -11,7 +11,7 @@
  */
 import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, type ExprValues, writeInto } from '@nexgile/agent-spec/expr'
 import type { DataSchema, Step } from '@nexgile/agent-spec/schema'
-import { type ContentNote, saysSomething } from '../agent-step/content-step.ts'
+import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { pause } from '../clock/index.ts'
 import {
   type Actor, type DurableContext, type Json, type JsonObject, NothingHappened, NotNow, type Problem, type SeenBy, StepFailed, type StopQuestion,
@@ -524,7 +524,13 @@ export class WorkflowRun {
    */
   async looked(work: Work, place: 'input' | 'from_outside' | 'to_system', value: Json, signal: AbortSignal): Promise<Json> {
     const { areaId, caseId } = this.scope
-    const { value: checked, refusedBy, ...note } = await this.services.content.check({ areaId, caseId, place, value }, signal)
+    const { value: checked, ...note } = await this.services.content.check({ areaId, caseId, place, value }, signal)
+    return this.noted(work, place, checked, note)
+  }
+
+  /** The second part, for a value that was looked at where it came in. */
+  async noted(work: Work, place: 'input' | 'from_outside' | 'to_system', checked: Json, note: ContentNote): Promise<Json> {
+    const { refusedBy } = note
     await writeNote(this.start, this.services, this.actor, work.name.key, place, note)
     if (note.verdict === 'ask' && place === 'to_system') throw new StepProblem('content_refused', 'A person has to allow that this leaves, and nobody is asked for it here.')
     if (note.verdict === 'refuse') throw new StepProblem('content_refused', refusedBy ? `The check "${refusedBy.name}" does not let this go on: ${refusedBy.reason}` : 'The rules of the area do not let this go on.')
@@ -654,9 +660,5 @@ export async function tellParent(services: Pick<InterpreterServices, 'engine'>, 
 /** Writes down what a check of the content found. Without a finding there is no event. */
 export async function writeNote({ scope }: RunStart, { record }: Pick<InterpreterServices, 'record'>, actor: Actor, step: string | null, place: 'input' | 'from_outside' | 'to_system', note: ContentNote): Promise<void> {
   if (!saysSomething(note)) return
-  const { verdict, found, marks, gaps, raisesApproval } = note
-  await record.append({
-    scope, eventKey: `content.checked:${step ?? ''}${place === 'to_system' ? ':to_system' : ''}`, actor,
-    event: { type: 'content.checked', v: 1, step, requestKey: null, place, verdict, found, marks, gaps, raisesApproval },
-  })
+  await record.append({ scope, actor, ...noteEvent(step, place, note) })
 }

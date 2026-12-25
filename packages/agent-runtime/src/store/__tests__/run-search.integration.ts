@@ -120,7 +120,7 @@ test('what a run waits for when it is no person: events with their key, the time
       await startStep(tx, { runId, key, step: key.split('/')[0]!, kind: 'wait', at: minute(1) })
       await moveStep(tx, { runId, key, to: 'waiting', ...(until && { until }) })
     })
-  const event = (runId: string, name: string, key: string, since: Date) => t.store.inArea('finance', (tx) => putEventWait(tx, { runId, step: name, event: 'invoice-paid', key, until: minute(90), at: since }))
+  const event = (runId: string, name: string, key: string, since: Date) => t.store.inArea('finance', (tx) => putEventWait(tx, { runId, step: name, event: 'invoice-paid', key, takes: null, until: minute(90), at: since }))
   const call = (id: string, state: string, more = '') =>
     owner.unsafe(`insert into worker_calls (area_id, id, run_id, question, step, connection, function, version, kind, state, ends_with_run, input, input_key, asked_at, ended_at) values ('finance', $1, 'outside', $1, 'look', 'shop', 'get-order', '1', 'read', $2, true, '', 'k', $3, ${more || 'null'})`, [id, state, minute(4)])
   // many steps that wait at the same time, the one that goes on first in the middle

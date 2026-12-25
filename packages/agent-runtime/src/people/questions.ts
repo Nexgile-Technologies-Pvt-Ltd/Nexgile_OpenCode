@@ -3,6 +3,7 @@
  * output of the step.
  */
 import type { ObjectData } from '@nexgile/agent-spec/schema'
+import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import type { Json, JsonObject, Question, QuestionRequest, Questions } from '../contracts/index.ts'
 import {
   addDecision, addNotices, addQuestion, addQuestionFile, getQuestion, listQuestionFiles, listSameQuestions, lockInboxOfRun, sha256,
@@ -74,35 +75,48 @@ export class PostgresQuestions implements Questions {
   }
 
   private async answerOne(input: { areaId: string; questionId: string; person: string; answer: Json }): Promise<Answered> {
+    const { store, record, clock, content } = this.deps
     const { areaId, questionId } = input
-    const seen = await this.deps.store.inArea(areaId, async tx => ({ row: await getQuestion(tx, { id: questionId }), files: await listQuestionFiles(tx, questionId) }), 'questions.get')
-    if (seen.row === null) return NOT_FOUND
-    const asked = await askedIn(this.deps, areaId, seen.row)
-    // A large answer goes to the object store before its row names it; what does not fit is never kept
-    const files = seen.files.filter(f => f.personId === input.person)
-    const checked = checkAnswer(asked.form as unknown as ObjectData, input.answer, files, asked.details)
-    const kept = checked.ok ? await this.deps.store.keep(areaId, `runs/${seen.row.runId}`, checked.answer) : null
-
-    const result = await this.deps.store.inArea(areaId, async tx => {
-      const now = this.deps.clock.now()
-      const row = await stepQuestion(this.deps, tx, (await getQuestion(tx, { id: questionId }, 'wait'))!, now)
+    /** The question as it is now, and the no that this person hears, if there is one. */
+    const look = async (tx: AreaTx) => {
+      const row = await stepQuestion(this.deps, tx, (await getQuestion(tx, { id: questionId }, 'wait'))!, clock.now())
       const may = await this.mayAnswer(tx, row, input.person)
-      if (!may.may) return { done: refused(may.why, MAY_NOT[may.why]), row }
-      if (row.state !== 'open') return { done: 'late' as const, row }
-      if (!checked.ok || kept === null) return { done: refusedAnswer(checked.ok ? [] : checked.problems), row }
+      return { row, may: may.may ? may : null, no: !may.may ? refused(may.why, MAY_NOT[may.why]) : row.state === 'open' ? null : ('late' as const) }
+    }
+    const seen = await store.inArea(areaId, async tx => ((await getQuestion(tx, { id: questionId })) === null ? null : { ...(await look(tx)), files: await listQuestionFiles(tx, questionId) }), 'questions.get')
+    if (seen === null) return NOT_FOUND
+    /** The question may have ended by itself in the meantime, and its run hears of that. */
+    const told = async (row: QuestionRow, done: Refused | 'taken' | 'late'): Promise<Answered> => {
+      if (row.signalDue) await tellRun(this.deps, areaId, 'question', questionId)
+      return typeof done === 'string' ? { kind: done, question: (await this.get(areaId, questionId))! } : done
+    }
+    if (seen.no) return told(seen.row, seen.no)
+    const asked = await askedIn(this.deps, areaId, seen.row)
+    const files = seen.files.filter(f => f.personId === input.person)
+    const fits = checkAnswer(asked.form as unknown as ObjectData, input.answer, files, asked.details)
+    if (!fits.ok) return refusedAnswer(fits.problems)
+    // Only what the area lets in is kept: the answer goes into its row, into the record and to the engine (SHP-3)
+    const { value: answer, ...note } = await content.check({ areaId, caseId: seen.row.caseId, place: 'input', value: fits.answer })
+    if (note.verdict === 'refuse') return refusedContent(note)
+    // A large answer goes to the object store before its row names it
+    const kept = await store.keep(areaId, `runs/${seen.row.runId}`, answer)
+
+    const result = await store.inArea(areaId, async tx => {
+      const { row, may, no } = await look(tx)
+      if (no || may === null) return { row, no }
+      const now = clock.now()
       const saw = `${asked.title}\n${asked.text}`.replaceAll('\u0000', '\ufffd').toWellFormed()
       await addDecision(tx, {
         id: Bun.randomUUIDv7(), questionId, person: input.person, answer: 'answered', reason: null, wanted: null, role: may.role, ownReason: null, saw, seenDigest: sha256(saw),
         asStandIn: row.role !== null && may.role !== row.role, at: now,
       })
-      const after = await finishQuestion(this.deps, tx, row, { state: 'answered', reason: null, answer: kept, value: checked.answer, person: may.person }, now)
+      const after = await finishQuestion(this.deps, tx, row, { state: 'answered', reason: null, answer: kept, value: answer, person: may.person }, now)
+      if (saysSomething(note)) await record.appendIn(tx, { scope: scopeOf(tx, row), actor: { kind: 'system' }, ...noteEvent(row.requestKey, 'input', note) })
       // Who asked back hears that they can go on
       if (row.about) await addNotices(tx, { about: 'approval', id: row.about.approvalId }, 'answered', [row.about.askedBy], now)
-      return { done: 'taken' as const, row: after }
+      return { row: after, no: null }
     }, 'questions.answer')
-    if (result.row.signalDue) await tellRun(this.deps, areaId, 'question', questionId)
-    if (typeof result.done !== 'string') return result.done
-    return { kind: result.done, question: (await this.get(areaId, questionId))! }
+    return told(result.row, result.no ?? 'taken')
   }
 
   /** Ends an open question that nobody can answer any more. Its run goes on without an answer. */
@@ -171,6 +185,15 @@ function fileName(given: string): string | null {
   return name === '' || name === '.' || name === '..' ? null : [...name].slice(0, FORM_LIMITS.fileName).join('')
 }
 
+const NOT_TAKEN = 'The rules of this area do not take what stands here, such as the number of a card.'
+/** Nothing of it is kept, so the person can write it in another way. */
+function refusedContent({ found, refusedBy }: ContentNote): Refused {
+  // the place is a JSON pointer such as `/lines/0`, and the name of a field has no other characters than letters, digits and underscores
+  const fields = [...new Set(found.filter(({ rule }) => rule === 'refuse').flatMap(({ paths }) => paths.map(path => path.split('/')[1] ?? '')))]
+  const problems: AnswerProblem[] = fields.map(field => ({ field, code: 'not_taken', message: NOT_TAKEN }))
+  const why = refusedBy ? `The check "${refusedBy.name}" does not let it in: ${refusedBy.reason}` : 'The rules of this area do not take something that it holds, such as the number of a card.'
+  return { kind: 'refused', problem: { code: 'content_refused', message: `The answer was not kept. ${why}`, details: { problems: problems as unknown as Json } } }
+}
 const refusedAnswer = (problems: ReadonlyArray<AnswerProblem>): Refused => ({
   kind: 'refused',
   problem: { code: 'answer_refused', message: 'The answer does not fit the form.', details: { problems: problems as unknown as Json } },

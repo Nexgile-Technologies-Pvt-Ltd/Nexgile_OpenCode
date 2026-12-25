@@ -57,7 +57,7 @@ The record of the run keeps for each yes and each no the person, the time, the r
 
 ## Questions
 
-A step of the kind `ask` has a form: choices, numbers, dates, texts, yes or no, files. The first answer that fits the form is the output of the step. An answer that does not fit is refused with a sentence for each field, and the question stays open. Who started the run may answer, because a question is not a permission.
+A step of the kind `ask` has a form: choices, numbers, dates, texts, yes or no, files. The first answer that fits the form is the output of the step. An answer that does not fit is refused with a sentence for each field, and the question stays open. Who started the run may answer, because a question is not a permission. An answer is [looked at](content-checks.md) before it is kept: what the area hides stands as a sign in the inbox, in the record and in the output of the step, also for the person who wrote it.
 
 | Limit | |
 | --- | --- |

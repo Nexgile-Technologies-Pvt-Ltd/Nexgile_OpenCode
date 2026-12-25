@@ -27,6 +27,12 @@ approvals of the gateway hold also when nothing is found here.
 | `email` | every address | goes through |
 | `phone` | with its country or in the American form; else only behind a word such as "Tel." | goes through |
 
+What comes in is looked at **before the first row is written**: the input of a run by whoever starts it (`triggers/starts.ts`), the
+answer of a person by the inbox (`people/questions.ts`), and an event for a step that waits by the way in for events
+(`interpreter/told-event.ts`). So a value that the area hides lies in no table as it came: `hidden_values` has it, encrypted. Of an
+event, only the fields are kept that the step names in its `output`. With `refuse`, a person hears it beside the field and can
+answer in another way; a start is refused; and a step that an event was for ends with `content_refused`.
+
 Digits of other scripts, full-width digits, characters that nobody sees, `&nbsp;` and the backslashes of Markdown do not
 hide a value.
 
@@ -75,7 +81,7 @@ workflow knows the true value, for the length of one durable step (`packages/age
 | --- | --- |
 | `when` of a step or of a branch, `until` of a loop | Is asked about the true value. Only yes or no comes out |
 | A step `rule` with a table or `expressions` | Decides about the true value. The record and the output hold the sign, also where the rule wrote the value in other letters |
-| `key` of a step `wait` | The event is heard when it brings the true value. The table `event_waits` keeps only a digest of the key |
+| `key` of a step `wait` | The event is heard when it brings the true value. The table `event_waits` keeps only a digest, made with a key of the Runtime that is never in the database: nobody can try all numbers |
 | `with`, `output`, the words of a question, a rule with `decided_by` | Hold the sign. People see the sign too |
 | `with` of an `action` or of a `code` step | The business system and the function get the true value (above) |
 
@@ -125,6 +131,8 @@ The Console shows an area these limits on its first page, beside what is looked 
   ([ADR 0020](../adr/0020-personal-data-names.md)).
 - A password without a known shape.
 - A number that is spread over several fields of a system, or written in words.
+- What a person writes beside a yes or a no, and what an approver asks back. The answer to that is looked at.
+- A file that a person gives with an answer, and its name.
 - Orders in other words than the usual ones. Somebody who knows the rules can write around them.
 
 ## Checks of others

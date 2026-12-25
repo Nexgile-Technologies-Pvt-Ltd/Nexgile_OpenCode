@@ -7,7 +7,7 @@
  */
 import { pause } from '../clock/index.ts'
 import type { Clock, DurableEngine, Json, JsonObject } from '../contracts/index.ts'
-import type { ContentNote } from '../agent-step/content-step.ts'
+import type { ContentNote } from '../content-checks/note.ts'
 import { PROGRAM, type RunStart } from '../interpreter/index.ts'
 import { areasWithStarts, getRun, letStartsIn, listLines, listStartsToGive, listTriggers, markStartsGiven, type StartToGive, type Store, StoreError } from '../store/index.ts'
 import { limitOf } from './rows.ts'

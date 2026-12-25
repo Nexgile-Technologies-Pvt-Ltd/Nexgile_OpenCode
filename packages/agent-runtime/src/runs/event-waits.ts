@@ -1,7 +1,9 @@
 /** Steps that wait for an event from outside, and the way of an event to them. */
-import { type Clock, type DurableEngine, type Json, type RunScope, UnknownRun } from '../contracts/index.ts'
-import { eventSignal, type EventWaits } from '../interpreter/index.ts'
+import { createSealer, type Sealer } from '../content-checks/seal.ts'
+import { type Clock, type ContentChecks, type DurableEngine, type Json, type RunScope, UnknownRun } from '../contracts/index.ts'
+import { eventSignal, type EventWaits, lookAtEvent } from '../interpreter/index.ts'
 import { spelled } from '../ledger/key.ts'
+import type { RuntimeKeys } from '../record/index.ts'
 import { deleteEventWaits, listEventWaits, putEventWait, sha256, type Store } from '../store/index.ts'
 
 export interface EventFromOutside {
@@ -17,16 +19,28 @@ export interface EventFromOutside {
 }
 
 const MOST_KEY = 500
-/** A key that is too long for an index, or that nobody may read here, is compared by its digest. */
+/** A key that is too long for an index is compared by its digest. */
 const digestOf = (key: string): string => `sha256:${sha256(key)}`
 
 export class StoredEventWaits implements EventWaits {
-  constructor(private readonly options: { store: Store; engine: Pick<DurableEngine, 'signal'>; clock: Pick<Clock, 'now'> }) {}
+  private readonly sealer: Sealer
 
-  async expect({ scope: { areaId, runId }, step, event, key: given, isHidden, until }: Parameters<EventWaits['expect']>[0]): Promise<void> {
+  constructor(private readonly options: { store: Store; engine: Pick<DurableEngine, 'signal'>; clock: Pick<Clock, 'now'>; content: Pick<ContentChecks, 'check'>; keys: RuntimeKeys }) {
+    this.sealer = createSealer(options.keys)
+  }
+
+  /**
+   * What stands in place of a key that the area hides, that of the current key of the Runtime first. There are not many card numbers: with a
+   * plain digest, whoever has a copy of the database could try them all.
+   */
+  private hidden(areaId: string, event: string, key: string): string[] {
+    return this.sealer.digests(key, ['event', areaId, event]).map(digest => `hidden:${digest}`)
+  }
+
+  async expect({ scope: { areaId, runId }, step, event, key: given, isHidden, takes, until }: Parameters<EventWaits['expect']>[0]): Promise<void> {
     const { store, clock } = this.options
     const key = spelled(given)
-    await store.inArea(areaId, tx => putEventWait(tx, { runId, step, event, key: isHidden || key.length > MOST_KEY ? digestOf(key) : key, until, at: clock.now() }), 'events.expect')
+    await store.inArea(areaId, tx => putEventWait(tx, { runId, step, event, key: isHidden ? this.hidden(areaId, event, key)[0]! : key.length > MOST_KEY ? digestOf(key) : key, until, takes, at: clock.now() }), 'events.expect')
   }
 
   async forget({ scope: { areaId, runId }, step }: { scope: RunScope; step: string }): Promise<void> {
@@ -38,13 +52,15 @@ export class StoredEventWaits implements EventWaits {
    * nobody: whoever has it keeps it. After a stop in the middle, call it again with the same `eventId`.
    */
   async tell({ areaId, event, key: given, value, eventId }: EventFromOutside): Promise<number> {
-    const { store, engine } = this.options
+    const { store, engine, content } = this.options
     // how the sender spells the key does not matter, as for the key of a case
     const key = spelled(given)
-    const waits = await store.inArea(areaId, tx => listEventWaits(tx, event, [...(key.length <= MOST_KEY ? [key] : []), digestOf(key)]), 'events.tell')
+    const waits = await store.inArea(areaId, tx => listEventWaits(tx, event, [...(key.length <= MOST_KEY ? [key] : []), digestOf(key), ...this.hidden(areaId, event, key)]), 'events.tell')
     let heard = 0
-    for (const { runId, step } of waits) {
-      const said = await engine.signal({ runId, name: eventSignal(step), signalId: `event:${eventId}:${step}`, value }).catch(error => {
+    for (const { runId, caseId, step, takes } of waits) {
+      // The signal stays in the tables of the engine as long as the run
+      const kept = takes === null ? value : await lookAtEvent(content, { areaId, caseId }, takes, value)
+      const said = await engine.signal({ runId, name: eventSignal(step), signalId: `event:${eventId}:${step}`, value: kept }).catch(error => {
         // Its row is there and the engine has forgotten it. The others still hear the event
         if (error instanceof UnknownRun) return 'run_over' as const
         throw error

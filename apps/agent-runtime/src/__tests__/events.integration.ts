@@ -132,16 +132,22 @@ test('an event for a run that waits reaches its step once, and who tells it hear
     event: parcel-came
     key: \${input.order}
     deadline: 2h
-    output: { type: object, properties: { weight: { type: integer } }, required: [weight] }
+    output: { type: object, properties: { weight: { type: integer }, account: { type: string, maxLength: 22 } }, required: [weight] }
 `),
   })
   const { body } = await send({ order: 'G-1' })
   await until('the run waits', async () => (await run(body.runId)).state === 'waiting')
   const shop = await addKey(program, 'finance', 'operator')
-  const tell = (key: string, name?: string) => call(program, { ...shop, headers: { ...shop.headers, ...(name && { 'idempotency-key': name }) } }, 'POST', '/api/v1/areas/finance/events', { event: 'parcel-came', key, value: { weight: 3, clerk: 'Ada Example' } })
+  const tell = (key: string, name?: string) => call(program, { ...shop, headers: { ...shop.headers, ...(name && { 'idempotency-key': name }) } }, 'POST', '/api/v1/areas/finance/events', { event: 'parcel-came', key, value: { weight: 3, account: 'DE89370400440532013000', clerk: 'Ada Example' } })
   expect(await tell('G-2', '1')).toMatchObject({ status: 200, body: { heard: 0 } })
   // The same name for another event is another event
   expect(await tell('G-1', '1')).toMatchObject({ status: 200, body: { heard: 1 } })
   await until('the end of the run', async () => (await run(body.runId)).state === 'done')
   expect(await tell('G-1', '1')).toMatchObject({ status: 200, body: { heard: 0 } })
+  // What the area hides, and what the step does not ask for, is not kept
+  const { events } = (await call(program, mia, 'GET', `/api/v1/areas/finance/runs/${body.runId}/events`)).body
+  expect(events.find(({ event }: { event: { type: string; step?: string } }) => event.type === 'step.finished' && event.step === 'parcel').event.output).toEqual({ weight: 3, account: expect.stringMatching(/^\[iban 1 \w{5}\]$/) })
+  const signals = JSON.stringify([...(await t.owner`select value from agent_engine.signals where run_id = ${body.runId}`)])
+  expect(signals).toContain('[iban 1')
+  for (const word of ['DE8937', 'Ada Example']) expect(signals).not.toContain(word)
 })

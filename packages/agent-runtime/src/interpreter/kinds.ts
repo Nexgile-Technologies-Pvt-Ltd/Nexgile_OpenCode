@@ -1,6 +1,6 @@
 /** What each kind of step does. `workflow-run.ts` has done its `when` before, and does its `on_failure` after. */
 import {
-  type ActionStep, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type EachStep, type EndStep, fitData, formDetails, formShape, type ObjectData, type ParallelStep, type ReadStep,
+  type ActionStep, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type DataSchema, type EachStep, type EndStep, fitData, formDetails, formShape, type ObjectData, type ParallelStep, type ReadStep,
   type RepeatStep, type Retry, type RuleStep, type Step, type WaitStep, type WorkflowStep,
 } from '@nexgile/agent-spec/schema'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
@@ -15,12 +15,13 @@ import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { lengthOf } from './checked.ts'
 import { knownValues } from './hidden.ts'
 import { stopThatCounts } from './next.ts'
-import { StepProblem } from './problems.ts'
+import { placeOf, StepProblem } from './problems.ts'
 import { eventSignal, goOnSignal, runSignal } from './services.ts'
 import {
   addCost, type Back, type Done, type Failed, type Frame, hasActed, InsideFailed, ITEM, leftOut, type ListEnd, newStretch, OVERDUE, passedIn, type Read, together, type Tries,
   type Work,
 } from './work.ts'
+import { lookedAtEvent } from './told-event.ts'
 import type { WorkflowRun } from './workflow-run.ts'
 
 /** The longest time of one attempt when the package names none. */
@@ -361,10 +362,10 @@ async function askPerson(
     const { questionId, retries } = begun.value
     const signal = await ctx.waitFor(questionSignal(questionId), untilOf(frame.deadline))
     if (signal.kind === 'deadline') return OVERDUE
-    const { state, answer, answeredBy } = signal.value as unknown as Pick<Question, 'state' | 'answer' | 'answeredBy'>
+    const { state, answer, answeredBy, isLookedAt } = signal.value as unknown as Pick<Question, 'state' | 'answer' | 'answeredBy' | 'isLookedAt'>
     const kept = await run.lastOrAnew(retries, `${round === 1 ? name.key : again}@end`, async stopped => {
       if (state !== 'answered') throw new StepProblem('no_answer', 'Nobody answered in time.')
-      const output = await run.looked(work, 'input', answer, stopped)
+      const output = isLookedAt ? answer : await run.looked(work, 'input', answer, stopped)
       await decided?.(output, answeredBy)
       return run.writeDone(work, output, restsOf(asks.text))
     })
@@ -405,6 +406,9 @@ async function wait(run: WorkflowRun, work: Work<WaitStep>): Promise<Done> {
   return withPassed(await run.last(work, async () => ({ output: {}, rests: restsOf(until) })), restsOf(until))
 }
 
+/** What a step takes from an event when its file names nothing. */
+const NOTHING = { type: 'object', properties: {} } as const satisfies DataSchema
+
 async function waitForEvent(run: WorkflowRun, work: Work<WaitStep>, event: string): Promise<Done> {
   const { step, frame, name } = work
   const { ctx, services, scope } = run
@@ -412,10 +416,11 @@ async function waitForEvent(run: WorkflowRun, work: Work<WaitStep>, event: strin
   // Every case without a number would hear the event of every other one
   const key: Read<Json> = 'value' in read && (read.value === null || (typeof read.value === 'string' && spelled(read.value) === '')) ? { problem: new StepProblem('empty_key', 'The key of the event is empty, so nobody could say which event belongs to this case.') } : read
   const longestMs = lengthOf(step.deadline!)
+  const takes = step.output ?? NOTHING
   const expect = async () => {
     const { value: said } = key as { value: Json }
     const { value } = await knownValues(services.content, scope, said)
-    await services.events.expect({ scope, step: name.key, event, key: typeof value === 'string' ? value : JSON.stringify(value), isHidden: value !== said, until: earlier(frame.deadline, later(services.clock.now(), longestMs)) })
+    await services.events.expect({ scope, step: name.key, event, key: typeof value === 'string' ? value : JSON.stringify(value), isHidden: value !== said, takes, until: earlier(frame.deadline, later(services.clock.now(), longestMs)) })
     await services.journal.stepWaits(scope, name)
     return { retries: ctx.retries }
   }
@@ -436,8 +441,12 @@ async function waitForEvent(run: WorkflowRun, work: Work<WaitStep>, event: strin
     const kept = await run.lastOrAnew(begun.value.retries, `${round === 1 ? name.key : again}@end`, async stopped => {
       await services.events.forget({ scope, step: name.key })
       if (signal.kind === 'deadline') throw new StepProblem('no_event', `The event "${event}" did not come in time.`)
-      const brought = fitData(step.output ?? { type: 'object', properties: {} }, signal.value)
-      if (!brought.ok) throw new StepProblem('output', `The event "${event}" brought something else than the step says${placeOf(brought.problems[0]!)}`)
+      const wrong = (place: string) => new StepProblem('output', `The event "${event}" brought something else than the step says${place}`)
+      const told = lookedAtEvent(signal.value)
+      if (told && 'problem' in told) throw wrong(told.problem)
+      if (told) return run.writeDone(work, await run.noted(work, 'from_outside', told.value, told.note), restsOf(key))
+      const brought = fitData(takes, signal.value)
+      if (!brought.ok) throw wrong(placeOf(brought.problems[0]!))
       return run.writeDone(work, await run.looked(work, 'from_outside', brought.value, stopped), restsOf(key))
     })
     if (kept !== null) return { kind: 'done', ...kept, passed: restsOf(key) }
@@ -590,4 +599,3 @@ async function end(run: WorkflowRun, work: Work<EndStep>): Promise<Done> {
 const later = (time: Date, ms: number): Date => new Date(time.getTime() + ms)
 const untilOf = (deadline: Date | null): { until?: Date } => (deadline === null ? {} : { until: deadline })
 const restsOf = (read: Read<unknown>): readonly string[] => ('rests' in read ? read.rests : [])
-const placeOf = ({ path, message }: { path: ReadonlyArray<string | number>; message: string }): string => `${path.length === 0 ? '' : `, at "${path.join('.')}"`}. ${message}`

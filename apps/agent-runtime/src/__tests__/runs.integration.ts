@@ -55,7 +55,7 @@ describe('the list', () => {
     const waits = await recordedRun(program, { caseKey: 'EVENT-1', isOver: false, events: [] })
     const [since, until] = [new Date(), new Date(Date.now() + 86_400_000)]
     await program.runtime.store.inArea('finance', async (tx) => {
-      await putEventWait(tx, { runId: waits, step: 'money/1', event: 'invoice-paid', key: 'Ada-1', until, at: since })
+      await putEventWait(tx, { runId: waits, step: 'money/1', event: 'invoice-paid', key: 'Ada-1', takes: null, until, at: since })
       await startStep(tx, { runId: waits, key: 'rest', step: 'rest', kind: 'wait', at: since })
       await moveStep(tx, { runId: waits, key: 'rest', to: 'waiting', until })
     })

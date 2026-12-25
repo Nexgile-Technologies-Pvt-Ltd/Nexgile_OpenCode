@@ -452,6 +452,14 @@ describe('a question', () => {
     expect((await post(bob, `/questions/${id}/answer`, { answer: { address: 'old' } })).body).toMatchObject({ outcome: 'late', question: { answer: { address: 'new' }, answeredBy: 'Mia' } })
   })
 
+  test('keeps no card number that a person writes: they see the sign, and so does everybody else', async () => {
+    const { role, mia } = await approver()
+    const id = await askQuestion(program, { role, form: { type: 'object', properties: { note: { type: 'string', title: 'Why?' } }, required: ['note'] } })
+    const { body } = await post(mia, `/questions/${id}/answer`, { answer: { note: 'Paid with 4111 1111 1111 1111.' } })
+    expect(body).toMatchObject({ outcome: 'taken', question: { state: 'answered', answer: { note: expect.stringMatching(/^Paid with \[card 1 \w{5}\]\.$/) } } })
+    expect((await get(mia, `/questions/${id}`)).body.answer).toEqual(body.question.answer)
+  })
+
   test('takes a file as it is, only for a field that wants one, and only its giver can use it', async () => {
     const { role, mia } = await approver()
     const bob = await person('Bob', 'approver', role)

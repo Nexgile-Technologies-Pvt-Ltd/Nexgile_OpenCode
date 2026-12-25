@@ -73,7 +73,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `cases` | One piece of business work: its key, its newest run, the key of its personal data | Program | Always. The key of its personal data goes with the record of its last run, and its name in the business when it holds back no second start any more |
 | `runs` | A run: release, start, state, input, output, cost of the models. For a run that an agent of another kit works on through the [open door](open-door.md): which agent, and whether it named its case | Program | Its values as long as the area says. When it was, on which release and how it ended stay |
 | `run_steps` | Each step of a run with its attempts, input, output, state and times, and of a step that waits, when it goes on at the latest | Program | With their run |
-| `event_waits` | The steps that wait for an event from outside, with the key that it has to bring. Of a key that the area hides, or that is longer than 500 characters, it has the digest | Program | Until the step or its run is over |
+| `event_waits` | The steps that wait for an event from outside, with the key that it has to bring and the schema of what they take from it. Of a key that the area hides, or that is longer than 500 characters, it has the digest | Program | Until the step or its run is over |
 | `write_rights` | Which agent may change an object in a case, since which step of the workflow, and the helper to which it is given for one call ([teams](teams.md#one-writer)) | The gateway, agents that ask helpers | With the records of the run. A row counts until its step is over |
 | `budgets`, `budget_calls` | What the calls of models have taken from a budget that several agents share, and the calls at work, each with the most that it can cost ([teams](teams.md#one-budget)) | Agents of a case with such a budget | With the records of the run |
 | `run_events` | The [record](record.md) of a run: what happened, in order, each with the digest of the event before it | Program, **only added** | With their run |
@@ -85,7 +85,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `record_lists`, `record_list_runs` | Once an hour a signed list of the last event of each run that changed, and of the area's record. The key that signs is never in this database | Program, **only added** | Always |
 | `action_attempts` | The ledger: each action in a business system, its key, its state, its proof | Gateway | Its values with their run. The key stays, so that no action is ever done a second time |
 | `limit_counters`, `limit_reservations` | What each limit has reserved and spent in each window | Gateway | With the attempts |
-| `approvals`, `questions` | What waits for a person, and until when; how it ended; whether the run has heard it | Gateway, interpreter, inbox | With their run |
+| `approvals`, `questions` | What waits for a person, and until when; how it ended; whether the run has heard it. An answer holds signs in place of what the area hides | Gateway, interpreter, inbox | With their run |
 | `question_files` | Files in an answer: name, type, digest, who gave them. The bytes lie in the object store | Inbox | With their run |
 | `notices` | Who still has to hear by email that something waits, that a stop still holds, or that entries of the business map need them. No text and no amount | Inbox | 30 days after the email |
 | `decisions` | What a person answered, in which role, and the text that they saw | Inbox, **only added** | With their run |

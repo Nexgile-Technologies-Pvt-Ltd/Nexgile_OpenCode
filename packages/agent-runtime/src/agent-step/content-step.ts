@@ -19,10 +19,8 @@ import {
   questionSignal,
   type RunScope,
 } from '../contracts/index.ts'
+import type { ContentNote } from '../content-checks/note.ts'
 import { RECORD_OPTIONS } from './steps.ts'
-
-/** What was found, for the record and for a person: kinds and numbers, never a value. */
-export type ContentNote = Omit<ContentAnswer, 'value'>
 
 export interface CheckedRequest {
   request: ModelRequest
@@ -102,11 +100,6 @@ function withNewBorders(text: string): string {
   return text.replace(BORDER, (name) =>
     createHash('sha256').update(`${digest} ${old.indexOf(name)}`).digest('hex').slice(0, 16),
   )
-}
-
-/** Whether there is something to write down. */
-export function saysSomething({ verdict, found, marks, gaps }: ContentNote): boolean {
-  return verdict !== 'pass' || found.length + marks.length + gaps.length > 0
 }
 
 /** Why the request may not go to the model, for the person who looks at the run. */

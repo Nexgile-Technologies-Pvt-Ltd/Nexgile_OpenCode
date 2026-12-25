@@ -64,6 +64,7 @@ export async function toQuestion(deps: Pick<PeopleDeps, 'store'>, areaId: string
     state: row.state,
     answer: row.answer === undefined ? null : await deps.store.load(areaId, row.answer),
     answeredBy: row.answeredBy?.id ?? null,
+    ...(row.isLookedAt && { isLookedAt: true }),
   }
 }
 

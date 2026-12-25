@@ -66,7 +66,7 @@ function systems(checks: () => ContentChecks) {
 function program(scope: RunScope, model: PlayedModel, gateway: PlayedGateway, engine: MemoryEngine) {
   const { store } = w.t
   const log = { warn: () => {} }
-  const questions = new PostgresQuestions({ store, record: w.record, engine, clock: w.clock, log })
+  const questions = new PostgresQuestions({ store, record: w.record, engine, clock: w.clock, content: newChecks(), log })
   engine.register('step', async (ctx) => {
     const request = { ...stepRequest({ tools: [readInvoice, bookRefund] }), scope }
     const result = await runAgentStep(request, { ctx, models: model, gateway, record: w.record, stops: new PlayedStops(), content: newChecks(), questions, rules: new MemoryRules(w.clock), rights: new StoredRights({ store, clock: w.clock }), budgets: new StoredBudgets({ store, clock: w.clock }), sources: new StoredSourceAnswers({ store, clock: w.clock }) })

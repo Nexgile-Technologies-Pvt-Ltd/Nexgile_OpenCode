@@ -12,7 +12,7 @@ import {
 } from '../../interpreter/index.ts'
 import { StoredFacts, StoredRulesInUse } from '../../gateway/index.ts'
 import { InboxClockwork, PostgresApprovals, PostgresQuestions } from '../../people/index.ts'
-import { recordRetry, StoredRunRecord } from '../../record/index.ts'
+import { recordRetry, type RuntimeKeys, StoredRunRecord } from '../../record/index.ts'
 import { StopKeeper, StopSwitches, StoredStops } from '../../stops/index.ts'
 import { addRun, getRun, listSteps, type RunRow, sha256, type StepRow, takeCase } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
@@ -20,6 +20,8 @@ import { StoredSourceAnswers } from '../../knowledge/index.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { MemoryGateway, ScriptedModel } from '../../testing/index.ts'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '../index.ts'
+
+export const KEYS: RuntimeKeys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
 
 /** Goes as fast as the time of this machine, and jumps when a test does not want to wait. */
 export class JumpingClock implements Clock {
@@ -75,7 +77,7 @@ export class RunsWorld {
     readonly sql: SQL,
     private readonly putAsideAfterMs: number | undefined,
   ) {
-    this.record = new StoredRunRecord({ store: t.store, clock: this.clock, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) } })
+    this.record = new StoredRunRecord({ store: t.store, clock: this.clock, keys: KEYS })
     this.journal = new StoredJournal({ store: t.store, record: this.record, clock: this.clock })
     this.stops = new StoredStops({ store: t.store, record: this.record, clock: this.clock })
     this.switches = new StopSwitches({ store: t.store, clock: this.clock })
@@ -102,12 +104,13 @@ export class RunsWorld {
       databaseUrl: this.t.ownerUrl, objects: store.objects, clock, beatEveryMs: 50, deadAfterMs: 1_000, lookEveryMs: 20, maxInterruptions: 1_000, onRetry: retry => recordRetry({ store, record, clock }, retry),
       ...(this.putAsideAfterMs !== undefined && { putAsideAfterMs: this.putAsideAfterMs }),
     })
-    const people = { store, record, engine, clock, log: { warn: () => {} } }
+    const content: ContentChecks = { check: (...args) => this.outside.content(...args), reveal: (...args) => this.outside.reveal(...args) }
+    const people = { store, record, engine, clock, content, log: { warn: () => {} } }
     this.engine = engine
     this.approvals = new PostgresApprovals(people)
     this.questions = new PostgresQuestions(people)
     this.clockwork = new InboxClockwork(people, { mail: null })
-    this.waits = new StoredEventWaits({ store, engine, clock })
+    this.waits = new StoredEventWaits({ store, engine, clock, content, keys: KEYS })
     const releases: InterpreterServices['releases'] = {
       open: async (_areaId, digest) => {
         const found = this.packages.get(digest)
@@ -122,7 +125,7 @@ export class RunsWorld {
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },
-      content: { check: (...args) => this.outside.content(...args), reveal: (...args) => this.outside.reveal(...args) },
+      content,
     }
     this.keeper = new StopKeeper({ store, record, engine, clock, cancel: run => cancelRun({ ...this.services, engine }, run), log: { warn: (event, details) => void this.warnings.push(`${event} ${JSON.stringify(details)}`) } })
     registerInterpreter(engine, this.services)

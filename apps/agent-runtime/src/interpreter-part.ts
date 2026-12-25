@@ -8,7 +8,7 @@ import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/gateway'
 import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
 import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
-import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
+import type { RuntimeKeys, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { StoredSourceAnswers } from '@nexgile/agent-runtime/knowledge'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '@nexgile/agent-runtime/runs'
 import type { Store } from '@nexgile/agent-runtime/store'
@@ -17,7 +17,7 @@ import { StoredBudgets, StoredRights } from '@nexgile/agent-runtime/teams'
 import { WorkerFunctions, type WorkerFunctionsDeps } from '@nexgile/agent-runtime/workers'
 
 export interface InterpreterBase {
-  settings: { models: ModelSettings }
+  settings: { models: ModelSettings; encryptionKeys: RuntimeKeys }
   store: Store
   record: StoredRunRecord
   engine: PostgresEngine
@@ -47,7 +47,7 @@ export interface Workflows {
 export function connectInterpreter(base: InterpreterBase): Workflows {
   const { store, record, engine, approvals, releases, clock } = base
   const journal = new StoredJournal({ store, record, clock })
-  const events = new StoredEventWaits({ store, engine, clock })
+  const events = new StoredEventWaits({ store, engine, clock, content: base.content, keys: base.settings.encryptionKeys })
   const runs = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals })
   const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops })
   const services: InterpreterServices = {
