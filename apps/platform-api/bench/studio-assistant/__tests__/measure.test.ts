@@ -45,7 +45,7 @@ describe('the model', () => {
       push: (event: object) => void events.push(event),
       done: (text: string) => void events.push({ kind: 'done', text }),
     } as unknown as ModelTurn
-    const world = { stopped, client: () => Promise.resolve({ listTools: () => Promise.resolve({ tools: [{ name: 'read_package', inputSchema: { type: 'object' } }] }) }) } as never
+    const world = { stopped, client: () => Promise.resolve({ listTools: () => Promise.resolve({ tools: [{ name: 'read_package', description: 'Reads the package.', inputSchema: { type: 'object' } }] }) }) } as never
     const player = realModel({ world, model, areaId: 'studio', role: 'main' })
     return { events, stopped, model, player, turn }
   }

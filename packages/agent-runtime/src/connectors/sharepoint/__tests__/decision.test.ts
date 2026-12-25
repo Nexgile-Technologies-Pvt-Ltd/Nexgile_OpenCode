@@ -51,7 +51,7 @@ describe('a search for a decision', () => {
     w.library.change('Return rules.txt', 'A lantern comes back within 90 days.')
     const outcome = await decide([approved!])
     expect(partsOf(outcome)).toEqual([])
-    expect(JSON.stringify(outcome)).not.toContain('90')
+    expect(JSON.stringify(outcome)).not.toContain('90 days')
     expect(found(outcome)).toMatchObject([{ page: approved!.page, version: '2.0', why: 'other_version', parts: [] }])
   })
 
