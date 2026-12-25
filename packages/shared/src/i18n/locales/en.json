@@ -28293,6 +28293,7 @@
   "specs.urgentFixes.said.changed": "The urgent fix was changed.",
   "specs.urgentFixes.said.done": "The spec is no longer owed.",
   "specs.urgentFixes.said.draft": "The agent starts to write.",
+  "specs.urgentFixes.said.read": "The pull request is read again.",
   "specs.urgentFixes.said.reopened": "The urgent fix is open again.",
   "specs.urgentFixes.said.withdrawn": "The urgent fix was withdrawn.",
   "specs.urgentFixes.seeSettings": "See its settings",

@@ -79,6 +79,9 @@ export function draftPartOf(fix: Pick<UrgentFix, 'draft' | 'pullRequest'>): Draf
 /** Whether the pull request can no longer be another one: the agent read it. One that could not be read can be corrected. */
 export const pullRequestFixed = (fix: Pick<UrgentFix, 'draft' | 'pullRequest'>): boolean => fix.draft !== null && fix.pullRequest?.state !== null
 
+/** What Try again began: with a pull request that nobody could read yet, the reading, and the draft only after it. */
+export const draftSaid = (fix: Pick<UrgentFix, 'draft' | 'pullRequest'>): string => (fix.pullRequest?.state === null ? 'specs.urgentFixes.said.read' : 'specs.urgentFixes.said.draft')
+
 export const DRAFT_PART_KEYS: Readonly<Record<Exclude<DraftPart, 'failed' | 'ready'>, string>> = {
   no_pull_request: 'specs.urgentFixes.draft.noPullRequest',
   reading: 'specs.urgentFixes.draft.reading',

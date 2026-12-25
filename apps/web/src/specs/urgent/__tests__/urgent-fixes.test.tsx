@@ -8,7 +8,7 @@ import { PlatformApiError, UrgentFix, type UrgentFixDraftState } from '@nexgile/
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { changesOf, valuesOf } from '../EditUrgentFix'
 import { EMPTY_FINISH, FinishView, finishBody, type FinishValues } from '../FinishForm'
-import { pullRequestFixed, dayWords, draftPartOf, filterOf, filterSearch, ownerChoices, pullRequestLabel, quarterWords, reasonWords, recentQuarters, stateOf, suggestedFeatures, urgentFixProblem, waitsFor } from '../model'
+import { pullRequestFixed, dayWords, draftPartOf, draftSaid, filterOf, filterSearch, ownerChoices, pullRequestLabel, quarterWords, reasonWords, recentQuarters, stateOf, suggestedFeatures, urgentFixProblem, waitsFor } from '../model'
 import { RecordForm, type RecordFormProps } from '../RecordUrgentFix'
 import { ClosedSection, DraftSection, FactsPanel } from '../UrgentFixPage'
 import { UrgentFixesView, type UrgentFixesViewProps } from '../UrgentFixesPage'
@@ -109,6 +109,11 @@ describe('the words and rules', () => {
     expect(pullRequestFixed(fix({ draft: null }))).toBe(false)
     expect(pullRequestFixed(fix({ pullRequest: { ...fix().pullRequest!, state: null }, draft: draftState({ state: 'failed', reason: 'pull_request_gone' }) }))).toBe(false)
     expect(pullRequestFixed(fix({ draft: draftState({ state: 'failed', reason: 'cost_limit' }) }))).toBe(true)
+  })
+
+  test('Try again says what begins: the reading of a pull request that nobody could read, or the writing', () => {
+    expect(en(draftSaid(fix({ pullRequest: { ...fix().pullRequest!, state: null }, draft: draftState({ state: 'failed', reason: 'pull_request_gone' }) })))).toBe('The pull request is read again.')
+    expect(en(draftSaid(fix({ draft: draftState({ state: 'failed', reason: 'cost_limit' }) })))).toBe('The agent starts to write.')
   })
 
   test("why there is no draft: each of the server's codes has a sentence, an agent job's code its own, an unknown one shows itself", () => {

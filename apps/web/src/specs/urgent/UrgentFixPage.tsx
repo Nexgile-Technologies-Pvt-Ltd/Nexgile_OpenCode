@@ -31,7 +31,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath, testCasePath, urgentFixesPath, workItemPath } from '../paths'
 import { EditUrgentFixDialog, WithdrawUrgentFixDialog } from './EditUrgentFix'
 import { FinishForm } from './FinishForm'
-import { CHANGE_KEYS, dayWords, draftPartOf, DRAFT_PART_KEYS, PULL_REQUEST_STATE_KEYS, reasonWords, urgentFixProblem, type OwnerChoice, type UrgentFixProblem } from './model'
+import { CHANGE_KEYS, dayWords, draftPartOf, DRAFT_PART_KEYS, draftSaid, PULL_REQUEST_STATE_KEYS, reasonWords, urgentFixProblem, type OwnerChoice, type UrgentFixProblem } from './model'
 import { PullRequestLink, StateBadge } from './parts'
 import { useOwners } from './useOwners'
 
@@ -243,7 +243,7 @@ function UrgentFixController({ org, project, fixId, client }: { org: CurrentOrg;
         <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]" data-urgent-fix={fix.id} data-urgent-version={fix.version}>
           <div className="flex min-w-0 flex-col gap-8 max-lg:order-2">
             {problem && <SpecsProblemNotice problem={problem} />}
-            <DraftSection {...at} fix={fix} busy={busy} onDraft={() => void run(() => client.call('specs.urgentFixes.draft', { params, body: { version: fix.version } }), t('specs.urgentFixes.said.draft'))} />
+            <DraftSection {...at} fix={fix} busy={busy} onDraft={() => void run(() => client.call('specs.urgentFixes.draft', { params, body: { version: fix.version } }), t(draftSaid(fix)))} />
             {fix.state !== 'open' && <ClosedSection {...at} fix={fix} now={now} busy={busy} onReopen={() => void run(() => client.call('specs.urgentFixes.reopen', { params, body: { version: fix.version } }), t('specs.urgentFixes.said.reopened'))} />}
             {fix.allowed.includes('close') && (
               <FinishForm {...at} fix={fix} busy={busy} client={client} orgId={org.orgId} projectId={project.id} testsOn={testsOn} onFinish={body => void run(() => close(body), t('specs.urgentFixes.said.done'))} onWithdraw={() => setWithdrawing(true)} />
