@@ -221,6 +221,7 @@ describe('an access token', () => {
       ['a token that would be two headers', answer(200, `{"access_token":"x\\r\\ny: z","token_type":"bearer"}${long}`), 'sign_in_not_possible', 1],
       ['another address', answer(302, long, { location: 'http://127.0.0.1:1/' }), 'sign_in_needed', 1],
       ['a failure', answer(503, long), 'sign_in_not_possible', 3],
+      ['Microsoft, when it is busy', answer(400, `{"error":"temporarily_unavailable"}${long}`), 'sign_in_not_possible', 3],
     ]
     await Promise.all(rows.map(async ([what, bytes, code, asked]) => {
       const { tokens, there, connector } = await service({ sign: () => bytes })

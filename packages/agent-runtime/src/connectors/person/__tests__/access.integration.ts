@@ -208,6 +208,71 @@ test('a service that does not answer ends nothing: the old token is used to its 
   expect(await incidentsOf('sam')).toBe(6)
 })
 
+test('every word that a real service has for "sign in again" ends the access, and the person is asked again (#1520)', async () => {
+  const scope = await scopeOf()
+  const words: Array<[name: string, status: number, body: JsonObject]> = [
+    ['the standard', 400, { error: 'invalid_grant' }],
+    ['Atlassian', 403, { error: 'invalid_grant', error_description: 'Unknown or invalid refresh token.' }],
+    ['Microsoft, another factor', 400, { error: 'interaction_required', error_description: 'AADSTS50076: you must use multi-factor authentication', error_codes: [50076], suberror: 'basic_action' }],
+    ['Microsoft, consent', 400, { error: 'consent_required' }],
+    ['Microsoft, a new sign-in', 400, { error: 'login_required' }],
+    ['GitHub', 200, { error: 'bad_refresh_token', error_description: 'The refresh token passed is incorrect or expired.' }],
+    ['ServiceNow', 401, { error: 'server_error', error_description: 'access_denied' }],
+    ['ServiceNow, in other releases', 401, { error: 'access_denied' }],
+  ]
+  for (const [index, [name, status, body]] of words.entries()) {
+    instead = null
+    await agree('sam', 'rita.requester')
+    w.clock.forward(DAY)
+    instead = () => Response.json(body, { status })
+    expect([name, await access.look('finance', 'desk', 'sam'), await stateOf('sam')]).toEqual([name, 'missing', 'over'])
+    const question = await access.ask({ scope, requestKey: `words-${index}`, connection: 'desk', personId: 'sam' })
+    expect([name, question.kind]).toEqual([name, 'needs_access'])
+    // they agree again, and the run that waits goes on
+    instead = null
+    expect(await agree('sam', 'rita.requester')).toBe('connected')
+    expect([name, toldOf((question as { questionId: string }).questionId)]).toEqual([name, [expect.objectContaining({ state: 'answered' })]])
+    expect(await incidentsOf('sam')).toBe(6)
+  }
+})
+
+test('what is no word for that ends nobody\'s access: a service that is busy, and settings that do not fit (#1520)', async () => {
+  await agree('sam', 'rita.requester')
+  w.clock.forward(DAY)
+  const answers: Array<[body: JsonObject | null, status: number, outcome: object]> = [
+    [{ error: 'temporarily_unavailable' }, 400, { code: 'sign_in_not_possible', mayPass: true, message: expect.stringContaining('cannot answer now') }],
+    [{ error: 'temporarily_unavailable' }, 200, { code: 'sign_in_not_possible', mayPass: true }],
+    [{ error: 'server_error' }, 500, { code: 'sign_in_not_possible', mayPass: true }],
+    [{ error: 'invalid_client' }, 401, { code: 'sign_in_needed', mayPass: false, message: expect.stringContaining('may be wrong') }],
+    [{ error: 'unauthorized_client' }, 400, { code: 'sign_in_needed', mayPass: false }],
+    [{ error: 'incorrect_client_credentials' }, 200, { code: 'sign_in_needed', mayPass: false }],
+    [{ error: 'invalid_scope' }, 400, { code: 'sign_in_needed', mayPass: false }],
+    [{ error: 'server_error' }, 400, { code: 'sign_in_needed', mayPass: false }],
+    [{ error: 'Interaction Required <b>' }, 400, { code: 'sign_in_needed', mayPass: false, message: expect.not.stringContaining('<b>') }],
+    [{ error: { code: 'invalid_grant' } }, 400, { code: 'sign_in_needed', mayPass: false }],
+    [null, 403, { code: 'sign_in_needed', mayPass: false }],
+  ]
+  for (const [body, status, outcome] of answers) {
+    instead = () => (body === null ? new Response('<html>', { status }) : Response.json(body, { status }))
+    const failure = await access.look('finance', 'desk', 'sam').then((state) => ({ state }), (error: unknown) => error)
+    expect([body, failure]).toMatchObject([body, outcome])
+    expect(await stateOf('sam')).toBe('ready')
+  }
+  instead = null
+  expect(await incidentsOf('sam')).toBe(6)
+})
+
+test('a code that does not count any more, and a service that says no to everybody, for a person who has just agreed (#1520)', async () => {
+  const kinds: Record<string, string> = {}
+  for (const [status, error] of [[400, 'invalid_grant'], [200, 'bad_verification_code'], [400, 'interaction_required'], [400, 'temporarily_unavailable'], [401, 'invalid_client'], [401, 'server_error'], [401, 'access_denied']] as const) {
+    instead = () => Response.json({ error }, { status })
+    kinds[`${status} ${error}`] = await agree('sam', 'rita.requester')
+  }
+  // with a code nobody has shown yet that the secret of the client is right, so the last two are a fault of the settings
+  expect(kinds).toEqual({ '400 invalid_grant': 'ended', '200 bad_verification_code': 'ended', '400 interaction_required': 'ended', '400 temporarily_unavailable': 'down', '401 invalid_client': 'wrong', '401 server_error': 'wrong', '401 access_denied': 'wrong' })
+  expect(await stateOf('sam')).toBe('none')
+})
+
 test('a slow service takes only two connections to the database, and whoever has a valid token does not wait for it', async () => {
   const people = ['sam', 'ben', 'ada', 'cora', 'otto']
   for (const person of people) await agree(person, 'olivia.owner')

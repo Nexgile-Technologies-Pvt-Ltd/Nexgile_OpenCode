@@ -32,13 +32,26 @@ const USUAL_LIFE_S = 3_600
 /** The service answered, and gave no token. */
 export class TokenRefused extends CallFailure {
   constructor(
-    /** Its own code, such as `invalid_grant`; null when it named none. */
-    readonly error: string | null,
+    /** What the person agreed to does not hold any more: they have to sign in there again. Otherwise the settings and the service do not fit together. */
+    readonly isOver: boolean,
     message: string,
   ) {
     super('not_sent', 'sign_in_needed', message)
   }
 }
+
+/**
+ * The words of the services for "sign in again" (#1520). RFC 6749 has only the first one.
+ *
+ * - Microsoft Entra: another factor, a new password or a new rule of the company.
+ *   https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow (read on 25 December 2026)
+ * - GitHub, with the status 200:
+ *   https://docs.github.com/en/apps/oauth-apps/maintaining-oauth-apps/troubleshooting-oauth-app-access-token-request-errors
+ */
+const OVER: ReadonlySet<string> = new Set(['invalid_grant', 'interaction_required', 'login_required', 'consent_required', 'bad_refresh_token', 'bad_verification_code'])
+
+/** ServiceNow says 401 `server_error` with "access_denied" to a refresh token that is over, and to a wrong secret of the client alike. */
+const saysNoToAnyone = (status: number, error: string | null): boolean => status === 401 && (error === 'server_error' || error === 'access_denied')
 
 export async function askForTokens({ settings, secret, system }: Client, grant: Record<string, string>, { fetch, now, withinMs = ASK_WITHIN_MS }: { fetch: Fetch; now: () => Date; withinMs?: number }): Promise<GivenTokens> {
   const service = `the service that signs in to ${system}`
@@ -70,10 +83,13 @@ export async function askForTokens({ settings, secret, system }: Client, grant: 
     throw failure.kind === 'not_sent' ? failure : failed(failure.message, failure.mayPass)
   }
   const { access_token, refresh_token, token_type, expires_in, error } = (typeof answer === 'object' && answer !== null ? answer : {}) as Record<string, unknown>
-  if (status !== 200) {
+  if (status !== 200 || typeof error === 'string') {
     const code = typeof error === 'string' && /^[a-z_]{1,60}$/.test(error) ? error : null
-    const why = code === 'invalid_grant' ? 'This access is over, or was used before.' : 'The client or its secret in the settings of the connection may be wrong.'
-    throw new TokenRefused(code, `${service} gives no access (HTTP ${status}${code === null ? '' : `, ${code}`}). ${why}`)
+    if (code === 'temporarily_unavailable') throw failed(`${service} says that it cannot answer now (HTTP ${status}, ${code}).`, true)
+    // whoever has renewed an access before had the right client, so the access is the likelier reason
+    const isOver = code !== null && (OVER.has(code) || (grant.grant_type === 'refresh_token' && saysNoToAnyone(status, code)))
+    const why = isOver ? 'This access is over, or was used before.' : 'The client or its secret in the settings of the connection may be wrong.'
+    throw new TokenRefused(isOver, `${service} gives no access (HTTP ${status}${code === null ? '' : `, ${code}`}). ${why}`)
   }
   if (typeof access_token !== 'string' || !isHeaderValue(access_token) || (token_type !== undefined && String(token_type).toLowerCase() !== 'bearer')) throw failed(`${service} gave an answer without an access token that can be used.`)
   // some services write the number as a text

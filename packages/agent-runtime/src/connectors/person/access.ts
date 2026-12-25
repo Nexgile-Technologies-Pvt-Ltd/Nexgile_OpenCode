@@ -135,7 +135,7 @@ export class PersonAccess {
       given = await this.asked(found, await this.clientSecret(areaId, found.row), { grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier })
     } catch (error) {
       if (!(error instanceof CallFailure)) throw error
-      return { kind: error instanceof TokenRefused && error.error === 'invalid_grant' ? 'ended' : error.mayPass ? 'down' : 'wrong', message: error.message }
+      return { kind: error instanceof TokenRefused && error.isOver ? 'ended' : error.mayPass ? 'down' : 'wrong', message: error.message }
     }
     await this.keep(areaId, found, personId, given)
     await this.tellRuns(areaId, connection, personId)
@@ -288,7 +288,7 @@ export class PersonAccess {
           news = await asking
         }
       } catch (error) {
-        if (!(error instanceof TokenRefused && error.error === 'invalid_grant') && !stillHolds) throw error
+        if (!(error instanceof TokenRefused && error.isOver) && !stillHolds) throw error
       }
       if (news) await this.write(tx, connection, personId, news)
       if (news || stillHolds) return news?.now.access ?? kept.access
