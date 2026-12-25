@@ -102,6 +102,8 @@ check: { read: tickets-of-invoice, expect: "len(${output}) > 0", times: "len(${o
 - **Sent once.** ServiceNow has no key against repeats: the same call twice makes two records. So a write is never sent again, and `key_sent_as` with anything but `none` is refused.
 - **Found again.** The record gets the number of the attempt in `correlation_id`, or in the column that `attempt_column` names. When the answer is lost, the Runtime looks for this number, and the action is done with the record that it finds. When two records have it, the operators get an entry. Take another column when `correlation_id` belongs to one of your integrations: a text of 36 characters or more that no rule changes. A package cannot write this column itself. A table without the column works too; then only the `check` of the action can find a record whose answer was lost.
 
+An action can name another one in `undo` that takes the record back, such as a change to `state: 8` (Canceled). When its input has a field `sys_id`, it gets the id that the first action answered. `apps/agent-runtime/src/__tests__/servicenow.integration.ts` has a whole package with such a pair, and runs it.
+
 ## A change
 
 ```yaml
