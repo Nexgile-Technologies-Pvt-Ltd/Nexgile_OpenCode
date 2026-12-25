@@ -331,7 +331,9 @@ test('broken front matter: said in the Skill tab and the Checks tab; Replace wit
   await expect(page.locator('[data-checks-panel] [data-check-code="SKILL_FRONT_MATTER_INVALID"]')).toContainText(en('specs.skills.checks.frontMatterInvalid'))
   // typing into the front matter is refused with where to change it
   await editorContent(page).focus()
-  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('ControlOrMeta+Home')
+  // Backspace at the start of the text takes the front matter above it
+  await page.keyboard.press('Backspace')
   await page.keyboard.type('x')
   await expect(page.locator('[data-edit-refused="specs.skills.usePanel"]')).toHaveText(en('specs.skills.usePanel'))
   expect(await storedMarkdown(team, made.id)).toContain('owner: [unclosed')
