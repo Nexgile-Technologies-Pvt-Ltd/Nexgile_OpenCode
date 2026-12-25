@@ -85,6 +85,10 @@ def failure(code: str, message: str, *, again: bool | None = None, nothing_happe
     return in_bytes({"error": error})
 
 
+GIVEN_BACK = in_bytes({"givenBack": True})
+"""The body of a worker that has to stop: another one shall do it."""
+
+
 def _version() -> str:
     try:
         return metadata.version("nexgile-adk")
@@ -243,6 +247,10 @@ class Line:
         try:
             answer = self._ask(path, result, stop, for_seconds=RESULT_SECONDS)
         except _NotTaken as error:
+            if result == GIVEN_BACK:
+                # a Runtime that is older than this worker takes no call back
+                answer = self._ask(path, failure("stopped", "The worker was stopped."), stop, for_seconds=RESULT_SECONDS)
+                return answer.get("taken") is True, answer.get("why")
             # the step must not wait for a result that never fits through
             self._log.error("The Runtime does not take the result.", why=str(error))
             if error.status == 413:

@@ -204,11 +204,22 @@ describe('the three requests', () => {
     ['a code with a space', { error: { code: 'a b', message: '' } }],
     ['a message that is too long', { error: { code: 'x', message: 'ä'.repeat(2_001) } }],
     ['another field', { output: 1, also: 2 }],
+    ['a call that comes back with an output', { output: 1, givenBack: true }],
+    ['a call that does not come back', { givenBack: false }],
   ])('refuse %s as a result, and the call goes on', async (_, body) => {
     const { id, ticket } = await begun()
     expect((await result(ticket, body)).status).toBe(400)
     expect(await ended(id)).toBeNull()
     expect((await result(ticket, { error: { code: 'x', message: '🧾'.repeat(2_000) } })).body).toEqual({ taken: true })
+  })
+
+  test('a call that a worker gives back waits for another one', async () => {
+    const { id, ticket } = await begun()
+    expect((await result(ticket, { givenBack: true })).body).toEqual({ taken: true })
+    expect(await ended(id)).toBeNull()
+    const { call: again } = (await next()).body
+    expect([again.attempt, again.ticket === ticket]).toEqual([2, false])
+    expect((await result(ticket, { output: {} })).body).toEqual({ taken: false, why: 'too_late' })
   })
 })
 

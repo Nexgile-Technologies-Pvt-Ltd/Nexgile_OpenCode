@@ -263,6 +263,112 @@ test('nothing is asked of a connection that is no worker, or is not there', asyn
   for (const connection of ['bank', 'nowhere']) await expect(w.ask(x, TAX, { connection })).rejects.toMatchObject({ code: 'no_connection' })
 })
 
+describe('a worker that has to stop gives its call back', () => {
+  const BACK = { givenBack: true } as const
+
+  test('a read: another worker gets it at once, also one that waits already, and the first one has nothing to say any more', async () => {
+    const { x, key } = await fresh()
+    const y = w.exchange()
+    y.start()
+    const id = await w.ask(x, TAX)
+    const first = (await w.next(x, key))!
+    await x.alive(key, first.ticket)
+    // one waits at this program, and the call comes back at another one
+    const waits = w.next(y, key, [TAX], { waitMs: 10 * SECOND, worker: 'w-2' })
+    await Bun.sleep(300)
+    const asked = performance.now()
+    expect(await x.result(key, first.ticket, BACK)).toBeNull()
+    const second = (await waits)!
+    expect(performance.now() - asked).toBeLessThan(1_500)
+    expect(second).toMatchObject({ attempt: 2, key: first.key, input: first.input })
+    for (const said of [BACK, output(1)]) expect(await x.result(key, first.ticket, said)).toBe('too_late')
+    await x.alive(key, second.ticket)
+    expect(await x.result(key, second.ticket, output(2))).toBeNull()
+    expect(await x.wait('finance', id, 0)).toMatchObject(done(2))
+    expect(await x.result(key, second.ticket, BACK)).toBe('too_late')
+  })
+
+  test('the same once more, because the answer was lost, changes nothing, and nobody begins a call that was given back', async () => {
+    const { x, key } = await fresh()
+    const id = await w.ask(x, TAX)
+    const { ticket } = (await w.next(x, key))!
+    await x.alive(key, ticket)
+    for (let i = 0; i < 3; i++) expect(await x.result(key, ticket, BACK)).toBeNull()
+    expect(await w.row(id)).toMatchObject({ state: 'waiting', times: 0, returned: 1 })
+    expect(await x.alive(key, ticket)).toBe('too_late')
+    expect(await x.result(await w.key(), ticket, BACK)).toBe('too_late')
+    expect(await x.result(key, 'wkt_nothing', BACK)).toBe('unknown')
+  })
+
+  test('before it begins: nothing has happened, so an action goes to another worker too', async () => {
+    const { x, key } = await fresh()
+    for (const fn of [TAX, BOOK]) {
+      const id = await w.ask(x, fn)
+      const { ticket } = (await w.next(x, key, [fn]))!
+      expect(await x.result(key, ticket, BACK)).toBeNull()
+      expect(await w.row(id)).toMatchObject({ state: 'waiting', times: 0, returned: 0 })
+      expect(await w.next(x, key, [fn], { worker: 'w-2' })).toMatchObject({ attempt: 1 })
+    }
+  })
+
+  test('one that waits at the same program gets it at once too', async () => {
+    const { x, key } = await fresh()
+    await w.ask(x, TAX)
+    const { ticket } = (await w.next(x, key))!
+    const waits = w.next(x, key, [TAX], { waitMs: 5 * SECOND, worker: 'w-2' })
+    await Bun.sleep(300)
+    const back = performance.now()
+    expect(await x.result(key, ticket, BACK)).toBeNull()
+    expect(await waits).not.toBeNull()
+    expect(performance.now() - back).toBeLessThan(1_500)
+  })
+
+  test('an action that it began: nobody gets it again, and whoever waits hears at once that it is not known', async () => {
+    const { x, key } = await fresh()
+    const runId = await w.run()
+    const id = await w.ask(x, BOOK, { runId, endsWithRun: false })
+    const { ticket } = (await w.next(x, key, [BOOK]))!
+    await x.alive(key, ticket)
+    expect(await x.sleep('finance', id)).toBeTrue()
+    for (let i = 0; i < 2; i++) expect(await x.result(key, ticket, BACK)).toBe(i === 0 ? null : 'too_late')
+    expect(await x.wait('finance', id, 0)).toEqual({ state: 'unknown', error: { code: 'stopped', message: 'The worker was stopped while the action ran.', again: true, nothingHappened: false } })
+    expect(w.signals).toEqual([{ runId, name: workerSignal(id) }])
+    expect(await w.next(x, key, [BOOK])).toBeNull()
+  })
+
+  test('the run is over: the worker hears it, and the call does not come back', async () => {
+    const { x, key } = await fresh()
+    const error = { code: 'canceled', message: 'Nobody waits for it.', again: true, nothingHappened: true }
+    const id = await w.ask(x, TAX)
+    const { ticket } = (await w.next(x, key))!
+    await x.withdraw('finance', id, error)
+    expect(await x.result(key, ticket, BACK)).toBe('canceled')
+    expect((await w.row(id)).state).toBe('canceled')
+  })
+
+  test('a roll-out ends ten workers one after the other: it does not count as one of the three that disappeared. The eleventh ends the call', async () => {
+    const { x, key } = await fresh()
+    await x.round()
+    w.forward(60 * SECOND)
+    const id = await w.ask(x, TAX, { timeoutMs: 3_600_000 })
+    const goes = async (attempt: number) => {
+      const call = (await w.next(x, key))!
+      expect(call.attempt).toBe(attempt)
+      await x.alive(key, call.ticket)
+      return call.ticket
+    }
+    for (let i = 1; i <= 10; i++) expect(await x.result(key, await goes(i), BACK)).toBeNull()
+    for (const attempt of [11, 12]) {
+      await goes(attempt)
+      w.forward(31 * SECOND)
+      await x.round()
+      expect((await w.row(id)).state).toBe('waiting')
+    }
+    expect(await x.result(key, await goes(13), BACK)).toBeNull()
+    expect(await x.wait('finance', id, 0)).toEqual({ state: 'failed', error: { code: 'stopped', message: 'The worker was stopped while the function ran, as 10 others before it. It takes longer than its workers are there.', again: true, nothingHappened: false } })
+  })
+})
+
 describe('times', () => {
   test('a function that takes too long: a read has failed, and an action is not known', async () => {
     const { x, key } = await fresh()

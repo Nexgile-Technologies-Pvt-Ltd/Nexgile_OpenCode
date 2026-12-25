@@ -37,12 +37,14 @@ export function started(command: string[], env: Record<string, string>): Started
 
 const SECOND = 1_000
 
+const played = (times: Partial<Times>): Promise<RuntimeOfTests> => PlayedRuntime.start({ times })
+
 export interface WorkerTestOptions {
   hasWrongClock?: boolean
   runtime?: (times: Partial<Times>) => Promise<RuntimeOfTests>
 }
 
-export function workerTests(language: string, start: StartWorker, { hasWrongClock = true, runtime = (times) => PlayedRuntime.start({ times }) }: WorkerTestOptions = {}): void {
+export function workerTests(language: string, start: StartWorker, { hasWrongClock = true, runtime = played }: WorkerTestOptions = {}): void {
   const folder = mkdtempSync(join(tmpdir(), 'worker-'))
   let files = 0
   afterAll(() => rmSync(folder, { recursive: true, force: true }))
@@ -274,6 +276,34 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
           expect(await played.when(call.id, undefined, 1_000)).toMatchObject({ state: 'done' })
           expect(late.begun).toBe(0)
         })
+
+        alone('at SIGTERM, what does not end within 25 seconds: another worker begins the read at once, and nobody the action', async ({ played, worker, another, noted }) => {
+          const read = played.add({ function: 'waits', input: { seconds: 600 }, timeoutSeconds: 600 })
+          const action = played.add({ function: 'deaf', kind: 'action', input: { seconds: 600 }, timeoutSeconds: 600 })
+          await until(() => noted().length === 2)
+          worker.kill('SIGTERM')
+          const asked = performance.now()
+          another()
+          // a worker that is silent counts as lost after 30 seconds more
+          expect(await played.when(read.id, (call) => call.begun === 2)).toMatchObject({ state: 'begun' })
+          expect((performance.now() - asked) / SECOND).toBeWithin(24, 35)
+          expect(await played.when(action.id)).toMatchObject({ state: 'unknown', begun: 1, error: { code: 'stopped' } })
+          await worker.exited
+          expect(noted()).toEqual(expect.arrayContaining(['waits was ended']))
+          expect(noted().filter((line) => line === 'deaf began')).toHaveLength(1)
+          played.cancel(read.id)
+        }, { seconds: 60 })
+
+        // the real one takes it: this is one that is older than the worker
+        if (runtime === played) {
+          alone('at SIGTERM, with a Runtime that takes no call back: the read has failed, with the word of the first workers', async ({ played, worker, noted }) => {
+            const read = played.add({ function: 'waits', input: { seconds: 600 }, timeoutSeconds: 600 })
+            await until(() => noted().length === 1)
+            worker.kill('SIGTERM')
+            expect(await played.when(read.id)).toMatchObject({ state: 'failed', begun: 1, error: { code: 'stopped', message: 'The worker was stopped.' } })
+            await worker.exited
+          }, { seconds: 60, mode: 'noReturns' })
+        }
       }
 
       if (hasWrongClock) {

@@ -94,6 +94,21 @@ test('a read, a step of code, a tool of an agent and an action are functions of 
   expect(await api(auditor, 'GET', `runs/${runId}/check`)).toMatchObject({ problem: null })
 }, 60_000)
 
+test.each([['getOrder', 'the read of a system', 'W-50'], ['computeTax', 'the step of code', 'X-50']])('a worker that is stopped while %s runs, %s: another one gets the call at once, and the run ends well', async (name, _, order) => {
+  const hold = Promise.withResolvers<void>()
+  const shop = shopFunctions((fn) => (fn === name ? hold.promise : undefined))
+  const first = comes(shop)
+  const runId = await begin('taxes', order)
+  await until('the function runs', () => shop.did.at(-1)?.startsWith(name) === true)
+  const other = shopFunctions()
+  await first.stop({ withinSeconds: 0 })
+  comes(other)
+  await comesTo(runId, 'done')
+  hold.resolve()
+  expect(other.did).toEqual(name === 'getOrder' ? [`getOrder ${order}`, 'computeTax 50.00'] : ['computeTax 50.00'])
+  expect((await typesOf(runId)).filter((type) => type.startsWith('step.'))).toEqual(['step.started order', 'step.finished order', 'step.started tax', 'step.finished tax', 'step.started done', 'step.finished done'])
+}, 60_000)
+
 test('without a worker each step waits, the operators hear why, and the run goes on when one comes', async () => {
   const runId = await begin('returns', 'B-600')
   await comesTo(runId, 'waiting')

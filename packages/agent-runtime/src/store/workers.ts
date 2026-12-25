@@ -212,7 +212,7 @@ export interface GivenRow {
   step: string
   repeatKey: string
   timeoutMs: number
-  /** How often a worker had begun with it before. */
+  /** How often a worker had it before and began with it. */
   times: number
 }
 
@@ -222,7 +222,7 @@ export async function giveCall(tx: AreaTx, id: string, to: { ticket: string; key
     await sqlOf(tx)<GivenRow>`
       update worker_calls set state = 'given', ticket = ${to.ticket}, access_key = ${to.keyId}, worker = ${to.worker}, given_at = ${to.at}, heard_at = ${to.at}, begun_at = null, secrets = null, secrets_key = null
       where area_id = ${tx.area} and id = (select id from worker_calls where area_id = ${tx.area} and id = ${id} and state = 'waiting' for update skip locked)
-      returning run_id as "runId", step, repeat_key as "repeatKey", timeout_ms as "timeoutMs", times`,
+      returning run_id as "runId", step, repeat_key as "repeatKey", timeout_ms as "timeoutMs", times + returned as times`,
   )
 }
 
@@ -252,6 +252,29 @@ export interface Ticket {
 /** The way to the worker was cut before the answer went out. */
 export async function takeCallBack(tx: AreaTx, { id, ticket }: Ticket): Promise<boolean> {
   return (await sqlOf(tx)`update worker_calls set state = 'waiting' where area_id = ${tx.area} and id = ${id} and ticket = ${ticket} and state = 'given' returning id`).length > 0
+}
+
+/**
+ * A worker that has to stop does not finish it. `back`: another one can have it at once. `began`: it cannot be given again, because an action
+ * may have happened, or because so many workers had to stop while this function ran. The caller ends it in the same transaction.
+ */
+export async function returnCall(tx: AreaTx, { id, ticket }: Ticket, keyId: string, most: number): Promise<{ kind: 'back' | 'was_back' | 'began'; asked: FunctionName & { connection: string } } | NotWanted> {
+  const sql = sqlOf(tx)
+  const row = one(
+    await sql<FunctionName & { connection: string; state: CallState; isMine: boolean; returned: number }>`
+      select function as name, version, kind, connection, state, coalesce(ticket = ${ticket} and access_key = ${keyId}, false) as "isMine", returned from worker_calls where area_id = ${tx.area} and id = ${id} for update`,
+  )
+  if (!row) return 'unknown'
+  const { state, isMine, returned, ...asked } = row
+  if (!isMine) return 'too_late'
+  if (state === 'canceled') return state
+  // the same once more
+  if (state === 'waiting') return { kind: 'was_back', asked }
+  if (state === 'begun' && (asked.kind === 'action' || returned >= most)) return { kind: 'began', asked }
+  if (state !== 'given' && state !== 'begun') return 'too_late'
+  const began = state === 'begun' ? 1 : 0
+  await sql`update worker_calls set state = 'waiting', returned = returned + ${began}, times = times - ${began} where area_id = ${tx.area} and id = ${id}`
+  return { kind: 'back', asked }
 }
 
 /** A worker has a free place for this run, so it may ask now. False: another worker was faster. */

@@ -5,6 +5,7 @@
  *
  * - A call belongs to one worker at a time. One that was given and not begun goes to another worker, because nothing has happened yet.
  * - One that was begun by a worker that is lost: a read goes to another one, an action to nobody. It is not known whether it happened.
+ * - A worker that is ended in good order gives a read back itself, and another one has it at once.
  * - An action has one call for its attempt in the ledger, for ever: whoever asks again gets what became of the first one.
  */
 import { randomBytes } from 'node:crypto'
@@ -14,7 +15,7 @@ import type { RuntimeKeys } from '../record/case-keys.ts'
 import { cleanedValue, openSecret, sealSecret, secretCleaner, SecretUnreadable, type SealedPlace } from '../secrets/index.ts'
 import {
   addTrouble, areasWithUnanswered, askWorkers, type AskedFor, awaitSignal, type CallEnd, callOfQuestion, type CallError, type AreaTx, deleteOldWorkerRows, deleteWorkerCall, endCall, endCallSignal, endedCalls, endOfCall, type FunctionName, getConnection,
-  giveCall, hearOfCall, holdCall, inputOfCall, inviteRun, keepCallSecrets, listAskedFor, listDueSignals, listWaiting, listWorkers, lookAfterCalls, NO_WORKER, type NotWanted, noteWorker, type OfferedFunction, runToTell, secretsOfCall, type Store, takeCallBack,
+  giveCall, hearOfCall, holdCall, inputOfCall, inviteRun, keepCallSecrets, listAskedFor, listDueSignals, listWaiting, listWorkers, lookAfterCalls, NO_WORKER, type NotWanted, noteWorker, type OfferedFunction, returnCall, runToTell, secretsOfCall, type Store, takeCallBack,
   takeUnanswered, tellAllWorkers, tellWorkers, touchWorker, type NewCall, type Ticket, type Unanswered, type WaitingCall, withdrawCall, workerKeyHolds, type WorkerRow,
 } from '../store/index.ts'
 import { Bell } from './bell.ts'
@@ -44,6 +45,8 @@ export const WORKER_TIMES = {
 export type WorkerTimes = typeof WORKER_TIMES
 /** So often a read is begun before it counts as failed: it may be what ends the workers. */
 const MOST_TIMES = 3
+/** So often workers that have to stop may give one call back: a roll-out can end one worker after the other. Then the function takes longer than they live. */
+const MOST_RETURNS = 10
 /** Calls that a worker looks at in one query. */
 const PAGE = 20
 const CLEAN_EVERY_MS = 10 * 60_000
@@ -96,6 +99,10 @@ export interface GivenCall extends FunctionName {
 type Taken = Omit<GivenCall, 'secrets'> & { wants: Array<{ secret: string; row: string }> }
 
 export type SaidEnd = { output: Json } | { error: CallError }
+/** The worker has to stop, and does not finish it. */
+export interface GivesBack {
+  givenBack: true
+}
 
 /** The key does not hold any more, or the area has no such connection: the worker has to end. */
 export class WorkerRefused extends Error {
@@ -279,9 +286,30 @@ export class WorkerExchange {
   }
 
   /** The worker gives the end. The same once more is taken and changes nothing. Null: taken. */
-  async result(key: WorkerKey, text: string, said: SaidEnd): Promise<NotWanted | null> {
+  async result(key: WorkerKey, text: string, said: SaidEnd | GivesBack): Promise<NotWanted | null> {
     const ticket = ticketOf(text)
-    return ticket ? this.end(key, ticket, await this.withoutSecrets(key.area, ticket, said)) : 'unknown'
+    if (!ticket) return 'unknown'
+    return 'givenBack' in said ? this.giveBack(key, ticket) : this.end(key, ticket, await this.withoutSecrets(key.area, ticket, said))
+  }
+
+  private async giveBack(key: WorkerKey, ticket: Ticket): Promise<NotWanted | null> {
+    const at = this.deps.clock.now()
+    const back = await this.deps.store.inArea(key.area, async (tx) => {
+      const back = await returnCall(tx, ticket, key.id, MOST_RETURNS)
+      if (typeof back === 'string') return back
+      const asked: AskedFor = { area: key.area, ...back.asked }
+      if (back.kind === 'back') await tellWorkers(tx, { by: this.me, asked })
+      if (back.kind === 'began') {
+        const message = asked.kind === 'action' ? 'The worker was stopped while the action ran.' : `The worker was stopped while the function ran, as ${MOST_RETURNS} others before it. It takes longer than its workers are there.`
+        await endCall(tx, ticket, key.id, { at, error: { code: 'stopped', message, again: true, nothingHappened: false } })
+        await tellWorkers(tx, { by: this.me, ended: [ticket.id] })
+      }
+      return { kind: back.kind, asked }
+    }, 'workers.returned')
+    if (typeof back === 'string') return back
+    if (back.kind === 'back') this.ring(back.asked)
+    if (back.kind === 'began') await this.ended(key.area, ticket.id)
+    return null
   }
 
   private async end(key: WorkerKey, ticket: Ticket, said: SaidEnd): Promise<NotWanted | null> {

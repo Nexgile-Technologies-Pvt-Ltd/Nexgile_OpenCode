@@ -3242,7 +3242,7 @@ export interface ApiRoutes {
       why?: "canceled" | "too_late" | "unknown"
     }
   }
-  /** The worker gives what the function gave, or why it failed. The same once more changes nothing. */
+  /** The worker gives what the function gave, or why it failed, or gives the call back because it has to stop. The same once more changes nothing. */
   'worker.result': {
     params: {
       ticket: string
@@ -3256,6 +3256,7 @@ export interface ApiRoutes {
         again?: boolean
         nothingHappened?: boolean
       }
+      givenBack?: true
     }
     answer: {
       taken: boolean

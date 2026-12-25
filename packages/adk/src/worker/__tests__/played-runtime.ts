@@ -58,9 +58,10 @@ export interface Times {
  * `good`: as it should be. `busy`: 503. `closed`: each connection is cut without an answer. `page`: a proxy answers with a page of its own.
  * `moved`: it sends the worker to `/login` of another name, as the entrance of a company network does (the test looks whether it goes there).
  * `lostGive`: a call is given out, and its answer is lost on the way; after that, `good` again. `lostTaken`: the same with the answer to a
- * result. `revoked`: the key was taken back. `small`: a proxy takes 100,000 bytes at most. `older`: a Runtime without workers.
+ * result. `revoked`: the key was taken back. `small`: a proxy takes 100,000 bytes at most. `older`: a Runtime without workers. `noReturns`:
+ * one of the first with workers, which takes no call back.
  */
-export type Mode = 'good' | 'busy' | 'closed' | 'page' | 'moved' | 'lostGive' | 'lostTaken' | 'revoked' | 'small' | 'older'
+export type Mode = 'good' | 'busy' | 'closed' | 'page' | 'moved' | 'lostGive' | 'lostTaken' | 'revoked' | 'small' | 'older' | 'noReturns'
 
 interface Poll {
   offer: Offer
@@ -192,6 +193,8 @@ export class PlayedRuntime implements RuntimeOfTests {
   }
 
   private takeBack(call: PlayedCall): void {
+    const { limit = null, silence = null } = this.tickets.get(call.ticket!) ?? {}
+    for (const timer of [limit, silence]) if (timer) clearTimeout(timer)
     call.state = 'waiting'
     call.ticket = null
     this.changed()
@@ -225,6 +228,16 @@ export class PlayedRuntime implements RuntimeOfTests {
     } else call.beats++
     this.changed()
     return { goOn: true }
+  }
+
+  /** The worker has to stop. */
+  private back(name: string): object {
+    const call = this.tickets.get(name)?.call
+    if (!call) return { taken: false, why: 'unknown' }
+    if (call.ticket !== name || over(call.state)) return { taken: false, why: call.state === 'canceled' ? 'canceled' : 'too_late' }
+    if (call.kind === 'action' && call.state === 'begun') this.end(call, 'unknown')
+    else this.takeBack(call)
+    return { taken: true }
   }
 
   private result(name: string, body: { output?: unknown; error?: PlayedCall['error'] }): object {
@@ -302,6 +315,7 @@ export class PlayedRuntime implements RuntimeOfTests {
     if (!ticket) return refuse(404, 'not_found', 'There is nothing at this address.')
     if (what === 'alive') return send(200, this.alive(ticket))
     const isError = typeof body.error === 'object' && body.error !== null
+    if (body.givenBack === true && mode !== 'noReturns') return send(200, this.back(ticket))
     if (isError === 'output' in body || (isError && (!/^[a-z0-9_]{1,60}$/.test(body.error.code) || typeof body.error.message !== 'string' || Array.from(body.error.message as string).length > 2_000))) return refuse(400, 'bad_request', 'The body is { output } or { error: { code, message } }.')
     const answer = this.result(ticket, body)
     if (this.mode === 'lostTaken') {

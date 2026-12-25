@@ -57,6 +57,8 @@ export async function runCall(fn: WorkerFunction, call: Call, { signal: outside,
   const hide = hiding(secrets)
   const log: Logger = createLogger({ worker, function: fn.name, version: fn.version, run: call.run, step: call.step }, { write, hide })
   const failed = (code: string, message: string, more: { again?: boolean; nothingHappened?: boolean } = {}): string => written({ error: { code, message: cut(hide(message), LIMITS.message), ...more } })
+  /** A function that only reads may be begun anew, so another worker gets the call at once. What an action did by now, the Runtime has to find out. */
+  const interrupted = ({ code, message }: Interrupted): string => (code === 'stopped' && fn.kind === 'read' ? written({ givenBack: true }) : failed(code, message))
   const over = (result: string): Ran => ({ result, ended: Promise.resolve() })
 
   // `fitData` leaves out what nobody knows, and reads an amount that comes as a number: each of the two sees what the other one does not
@@ -86,7 +88,7 @@ export async function runCall(fn: WorkerFunction, call: Call, { signal: outside,
     (thrown: unknown): string => {
       if (thrown instanceof FunctionFailure) return failed(thrown.code, wordsOf(thrown), { again: thrown.again, ...(fn.kind === 'action' && { nothingHappened: thrown.nothingHappened }) })
       // what a function throws because of its signal says less than the reason of the signal
-      if (signal.aborted && signal.reason instanceof Interrupted) return failed(signal.reason.code, signal.reason.message)
+      if (signal.aborted && signal.reason instanceof Interrupted) return interrupted(signal.reason)
       log.error('The function failed.', { error: thrown })
       return failed('failed', wordsOf(thrown))
     },
@@ -94,8 +96,7 @@ export async function runCall(fn: WorkerFunction, call: Call, { signal: outside,
 
   const isLate = new Promise<string>((resolve) => {
     const wait = () => setTimeout(() => {
-      const why = signal.reason instanceof Interrupted ? signal.reason : new Interrupted('stopped', 'The worker was stopped.')
-      resolve(failed(why.code, why.message))
+      resolve(interrupted(signal.reason instanceof Interrupted ? signal.reason : new Interrupted('stopped', 'The worker was stopped.')))
     }, GRACE_MS)
     let late: NodeJS.Timeout | undefined
     const begin = () => (late = wait())

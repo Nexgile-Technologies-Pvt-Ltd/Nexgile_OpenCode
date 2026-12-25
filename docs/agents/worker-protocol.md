@@ -87,7 +87,7 @@ Ask again at once. With work:
 | `input` | An object. An amount is a text with a point, such as `"120.00"`, so that no digit is lost |
 | `secrets` | The secrets that the settings of the area give to **this** function, by name. Often none. Never write them into a log, a result or an error |
 | `key` | The key against repeats. It is the same when the same call comes a second time, and another one for each other call. An `action` hands it to the system that it changes, or writes it beside what it changed, so that the system does nothing twice |
-| `attempt` | 1, and 2 or 3 when a worker before had this call and disappeared |
+| `attempt` | 1, and more when a worker before had this call and did not finish it |
 | `timeoutSeconds` | How long the function may take, counted from its begin. It can have a fraction |
 | `run`, `step` | For your log: where the call comes from |
 
@@ -149,6 +149,16 @@ The Runtime answers:
 or, with the words of the table above, `{ "taken": false, "why": "too_late" }`. In both cases the call is over for you, and you ask for new work. When no answer comes, send the same result again: the second one changes nothing.
 
 The body has at most 10,000,000 bytes. When the result is larger, send an error with the code `too_large`.
+
+**When your worker has to stop** while a function runs, for example because a new version of it takes its place, wait for the function as long as you can. Then give the call back, and another worker gets it at once:
+
+```json
+{ "givenBack": true }
+```
+
+Do that for a `read` that you have begun, and for each call that you have not begun. An `action` that you have begun may have happened: say so with an error, such as `{ "code": "stopped", "message": "The worker was stopped." }`. A Runtime that is older than this page answers 400 to `givenBack`. Send the same error then, also for a `read`.
+
+A call can come back ten times in this way. A worker that ends without a word is one that [disappears](#read-and-action): that works too, only later.
 
 ## `read` and `action`
 

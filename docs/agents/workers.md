@@ -147,6 +147,7 @@ A read and an action go through every check of the [gateway](gateway.md), whoeve
 | How long the function may take, from its begin | `timeout`, 10 minutes without it | 30 seconds | 60 seconds |
 | No worker offers it, or all are busy | The run waits until one is free | The same | The same, and nothing counts against a limit meanwhile |
 | The worker disappears while it runs | Another one gets it, 3 times at most | The same | The check looks whether it happened. When that shows nothing for sure, a person decides |
+| The worker is ended in good order while it runs, as in a roll-out | It has 25 seconds to end. Then the worker gives the call back, and another one begins it at once, 10 times at most | The same | It has 25 seconds to end. Then it is the same as for one that disappears |
 | The function throws | `retry` of the step | `retry` of the step | The check looks, except with `nothingHappened` |
 | The run is ended | The function hears it from its `signal` | The same | The function comes to its end, and the ledger knows how |
 | A person [stops](stops.md) the connection | No function begins. What runs comes to its end, and the run goes on after the stop | The same | The same |
@@ -171,7 +172,7 @@ The key works until `dev --forget`. A [recording](dev.md#show-a-colleague-what-y
 ## Run it
 
 - Start as many processes as you like, on as many machines as you like: each call goes to one of them. `atOnce` says how many functions run beside each other in one process (4).
-- At SIGTERM or Ctrl+C the worker takes no new work, gives its functions 25 seconds to end, gives their results, and ends. Kubernetes waits 30 seconds by itself. A second signal ends it at once.
+- At SIGTERM or Ctrl+C the worker takes no new work, gives its functions 25 seconds to end, gives their results, and ends. A function of the kind `read` that takes longer is told to stop, and another worker begins it from the start. Kubernetes waits 30 seconds by itself. A second signal ends it at once.
 - When the Runtime is away, the worker waits and asks again, with growing pauses, and keeps a result for 10 minutes.
 - When its key was taken back or may not offer one of the functions, it writes why and ends with the exit code 1. Let something start it again, as a container platform does: then it goes on by itself when it was repaired.
 - A function that calculates for ever and never waits lets nothing else run in its process, not even its own time limit. After 60 seconds (`blockedSeconds`) the process is ended. Put long calculations into a thread or into steps with a pause between them.

@@ -52,7 +52,8 @@ export interface Call {
   step: string
 }
 
-export type CallResult = { output: unknown } | { error: { code: string; message: string; again?: boolean; nothingHappened?: boolean } }
+/** `givenBack`: the worker has to stop, and another one shall do it. */
+export type CallResult = { output: unknown } | { givenBack: true } | { error: { code: string; message: string; again?: boolean; nothingHappened?: boolean } }
 
 /** The Runtime takes no work from this worker, and asking again does not help: the key, the functions or the address have to change. */
 export class WorkerRefused extends Error {
@@ -179,6 +180,8 @@ export function openWire({ address, key, log, random = Math.random }: { address:
       const path = `calls/${encodeURIComponent(ticket)}/result`
       const { taken, why } = await ask(path, result, signal).catch((error: unknown) => {
         if (!(error instanceof NotTaken)) throw error
+        // a Runtime that is older than this worker takes no call back
+        if (result === written({ givenBack: true })) return ask(path, written({ error: { code: 'stopped', message: 'The worker was stopped.' } }), signal)
         // the step must not wait for a result that never fits through
         const isLarge = error.status === 413
         log.error('The Runtime does not take the result.', { why: error.message })

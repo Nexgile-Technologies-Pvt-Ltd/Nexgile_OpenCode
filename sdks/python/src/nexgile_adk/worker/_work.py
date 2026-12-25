@@ -15,7 +15,7 @@ from typing import Any, cast
 from nexgile_adk.worker._check import Misfit, taken_in, to_give
 from nexgile_adk.worker._function import Call, FunctionFailure, WorkerFunction
 from nexgile_adk.worker._log import Logger, WriteLine, hiding
-from nexgile_adk.worker._wire import RESULT_BYTES, failure, in_bytes
+from nexgile_adk.worker._wire import GIVEN_BACK, RESULT_BYTES, failure, in_bytes
 
 __all__ = ["Given", "Hand", "Work"]
 
@@ -121,7 +121,7 @@ class Work:
         with self._changed:
             self._changed.wait_for(lambda: self.has_ended, GRACE)
             if not self.has_ended:
-                return self._failed(*cast(tuple[str, str], self._why))
+                return self._interrupted(*cast(tuple[str, str], self._why))
         return self._outcome()
 
     def _run(self, input: dict[str, Any], call: Call) -> None:
@@ -170,9 +170,14 @@ class Work:
             return self._failed(error.code, _words_of(error), again=error.again, nothing_happened=nothing_happened)
         if self._why is not None:
             # what a function raises because it was told to end says less than the reason
-            return self._failed(*self._why)
+            return self._interrupted(*self._why)
         self._log.error("The function failed.", error=error)
         return self._failed("failed", _words_of(error))
+
+    def _interrupted(self, code: str, message: str) -> bytes:
+        # A function that only reads may be begun anew, so another worker gets the call at once. What an action did by now, the Runtime
+        # has to find out.
+        return GIVEN_BACK if code == "stopped" and self.function.kind == "read" else self._failed(code, message)
 
     def _failed(self, code: str, message: str, *, again: bool | None = None, nothing_happened: bool | None = None) -> bytes:
         return failure(code, self._hide(message), again=again, nothing_happened=nothing_happened)

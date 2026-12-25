@@ -25211,7 +25211,7 @@
     "/api/v1/worker/calls/{ticket}/result": {
       "post": {
         "operationId": "worker.result",
-        "summary": "The worker gives what the function gave, or why it failed. The same once more changes nothing.",
+        "summary": "The worker gives what the function gave, or why it failed, or gives the call back because it has to stop. The same once more changes nothing.",
         "description": "Only for the access key of an action worker, of the role worker.",
         "parameters": [
           {
@@ -25255,6 +25255,10 @@
                       "message"
                     ],
                     "additionalProperties": false
+                  },
+                  "givenBack": {
+                    "type": "boolean",
+                    "const": true
                   }
                 },
                 "additionalProperties": false

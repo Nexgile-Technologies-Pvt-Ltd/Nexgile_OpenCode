@@ -5,7 +5,7 @@
 import { ObjectDataSchema } from '@nexgile/agent-spec/schema'
 import { type JsonObject } from '@nexgile/agent-runtime/contracts'
 import { listWaitingFor, type OfferedFunction } from '@nexgile/agent-runtime/store'
-import { type SaidEnd, WorkerRefused } from '@nexgile/agent-runtime/workers'
+import { type GivesBack, type SaidEnd, WorkerRefused } from '@nexgile/agent-runtime/workers'
 import { z } from 'zod'
 import { type Caller, type KeyCaller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
@@ -72,8 +72,9 @@ const Result = z
         nothingHappened: z.boolean().optional(),
       })
       .optional(),
+    givenBack: z.literal(true).optional(),
   })
-  .refine((value) => Object.hasOwn(value, 'output') !== (value.error !== undefined), 'has either "output" or "error"')
+  .refine((value) => [Object.hasOwn(value, 'output'), value.error !== undefined, value.givenBack !== undefined].filter(Boolean).length === 1, 'has either "output", "error" or "givenBack"')
 
 const Why = z.enum(['canceled', 'too_late', 'unknown'])
 const TicketPath = z.object({ ticket: z.string().min(1).max(200) })
@@ -93,7 +94,8 @@ function isFlat(value: unknown): boolean {
   return true
 }
 
-function endOf({ output, error }: z.output<typeof Result>): SaidEnd {
+function endOf({ output, error, givenBack }: z.output<typeof Result>): SaidEnd | GivesBack {
+  if (givenBack) return { givenBack }
   if (error) return { error: { code: error.code, message: words(error.message), again: error.again ?? true, nothingHappened: error.nothingHappened ?? false } }
   // that it happened is not lost with an answer that nobody can use
   return { output: isFlat(output) ? (output as JsonObject) : null }
@@ -149,7 +151,7 @@ export const workerRoutes = [
     method: 'POST',
     path: '/api/v1/worker/calls/:ticket/result',
     who: { kind: 'worker' },
-    summary: 'The worker gives what the function gave, or why it failed. The same once more changes nothing.',
+    summary: 'The worker gives what the function gave, or why it failed, or gives the call back because it has to stop. The same once more changes nothing.',
     params: TicketPath,
     body: Result,
     maxBody: MOST_RESULT_BYTES,

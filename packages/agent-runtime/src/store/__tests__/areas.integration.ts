@@ -503,6 +503,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   secretsOfCall: { call: (tx) => store.secretsOfCall(tx, TICKET), answer: null },
   callOfQuestion: { call: (tx, ids) => store.callOfQuestion(tx, ids.runId, 'open-call'), answer: null },
   takeCallBack: { call: (tx) => store.takeCallBack(tx, { id: 'given-call', ticket: 'ticket' }), answer: false },
+  returnCall: { call: (tx) => store.returnCall(tx, TICKET, WORKER_KEY, 10), answer: 'unknown' },
   inviteRun: { call: (tx) => store.inviteRun(tx, 'wanted-call', at), answer: false },
   holdCall: { call: (tx) => store.holdCall(tx, TICKET, WORKER_KEY, at), answer: 'unknown' },
   hearOfCall: { call: (tx) => store.hearOfCall(tx, 'given-call', at), answer: undefined },
@@ -743,6 +744,7 @@ describe('no function reaches a row of another area', () => {
       expect([await store.inputOfCall(tx, 'open-call'), await store.endOfCall(tx, 'ended-call'), await store.runToTell(tx, 'ended-call')]).toMatchObject([SEALED, { state: 'done', output: SEALED }, ids.runId])
       expect(await store.holdCall(tx, TICKET, WORKER_KEY, at)).toMatchObject({ id: 'begun-call', isNew: false })
       expect([await store.keepCallSecrets(tx, { id: 'given-call', ticket: 'ticket' }, SEALED), await store.secretsOfCall(tx, { id: 'given-call', ticket: 'ticket' }), await store.callOfQuestion(tx, ids.runId, 'open-call')]).toEqual([true, SEALED, 'open-call'])
+      expect(await store.returnCall(tx, TICKET, WORKER_KEY, 0)).toMatchObject({ kind: 'began' })
       expect(await store.endCall(tx, TICKET, WORKER_KEY, { at, error: NOBODY })).toEqual({ isNew: true })
       expect([await store.takeCallBack(tx, { id: 'given-call', ticket: 'ticket' }), await store.awaitSignal(tx, 'given-call'), await store.inviteRun(tx, 'wanted-call', at)]).toEqual([true, true, true])
       expect(await store.takeUnanswered(tx, new Date('2030-01-01'), at)).toMatchObject([{ name: 'computeTax', runs: 1 }])
