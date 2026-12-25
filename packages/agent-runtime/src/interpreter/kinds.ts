@@ -5,7 +5,7 @@ import {
 } from '@nexgile/agent-spec/schema'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
 import { type AgentStepResult, runAgentStep } from '../agent-step/index.ts'
-import { type ActionRequest, approvalSignal, type Json, type JsonObject, type Problem, type Question, questionSignal } from '../contracts/index.ts'
+import { type ActionRequest, approvalSignal, type Json, type JsonObject, type Problem, type Question, questionSignal, type RunEvent } from '../contracts/index.ts'
 import { startOfDay } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
 import { lengthOf } from './checked.ts'
@@ -51,12 +51,12 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
   const tooLong = isAction
     ? { message: 'The action took too long. The ledger holds whether it happened.', again: false }
     : { message: 'The read took too long.', again: true }
-  let approvalId: string | null = null
+  let approval: { waiting: string; retries: number } | null = null
   for (let round = 0; round <= MOST_APPROVALS; round++) {
-    const act = async (signal: AbortSignal): Promise<{ output: Json; rests: string[] } | { waiting: string }> => {
+    const act = async (signal: AbortSignal): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { anew: true }> => {
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       const request: ActionRequest = {
-        scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...(approvalId !== null && { approvalId }),
+        scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...(approval && { approvalId: approval.waiting }),
       }
       const result = await run.within(timeoutMs, signal, tooLong, inTime => gateway.act(request, inTime))
       switch (result.kind) {
@@ -64,8 +64,10 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
           return run.writeDone(work, result.output, isAction ? rests : [result.receipt])
         case 'waiting':
           await journal.stepWaits(run.scope, name)
-          return { waiting: result.approvalId }
+          return { waiting: result.approvalId, retries: run.ctx.retries }
         case 'refused':
+          // Somebody said no, and an operator lets the step go again: people are asked once more
+          if (result.code === 'approval_refused' && approval && run.ctx.retries > approval.retries) return { anew: true }
           // A check could not be made, such as a database that is away: that is no answer about this action
           if (result.code === 'unavailable') throw new Error(`[unavailable] ${result.message}`)
           throw new StepProblem(result.code, result.message)
@@ -77,10 +79,11 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
     }
     const begun = round === 0 ? await run.first(work, input, act, tries) : { value: await run.durable(`${name.key}@approval-${round}`, act, tries) }
     if (begun === null) return OVERDUE
-    if (!('waiting' in begun.value)) return { kind: 'done', ...begun.value }
-    approvalId = begun.value.waiting
+    if ('output' in begun.value) return { kind: 'done', ...begun.value }
+    approval = 'waiting' in begun.value ? begun.value : null
+    if (approval === null) continue
     // What the person decided is read by the gateway and not taken from the signal: only the gateway may allow
-    const answer = await run.ctx.waitFor(approvalSignal(approvalId), untilOf(frame.deadline))
+    const answer = await run.ctx.waitFor(approvalSignal(approval.waiting), untilOf(frame.deadline))
     if (answer.kind === 'deadline') return OVERDUE
   }
   return run.fails(`${name.key}@approvals`, new StepProblem('approval_refused', `People were asked ${MOST_APPROVALS} times, and it could still not start.`))
@@ -198,38 +201,61 @@ async function rule(run: WorkflowRun, work: Work<RuleStep>): Promise<Done> {
     const problem = formProblem(checked.rule.output)
     const asks = (value: JsonObject) => [description ?? title, ...Object.entries(value).map(([field, is]) => `${field}: ${typeof is === 'string' ? is : JSON.stringify(is)}`)].join('\n')
     const text: Read<string> = problem !== null ? { problem: new StepProblem('needs_person', problem) } : 'problem' in input ? input : { value: asks(input.value), rests: input.rests }
-    return askPerson(run, work, { text, form: checked.rule.output, to: checked.way.role, standIn: null, deadlineMs: RULE_ANSWER_MS, endMs: 2 * RULE_ANSWER_MS })
+    const decided = (output: Json, person: string | null) => ruleDecided(run, work, { by: 'person', row: null, person, input: (input as { value: JsonObject }).value, output: output as JsonObject })
+    return askPerson(run, work, { text, form: checked.rule.output, to: checked.way.role, standIn: null, deadlineMs: RULE_ANSWER_MS, endMs: 2 * RULE_ANSWER_MS }, decided)
   }
+  const { by } = checked.way
   const done = await run.first(work, input, async () => {
     const { value, rests } = input as Extract<typeof input, { value: unknown }>
     const { scope: { runId: id, caseId }, startedAt } = run.start
     const result = evaluateRule(checked, value, { id, caseId, startedAt, timeZone: run.checked.workflow.time_zone })
     if (!result.ok) throw new StepProblem(result.code, result.message)
+    await ruleDecided(run, work, { by, row: result.row ?? null, person: null, input: value, output: result.output })
     return run.writeDone(work, result.output, rests)
   })
   return done === null ? OVERDUE : { kind: 'done', ...done.value }
 }
 
-async function askPerson(run: WorkflowRun, work: Work, asks: { text: Read<string>; form: ObjectData; to: string; standIn: string | null; deadlineMs: number; endMs: number }): Promise<Done> {
+/** Which rule decided, by which row and with what, so that a person can see later why something was allowed. */
+async function ruleDecided(run: WorkflowRun, { step, name }: Work<RuleStep>, decided: Omit<Extract<RunEvent, { type: 'rule.decided' }>, 'type' | 'v' | 'step' | 'rule'>): Promise<void> {
+  await run.services.record.append({
+    scope: run.scope, eventKey: `rule.decided:${name.key}:${name.retries}`, actor: run.actor, event: { type: 'rule.decided', v: 1, step: name.key, rule: step.rule, ...decided },
+  })
+}
+
+async function askPerson(
+  run: WorkflowRun,
+  work: Work,
+  asks: { text: Read<string>; form: ObjectData; to: string; standIn: string | null; deadlineMs: number; endMs: number },
+  decided?: (output: Json, person: string | null) => Promise<void>,
+): Promise<Done> {
   const { name, frame, step } = work
   const { ctx, services, scope } = run
-  const begun = await run.first(work, asks.text, async () => {
+  const ask = (requestKey: string) => async () => {
     const now = services.clock.now()
     const { questionId } = await services.questions.ask({
-      scope, requestKey: name.key, title: step.title, text: (asks.text as { value: string }).value, form: asks.form as unknown as JsonObject,
+      scope, requestKey, title: step.title, text: (asks.text as { value: string }).value, form: asks.form as unknown as JsonObject,
       people: { role: asks.to, standInRole: asks.standIn, deadline: later(now, asks.deadlineMs).toISOString(), end: later(now, asks.endMs).toISOString() },
     })
     await services.journal.stepWaits(scope, name)
-    return questionId
-  })
-  if (begun === null) return OVERDUE
-  const signal = await ctx.waitFor(questionSignal(begun.value), untilOf(frame.deadline))
-  if (signal.kind === 'deadline') return OVERDUE
-  const { state, answer } = signal.value as unknown as Pick<Question, 'state' | 'answer'>
-  return run.last(work, async stopped => {
-    if (state !== 'answered') throw new StepProblem('no_answer', 'Nobody answered in time.')
-    return { output: await run.looked(work, 'input', answer, stopped), rests: [] }
-  })
+    return { questionId, retries: ctx.retries }
+  }
+  for (let round = 1; ; round++) {
+    const again = `${name.key}/again-${round}`
+    const begun = round === 1 ? await run.first(work, asks.text, ask(name.key)) : { value: await run.durable(again, ask(again)) }
+    if (begun === null) return OVERDUE
+    const { questionId, retries } = begun.value
+    const signal = await ctx.waitFor(questionSignal(questionId), untilOf(frame.deadline))
+    if (signal.kind === 'deadline') return OVERDUE
+    const { state, answer, answeredBy } = signal.value as unknown as Pick<Question, 'state' | 'answer' | 'answeredBy'>
+    const kept = await run.lastOrAnew(retries, `${round === 1 ? name.key : again}@end`, async stopped => {
+      if (state !== 'answered') throw new StepProblem('no_answer', 'Nobody answered in time.')
+      const output = await run.looked(work, 'input', answer, stopped)
+      await decided?.(output, answeredBy)
+      return run.writeDone(work, output, [])
+    })
+    if (kept !== null) return { kind: 'done', ...kept }
+  }
 }
 
 // --- Waiting ------------------------------------------------------------------------------------------------------------------------------
@@ -260,30 +286,35 @@ async function waitForEvent(run: WorkflowRun, work: Work<WaitStep>, event: strin
   const { ctx, services, scope } = run
   const key = run.expression(step, frame, 'key')
   const longestMs = lengthOf(step.deadline!)
-  const begun = await run.first(work, key, async () => {
+  const expect = async () => {
     const { value } = key as { value: Json }
     await services.events.expect({ scope, step: name.key, event, key: typeof value === 'string' ? value : JSON.stringify(value), until: later(services.clock.now(), longestMs) })
     await services.journal.stepWaits(scope, name)
-    return null
-  })
-  if (begun === null) return OVERDUE
-  const own = later(ctx.now(), longestMs)
-  const isShort = frame.deadline !== null && frame.deadline < own
-  const signal = await ctx.waitFor(eventSignal(name.key), { until: isShort ? frame.deadline! : own })
-  if (signal.kind === 'deadline' && isShort) {
-    await run.durable(`${name.key}@forget`, async () => {
-      await services.events.forget({ scope, step: name.key })
-      return null
-    })
-    return OVERDUE
+    return { retries: ctx.retries }
   }
-  return run.last(work, async stopped => {
-    await services.events.forget({ scope, step: name.key })
-    if (signal.kind === 'deadline') throw new StepProblem('no_event', `The event "${event}" did not come in time.`)
-    const brought = fitData(step.output ?? { type: 'object', properties: {} }, signal.value)
-    if (!brought.ok) throw new StepProblem('output', `The event "${event}" brought something else than the step says${placeOf(brought.problems[0]!)}`)
-    return { output: await run.looked(work, 'from_outside', brought.value, stopped), rests: [] }
-  })
+  for (let round = 1; ; round++) {
+    const again = `${name.key}/again-${round}`
+    const begun = round === 1 ? await run.first(work, key, expect) : { value: await run.durable(again, expect) }
+    if (begun === null) return OVERDUE
+    const own = later(ctx.now(), longestMs)
+    const isShort = frame.deadline !== null && frame.deadline < own
+    const signal = await ctx.waitFor(eventSignal(name.key), { until: isShort ? frame.deadline! : own })
+    if (signal.kind === 'deadline' && isShort) {
+      await run.durable(`${name.key}@forget`, async () => {
+        await services.events.forget({ scope, step: name.key })
+        return null
+      })
+      return OVERDUE
+    }
+    const kept = await run.lastOrAnew(begun.value.retries, `${round === 1 ? name.key : again}@end`, async stopped => {
+      await services.events.forget({ scope, step: name.key })
+      if (signal.kind === 'deadline') throw new StepProblem('no_event', `The event "${event}" did not come in time.`)
+      const brought = fitData(step.output ?? { type: 'object', properties: {} }, signal.value)
+      if (!brought.ok) throw new StepProblem('output', `The event "${event}" brought something else than the step says${placeOf(brought.problems[0]!)}`)
+      return run.writeDone(work, await run.looked(work, 'from_outside', brought.value, stopped), [])
+    })
+    if (kept !== null) return { kind: 'done', ...kept }
+  }
 }
 
 /** A day begins at midnight in the time zone of the workflow. */

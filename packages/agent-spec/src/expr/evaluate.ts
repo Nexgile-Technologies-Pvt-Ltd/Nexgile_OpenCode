@@ -17,8 +17,8 @@ import type { ExprType } from './types.ts'
 import { fieldOf, isMissing, isSame, order, readValue, writeValue } from './values.ts'
 import type { Json, Value } from './values.ts'
 
-/** A step that is finished: with its result, or skipped. */
-export type StepResult = { output: unknown } | { skipped: true }
+/** A step that is finished: with its result, skipped, or failed in a workflow that goes on all the same. */
+export type StepResult = { output: unknown } | { skipped: true } | { failed: true }
 
 export interface ExprValues {
   input?: unknown
@@ -173,7 +173,7 @@ class Evaluator {
         const { step } = reference
         const result = fieldOf(this.values.steps, step) as StepResult | undefined
         if (!result) return { json: undefined, why: `Step "${step}" has no result yet.` }
-        if ('skipped' in result) return { json: undefined, why: `Step "${step}" was skipped, so it has no result. Ask first with is_missing(\${steps.${step}.output}).` }
+        if (!('output' in result)) return { json: undefined, why: `Step "${step}" ${'skipped' in result ? 'was skipped' : 'failed'}, so it has no result. Ask first with is_missing(\${steps.${step}.output}).` }
         return { json: along(result.output, reference.path) }
       }
       default: return { json: along(this.values[reference.root], reference.path) }

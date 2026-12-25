@@ -1,0 +1,245 @@
+/**
+ * Made-up workflows of every kind of step, inside each other, and what has to come out of them. `expected` says it in the plainest way: it goes
+ * through the steps one after the other, without an engine, a clock or anything side by side. The interpreter has to come to the same.
+ */
+import { checkExpressions } from '@nexgile/agent-spec/places'
+import { type AgentPackage, type Step, type Workflow, WorkflowSchema } from '@nexgile/agent-spec/schema'
+import type { JsonObject } from '../../contracts/index.ts'
+import { MemoryGateway, MemoryWorkflows, SystemSays } from '../../testing/index.ts'
+import { packageWith, workflowFile } from './made-up.ts'
+import { type Random, randomFrom } from './random.ts'
+
+const INPUT = { yes: true, no: false, none: [], some: ['A', 'B', 'A'], many: ['1', '2', '3', '4', '5', '6', '7'] }
+const INPUT_SCHEMA = {
+  type: 'object',
+  properties: { yes: { type: 'boolean' }, no: { type: 'boolean' }, ...Object.fromEntries(['none', 'some', 'many'].map(name => [name, { type: 'array', maxItems: 9, items: { type: 'string' } }])) },
+  required: ['yes', 'no', 'none', 'some', 'many'],
+}
+const base = packageWith(workflowFile('inner', '- { id: look, title: Look, kind: read, read: get-invoice, with: { invoiceId: R-1 } }'))
+
+/** What the world outside does. It follows from the name of the step alone, so a step that is done again meets the same. */
+type Fate = 'done' | 'refused' | 'not_sent'
+export function fateOf(seed: number, key: string): Fate {
+  const luck = randomFrom(seed ^ Bun.hash.crc32(key)).below(20)
+  return luck < 17 ? 'done' : luck < 19 ? 'refused' : 'not_sent'
+}
+const isPaid = (seed: number, key: string): boolean => randomFrom(seed ^ Bun.hash.crc32(`paid ${key}`)).below(2) === 0
+
+export interface MadeUp {
+  seed: number
+  pkg: AgentPackage
+  workflow: Workflow
+}
+
+class Maker {
+  private count = 0
+  constructor(
+    private readonly random: Random,
+    private left: number,
+  ) {}
+
+  list(depth: number, most: number): JsonObject[] {
+    const { random } = this
+    const steps: JsonObject[] = []
+    const isSequence = random.below(2) === 0
+    for (let length = 1 + random.below(most); length > 0 && (this.left > 0 || steps.length === 0); length--) {
+      const before = isSequence ? steps.slice(-1) : steps.filter(() => random.below(3) === 0)
+      const step = this.step(depth, before.map(({ id }) => id as string))
+      if (!isSequence) step.after = before.map(({ id }) => id!)
+      steps.push(step)
+    }
+    // The order of the file says nothing when every step names what comes before it
+    return isSequence ? steps : random.shuffle(steps)
+  }
+
+  private step(depth: number, before: readonly string[]): JsonObject {
+    const { random } = this
+    this.left--
+    const id = `s${++this.count}`
+    const kinds = ['read', 'read', 'action', 'rule', 'ask', 'code', 'wait', 'event', 'workflow', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat', 'choose', 'parallel', 'each', 'repeat'] : []), ...(random.below(3) === 0 ? ['end'] : [])]
+    const step: JsonObject = { id, title: id, ...this.kind(random.pick(kinds), depth, id) }
+    const luck = random.below(10)
+    if (luck === 0) step.when = '${input.no}'
+    else if (luck === 1) step.when = '${input.yes}'
+    else if (luck < 5 && before.length > 0) step.when = `${random.pick(['', 'not '])}is_missing(\${steps.${random.pick(before)}.output})`
+    if (step.kind !== 'end' && random.below(3) > 0) {
+      step.on_failure = random.pick([() => 'continue', () => 'stop', () => ({ steps: this.list(3, 2), then: random.pick(['stop', 'continue']) })])()
+    }
+    return step
+  }
+
+  private kind(kind: string, depth: number, id = ''): JsonObject {
+    const { random } = this
+    const inside = () => this.list(depth + 1, 3)
+    switch (kind) {
+      case 'read': return { kind, read: 'get-invoice', with: { invoiceId: 'R-1' }, ...(random.below(3) === 0 && { retry: { attempts: 2, wait: '1s' } }) }
+      // The same action happens once in a case, so each step has its own
+      case 'action': return { kind, action: 'book-refund', with: { invoiceId: id, amount: '40.00' } }
+      case 'rule': return { kind, rule: 'refund-allowed', with: { amount: '40.00', status: 'paid' } }
+      case 'code': return { kind, connection: 'own', function: 'f', version: '1', output: { type: 'integer' } }
+      case 'workflow': return { kind, workflow: 'inner' }
+      case 'ask': return { kind, to: 'role:finance-lead', question: 'Why?', form: [{ id: 'why', label: 'Why', kind: 'text' }], deadline: '1h' }
+      case 'wait': return { kind, for: random.pick(['1m', '30m', '3h']) }
+      case 'event': return { kind: 'wait', event: 'paid', key: "'R-1'", deadline: '2h' }
+      case 'end': return { kind, result: random.pick(['closed', 'refused']), state: random.pick(['done', 'done', 'failed']) }
+      case 'choose': {
+        const whens = random.pick([['${input.yes}', '${input.yes}'], ['${input.no}', '${input.yes}'], ['${input.no}', '${input.no}'], ['${input.no}']])
+        return { kind, branches: whens.map(when => ({ ...this.branch(inside()), when })), ...(random.below(2) === 0 && { otherwise: { steps: inside() } }) }
+      }
+      case 'parallel': return { kind, branches: Array.from({ length: 1 + random.below(3) }, () => this.branch(inside())), ...(random.below(3) === 0 && { at_once: 1 }) }
+      case 'each': return { kind, items: `\${input.${random.pick(['none', 'some', 'some', 'many'])}}`, at_once: 1 + random.below(3), max: 5, steps: inside() }
+      default: {
+        // Its result is always there after it, or the round has failed
+        const look = { id: `s${++this.count}`, title: 'Look', ...this.kind('read', 3) }
+        const others = random.below(2) === 0 ? inside().map(step => (Array.isArray(step.after) ? { ...step, after: [look.id, ...step.after] } : step)) : []
+        return { kind: 'repeat', max: 1 + random.below(3), until: `\${steps.${look.id}.output.status} == 'paid'`, steps: [look, ...others] }
+      }
+    }
+  }
+
+  private branch(steps: JsonObject[]): JsonObject {
+    return { id: `b${++this.count}`, title: 'Branch', steps }
+  }
+}
+
+export interface MakeOptions {
+  /** About the most steps. */
+  most?: number
+  deadline?: string
+}
+
+/** One workflow that the check of packages finds right, the same for the same seed. */
+export function madeUpWorkflow(seed: number, options: MakeOptions = {}): MadeUp {
+  for (let from = seed; ; from += 1_000_000) {
+    const made = tried(from, options)
+    // Such as a condition about a step behind an `end`, which is never finished
+    if (!checkExpressions(made.pkg).some(({ severity }) => severity === 'error')) return made
+  }
+}
+
+function tried(seed: number, { most = 25, deadline = '30d' }: MakeOptions): MadeUp {
+  const maker = new Maker(randomFrom(seed), most)
+  const steps = maker.list(0, 6)
+  const file = { id: 'flow', title: 'Flow', time_zone: 'Europe/Berlin', case: { key: '${run.id}' }, triggers: [], input: INPUT_SCHEMA, deadline, steps, ...(seed % 3 === 0 && { on_failure: { steps: maker.list(3, 2) } }) }
+  const read = WorkflowSchema.safeParse(file)
+  if (!read.success) throw new Error(`The seed ${seed} gives no workflow: ${JSON.stringify(read.error.issues.slice(0, 2))}`)
+  return { seed, workflow: read.data, pkg: { ...base, workflows: { ...base.workflows, flow: read.data } } }
+}
+
+/** The world outside for this workflow, with everything in memory. */
+export function worldOf({ seed, pkg }: MadeUp): MemoryWorkflows {
+  const act = (key: string) => {
+    const fate = fateOf(seed, key)
+    if (fate !== 'done') throw new SystemSays(fate, fate)
+  }
+  return new MemoryWorkflows(pkg, {
+    gateway: new MemoryGateway({
+      reads: { 'get-invoice': { run: (_input, { scope, requestKey }) => (act(scope.runId + requestKey), { invoiceId: 'R-1', amount: '40.00', status: isPaid(seed, requestKey) ? 'paid' : 'open' }) } },
+      actions: { 'book-refund': { key: ['invoiceId'], run: ({ invoiceId }, { scope }) => (act(scope.runId + String(invoiceId)), { refundId: 'G-1' }) } },
+    }),
+    functions: async ({ scope, requestKey }) => (fateOf(seed, scope.runId + requestKey) === 'done' ? { kind: 'done', output: 1 } : { kind: 'failed', code: 'refused', message: 'No.', again: false }),
+  })
+}
+
+/** What people and other systems do, whenever nothing is at work. */
+export const reactOf = ({ seed }: MadeUp) => async (workflows: MemoryWorkflows): Promise<boolean> => {
+  const [question] = workflows.questions.open
+  if (question) {
+    if (fateOf(seed, RUN + question.request.requestKey) !== 'done') await workflows.questions.giveUp(question.questionId)
+    else await workflows.questions.answer({ areaId: 'finance', questionId: question.questionId, person: 'lea', answer: { why: 'So.' } })
+    return true
+  }
+  const wait = workflows.waits.find(({ scope, step }) => fateOf(seed, scope.runId + step) === 'done')
+  if (!wait) return false
+  // It is heard once: until the step has gone on, another one of these waits may be told
+  workflows.waits.splice(workflows.waits.indexOf(wait), 1)
+  await workflows.engine.signal({ runId: wait.scope.runId, name: `event:${wait.step}`, signalId: wait.step, value: {} })
+  return true
+}
+
+const RUN = 'run-flow'
+export const start = (workflows: MemoryWorkflows): Promise<string> => workflows.start('flow', INPUT as unknown as JsonObject)
+
+// --- What has to come out -----------------------------------------------------------------------------------------------------------------
+
+type State = 'done' | 'failed' | 'skipped'
+type End = 'finished' | 'failed' | { ended: 'done' | 'failed' }
+export interface Expected {
+  result: 'done' | 'failed'
+  /** How each step ends that begins or is skipped, by its key. */
+  steps: Record<string, State>
+}
+
+const STOPS = (ends: readonly End[]): End => (ends.includes('failed') ? 'failed' : (ends.find(end => typeof end === 'object') ?? 'finished'))
+
+export function expected({ seed, workflow }: MadeUp): Expected {
+  const states: Record<string, State> = {}
+
+  /** `known`: the steps outside whose results can be seen, true for one that has a result. */
+  const list = (steps: readonly Step[], loops: readonly number[]): End => {
+    const ends = new Map<string, End>()
+    const known = new Map<string, boolean>()
+    const before = (step: Step, index: number) => step.after ?? (index === 0 ? [] : [steps[index - 1]!.id])
+    for (let left = steps.length; left > 0; left--) {
+      const next = steps.findIndex((step, index) => !ends.has(step.id) && before(step, index).every(id => ends.get(id) === 'finished'))
+      if (next < 0) break
+      const step = steps[next]!
+      const key = [step.id, ...loops].join('/')
+      const mustBe = step.when?.includes('is_missing')
+        ? known.get(/steps\.(\w+)\./.exec(step.when)![1]!) === step.when.startsWith('not ')
+        : step.when !== '${input.no}'
+      if (!mustBe) {
+        states[key] = 'skipped'
+        ends.set(step.id, 'finished')
+        known.set(step.id, false)
+        continue
+      }
+      let end = kind(step, key, loops)
+      known.set(step.id, end === 'finished')
+      states[key] = end === 'failed' ? 'failed' : 'done'
+      if (end === 'failed' && step.kind !== 'end' && step.on_failure && step.on_failure !== 'stop') {
+        if (step.on_failure === 'continue') end = 'finished'
+        else {
+          const after = list(step.on_failure.steps, loops)
+          end = after === 'finished' ? (step.on_failure.then === 'continue' ? 'finished' : 'failed') : after
+        }
+      }
+      ends.set(step.id, end)
+    }
+    // Of several stops the first in the file counts
+    return STOPS(steps.flatMap(({ id }) => ends.get(id) ?? []))
+  }
+
+  const kind = (step: Step, key: string, loops: readonly number[]): End => {
+    const outside = (name = RUN + key): End => (fateOf(seed, name) === 'done' ? 'finished' : 'failed')
+    switch (step.kind) {
+      case 'read': case 'code': case 'ask': return outside()
+      case 'action': return outside(RUN + step.id)
+      case 'wait': return step.event ? outside() : 'finished'
+      case 'workflow': return outside(`${RUN}>${key}look`)
+      case 'end': return { ended: step.state ?? 'done' }
+      case 'choose': {
+        const branch = step.branches.find(({ when }) => when === '${input.yes}') ?? step.otherwise
+        return branch ? list(branch.steps, loops) : 'failed'
+      }
+      case 'parallel': return STOPS(step.branches.map(({ steps }) => list(steps, loops)))
+      case 'each': {
+        const items = INPUT[/input\.(\w+)/.exec(step.items)![1] as 'some']
+        return items.length > step.max ? 'failed' : STOPS(items.map((_, index) => list(step.steps, [...loops, index + 1])))
+      }
+      case 'repeat': {
+        for (let round = 1; round <= step.max; round++) {
+          const end = list(step.steps, [...loops, round])
+          if (end !== 'finished') return end
+          if (isPaid(seed, [step.steps[0]!.id, ...loops, round].join('/'))) return 'finished'
+        }
+        return 'failed'
+      }
+      default: return 'finished'
+    }
+  }
+
+  const end = list(workflow.steps, [])
+  if (end === 'failed' && workflow.on_failure) list(workflow.on_failure.steps, [])
+  return { result: end === 'failed' || (typeof end === 'object' && end.ended === 'failed') ? 'failed' : 'done', steps: states }
+}

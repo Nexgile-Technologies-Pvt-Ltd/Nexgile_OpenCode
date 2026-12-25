@@ -156,6 +156,7 @@ export class WorkflowRun {
   private async afterFailure(step: Step, frame: Frame, failed: Failed): Promise<StepEnd> {
     const how = step.kind === 'end' ? 'stop' : (step.on_failure ?? 'stop')
     if (how === 'stop') return failed
+    frame.steps[step.id] = { failed: true }
     leftOut([step], frame)
     if (how === 'continue') return { kind: 'finished' }
     const end = await this.list(how.steps, frame)
@@ -178,7 +179,6 @@ export class WorkflowRun {
         try {
           return await work(signal)
         } catch (error) {
-          if (signal.aborted) throw error
           if (error instanceof StepProblem && !(error.again && ++failures < attempts)) throw error
           throw new NothingHappened(error instanceof Error ? error.message : String(error))
         }
@@ -224,6 +224,22 @@ export class WorkflowRun {
       return this.writeDone(work, output, rests)
     })
     return { kind: 'done', ...kept }
+  }
+
+  /**
+   * The last durable step of a step that waited for an answer. The same answer would only fail again: so when it has failed and a person lets
+   * the step go again, this gives null, and the step waits for another one. `retries`: how often a person had done that when it began to wait.
+   */
+  async lastOrAnew<T extends Json>(retries: number, key: string, act: (signal: AbortSignal) => Promise<T>): Promise<T | null> {
+    const kept = await this.durable(key, async (signal): Promise<{ value: T } | { anew: true }> => {
+      try {
+        return { value: await act(signal) }
+      } catch (error) {
+        if (error instanceof StepProblem && this.ctx.retries > retries) return { anew: true }
+        throw error
+      }
+    })
+    return 'value' in kept ? kept.value : null
   }
 
   /** Fails in a durable step, so that the engine knows where the run failed. */

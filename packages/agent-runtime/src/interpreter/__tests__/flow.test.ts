@@ -1,7 +1,8 @@
 /** How steps go on from each other: failures, loops, runs inside runs, times, people, and what the record says about it. */
 import { describe, expect, test } from 'bun:test'
-import { approvalSignal, type JsonObject, type RunEvent } from '../../contracts/index.ts'
+import { type ActionRequest, approvalSignal, type JsonObject, type RunEvent } from '../../contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, ScriptedModel, SystemSays, turn } from '../../testing/index.ts'
+import type { AgentRequests } from '../index.ts'
 import { flow, madeUpAgents, packageWith, workflowFile } from './made-up.ts'
 
 const RUN = 'run-flow'
@@ -124,6 +125,17 @@ describe('when a step fails', () => {
     expect(ends(workflows)).toEqual({ maybe: 'skipped', use: 'failed' })
   })
 
+  test('and one that uses a failed one, or one of another branch, reads what became of it', async () => {
+    const use = (id: string) => `{ id: use, title: Use, kind: read, read: get-invoice, with: { invoiceId: "No. \${steps.${id}.output.invoiceId}" } }`
+    const failed = make(`- ${read('bad', ', on_failure: continue')}\n- ${use('bad')}`, undefined, failing)
+    expect((await failed.run('flow')).problem!.message).toContain('Step "bad" failed, so it has no result')
+    const branches = (when: string) => `- { id: fork, title: F, kind: choose, branches: [{ id: a, title: A, when: "${when}", steps: [${read('left')}] }, { id: b, title: B, when: "true", steps: [{ id: over, title: Over, kind: end, result: over }] }] }`
+    const other = make(`${branches('true')}\n- { id: use, title: Use, kind: end, result: used, message: "See \${steps.left.output.invoiceId}." }`)
+    expect((await other.run('flow')).engine.output).toMatchObject({ end: { message: 'See left.' } })
+    const inside = make('- { id: fork, title: F, kind: choose, branches: [{ id: a, title: A, when: "false", steps: [{ id: over, title: Over, kind: end, result: over }] }], otherwise: { steps: [' + read('left', ', when: "false"') + '] } }\n- ' + use('left'))
+    expect((await inside.run('flow')).problem!.message).toContain('Step "left" was skipped')
+  })
+
   test('an error of our own code is told to nobody but the operator', async () => {
     const workflows = make(`- ${read('one')}`, undefined, { gateway: { act: () => Promise.reject(new TypeError('the password is swordfish')) } })
     const run = await workflows.run('flow')
@@ -191,6 +203,26 @@ describe('retries', () => {
     expect(calls).toBe(2)
     expect(await run('')).toMatchObject({ result: 'failed', problem: { code: 'timeout', message: 'The function took too long.' } })
     expect(calls).toBe(1)
+  })
+
+  test('a gateway that cannot check for a moment has said nothing about the action: it is asked again', async () => {
+    const real = bank()
+    let left = 2
+    const gateway = { act: async (request: ActionRequest) => (left-- > 0 ? ({ kind: 'refused', code: 'unavailable', message: 'The database is away.' } as const) : real.act(request)) }
+    const workflows = make('- { id: book, title: Book, kind: action, action: book-refund, with: { invoiceId: R-1, amount: "40.00" } }', undefined, { gateway })
+    expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
+    expect(real.calls).toHaveLength(1)
+  })
+
+  test('a step that is done again after a stop: the run goes on with what stands in its record', async () => {
+    let calls = 0
+    const functions = async () => ({ kind: 'done' as const, output: ++calls })
+    const workflows = make('- { id: sum, title: Sum, kind: code, connection: own, function: sum, version: "1", output: { type: integer } }', 'output: { sum: "${steps.sum.output}" }', { functions })
+    // The end of the step is written, and the process stops before the engine has kept it
+    workflows.engine.stopAt(2, 'during')
+    expect(await workflows.run('flow')).toMatchObject({ result: 'done', output: { sum: 1 } })
+    expect(calls).toBe(2)
+    expect(workflows.record.of(RUN, 'step.finished')).toMatchObject([{ step: 'sum', output: 1 }])
   })
 
   test('a record that cannot be written for a moment stops nothing, and the business system is asked once more, not told twice', async () => {
@@ -378,6 +410,37 @@ describe('time', () => {
     expect(workflows.record.of(RUN, 'step.started').map(({ step }) => step)).toEqual(['book'])
   })
 
+  test('a question is gone from the inbox before the "on_failure" of the workflow begins, which may take long', async () => {
+    const workflows = make('- { id: it, title: It, kind: ask, to: role:finance-lead, question: Why?, form: [{ id: why, label: Why, kind: text }], deadline: 3d }', 'deadline: 2h\non_failure: { steps: [{ id: rest, title: Rest, kind: wait, for: 5h }] }')
+    const runId = await workflows.start('flow')
+    await workflows.engine.quiet()
+    expect(workflows.questions.open).toHaveLength(1)
+    await workflows.clock.advance(3 * HOUR)
+    expect(workflows.journal.stepsOf(RUN)).toEqual({ it: 'canceled', rest: 'waiting' })
+    expect(workflows.questions.open).toEqual([])
+    expect(await workflows.play(runId)).toMatchObject({ result: 'overdue' })
+  })
+
+  test('nobody waits for an event any more when the run is over, when it came, and when it did not', async () => {
+    const wait = (deadline: string) => `- { id: it, title: It, kind: wait, event: paid, key: "'R-1'", deadline: ${deadline} }`
+    const came = make(wait('2d'))
+    expect(await came.run('flow', {}, async all => (await all.tell('paid', 'R-1', {})) > 0)).toMatchObject({ result: 'done' })
+    const late = make(wait('2d'))
+    expect(await late.run('flow')).toMatchObject({ result: 'failed', problem: { code: 'no_event' } })
+    const over = make(wait('2d'), 'deadline: 1h')
+    expect(await over.run('flow')).toMatchObject({ result: 'overdue' })
+    expect([came.waits, late.waits, over.waits]).toEqual([[], [], []])
+  })
+
+  test('an event brings what the step says and nothing else', async () => {
+    const wait = '- { id: it, title: It, kind: wait, event: paid, key: "\'R-1\'", deadline: 2d, output: { type: object, properties: { amount: { type: string, format: decimal } }, required: [amount] } }'
+    const output = 'output: { all: "${steps.it.output}" }'
+    const good = make(wait, output)
+    expect((await good.run('flow', {}, async all => (await all.tell('paid', 'R-1', { amount: '4.00', of: 'nobody asked' })) > 0)).output).toEqual({ all: { amount: '4.00' } })
+    const bad = make(wait, output)
+    expect(await bad.run('flow', {}, async all => (await all.tell('paid', 'R-1', { amount: 'four' })) > 0)).toMatchObject({ result: 'failed', problem: { code: 'output', message: expect.stringContaining('at "amount"') } })
+  })
+
   test('a question is taken back when the time of the run is over', async () => {
     const workflows = make('- { id: it, title: It, kind: ask, to: role:finance-lead, question: Why?, form: [{ id: why, label: Why, kind: text }], deadline: 3d }', 'deadline: 2h')
     expect(await workflows.run('flow')).toMatchObject({ result: 'overdue' })
@@ -419,6 +482,15 @@ describe('approvals', () => {
     expect((workflows.gateway as MemoryGateway).calls).toEqual([])
   })
 
+  test('an action that goes to people again and again comes to an end', async () => {
+    let asked = 0
+    const gateway = { act: async () => ({ kind: 'waiting' as const, approvalId: `approval-${++asked}` }) }
+    const workflows = make(book, undefined, { gateway })
+    const react = async ({ engine }: MemoryWorkflows) => (await engine.signal({ runId: RUN, name: approvalSignal(`approval-${asked}`), signalId: `${asked}`, value: 'given' }), true)
+    expect(await workflows.run('flow', {}, react)).toMatchObject({ result: 'failed', problem: { code: 'approval_refused', message: 'People were asked 5 times, and it could still not start.' } })
+    expect(asked).toBe(6)
+  })
+
   test('the signal alone allows nothing: only the gateway does', async () => {
     const workflows = make(book)
     const runId = await workflows.start('flow')
@@ -450,11 +522,34 @@ describe('what an action rests on', () => {
     expect(workflows.record.of(RUN, 'step.finished').find(({ step }) => step === 'decide')!.observationIds).toEqual(['observation-1'])
   })
 
+  test('what comes after a "repeat" rests on what ended it', async () => {
+    const workflows = make(`- { id: again, title: Again, kind: repeat, max: 2, until: "\${steps.look.output.status} == 'paid'", steps: [${read('look')}], output: { of: "R-1" } }\n- { id: book, title: Book, kind: action, action: book-refund, with: { invoiceId: "\${steps.again.output.of}", amount: "40.00" } }`)
+    expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
+    expect((workflows.gateway as MemoryGateway).requests.at(-1)).toMatchObject({ requestKey: 'book', observationIds: ['observation-1'] })
+  })
+
   test('an item of "each" rests on the list that it comes from', async () => {
     const gateway = new MemoryGateway({ reads: { 'find-invoices': { run: () => ({ invoices: [{ invoiceId: 'A' }, { invoiceId: 'B' }] }) }, 'get-invoice': { run: () => paid('A') } } })
     const workflows = make('- { id: find, title: Find, kind: read, read: find-invoices }\n- { id: all, title: All, kind: each, items: "${steps.find.output.invoices}", at_once: 1, max: 5, steps: [{ id: look, title: Look, kind: read, read: get-invoice, with: { invoiceId: "${item.invoiceId}" } }] }', undefined, { gateway })
     await workflows.run('flow')
     expect(gateway.requests.slice(1).map(({ observationIds }) => observationIds)).toEqual([['observation-1'], ['observation-1']])
+  })
+})
+
+describe('what a rule decided', () => {
+  const decided = (workflows: MemoryWorkflows) => workflows.record.of(RUN, 'rule.decided')
+
+  test('stands in the record between the start and the end of the step', async () => {
+    const workflows = make('- { id: it, title: It, kind: rule, rule: refund-allowed, with: { amount: "40.00", status: paid } }')
+    await workflows.run('flow')
+    expect(workflows.record.of(RUN).map(({ type }) => type)).toEqual(['run.started', 'step.started', 'rule.decided', 'step.finished', 'run.finished'])
+    expect(decided(workflows)).toEqual([{ type: 'rule.decided', v: 1, step: 'it', rule: 'refund-allowed', by: 'table', row: expect.any(String), person: null, input: { amount: '40.00', status: 'paid' }, output: { allowed: true, reason: 'The invoice is paid.' } }])
+  })
+
+  test('names the person of a rule that a person decides', async () => {
+    const workflows = make('- { id: it, title: It, kind: rule, rule: goodwill, with: { invoiceId: R-1 } }')
+    await workflows.run('flow', {}, async ({ questions }) => (questions.open[0] ? (await questions.answer({ areaId: 'finance', questionId: questions.open[0].questionId, person: 'lea', answer: { allowed: false } }), true) : false))
+    expect(decided(workflows)).toMatchObject([{ by: 'person', row: null, person: 'lea', input: { invoiceId: 'R-1' }, output: { allowed: false } }])
   })
 })
 
@@ -486,7 +581,31 @@ describe('agents', () => {
 
   test('a limit of the budget is not tried again', async () => {
     const workflows = make(step(', retry: { attempts: 5, wait: 1s, errors: any_error }'), undefined, { agents: madeUpAgents, models: new ScriptedModel(() => GOOD, { prices: null }) })
+    const begun = workflows.clock.now().getTime()
     expect(await workflows.run('flow')).toMatchObject({ result: 'failed', problem: { code: 'price_unknown' } })
+    expect(workflows.clock.now().getTime()).toBe(begun)
+  })
+
+  test.each([['before_effect', 1], ['any_error', 2]] as const)('an agent that has changed something and fails then: with "%s" it is tried %i times', async (errors, times) => {
+    const mayBook: AgentRequests = {
+      requestFor: input => {
+        const request = madeUpAgents.requestFor(input)
+        const { input: schema } = input.pkg.actions['book-refund']!
+        return { ...request, agent: { ...request.agent, tools: [{ ref: { kind: 'action', id: 'book-refund' }, description: 'Books.', input: schema as unknown as JsonObject }] } }
+      },
+    }
+    const models = new ScriptedModel(({ messages }) => (messages.length === 1 ? { calls: [{ name: 'book-refund', input: { invoiceId: 'R-1', amount: '40.00' } }] } : 'no JSON'))
+    const workflows = make(step(`, retry: { attempts: 2, wait: 1s, errors: ${errors} }`), undefined, { agents: mayBook, models })
+    expect(await workflows.run('flow')).toMatchObject({ result: 'failed', problem: { code: 'answer_invalid' } })
+    expect(new Set(workflows.record.of(RUN, 'model.called').map(({ step: key }) => key)).size).toBe(times)
+    expect((workflows.gateway as MemoryGateway).calls).toHaveLength(1)
+  })
+
+  test('what an agent has cost counts also when the time of the run was over', async () => {
+    const models = new ScriptedModel(({ messages }) => (messages.length === 1 ? { calls: [{ name: 'get-invoice', input: { invoiceId: 'R-1' } }] } : { fails: 'server_error' }))
+    const workflows = make(step(''), 'deadline: 30s', { agents: madeUpAgents, models })
+    expect(await workflows.run('flow')).toMatchObject({ result: 'overdue' })
+    expect(Number(workflows.record.of(RUN, 'run.finished')[0]!.costUsd)).toBeGreaterThan(0)
   })
 
   test('an agent whose model is away waits, and the deadline of the run ends that wait', async () => {
