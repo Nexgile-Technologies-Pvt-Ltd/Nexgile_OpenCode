@@ -330,11 +330,17 @@ test('files that are no table, and what changes while somebody works', async ({ 
   const caseId = (await open.getAttribute('data-case'))!
   await platformClient(page.request).call('studio.tests.decide', { params: { ...params, caseId }, body: { revision: 1, who: 'nobody', note: 'I was first' } })
   await open.locator('[data-who="rule"]').check()
+  await open.locator('[data-decide-note]').fill('I was second')
   await open.locator('[data-save-decision]').click()
   await expect(list(page, 'open')).toContainText('No case waits for an answer.')
   await page.locator('[data-case-list="left_out"]').click()
   await expect(caseWith(page, 'I was first')).toHaveCount(1)
+  // what the second one wrote is not lost, and says that it is older
+  await expect(page.locator('[data-decide-note]')).toHaveValue('I was second')
+  await expect(page.locator('[data-written-before]')).toHaveText(en('studio.tests.decide.older'))
+  await caseWith(page, 'I was first').getByRole('button', { name: en('common.cancel') }).click()
   await caseWith(page, 'I was first').locator('[data-decide-again]').click()
+  await expect(page.locator('[data-decide-note]')).toHaveValue('I was first')
   await caseWith(page, 'I was first').locator('[data-who="said-0"]').check()
   await caseWith(page, 'I was first').locator('[data-save-decision]').click()
   await expect(page.locator('[data-case-decided="person"]')).toBeVisible()

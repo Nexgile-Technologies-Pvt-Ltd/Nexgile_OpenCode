@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { readPackage } from '@nexgile/agent-spec/files'
@@ -37,7 +37,7 @@ const REFUND = (() => {
 })()
 
 const view = (one: StudioMapEntry, over: Partial<EntryViewProps> = {}) => html(<EntryView entry={one} was={null} refused={null} busy={false} mayDecide model={REFUND} hrefOf={(key) => `/map/${keyText(key)}`} onDecide={() => {}} onSeen={() => {}} {...over} />)
-const decisions = (one: StudioMapEntry) => html(<Decisions entry={one} sending={null} client={platform} orgId={IDS.acme} roles={[]} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />)
+const decisions = (one: StudioMapEntry) => html(<Decisions entry={one} sending={null} client={platform} orgId={IDS.acme} projectId={IDS.created} roles={[]} onDecide={() => {}} onChange={() => {}} onLater={() => {}} />)
 const buttonsOf = (markup: string) => [...markup.matchAll(/data-(?:decide|open)="([^"]+)"|data-(later)=""/g)].map(([, name, late]) => name ?? late)
 
 describe('an entry', () => {
@@ -180,6 +180,28 @@ describe('the decisions', () => {
       expect(fields.join('')).not.toMatch(/\s/)
       expect(textOf(markup), from).not.toMatch(RAW)
     }
+  })
+})
+describe('a change that somebody wrote before', () => {
+  const RULE = EXAMPLES.find(({ from }) => from === 'refund/refund-allowed.yaml')!
+  const one = entry({ kind: RULE.kind, content: RULE.content })
+  const form = (more: Partial<ComponentProps<typeof ChangeForm>>) => html(<ChangeForm entry={one} busy={false} onSave={() => {}} onCancel={() => {}} {...more} />)
+  const title = { path: ['title'], place: '', value: 'My title' }
+
+  test('stands in the form again', () => {
+    const markup = form({ first: { whole: null, values: [title], text: null } })
+    expect(markup).toContain('value="My title"')
+    expect(markup).not.toContain('data-written-before')
+    expect(form({ first: { whole: null, values: [], text: 'title: Mine' } })).toContain('title: Mine</textarea>')
+  })
+  test('on an entry that somebody else changed says so, and names what has no place any more', () => {
+    const gone = { path: ['table', 'rows', 7, 'then'], place: 'rows, paid, then', value: 'yes' }
+    const said = textOf(form({ isOlder: true, first: { whole: null, values: [title, gone], text: null } }))
+    expect(said).toContain('You wrote this before the entry was changed. Read the entry again before you go on. This part')
+    expect(said).toContain('was left out: The table that decides, rows, paid, then.')
+    expect(said).not.toMatch(RAW)
+    // as text it takes the place of the whole entry
+    expect(textOf(form({ isOlder: true, first: { whole: null, values: [], text: 'title: Mine' } }))).toContain('takes the place of that change')
   })
 })
 

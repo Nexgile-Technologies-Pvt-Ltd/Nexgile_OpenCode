@@ -6,7 +6,8 @@ import { createIdempotencyKey } from '@nexgile/platform-client'
 import type { StudioMapDecide, StudioMapDecided, StudioMapEntry, StudioMapKey } from '@nexgile/platform-client'
 import type { StudioClient } from '../home-store'
 import { reasonOf } from '../../shell/errors'
-import { sameKey } from './place'
+import { keepUnsent } from '../unsent'
+import { sameKey, unsentAbout } from './place'
 
 export interface EntrySnapshot {
   key: StudioMapKey | null
@@ -74,6 +75,8 @@ export class EntryStore {
     try {
       const decided = await this.client.call('studio.map.decide', { params: this.params(key), body }, { idempotencyKey: this.last.key })
       this.turn++
+      // before the page shows the new entry, because its form begins with what is kept
+      keepUnsent(unsentAbout(this.projectId, key), null)
       if (sameKey(key, this.snapshot.key)) this.set({ ...this.snapshot, entry: decided.entry, was: null, error: null, reading: false, sending: null })
       return decided
     } catch (error) {

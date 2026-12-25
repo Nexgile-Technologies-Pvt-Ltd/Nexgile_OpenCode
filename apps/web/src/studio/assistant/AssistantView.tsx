@@ -26,7 +26,7 @@ import { ChatList, DeleteChat } from './ChatList'
 import { Composer } from './Composer'
 import { Conversation, liveWords } from './Conversation'
 import { Draft, type DraftPlace } from './Draft'
-import { keepUnsent, keepUnsentDocuments, unsentText } from './unsent'
+import { keepUnsentDocuments, keepUnsentText, unsentText } from './unsent'
 import { assistantProblem } from './words'
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -82,7 +82,7 @@ function Assistant({ project, version, files, read, findings, onReload, client =
   const text = texts[chatId ?? ''] ?? unsentText(project.id, chatId)
   const setText = (next: string, of = chatId) => {
     setTexts((all) => ({ ...all, [of ?? '']: next }))
-    keepUnsent(project.id, of, next)
+    keepUnsentText(project.id, of, next)
   }
   const attached = useMemo(() => new AttachedStore(client, org.orgId, project.id), [client, org.orgId, project.id])
   useSyncExternalStore(attached.subscribe, attached.getSnapshot, attached.getSnapshot)
@@ -211,7 +211,7 @@ function Assistant({ project, version, files, read, findings, onReload, client =
               chat={summary}
               onRemove={async (id) => {
                 await store.remove(id)
-                keepUnsent(project.id, id, '')
+                keepUnsentText(project.id, id, '')
                 keepUnsentDocuments(project.id, id, [])
                 navigateShell(pathOfChat(null), { replace: true })
               }}

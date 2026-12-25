@@ -4,9 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { Lock } from 'lucide-react'
 import type { StudioTestCase, StudioTested } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
 import type { StudioClient } from '../home-store'
+import { isGroup, isText, isTyped, keepUnsent, unsentOf } from '../unsent'
 import { dayWords } from '../words'
 import { FIELD, LABEL, Refused, SUMMARY, ValueField, Values } from './parts'
 import { asTyped, decisionWords, fromPlaces, placesIn, typedValue, type Field, type Fields } from './values'
@@ -27,7 +28,9 @@ interface CaseCardProps {
 export function CaseCard({ client, params, one, number, fields, kind, mayDecide, onChanged, onAgain }: CaseCardProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [isDeciding, setDeciding] = useState(one.state === 'open')
+  const place = `tests.case.${one.id}`
+  // who wrote something about a decided case and did not send it, goes on with it
+  const [isDeciding, setDeciding] = useState(() => one.state === 'open' || (mayDecide && unsentAbout(place, one) !== null))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -82,7 +85,7 @@ export function CaseCard({ client, params, one, number, fields, kind, mayDecide,
       {mayDecide && isDeciding && (
         <Decide
           client={client} params={params} one={one} fields={fields.decision} withRule={kind === 'rule' && now?.decision !== null && now !== null} describedBy={`${id}-title`}
-          onCancel={one.state === 'open' ? null : () => setDeciding(false)} onAgain={onAgain}
+          place={place} onCancel={one.state === 'open' ? null : () => setDeciding(false)} onAgain={onAgain}
           onDecided={(next) => {
             setDeciding(false)
             onChanged(next, t(next.state === 'left_out' ? 'studio.tests.done.leftOut' : 'studio.tests.done.decided'))
@@ -101,6 +104,26 @@ export function CaseCard({ client, params, one, number, fields, kind, mayDecide,
   )
 }
 
+/** What somebody chose and wrote about a case and did not send. */
+interface Unsent {
+  /** Of the case they wrote it about. */
+  revision: number
+  chosen: string | null
+  /** The fields they wrote into, with what stands there. */
+  typed: Readonly<Record<string, string>>
+  /** Null: the note as the case has it. */
+  note: string | null
+}
+const isUnsent = (kept: unknown): kept is Unsent =>
+  isGroup(kept) && typeof kept.revision === 'number' && (kept.chosen === null || isText(kept.chosen)) && isTyped(kept.typed) && (kept.note === null || isText(kept.note))
+
+/** Of a case that somebody else changed meanwhile, the words come back, and who was right is chosen again. */
+function unsentAbout(place: string, { revision }: StudioTestCase): Unsent | null {
+  const kept = unsentOf(place, isUnsent)
+  if (!kept || kept.revision === revision) return kept
+  return kept.note === null && Object.keys(kept.typed).length === 0 ? null : { ...kept, chosen: null }
+}
+
 interface DecideProps {
   client: StudioClient
   params: CaseCardProps['params']
@@ -109,26 +132,41 @@ interface DecideProps {
   /** Today's rule decides this case, so its answer can be taken. */
   withRule: boolean
   describedBy: string
+  /** Where unsent words about this case stay. */
+  place: string
   onDecided(one: StudioTestCase): void
   onCancel: (() => void) | null
   onAgain(): void
 }
 
 /** Who was right: one of the people, today's rule, neither of them, or nobody, so that the case is no test. */
-function Decide({ client, params, one, fields, withRule, describedBy, onDecided, onCancel, onAgain }: DecideProps) {
+function Decide({ client, params, one, fields, withRule, describedBy, place, onDecided, onCancel, onAgain }: DecideProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [chosen, setChosen] = useState<string | null>(null)
   // the fields that the people decided: the test expects a value for each
   const places = one.said[0] ? placesIn(one.said[0].decision) : []
-  const asked = places.map(([place, value]): Field => fields.find((field) => field.id === place) ?? { id: place, title: place, type: typeof value === 'boolean' ? 'boolean' : typeof value === 'object' ? (Array.isArray(value) ? 'array' : 'object') : typeof value === 'number' ? 'integer' : 'string', values: [] })
-  const [typed, setTyped] = useState<Readonly<Record<string, string>>>(() => Object.fromEntries(placesIn(one.right ?? {}).map(([place, value]) => [place, asTyped(value)])))
-  const [note, setNote] = useState(one.note)
+  const asked = places.map(([name, value]): Field => fields.find((field) => field.id === name) ?? { id: name, title: name, type: typeof value === 'boolean' ? 'boolean' : typeof value === 'object' ? (Array.isArray(value) ? 'array' : 'object') : typeof value === 'number' ? 'integer' : 'string', values: [] })
+  const choices = [
+    ...one.said.map((said, index) => ({ value: `said-${index}`, words: t('studio.tests.decide.person', { decision: decisionWords(t, said.decision, fields) }) })),
+    ...(withRule ? [{ value: 'rule', words: t('studio.tests.decide.rule', { decision: decisionWords(t, one.now!.decision!, fields) }) }] : []),
+    { value: 'other', words: t('studio.tests.decide.other') },
+    { value: 'nobody', words: t('studio.tests.decide.nobody') },
+  ]
+  const [unsent, setUnsent] = useState<Unsent>(() => unsentAbout(place, one) ?? { revision: one.revision, chosen: null, typed: {}, note: null })
+  const typed = { ...Object.fromEntries(placesIn(one.right ?? {}).map(([name, value]) => [name, asTyped(value)])), ...unsent.typed }
+  const note = unsent.note ?? one.note
+  // what today's rule says may be no choice any more
+  const chosen = choices.some(({ value }) => value === unsent.chosen) ? unsent.chosen : null
+  const write = (next: Partial<Unsent>) => {
+    const written = { ...unsent, ...next }
+    setUnsent(written)
+    keepUnsent(place, written)
+  }
   const [isTouched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const values = asked.map((field) => [field.id, (typed[field.id] ?? '') === '' ? undefined : typedValue(field.type, typed[field.id]!)] as const)
-  const isWrong = (place: string) => isTouched && chosen === 'other' && values.find(([name]) => name === place)?.[1] === undefined
+  const isWrong = (field: string) => isTouched && chosen === 'other' && values.find(([name]) => name === field)?.[1] === undefined
 
   const save = async () => {
     setTouched(true)
@@ -137,29 +175,26 @@ function Decide({ client, params, one, fields, withRule, describedBy, onDecided,
     setBusy(true)
     setError(null)
     try {
-      onDecided(await client.call('studio.tests.decide', {
+      const decided = await client.call('studio.tests.decide', {
         params: { ...params, caseId: one.id },
         body: { revision: one.revision, note, ...(said !== undefined ? { who: 'person' as const, said: Number(said) } : { who: chosen as 'rule' | 'other' | 'nobody', ...(chosen === 'other' && { right: fromPlaces(values) as Fields }) }) },
-      }))
+      })
+      keepUnsent(place, null)
+      onDecided(decided)
     } catch (caught) {
       setError(caught)
       setBusy(false)
       if (reasonOf(caught) === 'changed') onAgain()
     }
   }
-  const choices = [
-    ...one.said.map((said, index) => ({ value: `said-${index}`, words: t('studio.tests.decide.person', { decision: decisionWords(t, said.decision, fields) }) })),
-    ...(withRule ? [{ value: 'rule', words: t('studio.tests.decide.rule', { decision: decisionWords(t, one.now!.decision!, fields) }) }] : []),
-    { value: 'other', words: t('studio.tests.decide.other') },
-    { value: 'nobody', words: t('studio.tests.decide.nobody') },
-  ]
   return (
     <form noValidate onSubmit={(event) => { event.preventDefault(); void save() }} aria-describedby={describedBy} className="flex min-w-0 flex-col gap-3 border-t border-border pt-3" data-decide-case="">
+      {one.state !== 'open' && unsent.revision !== one.revision && <Notice tone="info"><span data-written-before="">{t('studio.tests.decide.older')}</span></Notice>}
       <fieldset className="flex min-w-0 flex-col gap-1.5" aria-describedby={isTouched && chosen === null ? `${id}-none` : undefined}>
         <legend className="mb-1 font-medium">{t('studio.tests.decide.title')}</legend>
         {choices.map(({ value, words }) => (
           <label key={value} className="flex min-w-0 items-start gap-2">
-            <input type="radio" name={`${id}-who`} value={value} checked={chosen === value} disabled={busy} onChange={() => setChosen(value)} className="mt-1 shrink-0 accent-[var(--color-accent-solid)]" data-who={value} />
+            <input type="radio" name={`${id}-who`} value={value} checked={chosen === value} disabled={busy} onChange={() => write({ chosen: value })} className="mt-1 shrink-0 accent-[var(--color-accent-solid)]" data-who={value} />
             <span dir="auto" className="min-w-0 wrap-anywhere">{words}</span>
           </label>
         ))}
@@ -167,17 +202,17 @@ function Decide({ client, params, one, fields, withRule, describedBy, onDecided,
       </fieldset>
       {chosen === 'other' && (
         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-          {asked.map((field) => <ValueField key={field.id} id={`${id}-${field.id}`} field={field} label={field.title} value={typed[field.id] ?? ''} disabled={busy} isWrong={isWrong(field.id)} onChange={(value) => setTyped({ ...typed, [field.id]: value })} />)}
+          {asked.map((field) => <ValueField key={field.id} id={`${id}-${field.id}`} field={field} label={field.title} value={typed[field.id] ?? ''} disabled={busy} isWrong={isWrong(field.id)} onChange={(value) => write({ typed: { ...unsent.typed, [field.id]: value } })} />)}
         </div>
       )}
       <div className="flex min-w-0 flex-col gap-1">
         <label htmlFor={`${id}-note`} className={LABEL}>{t('studio.tests.decide.note')}</label>
-        <textarea id={`${id}-note`} dir="auto" rows={2} maxLength={1_000} value={note} disabled={busy} onChange={(event) => setNote(event.target.value)} className={`${FIELD} py-1.5`} data-decide-note="" />
+        <textarea id={`${id}-note`} dir="auto" rows={2} maxLength={1_000} value={note} disabled={busy} onChange={(event) => write({ note: event.target.value })} className={`${FIELD} py-1.5`} data-decide-note="" />
       </div>
       <Refused error={error} />
       <div className="flex flex-wrap gap-2">
         <PrimaryButton type="submit" disabled={busy} data-save-decision="">{t('studio.tests.decide.save')}</PrimaryButton>
-        {onCancel && <SecondaryButton onClick={onCancel} disabled={busy}>{t('common.cancel')}</SecondaryButton>}
+        {onCancel && <SecondaryButton onClick={() => { keepUnsent(place, null); onCancel() }} disabled={busy}>{t('common.cancel')}</SecondaryButton>}
       </div>
     </form>
   )

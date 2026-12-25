@@ -289,7 +289,7 @@ export class SessionStore {
 
   private clearBrowserData(signsOut: boolean): Promise<unknown> {
     try {
-      return (this.deps.clearBrowserData?.(signsOut) ?? clearWorkspaceDataFromBrowser(signsOut ? {} : { drafts: null })).catch(() => undefined)
+      return (this.deps.clearBrowserData?.(signsOut) ?? clearWorkspaceDataFromBrowser(signsOut ? {} : { drafts: null, keepsUnsent: true })).catch(() => undefined)
     } catch {
       return Promise.resolve()
     }

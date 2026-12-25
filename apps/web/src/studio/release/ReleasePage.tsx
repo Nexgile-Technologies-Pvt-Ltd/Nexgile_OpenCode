@@ -22,7 +22,7 @@ import type { ReleasesProps } from './Overview'
 import { LABEL, Marks, Part, Refused, Step, useStep, WordsField } from './parts'
 import { Report } from './Report'
 import { Sign } from './Sign'
-import { useUnsent } from './unsent'
+import { useUnsentText } from '../unsent'
 import { elsewhereWords, nameOf, nameOr } from './words'
 
 /** The person who asked waits for somebody else here. */
@@ -100,7 +100,7 @@ function NotTested({ client, params, report }: Pick<ReleasePageProps, 'client' |
 /** The second person: a sentence, and yes or no. */
 function Review({ client, params, details: { release, report, needs, editors, mayNotReview }, onDone, onChanged }: Pick<ReleasePageProps, 'client' | 'params'> & { details: StudioReleaseDetails; onDone(words: string, holds: StudioReleaseState): void; onChanged(): void }) {
   const { t } = useTranslation()
-  const [words, setWords] = useUnsent(`review.${release.id}`)
+  const [words, setWords] = useUnsentText(`release.review.${release.id}`)
   const [wroteNone, setWroteNone] = useState(false)
   const [isTouched, setTouched] = useState(false)
   const { busy, error, run } = useStep(onChanged)

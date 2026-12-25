@@ -13,7 +13,7 @@ import { Marks, Part, Refused, SUMMARY, useStep, WordsField } from './parts'
 import type { ReleasesPlace } from './place'
 import { Report } from './Report'
 import { TestRuns } from './TestRuns'
-import { useUnsent } from './unsent'
+import { useUnsentText } from '../unsent'
 import { nameOf, stateWords } from './words'
 
 export interface ReleasesProps {
@@ -34,7 +34,7 @@ export interface ReleasesProps {
 /** The form of a request. A press sends one, also when the answer to it is lost. */
 function AskForm({ client, params, page, forTests, onAsked, onChanged }: Pick<ReleasesProps, 'client' | 'params'> & { page: StudioReleasePage; forTests: boolean; onAsked(release: StudioRelease): void; onChanged(): void }) {
   const { t } = useTranslation()
-  const [words, setWords] = useUnsent(`${forTests ? 'tests' : 'ask'}.${params.projectId}`)
+  const [words, setWords] = useUnsentText(`release.${forTests ? 'tests' : 'ask'}.${params.projectId}`)
   const [isTouched, setTouched] = useState(false)
   const key = useRef({ of: '', key: '' })
   const { busy, error, run } = useStep(onChanged)

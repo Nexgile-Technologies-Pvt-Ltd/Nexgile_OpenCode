@@ -14,8 +14,9 @@ import { iconOf } from '../canvas/shapes'
 import { FOCUS, LINK } from '../changes/parts'
 import { dollars } from '../runtimes/runtime-words'
 import { SUMMARY } from '../tests/parts'
+import { keepUnsent, unsentOf } from '../unsent'
 import { Ask } from './Asks'
-import { draftOf, readInput, type InputDraft, type ReadInput } from './input'
+import { draftOf, isKeptInput, isToKeep, readInput, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
 import { Refused, Shown } from './parts'
 import { fieldsOfStep, isOfInterest, needsSomebody, tookMs, wordsOfRule, wordsOfTool, type StepName } from './steps'
@@ -26,6 +27,7 @@ import { lineOf, modelWords, STEP_STATES, stepTitle, TOOL_STATES, tookWords } fr
 const ICONS: Readonly<Record<TryStep['state'], LucideIcon>> = { running: LoaderCircle, waiting: Hourglass, done: CircleCheck, failed: CircleAlert, skipped: CircleSlash, canceled: CircleSlash, taken_over: Redo2 }
 
 export interface StepCardProps {
+  tryId: string
   step: TryStep
   name: StepName
   model: PackageModel
@@ -48,7 +50,7 @@ function lineOfStep(t: TFunction, { step, name, model }: Pick<StepCardProps, 'st
   return step.output && step.state !== 'skipped' ? lineOf(t, step.output, fieldsOfStep(model, name.step).output) : null
 }
 
-export const StepCard = memo(function StepCard({ step, name, model, now, said, onSay, againHref, onMove }: StepCardProps) {
+export const StepCard = memo(function StepCard({ tryId, step, name, model, now, said, onSay, againHref, onMove }: StepCardProps) {
   const { t } = useTranslation()
   const id = useId()
   /** Null: the person has not said, and the page opens what is of interest. */
@@ -81,13 +83,13 @@ export const StepCard = memo(function StepCard({ step, name, model, now, said, o
             </span>
           </button>
         </h3>
-        {isShown && <Details {...{ step, name, model, said, onSay, againHref, onMove, id }} />}
+        {isShown && <Details {...{ tryId, step, name, model, said, onSay, againHref, onMove, id }} />}
       </div>
     </li>
   )
 })
 
-function Details({ step, name, model, said, onSay, againHref, onMove, id }: Omit<StepCardProps, 'now'> & { id: string }) {
+function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id }: Omit<StepCardProps, 'now'> & { id: string }) {
   const { t } = useTranslation()
   const fields = fieldsOfStep(model, name.step)
   const isOne = step.kind === 'read' || step.kind === 'action'
@@ -102,7 +104,7 @@ function Details({ step, name, model, said, onSay, againHref, onMove, id }: Omit
       {step.state === 'taken_over' && <p className="text-secondary">{t('studio.try.step.takenOverAbout')}</p>}
       {step.problem && <p dir="auto" className="text-destructive wrap-anywhere" data-step-problem={step.problem.code}>{step.problem.message}</p>}
       {open.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={onSay} />)}
-      {step.waits && <Wait step={step} waits={step.waits} said={said} onSay={onSay} />}
+      {step.waits && <Wait unsent={`try.event.${tryId}.${step.key}`} step={step} waits={step.waits} said={said} onSay={onSay} />}
       {!isInputInAsk && <Shown label={t('studio.try.step.input')} value={step.input} fields={fields.input} name="input" />}
       {step.rules.map((rule, index) => {
         const words = wordsOfRule(model, rule.rule)
@@ -152,27 +154,27 @@ function Tool({ tool, model }: { tool: TryTool; model: PackageModel }) {
 const NOTHING: ObjectData = { type: 'object', properties: {} }
 
 /** A wait of two days is over with one press. An event that nobody sends is told by the person, with what it brings. */
-function Wait({ step, waits, said, onSay }: { step: TryStep; waits: NonNullable<TryStep['waits']>; said: readonly SaidToTry[]; onSay: Say | null }) {
+function Wait({ unsent, step, waits, said, onSay }: { /** Where what the event brings stays until it was sent. */ unsent: string; step: TryStep; waits: NonNullable<TryStep['waits']>; said: readonly SaidToTry[]; onSay: Say | null }) {
   const { t } = useTranslation()
   const mine = said.filter(({ what }) => what.do === 'go_on' && what.step === step.key)
   const saying = useSaying(onSay ?? (() => Promise.reject(new Error('Nobody may answer.'))), mine)
   const isWaiting = saying.isWaiting || (saying.last !== null && saying.last.problem === null)
   const schema = waits.for === 'event' ? ({ ...NOTHING, ...waits.brings } as ObjectData) : NOTHING
   const fields = fieldPlaces(schema)
-  const [draft, setDraft] = useState<InputDraft>(() => draftOf(fields, undefined, ''))
+  const [draft, setDraft] = useState<InputDraft>(() => unsentOf(unsent, isKeptInput) ?? draftOf(fields, undefined, ''))
   const [read, setRead] = useState<ReadInput | null>(null)
   const goOn = () => {
     if (waits.for === 'time') return void saying.say({ do: 'go_on', step: step.key })
     const given = readInput(schema, fields, draft)
     setRead(given)
-    if (given.ok) void saying.say({ do: 'go_on', step: step.key, brings: given.input as Record<string, unknown> })
+    if (given.ok) void saying.say({ do: 'go_on', step: step.key, brings: given.input as Record<string, unknown> }).then((isSent) => { if (isSent) keepUnsent(unsent, null) })
   }
   return (
     <form noValidate onSubmit={(event) => { event.preventDefault(); goOn() }} className="flex min-w-0 flex-col gap-3 rounded-md border border-accent bg-fill-selected p-3" data-try-wait={waits.for}>
       <p dir="auto" className="wrap-anywhere">{waits.for === 'time' ? t('studio.try.wait.time') : t('studio.try.wait.event', { event: waits.event })}</p>
       {onSay && (
         <>
-          {waits.for === 'event' && fields.length > 0 && <InputForm schema={schema} fields={fields} draft={draft} onChange={(next) => { setDraft(next); setRead(null) }} read={read} disabled={isWaiting} />}
+          {waits.for === 'event' && fields.length > 0 && <InputForm schema={schema} fields={fields} draft={draft} onChange={(next) => { setDraft(next); keepUnsent(unsent, isToKeep(next) ? next : null); setRead(null) }} read={read} disabled={isWaiting} />}
           <SecondaryButton type="submit" disabled={isWaiting} className="w-fit" data-go-on="">{t('studio.try.wait.goOn')}</SecondaryButton>
           <p role="status" className="text-secondary empty:hidden">{isWaiting && t('studio.try.ask.sent')}</p>
           {!isWaiting && saying.last?.problem != null && <p role="alert" dir="auto" className="text-destructive wrap-anywhere" data-said-problem="">{saying.last.problem}</p>}

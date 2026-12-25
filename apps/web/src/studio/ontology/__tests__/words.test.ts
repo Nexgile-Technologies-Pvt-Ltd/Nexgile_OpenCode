@@ -7,7 +7,7 @@ import { STUDIO_MAP_BLOCKS, STUDIO_MAP_DECISIONS, STUDIO_MAP_KINDS, STUDIO_MAP_R
 import { i18n, setupI18n, SUPPORTED_LANGUAGE_CODES } from '@nexgile/shared/i18n'
 import { fieldLabel, kindWord, ownerWords, rowsOf, sourceWords, valueWords } from '../entry-words'
 import { changeLines, withSide } from '../entry-changes'
-import { placeWords, typedAs, valueGroups, withValue } from '../change-values'
+import { hasPlace, isUnsavedChange, placeWords, typedAs, valueGroups, withNewValues, withValue, type NewValue } from '../change-values'
 import { conflictOf, mapProblem } from '../map-words'
 import { MAP_STATES } from '../place'
 import { AT, example, EXAMPLES } from './made-up'
@@ -191,5 +191,41 @@ describe('why a decision was refused', () => {
     expect(conflictOf(conflict({ reason: 'only_a_newer_app_knows' }))).toBeNull()
     expect(mapProblem(t, { status: 500, code: 'internal' })).not.toHaveProperty('text')
     expect((mapProblem(t, { status: 409, code: 'limit_reached', details: { limit: 'studio_map_entries_per_project', max: 20_000 } }) as { text: string }).text).toBe('The map of a project can have at most 20000 entries.')
+  })
+})
+
+describe('what somebody wrote into an entry and did not save', () => {
+  const rule = { title: 'Limits', valid: { from: '2027-01-01', until: '2027-12-31' }, limit: 5000, note: null, rows: [{ id: 'small', most: 100, ask: false }, { id: 'large', most: 900, ask: true }] }
+  const at = (path: (string | number)[], value: string | boolean, place = placeWords(rule, path)): NewValue => ({ path, place, value })
+
+  test('is put on the entry as the kind of value that stands there', () => {
+    const { content, wrong } = withNewValues(rule, [at(['title'], 'Limits of 2027'), at(['limit'], ' 6000 '), at(['rows', 1, 'ask'], false), at(['note'], ''), at(['description'], 'New')])
+    expect(content).toEqual({ ...rule, title: 'Limits of 2027', limit: 6000, description: 'New', rows: [rule.rows[0]!, { ...rule.rows[1]!, ask: false }] })
+    expect(wrong).toEqual([])
+    // the entry itself is not touched
+    expect(rule.limit).toBe(5000)
+  })
+  test('what is no whole number is said and changes nothing', () => {
+    expect(withNewValues(rule, [at(['limit'], '12,5'), at(['rows', 0, 'most'], '')])).toEqual({ content: rule, wrong: [['limit'], ['rows', 0, 'most']] })
+  })
+  test('an empty last day is no end', () => {
+    expect(withNewValues(rule, [at(['valid', 'until'], '')]).content.valid).toEqual({ from: '2027-01-01', until: null })
+  })
+  test('finds its place in the entry as somebody else left it, and never gets into another row', () => {
+    const most = at(['rows', 1, 'most'], '950')
+    expect(hasPlace({ ...rule, limit: 1 }, most)).toBe(true)
+    // the row before it was taken out, and another one stands in its place
+    expect(hasPlace({ ...rule, rows: [rule.rows[1]!] }, most)).toBe(false)
+    expect(hasPlace({ ...rule, rows: [rule.rows[1]!, rule.rows[0]!] }, most)).toBe(false)
+    expect(hasPlace({ title: 'x' }, at(['limit'], '1'))).toBe(false)
+    for (const path of [['title'], ['description'], ['valid', 'until']]) expect(hasPlace({}, at(path, 'x'))).toBe(true)
+  })
+  test('is known again after a reload, and nothing else is taken for it', () => {
+    const change = { whole: null, values: [at(['rows', 1, 'most'], '950'), at(['rows', 0, 'ask'], true)], text: null }
+    expect(isUnsavedChange(JSON.parse(JSON.stringify(change)))).toBe(true)
+    expect(isUnsavedChange({ whole: { title: 'x' }, values: [], text: 'title: x' })).toBe(true)
+    for (const other of [null, {}, { ...change, values: null }, { ...change, values: [{ path: 'title', place: '', value: 'x' }] }, { ...change, values: [{ path: ['a'], place: '', value: 1 }] }, { ...change, whole: 'x' }, { ...change, text: 1 }]) {
+      expect(isUnsavedChange(other), JSON.stringify(other)).toBe(false)
+    }
   })
 })

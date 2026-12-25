@@ -102,7 +102,7 @@ export function TryColumn({ client, params, store, model, nameOf, mayEdit, isOne
         <ol role="list" className="flex min-w-0 flex-col gap-1.5" aria-label={t('studio.try.page.steps')} data-try-steps={steps.length}>
           {steps.map((step) => (
             <StepCard
-              key={step.key} step={step} name={nameOf(step)} model={model} now={step.endedAt === null ? seen.seenAt : 0} said={needsSomebody(step) ? said : NOTHING_SAID} onSay={onSay}
+              key={step.key} tryId={one.id} step={step} name={nameOf(step)} model={model} now={step.endedAt === null ? seen.seenAt : 0} said={needsSomebody(step) ? said : NOTHING_SAID} onSay={onSay}
               againHref={againHref(step.key)} onMove={onMove}
             />
           ))}

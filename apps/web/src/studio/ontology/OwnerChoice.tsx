@@ -3,6 +3,7 @@ import { useEffect, useId, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Notice } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
+import { isText, isTyped } from '../unsent'
 import { FIELD, LABEL } from './parts'
 
 interface Approver { email: string; name: string | null }
@@ -23,6 +24,7 @@ function useApprovers(client: StudioClient, orgId: string): Approver[] | null | 
 
 export interface ChosenOwner { to: 'role' | 'person'; role: string; person: string }
 export const NOBODY: ChosenOwner = { to: 'role', role: '', person: '' }
+export const isChosenOwner = (kept: unknown): kept is ChosenOwner => isTyped(kept) && (kept.to === 'role' || kept.to === 'person') && isText(kept.role) && isText(kept.person)
 
 /** `role:finance-lead` or `person:mia@acme.test`. `missing`: nothing was typed or chosen. `wrong`: this is no name of a role. */
 export function ownerOf({ to, role, person }: ChosenOwner): { owner: string } | 'missing' | 'wrong' {

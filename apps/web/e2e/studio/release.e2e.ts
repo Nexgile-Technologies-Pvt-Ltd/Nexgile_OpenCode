@@ -454,11 +454,18 @@ test('a key that stays with the customer signs a file, and a private key does no
   await text.fill(privateText)
   await expect(page.locator('[data-set-key]')).toContainText('This is a private key. It hasn’t left your browser.')
   await expect(page.getByRole('button', { name: 'Add the public key' })).toBeDisabled()
+  // what is typed stays in the tab until it is sent, and of a private key nothing does
+  const keptInTab = () => page.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }))
+  expect(await keptInTab()).toContain('Card in the safe')
+  for (const line of privateText.trim().split('\n')) expect(await keptInTab()).not.toContain(line)
   await text.press('Enter')
   await text.fill('no key')
   await page.getByRole('button', { name: 'Add the public key' }).click()
   await expect(page.locator('[data-set-key]')).toContainText('This isn’t a public Ed25519 key.')
   await text.fill(publicText)
+  await page.reload()
+  await expect(text).toHaveValue(publicText)
+  await expect(page.getByLabel('Name of the key')).toHaveValue('Card in the safe')
   await page.getByRole('button', { name: 'Add the public key' }).click()
   await expect(page.locator('[data-key-page="customer"]')).toBeVisible()
   const secret = privateText.split('\n')[1]!

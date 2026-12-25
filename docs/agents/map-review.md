@@ -129,6 +129,9 @@ keeps the filters and what is open, so a link leads somebody else to the same en
 - **A change** is a form with every single value, or the whole entry as text. Whoever approves can save and approve in one go.
 - When the entry changed while it was open, nothing is decided, and the page says above everything else who was faster and what is different
   now (`EntryStore.was`).
+- What somebody wrote and did not send [stays in the tab](code-editor.md#what-was-typed-into-a-form). When the entry changed since, their values
+  are put on the newest one, the form says that it is older, and it names what has no place any more, such as a row that somebody took out. A
+  change written as text takes the place of the whole entry, and the form says that too.
 - **Several at once**: the page reads each chosen entry and shows it whole. It says which ones cannot be approved before anybody presses the
   button.
 - **A file with drafts**: the page counts how many of them do not say who is responsible and from when they hold, and asks for both once. Whoever

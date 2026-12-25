@@ -11,6 +11,7 @@ import type { TryAsk } from '@nexgile/agent-spec/studio-link'
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { FIELD, LABEL } from '../tests/parts'
+import { isGroup, isText, keepUnsent, unsentOf, useUnsentText } from '../unsent'
 import { amountWords, conditionWords, roleWords } from '../words'
 import { Refused, Shown } from './parts'
 import { isOpen, wordsOfTool } from './steps'
@@ -64,6 +65,10 @@ function Told({ saying }: { saying: Saying }) {
 }
 
 const about = (said: readonly SaidToTry[], ask: string): SaidToTry[] => said.filter(({ what }) => what.do !== 'go_on' && what.ask === ask)
+/** Where an answer stays that nobody has sent yet. */
+const unsentAbout = ({ id }: TryAsk): string => `try.ask.${id}`
+const isWritten = (kept: unknown): kept is Written => isGroup(kept) && Object.values(kept).every((one) => isText(one) || (Array.isArray(one) && one.every(isText)))
+
 const nobody: Say = () => Promise.reject(new Error('Nobody may answer.'))
 
 export function Ask(props: AskProps) {
@@ -75,8 +80,8 @@ function Approval({ ask, about: { action, input, amount, effect, askedBy, becaus
   const id = useId()
   const mine = about(said, ask.id)
   const saying = useSaying(onSay ?? nobody, mine)
-  const [isRefusing, setRefusing] = useState(false)
-  const [reason, setReason] = useState('')
+  const [reason, setReason] = useUnsentText(unsentAbout(ask))
+  const [isRefusing, setRefusing] = useState(reason !== '')
   const [isMissing, setMissing] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
   const { title, input: fields } = wordsOfTool(model, { kind: 'action', id: action })
@@ -89,7 +94,7 @@ function Approval({ ask, about: { action, input, amount, effect, askedBy, becaus
       field.current?.focus()
       return
     }
-    void saying.say({ do: 'decide', ask: ask.id, answer: 'no', reason: reason.trim() })
+    void saying.say({ do: 'decide', ask: ask.id, answer: 'no', reason: reason.trim() }).then((isSent) => { if (isSent) keepUnsent(unsentAbout(ask), null) })
   }
   return (
     <Frame ask={ask} title={t('studio.try.ask.may', { action: title })}>
@@ -133,7 +138,11 @@ function Question({ ask, about: { text, form, details }, said, onSay }: AskProps
   const { t } = useTranslation()
   const mine = about(said, ask.id)
   const saying = useSaying(onSay ?? nobody, mine)
-  const [written, setWritten] = useState<Written>({})
+  const [written, setWritten] = useState<Written>(() => unsentOf(unsentAbout(ask), isWritten) ?? {})
+  const write = (next: Written) => {
+    setWritten(next)
+    keepUnsent(unsentAbout(ask), next)
+  }
   const [unclear, setUnclear] = useState<readonly string[]>([])
   const isWaiting = saying.isWaiting || (saying.last !== null && saying.last.problem === null)
   const fields = fieldsOf(form, details as Record<string, FieldDetails>)
@@ -141,7 +150,7 @@ function Question({ ask, about: { text, form, details }, said, onSay }: AskProps
     event.preventDefault()
     const read = answerOf(fields, written)
     setUnclear(read.unclear)
-    if (read.unclear.length === 0) void saying.say({ do: 'answer', ask: ask.id, answer: read.answer })
+    if (read.unclear.length === 0) void saying.say({ do: 'answer', ask: ask.id, answer: read.answer }).then((isSent) => { if (isSent) keepUnsent(unsentAbout(ask), null) })
   }
   return (
     <Frame ask={ask} title={ask.title}>
@@ -149,7 +158,7 @@ function Question({ ask, about: { text, form, details }, said, onSay }: AskProps
       {isOpen(ask) && onSay && (
         <form noValidate onSubmit={answer} className="flex min-w-0 flex-col gap-3" data-try-question="">
           {fields.map((field) => (
-            <AnswerField key={field.name} field={field} value={written[field.name] ?? (field.kind === 'many' ? [] : '')} isUnclear={unclear.includes(field.name)} disabled={isWaiting} onWrite={(value) => { setWritten((all) => ({ ...all, [field.name]: value })); setUnclear([]) }} />
+            <AnswerField key={field.name} field={field} value={written[field.name] ?? (field.kind === 'many' ? [] : '')} isUnclear={unclear.includes(field.name)} disabled={isWaiting} onWrite={(value) => { write({ ...written, [field.name]: value }); setUnclear([]) }} />
           ))}
           <PrimaryButton type="submit" disabled={isWaiting} className="w-fit" data-send-answer="">{t('studio.try.ask.answer')}</PrimaryButton>
           <Told saying={{ ...saying, isWaiting }} />

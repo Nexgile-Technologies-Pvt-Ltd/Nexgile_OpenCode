@@ -5,6 +5,7 @@ import { createIdempotencyKey, STUDIO_TESTED_KINDS, STUDIO_TESTS_LIMITS, type St
 import { PrimaryButton, TextField } from '../../pages/page-parts'
 import { useSession } from '../../shell/session'
 import type { StudioClient } from '../home-store'
+import { isText, isTyped, keepUnsent, unsentOf } from '../unsent'
 import { FIELD, LABEL, Refused } from './parts'
 
 interface SetFormProps {
@@ -17,15 +18,33 @@ interface SetFormProps {
   onDone(set: StudioTestSet): void
 }
 
+/** What stands in the form. */
+interface Written { title: string; tested: string; owner: string }
+const isWritten = (kept: unknown): kept is Written => isTyped(kept) && ['title', 'tested', 'owner'].every((name) => isText(kept[name]))
+
 const nameOf = ({ kind, id }: StudioTested) => `${kind}/${id}`
 
 export function SetForm({ client, params, heading, tests, set, onDone }: SetFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const { session } = useSession()
-  const [title, setTitle] = useState(set?.title ?? '')
-  const [tested, setTested] = useState(set ? nameOf(set.tests) : tests.tested[0] ? nameOf(tests.tested[0]) : '')
-  const [owner, setOwner] = useState(set?.owner?.id ?? tests.owners.find((one) => one.id === session?.user.id)?.id ?? '')
+  const place = `tests.set.${set?.id ?? `new.${params.projectId}`}`
+  const [{ title, tested, owner }, setWritten] = useState<Written>(() => {
+    const first = {
+      title: set?.title ?? '',
+      tested: set ? nameOf(set.tests) : tests.tested[0] ? nameOf(tests.tested[0]) : '',
+      owner: set?.owner?.id ?? tests.owners.find((one) => one.id === session?.user.id)?.id ?? '',
+    }
+    const kept = unsentOf(place, isWritten)
+    if (!kept) return first
+    // what the package or the organisation does not have any more is chosen again
+    return { title: kept.title, tested: tests.tested.some((one) => nameOf(one) === kept.tested) ? kept.tested : first.tested, owner: tests.owners.some((one) => one.id === kept.owner) ? kept.owner : first.owner }
+  })
+  const write = (next: Partial<Written>) => {
+    const written = { title, tested, owner, ...next }
+    setWritten(written)
+    keepUnsent(place, written)
+  }
   const [isTouched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -33,6 +52,10 @@ export function SetForm({ client, params, heading, tests, set, onDone }: SetForm
   const noTitle = isTouched && title.trim() === ''
   const noOwner = isTouched && owner === ''
 
+  const done = (saved: StudioTestSet) => {
+    keepUnsent(place, null)
+    onDone(saved)
+  }
   async function submit(event: FormEvent) {
     event.preventDefault()
     setTouched(true)
@@ -41,12 +64,12 @@ export function SetForm({ client, params, heading, tests, set, onDone }: SetForm
     setBusy(true)
     setError(null)
     try {
-      if (set) return onDone(await client.call('studio.tests.updateSet', { params: { ...params, setId: set.id }, body: { title, ownerId: owner } }))
+      if (set) return done(await client.call('studio.tests.updateSet', { params: { ...params, setId: set.id }, body: { title, ownerId: owner } }))
       const body = { title, tests: { kind: chosen!.kind, id: chosen!.id }, ownerId: owner }
       const text = JSON.stringify(body)
       // the same press again after a lost answer makes no second set
       if (key.current.body !== text) key.current = { body: text, key: createIdempotencyKey() }
-      onDone(await client.call('studio.tests.createSet', { params, body }, { idempotencyKey: key.current.key }))
+      done(await client.call('studio.tests.createSet', { params, body }, { idempotencyKey: key.current.key }))
     } catch (caught) {
       setError(caught)
       setBusy(false)
@@ -60,11 +83,11 @@ export function SetForm({ client, params, heading, tests, set, onDone }: SetForm
       {!set && tests.tested.length === 0 && <p data-nothing-to-test="">{t('studio.tests.form.nothing')}</p>}
       {(set !== null || tests.tested.length > 0) && (
         <>
-          <TextField id={`${id}-title`} label={t('studio.tests.form.title')} hint={t('studio.tests.form.titleHint')} error={noTitle ? t('studio.tests.form.noTitle') : null} value={title} maxLength={STUDIO_TESTS_LIMITS.title} autoComplete="off" onChange={(event) => setTitle(event.target.value)} data-set-title="" />
+          <TextField id={`${id}-title`} label={t('studio.tests.form.title')} hint={t('studio.tests.form.titleHint')} error={noTitle ? t('studio.tests.form.noTitle') : null} value={title} maxLength={STUDIO_TESTS_LIMITS.title} autoComplete="off" onChange={(event) => write({ title: event.target.value })} data-set-title="" />
           {!set && (
             <div className="flex min-w-0 flex-col gap-1.5">
               <label htmlFor={`${id}-tested`} className={LABEL}>{t('studio.tests.form.tested')}</label>
-              <select id={`${id}-tested`} value={tested} onChange={(event) => setTested(event.target.value)} aria-describedby={`${id}-tested-hint`} className={`${FIELD} h-9`} data-set-tested="">
+              <select id={`${id}-tested`} value={tested} onChange={(event) => write({ tested: event.target.value })} aria-describedby={`${id}-tested-hint`} className={`${FIELD} h-9`} data-set-tested="">
                 {STUDIO_TESTED_KINDS.map((kind) => {
                   const some = tests.tested.filter((one) => one.kind === kind)
                   return some.length > 0 && <optgroup key={kind} label={t(`studio.tests.kinds.${kind}`)}>{some.map((one) => <option key={one.id} value={nameOf(one)}>{one.title}</option>)}</optgroup>
@@ -75,7 +98,7 @@ export function SetForm({ client, params, heading, tests, set, onDone }: SetForm
           )}
           <div className="flex min-w-0 flex-col gap-1.5">
             <label htmlFor={`${id}-owner`} className={LABEL}>{t('studio.tests.form.owner')}</label>
-            <select id={`${id}-owner`} value={owner} onChange={(event) => setOwner(event.target.value)} aria-invalid={noOwner || undefined} aria-describedby={`${id}-owner-hint`} className={`${FIELD} h-9`} data-set-owner="">
+            <select id={`${id}-owner`} value={owner} onChange={(event) => write({ owner: event.target.value })} aria-invalid={noOwner || undefined} aria-describedby={`${id}-owner-hint`} className={`${FIELD} h-9`} data-set-owner="">
               <option value="">{t('studio.tests.value.choose')}</option>
               {tests.owners.map((one) => <option key={one.id} value={one.id}>{one.name ?? t('studio.tests.somebody')}</option>)}
             </select>

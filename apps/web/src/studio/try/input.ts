@@ -3,6 +3,7 @@
  * the package before anything is sent. The Runtime does the same again.
  */
 import { checkData, type DataProblem, type ObjectData } from '@nexgile/agent-spec/schema'
+import { isGroup as isRecord, isText, isTyped } from '../unsent'
 import { asTyped, fromPlaces, placesIn, typedValue, type Field, type Fields } from '../tests/values'
 
 export type InputDraft =
@@ -93,3 +94,8 @@ export function asJson(fields: readonly Field[], draft: InputDraft): string {
   const filled = fields.filter(({ id }) => (draft.typed[id] ?? '').trim() !== '').map(({ id, type }) => [id, typedValue(type, draft.typed[id]!)] as const)
   return JSON.stringify(fromPlaces(filled.filter(([, value]) => value !== undefined)), null, 2)
 }
+
+/** What stays of a draft that nobody has sent yet (`../unsent.ts`). A file of several megabytes finds no room there, and the person still has it. */
+export type KeptInput = Exclude<InputDraft, { as: 'file' }>
+export const isToKeep = (draft: InputDraft): draft is KeptInput => draft.as !== 'file'
+export const isKeptInput = (kept: unknown): kept is KeptInput => isRecord(kept) && ((kept.as === 'fields' && isTyped(kept.typed)) || (kept.as === 'json' && isText(kept.text)))

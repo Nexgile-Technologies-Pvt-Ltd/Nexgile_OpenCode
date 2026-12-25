@@ -7,12 +7,15 @@ import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/p
 import { ToldValue, ToldValues } from '../../settings/components/ToldValues'
 import { Problem, Reading } from '../changes/parts'
 import { useKept } from '../tests/use-kept'
+import { isText, isTyped, keepUnsent, unsentOf } from '../unsent'
 import type { ReleasesProps } from './Overview'
 import { FIELD, LABEL, Part, Refused, SUMMARY, useStep } from './parts'
 import { nameOr } from './words'
 
 /** A private key never leaves the browser: whoever chose the wrong file is told so before anything is sent. */
 export const isPrivateKey = (text: string): boolean => /PRIVATE KEY/i.test(text)
+/** Only what says that it is a public key may stay in the browser until the form is sent. */
+export const mayStay = (text: string): boolean => /PUBLIC KEY/i.test(text) && !isPrivateKey(text)
 
 function KeyFacts({ signingKey: { name, heldBy, publicKey, keyId, createdBy, createdAt, replacedAt } }: { signingKey: StudioSigningKey }) {
   const { t } = useTranslation()
@@ -30,12 +33,23 @@ function KeyFacts({ signingKey: { name, heldBy, publicKey, keyId, createdBy, cre
   )
 }
 
+/** What stands in the form. */
+interface Written { heldBy: StudioSetKey['heldBy']; name: string; publicKey: string }
+const unsentKey = (orgId: string) => `release.key.${orgId}`
+const NO_KEY: Written = { heldBy: 'studio', name: '', publicKey: '' }
+const isWritten = (kept: unknown): kept is Written => isTyped(kept) && (kept.heldBy === 'studio' || kept.heldBy === 'customer') && isText(kept.name) && isText(kept.publicKey)
+
 function SetKey({ client, params, now, onSet, onChanged }: Pick<ReleasesProps, 'client' | 'params'> & { now: StudioSigningKey | null; onSet(signing: StudioSigning): void; onChanged(): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [heldBy, setHeldBy] = useState<StudioSetKey['heldBy']>('studio')
-  const [name, setName] = useState('')
-  const [publicKey, setPublicKey] = useState('')
+  const place = unsentKey(params.orgId)
+  const [{ heldBy, name, publicKey }, setWritten] = useState<Written>(() => unsentOf(place, isWritten) ?? NO_KEY)
+  // setting a key can ask for a new sign-in, which leaves the page
+  const write = (next: Partial<Written>) => {
+    const written = { heldBy, name, publicKey, ...next }
+    setWritten(written)
+    keepUnsent(place, mayStay(written.publicKey) ? written : { ...written, publicKey: '' })
+  }
   const [isTouched, setTouched] = useState(false)
   const { busy, error, run } = useStep(onChanged)
   const isPrivate = heldBy === 'customer' && isPrivateKey(publicKey)
@@ -47,8 +61,8 @@ function SetKey({ client, params, now, onSet, onChanged }: Pick<ReleasesProps, '
     void run('set', async () => {
       const instead = now?.id ?? null
       onSet(await client.call('studio.signing.setKey', { params: { orgId: params.orgId }, body: heldBy === 'studio' ? { heldBy, name, instead } : { heldBy, name, publicKey, instead } }))
-      setName('')
-      setPublicKey('')
+      keepUnsent(place, null)
+      setWritten(NO_KEY)
       setTouched(false)
     })
   }
@@ -59,19 +73,19 @@ function SetKey({ client, params, now, onSet, onChanged }: Pick<ReleasesProps, '
         <legend className={`${LABEL} mb-1`}>{t('studio.releases.key.who')}</legend>
         {(['studio', 'customer'] as const).map((one) => (
           <label key={one} className="flex min-w-0 items-start gap-2">
-            <input type="radio" name={`${id}-who`} value={one} checked={heldBy === one} onChange={() => setHeldBy(one)} className="mt-1 size-4 shrink-0" data-held-by-choice={one} />
+            <input type="radio" name={`${id}-who`} value={one} checked={heldBy === one} onChange={() => write({ heldBy: one })} className="mt-1 size-4 shrink-0" data-held-by-choice={one} />
             <span className="min-w-0 wrap-anywhere"><span className="font-medium">{t(one === 'studio' ? 'studio.releases.key.studio' : 'studio.releases.key.customer')}</span> <span className="text-secondary">{t(one === 'studio' ? 'studio.releases.key.studioAbout' : 'studio.releases.key.customerAbout')}</span></span>
           </label>
         ))}
       </fieldset>
-      <TextField id={`${id}-name`} label={t('studio.releases.key.name')} hint={t('studio.releases.key.nameHint')} value={name} maxLength={STUDIO_RELEASE_LIMITS.keyName} autoComplete="off" dir="auto" disabled={busy !== null} error={noName ? t('studio.releases.key.nameMissing') : null} onChange={(event) => setName(event.target.value)} />
+      <TextField id={`${id}-name`} label={t('studio.releases.key.name')} hint={t('studio.releases.key.nameHint')} value={name} maxLength={STUDIO_RELEASE_LIMITS.keyName} autoComplete="off" dir="auto" disabled={busy !== null} error={noName ? t('studio.releases.key.nameMissing') : null} onChange={(event) => write({ name: event.target.value })} />
       {heldBy === 'customer' && (
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={`${id}-public`} className={LABEL}>{t('studio.releases.key.publicKey')}</label>
           <p id={`${id}-public-hint`} className="text-label-sm text-secondary">{t('studio.releases.key.publicKeyHint')}</p>
           <textarea
             id={`${id}-public`} rows={4} dir="ltr" spellCheck={false} autoComplete="off" value={publicKey} maxLength={1_000} disabled={busy !== null} aria-invalid={noKey || isPrivate || undefined} aria-describedby={`${id}-public-hint`}
-            onChange={(event) => setPublicKey(event.target.value)} className={`${FIELD} w-full py-1.5 font-mono`} data-public-key=""
+            onChange={(event) => write({ publicKey: event.target.value })} className={`${FIELD} w-full py-1.5 font-mono`} data-public-key=""
           />
           {noKey && <p className="text-label-sm text-destructive">{t('studio.releases.key.publicKeyMissing')}</p>}
           {isPrivate && <Notice>{t('studio.releases.refused.privateKeyHere')}</Notice>}
@@ -126,6 +140,7 @@ export function KeyPage({ client, params, heading, onArrived, onSay }: ReleasesP
 export function Keys({ client, params, heading, onSay, signing, onChanged }: Pick<ReleasesProps, 'client' | 'params' | 'heading' | 'onSay'> & { signing: StudioSigning; onChanged(): void }) {
   const { t } = useTranslation()
   const { key, older, mayChange } = signing
+  const [hasUnsent] = useState(() => unsentOf(unsentKey(params.orgId), isWritten) !== null)
   const isSet = (words: string) => () => {
     onSay(words)
     onChanged()
@@ -137,7 +152,7 @@ export function Keys({ client, params, heading, onSay, signing, onChanged }: Pic
       <Part title={key ? t('studio.releases.key.now', { name: key.name }) : t('studio.releases.key.none')} name="key">
         {key ? <KeyFacts signingKey={key} /> : <p data-no-key="">{t(mayChange ? 'studio.releases.key.noneAbout' : 'studio.releases.key.noneView')}</p>}
         {mayChange && (key
-          ? <details data-replace-key=""><summary className={SUMMARY}>{t('studio.releases.key.another')}</summary><div className="mt-3"><SetKey client={client} params={params} now={key} onSet={isSet(t('studio.releases.done.key'))} onChanged={onChanged} /></div></details>
+          ? <details open={hasUnsent || undefined} data-replace-key=""><summary className={SUMMARY}>{t('studio.releases.key.another')}</summary><div className="mt-3"><SetKey client={client} params={params} now={key} onSet={isSet(t('studio.releases.done.key'))} onChanged={onChanged} /></div></details>
           : <SetKey client={client} params={params} now={null} onSet={isSet(t('studio.releases.done.key'))} onChanged={onChanged} />)}
       </Part>
       {older.length > 0 && (

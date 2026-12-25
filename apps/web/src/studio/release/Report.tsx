@@ -7,7 +7,7 @@ import { formatDate, formatDateTime, formatList, formatNumber } from '../../form
 import { SecondaryButton } from '../../pages/page-parts'
 import { dollars } from '../runtimes/runtime-words'
 import { FIELD, LABEL, Refused, SUMMARY, useStep, WordsField } from './parts'
-import { useUnsent } from './unsent'
+import { useUnsentText } from '../unsent'
 import { nameOr, percentWords, timeWords } from './words'
 
 const OUTCOMES = {
@@ -127,7 +127,7 @@ function Exception({ report, rules, onAllow }: { report: StudioTestReport; rules
   const id = useId()
   const [rule, setRule] = useState(rules[0]!)
   const [until, setUntil] = useState(() => dayAfter(30))
-  const [words, setWords] = useUnsent(`exception.${report.id}`)
+  const [words, setWords] = useUnsentText(`release.exception.${report.id}`)
   const [isTouched, setTouched] = useState(false)
   const [key] = useState(createIdempotencyKey)
   const { busy, error, run } = useStep()

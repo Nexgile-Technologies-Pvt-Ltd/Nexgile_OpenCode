@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { bytesOfDraft, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
 import type { StudioMapEntry } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { placeWords, typedAs, valueGroups, withValue, type EntryValue, type ValuePath } from './change-values'
+import { hasPlace, placeWords, valueGroups, withNewValues, type EntryValue, type NewValue, type UnsavedChange, type ValuePath } from './change-values'
 import { fieldLabel } from './entry-words'
 import { FIELD, LABEL } from './parts'
 
@@ -17,25 +17,28 @@ const LONG_TEXT = 60
 export interface ChangeFormProps {
   entry: StudioMapEntry
   busy: boolean
+  /** What the person wrote before and did not save. */
+  first?: UnsavedChange | null
+  /** The entry says something else than when they wrote it. */
+  isOlder?: boolean
+  /** What stands in the form and not in the entry. Null: nothing. */
+  onWrite?(change: UnsavedChange | null): void
   /** `approve`: the person also approves what they wrote. */
   onSave(content: Record<string, unknown>, approve: boolean): void
   onCancel(): void
 }
 
-/** The value as it stands in its field: what somebody typed that does not fit stays there with a word about it. */
-interface Typed {
-  [path: string]: string
-}
 /** Also a part of the id of the field, where a space would make two ids of it. */
 const keyOf = (path: ValuePath) => path.map((name) => encodeURIComponent(String(name).toWellFormed())).join('/')
+const NOTHING: UnsavedChange = { whole: null, values: [], text: null }
 
-export function ChangeForm({ entry, busy, onSave, onCancel }: ChangeFormProps) {
+export function ChangeForm({ entry, busy, first, isOlder = false, onWrite, onSave, onCancel }: ChangeFormProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [content, setContent] = useState<Content>(entry.content)
-  const [typed, setTyped] = useState<Typed>({})
-  const [wrong, setWrong] = useState<ReadonlySet<string>>(new Set())
-  const [text, setText] = useState<string | null>(null)
+  const fits = (one: NewValue) => hasPlace(first?.whole ?? entry.content, one)
+  const [{ whole, values: written, text }, setWritten] = useState<UnsavedChange>(() => (first ? { ...first, values: first.values.filter(fits) } : NOTHING))
+  const [leftOut] = useState(() => first?.values.filter((one) => !fits(one)) ?? [])
+  const { content, wrong } = useMemo(() => withNewValues(whole ?? entry.content, written), [whole, entry.content, written])
   const [problems, setProblems] = useState<string[]>([])
   const groups = useMemo(() => valueGroups(entry.kind, content), [entry.kind, content])
   const file = entry.file
@@ -44,16 +47,20 @@ export function ChangeForm({ entry, busy, onSave, onCancel }: ChangeFormProps) {
   const isText = text !== null
   useEffect(() => form.current?.querySelector<HTMLElement>('input, textarea')?.focus(), [isText])
 
-  const change = (path: ValuePath, before: EntryValue['value'], value: string | boolean) => {
-    const key = keyOf(path)
-    if (typeof value === 'boolean') return setContent(withValue(content, path, value))
-    setTyped({ ...typed, [key]: value })
-    const read = typedAs(before, value)
-    setWrong(new Set([...wrong].filter((one) => one !== key).concat(read ? [] : [key])))
-    if (read) setContent(withValue(content, path, read.value))
+  const textOf = (one: Content) => new TextDecoder().decode(bytesOfDraft(file, one))
+  const write = (next: UnsavedChange) => {
+    setWritten(next)
+    if (!onWrite) return
+    const made = withNewValues(next.whole ?? entry.content, next.values)
+    const isAsBefore = next.text !== null ? next.text === textOf(entry.content) : made.wrong.length === 0 && JSON.stringify(made.content) === JSON.stringify(entry.content)
+    onWrite(isAsBefore ? null : next)
+  }
+  const change = (path: ValuePath, value: string | boolean) => {
+    const others = written.filter((one) => keyOf(one.path) !== keyOf(path))
+    write({ whole, text, values: [...others, { path, place: placeWords(whole ?? entry.content, path), value }] })
   }
   const asText = () => {
-    setText(new TextDecoder().decode(bytesOfDraft(file, content)))
+    write({ whole: null, values: [], text: textOf(content) })
     setProblems([])
   }
   const read = (): Content | null => {
@@ -69,14 +76,10 @@ export function ChangeForm({ entry, busy, onSave, onCancel }: ChangeFormProps) {
   }
   const asForm = () => {
     const next = read()
-    if (!next) return
-    setContent(next)
-    setTyped({})
-    setWrong(new Set())
-    setText(null)
+    if (next) write({ whole: next, values: [], text: null })
   }
   const save = (approve: boolean) => {
-    if (wrong.size > 0) return document.getElementById(`${id}-${[...wrong][0]}`)?.focus()
+    if (wrong.length > 0) return document.getElementById(`${id}-${keyOf(wrong[0]!)}`)?.focus()
     const next = read()
     if (next) onSave({ ...next }, approve)
   }
@@ -84,22 +87,23 @@ export function ChangeForm({ entry, busy, onSave, onCancel }: ChangeFormProps) {
   const input = (path: ValuePath, value: EntryValue['value'], label: string, more: { type?: 'date'; hint?: string; long?: boolean } = {}) => {
     const key = keyOf(path)
     const fieldId = `${id}-${key}`
-    const isWrong = wrong.has(key)
-    const shown = typed[key] ?? (value === null ? '' : String(value))
+    const isWrong = wrong.some((one) => keyOf(one) === key)
+    const typed = written.find((one) => keyOf(one.path) === key)?.value
+    const shown = typeof typed === 'string' ? typed : value === null ? '' : String(value)
     const described = [isWrong ? `${fieldId}-wrong` : '', more.hint ? `${fieldId}-hint` : ''].filter(Boolean).join(' ') || undefined
     const common = { id: fieldId, 'aria-describedby': described, 'aria-invalid': isWrong || undefined, dir: 'auto' as const, disabled: busy, 'data-change-value': path.join('.') }
     return (
       <div key={key} className="flex min-w-0 flex-col gap-1">
         <label htmlFor={fieldId} className={`${LABEL} wrap-anywhere`}>{label}</label>
         {typeof value === 'boolean' ? (
-          <select {...common} value={String(value)} onChange={(event) => change(path, value, event.target.value === 'true')} className={`${FIELD} h-9 w-full`}>
+          <select {...common} value={String(value)} onChange={(event) => change(path, event.target.value === 'true')} className={`${FIELD} h-9 w-full`}>
             <option value="true">{t('studio.changes.value.yes')}</option>
             <option value="false">{t('studio.changes.value.no')}</option>
           </select>
         ) : more.long || shown.length > LONG_TEXT || shown.includes('\n') ? (
-          <textarea {...common} value={shown} rows={Math.min(6, Math.max(2, Math.ceil(shown.length / 50)))} onChange={(event) => change(path, value, event.target.value)} className={`${FIELD} py-1.5`} />
+          <textarea {...common} value={shown} rows={Math.min(6, Math.max(2, Math.ceil(shown.length / 50)))} onChange={(event) => change(path, event.target.value)} className={`${FIELD} py-1.5`} />
         ) : (
-          <input {...common} type={more.type ?? 'text'} inputMode={typeof value === 'number' ? 'numeric' : undefined} value={shown} onChange={(event) => change(path, value, event.target.value)} className={`${FIELD} h-9 w-full`} />
+          <input {...common} type={more.type ?? 'text'} inputMode={typeof value === 'number' ? 'numeric' : undefined} value={shown} onChange={(event) => change(path, event.target.value)} className={`${FIELD} h-9 w-full`} />
         )}
         {more.hint && <p id={`${fieldId}-hint`} className="text-label-sm text-secondary">{more.hint}</p>}
         {isWrong && <p id={`${fieldId}-wrong`} className="text-label-sm text-destructive">{t('studio.map.change.wholeNumber')}</p>}
@@ -117,6 +121,12 @@ export function ChangeForm({ entry, busy, onSave, onCancel }: ChangeFormProps) {
       className="flex min-w-0 flex-col gap-4"
       data-change-entry={text === null ? 'form' : 'text'}
     >
+      {isOlder && (
+        <Notice tone="info">
+          <p data-written-before="">{t(text === null && whole === null ? 'studio.map.decide.older' : 'studio.map.change.olderText')}</p>
+          {leftOut.length > 0 && <p data-left-out="">{t('studio.map.change.leftOut', { places: leftOut.map(({ path, place }) => [fieldLabel(t, entry.kind, String(path[0])), place].filter(Boolean).join(', ')).join('; ') })}</p>}
+        </Notice>
+      )}
       {text === null ? (
         <>
           {input(['title'], typeof content.title === 'string' ? content.title : '', t('studio.map.field.title'))}
@@ -141,7 +151,7 @@ export function ChangeForm({ entry, busy, onSave, onCancel }: ChangeFormProps) {
             <label htmlFor={`${id}-text`} className={LABEL}>{t('studio.map.change.text')}</label>
             <textarea
               id={`${id}-text`} dir="ltr" spellCheck={false} rows={18} value={text} disabled={busy} aria-invalid={problems.length > 0 || undefined} aria-describedby={problems.length > 0 ? `${id}-problems` : undefined}
-              onChange={(event) => setText(event.target.value)} className={`${FIELD} py-1.5 font-mono text-label-sm`}
+              onChange={(event) => write({ whole, values: written, text: event.target.value })} className={`${FIELD} py-1.5 font-mono text-label-sm`}
             />
           </div>
           {problems.length > 0 && <div id={`${id}-problems`}><Notice>{problems.map((problem, index) => <p key={index}>{problem}</p>)}</Notice></div>}

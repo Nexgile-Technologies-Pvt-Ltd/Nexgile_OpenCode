@@ -16,7 +16,8 @@ import { LINK } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { studioRuntimesPath } from '../paths'
 import { FIELD, LABEL } from '../tests/parts'
-import { draftOf, readInput, type InputDraft, type ReadInput } from './input'
+import { isGroup, isText, keepUnsent, unsentOf } from '../unsent'
+import { draftOf, isKeptInput, isToKeep, readInput, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
 import { Refused, Section } from './parts'
 import { areasFor, inputOfStep, NOTHING, thingsOf, type OutOfUse, type Thing, type TryArea } from './start'
@@ -51,13 +52,23 @@ export interface StartFormProps {
 const keyOf = ({ kind, id }: Pick<Thing, 'kind' | 'id'>) => `${kind}:${id}`
 const placeKey = ({ runtimeId, area }: Pick<TryArea, 'runtimeId' | 'area'>) => `${runtimeId} ${area}`
 
+/** What stands in the form: the workflow or the agent, and what goes into each that somebody typed something for. */
+interface Written { chosen: string; inputs: Readonly<Record<string, InputDraft>> }
+const isWritten = (kept: unknown): kept is Written => isGroup(kept) && isText(kept.chosen) && isGroup(kept.inputs) && Object.values(kept.inputs).every(isKeptInput)
+
 export function StartForm({ client, params, orgSlug, model, version, runtimes, before, mayManageRuntimes, heading, onStarted, onRefused }: StartFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const things = useMemo(() => thingsOf(model), [model])
   const { ready, notReady } = useMemo(() => areasFor(runtimes), [runtimes])
-  const [chosen, setChosen] = useState(() => (before ? keyOf(before.one.start) : ''))
   const begin = before?.step ?? null
+  const unsent = `try.start.${params.projectId}.${before?.one.id ?? 'new'}.${begin?.step.id ?? ''}`
+  const [{ chosen, inputs }, setWritten] = useState<Written>(() => unsentOf(unsent, isWritten) ?? { chosen: before ? keyOf(before.one.start) : '', inputs: {} })
+  const write = (next: Partial<Written>) => {
+    const written = { chosen, inputs, ...next }
+    setWritten(written)
+    keepUnsent(unsent, { ...written, inputs: Object.fromEntries(Object.entries(written.inputs).filter(([, draft]) => isToKeep(draft))) })
+  }
   const thing = things.find((one) => keyOf(one) === chosen) ?? (before ? undefined : things[0])
   // A step's results are known only where its try was
   const areas = begin ? ready.filter((one) => one.runtimeId === before!.one.runtime.id && one.area === before!.one.area) : ready
@@ -70,9 +81,8 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, b
     const given = before === null ? undefined : begin ? begin.input : keyOf(before.one.start) === chosen ? before.input : undefined
     return draftOf(fields, given, t('studio.try.input.earlier'))
   }, [before, begin, chosen, fields, t])
-  const [draft, setDraft] = useState<{ of: InputDraft; now: InputDraft } | null>(null)
-  // another workflow has another form: what was typed for the one before does not fit
-  const input = draft?.of === first ? draft.now : first
+  // another workflow has another form: what was typed for each stays with it
+  const input = (thing && Object.hasOwn(inputs, keyOf(thing)) ? inputs[keyOf(thing)] : undefined) ?? first
   const [read, setRead] = useState<ReadInput | null>(null)
   /** Null: as the package says. */
   const [models, setModels] = useState<readonly (string | null)[]>(() => [before?.one.model ?? null])
@@ -90,7 +100,7 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, b
   const last = useRef({ body: '', key: '' })
 
   const change = (next: InputDraft) => {
-    setDraft({ of: first, now: next })
+    if (thing) write({ inputs: { ...inputs, [keyOf(thing)]: next } })
     setRead(null)
     setError(null)
   }
@@ -115,6 +125,7 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, b
     try {
       const { tries } = await client.call('studio.tries.start', { params, body }, { idempotencyKey: last.current.key })
       last.current = { body: '', key: '' }
+      keepUnsent(unsent, null)
       onStarted(tries)
     } catch (caught) {
       setError(caught)
@@ -136,7 +147,7 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, b
           <div className="grid min-w-0 gap-4 sm:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-1">
               <label htmlFor={`${id}-what`} className={LABEL}>{t('studio.try.start.what')}</label>
-              <select id={`${id}-what`} value={keyOf(thing)} disabled={busy || begin !== null} onChange={(event) => { setChosen(event.target.value); setRead(null); setError(null) }} className={`${FIELD} h-9 w-full`} data-try-what="">
+              <select id={`${id}-what`} value={keyOf(thing)} disabled={busy || begin !== null} onChange={(event) => { write({ chosen: event.target.value }); setRead(null); setError(null) }} className={`${FIELD} h-9 w-full`} data-try-what="">
                 {(['workflow', 'agent'] as const).map((kind) => things.some((one) => one.kind === kind) && (
                   <optgroup key={kind} label={t(kind === 'workflow' ? 'studio.try.start.workflows' : 'studio.try.start.agents')}>
                     {things.filter((one) => one.kind === kind).map((one) => <option key={one.id} value={keyOf(one)}>{one.title}</option>)}

@@ -184,7 +184,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
                 tableHref={tableHrefOf(shown.entry!)}
                 onDecide={(body) => void decide(body)} onSeen={() => { one.seen(); heading.current?.focus() }}
               >
-                {mayDecide && <Decisions key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} client={client} orgId={params.orgId} roles={roles} onDecide={(body) => void decide(body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
+                {mayDecide && <Decisions key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} client={client} orgId={params.orgId} projectId={params.projectId} roles={roles} onDecide={(body) => void decide(body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}
               </EntryView>
             )}
           </>

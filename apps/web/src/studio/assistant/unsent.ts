@@ -1,42 +1,18 @@
 /** What a person wrote or attached and did not send: it is there again after another page or a reload, until the tab is closed. */
 import type { StudioChatDocument } from '@nexgile/platform-client'
+import { isGroup, isText, keepUnsent, unsentOf } from '../unsent'
 
-const PREFIX = 'nexgile.studio.assistant.'
-const keyOf = (projectId: string, chatId: string | null) => `${PREFIX}${projectId}.${chatId ?? 'new'}`
+const placeOf = (projectId: string, chatId: string | null) => `assistant.${projectId}.${chatId ?? 'new'}`
+const documentsOf = (projectId: string, chatId: string | null) => `${placeOf(projectId, chatId)}.documents`
 
-export function unsentText(projectId: string, chatId: string | null): string {
-  try {
-    return window.sessionStorage.getItem(keyOf(projectId, chatId)) ?? ''
-  } catch {
-    return ''
-  }
-}
+export const unsentText = (projectId: string, chatId: string | null): string => unsentOf(placeOf(projectId, chatId), isText) ?? ''
 
-export function keepUnsent(projectId: string, chatId: string | null, text: string): void {
-  try {
-    if (text === '') window.sessionStorage.removeItem(keyOf(projectId, chatId))
-    else window.sessionStorage.setItem(keyOf(projectId, chatId), text)
-  } catch {
-    // A browser that keeps nothing: the text is in the page only
-  }
-}
+export const keepUnsentText = (projectId: string, chatId: string | null, text: string): void => keepUnsent(placeOf(projectId, chatId), text === '' ? null : text)
 
-const documentsOf = (projectId: string, chatId: string | null) => `${keyOf(projectId, chatId)}.documents`
+const isDocument = (one: unknown): one is StudioChatDocument => isGroup(one) && isText(one.id) && isText(one.name)
 
-export function unsentDocuments(projectId: string, chatId: string | null): StudioChatDocument[] {
-  try {
-    const known: unknown = JSON.parse(window.sessionStorage.getItem(documentsOf(projectId, chatId)) ?? '[]')
-    return Array.isArray(known) ? (known as StudioChatDocument[]).filter((one) => typeof one?.id === 'string' && typeof one.name === 'string') : []
-  } catch {
-    return []
-  }
-}
+export const unsentDocuments = (projectId: string, chatId: string | null): StudioChatDocument[] =>
+  unsentOf(documentsOf(projectId, chatId), (kept): kept is unknown[] => Array.isArray(kept))?.filter(isDocument) ?? []
 
-export function keepUnsentDocuments(projectId: string, chatId: string | null, documents: readonly StudioChatDocument[]): void {
-  try {
-    if (documents.length === 0) window.sessionStorage.removeItem(documentsOf(projectId, chatId))
-    else window.sessionStorage.setItem(documentsOf(projectId, chatId), JSON.stringify(documents))
-  } catch {
-    // The documents are in the page only
-  }
-}
+export const keepUnsentDocuments = (projectId: string, chatId: string | null, documents: readonly StudioChatDocument[]): void =>
+  keepUnsent(documentsOf(projectId, chatId), documents.length === 0 ? null : documents)

@@ -1,5 +1,6 @@
 /** The single values of an entry, for a form that changes them one by one (ONT-6). Who wants to add or take out a part writes the entry as text. */
 import type { StudioMapKind } from '@nexgile/platform-client'
+import { isGroup, isText } from '../unsent'
 
 export type ValuePath = readonly (string | number)[]
 export interface EntryValue {
@@ -49,6 +50,8 @@ export function placeWords(content: Content, path: ValuePath): string {
   return words.join(', ')
 }
 
+const valueAt = (content: Content, path: ValuePath): unknown => path.reduce<unknown>((value, name) => (typeof value === 'object' && value !== null ? (value as Record<string | number, unknown>)[name] : undefined), content)
+
 export function withValue(content: Content, path: ValuePath, value: unknown): Content {
   const [name, ...rest] = path
   if (name === undefined) return content
@@ -70,3 +73,43 @@ export function typedAs(before: EntryValue['value'], text: string): { value: str
   }
   return { value: before === null && text === '' ? null : text }
 }
+
+/** One value that somebody wrote anew: as it was typed, or yes or no. */
+export interface NewValue {
+  path: ValuePath
+  /** Its place in words. A row that another person took out leaves its number to the next one, and what was written for it must not get there. */
+  place: string
+  value: string | boolean
+}
+/** What a person made of an entry and did not save. */
+export interface UnsavedChange {
+  /** All of the entry, when they wrote it as text. Null: the entry as it is. */
+  whole: Content | null
+  values: readonly NewValue[]
+  /** The text they are at. Null: they are at the form. */
+  text: string | null
+}
+
+/** `whole` with the new values. `wrong`: where something stands that cannot be a value there. */
+export function withNewValues(whole: Content, values: readonly NewValue[]): { content: Content; wrong: readonly ValuePath[] } {
+  const wrong: ValuePath[] = []
+  let content = whole
+  for (const { path, value } of values) {
+    const before = valueAt(whole, path)
+    const isNoEnd = value === '' && path.join('.') === 'valid.until'
+    const read = isNoEnd ? { value: null } : typeof value === 'boolean' ? { value } : typedAs(before === undefined ? '' : (before as EntryValue['value']), value)
+    if (read) content = withValue(content, path, read.value)
+    else wrong.push(path)
+  }
+  return { content, wrong }
+}
+
+/** Fields that the form always has, also when the entry says nothing there yet. */
+const ALWAYS = new Set(['title', 'description', 'valid'])
+/** Whether what was written for an earlier form of the entry still has its place in this one. */
+export const hasPlace = (content: Content, { path, place }: NewValue): boolean => ALWAYS.has(String(path[0])) || (valueAt(content, path) !== undefined && placeWords(content, path) === place)
+
+const isPath = (kept: unknown): kept is ValuePath => Array.isArray(kept) && kept.every((name) => typeof name === 'string' || typeof name === 'number')
+const isNewValue = (kept: unknown): kept is NewValue => isGroup(kept) && isPath(kept.path) && isText(kept.place) && (isText(kept.value) || typeof kept.value === 'boolean')
+export const isUnsavedChange = (kept: unknown): kept is UnsavedChange =>
+  isGroup(kept) && (kept.whole === null || isGroup(kept.whole)) && (kept.text === null || isText(kept.text)) && Array.isArray(kept.values) && kept.values.every(isNewValue)

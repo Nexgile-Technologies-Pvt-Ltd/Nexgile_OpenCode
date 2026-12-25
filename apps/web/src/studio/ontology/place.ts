@@ -27,6 +27,9 @@ export interface MapPlace {
 export const keyText = ({ kind, id }: StudioMapKey): string => `${kind}/${id}`
 export const sameKey = (one: StudioMapKey | null, other: StudioMapKey | null): boolean => one?.kind === other?.kind && one?.id === other?.id
 
+/** Where the words stay that somebody wrote about an entry and did not send (`../unsent.ts`). */
+export const unsentAbout = (projectId: string, key: StudioMapKey): string => `map.${projectId}.${keyText(key)}`
+
 function keyOf(text: string | null): StudioMapKey | null {
   const [, kind, id] = /^([a-z]+)\/(.{1,64})$/.exec(text ?? '') ?? []
   return kind && id && among(kind, STUDIO_MAP_KINDS) ? { kind, id } : null

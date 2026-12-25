@@ -93,6 +93,22 @@ browser, in the IndexedDB database `nexgile-studio-drafts`:
 | Two tabs | each writes a draft of its own, and a draft that is open in a tab is not offered in another |
 | Studio is turned off, or the right to change projects is gone | it stays, and is offered when the page is back |
 
+### What was typed into a form
+
+The other views hold less: a reason, the input of a try, the message to the assistant. What somebody typed there and did not send stays in the
+tab (`sessionStorage`, `apps/web/src/studio/unsent.ts`). It stands in its form again after another page, a reload, a new sign-in and a session
+that ended by itself. Sending it or **Cancel** takes it away, and so do signing out and closing the tab.
+
+| View | What stays |
+| --- | --- |
+| Business map | a change of an entry, a reason, a note, a new owner, for each entry by itself |
+| Tests | a new set, and who was right about a case |
+| Try it | the input for each workflow or agent, the answer to a question, a no with its reason. An input from a file of more than 200 KB does not |
+| Releases | the words of a request, a review and an exception, the name of a key and a public key. Never what may be a private key |
+| Assistant | the message and its documents, for each chat |
+
+The key in the browser holds the id of the person, so somebody else who signs in in the same tab is not shown it.
+
 ## How large, how fast
 
 Measured on 25 December 2026 with the production build and Chromium on a machine with 4 cores (`code-large.e2e.ts`, `code-findings.e2e.ts`,

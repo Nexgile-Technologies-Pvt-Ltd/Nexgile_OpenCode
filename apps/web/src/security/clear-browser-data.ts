@@ -9,7 +9,8 @@
  *   `nexgile.web.crashReporting.v1` (WEB-02), which hold a yes or a no and no workspace data.
  * - `sessionStorage`: everything but a pending invitation (`nexgile.web.pendingInvitation`, WEB-03, and a
  *   guest's, `nexgile.web.pendingGuestInvitation`, SGN-2.2), which the page's "Use another account" saves just before it signs out so that the
- *   invitation is still there after the next sign-in.
+ *   invitation is still there after the next sign-in. What somebody typed into a form of Studio and did not send
+ *   (`STUDIO_UNSENT_PREFIX`) goes only when the person signs out, as the drafts below.
  * - IndexedDB: what somebody wrote in Studio's code editor and did not save (`STUDIO_DRAFTS_DATABASE`, STU-6). Only when the
  *   person signs out: when the platform ended the session, the same person goes on with it after the next sign-in, and nobody
  *   else is shown it.
@@ -32,6 +33,9 @@ export const KEPT_SESSION_KEYS: readonly string[] = [PENDING_INVITATION_KEY, PEN
 /** The database of `studio/code/kept-drafts.ts`. The name stands here, because nothing of Studio loads with the page. */
 export const STUDIO_DRAFTS_DATABASE = 'nexgile-studio-drafts'
 
+/** The `sessionStorage` keys of `studio/unsent.ts`. The person's id follows. */
+export const STUDIO_UNSENT_PREFIX = 'nexgile.studio.unsent.'
+
 type StorageLike = Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem' | 'removeItem' | 'clear'>
 type CachesLike = Pick<CacheStorage, 'keys' | 'delete'>
 type DatabasesLike = Pick<IDBFactory, 'deleteDatabase'>
@@ -42,6 +46,8 @@ export interface ClearBrowserDataDeps {
   session?: StorageLike | null
   caches?: CachesLike | null
   drafts?: DatabasesLike | null
+  /** The session ended by itself: what the person did not send stays in the tab for them. */
+  keepsUnsent?: boolean
 }
 
 export interface ClearedBrowserData {
@@ -88,7 +94,7 @@ export async function clearWorkspaceDataFromBrowser(deps: ClearBrowserDataDeps =
   if (session) {
     try {
       for (const key of keysOf(session)) {
-        if (!KEPT_SESSION_KEYS.includes(key)) {
+        if (!KEPT_SESSION_KEYS.includes(key) && !(deps.keepsUnsent && key.startsWith(STUDIO_UNSENT_PREFIX))) {
           session.removeItem(key)
           cleared.sessionKeys++
         }

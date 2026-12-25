@@ -145,7 +145,7 @@ describe('the form of the input', () => {
 const nameOf = namesOf(MODEL, START)
 const card = (more: Parameters<typeof step>[0], over: Partial<ComponentProps<typeof StepCard>> = {}) => {
   const one = step(more)
-  return whole(html(<ul><StepCard step={one} name={(over.model ? namesOf(over.model, { kind: 'workflow', id: 'everything' }) : nameOf)(one)} model={MODEL} now={Date.parse(AT) + 3_000} said={[]} onSay={async () => 1} againHref={null} onMove={nothing} {...over} /></ul>))
+  return whole(html(<ul><StepCard tryId={TRY} step={one} name={(over.model ? namesOf(over.model, { kind: 'workflow', id: 'everything' }) : nameOf)(one)} model={MODEL} now={Date.parse(AT) + 3_000} said={[]} onSay={async () => 1} againHref={null} onMove={nothing} {...over} /></ul>))
 }
 
 describe('a step', () => {

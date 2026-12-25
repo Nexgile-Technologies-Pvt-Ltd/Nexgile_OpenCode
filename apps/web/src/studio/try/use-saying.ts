@@ -11,7 +11,8 @@ export interface Saying {
   /** It is on its way, or the Runtime has not heard it yet. */
   isWaiting: boolean
   error: unknown
-  say(what: TrySaid): Promise<void>
+  /** Whether it was sent. */
+  say(what: TrySaid): Promise<boolean>
 }
 
 /** `said`: what was said about one question or one step, in the order of its numbers. */
@@ -26,9 +27,11 @@ export function useSaying(onSay: Say, said: readonly SaidToTry[]): Saying {
     setError(null)
     try {
       setSent(await onSay(what))
+      return true
     } catch (caught) {
       setError(caught)
       setSent(null)
+      return false
     }
   }, [onSay])
   return { last, isWaiting: isOnItsWay || (last !== null && last.heardAt === null), error, say }
