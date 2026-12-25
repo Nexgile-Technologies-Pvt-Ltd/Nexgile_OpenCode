@@ -152,6 +152,8 @@ export function answerProblemKey(message: Pick<AgentChatMessage, 'status' | 'err
       return 'specs.agent.errors.lost'
     case 'code_unavailable':
       return 'specs.agent.errors.codeUnavailable'
+    case 'context_full':
+      return 'specs.agent.chat.errors.contextFull'
     default:
       return 'specs.agent.errors.turnFailed'
   }

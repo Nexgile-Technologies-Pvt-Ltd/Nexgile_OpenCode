@@ -894,6 +894,14 @@ describe('specs:agentChatSend', () => {
     expect(await storedToken(id.chatId)).toBeNull()
   })
 
+  it('#1350: says when what the agent read filled the model\'s memory, not only that the turn broke', async () => {
+    const id = ids()
+    const h = harness((t) => { setTimeout(() => { t.activity({ type: 'typed_error', error: { code: 'context_full' } }); t.fail() }, 5) })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id))
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'error', error: 'context_full' })
+    expect(h.deleted).toEqual(['s1'])
+  })
+
   it('RPO-5.1: reports the commit of each repository the chat opened on demand, and lets go of them when its session ends, not before', async () => {
     const id = ids()
     const released: string[] = []

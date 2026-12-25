@@ -1256,7 +1256,7 @@ function commitsOf(e: SpecAgentChatEvent): Map<string, string> | undefined {
 function endOfError(e: SpecAgentChatEvent): Omit<FinishTurnInput, 'orgId' | 'messageId'> {
   const common = { usage: usageOf(e), toolsUnreachable: e.toolsUnreachable === true }
   if (e.error === 'canceled') return { status: 'canceled', ...common }
-  if (e.error === 'cost_limit' || e.error === 'timeout') return { status: 'failed', errorCode: e.error, ...common }
+  if (e.error === 'cost_limit' || e.error === 'timeout' || e.error === 'context_full') return { status: 'failed', errorCode: e.error, ...common }
   return { status: 'failed', errorCode: 'turn_failed', ...common }
 }
 

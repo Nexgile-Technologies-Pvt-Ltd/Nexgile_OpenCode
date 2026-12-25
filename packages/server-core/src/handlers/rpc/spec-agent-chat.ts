@@ -128,7 +128,7 @@ export interface SpecAgentChatHandlerOptions {
 interface RunningTurn {
   messageId: string
   start: SpecAgentChatStart
-  stop(reason: Exclude<SpecAgentChatError, 'turn_failed'>): Promise<void>
+  stop(reason: Exclude<SpecAgentChatError, 'turn_failed' | 'context_full'>): Promise<void>
   /** RPO-7.2: what the turn used, once it ended. */
   ended: Promise<SpecAgentChatUsage>
   usageNow(): SpecAgentChatUsage
@@ -427,6 +427,8 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     /** The agent writes text, and does not work with its tools. */
     let writing = false
     let ended = false
+    /** #1350: what the session read fills the model's context window: the same question would end so again. */
+    let contextFull = false
     const flush = () => {
       if (!pending) return
       const text = pending
@@ -434,7 +436,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       push({ kind: 'delta', text })
     }
     const offActivity = sessions.onSessionActivity(sessionId, (event) => {
-      const e = (event ?? {}) as { type?: string; text?: unknown; parentToolUseId?: unknown; toolName?: unknown; isError?: unknown }
+      const e = (event ?? {}) as { type?: string; text?: unknown; parentToolUseId?: unknown; toolName?: unknown; isError?: unknown; error?: { code?: unknown } }
       // what the main agent does after its Questions card is not part of the answer
       if (e.parentToolUseId || asked) return
       if (e.type === 'tool_start' || e.type === 'tool_result') writing = false
@@ -460,6 +462,8 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       } else if (e.type === 'tool_result' && isSpecAgentChatAskTool(e.toolName, kept.slug) && e.isError !== true) {
         asked = true
         void endAfterQuestions()
+      } else if (e.type === 'typed_error' && e.error?.code === 'context_full') {
+        contextFull = true
       } else if (e.type === 'text_complete' && typeof e.text === 'string' && (event as { isIntermediate?: unknown }).isIntermediate !== true && e.text.trim()) {
         begun = null
         finals.push(e.text)
@@ -467,10 +471,10 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     })
     const flushTimer = setInterval(flush, deltaMs)
 
-    let stopReason: Exclude<SpecAgentChatError, 'turn_failed'> | null = null
+    let stopReason: Exclude<SpecAgentChatError, 'turn_failed' | 'context_full'> | null = null
     let timeIsShort = false
     let lastWords = false
-    const stop = async (reason: Exclude<SpecAgentChatError, 'turn_failed'>) => {
+    const stop = async (reason: Exclude<SpecAgentChatError, 'turn_failed' | 'context_full'>) => {
       if (stopReason) return
       stopReason = reason
       try {
@@ -596,7 +600,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       if (stopReason) push({ kind: 'error', error: stopReason, usage, toolsUnreachable })
       else if (answer === undefined || (!asked && failure !== undefined)) {
         failed = true
-        push({ kind: 'error', error: 'turn_failed', detail: failureDetail(failure), usage, toolsUnreachable })
+        push({ kind: 'error', error: contextFull ? 'context_full' : 'turn_failed', detail: failureDetail(failure), usage, toolsUnreachable })
       } else if (answer.length > SPEC_AGENT_CHAT_REPLY_MAX_CHARS) {
         failed = true
         push({ kind: 'error', error: 'turn_failed', detail: 'reply_too_large', usage, toolsUnreachable })

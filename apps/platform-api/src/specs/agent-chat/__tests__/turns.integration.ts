@@ -1698,6 +1698,19 @@ describe('stopping a turn', () => {
     expect(Number(done.costUsd)).toBe(0.51)
   })
 
+  test('#1350: a model whose memory is full ends the answer context_full with its cost, and the next question may come at once', async () => {
+    script = (t) => {
+      t.push({ kind: 'delta', text: 'Reading everything…' })
+      setTimeout(() => t.push({ kind: 'error', error: 'context_full', detail: 'turn_error', usage: { inputTokens: 900_000, outputTokens: 500, costUsd: 0.12, toolCalls: 40 } }), 100)
+    }
+    const chatId = await newChat(P.editor)
+    const done = await ended((await sent(P.editor, chatId, 'Read all the code.')).messageId)
+    expect(done).toMatchObject({ status: 'failed', errorCode: 'context_full', text: 'Reading everything…' })
+    expect(Number(done.costUsd)).toBe(0.12)
+    script = (t) => setTimeout(() => t.push({ kind: 'done', text: 'Only this folder.', usage: { inputTokens: 10, outputTokens: 5, costUsd: 0.01, toolCalls: 1 } }), 20)
+    expect(await ended((await sent(P.editor, chatId, 'Read one folder.')).messageId)).toMatchObject({ status: 'done', text: 'Only this folder.' })
+  })
+
   test('Cancel ends the answer and reaches the runner within 5 s; the holder lets go', async () => {
     script = (t) => t.push({ kind: 'delta', text: 'Working on it' })
     const chatId = await newChat(P.editor)

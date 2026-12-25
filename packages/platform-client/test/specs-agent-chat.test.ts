@@ -229,7 +229,7 @@ describe('an answer', () => {
     }
     expect(AgentChatMessage.parse(message)).toEqual(message as never)
     expect(AgentChatMessage.safeParse({ ...message, errorCode: 'quota' }).success).toBe(false)
-    expect([...AGENT_CHAT_ERROR_CODES]).toEqual(['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached', 'running_limit', 'runner_time_limit', 'plan_limit', 'code_unavailable'])
+    expect([...AGENT_CHAT_ERROR_CODES]).toEqual(['cost_limit', 'timeout', 'turn_failed', 'runner_unavailable', 'feature_disabled', 'lost', 'limit_reached', 'running_limit', 'runner_time_limit', 'plan_limit', 'code_unavailable', 'context_full'])
   })
 })
 

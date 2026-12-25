@@ -106,6 +106,7 @@ An area is **tried three times**, each time after the areas that still wait. The
 with the others: `turn_failed` (the model or the workspace answered with an error), `timeout`, `cost_limit`, `lost` (the service was
 started again in the middle), `no_documents` (it proposed nothing), `tools_unreachable`, `code_unavailable` (the agent's
 workspace could not get the repository, most often because its sign-in no longer works: no model is asked, so nothing is spent),
+`context_full` (the files of the area fill the model's context window: split it, or use a model with a larger one),
 `repository_removed` (the repository is no longer connected). What an earlier try proposed stays, and the next one is told of it.
 
 A repository that the workspace is still copying for the first time is no failure: the area waits for it, up to 11 minutes, and its

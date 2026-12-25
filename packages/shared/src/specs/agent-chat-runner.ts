@@ -122,7 +122,8 @@ export interface SpecAgentChatStart {
   toolsReachable: boolean;
 }
 
-export type SpecAgentChatError = 'cost_limit' | 'timeout' | 'canceled' | 'turn_failed';
+/** `context_full`: the question, its documents and what the agent read fill the model's context window. */
+export type SpecAgentChatError = 'cost_limit' | 'timeout' | 'canceled' | 'turn_failed' | 'context_full';
 
 export interface SpecAgentChatUsage {
   inputTokens: number;
