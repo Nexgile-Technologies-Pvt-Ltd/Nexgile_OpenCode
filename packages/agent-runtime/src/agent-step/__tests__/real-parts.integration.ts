@@ -8,11 +8,11 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { migrateEngine, PostgresEngine, type RunResult } from '../../engine/index.ts'
 import { StoredRunRecord, verifyRecord } from '../../record/index.ts'
-import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
+import { addTestRelease, addTestRun, createTestStore, openConnections, type TestStore } from '../../store/testing/index.ts'
 import type { JsonObject, RunEvent } from '../../contracts/index.ts'
 import { getRun, sha256 } from '../../store/index.ts'
 import type { AgentStepResult } from '../index.ts'
-import { ALL_RUNS_ENDED, KEYS, type RealWorkerSettings, STARTED_AT } from './real-worker.ts'
+import { examplePackage, ALL_RUNS_ENDED, KEYS, type RealWorkerSettings, STARTED_AT } from './real-worker.ts'
 
 type Call = [name: string, input: unknown]
 /** What the model says next about an invoice, by the number of its answers so far. */
@@ -54,6 +54,7 @@ const model = Bun.serve({
 
 beforeAll(async () => {
   t = await createTestStore()
+  await openConnections(t.store, 'finance', examplePackage())
   await migrateEngine({ databaseUrl: t.ownerUrl })
   sql = new SQL(t.ownerUrl, { max: 2 })
   await sql.unsafe(`

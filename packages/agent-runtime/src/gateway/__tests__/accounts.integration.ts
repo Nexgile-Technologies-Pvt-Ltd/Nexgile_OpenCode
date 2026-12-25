@@ -1,0 +1,162 @@
+/** Who may use which system, and with which account (GTW-7): looked up at each call, before anything leaves. */
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { ActionRequest, RunScope, StopQuestion } from '../../contracts/index.ts'
+import { sweepArea } from '../../ledger/index.ts'
+import { deleteIdentity, type IdentityKey, putIdentity } from '../../store/index.ts'
+import { openConnections } from '../../store/testing/index.ts'
+import { refundsPackage } from './package.ts'
+import { book, codeOf, type GatewayWorld, gatewayWorld, STOP } from './world.ts'
+
+let w: GatewayWorld
+let scope: RunScope
+beforeAll(async () => {
+  w = await gatewayWorld()
+  await w.people.give('otto', 'operator')
+})
+afterAll(() => w.drop())
+beforeEach(async () => {
+  Object.assign(w, { stop: () => null, package: refundsPackage() })
+  Object.assign(w.finance, { next: [], readsFail: null, onWrite: () => {} })
+  await w.people.sql`delete from identities`
+  await openConnections(w.people.t.store, 'finance', w.package)
+  w.people.clock.forward(24 * 3_600_000)
+  w.restart()
+  scope = await w.newRun()
+  for (const list of [w.trace, w.finance.writes, w.finance.reads]) list.length = 0
+})
+
+const AGENT = { kind: 'agent', package: 'refunds', id: 'refund-agent' } as const
+const give = (who: IdentityKey, connections: Record<string, string>, area = 'finance') => w.people.t.store.inArea(area, (tx) => putIdentity(tx, { ...who, sponsor: 'ada', until: '2027-11-30', connections, by: 'test', at: new Date('2027-01-04T09:00:00Z') }))
+const take = (who: IdentityKey) => w.people.t.store.inArea('finance', (tx) => deleteIdentity(tx, who))
+const invoice = (change: Partial<ActionRequest> = {}): ActionRequest => ({ scope, requestKey: `read/${Bun.randomUUIDv7()}`, tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-1' }, agentId: 'refund-agent', forPerson: null, observationIds: [], ...change })
+/** The connections of the area that were called, by what was asked of them. */
+const called = () => ({ writes: w.finance.writes.map(({ connection }) => connection), reads: w.finance.reads.map(({ connection }) => connection) })
+
+describe('an agent without the right to a connection', () => {
+  test('is refused before any call leaves, for an action and for a read, and the record says so', async () => {
+    await take(AGENT)
+    const request = book(scope)
+    const result = await w.gateway.act(request)
+    expect(result).toMatchObject({ kind: 'refused', code: 'no_access', message: 'You may not use the system "ledgerly" in this area.' })
+    expect(codeOf(await w.gateway.act(invoice()))).toBe('refused no_access')
+    expect([called(), await w.attempts(scope)]).toEqual([{ writes: [], reads: [] }, []])
+    expect(w.trace.filter((part) => /^(system|ledger.claim|approvals|policy)/.test(part))).toEqual([])
+    expect((await w.events(scope.runId)).filter(({ type }) => type.endsWith('.refused'))).toMatchObject([{ type: 'action.refused', requestKey: request.requestKey, problem: { code: 'no_access' } }, { type: 'action.refused', problem: { code: 'no_access' } }])
+  })
+
+  test('gets nothing from an entry for another connection, area, package or kind, or for another agent', async () => {
+    await take(AGENT)
+    await give(AGENT, { 'own-access': 'own-access' })
+    await give(AGENT, { ledgerly: 'ledgerly' }, 'sales')
+    await give({ ...AGENT, package: 'other-refunds' }, { ledgerly: 'ledgerly' })
+    await give({ ...AGENT, kind: 'workflow' }, { ledgerly: 'ledgerly' })
+    expect(codeOf(await w.gateway.act(book(scope)))).toBe('refused no_access')
+    expect(codeOf(await w.gateway.act(invoice()))).toBe('refused no_access')
+    // its neighbor may
+    expect(codeOf(await w.gateway.act(book(scope, { agentId: 'second-agent' })))).toBe('done')
+  })
+
+  test('is one whose right was taken a moment ago, without a restart, and one that got it is let through', async () => {
+    expect(codeOf(await w.gateway.act(book(scope)))).toBe('done')
+    await take(AGENT)
+    expect(codeOf(await w.gateway.act(book(scope)))).toBe('refused no_access')
+    await give(AGENT, { ledgerly: 'ledgerly' })
+    expect(codeOf(await w.gateway.act(book(scope)))).toBe('done')
+  })
+
+  test('is also a workflow whose step calls the system itself', async () => {
+    await take({ kind: 'workflow', package: 'refunds', id: 'refund' })
+    expect(await w.gateway.act(book(scope, { agentId: null }))).toMatchObject({ kind: 'refused', code: 'no_access' })
+    expect(w.finance.writes).toEqual([])
+  })
+
+  test('loses the action for which people were asked, when the right goes before their yes', async () => {
+    const request = book(scope, { amount: '600.00' })
+    const waiting = await w.gateway.act(request)
+    if (waiting.kind !== 'waiting') throw new Error(JSON.stringify(waiting))
+    await take(AGENT)
+    expect((await w.people.approvals.decide({ areaId: 'finance', approvalId: waiting.approvalId, person: 'ben', answer: 'yes', reason: null })).kind).toBe('taken')
+    expect(codeOf(await w.gateway.act({ ...request, approvalId: waiting.approvalId }))).toBe('refused no_access')
+    expect(w.finance.writes).toEqual([])
+  })
+
+  test('hears it when the rights cannot be read: nothing leaves', async () => {
+    w.broken.add('facts.accounts')
+    expect(codeOf(await w.gateway.act(book(scope)))).toBe('refused unavailable')
+    w.broken.clear()
+    expect(w.finance.writes).toEqual([])
+  })
+})
+
+describe('the account', () => {
+  test('is the one of the agent, for its action and for the look at what became of it, and its neighbor has another', async () => {
+    await give(AGENT, { ledgerly: 'ledgerly-of-agent' })
+    w.finance.next = ['loses_answer', 'books']
+    expect(codeOf(await w.gateway.act(book(scope)))).toBe('done')
+    expect(called()).toEqual({ writes: ['ledgerly-of-agent'], reads: ['ledgerly-of-agent'] })
+    expect(codeOf(await w.gateway.act(book(scope, { agentId: 'second-agent' })))).toBe('done')
+    expect(called().writes).toEqual(['ledgerly-of-agent', 'ledgerly'])
+  })
+
+  test('reads with it, and what an agent has seen can be read again by the workflow that acts on it', async () => {
+    await give(AGENT, { ledgerly: 'ledgerly-of-agent' })
+    w.finance.invoices.set('inv-seen', { invoiceId: 'inv-seen', amount: '20.00' })
+    const seen = await w.gateway.act(invoice({ input: { invoiceId: 'inv-seen' } }))
+    if (seen.kind !== 'done') throw new Error(JSON.stringify(seen))
+    expect(called().reads).toEqual(['ledgerly-of-agent'])
+    expect(codeOf(await w.gateway.act(book(scope, { agentId: null, invoiceId: 'inv-seen', observationIds: [seen.receipt] })))).toBe('done')
+    expect(called()).toEqual({ writes: ['ledgerly'], reads: ['ledgerly-of-agent', 'ledgerly', 'ledgerly'] })
+  })
+
+  test('of the check of an action can be that of another one in the package, and without anybody nothing leaves', async () => {
+    w.package.connections!.connections['ledgerly-reports'] = { ...w.package.connections!.connections.ledgerly! }
+    w.package.reads['get-refund']!.connection = 'ledgerly-reports'
+    w.restart()
+    expect(await w.gateway.act(book(scope))).toMatchObject({ kind: 'refused', code: 'no_access', message: 'Nobody of this package may use the system "ledgerly-reports" in this area, and it is needed here.' })
+    expect(called()).toEqual({ writes: [], reads: [] })
+    await give({ ...AGENT, id: 'reader' }, { 'ledgerly-reports': 'ledgerly-of-reader' })
+    w.finance.next = ['loses_answer']
+    expect(codeOf(await w.gateway.act(book(scope)))).toBe('done')
+    expect(called()).toEqual({ writes: ['ledgerly'], reads: ['ledgerly-of-reader'] })
+  })
+
+  test('stays the same for a look later, also when the agent has another one or none by then', async () => {
+    await give(AGENT, { ledgerly: 'ledgerly-of-agent' })
+    w.finance.next = ['loses_answer']
+    w.finance.readsFail = { kind: 'not_known', code: 'timeout', message: 'No answer.' }
+    const request = book(scope)
+    expect(codeOf(await w.gateway.act(request))).toBe('unknown')
+    await take(AGENT)
+    w.finance.readsFail = null
+    w.finance.reads.length = 0
+    // a new process looks after it
+    w.people.clock.forward(3_600_000)
+    const gateway = w.restart()
+    await sweepArea(w.ledger, 'finance', (attempt) => gateway.toolsOf(attempt), { clock: w.parts.clock, signal: new AbortController().signal, answerWithinMs: 60_000 })
+    expect(await w.attempts(scope)).toMatchObject([{ state: 'done' }])
+    expect(new Set(called().reads)).toEqual(new Set(['ledgerly-of-agent']))
+    expect(w.finance.writes).toHaveLength(1)
+  })
+
+  test('is the same when an operator takes the action back after the agent was closed', async () => {
+    await give(AGENT, { ledgerly: 'ledgerly-of-agent' })
+    const booked = await w.gateway.act(book(scope))
+    if (booked.kind !== 'done') throw new Error(JSON.stringify(booked))
+    await take(AGENT)
+    expect((await w.gateway.undo({ areaId: 'finance', attemptId: booked.receipt, person: 'otto' })).kind).toBe('done')
+    expect(called().writes).toEqual(['ledgerly-of-agent', 'ledgerly-of-agent'])
+  })
+
+  test('can be stopped by its own name, and by the name that the package uses', async () => {
+    await give(AGENT, { ledgerly: 'ledgerly-of-agent' })
+    for (const name of ['ledgerly-of-agent', 'ledgerly']) {
+      w.stop = ({ connection }: StopQuestion) => (connection === name ? { ...STOP, covers: 'connection', id: name } : null)
+      expect(codeOf(await w.gateway.act(book(scope)))).toBe('refused stopped')
+      expect(codeOf(await w.gateway.act(invoice()))).toBe('refused stopped')
+    }
+    expect(called()).toEqual({ writes: [], reads: [] })
+    // the other agent does not use this account
+    w.stop = ({ connection }: StopQuestion) => (connection === 'ledgerly-of-agent' ? { ...STOP, covers: 'connection', id: connection } : null)
+    expect(codeOf(await w.gateway.act(book(scope, { agentId: 'second-agent' })))).toBe('done')
+  })
+})

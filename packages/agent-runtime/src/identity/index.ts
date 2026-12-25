@@ -1,0 +1,3 @@
+/** Who acts in an area, who answers for it, and which connections it may use (GTW-7). (docs/agents/identities.md) */
+export { type AccessNeed, missingFor, needsOf } from './needs.ts'
+export { Identities, MOST_DAYS, SPONSOR_DAYS, type IdentityInput, type IdentityState, type IdentitiesDeps, type NoIdentity, type SharedAccount, type ShownIdentity } from './identities.ts'

@@ -2,8 +2,9 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { createTestDatabase } from '@nexgile/db/src/testing.ts'
-import { addRelease, addRun, FolderObjects, migrateStore, openStore, putArea, sha256, takeCase, type OpenStoreOptions, type Store } from '../index.ts'
+import { addRelease, addRun, FolderObjects, migrateStore, openStore, putArea, putIdentity, putPerson, sha256, takeCase, type OpenStoreOptions, type Store } from '../index.ts'
 
 export interface TestStore {
   store: Store
@@ -77,4 +78,15 @@ export async function addTestRun(store: Store, area: string, options: { releaseI
     await addRun(tx, { id, caseId, releaseId, package: 'refunds', workflow: 'refund', state: 'running', startedBy: { kind: 'person', id: 'person-1' }, input: { inline: { order: 4711 } }, at })
   })
   return id
+}
+
+/** Lets each agent and each workflow of a package use every connection that the package names, with its own account. */
+export async function openConnections(store: Store, area: string, pkg: Pick<AgentPackage, 'manifest' | 'agents' | 'workflows' | 'connections'>, options: { except?: string[] } = {}): Promise<void> {
+  const at = new Date('2026-12-01T09:30:00Z')
+  const { id: sponsor } = await store.asAdministrator((tx) => putPerson(tx, { id: 'answers-for-agents', issuer: 'https://id.example.com', subject: 'answers-for-agents', email: 'answers-for-agents@acme.test', name: 'Ann Answers', at }))
+  const connections = Object.fromEntries(Object.keys(pkg.connections?.connections ?? {}).map((name) => [name, name]))
+  const all = [...Object.keys(pkg.agents).map((id) => ({ kind: 'agent' as const, id })), ...Object.keys(pkg.workflows).map((id) => ({ kind: 'workflow' as const, id }))]
+  await store.inArea(area, async (tx) => {
+    for (const who of all) if (!options.except?.includes(who.id)) await putIdentity(tx, { ...who, package: pkg.manifest.name, sponsor, until: '2027-11-30', connections, by: 'test', at })
+  })
 }

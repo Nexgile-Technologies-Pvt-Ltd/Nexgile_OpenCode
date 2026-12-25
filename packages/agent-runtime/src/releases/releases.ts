@@ -12,7 +12,7 @@ import { CannotRun, type Releases } from '../interpreter/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
   activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, findRelease, findReleaseByDigest, getActiveRelease, getRelease, hasTrouble, listActiveReleases, listConnections, listReleases,
-  type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, StoreError, wasReleaseActive,
+  listReleasesInUse, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, StoreError, wasReleaseActive,
 } from '../store/index.ts'
 import { readReport, type TestReportFile, withDecisions } from '../evals/gate/index.ts'
 import { followRelease } from '../triggers/rows.ts'
@@ -367,6 +367,13 @@ export class StoredReleases implements Releases {
       if (error instanceof CannotRun) return null
       throw error
     }
+  }
+
+  /** The packages that runs use now: the active ones first, then those of runs that are still open. One that cannot be read is left out. */
+  async inUse(areaId: string, { active = false }: { /** Only the active ones. */ active?: boolean } = {}): Promise<AgentPackage[]> {
+    const releases = await this.options.store.inArea(areaId, (tx) => listReleasesInUse(tx), 'releases.in_use')
+    const all = await Promise.all(releases.filter(({ isActive }) => isActive || !active).map(({ digest }) => this.load(areaId, digest)))
+    return all.filter((pkg) => pkg !== null)
   }
 
   private openOnce(areaId: string, digest: string): Promise<AgentPackage> {

@@ -1,7 +1,7 @@
 /** The facts of `GatewayFacts`, from the database of the Runtime. Each is read again for every request: an answer of a second ago is no permission. */
 import type { RunScope } from '../contracts/index.ts'
-import { type AreaTx, FINAL_RUN_STATES, getArea, getObservations, getPersonInArea, getRelease, getRun, isRunMarked, listEntryStates, makerOfStart, type RunRow, type RunState, type Store } from '../store/index.ts'
-import type { GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
+import { type AreaTx, FINAL_RUN_STATES, getArea, getObservations, getPersonInArea, getRelease, getRun, isRunMarked, listAccounts, listEntryStates, makerOfStart, type RunRow, type RunState, type Store } from '../store/index.ts'
+import type { Accounts, GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
 
 /** A workflow starts another one, which starts another one, five levels deep (RTM-3). */
 const MOST_LEVELS = 10
@@ -30,6 +30,15 @@ export class StoredFacts implements GatewayFacts {
   async person(areaId: string, personId: string): Promise<PersonFacts | null> {
     const person = await this.store.inArea(areaId, (tx) => getPersonInArea(tx, personId), 'gateway.person')
     return person && { isHere: person.active && person.roles.length > 0, roles: person.roles }
+  }
+
+  async accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }): Promise<{ own: Accounts; others: Accounts }> {
+    const [own, others] = [new Map<string, string>(), new Map<string, string>()]
+    for (const { kind, id, connection, account } of await this.store.inArea(areaId, (tx) => listAccounts(tx, packageName), 'gateway.accounts')) {
+      if (kind === who.kind && id === who.id) own.set(connection, account)
+      else if (!others.has(connection)) others.set(connection, account)
+    }
+    return { own, others }
   }
 
   /**

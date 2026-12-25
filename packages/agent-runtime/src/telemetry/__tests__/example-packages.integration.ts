@@ -12,6 +12,7 @@ import { attemptEvents, Gateway, StoredFacts } from '../../gateway/index.ts'
 import { inputDigest, PostgresLedger } from '../../ledger/index.ts'
 import { workflowFile } from '../../interpreter/__tests__/made-up.ts'
 import { addObservation, getObservations, putReceivers, sha256, type Store } from '../../store/index.ts'
+import { openConnections } from '../../store/testing/index.ts'
 import { RunsWorld } from '../../runs/__tests__/world.ts'
 import { ScriptedModel, type ScriptedAnswer } from '../../testing/index.ts'
 import { ATTRIBUTES_OF, DecisionReader, decisionPage, type DecisionRecord, eventCounter, Follower, LogSender, MetricsSender, traces, type Receiver } from '../index.ts'
@@ -214,6 +215,7 @@ describe('the example packages', () => {
       await w.sql`update cases set key = ${`${MARKS['case key']} ${runId}`} where run_id = ${runId}`
       return runId
     }
+    for (const pkg of Object.values(packages)) await openConnections(w.t.store, 'finance', pkg)
     const runs: string[] = [await start(packages.refund, 'refund', letter), await start(packages.smallest, 'flow', { letter: letter.letter }), await start(packages.everything, 'everything', { orderId: MARKS['second input'] }), await start(packages.complaints, 'complaint', { complaintId: 'K-1', customerId: MARKS['second input'], complaint: letter.letter })]
     await accompany(runs)
     expect((await w.over(runs[0]!)).result).toBe('done')

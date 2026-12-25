@@ -4,7 +4,7 @@ import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
 import { headerValue } from '../client.ts'
 import { NEWER, OLDER } from '../settings.ts'
 import { eventsOf } from '../wire.ts'
-import type { MadeUpTool } from './made-up-server.ts'
+import type { MadeUpTool } from '../../../testing/made-up-mcp-server.ts'
 import { ADD, BOTH, GET, openWorld, TOKEN, type World, type WorldOptions } from './world.ts'
 
 const worlds: World[] = []

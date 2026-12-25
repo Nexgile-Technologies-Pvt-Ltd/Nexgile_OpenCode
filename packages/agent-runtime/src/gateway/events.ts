@@ -17,6 +17,8 @@ export type AttemptNote = {
   version: string | null
   /** The digest of the input as it was asked. The attempt itself keeps the input with signs in place of hidden values. */
   asked: string
+  /** The connections of the area that stood behind those of the package. A later look asks the same account, whatever became of the identity. */
+  accounts: Record<string, string>
 }
 
 /** Why a call never left although its key was taken: the gateway writes the refusal itself. */

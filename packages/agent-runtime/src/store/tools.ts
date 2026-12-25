@@ -100,11 +100,11 @@ export async function getOpenToolChange(tx: AreaTx, about: { package: string; en
   return { ...change, before: textOf(change.approvedDigest), after: textOf(change.seenDigest) }
 }
 
-/** The digests that owners have confirmed in place of a pinned one. */
+/** The digests that owners have confirmed in place of a pinned one, of a connection of the area and of what packages call it. */
 export async function confirmedToolDigests(tx: AreaTx, about: { connection: string; tool: string; pinnedDigest: string }): Promise<string[]> {
   const rows = await sqlOf(tx)<{ digest: string }>`
     select distinct seen_digest as digest from tool_changes
-    where area_id = ${tx.area} and connection = ${about.connection} and tool = ${about.tool} and pinned_digest = ${about.pinnedDigest} and confirmed_by is not null`
+    where area_id = ${tx.area} and connection in (select ${about.connection}::text union select connection from identity_connections where area_id = ${tx.area} and account = ${about.connection}) and tool = ${about.tool} and pinned_digest = ${about.pinnedDigest} and confirmed_by is not null`
   return rows.map(({ digest }) => digest)
 }
 

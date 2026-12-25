@@ -32,10 +32,15 @@ export interface NamedEntry {
   digest: string | null
 }
 
+/** By the name of a connection in the package: the connection of the area whose address and account are used. */
+export type Accounts = ReadonlyMap<string, string>
+
 export interface GatewayFacts {
   /** Null: there is no such run in this area. */
   run(areaId: string, runId: string): Promise<RunFacts | null>
   person(areaId: string, personId: string): Promise<PersonFacts | null>
+  /** The connections that an agent or a workflow may use now, and those that anybody else in its package may use. */
+  accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }): Promise<{ own: Accounts; others: Accounts }>
   /** Those of the entries that must not be used any more, with the state that they have now in the area. */
   notUsable(areaId: string, packageName: string, entries: readonly NamedEntry[]): Promise<Array<{ entry: string; state: string; reason: string | null }>>
   /** The digest of what each observation of this run saw, in the order of `ids`; null for one that is not there. */

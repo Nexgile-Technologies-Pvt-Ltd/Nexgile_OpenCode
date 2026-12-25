@@ -7,7 +7,7 @@ import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
 import type { ContentAnswer, Json, JsonObject, RunScope, ToolCall, ToolOutcome } from '../contracts/index.ts'
 import type { Evidence } from '../ledger/index.ts'
 import { BY_SYSTEM } from './events.ts'
-import type { GatewayParts } from './parts.ts'
+import type { Accounts, GatewayParts } from './parts.ts'
 import type { PreparedAction, PreparedRead } from './release.ts'
 
 /** How long a read may take, its repeats included. */
@@ -23,6 +23,8 @@ export type Seen = { kind: 'done'; output: Json; shown: { value: Json } | null; 
 /** For whom something is asked, and who gets to know what the checks of the content found. When that cannot be noted, `note` rejects. */
 export interface Asking {
   scope: RunScope
+  /** What is not in here is not called. */
+  accounts: Accounts
   signal: AbortSignal
   note(answer: ContentAnswer): Promise<void>
 }
@@ -97,9 +99,11 @@ export class Systems {
     return answer.verdict === 'refuse' ? null : { value: answer.value }
   }
 
-  private async call(way: 'read' | 'write', { scope: { areaId }, signal }: Asking, tool: PreparedRead | PreparedAction, call: Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'timeoutMs'>): Promise<ToolOutcome> {
+  private async call(way: 'read' | 'write', { scope: { areaId }, accounts, signal }: Asking, tool: PreparedRead | PreparedAction, call: Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'timeoutMs'>): Promise<ToolOutcome> {
     const { name, kind } = tool.connection
-    const connector = await this.parts.connectors.of(areaId, name)
+    const account = accounts.get(name)
+    if (account === undefined) return { kind: 'not_sent', code: 'no_access', message: `Nobody here may use the connection "${name}".` }
+    const connector = await this.parts.connectors.of(areaId, account)
     if (!connector) return { kind: 'not_sent', code: 'no_connection', message: `The connection "${name}" is not set up in this area.` }
     if (connector.kind !== kind) return { kind: 'not_sent', code: 'other_connection', message: `The connection "${name}" is of the kind "${connector.kind}" here, and the package needs "${kind}".` }
     const { operation, output: outputSchema } = tool
@@ -110,7 +114,7 @@ export class Systems {
       timer = setTimeout(() => resolve({ kind: 'not_known', code: 'timeout', message: 'The connector did not come back in time.' }), call.timeoutMs + GRACE_MS)
     })
     try {
-      return await Promise.race([connector[way]({ ...call, areaId, connection: name, operation, outputSchema: outputSchema as JsonObject | null, input: sent.value as JsonObject }, signal), silence])
+      return await Promise.race([connector[way]({ ...call, areaId, connection: account, operation, outputSchema: outputSchema as JsonObject | null, input: sent.value as JsonObject }, signal), silence])
     } catch (err) {
       if (signal.aborted) throw err
       // it never should. What it says may hold the true input, so only its kind is told

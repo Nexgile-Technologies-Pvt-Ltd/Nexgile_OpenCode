@@ -59,6 +59,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `active_releases` | Which release new runs take | Operators | One row for each package |
 | `connections` | Addresses of business systems and models, without a secret | Administrators | Until deleted |
 | `secrets` | Encrypted access, or where to find it. The key to decrypt it is never in this database | Administrators | Until deleted. A new version replaces the old one |
+| `identities`, `identity_connections` | Who [acts in the area](identities.md), who answers for them and until when, and which connection of the area stands behind each one that their package names | Administrators, watch | Until an administrator deletes them. The record of the area keeps each change |
 | `triggers` | What [starts runs](starts.md): the starts of the active releases with their limits, and the next time of a schedule | Program, from the active release | Always, because runs name them. One that the active release no longer has says since when |
 | `trigger_events` | The names that senders gave to their events and requests, with the run of each | Program | 30 days |
 | `starts` | What a run needs to begin: which start, in whose name, with which access key, since when it waits in line, and whether the engine has it | Program | Always, with the row of the run |

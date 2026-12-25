@@ -4,7 +4,7 @@ import type { ActionRequest, RunScope } from '@nexgile/agent-runtime/contracts'
 import { PostgresLedger } from '@nexgile/agent-runtime/ledger'
 import type { TestReleaseOptions } from '@nexgile/agent-runtime/releases/testing'
 import type { Store } from '@nexgile/agent-runtime/store'
-import { addTestRun } from '@nexgile/agent-runtime/store/testing'
+import { addTestRun, openConnections } from '@nexgile/agent-runtime/store/testing'
 import type { Program } from '../program.ts'
 import { installedRelease } from './installed-release.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
@@ -64,6 +64,7 @@ const POLICY = 'policies/refund.cedar'
 async function booked(release: TestReleaseOptions, more: Partial<ActionRequest> = {}) {
   const { runtime } = running!
   const scope = await newRun(runtime.store, await installedRelease(running!, { ...release, change: { ...HOLDS, ...release.change } }))
+  await openConnections(runtime.store, 'finance', (await runtime.releases.load('finance', scope.releaseDigest))!)
   const result = await runtime.gateway.act({ ...book(scope), ...more })
   return { result, events: (await runtime.record.read({ areaId: 'finance', runId: scope.runId, after: 0, limit: 10 })).map(({ event }) => event) }
 }

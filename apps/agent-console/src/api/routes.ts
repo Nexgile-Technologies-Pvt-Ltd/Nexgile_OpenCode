@@ -247,6 +247,87 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** The agents and workflows that may use connections of the area, who answers for each, and which ones of the active packages still have no access. */
+  'identities.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      identities: Array<{
+        kind: "agent" | "workflow"
+        package: string
+        id: string
+        sponsor: {
+          id: string
+          name: string
+          isHere: boolean
+        }
+        until: string
+        connections: Record<string, string>
+        state: "active" | "sponsor_gone" | "paused"
+        pausesAt: string | null
+        changedBy: {
+          id: string
+          name: string | null
+        }
+        changedAt: string
+      }>
+      shared: Array<{
+        account: string
+        usedBy: Array<{
+          kind: "agent" | "workflow"
+          package: string
+          id: string
+        }>
+      }>
+      missing: Array<{
+        kind: "agent" | "workflow"
+        package: string
+        id: string
+        title: string
+        connections: Array<string>
+      }>
+    }
+  }
+  /** Says who answers for an agent or a workflow, until which day, and which connections it may use. It holds from the next call on. */
+  'identities.put': {
+    params: {
+      area: string
+      kind: "agent" | "workflow"
+      package: string
+      id: string
+    }
+    query: undefined
+    body: {
+      sponsor: string
+      until: string
+      connections: Record<string, string>
+    }
+    answer: {
+      shared: Array<{
+        account: string
+        usedBy: Array<{
+          kind: "agent" | "workflow"
+          package: string
+          id: string
+        }>
+      }>
+    }
+  }
+  /** From now on the agent or the workflow may use no connection. What is out at a system comes to its end. */
+  'identities.remove': {
+    params: {
+      area: string
+      kind: "agent" | "workflow"
+      package: string
+      id: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
   /** The installed releases, the newest first, with the number of their open runs, and the space that all of them take. */
   'releases.list': {
     params: {
@@ -2136,6 +2217,9 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'access_keys.list': { method: 'GET', path: '/api/v1/areas/{area}/access-keys', roles: ['administrator', 'auditor'] },
   'access_keys.create': { method: 'POST', path: '/api/v1/areas/{area}/access-keys', roles: ['administrator'] },
   'access_keys.revoke': { method: 'DELETE', path: '/api/v1/areas/{area}/access-keys/{key}', roles: ['administrator'] },
+  'identities.list': { method: 'GET', path: '/api/v1/areas/{area}/identities', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'identities.put': { method: 'PUT', path: '/api/v1/areas/{area}/identities/{kind}/{package}/{id}', roles: ['administrator'] },
+  'identities.remove': { method: 'DELETE', path: '/api/v1/areas/{area}/identities/{kind}/{package}/{id}', roles: ['administrator'] },
   'releases.list': { method: 'GET', path: '/api/v1/areas/{area}/releases', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'releases.install': { method: 'POST', path: '/api/v1/areas/{area}/releases', roles: ['operator'], file: 'application/gzip' },
   'releases.get': { method: 'GET', path: '/api/v1/areas/{area}/releases/{release}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },

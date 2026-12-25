@@ -30,6 +30,7 @@ export interface RouteFixture {
 }
 
 const at = (path: string) => async () => ({ path })
+const lastDay = ({ runtime }: Program) => new Date(runtime.clock.now().getTime() + 30 * 86_400_000).toISOString().slice(0, 10)
 const EVERY_ROLE: readonly Role[] = ['builder', 'approver', 'operator', 'auditor', 'administrator']
 /** An approval that waits for `approver`: these can do so, and those two read everything. */
 const ASKED: readonly Role[] = ['approver', 'operator', 'auditor']
@@ -79,6 +80,24 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     keys: false,
     status: 204,
     request: async (program) => ({ path: `/api/v1/areas/finance/access-keys/${(await addKey(program, 'finance', 'operator')).id}` }),
+  },
+  'identities.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/identities') },
+  'identities.put': {
+    who: ['administrator'],
+    keys: false,
+    status: 200,
+    request: async (program) => ({ path: `/api/v1/areas/finance/identities/agent/refund/${crypto.randomUUID()}`, body: { sponsor: (await addPerson(program, 'sponsor', { finance: ['operator'] })).id, until: lastDay(program), connections: {} } }),
+  },
+  'identities.remove': {
+    who: ['administrator'],
+    keys: false,
+    status: 204,
+    request: async (program) => {
+      const key = { kind: 'agent', package: 'refund', id: crypto.randomUUID() } as const
+      const { id: sponsor } = await addPerson(program, 'sponsor', { finance: ['operator'] })
+      await program.runtime.identities.put('finance', { ...key, sponsor, until: lastDay(program), connections: {} }, { kind: 'person', id: 'mia' })
+      return { path: `/api/v1/areas/finance/identities/agent/refund/${key.id}` }
+    },
   },
   'releases.list': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/releases?package=refund&limit=2') },
   'releases.get': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await installedRelease(program)}` }) },

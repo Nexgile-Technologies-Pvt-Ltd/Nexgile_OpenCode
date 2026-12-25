@@ -14,6 +14,7 @@ import { PostgresLedger } from '../../ledger/index.ts'
 import { StoredRunRecord, verifyRecord } from '../../record/index.ts'
 import { RunsWorld } from '../../runs/__tests__/world.ts'
 import { openStore, putConnection, type Store } from '../../store/index.ts'
+import { openConnections } from '../../store/testing/index.ts'
 import { ScriptedModel } from '../../testing/index.ts'
 import { type NewStop, type StoppedBy, StoredStops } from '../index.ts'
 
@@ -34,6 +35,7 @@ beforeAll(async () => {
   await store.inArea('finance', tx => putConnection(tx, { name: 'ledgerly', kind: 'http', settings: { url: business.urls.ledgerly, sign_in: { header: 'X-Api-Key' }, at_once: 50 }, secret: 'ledgerly', by: 'otto', at: new Date() }))
   connectors = connectorsOf({ store, secretOf: async () => DEV_LEDGERLY.apiKeys.clerk })
   pkg = paysBack()
+  await openConnections(store, 'finance', pkg)
   gateway = gatewayWith(store, record, stops)
   w.outside.gateway = gateway
 }, 60_000)

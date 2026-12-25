@@ -4,6 +4,7 @@ import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/c
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Gateway } from '@nexgile/agent-runtime/gateway'
 import type { PostgresLedger } from '@nexgile/agent-runtime/ledger'
+import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -45,6 +46,8 @@ export interface Runtime {
   readonly stops: StoredStops
   /** Sets a stop and takes it away. */
   readonly switches: StopSwitches
+  /** Who acts in each area, who answers for them, and which connections they may use. */
+  readonly identities: Identities
   /** What is installed: for people who install and activate, and for everything that needs the package of a run. */
   readonly releases: StoredReleases
   /** The way to the outside, with the company's proxy and certificates: for every call that leaves the program. */

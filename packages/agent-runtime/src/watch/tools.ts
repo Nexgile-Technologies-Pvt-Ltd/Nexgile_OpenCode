@@ -12,7 +12,7 @@ import type { Clock, JsonObject } from '../contracts/index.ts'
 import { namesOf, whoOf } from '../people/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addTrouble, type AreaTx, claimToolLook, confirmToolChange, endToolChange, endToolLook, getPersonInArea, listConfirmedTools, listEntryStates, listOpenToolChanges, putToolChange, putToolVersion, setEntryState, type Store,
+  addTrouble, type AreaTx, claimToolLook, confirmToolChange, endToolChange, endToolLook, getPersonInArea, listConfirmedTools, listEntryStates, namesOfAccount, listOpenToolChanges, putToolChange, putToolVersion, setEntryState, type Store,
   type ToolChangeKind, touchEntries,
 } from '../store/index.ts'
 
@@ -149,10 +149,14 @@ export class ToolWatch {
     return result
   }
 
-  /** A call has met another tool than the pinned one: what the connector saw is noted at once, and not up to an hour later. */
+  /**
+   * A call has met another tool than the pinned one: what the connector saw is noted at once, and not up to an hour later. The connection is
+   * the one of the area that was called. The package may know it by another name.
+   */
   async sawAtCall(areaId: string, connection: string, tool: string, seen: readonly SeenTool[]): Promise<void> {
-    const uses = (await this.deps.packagesOf(areaId)).flatMap(toolUsesOf).filter((use) => use.connection === connection && use.tool === tool)
-    if (uses.length > 0) await this.note(areaId, uses, seen, false)
+    const names = new Set([connection, ...(await this.deps.store.inArea(areaId, (tx) => namesOfAccount(tx, connection), 'tools.names'))])
+    const uses = (await this.deps.packagesOf(areaId)).flatMap(toolUsesOf).filter((use) => names.has(use.connection) && use.tool === tool)
+    for (const same of Map.groupBy(uses, (use) => use.connection).values()) await this.note(areaId, same, seen, false)
   }
 
   /** Brings what was seen together with the entries that use it. The answer is how many of them have changed since the last time. */

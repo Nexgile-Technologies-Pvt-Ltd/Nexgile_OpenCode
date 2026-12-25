@@ -4,9 +4,12 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { Json, JsonObject } from '../../../contracts/index.ts'
-import type { SystemFault } from '../../../testing/index.ts'
-import { NEWER, OLDER } from '../settings.ts'
+import type { Json, JsonObject } from '../contracts/index.ts'
+import type { SystemFault } from './connector-tests.ts'
+
+/** The two versions of the protocol, written here once more: a mistake in the program must not be one here too. */
+const NEWER = '2026-07-28'
+const OLDER = '2025-11-25'
 
 export interface MadeUpTool extends JsonObject {
   name: string

@@ -3,7 +3,7 @@ import { readTool } from '@nexgile/agent-spec/mcp'
 import type { JsonObject, ToolCall } from '../../../contracts/index.ts'
 import { createMcpConnector, type McpConnection, type McpConnector, type McpConnectorOptions } from '../index.ts'
 import { NEWER, OLDER } from '../settings.ts'
-import { MadeUpServer, type Given, type MadeUpTool, type ServerOptions } from './made-up-server.ts'
+import { MadeUpServer, type Given, type MadeUpTool, type ServerOptions } from '../../../testing/made-up-mcp-server.ts'
 
 export const TOKEN = 'made-up-token-7Qx2'
 export const BOTH = [NEWER, OLDER] as const

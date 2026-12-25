@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { RunScope, ToolCall } from '@nexgile/agent-runtime/contracts'
 import { sealSecret } from '@nexgile/agent-runtime/secrets'
 import { getSecret, listConnections, listSecrets, putConnection, putSecret, type AreaTx } from '@nexgile/agent-runtime/store'
-import { addTestRun } from '@nexgile/agent-runtime/store/testing'
+import { addTestRun, openConnections } from '@nexgile/agent-runtime/store/testing'
 import { madeUpVault } from '@nexgile/agent-runtime/testing'
 import { DEV_LEDGERLY, startFakeBusiness, type FakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { createConnectors } from '../connectors-part.ts'
@@ -166,6 +166,7 @@ test('the gateway books a refund of the example package in Ledgerly once, howeve
   })
   const runId = await addTestRun(runtime.store, 'finance', { releaseId })
   const [run] = (await t.owner`select r.case_id as "caseId", l.digest as "releaseDigest" from runs r join releases l on l.id = r.release_id and l.area_id = r.area_id where r.id = ${runId}`) as Array<Pick<RunScope, 'caseId' | 'releaseDigest'>>
+  await openConnections(runtime.store, 'finance', (await runtime.releases.load('finance', run!.releaseDigest))!)
   const book = (requestKey: string) => gateway.act({ scope: { areaId: 'finance', runId, ...run! }, requestKey, tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId: 'inv-1001', amount: '120.00', reason: 'broken' }, agentId: null, forPerson: null, observationIds: [] })
   const first = await book('book')
   expect(first).toMatchObject({ kind: 'done', output: { id: expect.any(String) } })

@@ -1,7 +1,7 @@
 /** The watch over tools with the real connector, made-up MCP servers of both versions and the Runtime's own tables. */
 import { SQL } from 'bun'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { MadeUpTool } from '../../connectors/mcp/__tests__/made-up-server.ts'
+import type { MadeUpTool } from '../../testing/made-up-mcp-server.ts'
 import { BOTH, RECORD_SCHEMA } from '../../connectors/mcp/__tests__/world.ts'
 import type { ToolCall, ToolOutcome } from '../../contracts/index.ts'
 import { StoredFacts } from '../../gateway/index.ts'

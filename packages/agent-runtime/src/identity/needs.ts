@@ -1,0 +1,38 @@
+/** Which connections the agents and workflows of a package use, so that an administrator sees who still has no access. */
+import { type AgentPackage, toolOf, walkSteps } from '@nexgile/agent-spec/schema'
+import type { IdentityKey, IdentityRow } from '../store/index.ts'
+
+export interface AccessNeed extends IdentityKey {
+  title: string
+  /** By the names of the package. */
+  connections: string[]
+}
+
+/** Each agent, and each workflow with a step that calls a system itself. Who uses no system is not here. */
+export function needsOf(pkg: AgentPackage): AccessNeed[] {
+  const name = pkg.manifest.name
+  const connectionOf = (kind: string, id: string): string[] => {
+    const tool = kind === 'read' ? pkg.reads[id] : kind === 'action' ? pkg.actions[id] : undefined
+    // whoever acts has to look at what became of it, with this access or with that of somebody else in the package
+    return tool ? [tool.connection] : []
+  }
+  const needs = Object.values(pkg.agents).map(({ id, title, tools }): AccessNeed => ({ kind: 'agent', package: name, id, title, connections: tools.map(toolOf).flatMap((ref) => connectionOf(ref.kind, ref.id)) }))
+  for (const workflow of Object.values(pkg.workflows)) {
+    const connections: string[] = []
+    walkSteps(workflow, (step) => {
+      if (step.kind === 'read') connections.push(...connectionOf('read', step.read))
+      if (step.kind === 'action') connections.push(...connectionOf('action', step.action))
+    })
+    needs.push({ kind: 'workflow', package: name, id: workflow.id, title: workflow.title, connections })
+  }
+  return needs.map((need) => ({ ...need, connections: [...new Set(need.connections)].sort() })).filter(({ connections }) => connections.length > 0)
+}
+
+/** What is left of the needs of these packages: those that have no identity, or one without a connection that they use. */
+export function missingFor(packages: readonly AgentPackage[], identities: ReadonlyArray<IdentityKey & Pick<IdentityRow, 'connections'>>): AccessNeed[] {
+  const has = new Map(identities.map(({ kind, package: pkg, id, connections }) => [JSON.stringify([kind, pkg, id]), connections]))
+  return packages.flatMap(needsOf).flatMap((need) => {
+    const connections = need.connections.filter((name) => !Object.hasOwn(has.get(JSON.stringify([need.kind, need.package, need.id])) ?? {}, name))
+    return connections.length === 0 ? [] : [{ ...need, connections }]
+  })
+}

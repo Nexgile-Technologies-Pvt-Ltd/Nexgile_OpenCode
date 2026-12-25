@@ -301,6 +301,24 @@ describe('keys', () => {
 })
 
 describe('open', () => {
+  test('knows the packages that runs use now: the active one first, then each with an open run, and none that cannot be read', async () => {
+    await connect()
+    const versions = async (options?: { active: boolean }) => (await releases.inUse(area, options)).map(({ manifest }) => manifest.version)
+    expect(await versions()).toEqual([])
+    const all = []
+    for (const version of ['1.0.0', '1.1.0', '1.2.0', '1.3.0']) all.push((await installed(await testRelease(key, { version }))).release)
+    const [old, active, unused, broken] = all
+    await releases.activate({ areaId: area, releaseId: active!.id, ...by })
+    expect(await versions()).toEqual(['1.1.0'])
+    const runId = await addTestRun(t.store, area, { releaseId: old!.id })
+    await addTestRun(t.store, area, { releaseId: broken!.id })
+    await Bun.file(`${t.folder}/${area}/releases/${broken!.id}/${broken!.archive.digest}`).delete()
+    expect([await versions(), await versions({ active: true })]).toEqual([['1.1.0', '1.0.0'], ['1.1.0']])
+    await sql`update runs set state = 'done', ended_at = now() where id = ${runId}`
+    expect(await versions()).toEqual(['1.1.0'])
+    expect(unused!.version).toBe('1.2.0')
+  })
+
   test('checks what lies in the object store and in the database each time that a process opens it', async () => {
     const { release } = await installed(await testRelease(key))
     const fresh = () => releasesWith([key.trust])

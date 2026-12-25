@@ -76,6 +76,7 @@ interface Ids {
 
 /** The other rows of `sales` have these ids. */
 const PERSON = 'person-of-sales'
+const AGENT = { kind: 'agent', package: 'refunds', id: 'refund-agent' } as const
 const TROUBLE: store.NewTrouble = { code: 'model.gone', about: { connection: 'main', model: 'm' }, message: 'x', at }
 const COUNT: store.EventCount = { name: 'nexgile.runs.finished', labels: { 'nexgile.result': 'done' }, value: 1, times: 1, buckets: null }
 const NEW_EVENT = { at, type: 'run.started', v: 1, actor: { kind: 'system' }, releaseDigest: 'x', digest: 'a'.repeat(64) } as const
@@ -190,6 +191,14 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listConfirmedTools: { call: (tx) => store.listConfirmedTools(tx, 'service-desk'), answer: [] },
   claimToolLook: { call: (tx) => store.claimToolLook(tx, 'service-desk', new Date('2030-01-01'), at), answer: true },
   endToolLook: { call: (tx) => store.endToolLook(tx, 'service-desk', { ok: false, at }), answer: 1 },
+  // identities.ts: the same agent is another one in another area
+  putIdentity: { call: (tx) => store.putIdentity(tx, { ...AGENT, sponsor: PERSON, until: '2027-01-31', connections: { 'service-desk': 'other' }, by: 'p', at }), answer: undefined },
+  deleteIdentity: { call: (tx) => store.deleteIdentity(tx, AGENT), answer: false },
+  listIdentities: { call: (tx) => store.listIdentities(tx), answer: [] },
+  listAccounts: { call: (tx) => store.listAccounts(tx, 'refunds'), answer: [] },
+  namesOfAccount: { call: (tx) => store.namesOfAccount(tx, 'desk-of-agent'), answer: [] },
+  noteSponsorGone: { call: (tx) => store.noteSponsorGone(tx, AGENT, at), answer: false },
+  claimEndNotice: { call: (tx) => store.claimEndNotice(tx, { ...AGENT, until: '2027-06-30' }), answer: false },
   // stops.ts
   addStop: { call: (tx, ids) => store.addStop(tx, { id: 'mine', covers: 'run', target: ids.runId, form: 'end', reason: 'r', by: 'p', at }), answer: undefined },
   lockStops: { call: (tx) => store.lockStops(tx), answer: undefined },
@@ -309,6 +318,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   wasReleaseActive: { call: (tx, ids) => store.wasReleaseActive(tx, ids.releaseId), answer: false },
   releaseForNewRun: { call: (tx) => store.releaseForNewRun(tx, 'refunds'), answer: { kind: 'none' } },
   releaseSpace: { call: (tx) => store.releaseSpace(tx), answer: { releases: 0, bytes: 0 } },
+  listReleasesInUse: { call: (tx) => store.listReleasesInUse(tx), answer: [] },
   listReleases: { call: (tx) => store.listReleases(tx), answer: [] },
   signReleaseAgain: { call: (tx, ids) => store.signReleaseAgain(tx, ids.releaseId, { signer: 's', signedAt: at, statement: {}, archive: { digest: store.sha256('y'), size: 1 }, keyIds: [] }), answer: false },
   deactivateRelease: { call: (tx, ids) => store.deactivateRelease(tx, ids.releaseId), answer: false },
@@ -401,6 +411,7 @@ beforeAll(async () => {
     await store.putToolChange(tx, toolChange('refund', 'changed'))
     await store.confirmToolChange(tx, { package: 'refunds', entry: 'refund', seenDigest: TOOL.new, by: 'p', at })
     await store.endToolLook(tx, 'service-desk', { ok: false, at })
+    await store.putIdentity(tx, { ...AGENT, sponsor: PERSON, until: '2027-06-30', connections: { 'service-desk': 'desk-of-agent' }, by: 'p', at })
     await store.addStop(tx, { id: 'stop-of-sales', covers: 'tool', target: 'book-refund', form: 'pause', reason: 'r', by: 'p', at })
     await store.addStop(tx, { id: 'over', covers: 'area', form: 'pause', reason: 'r', by: 'p', at })
     await store.putStoppedRun(tx, { runId, step: 'book', stopId: 'over', at })
@@ -465,7 +476,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null where id = 'finance'`
-      for (const table of ['studio_days', 'event_counts', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['studio_days', 'identities', 'event_counts', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -484,7 +495,7 @@ describe('no function reaches a row of another area', () => {
       expect((await store.findAttempt(tx, 'book-refund', 'key of sales'))?.id).toBe(ids.attemptId)
       expect(await store.listAttempts(tx, { list: 'loud' })).toHaveLength(1)
       expect((await store.getCounter(tx, 'counter of sales'))?.reserved).toBe('5')
-      const lists = [store.listRunEvents(tx, ids.runId), store.listAreaEvents(tx), store.listConnections(tx), store.listObservations(tx, ids.runId), store.listEntryStates(tx, 'refunds'), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx), store.rolesOf(tx, PERSON)]
+      const lists = [store.listRunEvents(tx, ids.runId), store.listAreaEvents(tx), store.listConnections(tx), store.listObservations(tx, ids.runId), store.listEntryStates(tx, 'refunds'), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent')]
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
       expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx)].map((list) => list.length)).toEqual([2, 1])
       expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(2)

@@ -3,7 +3,7 @@
  * at each call. What an area no longer names is taken out again.
  */
 import { z } from 'zod'
-import { connectorsOf, type Connectors } from '@nexgile/agent-runtime/connectors'
+import { connectorsOf, type Connectors, type ConnectorsParts } from '@nexgile/agent-runtime/connectors'
 import { HttpSettingsSchema } from '@nexgile/agent-runtime/connectors/http'
 import { McpSettingsSchema } from '@nexgile/agent-runtime/connectors/mcp'
 import { SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql'
@@ -105,7 +105,7 @@ export function createSecrets({ settings, store, network, env, clock, log }: Bas
 }
 
 /** One for the whole program: the limits of a system and its access tokens hold for all runs together. */
-export async function createConnectors({ settings, store, network, secrets, log }: Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets }): Promise<Connectors> {
+export async function createConnectors({ settings, store, network, secrets, log, toolChanged }: Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets } & Pick<ConnectorsParts, 'toolChanged'>): Promise<Connectors> {
   // like the key of a model, a secret that is not there stops one connection and not the program. A key service is not asked: it may be slow
   for (const { id, connections } of settings.areas) {
     for (const { name, secret: place } of connections) {
@@ -118,5 +118,5 @@ export async function createConnectors({ settings, store, network, secrets, log 
       }
     }
   }
-  return connectorsOf({ store, fetch: network.fetch, secretOf: (areaId, name) => secrets.read(areaId, name) })
+  return connectorsOf({ store, toolChanged, fetch: network.fetch, secretOf: (areaId, name) => secrets.read(areaId, name) })
 }

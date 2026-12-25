@@ -10,6 +10,7 @@ import { inputDigest, PostgresLedger } from '../../ledger/index.ts'
 import { peopleWorld, type PeopleWorld } from '../../people/__tests__/world.ts'
 import { StoredRunRecord } from '../../record/index.ts'
 import { getRun } from '../../store/index.ts'
+import { openConnections } from '../../store/testing/index.ts'
 import { attemptEvents, Gateway, type GatewayOptions, type GatewayParts, StoredFacts } from '../index.ts'
 import { refundsPackage } from './package.ts'
 
@@ -207,6 +208,7 @@ export async function gatewayWorld(): Promise<GatewayWorld> {
     facts: watched('facts', {
       run: (area: string, run: string) => stored.run(area, run),
       person: (area: string, person: string) => stored.person(area, person),
+      accounts: (...args: Parameters<StoredFacts['accounts']>) => stored.accounts(...args),
       notUsable: (...args: Parameters<StoredFacts['notUsable']>) => stored.notUsable(...args),
       digestsOf: async (scope: RunScope, ids: readonly string[]) => ids.map((id) => observations.digestOf(scope, id)),
     }),
@@ -217,10 +219,11 @@ export async function gatewayWorld(): Promise<GatewayWorld> {
     approvals: watched('approvals', people.approvals),
     ledger: watched('ledger', ledger),
     record: watched('record', record),
-    connectors: { of: async (_, name) => (name === 'ledgerly' || name === 'own-access' ? watched('system', finance) : null) },
+    connectors: { of: async (_, name) => (/^(ledgerly|own-access)/.test(name) ? watched('system', finance) : null) },
     clock,
     log: deps.log,
   }
+  await openConnections(t.store, 'finance', world.package)
   world.restart()
   return world
 }

@@ -1,7 +1,7 @@
 /** Only the tool that was approved is called, and nothing that a server says changes what is allowed. */
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
-import type { MadeUpTool } from './made-up-server.ts'
+import type { MadeUpTool } from '../../../testing/made-up-mcp-server.ts'
 import { ADD, BOTH, GET, openWorld, TOKEN, type World, type WorldOptions } from './world.ts'
 
 const worlds: World[] = []

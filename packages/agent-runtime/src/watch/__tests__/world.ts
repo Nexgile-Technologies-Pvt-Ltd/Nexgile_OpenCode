@@ -2,7 +2,7 @@
 import { readTool } from '@nexgile/agent-spec/mcp'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { openWorld, type World } from '../../connectors/mcp/__tests__/world.ts'
-import type { MadeUpTool, ServerOptions } from '../../connectors/mcp/__tests__/made-up-server.ts'
+import type { MadeUpTool, ServerOptions } from '../../testing/made-up-mcp-server.ts'
 import { createMcpConnector, type McpConnector } from '../../connectors/mcp/index.ts'
 import { ManualClock } from '../../testing/index.ts'
 import { confirmedToolDigests, getOpenToolChange, listOpenToolChanges } from '../../store/index.ts'

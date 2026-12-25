@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
-import type { Asked } from './made-up-server.ts'
+import type { Asked } from '../../../testing/made-up-mcp-server.ts'
 import { ADD, BOTH, GET, openWorld, type World, type WorldOptions } from './world.ts'
 
 const worlds: World[] = []

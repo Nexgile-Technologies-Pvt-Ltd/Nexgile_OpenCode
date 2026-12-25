@@ -4,6 +4,7 @@ import { accessKeyRoutes } from './access-keys.ts'
 import { apiFileRoute } from './api-file.ts'
 import { decisionRoutes } from './decision.ts'
 import { healthRoutes } from './health.ts'
+import { identityRoutes } from './identities.ts'
 import { inboxRoutes } from './inbox.ts'
 import { meRoutes } from './me.ts'
 import { peopleRoutes } from './people.ts'
@@ -24,6 +25,7 @@ export const ROUTES: readonly Route[] = [
   ...meRoutes,
   ...peopleRoutes,
   ...accessKeyRoutes,
+  ...identityRoutes,
   ...releaseRoutes,
   ...runTroubleRoutes,
   ...troubleRoutes,
