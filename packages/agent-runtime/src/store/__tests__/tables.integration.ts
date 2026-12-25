@@ -298,7 +298,29 @@ describe('connections, observations, entries and stops', () => {
     expect(await inFinance((tx) => store.forgetObservation(tx, 'o-1', at(32)))).toBe(true)
     expect(await inFinance((tx) => store.forgetObservation(tx, 'o-1', at(33)))).toBe(false)
     expect((await inFinance((tx) => store.overdueObservations(tx, at(31))))).toEqual([])
-    expect(await inFinance((tx) => store.getObservations(tx, ['o-1', 'gone']))).toEqual([{ ...seen(1), deletedAt: at(32) }])
+    expect(await inFinance((tx) => store.getObservations(tx, runId, ['o-1', 'gone']))).toEqual([{ ...seen(1), deletedAt: at(32) }])
+    expect(await inFinance((tx) => store.getObservations(tx, runId, []))).toEqual([])
+  })
+
+  test('an observation is found from every run that belongs together with the one that read it, and from no other', async () => {
+    const first = await addTestRun(t.store, 'finance', { releaseId })
+    const caseId = (await inFinance((tx) => store.getRun(tx, first)))!.caseId
+    const add = async (id: string, parentRunId?: string) => {
+      await inFinance((tx) => store.addRun(tx, { id, caseId, releaseId, package: 'refunds', workflow: 'refund', ...(parentRunId && { parentRunId }), state: 'running', startedBy: { kind: 'workflow', id: 'refund' }, input: { inline: {} }, at: at(1) }))
+      return id
+    }
+    const [left, right, deep] = [await add('left', first), await add('right', first), await add('deep', 'left')]
+    // of the same case, and it was started by nobody of them
+    const stranger = await add('stranger')
+    const seen = (of: string) => ({ id: `seen by ${of}`, runId: of, tool: { kind: 'read' as const, id: 'get-invoice' }, input: {}, forPerson: null, at: at(1), version: null, digest: digest(1), kept: { digest: digest(2), size: 7, keyId: null, until: at(30) } })
+    const family = [first, left, right, deep]
+    for (const of of [...family, stranger]) await inFinance((tx) => store.addObservation(tx, seen(of)))
+    const ids = [...family, stranger].map((of) => seen(of).id)
+    for (const from of family) expect((await inFinance((tx) => store.getObservations(tx, from, ids))).map((one) => one.runId).sort()).toEqual([...family].sort())
+    expect((await inFinance((tx) => store.getObservations(tx, stranger, ids))).map((one) => one.runId)).toEqual([stranger])
+    // only those that have read one of them, and always the run itself
+    expect(await inFinance((tx) => store.runsThatRead(tx, deep, [seen(right).id, seen(stranger).id]))).toEqual([deep, right].sort())
+    expect(await inFinance((tx) => store.runsThatRead(tx, 'nobody', ids))).toEqual([])
   })
 
   test('an entry that changed again is not confirmed with the old text', async () => {

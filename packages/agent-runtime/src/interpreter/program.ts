@@ -47,7 +47,7 @@ export async function runWorkflow(ctx: DurableContext, start: RunStart, services
     // A step that failed has written the end of the run already. Of a canceled run nothing can be written in here: `cancelRun` does it
     if (RunCanceled.is(error) || (StepFailed.is(error) && error.step !== '@check')) throw error
     const problem = StepFailed.is(error) ? problemOf(error) : { code: 'internal', message: 'Something went wrong in the Runtime itself. An operator finds the reason at the failed runs.' }
-    await finish(ctx, start, services, { result: 'failed', output: null, problem })
+    await finish(ctx, start, services, { result: 'failed', output: null, problem, observationIds: [] })
     throw error
   }
 }

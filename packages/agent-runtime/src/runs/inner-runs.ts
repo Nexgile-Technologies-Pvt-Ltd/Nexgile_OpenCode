@@ -1,6 +1,6 @@
 /** Runs that a step of another run starts: each has a row, a record and an id of its own, in the case and on the release of its parent. */
-import type { Clock, DurableEngine, Json, JsonObject } from '../contracts/index.ts'
-import { CannotRun, cancelRun, checkedWorkflow, type InnerRuns, type InterpreterServices, PROGRAM, type Releases, type RunResult, type RunStart } from '../interpreter/index.ts'
+import type { Clock, DurableEngine, Json } from '../contracts/index.ts'
+import { CannotRun, cancelRun, checkedWorkflow, type InnerRuns, type InterpreterServices, PROGRAM, type Releases, type RunStart } from '../interpreter/index.ts'
 import { addRun, FINAL_RUN_STATES, getRun, holdRun, listOpenInnerRuns, type RunState, sha256, type Store } from '../store/index.ts'
 import { RunIsOver, type StoredJournal } from './journal.ts'
 
@@ -24,7 +24,7 @@ export function innerRunId(parentRunId: string, key: string): string {
 export class StoredInnerRuns implements InnerRuns {
   constructor(private readonly options: InnerRunsOptions) {}
 
-  async start({ parent, key, workflow, input }: { parent: RunStart; key: string; workflow: string; input: JsonObject }): Promise<string> {
+  async start({ parent, key, workflow, input, rests }: Parameters<InnerRuns['start']>[0]): Promise<string> {
     const { store, clock, engine } = this.options
     const { scope } = parent
     const { areaId } = scope
@@ -32,7 +32,7 @@ export class StoredInnerRuns implements InnerRuns {
     const runId = innerRunId(parentRunId, key)
     const at = clock.now()
     const start: RunStart = {
-      ...parent, scope: { ...scope, runId }, workflow, input, content: null, startedBy: { kind: 'workflow', id: parent.workflow }, startedAt: at.toISOString(), level: parent.level + 1, parentRunId,
+      ...parent, scope: { ...scope, runId }, workflow, input, rests, content: null, startedBy: { kind: 'workflow', id: parent.workflow }, startedAt: at.toISOString(), level: parent.level + 1, parentRunId,
     }
     const kept = await store.keep(areaId, `runs/${runId}`, input)
     const deadlineMs = await this.deadlineOf(start)
@@ -55,7 +55,7 @@ export class StoredInnerRuns implements InnerRuns {
     return runId
   }
 
-  resultOf(areaId: string, runId: string): Promise<RunResult | null> {
+  resultOf(areaId: string, runId: string): ReturnType<InnerRuns['resultOf']> {
     return this.options.journal.resultOf(areaId, runId)
   }
 

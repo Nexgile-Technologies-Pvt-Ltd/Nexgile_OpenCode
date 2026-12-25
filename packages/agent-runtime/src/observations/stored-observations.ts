@@ -51,12 +51,11 @@ export class StoredObservations implements Observations {
 
   async compare({ scope, observationIds, about, countsOf, readAgain }: Parameters<Observations['compare']>[0]): Promise<Comparison> {
     const { store, keys } = this.options
-    const [rows, key] = await store.inArea(scope.areaId, async (tx) => [await getObservations(tx, observationIds), await readCaseKey(keys, tx, scope)] as const, 'observations.compare')
-    const own = rows.filter(({ runId }) => runId === scope.runId)
-    const lost = [...new Set(observationIds)].filter((id) => !own.some((row) => row.id === id))
+    const [rows, key] = await store.inArea(scope.areaId, async (tx) => [await getObservations(tx, scope.runId, observationIds), await readCaseKey(keys, tx, scope)] as const, 'observations.compare')
+    const lost = [...new Set(observationIds)].filter((id) => !rows.some((row) => row.id === id))
     if (lost.length > 0) return { kind: 'changed', changes: lost.map((observationId) => ({ observationId, record: null, field: null, isGone: true })) }
 
-    const counted = own.map((row) => ({ row, observation: asObservation(scope, row) })).map((one) => ({ ...one, counts: countsOf(one.observation) })).filter(({ counts }) => counts.length > 0)
+    const counted = rows.map((row) => ({ row, observation: asObservation(scope, row) })).map((one) => ({ ...one, counts: countsOf(one.observation) })).filter(({ counts }) => counts.length > 0)
     const seen = await eachOf(counted, async ({ row, ...one }): Promise<Seen> => ({ ...one, answer: await this.answerOf(row, scope.areaId, key) }))
     const rests = await eachOf(whatCounts(seen, about), async (rest) => {
       const { observation } = rest.seen

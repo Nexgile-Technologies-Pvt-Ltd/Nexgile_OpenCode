@@ -138,7 +138,7 @@ class StoredDoorRuns implements DoorRuns {
     if (!run) return
     await approvals.withdraw(areaId, runId, result === 'done' ? 'The agent has closed the case.' : 'The time of the case was over.')
     const problem = result === 'overdue' ? { code: 'overdue', message: 'The time of the case was over before its agent closed it.' } : null
-    await journal.runEnds({ areaId, runId, caseId: run.caseId, releaseDigest: run.releaseDigest }, { result, output: null, problem, retries: 0 })
+    await journal.runEnds({ areaId, runId, caseId: run.caseId, releaseDigest: run.releaseDigest }, { result, output: null, problem, observationIds: [], retries: 0 })
   }
 
   private async toRun(scope: RunScope, run: DoorRunRow): Promise<DoorRun> {

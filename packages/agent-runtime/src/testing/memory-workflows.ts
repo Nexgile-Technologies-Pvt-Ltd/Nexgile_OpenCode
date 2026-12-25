@@ -157,13 +157,16 @@ export class MemoryWorkflows {
 
   private innerRuns(): InnerRuns {
     return {
-      start: async ({ parent, key, workflow, input }) => {
+      start: async ({ parent, key, workflow, input, rests }) => {
         const runId = `${parent.scope.runId}>${key}`
-        const start: RunStart = { ...parent, scope: { ...parent.scope, runId }, workflow, input, content: null, startedBy: { kind: 'workflow', id: parent.workflow }, startedAt: this.clock.now().toISOString(), level: parent.level + 1, parentRunId: parent.scope.runId }
+        const start: RunStart = { ...parent, scope: { ...parent.scope, runId }, workflow, input, rests, content: null, startedBy: { kind: 'workflow', id: parent.workflow }, startedAt: this.clock.now().toISOString(), level: parent.level + 1, parentRunId: parent.scope.runId }
         await this.engine.start({ runId, program: PROGRAM, input: start as unknown as Json })
         return runId
       },
-      resultOf: async (_areaId, runId) => this.journal.runs.get(runId)?.result ?? null,
+      resultOf: async (_areaId, runId) => {
+        const run = this.journal.runs.get(runId)
+        return run?.result ? { ...run.result, observationIds: run.observationIds } : null
+      },
       cancelAll: async (_areaId, parentRunId, reason) => {
         for (const [runId, run] of this.journal.runs) if (run.start.parentRunId === parentRunId && !run.result) await this.cancel(runId, reason)
       },

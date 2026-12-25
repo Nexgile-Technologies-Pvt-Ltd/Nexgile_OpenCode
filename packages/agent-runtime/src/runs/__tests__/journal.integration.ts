@@ -35,7 +35,7 @@ const begin = () => w.journal.runBegins({ scope, workflow: 'flow', startedBy: { 
 const name = (key: string, retries = 0): StepName => ({ key, id: key.split('/')[0]!, kind: 'read', retries })
 const stepBegins = (key: string, input: Json = null, retries = 0) => w.journal.stepBegins(scope, { ...name(key, retries), input })
 const ending = (key: string, more: Partial<StepEnding> = {}): StepEnding => ({ ...name(key), result: 'done', output: null, problem: null, observationIds: [], costUsd: '0', ...more })
-const runEnding = (more: Partial<RunEnding> = {}): RunEnding => ({ result: 'done', output: null, problem: null, retries: 0, ...more })
+const runEnding = (more: Partial<RunEnding> = {}): RunEnding => ({ result: 'done', output: null, problem: null, observationIds: [], retries: 0, ...more })
 const types = async () => (await w.events(scope.runId)).map(event => ('step' in event ? `${event.type} ${event.step}` : event.type))
 const state = async () => (await w.row(scope.runId)).state
 
@@ -49,12 +49,12 @@ test('each call twice writes once, and the first end of a step counts', async ()
   const second = await w.journal.stepEnds(scope, ending('look', { result: 'failed', output: { from: 'second' }, problem: { code: 'x', message: 'x' }, observationIds: ['o-2'], costUsd: '0.5' }))
   expect(first).toEqual({ output: { from: 'first' }, observationIds: ['o-1'] })
   expect(second).toEqual(first)
-  expect(await w.journal.runEnds(scope, runEnding({ output: { it: 'is done' } }))).toEqual({ result: 'done', output: { it: 'is done' }, problem: null })
-  expect(await w.journal.runEnds(scope, runEnding({ result: 'failed', problem: { code: 'x', message: 'x' } }))).toEqual({ result: 'done', output: { it: 'is done' }, problem: null })
+  expect(await w.journal.runEnds(scope, runEnding({ output: { it: 'is done' }, observationIds: ['o-1', 'of-another-run'] }))).toEqual({ result: 'done', output: { it: 'is done' }, problem: null })
+  expect(await w.journal.runEnds(scope, runEnding({ result: 'failed', problem: { code: 'x', message: 'x' } }))).toMatchObject({ result: 'done', output: { it: 'is done' }, problem: null })
   expect(await types()).toEqual(['run.started', 'step.started look', 'step.finished look', 'run.finished'])
   expect((await w.steps(scope.runId)).map(({ key, state, costUsd }) => ({ key, state, cost: Number(costUsd) }))).toEqual([{ key: 'look', state: 'done', cost: 0.5 }])
   expect(Number((await w.row(scope.runId)).costUsd)).toBe(0.5)
-  expect(await w.journal.resultOf('finance', scope.runId)).toEqual({ result: 'done', output: { it: 'is done' }, problem: null })
+  expect(await w.journal.resultOf('finance', scope.runId)).toEqual({ result: 'done', output: { it: 'is done' }, problem: null, observationIds: ['o-1', 'of-another-run'] })
 })
 
 test('a large result that was written before a stop comes back whole from the second end', async () => {
@@ -84,7 +84,7 @@ test('after the end of the run nothing begins, waits or ends any more, and it is
   expect(await w.journal.runIsCanceled('finance', scope.runId, 'Late.')).toBe(false)
   expect(await types()).toEqual(before)
   expect(await w.sql`select * from event_waits where run_id = ${scope.runId}`).toHaveLength(0)
-  expect(await w.journal.resultOf('finance', scope.runId)).toEqual({ result: 'failed', output: null, problem: { code: 'refused', message: 'No.', details: { step: 'open' } } })
+  expect(await w.journal.resultOf('finance', scope.runId)).toEqual({ result: 'failed', output: null, problem: { code: 'refused', message: 'No.', details: { step: 'open' } }, observationIds: [] })
 })
 
 test('a cancel ends every open step, and no step that is over', async () => {
@@ -100,7 +100,7 @@ test('a cancel ends every open step, and no step that is over', async () => {
   expect(await w.journal.stepEnds(scope, ending('at-work', { output: 'late' }))).toEqual({ output: null, observationIds: [] })
   expect((await types()).slice(-3).sort()).toEqual(['run.finished', 'step.finished at-work', 'step.finished waits'])
   expect((await types()).at(-1)).toBe('run.finished')
-  expect(await w.journal.resultOf('finance', scope.runId)).toEqual({ result: 'canceled', output: null, problem: { code: 'canceled', message: 'The customer has called.' } })
+  expect(await w.journal.resultOf('finance', scope.runId)).toEqual({ result: 'canceled', output: null, problem: { code: 'canceled', message: 'The customer has called.' }, observationIds: [] })
 })
 
 test('a run that never began is canceled too', async () => {
@@ -202,7 +202,7 @@ test('the same step starts the same inner run once, on the release and in the ca
     scope: { areaId: 'finance', runId: parentId, caseId, releaseDigest }, workflow: 'flow', startedBy: { kind: 'person' as const, id: 'mia' }, forPerson: 'mia', input: {}, content: null,
     startedAt: w.clock.now().toISOString(), level: 2, parentRunId: null,
   }
-  const start = () => w.inner.start({ parent, key: 'more/1', workflow: 'flow', input: { a: 1 } })
+  const start = () => w.inner.start({ parent, key: 'more/1', workflow: 'flow', input: { a: 1 }, rests: { input: ['o-1'], because: [] } })
   const [one, two] = await Promise.all([start(), start()])
   expect(one).toBe(innerRunId(parentId, 'more/1'))
   expect(two).toBe(one!)

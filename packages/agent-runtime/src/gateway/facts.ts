@@ -71,8 +71,8 @@ export class StoredFacts implements GatewayFacts {
 
   async digestsOf({ areaId, runId }: RunScope, ids: readonly string[]): Promise<Array<string | null>> {
     if (ids.length === 0) return []
-    const seen = await this.store.inArea(areaId, (tx) => getObservations(tx, ids), 'gateway.observations')
-    return ids.map((id) => seen.find((one) => one.id === id && one.runId === runId)?.digest ?? null)
+    const seen = await this.store.inArea(areaId, (tx) => getObservations(tx, runId, ids), 'gateway.observations')
+    return ids.map((id) => seen.find((one) => one.id === id)?.digest ?? null)
   }
 }
 

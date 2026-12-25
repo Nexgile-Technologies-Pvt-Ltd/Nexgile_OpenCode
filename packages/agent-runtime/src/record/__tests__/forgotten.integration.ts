@@ -96,7 +96,7 @@ async function fullCase(): Promise<{ scope: RunScope; canceled: string; digests:
   const step = { key: 'decide', id: 'decide', kind: 'agent', retries: 0 } as const
   await journal().stepBegins(scope, { ...step, input: { customer: ADA } })
   await journal().stepEnds(scope, { ...step, result: 'failed', output: null, problem: { code: 'rejected', message: `${ADA} asked twice`, details: { step: 'decide', customer: ADA } }, observationIds: [seen.receipt], costUsd: '0' })
-  await journal().runEnds(scope, { result: 'failed', output: null, problem: { code: 'rejected', message: `The order of ${ADA} cannot be paid`, details: { step: 'decide', customer: ADA } }, retries: 0 })
+  await journal().runEnds(scope, { result: 'failed', output: null, problem: { code: 'rejected', message: `The order of ${ADA} cannot be paid`, details: { step: 'decide', customer: ADA } }, observationIds: [], retries: 0 })
 
   // a second run of the case, which a person cancels while a step is open
   const { releaseId } = (await store.inArea('finance', (tx) => getRun(tx, scope.runId)))!
@@ -107,7 +107,7 @@ async function fullCase(): Promise<{ scope: RunScope; canceled: string; digests:
   return { scope, canceled, digests: digestsOf(TELEPHONE, scope, '600.00') }
 }
 
-const end = (scope: RunScope) => journal().runEnds(scope, { result: 'done', output: null, problem: null, retries: 0 })
+const end = (scope: RunScope) => journal().runEnds(scope, { result: 'done', output: null, problem: null, observationIds: [], retries: 0 })
 const forget = ({ caseId }: RunScope) => deletePersonalData({ store: w.people.t.store, clock: w.people.clock, keys: w.keys, engine: { forget: async () => true } }, 'finance', caseId, by)
 async function endAndForget(scopes: RunScope[]): Promise<void> {
   for (const scope of scopes) {

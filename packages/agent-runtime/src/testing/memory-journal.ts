@@ -7,6 +7,8 @@ export interface MemoryRun {
   start: RunStart
   state: 'running' | RunResult['result']
   result: RunResult | null
+  /** What the output rests on. */
+  observationIds: string[]
 }
 export interface MemoryStep extends StepName {
   runId: string
@@ -24,7 +26,7 @@ export class MemoryJournal implements Journal {
   constructor(private readonly record: MemoryRecord) {}
 
   async runBegins(start: RunStart): Promise<void> {
-    if (!this.runs.has(start.scope.runId)) this.runs.set(start.scope.runId, { start: structuredClone(start), state: 'running', result: null })
+    if (!this.runs.has(start.scope.runId)) this.runs.set(start.scope.runId, { start: structuredClone(start), state: 'running', result: null, observationIds: [] })
     const { scope, workflow, startedBy, input } = start
     await this.record.append({ scope, eventKey: 'run.started', actor: actorOf(startedBy), event: { type: 'run.started', v: 1, workflow, startedBy, input } })
   }
@@ -33,11 +35,11 @@ export class MemoryJournal implements Journal {
     Object.assign(this.runs.get(scope.runId)!, { state: 'running', result: null })
   }
 
-  async runEnds(scope: RunScope, { result, output, problem, retries }: RunEnding): Promise<RunResult> {
+  async runEnds(scope: RunScope, { result, output, problem, observationIds, retries }: RunEnding): Promise<RunResult> {
     const run = this.runs.get(scope.runId)!
     if (run.result) return run.result
     await this.record.append({ scope, eventKey: `run.finished:${retries}`, actor: this.workflow(run), event: { type: 'run.finished', v: 2, result, output, problem: recordedProblem(problem), costUsd: this.costOf(scope.runId) } })
-    Object.assign(run, { state: result, result: { result, output, problem } })
+    Object.assign(run, { state: result, result: { result, output, problem }, observationIds })
     return run.result!
   }
 

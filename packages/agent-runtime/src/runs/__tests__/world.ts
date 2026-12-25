@@ -154,7 +154,8 @@ export class RunsWorld {
   /** Until the engine says that the run is over. Then its end stands in the database. */
   async over(runId: string): Promise<RunResult> {
     await this.until(async () => (await this.engine.result(runId)) !== null, `the end of ${runId}`)
-    return (await this.journal.resultOf('finance', runId))!
+    const { observationIds, ...result } = (await this.journal.resultOf('finance', runId))!
+    return result
   }
 
   async until(is: () => Promise<boolean> | boolean, what = 'something'): Promise<void> {

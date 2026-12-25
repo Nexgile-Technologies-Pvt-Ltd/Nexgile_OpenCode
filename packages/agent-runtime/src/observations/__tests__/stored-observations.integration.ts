@@ -26,7 +26,7 @@ function compare(scope: RunScope, ids: string[], now: Record<string, Json>, inpu
     readAgain: async (seen) => (Object.hasOwn(now, String(seen.input.invoiceId)) ? { output: now[String(seen.input.invoiceId)]!, version: '"9"' } : null),
   })
 }
-const rowOf = async (scope: RunScope, id: string) => (await w.t.store.inArea(scope.areaId, (tx) => getObservations(tx, [id])))[0]!
+const rowOf = async (scope: RunScope, id: string) => (await w.t.store.inArea(scope.areaId, (tx) => getObservations(tx, scope.runId, [id])))[0]!
 /** Where the bytes of an observation lie, as the page of the guide says. */
 const objectOf = async (scope: RunScope, id: string) => `${scope.areaId}/runs/${scope.runId}/observations/${id}/${(await rowOf(scope, id)).kept.digest}`
 const NO_VERSION: Comparison = { kind: 'same', version: null, versionOf: [] }

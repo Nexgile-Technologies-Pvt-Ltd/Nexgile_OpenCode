@@ -21,7 +21,7 @@ import type { CheckedWorkflow, Part } from './checked.ts'
 import { doStep } from './kinds.ts'
 import { nextSteps, type Standing, stopThatCounts } from './next.ts'
 import { StepProblem } from './problems.ts'
-import { type InterpreterServices, runSignal, type RunResult, type RunStart, type StepName } from './services.ts'
+import { type InterpreterServices, type RunEnding, runSignal, type RunResult, type RunStart, type StepName } from './services.ts'
 import {
   asFailed, type Back, broughtBy, type Done, type Failed, forget, type Frame, hasActed, InsideFailed, isLoop, ITEM, layAside, leftOut, type ListEnd, newStretch, OVERDUE, type Overdue, type Read, readersOf, type StepEnd,
   putBack, takeUp, together, type Tries, type Work,
@@ -60,13 +60,17 @@ export class WorkflowRun {
   async all(): Promise<RunOutcome> {
     const { workflow, deadlineMs } = this.checked
     const deadline = new Date(Date.parse(this.start.startedAt) + deadlineMs)
-    const frame: Frame = { loops: [], steps: {}, rests: new Map(), because: [], deadline, stretch: newStretch(workflow.steps) }
+    const frame: Frame = { loops: [], steps: {}, rests: new Map(), because: this.start.rests?.because ?? [], deadline, stretch: newStretch(workflow.steps) }
     let end = await this.stretch(frame)
     let output: Json = null
+    let observationIds: string[] = []
     if (end.kind === 'finished' || (end.kind === 'ended' && end.state === 'done')) {
       const given = this.value(this.checked.output(), frame)
       if ('problem' in given) end = await this.failing('@output', given.problem)
-      else output = given.value
+      else {
+        output = given.value
+        observationIds = together(given.rests)
+      }
     }
     if (end.kind === 'overdue') {
       await this.durable('@overdue', async () => {
@@ -81,7 +85,7 @@ export class WorkflowRun {
       if (after.kind === 'ended') last = after
     }
     const result = end.kind === 'overdue' ? 'overdue' : end.kind === 'failed' || (end.kind === 'ended' && end.state === 'failed') ? 'failed' : 'done'
-    await finish(this.ctx, this.start, this.services, { result, output, problem: problemOfRun(end) })
+    await finish(this.ctx, this.start, this.services, { result, output, problem: problemOfRun(end), observationIds })
     // The engine offers this step to an operator, who can let it go again
     if (end.kind === 'failed') throw end.cause
     return { result, end: last && { step: last.step, result: last.result, message: last.message } }
@@ -458,8 +462,8 @@ export class WorkflowRun {
     return { input: this.start.input, steps, run: this.run, ...(index !== undefined && { item, index }) }
   }
 
-  private restsOf(part: Pick<Part, 'steps' | 'item'>, frame: Frame): string[] {
-    return together(frame.because, ...part.steps.map(id => frame.rests.get(id) ?? []), (part.item && frame.rests.get(ITEM)) || [])
+  private restsOf(part: Pick<Part, 'steps' | 'item' | 'input'>, frame: Frame): string[] {
+    return together(frame.because, ...part.steps.map(id => frame.rests.get(id) ?? []), (part.item && frame.rests.get(ITEM)) || [], (part.input && this.start.rests?.input) || [])
   }
 
   expression(step: Step, frame: Frame, ...path: Array<string | number>): Read<Json> & { type?: string } {
@@ -512,7 +516,7 @@ function problemOfRun(end: ListEnd): Problem | null {
 }
 
 /** The last durable step of a run: how it ended, for the record, for the rows and for the run that started it. */
-export async function finish(ctx: DurableContext, start: RunStart, services: InterpreterServices, ending: Omit<RunResult, 'result'> & { result: 'done' | 'failed' | 'overdue' }): Promise<void> {
+export async function finish(ctx: DurableContext, start: RunStart, services: InterpreterServices, ending: Omit<RunEnding, 'retries'>): Promise<void> {
   const { scope, parentRunId } = start
   await ctx.step(
     '@end',

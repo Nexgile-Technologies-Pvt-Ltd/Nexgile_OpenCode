@@ -179,6 +179,23 @@ describe('an approval of such a run', () => {
   })
 })
 
+test('an approval that rests on what a run of its own has read: whoever may see it reads it there, and the others read whose access it was', async () => {
+  const parent = await recordedRun(program, { release, isOver: false, events: [started] })
+  const child = await runForIvan({ parentRunId: parent })
+  const stranger = await runForIvan()
+  const id = await askApproval(program, { run: parent, role: 'finance-lead', requestKey: 'book/family', observationIds: [`mail-${child}`, `mail-${stranger}`] })
+  const seenBy = async (caller: TestCaller) => (await get(`/approvals/${id}`, caller)).body.seen.map(({ receipt, values, forPerson }: { receipt: string; values: string; forPerson: string | null }) => `${receipt === `mail-${child}` ? 'child' : 'stranger'} ${forPerson} ${values}`)
+  for (const caller of [who['finance-lead'], who.operator]) {
+    expect(await seenBy(caller)).toEqual(['child Ivan other_person', 'stranger null not_here'])
+    expect(await wholeOf([`/approvals/${id}`, `/approvals/${id}/steps`], caller)).not.toContain(MAIL)
+  }
+  for (const caller of [who.auditor, who.ivan]) expect(await seenBy(caller)).toEqual(['child Ivan shown', 'stranger null not_here'])
+  // and what is different now of it
+  program.runtime.gateway.lookAgain = async () => ({ kind: 'changed', changes: [{ observationId: `mail-${child}`, record: MAIL, field: 'text', isGone: false, before: MAIL, now: 'x' }] })
+  expect((await get(`/approvals/${id}/now`, who['finance-lead'])).body.changes).toEqual([{ receipt: `mail-${child}`, record: null, field: null, isGone: false, values: 'other_person' }])
+  expect((await get(`/approvals/${id}/now`, who.auditor)).body.changes).toMatchObject([{ values: 'shown', before: MAIL }])
+})
+
 test('what is different now of such data: that something is, and neither the record nor the values', async () => {
   const run = await runForIvan()
   const id = await askApproval(program, { run, role: 'finance-lead', requestKey: 'book/now', observationIds: [`mail-${run}`, `invoice-${run}`] })

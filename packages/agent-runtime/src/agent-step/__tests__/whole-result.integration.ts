@@ -32,7 +32,7 @@ test('a result of 2 MB is shortened for the model, and the observation that the 
   expect(told.text).toContain(`The full text is kept as observation ${observationIds[0]}.`)
   expect([told.text.includes('FIRST'), told.text.includes('MIDDLE'), told.text.includes('LAST')]).toEqual([true, false, true])
 
-  const [kept] = await w.people.t.store.inArea(scope.areaId, (tx) => getObservations(tx, observationIds))
+  const [kept] = await w.people.t.store.inArea(scope.areaId, (tx) => getObservations(tx, scope.runId, observationIds))
   expect(kept!.kept.size).toBeGreaterThan(2 * 1024 * 1024)
   // one word is another one that the model never saw. Only the whole text can say in which field
   const observations = w.parts.observations as StoredObservations

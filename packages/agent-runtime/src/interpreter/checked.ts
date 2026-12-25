@@ -21,6 +21,8 @@ export interface Part<Form extends CheckedPlace['form'] = CheckedPlace['form']> 
   steps: readonly string[]
   /** Whether it reads the item of the `each` around it. */
   item: boolean
+  /** Whether it reads the input of the run. */
+  input: boolean
 }
 
 export class CheckedWorkflow {
@@ -50,7 +52,7 @@ export class CheckedWorkflow {
       const { checked, errors, references } = checkPlace(place)
       if (!checked) throw new CannotRun(`${file}, ${keyOf(place.path)}: ${errors[0]?.message ?? 'this cannot be read'}`)
       const steps = references.flatMap(({ reference }) => (reference.root === 'steps' ? [reference.step] : []))
-      this.parts.set(keyOf(place.path), { ...checked, steps: [...new Set(steps)], item: references.some(({ reference }) => reference.root === 'item') })
+      this.parts.set(keyOf(place.path), { ...checked, steps: [...new Set(steps)], item: references.some(({ reference }) => reference.root === 'item'), input: references.some(({ reference }) => reference.root === 'input') })
     }
   }
 

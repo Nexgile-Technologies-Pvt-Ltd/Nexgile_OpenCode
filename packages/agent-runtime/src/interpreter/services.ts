@@ -34,6 +34,8 @@ export interface RunStart {
   level: number
   /** The run whose step started this one, or null. It hears how this one ended, by the signal `runSignal(runId)`. */
   parentRunId: string | null
+  /** What the runs above this one have read and this one rests on. Missing: nothing. */
+  rests?: RestsAbove
   /** The budgets of the runs above this one. Its agents take from them too. */
   budgets?: readonly HeldBudget[]
 }
@@ -98,6 +100,14 @@ export interface Functions {
   call(call: FunctionCall, signal: AbortSignal): Promise<FunctionResult>
 }
 
+/** Observations of other runs: a run that another one starts rests on what that one has read. */
+export interface RestsAbove {
+  /** What its input rests on. */
+  input: string[]
+  /** What the conditions rest on for which it was started at all. */
+  because: string[]
+}
+
 /** How a run ended, for the run that started it. */
 export type RunResult = { result: 'done' | 'failed' | 'canceled' | 'overdue'; output: Json; problem: Problem | null }
 
@@ -107,9 +117,9 @@ export interface InnerRuns {
    * Starts a run with the release and the case of its parent. The same parent and `key` give the same run, however it stands. When it ends,
    * the parent gets the signal `runSignal(runId)`.
    */
-  start(input: { parent: RunStart; key: string; workflow: string; input: JsonObject }): Promise<string>
-  /** How it ended, or null while it is open. */
-  resultOf(areaId: string, runId: string): Promise<RunResult | null>
+  start(input: { parent: RunStart; key: string; workflow: string; input: JsonObject; rests: RestsAbove }): Promise<string>
+  /** How it ended, and the observations that its output rests on: its own, and those of the runs that belong together with it. Null: it is open. */
+  resultOf(areaId: string, runId: string): Promise<(RunResult & { observationIds: string[] }) | null>
   /** Cancels all open runs that this run started, and what they started. */
   cancelAll(areaId: string, parentRunId: string, reason: string): Promise<void>
 }
@@ -145,6 +155,8 @@ export interface RunEnding {
   result: 'done' | 'failed' | 'overdue'
   output: Json
   problem: Problem | null
+  /** What the output rests on. */
+  observationIds: string[]
   retries: number
 }
 

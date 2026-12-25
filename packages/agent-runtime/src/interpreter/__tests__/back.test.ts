@@ -349,6 +349,84 @@ describe('what the run has changed already', () => {
   })
 })
 
+describe('runs that belong together', () => {
+  const own = (id: string, workflow: string, more = '') => `{ id: ${id}, title: ${id}, kind: workflow, workflow: ${workflow}${more} }`
+  const lines = (...steps: string[]) => steps.map(step => `- ${step}`).join('\n')
+  const GIVES = (id: string) => `output: { amount: "${FROM(id)}" }`
+  const start = async (shop: Shop, ...files: Array<[path: string, text: string]>) => {
+    const workflows = new MemoryWorkflows(packageWith(...files), { gateway: shop.gateway })
+    return { workflows, run: await workflows.run('flow') }
+  }
+  const actionsOf = (shop: Shop) => shop.gateway.requests.filter(({ tool }) => tool.kind === 'action').map(({ scope, observationIds }) => [scope.runId, observationIds])
+
+  for (const [what, files] of Object.entries({
+    'a run of its own': [workflowFile('inner', lines(read('invoice', 'A')), GIVES('invoice'))],
+    'a run that a run of its own started': [workflowFile('inner', lines(own('deeper', 'innermost')), GIVES('deeper')), workflowFile('innermost', lines(read('invoice', 'A')), GIVES('invoice'))],
+  }))
+    test(`the data was read by ${what}: it is looked at again before the action, and that run is done once more`, async () => {
+      const shop = new Shop([amount('A', '35.00')])
+      const { workflows, run } = await start(shop, workflowFile('flow', lines(read('other', 'B'), own('look', 'inner'), book('refund', FROM('look')))), ...files)
+      expect(run).toMatchObject({ result: 'done' })
+      expect(shop.booked).toEqual([{ invoiceId: 'A', amount: '35.00' }])
+      expect(ends(workflows)).toEqual(['other done', 'look done', 'refund canceled data_changed', 'look/back-1 done', 'refund/back-1 done'])
+      // the record of the first run says what the values of the other one rest on
+      expect(workflows.record.of(RUN, 'step.finished').map(({ observationIds }) => observationIds)).toEqual([['observation-1'], ['observation-2'], [], ['observation-3'], ['observation-3']])
+    })
+
+  test('what that run has read and not put into its output does not count', async () => {
+    const shop = new Shop([amount('A', '35.00')])
+    const { run } = await start(shop, workflowFile('flow', lines(own('look', 'inner'), book('refund', FROM('look'), 'C'))), workflowFile('inner', lines(read('invoice', 'A'), read('other', 'B')), GIVES('other')))
+    expect(run).toMatchObject({ result: 'done' })
+    expect(actionsOf(shop)).toEqual([[RUN, ['observation-2']]])
+  })
+
+  const inner = workflowFile('inner', lines(book('refund', '${input.amount}')))
+  for (const [what, files] of Object.entries({
+    'the run that it starts': [inner],
+    'a run that this one starts': [workflowFile('middle', lines(own('deeper', 'inner', ', with: { amount: "${input.amount}" }'))), inner],
+  }))
+    test(`the data was read before by the first run, and ${what} acts with it: nothing is done with the old data, and a person decides`, async () => {
+      const shop = new Shop([amount('A', '35.00')])
+      const pay = own('pay', files.length === 1 ? 'inner' : 'middle', `, with: { amount: "${FROM('invoice')}" }`)
+      const { workflows, run } = await start(shop, workflowFile('flow', lines(read('invoice', 'A'), read('other', 'B'), pay)), ...files)
+      expect(run).toMatchObject({ result: 'failed', problem: { code: 'run_failed', message: expect.stringContaining('What the decision rests on has changed since it was read.') } })
+      expect(shop.booked).toEqual([])
+      expect(actionsOf(shop)).toEqual([[`${RUN}>pay${files.length === 1 ? '' : '>deeper'}`, ['observation-1']]])
+      expect(ends(workflows)).toEqual(['invoice done', 'other done', 'pay failed run_failed'])
+    })
+
+  test('it acts with it when nothing has changed', async () => {
+    const shop = new Shop([])
+    const { run } = await start(shop, workflowFile('flow', lines(read('invoice', 'A'), own('pay', 'inner', `, with: { amount: "${FROM('invoice')}" }`))), inner)
+    expect(run).toMatchObject({ result: 'done' })
+    expect(shop.booked).toEqual([{ invoiceId: 'A', amount: '40.00' }])
+  })
+
+  test('an action of that run that uses nothing of the input is not held up by it', async () => {
+    const shop = new Shop([amount('A', '35.00')])
+    const { run } = await start(shop, workflowFile('flow', lines(read('invoice', 'A'), own('pay', 'inner', `, with: { amount: "${FROM('invoice')}" }`))), workflowFile('inner', lines(book('refund', '1.00'))))
+    expect(run).toMatchObject({ result: 'done' })
+    expect(actionsOf(shop)).toEqual([[`${RUN}>pay`, []]])
+    expect(shop.booked).toEqual([{ invoiceId: 'A', amount: '1.00' }])
+  })
+
+  test('the condition for which a run is started at all counts for each action in it, and no other data of the first run does', async () => {
+    const shop = new Shop([invoices => (invoices.A!.status = 'open')])
+    const files = [workflowFile('flow', lines(read('invoice', 'A'), read('other', 'B'), own('pay', 'inner', `, when: "\${steps.invoice.output.status} == 'paid'"`))), workflowFile('inner', lines(book('refund', '1.00')))]
+    const { run } = await start(shop, ...files)
+    expect(run).toMatchObject({ result: 'failed', problem: { code: 'run_failed' } })
+    expect(actionsOf(shop)).toEqual([[`${RUN}>pay`, ['observation-1']]])
+    expect(shop.booked).toEqual([])
+  })
+
+  test('a run that has changed something itself is not done again without a person', async () => {
+    const shop = new Shop([null, amount('A', '35.00')])
+    const { run } = await start(shop, workflowFile('flow', lines(own('look', 'inner'), book('refund', FROM('look')))), workflowFile('inner', lines(read('invoice', 'A'), book('first', '1.00', 'B')), GIVES('invoice')))
+    expect(run).toMatchObject({ result: 'failed', problem: { code: 'data_changed', message: expect.stringContaining('(look)') } })
+    expect(shop.booked).toEqual([{ invoiceId: 'B', amount: '1.00' }])
+  })
+})
+
 describe('loops and steps after a failure', () => {
   const LIST = { list: ['A', 'B', 'C'] }
 

@@ -54,8 +54,11 @@ A person decides, and the step fails with `data_changed`, so that its `on_failur
 - The same action has sent the run back twice already, and the data has changed once more.
 - The run has changed something outside with the old data since it was read, or because of it: an action, an agent that did one, or a run of a workflow that can do one. Going back could mean that the case says one thing and the business system another. This also happens when the first action changes the very record that the second one rests on. Read the record again between the two.
 - The data was read outside of the loop in which the action stands. An item or a round goes back to its own steps only, as do the steps of an `on_failure`.
+- The data was read by the run that started this one. The action stands in a run of its own, which cannot go back into the other one: it fails with `data_changed`, and the step that started it with `run_failed`.
 
 When an operator lets the failed step go again, the run goes back in the first two cases, and may do so twice more.
+
+When a run of its own has read the data and this run acts with its output, the step of kind `workflow` is the one that is done once more: it starts a new run. When something in that run can act, a person decides first.
 
 ## The time of a run
 

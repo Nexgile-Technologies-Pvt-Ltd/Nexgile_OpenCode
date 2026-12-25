@@ -22,6 +22,19 @@ source: { kind: service, ref: ledgerly, place: suppliers }
 owner: role:finance-head
 valid: { from: 2026-01-01, until: null }
 `
+const ofItsOwn = (id: string, steps: string, more = ''): Record<string, string> => ({
+  [`workflows/${id}.yaml`]: `id: ${id}
+title: ${id}
+time_zone: Europe/Berlin
+case: { key: "\${input.supplierId}", keep: 30d }
+triggers: [{ id: start-${id}, kind: manual }]
+input: { type: object, properties: { supplierId: { type: string }, days: { type: integer } }, required: [supplierId, days] }
+steps:
+  - ${steps}
+deadline: 1d
+${more}
+`,
+})
 /** What the example has beside its refunds here: suppliers, of which Ledgerly tells the version. */
 const SUPPLIERS = {
   'ontology/objects/supplier.yaml': `id: supplier
@@ -65,7 +78,7 @@ limit: { max: none, reason: It moves no money. }
 approval: { when: never, reason: Purchasing changes it back in Ledgerly. }
 depends_on: [paymentTermsDays, status]
 ${ENTRY}`,
-  'policies/suppliers.cedar': ['terms', 'terms-if-active', 'terms-twice'].flatMap((workflow) => ['change-terms', 'get-supplier'].map((action) => `permit (principal == Workflow::"${workflow}", action == Action::"${action}", resource);\n`)).join(''),
+  'policies/suppliers.cedar': ['terms', 'terms-if-active', 'terms-twice', 'look-at-supplier', 'terms-by-others', 'change-it'].flatMap((workflow) => ['change-terms', 'get-supplier'].map((action) => `permit (principal == Workflow::"${workflow}", action == Action::"${action}", resource);\n`)).join(''),
   'workflows/terms-twice.yaml': `id: terms-twice
 title: Change twice when a supplier is paid
 time_zone: Europe/Berlin
@@ -79,6 +92,15 @@ steps:
   - { id: second, title: Change the days again, kind: action, action: change-terms, when: "\${steps.supplier.output.status} == 'active'", with: { supplierId: "\${input.supplierId}", days: "\${input.days}" }, on_failure: { steps: [{ id: tell-second, title: Tell purchasing, kind: ask, to: role:finance-head, question: The days were not changed. What happens now?, form: [{ id: note, label: What happens now?, kind: text, required: true, max_length: 1000 }], deadline: 48h, stand_in: role:finance-lead }], then: stop } }
 deadline: 1d
 `,
+  // runs that belong together, two deep in each direction: the one that reads is not the one that writes
+  ...ofItsOwn('look-at-supplier', '{ id: supplier, title: Look at the supplier, kind: read, read: get-supplier, with: { supplierId: "${input.supplierId}" } }', 'output: { status: "${steps.supplier.output.status}" }'),
+  ...ofItsOwn('look-deeper', '{ id: deeper, title: Look, kind: workflow, workflow: look-at-supplier, with: { supplierId: "${input.supplierId}", days: "${input.days}" } }', 'output: { status: "${steps.deeper.output.status}" }'),
+  ...ofItsOwn('terms-by-others', `{ id: look, title: Look, kind: workflow, workflow: look-deeper, with: { supplierId: "\${input.supplierId}", days: "\${input.days}" } }
+  - { id: change, title: Change the days, kind: action, action: change-terms, on_failure: stop, when: "\${steps.look.output.status} == 'active'", with: { supplierId: "\${input.supplierId}", days: "\${input.days}" } }`),
+  ...ofItsOwn('change-it', '{ id: change, title: Change the days, kind: action, action: change-terms, on_failure: stop, with: { supplierId: "${input.supplierId}", days: "${input.days}" } }'),
+  ...ofItsOwn('change-deeper', '{ id: deeper, title: Change, kind: workflow, workflow: change-it, with: { supplierId: "${input.supplierId}", days: "${input.days}" } }'),
+  ...ofItsOwn('terms-for-others', `{ id: look, title: Look, kind: workflow, workflow: look-at-supplier, with: { supplierId: "\${input.supplierId}", days: "\${input.days}" } }
+  - { id: change, title: Change, kind: workflow, workflow: change-deeper, when: "\${steps.look.output.status} == 'active'", with: { supplierId: "\${input.supplierId}", days: "\${input.days}" } }`),
   'workflows/terms-if-active.yaml': `id: terms-if-active
 title: Change when an active supplier is paid
 time_zone: Europe/Berlin
@@ -409,6 +431,38 @@ describe('a whole run that meets an overlap goes back to the step that read', ()
       await recordIsWhole(runId)
       beforeRead = null
     }
+  })
+
+  /** The runs that a run started, and those that they started. */
+  const insideOf = async (runId: string): Promise<string[]> => {
+    const inside = ((await t.owner`select id from runs where parent_run_id = ${runId} order by created_at, id`) as Array<{ id: string }>).map(({ id }) => id)
+    return (await Promise.all(inside.map(async (id) => [id, ...(await insideOf(id))]))).flat()
+  }
+
+  test('a run of its own has read it, two runs deep: it is looked at again before the write, and these runs are done once more', async () => {
+    const { id } = await newSupplier()
+    beforeRead = async (time) => time === 2 && supplier(id, { paymentTermsDays: 14 })
+    const runId = await start(id, 'terms-by-others')
+    await comesTo(runId, 'done')
+    expect(await endsOf(runId)).toEqual(['look done', 'change canceled data_changed', 'look/back-1 done', 'change/back-1 done'])
+    expect(calls.map(({ method }) => method)).toEqual(['GET', 'GET', 'GET', 'GET', 'PATCH', 'GET'])
+    expect(state().suppliers.find((one) => one.id === id)).toMatchObject({ paymentTermsDays: 60 })
+    const inside = await insideOf(runId)
+    expect(inside).toHaveLength(4)
+    for (const one of [runId, ...inside]) await recordIsWhole(one)
+  })
+
+  test('the run that acts stands two runs deep, and was started for something that has changed since: nothing is written, and the record says why', async () => {
+    const { id } = await newSupplier()
+    beforeRead = async (time) => time === 2 && supplier(id, { status: 'blocked' })
+    const runId = await start(id, 'terms-for-others')
+    await comesTo(runId, 'failed')
+    expect(await endsOf(runId)).toEqual(['look done', 'change failed run_failed'])
+    expect(calls.map(({ method }) => method)).toEqual(['GET', 'GET'])
+    expect(state().suppliers.find((one) => one.id === id)).toMatchObject({ paymentTermsDays: 30 })
+    const inside = await insideOf(runId)
+    expect(await Promise.all(inside.map(endsOf))).toEqual([['supplier done'], ['deeper failed run_failed'], ['change failed data_changed']])
+    for (const one of [runId, ...inside]) await recordIsWhole(one)
   })
 
   test('somebody blocks the supplier: with what is there now the run decides otherwise, and writes nothing', async () => {

@@ -287,11 +287,11 @@ describe('a cancel', () => {
     Object.defineProperty(slow, 'options', {
       value: { store: w.t.store, clock: w.clock, journal: w.journal, releases: start.releases, approvals: w.approvals, engine: { start: async (input: never) => (await w.cancel(runId), engine.start(input)), cancel: engine.cancel.bind(engine), signal: engine.signal.bind(engine), status: engine.status.bind(engine) } },
     })
-    const late = await slow.start({ parent, key: 'late', workflow: 'inner', input: {} })
+    const late = await slow.start({ parent, key: 'late', workflow: 'inner', input: {}, rests: { input: [], because: [] } })
     expect((await w.row(late)).state).toBe('canceled')
     expect(await w.engine.status(late)).toBe('canceled')
     // And after it
-    expect(w.inner.start({ parent, key: 'later', workflow: 'inner', input: {} })).rejects.toBeInstanceOf(RunIsOver)
+    expect(w.inner.start({ parent, key: 'later', workflow: 'inner', input: {}, rests: { input: [], because: [] } })).rejects.toBeInstanceOf(RunIsOver)
   }, 30_000)
 })
 

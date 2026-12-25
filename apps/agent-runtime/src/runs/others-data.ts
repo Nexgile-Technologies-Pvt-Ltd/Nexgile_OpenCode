@@ -20,7 +20,7 @@ export interface Reader {
 export interface OthersData {
   /** There is something that the reader may not see. */
   isThere: boolean
-  /** The receipts of what this run has read. */
+  /** The receipts of what this run has read, and of what the runs have read that belong together with it. */
   receipts: ReadonlySet<string>
   isIn(event: RunEvent): boolean
 }
@@ -37,9 +37,10 @@ export async function othersDataOf(runtime: Runtime, area: string, runId: string
   const own = all.filter(({ tool }) => !isOfTheApplication(pack, tool.id))
   if (own.length === 0) return NOTHING
 
-  const receipts = new Set(own.filter((one) => one.runId === runId).map(({ id }) => id))
-  // a workflow gives its values to the ones that it starts and takes theirs, and no step says which of them rest on what the other run has read
-  const isShared = own.length > receipts.size
+  const receipts = new Set(own.map(({ id }) => id))
+  // a workflow gives its values to the ones that it starts and takes theirs. Runs from before #1463 do not say which of them rest on what the
+  // other run has read, so everything counts
+  const isShared = own.some((one) => one.runId !== runId)
   // a rule whose step is not over yet does not say on what it rests either
   const free = isShared ? new Set<string>() : await store.inArea(area, (tx) => rulesWithout(tx, runId, [...receipts]), 'runs.others_data')
   return {

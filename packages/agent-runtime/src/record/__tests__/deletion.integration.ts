@@ -195,6 +195,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'runs.started_by_kind': 'a word of ours',
   'runs.started_by': 'who did something is what the record is for',
   'runs.cleanup_due': 'a word of ours',
+  'runs.output_rests': 'numbers of observations, whose own rows are emptied',
   'run_steps.key': 'the names of steps, of the package',
   'run_steps.step': 'as the key',
   'run_steps.kind': 'a word of ours',

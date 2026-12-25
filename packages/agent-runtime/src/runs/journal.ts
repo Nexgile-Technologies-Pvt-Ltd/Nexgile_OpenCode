@@ -6,10 +6,10 @@
  * the run is over. A step that is done again after a stop of the process writes nothing new: what is there counts.
  */
 import { type Actor, type Clock, type Json, type JsonObject, type Problem, recordedProblem, type RunEvent, type RunScope } from '../contracts/index.ts'
-import type { Journal, RunEnding, RunResult, RunStart, StepEnding, StepName } from '../interpreter/index.ts'
+import type { InnerRuns, Journal, RunEnding, RunResult, RunStart, StepEnding, StepName } from '../interpreter/index.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import {
-  type AreaTx, deleteEventWaits, deleteStoppedRuns, endStep, FINAL_RUN_STATES, getRun, getRunEvent, type HeldRun, holdRun, type Kept, listOpenSteps, listSteps, moveRun, moveStep, type RunError, type RunState, settleRunState, startStep,
+  type AreaTx, deleteEventWaits, deleteStoppedRuns, endStep, FINAL_RUN_STATES, getRun, getRunEvent, type HeldRun, holdRun, type Kept, listOpenSteps, listSteps, moveRun, moveStep, restsOfRun, type RunError, type RunState, settleRunState, startStep,
   type Store,
 } from '../store/index.ts'
 
@@ -48,12 +48,12 @@ export class StoredJournal implements Journal {
     })
   }
 
-  async runEnds(scope: RunScope, { result, output, problem, retries }: RunEnding): Promise<RunResult> {
+  async runEnds(scope: RunScope, { result, output, problem, observationIds, retries }: RunEnding): Promise<RunResult> {
     const kept = await this.keep(scope, output)
     const isFirst = await this.inArea(scope.areaId, 'end', async tx => {
       const run = await this.hold(tx, scope.runId)
       if (isOver(run.state)) return false
-      await moveRun(tx, scope.runId, { from: OPEN, to: result, at: this.now(), ...(result === 'done' && { output: kept }), ...(problem && { error: errorOf(problem) }) })
+      await moveRun(tx, scope.runId, { from: OPEN, to: result, at: this.now(), ...(result === 'done' && { output: kept, observationIds }), ...(problem && { error: errorOf(problem) }) })
       await this.waitsNoMore(tx, scope.runId)
       await this.tell(tx, scope, `run.finished:${retries}`, workflowOf(run), { type: 'run.finished', v: 2, result, output, problem: recordedProblem(problem), costUsd: await this.costOf(tx, scope.runId) })
       return true
@@ -80,14 +80,15 @@ export class StoredJournal implements Journal {
   }
 
   /** How a run ended, or null while it is open and when there is none. */
-  async resultOf(areaId: string, runId: string): Promise<RunResult | null> {
-    const run = await this.inArea(areaId, 'result', tx => getRun(tx, runId))
+  async resultOf(areaId: string, runId: string): ReturnType<InnerRuns['resultOf']> {
+    const [run, observationIds] = await this.inArea(areaId, 'result', async tx => [await getRun(tx, runId), await restsOfRun(tx, runId)] as const)
     if (!run || !isOver(run.state)) return null
     const { error } = run
     return {
       result: run.state,
       output: run.output === undefined ? null : await this.options.store.load(areaId, run.output),
       problem: error && { code: error.code, message: error.message, ...(error.step !== undefined && { details: { step: error.step } }) },
+      observationIds,
     }
   }
 

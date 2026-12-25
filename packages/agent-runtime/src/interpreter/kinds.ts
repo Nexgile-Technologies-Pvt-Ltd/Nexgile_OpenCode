@@ -236,7 +236,7 @@ async function workflow(run: WorkflowRun, work: Work<WorkflowStep>): Promise<Don
   const input: Read<JsonObject> = start.level >= MOST_LEVELS ? { problem: new StepProblem('too_deep', `A run may stand at most ${MOST_LEVELS} levels deep. This one stands at level ${start.level}, so it starts no other.`) } : given
   const begun = await run.first(work, input, async () => {
     const { value } = input as Extract<typeof input, { value: unknown }>
-    const runId = await services.runs.start({ parent: { ...start, budgets: budgetsOver(start, run.checked.pkg, ctx.retries) }, key: name.key, workflow: step.workflow, input: value })
+    const runId = await services.runs.start({ parent: { ...start, budgets: budgetsOver(start, run.checked.pkg, ctx.retries) }, key: name.key, workflow: step.workflow, input: value, rests: { input: [...restsOf(input)], because: [...frame.because] } })
     await services.journal.stepWaits(scope, name)
     return runId
   })
@@ -249,7 +249,7 @@ async function workflow(run: WorkflowRun, work: Work<WorkflowStep>): Promise<Don
     const end = await services.runs.resultOf(scope.areaId, runId)
     if (end === null) throw new Error('The run has said that it is over, and it is open')
     if (end.result !== 'done') throw new StepProblem(`run_${end.result}`, `The run ${runId} of "${step.workflow}" ended as ${end.result}${end.problem ? `: ${end.problem.message}` : '.'}`)
-    return { output: end.output, rests: restsOf(input) }
+    return { output: end.output, rests: together(restsOf(input), end.observationIds) }
   })
 }
 

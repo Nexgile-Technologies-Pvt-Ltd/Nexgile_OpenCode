@@ -82,7 +82,7 @@ test('what agents have read goes after the days of its area, also in an area tha
     const runId = await addTestRun(store, areaId, { releaseId: await addTestRelease(store, areaId) })
     const { caseId } = (await store.inArea(areaId, (tx) => getRun(tx, runId)))!
     const { observationId } = await observations.keep({ scope: { areaId, runId, caseId, releaseDigest: 'a' }, tool: { kind: 'read', id: 'get-invoice' }, input: {}, forPerson: null, at: clock.now().toISOString(), version: null, output: { open: true } })
-    kept.push(async () => (await store.inArea(areaId, (tx) => getObservations(tx, [observationId])))[0]!.deletedAt === null)
+    kept.push(async () => (await store.inArea(areaId, (tx) => getObservations(tx, runId, [observationId])))[0]!.deletedAt === null)
   }
   const [finance, legal] = kept as [() => Promise<boolean>, () => Promise<boolean>]
   await pass(2)

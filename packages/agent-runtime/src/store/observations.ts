@@ -57,12 +57,31 @@ const toObservation = (row: RawObservation): ObservationRow => ({
   deletedAt: row.deleted_at,
 })
 
-/** Those of `ids` that are there, the oldest first. */
-export async function getObservations(tx: AreaTx, ids: readonly string[]): Promise<ObservationRow[]> {
+/** Those of `ids` that this run has read, or a run that belongs together with it, the oldest first. What any other run has read is not here. */
+export async function getObservations(tx: AreaTx, runId: string, ids: readonly string[]): Promise<ObservationRow[]> {
+  if (ids.length === 0) return []
+  const runs = await runsThatRead(tx, runId, ids)
   const rows = await sqlOf(tx)<RawObservation>`
     select id, run_id, tool_kind, tool, input::text as input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, deleted_at
-    from observations where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))) order by at, id`
+    from observations where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb)))
+      and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))) order by at, id`
   return rows.map(toObservation)
+}
+
+/**
+ * This run, and those that have read one of these observations and belong together with it: a workflow started another one, or both were
+ * started by the same one.
+ */
+export async function runsThatRead(tx: AreaTx, runId: string, observationIds: readonly string[]): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ run: string }>`
+    with recursive up as (
+      select id as run, id, parent_run_id from runs
+      where area_id = ${tx.area} and (id = ${runId} or id in (
+        select run_id from observations where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(observationIds)}::text::jsonb)))))
+      union all select up.run, r.id, r.parent_run_id from runs r join up on r.id = up.parent_run_id where r.area_id = ${tx.area}
+    ), first as (select run, id from up where parent_run_id is null)
+    select run from first where id = (select id from first where run = ${runId}) order by run`
+  return rows.map(({ run }) => run)
 }
 
 export async function listObservations(tx: AreaTx, runId: string): Promise<ObservationRow[]> {
