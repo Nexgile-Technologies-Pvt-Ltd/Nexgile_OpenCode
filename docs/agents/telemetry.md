@@ -68,7 +68,7 @@ All of them have `nexgile.area`, `nexgile.package`, `nexgile.workflow`, `nexgile
 
 Ids, counts, times, cost, codes, and names that stand in the package. **Never** what goes in or out of a step, the words of an error, the title or the reason of an approval, a person, or the key of the case, which can be an email address. The id of a trace is a hash with a secret of the installation. A name or a code that looks like a sentence or an address is sent as `_OTHER`.
 
-An administrator can let the traces of one area hold what goes in and out, for 31 days at most. Then the spans of that time have `nexgile.input` and `nexgile.output`, and `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result` for tools, with at most 8,000 characters each. Who did it, until when and why stands in the record of the area (`telemetry.content_on`, `telemetry.content_off`). What the collector has got stays there, also after a deletion in the Runtime.
+An administrator can let the traces of one area hold what goes in and out, for 31 days at most. Then the spans of that time have `nexgile.input` and `nexgile.output`, and `gen_ai.tool.call.arguments` and `gen_ai.tool.call.result` for tools, with at most 8,000 characters each. They do it on the page **People and keys** of the [Console](console.md) or with `PUT /api/v1/areas/<area>/telemetry/content`, and take it back in the same place. Who did it, until when and why stands in the record of the area (`telemetry.content_on`, `telemetry.content_off`). What the collector has got stays there, also after a deletion in the Runtime.
 
 ## Numbers
 

@@ -346,5 +346,18 @@
   "tools.what.twice": "Doppelt vorhanden",
   "tools.what.twice.more": "Der Server „{{connection}}“ bietet zwei verschiedene Werkzeuge mit dem Namen „{{tool}}“ an. Zu bestätigen gibt es nichts: Wer den Server betreibt, muss eines davon entfernen.",
   "tools.what.unusable": "Nicht verwendbar",
-  "tools.what.unusable.more": "Der Server „{{connection}}“ hat aus seinem Werkzeug „{{tool}}“ eines gemacht, das von hier nicht aufgerufen werden kann. Zu bestätigen gibt es nichts: Wer den Server betreibt, muss es reparieren."
+  "tools.what.unusable.more": "Der Server „{{connection}}“ hat aus seinem Werkzeug „{{tool}}“ eines gemacht, das von hier nicht aufgerufen werden kann. Zu bestätigen gibt es nichts: Wer den Server betreibt, muss es reparieren.",
+  "traces.day": "Einen Tag",
+  "traces.hide": "Die Werte jetzt wieder herausnehmen",
+  "traces.hour": "Eine Stunde",
+  "traces.howLong": "Wie lange",
+  "traces.off": "Die Traces, die an Ihren Collector gehen, enthalten keine Werte der Vorgänge: nur Zahlen, Zeiten, Kosten, Codes und Namen aus dem Paket.",
+  "traces.on": "Die Traces enthalten die Werte der Vorgänge bis {{until}}",
+  "traces.on.more": "Alle, die den Collector lesen können, sehen, was in jeden Schritt hinein- und aus ihm herausgeht, mit persönlichen Daten. Was der Collector bekommen hat, bleibt dort.",
+  "traces.reason": "Wofür die Werte gebraucht werden",
+  "traces.show": "Werte in die Traces aufnehmen",
+  "traces.show.more": "Alle, die den Collector lesen können, sehen dann, was in jeden Schritt hinein- und aus ihm herausgeht, mit persönlichen Daten. Ihr Name und der Grund stehen im Protokoll des Bereichs.",
+  "traces.title": "Werte der Vorgänge in Traces",
+  "traces.unsure": "Es kam keine Antwort. Deshalb ist nicht bekannt, ob das geändert wurde. Die Seite zeigt es, sobald die Runtime antwortet.",
+  "traces.week": "Sieben Tage"
 }

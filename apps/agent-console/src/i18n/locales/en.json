@@ -346,5 +346,18 @@
   "tools.what.twice": "There twice",
   "tools.what.twice.more": "The server “{{connection}}” offers two different tools with the name “{{tool}}”. There is nothing to confirm: whoever runs the server has to take one away.",
   "tools.what.unusable": "Cannot be used",
-  "tools.what.unusable.more": "The server “{{connection}}” has changed its tool “{{tool}}” into one that cannot be called from here. There is nothing to confirm: whoever runs the server has to repair it."
+  "tools.what.unusable.more": "The server “{{connection}}” has changed its tool “{{tool}}” into one that cannot be called from here. There is nothing to confirm: whoever runs the server has to repair it.",
+  "traces.day": "One day",
+  "traces.hide": "Take the values out again now",
+  "traces.hour": "One hour",
+  "traces.howLong": "For how long",
+  "traces.off": "The traces that go to your collector hold no values of the cases: only numbers, times, cost, codes and names from the package.",
+  "traces.on": "The traces hold the values of the cases until {{until}}",
+  "traces.on.more": "Everybody who can read the collector sees what goes in and out of each step, with personal data. What the collector has got stays there.",
+  "traces.reason": "Why the values are needed",
+  "traces.show": "Let the traces hold the values",
+  "traces.show.more": "Everybody who can read the collector then sees what goes in and out of each step, with personal data. Your name and the reason stand in the record of the area.",
+  "traces.title": "Values of the cases in traces",
+  "traces.unsure": "No answer came, so it is not known whether this was changed. The page shows it as soon as the Runtime answers.",
+  "traces.week": "Seven days"
 }

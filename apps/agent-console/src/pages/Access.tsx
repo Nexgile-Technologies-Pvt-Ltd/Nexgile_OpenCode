@@ -1,4 +1,4 @@
-/** Who has which role in the area, and the access keys of programs. */
+/** Who has which role in the area, the access keys of programs, and whether the traces hold the values of the cases. */
 import type { Answer } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { useAnswer, useNow, useTexts } from '../state/console.tsx'
@@ -6,6 +6,7 @@ import { Notice } from '../ui/Notice.tsx'
 import { Page } from '../ui/Page.tsx'
 import { momentIn } from '../ui/time.ts'
 import type { ConsolePageProps } from './index.ts'
+import { TraceContent } from './TraceContent.tsx'
 
 const ROLE_NAMES: Record<string, TextKey> = { builder: 'role.builder', approver: 'role.approver', operator: 'role.operator', auditor: 'role.auditor', administrator: 'role.administrator' }
 type Key = Answer<'access_keys.list'>['keys'][number]
@@ -66,6 +67,7 @@ export function Access({ area }: ConsolePageProps) {
           {keys.data.more && <p className="mt-2 text-label text-secondary">{t('access.more')}</p>}
         </section>
       )}
+      <TraceContent area={area} />
     </Page>
   )
 }

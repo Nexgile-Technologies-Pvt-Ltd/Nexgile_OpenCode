@@ -5,6 +5,7 @@ import type { ConsolePageProps } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { KnownPart, Page } from '../../ui/Page.tsx'
@@ -22,7 +23,6 @@ const CHOICES = [
   ['done', 'runs.state.done'],
   ['canceled', 'runs.state.canceled'],
 ] as const satisfies ReadonlyArray<readonly [string, TextKey]>
-const FIELD = 'min-h-8 pointer-coarse:min-h-11 w-full rounded-md border border-control bg-paper px-2 text-label'
 
 export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
   const { t } = useTexts()

@@ -38,12 +38,15 @@ const service = await startFakeSignIn({
     { email: 'nobody@acme.test', name: 'Nora Nobody' },
   ],
 })
+/** A collector of the customer, which takes everything. */
+const collector = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Response.json({}) })
 const installation = await createInstallation(
   (text) =>
     text
       .replace('https://tools.example.com/agents', address)
       .replace('listen: 127.0.0.1:0', `listen: 127.0.0.1:${port}`)
-      .replace('https://sign-in.example.com', service.issuer) + MORE_AREAS.map(areaText).join(''),
+      .replace('https://sign-in.example.com', service.issuer)
+      .replace('areas:\n', `telemetry:\n  openTelemetry: { url: '${collector.url.origin}', metrics: false, logs: false }\nareas:\n`) + MORE_AREAS.map(areaText).join(''),
 )
 
 /** The Console of the next version: other names of its files, as a build with a change in it has, and none of the old ones. */
@@ -157,4 +160,5 @@ for await (const _ of Bun.stdin.stream()) {
 await control.stop(true)
 await installation.drop()
 await service.close()
+await collector.stop(true)
 process.exit(0)
