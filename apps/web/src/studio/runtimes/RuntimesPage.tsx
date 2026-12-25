@@ -1,0 +1,109 @@
+/**
+ * The connected Runtimes, `/o/:orgSlug/studio/runtimes` (STU-12, docs/agents/connect-studio.md): each with its areas, its last contact, its
+ * version and what is wrong there. Every member sees them. Owners and Admins connect one, and take a key back at once.
+ */
+import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Server } from 'lucide-react'
+import { roleAllows, type StudioRuntime, type StudioRuntimeList } from '@nexgile/platform-client'
+import { PrimaryButton } from '../../pages/page-parts'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { FeatureDisabledPage } from '../../shell/FlagGate'
+import { flagsStore } from '../../shell/flags'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { usePageHeadingFocus } from '../../shell/page-heading'
+import { platform } from '../../shell/platform'
+import { ShellLink } from '../../shell/ShellLink'
+import { LINK, Problem, Reading } from '../changes/parts'
+import { useRead } from '../changes/use-read'
+import type { StudioClient } from '../home-store'
+import { studioPath } from '../paths'
+import { studioProblem } from '../studio-errors'
+import { ConnectDialog, RuntimeDialog, type RuntimeAction } from './dialogs'
+import { RuntimeCard } from './RuntimeCard'
+
+/** A Runtime asks about every half minute. */
+const REFRESH_MS = 15_000
+
+export interface RuntimesViewProps {
+  list: StudioRuntimeList | null
+  error: unknown
+  client: StudioClient
+  orgId: string
+  orgSlug: string
+  mayManage: boolean
+  now: number
+  onRetry(): void
+  onConnect(): void
+  onAction(runtime: StudioRuntime, action: RuntimeAction): void
+}
+
+export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, now, onRetry, onConnect, onAction }: RuntimesViewProps) {
+  const { t } = useTranslation()
+  const heading = usePageHeadingFocus()
+  const connect = mayManage && <PrimaryButton onClick={onConnect} data-connect-runtime="">{t('studio.runtimes.connect')}</PrimaryButton>
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-6 font-sans text-foreground sm:px-6 sm:py-8" data-studio-runtimes={list?.runtimes.length} data-ready={list ? '' : undefined}>
+      <header className="flex min-w-0 flex-col gap-1.5">
+        <p><ShellLink href={studioPath(orgSlug)} className={LINK}>{t('studio.project.back')}</ShellLink></p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.runtimes.title')}</h1>
+          {list && list.runtimes.length > 0 && connect}
+        </div>
+        <p className="max-w-2xl text-label text-muted-foreground">{t('studio.runtimes.intro')}</p>
+      </header>
+      {error !== null && <Problem error={error} onRetry={onRetry} />}
+      {!list && error === null && <Reading text={t('studio.runtimes.loading')} />}
+      {list && list.runtimes.length === 0 && (
+        <section aria-labelledby="studio-no-runtimes" className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-raised px-4 py-6 text-center shadow-lift-1 sm:px-8 sm:py-10">
+          <Server aria-hidden="true" className="size-8 text-accent" strokeWidth={1.75} />
+          <h2 id="studio-no-runtimes" className="text-label-lg font-semibold">{t('studio.runtimes.emptyTitle')}</h2>
+          <p className="max-w-md text-label text-muted-foreground">{mayManage ? t('studio.runtimes.emptyManage') : t('studio.runtimes.emptyView')}</p>
+          {connect}
+        </section>
+      )}
+      {list && list.runtimes.length > 0 && (
+        <ul role="list" className="flex min-w-0 flex-col gap-3" aria-label={t('studio.runtimes.title')}>
+          {list.runtimes.map((runtime) => <RuntimeCard key={runtime.id} runtime={runtime} client={client} orgId={orgId} mayManage={mayManage} now={now} onAction={(action) => onAction(runtime, action)} />)}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+function Runtimes({ client }: { client: StudioClient }) {
+  const org = useCurrentOrg()
+  const read = useCallback((signal: AbortSignal) => client.call('studio.runtimes.list', { params: { orgId: org.orgId } }, { signal }), [client, org.orgId])
+  const { value, error, reading, again } = useRead(read)
+  // What was read last stays while the list is read again, and when that fails
+  const [kept, setKept] = useState<{ list: StudioRuntimeList | null; error: unknown; at: number }>({ list: null, error: null, at: 0 })
+  useEffect(() => {
+    if (!reading) setKept((last) => ({ list: value ?? last.list, error, at: Date.now() }))
+  }, [reading, value, error])
+  usePeriodicRefresh(() => {
+    if (!reading) again()
+  }, REFRESH_MS)
+  const switchedOff = kept.error !== null && studioProblem(kept.error).switchedOff === true
+  useEffect(() => {
+    if (switchedOff) void flagsStore.load(org.orgId)
+  }, [switchedOff, org.orgId])
+  // The Runtime as it was when the dialog opened. When somebody removes it meanwhile, the dialog's button says so
+  const [open, setOpen] = useState<{ action: RuntimeAction; runtime: StudioRuntime } | 'connect' | null>(null)
+  if (switchedOff) return <FeatureDisabledPage flag="studio.enabled" />
+  const common = { client, orgId: org.orgId, onChanged: again, onClose: () => setOpen(null) }
+  return (
+    <>
+      <RuntimesView
+        {...kept} {...common} orgSlug={org.slug} mayManage={roleAllows(org.role, 'studio.runtime.manage')} now={kept.at} onRetry={again}
+        onConnect={() => setOpen('connect')} onAction={(runtime, action) => setOpen({ runtime, action })}
+      />
+      {open === 'connect' && <ConnectDialog {...common} />}
+      {typeof open === 'object' && open && <RuntimeDialog {...common} {...open} />}
+    </>
+  )
+}
+
+/** Another organisation starts anew: nothing of the one before shows. */
+export default function RuntimesPage({ client = platform }: { client?: StudioClient }) {
+  return <Runtimes key={useCurrentOrg().orgId} client={client} />
+}

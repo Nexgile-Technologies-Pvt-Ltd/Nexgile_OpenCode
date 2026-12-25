@@ -74,6 +74,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.map.refused.no_right': 'team',
   'studio.map.start.waitingView_one': 'team',
   'studio.map.start.waitingView_other': 'team',
+  // The connected Runtimes: what somebody below admin is told
+  'studio.runtimes.emptyView': 'team',
 
   // Specs: a project's members and visibility (not shown in a personal space), and refusals by role
   'specs.approvals.templates.defaultReadOnly': 'team',

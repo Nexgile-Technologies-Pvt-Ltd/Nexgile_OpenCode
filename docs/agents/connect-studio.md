@@ -28,8 +28,8 @@ tests, and the settings decide whether the Runtime takes drafts at all.
 
 ## Pair a Runtime
 
-1. An Owner or Admin connects a Runtime in Studio and gives it a name. Studio shows a code such as `8KZW-3M4T-Q0XR-7HJN`. It works once, for
-   15 minutes.
+1. An Owner or Admin opens Studio, then **Runtimes**, presses **Connect a Runtime** and gives it a name. Studio shows a code such as
+   `8KZW-3M4T-Q0XR-7HJN`. It works once, for 15 minutes, and is shown only then.
 2. An administrator writes Studio's address into the settings of the Runtime (`studio.address`), starts it anew, and gives the code to the
    program, on the same server or in the same container:
 
@@ -52,6 +52,13 @@ Studio hears nothing of it any more. The numbers that it told stay until the Run
 
 A Runtime belongs to one organisation. On Studio's side every pairing has its own key, so the same Runtime could be paired with a second
 organisation; each of the two knows only its own half.
+
+## The page in Studio
+
+`/o/<organisation>/studio/runtimes` shows every member of the organisation what each Runtime said last: when, its version, its areas with the
+agents that are active and the runs that are open, a clock that is wrong, what an operator has to look at, and the runs of the last 30 days
+with what their models cost. Owners and Admins connect, rename, take a key back and remove there. A Runtime that did not ask for 5 minutes is
+"not heard from".
 
 ## What the administrator of the Runtime decides
 

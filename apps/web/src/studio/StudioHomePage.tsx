@@ -21,6 +21,7 @@ import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { ShellLink } from '../shell/ShellLink'
 import { NewProjectDialog, ProjectList } from './project/ProjectList'
+import { studioRuntimesPath } from './paths'
 import { StudioHomeStore, type StudioClient, type StudioHomeSnapshot } from './home-store'
 import { studioProblem } from './studio-errors'
 
@@ -106,6 +107,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew }:
       <header className="flex min-w-0 flex-col gap-1.5">
         <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.home.title')}</h1>
         <p className="max-w-2xl text-label text-muted-foreground">{t('studio.home.intro')}</p>
+        <p><ShellLink href={studioRuntimesPath(orgSlug)} className="text-label-sm font-medium text-accent underline-offset-2 hover:underline" data-studio-runtimes-link="">{t('studio.home.runtimes')}</ShellLink></p>
       </header>
       {error !== null && <Problem error={error} reading={reading} onRetry={onRetry} />}
       {!home && error === null && <p role="status" className="text-label text-muted-foreground">{t('studio.home.loading')}</p>}

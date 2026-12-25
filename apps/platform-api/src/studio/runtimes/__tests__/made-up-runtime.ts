@@ -4,7 +4,11 @@
  */
 import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
 import type { StudioLinkDay, StudioLinkOrder, StudioLinkReleases } from '@nexgile/agent-spec/studio-link'
-import type { WorldApp } from '../../../../test/helpers/two-orgs.ts'
+
+/** The app of a test, or a server: apps/web/e2e/studio/runtimes.e2e.ts uses this too. */
+interface App {
+  fetch(url: string, init: RequestInit): Response | Promise<Response>
+}
 
 export interface Sent {
   status: number
@@ -41,12 +45,12 @@ export class MadeUpRuntime {
   areas: object[] = [REAL_AREA, TEST_AREA]
 
   constructor(
-    private app: Pick<WorldApp, 'fetch'>,
+    private app: App,
     private readonly clock: { now: number },
   ) {}
 
   /** The same Runtime, but its requests go to another app. */
-  at(app: Pick<WorldApp, 'fetch'>): this {
+  at(app: App): this {
     this.app = app
     return this
   }

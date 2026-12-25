@@ -12,11 +12,14 @@ import { matchStudioRoute, type StudioRoute } from './paths'
 import StudioHomePage from './StudioHomePage'
 
 const ProjectPage = lazy(() => import('./project/ProjectPage'))
+const RuntimesPage = lazy(() => import('./runtimes/RuntimesPage'))
 
 function StudioPage({ route }: { route: StudioRoute }) {
   switch (route.page) {
     case 'home':
       return <StudioHomePage />
+    case 'runtimes':
+      return <Suspense fallback={null}><RuntimesPage /></Suspense>
     case 'project':
       return <Suspense fallback={null}><ProjectPage key={route.projectId} projectId={route.projectId} view={route.view} /></Suspense>
     case 'notFound':

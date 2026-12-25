@@ -1,0 +1,108 @@
+/** One connected Runtime: how it is, what runs in its areas, and what Owners and Admins can do with it (STU-12). */
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ChevronRight, Server } from 'lucide-react'
+import type { StudioRuntime } from '@nexgile/platform-client'
+import { formatList, formatNumber } from '../../format'
+import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
+import type { StudioClient } from '../home-store'
+import type { RuntimeAction } from './dialogs'
+import { NUMBER_DAYS, Numbers } from './Numbers'
+import { clockLine, stateLine, STATES, takesWords, troubleLines } from './runtime-words'
+
+const TONES: Readonly<Record<StudioRuntime['state'], string>> = {
+  connected: 'border-success/40 text-success', waiting: 'border-info/50 text-info', silent: 'border-destructive/40 text-destructive', taken_back: 'border-border text-secondary',
+}
+
+function Areas({ areas }: { areas: StudioRuntime['areas'] }) {
+  const { t } = useTranslation()
+  return (
+    <ul role="list" className="flex min-w-0 flex-col gap-2">
+      {areas.map(({ id, isTest, open, active }) => (
+        <li key={id} className="min-w-0 text-label-sm" data-runtime-area={id}>
+          <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <span className="font-medium wrap-anywhere">{id}</span>
+            {isTest && <span className="rounded border border-border px-1.5 text-secondary">{t('studio.runtimes.areas.forTests')}</span>}
+            <span className="text-secondary">{t('studio.runtimes.areas.open', { count: open, formatted: formatNumber(open) })}</span>
+          </p>
+          <p className="text-secondary wrap-anywhere">{active.length > 0 ? t('studio.runtimes.areas.active', { packages: formatList(active.map((one) => `${one.package} ${one.version}`)) }) : t('studio.runtimes.areas.nothingActive')}</p>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export interface RuntimeCardProps {
+  runtime: StudioRuntime
+  client: StudioClient
+  orgId: string
+  mayManage: boolean
+  now: number
+  onAction(action: RuntimeAction): void
+}
+
+export function RuntimeCard({ runtime, client, orgId, mayManage, now, onAction }: RuntimeCardProps) {
+  const { t } = useTranslation()
+  const [showsNumbers, setShowsNumbers] = useState(false)
+  const { id, name, state, version, codeExpiresAt, pairedAt, clockBehindMs, health, areas, takes } = runtime
+  const clock = clockLine(t, clockBehindMs)
+  const troubles = troubleLines(t, health?.troubles ?? [])
+  const hasSaidMore = version !== null
+  const isPaired = pairedAt !== null
+  return (
+    <li className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1" data-runtime={id} data-state={state}>
+      <div className="flex min-w-0 items-start gap-3">
+        <Server aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-accent" />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+            <h2 dir="auto" className="min-w-0 text-label font-semibold wrap-anywhere">{name}</h2>
+            <span className={`rounded border px-1.5 text-label-sm ${TONES[state]}`} data-runtime-state="">{t(STATES[state])}</span>
+          </div>
+          <p className="text-label-sm text-secondary wrap-anywhere" data-runtime-line="">{stateLine(t, runtime, now)}</p>
+          {isPaired && codeExpiresAt && <p className="text-label-sm text-secondary">{t('studio.runtimes.line.replaced')}</p>}
+          {hasSaidMore && <p className="text-label-sm text-secondary wrap-anywhere">{t('studio.runtimes.line.version', { version })}</p>}
+        </div>
+      </div>
+
+      {state === 'connected' && health && !health.ready && <Notice>{health.parts.length > 0 ? t('studio.runtimes.health.parts', { parts: formatList(health.parts) }) : t('studio.runtimes.health.stopping')}</Notice>}
+      {clock && <Notice><span data-runtime-clock="">{clock} {t('studio.runtimes.clock.why')}</span></Notice>}
+      {troubles.length > 0 && (
+        <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-sunken px-3 py-2 text-label-sm" data-runtime-troubles={troubles.length}>
+          <p className="font-medium">{t('studio.runtimes.trouble.title')}</p>
+          <ul className="list-disc ps-5">
+            {troubles.map(({ about, count, text }) => <li key={about} className="wrap-anywhere" data-trouble={about}>{count > 1 ? t('studio.runtimes.trouble.times', { text, times: formatNumber(count) }) : text}</li>)}
+          </ul>
+        </div>
+      )}
+
+      {hasSaidMore && (
+        <div className="flex min-w-0 flex-col gap-2">
+          <h3 className="text-label-sm font-semibold">{state === 'connected' ? t('studio.runtimes.areas.title') : t('studio.runtimes.areas.titleLast')}</h3>
+          <Areas areas={areas} />
+          <p className="text-label-sm text-secondary">{takes.length > 0 ? t('studio.runtimes.takes.some', { what: formatList(takesWords(t, takes)) }) : t('studio.runtimes.takes.nothing')}</p>
+        </div>
+      )}
+      {hasSaidMore && (
+        <div className="flex min-w-0 flex-col gap-2">
+          <button
+            type="button" aria-expanded={showsNumbers} onClick={() => setShowsNumbers(!showsNumbers)} data-runtime-numbers=""
+            className="flex items-center gap-1 self-start rounded text-label-sm font-medium text-accent outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <ChevronRight aria-hidden="true" className={`size-4 shrink-0 ${showsNumbers ? 'rotate-90' : 'rtl:rotate-180'}`} />
+            {t('studio.runtimes.numbers.title', { count: NUMBER_DAYS })}
+          </button>
+          {showsNumbers && <Numbers client={client} orgId={orgId} runtimeId={id} />}
+        </div>
+      )}
+
+      {mayManage && (
+        <div role="group" aria-label={t('studio.runtimes.actionsOf', { name })} className="flex flex-wrap gap-2 border-t border-border pt-3">
+          <SecondaryButton onClick={() => onAction('code')} data-runtime-action="code">{t('studio.runtimes.code.make')}</SecondaryButton>
+          <SecondaryButton onClick={() => onAction('rename')} data-runtime-action="rename">{t('studio.runtimes.rename.button')}</SecondaryButton>
+          {(isPaired || codeExpiresAt) && <DangerButton onClick={() => onAction('takeBack')} data-runtime-action="takeBack">{isPaired ? t('studio.runtimes.takeBack.button') : t('studio.runtimes.takeBack.buttonCode')}</DangerButton>}
+          <DangerButton onClick={() => onAction('remove')} data-runtime-action="remove">{t('studio.runtimes.remove.button')}</DangerButton>
+        </div>
+      )}
+    </li>
+  )
+}

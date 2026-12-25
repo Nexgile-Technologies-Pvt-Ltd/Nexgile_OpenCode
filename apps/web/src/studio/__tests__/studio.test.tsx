@@ -57,6 +57,9 @@ describe('the addresses', () => {
 })
 
 describe('the start page', () => {
+  test('leads everybody to the Runtimes', () => {
+    for (const role of ['owner', 'viewer'] as const) expect(render({ snapshot: ready(homeOf(role)) }), role).toMatch(/<a href="\/o\/acme-dev\/studio\/runtimes"[^>]*>Runtimes, where released agents run<\/a>/)
+  })
   test('says for each role what it may do, in words too', () => {
     for (const role of ['owner', 'admin', 'editor', 'viewer'] as const) {
       const html = render({ snapshot: ready(homeOf(role)) })
@@ -74,7 +77,7 @@ describe('the start page', () => {
     const projects = [PROJECT, { ...PROJECT, id: IDS.beta, title: 'مشروع <b>', description: '', updatedBy: { id: IDS.user, name: null } }]
     const html = render({ snapshot: ready(homeOf('editor'), { projects }) })
     expect(html).not.toContain('data-studio-empty')
-    expect([...html.matchAll(/<a href="([^"]+)"[^>]*>([^<]*(?:&lt;b&gt;)?)<\/a>/g)].map(([, href, name]) => [href, name])).toEqual([[`/o/acme-dev/studio/projects/${IDS.created}`, 'Refund a customer'], [`/o/acme-dev/studio/projects/${IDS.beta}`, 'مشروع &lt;b&gt;']])
+    expect([...html.matchAll(/<a href="([^"]+\/projects\/[^"]+)"[^>]*>([^<]*(?:&lt;b&gt;)?)<\/a>/g)].map(([, href, name]) => [href, name])).toEqual([[`/o/acme-dev/studio/projects/${IDS.created}`, 'Refund a customer'], [`/o/acme-dev/studio/projects/${IDS.beta}`, 'مشروع &lt;b&gt;']])
     expect(textOf(html)).toMatch(/Letters &amp; invoices Changed .+ by Olivia Owner/)
     expect(textOf(html).match(/ by /g)).toHaveLength(1)
     expect(html).toContain('data-studio-new')

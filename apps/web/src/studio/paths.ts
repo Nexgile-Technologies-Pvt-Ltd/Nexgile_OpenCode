@@ -3,6 +3,7 @@
  * (`params['*']`), which reads it with `matchStudioRoute`:
  *
  *   ''                             the start page with the projects
+ *   runtimes                       the connected Runtimes (STU-12)
  *   projects/:projectId            a project, seen as a picture (STU-4)
  *   projects/:projectId/:view      the same project in another view, one of `PROJECT_VIEWS`, such as its business map (ONT-6)
  *
@@ -13,7 +14,7 @@
 export const PROJECT_VIEWS = ['picture', 'map', 'versions', 'git'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
-export type StudioRoute = { page: 'home' } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'runtimes' } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const isView = (name: string): name is ProjectView => (PROJECT_VIEWS as readonly string[]).includes(name)
@@ -21,12 +22,14 @@ const isView = (name: string): name is ProjectView => (PROJECT_VIEWS as readonly
 export function matchStudioRoute(rest: string): StudioRoute {
   const parts = rest.split('/').filter(part => part !== '')
   if (parts.length === 0) return { page: 'home' }
+  if (rest === 'runtimes' || rest === 'runtimes/') return { page: 'runtimes' }
   const [area, projectId = '', view = PROJECT_VIEWS[0], ...more] = parts
   if (area === 'projects' && UUID.test(projectId) && isView(view) && more.length === 0) return { page: 'project', projectId: projectId.toLowerCase(), view }
   return { page: 'notFound' }
 }
 
 export const studioPath = (orgSlug: string): string => `/o/${encodeURIComponent(orgSlug)}/studio`
+export const studioRuntimesPath = (orgSlug: string): string => `${studioPath(orgSlug)}/runtimes`
 
 /** `place` names what is open in the view, such as the workflow and the step, so that a link and the way back open it again. */
 export function studioProjectPath(orgSlug: string, projectId: string, view: ProjectView = PROJECT_VIEWS[0], place: Readonly<Record<string, string | null | undefined>> = {}): string {
