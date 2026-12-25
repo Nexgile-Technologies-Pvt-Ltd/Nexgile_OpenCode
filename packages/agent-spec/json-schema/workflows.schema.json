@@ -1,0 +1,2604 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "workflows/<id>.yaml of the format nexgile.agents/v1. Made by packages/agent-spec/scripts/json-schema.ts, do not edit.",
+  "$ref": "#/$defs/Workflow",
+  "$defs": {
+    "Workflow": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The same as the name of the file."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A short name for people, in any language."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What it is for, in a few sentences."
+        },
+        "time_zone": {
+          "type": "string",
+          "description": "The time zone, by its place: Europe/Berlin."
+        },
+        "case": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What makes two starts the same case: \"${input.invoiceId}\"."
+            },
+            "keep": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "For this time, the same key gives the run that is there. 30 days when nothing is written."
+            }
+          },
+          "required": [
+            "key"
+          ],
+          "additionalProperties": false,
+          "description": "One piece of business work. The same case is not started twice."
+        },
+        "triggers": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Trigger"
+          },
+          "description": "What starts it. An empty list for a workflow that only other workflows use."
+        },
+        "input": {
+          "description": "What is known at the start.",
+          "$ref": "#/$defs/ObjectData"
+        },
+        "steps": {
+          "minItems": 1,
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "description": "One after the other, unless \"after\" says something else."
+        },
+        "output": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {},
+          "description": "What the workflow gives: { refundId: \"${steps.book.output.refundId}\" }."
+        },
+        "deadline": {
+          "type": "string",
+          "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+          "description": "After this time the case is overdue: the run ends, and \"on_failure\" is done."
+        },
+        "on_failure": {
+          "type": "object",
+          "properties": {
+            "steps": {
+              "description": "The steps inside.",
+              "minItems": 1,
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Step"
+              }
+            }
+          },
+          "required": [
+            "steps"
+          ],
+          "additionalProperties": false,
+          "description": "What is done when the run fails or is overdue."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "time_zone",
+        "case",
+        "triggers",
+        "input",
+        "steps",
+        "deadline"
+      ],
+      "additionalProperties": false,
+      "title": "Workflow"
+    },
+    "Trigger": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "manual"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this start."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "case_key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "The key of the case for this start, when it is another one than in \"case\"."
+            },
+            "limit": {
+              "type": "object",
+              "properties": {
+                "at_once": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "description": "The most runs at the same time."
+                },
+                "per_hour": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000,
+                  "description": "The most starts in an hour."
+                }
+              },
+              "additionalProperties": false,
+              "description": "Above it, starts wait in line."
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "api"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this start."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "case_key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "The key of the case for this start, when it is another one than in \"case\"."
+            },
+            "limit": {
+              "type": "object",
+              "properties": {
+                "at_once": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "description": "The most runs at the same time."
+                },
+                "per_hour": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000,
+                  "description": "The most starts in an hour."
+                }
+              },
+              "additionalProperties": false,
+              "description": "Above it, starts wait in line."
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "event"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this start."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "case_key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "The key of the case for this start, when it is another one than in \"case\"."
+            },
+            "limit": {
+              "type": "object",
+              "properties": {
+                "at_once": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "description": "The most runs at the same time."
+                },
+                "per_hour": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000,
+                  "description": "The most starts in an hour."
+                }
+              },
+              "additionalProperties": false,
+              "description": "Above it, starts wait in line."
+            },
+            "proof": {
+              "type": "string",
+              "enum": [
+                "signature",
+                "access_key"
+              ],
+              "description": "How the sender shows who it is: a signature over time and body, or an access key."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "proof"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "schedule"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this start."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "case_key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "The key of the case for this start, when it is another one than in \"case\"."
+            },
+            "limit": {
+              "type": "object",
+              "properties": {
+                "at_once": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "description": "The most runs at the same time."
+                },
+                "per_hour": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000,
+                  "description": "The most starts in an hour."
+                }
+              },
+              "additionalProperties": false,
+              "description": "Above it, starts wait in line."
+            },
+            "cron": {
+              "type": "string",
+              "description": "Minute, hour, day of the month, month, day of the week: \"0 6 * * 1-5\"."
+            },
+            "time_zone": {
+              "type": "string",
+              "description": "The time zone of the schedule, when it is another one than that of the workflow."
+            },
+            "when_missed": {
+              "type": "string",
+              "enum": [
+                "once",
+                "never"
+              ],
+              "description": "When the program was off at that time: do it once, or never late. \"once\" when nothing is written."
+            },
+            "input": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "The input of the run, because nobody gives one."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "cron"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "__schema0": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+        "maxLength": 64
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Data"
+      },
+      "description": "The fields by name."
+    },
+    "Data": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "string"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "decimal",
+                "date",
+                "date-time",
+                "time",
+                "email",
+                "uri",
+                "file"
+              ],
+              "description": "What the text holds. \"decimal\" is an exact number, such as an amount."
+            },
+            "enum": {
+              "minItems": 1,
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "description": "The only values that are possible."
+            },
+            "minLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "maxLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "minimum": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "The smallest amount, for the format \"decimal\"."
+            },
+            "maximum": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "The largest amount, for the format \"decimal\"."
+            },
+            "currency": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$",
+              "description": "The currency, with three capital letters: EUR, USD."
+            },
+            "currency_field": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "maxLength": 64,
+              "description": "The field beside this one that names the currency."
+            },
+            "sent_as": {
+              "type": "string",
+              "const": "number",
+              "description": "The business system wants and gives this amount as a JSON number."
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "integer"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "enum": {
+              "minItems": 1,
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "description": "The only values that are possible."
+            },
+            "minimum": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "maximum": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "boolean"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "array"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "items": {
+              "description": "The shape of one item.",
+              "$ref": "#/$defs/Data"
+            },
+            "minItems": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "maxItems": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "object"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "properties": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "required": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "description": "The fields that must be there."
+            }
+          },
+          "required": [
+            "type",
+            "properties"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ObjectData": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "object"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A short name for people, in any language."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What it is for, in a few sentences."
+        },
+        "nullable": {
+          "type": "boolean",
+          "description": "The value may be null."
+        },
+        "properties": {
+          "$ref": "#/$defs/__schema0"
+        },
+        "required": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "description": "The fields that must be there."
+        }
+      },
+      "required": [
+        "type",
+        "properties"
+      ],
+      "additionalProperties": false
+    },
+    "Step": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "agent"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "with": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "The input: for each field a fixed value or a reference, { invoiceId: \"${input.invoiceId}\" }."
+            },
+            "retry": {
+              "type": "object",
+              "properties": {
+                "attempts": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10,
+                  "description": "All attempts, with the first one."
+                },
+                "wait": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "The time before the second attempt. It doubles for each one after it."
+                },
+                "errors": {
+                  "type": "string",
+                  "enum": [
+                    "before_effect",
+                    "any_error"
+                  ],
+                  "description": "\"before_effect\": only when it is proven that nothing has happened. This holds when nothing is written."
+                }
+              },
+              "required": [
+                "attempts",
+                "wait"
+              ],
+              "additionalProperties": false,
+              "description": "Trying again after a failure. Without it, there is one attempt."
+            },
+            "timeout": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "The longest time of one attempt."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            },
+            "agent": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "A file in agents/."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title",
+            "agent"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "read"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "with": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "The input: for each field a fixed value or a reference, { invoiceId: \"${input.invoiceId}\" }."
+            },
+            "retry": {
+              "type": "object",
+              "properties": {
+                "attempts": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10,
+                  "description": "All attempts, with the first one."
+                },
+                "wait": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "The time before the second attempt. It doubles for each one after it."
+                },
+                "errors": {
+                  "type": "string",
+                  "enum": [
+                    "before_effect",
+                    "any_error"
+                  ],
+                  "description": "\"before_effect\": only when it is proven that nothing has happened. This holds when nothing is written."
+                }
+              },
+              "required": [
+                "attempts",
+                "wait"
+              ],
+              "additionalProperties": false,
+              "description": "Trying again after a failure. Without it, there is one attempt."
+            },
+            "timeout": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "The longest time of one attempt."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            },
+            "read": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "A file in ontology/reads/."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title",
+            "read"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "rule"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "with": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "The input: for each field a fixed value or a reference, { invoiceId: \"${input.invoiceId}\" }."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            },
+            "rule": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "A file in ontology/rules/."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title",
+            "rule"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "action"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "with": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "The input: for each field a fixed value or a reference, { invoiceId: \"${input.invoiceId}\" }."
+            },
+            "retry": {
+              "type": "object",
+              "properties": {
+                "attempts": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10,
+                  "description": "All attempts, with the first one."
+                },
+                "wait": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "The time before the second attempt. It doubles for each one after it."
+                },
+                "errors": {
+                  "type": "string",
+                  "enum": [
+                    "before_effect",
+                    "any_error"
+                  ],
+                  "description": "\"before_effect\": only when it is proven that nothing has happened. This holds when nothing is written."
+                }
+              },
+              "required": [
+                "attempts",
+                "wait"
+              ],
+              "additionalProperties": false,
+              "description": "Trying again when it is proven that nothing has happened. Without it, there is one attempt."
+            },
+            "timeout": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "The longest time of one attempt."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            },
+            "action": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "A file in ontology/actions/."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title",
+            "action"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "ask"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            },
+            "to": {
+              "type": "string",
+              "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
+              "description": "Who is asked: \"role:finance-lead\"."
+            },
+            "question": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "What the person reads."
+            },
+            "form": {
+              "minItems": 1,
+              "maxItems": 30,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/FormField"
+              },
+              "description": "What the person fills in. The answers are the output of this step."
+            },
+            "deadline": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "After this time the stand-in is asked too."
+            },
+            "stand_in": {
+              "type": "string",
+              "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
+              "description": "Who is asked when nobody answered before the deadline."
+            },
+            "give_up": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "After this time the step fails. Twice the deadline when nothing is written."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title",
+            "to",
+            "question",
+            "form",
+            "deadline"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "choose"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            },
+            "branches": {
+              "minItems": 1,
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]*$",
+                    "maxLength": 64,
+                    "description": "The name of this branch."
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "A short name for people, in any language."
+                  },
+                  "when": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "True: this branch is taken."
+                  },
+                  "steps": {
+                    "description": "The steps inside.",
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/Step"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "when",
+                  "steps"
+                ],
+                "additionalProperties": false
+              },
+              "description": "The first branch whose \"when\" is true is taken."
+            },
+            "otherwise": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "A short name for people, in any language."
+                },
+                "steps": {
+                  "anyOf": [
+                    {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    {
+                      "type": "array",
+                      "prefixItems": [],
+                      "items": false,
+                      "maxItems": 0
+                    }
+                  ],
+                  "description": "The steps inside, or an empty list."
+                }
+              },
+              "required": [
+                "steps"
+              ],
+              "additionalProperties": false,
+              "description": "What happens when no branch fits. Write \"steps: []\" when nothing has to be done."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title",
+            "branches"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "parallel"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            },
+            "branches": {
+              "minItems": 1,
+              "maxItems": 60,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]*$",
+                    "maxLength": 64,
+                    "description": "The name of this branch."
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "A short name for people, in any language."
+                  },
+                  "steps": {
+                    "description": "The steps inside.",
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/Step"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "title",
+                  "steps"
+                ],
+                "additionalProperties": false
+              },
+              "description": "All of them are done, side by side."
+            },
+            "at_once": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "The most branches at the same time. All when nothing is written."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title",
+            "branches"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "each"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            },
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "The list: \"${steps.find.output.invoices}\". Inside, \"${item}\" is one of them and \"${index}\" its place, from 0."
+            },
+            "at_once": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "The most items at the same time. 1 does one after the other."
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "description": "The most items. A longer list is an error, never a part of the work."
+            },
+            "steps": {
+              "description": "The steps inside.",
+              "minItems": 1,
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Step"
+              }
+            },
+            "output": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "What each item gives: { refundId: \"${steps.book.output.refundId}\" }."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title",
+            "items",
+            "at_once",
+            "max",
+            "steps"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "repeat"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            },
+            "until": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "True: this was the last round."
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "description": "The most rounds. A loop without an end is not possible."
+            },
+            "steps": {
+              "description": "The steps inside.",
+              "minItems": 1,
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Step"
+              }
+            },
+            "output": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "What the last round gives."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title",
+            "until",
+            "max",
+            "steps"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "wait"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            },
+            "for": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "Wait this long: \"2d\"."
+            },
+            "until": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "Wait until this moment: \"${steps.plan.output.date}\"."
+            },
+            "event": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "Wait for this event."
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "For an event: only the one with this key."
+            },
+            "deadline": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "For an event: how long to wait. After it the step fails."
+            },
+            "output": {
+              "description": "For an event: what it brings.",
+              "$ref": "#/$defs/ObjectData"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "code"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "with": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "The input: for each field a fixed value or a reference, { invoiceId: \"${input.invoiceId}\" }."
+            },
+            "retry": {
+              "type": "object",
+              "properties": {
+                "attempts": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10,
+                  "description": "All attempts, with the first one."
+                },
+                "wait": {
+                  "type": "string",
+                  "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                  "description": "The time before the second attempt. It doubles for each one after it."
+                },
+                "errors": {
+                  "type": "string",
+                  "enum": [
+                    "before_effect",
+                    "any_error"
+                  ],
+                  "description": "\"before_effect\": only when it is proven that nothing has happened. This holds when nothing is written."
+                }
+              },
+              "required": [
+                "attempts",
+                "wait"
+              ],
+              "additionalProperties": false,
+              "description": "Trying again after a failure. Without it, there is one attempt."
+            },
+            "timeout": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "The longest time of one attempt."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            },
+            "connection": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "A connection of the kind \"worker\" in connections.yaml."
+            },
+            "function": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The name of a function that only reads or calculates. One that changes something is an action."
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The version of the function, in quotes."
+            },
+            "output": {
+              "description": "The shape of what the function gives.",
+              "$ref": "#/$defs/Data"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title",
+            "connection",
+            "function",
+            "version",
+            "output"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "workflow"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "with": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "The input: for each field a fixed value or a reference, { invoiceId: \"${input.invoiceId}\" }."
+            },
+            "on_failure": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "continue"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "description": "The steps inside.",
+                      "minItems": 1,
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/Step"
+                      }
+                    },
+                    "then": {
+                      "type": "string",
+                      "enum": [
+                        "stop",
+                        "continue"
+                      ],
+                      "description": "What comes after these steps."
+                    }
+                  },
+                  "required": [
+                    "steps",
+                    "then"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "What happens when this step fails: \"stop\", \"continue\", or steps of its own and then one of the two."
+            },
+            "workflow": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "Another file in workflows/."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title",
+            "workflow"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "end"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this step, once in the workflow. Others use it in \"${steps.<id>.output}\"."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "after": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none."
+            },
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "False: the step is skipped."
+            },
+            "result": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "How the case ended, in one word: \"booked\", \"refused\"."
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "done",
+                "failed"
+              ],
+              "description": "\"done\" when nothing is written. A refusal by a rule is done, not failed."
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "A sentence for the person who reads the run."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "title",
+            "result"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "FormField": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "choice"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "maxLength": 64,
+              "description": "The name of the answer in the output of this step."
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "What stands above the field."
+            },
+            "help": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "A sentence below the field."
+            },
+            "required": {
+              "type": "boolean",
+              "description": "The person has to fill it in. False when nothing is written."
+            },
+            "options": {
+              "minItems": 1,
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "What the output says when it is chosen."
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "What the person reads."
+                  }
+                },
+                "required": [
+                  "value",
+                  "label"
+                ],
+                "additionalProperties": false
+              },
+              "description": "What the person can choose."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "label",
+            "options"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "number"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "maxLength": 64,
+              "description": "The name of the answer in the output of this step."
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "What stands above the field."
+            },
+            "help": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "A sentence below the field."
+            },
+            "required": {
+              "type": "boolean",
+              "description": "The person has to fill it in. False when nothing is written."
+            },
+            "min": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "The smallest number, in quotes."
+            },
+            "max": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "The largest number, in quotes."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "label"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "date"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "maxLength": 64,
+              "description": "The name of the answer in the output of this step."
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "What stands above the field."
+            },
+            "help": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "A sentence below the field."
+            },
+            "required": {
+              "type": "boolean",
+              "description": "The person has to fill it in. False when nothing is written."
+            },
+            "min": {
+              "type": "string",
+              "format": "date",
+              "description": "The first possible day."
+            },
+            "max": {
+              "type": "string",
+              "format": "date",
+              "description": "The last possible day."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "label"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "text"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "maxLength": 64,
+              "description": "The name of the answer in the output of this step."
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "What stands above the field."
+            },
+            "help": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "A sentence below the field."
+            },
+            "required": {
+              "type": "boolean",
+              "description": "The person has to fill it in. False when nothing is written."
+            },
+            "max_length": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "description": "The most characters."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "label"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "file"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "maxLength": 64,
+              "description": "The name of the answer in the output of this step."
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "What stands above the field."
+            },
+            "help": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "A sentence below the field."
+            },
+            "required": {
+              "type": "boolean",
+              "description": "The person has to fill it in. False when nothing is written."
+            },
+            "max_bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 52428800,
+              "description": "The largest file, in bytes."
+            },
+            "types": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9.+-]{1,60}\\/[a-z0-9.+*-]{1,80}$"
+              },
+              "description": "The kinds of files that are possible."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "label"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

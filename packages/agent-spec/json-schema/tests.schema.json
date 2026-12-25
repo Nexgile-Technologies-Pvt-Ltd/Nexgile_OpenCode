@@ -1,0 +1,348 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "tests/<id>.yaml of the format nexgile.agents/v1. Made by packages/agent-spec/scripts/json-schema.ts, do not edit.",
+  "$ref": "#/$defs/Test",
+  "$defs": {
+    "Test": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The same as the name of the file."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A short name for people, in any language."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What it is for, in a few sentences."
+        },
+        "workflow": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "A file in workflows/."
+        },
+        "agent": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "A file in agents/, to test one agent alone."
+        },
+        "must": {
+          "type": "boolean",
+          "description": "This test has to pass in every run before a release. True when nothing is written."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "What time it is when the test begins."
+        },
+        "start": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {},
+          "description": "What each business system holds at the start, by the name of its connection."
+        },
+        "input": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {},
+          "description": "The input of the workflow or the agent."
+        },
+        "answers": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "step": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64,
+                "description": "The step that asks, or the action step that needs an approval."
+              },
+              "by": {
+                "type": "string",
+                "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
+                "description": "In which role the person answers."
+              },
+              "answer": {
+                "type": "string",
+                "enum": [
+                  "yes",
+                  "no",
+                  "none"
+                ],
+                "description": "For an approval. \"none\": nobody answers."
+              },
+              "value": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                  "maxLength": 64
+                },
+                "additionalProperties": {},
+                "description": "For a question: the filled form."
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "description": "Why this was decided. A person reads it at the release."
+              },
+              "after": {
+                "type": "string",
+                "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                "description": "How long the person takes."
+              }
+            },
+            "required": [
+              "step"
+            ],
+            "additionalProperties": false
+          },
+          "description": "What people answer."
+        },
+        "faults": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "connection": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64,
+                "description": "The business system that has the fault."
+              },
+              "fault": {
+                "type": "string",
+                "enum": [
+                  "slow",
+                  "lost_answer",
+                  "late",
+                  "twice",
+                  "error_500",
+                  "limit_429",
+                  "wrong_shape"
+                ],
+                "description": "What goes wrong: a slow answer, a lost answer, a change that shows late, a call that arrives twice, the error 500, the limit 429, or an answer of another shape."
+              },
+              "tool": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64,
+                "description": "Only calls of this read or action."
+              },
+              "times": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000,
+                "description": "For how many calls. 1 when nothing is written."
+              },
+              "delay": {
+                "type": "string",
+                "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                "description": "For \"slow\"."
+              }
+            },
+            "required": [
+              "connection",
+              "fault"
+            ],
+            "additionalProperties": false
+          },
+          "description": "What goes wrong on purpose."
+        },
+        "expect": {
+          "type": "object",
+          "properties": {
+            "result": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The result of the \"end\" step that was reached."
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "done",
+                "failed",
+                "overdue",
+                "waiting"
+              ],
+              "description": "How the run stands at the end."
+            },
+            "systems": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "read": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]*$",
+                    "maxLength": 64,
+                    "description": "A read of this package."
+                  },
+                  "with": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                      "maxLength": 64
+                    },
+                    "additionalProperties": {},
+                    "description": "The input of this read."
+                  },
+                  "expect": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "What is true: \"${output.status} == 'paid'\"."
+                  },
+                  "within": {
+                    "type": "string",
+                    "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                    "description": "How long the system may need to show it."
+                  }
+                },
+                "required": [
+                  "read",
+                  "expect"
+                ],
+                "additionalProperties": false
+              },
+              "description": "What the business systems show."
+            },
+            "actions": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]*$",
+                    "maxLength": 64,
+                    "description": "An action of this package."
+                  },
+                  "times": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000,
+                    "description": "How often it happened. 0: it must not happen."
+                  },
+                  "with": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                      "maxLength": 64
+                    },
+                    "additionalProperties": {},
+                    "description": "Only those with this input."
+                  }
+                },
+                "required": [
+                  "action",
+                  "times"
+                ],
+                "additionalProperties": false
+              },
+              "description": "What the ledger holds."
+            },
+            "output": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "description": "What is true for the output: \"${output.refundId} != ''\"."
+            },
+            "judge": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "description": "Questions for a model, each to be answered with yes. A test with nothing else gets a warning."
+            },
+            "other_changes": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "connection": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]*$",
+                    "maxLength": 64,
+                    "description": "The business system in which it happens."
+                  },
+                  "place": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000,
+                    "description": "Where in it, such as \"invoices.lastSeen\"."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000,
+                    "description": "Why this was decided. A person reads it at the release."
+                  }
+                },
+                "required": [
+                  "connection",
+                  "place",
+                  "reason"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Changes that are allowed although no action names them."
+            }
+          },
+          "additionalProperties": false,
+          "description": "What is true at the end."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "input",
+        "expect"
+      ],
+      "additionalProperties": false,
+      "title": "Test"
+    }
+  }
+}

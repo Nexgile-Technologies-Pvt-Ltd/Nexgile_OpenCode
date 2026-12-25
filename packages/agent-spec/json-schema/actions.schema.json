@@ -1,0 +1,1214 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "ontology/actions/<id>.yaml of the format nexgile.agents/v1. Made by packages/agent-spec/scripts/json-schema.ts, do not edit.",
+  "$ref": "#/$defs/Action",
+  "$defs": {
+    "Action": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The same as the name of the file."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A short name for people, in any language."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What it is for, in a few sentences."
+        },
+        "object": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The business object that this action changes."
+        },
+        "connection": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "A name in connections.yaml."
+        },
+        "call": {
+          "description": "How the system is called.",
+          "$ref": "#/$defs/ActionCall"
+        },
+        "input": {
+          "description": "What the action needs. A field that is not named here is refused.",
+          "$ref": "#/$defs/ObjectData"
+        },
+        "output": {
+          "description": "What the system answers. Fields that are not named here are left out.",
+          "$ref": "#/$defs/ObjectData"
+        },
+        "effect": {
+          "type": "string",
+          "enum": [
+            "reversible",
+            "compensated",
+            "final"
+          ],
+          "description": "\"reversible\": another action takes it back. \"compensated\": another action makes up for it. \"final\": neither."
+        },
+        "undo": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The action that takes this one back, or null for \"final\"."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key": {
+          "minItems": 1,
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000
+          },
+          "description": "What makes this order the same as another one: [\"${run.caseId}\", \"${input.invoiceId}\"]. The same key is done only once."
+        },
+        "key_sent_as": {
+          "anyOf": [
+            {
+              "type": "string",
+              "const": "none"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "header": {
+                  "type": "string",
+                  "pattern": "^[!-~]{1,100}$",
+                  "description": "A header of the request."
+                }
+              },
+              "required": [
+                "header"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "A field of what is sent."
+                }
+              },
+              "required": [
+                "field"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "description": "How the system gets the key, so that it can tell a repeat from a new order. With \"none\" nothing is repeated by the program."
+        },
+        "check": {
+          "description": "How the program sees afterwards that the action has happened.",
+          "$ref": "#/$defs/Check"
+        },
+        "limit": {
+          "description": "How much this action may do.",
+          "$ref": "#/$defs/Limit"
+        },
+        "approval": {
+          "description": "When a person has to say yes before it happens.",
+          "$ref": "#/$defs/Approval"
+        },
+        "depends_on": {
+          "minItems": 1,
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^([a-z0-9][a-z0-9-]*\\.)?[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "description": "The fields that must be the same as when they were read. Without it, all fields of the object."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "tested",
+            "approved",
+            "outdated"
+          ],
+          "description": "Only an approved entry may lead to an action."
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Source"
+            },
+            {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Source"
+              }
+            }
+          ],
+          "description": "Where this comes from."
+        },
+        "owner": {
+          "type": "string",
+          "pattern": "^(role:[a-z0-9][a-z0-9-]*|person:.+)$",
+          "description": "Who is responsible for it, such as \"role:finance-head\" or \"person:mia@acme.test\"."
+        },
+        "valid": {
+          "description": "From which day it holds, and until when.",
+          "$ref": "#/$defs/Validity"
+        },
+        "approved": {
+          "description": "Who approved it. Written by the program, not by hand.",
+          "$ref": "#/$defs/Approved"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "object",
+        "connection",
+        "call",
+        "input",
+        "effect",
+        "undo",
+        "key",
+        "key_sent_as",
+        "check",
+        "limit",
+        "approval",
+        "state",
+        "source",
+        "owner",
+        "valid"
+      ],
+      "additionalProperties": false,
+      "title": "Action"
+    },
+    "ActionCall": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ],
+              "description": "The method of the request."
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/",
+              "maxLength": 1000,
+              "description": "The path behind the address of the connection. A field of the input stands in braces: \"/invoices/{invoiceId}\"."
+            },
+            "query": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 10000
+              },
+              "description": "What stands behind \"?\" in the address. For a read without this field, each input that is not in the path stands there."
+            },
+            "headers": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[!-~]{1,100}$"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "description": "Headers with a fixed value."
+            },
+            "body": {
+              "description": "What is sent. Without this field, each input that is not in the path is sent as a JSON object."
+            },
+            "is_error": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "True when an answer with a good code is an error all the same: \"${output.error} != ''\"."
+            }
+          },
+          "required": [
+            "method",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "tool": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "The name of one tool of the MCP server."
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "description": "The digest of the name, the description and both schemas of the tool. When the server changes one of them, the tool is refused."
+            }
+          },
+          "required": [
+            "tool",
+            "digest"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "table": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The table of the record: \"incident\"."
+            },
+            "change": {
+              "type": "string",
+              "enum": [
+                "create",
+                "update"
+              ],
+              "description": "A new record, or a change of one that is there."
+            },
+            "record": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "For \"update\": the id of the record, \"${input.id}\"."
+            },
+            "values": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "additionalProperties": {},
+              "description": "The new value of each column."
+            }
+          },
+          "required": [
+            "table",
+            "change",
+            "values"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "function": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "The name of the function in the action worker."
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "The version of the function, in quotes."
+            }
+          },
+          "required": [
+            "function",
+            "version"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "__schema0": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+        "maxLength": 64
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Data"
+      },
+      "description": "The fields by name."
+    },
+    "Data": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "string"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "decimal",
+                "date",
+                "date-time",
+                "time",
+                "email",
+                "uri",
+                "file"
+              ],
+              "description": "What the text holds. \"decimal\" is an exact number, such as an amount."
+            },
+            "enum": {
+              "minItems": 1,
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "description": "The only values that are possible."
+            },
+            "minLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "maxLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "minimum": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "The smallest amount, for the format \"decimal\"."
+            },
+            "maximum": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "The largest amount, for the format \"decimal\"."
+            },
+            "currency": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$",
+              "description": "The currency, with three capital letters: EUR, USD."
+            },
+            "currency_field": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "maxLength": 64,
+              "description": "The field beside this one that names the currency."
+            },
+            "sent_as": {
+              "type": "string",
+              "const": "number",
+              "description": "The business system wants and gives this amount as a JSON number."
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "integer"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "enum": {
+              "minItems": 1,
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "description": "The only values that are possible."
+            },
+            "minimum": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "maximum": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "boolean"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "array"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "items": {
+              "description": "The shape of one item.",
+              "$ref": "#/$defs/Data"
+            },
+            "minItems": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "maxItems": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "object"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "properties": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "required": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "description": "The fields that must be there."
+            }
+          },
+          "required": [
+            "type",
+            "properties"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ObjectData": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "object"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A short name for people, in any language."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What it is for, in a few sentences."
+        },
+        "nullable": {
+          "type": "boolean",
+          "description": "The value may be null."
+        },
+        "properties": {
+          "$ref": "#/$defs/__schema0"
+        },
+        "required": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "description": "The fields that must be there."
+        }
+      },
+      "required": [
+        "type",
+        "properties"
+      ],
+      "additionalProperties": false
+    },
+    "Check": {
+      "type": "object",
+      "properties": {
+        "read": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The read that looks at the result: the name of a file in ontology/reads/."
+        },
+        "with": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000
+          },
+          "description": "The input of this read, from the input of the action: { invoiceId: \"${input.invoiceId}\" }. Without it, fields of the same name are taken. The answer of the action cannot be used, because it may be lost."
+        },
+        "expect": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What is true when the action has happened: \"${output.status} == 'booked'\". \"output\" is what the read gave."
+        },
+        "late": {
+          "type": "string",
+          "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+          "description": "How long the system may need until the read shows the change. 5 minutes when nothing is written."
+        }
+      },
+      "required": [
+        "read",
+        "expect"
+      ],
+      "additionalProperties": false
+    },
+    "Limit": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "sum_of": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "The amount of one action: \"${input.amount}\"."
+            },
+            "currency": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$",
+              "description": "The currency, with three capital letters: EUR, USD."
+            },
+            "max": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "The most, in quotes: \"5000.00\"."
+            },
+            "per": {
+              "type": "string",
+              "enum": [
+                "hour",
+                "day",
+                "week",
+                "month",
+                "case"
+              ],
+              "description": "The time after which the count begins again, in the time zone of the area. \"case\" is the whole life of a case."
+            },
+            "for": {
+              "type": "string",
+              "enum": [
+                "agent",
+                "workflow",
+                "person",
+                "area"
+              ],
+              "description": "Who has this limit: each agent, each workflow, each person, or the whole area together."
+            }
+          },
+          "required": [
+            "sum_of",
+            "currency",
+            "max",
+            "per",
+            "for"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "count_of": {
+              "type": "string",
+              "const": "actions",
+              "description": "This limit counts how often it happens."
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991,
+              "description": "The most actions."
+            },
+            "per": {
+              "type": "string",
+              "enum": [
+                "hour",
+                "day",
+                "week",
+                "month",
+                "case"
+              ],
+              "description": "The time after which the count begins again, in the time zone of the area. \"case\" is the whole life of a case."
+            },
+            "for": {
+              "type": "string",
+              "enum": [
+                "agent",
+                "workflow",
+                "person",
+                "area"
+              ],
+              "description": "Who has this limit: each agent, each workflow, each person, or the whole area together."
+            }
+          },
+          "required": [
+            "count_of",
+            "max",
+            "per",
+            "for"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "max": {
+              "type": "string",
+              "const": "none"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "Why this was decided. A person reads it at the release."
+            }
+          },
+          "required": [
+            "max",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "minItems": 1,
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "sum_of": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "The amount of one action: \"${input.amount}\"."
+                  },
+                  "currency": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{3}$",
+                    "description": "The currency, with three capital letters: EUR, USD."
+                  },
+                  "max": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+                    "description": "The most, in quotes: \"5000.00\"."
+                  },
+                  "per": {
+                    "type": "string",
+                    "enum": [
+                      "hour",
+                      "day",
+                      "week",
+                      "month",
+                      "case"
+                    ],
+                    "description": "The time after which the count begins again, in the time zone of the area. \"case\" is the whole life of a case."
+                  },
+                  "for": {
+                    "type": "string",
+                    "enum": [
+                      "agent",
+                      "workflow",
+                      "person",
+                      "area"
+                    ],
+                    "description": "Who has this limit: each agent, each workflow, each person, or the whole area together."
+                  }
+                },
+                "required": [
+                  "sum_of",
+                  "currency",
+                  "max",
+                  "per",
+                  "for"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "count_of": {
+                    "type": "string",
+                    "const": "actions",
+                    "description": "This limit counts how often it happens."
+                  },
+                  "max": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "The most actions."
+                  },
+                  "per": {
+                    "type": "string",
+                    "enum": [
+                      "hour",
+                      "day",
+                      "week",
+                      "month",
+                      "case"
+                    ],
+                    "description": "The time after which the count begins again, in the time zone of the area. \"case\" is the whole life of a case."
+                  },
+                  "for": {
+                    "type": "string",
+                    "enum": [
+                      "agent",
+                      "workflow",
+                      "person",
+                      "area"
+                    ],
+                    "description": "Who has this limit: each agent, each workflow, each person, or the whole area together."
+                  }
+                },
+                "required": [
+                  "count_of",
+                  "max",
+                  "per",
+                  "for"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "Approval": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "when": {
+              "type": "string",
+              "const": "never"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "Why this was decided. A person reads it at the release."
+            }
+          },
+          "required": [
+            "when",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "when": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "\"always\", or an expression: \"decimal(${input.amount}) > 500\"."
+            },
+            "by": {
+              "type": "string",
+              "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
+              "description": "Who decides, such as \"role:finance-lead\"."
+            },
+            "people": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "const": 1
+                },
+                {
+                  "type": "number",
+                  "const": 2
+                }
+              ],
+              "description": "How many different people have to say yes. 1 when nothing is written."
+            },
+            "deadline": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "After this time the stand-in is asked too."
+            },
+            "stand_in": {
+              "type": "string",
+              "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
+              "description": "Who is asked when nobody decided before the deadline."
+            },
+            "give_up": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes."
+            },
+            "own": {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000,
+                  "description": "Why this was decided. A person reads it at the release."
+                }
+              },
+              "required": [
+                "reason"
+              ],
+              "additionalProperties": false,
+              "description": "A person may approve what they started themselves, for this reason. Not possible without this field."
+            },
+            "together": {
+              "type": "object",
+              "properties": {
+                "max_amount": {
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+                      "description": "How much, in quotes: \"0.10\"."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$",
+                      "description": "The currency, with three capital letters: EUR, USD."
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false,
+                  "description": "The largest amount of one of them."
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000,
+                  "description": "Why this was decided. A person reads it at the release."
+                }
+              },
+              "required": [
+                "max_amount",
+                "reason"
+              ],
+              "additionalProperties": false,
+              "description": "Several equal ones up to this amount may be decided together. Not possible without this field."
+            }
+          },
+          "required": [
+            "when",
+            "by",
+            "deadline",
+            "stand_in"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Source": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "document",
+            "database",
+            "service",
+            "tool",
+            "code",
+            "person"
+          ],
+          "description": "Where it was found: a document, a database, a described service, a tool server, code, or a person who said it."
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Which one: the name of the file, the table, the service or the person."
+        },
+        "place": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Where in it: \"page 4\", \"invoices.status\", \"POST /refunds\"."
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "The words of the source, copied exactly."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "The digest of the text of the source. When it changes, the entry is looked at again."
+        },
+        "read_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the source was read."
+        },
+        "found_by": {
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "key",
+                "match",
+                "description",
+                "model",
+                "person"
+              ],
+              "description": "How it was found: a key of the database, matching values, a description of a service, a model, or a person."
+            },
+            "share": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100,
+              "description": "For \"match\": the values that match, in percent."
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "For \"model\": its exact name."
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "For \"model\": the version of the instructions it got."
+            }
+          },
+          "required": [
+            "method"
+          ],
+          "additionalProperties": false,
+          "description": "How a machine found it."
+        }
+      },
+      "required": [
+        "kind",
+        "ref"
+      ],
+      "additionalProperties": false
+    },
+    "Validity": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "format": "date",
+          "description": "The first day on which it holds, in the time zone of the area."
+        },
+        "until": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date",
+              "description": "The last day on which it holds, or null."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "from",
+        "until"
+      ],
+      "additionalProperties": false
+    },
+    "Approved": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string",
+          "pattern": "^person:[A-Za-z0-9][A-Za-z0-9._%+@-]{0,253}$",
+          "description": "The person who approved exactly this content."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When that person approved."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "The digest of the content that was approved. Another content is not approved."
+        },
+        "tested": {
+          "type": "boolean",
+          "description": "Whether the automatic checks had passed at that moment."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "What that person wrote about it."
+        }
+      },
+      "required": [
+        "by",
+        "at",
+        "digest",
+        "tested"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

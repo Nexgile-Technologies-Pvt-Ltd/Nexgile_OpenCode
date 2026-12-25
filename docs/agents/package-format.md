@@ -1,0 +1,1319 @@
+# The agent package
+
+An agent package is a folder of text files. It says which agents there are, how a case is worked on step by step, which
+rules hold, what may be changed in which business system, how much of it, and who has to say yes. Studio, the kit for
+developers and the Runtime read and write the same folder. This page describes version 1, `nexgile.agents/v1`.
+
+The examples and the lists of fields are written by a command from the code, so they are always right.
+
+## Your first package
+
+You need a text editor and three files. The package reads a letter and says what it is about.
+
+Make a folder `letter-reader` with a folder `agents` in it.
+
+**`agent-package.yaml`** is the head of the package:
+
+<!-- example: smallest/agent-package.yaml -->
+
+```yaml
+format: nexgile.agents/v1
+name: letter-reader
+version: "0.1.0"
+title: Letter reader
+description: Reads a letter of a customer and says what it is about.
+owner: role:customer-service-lead
+```
+
+<!-- end -->
+
+**`models.yaml`** says which models there are, by the role they have here. `{}` is enough: which model it is stands in the
+settings of the place where the package runs.
+
+<!-- example: smallest/models.yaml -->
+
+```yaml
+models:
+  main: {}
+```
+
+<!-- end -->
+
+**`agents/reader.yaml`** is the agent. The `id` in the file is the name of the file.
+
+<!-- example: smallest/agents/reader.yaml -->
+
+```yaml
+id: reader
+title: Letter reader
+role: You work in the customer service of a shop.
+instructions: Read the letter and say in one word what it is about.
+model: main
+mode: read
+tools: []
+input:
+  type: object
+  properties:
+    letter: { type: string, maxLength: 20000 }
+  required: [letter]
+output:
+  type: object
+  properties:
+    topic: { type: string, enum: [refund, delivery, other] }
+  required: [topic]
+budget:
+  money: { amount: "0.05", currency: EUR }
+max_model_calls: 3
+```
+
+<!-- end -->
+
+Check the folder. The command names each mistake with its file, its place and what to write:
+
+```sh
+bun packages/agent-spec/scripts/check-folder.ts letter-reader
+```
+
+`3 files, all valid.` means that you are done. To make an agent of your own, change `role`, `instructions`, `input` and
+`output`. What each field means is in [Agents](#agents).
+
+## The files
+
+Only `agent-package.yaml` is always needed, with at least one agent, one workflow or one entry of the business map.
+
+| File | Holds |
+| --- | --- |
+| `agent-package.yaml` | [The head](#the-head): name, version, owner |
+| `agents/<id>.yaml` | [One agent](#agents): what it is told, what it may use, what it may cost |
+| `workflows/<id>.yaml` | [One workflow](#workflows): what starts it, its steps, its end |
+| `ontology/objects/<id>.yaml` | [One business object](#business-objects), such as an invoice |
+| `ontology/links/<id>.yaml` | [One link](#links): how two objects belong together |
+| `ontology/reads/<id>.yaml` | [One way to read](#reads) from a business system |
+| `ontology/rules/<id>.yaml` | [One rule](#rules): expressions, a decision table, or a person who decides |
+| `ontology/actions/<id>.yaml` | [One action](#actions): a change in a business system |
+| `policies/<id>.cedar` | Who may do what, in the language [Cedar](https://www.cedarpolicy.com/). Without a policy that allows it, an action is refused |
+| `connections.yaml` | [The business systems](#connections-and-models) by name. Never an address or a secret |
+| `models.yaml` | [The models](#connections-and-models) by role |
+| `skills/<name>/SKILL.md` | [Know-how](#skills) that an agent reads when it needs it |
+| `tests/<id>.yaml` | [One test](#tests): a case, and what is true at its end |
+
+The five folders in `ontology` are the business map. Another file, or a file in another folder, is an error.
+
+## Words that hold everywhere
+
+- **Ids** have small letters, digits and hyphens, at most 64: `book-refund`. **Names of fields** have letters, digits and
+  underscores: `invoiceId`, `sys_id`.
+- **A field that the format does not know is an error**, never left out in silence. The message says which one was
+  probably meant.
+- **Money** is a text in quotes with a currency beside it: `"5000.00"` and `EUR`. A number without quotes loses digits.
+- **Times:** a duration is `30s`, `5m`, `48h` or `30d`. A day is `2027-01-31`. A moment has its time zone:
+  `2027-01-31T14:30:00Z`.
+- **People:** `role:finance-lead` is a role, and the settings of the area say who has it. `person:mia@acme.test` is one
+  person.
+- **References** stand in `${…}`: `${input.invoiceId}` is a field of the input, `${steps.invoice.output.status}` a field
+  that an earlier step gave, `${run.caseId}` the case. In a line with braces or a colon, put quotes around the text.
+- **Expressions** compare and calculate: `decimal(${input.amount}) > 500`.
+
+## The head
+
+<!-- fields: manifest -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `format` | yes | `nexgile.agents/v1` | The version of this format. |
+| `name` | yes | text | The name of the package. It stays the same for all versions. |
+| `version` | yes | text | Three numbers in quotes: "1.4.0". A released version is never changed. |
+| `title` | yes | text | A short name for people, in any language. |
+| `description` | yes | text | What it is for, in a few sentences. |
+| `owner` | yes | text | Who is responsible for it, such as "role:finance-head" or "person:mia@acme.test". |
+
+<!-- end -->
+
+## Agents
+
+An agent gets a task and some tools, and works until it has an answer of the right shape. It can do nothing that is not
+in its list of tools. With `mode: read` it only looks.
+
+<!-- example: refund/agents/letter-reader.yaml -->
+
+```yaml
+id: letter-reader
+title: Reads the letter of the customer
+role: You work in the finance team of a shop. You prepare refunds, and you never decide about them.
+instructions: |
+  Read the letter of the customer.
+
+  1. Find the invoice with the tool read:get-invoice. Use the number from the letter.
+  2. Write down the amount that the customer wants back, and the reason in one word.
+  3. When the letter names no amount, take the whole amount of the invoice.
+
+  Do not promise anything to the customer.
+model: main
+mode: read
+tools:
+  - read:get-invoice
+knows:
+  - object:invoice
+skills:
+  - refund-letters
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, maxLength: 40 }
+    letter: { type: string, maxLength: 20000 }
+  required: [invoiceId, letter]
+output:
+  type: object
+  properties:
+    amount: { type: string, format: decimal, currency: EUR, minimum: "0.01" }
+    reason: { type: string, enum: [broken, late, wrong-item, other] }
+  required: [amount, reason]
+budget:
+  money: { amount: "0.20", currency: EUR }
+max_model_calls: 8
+max_tool_calls: 5
+timeout: 5m
+```
+
+<!-- end -->
+
+<!-- fields: agents -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `id` | yes | text | The same as the name of the file. |
+| `title` | yes | text | A short name for people, in any language. |
+| `description` |  | text | What it is for, in a few sentences. |
+| `role` | yes | text | Who the agent is, in a few sentences. |
+| `instructions` | yes | text | What the agent has to do, and what it must not do. |
+| `model` | yes | text | The role of the model in models.yaml, such as "main". |
+| `mode` | yes | `read`, `act` | "read": it can only look. "act": it may also use the actions in its list. |
+| `tools` | yes | list: text | Each tool by its name: "read:get-invoice", "action:book-refund" or "rule:refund-limit". An empty list is possible. |
+| `knows` |  | list: text | Objects and rules that the agent is told about: "object:invoice". |
+| `skills` |  | list: text | Names of folders in skills/. |
+| `input` |  | [shape](#shapes-of-data) of the type `object` | What a step gives to the agent. Without it, the agent gets only its instructions. |
+| `output` | yes | [shape](#shapes-of-data) of the type `object` | The shape of the answer. An answer of another shape is refused. |
+| `budget` | yes | fields | What one step of this agent may cost. The step ends before the call that would pass it. |
+| `budget.money` | yes | fields | What the calls of models may cost in one step. |
+| `budget.money.amount` | yes | text | How much, in quotes: "0.10". |
+| `budget.money.currency` | yes | text | The currency, with three capital letters: EUR, USD. |
+| `budget.tokens` |  | whole number | Tokens of one step, read and written. |
+| `max_model_calls` | yes | whole number | The most calls of a model in one step. |
+| `max_tool_calls` |  | whole number | The most calls of tools in one step. |
+| `timeout` |  | text | The longest time of one step, without the time it waits for a person. |
+
+<!-- end -->
+
+## Shapes of data
+
+The shape of an input, an output or a field is a small part of JSON Schema.
+
+```yaml
+# a shape
+type: object
+properties:
+  invoiceId: { type: string, minLength: 1, maxLength: 40 }
+  amount: { type: string, format: decimal, currency: EUR, minimum: "0.01" }
+  dueDate: { type: string, format: date, nullable: true }
+  lines:
+    type: array
+    maxItems: 100
+    items:
+      type: object
+      properties:
+        text: { type: string }
+        count: { type: integer, minimum: 1 }
+      required: [text]
+required: [invoiceId, amount]
+```
+
+| Type | For | May also say |
+| --- | --- | --- |
+| `string` | A text, a day, an amount | `format`, `enum`, `minLength`, `maxLength`. For an amount: `minimum`, `maximum`, `currency` or `currency_field`, `sent_as` |
+| `integer` | A whole number | `enum`, `minimum`, `maximum` |
+| `boolean` | `true` or `false` | |
+| `array` | A list | `items` (needed), `minItems`, `maxItems` |
+| `object` | A group of fields | `properties` (needed), `required` |
+
+Each of them may have `title`, `description` and `nullable`.
+
+- `format` is one of `decimal`, `date`, `date-time`, `time`, `email`, `uri` and `file`.
+- There is no type `number`. An amount is `type: string` with `format: decimal`. When the business system wants a JSON
+  number, add `sent_as: number`: then it is changed on the way out and on the way in.
+- A field that is not in `required` may be missing. A field that is not in `properties` is refused in an input, and left
+  out of an output.
+- `currency_field: currency` says that the field `currency` beside this one holds the currency.
+
+## Workflows
+
+A workflow says how one case is worked on. This one is the whole refund process:
+
+<!-- example: refund/workflows/refund.yaml -->
+
+```yaml
+id: refund
+title: Refund a customer
+time_zone: Europe/Berlin
+case:
+  # Two letters about one invoice are one case.
+  key: ${input.invoiceId}
+  keep: 30d
+triggers:
+  - id: by-hand
+    kind: manual
+  - id: from-mailbox
+    kind: api
+    limit: { at_once: 10 }
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, minLength: 1, maxLength: 40 }
+    letter: { type: string, maxLength: 20000 }
+  required: [invoiceId, letter]
+steps:
+  - id: read-letter
+    title: Read the letter
+    kind: agent
+    agent: letter-reader
+    with:
+      invoiceId: ${input.invoiceId}
+      letter: ${input.letter}
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+
+  - id: invoice
+    title: Look at the invoice
+    kind: read
+    read: get-invoice
+    with:
+      invoiceId: ${input.invoiceId}
+
+  - id: decide
+    title: Is the refund allowed?
+    kind: rule
+    rule: refund-allowed
+    with:
+      amount: ${steps.read-letter.output.amount}
+      status: ${steps.invoice.output.status}
+
+  - id: allowed
+    title: Allowed or not
+    kind: choose
+    branches:
+      - id: yes-book
+        title: The refund is allowed
+        when: ${steps.decide.output.allowed}
+        steps:
+          - id: book
+            title: Book the refund
+            kind: action
+            action: book-refund
+            with:
+              invoiceId: ${input.invoiceId}
+              amount: ${steps.read-letter.output.amount}
+            on_failure:
+              steps:
+                - id: ask-finance
+                  title: Ask finance what to do
+                  kind: ask
+                  to: role:finance-lead
+                  question: The refund for invoice ${input.invoiceId} was not booked. What happens now?
+                  form:
+                    - { id: note, label: What happens now?, kind: text, required: true, max_length: 1000 }
+                  deadline: 48h
+                  stand_in: role:finance-head
+              then: stop
+          - id: booked
+            title: The refund is booked
+            kind: end
+            result: booked
+    otherwise:
+      steps:
+        - id: refused
+          title: No refund
+          kind: end
+          result: refused
+          message: ${steps.decide.output.reason}
+output:
+  refundId: ${steps.book.output.refundId}
+deadline: 10d
+```
+
+<!-- end -->
+
+<!-- fields: workflows -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `id` | yes | text | The same as the name of the file. |
+| `title` | yes | text | A short name for people, in any language. |
+| `description` |  | text | What it is for, in a few sentences. |
+| `time_zone` | yes | text | The time zone, by its place: Europe/Berlin. |
+| `case` | yes | fields | One piece of business work. The same case is not started twice. |
+| `case.key` | yes | text | What makes two starts the same case: "${input.invoiceId}". |
+| `case.keep` |  | text | For this time, the same key gives the run that is there. 30 days when nothing is written. |
+| `triggers` | yes | list: fields | What starts it. An empty list for a workflow that only other workflows use. |
+| `input` | yes | [shape](#shapes-of-data) of the type `object` | What is known at the start. |
+| `steps` | yes | list: [step](#the-kinds-of-steps) | One after the other, unless "after" says something else. |
+| `output` |  | by name: any value | What the workflow gives: { refundId: "${steps.book.output.refundId}" }. |
+| `deadline` | yes | text | After this time the case is overdue: the run ends, and "on_failure" is done. |
+| `on_failure` |  | fields | What is done when the run fails or is overdue. |
+| `on_failure.steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
+
+<!-- end -->
+
+**The case.** Two starts with the same `case.key` are one case: the second one gets the run that is there. So two letters
+about one invoice do not start two refunds.
+
+**The order.** Steps are done one after the other, as they stand in the list. `after: [a, b]` waits for these two steps
+instead, and `after: []` begins at once. `when` is an expression: when it is false, the step is skipped, and its output is
+missing.
+
+**Steps inside steps.** `choose`, `parallel`, `each` and `repeat` hold steps of their own. The id of a step is there once
+in the whole workflow. What happens inside `each` and `repeat` can be used outside only through their `output`.
+
+**When a step fails.** `on_failure` is `stop` (the run ends as failed), `continue` (the run goes on without the output of
+this step), or steps of its own and then one of the two. Every action needs one.
+
+### Starting a workflow
+
+<!-- fields: triggers -->
+
+Every start has `kind` and these fields:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `id` | yes | text | The name of this start. |
+| `title` |  | text | A short name for people, in any language. |
+| `case_key` |  | text | The key of the case for this start, when it is another one than in "case". |
+| `limit` |  | fields | Above it, starts wait in line. |
+| `limit.at_once` |  | whole number | The most runs at the same time. |
+| `limit.per_hour` |  | whole number | The most starts in an hour. |
+
+**`kind: manual`** has no other fields.
+
+**`kind: api`** has no other fields.
+
+**`kind: event`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `proof` | yes | `signature`, `access_key` | How the sender shows who it is: a signature over time and body, or an access key. |
+
+**`kind: schedule`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `cron` | yes | text | Minute, hour, day of the month, month, day of the week: "0 6 * * 1-5". |
+| `time_zone` |  | text | The time zone of the schedule, when it is another one than that of the workflow. |
+| `when_missed` |  | `once`, `never` | When the program was off at that time: do it once, or never late. "once" when nothing is written. |
+| `input` |  | by name: any value | The input of the run, because nobody gives one. |
+
+<!-- end -->
+
+### The kinds of steps
+
+<!-- fields: steps -->
+
+Every step has `kind` and these fields:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `id` | yes | text | The name of this step, once in the workflow. Others use it in "${steps.&lt;id>.output}". |
+| `title` | yes | text | A short name for people, in any language. |
+| `description` |  | text | What it is for, in a few sentences. |
+| `after` |  | list: text | The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none. |
+| `when` |  | text | False: the step is skipped. |
+
+For `agent`, `read`, `rule`, `action`, `code`, `workflow`:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `with` |  | by name: any value | The input: for each field a fixed value or a reference, { invoiceId: "${input.invoiceId}" }. |
+
+For `agent`, `read`, `code`:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `retry` |  | fields | Trying again after a failure. Without it, there is one attempt. |
+
+For `agent`, `read`, `action`, `code`:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `retry.attempts` | yes | whole number | All attempts, with the first one. |
+| `retry.wait` | yes | text | The time before the second attempt. It doubles for each one after it. |
+| `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
+| `timeout` |  | text | The longest time of one attempt. |
+
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `code`, `workflow`:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
+| `on_failure.steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
+| `on_failure.then` | yes | `stop`, `continue` | What comes after these steps. |
+
+**`kind: agent`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `agent` | yes | text | A file in agents/. |
+
+**`kind: read`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `read` | yes | text | A file in ontology/reads/. |
+
+**`kind: rule`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `rule` | yes | text | A file in ontology/rules/. |
+
+**`kind: action`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `retry` |  | fields | Trying again when it is proven that nothing has happened. Without it, there is one attempt. |
+| `action` | yes | text | A file in ontology/actions/. |
+
+**`kind: ask`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `to` | yes | text | Who is asked: "role:finance-lead". |
+| `question` | yes | text | What the person reads. |
+| `form` | yes | list: fields | What the person fills in. The answers are the output of this step. |
+| `deadline` | yes | text | After this time the stand-in is asked too. |
+| `stand_in` |  | text | Who is asked when nobody answered before the deadline. |
+| `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+
+**`kind: choose`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `branches` | yes | list: fields | The first branch whose "when" is true is taken. |
+| `branches[].id` | yes | text | The name of this branch. |
+| `branches[].title` | yes | text | A short name for people, in any language. |
+| `branches[].when` | yes | text | True: this branch is taken. |
+| `branches[].steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
+| `otherwise` |  | fields | What happens when no branch fits. Write "steps: []" when nothing has to be done. |
+| `otherwise.title` |  | text | A short name for people, in any language. |
+| `otherwise.steps` | yes | list: [step](#the-kinds-of-steps) or text | The steps inside, or an empty list. |
+
+**`kind: parallel`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `branches` | yes | list: fields | All of them are done, side by side. |
+| `branches[].id` | yes | text | The name of this branch. |
+| `branches[].title` | yes | text | A short name for people, in any language. |
+| `branches[].steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
+| `at_once` |  | whole number | The most branches at the same time. All when nothing is written. |
+
+**`kind: each`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `items` | yes | text | The list: "${steps.find.output.invoices}". Inside, "${item}" is one of them and "${index}" its place, from 0. |
+| `at_once` | yes | whole number | The most items at the same time. 1 does one after the other. |
+| `max` | yes | whole number | The most items. A longer list is an error, never a part of the work. |
+| `steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
+| `output` |  | by name: any value | What each item gives: { refundId: "${steps.book.output.refundId}" }. |
+
+**`kind: repeat`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `until` | yes | text | True: this was the last round. |
+| `max` | yes | whole number | The most rounds. A loop without an end is not possible. |
+| `steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
+| `output` |  | by name: any value | What the last round gives. |
+
+**`kind: wait`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `for` |  | text | Wait this long: "2d". |
+| `until` |  | text | Wait until this moment: "${steps.plan.output.date}". |
+| `event` |  | text | Wait for this event. |
+| `key` |  | text | For an event: only the one with this key. |
+| `deadline` |  | text | For an event: how long to wait. After it the step fails. |
+| `output` |  | [shape](#shapes-of-data) of the type `object` | For an event: what it brings. |
+
+**`kind: code`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `connection` | yes | text | A connection of the kind "worker" in connections.yaml. |
+| `function` | yes | text | The name of a function that only reads or calculates. One that changes something is an action. |
+| `version` | yes | text | The version of the function, in quotes. |
+| `output` | yes | [shape](#shapes-of-data) | The shape of what the function gives. |
+
+**`kind: workflow`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `workflow` | yes | text | Another file in workflows/. |
+
+**`kind: end`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `result` | yes | text | How the case ended, in one word: "booked", "refused". |
+| `state` |  | `done`, `failed` | "done" when nothing is written. A refusal by a rule is done, not failed. |
+| `message` |  | text | A sentence for the person who reads the run. |
+
+<!-- end -->
+
+### The form of a question
+
+The answers are the output of the step `ask`, each under the `id` of its field. A number comes back as the text of an
+amount.
+
+<!-- fields: form -->
+
+Every field of a form has `kind` and these fields:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `id` | yes | text | The name of the answer in the output of this step. |
+| `label` | yes | text | What stands above the field. |
+| `help` |  | text | A sentence below the field. |
+| `required` |  | `true`, `false` | The person has to fill it in. False when nothing is written. |
+
+**`kind: choice`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `options` | yes | list: fields | What the person can choose. |
+| `options[].value` | yes | text | What the output says when it is chosen. |
+| `options[].label` | yes | text | What the person reads. |
+
+**`kind: number`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `min` |  | text | The smallest number, in quotes. |
+| `max` |  | text | The largest number, in quotes. |
+
+**`kind: date`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `min` |  | day | The first possible day. |
+| `max` |  | day | The last possible day. |
+
+**`kind: text`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `max_length` |  | whole number | The most characters. |
+
+**`kind: file`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `max_bytes` |  | whole number | The largest file, in bytes. |
+| `types` |  | list: text | The kinds of files that are possible. |
+
+<!-- end -->
+
+## The business map
+
+### What every entry says
+
+Objects, links, reads, rules and actions are entries of the map. Each of them says where it comes from, who stands for it and
+from when it holds. A machine may write a `draft`. Only an entry that a named person approved leads to an action.
+
+<!-- fields: entry -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `id` | yes | text | The same as the name of the file. |
+| `title` | yes | text | A short name for people, in any language. |
+| `description` |  | text | What it is for, in a few sentences. |
+| `state` | yes | `draft`, `tested`, `approved`, `outdated` | Only an approved entry may lead to an action. |
+| `source` | yes | [source](#what-every-entry-says) or list: [source](#what-every-entry-says) | Where this comes from. |
+| `owner` | yes | text | Who is responsible for it, such as "role:finance-head" or "person:mia@acme.test". |
+| `valid` | yes | [days](#what-every-entry-says) | From which day it holds, and until when. |
+| `approved` |  | [approval of the entry](#what-every-entry-says) | Who approved it. Written by the program, not by hand. |
+| `source.kind` | yes | `document`, `database`, `service`, `tool`, `code`, `person` | Where it was found: a document, a database, a described service, a tool server, code, or a person who said it. |
+| `source.ref` | yes | text | Which one: the name of the file, the table, the service or the person. |
+| `source.place` |  | text | Where in it: "page 4", "invoices.status", "POST /refunds". |
+| `source.quote` |  | text | The words of the source, copied exactly. |
+| `source.digest` |  | text | The digest of the text of the source. When it changes, the entry is looked at again. |
+| `source.read_at` |  | moment | When the source was read. |
+| `source.found_by` |  | fields | How a machine found it. |
+| `source.found_by.method` | yes | `key`, `match`, `description`, `model`, `person` | How it was found: a key of the database, matching values, a description of a service, a model, or a person. |
+| `source.found_by.share` |  | whole number | For "match": the values that match, in percent. |
+| `source.found_by.model` |  | text | For "model": its exact name. |
+| `source.found_by.prompt` |  | text | For "model": the version of the instructions it got. |
+| `valid.from` | yes | day | The first day on which it holds, in the time zone of the area. |
+| `valid.until` | yes | day or `null` | The last day on which it holds, or null. |
+| `approved.by` | yes | text | The person who approved exactly this content. |
+| `approved.at` | yes | moment | When that person approved. |
+| `approved.digest` | yes | text | The digest of the content that was approved. Another content is not approved. |
+| `approved.tested` | yes | `true`, `false` | Whether the automatic checks had passed at that moment. |
+| `approved.note` |  | text | What that person wrote about it. |
+
+<!-- end -->
+
+### Business objects
+
+<!-- example: refund/ontology/objects/invoice.yaml -->
+
+```yaml
+id: invoice
+title: Invoice
+description: What a customer has to pay, or has paid.
+key: [invoiceId]
+fields:
+  invoiceId: { type: string, title: Number of the invoice }
+  customerId: { type: string, title: Number of the customer }
+  amount: { type: string, format: decimal, currency: EUR }
+  status: { type: string, enum: [open, paid, refunded] }
+state: approved
+source: { kind: service, ref: ledgerly, place: "GET /invoices/{invoiceId}" }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }
+```
+
+<!-- end -->
+
+A field has a [shape](#shapes-of-data), and may also say `column` (its name in the source), `personal: true` (it says
+something about a person) and `ignore_changes: true` (it changes all the time and decides nothing).
+
+<!-- fields: objects -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `table` |  | text | Where it lies in its source, exactly as it is written there: "finance.invoices". |
+| `key` | yes | list: text | The fields that make one of them different from all others. |
+| `fields` | yes | by name: fields | The fields by name. |
+
+<!-- end -->
+
+### Links
+
+A link says how two objects belong together. It has its own approval, because it is often found by a machine and is a guess
+at first.
+
+<!-- example: everything/ontology/links/order-buyer.yaml -->
+
+```yaml
+id: order-buyer
+title: The buyer of an order
+description: Who ordered it. The same column names a company when the type is 2.
+from: { object: order, fields: [orderId, line] }
+to: { object: person, fields: [orderId, line] }
+many: from
+when: { field: type, equals: 1 }
+state: approved
+source:
+  kind: database
+  ref: shop.orders
+  place: orders.buyer
+  found_by: { method: match, share: 98 }
+owner: role:shop-lead
+valid: { from: 2028-02-29, until: null }
+approved: { by: person:mia@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true }
+```
+
+<!-- end -->
+
+<!-- fields: links -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `from` | yes | fields | The object that holds the reference, such as the invoice with the number of its customer. |
+| `from.object` | yes | text | The object on the side "from": a file in ontology/objects/. |
+| `from.fields` | yes | list: text | Its fields that are equal to those of the other side, in the same order. |
+| `to` | yes | fields | The object that is meant, such as the customer. |
+| `to.object` | yes | text | The object on the side "to": a file in ontology/objects/. |
+| `to.fields` | yes | list: text | Its fields that are equal to those of the other side, in the same order. |
+| `many` | yes | `from`, `to`, `both`, `none` | Which side can have several for one of the other: many invoices ("from") for one customer. |
+| `when` |  | fields | The link holds only then. For a column that means two things: type 1 is a person, type 2 a company. |
+| `when.field` | yes | text | A field of the object on the side "from". |
+| `when.equals` | yes | text or `true`, `false` or whole number | The value it has when this link holds. |
+
+<!-- end -->
+
+### Reads
+
+<!-- example: refund/ontology/reads/get-invoice.yaml -->
+
+```yaml
+id: get-invoice
+title: Read an invoice
+object: invoice
+connection: ledgerly
+call: { method: GET, path: "/invoices/{invoiceId}" }
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, minLength: 1, maxLength: 40 }
+  required: [invoiceId]
+output:
+  type: object
+  properties:
+    invoiceId: { type: string }
+    customerId: { type: string }
+    amount: { type: string, format: decimal, currency: EUR }
+    status: { type: string, enum: [open, paid, refunded] }
+  required: [invoiceId, amount, status]
+state: approved
+source: { kind: service, ref: ledgerly, place: "GET /invoices/{invoiceId}" }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }
+```
+
+<!-- end -->
+
+<!-- fields: reads -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `object` |  | text | The business object that it gives. Left out when it gives something else, such as parts of documents. |
+| `connection` | yes | text | A name in connections.yaml. |
+| `call` | yes | [call](#calls) | How the system is read. |
+| `input` | yes | [shape](#shapes-of-data) of the type `object` | What the read needs, such as the number of the invoice. |
+| `output` | yes | [shape](#shapes-of-data) | What it gives. Fields that are not named here are left out. |
+
+<!-- end -->
+
+### Rules
+
+A rule is decided in exactly one way: `expressions`, a `table`, or `decided_by` a person.
+
+<!-- example: refund/ontology/rules/refund-allowed.yaml -->
+
+```yaml
+id: refund-allowed
+title: When a refund is allowed
+description: Only a paid invoice can be refunded, and at most 5,000 euros. Everything else goes to a person in finance.
+input:
+  type: object
+  properties:
+    amount: { type: string, format: decimal, currency: EUR }
+    status: { type: string, enum: [open, paid, refunded] }
+  required: [amount, status]
+output:
+  type: object
+  properties:
+    allowed: { type: boolean }
+    reason: { type: string }
+  required: [allowed, reason]
+table:
+  fits: one
+  rows:
+    - id: paid
+      when: { status: paid, amount: { at_most: "5000.00" } }
+      then: { allowed: true, reason: The invoice is paid. }
+    - id: too-much
+      when: { status: paid, amount: { more: "5000.00" } }
+      then: { allowed: false, reason: Finance decides about more than 5000 euros. }
+    - id: not-paid
+      when: { status: [open, refunded] }
+      then: { allowed: false, reason: There is nothing to give back. }
+state: approved
+source: { kind: document, ref: refund-policy.pdf, place: page 2, quote: Only paid invoices can be refunded. }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: 2027-12-31 }
+```
+
+<!-- end -->
+
+<!-- fields: rules -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `input` | yes | [shape](#shapes-of-data) of the type `object` | What the rule has to know. |
+| `output` | yes | [shape](#shapes-of-data) of the type `object` | What the rule decides. |
+| `expressions` |  | by name: text | For each field of the output its expression: { allowed: "decimal(${input.amount}) &lt;= 500" }. |
+| `table` |  | fields | A decision table. |
+| `table.fits` |  | `one`, `first` | "one": exactly one row fits, and two are an error. "first": the first row that fits. "one" when nothing is written. |
+| `table.rows` | yes | list: fields | The rows, from top to bottom. |
+| `table.rows[].id` | yes | text | The name of the row, so that a run can say which one decided. |
+| `table.rows[].when` | yes | by name: text or `true`, `false` or whole number or list: text or `true`, `false` or whole number or fields | For each input that matters its condition. All of them have to be true. |
+| `table.rows[].then` | yes | by name: any value | The output of the rule when this row fits. |
+| `table.rows[].note` |  | text | A sentence about this row for people. |
+| `table.otherwise` |  | by name: any value | The output when no row fits. Without it, that is an error. |
+| `decided_by` |  | text | A person decides, because the rule cannot be written down exactly. The description holds its words. |
+
+<!-- end -->
+
+An input that a row does not name can be anything. A condition is one of these:
+
+| Condition | True when the input is |
+| --- | --- |
+| `paid` | exactly this |
+| `[open, refunded]` | one of these |
+| `{ more: "500.00", at_most: "5000.00" }` | between them. The four words are `more`, `at_least`, `less` and `at_most` |
+| `{ expr: "len(${input.name}) > 3" }` | what the expression says |
+
+With expressions instead of a table:
+
+```yaml
+# expressions of a rule
+allowed: decimal(${input.amount}) <= 5000
+```
+
+### Actions
+
+An action is one change in a business system. Every field is needed, so that nobody leaves one out by accident. Where the
+answer is "none", a reason stands beside it.
+
+<!-- example: refund/ontology/actions/book-refund.yaml -->
+
+```yaml
+id: book-refund
+title: Book a refund
+object: invoice
+connection: ledgerly
+call: { method: POST, path: /refunds }
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, minLength: 1, maxLength: 40 }
+    amount: { type: string, format: decimal, currency: EUR, minimum: "0.01" }
+  required: [invoiceId, amount]
+output:
+  type: object
+  properties:
+    refundId: { type: string }
+  required: [refundId]
+effect: final            # money that is gone does not come back by itself
+undo: null
+key: ["${run.caseId}", "${input.invoiceId}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: get-refund, expect: "${output.status} == 'booked'" }
+limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
+approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }
+state: approved
+source: { kind: document, ref: refund-policy.pdf, quote: Refunds above 500 euros need a second person. }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }
+```
+
+<!-- end -->
+
+<!-- fields: actions -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `object` | yes | text | The business object that this action changes. |
+| `connection` | yes | text | A name in connections.yaml. |
+| `call` | yes | [call](#calls) | How the system is called. |
+| `input` | yes | [shape](#shapes-of-data) of the type `object` | What the action needs. A field that is not named here is refused. |
+| `output` |  | [shape](#shapes-of-data) of the type `object` | What the system answers. Fields that are not named here are left out. |
+| `effect` | yes | `reversible`, `compensated`, `final` | "reversible": another action takes it back. "compensated": another action makes up for it. "final": neither. |
+| `undo` | yes | text or `null` | The action that takes this one back, or null for "final". |
+| `key` | yes | list: text | What makes this order the same as another one: ["${run.caseId}", "${input.invoiceId}"]. The same key is done only once. |
+| `key_sent_as` | yes | `none` or fields | How the system gets the key, so that it can tell a repeat from a new order. With "none" nothing is repeated by the program. |
+| `key_sent_as.header` | yes | text | A header of the request. |
+| `key_sent_as.field` | yes | text | A field of what is sent. |
+| `check` | yes | [check](#the-check) | How the program sees afterwards that the action has happened. |
+| `limit` | yes | [limit](#limits) | How much this action may do. |
+| `approval` | yes | [approval](#approvals) | When a person has to say yes before it happens. |
+| `depends_on` |  | list: text | The fields that must be the same as when they were read. Without it, all fields of the object. |
+
+<!-- end -->
+
+#### Limits
+
+A limit counts money or actions. `limit` is one of them, or a list of up to five, and then all of them hold.
+
+```yaml
+# a limit
+count_of: actions
+max: 50
+per: day
+for: agent
+```
+
+Without a limit, say why:
+
+```yaml
+# a limit
+max: none
+reason: It only sets a mark that anybody can take away again.
+```
+
+For money:
+
+<!-- fields: limit -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `sum_of` | yes | text | The amount of one action: "${input.amount}". |
+| `currency` | yes | text | The currency, with three capital letters: EUR, USD. |
+| `max` | yes | text | The most, in quotes: "5000.00". |
+| `per` | yes | `hour`, `day`, `week`, `month`, `case` | The time after which the count begins again, in the time zone of the area. "case" is the whole life of a case. |
+| `for` | yes | `agent`, `workflow`, `person`, `area` | Who has this limit: each agent, each workflow, each person, or the whole area together. |
+
+<!-- end -->
+
+For a number of actions:
+
+<!-- fields: count -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `count_of` | yes | `actions` | This limit counts how often it happens. |
+| `max` | yes | whole number | The most actions. |
+| `per` | yes | `hour`, `day`, `week`, `month`, `case` | The time after which the count begins again, in the time zone of the area. "case" is the whole life of a case. |
+| `for` | yes | `agent`, `workflow`, `person`, `area` | Who has this limit: each agent, each workflow, each person, or the whole area together. |
+
+<!-- end -->
+
+#### Approvals
+
+```yaml
+# an approval
+when: always
+by: role:finance-lead
+people: 2
+deadline: 48h
+stand_in: role:finance-head
+```
+
+No answer is never a yes. Nobody approves what they started, unless `own` says why it is possible. Without an approval,
+say why:
+
+```yaml
+# an approval
+when: never
+reason: The rule decides, and the amount is below 500 euros.
+```
+
+<!-- fields: approval -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `when` | yes | text | "always", or an expression: "decimal(${input.amount}) > 500". |
+| `by` | yes | text | Who decides, such as "role:finance-lead". |
+| `people` |  | `1` or `2` | How many different people have to say yes. 1 when nothing is written. |
+| `deadline` | yes | text | After this time the stand-in is asked too. |
+| `stand_in` | yes | text | Who is asked when nobody decided before the deadline. |
+| `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. |
+| `own` |  | fields | A person may approve what they started themselves, for this reason. Not possible without this field. |
+| `own.reason` | yes | text | Why this was decided. A person reads it at the release. |
+| `together` |  | fields | Several equal ones up to this amount may be decided together. Not possible without this field. |
+| `together.max_amount` | yes | fields | The largest amount of one of them. |
+| `together.max_amount.amount` | yes | text | How much, in quotes: "0.10". |
+| `together.max_amount.currency` | yes | text | The currency, with three capital letters: EUR, USD. |
+| `together.reason` | yes | text | Why this was decided. A person reads it at the release. |
+
+<!-- end -->
+
+#### The check
+
+A business system can be slow, or its answer can be lost. Then the Runtime does not try again by itself. It reads what
+the system shows now, and compares.
+
+<!-- fields: check -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `read` | yes | text | The read that looks at the result: the name of a file in ontology/reads/. |
+| `with` |  | by name: text | The input of this read, from the input of the action: { invoiceId: "${input.invoiceId}" }. Without it, fields of the same name are taken. The answer of the action cannot be used, because it may be lost. |
+| `expect` | yes | text | What is true when the action has happened: "${output.status} == 'booked'". "output" is what the read gave. |
+| `late` |  | text | How long the system may need until the read shows the change. 5 minutes when nothing is written. |
+
+<!-- end -->
+
+### Calls
+
+`call` says how the system is reached. Which form fits is decided by the `kind` of the connection.
+
+**`http`**, for reads (`GET`, `HEAD`, or `POST` for a search) and actions (`POST`, `PUT`, `PATCH`, `DELETE`):
+
+<!-- fields: http-call -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `method` | yes | `POST`, `PUT`, `PATCH`, `DELETE` | The method of the request. |
+| `path` | yes | text | The path behind the address of the connection. A field of the input stands in braces: "/invoices/{invoiceId}". |
+| `query` |  | by name: text | What stands behind "?" in the address. For a read without this field, each input that is not in the path stands there. |
+| `headers` |  | by name: text | Headers with a fixed value. |
+| `body` |  | any value | What is sent. Without this field, each input that is not in the path is sent as a JSON object. |
+| `is_error` |  | text | True when an answer with a good code is an error all the same: "${output.error} != ''". |
+
+<!-- end -->
+
+**`mcp`**, for reads and actions:
+
+<!-- fields: tool-call -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `tool` | yes | text | The name of one tool of the MCP server. |
+| `digest` | yes | text | The digest of the name, the description and both schemas of the tool. When the server changes one of them, the tool is refused. |
+
+<!-- end -->
+
+**`worker`**, own functions of the company, for reads and actions:
+
+<!-- fields: function-call -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `function` | yes | text | The name of the function in the action worker. |
+| `version` | yes | text | The version of the function, in quotes. |
+
+<!-- end -->
+
+**`sql`** and **`servicenow`**, for reads:
+
+<!-- fields: table-call -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `table` | yes | text | The table or view, with its schema if there is one: "finance.invoices". |
+| `columns` | yes | by name: text | For each field of the output, the column it comes from. |
+| `where` |  | list: fields | Only the rows for which all of these are true. |
+| `where[].column` | yes | text | The column that is looked at. |
+| `where[].is` | yes | `equals`, `not_equals`, `less`, `at_most`, `more`, `at_least`, `one_of`, `begins_with`, `is_empty`, `is_not_empty` | How it is compared. |
+| `where[].value` |  | any value | A fixed value, or a field of the input: "${input.invoiceId}". |
+| `order` |  | list: fields | How the rows are sorted. |
+| `order[].column` | yes | text | The column that is sorted by. |
+| `order[].direction` | yes | `up`, `down` | "up": the smallest first. "down": the largest first. |
+| `limit` | yes | whole number | The most rows. |
+
+<!-- end -->
+
+**`sql`**, a query that a person wrote, for reads:
+
+<!-- fields: query-call -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `query` | yes | text | A query that a person wrote and approved. A parameter is a colon and a field of the input: ":invoiceId". |
+| `limit` | yes | whole number | The most rows. |
+
+<!-- end -->
+
+**`sharepoint`**, for reads:
+
+<!-- fields: search-call -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `search` | yes | text | What is searched: "${input.question}". |
+| `limit` | yes | whole number | The most parts of documents. |
+
+<!-- end -->
+
+**`servicenow`**, for actions:
+
+<!-- fields: record-call -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `table` | yes | text | The table of the record: "incident". |
+| `change` | yes | `create`, `update` | A new record, or a change of one that is there. |
+| `record` |  | text | For "update": the id of the record, "${input.id}". |
+| `values` | yes | by name: any value | The new value of each column. |
+
+<!-- end -->
+
+## Connections and models
+
+<!-- example: refund/connections.yaml -->
+
+```yaml
+# Names only. Where each system is, and with which account it is called, stands in the settings of the area.
+connections:
+  ledgerly:
+    kind: http
+    title: Ledgerly, the finance system
+    access: itself
+```
+
+<!-- end -->
+
+<!-- fields: connections -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `connections` | yes | by name: fields | The business systems by name. The settings of the area say where each one is and with which account. |
+| `connections.<name>.kind` | yes | `http`, `mcp`, `sql`, `sharepoint`, `servicenow`, `worker` | How the system is reached. "worker" runs own functions of the company. |
+| `connections.<name>.title` |  | text | A short name for people, in any language. |
+| `connections.<name>.description` |  | text | What it is for, in a few sentences. |
+| `connections.<name>.access` | yes | `person`, `itself` | "person": with the rights of the person for whom the agent works. "itself": with an account of the agent. The two never mix. |
+
+<!-- end -->
+
+<!-- example: refund/models.yaml -->
+
+```yaml
+models:
+  main:
+    description: Reads letters and fills in a form.
+    reserve: reserve
+  reserve:
+    description: Used when the main model cannot be reached.
+```
+
+<!-- end -->
+
+<!-- fields: models -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `models` | yes | by name: fields | Models by the role they have here: "main", "reserve", "judge". |
+| `models.<name>.description` |  | text | What it is for, in a few sentences. |
+| `models.<name>.tested_with` |  | text | The exact name of the model with which the package was tested. The settings of the area decide which one is used. |
+| `models.<name>.reserve` |  | text | The role that is used when this model cannot be reached. Never because an answer is bad. |
+
+<!-- end -->
+
+## Skills
+
+<!-- example: refund/skills/refund-letters/SKILL.md -->
+
+```markdown
+---
+name: refund-letters
+description: How customers write about refunds. Read it before you decide what a letter asks for.
+---
+
+# Letters about refunds
+
+- "I want my money back" means the whole amount of the invoice.
+- "Take 20 euros off" means a part. Write "20.00".
+- A letter that asks for a new product is not about a refund: the reason is `other`.
+```
+
+<!-- end -->
+
+The head between the two lines of `---` has exactly `name` and `description`. The text below it has at most 200,000
+characters.
+
+## Tests
+
+<!-- example: refund/tests/small-refund.yaml -->
+
+```yaml
+id: small-refund
+title: A small refund is booked without a person
+workflow: refund
+start:
+  ledgerly:
+    invoices:
+      - { invoiceId: INV-1, customerId: C-1, amount: "120.00", status: paid }
+input:
+  invoiceId: INV-1
+  letter: The lamp arrived broken. I want my money back.
+expect:
+  result: booked
+  actions:
+    - { action: book-refund, times: 1 }
+  systems:
+    - read: get-refund
+      with: { invoiceId: INV-1 }
+      expect: "${output.status} == 'booked'"
+```
+
+<!-- end -->
+
+The end is read from the business systems and from the record of the actions, never from what the agent says. A change
+that no action of the test names is a failure.
+
+<!-- fields: tests -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `id` | yes | text | The same as the name of the file. |
+| `title` | yes | text | A short name for people, in any language. |
+| `description` |  | text | What it is for, in a few sentences. |
+| `workflow` |  | text | A file in workflows/. |
+| `agent` |  | text | A file in agents/, to test one agent alone. |
+| `must` |  | `true`, `false` | This test has to pass in every run before a release. True when nothing is written. |
+| `at` |  | moment | What time it is when the test begins. |
+| `start` |  | by name: any value | What each business system holds at the start, by the name of its connection. |
+| `input` | yes | by name: any value | The input of the workflow or the agent. |
+| `answers` |  | list: fields | What people answer. |
+| `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. |
+| `answers[].by` |  | text | In which role the person answers. |
+| `answers[].answer` |  | `yes`, `no`, `none` | For an approval. "none": nobody answers. |
+| `answers[].value` |  | by name: any value | For a question: the filled form. |
+| `answers[].reason` |  | text | Why this was decided. A person reads it at the release. |
+| `answers[].after` |  | text | How long the person takes. |
+| `faults` |  | list: fields | What goes wrong on purpose. |
+| `faults[].connection` | yes | text | The business system that has the fault. |
+| `faults[].fault` | yes | `slow`, `lost_answer`, `late`, `twice`, `error_500`, `limit_429`, `wrong_shape` | What goes wrong: a slow answer, a lost answer, a change that shows late, a call that arrives twice, the error 500, the limit 429, or an answer of another shape. |
+| `faults[].tool` |  | text | Only calls of this read or action. |
+| `faults[].times` |  | whole number | For how many calls. 1 when nothing is written. |
+| `faults[].delay` |  | text | For "slow". |
+| `expect` | yes | fields | What is true at the end. |
+| `expect.result` |  | text | The result of the "end" step that was reached. |
+| `expect.state` |  | `done`, `failed`, `overdue`, `waiting` | How the run stands at the end. |
+| `expect.systems` |  | list: fields | What the business systems show. |
+| `expect.systems[].read` | yes | text | A read of this package. |
+| `expect.systems[].with` |  | by name: any value | The input of this read. |
+| `expect.systems[].expect` | yes | text | What is true: "${output.status} == 'paid'". |
+| `expect.systems[].within` |  | text | How long the system may need to show it. |
+| `expect.actions` |  | list: fields | What the ledger holds. |
+| `expect.actions[].action` | yes | text | An action of this package. |
+| `expect.actions[].times` | yes | whole number | How often it happened. 0: it must not happen. |
+| `expect.actions[].with` |  | by name: any value | Only those with this input. |
+| `expect.output` |  | list: text | What is true for the output: "${output.refundId} != ''". |
+| `expect.judge` |  | list: text | Questions for a model, each to be answered with yes. A test with nothing else gets a warning. |
+| `expect.other_changes` |  | list: fields | Changes that are allowed although no action names them. |
+| `expect.other_changes[].connection` | yes | text | The business system in which it happens. |
+| `expect.other_changes[].place` | yes | text | Where in it, such as "invoices.lastSeen". |
+| `expect.other_changes[].reason` | yes | text | Why this was decided. A person reads it at the release. |
+
+<!-- end -->
+
+## Limits of the format
+
+<!-- limits -->
+
+| What | At most |
+| --- | --- |
+| Files in a package | 2,000 |
+| Bytes of one file | 1,048,576 |
+| Bytes of all files | 20,971,520 |
+| Agents | 50 |
+| Workflows | 100 |
+| Objects, links, reads, rules and actions, each | 1,000 |
+| Steps of a workflow, with those inside others | 200 |
+| Branches of a step | 60 |
+| Rounds of `repeat` | 50 |
+| Characters of an id | 64 |
+| Characters of a title | 200 |
+| Characters of instructions | 20,000 |
+| Characters of an expression | 2,000 |
+| Characters of a text with `${…}` | 10,000 |
+| Tools of an agent | 100 |
+| Fields of an object, an input or an output | 200 |
+| Rows of a decision table | 1,000 |
+| Rows that one read asks for | 1,000 |
+
+<!-- end -->
+
+## Editors
+
+JSON Schema files for completion and hints are in
+[`packages/agent-spec/json-schema`](../../packages/agent-spec/json-schema). They know the fields and the words, and not
+everything that the check knows. In an editor that reads this line, put it at the top of a file:
+
+```yaml
+# yaml-language-server: $schema=../json-schema/agents.schema.json
+```
+
+## Changing the format
+
+The schemas are in [`packages/agent-spec/src/schema`](../../packages/agent-spec/src/schema). After a change of them run:
+
+```sh
+cd packages/agent-spec
+bun run docs    # writes the JSON Schema files and this page
+bun test src
+```
+
+A test names each field that no package in `packages/agent-spec/fixtures` uses.

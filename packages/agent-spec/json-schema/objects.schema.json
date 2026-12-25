@@ -1,0 +1,871 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "ontology/objects/<id>.yaml of the format nexgile.agents/v1. Made by packages/agent-spec/scripts/json-schema.ts, do not edit.",
+  "$ref": "#/$defs/Object",
+  "$defs": {
+    "Object": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The same as the name of the file."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A short name for people, in any language."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What it is for, in a few sentences."
+        },
+        "table": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Where it lies in its source, exactly as it is written there: \"finance.invoices\"."
+        },
+        "key": {
+          "minItems": 1,
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "description": "The fields that make one of them different from all others."
+        },
+        "fields": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/ObjectField"
+          },
+          "description": "The fields by name."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "tested",
+            "approved",
+            "outdated"
+          ],
+          "description": "Only an approved entry may lead to an action."
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Source"
+            },
+            {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Source"
+              }
+            }
+          ],
+          "description": "Where this comes from."
+        },
+        "owner": {
+          "type": "string",
+          "pattern": "^(role:[a-z0-9][a-z0-9-]*|person:.+)$",
+          "description": "Who is responsible for it, such as \"role:finance-head\" or \"person:mia@acme.test\"."
+        },
+        "valid": {
+          "description": "From which day it holds, and until when.",
+          "$ref": "#/$defs/Validity"
+        },
+        "approved": {
+          "description": "Who approved it. Written by the program, not by hand.",
+          "$ref": "#/$defs/Approved"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "key",
+        "fields",
+        "state",
+        "source",
+        "owner",
+        "valid"
+      ],
+      "additionalProperties": false,
+      "title": "Business object"
+    },
+    "ObjectField": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "string"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "decimal",
+                "date",
+                "date-time",
+                "time",
+                "email",
+                "uri",
+                "file"
+              ],
+              "description": "What the text holds. \"decimal\" is an exact number, such as an amount."
+            },
+            "enum": {
+              "minItems": 1,
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "description": "The only values that are possible."
+            },
+            "minLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "maxLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "minimum": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "The smallest amount, for the format \"decimal\"."
+            },
+            "maximum": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "The largest amount, for the format \"decimal\"."
+            },
+            "currency": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$",
+              "description": "The currency, with three capital letters: EUR, USD."
+            },
+            "currency_field": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "maxLength": 64,
+              "description": "The field beside this one that names the currency."
+            },
+            "sent_as": {
+              "type": "string",
+              "const": "number",
+              "description": "The business system wants and gives this amount as a JSON number."
+            },
+            "column": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The name of this field in its source, such as \"KUNNR\"."
+            },
+            "personal": {
+              "type": "boolean",
+              "description": "It says something about a person, such as a name or an address."
+            },
+            "ignore_changes": {
+              "type": "boolean",
+              "description": "It changes all the time and decides nothing, such as the time of the last look."
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "integer"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "enum": {
+              "minItems": 1,
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "description": "The only values that are possible."
+            },
+            "minimum": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "maximum": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "column": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The name of this field in its source, such as \"KUNNR\"."
+            },
+            "personal": {
+              "type": "boolean",
+              "description": "It says something about a person, such as a name or an address."
+            },
+            "ignore_changes": {
+              "type": "boolean",
+              "description": "It changes all the time and decides nothing, such as the time of the last look."
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "boolean"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "column": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The name of this field in its source, such as \"KUNNR\"."
+            },
+            "personal": {
+              "type": "boolean",
+              "description": "It says something about a person, such as a name or an address."
+            },
+            "ignore_changes": {
+              "type": "boolean",
+              "description": "It changes all the time and decides nothing, such as the time of the last look."
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "array"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "items": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "minItems": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "maxItems": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "column": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The name of this field in its source, such as \"KUNNR\"."
+            },
+            "personal": {
+              "type": "boolean",
+              "description": "It says something about a person, such as a name or an address."
+            },
+            "ignore_changes": {
+              "type": "boolean",
+              "description": "It changes all the time and decides nothing, such as the time of the last look."
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "object"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "properties": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/Data"
+              },
+              "description": "The fields by name."
+            },
+            "required": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "description": "The fields that must be there."
+            },
+            "column": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The name of this field in its source, such as \"KUNNR\"."
+            },
+            "personal": {
+              "type": "boolean",
+              "description": "It says something about a person, such as a name or an address."
+            },
+            "ignore_changes": {
+              "type": "boolean",
+              "description": "It changes all the time and decides nothing, such as the time of the last look."
+            }
+          },
+          "required": [
+            "type",
+            "properties"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "__schema0": {
+      "description": "The shape of one item.",
+      "$ref": "#/$defs/Data"
+    },
+    "Data": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "string"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "decimal",
+                "date",
+                "date-time",
+                "time",
+                "email",
+                "uri",
+                "file"
+              ],
+              "description": "What the text holds. \"decimal\" is an exact number, such as an amount."
+            },
+            "enum": {
+              "minItems": 1,
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "description": "The only values that are possible."
+            },
+            "minLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "maxLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "minimum": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "The smallest amount, for the format \"decimal\"."
+            },
+            "maximum": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "The largest amount, for the format \"decimal\"."
+            },
+            "currency": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$",
+              "description": "The currency, with three capital letters: EUR, USD."
+            },
+            "currency_field": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "maxLength": 64,
+              "description": "The field beside this one that names the currency."
+            },
+            "sent_as": {
+              "type": "string",
+              "const": "number",
+              "description": "The business system wants and gives this amount as a JSON number."
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "integer"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "enum": {
+              "minItems": 1,
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "description": "The only values that are possible."
+            },
+            "minimum": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "maximum": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "boolean"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "array"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "items": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "minItems": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "maxItems": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "object"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "properties": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/Data"
+              },
+              "description": "The fields by name."
+            },
+            "required": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "description": "The fields that must be there."
+            }
+          },
+          "required": [
+            "type",
+            "properties"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Source": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "document",
+            "database",
+            "service",
+            "tool",
+            "code",
+            "person"
+          ],
+          "description": "Where it was found: a document, a database, a described service, a tool server, code, or a person who said it."
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Which one: the name of the file, the table, the service or the person."
+        },
+        "place": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "Where in it: \"page 4\", \"invoices.status\", \"POST /refunds\"."
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "The words of the source, copied exactly."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "The digest of the text of the source. When it changes, the entry is looked at again."
+        },
+        "read_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the source was read."
+        },
+        "found_by": {
+          "type": "object",
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "key",
+                "match",
+                "description",
+                "model",
+                "person"
+              ],
+              "description": "How it was found: a key of the database, matching values, a description of a service, a model, or a person."
+            },
+            "share": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100,
+              "description": "For \"match\": the values that match, in percent."
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "For \"model\": its exact name."
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "For \"model\": the version of the instructions it got."
+            }
+          },
+          "required": [
+            "method"
+          ],
+          "additionalProperties": false,
+          "description": "How a machine found it."
+        }
+      },
+      "required": [
+        "kind",
+        "ref"
+      ],
+      "additionalProperties": false
+    },
+    "Validity": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "format": "date",
+          "description": "The first day on which it holds, in the time zone of the area."
+        },
+        "until": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date",
+              "description": "The last day on which it holds, or null."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "from",
+        "until"
+      ],
+      "additionalProperties": false
+    },
+    "Approved": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "string",
+          "pattern": "^person:[A-Za-z0-9][A-Za-z0-9._%+@-]{0,253}$",
+          "description": "The person who approved exactly this content."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When that person approved."
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "The digest of the content that was approved. Another content is not approved."
+        },
+        "tested": {
+          "type": "boolean",
+          "description": "Whether the automatic checks had passed at that moment."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "What that person wrote about it."
+        }
+      },
+      "required": [
+        "by",
+        "at",
+        "digest",
+        "tested"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

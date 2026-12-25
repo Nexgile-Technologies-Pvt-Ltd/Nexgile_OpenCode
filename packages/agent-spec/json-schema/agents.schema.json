@@ -1,0 +1,474 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "agents/<id>.yaml of the format nexgile.agents/v1. Made by packages/agent-spec/scripts/json-schema.ts, do not edit.",
+  "$ref": "#/$defs/Agent",
+  "$defs": {
+    "Agent": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The same as the name of the file."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A short name for people, in any language."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What it is for, in a few sentences."
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Who the agent is, in a few sentences."
+        },
+        "instructions": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000,
+          "description": "What the agent has to do, and what it must not do."
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The role of the model in models.yaml, such as \"main\"."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "read",
+            "act"
+          ],
+          "description": "\"read\": it can only look. \"act\": it may also use the actions in its list."
+        },
+        "tools": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(read|action|rule):[a-z0-9][a-z0-9-]*$"
+          },
+          "description": "Each tool by its name: \"read:get-invoice\", \"action:book-refund\" or \"rule:refund-limit\". An empty list is possible."
+        },
+        "knows": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(object|rule):[a-z0-9][a-z0-9-]*$"
+          },
+          "description": "Objects and rules that the agent is told about: \"object:invoice\"."
+        },
+        "skills": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "description": "Names of folders in skills/."
+        },
+        "input": {
+          "description": "What a step gives to the agent. Without it, the agent gets only its instructions.",
+          "$ref": "#/$defs/ObjectData"
+        },
+        "output": {
+          "description": "The shape of the answer. An answer of another shape is refused.",
+          "$ref": "#/$defs/ObjectData"
+        },
+        "budget": {
+          "type": "object",
+          "properties": {
+            "money": {
+              "type": "object",
+              "properties": {
+                "amount": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+                  "description": "How much, in quotes: \"0.10\"."
+                },
+                "currency": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$",
+                  "description": "The currency, with three capital letters: EUR, USD."
+                }
+              },
+              "required": [
+                "amount",
+                "currency"
+              ],
+              "additionalProperties": false,
+              "description": "What the calls of models may cost in one step."
+            },
+            "tokens": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000000,
+              "description": "Tokens of one step, read and written."
+            }
+          },
+          "required": [
+            "money"
+          ],
+          "additionalProperties": false,
+          "description": "What one step of this agent may cost. The step ends before the call that would pass it."
+        },
+        "max_model_calls": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "The most calls of a model in one step."
+        },
+        "max_tool_calls": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "The most calls of tools in one step."
+        },
+        "timeout": {
+          "type": "string",
+          "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+          "description": "The longest time of one step, without the time it waits for a person."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "role",
+        "instructions",
+        "model",
+        "mode",
+        "tools",
+        "output",
+        "budget",
+        "max_model_calls"
+      ],
+      "additionalProperties": false,
+      "title": "Agent"
+    },
+    "__schema0": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+        "maxLength": 64
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Data"
+      },
+      "description": "The fields by name."
+    },
+    "Data": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "string"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "decimal",
+                "date",
+                "date-time",
+                "time",
+                "email",
+                "uri",
+                "file"
+              ],
+              "description": "What the text holds. \"decimal\" is an exact number, such as an amount."
+            },
+            "enum": {
+              "minItems": 1,
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "description": "The only values that are possible."
+            },
+            "minLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "maxLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "minimum": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "The smallest amount, for the format \"decimal\"."
+            },
+            "maximum": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "The largest amount, for the format \"decimal\"."
+            },
+            "currency": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$",
+              "description": "The currency, with three capital letters: EUR, USD."
+            },
+            "currency_field": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "maxLength": 64,
+              "description": "The field beside this one that names the currency."
+            },
+            "sent_as": {
+              "type": "string",
+              "const": "number",
+              "description": "The business system wants and gives this amount as a JSON number."
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "integer"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "enum": {
+              "minItems": 1,
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "description": "The only values that are possible."
+            },
+            "minimum": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "maximum": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "boolean"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "array"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "items": {
+              "description": "The shape of one item.",
+              "$ref": "#/$defs/Data"
+            },
+            "minItems": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "maxItems": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            }
+          },
+          "required": [
+            "type",
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "object"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "properties": {
+              "$ref": "#/$defs/__schema0"
+            },
+            "required": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "description": "The fields that must be there."
+            }
+          },
+          "required": [
+            "type",
+            "properties"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ObjectData": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "object"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A short name for people, in any language."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What it is for, in a few sentences."
+        },
+        "nullable": {
+          "type": "boolean",
+          "description": "The value may be null."
+        },
+        "properties": {
+          "$ref": "#/$defs/__schema0"
+        },
+        "required": {
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "maxLength": 64
+          },
+          "description": "The fields that must be there."
+        }
+      },
+      "required": [
+        "type",
+        "properties"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

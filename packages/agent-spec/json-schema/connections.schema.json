@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "connections.yaml of the format nexgile.agents/v1. Made by packages/agent-spec/scripts/json-schema.ts, do not edit.",
+  "$ref": "#/$defs/Connections",
+  "$defs": {
+    "Connections": {
+      "type": "object",
+      "properties": {
+        "connections": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Connection"
+          },
+          "description": "The business systems by name. The settings of the area say where each one is and with which account."
+        }
+      },
+      "required": [
+        "connections"
+      ],
+      "additionalProperties": false,
+      "title": "Connections"
+    },
+    "Connection": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "http",
+            "mcp",
+            "sql",
+            "sharepoint",
+            "servicenow",
+            "worker"
+          ],
+          "description": "How the system is reached. \"worker\" runs own functions of the company."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A short name for people, in any language."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What it is for, in a few sentences."
+        },
+        "access": {
+          "type": "string",
+          "enum": [
+            "person",
+            "itself"
+          ],
+          "description": "\"person\": with the rights of the person for whom the agent works. \"itself\": with an account of the agent. The two never mix."
+        }
+      },
+      "required": [
+        "kind",
+        "access"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

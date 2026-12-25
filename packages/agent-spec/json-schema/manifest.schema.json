@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "agent-package.yaml of the format nexgile.agents/v1. Made by packages/agent-spec/scripts/json-schema.ts, do not edit.",
+  "$ref": "#/$defs/Manifest",
+  "$defs": {
+    "Manifest": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "string",
+          "const": "nexgile.agents/v1",
+          "description": "The version of this format."
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The name of the package. It stays the same for all versions."
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})(-[0-9A-Za-z-]{1,40}(\\.[0-9A-Za-z-]{1,40}){0,5})?$",
+          "description": "Three numbers in quotes: \"1.4.0\". A released version is never changed."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A short name for people, in any language."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What it is for, in a few sentences."
+        },
+        "owner": {
+          "type": "string",
+          "pattern": "^(role:[a-z0-9][a-z0-9-]*|person:.+)$",
+          "description": "Who is responsible for it, such as \"role:finance-head\" or \"person:mia@acme.test\"."
+        }
+      },
+      "required": [
+        "format",
+        "name",
+        "version",
+        "title",
+        "description",
+        "owner"
+      ],
+      "additionalProperties": false,
+      "title": "Head of the package"
+    }
+  }
+}

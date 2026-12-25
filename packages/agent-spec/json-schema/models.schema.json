@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "models.yaml of the format nexgile.agents/v1. Made by packages/agent-spec/scripts/json-schema.ts, do not edit.",
+  "$ref": "#/$defs/Models",
+  "$defs": {
+    "Models": {
+      "type": "object",
+      "properties": {
+        "models": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Model"
+          },
+          "description": "Models by the role they have here: \"main\", \"reserve\", \"judge\"."
+        }
+      },
+      "required": [
+        "models"
+      ],
+      "additionalProperties": false,
+      "title": "Models"
+    },
+    "Model": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What it is for, in a few sentences."
+        },
+        "tested_with": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "The exact name of the model with which the package was tested. The settings of the area decide which one is used."
+        },
+        "reserve": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The role that is used when this model cannot be reached. Never because an answer is bad."
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

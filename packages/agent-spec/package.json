@@ -13,10 +13,14 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "bun test src",
-    "lint": "eslint src/"
+    "lint": "eslint src/",
+    "docs": "bun scripts/json-schema.ts && bun scripts/format-page.ts"
   },
   "dependencies": {
     "yaml": "^2.8.2",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cfworker/json-schema": "4.1.9"
   }
 }
