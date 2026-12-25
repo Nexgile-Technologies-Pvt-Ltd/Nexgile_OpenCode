@@ -22,6 +22,7 @@ import { editorFindings, showFindings } from './editor-findings'
 import { editorHints, type HintsSource } from './editor-hints'
 import { decided, editorPlaces, placesIn, setPlaces } from './editor-places'
 import { wordsOfEditor } from './editor-words'
+import { isFindInFiles } from './keys'
 import { highlighting, languageOf } from './languages'
 
 /** A change that no person typed here. */
@@ -89,8 +90,8 @@ export interface EditorHandle {
   replace(text: string): void
   /** One of the places is decided: with the words of the other person, or with what stands there. */
   decide(index: number, takeTheirs: boolean): void
-  /** Puts the cursor at the beginning of a line, in the middle of the window. */
-  goTo(line: number): void
+  /** Puts the cursor at the beginning of a line, in the middle of the window, or selects words of the line. */
+  goTo(line: number, words?: { at: number; length: number }): void
 }
 
 /** The part that is different, so that everything else in the editor stays where it is. */
@@ -160,6 +161,8 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
       lineNumbers(), foldGutter(), highlightActiveLineGutter(), highlightActiveLine(), highlightSpecialChars(), highlightSelectionMatches(),
       history(), drawSelection(), indentOnInput(), bracketMatching(), closeBrackets(), search({ top: true }),
       languageOf(path), highlighting, editorFindings, editorPlaces(places), editorHints(() => now.current.hints), theme,
+      // The page looks in all files. With Caps Lock the editor would take the same keys for Ctrl+F.
+      Prec.highest(EditorView.domEventHandlers({ keydown: isFindInFiles })),
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap]),
       Prec.lowest(keymap.of([{ key: 'Escape', run: () => { flush(); now.current.onLeave(); return true } }])),
       EditorView.domEventHandlers({ blur: () => { flush() } }),
@@ -236,10 +239,11 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
       if (placesIn(editor.state)[index]) editor.dispatch(decided(editor.state, index, takeTheirs))
       flush()
     },
-    goTo(line) {
+    goTo(line, words) {
       const editor = view.current!
-      const { from } = editor.state.doc.line(Math.min(Math.max(1, line), editor.state.doc.lines))
-      editor.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: 'center' }) })
+      const { from, to } = editor.state.doc.line(Math.min(Math.max(1, line), editor.state.doc.lines))
+      const anchor = Math.min(from + (words?.at ?? 0), to)
+      editor.dispatch({ selection: { anchor, head: Math.min(anchor + (words?.length ?? 0), editor.state.doc.length) }, effects: EditorView.scrollIntoView(anchor, { y: 'center' }) })
     },
   }), [flush])
 

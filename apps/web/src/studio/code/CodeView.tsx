@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Plus } from 'lucide-react'
 import type { Undecided } from '@nexgile/agent-spec/merge'
 import { STUDIO_PROJECT_LIMITS } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
@@ -30,8 +31,12 @@ import { Editor, type EditorHandle } from './Editor'
 import { NO_PLACES } from './editor-places'
 import { groupsOf } from './file-groups'
 import { FileChoice, FileList } from './FileList'
+import type { Found } from './find'
+import { FindInFiles } from './FindInFiles'
 import { FindingsPanel } from './FindingsPanel'
 import { draftKeeper, type DraftKeeper, type KeptDraft } from './kept-drafts'
+import { isFindInFiles, isKey } from './keys'
+import { DropFileDialog, NewFileDialog } from './NewFile'
 import { secretsToSave, type SecretLine } from './secrets'
 import { stepAtLine, workflowIn } from './step-at-line'
 import { useCheck } from './use-check'
@@ -53,6 +58,9 @@ function keepTabMoves(moves: boolean): void {
     // A browser that keeps nothing: the choice holds until the page is left
   }
 }
+
+/** Where words stand in a line, to select them. */
+type Words = Pick<Found, 'at' | 'length'>
 
 /** A save waits this long for the check, which looks for keys and passwords. */
 const WAIT_FOR_CHECK_MS = 3_000
@@ -179,16 +187,49 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
   const hrefOf = useCallback((file: string, line?: number) => studioProjectPath(org.slug, project.id, 'code', { file, line: line === undefined ? null : String(line) }), [org.slug, project.id])
 
   /** Where the cursor goes as soon as the editor has the file. */
-  const wanted = useRef<{ path: string; line?: number } | null>(null)
+  const wanted = useRef<{ path: string; line?: number; words?: Words } | null>(null)
   const [turn, setTurn] = useState(0)
-  const open = useCallback((file: string, line?: number) => {
-    wanted.current = { path: file, line }
+  const open = useCallback((file: string, line?: number, words?: Words) => {
+    wanted.current = { path: file, line, words }
     setTurn((last) => last + 1)
     navigateShell(hrefOf(file, line), { replace: true })
   }, [hrefOf])
   const show = useCallback((file: string) => {
     navigateShell(hrefOf(file), { replace: true })
   }, [hrefOf])
+
+  // --- Files that come and go ------------------------------------------------------------------------------------------------------------
+
+  const [asks, setAsks] = useState<'new' | 'drop' | null>(null)
+  const find = useRef<HTMLInputElement>(null)
+  const makeFile = (file: string, words: string) => {
+    store.change(file, words)
+    setAsks(null)
+    open(file)
+  }
+  const backButton = useRef<HTMLButtonElement>(null)
+  const isDeleting = useRef(false)
+  const deleteFile = () => {
+    if (mark === 'new') return setAsks('drop')
+    isDeleting.current = true
+    editor.current?.flush()
+    store.change(path!, null)
+  }
+  useEffect(() => {
+    if (!isDeleting.current || mark !== 'deleted') return
+    isDeleting.current = false
+    backButton.current?.focus()
+  }, [mark])
+  /** A file that no version has goes away altogether, and the one beside it is opened. */
+  const dropFile = () => {
+    const all = groups.flatMap((group) => group.files)
+    const at = all.findIndex((file) => file.path === path)
+    const next = all[at + 1] ?? all[at - 1]
+    setAsks(null)
+    if (next) open(next.path)
+    else navigateShell(studioProjectPath(org.slug, project.id, 'code'), { replace: true })
+    store.change(path!, null)
+  }
 
   // --- What two people changed ------------------------------------------------------------------------------------------------------------
 
@@ -244,9 +285,9 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
   }, [store])
   useEffect(() => {
     if (wanted.current === null || wanted.current.path !== path || !editor.current) return
-    const { line } = wanted.current
+    const { line, words } = wanted.current
     wanted.current = null
-    if (line !== undefined) editor.current.goTo(line)
+    if (line !== undefined) editor.current.goTo(line, words)
     editor.current.focus()
   }, [path, turn])
 
@@ -295,18 +336,23 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
   }, [store, findingsOf, saveNow, toFirst])
   const isSaving = code.saving || isLooking
   const onKeyDown = (event: KeyboardEvent) => {
-    // The second one is the same key on a keyboard with other letters
-    const isSave = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && (event.key.toLowerCase() === 's' || (event.code === 'KeyS' && event.key > '\x7f'))
-    if (!isSave) return
-    event.preventDefault()
-    if (mayEdit) void save()
+    if (isKey(event, 's')) {
+      event.preventDefault()
+      if (mayEdit) void save()
+    } else if (isFindInFiles(event) && find.current) {
+      event.preventDefault()
+      find.current.select()
+    }
   }
   const onText = useCallback((file: string, next: string, places: readonly Undecided[]) => store.change(file, next, places), [store])
   const takeBack = () => {
     const before = path === null ? undefined : textOf(base.files, path)
     if (before === undefined) return
-    if (mark === 'deleted') store.change(path!, before)
-    else editor.current?.replace(before)
+    if (mark === 'deleted') {
+      store.change(path!, before)
+      return open(path!)
+    }
+    editor.current?.replace(before)
     editor.current?.focus()
   }
 
@@ -335,6 +381,12 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
     editor.current?.flush()
     navigateShell(pictureOf(stepAtLine(store.getSnapshot().files, path!, place.line)))
   }
+  const newButton = mayEdit && (
+    <button type="button" onClick={() => setAsks('new')} className={`flex h-8 shrink-0 items-center gap-1.5 self-start rounded-md px-1.5 text-label-sm font-medium text-accent hover:bg-fill-hover ${FOCUS}`} data-new-file="">
+      <Plus aria-hidden="true" className="size-4" />{t('studio.code.newFile.open')}
+    </button>
+  )
+  const inFiles = { ref: find, files: code.files, hrefOf, onOpen: (place: Found) => open(place.file, place.line, place) }
   return (
     <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0" onKeyDown={onKeyDown} data-studio-code={base.version} data-ready="">
       <div role="status" className="min-w-0 empty:hidden">
@@ -363,15 +415,29 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
         {toDecide.size > 0 && <ToDecideNote toDecide={toDecide} onOpen={toPlace} comparePath={code.brought && code.brought.from < code.brought.to ? versionsPath(code.brought.from, code.brought.to) : null} />}
         <Refused code={code} versionsPath={versionsPath(base.version, code.newer ?? base.version)} onOpen={open} />
       </div>
-      {groups.length === 0 && <p className="px-4 py-12 text-center text-label text-secondary" data-no-files="">{t('studio.code.noFiles')}</p>}
+      {groups.length === 0 && <div className="flex flex-col items-center gap-2 px-4 py-12 *:self-center" data-no-files=""><p className="text-center text-label text-secondary">{t('studio.code.noFiles')}</p>{newButton}</div>}
       {groups.length > 0 && (
         <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row">
-          {hasRoom ? <FileList groups={groups} toRepair={toRepair} toDecide={toDecide} open={path} hrefOf={hrefOf} onOpen={show} /> : <FileChoice groups={groups} toRepair={toRepair} toDecide={toDecide} open={path} onOpen={show} />}
+          {hasRoom
+            ? (
+                <div className="flex min-h-0 w-64 shrink-0 flex-col gap-2 border-e border-border bg-navigator p-2">
+                  {newButton}
+                  <FindInFiles {...inFiles}><FileList groups={groups} toRepair={toRepair} toDecide={toDecide} open={path} hrefOf={hrefOf} onOpen={show} /></FindInFiles>
+                </div>
+              )
+            : (
+                <div className="flex min-w-0 flex-col gap-2 border-b border-border bg-navigator px-3 py-2">
+                  <FileChoice groups={groups} toRepair={toRepair} toDecide={toDecide} open={path} onOpen={show} />
+                  {newButton}
+                  <FindInFiles {...inFiles} />
+                </div>
+              )}
           <section aria-labelledby={`${id}-file`} className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0">
             <header className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-background px-3 py-1.5 sm:px-4">
               <h2 id={`${id}-file`} dir="ltr" className="min-w-0 flex-1 basis-48 font-mono text-label-sm font-medium wrap-anywhere">{path}</h2>
               {mark && <span className="text-label-sm text-secondary" data-file-mark={mark}>{t(`studio.code.mark.${mark}`)}</span>}
-              {mark && mark !== 'new' && mayEdit && <button type="button" onClick={takeBack} disabled={isSaving} className={`${LINK} rounded-sm ${FOCUS}`} data-take-back="">{t('studio.code.takeBack')}</button>}
+              {mark && mark !== 'new' && mayEdit && <button ref={backButton} type="button" onClick={takeBack} aria-describedby={mark === 'deleted' ? `${id}-deleted` : undefined} disabled={isSaving} className={`${LINK} rounded-sm ${FOCUS}`} data-take-back="">{t('studio.code.takeBack')}</button>}
+              {mayEdit && text !== undefined && <button type="button" onClick={deleteFile} disabled={isSaving} className={`${LINK} rounded-sm ${FOCUS}`} data-delete-file="">{t('studio.code.drop.open')}</button>}
               {workflow !== null && <ShellLink href={pictureOf()} onClick={toPicture} className={LINK} data-show-in-picture="">{t('studio.code.showInPicture')}</ShellLink>}
             </header>
             {mayEdit && about?.kind === 'file' && <DecideFile ref={panel} theyDeleted={about.theirs === null} onDecide={(takeTheirs) => { store.decide(path!, takeTheirs); goOn() }} />}
@@ -379,7 +445,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
               <DecidePlaces ref={panel} key={path} places={about.places} text={text} onShow={(line) => editor.current?.goTo(line)} onDecide={(index, takeTheirs) => { editor.current?.decide(index, takeTheirs); goOn() }} />
             )}
             {text === undefined
-              ? <p className="p-4 text-label text-secondary" data-no-file="">{t(mark === 'deleted' ? 'studio.code.isDeleted' : 'studio.code.notHere', { file: path, version: base.version })}</p>
+              ? <p id={`${id}-deleted`} className="p-4 text-label text-secondary" data-no-file="">{t(mark === 'deleted' ? 'studio.code.isDeleted' : 'studio.code.notHere', { file: path, version: base.version })}</p>
               : (
                   <div className="flex min-h-0 min-w-0 flex-1 flex-col max-[49.99rem]:h-[70dvh] max-[49.99rem]:flex-none">
                     <Editor
@@ -423,6 +489,8 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
           }
         />
       )}
+      {asks === 'new' && <NewFileDialog files={code.files} like={path} onClose={() => setAsks(null)} onMake={makeFile} />}
+      {asks === 'drop' && path !== null && <DropFileDialog path={path} onClose={() => setAsks(null)} onDrop={dropFile} />}
       {secrets && !leave && (
         <SecretsDialog
           places={secrets.places} isSaving={isSaving} onClose={() => setSecrets(null)}

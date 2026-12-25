@@ -17,6 +17,22 @@ The code is in `apps/web/src/studio/code`. The editor is CodeMirror 6.
 - What somebody types while a save is on its way is a change of the new version.
 - A person whose role may not change the package can read and search the files.
 
+## New files, and files that go
+
+**New file** asks for the kind and the name, and both say where the file lands: an agent `letter-writer` is `agents/letter-writer.yaml`.
+It begins with the smallest text of its kind that the [package format](package-format.md) takes (`newFile` of
+`@nexgile/agent-spec/starters`). Sentences in it say what to write instead, and where it has to name something else, such as a model or an
+object, it names the first one of the package. What a package has once, such as `connections.yaml`, is offered while it is missing.
+
+**Delete this file** takes effect with the next save. Until then the file stays in the list with a line through its name, and can be taken
+back. A file that was never saved is gone at once, so the page asks before.
+
+## Words in all files
+
+The field above the list of files finds words in all files, as they stand in the editor and not only as they are saved. Ctrl+Shift+F goes
+there from the text. Capital letters make no difference unless the person wants that, and signs such as `$` and `*` are only signs. The page
+lists the first 500 places and counts all of them. A place opens its file with the words selected.
+
 ## Two people change the same
 
 When both changed the same place, the server refuses the save and changes nothing. The page then puts the person's changes onto the newest
@@ -82,6 +98,8 @@ closes what is open in the editor, such as the list or the search (Ctrl+F), and 
 ## Tests
 
 - `apps/web/src/studio/code/__tests__`: the changes and how they become a version, what stays in the browser, the languages, the findings, the
-  list of hints, the places that two people changed.
-- `packages/agent-spec/src/hints/__tests__`: what is offered at each kind of place, and everywhere in the examples.
-- `apps/web/e2e/studio/code.e2e.ts`, `code-findings.e2e.ts`, `code-hints.e2e.ts` and `code-together.e2e.ts`: the page in a real browser.
+  list of hints, the places that two people changed, words in all files.
+- `packages/agent-spec/src/hints/__tests__`: what is offered at each kind of place, and everywhere in the examples. `src/starters/__tests__`:
+  the new file of each kind.
+- `apps/web/e2e/studio/code.e2e.ts`, `code-findings.e2e.ts`, `code-hints.e2e.ts`, `code-together.e2e.ts` and `code-files.e2e.ts`: the page in a real
+  browser.

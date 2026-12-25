@@ -30,7 +30,7 @@ export const FileList = memo(function FileList({ groups, toRepair, toDecide, ope
     onOpen(path)
   }
   return (
-    <nav aria-label={t('studio.code.files')} className="flex min-h-0 w-64 shrink-0 flex-col gap-1 overflow-y-auto border-e border-border bg-navigator p-2" data-code-files="">
+    <nav aria-label={t('studio.code.files')} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto" data-code-files="">
       {groups.map(({ name, files }) => {
         const isOpen = chosen.get(name) ?? (isShort || files.some(({ path }) => path === open))
         return (
@@ -70,7 +70,7 @@ export function FileChoice({ groups, toRepair, toDecide, open, onOpen }: Omit<Fi
   const { t } = useTranslation()
   const id = useId()
   return (
-    <div className="flex min-w-0 flex-col gap-1 border-b border-border bg-navigator px-3 py-2">
+    <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={id} className="text-label-sm font-medium">{t('studio.code.file')}</label>
       <select id={id} value={open ?? ''} onChange={(event) => onOpen(event.target.value)} className={`h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm ${FOCUS}`} data-choose-file="">
         {open !== null && !groups.some(({ files }) => files.some(({ path }) => path === open)) && <option value={open}>{open}</option>}

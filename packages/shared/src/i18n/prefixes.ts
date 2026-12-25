@@ -499,6 +499,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.changes.inside.*': 'apps/web/src/studio/changes/places.ts',
   'studio.code.kinds.*': 'apps/web/src/studio/code/FileList.tsx',
   'studio.code.mark.*': 'apps/web/src/studio/code/FileList.tsx',
+  'studio.code.newFile.about.*': 'apps/web/src/studio/code/NewFile.tsx',
+  'studio.code.newFile.kinds.*': 'apps/web/src/studio/code/NewFile.tsx',
   'studio.map.about.*': 'apps/web/src/studio/ontology/EntryView.tsx',
   'studio.map.check.*': 'apps/web/src/studio/ontology/EntryView.tsx',
   'studio.map.did.*': 'apps/web/src/studio/ontology/map-words.ts',

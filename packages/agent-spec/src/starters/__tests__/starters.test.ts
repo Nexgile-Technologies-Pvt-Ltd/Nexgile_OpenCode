@@ -1,0 +1,63 @@
+/** A new file of each kind: the format takes it, in an empty package and in one that has things to name. */
+import { describe, expect, test } from 'bun:test'
+import { bytes, good, text } from '../../check/__tests__/helpers.ts'
+import { checkPackage } from '../../check/index.ts'
+import { readPackage, type PackageFiles } from '../../files/index.ts'
+import { filePath, PACKAGE_LIMITS, PACKAGE_PARTS, PART_NAMES, type PartName } from '../../schema/index.ts'
+import { newFile, whyNoNewFile } from '../index.ts'
+
+const DAY = '2026-12-25'
+const withNew = (files: PackageFiles, part: PartName, id = 'brand-new') => new Map(files).set(filePath(part, id), bytes(newFile(part, id, files, DAY)))
+const isSingle = (part: PartName) => PACKAGE_PARTS[part].after === undefined
+
+describe('a new file', () => {
+  for (const part of PART_NAMES) {
+    test(`${part}: it can be read, and has nothing that the format refuses`, () => {
+      const path = filePath(part, 'brand-new')
+      const without = new Map([...good('refund')].filter(([other]) => other !== path))
+      const files = withNew(without, part)
+      const { problems } = readPackage(files)
+      expect(problems.filter(({ file }) => file === path)).toEqual([])
+      expect(text(files.get(path)).endsWith('\n')).toBe(true)
+    })
+  }
+  test('all kinds together, in a package that has nothing yet', () => {
+    let files: PackageFiles = new Map()
+    for (const part of ['manifest', 'models', 'connections', 'objects', 'reads', 'rules', 'actions', 'agents', 'workflows', 'policies', 'skills', 'tests'] as const) files = withNew(files, part, `new-${part}`)
+    expect(readPackage(files).problems).toEqual([])
+    // The first one of each kind is named: what the check still says is about what a person has to decide
+    const { findings } = checkPackage(files, { cedar: null })
+    expect(findings.filter(({ message }) => /There is no (?:agent|read|object|model|connection)/.test(message))).toEqual([])
+    expect(findings.filter(({ severity }) => severity === 'error').map(({ file, message }) => `${file}: ${message}`)).toEqual([])
+  })
+  test('it names what the package has: the model, the owner, the object and the connection', () => {
+    const files = good('refund')
+    expect(newFile('agents', 'a', files, DAY)).toContain('\nmodel: main\n')
+    const action = newFile('actions', 'close-invoice', files, DAY)
+    for (const line of ['id: close-invoice', 'title: Close invoice', 'object: invoice', 'connection: ledgerly', 'owner: role:finance-head', `valid: { from: ${DAY}, until: null }`, 'state: draft']) expect(action.split('\n')).toContain(line)
+    // A manifest that nobody can read names nobody
+    expect(newFile('rules', 'a', new Map(files).set('agent-package.yaml', bytes('owner: [')), DAY)).toContain('owner: role:owner')
+  })
+})
+
+describe('why there can be no new file', () => {
+  const files = good('refund')
+  test('a name that the format does not take, with the reason', () => {
+    for (const id of ['', 'Refund', 'a b', '-a', 'مرحبا', '你好', '🙂', 'a/b', '..', 'con', 'a'.repeat(500)]) expect([id, whyNoNewFile('agents', id, files.keys())]).toEqual([id, { why: 'id', message: expect.any(String) }])
+    expect(whyNoNewFile('agents', 'refund-2', files.keys())).toBeNull()
+  })
+  test('one that is there already, and the only one of its kind', () => {
+    expect(whyNoNewFile('agents', 'letter-reader', files.keys())).toEqual({ why: 'exists' })
+    expect(whyNoNewFile('workflows', 'letter-reader', files.keys())).toBeNull()
+    for (const part of PART_NAMES.filter(isSingle)) expect(whyNoNewFile(part, '', files.keys())).toEqual({ why: 'exists' })
+    expect(whyNoNewFile('models', '', [])).toBeNull()
+  })
+  test('one more than a package can have', () => {
+    const agents = Array.from({ length: PACKAGE_LIMITS.agents }, (_, n) => `agents/a${n}.yaml`)
+    expect(whyNoNewFile('agents', 'more', agents)).toEqual({ why: 'most', most: PACKAGE_LIMITS.agents })
+    expect(whyNoNewFile('agents', 'more', agents.slice(1))).toBeNull()
+    const all = Array.from({ length: PACKAGE_LIMITS.files }, (_, n) => `notes/${n}.txt`)
+    expect(whyNoNewFile('agents', 'more', all)).toEqual({ why: 'mostFiles', most: PACKAGE_LIMITS.files })
+    expect(whyNoNewFile('manifest', '', all.slice(1))).toBeNull()
+  })
+})
