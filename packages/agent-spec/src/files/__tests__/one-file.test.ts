@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { readPackage, unreadableBecause } from '../index.ts'
+import { bytesOfDraft, readPackage, unreadableBecause, valueOfFile } from '../index.ts'
 import { bytes, example, examples, smallest } from './helpers.ts'
 
 const spots = (path: string, content: string | Uint8Array) =>
@@ -51,5 +51,27 @@ describe('what makes one file impossible to read (STU-2)', () => {
       expect(whole.length).toBeGreaterThan(0)
       expect(unreadableBecause(path, bytes(content))).toEqual(whole)
     }
+  })
+})
+
+describe('a draft that lacks fields, as a file (ADK-6)', () => {
+  const path = 'ontology/objects/invoice.yaml'
+  const text = (made: Uint8Array) => new TextDecoder().decode(made)
+  const draft = { id: 'invoice', state: 'draft', title: 'Invoice', fields: { number: { type: 'string' } } }
+
+  test('is written in the order of the schema, and says the same when it is read', () => {
+    expect(text(bytesOfDraft(path, draft))).toBe('id: invoice\ntitle: Invoice\nfields:\n  number: { type: string }\nstate: draft\n')
+    expect(valueOfFile(path, bytesOfDraft(path, draft))).toEqual(draft)
+  })
+
+  test('of a file that was there, only what is different changes: comments, the order and the ends of the lines stay', () => {
+    const before = bytes('\ufeff# Ours\r\ntitle: Invoice # as in the ERP\r\nid: invoice\r\nstate: draft\r\n')
+    const { fields: _, ...rest } = draft
+    expect(bytesOfDraft(path, { ...rest, title: 'Bill' }, before)).toEqual(bytes('\ufeff# Ours\r\ntitle: Bill # as in the ERP\r\nid: invoice\r\nstate: draft\r\n'))
+  })
+
+  test('a file that cannot be read says nothing', () => {
+    for (const content of ['id: a\nid: b\n', '- [\n', '']) expect(valueOfFile(path, bytes(content))).toBeUndefined()
+    expect(valueOfFile('src/index.ts', bytes('id: a\n'))).toBeUndefined()
   })
 })

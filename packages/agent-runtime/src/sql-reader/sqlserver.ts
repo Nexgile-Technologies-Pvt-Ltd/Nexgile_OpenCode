@@ -6,14 +6,12 @@
  * and is ended at the server after its time.
  */
 import type { Connection, ConnectionConfiguration, Request } from 'tedious'
-import { ConnectionLost, SQLSERVER_TIMEOUT, SqlFailed, sqlServerReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
+import { ConnectionLost, SqlFailed, sqlServerAddress, sqlServerBatch, sqlServerFailure as failure, sqlServerReader, WrongAddress, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
 import type { OpenDatabaseOptions, OpenedDatabase } from './open.ts'
 
 const TIMEOUT_MS = 10_000
 
-export class WrongAddress extends Error {
-  override name = 'WrongAddress'
-}
+export { WrongAddress }
 
 /** `sqlserver://name:password@host:1433/database`, with `?trustServerCertificate=true` for a server whose certificate nobody signed. */
 export function openSqlServer(options: OpenDatabaseOptions): OpenedDatabase {
@@ -24,24 +22,12 @@ export function openSqlServer(options: OpenDatabaseOptions): OpenedDatabase {
 }
 
 function configOf({ url, timeoutMs = TIMEOUT_MS }: OpenDatabaseOptions): ConnectionConfiguration {
-  const address = new URL(url)
-  const asked = (name: string): boolean | undefined => {
-    const value = address.searchParams.get(name)
-    if (value === null) return undefined
-    if (value !== 'true' && value !== 'false') throw new WrongAddress(`"${name}" in the address of the database is true or false.`)
-    return value === 'true'
-  }
-  for (const name of address.searchParams.keys()) if (!['encrypt', 'trustServerCertificate', 'instance'].includes(name)) throw new WrongAddress(`Nobody knows "${name}" in the address of the database. There are: encrypt, trustServerCertificate, instance.`)
-  const instance = address.searchParams.get('instance')
+  const { server, userName, password, ...options } = sqlServerAddress(url)
   return {
-    // Of an address in brackets, only what is inside
-    server: decodeURIComponent(address.hostname).replace(/^\[(.*)\]$/, '$1'),
-    authentication: { type: 'default', options: { userName: decodeURIComponent(address.username), password: decodeURIComponent(address.password) } },
+    server,
+    authentication: { type: 'default', options: { userName, password } },
     options: {
-      ...(address.pathname.length > 1 ? { database: decodeURIComponent(address.pathname.slice(1)) } : {}),
-      ...(instance ? { instanceName: instance } : { port: address.port === '' ? 1433 : Number(address.port) }),
-      encrypt: asked('encrypt') ?? true,
-      trustServerCertificate: asked('trustServerCertificate') ?? false,
+      ...options,
       requestTimeout: Math.max(1, Math.floor(timeoutMs)),
       connectTimeout: 10_000,
       readOnlyIntent: true,
@@ -123,7 +109,7 @@ async function run(connection: Connection, text: string, values: readonly (strin
   const { Request, TYPES } = await import('tedious')
   return await new Promise((resolve, reject) => {
     const request: Request = new Request(
-      `set nocount on; set xact_abort on; set lock_timeout 2000; set transaction isolation level read uncommitted; begin transaction; ${text}; if @@trancount > 0 rollback transaction;`,
+      sqlServerBatch(text),
       (error: Error | null | undefined, _count?: number, rows?: Record<string, { value: unknown }>[]) => {
         if (error) reject(failure(error, true))
         else resolve((rows ?? []).map((row) => Object.fromEntries(Object.entries(row).map(([name, cell]) => [name, cell.value]))))
@@ -132,15 +118,4 @@ async function run(connection: Connection, text: string, values: readonly (strin
     values.forEach((value, index) => request.addParameter(`p${index + 1}`, typeof value === 'number' ? TYPES.BigInt : TYPES.NVarChar, value))
     connection.execSql(request)
   })
-}
-
-function failure(error: Error & { code?: string; number?: number; class?: number; errors?: Error[] }, query = false): Error {
-  // Several messages can come at once. The first one says what was wrong, and the others that nothing was done
-  const first = (error.errors?.[0] ?? error) as typeof error
-  // From class 20 on, the server ends the connection. 6005 and 6006: it is stopping
-  const ended = (first.class ?? 0) >= 20 || first.number === 6005 || first.number === 6006
-  if (first.number !== undefined && !ended) return new SqlFailed(String(first.number), first.message)
-  if (query && first.code === 'ETIMEOUT') return new SqlFailed(SQLSERVER_TIMEOUT, 'The query took longer than its time.')
-  if (first.code === 'ELOGIN') return new SqlFailed('18456', first.message)
-  return new ConnectionLost('The database does not answer any more.', { cause: error })
 }

@@ -5,9 +5,10 @@
  * Everything that was read stands in `DraftProgress`, which is plain JSON. When the connection breaks, the same call with that progress
  * asks only for what is missing.
  */
+import type { Validity } from '@nexgile/agent-spec/schema'
 import type { Actor, BusinessMap } from '../entry/entry.ts'
 import { keyOf } from '../entry/entry.ts'
-import { mergeDrafts, type MergeReport } from '../entry/merge.ts'
+import { mergeDrafts, type Find, type MergeReport } from '../entry/merge.ts'
 import { textDigest } from '../entry/canonical.ts'
 import { placeOf, tableIndex, tableKey, type ColumnDescription, type DatabaseReader, type KeyAnswer, type Matches, type NotRead, type SearchAnswer, type TableDescription, type TableName } from './describe.ts'
 import { mayGiveExamples } from './personal.ts'
@@ -236,15 +237,19 @@ export interface PlacedDrafts {
   withoutEnd: string[]
 }
 
-/** Puts the drafts into a map: first the objects, then the links with the ids that the objects have there. What a person wrote stays (`mergeDrafts`). */
-export async function placeDrafts(map: BusinessMap, reader: Pick<DatabaseReader, 'name'>, drafts: DatabaseDrafts, by: Extract<Actor, { kind: 'program' }>, at: string): Promise<PlacedDrafts> {
+/**
+ * Puts the drafts into a map: first the objects, then the links with the ids that the objects have there. What a person wrote stays
+ * (`mergeDrafts`). `said`: what a person already said for all of them, such as who is responsible.
+ */
+export async function placeDrafts(map: BusinessMap, reader: Pick<DatabaseReader, 'name'>, drafts: DatabaseDrafts, by: Extract<Actor, { kind: 'program' }>, at: string, said: { owner?: string; valid?: Validity } = {}): Promise<PlacedDrafts> {
+  const withSaid = (find: Find): Find => ({ ...find, content: { ...find.content, ...said } })
   const names = new Names(drafts.tables)
   const made = drafts.tables.map((table) => {
     const name = tableKey(table)
     const meaning = drafts.meanings.get(name)
     return objectDraft(reader, names, table, { key: drafts.keys.get(name) ?? null, linked: linkedColumns(drafts.links, table), questions: drafts.questions.filter((question) => tableKey(question.table) === name), at, ...(meaning ? { meaning } : {}) })
   })
-  const objects = await mergeDrafts(map, made, by, at)
+  const objects = await mergeDrafts(map, made.map(withSaid), by, at)
   const inMap = new Map(objects.map.entries.map((entry) => [keyOf(entry), entry.content]))
   const contentOf = new Map(drafts.tables.map((table, index) => [tableKey(table), inMap.get(objects.report.placed[index] ?? '')]))
   const withoutEnd: string[] = []
@@ -252,7 +257,7 @@ export async function placeDrafts(map: BusinessMap, reader: Pick<DatabaseReader,
     const [from, to] = [contentOf.get(tableKey(link.from)), contentOf.get(tableKey(link.to))]
     const find = from && to ? linkFind(reader, link, from, to, at, link.how === 'model' && drafts.model ? drafts.model : undefined) : null
     if (!find) withoutEnd.push(`${placeOf(link.from)}.${link.from.columns.join(', ')} → ${placeOf(link.to)}`)
-    return find ? [find] : []
+    return find ? [withSaid(find)] : []
   })
   const links = await mergeDrafts(objects.map, finds, by, at)
   return { map: links.map, objects: objects.report, links: links.report, questions: drafts.questions.filter((question) => !contentOf.has(tableKey(question.table))), withoutEnd }

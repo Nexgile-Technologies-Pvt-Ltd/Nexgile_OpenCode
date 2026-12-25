@@ -5,7 +5,7 @@
  * a transaction that the database itself holds to reading, and the database ends each query after its time.
  */
 import { SQL } from 'bun'
-import { ConnectionLost, SqlFailed, postgresReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
+import { ConnectionLost, SqlFailed, postgresLimits, postgresReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
 import { isConnectionError, sqlState } from '@nexgile/db/src/errors.ts'
 import type { OpenDatabaseOptions, OpenedDatabase } from './open.ts'
 
@@ -19,8 +19,7 @@ export function openPostgres(options: OpenDatabaseOptions): OpenedDatabase {
     async query(text, values) {
       try {
         return await sql.begin('isolation level repeatable read read only', async (tx) => {
-          // Names of the customer's own functions and operators must not stand before those of the database
-          await tx.unsafe(`set local statement_timeout = ${timeout}; set local lock_timeout = ${Math.min(timeout, 2_000)}; set local search_path = pg_catalog, pg_temp`)
+          await tx.unsafe(postgresLimits(timeout))
           // `unsafe` without values sends the text in a way that allows several commands, and a `commit` in it would end the reading
           return [...((await (values.length > 0 ? tx.unsafe(text, [...values]) : tx(asTemplate(text)))) as Record<string, unknown>[])]
         })

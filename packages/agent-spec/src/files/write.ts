@@ -28,7 +28,7 @@ const nameField = (part: PartName) => (part === 'skills' ? 'name' : 'id')
 const unnamed = (part: PartName, value: unknown) => (typeof value === 'object' && value !== null ? { ...value, [nameField(part)]: undefined } : value)
 
 /** The text of a file that says `value`: a changed copy of `before`, or a new one. */
-function textFor(part: PartName, value: unknown, before: string | undefined): string {
+export function textFor(part: PartName, value: unknown, before: string | undefined): string {
   const { format, schema } = PACKAGE_PARTS[part]
   const lines = (text: string) => text.replaceAll('\r\n', '\n')
   if (format === 'text') return lines(value as string)

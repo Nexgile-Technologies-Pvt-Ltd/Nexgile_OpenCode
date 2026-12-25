@@ -363,3 +363,15 @@ describe('the same database again', () => {
     expect((await run(memoryDatabase(tables), tables, {}, map, LATER)).withoutEnd).toEqual(['sales.order_lines.article → stock.Artikel'])
   })
 })
+
+test('what a person said once for all drafts stands in every object and every link, and the same again is nothing new', async () => {
+  const tables = shop()
+  const reader = memoryDatabase(tables)
+  const drafts = await draftFromDatabase({ reader, tables: tables.map(({ schema, name }) => ({ schema, name })) })
+  const said = { owner: 'role:sales-head', valid: { from: '2027-01-01', until: null } }
+  const first = await placeDrafts(EMPTY_MAP, reader, drafts, FINDER, AT, said)
+  expect(new Set(first.map.entries.map(({ kind }) => kind))).toEqual(new Set(['object', 'link']))
+  for (const { content } of first.map.entries) expect(content).toMatchObject(said)
+  const again = await placeDrafts(first.map, reader, drafts, FINDER, LATER, said)
+  expect([again.objects.unchanged.length + again.links.unchanged.length, again.map]).toEqual([first.map.entries.length, first.map])
+})
