@@ -234,12 +234,20 @@ test('a change brings the values, and never the key of a person as a name', () =
   const [rest] = whatCounts([seen([{ mail: 'a@acme.test', phone: '1' }, { mail: 'b@acme.test', phone: '2' }], { counts: [{ key: ['mail'], isKeyPersonal: true }] })], { object: 'invoice', input: { mail: 'b@acme.test' } })
   const observationId = rest!.seen.observation.observationId
   expect(changesIn(rest!, [{ mail: 'b@acme.test', phone: '3' }])).toEqual([{ observationId, record: 'number 2 of 2', field: 'phone', isGone: false, before: '2', now: '3' }])
-  expect(changesIn(rest!, [])).toEqual([{ observationId, record: 'number 2 of 2', field: null, isGone: true }])
+  for (const nothing of [[], undefined]) expect(changesIn(rest!, nothing)).toEqual([{ observationId, record: 'number 2 of 2', field: null, isGone: true }])
+})
+
+test('an answer that cannot be read any more names each record that counts, and an answer without records is gone as a whole', () => {
+  const goneIn = (one: Seen, input: JsonObject = {}) => changesIn(whatCounts([one], { object: 'invoice', input })[0]!, undefined).map(({ record, field, isGone }) => [record, field, isGone])
+  const two = [invoice('A-1'), invoice('A-2')]
+  expect(goneIn(seen(two))).toEqual([['A-1', null, true], ['A-2', null, true]])
+  expect(goneIn(seen(two), { invoiceId: 'A-2' })).toEqual([['A-2', null, true]])
+  expect(goneIn(seen({ rate: '1.1' }))).toEqual([[null, null, true]])
 })
 
 test('the version of the answer holds only for one object that the action changes', () => {
   const versionOf = (all: Array<[Seen, string | null]>, input: JsonObject = { invoiceId: 'A-1' }) =>
-    versionFor(whatCounts(all.map(([one]) => one), { object: 'invoice', input }).map((rest) => ({ ...rest, version: all.find(([one]) => one === rest.seen)![1] })), 'invoice')
+    versionFor(whatCounts(all.map(([one]) => one), { object: 'invoice', input }).map((rest) => ({ ...rest, version: all.find(([one]) => one === rest.seen)![1] })), 'invoice').version
   expect(versionOf([[seen(invoice('A-1')), '"3"']])).toBe('"3"')
   expect(versionOf([[seen({ data: { invoice: invoice('A-1') } }), '"3"']])).toBe('"3"')
   expect(versionOf([[seen(invoice('A-1')), null]])).toBeNull()

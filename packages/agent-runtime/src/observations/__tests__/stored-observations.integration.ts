@@ -29,7 +29,7 @@ function compare(scope: RunScope, ids: string[], now: Record<string, Json>, inpu
 const rowOf = async (scope: RunScope, id: string) => (await w.t.store.inArea(scope.areaId, (tx) => getObservations(tx, [id])))[0]!
 /** Where the bytes of an observation lie, as the page of the guide says. */
 const objectOf = async (scope: RunScope, id: string) => `${scope.areaId}/runs/${scope.runId}/observations/${id}/${(await rowOf(scope, id)).kept.digest}`
-const SAME = { kind: 'same', version: '"9"' } as const
+const NO_VERSION: Comparison = { kind: 'same', version: null, versionOf: [] }
 
 test('an answer is kept with its question, for whom and when, and comes back in each form of JSON', async () => {
   const scope = await w.newRun()
@@ -71,20 +71,20 @@ test('what is not there, belongs to another run or to another area is gone, and 
   for (const lost of [foreign.observationId, far.observationId, 'obs-never']) {
     expect(await compare(scope, [own.observationId, lost], never)).toEqual({ kind: 'changed', changes: [{ observationId: lost, record: null, field: null, isGone: true }] })
   }
-  expect(await compare(scope, [], never)).toEqual({ kind: 'same', version: null })
+  expect(await compare(scope, [], never)).toEqual(NO_VERSION)
 })
 
 test('it was deleted, or the right to read it was taken away', async () => {
   const scope = await w.newRun()
   const { observationId } = await keep(scope, { invoiceId: 'A-1', status: 'open' })
-  expect(await compare(scope, [observationId], {})).toEqual({ kind: 'changed', changes: [{ observationId, record: null, field: null, isGone: true }] })
+  expect(await compare(scope, [observationId], {})).toEqual({ kind: 'changed', changes: [{ observationId, record: 'A-1', field: null, isGone: true }] })
 })
 
 test('it changed and changed back: nothing is different, and the version is the one of now', async () => {
   const scope = await w.newRun()
   const { observationId } = await keep(scope, { invoiceId: 'A-1', status: 'open' }, { version: '"1"' })
   expect((await compare(scope, [observationId], { 'A-1': { invoiceId: 'A-1', status: 'paid' } })).kind).toBe('changed')
-  expect(await compare(scope, [observationId], { 'A-1': { status: 'open', invoiceId: 'A-1' } })).toEqual(SAME)
+  expect(await compare(scope, [observationId], { 'A-1': { status: 'open', invoiceId: 'A-1' } })).toEqual({ kind: 'same', version: '"9"', versionOf: [observationId] })
 })
 
 test('50 invoices at once: each is compared, those that changed are named, and each question is asked once with at most five on their way', async () => {
@@ -109,7 +109,7 @@ test('50 invoices at once: each is compared, those that changed are named, and e
   expect(asked.sort()).toEqual(numbers.sort())
   expect(most).toBe(5)
   if (result.kind !== 'changed') throw new Error(result.kind)
-  expect(result.changes.map(({ observationId, record, field, isGone }) => [ids.indexOf(observationId), record, field, isGone])).toEqual([[56, 'A-7', 'status', false], [80, 'A-31', 'status', false], [99, null, null, true]])
+  expect(result.changes.map(({ observationId, record, field, isGone }) => [ids.indexOf(observationId), record, field, isGone])).toEqual([[56, 'A-7', 'status', false], [80, 'A-31', 'status', false], [99, 'A-50', null, true]])
 }, 30_000)
 
 test('no answer of the system is no answer here, and no read stays on its way', async () => {
@@ -135,7 +135,7 @@ test('what does not count is not read again', async () => {
   const scope = await w.newRun()
   const { observationId } = await keep(scope, { rate: '1.10' })
   const never = () => Promise.reject(new Error('nobody should read this'))
-  expect(await observations.compare({ scope, observationIds: [observationId], about: { object: 'invoice', input: {} }, countsOf: () => [], readAgain: never })).toEqual({ kind: 'same', version: null })
+  expect(await observations.compare({ scope, observationIds: [observationId], about: { object: 'invoice', input: {} }, countsOf: () => [], readAgain: never })).toEqual(NO_VERSION)
 })
 
 test('the days come from the settings of the area. After them the answer is gone and its digest is left, and the case is still open', async () => {
@@ -164,7 +164,7 @@ test('the days come from the settings of the area. After them the answer is gone
   expect(await rowOf(scope, short.observationId)).toMatchObject({ digest: old.digest, deletedAt: w.clock.now() })
 
   // the same answer is still the same. Of another one, nobody can say what is different
-  expect(await compare(scope, [short.observationId], { 'A-1': { invoiceId: 'A-1', status: 'open' } })).toEqual({ kind: 'same', version: null })
+  expect(await compare(scope, [short.observationId], { 'A-1': { invoiceId: 'A-1', status: 'open' } })).toEqual(NO_VERSION)
   expect(await compare(scope, [short.observationId], { 'A-1': { invoiceId: 'A-1', status: 'paid' } })).toEqual({ kind: 'changed', changes: [{ observationId: short.observationId, record: null, field: null, isGone: false }] })
   await setDays({})
   w.clock.at = began

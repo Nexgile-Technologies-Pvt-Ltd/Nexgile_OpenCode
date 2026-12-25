@@ -23,7 +23,7 @@ import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import {
   type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type ContentAnswer, isUndoKey, type JsonObject, type LimitUse, notJson, type Principal, type RunScope, type Stop, undoKey,
 } from '../contracts/index.ts'
-import { NO_PERSON_ACCESS } from '../connectors/failure.ts'
+import { NO_PERSON_ACCESS, VERSION_CHANGED } from '../connectors/failure.ts'
 import { type AttemptTools, carryOut, compareAmounts, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt, windowOf } from '../ledger/index.ts'
 import { approvalDigest, OPERATOR_ROLE } from '../people/index.ts'
 import { plainAmounts } from './amounts.ts'
@@ -271,10 +271,10 @@ export class Gateway implements ActionGateway {
       }
       const approval = isAsked || input.raisesApproval ? await this.approval(p, tool, input, claim, isAsked) : null // 8
       if (approval?.isWaiting) return { kind: 'waiting', approvalId: approval.approvalId }
-      const version = await this.data(p, tool) // 9
+      const seen = await this.data(p, tool, input.value) // 9
       p.signal?.throwIfAborted()
 
-      const note: AttemptNote = { by: p.by, forPerson: request.forPerson, allowedBy: approval ? [...policies, approval.approvalId] : policies, version, asked: inputDigest(request.input), accounts: Object.fromEntries(connectionsOf(tool).map((name) => [name, p.accounts.get(name)!])) }
+      const note: AttemptNote = { by: p.by, forPerson: request.forPerson, allowedBy: approval ? [...policies, approval.approvalId] : policies, ...seen, asked: inputDigest(request.input), accounts: Object.fromEntries(connectionsOf(tool).map((name) => [name, p.accounts.get(name)!])) }
       const taken = await this.parts.ledger.claim(claim, { shown: { input: input.shown, key: this.shownKey(p, tool, input, who.timeZone) }, note, ...(p.undoes === null ? {} : { undoes: p.undoes }) }) // 10
       if (taken.kind === 'over_limit') throw new Refused('over_limit', this.overLimit(tool, claim, taken), { counter: taken.counter, left: taken.left })
       if (taken.kind === 'refused') throw new Refused('bad_input', taken.message)
@@ -478,9 +478,9 @@ export class Gateway implements ActionGateway {
   }
 
   /** What the decision rests on is read again. Gives the version that the record must have when it is written. */
-  private async data(p: Passage, tool: PreparedAction): Promise<string | null> {
+  private async data(p: Passage, tool: PreparedAction, trueInput: JsonObject): Promise<Pick<AttemptNote, 'version' | 'versionOf'>> {
     const { scope, observationIds } = p.request
-    if (observationIds.length === 0) return null
+    if (observationIds.length === 0) return { version: null }
     const asking = this.asking(p)
     const result = await this.parts.observations.compare({
       scope,
@@ -492,15 +492,19 @@ export class Gateway implements ActionGateway {
         if (again?.kind !== 'read') return null
         const { value, unknown } = await this.parts.content.reveal({ areaId: scope.areaId, caseId: scope.caseId, value: observation.input })
         if (unknown.length > 0) return null
-        const seen = await this.systems.read(asking, again, value as JsonObject, personOf(again, observation.forPerson))
-        if (seen.kind === 'done') return seen.shown && { output: seen.shown.value, version: seen.version }
+        const question = value as JsonObject
+        const seen = await this.systems.read(asking, again, question, personOf(again, observation.forPerson))
+        if (seen.kind === 'done') {
+          const isIts = seen.version !== null && (await this.systems.isSameRecord(asking, { tool: again, input: question }, { tool, input: trueInput }))
+          return seen.shown && { output: seen.shown.value, version: isIts ? seen.version : null }
+        }
         if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(p.accounts.get(again.connection.name)!, observation.forPerson!)
         // the system says no, or the area lets nobody of this package use it any more
         if (seen.kind === 'refused' || seen.code === 'no_access') return null
         throw new Error(`The read "${again.id}" gave no answer: ${seen.code}`)
       },
     })
-    if (result.kind === 'same') return result.version
+    if (result.kind === 'same') return { version: result.version, versionOf: result.versionOf }
     const { changes } = result
     throw new Refused('data_changed', `${wordsOf(changes)} Read it again and decide again.`, { changes: changes.slice(0, MOST_CHANGES).map(({ observationId, record, field, isGone }) => ({ observationId, record, field, isGone })) }, [...new Set(changes.map(({ observationId }) => observationId))])
   }
@@ -676,6 +680,9 @@ export class Gateway implements ActionGateway {
     // It counted as failed, and it happened after all: only a person can say what follows from that
     if (state === 'unknown' || attempt.contradiction) return { kind: 'unknown', attemptId }
     const { code, message } = attempt.problem ?? { code: 'failed', message: 'It did not happen.' }
+    const { versionOf = [] } = noteOf(attempt)
+    // somebody was faster than our call, in the moment after the second read. What rests on the read is to be decided again
+    if (code === VERSION_CHANGED && versionOf.length > 0) return { kind: 'refused', code: 'data_changed', message: `${message} Read it again and decide again.`, changed: versionOf }
     return { kind: saidBy(attempt.problem) === null ? 'failed' : 'refused', code, message }
   }
 

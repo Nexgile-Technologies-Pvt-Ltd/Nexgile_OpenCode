@@ -20,6 +20,7 @@ export const RELEASE = 'a'.repeat(64)
 /** What the made-up finance system does with the next call that changes something. */
 export type Next =
   | 'books' // and answers
+  | 'has_changed' // refuses, because the record has another version
   | 'refuses' // does nothing and says so
   | 'not_reached' // the call does not arrive
   | 'loses_answer' // books, and nobody hears it
@@ -40,6 +41,7 @@ export class MadeUpFinance implements ToolConnector {
   /** What is added to the answer of a refund. */
   words: JsonObject = {}
   version: string | null = null
+  isSameRecord: ToolConnector['isSameRecord'] = undefined
   onWrite: () => void | Promise<void> = () => {}
   private held = Promise.withResolvers<void>()
 
@@ -65,6 +67,7 @@ export class MadeUpFinance implements ToolConnector {
     await this.onWrite()
     const next = this.next.shift() ?? 'books'
     if (next === 'refuses') return { kind: 'refused', code: 'invoice_closed', message: 'This invoice is closed.' }
+    if (next === 'has_changed') return { kind: 'refused', code: 'version_changed', message: 'The record in Ledgerly has changed since it was read (HTTP 412).' }
     if (next === 'not_reached') return { kind: 'not_sent', code: 'no_connection', message: 'No connection.' }
     if (next === 'loses_call') return { kind: 'not_known', code: 'timeout', message: 'No answer.' }
     const id = String(call.input.invoiceId ?? call.input.number ?? 'month')

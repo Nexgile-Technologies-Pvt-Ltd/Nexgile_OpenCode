@@ -66,7 +66,7 @@ export class StoredObservations implements Observations {
       return { ...rest, version: now?.version ?? null, changes: isSame ? [] : changesIn(rest, now?.output) }
     })
     const changes = rests.flatMap((rest) => rest.changes)
-    return changes.length > 0 ? { kind: 'changed', changes } : { kind: 'same', version: versionFor(rests, about.object) }
+    return changes.length > 0 ? { kind: 'changed', changes } : { kind: 'same', ...versionFor(rests, about.object) }
   }
 
   /** Undefined: it is not kept any more. */

@@ -42,6 +42,17 @@ What was read last counts. So after a refusal it is enough to read again what th
 
 Each question is asked once more, at most five at the same time. An action that rests on one read costs one more read.
 
+## The last moment
+
+Between the second read and the write lie a few milliseconds. Whether somebody can come in there depends on the system:
+
+- **The system tells a version** (`ETag`). It goes along with the write as `If-Match`, and the system itself refuses the write when the record has another version by then. The run gets `data_changed` as after any other change, and nothing was written. This works when the write goes to the very address that was read, with the same connection: `GET /suppliers/{id}` and `PATCH /suppliers/{id}`.
+- **It tells none**, or the write goes to another address, such as `POST /refunds` after `GET /invoices/{id}`. Then these milliseconds stay open. What protects there is a check of the system itself: Ledgerly books no refund that is larger than what is left of the invoice.
+
+A version speaks of the whole record. So in the last moment a change of a field that does not count is refused too. Reading again and deciding again solves it.
+
+`apps/agent-runtime/src/__tests__/overlaps.integration.ts` plans 100 such overlaps with the real program and Ledgerly: before the second read, during an approval and in the last moment, with fields that count, with others, and with values that are changed back. None is written wrong.
+
 ## When it is different
 
 The agent or the step gets the code `data_changed` and a sentence that names what is different, without the values: "This has changed since it was read: INV-7 refunded." When the key of the object is marked as `personal`, the message says "number 2 of 5" and not whose record it is.
@@ -49,9 +60,10 @@ The agent or the step gets the code `data_changed` and a sentence that names wha
 - What was deleted, or may not be read any more, counts as changed.
 - A value that changed and changed back is the same.
 - When the system does not answer, the action is refused as `unavailable` and nothing happens.
+- A record that cannot be read any more is named by its key, and an answer without a key as "the whole answer".
 
 ## For developers
 
-`packages/agent-runtime/src/observations` holds `StoredObservations`, which keeps and compares, and `deleteOldObservations(…, areaId)`, which the program calls once a day. `what-counts.ts` decides on what an action rests, and only computes. The gateway brings what the package says (`PreparedRelease.countsIn`) and the second read.
+`packages/agent-runtime/src/observations` holds `StoredObservations`, which keeps and compares, and `deleteOldObservations(…, areaId)`, which the program calls once a day. `what-counts.ts` decides on what an action rests, and only computes. The gateway brings what the package says (`PreparedRelease.countsIn`) and the second read. Whether the version may go along with the write is the word of the connector (`ToolConnector.isSameRecord`).
 
 In the program it is made in `apps/agent-runtime/src/program.ts`. The names of the objects are `<area>/runs/<run>/observations/<observation>/<sha256>`.

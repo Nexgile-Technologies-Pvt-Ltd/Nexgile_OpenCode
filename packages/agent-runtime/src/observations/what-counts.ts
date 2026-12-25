@@ -121,11 +121,12 @@ const isSame = (a: Json | undefined, b: Json | undefined): boolean => (a === und
 /** What is different. `now` is undefined when it cannot be read any more. */
 export function changesIn({ seen: { observation: { observationId }, answer }, parts }: Rest, now: Json | undefined): Change[] {
   const whole = { observationId, record: null, field: null }
-  if (now === undefined) return [{ ...whole, isGone: true }]
+  // the records that it held are named one by one
+  if (now === undefined && (answer === undefined || parts.some(({ record }) => record === null))) return [{ ...whole, isGone: true }]
   // only its digest is left, and it is another one
   if (answer === undefined) return [{ ...whole, isGone: false }]
   const changes = new Map<string, Change>()
-  for (const part of parts) for (const change of inPart(part, answer, now)) changes.set(canonicalJson([change.record, change.field]), { observationId, ...change })
+  for (const part of parts) for (const change of inPart(part, answer, now ?? null)) changes.set(canonicalJson([change.record, change.field]), { observationId, ...change })
   return [...changes.values()]
 }
 
@@ -164,12 +165,12 @@ const given = <N extends string>(name: N, value: Json | undefined): { [K in N]?:
 const single = <N extends string>(name: N, values: readonly Json[]) => given(name, values.length < 2 ? values[0] : [...values])
 
 /** The version that the system names for exactly the object that the action changes. Null: there is none, or it speaks of a whole list. */
-export function versionFor(rests: ReadonlyArray<Rest & { version: string | null }>, object: string): string | null {
-  const versions = rests.filter(({ seen, parts }) => {
+export function versionFor(rests: ReadonlyArray<Rest & { version: string | null }>, object: string): { version: string | null; versionOf: string[] } {
+  const named = rests.filter(({ seen, parts, version }) => {
     const mine = parts.filter(({ counts }) => counts.object === object)
-    return mine.length > 0 && mine.every((part) => isOfOne(seen, part))
-  }).flatMap(({ version }) => version ?? [])
-  return new Set(versions).size === 1 ? versions[0]! : null
+    return version !== null && mine.length > 0 && mine.every((part) => isOfOne(seen, part))
+  })
+  return new Set(named.map(({ version }) => version)).size === 1 ? { version: named[0]!.version, versionOf: named.map(({ seen }) => seen.observation.observationId) } : { version: null, versionOf: [] }
 }
 
 const isOfOne = ({ answer }: Seen, { counts, record }: Part): boolean =>

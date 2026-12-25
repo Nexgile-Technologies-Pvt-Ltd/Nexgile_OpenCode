@@ -70,6 +70,16 @@ export class Systems {
     return { saw: 'happened', output: tool.output && seen.shown ? fitted(tool.output, seen.shown.value) : null }
   }
 
+  /** Whether an action changes the very record that a read gives, by the word of its connector. */
+  async isSameRecord({ scope: { areaId }, accounts }: Asking, read: { tool: PreparedRead; input: JsonObject }, action: { tool: PreparedAction; input: JsonObject }): Promise<boolean> {
+    const account = accounts.get(action.tool.connection.name)
+    if (account === undefined || accounts.get(read.tool.connection.name) !== account) return false
+    const connector = await this.parts.connectors.of(areaId, account)
+    const [asked, sent] = [sentData(read.tool.input, read.input), sentData(action.tool.input, action.input)]
+    if (!connector?.isSameRecord || !asked.ok || !sent.ok) return false
+    return connector.isSameRecord({ operation: read.tool.operation, input: asked.value as JsonObject }, { operation: action.tool.operation, input: sent.value as JsonObject })
+  }
+
   /** That it happened must not be lost with its answer: an answer that nobody can use becomes none. */
   private async answerOf(asking: Asking, tool: PreparedAction, output: Json): Promise<Json> {
     if (!tool.output) return null

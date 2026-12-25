@@ -69,7 +69,7 @@ key_sent_as: { header: Idempotency-Key }
 - **With `query` or `body`** only what stands there is sent. A field that is only one reference keeps the kind of its value, and is left out when there is no value.
 - **Headers** have fixed values. `Content-Type: application/x-www-form-urlencoded` sends the body as a form, and a type such as `text/plain` sends a text as it is.
 - **`is_error`** finds an error behind a good status: `${output.ok} == false`. It is decided with the answer alone, before the answer is compared with `output`. When it cannot be decided, the answer is not used. So ask with `is_missing(...)` for a field that a good answer does not have.
-- **The version** of a record is the `ETag` of a read. The gateway sends it back with a change as `If-Match`.
+- **The version** of a record is the `ETag` of a read. The gateway sends it back as `If-Match` with a change that goes to the same address ([the last moment](observations.md#the-last-moment)).
 
 ## What is known after a call
 

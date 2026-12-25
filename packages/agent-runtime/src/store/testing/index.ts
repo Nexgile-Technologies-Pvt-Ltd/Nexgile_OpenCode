@@ -69,13 +69,14 @@ export async function addTestRelease(store: Store, area: string, version = '1.0.
 }
 
 /** A run of `refunds` for a case of its own; it runs. Returns its id. */
-export async function addTestRun(store: Store, area: string, options: { releaseId?: string; id?: string; at?: Date } = {}): Promise<string> {
+export async function addTestRun(store: Store, area: string, options: { releaseId?: string; id?: string; at?: Date; workflow?: string } = {}): Promise<string> {
+  const { workflow = 'refund' } = options
   const releaseId = options.releaseId ?? (await addTestRelease(store, area))
   const id = options.id ?? Bun.randomUUIDv7()
   const at = options.at ?? new Date('2026-12-02T10:00:00Z')
   await store.inArea(area, async (tx) => {
-    const { caseId } = await takeCase(tx, { package: 'refunds', workflow: 'refund', key: `case of ${id}`, caseId: Bun.randomUUIDv7(), runId: id, until: new Date(at.getTime() + 30 * 86_400_000), at })
-    await addRun(tx, { id, caseId, releaseId, package: 'refunds', workflow: 'refund', state: 'running', startedBy: { kind: 'person', id: 'person-1' }, input: { inline: { order: 4711 } }, at })
+    const { caseId } = await takeCase(tx, { package: 'refunds', workflow, key: `case of ${id}`, caseId: Bun.randomUUIDv7(), runId: id, until: new Date(at.getTime() + 30 * 86_400_000), at })
+    await addRun(tx, { id, caseId, releaseId, package: 'refunds', workflow, state: 'running', startedBy: { kind: 'person', id: 'person-1' }, input: { inline: { order: 4711 } }, at })
   })
   return id
 }

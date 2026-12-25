@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Json, JsonObject } from '../../../contracts/index.ts'
 import { CallFailure } from '../../failure.ts'
-import { operationOf, requestOf } from '../request.ts'
+import { isSameAddress, operationOf, requestOf } from '../request.ts'
 
 const BASE = 'https://ledger.example.com/api/v2'
 const make = (way: 'read' | 'write', operation: JsonObject, input: JsonObject = {}, { base = BASE, key = null, expectVersion = null }: { base?: string; key?: string | null; expectVersion?: string | null } = {}) => {
@@ -135,4 +135,27 @@ describe('headers', () => {
 test('an operation of another kind, or a write among the reads, is a mistake of the program', () => {
   for (const operation of [{ tool: 'x', digest: 'y' }, { method: 'DELETE', path: '/x' }, { method: 'GET', path: '//evil.example' }, { method: 'GET', path: '/x', key_sent_as: 'none' }] as JsonObject[]) expect(() => operationOf('read', operation)).toThrow(TypeError)
   expect(() => operationOf('write', { method: 'GET', path: '/x' })).toThrow(TypeError)
+})
+
+describe('whether a write goes to the address of a read', () => {
+  const READ = { method: 'GET', path: '/suppliers/{id}' }
+  const same = (write: JsonObject, input: JsonObject, read: JsonObject = READ, asked: JsonObject = { id: 's-1' }) => isSameAddress({ operation: read, input: asked }, { operation: write, input })
+
+  test.each<[string, boolean, JsonObject, JsonObject, { operation: JsonObject; input: JsonObject } | null]>([
+    ['the same record', true, { method: 'PATCH', path: '/suppliers/{id}' }, { id: 's-1', days: 30 }, null],
+    ['the same record, by another name in the input', true, { method: 'PUT', path: '/suppliers/{supplier}' }, { supplier: 's-1', days: 30 }, null],
+    ['deletes it', true, { method: 'DELETE', path: '/suppliers/{id}' }, { id: 's-1' }, null],
+    ['another record', false, { method: 'PATCH', path: '/suppliers/{id}' }, { id: 's-2', days: 30 }, null],
+    ['something that is made from it', false, { method: 'POST', path: '/refunds' }, { id: 's-1' }, null],
+    ['something in it', false, { method: 'POST', path: '/suppliers/{id}/block' }, { id: 's-1' }, null],
+    ['a read with something behind "?": its version is of this view', false, { method: 'PATCH', path: '/suppliers/{id}' }, { id: 's-1' }, { operation: READ, input: { id: 's-1', fields: 'name' } }],
+    ['a value that cannot stand in an address', false, { method: 'PATCH', path: '/suppliers/{id}' }, { id: '..' }, null],
+    ['a value that is missing', false, { method: 'PATCH', path: '/suppliers/{id}' }, {}, null],
+  ])('%s: %p', (_, expected, write, input, read) => {
+    expect(same(write, input, read?.operation, read?.input)).toBe(expected)
+  })
+
+  test('an operation that is none is a mistake of our code', () => {
+    expect(() => same({ method: 'LOOK' }, {})).toThrow('The operation is no write over HTTP')
+  })
 })

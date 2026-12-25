@@ -47,8 +47,8 @@ export interface Change {
 }
 
 export type Comparison =
-  /** Nothing that the action rests on has changed. `version` is what the system calls the record now, for `ToolCall.expectVersion`. */
-  | { kind: 'same'; version: string | null }
+  /** Nothing that the action rests on has changed. `version` is what the system calls the record now, for `ToolCall.expectVersion`, and `versionOf` the observations that have it. */
+  | { kind: 'same'; version: string | null; versionOf: string[] }
   /** At least one change. The values in it are what was read, so they go to nobody who may not read them. */
   | { kind: 'changed'; changes: Change[] }
 
@@ -69,6 +69,8 @@ export interface Observations {
    * `about` is the action: the object that it changes, and its input. When the input names the key of some of the records that were read,
    * the action rests on those alone. What was read several times counts as it was read last. `countsOf` says what counts in an answer; an
    * answer without any is not read again.
+   *
+   * `readAgain` gives a version only when it is the one of the record that the action changes. Two different ones are none.
    *
    * After the time to keep an answer is over, its digest is left: the same answer is still the same, and any other one is a change.
    *

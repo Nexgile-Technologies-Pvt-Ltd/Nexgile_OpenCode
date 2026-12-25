@@ -17,7 +17,7 @@ import { textOf } from '../json.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { failureIn, valueIn, type Answer } from './answer.ts'
 import { Gate, MOST_WAIT_MS } from './gate.ts'
-import { operationOf, requestOf, type HttpRequest } from './request.ts'
+import { isSameAddress, operationOf, requestOf, type HttpRequest } from './request.ts'
 import { DEFAULT_AT_ONCE, httpSettingsProblem, HttpSettingsSchema, type HttpSettings } from './settings.ts'
 import type { Client } from '../token-service.ts'
 import { Tokens } from './tokens.ts'
@@ -238,6 +238,7 @@ export function createHttpConnector({ connectionOf, fetch = globalThis.fetch, no
     kind: 'http',
     read: (call, signal) => run('read', call, signal),
     write: (call, signal) => run('write', call, signal),
+    isSameRecord: isSameAddress,
     description,
   }
 }

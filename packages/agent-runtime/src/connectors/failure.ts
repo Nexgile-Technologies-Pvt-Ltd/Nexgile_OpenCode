@@ -16,6 +16,9 @@ export type FailureKind = 'refused' | 'not_sent' | 'not_known' | 'unusable'
 /** The code when a person has to connect their own account (again) before anything can leave for them. */
 export const NO_PERSON_ACCESS = 'no_person_access'
 
+/** The code when the record has another version than `ToolCall.expectVersion`. */
+export const VERSION_CHANGED = 'version_changed'
+
 export class CallFailure extends Error {
   constructor(
     readonly kind: FailureKind,

@@ -68,6 +68,18 @@ export function requestOf(way: 'read' | 'write', operation: Operation, { input, 
   return { method: operation.method, url: checked(url, base), headers, body: body === null ? null : written(body, headers, bad) }
 }
 
+/** Both go to the same address: only then the `ETag` of the read says something in the `If-Match` of the write. */
+export function isSameAddress(read: Pick<ToolCall, 'operation' | 'input'>, write: Pick<ToolCall, 'operation' | 'input'>): boolean {
+  const addressOf = (way: 'read' | 'write', { operation, input }: Pick<ToolCall, 'operation' | 'input'>) => requestOf(way, operationOf(way, operation), { input, key: null, expectVersion: null }, 'https://system.invalid').url
+  try {
+    return addressOf('read', read) === addressOf('write', write)
+  } catch (error) {
+    // one that cannot be made is told by the call itself
+    if (error instanceof CallFailure) return false
+    throw error
+  }
+}
+
 function pathOf(path: string, input: JsonObject, bad: Bad): string {
   const made = path.replace(/\{([^{}]*)\}/g, (_, name: string) => {
     const value = Object.hasOwn(input, name) ? input[name] : undefined

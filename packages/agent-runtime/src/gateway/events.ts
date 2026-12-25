@@ -15,6 +15,8 @@ export type AttemptNote = {
   allowedBy: string[]
   /** The version that the record must still have. */
   version: string | null
+  /** The observations with which this version was seen. Absent in the notes of older programs. */
+  versionOf?: string[]
   /** The digest of the input as it was asked. The attempt itself keeps the input with signs in place of hidden values. */
   asked: string
   /** The connections of the area that stood behind those of the package. A later look asks the same account, whatever became of the identity. */

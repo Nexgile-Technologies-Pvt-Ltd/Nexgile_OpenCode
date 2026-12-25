@@ -20,7 +20,7 @@ export interface ToolCall {
   attemptId: string | null
   /** For a write: the key against repeats, when the package says how the system takes one. */
   key: string | null
-  /** For a write: the version that the record must still have, when the system can check one (`If-Match`). */
+  /** For a write: the version that the record must still have (`If-Match`). A system that sees another one refuses with the code `version_changed`. */
   expectVersion: string | null
   /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
   timeoutMs: number
@@ -75,4 +75,10 @@ export interface ToolConnector {
    * - Cancel: before it left, `not_sent` with the code `canceled`. After it, `not_known` with the code `canceled`.
    */
   write(call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome>
+
+  /**
+   * Whether a write changes the very record that a read gives, so that the version of this read can be its `expectVersion`. Both go through
+   * the same connection. A connector without this method, or one that cannot tell, gets no version.
+   */
+  isSameRecord?(read: Pick<ToolCall, 'operation' | 'input'>, write: Pick<ToolCall, 'operation' | 'input'>): boolean
 }
