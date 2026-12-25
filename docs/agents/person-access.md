@@ -86,9 +86,13 @@ The access is taken back here, and not in the business system. Its own page usua
 - A call with the account of a person is written down with that person. What it read is shown to them and to auditors, and **not to operators** ([the rule](database.md#who-reads-what-was-read)). Two others see a part of it, because they could not decide without it: whoever approves an action or looks what became of it sees what the action is called with, and whoever [reviews a decision](telemetry.md#the-decision-record) about a person sees the values on which it rests.
 - The way through the service is remembered in an encrypted cookie for 15 minutes. What comes back counts once, for the same browser and the same person: a link with somebody else's account does nothing.
 
+## In a test of a package
+
+A [test](tests.md#for-a-person) names the person with `person: { account: mia.member }`, and the place that makes its systems gives the access. Nobody has to agree on a page.
+
 ## For developers
 
-- `PersonAccess` (`runtime.personAccess`) has `list`, `begin`, `complete`, `takeBack`, `tokenOf` for the connectors, `look` and `ask` for the gateway, and `round`, the look of each hour.
+- `PersonAccess` (`runtime.personAccess`) has `list`, `begin`, `complete`, `takeBack`, `tokenOf` for the connectors, `give` for the made-up person of a test, `look` and `ask` for the gateway, and `round`, the look of each hour.
 - The gateway answers `needs_access` with the id of the question. The run waits for the answer and sends the same request again ([gateway.md](gateway.md#what-comes-back)).
 - The made-up service desk of this repository has such a service, with users to pick from ([local-stack.md](local-stack.md)).
 - Tests: `bun run test:platform agent-runtime/src/connectors/person`, `bun run test:platform agent-runtime/src/gateway/__tests__/person-access`, and the whole way through the pages in `bun run test:platform apps/agent-runtime/src/__tests__/person-access`.

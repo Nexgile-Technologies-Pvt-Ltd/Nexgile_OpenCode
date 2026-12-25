@@ -43,7 +43,7 @@ export interface Connectors {
   close(): Promise<void>
 }
 
-export { settingsAt } from './settings.ts'
+export { personSignInOf, settingsAt } from './settings.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
 export function connectorsOf({ store, secretOf, people, toolChanged, fetch, others = {}, urlOf }: ConnectorsParts): Connectors {

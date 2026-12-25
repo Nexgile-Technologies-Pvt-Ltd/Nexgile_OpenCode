@@ -1,7 +1,7 @@
 /** The business systems of one test, with the made-up ones of `bun run agents:dev`, and with places that answer wrongly. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
-import { DEV_LEDGERLY, type FakeBusiness, startFakeBusiness } from '../../../../../infra/dev/fake-business.ts'
+import { DEV_LEDGERLY, DEV_SERVICELY, type FakeBusiness, startFakeBusiness } from '../../../../../infra/dev/fake-business.ts'
 import type { ConnectionSettings } from '../../connectors-part.ts'
 import { isShared, openSystems, without } from '../systems.ts'
 
@@ -65,6 +65,40 @@ describe('several connections', () => {
   })
 })
 
+describe('the accounts of a person', () => {
+  const { oauth } = DEV_SERVICELY
+  const desk = (name: string, more: Partial<ConnectionSettings> = {}, tokenUrl = `https://servicely.example.com${oauth.tokenPath}`) =>
+    connection(name, 'servicely', { settings: { url: 'https://servicely.example.com/', sign_in: { person: { authorize_url: 'https://servicely.example.com/a', token_url: tokenUrl, client_id: oauth.clientId } } }, ...more })
+
+  test('one for each connection on which each person uses their own, and none for the others', async () => {
+    const mine = await open([connection('ledgerly', 'ledgerly'), desk('desk'), desk('desk-too', { kind: 'servicenow' })])
+    const accounts = await mine.accountsOf('mia.member')
+    expect([...accounts.keys()]).toEqual(['desk', 'desk-too'])
+    const { access, refresh, seconds } = accounts.get('desk')!
+    expect([refresh?.startsWith('made-up-servicely-refresh-'), seconds]).toEqual([true, oauth.expiresIn - 1])
+    // it is theirs, and only in the world of this test
+    const seen = async (url: string) => (await fetch(`${url}/api/now/table/sys_user?sysparm_query=user_name=mia.member&sysparm_fields=mobile_phone`, { headers: { authorization: `Bearer ${access}` } })).status
+    expect([await seen(mine.urls.get('desk')!), await seen(business.urls.servicely)]).toEqual([200, 401])
+    await mine.close()
+  })
+
+  test('a service for tokens beside the system is not asked, so what the place gave holds until the end', async () => {
+    const elsewhere = await open([desk('desk', {}, 'https://servicely.example.com.login.example.com/token')])
+    expect((await elsewhere.accountsOf('mia.member')).get('desk')).toEqual({ access: expect.stringContaining('made-up-servicely-access-'), refresh: null, seconds: null })
+    await elsewhere.close()
+  })
+
+  test('nobody can have one at a system that all tests share, and an unknown one is refused', async () => {
+    const shared = await open([desk('desk', { test: true })])
+    expect(await problem(shared.accountsOf('mia.member'))).toEqual(['no_accounts', 'The test runs for "mia.member", who needs an account at "desk". Only a system that is made for each test can give one: "test: { worlds, system }".'])
+    const made = await open([desk('desk')])
+    expect(await problem(made.accountsOf('nora'))).toEqual(['refused_by_systems', expect.stringMatching(/servicely has no user "nora"\. It has adam\.admin, /)])
+    await made.close()
+    // without one that needs an account, nothing is asked
+    expect((await shared.accountsOf('nora').catch(() => null)) === null && (await (await open([connection('ledgerly', 'ledgerly', { test: true })])).accountsOf('nora')).size).toBe(0)
+  })
+})
+
 test('a worker without a system of its own is one that all tests share as soon as the package lets it act', async () => {
   const worker = connection('prices', '', { kind: 'worker', settings: { functions: {} }, test: true })
   const [acts, asks] = [() => true, (name: string) => name !== 'prices']
@@ -122,6 +156,19 @@ describe('a place for tests that does something else', () => {
     expect(await problem(open([connection('ledgerly', 'ledgerly'), connection('stock', 'nothing')]))).toEqual(['no_such_system', `${business.url}/_dev/worlds makes no system "nothing", which the connection "stock" names. It makes ledgerly, servicely.`])
     expect(await worldsOpen()).toBe(0)
     expect((await problem(open([connection('ledgerly', 'ledgerly')], { ledgerly: { invoices: [{ id: 'inv-1', customerId: 'nobody' }] } })))[0]).toBe('refused_by_systems')
+  })
+
+  test('does not give an account as a sign-in service does', async () => {
+    const { settings } = connection('desk', 'ledgerly', { settings: { url: 'https://x.example.com', sign_in: { person: { authorize_url: 'https://x.example.com/a', token_url: 'https://x.example.com/t', client_id: 'c' } } } })
+    for (const [answer, code] of [[{ token: 'x' }, 'systems_differ'], [{ access_token: '' }, 'systems_differ'], [{ access_token: 'x', expires_in: -1 }, 'systems_differ'], [{ access_token: 'x' }, 'nothing']] as const) {
+      await place(
+        (request) => (request.url.endsWith('/_dev/accounts') ? Response.json(answer) : Response.json({ id: 'w', url: new URL('/w', request.url).toString(), urls: { ledgerly: new URL('/w/l', request.url).toString() } })),
+        async (worlds) => {
+          const opened = await open([connection('desk', 'ledgerly', { settings, test: { worlds, system: 'ledgerly', leaveOut: [] } })])
+          expect([answer, (await problem(opened.accountsOf('mia')))[0]]).toEqual([answer, code])
+        },
+      )
+    }
   })
 
   test('does not show the state of a system', async () => {

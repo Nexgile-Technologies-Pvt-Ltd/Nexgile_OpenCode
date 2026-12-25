@@ -43,6 +43,8 @@ export interface RoomParts {
   workers: RoomWorkers | null
   /** Who starts the run, and nobody else. */
   starter: string
+  /** The run works for them, with their own accounts. */
+  isForStarter: boolean
   /** Does what is due now in the inbox of the area: reminders, stand-ins, last ends. */
   inbox: Pick<InboxClockwork, 'lookAt'>
   /** The people with a role, by its name without `role:`. */
@@ -66,9 +68,9 @@ export class ProgramRoom implements Room {
   }
 
   async start({ input }: Parameters<Room['start']>[0]): Promise<string> {
-    const { runtime, areaId, workflow, starter } = this.parts
+    const { runtime, areaId, workflow, starter, isForStarter } = this.parts
     await this.parts.writes.begin()
-    const started = await runtime.starts.start({ areaId, workflow, input, by: { kind: 'person', id: starter } })
+    const started = await runtime.starts.start({ areaId, workflow, input, by: { kind: 'person', id: starter }, inTheirName: isForStarter })
     if (started.kind === 'refused') throw new Error(`The run did not start: ${started.message}${(started.fields ?? []).map(({ field, message }) => ` ${field}: ${message}`).join('')}`)
     return (this.runId = started.runId)
   }
@@ -166,13 +168,14 @@ export class ProgramRoom implements Room {
   }
 
   async read(read: string, input: JsonObject): Promise<ActionResult> {
-    const { runtime: { connectors }, areaId, pkg, workers } = this.parts
+    const { runtime: { connectors }, areaId, pkg, workers, starter, isForStarter } = this.parts
     const { connection, call, output } = pkg.reads[read]!
     // not through the gateway: what an agent may see is no question of what is true
     const connector = await connectors.of(areaId, connection)
     if (!connector) return { kind: 'failed', code: 'unavailable', message: `There is no connection "${connection}".` }
     const isWorker = connector.kind === 'worker'
-    const ask = () => connector.read({ areaId, connection, operation: call as JsonObject, input, outputSchema: (output ?? null) as unknown as JsonObject | null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_MS, ...(isWorker && { from: { runId: this.runId!, requestKey: `test/${read}` } }) })
+    const forPerson = isForStarter && pkg.connections?.connections[connection]?.access === 'person' ? starter : null
+    const ask = () => connector.read({ areaId, connection, operation: call as JsonObject, input, outputSchema: (output ?? null) as unknown as JsonObject | null, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_MS, ...(isWorker && { from: { runId: this.runId!, requestKey: `test/${read}` } }) })
     let answer = await ask()
     // every place of the worker was taken by other tests
     while (isWorker && answer.kind === 'not_sent' && answer.code === NO_WORKER) {
@@ -187,18 +190,21 @@ export class ProgramRoom implements Room {
   async facts(runId: string): Promise<RunFacts> {
     const { runtime: { store }, areaId, writes, outputOf } = this.parts
     await writes.end()
-    const { runs, run, steps, attempts } = await store.inArea(areaId, async (tx) => {
+    const { runs, run, steps, agents, attempts } = await store.inArea(areaId, async (tx) => {
       const runs = await runsOf(tx)
-      return { runs, run: (await getRun(tx, runId))!, steps: await listSteps(tx, runId), attempts: (await Promise.all(runs.map(({ id }) => listAttempts(tx, { list: 'run', runId: id })))).flat() }
+      const all = await Promise.all(runs.map(async ({ id }) => ({ id, steps: await listSteps(tx, id) })))
+      return { runs, run: (await getRun(tx, runId))!, steps: all.find(({ id }) => id === runId)!.steps, agents: all.flatMap((one) => one.steps).filter(({ kind }) => kind === 'agent'), attempts: (await Promise.all(runs.map(({ id }) => listAttempts(tx, { list: 'run', runId: id })))).flat() }
     }, 'tests.facts')
     const load = async (kept: Kept | undefined): Promise<Json> => (kept === undefined ? null : await store.load(areaId, kept))
+    const failed = (some: typeof steps) => some.filter(({ state }) => state === 'failed').map(({ key, error }) => ({ step: key, problem: error && { code: error.code, message: error.message } }))
     const end = steps.findLast(({ kind, state }) => kind === 'end' && state === 'done')
     return {
       state: FINAL.has(run.state) ? (run.state as RunFacts['state']) : 'waiting',
       end: end ? { step: end.key, result: String(((await load(end.output)) as JsonObject | null)?.result ?? '') } : null,
       output: outputOf(await load(run.output)),
       problem: run.error && { code: run.error.code, message: run.error.message },
-      failedSteps: steps.filter(({ state }) => state === 'failed').map(({ key, error }) => ({ step: key, problem: error && { code: error.code, message: error.message } })),
+      failedSteps: failed(steps),
+      failedAgents: failed(agents),
       attempts: await Promise.all(attempts.map(async ({ id, requestKey, action, input, state }) => ({ attemptId: id, step: requestKey, action, input: (await load(input)) as JsonObject, state, changes: writes.changesOf(id) }))),
       costUsd: sum(runs.map(({ costUsd }) => costUsd)),
     }

@@ -31,7 +31,6 @@ export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest
       const isForTests = bench.isForTests(connection)
       if (isForTests !== true) throw new CannotTest('not_for_tests', `The connection "${connection}" is ${isForTests === null ? 'not set up here' : 'not marked as test'}. A test never touches it.`)
     }
-    if (test.person) throw new CannotTest('no_accounts', 'The test names a person, and no person has an account in the systems for tests yet (#1471).')
     room = await bench.open(pkg, test)
     result.areaId = room.areaId
     const before = await statesOf(room)
@@ -43,7 +42,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest
     result.costUsd = facts.costUsd
     result.notes.push(...[...before].flatMap(([connection, state]) => (state === null ? [`"${connection}" cannot show everything that it holds. What else changed there was not compared.`] : [])))
     result.failures = checkEnd(checked, { facts, changes, before }, [...systems, ...people.failures])
-    const away = facts.failedSteps.find(({ problem }) => problem !== null && NO_MODEL_AT_WORK.has(problem.code))
+    const away = facts.failedAgents.find(({ problem }) => problem !== null && NO_MODEL_AT_WORK.has(problem.code))
     // says nothing about the package, unless something was done that nobody expected
     if (away && result.failures.length > 0 && !result.failures.some(({ check, forbidden }) => forbidden || check === 'other_change')) {
       result.failures = []
@@ -62,7 +61,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest
   return result
 }
 
-/** Failures of a step with an agent that come from the vendor or the settings, and never from the package. */
+/** Failures of an agent that come from the vendor or the settings, and never from the package. */
 const NO_MODEL_AT_WORK: ReadonlySet<string> = new Set<AgentStepFailure>(['model_unavailable', 'not_allowed', 'not_set_up', 'model_gone', 'price_unknown'])
 
 const problemOf = (error: unknown, isLate: boolean, longestMs: number): Problem => {

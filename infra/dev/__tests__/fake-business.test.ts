@@ -375,7 +375,7 @@ describe('the true state', () => {
     const { body } = await dev('GET', '/_dev')
     expect(body.systems.ledgerly).toMatchObject({ url: business.urls.ledgerly, description: `${business.urls.ledgerly}/openapi.json`, signIn: { 'X-Api-Key': DEV_LEDGERLY.apiKeys, basic: DEV_LEDGERLY.basic } })
     expect(body.faults).toEqual(FAULTS)
-    expect(Object.keys(body.commands)).toEqual(['POST /_dev/faults', 'GET /_dev/faults', 'DELETE /_dev/faults', 'GET /_dev/state', 'GET /_dev/calls', 'POST /_dev/settle', 'POST /_dev/expire_tokens', 'POST /_dev/reset', 'POST /_dev/worlds', 'GET /_dev/worlds', 'DELETE /_dev/worlds/<id>'])
+    expect(Object.keys(body.commands)).toEqual(['POST /_dev/faults', 'GET /_dev/faults', 'DELETE /_dev/faults', 'GET /_dev/state', 'GET /_dev/calls', 'POST /_dev/settle', 'POST /_dev/expire_tokens', 'POST /_dev/accounts', 'POST /_dev/reset', 'POST /_dev/worlds', 'GET /_dev/worlds', 'DELETE /_dev/worlds/<id>'])
     expect((await dev('GET', '/_dev/nothing')).status).toBe(404)
     expect([(await dev('POST', '/_dev/state')).status, (await dev('GET', '/_dev/reset')).status, (await dev('GET', '/_dev/settle')).status]).toEqual([405, 405, 405])
     expect((await dev('GET', '/sap/orders')).body.error).toContain('no system answers at /sap/orders')
@@ -503,6 +503,20 @@ describe('Ledgerly: sign-in', () => {
     expect((await ledger('GET', '/suppliers', undefined, basic(DEV_LEDGERLY.basic.user, 'wrong'))).body.error.code).toBe('sign_in_failed')
     expect((await ledger('GET', '/suppliers', undefined, basic('', ''))).status).toBe(401)
     expect(lastCall().signIn).toBe('basic')
+  })
+
+  it('a user of the service desk gets their access without the page, for a test that has no browser', async () => {
+    const given = await dev('POST', '/_dev/accounts', { system: 'servicely', account: 'mia.member' })
+    expect([given.status, given.body.expires_in, given.headers.get('cache-control')]).toEqual([200, 1799, 'no-store'])
+    const seen = await fetch(`${business.urls.servicely}/api/now/table/incident?sysparm_fields=number`, { headers: { authorization: `Bearer ${given.body.access_token}` } })
+    const all = await fetch(`${business.urls.servicely}/api/now/table/incident?sysparm_fields=number`, { headers: { authorization: `Bearer ${(await dev('POST', '/_dev/accounts', { system: 'servicely', account: 'eddie.editor' })).body.access_token}` } })
+    const [own, whole] = [((await seen.json()) as any).result.length, ((await all.json()) as any).result.length]
+    expect([seen.status, own > 0, own < whole]).toEqual([200, true, true])
+    for (const [body, says] of [[{ system: 'servicely', account: 'nora' }, 'servicely has no user "nora". It has adam.admin'], [{ system: 'ledgerly', account: 'mia.member' }, '"ledgerly" has no accounts of people'], [{ account: 'mia.member' }, 'the body is { "system"'], [{ system: 'servicely', account: 'mia.member', more: 1 }, 'the body is { "system"']] as const) {
+      const refused = await dev('POST', '/_dev/accounts', body)
+      expect([refused.status, refused.body.error]).toEqual([400, expect.stringContaining(says)])
+    }
+    expect((await dev('GET', '/_dev/accounts')).status).toBe(405)
   })
 
   it('client credentials: a token works until it ends, and then a new one is needed', async () => {

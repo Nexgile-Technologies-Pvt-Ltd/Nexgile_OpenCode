@@ -19,7 +19,7 @@ import {
 import { CallFailure, NO_PERSON_ACCESS } from '../failure.ts'
 import { Gate } from '../http/gate.ts'
 import { type PersonSignIn, personSignInOf } from '../settings.ts'
-import { askForTokens, type GivenTokens, TokenRefused } from '../token-service.ts'
+import { askForTokens, type GivenTokens, lifeOf, TokenRefused } from '../token-service.ts'
 
 /** So long a run waits for a person, who is reminded once in the middle of it. */
 const WAIT_MS = 14 * 86_400_000
@@ -62,6 +62,13 @@ export interface OwnAccess {
 export type Connected = { kind: 'connected' } | { kind: 'gone' | 'ended' | 'down' | 'wrong'; message: string }
 
 export type Asked = { kind: 'ready' } | { kind: 'needs_access'; questionId: string } | { kind: 'no'; message: string }
+
+/** What a place for tests gives for one of its made-up accounts. Without `seconds`, it holds until the test is over. */
+export interface GivenAccount {
+  access: string
+  refresh: string | null
+  seconds: number | null
+}
 
 /** The person has to agree (again), or does not want to. */
 class NoAccess extends CallFailure {
@@ -123,12 +130,28 @@ export class PersonAccess {
       if (!(error instanceof CallFailure)) throw error
       return { kind: error instanceof TokenRefused && error.error === 'invalid_grant' ? 'ended' : error.mayPass ? 'down' : 'wrong', message: error.message }
     }
+    await this.keep(areaId, found, personId, given)
+    await this.tellRuns(areaId, connection, personId)
+    return { kind: 'connected' }
+  }
+
+  /** For a test of a package: its made-up person has agreed, without a page. False: nobody connects an account of their own to this. */
+  async give(areaId: string, connection: string, personId: string, { access, refresh, seconds }: GivenAccount): Promise<boolean> {
+    const { store, clock } = this.deps
+    const found = await store.inArea(areaId, (tx) => findIn(tx, connection), 'person_access.give')
+    if (!found) return false
+    const life = seconds === null ? { renewAt: Number.MAX_SAFE_INTEGER, endsAt: Number.MAX_SAFE_INTEGER } : lifeOf(seconds, clock.now())
+    await this.keep(areaId, found, personId, { access, refresh, ...life })
+    return true
+  }
+
+  private async keep(areaId: string, found: Found, personId: string, given: GivenTokens): Promise<void> {
+    const { store, clock } = this.deps
+    const connection = found.row.name
     await store.inArea(areaId, async (tx) => {
       await putPersonAccess(tx, { connection, personId, sealed: this.sealed(areaId, connection, personId, { ...given, of: fingerprint(found) }), at: clock.now() })
       await addAreaEvent(tx, clock, { type: 'access.connected', v: 1, actor: { kind: 'person', id: personId }, details: { connection } })
     }, 'person_access.connected')
-    await this.tellRuns(areaId, connection, personId)
-    return { kind: 'connected' }
   }
 
   /** From now on nothing leaves for this person. False: there was no access. What the service itself keeps, the person ends there. */

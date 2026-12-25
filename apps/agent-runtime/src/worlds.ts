@@ -4,6 +4,7 @@
  */
 import { z } from 'zod'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import type { GivenAccount } from '@nexgile/agent-runtime/connectors/person'
 import { CannotTest } from '@nexgile/agent-runtime/evals'
 import type { ConnectionSettings, TestWorlds } from './connectors-part.ts'
 import type { Fetch } from './sign-in/service.ts'
@@ -26,6 +27,15 @@ export async function closeWorld(fetch: Fetch, place: string, id: string): Promi
 export function urlIn(urls: World['urls'], { name, test: { worlds, system } }: Pick<ConnectionSettings, 'name'> & { test: TestWorlds }): string {
   if (!Object.hasOwn(urls, system)) throw new CannotTest('no_such_system', `${worlds} makes no system "${system}", which the connection "${name}" names. It makes ${Object.keys(urls).join(', ')}.`)
   return urls[system]!
+}
+
+/** As a sign-in service gives it. */
+const AccountSchema = z.object({ access_token: z.string().min(1), refresh_token: z.string().min(1).optional(), expires_in: z.number().positive().optional() })
+
+/** The access of somebody who has an account of their own at one of its systems, as if they had agreed to it. */
+export async function accountIn(fetch: Fetch, { url }: World, system: string, account: string): Promise<GivenAccount> {
+  const given = await askPlace(fetch, AccountSchema, 'POST', `${url}/_dev/accounts`, { system, account })
+  return { access: given.access_token, refresh: given.refresh_token ?? null, seconds: given.expires_in ?? null }
 }
 
 /** `alsoFine`: a status that is no failure here, beside those from 200 to 299. */

@@ -101,6 +101,8 @@ The connector for [ServiceNow](servicenow.md) is tested with it. It is a REST AP
 | `GET /oauth_auth.do` | The page on which a user agrees that a program works in their name (OAuth 2.0 with `response_type=code`, with or without PKCE). It lists the made-up users as links and asks for no password. A test takes the address with `&user=<user name>` and is sent back with a code, or with `&user=` and is sent back with `access_denied`. `redirect_uri` has to be an address of this machine |
 | `POST /oauth_token.do` | A token for a user, for 1800 seconds: a form with `grant_type=authorization_code` (a code holds once and for 60 seconds), `grant_type=password` or `grant_type=refresh_token` |
 
+`POST /_dev/accounts` with `{ "system": "servicely", "account": "mia.member" }` answers as `POST /oauth_token.do` does, without the page and without a password: a [test for a person](tests.md#for-a-person) asks there. A user that is not in the table below is refused with 400.
+
 The tables are `incident` and `sc_request` (both extend `task`), `sysapproval_approver`, `kb_knowledge`, `sys_user` and `sys_user_group`, and four that can only be read: `sys_db_object` (the tables), `sys_dictionary` (the fields of each table), `sys_choice` (the texts of the choices) and `sys_journal_field` (the comments and work notes). It starts with 12 incidents, 5 requests, 5 approvals, 5 knowledge articles, 8 users and 3 groups, with the same ids after each start. Three incidents name an invoice of Ledgerly in `u_invoice_no`.
 
 A call signs in with a user name and a password (`Authorization: Basic`) or with a token. The users are made up, and so are their passwords, which `GET /_dev` lists. Five of them are the people of the area `finance`, to be found by their address:
@@ -200,7 +202,7 @@ curl -X POST http://127.0.0.1:4151/_dev/worlds -H 'Content-Type: application/jso
   { "start": { "servicely": { "incident": [{ "short_description": "Refund for invoice inv-1 has not arrived", "caller_id": "rita.requester", "category": "billing", "u_invoice_no": "inv-1", "sys_created_on": "2026-12-17 09:30:00", "comments": "Where is my money?" }] } } }
   ```
 
-- All commands of `/_dev` are there again below `url`, for this world alone: `<url>/_dev/faults`, `<url>/_dev/state`, `<url>/_dev/settle`.
+- All commands of `/_dev` are there again below `url`, for this world alone: `<url>/_dev/faults`, `<url>/_dev/state`, `<url>/_dev/settle`, `<url>/_dev/accounts`.
 - `DELETE /_dev/worlds/<id>` takes it away. There are at most 1,000.
 
 ## Stockly, a made-up database

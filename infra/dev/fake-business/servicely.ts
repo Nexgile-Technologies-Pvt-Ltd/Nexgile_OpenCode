@@ -448,6 +448,8 @@ function holds(stored: string, condition: Condition): boolean {
 export interface Servicely extends MadeUpSystem {
   /** Every access token ends now. The refresh tokens stay. */
   expireTokens(): number
+  /** What the token route answers for this user, who agrees to everything. Null: there is no such user. */
+  tokensOf(userName: string, now: Date): object | null
 }
 
 interface JournalEntry {
@@ -745,6 +747,20 @@ export function createServicely(start?: unknown): Servicely {
     return whoIs(found.user) && found.user
   }
 
+  function tokensOf(userName: string, now: Date): object | null {
+    if (!whoIs(userName)) return null
+    tokensMade++
+    const access = `made-up-servicely-access-${sysId(`access:${tokensMade}`)}`
+    accessTokens.set(access, { user: userName, until: now.getTime() + DEV_SERVICELY.oauth.expiresIn * 1000 })
+    // The refresh token of a user stays the same, as in the real system
+    let refresh = [...refreshTokens].find(([, owner]) => owner === userName)?.[0]
+    if (refresh === undefined) {
+      refresh = `made-up-servicely-refresh-${sysId(`refresh:${userName}`)}`
+      refreshTokens.set(refresh, userName)
+    }
+    return { access_token: access, refresh_token: refresh, scope: 'useraccount', token_type: 'Bearer', expires_in: DEV_SERVICELY.oauth.expiresIn - 1 }
+  }
+
   function token(call: Call): Answer {
     const form = new URLSearchParams(Buffer.from(call.body).toString('utf8'))
     const oauthError = (status: number, error: string, description: string): Answer => ({ status, headers: { 'cache-control': 'no-store' }, body: { error, error_description: description } })
@@ -763,16 +779,7 @@ export function createServicely(start?: unknown): Servicely {
       userName = userOfCode(form, call.now)
       if (userName === null) return oauthError(401, 'invalid_grant', 'The code is not known, was used or is over, or it was asked for with another redirect_uri or code_verifier')
     } else return oauthError(400, 'unsupported_grant_type', 'grant_type is authorization_code, password or refresh_token')
-    tokensMade++
-    const access = `made-up-servicely-access-${sysId(`access:${tokensMade}`)}`
-    accessTokens.set(access, { user: userName, until: call.now.getTime() + DEV_SERVICELY.oauth.expiresIn * 1000 })
-    // The refresh token of a user stays the same, as in the real system
-    let refresh = [...refreshTokens].find(([, owner]) => owner === userName)?.[0]
-    if (refresh === undefined) {
-      refresh = `made-up-servicely-refresh-${sysId(`refresh:${userName}`)}`
-      refreshTokens.set(refresh, userName)
-    }
-    return { status: 200, headers: { 'cache-control': 'no-store' }, body: { access_token: access, refresh_token: refresh, scope: 'useraccount', token_type: 'Bearer', expires_in: DEV_SERVICELY.oauth.expiresIn - 1 } }
+    return { status: 200, headers: { 'cache-control': 'no-store' }, body: tokensOf(userName, call.now) }
   }
 
   // ── The rights ──
@@ -1227,5 +1234,6 @@ export function createServicely(start?: unknown): Servicely {
       accessTokens.clear()
       return count
     },
+    tokensOf,
   }
 }

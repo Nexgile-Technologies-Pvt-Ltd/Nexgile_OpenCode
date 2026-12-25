@@ -222,12 +222,14 @@ export class MemoryRoom implements Room {
     const run = this.workflows.journal.runs.get(runId)!
     const events = this.workflows.record.events.filter((one) => one.runId === runId).map(({ event }) => event)
     const ended = events.findLast((event) => event.type === 'step.finished' && this.kindOf(runId, event.step) === 'end' && event.result === 'done')
+    const failed = events.flatMap((event) => (event.type === 'step.finished' && event.result === 'failed' ? [{ step: event.step, problem: event.problem }] : []))
     return {
       state: run.result?.result ?? 'waiting',
       end: ended?.type === 'step.finished' ? { step: ended.step, result: (ended.output as { result: string }).result } : null,
       output: this.run.outputOf(run.result?.output ?? null),
       problem: run.result?.problem ?? null,
-      failedSteps: events.flatMap((event) => (event.type === 'step.finished' && event.result === 'failed' ? [{ step: event.step, problem: event.problem }] : [])),
+      failedSteps: failed,
+      failedAgents: failed.filter(({ step }) => this.kindOf(runId, step) === 'agent'),
       attempts: this.gateway.ledger.store.attempts.map(({ attempt }) => ({
         attemptId: attempt.attemptId, step: attempt.requestKey, action: attempt.actionId, state: attempt.state,
         input: this.gateway.requests.find(({ requestKey, tool }) => requestKey === attempt.requestKey && tool.kind === 'action')!.input, changes: this.changes.get(attempt.attemptId) ?? [],

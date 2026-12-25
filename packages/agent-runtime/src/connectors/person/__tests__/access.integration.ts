@@ -447,3 +447,19 @@ test('a person who is turned off, or has no role any more: their access is delet
   await w.sql`update people set deactivated_at = null where id = 'sam'`
   await w.give('cora', 'finance-head')
 })
+
+test('a made-up person of a test is given an account without a page: it is kept, renewed and shown as any other', async () => {
+  await putDesk()
+  const person = 'sam'
+  const given = (await (await fetch(`${desk.url}/_dev/accounts`, { method: 'POST', body: JSON.stringify({ system: 'servicely', account: 'mia.member' }) })).json()) as { access_token: string; refresh_token: string; expires_in: number }
+  expect(await access.give('finance', 'nothing', person, { access: 'x', refresh: null, seconds: null })).toBe(false)
+  expect(await access.give('finance', 'desk', person, { access: given.access_token, refresh: given.refresh_token, seconds: given.expires_in })).toBe(true)
+  const own = await incidentsOf(person)
+  expect([typeof own, await stateOf(person), (await areaEvents()).at(-1), asked]).toEqual(['number', 'ready', ['access.connected', person, { connection: 'desk' }], []])
+  w.clock.forward(DAY)
+  expect([await incidentsOf(person), asked]).toEqual([own, ['refresh_token']])
+  // without an end it holds, whatever time it is
+  await access.give('finance', 'desk', person, { access: 'made-up', refresh: null, seconds: null })
+  w.clock.forward(400 * DAY)
+  expect([await access.tokenOf('finance', 'desk', person), asked]).toEqual(['made-up', ['refresh_token']])
+})

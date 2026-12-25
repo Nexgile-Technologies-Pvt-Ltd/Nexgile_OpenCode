@@ -2,13 +2,14 @@
  * `nexgile-agents test` (EVL-1) as somebody has it in a terminal: the built command, this program, a database of its own, the made-up systems of
  * the local stack, and a model over HTTP that follows a script. The engine of the tests has its own: package-tests/__tests__.
  */
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { putConnection } from '@nexgile/agent-runtime/store'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { templateFiles } from '@nexgile/agent-spec/templates'
-import { DEV_LEDGERLY, startFakeBusiness, type FakeBusiness } from '../../../../infra/dev/fake-business.ts'
+import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness, type FakeBusiness } from '../../../../infra/dev/fake-business.ts'
+import { DESK_FILES, deskSettings } from '../package-tests/__tests__/desk.ts'
 import { readsLetters, type Script, startScriptedModel, type ScriptedModelServer } from '../package-tests/__tests__/scripted-model.ts'
 import { workersFor } from '../package-tests/__tests__/template-workers.ts'
 import { addKey } from './callers.ts'
@@ -230,6 +231,19 @@ ${models}  areas:
     await installation.drop()
   }
 }
+
+test('a package that works for a person: each sees with an account of their own, which the systems of the test give', async () => {
+  const folder = join(folders.root, 'desk')
+  for (const [name, text] of Object.entries(DESK_FILES)) {
+    mkdirSync(dirname(join(folder, name)), { recursive: true })
+    writeFileSync(join(folder, name), text)
+  }
+  writeFileSync(join(folder, '.nexgile-dev.yaml'), `connections:\n  ${deskSettings(systems.url)}\nnetwork: { noProxy: [127.0.0.1] }\n`)
+  const { exit, error } = await folders.call(['test', folder], { DESK_CLIENT: DEV_SERVICELY.oauth.clientSecret })
+  expect({ exit, error }).toEqual({ exit: 0, error: expect.stringContaining('\n4 tests: 4 passed, 0 failed, 0 could not run.\n') })
+  expect(`${error}${readFileSync(join(folder, '.nexgile/test/runtime.log'), 'utf8')}`).not.toMatch(/made-up-servicely-(?:access|refresh|client-secret)/)
+  await nothingIsLeft(folder)
+}, 60_000)
 
 describe('for a release', () => {
   test('the report goes into the release, and a Runtime that is not for tests takes it; one that failed is refused', async () => {

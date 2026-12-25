@@ -49,6 +49,14 @@ export class CheckedTest {
           return [place.path.join('.'), checked] as const
         }),
     )
+    this.assertPerson()
+  }
+
+  /** Such a read is done with the account of a person, and the test has to say of whom. */
+  private assertPerson(): void {
+    const { pkg, test } = this
+    const read = test.person ? undefined : test.expect.systems?.find(({ read }) => pkg.connections?.connections[pkg.reads[read]?.connection ?? '']?.access === 'person')
+    if (read) throw new CannotTest('bad_test', `The read "${read.read}" sees the system with the account of a person, and the test names nobody. Add "person: { account: <name> }".`)
   }
 
   /** The input of a read, with what the input of the test gives. */

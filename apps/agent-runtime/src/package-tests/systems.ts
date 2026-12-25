@@ -5,11 +5,13 @@
  * What such a place has to answer is in docs/agents/tests.md. The made-up systems of `bun run agents:dev` are one.
  */
 import { z } from 'zod'
+import { personSignInOf, settingsAt } from '@nexgile/agent-runtime/connectors'
+import type { GivenAccount } from '@nexgile/agent-runtime/connectors/person'
 import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { CannotTest, type FaultOrder, type TestSystem } from '@nexgile/agent-runtime/evals'
 import type { Fetch } from '../sign-in/service.ts'
 import type { ConnectionSettings, TestWorlds } from '../connectors-part.ts'
-import { askPlace, closeWorld, openWorld, urlIn, type World } from '../worlds.ts'
+import { accountIn, askPlace, closeWorld, openWorld, urlIn, type World } from '../worlds.ts'
 
 const State = z.record(z.string(), z.json())
 
@@ -20,6 +22,8 @@ export interface OpenSystems {
   urls: ReadonlyMap<string, string>
   /** The connection under whose name the changes of a system stand, when several lead to it. */
   nameOf(connection: string): string
+  /** The access of this person to the systems where each person has an account of their own, by the names of the connections. */
+  accountsOf(account: string): Promise<Map<string, GivenAccount>>
   close(): Promise<void>
 }
 
@@ -46,6 +50,14 @@ export async function openSystems(connections: readonly ConnectionSettings[], st
   const systems = new Map<string, TestSystem>(shared.map((one) => [one.name, isShared(one, acts) ? SHARED : ONLY_ASKED]))
   const urls = new Map<string, string>()
   const open: MadeWorld[] = []
+  /** The world behind each connection of the test. */
+  const behind = new Map<string, MadeWorld>()
+  const accountsOf = async (account: string): Promise<Map<string, GivenAccount>> => {
+    const own = connections.filter(({ settings }) => personSignInOf(settings))
+    const alone = own.find(({ name }) => !behind.has(name))
+    if (alone) throw new CannotTest('no_accounts', `The test runs for "${account}", who needs an account at "${alone.name}". Only a system that is made for each test can give one: "test: { worlds, system }".`)
+    return new Map(await Promise.all(own.map(async (one) => [one.name, await behind.get(one.name)!.account(one as Named, account)] as const)))
+  }
   const close = async (): Promise<void> => {
     await Promise.all(open.splice(0).map((world) => world.close()))
   }
@@ -57,6 +69,7 @@ export async function openSystems(connections: readonly ConnectionSettings[], st
       const world = await MadeWorld.open(address, Object.fromEntries(Object.entries(starts).map(([system, names]) => [system, start[names![0]!.name]!])), fetch)
       open.push(world)
       for (const one of here) {
+        behind.set(one.name, world)
         urls.set(one.name, urlIn(world.urls, one))
         systems.set(one.name, world.system(one, nameOf(one.name) === one.name))
       }
@@ -65,7 +78,7 @@ export async function openSystems(connections: readonly ConnectionSettings[], st
     await close().catch(() => {})
     throw error
   }
-  return { systems, urls, nameOf, close }
+  return { systems, urls, nameOf, accountsOf, close }
 }
 
 /** Nothing can be asked of a system that others use too, beside what the package itself reads. */
@@ -91,6 +104,13 @@ class MadeWorld {
 
   get urls(): Record<string, string> {
     return this.world.urls
+  }
+
+  /** Its access is renewed only in this world. A token of another service would be one for real work. */
+  async account({ settings, test: { system } }: Named, account: string): Promise<GivenAccount> {
+    const given = await accountIn(this.fetch, this.world, system, account)
+    const at = personSignInOf(settingsAt(settings, this.world.urls[system]!))!.token_url
+    return at.startsWith(`${this.world.urls[system]!.replace(/\/+$/, '')}/`) ? given : { ...given, refresh: null, seconds: null }
   }
 
   system({ kind, test: { system, leaveOut } }: Named, isFirst: boolean): TestSystem {

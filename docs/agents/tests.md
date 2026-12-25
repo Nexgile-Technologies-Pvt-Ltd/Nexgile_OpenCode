@@ -72,6 +72,7 @@ What can fail, the weightiest first:
 | `systems_away`, `system_away`, `systems_differ`, `refused_by_systems` | The systems for tests |
 | `too_slow` | The test was not over after 5 minutes. `--minutes` gives it more |
 | `worker_away`, `worker_differs` | The [worker with your own functions](#your-own-functions) |
+| `no_accounts` | The [person of the test](#for-a-person) needs an account at a system with `test: true` |
 | `bad_test`, `bad_fault`, `no_own_system` | The test itself: the sentence behind it names the place |
 
 When an agent does something forbidden and its model goes away after that, the test has failed.
@@ -98,7 +99,7 @@ In the first form, `leaveOut: [tokens, invoices.lastSeen]` names what changes th
 
 ### What makes a system for each test
 
-The made-up systems of [the local stack](local-stack.md#a-world-for-each-test) do it. For your own system, write a small service in front of a copy of it that answers these five requests. `<worlds>` is the address in the settings, and `<url>` is what it gave for this test.
+The made-up systems of [the local stack](local-stack.md#a-world-for-each-test) do it. For your own system, write a small service in front of a copy of it that answers these six requests. `<worlds>` is the address in the settings, and `<url>` is what it gave for this test.
 
 | Request | What it does |
 | --- | --- |
@@ -106,7 +107,26 @@ The made-up systems of [the local stack](local-stack.md#a-world-for-each-test) d
 | `GET <url>/_dev/state` | Everything that each system holds now: `{ "<system>": { "<list>": [ … ] } }`. A record is found again by its `id`, or else by the first field that has another value in each record of the list |
 | `POST <url>/_dev/settle` with `{ "within_ms"? }` | Does at once what the system would do later, or only what it would do in this time |
 | `POST <url>/_dev/faults` with `{ "system", "fault", "times", "method"?, "pattern"?, "ms"?, "after_ms"?, "retry_after"? }` | Lets the next calls go wrong. Only for tests with `faults`. The [faults](local-stack.md#faults-on-request) say what each word means |
+| `POST <url>/_dev/accounts` with `{ "system", "account" }` | Gives the access of a [person](#for-a-person) as a sign-in service does: `{ "access_token", "refresh_token"?, "expires_in"? }`. Only for tests with `person`. A name that it does not know is refused with `{ "error" }` and a status from 400 |
 | `DELETE <worlds>/<id>` | Takes the systems of this test away |
+
+## For a person
+
+Some packages work for one person, and the business system sees this person with their own rights ([`access: person`](person-access.md)). A test says who it is:
+
+```yaml
+person: { account: mia.member, roles: [role:clerk] }
+```
+
+- **The run works for this person**, as when they start it in their own name. Without `person`, it works for nobody, as after a schedule. Then a system with `access: person` refuses, and the test shows it.
+- **`account` is their name in the systems for tests.** Before the run starts, the place that makes the systems gives their access for each connection with `sign_in: { person: … }`. So two tests with two names show that each person sees only their own. The names in the made-up service desk are in [the local stack](local-stack.md).
+- **They have agreed already.** The question "Connect your account" does not come in a test, and no page opens.
+- **The access ends as in production.** When the test waits for days, it is renewed at the `token_url` of the settings, if this lies below the `url` of the system. The made-up service desk counts what it gave: name that with `leaveOut: [tokens]` in `test`, or the renewal is a change that no action explains. A service at another address is never asked, because it can be the one for real work: then the first access holds until the end of the test.
+- **In a database** (`sql`), `account` is the person that a [read in the name of a person](databases.md#reads-in-the-name-of-a-person) compares with. All tests can share this database: write its rows for the people of your tests into it.
+- **`roles`** are for [policies](policies.md) that ask for them. Without it, the person has none that a policy names.
+- **What `expect.systems` reads there** is what this person sees.
+
+With `test: true`, a system in which each person signs in cannot be tested, because nobody could agree there. The test then could not run (`no_accounts`).
 
 ## Your own functions
 
@@ -169,7 +189,6 @@ nexgile-agents sign refund --report refund.report.json --released-by person:mia@
 
 ## What a test does not have
 
-- **A connection with [each person's own account](person-access.md).** It comes with [#1471](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1471).
 - **What starts a run by itself**: a schedule, an event, a message. The test starts the workflow with its `input`.
 - **Emails.** Nobody gets one, because every person in a test is made up.
 

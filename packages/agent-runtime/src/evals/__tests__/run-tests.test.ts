@@ -243,6 +243,16 @@ describe('could not run', () => {
     expect((await run(refund({ faults: [{ connection: 'ledgerly', fault: 'slow', tool: 'nothing' }] }))).problem).toMatchObject({ code: 'bad_test' })
   })
 
+  test('a look at a system where each person signs in, for nobody', async () => {
+    const { ledgerly, ...others } = EXAMPLE.connections!.connections
+    const theirs: AgentPackage = { ...EXAMPLE, connections: { ...EXAMPLE.connections!, connections: { ...others, ledgerly: { ...ledgerly!, access: 'person' } } } }
+    const looks = refund({ expect: { result: 'booked', actions: [{ action: 'book-refund', times: 1 }], systems: [{ read: 'get-refund', with: { invoiceId: 'INV-1' }, expect: "${output.status} == 'booked'" }] } })
+    const nobody = await run(looks, {}, theirs)
+    expect(nobody).toMatchObject({ result: 'could_not_run', problem: { code: 'bad_test', message: 'The read "get-refund" sees the system with the account of a person, and the test names nobody. Add "person: { account: <name> }".' } })
+    expect(nobody.bench.rooms).toHaveLength(0)
+    expect((await run({ ...looks, person: { account: 'mia' } }, {}, theirs)).result).toBe('passed')
+  })
+
   test('a part that breaks, and a case that takes too long', async () => {
     const broken = await run(refund(), { change: (room) => (room.start = () => Promise.reject(new Error('made up'))) })
     expect(broken).toMatchObject({ result: 'could_not_run', problem: { code: 'internal', message: 'made up' } })
@@ -252,11 +262,12 @@ describe('could not run', () => {
   })
 
   test('a model that did not answer says nothing about the package, unless something was done that nobody expected', async () => {
-    const change = (touch: boolean, code = 'model_unavailable'): MemoryBenchOptions['change'] => (room) => {
+    const change = (touch: boolean, code = 'model_unavailable', isAgent = true): MemoryBenchOptions['change'] => (room) => {
       const { facts } = room
       room.facts = async (runId) => {
         if (touch) room.system.touch('INV-1', 'status', 'open')
-        return { ...(await facts.call(room, runId)), failedSteps: [{ step: 'read-letter', problem: { code, message: 'The model did not answer in several tries.' } }] }
+        const failedSteps = [{ step: 'read-letter', problem: { code, message: 'The model did not answer in several tries.' } }]
+        return { ...(await facts.call(room, runId)), failedSteps, failedAgents: isAgent ? failedSteps : [] }
       }
     }
     const refused = refund({ start: start('120.00', 'open') })
@@ -266,6 +277,8 @@ describe('could not run', () => {
     for (const [code, result] of [['not_allowed', 'could_not_run'], ['not_set_up', 'could_not_run'], ['model_gone', 'could_not_run'], ['price_unknown', 'could_not_run'], ['answer_invalid', 'failed'], ['budget_reached', 'failed']] as const) {
       expect([code, (await run(refused, { change: change(false, code) })).result]).toEqual([code, result])
     }
+    // a policy that forbids a read or an action has the same word, and is of the package
+    expect((await run(refused, { change: change(false, 'not_allowed', false) })).result).toBe('failed')
     // the reserve did the work, or the workflow goes on without it, and the end is right
     expect((await run(refund(), { change: change(false) })).result).toBe('passed')
   })

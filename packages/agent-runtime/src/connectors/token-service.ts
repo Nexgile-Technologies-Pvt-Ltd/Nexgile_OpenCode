@@ -78,11 +78,11 @@ export async function askForTokens({ settings, secret, system }: Client, grant: 
   if (typeof access_token !== 'string' || !isHeaderValue(access_token) || (token_type !== undefined && String(token_type).toLowerCase() !== 'bearer')) throw failed(`${service} gave an answer without an access token that can be used.`)
   // some services write the number as a text
   const seconds = Number(expires_in ?? USUAL_LIFE_S)
-  const life = (Number.isFinite(seconds) ? Math.max(0, seconds) : USUAL_LIFE_S) * 1000
-  return {
-    access: access_token,
-    refresh: typeof refresh_token === 'string' && refresh_token !== '' ? refresh_token : null,
-    renewAt: at.getTime() + Math.max(life - BEFORE_END_MS, life * 0.75),
-    endsAt: at.getTime() + life,
-  }
+  return { access: access_token, refresh: typeof refresh_token === 'string' && refresh_token !== '' ? refresh_token : null, ...lifeOf(Number.isFinite(seconds) ? Math.max(0, seconds) : USUAL_LIFE_S, at) }
+}
+
+/** When a token that holds for so many seconds is renewed, and when it ends. */
+export function lifeOf(seconds: number, at: Date): Pick<GivenTokens, 'renewAt' | 'endsAt'> {
+  const life = seconds * 1000
+  return { renewAt: at.getTime() + Math.max(life - BEFORE_END_MS, life * 0.75), endsAt: at.getTime() + life }
 }

@@ -17,6 +17,8 @@
  *   POST   /_dev/settle         does the work of every `late` call now, so that a test need not wait. With { "within_ms": 60000 } only
  *                               what would come within a minute, and the rest comes a minute earlier
  *   POST   /_dev/expire_tokens  every access token of Ledgerly and of Servicely ends now
+ *   POST   /_dev/accounts       { "system": "servicely", "account": "mia.member" } gives the access of a user, as if they had agreed on the page of its
+ *                               sign-in service
  *   POST   /_dev/reset          back to what it starts with
  *   POST   /_dev/worlds         { "start"?: { "ledgerly": { "customers": […], "invoices": […] } } } makes a world: a set of all systems
  *                               below an address of its own (`url`), with its own state, faults, calls and `/_dev`
@@ -223,6 +225,7 @@ function createSystems(options: FakeBusinessOptions, base: () => string, start: 
       'GET /_dev/calls': `the last ${CALLS_SHOWN} calls to the systems`,
       'POST /_dev/settle': '{ within_ms? } does the work of every late call now, or of those that would come within so many milliseconds',
       'POST /_dev/expire_tokens': 'every access token of Ledgerly and of Servicely ends now',
+      'POST /_dev/accounts': '{ system, account } gives the access of a user, as if they had agreed on the page of its sign-in service: { access_token, refresh_token, expires_in }. Servicely has such users',
       'POST /_dev/reset': 'back to what it starts with',
       ...more,
     },
@@ -261,6 +264,14 @@ function createSystems(options: FakeBusinessOptions, base: () => string, start: 
         })
       case '/_dev/expire_tokens':
         return takes(['POST'], () => ({ status: 200, body: { ended: ledgerly.expireTokens() + servicely.expireTokens() } }))
+      case '/_dev/accounts':
+        return takes(['POST'], () => {
+          const given = jsonOf(body)
+          if (!isRecord(given) || typeof given.system !== 'string' || typeof given.account !== 'string' || Object.keys(given).length !== 2) return { status: 400, body: { error: 'the body is { "system": "servicely", "account": "<the name of a user>" }' } }
+          if (given.system !== 'servicely') return { status: 400, body: { error: `${JSON.stringify(given.system.slice(0, 60))} has no accounts of people: servicely has` } }
+          const tokens = servicely.tokensOf(given.account, now())
+          return tokens ? { status: 200, headers: { 'cache-control': 'no-store' }, body: tokens } : { status: 400, body: { error: `servicely has no user ${JSON.stringify(given.account.slice(0, 60))}. It has ${Object.keys(DEV_SERVICELY.users).join(', ')}` } }
+        })
       case '/_dev/reset':
         return takes(['POST'], () => {
           reset()

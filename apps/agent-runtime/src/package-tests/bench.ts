@@ -41,6 +41,8 @@ const EACH_ROLE = 3
 /** With this, the name of each area begins. */
 const AREAS = 'test-'
 const STARTER = 'person-who-starts'
+/** Whoever has no role is not known in the area. No package names this one. */
+const NO_ROLE = 'person-of-a-test'
 /** The issuer of these people is no address, so it is that of no sign-in service. */
 const ISSUER = 'test'
 
@@ -159,7 +161,9 @@ export class ProgramBench implements Bench {
       try {
         const writes = new Writes(systems.systems, systems.nameOf)
         this.writes.set(areaId, writes)
-        await this.furnish(runtime, areaId, { roles: rolesIn(pkg), people, urls: systems.urls })
+        const { person } = test
+        await this.furnish(runtime, areaId, { roles: rolesIn(pkg), person, people, urls: systems.urls })
+        if (person) for (const [name, given] of await systems.accountsOf(person.account)) await runtime.personAccess.give(areaId, name, person.account, given)
         const actor = { kind: 'person' as const, id: STARTER }
         const installed = await runtime.releases.install({ areaId, archive, actor, from: 'upload' })
         if (installed.kind === 'refused') throw new CannotTest('not_installed', `The package cannot be installed: ${installed.message}${(installed.problems ?? []).map(({ file, message }) => ` ${file}: ${message}`).join('')}`)
@@ -169,7 +173,7 @@ export class ProgramBench implements Bench {
         const workers = functions.length === 0 ? null : new RoomWorkers(this.options.workers!, { areaId, exchange: runtime.workers, needs: functions, now: () => clock.now(), inArea: (work) => store.inArea(areaId, work, 'tests.worker'), madeBy: STARTER })
         return new ProgramRoom({
           areaId, runtime, time, pkg, workflow, outputOf, systems, writes, workers,
-          inbox, starter: STARTER,
+          inbox, starter: person?.account ?? STARTER, isForStarter: person !== undefined,
           peopleOf: (role) => peopleWith(role),
           close: async () => {
             this.over.add(areaId)
@@ -193,17 +197,18 @@ export class ProgramBench implements Bench {
   }
 
   /** The people of the package, and the connections, which lead to the systems of this test. */
-  private async furnish({ store, clock }: Runtime, areaId: string, { roles, people, urls }: { roles: readonly string[]; people: Running['people']; urls: ReadonlyMap<string, string> }): Promise<void> {
+  private async furnish({ store, clock }: Runtime, areaId: string, { roles, person, people, urls }: { roles: readonly string[]; person: PackageTest['person']; people: Running['people']; urls: ReadonlyMap<string, string> }): Promise<void> {
     const at = clock.now()
-    const needed = [STARTER, ...roles.flatMap(peopleWith)]
+    const needed = [STARTER, ...(person ? [person.account] : []), ...roles.flatMap(peopleWith)]
     const unknown = needed.filter((id) => !people.has(id))
     const known = store.asAdministrator(async (tx) => {
-      for (const id of unknown) await putPerson(tx, { id, issuer: ISSUER, subject: id, email: `${id}@tests.test`, name: id, at })
+      for (const id of unknown) await putPerson(tx, { id, issuer: ISSUER, subject: id, email: id.includes('@') ? id : `${id}@tests.test`, name: id, at })
     }, 'tests.people')
     for (const id of unknown) people.set(id, known)
     await Promise.all([known, ...needed.map((id) => people.get(id))])
     await store.inArea(areaId, async (tx) => {
       for (const role of roles) for (const personId of peopleWith(role)) await giveRole(tx, { personId, role, by: ISSUER, at })
+      if (person) for (const role of person.roles?.map((one) => one.slice('role:'.length)) ?? [NO_ROLE]) await giveRole(tx, { personId: person.account, role, by: ISSUER, at })
       for (const { name, kind, settings, secret } of this.connections) {
         const url = urls.get(name)
         if (url !== undefined) await putConnection(tx, { name, kind, settings: kind === 'worker' ? withSystem(settings, url) : settingsAt(settings, url), secret: secret && name, by: ISSUER, at })

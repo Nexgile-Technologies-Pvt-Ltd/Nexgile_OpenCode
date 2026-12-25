@@ -64,6 +64,8 @@ export interface RunFacts {
   problem: Problem | null
   /** The steps that failed, the first one first. */
   failedSteps: Array<{ step: string; problem: Problem | null }>
+  /** Those of the kind `agent`, also in the runs that this one started. */
+  failedAgents: Array<{ step: string; problem: Problem | null }>
   attempts: AttemptFact[]
   costUsd: Decimal
 }
