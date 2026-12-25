@@ -181,7 +181,7 @@ describe('the page of a list of flags', () => {
 })
 
 describe('where the code reads the flags', () => {
-  const result = (answer: FeatureFlagReads) => render(createElement(FlagReadsResult, { snapshot: { answer, problem: null, asking: false, starting: false }, onStart: noop, onAsk: noop }))
+  const result = (answer: FeatureFlagReads, asking = false) => render(createElement(FlagReadsResult, { snapshot: { answer, problem: null, asking, starting: false }, onStart: noop, onAsk: noop }))
   const parts = (html: string) => [...html.matchAll(/data-config-reads="([^"]+)"/g)].map((m) => m[1])
 
   test('criterion 4: the one flag that nothing reads is listed, with what else is known of it', () => {
@@ -209,6 +209,12 @@ describe('where the code reads the flags', () => {
     expect(wordsOf(result(flagReads()))).toContain('The code reads every flag of the list, and no other one.')
     expect(result(flagReads())).not.toContain('data-config-reads-cut')
     expect(wordsOf(result(flagReads({ cut: true })))).toContain('Not every file and flag was looked for.')
+  })
+
+  test('after another import it says that it looks again, and not the numbers of the list before', () => {
+    const text = wordsOf(result(flagReads(), true))
+    expect(text).toContain('Looking for the flags…')
+    expect(text).not.toContain('The code reads every flag of the list')
   })
 
   test('without a graph it speaks of flags, not of uses or tables', () => {

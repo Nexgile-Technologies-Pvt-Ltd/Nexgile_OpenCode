@@ -82,8 +82,9 @@ function Report({ answer, asking }: { answer: AnsweredJobs; asking: boolean }) {
     <div className="flex min-w-0 flex-col gap-5" aria-busy={asking} data-config-jobs-found={answer.found}>
       {answer.cut && <Notice tone="info"><span data-config-jobs-cut="">{t('specs.configTables.jobs.code.cut')}</span></Notice>}
       <p role="status" className="text-label-sm" data-config-jobs-fit={none}>
-        {t('specs.configTables.jobs.code.found', { count: answer.found, jobs: formatNumber(answer.found), files: formatNumber(answer.withFiles) })}{' '}
-        {none && t('specs.configTables.jobs.code.fits')}
+        {/* after another import the numbers of the one before stand here until the machine has answered */}
+        {asking ? t('specs.configTables.jobs.code.asking') : t('specs.configTables.jobs.code.found', { count: answer.found, jobs: formatNumber(answer.found), files: formatNumber(answer.withFiles) })}{' '}
+        {none && !asking && t('specs.configTables.jobs.code.fits')}
       </p>
       {part(
         'findings',

@@ -99,7 +99,8 @@ function Report({ answer, asking }: { answer: AnsweredReads; asking: boolean }) 
     <div className="flex min-w-0 flex-col gap-5" aria-busy={asking} data-config-reads-of={answer.flags.length}>
       {cut && <Notice tone="info"><span data-config-reads-cut="">{t('specs.configTables.flags.reads.cut')}</span></Notice>}
       <p role="status" className="text-label-sm">
-        {unused.length + unknownTotal + unresolvedTotal === 0 ? t('specs.configTables.flags.reads.fits') : t('specs.configTables.flags.reads.said', { unused: formatNumber(unused.length), unknown: formatNumber(unknownTotal), unresolved: formatNumber(unresolvedTotal) })}
+        {/* after another import the numbers of the one before stand here until the machine has answered */}
+        {asking ? t('specs.configTables.flags.reads.asking') : unused.length + unknownTotal + unresolvedTotal === 0 ? t('specs.configTables.flags.reads.fits') : t('specs.configTables.flags.reads.said', { unused: formatNumber(unused.length), unknown: formatNumber(unknownTotal), unresolved: formatNumber(unresolvedTotal) })}
       </p>
       {part(
         'unused',
