@@ -80,7 +80,12 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   moveStep: { call: (tx, ids) => store.moveStep(tx, { runId: ids.runId, key: 'read', to: 'waiting' }), answer: false },
   endStep: { call: (tx, ids) => store.endStep(tx, { runId: ids.runId, key: 'read', state: 'done', costUsd: '0.5', at }), answer: false },
   listSteps: { call: (tx, ids) => store.listSteps(tx, ids.runId), answer: [] },
+  // case-keys.ts
+  getCaseKey: { call: (tx, ids) => store.getCaseKey(tx, ids.caseId), answer: null },
+  setCaseKey: { call: (tx, ids) => store.setCaseKey(tx, ids.caseId, new Uint8Array(32)), answer: false },
+  destroyCaseKey: { call: (tx, ids) => store.destroyCaseKey(tx, ids.caseId, at), answer: false },
   // events.ts
+  holdRunRecord: { call: (tx, ids) => store.holdRunRecord(tx, ids.runId), answer: false },
   appendRunEvent: { call: (tx, ids) => store.appendRunEvent(tx, ids.runId, 'another', () => NEW_EVENT), answer: null },
   listRunEvents: { call: (tx, ids) => store.listRunEvents(tx, ids.runId), answer: [] },
   // the record of an area begins with its own number 1

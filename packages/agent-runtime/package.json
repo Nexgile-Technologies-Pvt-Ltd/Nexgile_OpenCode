@@ -21,6 +21,8 @@
     "@earendil-works/pi-schema": "1.11.0",
     "@nexgile/agent-ontology": "workspace:*",
     "@nexgile/agent-spec": "workspace:*",
-    "@nexgile/db": "workspace:*"
+    "@nexgile/db": "workspace:*",
+    "@nexgile/redaction": "workspace:*",
+    "zod": "4.6.7"
   }
 }

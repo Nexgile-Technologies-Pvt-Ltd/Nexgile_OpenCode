@@ -386,6 +386,8 @@
         "@nexgile/agent-ontology": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
         "@nexgile/db": "workspace:*",
+        "@nexgile/redaction": "workspace:*",
+        "zod": "4.6.7",
       },
     },
     "packages/agent-spec": {

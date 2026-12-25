@@ -1,0 +1,86 @@
+/**
+ * The personal data of a case is encrypted with a key of its own (RTM-8). To delete the data, the key is destroyed: the
+ * events stay as they were written, and what a person was called or wrote is gone from them.
+ *
+ * The key of a case lies in the database, itself encrypted with a key of the Runtime that is never there. So a copy of
+ * the database alone shows nothing personal.
+ */
+
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
+import { canonicalJson } from '../ledger/key.ts'
+
+const KEY_BYTES = 32
+const NONCE_BYTES = 12
+const TAG_BYTES = 16
+/** The first byte of what is encrypted: AES-256-GCM with the nonce in front and the tag behind. */
+const FORM = 1
+
+/** The keys of the Runtime by name. New keys of cases are encrypted with `current`; the others only open old ones. */
+export interface RuntimeKeys {
+  current: string
+  keys: ReadonlyMap<string, Uint8Array>
+}
+
+/** A key of the Runtime that the settings do not have, or bytes that were changed or belong to another place. */
+export class CannotDecrypt extends Error {
+  override readonly name = 'CannotDecrypt'
+}
+
+/** Keys as the settings hold them: a name and 32 bytes in Base64. The first one is the current one. */
+export function readRuntimeKeys(entries: ReadonlyArray<{ id: string; key: string }>): RuntimeKeys {
+  const [first] = entries
+  if (!first) throw new TypeError('The Runtime needs a key for personal data: 32 random bytes in Base64')
+  const keys = new Map<string, Uint8Array>()
+  for (const { id, key } of entries) {
+    if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(id)) throw new TypeError('The name of a key has lower-case letters, digits and hyphens')
+    if (keys.has(id)) throw new TypeError(`The key ${JSON.stringify(id)} is there twice`)
+    const bytes = Buffer.from(key, 'base64')
+    // Never quote the value: it is the secret.
+    if (bytes.length !== KEY_BYTES) throw new TypeError(`The key ${JSON.stringify(id)} does not hold 32 bytes in Base64`)
+    keys.set(id, bytes)
+  }
+  return { current: first.id, keys }
+}
+
+type CasePlace = { areaId: string; caseId: string }
+const placeOf = ({ areaId, caseId }: CasePlace): string => `case-key ${canonicalJson([areaId, caseId])}`
+
+export const newCaseKey = (): Uint8Array => randomBytes(KEY_BYTES)
+
+/** The key of a case as it is kept: the name of the Runtime's key, a zero byte, and the encrypted key. */
+export function wrapCaseKey(runtime: RuntimeKeys, place: CasePlace, caseKey: Uint8Array): Uint8Array {
+  const key = runtime.keys.get(runtime.current)
+  if (!key) throw new TypeError('The current key of the Runtime is missing')
+  return Buffer.concat([Buffer.from(runtime.current), Buffer.from([0]), encrypt(key, placeOf(place), caseKey)])
+}
+
+export function unwrapCaseKey(runtime: RuntimeKeys, place: CasePlace, wrapped: Uint8Array): Uint8Array {
+  const bytes = Buffer.from(wrapped)
+  const end = bytes.indexOf(0)
+  const id = bytes.subarray(0, Math.max(0, end)).toString()
+  const key = runtime.keys.get(id)
+  if (!key) throw new CannotDecrypt(`The settings lack the key ${JSON.stringify(id)}, which opens the personal data of this case`)
+  return decrypt(key, placeOf(place), bytes.subarray(end + 1))
+}
+
+/** `place` is no secret. It binds the bytes to where they belong: copied into another event, they do not open. */
+export function encrypt(key: Uint8Array, place: string, clear: Uint8Array): Uint8Array {
+  const nonce = randomBytes(NONCE_BYTES)
+  const cipher = createCipheriv('aes-256-gcm', key, nonce)
+  cipher.setAAD(Buffer.from(place))
+  const encrypted = Buffer.concat([cipher.update(clear), cipher.final()])
+  return Buffer.concat([Buffer.from([FORM]), nonce, encrypted, cipher.getAuthTag()])
+}
+
+export function decrypt(key: Uint8Array, place: string, bytes: Uint8Array): Uint8Array {
+  const all = Buffer.from(bytes)
+  if (all.length < 1 + NONCE_BYTES + TAG_BYTES || all[0] !== FORM) throw new CannotDecrypt('These bytes are not in a form that this version can open')
+  const decipher = createDecipheriv('aes-256-gcm', key, all.subarray(1, 1 + NONCE_BYTES))
+  decipher.setAAD(Buffer.from(place))
+  decipher.setAuthTag(all.subarray(all.length - TAG_BYTES))
+  try {
+    return Buffer.concat([decipher.update(all.subarray(1 + NONCE_BYTES, all.length - TAG_BYTES)), decipher.final()])
+  } catch {
+    throw new CannotDecrypt('These bytes were changed, or belong to another place or another key')
+  }
+}

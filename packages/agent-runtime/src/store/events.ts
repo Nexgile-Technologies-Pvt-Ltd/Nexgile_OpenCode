@@ -14,6 +14,12 @@ export interface EventPlace {
   previousDigest: string | null
 }
 
+/** The place in a run, and what the run belongs to: an event that says something else is not written. */
+export interface RunEventPlace extends EventPlace {
+  caseId: string
+  releaseDigest: string
+}
+
 export interface NewRunEvent {
   at: Date
   type: string
@@ -21,7 +27,7 @@ export interface NewRunEvent {
   actor: Actor
   releaseDigest: string
   details?: Kept
-  /** Personal data, encrypted with the key of the case. */
+  /** Personal data, encrypted with the key of the case, or where its bytes lie in the object store (`../record/private-part.ts`). */
   private?: Uint8Array
   /** SHA-256 over the event and its place. */
   digest: string
@@ -65,13 +71,23 @@ const toEvent = (runId: string, row: RawRunEvent): RunEventRow => {
   }
 }
 
+/** Takes the row of the run, as the next event will. False: there is no such run. */
+export async function holdRunRecord(tx: AreaTx, runId: string): Promise<boolean> {
+  const rows = await sqlOf(tx)`select id from runs where area_id = ${tx.area} and id = ${runId} for no key update`
+  return rows.length > 0
+}
+
 /**
  * Adds an event to a run. `key` names it in the run: the event of this name that is there already is answered instead. Null: there is
  * no such run. `make` gets the place and answers the event; it does not wait for anything outside, because the run is held.
  */
-export async function appendRunEvent(tx: AreaTx, runId: string, key: string, make: (place: EventPlace) => NewRunEvent): Promise<{ event: RunEventRow; isNew: boolean } | null> {
+export async function appendRunEvent(tx: AreaTx, runId: string, key: string, make: (place: RunEventPlace) => NewRunEvent): Promise<{ event: RunEventRow; isNew: boolean } | null> {
   const sql = sqlOf(tx)
-  const run = one(await sql<{ event_count: number; event_digest: string | null }>`select event_count, event_digest from runs where area_id = ${tx.area} and id = ${runId} for no key update`)
+  const run = one(
+    await sql<{ event_count: number; event_digest: string | null; case_id: string; release_digest: string }>`
+      select r.event_count, r.event_digest, r.case_id, l.digest as release_digest from runs r join releases l on l.area_id = r.area_id and l.id = r.release_id
+      where r.area_id = ${tx.area} and r.id = ${runId} for no key update of r`,
+  )
   if (!run) return null
   // after the lock: whoever wrote this key before us is done
   const there = one(
@@ -81,7 +97,7 @@ export async function appendRunEvent(tx: AreaTx, runId: string, key: string, mak
   )
   if (there) return { event: toEvent(runId, there), isNew: false }
   const place: EventPlace = { number: run.event_count + 1, previousDigest: run.event_digest }
-  const event = make(place)
+  const event = make({ ...place, caseId: run.case_id, releaseDigest: run.release_digest })
   const details = toColumns(event.details, `runs/${runId}`)
   await sql`
     insert into run_events (area_id, run_id, number, key, at, type, v, actor_kind, actor_id, release_digest, details, details_digest, details_size, private, previous_digest, digest)

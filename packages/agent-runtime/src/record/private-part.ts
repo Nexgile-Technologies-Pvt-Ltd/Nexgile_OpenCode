@@ -1,0 +1,54 @@
+/**
+ * The personal fields of an event as they are kept (RTM-8): encrypted with the key of the case. Up to 64 KB the bytes lie
+ * in the row. More of them lie in the object store, and the row has their digest and size in their place.
+ */
+
+import type { Json, JsonObject, RunScope } from '../contracts/index.ts'
+import { INLINE_BYTES, type ObjectStore } from '../store/index.ts'
+import { canonicalJson } from '../ledger/key.ts'
+import { decrypt, encrypt } from './case-keys.ts'
+import { digestOf } from './digest.ts'
+
+/** What the first byte of the part says. */
+const HERE = 0
+const IN_OBJECT_STORE = 1
+const REFERENCE_BYTES = 1 + 32 + 8
+
+type Place = Pick<RunScope, 'areaId' | 'runId'>
+
+/** Bytes that were copied into another event, run or area do not open there. */
+const placeOf = ({ areaId, runId }: Place, eventKey: string): string => `run-event ${canonicalJson([areaId, runId, eventKey])}`
+/** In the folder of the run, so that they are deleted together. */
+const objectOf = ({ areaId, runId }: Place, digest: string): string => `${areaId}/runs/${runId}/private-${digest}`
+
+export async function closePrivate(objects: ObjectStore, place: Place, eventKey: string, caseKey: Uint8Array, fields: JsonObject): Promise<Uint8Array> {
+  const bytes = encrypt(caseKey, placeOf(place, eventKey), new TextEncoder().encode(canonicalJson(fields)))
+  if (bytes.length < INLINE_BYTES) return Buffer.concat([Buffer.from([HERE]), bytes])
+  const digest = digestOf(bytes)
+  await objects.put(objectOf(place, digest), bytes)
+  const size = Buffer.alloc(8)
+  size.writeBigUInt64BE(BigInt(bytes.length))
+  return Buffer.concat([Buffer.from([IN_OBJECT_STORE]), Buffer.from(digest, 'hex'), size])
+}
+
+/** The bytes of the object store that belong to a part are gone or were changed. */
+export class PrivatePartLost extends Error {
+  override readonly name = 'PrivatePartLost'
+}
+
+/** The encrypted bytes, wherever they lie, as they were written. */
+export async function loadPrivate(objects: ObjectStore, place: Place, part: Uint8Array): Promise<Uint8Array> {
+  const bytes = Buffer.from(part)
+  if (bytes[0] === HERE) return bytes.subarray(1)
+  if (bytes[0] !== IN_OBJECT_STORE || bytes.length !== REFERENCE_BYTES) throw new PrivatePartLost('The personal data is not in a form that this version knows')
+  const digest = bytes.subarray(1, 33).toString('hex')
+  const found = await objects.get(objectOf(place, digest))
+  if (!found) throw new PrivatePartLost('The object store has no bytes for the personal data')
+  if (BigInt(found.length) !== bytes.readBigUInt64BE(33) || digestOf(found) !== digest) throw new PrivatePartLost('The bytes of the personal data were changed in the object store')
+  return found
+}
+
+export async function openPrivate(objects: ObjectStore, place: Place, eventKey: string, caseKey: Uint8Array, part: Uint8Array): Promise<JsonObject> {
+  const clear = decrypt(caseKey, placeOf(place, eventKey), await loadPrivate(objects, place, part))
+  return JSON.parse(new TextDecoder().decode(clear)) as { [name: string]: Json }
+}

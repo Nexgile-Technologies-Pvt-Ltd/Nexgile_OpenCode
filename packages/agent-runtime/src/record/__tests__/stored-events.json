@@ -1,0 +1,469 @@
+{
+  "wrappedCaseKey": "ZXhhbXBsZXMAAbmcgmtCMKVNUUM+Spcl4NvISg9bR7G7+yvMOlt27YxXY5EEexh4jof/zaqn2aBu2vCpT76U3aH8wzhsIQ==",
+  "events": [
+    {
+      "number": 1,
+      "key": "example-1",
+      "at": "2026-12-04T10:00:01.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "run.started",
+      "v": 1,
+      "previousDigest": null,
+      "details": {
+        "type": "run.started",
+        "v": 1,
+        "workflow": "refund",
+        "startedBy": {
+          "kind": "person",
+          "id": "person-1"
+        }
+      },
+      "private": "AAFnsxqen0eLDCCSYv5YVbmC/6Teb0xm1gIscS49RTvkqqjLMEMvCCS83/0iDgmoRXVnqFGS0PLW4NYc9Mz2hhZmPLy0eB5w9fIgoWf0YDRq4FlW3h4QgsmoGxk+KZElC1TvixvpDCA2tVsCJKY=",
+      "digest": "5aed7776be6b5342b2fe7f9be34ab0e5a04107f513d2488c0049f637ed40f187"
+    },
+    {
+      "number": 2,
+      "key": "example-2",
+      "at": "2026-12-04T10:00:02.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "step.started",
+      "v": 1,
+      "previousDigest": "5aed7776be6b5342b2fe7f9be34ab0e5a04107f513d2488c0049f637ed40f187",
+      "details": {
+        "type": "step.started",
+        "v": 1,
+        "step": "check-order",
+        "kind": "agent"
+      },
+      "private": null,
+      "digest": "c3c499a5378f484e2469e664e8dbac726e6bd69859a7519a493de520860089c3"
+    },
+    {
+      "number": 3,
+      "key": "example-3",
+      "at": "2026-12-04T10:00:03.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "step.finished",
+      "v": 1,
+      "previousDigest": "c3c499a5378f484e2469e664e8dbac726e6bd69859a7519a493de520860089c3",
+      "details": {
+        "type": "step.finished",
+        "v": 1,
+        "step": "check-order",
+        "result": "failed",
+        "problem": {
+          "code": "over_limit",
+          "message": "The limit of the day is used up.",
+          "details": {
+            "left": "120.00",
+            "currency": "EUR"
+          }
+        },
+        "observationIds": [
+          "observation-1"
+        ]
+      },
+      "private": "AAEB0qz/NauhnPTXK1hw9YHbqGOL3JKreEQnhD9htM24LJSU+v5+w7zXmv7xXosySjKUjDgIn6oUJrjTJJDEqB3b6P069Q==",
+      "digest": "bd30651e6c0d8df6eb6204f4e845b5ba58acea71e2165c9497c57c27cdfbd7cb"
+    },
+    {
+      "number": 4,
+      "key": "example-4",
+      "at": "2026-12-04T10:00:04.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "step.retried",
+      "v": 1,
+      "previousDigest": "bd30651e6c0d8df6eb6204f4e845b5ba58acea71e2165c9497c57c27cdfbd7cb",
+      "details": {
+        "type": "step.retried",
+        "v": 1,
+        "step": "check-order",
+        "person": "person-4"
+      },
+      "private": "AAGDGJw32BYp5u5vURItXI06qPCA7Lko1aC1eo3iTUm2gqNlrRAaKqsLvAQXKhgL6c2naQ6kwFeNwXpiLTL9+uHoCGjJG9YeBrXB4m1pGNDl",
+      "digest": "0af144a2bc123fea42cb14eba4d38a9a3135b4645b0fab53634f9542a7d31e7f"
+    },
+    {
+      "number": 5,
+      "key": "example-5",
+      "at": "2026-12-04T10:00:05.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "model.called",
+      "v": 1,
+      "previousDigest": "0af144a2bc123fea42cb14eba4d38a9a3135b4645b0fab53634f9542a7d31e7f",
+      "details": {
+        "type": "model.called",
+        "v": 1,
+        "step": "check-order#1",
+        "role": "reasoning",
+        "model": {
+          "connection": "models",
+          "model": "model-a",
+          "version": "2026-11-01"
+        },
+        "usage": {
+          "input": 1200,
+          "output": 80,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "estimated": false
+        },
+        "costUsd": "0.004210",
+        "failure": null
+      },
+      "private": null,
+      "digest": "ebbb054bf54e50edaf2d7fe4d0bbefa1abb1dbe48a81a0636eaac6e7a44196e5"
+    },
+    {
+      "number": 6,
+      "key": "example-6",
+      "at": "2026-12-04T10:00:06.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "action.asked",
+      "v": 1,
+      "previousDigest": "ebbb054bf54e50edaf2d7fe4d0bbefa1abb1dbe48a81a0636eaac6e7a44196e5",
+      "details": {
+        "type": "action.asked",
+        "v": 1,
+        "requestKey": "pay/1",
+        "step": "pay",
+        "tool": {
+          "kind": "action",
+          "id": "book-refund"
+        },
+        "agentId": "refund-agent",
+        "forPerson": null,
+        "undoes": null
+      },
+      "private": "AAER+b7FvJUyewdhAauRv8+xiSWjEfhPnt4F9cpirEfsANSBKWOqqSTJ4VsCp4jv4lAgddebbbQwAftldwDsPMrjwQnh7ETmdBt18FiEcp+ZtjkW",
+      "digest": "c05c9f3a46e7f2654f44701c0d58cf097d3f78d3146e5f42eaad01cb120716b5"
+    },
+    {
+      "number": 7,
+      "key": "example-7",
+      "at": "2026-12-04T10:00:07.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "action.done",
+      "v": 1,
+      "previousDigest": "c05c9f3a46e7f2654f44701c0d58cf097d3f78d3146e5f42eaad01cb120716b5",
+      "details": {
+        "type": "action.done",
+        "v": 1,
+        "requestKey": "pay/1",
+        "receipt": "refund-88",
+        "allowedBy": [
+          "small-refund",
+          "approval-1"
+        ]
+      },
+      "private": "AAE4cD78B7RgfMXZxZhfQV5jM02YxVwxz4mpBhzSJfGTn3GV7H0iPBAUwNjCaZ/UNg9ydCZwL/yecXsBpuXNimENLtxnY4bxLjUg+gGDp5SckmJfgJZvc+XU6DIir64yxWc66VHR9vYDjhFR/XSjhMx+PyazW1yak7tfZA==",
+      "digest": "6efbe211b32cdd0772a8e914786249ab1d82a75533e3bd70a6eff79f1edee5e8"
+    },
+    {
+      "number": 8,
+      "key": "example-8",
+      "at": "2026-12-04T10:00:08.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "action.refused",
+      "v": 1,
+      "previousDigest": "6efbe211b32cdd0772a8e914786249ab1d82a75533e3bd70a6eff79f1edee5e8",
+      "details": {
+        "type": "action.refused",
+        "v": 1,
+        "requestKey": "pay/2",
+        "problem": {
+          "code": "over_limit",
+          "message": "The limit of the day is used up.",
+          "details": {
+            "left": "120.00",
+            "currency": "EUR"
+          }
+        }
+      },
+      "private": null,
+      "digest": "96adec43bdbdecb96da4353214d858c1b970ffd79007a8c9799fde4023893ae8"
+    },
+    {
+      "number": 9,
+      "key": "example-9",
+      "at": "2026-12-04T10:00:09.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "action.failed",
+      "v": 1,
+      "previousDigest": "96adec43bdbdecb96da4353214d858c1b970ffd79007a8c9799fde4023893ae8",
+      "details": {
+        "type": "action.failed",
+        "v": 1,
+        "requestKey": "pay/3",
+        "attemptId": null,
+        "problem": {
+          "code": "over_limit",
+          "message": "The limit of the day is used up.",
+          "details": {
+            "left": "120.00",
+            "currency": "EUR"
+          }
+        }
+      },
+      "private": "AAHepZkvwV5aOVdIPNhicx2IGFUrrYlk+xh84UbsUn6QNFC8V4u6g6JAf9lQ6Tu43MC5lZ4ZWlyvIwzGaezW5AQ=",
+      "digest": "13be65d034b50cf31d9aa1fd6664bd170d59b734c370a3f37d94f168bdb8410e"
+    },
+    {
+      "number": 10,
+      "key": "example-10",
+      "at": "2026-12-04T10:00:10.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "action.unknown",
+      "v": 1,
+      "previousDigest": "13be65d034b50cf31d9aa1fd6664bd170d59b734c370a3f37d94f168bdb8410e",
+      "details": {
+        "type": "action.unknown",
+        "v": 1,
+        "requestKey": "pay/4",
+        "attemptId": "attempt-4",
+        "problem": {
+          "code": "timeout",
+          "message": "No answer for 60 seconds."
+        }
+      },
+      "private": null,
+      "digest": "3aa9a142fb9baf455b66b5796bddb4dfa7daf6fa8966dc636cdac59ceef9e001"
+    },
+    {
+      "number": 11,
+      "key": "example-11",
+      "at": "2026-12-04T10:00:11.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "approval.asked",
+      "v": 1,
+      "previousDigest": "3aa9a142fb9baf455b66b5796bddb4dfa7daf6fa8966dc636cdac59ceef9e001",
+      "details": {
+        "type": "approval.asked",
+        "v": 1,
+        "approvalId": "approval-1",
+        "requestKey": "pay/1",
+        "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "role": "finance-lead",
+        "deadline": "2026-12-04T10:30:00.000Z",
+        "askedBy": "over-250"
+      },
+      "private": "AAE4BqaZtQZXKp0egGr/nHytw5d28ATWjxI8AkMAq+L+YWP1ugphru51Sgf2Q3gLueAemP3n7By9QP/6G8wJqtDfROGHjAr73Q==",
+      "digest": "3abd8635f5cd400b02b96105ebcac2c477f5920a845fbc827a5a1f4c7707ac08"
+    },
+    {
+      "number": 12,
+      "key": "example-12",
+      "at": "2026-12-04T10:00:12.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "approval.decided",
+      "v": 1,
+      "previousDigest": "3abd8635f5cd400b02b96105ebcac2c477f5920a845fbc827a5a1f4c7707ac08",
+      "details": {
+        "type": "approval.decided",
+        "v": 1,
+        "approvalId": "approval-1",
+        "requestKey": "pay/1",
+        "result": "refused",
+        "people": [
+          "person-2"
+        ],
+        "askedBy": "over-250"
+      },
+      "private": "AAFBFoE86sAYUv4DdSZ78MzPdhJn9Rx4jtDFLWZ+aNdruPCF3BqauA4y4XfqFbOzyxdsu71raM6e0zV1qMeDjxduT+X2nZSFx5dLEEJ1qc90ZGPtPWvzrzRM22BKRFh50CcddIQ978SD4Yd2D118BwiNb4WYSdZVSo2oM18ilFf1MoxFefZoV6wVhbSAXFhRcc2ozPc9JpZ7mApQT+MXIo790FViA+/SF+tpm9b2OPrgUY9yQbIEFmXasw4jXNHrHnJCxC6QUMuZWDgq8KAuueOcnEyT6QoqDhXwt3YzlJJquRsePqdeGg0L/7ac96zkkt/RU4vYN5mQGq1DexF41zrCo93/xzBB3w5KaH7nLyN9sa4hoWlFvg==",
+      "digest": "b30130440f303757c3d7aab6a979b5a1e30ad016e3b36cd763dd41bb79e6c423"
+    },
+    {
+      "number": 13,
+      "key": "example-13",
+      "at": "2026-12-04T10:00:13.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "question.asked",
+      "v": 1,
+      "previousDigest": "b30130440f303757c3d7aab6a979b5a1e30ad016e3b36cd763dd41bb79e6c423",
+      "details": {
+        "type": "question.asked",
+        "v": 1,
+        "questionId": "question-1",
+        "step": "ask",
+        "role": "service",
+        "deadline": "2026-12-04T10:30:00.000Z"
+      },
+      "private": "AAFERkCaBhRAtLvEVHUk2KpLhp1TTOGAN5eK3iHJd242A0ougG6EsZqqIsZ892KIKeca8LqZjaTVmEf7Qt9GGMVYL63D0jHVMhLrjXWxpBc=",
+      "digest": "f78a436432cb0d0d689cea91f99a65264f3be02dc3b8af923f7aaf5d86f30c5b"
+    },
+    {
+      "number": 14,
+      "key": "example-14",
+      "at": "2026-12-04T10:00:14.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "question.answered",
+      "v": 1,
+      "previousDigest": "f78a436432cb0d0d689cea91f99a65264f3be02dc3b8af923f7aaf5d86f30c5b",
+      "details": {
+        "type": "question.answered",
+        "v": 1,
+        "questionId": "question-1",
+        "result": "answered",
+        "person": "person-3"
+      },
+      "private": "AAGT6H6marRGdUt8cWSDi3nEyn6Ks+GDDUxaTEMoey4KND6px8i6ZTbhJhPCiFLiTwoxfh13YC1HcfThDRjgVxONGzyjXXk=",
+      "digest": "4a83ae5cb696ff04cc9cded4db93e8e598bdca6b2d6c5159a6ffd0d38d180aca"
+    },
+    {
+      "number": 15,
+      "key": "example-15",
+      "at": "2026-12-04T10:00:15.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "content.checked",
+      "v": 1,
+      "previousDigest": "4a83ae5cb696ff04cc9cded4db93e8e598bdca6b2d6c5159a6ffd0d38d180aca",
+      "details": {
+        "type": "content.checked",
+        "v": 1,
+        "step": "check-order",
+        "requestKey": null,
+        "place": "from_outside",
+        "verdict": "pass",
+        "found": [
+          {
+            "kind": "iban",
+            "rule": "hide",
+            "count": 1,
+            "paths": [
+              "/account"
+            ]
+          }
+        ],
+        "marks": [
+          {
+            "kind": "speaks_to_model",
+            "count": 1,
+            "paths": [
+              "/note"
+            ]
+          }
+        ],
+        "gaps": [
+          {
+            "kind": "picture",
+            "count": 2,
+            "paths": [
+              "/files/0"
+            ],
+            "by": "reader"
+          }
+        ],
+        "raisesApproval": true
+      },
+      "private": null,
+      "digest": "88de472959ff83782edb2a993efc0962aeae57af7f950e6a91f278931c2ff8a7"
+    },
+    {
+      "number": 16,
+      "key": "example-16",
+      "at": "2026-12-04T10:00:16.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "run.stopped",
+      "v": 1,
+      "previousDigest": "88de472959ff83782edb2a993efc0962aeae57af7f950e6a91f278931c2ff8a7",
+      "details": {
+        "type": "run.stopped",
+        "v": 1,
+        "stopId": "stop-1",
+        "form": "pause",
+        "person": "person-4"
+      },
+      "private": "AAHFvTzh8TBUN8wNLweuBg2Ja98wLwt8MnuYuJPFMPJdNdvksf52aMMGI1GBi5Ma/V75mRZYBUFozB8ZYxlr7u7f7m9xEHRY6d4sDHt2M1Ef4gcveJglh9TP",
+      "digest": "49d84e1c9f127ddcf2bc945018f25972fef478f6322d762a3f95b45d52211587"
+    },
+    {
+      "number": 17,
+      "key": "example-17",
+      "at": "2026-12-04T10:00:17.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "run.continued",
+      "v": 1,
+      "previousDigest": "49d84e1c9f127ddcf2bc945018f25972fef478f6322d762a3f95b45d52211587",
+      "details": {
+        "type": "run.continued",
+        "v": 1,
+        "stopId": "stop-1",
+        "person": "person-4"
+      },
+      "private": "AAHADIL6stIzQrWQcoVL97YTyOwazXMpfYli6Ny279CyzYUR8OO0iY0Mu6dt+G4rXjfzxwol2SxgjEsPSFCqjv2NbA25y2c10lqL23Tpmw==",
+      "digest": "6e3908208f0728a4fa60262583d9e204991351e5d49dabe0576b53f6b9cf58a7"
+    },
+    {
+      "number": 18,
+      "key": "example-18",
+      "at": "2026-12-04T10:00:18.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "run.finished",
+      "v": 1,
+      "previousDigest": "6e3908208f0728a4fa60262583d9e204991351e5d49dabe0576b53f6b9cf58a7",
+      "details": {
+        "type": "run.finished",
+        "v": 1,
+        "result": "done",
+        "problem": null,
+        "costUsd": "0.012630"
+      },
+      "private": "AAEq9idn+8m+7cB+ToHD3ip6dY1uocmOxicQtSAbwhYwqCdMrvo6uYWoHbwSJclX1FolrwFnSv8xd31xEoYg0fBSeEsPvc4gYIFUuPQ=",
+      "digest": "70788456809d2e7ee179c9070739ad3d96fab65881a61f03d923401787099c9b"
+    }
+  ]
+}
