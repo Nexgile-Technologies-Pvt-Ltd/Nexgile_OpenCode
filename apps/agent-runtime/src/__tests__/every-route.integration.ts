@@ -100,7 +100,9 @@ describe('every route', () => {
       const answer = await call(program, kind.caller, route.method, path, body, headers)
       found[name] = answer.status
       right[name] = wanted(entry, kind)
-      if (answer.status !== entry.status) expect(answer.body.error.code).toBeString()
+      // an address for clients of JSON-RPC says the same in their form: the HTTP status as the number, and the code in `data`
+      if (answer.status !== entry.status && route.errorsAs === 'json-rpc') expect(answer.body).toMatchObject({ jsonrpc: '2.0', id: null, error: { code: answer.status, message: expect.any(String), data: { code: expect.any(String) } } })
+      else if (answer.status !== entry.status) expect(answer.body.error.code).toBeString()
       expect(answer.headers.get('x-content-type-options')).toBe('nosniff')
       expect(answer.headers.get('cache-control')).toBe('no-store')
     }

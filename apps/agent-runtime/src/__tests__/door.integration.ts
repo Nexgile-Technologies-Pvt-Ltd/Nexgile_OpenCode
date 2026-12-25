@@ -328,6 +328,39 @@ describe('what holds an outside agent back', () => {
     expect((await runsOfDoor()).filter(({ key: caseKey }) => caseKey === 'letter 60').map(({ state }) => state)).toEqual(['overdue', 'running'])
   })
 
+  test('what the door sends back before it reads the message is an error of the protocol, with the same status and headers, and other addresses answer as before', async () => {
+    const list = { jsonrpc: '2.0', id: 7, method: 'tools/list' }
+    const accept = { accept: 'application/json, text/event-stream' }
+    const asked = async (headers: Record<string, string>) => {
+      const answer = await fetch(`${program.url}/api/v1/door/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', ...accept, ...headers }, body: JSON.stringify(list) })
+      return { status: answer.status, type: answer.headers.get('content-type'), challenge: answer.headers.get('www-authenticate'), body: (await answer.json()) as { jsonrpc?: string; id?: unknown; error: { code: unknown; message: string; data?: Record<string, unknown> } } }
+    }
+    const operatorKey = await addKey(program, 'finance', 'operator')
+    const cases = [
+      { headers: {} as Record<string, string>, status: 401, code: 'not_signed_in', message: 'Sign in first, or send an access key.' },
+      { headers: { authorization: `Bearer nxd_${'z'.repeat(43)}` }, status: 401, code: 'not_signed_in', message: 'This access key is not known here, or it has ended.' },
+      { headers: operatorKey.headers as Record<string, string>, status: 403, code: 'forbidden', message: expect.any(String) },
+    ]
+    for (const { headers, status, code, message } of cases) {
+      const answer = await asked(headers)
+      expect([answer.status, answer.type]).toEqual([status, 'application/json;charset=utf-8'])
+      // the client of the Model Context Protocol for Python reads exactly this: an error of JSON-RPC 2.0 with a whole number and words.
+      // The number is the HTTP status: a kit that shows its model the number alone says "429" then, and not "the connection was closed"
+      expect(answer.body).toEqual({ jsonrpc: '2.0', id: null, error: { code: status, message, data: { code, requestId: expect.any(String) } } })
+    }
+    // who sends no key is still told how to come: the header of HTTP stays
+    expect((await asked({})).challenge).toBe('Bearer')
+    // the kit of the protocol answers its own refusals in the same form, with its own numbers, so every error at this address is read in one way
+    const own = await fetch(`${program.url}/api/v1/door/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify(list) })
+    expect([own.status, await own.json()]).toEqual([406, { jsonrpc: '2.0', id: null, error: { code: -32000, message: expect.stringContaining('Not Acceptable') } }])
+    // every other address of the Runtime keeps the form that its programs read
+    const elsewhere = await call(program, { id: '', headers: { authorization: `Bearer nxd_${'z'.repeat(43)}` } }, 'GET', '/api/v1/areas/finance/access-keys')
+    expect([elsewhere.status, elsewhere.body]).toEqual([401, { error: { code: 'not_signed_in', message: 'This access key is not known here, or it has ended.', requestId: expect.any(String) } }])
+    // a GET is no request of the protocol that the door reads: a client asks so for a stream, and the answer 405 tells it that there is none
+    const stream = await fetch(`${program.url}/api/v1/door/mcp`, { headers: { accept: 'text/event-stream', authorization: `Bearer ${key}` } })
+    expect([stream.status, stream.headers.get('allow')]).toEqual([405, 'POST'])
+  })
+
   test('a key that was revoked is refused at the next request', async () => {
     const made = await call(program, administrator, 'POST', '/api/v1/areas/finance/access-keys', { name: 'A second key of the clerk', role: 'agent', agent: GRANT, endsAt: new Date(Date.now() + 86_400_000).toISOString() })
     const second = await agent('letter 50', { key: made.body.key })
@@ -343,7 +376,9 @@ describe('what holds an outside agent back', () => {
     program.runtime.stopping = true
     try {
       const answer = await call(program, { id: '', headers: { authorization: `Bearer ${key}` } }, 'POST', '/api/v1/door/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { accept: 'application/json, text/event-stream' })
-      expect([answer.status, answer.headers.get('retry-after'), answer.body.error.code]).toEqual([503, '1', 'unavailable'])
+      expect([answer.status, answer.headers.get('retry-after'), answer.body.error.data.code]).toEqual([503, '1', 'unavailable'])
+      // in the form of the protocol, so that the client of a kit shows these words and not only "the server returned an error"
+      expect(answer.body).toMatchObject({ jsonrpc: '2.0', id: null, error: { code: 503, message: 'This Runtime ends. Ask again in a moment.' } })
       expect(await clerk.call('get-invoice', { invoiceId: 'inv-12' }).then(() => 'answered', () => 'not answered')).toBe('not answered')
     } finally {
       program.runtime.stopping = false
@@ -578,7 +613,11 @@ describe('too many requests of one key (#1473)', () => {
     for (const { body } of went) expect(messageOf(body).result).toMatchObject({ isError: true, structuredContent: { state: 'refused', code: 'bad_input' } })
     for (const { headers, body } of sentBack) {
       expect(headers.get('retry-after')).toBe('50')
-      expect(body.error).toMatchObject({ code: 'too_many', reason: 'door_requests', message: 'This access key has sent 5 requests in this minute. That is the most for one key. Ask again in 50 seconds.' })
+      expect(body).toEqual({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: 429, message: 'This access key has sent 5 requests in this minute. That is the most for one key. Ask again in 50 seconds.', data: { code: 'too_many', reason: 'door_requests', requestId: expect.any(String) } },
+      })
     }
     const made = (await runsOfDoor()).slice(runsBefore)
     expect(made.map(({ by }) => by)).toEqual(Array.from({ length: MOST }, () => `api:${circle.id}`))
@@ -630,6 +669,8 @@ describe('too many requests of one key (#1473)', () => {
       const done = MOST - (older ? 2 : 1)
       expect(told.slice(0, done)).toEqual(Array.from({ length: done }, () => 'done'))
       for (const words of told.slice(done)) expect(words).toMatch(/^error: .*(429|too_many|Too Many)/i)
+      // and the words of the door reach the program, with the seconds to wait
+      for (const words of told.slice(done)) expect(words).toMatch(/This access key has sent 5 requests in this minute\. That is the most for one key\. Ask again in \d+ seconds?\./)
       await clock.advance(60_000)
       expect((await clerk.call('get-invoice', { invoiceId: 'inv-11' })).state).toBe('done')
       expect((await call(program, administrator, 'DELETE', `/api/v1/areas/finance/access-keys/${mine.id}`)).status).toBe(204)

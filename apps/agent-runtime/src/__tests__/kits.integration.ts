@@ -28,8 +28,8 @@ setDefaultTimeout(180_000)
 
 const EXAMPLES = join(import.meta.dir, '../../../../packages/agent-runtime/examples')
 const KITS = [
-  { name: 'LangGraph', folder: 'refund-clerk-langgraph', python: process.env.NEXGILE_KIT_LANGGRAPH_PYTHON, requestsForACall: 3, connectsAgain: true, vendor: 'langchain_anthropic', model: 'anthropic:made-up', says: { broken: 'RemoteProtocolError', sentBack: 'failed with JSON-RPC error -32603' } },
-  { name: 'Microsoft Agent Framework', folder: 'refund-clerk-agent-framework', python: process.env.NEXGILE_KIT_AGENT_FRAMEWORK_PYTHON, requestsForACall: 1, connectsAgain: false, vendor: 'agent_framework_anthropic', model: 'made-up', says: { broken: 'Connection closed', sentBack: 'Server returned an error response' } },
+  { name: 'LangGraph', folder: 'refund-clerk-langgraph', python: process.env.NEXGILE_KIT_LANGGRAPH_PYTHON, requestsForACall: 3, connectsAgain: true, vendor: 'langchain_anthropic', model: 'anthropic:made-up', says: { broken: 'RemoteProtocolError', sentBack: 'failed with JSON-RPC error 429', noAnswer: 'failed with JSON-RPC error -32603' } },
+  { name: 'Microsoft Agent Framework', folder: 'refund-clerk-agent-framework', python: process.env.NEXGILE_KIT_AGENT_FRAMEWORK_PYTHON, requestsForACall: 1, connectsAgain: false, vendor: 'agent_framework_anthropic', model: 'made-up', says: { broken: 'Connection closed', sentBack: 'This access key has sent 5 requests in this minute. That is the most for one key. Ask again in', noAnswer: 'Server returned an error response' } },
 ].map((kit) => ({ ...kit, python: kit.python === '' ? undefined : kit.python }))
 const GRANT = { package: 'refund-clerk', agent: 'refund-clerk', workflow: 'refunds-by-clerk' }
 /** So many requests in a minute has a key at the second process of the installation. */
@@ -243,6 +243,9 @@ describe.skipIf(KITS.every(({ python }) => python === undefined))('the example a
         expect([kit.name, answers.map(({ answer }) => answer.state ?? 'no answer of the door')]).toEqual([kit.name, [...Array.from({ length: went }, () => 'done'), ...Array.from({ length: 4 - went }, () => 'no answer of the door')]])
         // what the kit tells the model in place of the answer 429 says that the call failed, and has no word of the key
         for (const { answer } of answers.slice(went)) expect(answer.text).toMatch(/failed/i)
+        // the door sends the request back as an error of the protocol with the number 429. The Agent Framework shows its model the words
+        // of the door, with the seconds to wait. LangChain never shows the words of an error, only its number, and "429" says enough.
+        // Before, both said what they say for every answer that is no answer: "error -32603" and "Server returned an error response"
         expect(answers.at(-1)!.answer.text).toContain(kit.says.sentBack)
         // Ledgerly was asked for the reads that went through, and for none of the others
         expect(ledgerly.calls.length).toBe(reads + went)
@@ -280,8 +283,10 @@ describe.skipIf(KITS.every(({ python }) => python === undefined))('the example a
           const { answers, words } = await lost('502', 6, [refund(invoice(8), '10.00'), refund(invoice(8), '10.00')], 0)
           // "failed" is a word of the kit here and no state of the door: an agent that believes it tells the customer that nothing was paid
           expect(answers[0]!.answer).toEqual({ text: expect.stringMatching(/failed/i) })
-          // the same words as for a request that was sent back and did nothing: nobody can go by them
-          expect(answers[0]!.answer.text).toContain(kit.says.sentBack)
+          // the page of a proxy is no error of the protocol, so the kit has only its own words for it. They are not the words for a
+          // request that the door sent back, which did nothing: here nobody can say what happened
+          expect(answers[0]!.answer.text).toContain(kit.says.noAnswer)
+          expect(answers[0]!.answer.text).not.toContain(kit.says.sentBack)
           expect(answers[1]!.answer).toMatchObject({ state: 'done', output: { id: expect.stringMatching(/^ref-/) } })
           expect(words).not.toContain(again)
         })

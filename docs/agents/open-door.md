@@ -69,7 +69,7 @@ What the agent does without the door is not seen at all. An agent that also has 
    | --- | --- |
    | Address | `https://tools.example.com/agents/api/v1/door/mcp` |
    | Transport | Streamable HTTP, `POST` only, without a session. A request has at most 1 MiB |
-   | Versions | `2026-07-28` and `2025-11-25` |
+   | Versions | `2026-07-28` and `2025-11-25`. A client that says hello in `2025-06-18`, `2025-03-26` or `2024-11-05` is answered in its version, see [Tried with these clients](#tried-with-these-clients) |
    | Header `Authorization` | `Bearer nxd_…` |
    | Header `Nexgile-Case` | The id of the case that these calls belong to, see below |
 
@@ -119,10 +119,11 @@ The key comes from the environment of the program and is in no file. Both kits s
 | Requests for one call of a tool | Three, and two at the start: about 99 calls in a minute with [300 requests](#too-many-requests) | One, and two at the start |
 | The connection breaks during a call | The model gets `MCP tool '…' failed with RemoteProtocolError. The server may be unavailable; retry or continue without it.` The next call connects again | The model gets `Error: Function failed.` with `Connection closed`. **Every later call of this program gets the same** and never reaches the door: start the program again |
 | No answer in time | The kit waits without an end when its client has no `timeout`: **set one**, as the example does. Then the model gets `MCP tool '…' timed out. It may still be running on the server, so retrying may repeat its work.` | After `request_timeout` (30 seconds without it) the model gets `Error: Function failed.` with `Request 'tools/call' timed out` |
-| The answer 429 to a call, or 502 of a proxy | The model gets `MCP tool '…' failed with JSON-RPC error -32603.` for both | The model gets `Error: Function failed.` with `Server returned an error response` for both |
-| A key that is not valid | The program ends with an error | The program ends with an error |
+| The door sends a call back with 429, [too many requests](#too-many-requests) | The model gets `MCP tool '…' failed with JSON-RPC error 429.` This kit never shows the words of an error, only its number | The model gets `Error: Function failed.` with the words of the door: `This access key has sent 300 requests in this minute. That is the most for one key. Ask again in 12 seconds.` |
+| A proxy between the agent and the door says 502 | The model gets `MCP tool '…' failed with JSON-RPC error -32603.` | The model gets `Error: Function failed.` with `Server returned an error response` |
+| A key that is not valid | The program ends with `This access key is not known here, or it has ended.` | The program ends with the same words |
 
-**"Failed" of a kit is not `failed` of the door.** Only an answer with a `state` comes from the door. Without one, no answer came, and the refund may have been booked: we lost the answer after the booking, and both kits told their model that the tool had failed. A 429 did nothing, but the words of the kit do not tell it from a 502. So both examples do two things, and your agent should do them too:
+**"Failed" of a kit is not `failed` of the door.** Only an answer with a `state` comes from the door. Without one, no answer came, and the refund may have been booked: we lost the answer after the booking, and both kits told their model that the tool had failed. A request that [the door sent back](#when-the-door-sends-a-request-back) did nothing, and its error says so with the number of the HTTP status. Every other error leaves it open. So both examples do two things, and your agent should do them too:
 
 - They tell their model that an answer without a `state` says nothing, and that it should ask once more for exactly the same. The door never does it twice, also when the kit warns of that.
 - They look at the answers themselves, and not at what the model says. When one has no `state` at the end, or `not_known_yet`, the program names the tool and ends with 1. Whoever started it starts it again with the same case.
@@ -130,6 +131,40 @@ The key comes from the environment of the program and is in no file. Both kits s
 Both examples end when an answer says `waits_for_approval`. The program is started again later for the same case and calls `state_of_approval`.
 
 The test `apps/agent-runtime/src/__tests__/kits.integration.ts` runs both examples against the real Runtime with a made-up business system: a small refund goes through, a large one waits for a person and is booked after the yes, one above the limit of the day is refused, a stop holds at the next call, and an answer that gets lost after the booking books nothing a second time. The kits are not on every machine. The test runs where `NEXGILE_KIT_LANGGRAPH_PYTHON` and `NEXGILE_KIT_AGENT_FRAMEWORK_PYTHON` name a Python that has them, and in the CI job **Agents, kits**, which is started by hand.
+
+## Tried with these clients
+
+The two examples have a test in this repository. Beside them we let the clients below make one visit at the door of the real program, by hand, on 25 December 2026, each as it installs on that day: say hello, list the tools, read, book, ask for the same again, wait for a yes and ask after it, three inputs that are refused, a tool that is not there, and close the case. No model was called: each client called the tools as its kit does for a model. **All of them got through.** What differs is in the last column.
+
+| Client | Version | Hello | Requests for a call | What to know |
+| --- | --- | --- | --- | --- |
+| MCP SDK for Python (`mcp`) | 1.9.4, 1.12.4, 1.20.0, 1.30.0 | `2025-03-26` to `2025-11-25` | 1 | An answer of HTTP that is no 2xx, such as [429](#when-the-door-sends-a-request-back), ends the connection of this client: every later call fails with `CancelledError` until the program connects again |
+| MCP SDK for Python (`mcp`) | 2.4.1 | `2026-07-28`, or `2025-11-25` with `mode="legacy"` | 1 | Gives its program the words of the door for a request that was sent back, and goes on with the same connection |
+| FastMCP, its client | 2.14.7 and 4.2.11 | `2025-11-25` and `2026-07-28` | 1 | `call_tool` raises `ToolError` for an answer that is marked as an error, with the answer of the door as its words. `raise_on_error=False` gives the answer itself |
+| OpenAI Agents SDK for Python (`openai-agents`) | 0.30.0 | `2026-07-28` | 1 | Without a setting it waits 5 seconds for an answer (`client_session_timeout_seconds`): give it more |
+| Pydantic AI (`pydantic-ai-slim[mcp]`) | 2.84.0 | `2026-07-28` | 1 | Without a setting an answer that is marked as an error asks the model to try again (`ModelRetry`), also for a `refused`. `tool_error_behavior="error"` raises it to the program |
+| LlamaIndex (`llama-index-tools-mcp`) | 0.7.0 | `2025-11-25` | 4 | Says hello again for every call: about 75 calls in a minute with [300 requests](#too-many-requests). The schema that its model gets has no pattern and no lengths |
+| smolagents | 1.26.2 | `2025-11-25` | 1 | Names the tools `book_refund` and `get_invoice`, and calls them by their real names. It asks for `mcp` below 2, so the first row holds for it |
+| CrewAI (`crewai-tools[mcp]`) | 1.15.54 | `2025-11-25` | 1 | The same names with `_`, and `mcp` below 2. It checks an input against the schema itself, so a wrong amount never reaches the door and leaves no line in the record |
+| AutoGen (`autogen-ext[mcp]`) | 0.7.5 | `2025-11-25` | 1 | Worked with `mcp` 1.30.0, so the first row holds for it. With `mcp` 2.4.1, which it installs without a pin, it could not be loaded |
+| Semantic Kernel (`semantic-kernel[mcp]`) | 1.36.0 | `2025-11-25` | 1 | Asks for prompts too. The door has none. It installs `mcp` 1.30.0, so the first row holds for it |
+| Strands Agents | 1.71.0 | `2026-07-28` | 1 | Installs `mcp` 2.3.0 |
+| Agno | 3.3.6 | `2025-11-25` | 2 | Sends a ping before every call. An answer that is marked as an error reaches its model as `Error from MCP tool '…'` with the answer of the door inside |
+| Google Agent Development Kit (`google-adk[mcp]`) | 2.17.1 | `2025-11-25` | 1 | |
+| MCP SDK for TypeScript (`@modelcontextprotocol/sdk`) | 1.12.0 and 1.32.3 | `2025-03-26` and `2025-11-25` | 1 | Asks for a stream with a GET after its hello, gets 405 and goes on. An error of HTTP has the status and the whole body in its words |
+| MCP client for TypeScript (`@modelcontextprotocol/client`) | 2.6.0 | `2025-11-25` | 1 | The same |
+| AI SDK (`@ai-sdk/mcp`) | 2.0.122 | `2026-07-28` | 1 | |
+| LangChain.js (`@langchain/mcp-adapters`) | 2.0.3 | `2026-07-28` | 1 | Puts the name that you give the server in front of each tool (`door_book-refund`). It checks an input against the schema itself |
+| Mastra (`@mastra/mcp`) | 2.13.2 | `2026-07-28` | 1 | The same two things. A hello that fails, such as with a key that is not valid, is written to its log, and the program gets an empty list of tools |
+| OpenAI Agents SDK for TypeScript (`@openai/agents`) | 0.25.0 | `2026-07-28` | 1 | |
+
+- **Every kit takes the two headers** when its client is made. Most take them once for a connection, so a program that works on several cases at the same time makes one client for each case. That costs one or two requests for the hello and one for the list of tools.
+- **An answer that is marked as an error** (`refused`, `failed`, `not_known_yet`, `unknown`) reaches the model or the program of every kit with the words of the door, as an answer, as an error with these words, or inside a sentence of the kit.
+- **A request that the door sent back**, tried with a key that is made up and at a door with a limit of 5 requests in a minute:
+  - The clients for TypeScript give their program the status and the whole body. Those that begin with `server/discover` say for a key that is not valid only `the server requires authorization (HTTP 401)`.
+  - The client for Python from version 2 on, and every kit on it, gives the sentence of the door, such as `This access key has sent 5 requests in this minute. That is the most for one key. Ask again in 40 seconds.`, and the next request after that time is answered on the same connection. Agno puts it into `MCP tool 'book-refund' failed: …` for its model. LangChain shows its model the number alone, `failed with JSON-RPC error 429.`
+  - Version 1 of the client for Python ends its connection, and so do the kits on it. A call after that raised `CancelledError` with the client alone, and did not come back within 100 seconds with CrewAI, AutoGen and Semantic Kernel. Give each call a time limit there, and make a new client after it.
+- **Not tried:** a real model behind any of these kits, their older versions other than the ones named, and what they do in a browser.
 
 ## Cases
 
@@ -235,10 +270,39 @@ An agent that runs in a circle and names no case makes a case and a run with eac
 
 - **Every request counts:** a call, the list of the tools, and the hello of a client. A client of the version `2026-07-28` says hello with one request, one of the version `2025-11-25` with two.
 - **A minute is a minute of the clock.** When it is over, the count begins again. So around a full minute up to twice the number can come within a few seconds.
-- **A request too many gets the HTTP answer 429** with the code `too_many`, the reason `door_requests` and the header `retry-after`: the seconds until the next minute begins. It did nothing: no case, no run, no line in a record. It is no answer of a tool, so a kit shows it as an error of the connection and not to the model. Wait as the header says, then send the same again.
+- **A request too many gets the HTTP answer 429** with the header `retry-after`: the seconds until the next minute begins. It did nothing: no case, no run, no line in a record. Its body is an [error of the protocol](#when-the-door-sends-a-request-back) with the number 429, the code `too_many` and the reason `door_requests`. It is no answer of a tool, so each kit shows it in its own way: most give their program or their model the sentence of the door with the seconds, some only the number. Wait as the header says, then send the same again.
 - **Each key has its own count.** An agent with two keys has two.
 - **Each process of the Runtime counts for itself,** and in its memory. With three processes behind one address a key can send up to three times the number, and after a restart a process begins at zero.
 - The log of the Runtime gets one line for each key and minute in which a request was sent back (`door_too_many_requests`), with the id of the key and never the key itself.
+
+## When the door sends a request back
+
+Some requests never reach a tool: the key is wrong or has ended, the key is not one of an agent, there were too many requests in this minute, or this Runtime is about to end. Such a request did nothing. The answer has the HTTP status and headers of every other address of the Runtime, and its body is an error of JSON-RPC 2.0, which is what the clients of the protocol read:
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": null,
+  "error": {
+    "code": 429,
+    "message": "This access key has sent 300 requests in this minute. That is the most for one key. Ask again in 12 seconds.",
+    "data": { "code": "too_many", "reason": "door_requests", "requestId": "01a2aec4-86f2-72d7-a570-02086e4cc8fe" }
+  }
+}
+```
+
+| Status | `data.code` | When | What to do |
+| --- | --- | --- | --- |
+| 401 | `not_signed_in` | No key, a key that is not known here, one that was taken back or whose time is over | Get a new key from an administrator. Asking again does not help |
+| 403 | `forbidden` | The key is no key of an agent of another kit | Use the key that was made for the agent |
+| 429 | `too_many` | [Too many requests](#too-many-requests) of this key in this minute | Wait as `retry-after` says, then send the same again |
+| 503 | `unavailable` | This Runtime ends or cannot reach its database | Ask again in a moment: another process answers, or this one after its start |
+
+- **The number of the error is the HTTP status.** The numbers from -32768 to -32000 belong to the protocol, and the kits read their own meaning into them: -32000 is "the connection was closed" to the client for Python. A kit that shows its model only the number of an error, as LangChain does, says `error 429` and not `error -32603`.
+- **`id` is null,** because the request was sent back before its body was read. A client knows by the HTTP answer which request it was.
+- **The kit of the protocol refuses some requests itself,** in the same form and with its own numbers: 406 when the header `Accept` does not name both `application/json` and `text/event-stream`, 400 for a message that is not one of the protocol.
+- **A GET or a DELETE gets 405** with the header `allow: POST`, and the body of every other address of the Runtime. Clients ask so for a stream or end a session, and the door has neither. They go on without it, and it does not count as a request.
+- **What a client makes of it** is in [Tried with these clients](#tried-with-these-clients).
 
 ## In the Console
 

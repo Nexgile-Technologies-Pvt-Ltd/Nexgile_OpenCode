@@ -70,12 +70,14 @@ the answer to one call, 60 without it.
   refund. So the example tells its model: an answer without a `state` says nothing; ask once more for exactly the same.
 - **After a broken connection the kit does not connect again.** Every later call of the same program gets `Connection closed` and never
   reaches the door. End the program and start it again with the same case. After a time that was over, the next call does reach the door.
-- **Too many requests** (HTTP 429). The model gets `Error: Function failed.` with the words `Server returned an error response`, and does
-  not learn why, or when to come again. Nothing was done by that call. But the words are the same when a proxy between the agent and the
-  door says 502, and then it may have been done: do not go by them.
+- **Too many requests** (HTTP 429). The model gets `Error: Function failed.` with the words of the door: `This access key has sent 300
+  requests in this minute. That is the most for one key. Ask again in 12 seconds.` Nothing was done by that call.
+- **A proxy between the agent and the door says 502.** The model gets `Error: Function failed.` with `Server returned an error response`.
+  Then it may have been done: an answer without a `state` and without words of the door says nothing.
 - **A case with other signs than those of ASCII** (`Müller`) is sent in UTF-8, and the door refuses each call with it. The example says it
   at its start.
-- **A key that is not valid** (401) is an error of the connection: the program ends with an error.
+- **A key that is not valid** (401) is an error of the connection: the program ends with `Failed to create MCP session: This access key
+  is not known here, or it has ended.`
 
 ## How it is tested
 

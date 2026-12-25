@@ -46,6 +46,22 @@ export function errorResponse(error: HttpError, requestId: string): Response {
   return Response.json({ error: { code: error.code, message: error.message, ...(reason === undefined ? {} : { reason }), ...(fields ? { fields } : {}), requestId } }, { status: HTTP_ERRORS[error.code], headers })
 }
 
+/**
+ * The same error for a route with `errorsAs: 'json-rpc'`. The request was sent back before its body was read, so the id is null: a client
+ * knows which request it was by the HTTP answer. The words are in `message`, where a client looks for them, and the code that programs
+ * read is in `data`.
+ *
+ * The number of the error is the HTTP status. JSON-RPC leaves every number outside -32768 to -32000 to the application, and the kits give
+ * the numbers inside that range a meaning of their own: -32000 is "the connection was closed" and -32001 "it took too long" to the client
+ * for Python. Some kits show their model the number alone and never the words. "429" says to it what happened, and "-32000" would not.
+ */
+export function rpcErrorResponse(error: HttpError, requestId: string): Response {
+  const { fields, headers, reason } = error.more
+  const status = HTTP_ERRORS[error.code]
+  const data = { code: error.code, ...(reason === undefined ? {} : { reason }), ...(fields ? { fields } : {}), requestId }
+  return Response.json({ jsonrpc: '2.0', id: null, error: { code: status, message: error.message, data } }, { status, headers })
+}
+
 /** The path below the address of this Runtime. A proxy in front may have cut its own part of the path off, or not. */
 function pathBelow(pathname: string, base: string): string {
   if (base === '') return pathname
@@ -104,6 +120,7 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
     let routeId = 'none'
     let caller: Caller = { kind: 'nobody' }
     let response: Response
+    let asked: Route | null = null
     try {
       const url = new URL(request.url)
       const method = request.method === 'HEAD' ? 'GET' : request.method
@@ -115,12 +132,13 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
       if ('allow' in found) throw new HttpError('method_not_allowed', `This address takes ${found.allow.join(', ')}.`, { headers: { allow: found.allow.join(', ') } })
       const { route, params } = found
       routeId = route.id
+      asked = route
       if (route.who.kind !== 'anyone') caller = await identify(request)
       response = await answerRoute(route, request, runtime, requestId, caller, params, url)
     } catch (err) {
       const error = httpError(err)
       if (error.code === 'internal' || error.code === 'unavailable') runtime.log.error('request_failed', { request: requestId, route: routeId, ...errorWords(err) })
-      response = errorResponse(error, requestId)
+      response = asked?.errorsAs === 'json-rpc' ? rpcErrorResponse(error, requestId) : errorResponse(error, requestId)
     }
     // a health check comes every few seconds, and says itself when it is bad
     if (!routeId.startsWith('health.')) {

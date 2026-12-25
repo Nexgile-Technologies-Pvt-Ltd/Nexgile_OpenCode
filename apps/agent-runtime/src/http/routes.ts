@@ -76,6 +76,12 @@ export interface Route {
   answer: z.ZodType | OwnAnswer | null
   /** Errors of its own, beside those that its parts bring. */
   errors?: readonly HttpErrorCode[]
+  /**
+   * `json-rpc`: this address is spoken to by clients of a protocol over JSON-RPC 2.0, such as the Model Context Protocol. They show their
+   * program the words of an error only when its body is an error of that protocol. So an error here keeps its status and its headers, and
+   * its body is `{ jsonrpc, id: null, error: { code, message, data } }`: the HTTP status as the code, and what every other error says in `data`.
+   */
+  errorsAs?: 'json-rpc'
   /** The status of an answer in JSON (200). */
   status?: 200 | 201
   handle(ctx: RouteContext<any, any, any>): Promise<unknown>

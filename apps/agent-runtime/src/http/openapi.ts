@@ -16,6 +16,17 @@ const ErrorBody = z.object({
   }),
 })
 
+/** The same for a route with `errorsAs: 'json-rpc'`: an error of JSON-RPC 2.0, with the HTTP status as its number and the code that programs read in `data`. */
+const RpcErrorBody = z.object({
+  jsonrpc: z.literal('2.0'),
+  id: z.null(),
+  error: z.object({
+    code: z.int().min(400).max(599),
+    message: z.string(),
+    data: ErrorBody.shape.error.omit({ message: true }),
+  }),
+})
+
 function schemaOf(schema: z.ZodType, io: 'input' | 'output'): JsonSchema {
   const { $schema: _, ...rest } = z.toJSONSchema(schema, { io, target: 'draft-2020-12' }) as JsonSchema
   return rest
@@ -61,7 +72,8 @@ export function openApi(routes: readonly Route[]): JsonSchema {
       for (const [status, schema] of Object.entries(answer.json ?? {})) responses[status] = { description: answer.own, content: { 'application/json': { schema: schemaOf(schema, 'output') } } }
     }
     else responses[String(route.status ?? 200)] = { description: 'Done', content: { 'application/json': { schema: schemaOf(answer, 'output') } } }
-    for (const code of errorsOf(route)) responses[String(HTTP_ERRORS[code])] ??= { description: code, content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
+    const error = route.errorsAs === 'json-rpc' ? 'RpcError' : 'Error'
+    for (const code of errorsOf(route)) responses[String(HTTP_ERRORS[code])] ??= { description: code, content: { 'application/json': { schema: { $ref: `#/components/schemas/${error}` } } } }
     const both = [...parameters(route.params, 'path', names), ...parameters(route.query, 'query')]
     ;(paths[path.replace(/:([A-Za-z]+)/g, '{$1}')] ??= {})[method.toLowerCase()] = {
       operationId: id,
@@ -81,7 +93,7 @@ export function openApi(routes: readonly Route[]): JsonSchema {
     servers: [{ url: '/', description: 'The address of the Runtime, with its path if there is one' }],
     paths,
     components: {
-      schemas: { Error: schemaOf(ErrorBody, 'output') },
+      schemas: { Error: schemaOf(ErrorBody, 'output'), RpcError: schemaOf(RpcErrorBody, 'output') },
       securitySchemes: {
         session: { type: 'apiKey', in: 'cookie', name: 'nexgile-agents', description: 'The session of a person, from /sign-in' },
         accessKey: { type: 'http', scheme: 'bearer', description: 'An access key of an area, beginning with nxr_. The key of an agent of another kit begins with nxd_' },

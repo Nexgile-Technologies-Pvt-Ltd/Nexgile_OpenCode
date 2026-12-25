@@ -54,7 +54,7 @@ describe('the description of the API', () => {
   })
 
   test('names every route with its roles, its parameters and its errors', () => {
-    const api = JSON.parse(openApiText()) as { paths: Record<string, Record<string, any>> }
+    const api = JSON.parse(openApiText()) as { paths: Record<string, Record<string, any>>; components: { schemas: Record<string, unknown> } }
     const operations = Object.values(api.paths).flatMap((methods) => Object.values(methods))
     expect(operations.map((o) => o.operationId).sort()).toEqual(ROUTES.map((r) => r.id).sort())
     const give = api.paths['/api/v1/areas/{area}/people/{person}/roles/{role}']!.put
@@ -69,6 +69,11 @@ describe('the description of the API', () => {
     expect(door).toMatchObject({ description: 'Only for the access key of an agent of another kit, of the role agent.', security: [{ accessKey: [] }] })
     expect(door['x-roles']).toBeUndefined()
     expect(Object.keys(door.responses)).toEqual(['200', '400', '401', '403', '406', '413', '415', '429', '500', '503'])
+    // its errors are errors of JSON-RPC, as the clients of the protocol read them, and those of every other address are not
+    expect(door.responses['429'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/RpcError' })
+    expect(create.responses['401'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/Error' })
+    expect(api.components.schemas.RpcError).toMatchObject({ required: ['jsonrpc', 'id', 'error'], properties: { error: { required: ['code', 'message', 'data'], properties: { data: { required: ['code', 'requestId'] } } } } })
+    expect(ROUTES.filter(({ errorsAs }) => errorsAs !== undefined).map(({ id }) => id)).toEqual(['door.mcp'])
   })
 
   test('names each status that a route gives, also of one that only sends the browser on (#1564)', () => {

@@ -66,11 +66,14 @@ the answer to one call, 60 without it.
   So the example tells its model: an answer without a `state` says nothing; ask once more for exactly the same. The door never does it
   twice, whatever the kit says.
 - **The kit waits without an end** when its client has no `timeout`. Set one in your agent too.
-- **Too many requests** (HTTP 429). The model gets `MCP tool '…' failed with JSON-RPC error -32603.` as the answer of the tool, and does
-  not learn why, or when to come again. Nothing was done by that call. But the words are the same when a proxy between the agent and the
-  door says 502, and then it may have been done: do not go by them.
+- **Too many requests** (HTTP 429). The model gets `MCP tool '…' failed with JSON-RPC error 429.` as the answer of the tool. The kit
+  never shows the words of an error, so the model does not learn when to come again: the number is all it has. Nothing was done by that
+  call.
+- **A proxy between the agent and the door says 502.** The model gets `MCP tool '…' failed with JSON-RPC error -32603.` Then it may have
+  been done: an answer without a `state` says nothing.
 - **A case with other signs than those of ASCII** (`Müller`) is an error of the connection in this kit. The example says it at its start.
-- **A key that is not valid** (401) is an error of the connection: the program ends with an error.
+- **A key that is not valid** (401) is an error of the connection: the program ends with `This access key is not known here, or it has
+  ended.`
 
 ## How it is tested
 
