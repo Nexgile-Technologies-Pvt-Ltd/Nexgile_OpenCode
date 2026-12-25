@@ -1,0 +1,246 @@
+/** Rooms without a database: the interpreter in memory, the double of the gateway, and a small finance system for the example "refund". */
+import { type AgentPackage, durationMs, type PackageTest } from '@nexgile/agent-spec/schema'
+import { evaluateCondition } from '@nexgile/agent-spec/expr'
+import { checkPlace, placesOfAction } from '@nexgile/agent-spec/places'
+import { approvalSignal, type Clock, type Json, type JsonObject, type ModelClient } from '../../contracts/index.ts'
+import type { AgentRequests } from '../../interpreter/index.ts'
+import { MemoryGateway, MemoryWorkflows, type Reply, ScriptedModel, SystemSays } from '../../testing/index.ts'
+import { madeUpAgents } from '../../interpreter/__tests__/made-up.ts'
+import { runnableOf } from '../agent-alone.ts'
+import { changesBetween } from '../changes.ts'
+import type { AttemptFact, Bench, FaultOrder, Look, OpenAsk, Room, RunFacts, TestSystem } from '../types.ts'
+
+type Rows = Record<string, JsonObject[]>
+
+/** What the example calls Ledgerly: invoices and refunds. It takes no key, so a call that comes twice books twice. */
+export class SmallFinance implements TestSystem {
+  private rows: Rows
+  private readonly faults: FaultOrder[] = []
+  private readonly later: Array<() => void> = []
+  private count = 0
+
+  constructor(start: Json = null) {
+    this.rows = { invoices: [], refunds: [], ...structuredClone((start ?? {}) as Rows) }
+  }
+
+  state = async (): Promise<Json> => structuredClone(this.rows)
+  async fault(order: FaultOrder): Promise<void> {
+    this.faults.push({ ...order })
+  }
+  async settle(): Promise<void> {
+    for (const work of this.later.splice(0)) work()
+  }
+
+  invoice({ invoiceId }: JsonObject): Json {
+    this.answers('GET')
+    return this.rows.invoices!.find((row) => row.invoiceId === invoiceId) ?? this.no('not_found', 'There is no such invoice.')
+  }
+  refund({ invoiceId }: JsonObject): Json {
+    this.answers('GET')
+    const found = this.rows.refunds!.find((row) => row.invoiceId === invoiceId)
+    return found ? { refundId: found.refundId!, status: 'booked' } : { status: 'none' }
+  }
+  book({ invoiceId, amount }: JsonObject): Json {
+    const invoice = this.rows.invoices!.find((row) => row.invoiceId === invoiceId)
+    const work = (): JsonObject => {
+      const refund = { refundId: `R-${++this.count}`, invoiceId: invoiceId!, amount: amount!, bookedAt: new Date(1_800_000_000_000 + this.count).toISOString() }
+      this.rows.refunds!.push(refund)
+      return { refundId: refund.refundId }
+    }
+    const fault = this.answers('POST')
+    if (!invoice) return this.no('not_found', 'There is no such invoice.')
+    if (fault === 'late') {
+      this.later.push(() => void work())
+      throw new SystemSays('not_known', 'http_504')
+    }
+    const first = work()
+    if (fault === 'twice') work()
+    if (fault === 'lost_answer') throw new SystemSays('not_known', 'no_answer')
+    return first
+  }
+  /** Something that no action of the package does. */
+  touch(invoiceId: string, field: string, value: Json): void {
+    this.rows.invoices!.find((row) => row.invoiceId === invoiceId)![field] = value
+  }
+
+  private no(code: string, message: string): never {
+    throw new SystemSays('refused', code, message)
+  }
+  private answers(method: string): string | null {
+    const fault = this.faults.find((one) => one.times > 0 && (one.call === null || one.call.method === method))
+    if (!fault) return null
+    fault.times--
+    if (fault.fault === 'error_500') throw new SystemSays(method === 'GET' ? 'not_sent' : 'refused', 'http_500')
+    return fault.fault
+  }
+}
+
+export interface MemoryBenchOptions {
+  /** What the model says in a test, by its id. */
+  model?: (test: PackageTest, system: SmallFinance) => Reply | ModelClient
+  agents?: AgentRequests
+  /** Beside what the package names: what an action does in the system. */
+  actions?: (system: SmallFinance, room: MemoryRoom) => ConstructorParameters<typeof MemoryGateway>[0]['actions']
+  isForTests?: Bench['isForTests']
+  /** All cases share this system. */
+  shared?: SmallFinance
+  change?: (room: MemoryRoom) => void
+}
+
+export class MemoryBench implements Bench {
+  readonly rooms: MemoryRoom[] = []
+  openNow = 0
+  mostOpen = 0
+  readonly hasOwnSystems: boolean
+  constructor(private readonly options: MemoryBenchOptions = {}) {
+    this.hasOwnSystems = options.shared === undefined
+  }
+  isForTests = (connection: string): boolean | null => (this.options.isForTests ?? (() => true))(connection)
+  async open(pkg: AgentPackage, test: PackageTest): Promise<Room> {
+    const room = new MemoryRoom(pkg, test, this.options, `test-${this.rooms.length + 1}`, () => this.openNow--)
+    this.rooms.push(room)
+    this.mostOpen = Math.max(this.mostOpen, ++this.openNow)
+    this.options.change?.(room)
+    return room
+  }
+}
+
+export class MemoryRoom implements Room {
+  readonly system: SmallFinance
+  readonly systems: Map<string, TestSystem>
+  readonly clock: Clock
+  readonly workflows: MemoryWorkflows
+  private readonly gateway: MemoryGateway
+  private readonly changes = new Map<string, AttemptFact['changes']>()
+  private readonly asks = new Map<string, OpenAsk & { deadline: Date; endsAt: Date }>()
+  private readonly run: ReturnType<typeof runnableOf>
+  private isOver = false
+
+  constructor(
+    private readonly pkg: AgentPackage,
+    private readonly test: PackageTest,
+    options: MemoryBenchOptions,
+    readonly areaId: string,
+    private readonly closed: () => void,
+  ) {
+    const system = (this.system = options.shared ?? new SmallFinance(test.start?.ledgerly))
+    this.systems = new Map([['ledgerly', system]])
+    this.run = runnableOf(pkg, test)
+    // its time goes on only when somebody waits for it
+    this.clock = { now: () => this.workflows.clock.now(), waitUntil: (until) => this.advanceTo(until) }
+    const when = placesOfAction(pkg.actions['book-refund']!, pkg).find(({ path }) => path.join('.') === 'approval.when')!
+    const checked = checkPlace(when).checked
+    const needsApproval = (input: JsonObject): boolean => {
+      const result = checked?.form === 'expression' ? evaluateCondition(checked.checked, { input }) : null
+      return !result?.ok || result.value
+    }
+    this.gateway = new MemoryGateway({
+      clock: this.clock,
+      reads: { 'get-invoice': { run: (input) => system.invoice(input) }, 'get-refund': { run: (input) => system.refund(input) } },
+      actions: { 'book-refund': { key: ['invoiceId'], needsApproval, run: (input) => this.watch(() => system.book(input)) }, ...options.actions?.(system, this) },
+    })
+    const model = options.model?.(test, system)
+    this.workflows = new MemoryWorkflows(this.run.pkg, { gateway: this.gateway, agents: options.agents ?? madeUpAgents, ...(model && { models: typeof model === 'function' ? new ScriptedModel(model) : model }) })
+  }
+
+  private advanceTo(time: Date): Promise<void> {
+    const { clock } = this.workflows
+    return clock.advance(Math.max(0, time.getTime() - clock.now().getTime()))
+  }
+
+  /** The changes of a call belong to the attempt that is at work. */
+  async watch(work: () => Json): Promise<Json> {
+    const before = await this.system.state()
+    try {
+      return work()
+    } finally {
+      const attempt = [...this.gateway.ledger.store.attempts].reverse().find(({ attempt: { state } }) => state === 'sent')!
+      this.changes.set(attempt.attempt.attemptId, changesBetween(before, await this.system.state()).map((change) => ({ connection: 'ledgerly', change })))
+    }
+  }
+
+  async start(test: PackageTest): Promise<string> {
+    if (this.test.at !== undefined) await this.workflows.clock.jump(this.test.at)
+    const runId = await this.workflows.start(this.run.workflow, test.input as JsonObject)
+    void this.workflows.engine.over(runId).then(() => (this.isOver = true))
+    return runId
+  }
+
+  async look(): Promise<Look> {
+    const { engine, clock, questions } = this.workflows
+    await engine.quiet()
+    if (this.isOver) return { kind: 'over' }
+    for (const { questionId, request: { requestKey, people }, state } of questions.asked) if (state === 'open') this.note(questionId, 'question', requestKey, people.role, people.standInRole, new Date(people.deadline), new Date(people.end))
+    for (const { approvalId, request, state } of this.gateway.approvals) {
+      if (state !== 'open') continue
+      const { by, stand_in: standIn = null, deadline } = this.pkg.actions[request.tool.id]!.approval as { by: string; stand_in?: string; deadline: string }
+      const ms = durationMs(deadline)!
+      const at = this.asks.get(approvalId)?.askedAt ?? clock.now()
+      this.note(approvalId, 'approval', request.requestKey, by, standIn, new Date(at.getTime() + ms), new Date(at.getTime() + 2 * ms))
+    }
+    const asks = [...this.asks.values()]
+    const ends = asks.map((ask) => (ask.standInRole !== null && ask.standInAskedAt === null ? ask.deadline : ask.endsAt))
+    const times = [...ends, ...(clock.next ? [clock.next] : [])].map((time) => time.getTime())
+    return { kind: 'waiting', asks, next: times.length === 0 ? null : new Date(Math.min(...times)), waitsFor: 'something' }
+  }
+
+  private note(id: string, kind: OpenAsk['kind'], step: string, role: string, standInRole: string | null, deadline: Date, endsAt: Date): void {
+    if (this.asks.has(id)) return
+    this.asks.set(id, { id, kind, step, role, standInRole, askedAt: this.workflows.clock.now(), standInAskedAt: null, deadline, endsAt })
+  }
+
+  async answer(ask: OpenAsk, { role, answer, value }: Parameters<Room['answer']>[1]) {
+    if (role !== ask.role && !(role === ask.standInRole && ask.standInAskedAt)) return { kind: 'refused' as const, message: `Nobody asked "${role}".` }
+    this.asks.delete(ask.id)
+    if (ask.kind === 'question') {
+      await this.workflows.questions.answer({ areaId: this.areaId, questionId: ask.id, person: role, answer: value })
+      return { kind: 'taken' as const }
+    }
+    await this.decide(ask.id, answer === 'yes' ? 'given' : 'refused')
+    return { kind: 'taken' as const }
+  }
+
+  private async decide(approvalId: string, state: 'given' | 'refused' | 'over'): Promise<void> {
+    this.gateway.decide(approvalId, state)
+    const { request } = this.gateway.approvals.find((one) => one.approvalId === approvalId)!
+    await this.workflows.engine.signal({ runId: request.scope.runId, name: approvalSignal(approvalId), signalId: approvalId, value: state })
+  }
+
+  async forwardTo(time: Date): Promise<void> {
+    const { clock, questions } = this.workflows
+    await this.advanceTo(time)
+    for (const ask of [...this.asks.values()]) {
+      if (ask.standInRole !== null && ask.standInAskedAt === null && ask.deadline <= clock.now()) ask.standInAskedAt = clock.now()
+      if (ask.endsAt > clock.now()) continue
+      this.asks.delete(ask.id)
+      await (ask.kind === 'approval' ? this.decide(ask.id, 'over') : questions.giveUp(ask.id))
+    }
+  }
+
+  read(read: string, input: JsonObject) {
+    return this.gateway.act({ scope: { areaId: this.areaId, runId: 'check', caseId: 'check', releaseDigest: 'x' }, requestKey: crypto.randomUUID(), tool: { kind: 'read', id: read }, input, agentId: null, forPerson: null, observationIds: [] })
+  }
+
+  async facts(runId: string): Promise<RunFacts> {
+    const run = this.workflows.journal.runs.get(runId)!
+    const events = this.workflows.record.events.filter((one) => one.runId === runId).map(({ event }) => event)
+    const ended = events.findLast((event) => event.type === 'step.finished' && this.kindOf(runId, event.step) === 'end' && event.result === 'done')
+    return {
+      state: run.result?.result ?? 'waiting',
+      end: ended?.type === 'step.finished' ? { step: ended.step, result: (ended.output as { result: string }).result } : null,
+      output: this.run.outputOf(run.result?.output ?? null),
+      problem: run.result?.problem ?? null,
+      failedSteps: events.flatMap((event) => (event.type === 'step.finished' && event.result === 'failed' ? [{ step: event.step, problem: event.problem }] : [])),
+      attempts: this.gateway.ledger.store.attempts.map(({ attempt }) => ({
+        attemptId: attempt.attemptId, step: attempt.requestKey, action: attempt.actionId, state: attempt.state,
+        input: this.gateway.requests.find(({ requestKey, tool }) => requestKey === attempt.requestKey && tool.kind === 'action')!.input, changes: this.changes.get(attempt.attemptId) ?? [],
+      })),
+      costUsd: '0',
+    }
+  }
+  private kindOf = (runId: string, step: string): string | undefined => [...this.workflows.journal.steps.values()].find((row) => row.runId === runId && row.key === step)?.kind
+
+  async close(): Promise<void> {
+    this.closed()
+  }
+}

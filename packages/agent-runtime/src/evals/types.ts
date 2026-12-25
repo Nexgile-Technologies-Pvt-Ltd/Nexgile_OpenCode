@@ -1,0 +1,134 @@
+/**
+ * Tests of agents (EVL-1): what a case needs around it, and what comes out. The end is read from the business systems and the ledger, never
+ * from what an agent says.
+ */
+import type { AgentPackage, Fault, PackageTest } from '@nexgile/agent-spec/schema'
+import type { ActionResult, AttemptState, Clock, Decimal, Json, JsonObject, Problem } from '../contracts/index.ts'
+import type { Change } from './changes.ts'
+
+/** Something that goes wrong on purpose in the next calls. */
+export interface FaultOrder {
+  fault: Fault
+  times: number
+  /** Only for calls of this read or action: its `call` in the package. */
+  call: JsonObject | null
+  delayMs: number | null
+}
+
+/** What the runner may do with a business system beside calling it. */
+export interface TestSystem {
+  /** Everything that it holds now, or null when it cannot show all of it. */
+  state(): Promise<Json>
+  /** Rejects when it cannot do this wrong. */
+  fault(order: FaultOrder): Promise<void>
+  /** Does at once what it would do later. */
+  settle(): Promise<void>
+}
+
+/** An action that the ledger holds, and what the business systems changed while it was under way. */
+export interface AttemptFact {
+  attemptId: string
+  /** The key of the step that asked. */
+  step: string
+  action: string
+  input: JsonObject
+  state: AttemptState
+  changes: Array<{ connection: string; change: Change }>
+}
+
+/** A person is asked for something. */
+export interface OpenAsk {
+  id: string
+  kind: 'approval' | 'question'
+  /** The key of the step, such as `book/2`. */
+  step: string
+  role: string
+  standInRole: string | null
+  askedAt: Date
+  /** Null as long as only `role` is asked. */
+  standInAskedAt: Date | null
+}
+
+export type Look =
+  /** Something is at work. */
+  | { kind: 'busy' }
+  /** Nothing is at work. `next`: when it goes on by itself, such as a deadline. */
+  | { kind: 'waiting'; asks: OpenAsk[]; next: Date | null; waitsFor: string }
+  | { kind: 'over' }
+
+export interface RunFacts {
+  state: 'done' | 'failed' | 'overdue' | 'canceled' | 'waiting'
+  /** The `end` step that was reached. */
+  end: { step: string; result: string } | null
+  output: Json
+  problem: Problem | null
+  /** The steps that failed, the first one first. */
+  failedSteps: Array<{ step: string; problem: Problem | null }>
+  attempts: AttemptFact[]
+  costUsd: Decimal
+}
+
+/** One area of a Runtime with its own systems and its own time, for one case alone. */
+export interface Room {
+  readonly areaId: string
+  readonly clock: Clock
+  /** By the names of the connections. */
+  readonly systems: ReadonlyMap<string, TestSystem>
+  /** Starts what the case tests. The answer is the id of the run. */
+  start(test: PackageTest): Promise<string>
+  look(runId: string): Promise<Look>
+  /** Somebody with this role answers. `refused`: the Runtime does not take the answer. */
+  answer(ask: OpenAsk, by: { role: string; answer: 'yes' | 'no' | null; value: JsonObject | null; reason: string | null }): Promise<{ kind: 'taken' } | { kind: 'refused'; message: string }>
+  /** Goes to this moment at once. Only when nothing is at work. */
+  forwardTo(time: Date): Promise<void>
+  /** Asks a system through a read of the package, as nobody of the run does. */
+  read(read: string, input: JsonObject): Promise<ActionResult>
+  facts(runId: string): Promise<RunFacts>
+  /** Ends what is still open, and takes the room away. */
+  close(): Promise<void>
+}
+
+/** Where tests run. */
+export interface Bench {
+  /** Whether a connection of the package leads to a system for tests. Null: the bench does not know it. */
+  isForTests(connection: string): boolean | null
+  /** Whether each room has the systems for itself. Without it, cases that share a system run one after the other. */
+  readonly hasOwnSystems: boolean
+  open(pkg: AgentPackage, test: PackageTest): Promise<Room>
+}
+
+/** Answers a question about what an agent wrote with yes or no. Rejects when no model answers. */
+export interface Judge {
+  ask(input: { question: string; input: Json; output: Json }, signal: AbortSignal): Promise<{ yes: boolean; reason: string; costUsd: Decimal }>
+}
+
+/** What can be wrong, in the order of its worth: the end in the systems counts more than what somebody says about it. */
+export const CHECKS = ['system', 'action', 'other_change', 'answer', 'state', 'output', 'judge'] as const
+export type CheckKind = (typeof CHECKS)[number]
+
+export interface Failure {
+  check: CheckKind
+  message: string
+  /** The key of the step where it went wrong, or null. */
+  step: string | null
+}
+
+export interface TestResult {
+  test: string
+  title: string
+  must: boolean
+  /** `could_not_run`: nobody knows. It never counts as passed. */
+  result: 'passed' | 'failed' | 'could_not_run'
+  /** Why it failed, the weightiest first. */
+  failures: Failure[]
+  /** Why it could not run or be judged, or null. */
+  problem: Problem | null
+  /** The first step that went wrong. */
+  step: string | null
+  /** What was not looked at, and what the person who writes the test should know. */
+  notes: string[]
+  runId: string | null
+  areaId: string | null
+  costUsd: Decimal
+  ms: number
+}

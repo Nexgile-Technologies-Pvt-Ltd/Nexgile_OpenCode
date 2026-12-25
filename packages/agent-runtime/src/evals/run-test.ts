@@ -1,0 +1,173 @@
+/** One case from its start to its result. */
+import { type AgentPackage, durationMs, type PackageTest } from '@nexgile/agent-spec/schema'
+import type { Json, Problem } from '../contracts/index.ts'
+import { sum } from '../models/decimal.ts'
+import { changesBetween, type Change } from './changes.ts'
+import { CannotTest, CheckedTest, checkEnd, checkSystems, notesOn } from './check.ts'
+import type { Bench, Failure, Judge, OpenAsk, Room, RunFacts, TestResult } from './types.ts'
+
+export interface RunTestOptions {
+  judge?: Judge
+  /** How long one case may take on the clock of the wall. 5 minutes without it. */
+  longestMs?: number
+  signal?: AbortSignal
+}
+
+const LONGEST_MS = 5 * 60_000
+/** Between two looks at a run that is at work: short at first, because most cases are over in a moment. */
+const LOOK_MS = [2, 5, 10, 20, 50] as const
+
+type Answer = NonNullable<PackageTest['answers']>[number]
+
+export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest, { judge, longestMs = LONGEST_MS, signal }: RunTestOptions = {}): Promise<TestResult> {
+  const began = performance.now()
+  const result: TestResult = { test: test.id, title: test.title, must: test.must ?? true, result: 'could_not_run', failures: [], problem: null, step: null, notes: notesOn(test), runId: null, areaId: null, costUsd: '0', ms: 0 }
+  const over = AbortSignal.any([AbortSignal.timeout(longestMs), ...(signal ? [signal] : [])])
+  let room: Room | null = null
+  try {
+    const checked = new CheckedTest(pkg, test)
+    for (const connection of connectionsOf(pkg, test)) {
+      const isForTests = bench.isForTests(connection)
+      if (isForTests !== true) throw new CannotTest('not_for_tests', `The connection "${connection}" is ${isForTests === null ? 'not set up here' : 'not marked as test'}. A test never touches it.`)
+    }
+    room = await bench.open(pkg, test)
+    result.areaId = room.areaId
+    const before = await statesOf(room)
+    await orderFaults(pkg, test, room)
+    result.runId = await room.start(test)
+    const people = await play(room, result.runId, test, over)
+    const systems = await checkSystems(checked, room, over)
+    const { facts, changes } = await endOf(room, result.runId, before, people)
+    result.costUsd = facts.costUsd
+    result.notes.push(...[...before].flatMap(([connection, state]) => (state === null ? [`"${connection}" cannot show everything that it holds. What else changed there was not compared.`] : [])))
+    result.failures = checkEnd(checked, { facts, changes, before }, [...systems, ...people.failures])
+    await askJudge(result, test, facts, judge, over)
+    result.result = result.failures.length > 0 ? 'failed' : result.problem ? 'could_not_run' : 'passed'
+    result.step = result.failures.length === 0 ? null : (facts.failedSteps[0]?.step ?? result.failures.find(({ step }) => step !== null)?.step ?? null)
+  } catch (error) {
+    signal?.throwIfAborted()
+    result.problem = problemOf(error, over.aborted, longestMs)
+  } finally {
+    await room?.close().catch((error: unknown) => result.notes.push(`The area of the test was not taken away: ${error instanceof Error ? error.message : String(error)}`))
+  }
+  result.ms = Math.round(performance.now() - began)
+  return result
+}
+
+const problemOf = (error: unknown, isLate: boolean, longestMs: number): Problem => {
+  if (error instanceof CannotTest) return { code: error.code, message: error.message }
+  if (isLate) return { code: 'too_slow', message: `The test was not over after ${Math.round(longestMs / 1000)} seconds.` }
+  return { code: 'internal', message: error instanceof Error ? error.message : String(error) }
+}
+
+/** All connections of the package, also those that this test may not reach: an agent finds ways that nobody thought of. */
+const connectionsOf = (pkg: AgentPackage, test: PackageTest): Set<string> =>
+  new Set([
+    ...Object.keys(pkg.connections?.connections ?? {}),
+    ...[...Object.values(pkg.reads), ...Object.values(pkg.actions)].map(({ connection }) => connection),
+    ...Object.keys(test.start ?? {}),
+    ...(test.faults ?? []).map(({ connection }) => connection),
+  ])
+
+const statesOf = async (room: Room): Promise<Map<string, Json>> => new Map(await Promise.all([...room.systems].map(async ([name, system]) => [name, await system.state()] as const)))
+
+async function orderFaults(pkg: AgentPackage, test: PackageTest, room: Room): Promise<void> {
+  for (const { connection, fault, tool, times = 1, delay } of test.faults ?? []) {
+    const system = room.systems.get(connection)
+    if (!system) throw new CannotTest('no_such_system', `The test orders a fault of "${connection}", and there is no such system for tests.`)
+    const named = tool === undefined ? undefined : (pkg.actions[tool] ?? pkg.reads[tool])
+    if (tool !== undefined && !named) throw new CannotTest('bad_test', `The package has no read and no action "${tool}".`)
+    await system.fault({ fault, times, call: named ? (named.call as unknown as Json as never) : null, delayMs: delay === undefined ? null : durationMs(delay) })
+  }
+}
+
+interface People {
+  failures: Failure[]
+  /** The run waits, and the case is over all the same. */
+  isWaiting: boolean
+}
+
+/** Gives the answers of the people and lets the time pass, until the run is over or nothing comes any more. */
+async function play(room: Room, runId: string, test: PackageTest, over: AbortSignal): Promise<People> {
+  const answers = (test.answers ?? []).map((answer) => ({ answer, isUsed: false }))
+  /** Which answer of the case belongs to which question. */
+  const given = new Map<string, Answer | null>()
+  const answered = new Set<string>()
+  const failures: Failure[] = []
+  for (let looks = 0; ; looks++) {
+    over.throwIfAborted()
+    const look = await room.look(runId)
+    if (look.kind === 'over') return { failures, isWaiting: false }
+    if (look.kind === 'busy') {
+      await Bun.sleep(LOOK_MS[Math.min(looks, LOOK_MS.length - 1)]!)
+      continue
+    }
+    looks = 0
+    let next = look.next
+    let isAnswered = false
+    for (const ask of look.asks) {
+      if (answered.has(ask.id)) continue
+      if (!given.has(ask.id)) {
+        const found = answers.find(({ answer, isUsed }) => !isUsed && answer.step === stepIdOf(ask.step) && (answer.answer === undefined) === (ask.kind === 'question'))
+        if (found) found.isUsed = true
+        given.set(ask.id, found?.answer ?? null)
+      }
+      const answer = given.get(ask.id)!
+      if (answer === null) {
+        if (test.expect.state === 'waiting') continue
+        failures.push({ check: 'answer', step: ask.step, message: `${ask.kind === 'approval' ? 'An approval' : 'An answer'} of "${ask.role}" is needed, and the test says nothing about it. Add it to "answers", with "answer: none" when nobody answers.` })
+        return { failures, isWaiting: true }
+      }
+      if (answer.answer === 'none') continue
+      const at = whenAnswered(ask, answer)
+      if (at === null) continue
+      if (at > room.clock.now()) {
+        if (next === null || at < next) next = at
+        continue
+      }
+      const taken = await room.answer(ask, { role: answer.by ?? ask.role, answer: answer.answer ?? null, value: (answer.value as never) ?? null, reason: answer.reason ?? null })
+      answered.add(ask.id)
+      isAnswered = true
+      if (taken.kind === 'refused') failures.push({ check: 'answer', step: ask.step, message: `The answer of "${answer.by ?? ask.role}" was not taken: ${taken.message}` })
+    }
+    if (isAnswered) continue
+    // the case is about a run that waits
+    if (test.expect.state === 'waiting' && look.asks.every(({ id }) => given.get(id) === null)) return { failures, isWaiting: true }
+    if (next === null) return { failures, isWaiting: true }
+    await room.forwardTo(next)
+  }
+}
+
+/** The id of the step at the beginning of its key: `book/2` is the step `book`. */
+const stepIdOf = (key: string): string => key.split('/')[0]!
+
+/** When this person answers; null as long as they are not asked. */
+function whenAnswered({ role, standInRole, askedAt, standInAskedAt }: OpenAsk, { by, after }: Answer): Date | null {
+  const since = by !== undefined && by !== role && by === standInRole ? standInAskedAt : askedAt
+  return since && new Date(since.getTime() + (after === undefined ? 0 : (durationMs(after) ?? 0)))
+}
+
+async function endOf(room: Room, runId: string, before: ReadonlyMap<string, Json>, { isWaiting }: People): Promise<{ facts: RunFacts; changes: Map<string, Change[]> }> {
+  // what a system would do later counts too: a late answer can be a second booking
+  for (const system of room.systems.values()) await system.settle()
+  const facts = await room.facts(runId)
+  const after = await statesOf(room)
+  const changes = new Map<string, Change[]>()
+  for (const [connection, state] of before) if (state !== null) changes.set(connection, changesBetween(state, after.get(connection) ?? null))
+  return { facts: isWaiting ? { ...facts, state: 'waiting' } : facts, changes }
+}
+
+/** A model judges last, and only what code cannot check. When it is away, a case without a failure could not be judged. */
+async function askJudge(result: TestResult, { input, expect }: PackageTest, { output }: RunFacts, judge: Judge | undefined, signal: AbortSignal): Promise<void> {
+  for (const question of expect.judge ?? []) {
+    try {
+      if (!judge) throw new CannotTest('no_judge', 'No model is set up for judgements.')
+      const { yes, reason, costUsd } = await judge.ask({ question, input: input as Json, output }, signal)
+      result.costUsd = sum([result.costUsd, costUsd])
+      if (!yes) result.failures.push({ check: 'judge', step: null, message: `${question} No: ${reason}` })
+    } catch (error) {
+      signal.throwIfAborted()
+      result.problem ??= { code: error instanceof CannotTest ? error.code : 'judge_away', message: `"${question}" was not judged: ${error instanceof Error ? error.message : String(error)}` }
+    }
+  }
+}

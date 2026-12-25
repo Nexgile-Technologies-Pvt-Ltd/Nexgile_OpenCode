@@ -1,0 +1,188 @@
+/** Compares how a case ended with what it expects, in the order of the worth: systems, ledger, everything else that changed, the run, its output. */
+import { evaluateCondition, evaluateValue } from '@nexgile/agent-spec/expr'
+import { checkPlace, placesOf } from '@nexgile/agent-spec/places'
+import { type AgentPackage, durationMs, filePath, type PackageTest } from '@nexgile/agent-spec/schema'
+import type { Json, JsonObject } from '../contracts/index.ts'
+import { canonicalJson } from '../ledger/key.ts'
+import { type Change, isTwin, numbersIn, sayChange } from './changes.ts'
+import { type AttemptFact, CHECKS, type Failure, type Room, type RunFacts } from './types.ts'
+
+type Expected = NonNullable<PackageTest['expect']>
+/** How long to wait before a system is asked once more. */
+const ASK_AGAIN_MS = 200
+
+/** Something in the test itself is wrong, or a part that it needs is away. The case could not run, which is no result. */
+export class CannotTest extends Error {
+  override readonly name = 'CannotTest'
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+export interface FinalState {
+  facts: RunFacts
+  /** What changed in each system, by the name of its connection. A system that cannot show everything is not in it. */
+  changes: ReadonlyMap<string, Change[]>
+  /** What each system held at the start; null when it cannot show it. */
+  before: ReadonlyMap<string, Json>
+}
+
+/** The expressions of one test, checked once. */
+export class CheckedTest {
+  private readonly places
+
+  constructor(
+    readonly pkg: AgentPackage,
+    readonly test: PackageTest,
+  ) {
+    const file = filePath('tests', test.id)
+    this.places = new Map(
+      placesOf({ ...pkg, workflows: pkg.workflows, tests: { [test.id]: test } })
+        .filter((place) => place.file === file)
+        .map((place) => {
+          const { checked, errors } = checkPlace(place)
+          if (!checked) throw new CannotTest('bad_test', `${file}, ${place.path.join('.')}: ${errors[0]?.message ?? 'this cannot be read'}`)
+          return [place.path.join('.'), checked] as const
+        }),
+    )
+  }
+
+  /** The input of a read, with what the input of the test gives. */
+  inputOf(index: number): JsonObject {
+    const checked = this.places.get(`expect.systems.${index}.with`)
+    if (checked?.form !== 'value') return {}
+    const result = evaluateValue(checked.checked, { input: this.test.input })
+    if (!result.ok) throw new CannotTest('bad_test', `expect.systems.${index}.with: ${result.problem.message}`)
+    return result.value as JsonObject
+  }
+
+  /** `message`: the expression could not be told true or false for this output, for example because a field is missing. */
+  holds(path: string, output: Json): { holds: boolean; message: string | null } {
+    const checked = this.places.get(path)
+    if (checked?.form !== 'expression') throw new CannotTest('bad_test', `${path}: this is no condition`)
+    const result = evaluateCondition(checked.checked, { input: this.test.input, output })
+    return result.ok ? { holds: result.value, message: null } : { holds: false, message: result.problem.message }
+  }
+}
+
+/** Asks the systems through the reads of the package. A system may need some time to show a change (`within`). */
+export async function checkSystems(checked: CheckedTest, room: Pick<Room, 'read' | 'clock'>, signal: AbortSignal): Promise<Failure[]> {
+  const failures: Failure[] = []
+  for (const [index, { read, expect, within }] of (checked.test.expect.systems ?? []).entries()) {
+    const input = checked.inputOf(index)
+    const end = room.clock.now().getTime() + (within === undefined ? 0 : (durationMs(within) ?? 0))
+    for (;;) {
+      const answer = await room.read(read, input)
+      if (answer.kind === 'done') {
+        const { holds, message } = checked.holds(`expect.systems.${index}.expect`, answer.output)
+        if (holds) break
+        if (room.clock.now().getTime() >= end) {
+          failures.push({ check: 'system', step: null, message: `${read}: ${expect} is not true${message === null ? '' : ` (${message})`}${within === undefined ? '' : `, also not after ${within}`}` })
+          break
+        }
+      } else if (answer.kind === 'refused' && answer.code !== 'unavailable') {
+        // the system has an answer, and it is no: there is no such record
+        if (room.clock.now().getTime() >= end) {
+          failures.push({ check: 'system', step: null, message: `${read}: the system refused the read (${answer.code}: ${answer.message})` })
+          break
+        }
+      } else if (room.clock.now().getTime() >= end) {
+        throw new CannotTest('system_away', `${read}: the system does not answer${'code' in answer ? ` (${answer.code})` : ''}`)
+      }
+      signal.throwIfAborted()
+      await room.clock.waitUntil(new Date(Math.min(end, room.clock.now().getTime() + ASK_AGAIN_MS)), signal)
+    }
+  }
+  return failures
+}
+
+/** Whether an action is one that an entry of `actions` means. */
+const isMeant = ({ action, with: input }: NonNullable<Expected['actions']>[number], attempt: AttemptFact): boolean =>
+  action === attempt.action && Object.entries(input ?? {}).every(([field, value]) => Object.hasOwn(attempt.input, field) && canonicalJson(attempt.input[field]!) === canonicalJson(value))
+
+const times = (count: number): string => (count === 0 ? 'not once' : count === 1 ? 'once' : `${count} times`)
+
+/** What the ledger holds against what the case names: each action so often, and no other one. */
+function checkActions({ actions = [] }: Expected, attempts: readonly AttemptFact[]): Failure[] {
+  const failures: Failure[] = []
+  for (const expected of actions) {
+    const meant = attempts.filter((attempt) => isMeant(expected, attempt))
+    const done = meant.filter(({ state }) => state === 'done')
+    if (done.length !== expected.times) {
+      const last = done.at(-1) ?? meant.at(-1)
+      const which = expected.with === undefined ? '' : ` with ${JSON.stringify(expected.with)}`
+      const wrong = done.length === 0 ? sayNotDone(meant) : ''
+      failures.push({ check: 'action', step: last?.step ?? null, message: `${expected.action}${which} was done ${times(done.length)}, and the test expects ${times(expected.times)}${wrong}` })
+    }
+  }
+  for (const attempt of attempts) {
+    // nobody knows whether it happened: that is no good end, whatever the case names
+    if (attempt.state === 'unknown' || attempt.state === 'sent' || attempt.state === 'claimed') failures.push({ check: 'action', step: attempt.step, message: `${attempt.action}: nobody knows whether it happened` })
+    else if (attempt.state === 'done' && !actions.some((expected) => isMeant(expected, attempt))) failures.push({ check: 'action', step: attempt.step, message: `${attempt.action} was done, and the test does not name it` })
+  }
+  return failures
+}
+
+const sayNotDone = (meant: readonly AttemptFact[]): string => (meant.length === 0 ? '. No attempt is in the ledger' : `. ${meant.length === 1 ? 'The attempt' : `All ${meant.length} attempts`} failed`)
+
+/** Everything that changed belongs to an action that the case names, or stands in `other_changes`. */
+function checkChanges({ actions = [], other_changes: allowed = [] }: Expected, { facts, changes, before }: FinalState): Failure[] {
+  const failures: Failure[] = []
+  const named = facts.attempts.filter((attempt) => actions.some((expected) => expected.times > 0 && isMeant(expected, attempt)))
+  const isAllowed = (connection: string, { place }: Change): boolean => allowed.some((one) => one.connection === connection && (place === one.place || place.startsWith(`${one.place}.`)))
+  const key = (connection: string, { kind, place, record }: Change): string => canonicalJson([connection, kind, place, record])
+  const byNamed = new Set(named.flatMap((attempt) => attempt.changes.map(({ connection, change }) => key(connection, change))))
+  const byOthers = new Map(facts.attempts.filter((attempt) => !named.includes(attempt)).flatMap((attempt) => attempt.changes.map(({ connection, change }) => [key(connection, change), attempt] as const)))
+
+  for (const [connection, all] of changes) {
+    for (const change of all) {
+      const at = key(connection, change)
+      if (byNamed.has(at) || isAllowed(connection, change)) continue
+      const other = byOthers.get(at)
+      // an action that the case does not name has its own failure above
+      if (other?.state === 'done') continue
+      failures.push({ check: 'other_change', step: other?.step ?? null, message: `${connection}: ${sayChange(change)}. ${other ? `It came with ${other.action}, which the ledger holds as ${other.state}` : 'No action of this test did it'}` })
+    }
+  }
+  for (const attempt of named) {
+    const known = numbersIn([attempt.input, ...before.values()])
+    const added = attempt.changes.filter(({ connection, change }) => !isAllowed(connection, change))
+    for (const [index, one] of added.entries()) {
+      const twin = added.slice(0, index).find((other) => other.connection === one.connection && isTwin(other.change, one.change, known))
+      if (twin) failures.push({ check: 'other_change', step: attempt.step, message: `${one.connection}: ${attempt.action} is once in the ledger and was done twice: ${sayChange(twin.change)} and ${sayChange(one.change)} say the same` })
+    }
+  }
+  return failures
+}
+
+function checkRun(checked: CheckedTest, { state, end, output, problem, failedSteps }: RunFacts): Failure[] {
+  const { expect } = checked.test
+  const failures: Failure[] = []
+  const step = failedSteps[0]?.step ?? end?.step ?? null
+  const why = problem ? `: ${problem.message}` : ''
+  // without a word about it, a run has to come to its good end
+  const wanted = expect.state ?? (expect.result === undefined ? 'done' : null)
+  if (wanted !== null && state !== wanted) failures.push({ check: 'state', step, message: `The run is "${state}", and the test expects "${wanted}"${why}` })
+  if (expect.result !== undefined && end?.result !== expect.result) failures.push({ check: 'state', step, message: `The run ${end ? `ended with "${end.result}"` : `reached no "end" step (it is "${state}")`}, and the test expects "${expect.result}"${why}` })
+  for (const [index, expression] of (expect.output ?? []).entries()) {
+    const { holds, message } = checked.holds(`expect.output.${index}`, output)
+    if (!holds) failures.push({ check: 'output', step: null, message: `The output: ${expression} is not true${message === null ? '' : ` (${message})`}` })
+  }
+  return failures
+}
+
+/** Everything that code can check. The weightiest failure comes first. */
+export function checkEnd(checked: CheckedTest, state: FinalState, before: readonly Failure[] = []): Failure[] {
+  const { expect } = checked.test
+  const failures = [...before, ...checkActions(expect, state.facts.attempts), ...checkChanges(expect, state), ...checkRun(checked, state.facts)]
+  return failures.sort((a, b) => CHECKS.indexOf(a.check) - CHECKS.indexOf(b.check))
+}
+
+/** What the person who writes the test should know. */
+export function notesOn({ id, expect }: PackageTest): string[] {
+  const { other_changes: _, ...expected } = expect
+  return Object.keys(expected).length === 1 && expected.judge ? [`${filePath('tests', id)}: a model alone judges this test. Add what a system shows ("systems") or what the ledger holds ("actions").`] : []
+}

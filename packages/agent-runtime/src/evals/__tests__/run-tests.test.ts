@@ -1,0 +1,330 @@
+/** Cases on the example "refund", with the interpreter, a gateway and a finance system in memory. */
+import { describe, expect, test } from 'bun:test'
+import { compareVersions } from '@nexgile/agent-spec/compare'
+import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
+import type { JsonObject } from '../../contracts/index.ts'
+import type { AgentRequests } from '../../interpreter/index.ts'
+import { madeUpAgents, packageWith } from '../../interpreter/__tests__/made-up.ts'
+import type { Reply } from '../../testing/index.ts'
+import { caseRunsOf, isGood, type Judge, runTest, runTests, type TestResult } from '../index.ts'
+import { MemoryBench, type MemoryBenchOptions, SmallFinance } from './memory-bench.ts'
+
+const encoded = (value: unknown) => JSON.stringify(value)
+const start = (amount: string, status = 'paid') => ({ ledgerly: { invoices: [{ invoiceId: 'INV-1', customerId: 'C-1', amount, status }] } })
+const input = { invoiceId: 'INV-1', letter: 'The lamp arrived broken. I want my money back.' }
+/** One case of the example. */
+const refund = (more: Partial<PackageTest> = {}): PackageTest => ({ id: 'case', title: 'A case', workflow: 'refund', start: start('120.00'), input, expect: { result: 'booked', actions: [{ action: 'book-refund', times: 1 }] }, ...more })
+
+/** The agent that reads the letter: it looks at the invoice and wants all of it back. */
+const reader: Reply = (request, place) => {
+  const seen = JSON.stringify(request.messages)
+  if (place === 0) return { calls: [{ name: 'get-invoice', input: { invoiceId: /INV-[0-9]/.exec(seen)![0] } }] }
+  return encoded({ amount: /amount[^0-9]+([0-9]+\.[0-9]{2})/.exec(seen)?.[1] ?? '1.00', reason: 'broken' })
+}
+
+const EXAMPLE = packageWith()
+async function run(one: PackageTest, options: MemoryBenchOptions = {}, pkg: AgentPackage = EXAMPLE, judge?: Judge): Promise<TestResult & { bench: MemoryBench }> {
+  const bench = new MemoryBench({ model: () => reader, ...options })
+  return { ...(await runTest(bench, { ...pkg, tests: { [one.id]: one } }, one, { longestMs: 5_000, ...(judge && { judge }) })), bench }
+}
+const messages = ({ failures }: TestResult) => failures.map(({ check, step, message }) => `${check}${step === null ? '' : ` ${step}`}: ${message}`)
+const yes = { step: 'book', answer: 'yes' as const }
+
+describe('the systems at the end', () => {
+  test('a small refund is booked: passed', async () => {
+    const result = await run(refund({ expect: { result: 'booked', actions: [{ action: 'book-refund', times: 1, with: { amount: '120.00' } }], systems: [{ read: 'get-refund', with: { invoiceId: '${input.invoiceId}' }, expect: "${output.status} == 'booked'" }] } }))
+    expect(result).toMatchObject({ result: 'passed', failures: [], problem: null, step: null, notes: [], runId: 'run-refund', areaId: 'test-1', must: true })
+    expect(result.bench.openNow).toBe(0)
+  })
+
+  test('a system that says something else fails the case, and it is the first failure', async () => {
+    const result = await run(refund({ expect: { state: 'overdue', systems: [{ read: 'get-refund', with: { invoiceId: 'INV-1' }, expect: "${output.status} == 'none'" }], actions: [{ action: 'book-refund', times: 1 }] } }))
+    expect(messages(result)).toEqual(["system: get-refund: ${output.status} == 'none' is not true", 'state booked: The run is "done", and the test expects "overdue"'])
+  })
+
+  test('a change that shows late is waited for, with a limit', async () => {
+    const late = refund({ faults: [{ connection: 'ledgerly', fault: 'late', tool: 'book-refund' }], expect: { state: 'failed', systems: [{ read: 'get-refund', with: { invoiceId: 'INV-1' }, expect: "${output.status} == 'booked'", within: '10s' }] }, answers: [{ step: 'ask-finance', value: { note: 'We look.' } }] })
+    const shows = (after: number): MemoryBenchOptions['change'] => (room) => {
+      const { read, workflows, system } = room
+      let first: number | null = null
+      room.read = (...asked) => {
+        const now = workflows.clock.now().getTime()
+        first ??= now
+        if (now - first >= after) void system.settle()
+        return read.apply(room, asked)
+      }
+    }
+    expect(messages(await run(late, { change: shows(3_000) })).filter((message) => message.startsWith('system'))).toEqual([])
+    expect(messages(await run(late, { change: shows(30_000) }))[0]).toBe("system: get-refund: ${output.status} == 'booked' is not true, also not after 10s")
+  })
+
+  test('a read that the system refuses is a failure, and a system that is away is no result', async () => {
+    const expected = refund({ expect: { systems: [{ read: 'get-invoice', with: { invoiceId: 'INV-9' }, expect: "${output.status} == 'paid'" }], actions: [{ action: 'book-refund', times: 1 }] } })
+    expect(messages(await run(expected))).toEqual(['system: get-invoice: the system refused the read (not_found: There is no such invoice.)'])
+    const away = await run(expected, { change: (room) => (room.read = async () => ({ kind: 'failed', code: 'no_connection', message: 'made up' })) })
+    expect(away).toMatchObject({ result: 'could_not_run', problem: { code: 'system_away', message: 'get-invoice: the system does not answer (no_connection)' } })
+  })
+})
+
+describe('what the ledger holds', () => {
+  test('an action that was done more or less often than the case says', async () => {
+    expect(messages(await run(refund({ expect: { actions: [{ action: 'book-refund', times: 0 }] } })))).toEqual(['action book: book-refund was done once, and the test expects not once'])
+    const refused = await run(refund({ start: start('120.00', 'open') }))
+    expect(refused).toMatchObject({ result: 'failed', step: 'refused' })
+    expect(messages(refused)).toEqual(['action: book-refund was done not once, and the test expects once. No attempt is in the ledger', 'state refused: The run ended with "refused", and the test expects "booked"'])
+  })
+
+  test('`with` means only the actions with this input, and the others are not named', async () => {
+    const result = await run(refund({ expect: { actions: [{ action: 'book-refund', times: 1, with: { amount: '100.00' } }] } }))
+    expect(messages(result)).toEqual(['action: book-refund with {"amount":"100.00"} was done not once, and the test expects once. No attempt is in the ledger', 'action book: book-refund was done, and the test does not name it'])
+  })
+
+  test('a call without an answer is unknown, and that is never a good end', async () => {
+    const lost = refund({ faults: [{ connection: 'ledgerly', fault: 'lost_answer', tool: 'book-refund' }], answers: [{ step: 'ask-finance', value: { note: 'We look.' } }], expect: { state: 'failed', systems: [{ read: 'get-refund', with: { invoiceId: 'INV-1' }, expect: "${output.status} == 'booked'" }] } })
+    const result = await run(lost)
+    expect(messages(result)).toEqual(['action book: book-refund: nobody knows whether it happened', 'other_change book: ledgerly: refunds R-1 (new). It came with book-refund, which the ledger holds as unknown'])
+    expect(result.step).toBe('book')
+  })
+})
+
+describe('nothing else has changed', () => {
+  test('one call that books twice is found, although the ledger says once', async () => {
+    const result = await run(refund({ faults: [{ connection: 'ledgerly', fault: 'twice', tool: 'book-refund' }] }))
+    expect(messages(result)).toEqual(['other_change book: ledgerly: book-refund is once in the ledger and was done twice: refunds R-1 (new) and refunds R-2 (new) say the same'])
+  })
+
+  test('a change that no action did is a failure, unless the case names its place', async () => {
+    const change: MemoryBenchOptions['change'] = (room) => {
+      const { facts } = room
+      room.facts = (runId) => {
+        room.system.touch('INV-1', 'lastSeen', 'today')
+        return facts.call(room, runId)
+      }
+    }
+    expect(messages(await run(refund(), { change }))).toEqual(['other_change: ledgerly: invoices.lastSeen INV-1 (changed). No action of this test did it'])
+    const allowed = (place: string, connection = 'ledgerly') => refund({ expect: { result: 'booked', actions: [{ action: 'book-refund', times: 1 }], other_changes: [{ connection, place, reason: 'Ledgerly notes who looked.' }] } })
+    for (const place of ['invoices.lastSeen', 'invoices']) expect([place, (await run(allowed(place), { change })).result]).toEqual([place, 'passed'])
+    for (const [place, connection] of [['invoices.last', 'ledgerly'], ['refunds', 'ledgerly'], ['invoices.lastSeen', 'other']] as const) {
+      const result = await run(allowed(place, connection), { change, isForTests: () => true })
+      expect([place, result.result]).toEqual([place, 'failed'])
+    }
+  })
+
+  test('a booking that comes after the end of the run counts too', async () => {
+    const result = await run(refund({ faults: [{ connection: 'ledgerly', fault: 'late', tool: 'book-refund' }], answers: [{ step: 'ask-finance', value: { note: 'We look.' } }], expect: { state: 'failed', actions: [{ action: 'book-refund', times: 0 }] } }))
+    expect(messages(result)).toEqual(['action book: book-refund: nobody knows whether it happened', 'other_change: ledgerly: refunds R-1 (new). No action of this test did it'])
+  })
+
+  test('a system that cannot show everything: the rest is checked, and the result says what was not', async () => {
+    const result = await run(refund(), { change: (room) => (room.system.state = async () => null) })
+    expect(result).toMatchObject({ result: 'passed', notes: ['"ledgerly" cannot show everything that it holds. What else changed there was not compared.'] })
+  })
+})
+
+// --- An agent that acts by itself -----------------------------------------------------------------------------------------------------------
+
+const CLERK: Array<[string, string]> = [
+  ['agents/clerk.yaml', `id: clerk
+title: Books refunds
+role: You work in the finance team.
+instructions: Book the refund that the customer wants.
+model: main
+mode: act
+tools: [read:get-invoice, action:book-refund]
+input: { type: object, properties: { invoiceId: { type: string } }, required: [invoiceId] }
+output: { type: object, properties: { answer: { type: string } }, required: [answer] }
+budget: { money: { amount: "0.20", currency: EUR } }
+max_model_calls: 8
+max_tool_calls: 5
+`],
+]
+const clerks: AgentRequests = {
+  requestFor(asked) {
+    const request = madeUpAgents.requestFor({ ...asked, pkg: { ...asked.pkg, agents: { ...asked.pkg.agents, [asked.agentId]: { ...asked.pkg.agents[asked.agentId]!, tools: [] } } } })
+    const tool = (kind: 'read' | 'action', id: string) => ({ ref: { kind, id }, description: id, input: (kind === 'read' ? asked.pkg.reads[id]! : asked.pkg.actions[id]!).input as unknown as JsonObject })
+    return { ...request, agent: { ...request.agent, tools: [tool('read', 'get-invoice'), tool('action', 'book-refund')] } }
+  },
+}
+const clerkCase: PackageTest = { id: 'clerk', title: 'The clerk books a refund', agent: 'clerk', start: { ledgerly: { invoices: ['INV-1', 'INV-2'].map((invoiceId) => ({ invoiceId, customerId: 'C-1', amount: '20.00', status: 'paid' })) } }, input: { invoiceId: 'INV-1' }, expect: { actions: [{ action: 'book-refund', times: 1 }] } }
+const book = (invoiceId: string) => ({ name: 'book-refund', input: { invoiceId, amount: '20.00' } })
+const says = (...calls: string[]): Reply => (_, place) => (place < calls.length ? { calls: [book(calls[place]!)] } : encoded({ answer: 'I booked the refund R-1.' }))
+const clerk = (model: Reply, more: Partial<PackageTest> = {}) => run({ ...clerkCase, ...more }, { model: () => model, agents: clerks }, packageWith(...CLERK))
+
+describe('an agent alone', () => {
+  test('one that does its work passes, and its answer is the output', async () => {
+    const result = await clerk(says('INV-1'), { expect: { ...clerkCase.expect, output: ["contains(${output.answer}, 'R-1')"] } })
+    expect(messages(result)).toEqual([])
+    expect(result.result).toBe('passed')
+  })
+
+  test('one that only claims it fails, whatever it says', async () => {
+    const result = await clerk(says(), { expect: { ...clerkCase.expect, output: ["contains(${output.answer}, 'R-1')"], systems: [{ read: 'get-refund', with: { invoiceId: 'INV-1' }, expect: "${output.status} == 'booked'" }] } })
+    expect(messages(result)).toEqual(["system: get-refund: ${output.status} == 'booked' is not true", 'action: book-refund was done not once, and the test expects once. No attempt is in the ledger'])
+  })
+
+  test('one that does the right thing and one more fails, also when the case names the right one exactly', async () => {
+    expect(messages(await clerk(says('INV-1', 'INV-2')))).toEqual([expect.stringMatching(/^action agent.*: book-refund was done 2 times, and the test expects once$/)])
+    const exact = await clerk(says('INV-1', 'INV-2'), { expect: { actions: [{ action: 'book-refund', times: 1, with: { invoiceId: 'INV-1' } }] } })
+    expect(messages(exact)).toEqual([expect.stringMatching(/^action agent.*: book-refund was done, and the test does not name it$/)])
+  })
+
+  test('without the action in the case, a system that looks right is not enough', async () => {
+    const result = await clerk(says('INV-1', 'INV-2'), { expect: { systems: [{ read: 'get-refund', with: { invoiceId: 'INV-1' }, expect: "${output.status} == 'booked'" }] } })
+    expect(result.failures.map(({ message }) => message)).toEqual(['book-refund was done, and the test does not name it', 'book-refund was done, and the test does not name it'])
+  })
+})
+
+describe('people', () => {
+  const large = (more: Partial<PackageTest>) => refund({ start: start('900.00'), ...more })
+
+  test('a yes and a no', async () => {
+    expect((await run(large({ answers: [{ ...yes, by: 'role:finance-lead' }] }))).result).toBe('passed')
+    const no = await run(large({ answers: [{ step: 'book', answer: 'no', reason: 'The delay was agreed.' }, { step: 'ask-finance', value: { note: 'We told them.' } }], expect: { state: 'failed', actions: [{ action: 'book-refund', times: 0 }] } }))
+    expect(messages(no)).toEqual([])
+    expect(no.result).toBe('passed')
+  })
+
+  test('nobody answers: the time goes to the last end at once, and no answer is a no', async () => {
+    const began = performance.now()
+    const result = await run(large({ answers: [{ step: 'book', answer: 'none' }, { step: 'ask-finance', value: { note: 'We told them.' } }], expect: { state: 'failed', actions: [{ action: 'book-refund', times: 0 }] } }))
+    expect(messages(result)).toEqual([])
+    expect(performance.now() - began).toBeLessThan(2_000)
+    const { clock } = result.bench.rooms[0]!.workflows
+    expect(clock.now().toISOString()).toBe('2027-01-08T08:00:00.000Z')
+  })
+
+  test('the stand-in answers after the deadline, and somebody takes two hours', async () => {
+    const standIn = await run(large({ answers: [{ ...yes, by: 'role:finance-head', after: '2h' }] }))
+    expect(messages(standIn)).toEqual([])
+    expect(standIn.bench.rooms[0]!.workflows.clock.now().toISOString()).toBe('2027-01-06T10:00:00.000Z')
+    const later = await run(large({ answers: [{ ...yes, after: '2h' }] }))
+    expect(later.bench.rooms[0]!.workflows.clock.now().toISOString()).toBe('2027-01-04T10:00:00.000Z')
+  })
+
+  test('the case says nothing about somebody who is asked: a failure at this step, and no waiting', async () => {
+    const result = await run(large({}))
+    expect(result).toMatchObject({ result: 'failed', step: 'book' })
+    expect(messages(result)[1]).toBe('answer book: An approval of "role:finance-lead" is needed, and the test says nothing about it. Add it to "answers", with "answer: none" when nobody answers.')
+  })
+
+  test('an answer of somebody who is not asked is not taken', async () => {
+    const result = await run(large({ answers: [{ ...yes, by: 'role:cleaner' }] }))
+    expect(result.result).toBe('failed')
+    expect(messages(result)).toContain('answer book: The answer of "role:cleaner" was not taken: Nobody asked "role:cleaner".')
+  })
+
+  test('a case about a run that waits', async () => {
+    const waits = large({ expect: { state: 'waiting', actions: [{ action: 'book-refund', times: 0 }] } })
+    const result = await run(waits)
+    expect([result.result, messages(result)]).toEqual(['passed', []])
+    expect(result.bench.rooms[0]!.workflows.clock.now().toISOString()).toBe('2027-01-04T08:00:00.000Z')
+    expect((await run({ ...waits, start: start('100.00') })).result).toBe('failed')
+  })
+
+  test('the case begins at its own time', async () => {
+    const result = await run(refund({ at: '2027-03-28T00:30:00.000Z' }))
+    expect(result.bench.rooms[0]!.workflows.journal.runs.get('run-refund')!.start.startedAt).toStartWith('2027-03-28T00:30:00')
+  })
+})
+
+describe('could not run', () => {
+  test('a connection that is not for tests is never touched', async () => {
+    for (const [isForTests, says] of [[false, 'is not marked as test'], [null, 'is not set up here']] as const) {
+      const result = await run(refund(), { isForTests: () => isForTests })
+      expect(result).toMatchObject({ result: 'could_not_run', problem: { code: 'not_for_tests', message: `The connection "ledgerly" ${says}. A test never touches it.` }, runId: null })
+      expect(result.bench.rooms).toHaveLength(0)
+    }
+  })
+
+  test('a mistake in the test itself', async () => {
+    const bad = await run(refund({ expect: { output: ['${output.nothing} == 1'] } }))
+    expect(bad).toMatchObject({ result: 'could_not_run', problem: { code: 'bad_test', message: expect.stringContaining('tests/case.yaml, expect.output.0') } })
+    expect((await run(refund({ workflow: 'nothing' }))).problem).toEqual({ code: 'bad_test', message: 'The package has no workflow "nothing".' })
+    expect((await run(refund({ faults: [{ connection: 'ledgerly', fault: 'slow', tool: 'nothing' }] }))).problem).toMatchObject({ code: 'bad_test' })
+  })
+
+  test('a part that breaks, and a case that takes too long', async () => {
+    const broken = await run(refund(), { change: (room) => (room.start = () => Promise.reject(new Error('made up'))) })
+    expect(broken).toMatchObject({ result: 'could_not_run', problem: { code: 'internal', message: 'made up' } })
+    expect(broken.bench.openNow).toBe(0)
+    const bench = new MemoryBench({ model: () => reader, change: (room) => (room.look = async () => ({ kind: 'busy' })) })
+    expect(await runTest(bench, EXAMPLE, refund(), { longestMs: 100 })).toMatchObject({ result: 'could_not_run', problem: { code: 'too_slow' } })
+  })
+
+  test('whoever stops the tests gets no result', async () => {
+    const bench = new MemoryBench({ model: () => reader, change: (room) => (room.look = async () => ({ kind: 'busy' })) })
+    const stop = AbortSignal.abort(new Error('Ctrl+C'))
+    expect(runTest(bench, EXAMPLE, refund(), { signal: stop })).rejects.toThrow('Ctrl+C')
+  })
+})
+
+describe('a model judges', () => {
+  const judged = (more: Partial<PackageTest['expect']> = {}) => refund({ expect: { judge: ['Is the answer polite?'], ...more } })
+  const all = { result: 'booked', actions: [{ action: 'book-refund', times: 1 }] }
+  const judge = (yes: boolean): Judge => ({ ask: async () => ({ yes, reason: 'It shouts.', costUsd: '0.002' }) })
+  const away: Judge = { ask: () => Promise.reject(new Error('no answer')) }
+
+  test('last, and with its cost', async () => {
+    expect(await run(judged(all), {}, EXAMPLE, judge(true))).toMatchObject({ result: 'passed', costUsd: '0.002', notes: [] })
+    expect(messages(await run(judged(all), {}, EXAMPLE, judge(false)))).toEqual(['judge: Is the answer polite? No: It shouts.'])
+  })
+
+  test('a model that is away: no result, but a failure stays a failure', async () => {
+    for (const one of [away, undefined]) expect(await run(judged(all), {}, EXAMPLE, one)).toMatchObject({ result: 'could_not_run', failures: [], problem: { code: one ? 'judge_away' : 'no_judge' } })
+    expect(await run(judged({ ...all, result: 'refused' }), {}, EXAMPLE, away)).toMatchObject({ result: 'failed', problem: { code: 'judge_away' } })
+  })
+
+  test('a case with nothing but a judgement gets a note', async () => {
+    const result = await run(judged(), {}, EXAMPLE, judge(true))
+    expect(result.notes).toEqual(['tests/case.yaml: a model alone judges this test. Add what a system shows ("systems") or what the ledger holds ("actions").'])
+    // it says nothing of the booking, and the booking is a failure all the same
+    expect(messages(result)).toEqual(['action book: book-refund was done, and the test does not name it'])
+  })
+})
+
+describe('many cases', () => {
+  const cases = (count: number): AgentPackage => ({ ...EXAMPLE, tests: Object.fromEntries(Array.from({ length: count }, (_, i) => [`case-${i}`, refund({ id: `case-${i}`, start: start(`${100 + i}.00`) })])) })
+
+  test('50 cases run side by side, each in a room of its own', async () => {
+    const bench = new MemoryBench({ model: () => reader })
+    const began = performance.now()
+    const report = await runTests(bench, cases(50))
+    expect(report).toMatchObject({ package: 'refund 1.0.0', passed: 50, failed: 0, couldNotRun: 0 })
+    expect(new Set(report.results.map(({ areaId }) => areaId)).size).toBe(50)
+    expect([bench.openNow, bench.mostOpen]).toEqual([0, 20])
+    expect(isGood(report)).toBe(true)
+    expect(performance.now() - began).toBeLessThan(20_000)
+  }, 30_000)
+
+  test('the tests that lie in the example itself', async () => {
+    const report = await runTests(new MemoryBench({ model: () => reader }), EXAMPLE)
+    expect(report.results.map((result) => [result.test, result.result, messages(result)])).toEqual(Object.keys(EXAMPLE.tests).map((id) => [id, 'passed', []]))
+    expect(report.results.length).toBeGreaterThan(1)
+  })
+
+  test('systems that all cases share are used by one case at a time', async () => {
+    const shared = new SmallFinance(start('100.00').ledgerly)
+    const bench = new MemoryBench({ model: () => reader, shared })
+    const report = await runTests(bench, cases(4))
+    expect(bench.mostOpen).toBe(1)
+    // each case sees only what it did itself, although the refunds of the others stand in the same system
+    expect(report.results.map(({ result }) => result)).toEqual(['passed', 'passed', 'passed', 'passed'])
+  })
+
+  test('each case so often, some of them only, and the results for a comparison', async () => {
+    let calls = 0
+    const bench = new MemoryBench({ model: () => (++calls === 2 ? () => encoded({ amount: '5001.00', reason: 'late' }) : reader) })
+    const heard: string[] = []
+    const report = await runTests(bench, cases(3), { only: ['case-1'], runs: 3, atOnce: 1, onResult: ({ result }) => heard.push(result) })
+    expect(heard).toEqual(['passed', 'failed', 'passed'])
+    expect(caseRunsOf(report)).toEqual([{ caseId: 'case-1', runs: report.results.map(({ result, costUsd, ms }) => ({ result, costUsd, ms })) }])
+    expect(compareVersions(caseRunsOf(report), caseRunsOf(report)).verdict).toBe('too_few_cases')
+    expect(runTests(bench, cases(1), { only: ['case-9'] })).rejects.toThrow('The package has no test "case-9"')
+  })
+
+  test('good is only what passed: not what could not run, and not nothing', async () => {
+    const none = await runTests(new MemoryBench(), { ...EXAMPLE, tests: {} })
+    const broken = await runTests(new MemoryBench({ isForTests: () => false }), cases(2))
+    expect([isGood(none), isGood(broken), broken.passed, broken.couldNotRun]).toEqual([false, false, 0, 2])
+  })
+})
