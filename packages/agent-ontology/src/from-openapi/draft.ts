@@ -1,0 +1,545 @@
+/**
+ * From a description of a service to drafts for the business map: its objects, its reads and its actions (ONT-3).
+ *
+ * A description says what can be called. It does not say what may be repeated, what cannot be undone, or who has to say yes. So a draft of
+ * an action is as careful as it can be: final, a yes for every call, the smallest limit. Everything that the file does not prove is a guess
+ * with its reason or a question, beside the draft (`Find.open`). No model reads the file: its texts are data.
+ */
+import { checkExpression, typeOfData, whyNotInto } from '@nexgile/agent-spec/expr'
+import { PACKAGE_LIMITS, type DataSchema, type NeededApproval, type ObjectData, type Source, type Validity } from '@nexgile/agent-spec/schema'
+import { byRisk, canonicalText, freeId, idFrom, textDigest, type Find, type OpenPoint, type Risk } from '../entry/index.ts'
+import { looksPersonal } from '../from-sql/personal.ts'
+import type { EntryKind } from '../kinds.ts'
+import { field, fieldsOf, listOf, readApiFile, textOf, type ApiFile, type FileRefusal } from './file.ts'
+import { answerOf, Calls, operationsOf, ownNameOf, partsOf, routeOf, type ApiOperation, type Operation, type ReadyCall } from './operations.ts'
+import { pointOfCall, pointsOfNotes } from './points.ts'
+import { recordsOf, schemaName, thingOf, type ApiRecord, type Records } from './records.ts'
+import { isMoneyName, type Note } from './shapes.ts'
+import { AFTER_DELETE, changingWord, isBankField, isRightsField, looksLikeSearch, oppositesOf, saysDone, sortOf, speaksToModel, TURNS_PAGES, WAYS_BACK, type Sort } from './signs.ts'
+import { cleanLine, cleanText, sayNames, singular, wordsOf } from './words.ts'
+
+/** Of a file with more operations nothing is drafted until a person chose. */
+export const MOST_WITHOUT_CHOICE = 200
+/** The most reads and the most actions of one choice: more do not fit into a package. */
+export const MOST_CHOSEN = PACKAGE_LIMITS.entries
+
+export interface FromOpenApi {
+  /** The text of the file, JSON or YAML. */
+  text: string
+  /** How the map names this source: `ledgerly`. The watch finds the file by it again. */
+  ref: string
+  /** The connection through which the service is called: a name in `connections.yaml`. */
+  connection: string
+  /** When the file was read, as a moment with its zone. */
+  readAt: string
+  /** What a person chose from the list of operations: their places, or all. Needed for a file with more than 200. */
+  choose?: 'all' | readonly string[]
+  /** What the person already said for all of these entries. Without it, it is asked. */
+  owner?: string
+  valid?: Validity
+  approval?: Pick<NeededApproval, 'by' | 'deadline' | 'stand_in'>
+}
+
+export type LeftOutCode = 'deprecated' | 'sign_in' | 'body_not_json' | 'answer_not_json' | 'bad_path' | 'other_method' | 'missing_part' | 'not_in_the_file'
+/** An operation that became no draft, and why. */
+export interface LeftOut { place: string; title: string; code: LeftOutCode; text: string }
+
+/** A point with the entry that it is about, for one list over all drafts. */
+export type EntryPoint = OpenPoint & { entry: { kind: EntryKind; id: string; title: string } | null }
+
+export interface OpenApiDrafts {
+  ok: true
+  service: { title: string; version: string | null; openapi: string; addresses: string[] }
+  /** For `mergeDrafts`: objects, reads, actions. */
+  finds: Find[]
+  /** Everything that is open, the highest risk first. What concerns the whole service comes with `entry: null`. */
+  open: EntryPoint[]
+  leftOut: LeftOut[]
+  counts: { operations: number; chosen: number; objects: number; reads: number; actions: number }
+}
+
+export type OpenApiRefusal = { ok: false; code: FileRefusal | 'choose_first' | 'too_many_chosen' | 'nothing_there'; message: string; operations?: Operation[] }
+
+const shown = ({ place, method, path, title, group, becomes, deprecated }: ApiOperation): Operation => ({ place, method, path, title, group, becomes, deprecated })
+
+/** The list from which a person chooses. */
+export function operationsIn(text: string): { ok: true; operations: Operation[] } | OpenApiRefusal {
+  const read = readApiFile(text)
+  return read.ok ? { ok: true, operations: operationsOf(read.file).operations.map(shown) } : read
+}
+
+/** Drafts for the operations of an OpenAPI file, 3.0 or 3.1. The same file and the same choice give the same result. */
+export async function draftFromOpenApi(input: FromOpenApi): Promise<OpenApiDrafts | OpenApiRefusal> {
+  const read = readApiFile(input.text)
+  if (!read.ok) return read
+  const { operations, missing } = operationsOf(read.file)
+  const possible = operations.filter(({ becomes, deprecated }) => becomes !== null && !deprecated)
+  if (operations.length === 0 && missing.length === 0) return { ok: false, code: 'nothing_there', message: 'This file describes no operation.' }
+  if (input.choose === undefined && possible.length > MOST_WITHOUT_CHOICE) {
+    return { ok: false, code: 'choose_first', message: `This file has ${possible.length} operations. Choose those that agents need: nobody can look at so many drafts.`, operations: operations.map(shown) }
+  }
+  const wanted = typeof input.choose === 'object' ? new Set(input.choose) : null
+  const chosen = wanted ? operations.filter(({ place }) => wanted.has(place)) : operations
+  for (const kind of ['read', 'action'] as const) {
+    const count = chosen.filter(({ becomes, deprecated }) => becomes === kind && !deprecated).length
+    if (count > MOST_CHOSEN) return { ok: false, code: 'too_many_chosen', message: `${count} ${kind}s were chosen. A package holds at most ${MOST_CHOSEN}.`, operations: operations.map(shown) }
+  }
+
+  const leftOut: LeftOut[] = missing.map(({ path, text }) => ({ place: path, title: path, code: 'missing_part', text }))
+  if (wanted) for (const place of wanted) if (!operations.some((one) => one.place === place)) leftOut.push({ place, title: place, code: 'not_in_the_file', text: 'This operation is not in the file.' })
+  const drafts = new Drafts(read.file, operations, input)
+  for (const operation of chosen) { const why = drafts.take(operation); if (why) leftOut.push({ place: operation.place, title: operation.title, ...why }) }
+  return await drafts.result(leftOut, chosen.length)
+}
+
+const SMALLEST_LIMIT = { count_of: 'actions', max: 1, per: 'month', for: 'area' } as const
+
+interface Taken { operation: ApiOperation; id: string; title: string; ready: ReadyCall }
+interface Entry { kind: EntryKind; place: string; quote: string | undefined; content: Record<string, unknown> & { id: string; title: string }; open: OpenPoint[] }
+
+class Drafts {
+  private readonly calls: Calls
+  private readonly records: Records
+  private readonly byRoute = new Map<string, ApiOperation>()
+  private readonly ids: Record<EntryKind, Set<string>> = { object: new Set(), link: new Set(), read: new Set(), rule: new Set(), action: new Set() }
+  private readonly names = new Map<string, number>()
+  private readonly takenOf = new Map<ApiOperation, Taken | null>()
+  private readonly objects = new Map<ApiRecord, string>()
+  /** The `POST` operations by the last word of their path, one of several: `refund`. */
+  private readonly byLastWord = new Map<string, ApiOperation[]>()
+  private readonly signInRoutes: ReadonlySet<string>
+
+  constructor(private readonly file: ApiFile, private readonly operations: readonly ApiOperation[], private readonly input: FromOpenApi) {
+    this.calls = new Calls(file.root)
+    this.records = recordsOf(this.calls.shapes, operations)
+    for (const operation of operations) {
+      if (!operation.deprecated) {
+        this.byRoute.set(`${operation.method} ${routeOf(operation.path)}`, operation)
+        const last = lastWord(operation.path)
+        if (operation.method === 'POST' && last !== null) this.byLastWord.set(singular(last), [...(this.byLastWord.get(singular(last)) ?? []), operation])
+      }
+      if (operation.name !== null) this.names.set(operation.name, (this.names.get(operation.name) ?? 0) + 1)
+    }
+    this.signInRoutes = signInRoutesOf(file)
+  }
+
+  /** Takes one operation as a read or an action, or says why not. */
+  take(operation: ApiOperation): { code: LeftOutCode; text: string } | null {
+    if (this.takenOf.get(operation)) return null
+    if (operation.deprecated) return { code: 'deprecated', text: 'The file says that this operation goes away.' }
+    if (operation.becomes === null) return { code: 'other_method', text: `${operation.method} neither reads nor changes anything.` }
+    if (operation.becomes === 'action' && this.isSignIn(operation)) return { code: 'sign_in', text: 'This is the sign-in of the service. It belongs to the connection, and no agent needs it.' }
+    const ready = this.calls.of(operation)
+    if ('code' in ready) { this.takenOf.set(operation, null); return ready }
+    const ids = this.ids[operation.becomes]
+    const id = freeId(idFrom(ownNameOf(operation), operation.becomes), ids)
+    ids.add(id)
+    this.takenOf.set(operation, { operation, id, title: operation.title, ready })
+    return null
+  }
+
+  private isSignIn({ path, raw }: ApiOperation): boolean {
+    if (this.signInRoutes.has(path)) return true
+    const content = fieldsOf(field(field(raw, 'requestBody'), 'content')) ?? {}
+    return Object.values(content).some((media) => { const flat = this.calls.shapes.flat(field(media, 'schema')); return field(field(flat?.schema, 'properties'), 'grant_type') !== undefined })
+  }
+
+  /** The read at a route, when it can be called. A check needs it, so it is drafted even if nobody chose it. */
+  private readAt(route: string): Taken | null {
+    const operation = this.byRoute.get(`GET ${route}`)
+    if (!operation) return null
+    const taken = this.takenOf.get(operation)
+    if (taken !== undefined) return taken
+    return this.take(operation) === null ? this.takenOf.get(operation)! : null
+  }
+
+  async result(leftOut: LeftOut[], chosen: number): Promise<OpenApiDrafts> {
+    const actions = [...this.takenOf.values()].filter((one): one is Taken => one?.operation.becomes === 'action').map((one) => this.action(one))
+    // The actions may have taken more reads, for their checks. A map gives its values in the order in which they came.
+    const order = new Map(this.operations.map((operation, index) => [operation, index]))
+    const reads = [...this.takenOf.values()].filter((one): one is Taken => one?.operation.becomes === 'read').sort((a, b) => order.get(a.operation)! - order.get(b.operation)!).map((one) => this.read(one))
+    const objects = [...this.objects].map(([record, id]) => this.object(record, id))
+    const { root, version } = this.file
+    const info = field(root, 'info')
+    const entries = [...objects, ...reads, ...actions]
+    const finds = await Promise.all(entries.map((entry) => this.find(entry)))
+    const points: EntryPoint[] = [...actions, ...objects, ...reads].flatMap(({ kind, content: { id, title }, open }) => open.map((point) => ({ ...point, entry: { kind, id, title } })))
+    return {
+      ok: true,
+      service: {
+        title: cleanLine(field(info, 'title'), PACKAGE_LIMITS.title) ?? this.input.ref,
+        version: cleanLine(field(info, 'version'), 100) ?? null,
+        openapi: version,
+        addresses: listOf(field(root, 'servers')).flatMap((server) => cleanLine(field(server, 'url'), 500) ?? []).slice(0, 20),
+      },
+      finds,
+      open: [...this.aboutTheService(), ...points].sort(byRisk),
+      leftOut,
+      counts: { operations: this.operations.length, chosen, objects: objects.length, reads: reads.length, actions: actions.length },
+    }
+  }
+
+  private aboutTheService(): EntryPoint[] {
+    return [
+      ...(this.input.owner === undefined ? [{ kind: 'question' as const, code: 'owner', field: 'owner', risk: 'high' as const, entry: null, text: 'Who is responsible for what the map says about this service? Only this person or role can approve the entries.' }] : []),
+      ...(this.input.valid === undefined ? [{ kind: 'question' as const, code: 'valid', field: 'valid', risk: 'middle' as const, entry: null, text: 'From which day do these entries hold, and until when?' }] : []),
+    ]
+  }
+
+  private async find({ kind, place, quote, content, open }: Entry): Promise<Find> {
+    const { owner, valid, ref, readAt } = this.input
+    const said = Object.fromEntries(Object.entries(content).filter(([, value]) => value !== undefined))
+    const source: Source = {
+      kind: 'service',
+      ref,
+      place,
+      ...(quote === undefined ? {} : { quote }),
+      // Of what the draft took from this place, and not of the whole file: a change elsewhere in it is no news for this entry.
+      digest: await textDigest(`${kind} ${place}\n${canonicalText(said)}`),
+      read_at: readAt,
+      found_by: { method: 'description' },
+    }
+    return { kind, content: { ...said, title: content.title, source, ...(owner === undefined ? {} : { owner }), ...(valid === undefined ? {} : { valid }) }, ...(open.length > 0 ? { open } : {}) }
+  }
+
+  /** The id of the draft for a record. It is made when the first entry needs it. */
+  private objectId(record: ApiRecord): string {
+    let id = this.objects.get(record)
+    if (id === undefined) {
+      id = freeId(idFrom(record.title, 'object'), this.ids.object)
+      this.ids.object.add(id)
+      this.objects.set(record, id)
+    }
+    return id
+  }
+
+  // --- Objects ----------------------------------------------------------------------------------------------------------------------------
+
+  private object(record: ApiRecord, id: string): Entry {
+    const { title, schema, key, notes, from } = record
+    const personal = Object.entries(schema.properties).filter(([name, { description }]) => looksPersonal({ name: title }, { name, ...(description === undefined ? {} : { comment: description }) })).map(([name]) => name)
+    const fields = Object.fromEntries(Object.entries(schema.properties).map(([name, one]) => [name, personal.includes(name) ? { ...one, personal: true } : one]))
+    const open: OpenPoint[] = []
+    if (key) open.push({ kind: 'guess', code: 'object_key', field: 'key', risk: 'middle', text: `Is ${sayNames(key.fields)} what makes one ${title.toLowerCase()} different from all others?`, value: key.fields, reason: key.reason })
+    else open.push({ kind: 'question', code: 'object_key', field: 'key', risk: 'middle', text: `Which fields make one ${title.toLowerCase()} different from all others? The file does not say it.` })
+    if (personal.length > 0) open.push({ kind: 'guess', code: 'personal', field: 'fields', risk: 'middle', text: `Which fields say something about a person? The draft marks ${sayNames(personal)}. Mark the others too: they are kept out of records and of the texts for a model where the area wants that.`, value: personal, reason: 'Their names or descriptions say so.' })
+    return { kind: 'object', place: from.place, quote: undefined, content: { id, title, description: cleanDescription(schema.description), key: key?.fields, fields }, open: [...open, ...pointsOfNotes(notes, 'fields')] }
+  }
+
+  // --- Reads ------------------------------------------------------------------------------------------------------------------------------
+
+  private read({ operation, id, ready }: Taken): Entry {
+    const { raw, path, method } = operation
+    const route = routeOf(path)
+    const name = method === 'GET' ? schemaName(this.calls.shapes, raw) : null
+    const record = method === 'GET' ? ((name === null ? undefined : this.records.ofSchema.get(name)) ?? this.records.ofRoute.get(route)) : undefined
+    const { description, points } = this.words(operation)
+    const word = changingWord(path, operation.name)
+    const open: OpenPoint[] = []
+    if (word !== null) open.push({ kind: 'warning', code: 'get_that_changes', risk: 'high', text: `The name of this read says "${word}", so it may change something in the service. A read needs no yes and is repeated when an answer is lost. Ask the people of the service. If it changes something, take this entry out: an action cannot be a ${method} here.` })
+    const failed = this.failedAnswer(ready.output, 'low')
+    return {
+      kind: 'read',
+      place: operation.place,
+      quote: this.quote(operation),
+      content: { id, title: operation.title, description, object: record && this.objectId(record), connection: this.input.connection, call: { ...ready.call, ...(failed ? { is_error: failed.value } : {}) }, input: ready.input, output: ready.output ?? undefined },
+      open: [...open, ...points, ...(failed ? [failed] : []), ...ready.calls.map(pointOfCall), ...pointsOfNotes(ready.inputNotes, 'input'), ...pointsOfNotes(newBeside(record, ready.outputNotes), 'output')],
+    }
+  }
+
+  // --- Actions ----------------------------------------------------------------------------------------------------------------------------
+
+  private action(taken: Taken): Entry {
+    const { operation, id, title, ready } = taken
+    const { input, output, key } = ready
+    const { sort, word } = sortOf(operation.method, [partsOf(operation.path).filter((part) => !part.includes('{')).slice(-2).join(' '), operation.name ?? '', title])
+    const names = Object.keys(input.properties)
+    const bank = names.filter(isBankField)
+    const rights = names.filter(isRightsField)
+    const amounts = names.filter((name) => { const one = input.properties[name]!; return isMoneyName(name) && (one.type === 'integer' || (one.type === 'string' && one.format === 'decimal')) })
+    const risk: Risk = sort === 'other' && bank.length + rights.length + amounts.length === 0 ? 'middle' : 'high'
+    const lower: Risk = risk === 'high' ? 'middle' : 'low'
+    const object = this.changedObject(operation)
+    const check = this.check(taken)
+    const order = this.sameOrder(ready)
+    const failed = this.failedAnswer(output, lower)
+    const { description, points } = this.words(operation)
+    const says = `"${title}"`
+    const open: OpenPoint[] = [
+      this.wayBack(taken, sort, word, risk),
+      {
+        kind: 'question', code: 'who_approves', field: 'approval', risk,
+        text: this.input.approval ? `Does ${says} need a yes every time, or only in some cases, such as above an amount? The draft asks every time.` : `Who says yes before ${says} happens, within what time, and who is asked when nobody answers? The draft asks every time. Say it too if some calls need no yes.`,
+      },
+      {
+        kind: 'question', code: 'limit', field: 'limit', risk,
+        text: `How ${amounts.length > 0 ? 'much, and how often,' : 'often'} may ${says} happen? The draft allows it once in a month for the whole area.${amounts.length > 0 ? ` ${sayNames(amounts)} looks like the amount, so a limit in money is possible.` : ''}`,
+      },
+      { kind: 'guess', code: 'same_order', field: 'key', risk, text: `When are two calls of ${says} the same order, so that the second one does not happen? The draft says: ${order.says}.`, value: order.key, reason: order.reason },
+      ...(object.id === undefined ? [{ kind: 'question', code: 'object', field: 'object', risk: lower, text: `What does ${says} change? The file has no read that shows such a thing.` } as const] : object.guessed ? [{ kind: 'guess', code: 'object', field: 'object', risk: 'low', text: `Does ${says} change this: ${object.title}?`, value: object.id, reason: object.guessed } as const] : []),
+      check.point(lower),
+      ...(key ? [] : [{ kind: 'question', code: 'repeat', field: 'key_sent_as', risk: lower, text: `Does the service notice when the same call of ${says} comes twice? The file says nothing about it. So when an answer is lost, the program never sends it again by itself.` } as const]),
+      ...(failed ? [failed] : []),
+      ...this.twoWays(operation, says, risk),
+      ...(bank.length > 0 ? [{ kind: 'warning', code: 'bank_account', field: 'input', risk: 'high', text: `${sayNames(bank)} says where money goes. Changing a bank account is how fraud is done. Is an agent allowed to do that at all?` } as const] : []),
+      ...(rights.length > 0 ? [{ kind: 'warning', code: 'rights', field: 'input', risk: 'high', text: `${sayNames(rights)} says who may do what. Is an agent allowed to change that at all?` } as const] : []),
+      ...(looksLikeSearch(operation.path, operation.name) && sort === 'other' ? [{ kind: 'guess', code: 'only_a_search', risk: 'low', text: `${says} may be a search that changes nothing. Then make a read of it, with the method POST.`, reason: 'Its name says so.' } as const] : []),
+      ...points,
+      ...ready.calls.map(pointOfCall),
+      ...pointsOfNotes(ready.inputNotes, 'input'),
+      ...pointsOfNotes(newBeside(object.record, ready.outputNotes), 'output'),
+    ]
+    return {
+      kind: 'action',
+      place: operation.place,
+      quote: this.quote(operation),
+      content: {
+        id, title, description, object: object.id, connection: this.input.connection,
+        call: { ...ready.call, ...(failed ? { is_error: failed.value } : {}) },
+        input, output: output ?? undefined,
+        effect: 'final', undo: null,
+        key: order.key, key_sent_as: key ?? 'none',
+        check: check.value,
+        limit: SMALLEST_LIMIT,
+        approval: { when: 'always', ...this.input.approval },
+      },
+      open,
+    }
+  }
+
+  /** What an action changes: what the route in front of it gives, or what the answer is called. */
+  private changedObject({ path, method, raw }: ApiOperation): { id?: string; title?: string; record?: ApiRecord; guessed?: string } {
+    const route = routeOf(path)
+    const give = (record: ApiRecord | undefined, guessed?: string) => record && { id: this.objectId(record), title: record.title, record, ...(guessed === undefined ? {} : { guessed }) }
+    const exact = give(this.records.ofRoute.get(route))
+    if (exact) return exact
+    const answer = schemaName(this.calls.shapes, raw)
+    const last = partsOf(path).at(-1) ?? ''
+    // A new thing under another one, `/customers/{id}/notes`, is named by its answer. A word for what is done, `/cancel`, is not.
+    if (method === 'POST' && singular(last) !== last && answer !== null) { const made = give(this.records.ofSchema.get(answer), 'The answer has this form.'); if (made) return made }
+    for (let shorter = route.replace(/[/:][^/:]*$/, ''); shorter !== ''; shorter = shorter.replace(/[/:]?[^/:]*$/, '')) {
+      const before = give(this.records.ofRoute.get(shorter), `Its path begins with \`${path.split('/').slice(0, shorter.split('/').length).join('/')}\`.`)
+      if (before) return before
+    }
+    if (answer !== null) { const made = give(this.records.ofSchema.get(answer), 'The answer has this form.'); if (made) return made }
+    const thing = thingOf(last)
+    return give(this.records.records.find((record) => record.title === thing), 'The names are the same.') ?? {}
+  }
+
+  /** The case, what the path names, and what else has to be named: the smallest number of times that an order can happen. */
+  private sameOrder({ input, from }: ReadyCall): { key: string[]; says: string; reason: string } {
+    const named = (input.required ?? []).filter((name) => {
+      const one = input.properties[name]!
+      if (one.type !== 'string' && one.type !== 'integer') return false
+      return from[name]?.in === 'path' || (one.type === 'string' && one.format === undefined && one.enum === undefined && /(?:^|_)id$|[a-z]Id$/.test(name))
+    }).slice(0, PACKAGE_LIMITS.keyParts - 1)
+    return {
+      key: ['${run.caseId}', ...named.map((name) => `\${input.${name}}`)],
+      says: named.length > 0 ? `the same case with the same ${sayNames(named)}` : 'the same case, so it happens once in a case',
+      reason: named.length > 0 ? 'These inputs name what it is about. An amount or a text in the key would let a second, slightly different order through.' : 'No input names what it is about.',
+    }
+  }
+
+  private wayBack({ operation, title }: Taken, sort: Sort, word: string, risk: Risk): OpenPoint {
+    const back = this.back(operation)
+    if (back) {
+      // An action that nobody chose is only named.
+      const value = this.takenOf.get(back)?.id
+      return {
+        kind: 'guess', code: 'way_back', field: 'undo', risk,
+        text: `Can "${title}" be taken back? "${back.title}" (\`${back.place}\`) looks like the way back. Does it take back everything ("reversible"), or does it only make up for it ("compensated")? Until you say so, the draft says that nothing takes it back.`,
+        ...(value === undefined ? {} : { value }), reason: 'The two paths belong together.',
+      }
+    }
+    const reason = sort === 'money' ? `The word "${word}" says that money moves.` : sort === 'delete' ? 'What is deleted is gone.' : sort === 'message' ? `The word "${word}" says that somebody gets a message, and nobody can call that back.` : sort === 'rights' ? `The word "${word}" says that it is about who may do what.` : 'Nothing in the file looks like a way back.'
+    const old = operation.method === 'PUT' || operation.method === 'PATCH' ? ' The same call with the old values would set it back, but nothing does that by itself.' : ''
+    return { kind: 'guess', code: 'effect', field: 'effect', risk, text: `Can "${title}" be taken back, and with what? The draft says no.${old}`, value: 'final', reason }
+  }
+
+  private back(operation: ApiOperation): ApiOperation | null {
+    const { method, path } = operation
+    const route = routeOf(path)
+    const here = (methods: readonly string[], at: string) => methods.map((one) => this.byRoute.get(`${one} ${at}`)).find((one) => one !== undefined && one !== operation) ?? null
+    const writes = ['POST', 'PUT', 'PATCH', 'DELETE']
+    const last = route.split(/[/:]/).at(-1)!
+    if (method === 'DELETE') {
+      for (const word of AFTER_DELETE) { const found = here(writes, `${route}/${word}`); if (found) return found }
+      return null
+    }
+    // `/issues/{id}/lock`: another word at the same thing, or the same address with DELETE.
+    if (/\}[/:][^/:{}]+$/.test(route)) {
+      const [verb = ''] = wordsOf(last)
+      for (const word of oppositesOf(verb)) { const found = here(writes, `${route.slice(0, -last.length)}${word}`); if (found) return found }
+      const found = here(['DELETE'], route)
+      if (found) return found
+      // It makes the same thing as another route, and that one has a way back.
+      const [twin] = this.twins(operation)
+      if (twin) return this.back(twin)
+    }
+    if (method === 'PUT') return here(['DELETE'], route)
+    if (method !== 'POST' || last === '{}') return null
+    const one = `${route}/{}`
+    const removed = here(['DELETE'], one)
+    if (removed) return removed
+    for (const word of WAYS_BACK) { const found = here(writes, `${one}/${word}`) ?? here(writes, `${one}:${word}`); if (found) return found }
+    return null
+  }
+
+  /** The read that can see afterwards whether it happened, and what is true then. Only what follows from the names is filled in. */
+  private check(taken: Taken): { value: Record<string, unknown> | undefined; point(risk: Risk): OpenPoint } {
+    const { operation, title, ready } = taken
+    const route = routeOf(operation.path)
+    const question = (text: string, value?: Record<string, unknown>) => ({ value, point: (risk: Risk): OpenPoint => ({ kind: 'question', code: 'check', field: 'check', risk, text }) })
+    const ask = `How does one see afterwards that "${title}" happened?`
+    const verb = /\}[/:]([^/:{}]+)$/.exec(route)?.[1]
+    const thing = verb === undefined ? route : route.slice(0, -verb.length - 1)
+    const one = thing.endsWith('}') ? this.readAt(thing) : null
+    const single = one ?? (operation.method === 'PUT' || operation.method === 'PATCH' ? this.readAt(route) : null)
+    const seen = single && this.withInputs(single, ready)
+    if (single && seen) {
+      const [firstWord = ''] = wordsOf(verb ?? operation.name ?? '')
+      const expect = this.expectation(operation, firstWord, ready, single.ready.output)
+      if (expect) {
+        return {
+          value: { read: single.id, ...seen.with, expect: expect.text },
+          point: (risk) => ({ kind: 'guess', code: 'check', field: 'check', risk, text: `${ask} The draft looks with "${single.title}" and expects: ${expect.says}. Is that always so, and at once?`, value: expect.text, reason: expect.reason }),
+        }
+      }
+      if (operation.method === 'DELETE') return question(`${ask} "${single.title}" would find nothing then, and a read that fails proves nothing. Is there a list in which it is missing, or a field that says it?`)
+      return question(`${ask} "${single.title}" (\`${single.operation.place}\`) can look. What is different there then? An example: a status, or the changed field.`, { read: single.id, ...seen.with })
+    }
+    // Something new: a list that can be searched by what was sent. Whether an entry in it is the new one, only a person can say.
+    const lists = [route, ...this.twins(operation).map((twin) => routeOf(twin.path))]
+    for (const at of lists) {
+      const list = at.endsWith('}') ? null : this.readAt(at)
+      const found = list && this.withInputs(list, ready)
+      if (list && found && found.names.length > 0) {
+        return question(`${ask} "${list.title}" (\`${list.operation.place}\`) can be searched by ${sayNames(found.names)}. But an older entry can look the same: which field shows that it is the one from this order?`, { read: list.id, ...found.with })
+      }
+      if (list) return question(`${ask} "${list.title}" (\`${list.operation.place}\`) cannot be searched by what was sent. Is there another way to find it, such as a reference of yours that the service keeps?`)
+    }
+    return question(`${ask} The file has no read that shows it. Without one, a lost answer always needs a person.`)
+  }
+
+  /** The inputs of a read, filled from the inputs of the action. Null when the read needs one that the action does not have. */
+  private withInputs(read: Taken, action: ReadyCall): { with: { with?: Record<string, string> }; names: string[] } | null {
+    const filled: Record<string, string> = {}
+    for (const [name, { in: place, name: original }] of Object.entries(read.ready.from)) {
+      const parts = Object.entries(action.from)
+      const same = parts.find(([, one]) => one.name === original) ?? (place === 'path' ? parts.filter(([, one]) => one.in === 'path')[Object.values(read.ready.from).filter((one) => one.in === 'path').findIndex((one) => one.name === original)] : undefined)
+      const needed = read.ready.input.required?.includes(name) === true
+      if (!same || (TURNS_PAGES.test(original) && !needed)) { if (needed) return null; continue }
+      const [own] = same
+      const [from, to] = [action.input.properties[own]!, read.ready.input.properties[name]!]
+      const certain = action.input.required?.includes(own) === true
+      if (from.type === 'object' || from.type === 'array' || !certain || whyNotInto(typeOfData(from), to) !== null) { if (needed) return null; continue }
+      filled[name] = `\${input.${own}}`
+    }
+    return { with: Object.keys(filled).length > 0 ? { with: filled } : {}, names: Object.keys(filled) }
+  }
+
+  /** What is true in the answer of the read after the action, when names say it, and only when the expression fits the two shapes. */
+  private expectation(operation: ApiOperation, verb: string, { input, from }: ReadyCall, output: DataSchema | null): { text: string; says: string; reason: string } | null {
+    if (output?.type !== 'object') return null
+    const fits = (text: string) => { const { errors } = checkExpression(text, { input: typeOfData(input), output: typeOfData(output) }, { result: 'boolean' }); return errors.length === 0 && text.length <= PACKAGE_LIMITS.expression }
+    const sure = (name: string, text: string) => (output.required?.includes(name) && output.properties[name]!.nullable !== true ? text : `(not is_missing(\${output.${name}}) and ${text})`)
+    for (const [name, schema] of Object.entries(output.properties)) {
+      if (schema.type === 'string' && schema.enum && /^(?:.*_)?(?:status|state|phase)$|(?:Status|State)$/i.test(name)) {
+        const done = schema.enum.filter((value) => saysDone(verb, value))
+        const text = done.length === 1 ? sure(name, `\${output.${name}} == ${JSON.stringify(done[0])}`) : ''
+        if (text !== '' && fits(text)) return { text, says: `\`${name}\` is "${done[0]}"`, reason: `The word "${verb}" and the value "${done[0]}" belong together.` }
+      }
+      if (schema.type === 'boolean' && saysDone(verb, name)) {
+        const text = sure(name, `\${output.${name}} == true`)
+        if (fits(text)) return { text, says: `\`${name}\` is true`, reason: `The word "${verb}" and the field "${name}" belong together.` }
+      }
+    }
+    if (operation.method !== 'PUT' && operation.method !== 'PATCH') return null
+    // A change of fields: each field that was sent has the value that was sent.
+    const sent = Object.entries(from).filter(([, one]) => one.in === 'body')
+    const same = sent.flatMap(([own, { name }]) => {
+      const [a, b] = [input.properties[own], Object.hasOwn(output.properties, name) ? output.properties[name] : undefined]
+      if (!a || !b || a.type !== b.type || a.type === 'object' || a.type === 'array') return []
+      const equal = `\${output.${name}} == \${input.${own}}`
+      const shows = sure(name, equal)
+      const text = input.required?.includes(own) && a.nullable !== true ? shows : `(is_missing(\${input.${own}}) or ${shows})`
+      return fits(text) ? [{ name, text }] : []
+    })
+    const text = same.map((one) => one.text).join(' and ')
+    if (same.length === 0 || same.length < sent.length || !fits(text)) return null
+    return { text, says: `${sayNames(same.map(({ name }) => name))} ${same.length === 1 ? 'is' : 'are'} as ${same.length === 1 ? 'it was' : 'they were'} sent`, reason: 'The read shows the same fields.' }
+  }
+
+  /** Other routes that make the same thing: `POST /refunds` and `POST /invoices/{id}/refund`. */
+  private twins({ method, path }: ApiOperation): ApiOperation[] {
+    if (method !== 'POST') return []
+    const last = lastWord(path)
+    if (last === null) return []
+    const alone = !path.includes('{')
+    // One makes it by itself, the other at the thing that it is for, with one word for what is done.
+    const byItself = (one: string) => !one.includes('{')
+    const atSomething = (one: string) => /\}[/:][^/{}]+$/.test(one) && singular(lastWord(one)!) === lastWord(one)
+    return (this.byLastWord.get(singular(last)) ?? []).filter((other) => other.path !== path && (alone ? atSomething(other.path) : atSomething(path) && byItself(other.path)))
+  }
+
+  private twoWays(operation: ApiOperation, says: string, risk: Risk): OpenPoint[] {
+    const [other] = this.twins(operation)
+    if (!other) return []
+    return [{ kind: 'warning', code: 'two_ways', risk, text: `"${other.title}" (\`${other.place}\`) seems to do the same as ${says}. With both, the same thing can happen twice without anybody noticing. Which one should agents use? Take the other one out.` }]
+  }
+
+  /** An answer with a good code that says that it failed. */
+  private failedAnswer(output: DataSchema | null, risk: Risk): (OpenPoint & { value: string }) | null {
+    if (output?.type !== 'object') return null
+    const { properties } = output
+    const flag = ['ok', 'success', 'succeeded', 'successful'].find((name) => Object.hasOwn(properties, name) && properties[name]!.type === 'boolean')
+    const error = ['error', 'errors', 'error_message', 'errorMessage'].find((name) => Object.hasOwn(properties, name) && !output.required?.includes(name))
+    const text = flag !== undefined ? (output.required?.includes(flag) && properties[flag]!.nullable !== true ? `\${output.${flag}} == false` : `not is_missing(\${output.${flag}}) and \${output.${flag}} == false`) : error !== undefined ? `not is_missing(\${output.${error}})` : null
+    if (text === null || checkExpression(text, { output: typeOfData(output) }, { result: 'boolean' }).errors.length > 0) return null
+    return { kind: 'guess', code: 'failed_answer', field: 'call.is_error', risk, text: `An answer with a good code has the field \`${flag ?? error}\`. Does it say that the call failed? The draft takes it so${flag === undefined ? ' when the field is there' : ` when it is false`}.`, value: text, reason: 'Its name says so.' }
+  }
+
+  // --- Words of the file -------------------------------------------------------------------------------------------------------------------
+
+  /** The exact words with which the file names the operation. */
+  private quote({ raw }: ApiOperation): string | undefined {
+    return cleanText(field(raw, 'summary') ?? field(raw, 'description'), 1_000)
+  }
+
+  private words(operation: ApiOperation): { description?: string; points: OpenPoint[] } {
+    const points: OpenPoint[] = []
+    const said = [textOf(field(operation.raw, 'summary')), textOf(field(operation.raw, 'description'))].map((text) => cleanText(text, PACKAGE_LIMITS.description))
+    if (said.some((text) => text !== undefined && speaksToModel(text))) points.push({ kind: 'warning', code: 'orders', risk: 'high', text: 'The description of this operation speaks to a model instead of a developer. The draft leaves this text out and does nothing that it says. Read it in the file, and ask where it comes from.' })
+    if (operation.name !== null && (this.names.get(operation.name) ?? 0) > 1) points.push({ kind: 'warning', code: 'same_name', risk: 'low', text: `Several operations of the file are called "${cleanLine(operation.name, 100)}". They are told apart by their paths.` })
+    const [root, own] = [field(this.file.root, 'servers'), field(operation.raw, 'servers')]
+    if (listOf(own).length > 0 && JSON.stringify(own) !== JSON.stringify(root)) points.push({ kind: 'warning', code: 'other_address', field: 'connection', risk: 'middle', text: `This operation has an address of its own: ${sayNames(listOf(own).flatMap((server) => cleanLine(field(server, 'url'), 200) ?? []), 3)}. It needs a connection of its own.` })
+    const description = said[1] !== undefined && !speaksToModel(said[1]) ? said[1] : undefined
+    return { ...(description === undefined ? {} : { description }), points }
+  }
+}
+
+/** The last word of a path in small letters, or null when a parameter stands there. */
+function lastWord(path: string): string | null {
+  const last = partsOf(path).at(-1) ?? ''
+  const word = last.includes('{') ? (/\}:([^{}]+)$/.exec(last)?.[1] ?? '') : last
+  return word === '' ? null : word.toLowerCase()
+}
+
+/** The notes about an answer without those that the draft of its object says already about the same field. */
+const newBeside = (record: ApiRecord | undefined, notes: readonly Note[]): Note[] =>
+  notes.filter(({ code, field: at }) => !record?.notes.some((one) => one.code === code && one.field === at.split('.').at(-1)) || (code !== 'currency' && code !== 'longest_number' && code !== 'long_number'))
+
+const cleanDescription = (text: string | undefined): string | undefined => (text === undefined || speaksToModel(text) ? undefined : text)
+
+/** Paths at which the file says that a token is given. */
+function signInRoutesOf({ root }: ApiFile): Set<string> {
+  const paths = new Set<string>()
+  for (const scheme of Object.values(fieldsOf(field(field(root, 'components'), 'securitySchemes')) ?? {})) {
+    for (const flow of Object.values(fieldsOf(field(scheme, 'flows')) ?? {})) {
+      const address = textOf(field(flow, 'tokenUrl'))
+      if (address !== null) paths.add(address.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, '').replace(/[?#].*$/, ''))
+    }
+  }
+  return paths
+}
+

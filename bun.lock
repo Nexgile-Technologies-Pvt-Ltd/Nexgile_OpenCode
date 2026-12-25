@@ -374,6 +374,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@nexgile/agent-spec": "workspace:*",
+        "yaml": "^2.8.2",
       },
     },
     "packages/agent-resources": {

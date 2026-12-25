@@ -1,0 +1,408 @@
+/** The operations of an OpenAPI file, so that a person can choose, and how one is called: its path, its inputs and its answer. */
+import { fieldNameProblem, HeaderNameSchema, PACKAGE_LIMITS, PathSchema, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
+import { field, fieldsOf, listOf, partOf, sayMissing, textOf, type ApiFile, type Fields, type Value } from './file.ts'
+import { flatSchema, shapeOf, type Note, type Shape, type Use } from './shapes.ts'
+import { speaksToModel } from './signs.ts'
+import { cleanLine, cleanText, inputName, singular, titleOf, wordsOf } from './words.ts'
+
+const METHODS = ['get', 'head', 'post', 'put', 'patch', 'delete', 'options', 'trace'] as const
+
+/** One operation of the file, for a list in which a person chooses. */
+export interface Operation {
+  /** Its name in the drafts and in the choice: `POST /refunds`. */
+  place: string
+  method: string
+  path: string
+  title: string
+  /** The first tag, or the first word of the path. */
+  group: string
+  /** `GET` and `HEAD` read. Everything else is an action, also when its name sounds harmless. `OPTIONS` and `TRACE` are neither. */
+  becomes: 'read' | 'action' | null
+  /** The file says that it goes away. */
+  deprecated: boolean
+}
+
+export interface ApiOperation extends Operation {
+  /** `operationId`, as it stands in the file. */
+  name: string | null
+  raw: Fields
+  /** Parameters of the path and of the operation. The operation's own come first and count. */
+  parameters: Value[]
+}
+
+/** `/refunds/{refundId}/cancel` becomes `/refunds/{}/cancel`: the same route, whatever its parameters are called. */
+export const routeOf = (path: string): string => path.replace(/\{[^{}]*\}/g, '{}')
+const isParameter = (part: string): boolean => part.includes('{')
+export const partsOf = (path: string): string[] => path.split('/').filter((part) => part !== '')
+/** Words that stand in front of the things of a service: `/api/v2/invoices`. */
+const IN_FRONT = /^(?:api|apis|rest|v\d+(?:[._]\d+)*(?:alpha|beta)?\d*|latest|public)$/i
+
+function nameFrom(method: string, path: string): string {
+  const parts = partsOf(path).filter((part) => !IN_FRONT.test(part))
+  const words = parts.filter((part) => !isParameter(part))
+  const thing = words.at(-1) ?? 'service'
+  const onOne = parts.length > 0 && isParameter(parts.at(-1)!)
+  if (method === 'GET' || method === 'HEAD') return onOne ? `get ${singular(thing)}` : `list ${thing}`
+  if (method === 'DELETE') return `delete ${onOne ? singular(thing) : thing}`
+  if (method === 'PUT' || method === 'PATCH') return `change ${onOne ? singular(thing) : thing}`
+  // `/orders/{id}/cancel`: the last word says what is done to the thing in front of it.
+  if (parts.length > 2 && isParameter(parts.at(-2)!) && singular(thing) === thing) return `${thing} ${singular(words.at(-2) ?? '')}`
+  return onOne ? `change ${singular(thing)}` : `create ${singular(thing)}`
+}
+
+export interface OperationList {
+  operations: ApiOperation[]
+  /** Paths whose description is not in this file. */
+  missing: { path: string; text: string }[]
+}
+
+/** All operations in the order of the file. */
+export function operationsOf({ root }: ApiFile): OperationList {
+  const operations: ApiOperation[] = []
+  const missing: OperationList['missing'] = []
+  for (const [path, value] of Object.entries(fieldsOf(field(root, 'paths')) ?? {})) {
+    if (!path.startsWith('/')) continue
+    const item = partOf(root, value)
+    if (!item.ok) { missing.push({ path, text: item.missing ? sayMissing(item.missing) : 'The file says nothing about this path.' }); continue }
+    for (const key of METHODS) {
+      const raw = fieldsOf(field(item.part, key))
+      if (!raw) continue
+      const method = key.toUpperCase()
+      const name = textOf(field(raw, 'operationId'))
+      const own = nameFrom(method, path)
+      const summary = cleanLine(field(raw, 'summary'), PACKAGE_LIMITS.title)
+      operations.push({
+        place: `${method} ${path}`,
+        method,
+        path,
+        name,
+        title: summary !== undefined && !speaksToModel(summary) ? summary : titleOf(name !== null && wordsOf(name).length > 0 ? name : own),
+        group: cleanLine(listOf(field(raw, 'tags')).find((tag) => typeof tag === 'string'), 100) ?? partsOf(path).find((part) => !isParameter(part) && !IN_FRONT.test(part)) ?? '/',
+        becomes: method === 'GET' || method === 'HEAD' ? 'read' : method === 'OPTIONS' || method === 'TRACE' ? null : 'action',
+        deprecated: field(raw, 'deprecated') === true,
+        raw,
+        parameters: [...listOf(field(raw, 'parameters')), ...listOf(field(item.part, 'parameters'))],
+      })
+    }
+  }
+  return { operations, missing }
+}
+
+/** A name for an operation that has none in the file: `cancel order`. */
+export const ownNameOf = (operation: ApiOperation): string => (operation.name !== null && wordsOf(operation.name).length > 0 ? operation.name : nameFrom(operation.method, operation.path))
+
+/** What is known about a call beside its shape. The draft turns each into a sentence. */
+export type CallNote =
+  | { code: 'parameter_missing'; text: string }
+  /** It cannot be sent in an address in the way that the file wants. */
+  | { code: 'not_in_address'; names: string[]; needed: boolean }
+  | { code: 'header'; names: string[]; needed: boolean }
+  | { code: 'cookie'; names: string[] }
+  | { code: 'body_unknown'; needed: boolean }
+  | { code: 'body_ignored' }
+  | { code: 'too_many_inputs'; names: string[] }
+  | { code: 'answer_unknown' }
+  | { code: 'answer_is_no_group' }
+  | { code: 'later' }
+  | { code: 'renamed'; names: string[] }
+
+export interface HttpCall {
+  method: string
+  path: string
+  query?: Record<string, string>
+  headers?: Record<string, string>
+  body?: string | Record<string, string>
+  is_error?: string
+}
+
+export interface ReadyCall {
+  call: HttpCall
+  input: ObjectData
+  /** For each input, where it goes: to know which one a person meant with a name of the file. */
+  from: Record<string, { in: 'path' | 'query' | 'body'; name: string }>
+  output: DataSchema | null
+  key: { header: string } | { field: string } | null
+  calls: CallNote[]
+  inputNotes: Note[]
+  outputNotes: Note[]
+}
+
+export type NoCall = { code: 'bad_path' | 'body_not_json' | 'answer_not_json'; text: string }
+
+/** Shapes are made once for each schema of the file, because many operations share them. */
+export class Shapes {
+  private readonly made = new Map<string, Shape>()
+  private readonly flats = new WeakMap<object, ReturnType<typeof flatSchema>>()
+  constructor(readonly root: Fields) {}
+
+  flat(schema: Value | undefined): ReturnType<typeof flatSchema> {
+    const key = fieldsOf(schema)
+    if (!key) return null
+    let flat = this.flats.get(key)
+    if (flat === undefined) this.flats.set(key, (flat = flatSchema(this.root, schema)))
+    return flat
+  }
+
+  of(schema: Value | undefined, use: Use, anyNameOnTop = false): Shape {
+    const ref = fieldsOf(schema) && Object.keys(schema as Fields).length === 1 ? textOf(field(schema, '$ref')) : null
+    if (ref === null) return shapeOf(this.root, schema, use, { anyNameOnTop })
+    const key = `${use} ${anyNameOnTop} ${ref}`
+    let shape = this.made.get(key)
+    if (!shape) this.made.set(key, (shape = shapeOf(this.root, schema, use, { anyNameOnTop })))
+    return shape
+  }
+}
+
+const JSON_TYPE = /^(?:application|text)\/(?:[\w.+-]*\+)?json$/i
+/** The entry of `content` that is JSON, plain `application/json` first. */
+function jsonOf(content: Value | undefined): { type: string; schema: Value | undefined } | null {
+  const all = Object.entries(fieldsOf(content) ?? {}).map(([type, media]) => ({ type: type.split(';')[0]!.trim().toLowerCase(), schema: field(media, 'schema') }))
+  return all.find(({ type }) => type === 'application/json') ?? all.find(({ type }) => JSON_TYPE.test(type)) ?? all.find(({ type }) => type === '*/*' || type === 'application/*') ?? null
+}
+const typesOf = (content: Value | undefined): string[] => Object.keys(fieldsOf(content) ?? {}).map((type) => cleanLine(type, 100) ?? '').slice(0, 5)
+const ownType = (type: string): boolean => type !== 'application/json' && !type.includes('*')
+
+const IDEMPOTENT = /idempoten/i
+/** Set by the connection or by the program, whatever the file says. */
+const NOT_ASKED = /^(?:accept|accept-encoding|authorization|connection|content-length|content-type|cookie|host|if-match|if-none-match|proxy-authorization|transfer-encoding|user-agent)$/i
+
+/** The names of keys and tokens that the file describes as a sign-in. They belong to the connection. */
+function signInNames(root: Fields): Set<string> {
+  const names = new Set<string>()
+  for (const scheme of Object.values(fieldsOf(field(field(root, 'components'), 'securitySchemes')) ?? {})) {
+    const part = partOf(root, scheme)
+    const name = part.ok ? textOf(field(part.part, 'name')) : null
+    if (name !== null) names.add(name.toLowerCase())
+  }
+  return names
+}
+
+interface Parameter { name: string; needed: boolean; schema: Value | undefined; raw: Fields }
+
+/** The answer of an operation that went well: the first code of 200 to 299 that has JSON. */
+export function answerOf(root: Fields, raw: Fields): { json: { type: string; schema: Value | undefined } | null; other: string[]; later: boolean } {
+  const responses = fieldsOf(field(raw, 'responses')) ?? {}
+  const codes = Object.keys(responses).filter((code) => /^2(?:\d\d|XX)$/i.test(code)).sort()
+  if (codes.length === 0 && field(responses, 'default') !== undefined) codes.push('default')
+  const other: string[] = []
+  let json: ReturnType<typeof jsonOf> = null
+  for (const code of codes) {
+    const response = partOf(root, responses[code])
+    if (!response.ok) continue
+    const content = field(response.part, 'content')
+    json ??= jsonOf(content)
+    other.push(...typesOf(content))
+  }
+  return { json, other: json ? [] : other, later: codes.length > 0 && codes.every((code) => code === '202') }
+}
+
+export class Calls {
+  readonly shapes: Shapes
+  private readonly signIn: ReadonlySet<string>
+  constructor(private readonly root: Fields) {
+    this.shapes = new Shapes(root)
+    this.signIn = signInNames(root)
+  }
+
+  /** How one operation is called, or why no draft can call it. */
+  of(operation: ApiOperation): ReadyCall | NoCall {
+    const { raw, method, path } = operation
+    const calls: CallNote[] = []
+    const inputNotes: Note[] = []
+    const properties: Record<string, DataSchema> = {}
+    const required: string[] = []
+    const from: ReadyCall['from'] = {}
+    const names = new Set<string>()
+    const renamed: string[] = []
+    const add = (place: 'path' | 'query' | 'body', name: string, schema: DataSchema, needed: boolean): string => {
+      const own = fieldNameProblem(name) === null && !names.has(name) ? name : inputName(name, names)
+      if (own !== name) renamed.push(name)
+      names.add(own)
+      properties[own] = schema
+      if (needed) required.push(own)
+      from[own] = { in: place, name }
+      return own
+    }
+    const parameters = this.parameters(operation, calls)
+
+    // The path: each name in braces is an input that has to be there and is not empty.
+    const known = new Map<string, string>()
+    const literal = (part: string) => part.replace(/[^!-~]|\\/gu, (letter) => encodeURIComponent(letter))
+    const callPath = path.split(/(\{[^{}]*\})/).map((part) => {
+      if (!/^\{[^{}]*\}$/.test(part)) return literal(part)
+      const name = part.slice(1, -1).replace(/^[+#./;?&]|\*$/g, '')
+      let own = known.get(name)
+      if (own === undefined) {
+        const described = parameters.path.find((one) => one.name === name)
+        known.set(name, (own = add('path', name, this.pathInput(described, name, inputNotes), true)))
+      }
+      return `{${own}}`
+    }).join('')
+    if (!PathSchema.safeParse(callPath).success) return { code: 'bad_path', text: 'Its path has a form that a call cannot have.' }
+
+    const answer = answerOf(this.root, raw)
+    if (operation.becomes === 'read' && method !== 'HEAD' && !answer.json && answer.other.length > 0) return { code: 'answer_not_json', text: `It answers with ${answer.other.join(', ')}. Only JSON can be read.` }
+    const body = this.body(raw, method, calls)
+    if (body && 'code' in body) return body
+
+    // What stands behind "?".
+    const query: Record<string, string> = {}
+    const lists: string[] = []
+    const notInAddress: Parameter[] = []
+    for (const one of parameters.query) {
+      const { schema, notes } = this.shapes.of(one.schema, 'input')
+      const style = textOf(field(one.raw, 'style')) ?? 'form'
+      const simple = schema?.type === 'array' ? schema.items.type !== 'array' && schema.items.type !== 'object' : schema !== null && schema.type !== 'object'
+      if (!schema || !simple || (style !== 'form' && schema.type === 'array')) { notInAddress.push(one); continue }
+      inputNotes.push(...notes.map((note) => ({ ...note, field: one.name })))
+      const joined = schema.type === 'array' && field(one.raw, 'explode') === false
+      const own = add('query', one.name, this.described(joined ? { type: 'string', description: 'One value, or several with a comma between them.' } : schema, one, inputNotes), one.needed)
+      query[one.name] = `\${input.${own}}`
+      if (schema.type === 'array' && !joined) lists.push(own)
+    }
+
+    const bodyFields: Record<string, string> = {}
+    let whole: string | undefined
+    if (body) {
+      const { schema, notes } = this.shapes.of(body.schema, 'input', true)
+      inputNotes.push(...notes)
+      if (!schema) calls.push({ code: 'body_unknown', needed: body.needed })
+      else if (schema.type === 'object') for (const [name, inner] of Object.entries(schema.properties)) bodyFields[name] = `\${input.${add('body', name, inner, schema.required?.includes(name) ?? false)}}`
+      else whole = `\${input.${add('body', 'body', schema, body.needed)}}`
+    }
+
+    // An action says itself what goes into the address, because its other inputs are the body. A list cannot stand in such a text.
+    const says = operation.becomes === 'action' ? Object.keys(query).length > 0 : Object.entries(query).some(([name, value]) => value !== `\${input.${name}}`)
+    if (says) {
+      for (const own of lists) {
+        const { name } = from[own]!
+        notInAddress.push(parameters.query.find((one) => one.name === name)!)
+        for (const place of [properties, from]) delete place[own]
+        delete query[name]
+        if (required.includes(own)) required.splice(required.indexOf(own), 1)
+      }
+      // Yes and no cannot stand in such a text either, but the two words that the address needs can.
+      for (const own of Object.keys(from)) {
+        const { description, type } = properties[own]!
+        if (from[own]!.in === 'query' && type === 'boolean') properties[own] = { type: 'string', enum: ['true', 'false'], ...(description === undefined ? {} : { description }) }
+      }
+    }
+    if (notInAddress.length > 0) calls.push({ code: 'not_in_address', names: notInAddress.map(({ name }) => cleanLine(name, 100) ?? '?'), needed: notInAddress.some(({ needed }) => needed) })
+    const bodyRenamed = Object.entries(bodyFields).some(([name, value]) => value !== `\${input.${name}}`)
+    if (renamed.length > 0) calls.push({ code: 'renamed', names: renamed.map((name) => cleanLine(name, 100) ?? '?') })
+
+    const tooMany = Object.keys(properties).filter((name) => !required.includes(name)).slice(Math.max(0, PACKAGE_LIMITS.fields - required.length))
+    if (tooMany.length > 0) {
+      for (const own of tooMany) { delete query[from[own]!.name]; delete bodyFields[from[own]!.name]; delete properties[own]; delete from[own] }
+      calls.push({ code: 'too_many_inputs', names: tooMany })
+    }
+
+    const key = this.key(parameters.header, body ? this.shapes.of(body.schema, 'input', true).schema : null)
+    const headers = { ...this.headers(parameters.header, key, calls), ...(body && ownType(body.type) ? { 'Content-Type': body.type } : {}), ...(answer.json && ownType(answer.json.type) ? { Accept: answer.json.type } : {}) }
+    if (key && 'field' in key) {
+      const own = Object.keys(from).find((name) => from[name]!.in === 'body' && from[name]!.name === key.field)
+      if (own !== undefined) { delete properties[own]; delete from[own]; delete bodyFields[key.field]; if (required.includes(own)) required.splice(required.indexOf(own), 1) }
+    }
+    if (parameters.cookie.some(({ needed }) => needed)) calls.push({ code: 'cookie', names: parameters.cookie.filter(({ needed }) => needed).map(({ name }) => name) })
+    if (answer.later) calls.push({ code: 'later' })
+
+    const { output, notes: outputNotes } = this.output(operation, answer.json, calls)
+    const call: HttpCall = {
+      method,
+      path: callPath,
+      ...(says && Object.keys(query).length > 0 ? { query } : {}),
+      ...(Object.keys(headers).length > 0 ? { headers } : {}),
+      ...(whole !== undefined ? { body: whole } : Object.keys(bodyFields).length > 0 && (bodyRenamed || says) ? { body: bodyFields } : {}),
+    }
+    return { call, input: { type: 'object', properties, ...(required.length > 0 ? { required } : {}) }, from, output, key, calls, inputNotes, outputNotes }
+  }
+
+  private parameters({ parameters }: ApiOperation, calls: CallNote[]): Record<'path' | 'query' | 'header' | 'cookie', Parameter[]> {
+    const result: Record<'path' | 'query' | 'header' | 'cookie', Parameter[]> = { path: [], query: [], header: [], cookie: [] }
+    for (const value of parameters) {
+      const part = partOf(this.root, value)
+      if (!part.ok) { if (part.missing) calls.push({ code: 'parameter_missing', text: sayMissing(part.missing) }); continue }
+      const { part: raw } = part
+      const [name, place] = [textOf(field(raw, 'name')), textOf(field(raw, 'in'))]
+      if (name === null || name === '' || (place !== 'path' && place !== 'query' && place !== 'header' && place !== 'cookie')) continue
+      if (place !== 'path' && this.signIn.has(name.toLowerCase())) continue
+      if (result[place].some((one) => one.name === name)) continue
+      result[place].push({ name, needed: field(raw, 'required') === true, schema: field(raw, 'schema') ?? field(Object.values(fieldsOf(field(raw, 'content')) ?? {})[0], 'schema') ?? { type: 'string' }, raw })
+    }
+    return result
+  }
+
+  /** The words of the parameter itself say more than those of its schema. */
+  private described(schema: DataSchema, { name, raw }: Pick<Parameter, 'name' | 'raw'>, notes: Note[]): DataSchema {
+    const text = cleanText(field(raw, 'description'), 500)
+    if (text === undefined || speaksToModel(text)) {
+      if (text !== undefined) notes.push({ code: 'orders', field: name, needed: false })
+      return schema
+    }
+    const [usual, value = ''] = /When it is not given: (.{1,60})\.$/.exec(schema.description ?? '') ?? []
+    return { ...schema, description: cleanText(usual === undefined || text.includes(value) ? text : `${text.replace(/([^.!?…])$/, '$1.')} ${usual}`, 500)! }
+  }
+
+  private pathInput(parameter: Parameter | undefined, name: string, notes: Note[]): DataSchema {
+    if (!parameter) return { type: 'string', minLength: 1 }
+    const { schema, notes: found } = this.shapes.of(parameter.schema, 'input')
+    notes.push(...found.filter(({ code }) => code === 'long_number' || code === 'several_kinds').map((note) => ({ ...note, field: name })))
+    const simple: DataSchema = !schema || schema.type === 'object' || schema.type === 'array' ? { type: 'string' } : schema
+    const { nullable: _nullable, ...needed } = simple as DataSchema & { nullable?: boolean }
+    const filled = needed.type === 'string' && needed.enum === undefined && needed.format === undefined ? { ...needed, minLength: Math.max(1, needed.minLength ?? 1) } : needed
+    return this.described(filled as DataSchema, parameter, notes)
+  }
+
+  private body(raw: Fields, method: string, calls: CallNote[]): { type: string; schema: Value | undefined; needed: boolean } | NoCall | null {
+    const given = field(raw, 'requestBody')
+    if (given === undefined) return null
+    const part = partOf(this.root, given)
+    if (!part.ok) { calls.push({ code: 'body_unknown', needed: true }); return null }
+    const content = field(part.part, 'content')
+    const json = jsonOf(content)
+    if (method === 'GET' || method === 'HEAD') { if (json) calls.push({ code: 'body_ignored' }); return null }
+    if (json) return { ...json, needed: field(part.part, 'required') === true }
+    const types = typesOf(content)
+    if (types.length === 0) return null
+    // A form without any field is no body.
+    if (types.every((type) => type.includes('form')) && Object.values(fieldsOf(content)!).every((media) => { const schema = this.shapes.of(field(media, 'schema'), 'input', true); return schema.schema === null && schema.notes.every(({ code }) => code === 'no_names') })) return null
+    const what = types.some((type) => type.startsWith('multipart/') || type === 'application/octet-stream') ? 'It takes a file or a form with parts' : types.every((type) => type === 'application/x-www-form-urlencoded') ? 'It takes a form' : 'It takes something else than JSON'
+    return { code: 'body_not_json', text: `${what} (${types.join(', ')}). Only JSON can be sent.` }
+  }
+
+  private key(headers: Parameter[], body: DataSchema | null): ReadyCall['key'] {
+    const header = headers.find(({ name, raw }) => (IDEMPOTENT.test(name) || IDEMPOTENT.test(textOf(field(raw, 'description')) ?? '')) && HeaderNameSchema.safeParse(name).success)
+    if (header) return { header: header.name }
+    const inBody = body?.type === 'object' ? Object.entries(body.properties).find(([name, schema]) => schema.type === 'string' && schema.enum === undefined && schema.format === undefined && (IDEMPOTENT.test(name) || IDEMPOTENT.test(schema.description ?? ''))) : undefined
+    return inBody ? { field: inBody[0] } : null
+  }
+
+  /** Headers with one possible value are filled in. A header never takes a value from an input, so the others are said to the person. */
+  private headers(headers: Parameter[], key: ReadyCall['key'], calls: CallNote[]): Record<string, string> {
+    const fixed: Record<string, string> = {}
+    const others: Parameter[] = []
+    for (const one of headers) {
+      if ((key && 'header' in key && key.header === one.name) || NOT_ASKED.test(one.name)) continue
+      const { schema } = this.shapes.of(one.schema, 'input')
+      const only = schema?.type === 'string' && schema.enum?.length === 1 ? schema.enum[0]! : one.needed ? textOf(field(one.schema, 'default')) : null
+      if (only !== null && only !== undefined && cleanLine(only, 200) === only && !only.includes('${') && HeaderNameSchema.safeParse(one.name).success) fixed[one.name] = only
+      else others.push(one)
+    }
+    if (others.length > 0) {
+      const needed = others.filter((one) => one.needed)
+      calls.push({ code: 'header', names: (needed.length > 0 ? needed : others).map(({ name }) => cleanLine(name, 100) ?? '?'), needed: needed.length > 0 })
+    }
+    return fixed
+  }
+
+  private output(operation: ApiOperation, json: { schema: Value | undefined } | null, calls: CallNote[]): { output: DataSchema | null; notes: Note[] } {
+    if (operation.method === 'HEAD') return { output: { type: 'object', properties: {} }, notes: [] }
+    const shape = json ? this.shapes.of(json.schema, 'output') : null
+    if (operation.becomes === 'read') {
+      if (!shape?.schema) calls.push({ code: 'answer_unknown' })
+      return { output: shape?.schema ?? null, notes: shape?.notes ?? [] }
+    }
+    if (shape?.schema && shape.schema.type !== 'object') { calls.push({ code: 'answer_is_no_group' }); return { output: null, notes: [] } }
+    return { output: shape?.schema ?? null, notes: shape?.schema ? shape.notes : [] }
+  }
+}

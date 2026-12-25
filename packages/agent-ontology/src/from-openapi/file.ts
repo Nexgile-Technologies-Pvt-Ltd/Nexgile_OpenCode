@@ -1,0 +1,122 @@
+/**
+ * An OpenAPI file as it was handed in: its text becomes plain values, and a `$ref` is followed inside this one file. Nothing is ever
+ * fetched: a reference to another file or to an address is said to be missing.
+ */
+import { parseDocument } from 'yaml'
+
+export type Value = null | boolean | number | string | Value[] | Fields
+export interface Fields {
+  [name: string]: Value
+}
+
+export const fieldsOf = (value: unknown): Fields | null => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : null)
+export const listOf = (value: unknown): Value[] => (Array.isArray(value) ? (value as Value[]) : [])
+export const textOf = (value: unknown): string | null => (typeof value === 'string' ? value : null)
+/** A field of its own, never one that every JavaScript object has. */
+export const field = (value: unknown, name: string): Value | undefined => { const fields = fieldsOf(value); return fields && Object.hasOwn(fields, name) ? fields[name] : undefined }
+
+/** The most characters of a file. The largest public ones have 20 million. */
+export const MOST_CHARACTERS = 40_000_000
+/** YAML takes a hundred times longer to read than JSON. */
+export const MOST_CHARACTERS_OF_YAML = 8_000_000
+
+export type FileRefusal = 'empty' | 'too_large' | 'not_readable' | 'not_openapi' | 'other_version'
+
+export interface ApiFile {
+  root: Fields
+  /** `3.0.3`, `3.1.0`. */
+  version: string
+}
+
+const refuse = (code: FileRefusal, message: string) => ({ ok: false as const, code, message })
+
+/** Reads the text of an OpenAPI file, JSON or YAML. It never throws. Of a name that is there twice, the last one counts, as for other readers. */
+export function readApiFile(text: string): { ok: true; file: ApiFile } | { ok: false; code: FileRefusal; message: string } {
+  const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
+  if (clean.trim() === '') return refuse('empty', 'This file is empty.')
+  if (clean.length > MOST_CHARACTERS) return refuse('too_large', `This file has ${clean.length} characters. At most ${MOST_CHARACTERS} can be read.`)
+  let root: unknown
+  let why = ''
+  try {
+    root = JSON.parse(clean)
+  } catch {
+    if (clean.length > MOST_CHARACTERS_OF_YAML) return refuse('too_large', `This file is no JSON, and as YAML it is too large: it has ${clean.length} characters, and at most ${MOST_CHARACTERS_OF_YAML} can be read. Save it as JSON.`)
+    try {
+      const document = parseDocument(clean, { uniqueKeys: false, merge: true, prettyErrors: false, logLevel: 'silent' })
+      const [error] = document.errors
+      if (error) why = ` ${error.message.split('\n')[0]!.slice(0, 200)} (at character ${error.pos[0] + 1})`
+      // An alias gives the same value again and never a copy, so a small file of aliases stays small.
+      else root = document.toJS({ maxAliasCount: -1 })
+    } catch {
+      why = ' It is too deep, or a part of it stands inside itself.'
+    }
+  }
+  if (root === undefined) return refuse('not_readable', `This file is neither JSON nor YAML.${why}`)
+  const fields = fieldsOf(root)
+  const named = field(fields, 'openapi') ?? field(fields, 'swagger')
+  if (!fields || (typeof named !== 'string' && typeof named !== 'number')) return refuse('not_openapi', 'This file does not describe a service with OpenAPI: it has no field "openapi".')
+  const version = String(named)
+  if (!/^3(\.\d+){0,2}(-.*)?$/.test(version)) return refuse('other_version', `This file is written in version ${version.slice(0, 20)}. OpenAPI 3.0 and 3.1 can be read. Most tools of the service can save it as 3.0, or a converter can.`)
+  return { ok: true, file: { root: fields, version } }
+}
+
+export type MissingWhy = 'address' | 'other_file' | 'not_there' | 'circle'
+export interface MissingRef {
+  ref: string
+  why: MissingWhy
+}
+
+/** The most references that lead to one another. */
+const LONGEST_CHAIN = 50
+
+const decoded = (part: string): string => {
+  const plain = part.replaceAll('~1', '/').replaceAll('~0', '~')
+  try {
+    return decodeURIComponent(plain)
+  } catch {
+    return plain
+  }
+}
+
+/** Where a `$ref` leads: the value and the last part of its address (`Invoice`), or why there is nothing. */
+export function follow(root: Fields, ref: string): { ok: true; value: Value; name: string } | { ok: false; missing: MissingRef } {
+  let next = ref
+  for (let step = 0; step < LONGEST_CHAIN; step++) {
+    const missing = (why: MissingWhy) => ({ ok: false as const, missing: { ref: next.slice(0, 300), why } })
+    if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(next)) return missing('address')
+    if (!next.startsWith('#')) return missing('other_file')
+    const keys = next === '#' ? [] : next.startsWith('#/') ? next.slice(2).split('/').map(decoded) : null
+    if (keys === null) return missing('not_there')
+    let value: Value | undefined = root
+    for (const key of keys) value = Array.isArray(value) ? value[/^\d{1,9}$/.test(key) ? Number(key) : -1] : field(value, key)
+    if (value === undefined) return missing('not_there')
+    const further = textOf(field(value, '$ref'))
+    if (further === null) return { ok: true, value, name: keys.at(-1) ?? '' }
+    // Words beside a reference say more about it, so the caller has to see both.
+    if (Object.keys(value as Fields).length > 1) return { ok: true, value, name: keys.at(-1) ?? '' }
+    next = further
+  }
+  return { ok: false, missing: { ref: ref.slice(0, 300), why: 'circle' } }
+}
+
+/** A part of the file that may stand behind a `$ref`, such as a parameter or an answer. Words beside the reference win. */
+export function partOf(root: Fields, value: unknown): { ok: true; part: Fields } | { ok: false; missing: MissingRef | null } {
+  let part = fieldsOf(value)
+  for (let step = 0; part !== null && step < LONGEST_CHAIN; step++) {
+    const { $ref: ref, ...beside } = part
+    if (typeof ref !== 'string') return { ok: true, part }
+    const target = follow(root, ref)
+    if (!target.ok) return target
+    const found = fieldsOf(target.value)
+    part = found && { ...found, ...beside }
+  }
+  return { ok: false, missing: null }
+}
+
+export const sayMissing = ({ ref, why }: MissingRef): string => {
+  const shown = JSON.stringify(ref)
+  if (why === 'address') return `${shown} is an address. Nothing is loaded from the network: put this part into the file.`
+  if (why === 'other_file') return `${shown} is in another file. Put all parts into one file; most tools for OpenAPI can do that ("bundle").`
+  if (why === 'circle') return `${shown} leads back to itself, so it says nothing.`
+  return `${shown} is not in this file.`
+}
