@@ -231,7 +231,7 @@ function compareProperties(out: Sink, at: At, before: JsonObject, after: JsonObj
     }
     if (needed(before, name) !== needed(after, name)) {
       const added = needed(after, name)
-      note(out, here, 'data.required', added ? 'added' : 'removed', !wide ? 'neutral' : added ? 'safer' : 'riskier', undefined, undefined)
+      note(out, here, 'data.required', added ? 'added' : 'removed', wide ? (added ? 'safer' : 'riskier') : at.around.matters ? 'unclear' : 'neutral', undefined, undefined)
     }
     compareData(out, here, asObject(b), asObject(a))
   }

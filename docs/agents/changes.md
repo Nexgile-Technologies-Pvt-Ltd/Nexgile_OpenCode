@@ -96,6 +96,11 @@ What an action, a rule or a person decides *from* is `unclear`: the input of a r
 same holds for what a step hands on, when it reaches one of them, also through other steps, the result of a loop or the output of a workflow
 that another one starts. A read for the letter at the end stays `neutral`.
 
+The schemas on this way let a value through or stop the run: the input of a workflow that acts, the input and the output of a rule, a read or an
+agent that such a step uses, also as a tool or through a helper. Another limit, list of values, format or currency there, a value that may be
+missing or empty, or another type is `unclear`. A field that is new or gone stays `neutral`: what uses it changes too, or the check of the
+package finds it.
+
 Whether a condition holds more often is read from its text: `amount > 500` became `amount > 800`, or one more part joined with `and`.
 Everything else is `unclear`. The values of a decision table and the expressions of a rule are always `unclear`, because only a person knows
 which answer is the careful one.

@@ -92,6 +92,32 @@ const sidesOf = (workflows: readonly Workflow[], agents: readonly Agents[]): Sid
   return { agents, holding: new Set(workflows.flatMap((workflow) => [...holdingSteps(workflow, acts)])) }
 }
 
+/**
+ * The reads, rules and agents that have to do with an action, as `reads/get-invoice`: a step that acts, decides or feeds one that does uses
+ * them, or an agent of such a step, or the check of an action.
+ */
+export function decidingParts({ agents, actions, workflows }: Pick<AgentPackage, 'agents' | 'actions' | 'workflows'>, started: ReadonlySet<string>): Set<string> {
+  const found = new Set(Object.values(actions).map(({ check }) => `reads/${check.read}`))
+  const withAgent = (id: string) => {
+    if (found.has(`agents/${id}`)) return
+    found.add(`agents/${id}`)
+    const { tools = [], team } = agents[id] ?? {}
+    for (const tool of [...tools, ...(team?.tools ?? [])]) found.add(tool.replace(/^(read|rule):/, '$1s/'))
+    team?.helpers.forEach(({ agent }) => withAgent(agent))
+  }
+  for (const workflow of Object.values(workflows)) {
+    const sides = sidesOf([workflow], [agents])
+    const { matters } = reachOf(workflow, (step) => weightOf([step], sides), started.has(workflow.id))
+    walkSteps(workflow, (step) => {
+      if (!matters.has(step.id)) return
+      if (step.kind === 'agent') withAgent(step.agent)
+      else if (step.kind === 'read') found.add(`reads/${step.read}`)
+      else if (step.kind === 'rule') found.add(`rules/${step.rule}`)
+    })
+  }
+  return found
+}
+
 /** `names`: the older workflow with the ids that its steps have now. `isUsed`: another workflow gets its output. */
 export function compareSteps(out: Sink, at: At, names: RenamedSteps, after: Workflow, agents: readonly Agents[], isUsed: boolean): void {
   const before = names.workflow

@@ -168,8 +168,8 @@ describe('more is riskier, less is safer', () => {
     says(ACTION, [['minimum: "0.01"', 'maximum: "900.00"']], ['riskier data.minimum removed input amount', 'safer data.maximum added input amount'])
     says(ACTION, [['required: [invoiceId, amount]', 'required: [invoiceId]']], ['riskier data.required removed input amount'])
     says(ACTION, [['  required: [invoiceId, amount]', '    note: { type: string }\n  required: [invoiceId, amount]']], ['riskier data.field added input note'])
-    // the same for an agent gives it nothing to do harm with
-    says(AGENT, [['required: [invoiceId, letter]', 'required: [invoiceId]']], ['neutral data.required removed input letter'])
+    // an agent does nothing with it, but a case without a letter now goes on to the refund (reach.test.ts has one that nothing follows)
+    says(AGENT, [['required: [invoiceId, letter]', 'required: [invoiceId]']], ['unclear data.required removed input letter'])
   })
 
   test('the other safety fields of an action', () => {

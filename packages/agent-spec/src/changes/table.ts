@@ -5,7 +5,7 @@
 import { compareDecimals } from '../schema/data.ts'
 import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
 import {
-  bringsIn, count, duration, flip, forAction, forOthers, gives, guards, ifMatters, inInput, largest, least, less, letsThrough, level, money, more, neutral, rank, smallest, unclear, whenDone, yes,
+  bringsIn, count, duration, flip, forAction, forOthers, gives, guards, ifMatters, largest, least, less, letsThrough, level, money, more, neutral, onTheWay, rank, smallest, unclear, whenDone, yes,
   type Compare, type RiskRule,
 } from './risk.ts'
 import type { ChangeKind, Thing } from './types.ts'
@@ -70,38 +70,38 @@ const own = (thing: Json | undefined, field: string) => (thing as JsonObject | u
 
 // --- Shapes of data ---------------------------------------------------------------------------------------------------------------------
 
-const range = { min: inInput(less(least)), max: inInput(more(largest)) }
-const choices: Field = { as: 'set', one: inInput(gives()), whole: inInput(guards()), optional: true }
+const range = { min: onTheWay(less(least)), max: onTheWay(more(largest)) }
+const choices: Field = { as: 'set', one: onTheWay(gives()), whole: onTheWay(guards()), optional: true }
 
 /** Without the fields that only some types have. */
 const dataCommon: Shape['fields'] = {
   title: value(neutral, optional),
   description: optionalText,
-  nullable: value(inInput(more(yes)), absent(false)),
+  nullable: value(onTheWay(more(yes)), absent(false)),
 }
 const dataTypes: Record<string, Shape> = {
   string: {
     name: 'data',
     fields: {
       type: id,
-      format: value(inInput(unclear), optional),
+      format: value(onTheWay(unclear), optional),
       enum: choices,
-      minLength: value(inInput(less(smallest)), optional),
-      maxLength: value(inInput(more(count)), optional),
+      minLength: value(onTheWay(less(smallest)), optional),
+      maxLength: value(onTheWay(more(count)), optional),
       minimum: value(range.min, { ...optional, ...sameAmount }),
       maximum: value(range.max, { ...optional, ...sameAmount }),
-      currency: value(inInput(unclear), optional),
-      currency_field: value(inInput(unclear), optional),
-      sent_as: value(inInput(unclear), { ...optional, only: true }),
+      currency: value(onTheWay(unclear), optional),
+      currency_field: value(onTheWay(unclear), optional),
+      sent_as: value(onTheWay(unclear), { ...optional, only: true }),
     },
   },
   integer: { name: 'data', fields: { type: id, enum: choices, minimum: value(range.min, optional), maximum: value(range.max, optional) } },
   boolean: { name: 'data', fields: { type: id } },
-  array: { name: 'data', fields: { type: id, items: { as: 'data', in: 'items' }, minItems: value(inInput(less(smallest)), optional), maxItems: value(inInput(more(count)), optional) } },
+  array: { name: 'data', fields: { type: id, items: { as: 'data', in: 'items' }, minItems: value(onTheWay(less(smallest)), optional), maxItems: value(onTheWay(more(count)), optional) } },
   // compare.ts goes through the fields itself, because "required" belongs to each of them
-  object: { name: 'data', fields: { type: id, properties: { as: 'data', in: 'field' }, required: { as: 'set', one: inInput(guards()), optional: true } } },
+  object: { name: 'data', fields: { type: id, properties: { as: 'data', in: 'field' }, required: { as: 'set', one: onTheWay(guards()), optional: true } } },
 }
-export const DATA: Shape = { name: 'data', fields: dataCommon, forms: { of: (data) => data.type as string, shapes: dataTypes, risk: inInput(unclear) } }
+export const DATA: Shape = { name: 'data', fields: dataCommon, forms: { of: (data) => data.type as string, shapes: dataTypes, risk: onTheWay(unclear) } }
 
 const OBJECT_FIELD: Shape = {
   name: 'object_field',

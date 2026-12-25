@@ -6,7 +6,7 @@ import { compareFields, note, type At, type Sink } from './compare.ts'
 import { comparePolicies, riskOfPolicy } from './policies.ts'
 import { withNewNames } from './references.ts'
 import { flip, type Around, type RiskRule } from './risk.ts'
-import { compareSteps, renamedSteps, weightOfWorkflow, withStepIds, type StepIds } from './steps.ts'
+import { compareSteps, decidingParts, renamedSteps, weightOfWorkflow, withStepIds, type StepIds } from './steps.ts'
 import { FILES, type JsonObject, type Shape } from './table.ts'
 import type { PackageChanges } from './types.ts'
 import { canonical, pairBy } from './values.ts'
@@ -53,6 +53,7 @@ export function describeChanges(before: Version | null, after: Version | null): 
 
   /** The workflows that another one starts. It gets their output. */
   const started = new Set([was, is].flatMap(({ model }) => Object.values(model.workflows).flatMap(startedBy)))
+  const deciding = new Set([was, is].flatMap(({ model }) => [...decidingParts(model, started)]))
   for (const [path, file] of old) if (!now.has(path) && !renamed.has(path)) whole(out, 'removed', path, file, was)
   for (const [path, file] of now) {
     const from = oldPath.get(path) ?? path
@@ -62,7 +63,7 @@ export function describeChanges(before: Version | null, after: Version | null): 
       continue
     }
     const { part, id, value } = file
-    const at: At = { file: path, part, ...(id !== undefined && { id }), ...titleOf(file), inside: [], before: [], after: [], around: NOTHING }
+    const at: At = { file: path, part, ...(id !== undefined && { id }), ...titleOf(file), inside: [], before: [], after: [], around: { ...NOTHING, matters: deciding.has(`${part}/${id}`) || deciding.has(`${part}/${earlier.id}`) } }
     if (part === 'policies') {
       if (from !== path) note(out, at, 'policy', 'renamed', 'neutral', earlier.id, id)
       comparePolicies(out, at, earlier.value as string, value as string)

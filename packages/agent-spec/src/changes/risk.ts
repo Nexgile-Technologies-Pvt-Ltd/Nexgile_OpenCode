@@ -16,7 +16,7 @@ export interface Around {
   weight: Weight
   /** What a step gives reaches an action, or what decides about one. Of a whole workflow: another one gets its output. */
   feeds: boolean
-  /** The step acts or decides, or it feeds one that does. */
+  /** The step acts or decides, or it feeds one that does. Of a whole file: such a step uses it. */
   matters: boolean
   /** Inside the input of an action: what is possible there reaches a business system. */
   wide: boolean
@@ -98,5 +98,5 @@ export const forOthers: RiskRule = (_before, _after, around) => (around.feeds ? 
 /** A rule that only counts for a step that has to do with an action. */
 export const ifMatters = (rule: RiskRule): RiskRule => (before, after, around) => (around.matters ? rule(before, after, around) : 'neutral')
 
-/** A rule that only counts inside the input of an action. */
-export const inInput = (rule: RiskRule): RiskRule => (before, after, around) => (around.wide ? rule(before, after, around) : 'neutral')
+/** Which values are possible on the way to an action: in the input of a rule, in what a read gives. In the input of the action itself, `rule` says it. */
+export const onTheWay = (rule: RiskRule): RiskRule => (before, after, around) => (around.wide ? rule(before, after, around) : around.matters ? 'unclear' : 'neutral')

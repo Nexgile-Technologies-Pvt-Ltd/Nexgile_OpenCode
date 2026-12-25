@@ -143,6 +143,61 @@ describe('what keeps an action from being done', () => {
   })
 })
 
+describe('the shape of a value on its way to an action', () => {
+  const shape = (amount: object) => ({ type: 'object', properties: { amount: { type: 'string', format: 'decimal', ...amount } } }) as never
+  const [low, high] = [{ maximum: '100' }, { maximum: '9000' }]
+  const pkg = (over: Partial<AgentPackage>, ...list: object[]) => version({ workflows: { refund: steps(...list) }, ...over })
+  const looking = (amount: object, ...list: object[]) => pkg({ reads: { ...model.reads, 'get-invoice': { ...model.reads['get-invoice']!, output: shape(amount) } } }, ...list)
+
+  test('a larger number in what a read gives, when a rule decides with it', () => {
+    const list = [read('look', 'x'), rule('decide', '${steps.look.output.status}')]
+    expect(between(looking(low, ...list), looking(high, ...list))).toEqual(['unclear data.maximum changed output amount'])
+    expect(between(looking(low, ...list), looking({}, ...list))).toEqual(['unclear data.maximum removed output amount'])
+    // only the letter at the end shows it
+    expect(between(looking(low, read('look', 'x')), looking(high, read('look', 'x')))).toEqual(['neutral data.maximum changed output amount'])
+    expect(between(looking({}, ...list), looking({ title: 'The amount' }, ...list))).toEqual(['neutral data.title added output amount'])
+    // a longer one was refused before, and the run stopped there
+    expect(between(looking({ maxLength: 5 }, ...list), looking({ maxLength: 50 }, ...list))).toEqual(['unclear data.maxLength changed output amount'])
+  })
+
+  test('a value that may be missing or empty, but not one that is there or gone: what uses it changes too, or the check finds it', () => {
+    const list = [read('look', 'x'), rule('decide', '${steps.look.output.status}')]
+    const free = { ...shape({}) as object, required: ['amount'] }
+    const strict = pkg({ reads: { ...model.reads, 'get-invoice': { ...model.reads['get-invoice']!, output: free as never } } }, ...list)
+    expect(between(strict, looking({}, ...list))).toEqual(['unclear data.required removed output amount'])
+    expect(between(looking({}, ...list), looking({ nullable: true }, ...list))).toEqual(['unclear data.nullable changed output amount'])
+    const empty = pkg({ reads: { ...model.reads, 'get-invoice': { ...model.reads['get-invoice']!, output: { type: 'object', properties: {} } } } }, ...list)
+    expect(between(looking({}, ...list), empty)).toEqual(['neutral data.field removed output amount'])
+  })
+
+  test('in the input of a rule, in the input of a workflow that acts, and in what an agent says to one who decides', () => {
+    const ofRule = (amount: object, ...list: object[]) => pkg({ rules: { 'refund-allowed': { ...model.rules['refund-allowed']!, input: shape(amount) } } }, ...list)
+    expect(between(ofRule(low, rule('decide', 'x')), ofRule(high, rule('decide', 'x')))).toEqual(['unclear data.maximum changed input amount'])
+    const ofFlow = (amount: object, ...list: object[]) => version({ workflows: { refund: { ...steps(...list), input: shape(amount) } } })
+    expect(between(ofFlow(low, book('pay')), ofFlow(high, book('pay')))).toEqual(['unclear data.maximum changed input amount'])
+    expect(between(ofFlow(low, read('look', 'x')), ofFlow(high, read('look', 'x')))).toEqual(['neutral data.maximum changed input amount'])
+    const letter = { id: 'letter', title: 'Letter', kind: 'agent', agent: 'letter-reader', with: {} }
+    const ofAgent = (amount: object, ...list: object[]) => pkg({ agents: { 'letter-reader': { ...model.agents['letter-reader']!, output: shape(amount) } } }, letter, ...list)
+    const use = rule('decide', '${steps.letter.output.amount}')
+    expect(between(ofAgent(low, use), ofAgent(high, use))).toEqual(['unclear data.maximum changed output amount'])
+    expect(between(ofAgent(low), ofAgent(high))).toEqual(['neutral data.maximum changed output amount'])
+  })
+
+  test('of a read that only an agent uses, or its helper, or the check of an action', () => {
+    const letter = { id: 'letter', title: 'Letter', kind: 'agent', agent: 'letter-reader', with: {} }
+    const use = rule('decide', '${steps.letter.output.amount}')
+    const agent = model.agents['letter-reader']!
+    const by = (amount: object, agents: AgentPackage['agents'], ...list: object[]) => version({ ...looking(amount, letter, ...list).model, agents })
+    const helped = { 'letter-reader': { ...agent, tools: [], team: { helpers: [{ agent: 'helper' }] } }, helper: { ...agent, id: 'helper', tools: ['read:get-invoice'] } } as unknown as AgentPackage['agents']
+    for (const agents of [{ 'letter-reader': { ...agent, tools: ['read:get-invoice'] } }, helped]) {
+      expect(between(by(low, agents, use), by(high, agents, use))).toEqual(['unclear data.maximum changed output amount'])
+      expect(between(by(low, agents), by(high, agents))).toEqual(['neutral data.maximum changed output amount'])
+    }
+    const checked = (amount: object) => version({ reads: { ...model.reads, 'get-refund': { ...model.reads['get-refund']!, output: shape(amount) } } })
+    expect(between(checked(low), checked(high))).toEqual(['unclear data.maximum changed output amount'])
+  })
+})
+
 describe('the rest of a package', () => {
   test('a rule, a read and an object hold longer, as an action does', () => {
     const until = (day: string | null) => ({ valid: { from: '2027-01-01', until: day } })
