@@ -68,6 +68,14 @@ More fields of a model: `thinking` (`off`, `low`, `medium`, `high`), `maxOutputT
 
 When `AWS_BEARER_TOKEN_BEDROCK` is set in the environment of the program, the AWS client takes it before any access key of the settings. Leave it out if you do not want that.
 
+## Try the models
+
+```sh
+bun run apps/agent-runtime/src/main.ts try-models --settings runtime.yaml
+```
+
+It asks each model on each connection one short question, with the keys, the proxy and the certificates of the settings, and says for each whether it answers, whether it calls a tool when it is asked to, the exact version, the time, the tokens and the cost. A reserve is asked like every other model. It needs no database, writes nothing, and ends with 1 when one of them does not answer. Each question costs what a few hundred tokens cost.
+
 ## Prices and costs
 
 Prices are US dollars for one million tokens, written as text, so that nothing is rounded.
