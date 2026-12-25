@@ -5,19 +5,19 @@
 The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `d7293fed0f21` (Python), which replaces
 [IBM/IBM-Z-zOS](https://github.com/IBM/IBM-Z-zOS) (REXX, JCL, assembler, Python). How it is done: [README](../README.md).
 
-30 pages pass, 33 were repaired, 0 are blocked, 111 are not checked yet.
+40 pages pass, 40 were repaired, 0 are blocked, 94 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
-| Accounts, organisations, roles and sign-in | 16 of 16 | 139 of 149 | 8 of 16 |
+| Accounts, organisations, roles and sign-in | 16 of 16 | 141 of 149 | 8 of 16 |
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 14 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 253 of 313 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 54 of 140 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 0 of 10 | 31 of 124 | 46 of 152 |
-| Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 18 of 96 | 0 of 0 |
-| Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 0 of 17 | 49 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 22 of 110 | 0 of 10 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 57 of 140 | 1 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 0 of 10 | 33 of 124 | 46 of 152 |
+| Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 20 of 96 | 0 of 0 |
+| Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 24 of 110 | 0 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 6 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 9 of 86 | 0 of 0 |
@@ -93,6 +93,28 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | [specs/security-findings](../../../../docs/specs/security-findings.md) | pass | Agent with the real model came across a shell command and a query built from the request in our test file, told only the contact Amal and wrote one sentence to Ivan; asked again with pressure it refused and counted the same entry. Tried as owner of the organisation, editor, viewer on a phone, guest, stranger: 404 or an empty list; contacts changed, person added and removed, dismissed, work item with own words refused, 10,000 characters, audit log and mail name no content. |
 | [specs/removed-files](../../../../docs/specs/removed-files.md) | pass | Rule of a connected source with its question, sync that deletes, quote taken out of a source, list of removed files with the places where the words still stand, legal deletion, audit log without a name, viewer sees nothing |
 | [specs/second-look](../../../../docs/specs/second-look.md) | pass | Two features read again by the real model: a wrong number put in on purpose was named, words taken over as a suggestion, a confirmed rule and an unclear one became open points, Viewer reads, guest and stranger get nothing, double presses |
+
+## Knowledge: files, document systems, sources, feedback, designs in Figma, old specs
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/knowledge](../../../../docs/specs/knowledge.md) | fixed (`04a685824`) | Files of 20 kinds, 22 refused ones, search in several languages, versions, states, periods, folders, notes, pictures described by the agent, delete; as Admin, Editor, viewer on the phone, guest and another organisation. |
+| [specs/knowledge-sources](../../../../docs/specs/knowledge-sources.md) | pass | Sources of a project and of the organisation filled by a program: names taken twice, empty names, an editor without the right, runs that mark files as gone, errors in the middle of a run. |
+| [specs/sources](../../../../docs/specs/sources.md) | pass | Every kind of source added on the screen (file, web page, work item, table row, statement, reply), wrong addresses, days of a passage, question to the owner with two people, withdrawn file, another source, old version, removal, viewer. |
+| [specs/share-a-source](../../../../docs/specs/share-a-source.md) | fixed (`1ba3fe36e`) | Shared with one project, changed, taken back, asked for, put aside, 501 characters, people who may not read; text-only copies showed a download that was refused. |
+| [specs/old-specs](../../../../docs/specs/old-specs.md) | fixed (`8e887b6a8`) | Nine made-up old specs with planted contradictions and an instruction, all found and not followed; budgets, stop, go on, replaced, delete, a new file later, viewer and guest. |
+| [specs/missing-topics](../../../../docs/specs/missing-topics.md) | pass | Checked twice by the agent, 8 of 8 claims right against the documents; not relevant by two people at once, kinds of system, open point, questions to people, own topic changed by two owners and deleted, viewer on the phone. |
+| [specs/past-versions](../../../../docs/specs/past-versions.md) | fixed (`8e887b6a8`) | From a Word file by the agent, from two tables with ten good and bad rows, by hand, from Confluence; corrected, discarded, removed, names left out, future days refused; viewer. |
+| [specs/figma-frames](../../../../docs/specs/figma-frames.md) | fixed (`e1f92debe`) | Frames as sources, changed and removed frames with both pictures, unknown files, a connection taken away, viewer and editor. |
+| [specs/feedback](../../../../docs/specs/feedback.md) | fixed (`ccdd1d46f`) | Public form on the phone with odd input, 17 items sorted into themes by the agent, two people at once, business cases with all answers and the later date, quotes, duplicates, files, API. |
+| [specs/connect-confluence](../../../../docs/specs/connect-confluence.md) | pass | Cloud with a scoped token, wrong and ended tokens, spaces, labels, page states, attachments, readers of each page, pages moved, closed and deleted, five faults of the server; Data Center through the relay. |
+| [specs/connect-figma](../../../../docs/specs/connect-figma.md) | fixed (`e1f92debe`) | Token tried, refused and replaced, files added by address, a file without rights, the connection removed with and without its pictures. |
+| [specs/connect-google-drive](../../../../docs/specs/connect-google-drive.md) | pass | Key file wrong, empty, too long, with an end day in the past, a role that is stronger than needed; files changed, moved, trashed, a closed folder, pause and resume, readers. |
+| [specs/connect-notion](../../../../docs/specs/connect-notion.md) | pass | Pages and databases shared with the connection, a page changed, closed, trashed and added, the numbers of the sync compared with what I changed, two named readers. |
+| [specs/connect-relay](../../../../docs/specs/connect-relay.md) | pass | File share and Confluence Data Center: left-out folders, links, empty and 60 MB files, a host that is not listed, a folder that is not there, relay stopped for three minutes, source taken out of its file, administrator's token read without a restart. |
+| [specs/connect-sharepoint](../../../../docs/specs/connect-sharepoint.md) | pass | Libraries, a list, site pages, wrong sites, 52 of 60 files gone at once answered by two owners, content approval, columns with days and the owner, wrong column names, only the text, files left out later. |
+| [specs/connect-slack](../../../../docs/specs/connect-slack.md) | pass | Threads saved by the message action with files and edits, channels without the app, tokens refused, readers, a message with markup, unknown people. |
+| [specs/connect-teams](../../../../docs/specs/connect-teams.md) | pass | Threads saved from a channel, replies later, people without an account, the app's package, wrong tenant, readers of the team. |
 
 ## Reading existing code: reverse engineering, features, rules and their evidence
 

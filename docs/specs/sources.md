@@ -267,7 +267,8 @@ A file, or the one passage a source quotes, can say from which and until which d
 - **Set the days of this passage** in the Sources tab gives the passage days of its own, for a file with several rules that begin on
   different days. They count instead of the file's. When the quoted words name a day ("from 1 July 2027"), it is offered, and counts
   once somebody takes it. **Use the file's days** goes back. This needs the right to confirm sources.
-- One entry asks one thing: the words that changed first, then the file that was withdrawn, then the end.
+- One entry has one answer. It says first which words changed, then that the file was withdrawn, then when it ends. Somebody who reads
+  that a source was withdrawn and that it ends soon answers both with one **Still right**.
 
 The kill switch is `specs.knowledge_validity` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_validity)).
 
