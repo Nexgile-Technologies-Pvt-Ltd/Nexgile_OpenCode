@@ -1,6 +1,6 @@
 /**
  * One tool call of an answer (RTM-4). It goes to the gateway and nowhere else, and its result is saved as a durable
- * step. When the gateway waits for a person, the run waits in the engine.
+ * step. When the gateway waits for a person, to approve the call or to connect their account, the run waits in the engine.
  *
  * A stop of the run, of its agent or of all of them holds the call back until the stop is over: the model hears nothing of it. A stop
  * of the tool or of its connection is a refusal that the model reads, because it can go on with other tools.
@@ -13,6 +13,7 @@ import {
   approvalSignal,
   type DurableContext,
   type Json,
+  questionSignal,
   type Stops,
 } from '../contracts/index.ts'
 import { untilContinued } from '../stops/index.ts'
@@ -27,7 +28,7 @@ export type ToolOutcome =
   | { kind: 'told'; text: string; isError: boolean; receipt: string | null; ms: number }
   | { kind: 'unknown'; attemptId: string; ms: number }
 
-type SavedAct = ToolOutcome | { kind: 'waiting'; approvalId: string; ms: number } | { kind: 'stopped'; stopId: string; ms: number }
+type SavedAct = ToolOutcome | { kind: 'waiting'; approvalId: string; ms: number } | { kind: 'needs_access'; questionId: string; ms: number } | { kind: 'stopped'; stopId: string; ms: number }
 
 export interface ToolStepInput {
   ctx: DurableContext
@@ -55,13 +56,13 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
       saved = await act(input, asked, `${roundKey}/after-stop-${wait}`, true)
       ms += saved.ms
     }
-    if (saved.kind !== 'waiting') return { ...saved, ms }
+    if (saved.kind !== 'waiting' && saved.kind !== 'needs_access') return { ...saved, ms }
     // It is still the one that we waited for: the signal was wrong, and nobody was asked again
-    if (saved.approvalId !== asked.approvalId) approvals++
+    if (saved.kind === 'waiting' && saved.approvalId !== asked.approvalId) approvals++
     // What the person decided is read by the gateway and not taken from the signal: only the gateway may allow.
-    const decided = await ctx.waitFor(approvalSignal(saved.approvalId), until ? { until } : {})
+    const decided = await ctx.waitFor(saved.kind === 'waiting' ? approvalSignal(saved.approvalId) : questionSignal(saved.questionId), until ? { until } : {})
     if (decided.kind === 'deadline') return { kind: 'told', text: 'The time of the run was over before a person decided. Nothing happened.', isError: true, receipt: null, ms }
-    asked = { ...request, approvalId: saved.approvalId }
+    if (saved.kind === 'waiting') asked = { ...request, approvalId: saved.approvalId }
   }
   const text = `Refused (approval_refused): people were asked ${MOST_APPROVALS} times and it could still not start.`
   return { kind: 'told', text, isError: true, receipt: null, ms }
@@ -82,7 +83,7 @@ async function act({ ctx, gateway, stops, workflowId }: ToolStepInput, request: 
       const ms = Math.round(performance.now() - started)
       const stop = result.kind === 'refused' && result.code === 'stopped' ? await holding() : null
       if (stop) return { kind: 'stopped', stopId: stop.stopId, ms }
-      if (result.kind === 'unknown' || result.kind === 'waiting') return { ...result, ms }
+      if (result.kind === 'unknown' || result.kind === 'waiting' || result.kind === 'needs_access') return { ...result, ms }
       const receipt = result.kind === 'done' ? result.receipt : null
       return { kind: 'told', text: tell(result, request), isError: result.kind !== 'done', receipt, ms }
     },
@@ -92,7 +93,7 @@ async function act({ ctx, gateway, stops, workflowId }: ToolStepInput, request: 
 }
 
 /** The result as the model reads it. Whatever a business system wrote is marked as data. */
-function tell(result: Exclude<ActionResult, { kind: 'unknown' | 'waiting' }>, request: ActionRequest): string {
+function tell(result: Exclude<ActionResult, { kind: 'unknown' | 'waiting' | 'needs_access' }>, request: ActionRequest): string {
   const source = `${request.tool.kind} ${request.tool.id}`
   switch (result.kind) {
     case 'done': {

@@ -29,6 +29,11 @@ export type ActionResult =
   | { kind: 'refused'; code: string; message: string }
   /** A person has to approve it first. The answer comes as the signal `approvalSignal(approvalId)`; then ask again with `approvalId`. */
   | { kind: 'waiting'; approvalId: string }
+  /**
+   * The system is used with the person's own account, and the person has to connect it first. They were asked: when the signal
+   * `questionSignal(questionId)` came, ask again with the same request.
+   */
+  | { kind: 'needs_access'; questionId: string }
   /** Proven: nothing happened. */
   | { kind: 'failed'; code: string; message: string }
   /** Nobody can say whether it happened. A person has to look. Never ask again by yourself. */
@@ -57,7 +62,7 @@ export const REFUSALS = {
   stopped: 'A stop covers it',
   not_valid: 'The agent, its release or the person behind it is not valid any more',
   not_named: 'The file of the agent does not name this tool',
-  no_access: 'The area does not let this agent or workflow use the connection of the tool',
+  no_access: 'The area does not let this agent or workflow use the connection of the tool, or the person behind it does not give it their access',
   not_approved: 'The entry of the business map is not approved',
   outdated: 'The entry of the business map is outdated, or outside of its valid dates',
   bad_input: 'The input does not fit',

@@ -39,7 +39,7 @@ export const doStep = (run: WorkflowRun, work: Work): Promise<Done> => KINDS[wor
 
 const triesOf = (retry: Retry | undefined, timeoutMs: number): Tries => ({ attempts: retry?.attempts ?? 1, timeoutMs: timeoutMs + GRACE_MS, ...(retry && { waitMs: lengthOf(retry.wait) }) })
 
-/** A read or an action, through the gateway. While a person has to approve it, the run waits in the engine. */
+/** A read or an action, through the gateway. While a person has to approve it, or to connect their account, the run waits in the engine. */
 async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): Promise<Done> {
   const { step, name, frame } = work
   const { gateway, journal } = run.services
@@ -53,7 +53,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
     : { message: 'The read took too long.', again: true }
   let approval: { waiting: string; retries: number } | null = null
   for (let round = 0, approvals = 0; approvals <= MOST_APPROVALS; round++) {
-    const act = async (signal: AbortSignal): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { anew: true }> => {
+    const act = async (signal: AbortSignal): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { anew: true }> => {
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...(approval && { approvalId: approval.waiting }),
@@ -65,6 +65,9 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
         case 'waiting':
           await journal.stepWaits(run.scope, name)
           return { waiting: result.approvalId, retries: run.ctx.retries }
+        case 'needs_access':
+          await journal.stepWaits(run.scope, name)
+          return { connects: result.questionId }
         case 'refused':
           // Somebody said no, and an operator lets the step go again: people are asked once more
           if (result.code === 'approval_refused' && approval && run.ctx.retries > approval.retries) return { anew: true }
@@ -81,6 +84,12 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
     const begun = round === 0 ? await run.first(work, input, act, tries) : await run.begin(work, `${name.key}@approval-${round}`, act, tries)
     if (begun === null) return OVERDUE
     if ('output' in begun.value) return { kind: 'done', ...begun.value }
+    if ('connects' in begun.value) {
+      // The person connects their account. The request stays what it was, with an approval that was given already
+      const connected = await run.ctx.waitFor(questionSignal(begun.value.connects), untilOf(frame.deadline))
+      if (connected.kind === 'deadline') return OVERDUE
+      continue
+    }
     const before = approval?.waiting
     approval = 'waiting' in begun.value ? begun.value : null
     // Still the one that we waited for: the signal was wrong, and nobody was asked again

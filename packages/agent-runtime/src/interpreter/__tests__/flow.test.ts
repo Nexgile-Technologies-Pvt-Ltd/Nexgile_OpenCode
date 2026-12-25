@@ -1,6 +1,6 @@
 /** How steps go on from each other: failures, loops, runs inside runs, times, people, and what the record says about it. */
 import { describe, expect, test } from 'bun:test'
-import { type ActionRequest, approvalSignal, type JsonObject, type RunEvent } from '../../contracts/index.ts'
+import { type ActionRequest, type ActionResult, approvalSignal, type JsonObject, questionSignal, type RunEvent } from '../../contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, ScriptedModel, SystemSays, turn } from '../../testing/index.ts'
 import { flow, packageWith, workflowFile } from './made-up.ts'
 
@@ -510,6 +510,57 @@ describe('approvals', () => {
     await signal('the truth')
     await workflows.engine.quiet()
     expect(gateway.calls).toHaveLength(1)
+  })
+})
+
+describe('the account of the person behind a run', () => {
+  const book = '- { id: book, title: Book, kind: action, action: book-refund, with: { invoiceId: R-1, amount: "900.00" } }'
+  /** Needs the account, as often as `times` says, and gives the answers after it one by one. */
+  const asking = (times: number, ...then: ActionResult[]) => {
+    const requests: ActionRequest[] = []
+    let asked = 0
+    return { requests, act: async (request: ActionRequest): Promise<ActionResult> => (requests.push(request), asked < times ? { kind: 'needs_access', questionId: `q-${++asked}` } : then.shift()!) }
+  }
+  const connects = (questions: string[]) => async ({ engine, journal }: MemoryWorkflows) => {
+    const id = questions.shift()
+    if (id === undefined) return false
+    expect(journal.stepsOf(RUN)).toEqual({ book: 'waiting' })
+    await engine.signal({ runId: RUN, name: questionSignal(id), signalId: id, value: { state: 'answered' } })
+    return true
+  }
+
+  test('the run waits until it is connected, and sends the same request again', async () => {
+    const gateway = asking(2, { kind: 'done', output: { refundId: 'rf-1' }, receipt: 'attempt-1' })
+    const workflows = make(book, undefined, { gateway })
+    expect(await workflows.run('flow', {}, connects(['q-1', 'q-2']))).toMatchObject({ result: 'done' })
+    expect(gateway.requests).toHaveLength(3)
+    expect(gateway.requests[2]).toEqual(gateway.requests[0]!)
+  })
+
+  test('an approval that was given stays with the request while the run waits for the account', async () => {
+    const requests: ActionRequest[] = []
+    const answers: ActionResult[] = [{ kind: 'waiting', approvalId: 'ap-1' }, { kind: 'needs_access', questionId: 'q-1' }, { kind: 'done', output: { refundId: 'rf-1' }, receipt: 'attempt-1' }]
+    const workflows = make(book, undefined, { gateway: { act: async (request) => (requests.push(request), answers.shift()!) } })
+    const react = async ({ engine }: MemoryWorkflows) => {
+      const name = answers.length === 2 ? approvalSignal('ap-1') : questionSignal('q-1')
+      return answers.length > 0 && ((await engine.signal({ runId: RUN, name, signalId: name, value: 'given' })), true)
+    }
+    expect(await workflows.run('flow', {}, react)).toMatchObject({ result: 'done' })
+    expect(requests.map(({ approvalId }) => approvalId)).toEqual([undefined, 'ap-1', 'ap-1'])
+  })
+
+  test('a person who says no, or does not come in time: the step is not done', async () => {
+    const no = make(book, undefined, { gateway: asking(1, { kind: 'refused', code: 'no_access', message: 'The person did not want to.' }) })
+    expect(await no.run('flow', {}, connects(['q-1']))).toMatchObject({ result: 'failed', problem: { code: 'no_access', details: { step: 'book' } } })
+    const late = asking(1)
+    expect(await make(book, 'deadline: 2h', { gateway: late }).run('flow')).toMatchObject({ result: 'overdue' })
+    expect(late.requests).toHaveLength(1)
+  })
+
+  test('one that ends again and again does not hold the run for ever', async () => {
+    const gateway = asking(100)
+    expect(await make(book, undefined, { gateway }).run('flow', {}, connects(Array.from({ length: 100 }, (_, n) => `q-${n + 1}`)))).toMatchObject({ result: 'failed', problem: { code: 'approval_refused' } })
+    expect(gateway.requests).toHaveLength(6)
   })
 })
 

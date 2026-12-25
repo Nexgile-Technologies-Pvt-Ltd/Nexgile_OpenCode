@@ -233,6 +233,25 @@ describe('a tool that waits for a person', () => {
     expect(model.requests).toHaveLength(2)
   })
 
+  test('waits for the account of the person in the same way, and sends the same request again', async () => {
+    let isConnected = false
+    const gateway = new PlayedGateway({ 'book-refund': () => (isConnected ? { kind: 'done', output: 'booked', receipt: 'attempt-9' } : { kind: 'needs_access', questionId: 'q-1' }) })
+    const kept = nothingKept()
+    const model = new PlayedModel([book, says(GOOD)])
+    const first = services(model, gateway, { ctx: new TestContext(kept) })
+    await expect(runAgentStep(stepRequest(), first)).rejects.toBeInstanceOf(ProcessStopped)
+    expect(first.ctx.waits).toEqual(['question:q-1'])
+
+    isConnected = true
+    kept.signals.set('question:q-1', [{ state: 'answered', answer: { connected: true } }])
+    const result = await runAgentStep(stepRequest(), services(model, gateway, { ctx: new TestContext(kept) }))
+    expect(result).toMatchObject({ kind: 'done', receipts: ['attempt-9'] })
+    expect(gateway.requests).toHaveLength(2)
+    expect(gateway.requests[1]).toEqual(gateway.requests[0]!)
+    // the model hears nothing of it
+    expect(model.requests).toHaveLength(2)
+  })
+
   test('takes nothing from the signal: when the person said no, the gateway says it, and the agent hears it', async () => {
     const gateway = new PlayedGateway({
       'book-refund': ({ approvalId }) =>
