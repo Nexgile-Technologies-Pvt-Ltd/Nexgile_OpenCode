@@ -23,6 +23,8 @@ export type Who =
   | { kind: 'any_role'; people?: true }
   /** Only the access key of an action worker, which can do nothing else (ADK-4). It says itself for which area it is. */
   | { kind: 'worker' }
+  /** Only the access key of an agent that was built with another kit, which can do nothing else (ADK-7). It says itself for which area it is. */
+  | { kind: 'outside_agent' }
 
 export interface RouteContext<Params = Record<string, string>, Query = unknown, Body = unknown> {
   runtime: Runtime

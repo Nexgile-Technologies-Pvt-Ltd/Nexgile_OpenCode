@@ -1,0 +1,118 @@
+/**
+ * The open door (ADK-7): the runs that agents of other kits work on. `src/open-door` has the rules; here are only the queries.
+ * Such a run has no steps of the engine. It is the place where the calls of one case are checked, counted and recorded.
+ */
+import { all, one, sqlOf, type AreaTx } from './internal.ts'
+import { addRun, takeCase } from './runs.ts'
+
+/** What the key of an outside agent is for: one agent of one package, and the workflow whose cases it works on. */
+export interface DoorGrant {
+  package: string
+  agent: string
+  workflow: string
+}
+
+export interface DoorRunRow {
+  runId: string
+  caseId: string
+  releaseId: string
+  releaseDigest: string
+  /** False: the agent named no case, and the run is one call. */
+  namedCase: boolean
+  deadlineAt: Date | null
+  isOpen: boolean
+  /** Its record has its beginning. */
+  isBegun: boolean
+}
+
+/** A long time: the key of a case belongs to its run until that is closed. */
+const HELD_UNTIL = new Date('9999-01-01T00:00:00Z')
+
+export interface NewDoorRun extends DoorGrant {
+  /** What the agent calls its case, or null: this call is a case of its own. */
+  key: string | null
+  runId: string
+  /** The id of the case when the key is new. */
+  caseId: string
+  releaseId: string
+  /** The access key that the agent showed. */
+  accessKey: string
+  at: Date
+  deadlineAt: Date | null
+}
+
+/**
+ * The open run of this agent for the case, or a new one. `taken`: the key belongs to a run that is not this agent's, such as a run
+ * that the Runtime itself works on. Of several calls at the same moment one makes the run, and the others get it.
+ */
+export async function openDoorRun(tx: AreaTx, run: NewDoorRun): Promise<{ run: DoorRunRow; isNew: boolean } | 'taken'> {
+  const key = run.key ?? `call ${run.runId}`
+  const take = () => takeCase(tx, { package: run.package, workflow: run.workflow, key, caseId: run.caseId, runId: run.runId, until: run.key === null ? run.at : HELD_UNTIL, at: run.at })
+  let taken = await take()
+  if (!taken.isTaken) {
+    const held = await doorRun(tx, { package: run.package, agent: run.agent }, taken.runId)
+    if (held?.isOpen) return { run: held, isNew: false }
+    if (!held) return 'taken'
+    // its run was ended from outside, for example by an operator: the case goes on with a new run
+    await letGoOfDoorCase(tx, held.runId, run.at)
+    taken = await take()
+    if (!taken.isTaken) return 'taken'
+  }
+  await addRun(tx, { id: run.runId, caseId: taken.caseId, releaseId: run.releaseId, package: run.package, workflow: run.workflow, state: 'queued', startedBy: { kind: 'api', id: run.accessKey }, input: { inline: {} }, at: run.at, ...(run.deadlineAt && { deadlineAt: run.deadlineAt }) })
+  await sqlOf(tx)`update runs set door_agent = ${run.agent}, door_case = ${run.key !== null} where area_id = ${tx.area} and id = ${run.runId}`
+  return { run: (await doorRun(tx, { package: run.package, agent: run.agent }, run.runId))!, isNew: true }
+}
+
+/** A run of this agent, open or not. Null: there is none with this id, or it is somebody else's. */
+export async function doorRun(tx: AreaTx, agent: Pick<DoorGrant, 'package' | 'agent'>, runId: string): Promise<DoorRunRow | null> {
+  return one(
+    await sqlOf(tx)<DoorRunRow>`
+      select r.id as "runId", r.case_id as "caseId", r.release_id as "releaseId", l.digest as "releaseDigest", r.door_case as "namedCase", r.deadline_at as "deadlineAt", r.ended_at is null as "isOpen", r.event_count > 0 as "isBegun" from runs r join releases l on l.area_id = r.area_id and l.id = r.release_id
+      where r.area_id = ${tx.area} and r.id = ${runId} and r.package = ${agent.package} and r.door_agent = ${agent.agent}`,
+  )
+}
+
+/** A run of any outside agent, for the parts of the program that end such runs. */
+export async function doorRunById(tx: AreaTx, runId: string): Promise<DoorRunRow | null> {
+  return one(
+    await sqlOf(tx)<DoorRunRow>`
+      select r.id as "runId", r.case_id as "caseId", r.release_id as "releaseId", l.digest as "releaseDigest", r.door_case as "namedCase", r.deadline_at as "deadlineAt", r.ended_at is null as "isOpen", r.event_count > 0 as "isBegun"
+      from runs r join releases l on l.area_id = r.area_id and l.id = r.release_id where r.area_id = ${tx.area} and r.id = ${runId} and r.door_agent is not null`,
+  )
+}
+
+/** The open run that holds the case with this key for the agent. */
+export async function doorRunOfCase(tx: AreaTx, grant: DoorGrant, key: string): Promise<DoorRunRow | null> {
+  return one(
+    await sqlOf(tx)<DoorRunRow>`
+      select r.id as "runId", r.case_id as "caseId", r.release_id as "releaseId", l.digest as "releaseDigest", r.door_case as "namedCase", r.deadline_at as "deadlineAt", r.ended_at is null as "isOpen", r.event_count > 0 as "isBegun" from cases c join runs r on r.area_id = c.area_id and r.id = c.run_id join releases l on l.area_id = r.area_id and l.id = r.release_id
+      where c.area_id = ${tx.area} and c.package = ${grant.package} and c.workflow = ${grant.workflow} and c.key = ${key} and r.door_agent = ${grant.agent} and r.ended_at is null`,
+  )
+}
+
+/** The key of the case is free again: the next call with it begins a new run of the same case. */
+export async function letGoOfDoorCase(tx: AreaTx, runId: string, at: Date): Promise<void> {
+  await sqlOf(tx)`update cases set key_until = ${at} where area_id = ${tx.area} and run_id = ${runId} and key_until > ${at}`
+}
+
+/** What the reads of a run saw and what is still kept, the newest first. At most `limit`. */
+export async function listSeenByRun(tx: AreaTx, runId: string, limit: number): Promise<string[]> {
+  return all(await sqlOf(tx)<{ id: string }>`select id from observations where area_id = ${tx.area} and run_id = ${runId} and tool_kind = 'read' and deleted_at is null order by at desc, id desc limit ${limit}`).map(({ id }) => id)
+}
+
+/** The open runs of outside agents whose time is over, the oldest first. */
+export async function listOverdueDoorRuns(tx: AreaTx, now: Date, limit = 100): Promise<Array<{ runId: string; agent: string }>> {
+  return all(
+    await sqlOf(tx)<{ runId: string; agent: string }>`
+      select id as "runId", door_agent as agent from runs where area_id = ${tx.area} and door_agent is not null and ended_at is null and deadline_at <= ${now} order by deadline_at limit ${limit}`,
+  )
+}
+
+/** Who made the key with which the agent of a run came. Null: it is no run of an outside agent. */
+export async function makerOfDoorRun(tx: AreaTx, runId: string): Promise<string | null> {
+  const row = one(
+    await sqlOf(tx)<{ by: string }>`
+      select k.created_by as by from runs r join access_keys k on k.area_id = r.area_id and k.id = r.started_by where r.area_id = ${tx.area} and r.id = ${runId} and r.door_agent is not null and r.started_by_kind = 'api'`,
+  )
+  return row?.by ?? null
+}

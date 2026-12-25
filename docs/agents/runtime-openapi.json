@@ -2575,7 +2575,8 @@
                               "operator",
                               "auditor",
                               "administrator",
-                              "worker"
+                              "worker",
+                              "agent"
                             ]
                           },
                           "worker": {
@@ -2603,6 +2604,36 @@
                                 "required": [
                                   "connection",
                                   "functions"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "agent": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "package": {
+                                    "type": "string",
+                                    "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                                  },
+                                  "agent": {
+                                    "type": "string",
+                                    "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                                  },
+                                  "workflow": {
+                                    "type": "string",
+                                    "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                                  }
+                                },
+                                "required": [
+                                  "package",
+                                  "agent",
+                                  "workflow"
                                 ],
                                 "additionalProperties": false
                               },
@@ -2664,6 +2695,7 @@
                           "start",
                           "role",
                           "worker",
+                          "agent",
                           "createdBy",
                           "createdByName",
                           "createdAt",
@@ -2753,7 +2785,7 @@
       },
       "post": {
         "operationId": "access_keys.create",
-        "summary": "Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker.",
+        "summary": "Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door.",
         "description": "Needs the role administrator in the area. Not with an access key.",
         "parameters": [
           {
@@ -2785,7 +2817,8 @@
                       "operator",
                       "auditor",
                       "administrator",
-                      "worker"
+                      "worker",
+                      "agent"
                     ]
                   },
                   "worker": {
@@ -2811,6 +2844,29 @@
                     "required": [
                       "connection",
                       "functions"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "agent": {
+                    "type": "object",
+                    "properties": {
+                      "package": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                      },
+                      "agent": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                      },
+                      "workflow": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                      }
+                    },
+                    "required": [
+                      "package",
+                      "agent",
+                      "workflow"
                     ],
                     "additionalProperties": false
                   },
@@ -25511,6 +25567,63 @@
           "builder"
         ]
       }
+    },
+    "/api/v1/door/mcp": {
+      "post": {
+        "operationId": "door.mcp",
+        "summary": "The open door, a server of the Model Context Protocol over Streamable HTTP for the versions 2026-07-28 and 2025-11-25, without a session. An agent of another kit lists its tools (`tools/list`) and calls them (`tools/call`). The header `Nexgile-Case` says which case its calls belong to.",
+        "description": "Only for the access key of an agent of another kit, of the role agent.",
+        "responses": {
+          "200": {
+            "description": "A message of the Model Context Protocol: one JSON body, or for a client of the older version one event of a stream that ends at once."
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "accessKey": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -25589,7 +25702,7 @@
       "accessKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "An access key of an area, beginning with nxr_"
+        "description": "An access key of an area, beginning with nxr_. The key of an agent of another kit begins with nxd_"
       }
     }
   }

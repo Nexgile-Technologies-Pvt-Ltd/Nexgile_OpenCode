@@ -20,10 +20,14 @@ export interface OutsideAgent {
   agentId: string
   /** The workflow whose cases it works on: its agent step is done outside. */
   workflowId: string
+  /** The access key that it showed. Its runs count as started by this key. */
+  keyId: string
 }
 
 /** The release that an outside agent works with now. */
 export interface DoorRelease {
+  /** Its id in the area. */
+  id: string
   digest: string
   pkg: AgentPackage
   /** Today in the time zone of the area, as `2027-01-31`: an entry holds from a day until a day. */
@@ -56,8 +60,10 @@ export interface DoorRuns {
    *
    * - Repeat: the same agent and case give the same run, as long as it is open. Two calls at the same moment get the same one.
    * - Restart: the run is there.
+   *
+   * Null: the case belongs to a run that is not this agent's, such as one that the Runtime itself works on.
    */
-  open(agent: OutsideAgent, release: DoorRelease, caseId: string | null): Promise<DoorRun>
+  open(agent: OutsideAgent, release: DoorRelease, caseId: string | null): Promise<DoorRun | null>
   /** A read of this run gave an observation. */
   saw(scope: RunScope, observationId: string): Promise<void>
   /** The run of this agent with this id, open or over. Null: there is none, or it belongs to somebody else. */
@@ -143,6 +149,7 @@ export class OpenDoor {
     if (!tool) return { state: 'refused', code: 'not_named', message: `There is no tool "${call.tool}" for you.` }
     if (call.caseId !== null && !isCaseId(call.caseId)) return { state: 'refused', code: 'bad_input', message: `The id of a case is one line of at most ${MOST_CASE_ID} characters.` }
     const run = await this.parts.runs.open(agent, release, call.caseId)
+    if (!run) return { state: 'refused', code: 'case_taken', message: 'Somebody else works on the case with this id. Take another id for yours.' }
     const requestKey = requestKeyOf(tool.ref, call.input)
     const result = await this.parts.gateway.act({ scope: run.scope, requestKey, tool: tool.ref, input: call.input, agentId: agent.agentId, forPerson: null, observationIds: [...run.observationIds] }, signal)
     if (result.kind === 'done' && tool.ref.kind === 'read') await this.parts.runs.saw(run.scope, result.receipt)

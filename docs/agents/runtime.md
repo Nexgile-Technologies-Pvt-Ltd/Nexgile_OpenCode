@@ -197,7 +197,7 @@ Every right is a role in one area. Somebody can have several, and somebody witho
 | `auditor` | Read everything, change nothing |
 | `administrator` | People, access keys, connections |
 
-An access key has one of these roles, except `approver`, or the role `worker`: with it, an [action worker](workers.md#let-it-in) asks for work and can do nothing else.
+An access key has one of these roles, except `approver`, or the role `worker`: with it, an [action worker](workers.md#let-it-in) asks for work and can do nothing else. A key of the role `agent` is for an agent that was built with another kit: with it, the agent uses its tools at the [open door](open-door.md) and can do nothing else.
 
 A package can name roles of its own, such as `finance-lead`. They stand in the same list and are given in the same way. Alone, such a role opens the [inbox](console.md#inbox) and the [changed tools](console.md#changed-tools), and no run and no record. Nobody can approve what they started, whatever their roles are.
 
@@ -258,6 +258,8 @@ The program speaks http, so put a proxy with a certificate in front of it. `addr
 ### Access keys
 
 A program calls the API with `Authorization: Bearer nxr_…`. An administrator makes the key, and it is shown once: the database keeps its hash. A key has one role in one area and ends after a year at the latest. It cannot have the role `approver`, because a person decides, and it cannot make keys or give roles. Whoever made a key counts as the one who started what the key starts.
+
+The key of an agent of another kit (`"role": "agent"`) names the agent with `"agent": { "package", "agent", "workflow" }` and begins with `nxd_`. It opens `POST /api/v1/door/mcp` and no other route, and no other key opens that route. The [open door](open-door.md) says what the agent gets there.
 
 The routes are described in [runtime-openapi.json](runtime-openapi.json), which each Runtime also answers at `/api/v1/openapi.json`. An error is always `{ "error": { "code", "message", "requestId" } }`, for some routes with a `reason` that says more than the code.
 

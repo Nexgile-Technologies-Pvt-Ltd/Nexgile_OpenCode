@@ -18,8 +18,8 @@ import { failedTestRun } from './test-runs.ts'
 import { OFFERED, WORKER_CONNECTION } from './worker-calls.ts'
 
 export interface RouteFixture {
-  /** Roles in the area; or any role there, also one that a package names; or everybody who is signed in; or anyone; or only the key of an action worker. */
-  who: readonly Role[] | 'any_role' | 'signed_in' | 'anyone' | 'worker'
+  /** Roles in the area; or any role there, also one that a package names; or everybody who is signed in; or anyone; or only the key of an action worker; or only the key of an agent of another kit. */
+  who: readonly Role[] | 'any_role' | 'signed_in' | 'anyone' | 'worker' | 'outside_agent'
   /** False: an access key may not, whatever its role. */
   keys?: false
   status: number
@@ -28,7 +28,7 @@ export interface RouteFixture {
   /** The call ends the session that it comes with. */
   endsSession?: true
   /** `roles`: those of the caller in the area `finance`. */
-  request(program: Program, roles: readonly string[]): Promise<{ path: string; body?: unknown }>
+  request(program: Program, roles: readonly string[]): Promise<{ path: string; body?: unknown; headers?: Record<string, string> }>
 }
 
 const at = (path: string) => async () => ({ path })
@@ -251,6 +251,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // a worker whose ticket nobody knows hears so in the answer: it goes on with its work
   'worker.alive': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/alive', body: {} }) },
   'worker.result': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/result', body: { output: { tax: '1.00' } } }) },
+  // the list of its tools; an agent whose package the area does not have gets the tools of the door alone
+  'door.mcp': { who: 'outside_agent', status: 200, request: async () => ({ path: '/api/v1/door/mcp', body: { jsonrpc: '2.0', id: 1, method: 'tools/list' }, headers: { accept: 'application/json, text/event-stream' } }) },
   'workers.list': { who: ['operator', 'administrator', 'auditor', 'builder'], status: 200, request: at('/api/v1/areas/finance/workers') },
   'actions.get': { who: ['operator', 'auditor'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/actions/${await unknownResult(program)}` }) },
   // nobody knows yet whether it happened, so the answer says why not

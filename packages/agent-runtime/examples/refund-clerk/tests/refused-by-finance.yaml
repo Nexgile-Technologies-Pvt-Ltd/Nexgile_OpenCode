@@ -1,0 +1,16 @@
+id: refused-by-finance
+title: A no of the person is a no, and nothing is booked
+action: book-refund
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "900.00", description: Sofa }]
+input: { invoiceId: inv-1, amount: "700.00", reason: late }
+answers:
+  - { step: action, by: role:finance-lead, answer: "no", reason: The delay was agreed. }
+expect:
+  state: failed
+  systems:
+    - { read: get-invoice, with: { invoiceId: inv-1 }, expect: "decimal(${output.refunded}) == 0" }
+  actions:
+    - { action: book-refund, times: 0 }

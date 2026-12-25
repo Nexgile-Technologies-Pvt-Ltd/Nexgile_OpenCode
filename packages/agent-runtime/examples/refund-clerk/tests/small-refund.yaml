@@ -1,0 +1,16 @@
+id: small-refund
+title: A small refund is booked without a person
+# The tests of this package try the action alone: its approval, its limit and what it books. The Runtime cannot run an agent of
+# another kit, so no test here says anything about the agent itself. Test the agent with its own kit.
+action: book-refund
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "120.00", description: Lamp }]
+input: { invoiceId: inv-1, amount: "120.00", reason: broken }
+expect:
+  state: done
+  systems:
+    - { read: get-invoice, with: { invoiceId: inv-1 }, expect: "decimal(${output.refunded}) == 120" }
+  actions:
+    - { action: book-refund, times: 1, with: { invoiceId: inv-1, amount: "120.00", reason: broken } }

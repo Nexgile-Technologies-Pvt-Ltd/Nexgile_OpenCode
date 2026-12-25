@@ -59,7 +59,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `people` | Who signed in: the id at the sign-in service, name, email address | Sign-in | Always, because the record names them. Who left is deactivated |
 | `sign_ins` | Sessions: the hash of the token, the groups | Sign-in | Until 30 days after their end |
 | `area_roles` | Who has which role in an area, through a group or by hand | Sign-in, administrators | Until the role ends |
-| `access_keys` | Keys of programs: hash, role, end date (at most a year), and for an [action worker](workers.md) which functions it may offer. Never the key | Administrators | Always, to say later who a key belonged to |
+| `access_keys` | Keys of programs: hash, role, end date (at most a year), for an [action worker](workers.md) which functions it may offer, and for an agent of another kit which agent of which package it is ([open door](open-door.md)). Never the key | Administrators | Always, to say later who a key belonged to |
 | `releases` | Installed packages: version, digest, who signed it, state | Operators, the watched folder | Until an operator deletes one that no run used |
 | `active_releases` | Which release new runs take | Operators | One row for each package |
 | `connections` | Addresses of business systems and models, without a secret | Administrators | Until deleted |
@@ -71,7 +71,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `trigger_events` | The names that senders gave to their events and requests, with the run of each | Program | 30 days |
 | `starts` | What a run needs to begin: which start, in whose name, with which access key, since when it waits in line, and whether the engine has it | Program | Always, with the row of the run |
 | `cases` | One piece of business work: its key, its newest run, the key of its personal data | Program | Always. The key of its personal data goes with the record of its last run, and its name in the business when it holds back no second start any more |
-| `runs` | A run: release, start, state, input, output, cost of the models | Program | Its values as long as the area says. When it was, on which release and how it ended stay |
+| `runs` | A run: release, start, state, input, output, cost of the models. For a run that an agent of another kit works on through the [open door](open-door.md): which agent, and whether it named its case | Program | Its values as long as the area says. When it was, on which release and how it ended stay |
 | `run_steps` | Each step of a run with its attempts, input, output, state and times | Program | With their run |
 | `event_waits` | The steps that wait for an event from outside, with the key that it has to bring | Program | Until the step or its run is over |
 | `write_rights` | Which agent may change an object in a case, since which step of the workflow, and the helper to which it is given for one call ([teams](teams.md#one-writer)) | The gateway, agents that ask helpers | With the records of the run. A row counts until its step is over |

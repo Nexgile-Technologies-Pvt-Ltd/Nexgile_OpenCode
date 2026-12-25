@@ -6,6 +6,7 @@ import { agentRoutes } from './agents.ts'
 import { apiFileRoute } from './api-file.ts'
 import { connectionRoutes } from './connections.ts'
 import { decisionRoutes } from './decision.ts'
+import { doorRoutes } from './door.ts'
 import { healthRoutes } from './health.ts'
 import { identityRoutes } from './identities.ts'
 import { inboxRoutes } from './inbox.ts'
@@ -52,4 +53,5 @@ export const ROUTES: readonly Route[] = [
   ...inboxRoutes,
   ...telemetryRoutes,
   ...workerRoutes,
+  ...doorRoutes,
 ]

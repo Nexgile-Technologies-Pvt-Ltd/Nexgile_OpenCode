@@ -234,6 +234,13 @@ describe('the wire', () => {
     expect(errors.map(({ message }) => message)).toEqual(['subscriptions/listen refused: subscription limit reached (0)'])
   })
 
+  test('nothing on the way may keep an answer, whichever way it comes', async () => {
+    const { url } = served()
+    const answers = [await newer(url, 'tools/list'), await newer(url, 'tools/call', { name: 'get-invoice', arguments: { invoiceId: 'inv-1' } }), await post(url, JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })), await post(url, '{'), await fetch(url, { headers: { authorization: `Bearer ${KEY}` } })]
+    expect(answers.map((answer) => [answer.status, answer.headers.get('content-type')?.split(';')[0], answer.headers.get('cache-control')])).toEqual([[200, 'application/json', 'no-store'], [200, 'application/json', 'no-store'], [200, 'text/event-stream', 'no-store'], [400, 'application/json', 'no-store'], [405, 'application/json', 'no-store']])
+    for (const answer of answers) await answer.body?.cancel()
+  })
+
   test('a client of 2026-07-28 gets one JSON body for each request', async () => {
     const { url } = served()
     const list = await newer(url, 'tools/list')

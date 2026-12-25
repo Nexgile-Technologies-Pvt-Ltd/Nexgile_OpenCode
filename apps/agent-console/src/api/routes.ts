@@ -329,10 +329,15 @@ export interface ApiRoutes {
         id: string
         name: string
         start: string
-        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker"
+        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent"
         worker: {
           connection: string
           functions: Array<string>
+        } | null
+        agent: {
+          package: string
+          agent: string
+          workflow: string
         } | null
         createdBy: string
         createdByName: string | null
@@ -344,7 +349,7 @@ export interface ApiRoutes {
       more: boolean
     }
   }
-  /** Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. */
+  /** Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. */
   'access_keys.create': {
     params: {
       area: string
@@ -352,10 +357,15 @@ export interface ApiRoutes {
     query: undefined
     body: {
       name: string
-      role: "builder" | "operator" | "auditor" | "administrator" | "worker"
+      role: "builder" | "operator" | "auditor" | "administrator" | "worker" | "agent"
       worker?: {
         connection: string
         functions: Array<string>
+      }
+      agent?: {
+        package: string
+        agent: string
+        workflow: string
       }
       endsAt: string
     }
@@ -3280,6 +3290,13 @@ export interface ApiRoutes {
       }>
     }
   }
+  /** The open door, a server of the Model Context Protocol over Streamable HTTP for the versions 2026-07-28 and 2025-11-25, without a session. An agent of another kit lists its tools (`tools/list`) and calls them (`tools/call`). The header `Nexgile-Case` says which case its calls belong to. */
+  'door.mcp': {
+    params: undefined
+    query: undefined
+    body: undefined
+    answer: unknown
+  }
 }
 
 export type RouteId = keyof ApiRoutes
@@ -3378,4 +3395,5 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'worker.alive': { method: 'POST', path: '/api/v1/worker/calls/{ticket}/alive', roles: null },
   'worker.result': { method: 'POST', path: '/api/v1/worker/calls/{ticket}/result', roles: null },
   'workers.list': { method: 'GET', path: '/api/v1/areas/{area}/workers', roles: ['operator', 'administrator', 'auditor', 'builder'] },
+  'door.mcp': { method: 'POST', path: '/api/v1/door/mcp', roles: null },
 }

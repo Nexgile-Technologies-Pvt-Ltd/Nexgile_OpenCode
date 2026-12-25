@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { addAccessKey, getConnection, type KeyRole, listAccessKeys, revokeAccessKey, ROLES, sha256 } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
-import { KEY_START } from '../http/caller.ts'
+import { keyStartOf } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, Name, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
@@ -11,19 +11,25 @@ import { personOf } from './people.ts'
 
 const PAGE = 500
 /** An approval is the decision of a person, so no program has this role. */
-const KEY_ROLES = [...ROLES.filter((role) => role !== 'approver'), 'worker'] satisfies KeyRole[]
+const KEY_ROLES = [...ROLES.filter((role) => role !== 'approver'), 'worker', 'agent'] satisfies KeyRole[]
 
 /** What the key of an action worker may offer. Its functions get the secrets that the settings give them, so somebody has to name them. */
 const Worker = z.object({ connection: z.string().min(1).max(63), functions: z.array(z.string().min(1).max(200).regex(/^\P{Cc}*$/u, 'has signs in it that nobody can see')).min(1).max(200) })
+
+/** The agent of another kit that a key is for: an agent of a package, and the workflow whose cases it works on. Their ids as the package has them. */
+const PartId = z.string().regex(/^[a-z][a-z0-9-]{0,62}$/, 'is not an id of a package')
+const Agent = z.object({ package: PartId, agent: PartId, workflow: PartId })
 
 const Key = z.object({
   id: Id,
   name: z.string(),
   /** The first characters of the key, to know it again. */
   start: z.string(),
-  role: z.enum([...ROLES, 'worker']),
+  role: z.enum([...ROLES, 'worker', 'agent']),
   /** Only for the role `worker`. */
   worker: Worker.nullable(),
+  /** Only for the role `agent`. */
+  agent: Agent.nullable(),
   createdBy: Id,
   createdByName: z.string().nullable(),
   createdAt: Time,
@@ -57,17 +63,20 @@ export const accessKeyRoutes = [
     method: 'POST',
     path: '/api/v1/areas/:area/access-keys',
     who: { kind: 'roles', roles: ['administrator'], people: true },
-    summary: 'Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker.',
+    summary: 'Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door.',
     body: z
       .strictObject({
         name: Name,
         role: z.enum(KEY_ROLES, { error: `is not one of ${KEY_ROLES.join(', ')}: an approval is given by a person` }),
         worker: z.strictObject(Worker.shape).optional(),
+        agent: z.strictObject(Agent.shape).optional(),
         endsAt: z.iso.datetime({ offset: true }),
       })
-      .superRefine(({ role, worker }, ctx) => {
+      .superRefine(({ role, worker, agent }, ctx) => {
         if (role === 'worker' && !worker) ctx.addIssue({ code: 'custom', path: ['worker'], message: 'is missing: { "connection", "functions" }' })
         if (role !== 'worker' && worker) ctx.addIssue({ code: 'custom', path: ['worker'], message: 'belongs to the role worker' })
+        if (role === 'agent' && !agent) ctx.addIssue({ code: 'custom', path: ['agent'], message: 'is missing: { "package", "agent", "workflow" }' })
+        if (role !== 'agent' && agent) ctx.addIssue({ code: 'custom', path: ['agent'], message: 'belongs to the role agent' })
       }),
     status: 201,
     answer: z.object({ id: Id, key: z.string(), endsAt: Time }),
@@ -79,14 +88,15 @@ export const accessKeyRoutes = [
       if (endsAt <= at) throw new HttpError('bad_request', 'The key would have ended already.', { fields: [{ field: 'endsAt', message: 'is over' }] })
       if (endsAt > yearAfter(at)) throw new HttpError('bad_request', 'An access key ends after a year at the latest.', { fields: [{ field: 'endsAt', message: 'is more than a year away' }] })
       const id = Bun.randomUUIDv7()
-      const key = `${KEY_START}${randomBytes(32).toString('base64url')}`
+      const key = `${keyStartOf(body.role)}${randomBytes(32).toString('base64url')}`
       const worker = body.worker ? { connection: body.worker.connection, functions: [...new Set(body.worker.functions)] } : null
       await store.inArea(area, async (tx) => {
         if (worker && (await getConnection(tx, worker.connection))?.kind !== 'worker') {
           throw new HttpError('bad_request', `This area has no connection "${worker.connection}" of the kind "worker". The settings of the installation name it.`, { fields: [{ field: 'worker.connection', message: 'is no connection of the kind worker' }] })
         }
-        await addAccessKey(tx, { id, name: body.name, hash: sha256(key), start: key.slice(0, KEY_START.length + 6), role: body.role, worker, by: actor.id, at, endsAt })
-        await addAreaEvent(tx, clock, { type: 'key.created', v: 1, actor, details: { id, name: body.name, role: body.role, ...(worker ? { worker } : {}), endsAt: endsAt.toISOString() } })
+        const agent = body.agent ?? null
+        await addAccessKey(tx, { id, name: body.name, hash: sha256(key), start: key.slice(0, keyStartOf(body.role).length + 6), role: body.role, worker, agent, by: actor.id, at, endsAt })
+        await addAreaEvent(tx, clock, { type: 'key.created', v: 1, actor, details: { id, name: body.name, role: body.role, ...(worker ? { worker } : {}), ...(agent ? { agent } : {}), endsAt: endsAt.toISOString() } })
       })
       return { id, key, endsAt }
     },

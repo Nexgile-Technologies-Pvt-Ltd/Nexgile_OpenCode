@@ -102,7 +102,12 @@ export function createDoorHandler(door: OpenDoor, { version, onError }: DoorHand
     },
   )
   return {
-    fetch: (request, agent) => handler.fetch(request, { authInfo: { token: '', clientId: `${agent.areaId}/${agent.package}/${agent.agentId}`, scopes: [], extra: { agent } } }),
+    async fetch(request, agent) {
+      const response = await handler.fetch(request, { authInfo: { token: '', clientId: `${agent.areaId}/${agent.package}/${agent.agentId}`, scopes: [], extra: { agent } } })
+      // an answer can hold what a business system said: nothing between the Runtime and the agent keeps it
+      response.headers.set('cache-control', 'no-store')
+      return response
+    },
   }
 }
 

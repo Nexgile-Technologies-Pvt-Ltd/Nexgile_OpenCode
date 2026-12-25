@@ -23,7 +23,7 @@ export function examplePackage(): AgentPackage {
 }
 
 export const DIGEST = 'c'.repeat(64)
-export const CLERK: OutsideAgent = { areaId: 'finance', package: 'refund-clerk', agentId: 'refund-clerk', workflowId: 'refunds-by-clerk' }
+export const CLERK: OutsideAgent = { areaId: 'finance', package: 'refund-clerk', agentId: 'refund-clerk', workflowId: 'refunds-by-clerk', keyId: 'key-1' }
 
 /** The runs of outside agents, kept in memory. It holds what `DoorRuns` promises. */
 export class MemoryDoorRuns implements DoorRuns {
@@ -121,7 +121,7 @@ export function world(): World {
     const approval = gateway.approvals.find((one) => one.approvalId === approvalId && one.request.scope.areaId === areaId)
     return approval ? { state: approval.state, scope: approval.request.scope, requestKey: approval.request.requestKey, actionId: approval.request.tool.id, input: approval.request.input, observationIds: approval.request.observationIds } : null
   }
-  const door = new OpenDoor({ gateway, runs, waiting, clock, release: async (agent) => (w.hasDoor && agent.areaId === 'finance' && agent.package === 'refund-clerk' ? { digest: DIGEST, pkg: w.pkg, today: '2027-01-04' } : null) })
+  const door = new OpenDoor({ gateway, runs, waiting, clock, release: async (agent) => (w.hasDoor && agent.areaId === 'finance' && agent.package === 'refund-clerk' ? { id: 'release-1', digest: DIGEST, pkg: w.pkg, today: '2027-01-04' } : null) })
   return Object.assign(w, { door, gateway, runs, clock, stop: (isStopped: boolean) => void (stop = isStopped ? { stopId: 'stop-1', covers: 'area', id: 'finance', form: 'pause', allowsReserve: false, reason: 'made up', by: 'ivan', at: '2027-01-04T08:00:00.000Z' } : null) })
 }
 

@@ -60,6 +60,11 @@ describe('the description of the API', () => {
     expect(Object.keys(give.responses)).toEqual(['204', '400', '401', '403', '404', '500', '503'])
     const create = api.paths['/api/v1/areas/{area}/access-keys']!.post
     expect(create.requestBody.content['application/json'].schema).toMatchObject({ required: ['name', 'role', 'endsAt'], additionalProperties: false })
-    expect(create.requestBody.content['application/json'].schema.properties.role.enum).toEqual(['builder', 'operator', 'auditor', 'administrator', 'worker'])
+    expect(create.requestBody.content['application/json'].schema.properties.role.enum).toEqual(['builder', 'operator', 'auditor', 'administrator', 'worker', 'agent'])
+    // the open door is for the key of an agent of another kit alone: no role and no session opens it
+    const door = api.paths['/api/v1/door/mcp']!.post
+    expect(door).toMatchObject({ description: 'Only for the access key of an agent of another kit, of the role agent.', security: [{ accessKey: [] }] })
+    expect(door['x-roles']).toBeUndefined()
+    expect(Object.keys(door.responses)).toEqual(['200', '401', '403', '500', '503'])
   })
 })

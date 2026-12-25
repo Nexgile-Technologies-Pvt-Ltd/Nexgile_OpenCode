@@ -31,6 +31,7 @@ const whoWords = (who: Who): string => {
   if (who.kind === 'anyone') return `Needs no sign-in: ${who.why}.`
   if (who.kind === 'signed_in') return 'For everybody who is signed in, and for every access key.'
   if (who.kind === 'worker') return 'Only for the access key of an action worker, of the role worker.'
+  if (who.kind === 'outside_agent') return 'Only for the access key of an agent of another kit, of the role agent.'
   const needs = who.kind === 'any_role' ? 'a role in the area, also one that only a package names' : `the role ${who.roles.join(' or ')} in the area`
   return `Needs ${needs}.${who.people ? ' Not with an access key.' : ''}`
 }
@@ -41,7 +42,7 @@ function errorsOf(route: Route): HttpErrorCode[] {
   if (params || query || body) codes.push('bad_request')
   if (who.kind !== 'anyone') codes.push('not_signed_in')
   if (who.kind === 'roles' || who.kind === 'any_role') codes.push('forbidden', 'not_found')
-  if (who.kind === 'worker') codes.push('forbidden')
+  if (who.kind === 'worker' || who.kind === 'outside_agent') codes.push('forbidden')
   if (body || file) codes.push('too_large', 'wrong_type')
   return [...codes, ...(route.errors ?? []), 'internal', 'unavailable']
 }
@@ -68,7 +69,7 @@ export function openApi(routes: readonly Route[]): JsonSchema {
       ...(body ? { requestBody: { required: true, content: { 'application/json': { schema: schemaOf(body, 'input') } } } } : {}),
       ...(file ? { requestBody: { required: true, description: `At most ${file.max} bytes.`, content: { [file.type]: {} } } } : {}),
       responses,
-      security: who.kind === 'anyone' ? [] : who.kind === 'worker' ? [{ accessKey: [] }] : who.people ? [{ session: [] }] : [{ session: [] }, { accessKey: [] }],
+      security: who.kind === 'anyone' ? [] : who.kind === 'worker' || who.kind === 'outside_agent' ? [{ accessKey: [] }] : who.people ? [{ session: [] }] : [{ session: [] }, { accessKey: [] }],
       ...(who.kind === 'roles' ? { 'x-roles': who.roles } : who.kind === 'any_role' ? { 'x-roles': ['*'] } : {}),
     }
   }
@@ -81,7 +82,7 @@ export function openApi(routes: readonly Route[]): JsonSchema {
       schemas: { Error: schemaOf(ErrorBody, 'output') },
       securitySchemes: {
         session: { type: 'apiKey', in: 'cookie', name: 'nexgile-agents', description: 'The session of a person, from /sign-in' },
-        accessKey: { type: 'http', scheme: 'bearer', description: 'An access key of an area, beginning with nxr_' },
+        accessKey: { type: 'http', scheme: 'bearer', description: 'An access key of an area, beginning with nxr_. The key of an agent of another kit begins with nxd_' },
       },
     },
   }

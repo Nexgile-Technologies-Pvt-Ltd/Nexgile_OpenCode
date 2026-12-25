@@ -1,0 +1,115 @@
+# The open door: agents that were built with another kit
+
+Your company has agents that were made with LangGraph, with the Microsoft Agent Framework or with another kit. You do not have to build them again. They go on running where they run, with their own model. What they read and what they do in your business systems goes through the [Runtime](runtime.md): the same [gateway](gateway.md) checks each call, so the limits, the approvals and the record of a package hold for them too.
+
+The door is a server of the Model Context Protocol (MCP). Every kit that has an MCP client can use it.
+
+> **Not there yet:** the small example agents for the two kits and the page of the Console that shows the level come with the next parts of ADK-7 (#1421). The door itself, the key of such an agent and its runs are there.
+
+## Two levels
+
+| Level | Who runs the agent | What the Runtime sees |
+| --- | --- | --- |
+| **native** | The Runtime, step by step, as the package says | Everything: each step, each call of a model, each read and each action |
+| **governed** | Your program, with your kit and your model | Only what comes through the door: each read and each action |
+
+An agent of another kit is **governed**. Read [what this level does not give](#what-this-level-does-not-give) before you decide.
+
+## What a governed agent gets
+
+Each call of a tool takes the way of a call of a native agent:
+
+| | |
+| --- | --- |
+| Its own identity | The agent acts in the business systems with [its own account](identities.md), with a person who answers for it and an end date. Without an identity, nothing leaves the Runtime |
+| Only its tools | The door shows the reads and actions that the package names for this agent, with the descriptions of the package. Nothing else can be called, and nothing of another area |
+| The rules of the package | The policies and the limit of each action. Before an action, the Runtime reads again what the agent read through the door in the same case, and refuses the action when that has changed |
+| Approvals | An action that needs a person waits. The answer says "waits for approval", and nothing happens before a person has said yes |
+| At most once | The same call again does not do the same thing twice, also when the answer got lost on the way |
+| The record | Each call and each decision stands in the [record](record.md) of a run, with the name of the key that began it |
+| Stops | A [stop](stops.md) holds at the next call |
+
+## What this level does not give
+
+The Runtime cannot see into a program that it does not run. So for a governed agent:
+
+- **It does not see the model.** It does not know which model the agent uses, what was sent to it and what came back. The budget for model costs, the limit on model calls and the record of model calls of a package do not hold. The `model` and the `budget` of the agent in the package are not used.
+- **It does not see why.** The record holds what the agent asked for and what became of it. It does not hold what the agent read elsewhere, what it thought, or what it told a person.
+- **It does not run the steps.** Nothing is started again after a failure, and nothing is continued where it stopped. When your program ends in the middle of a case, the Runtime does not know. Only native agents have that.
+- **It does not wait for the agent.** After "waits for approval" your program has to ask how it stands. When the time of the workflow is over, the run ends as overdue, and that is all: nobody is asked and nothing is undone.
+- **It cannot make the agent look first.** The check of the data works on what the agent read through the door in the same case. An agent that reads nothing before it acts, or reads without the door, gets no such check, and the Runtime cannot know whether the agent used what it read.
+- **It believes the case that your program names.** Nobody but your program knows which calls belong together. A program that names a new case for every call loses what holds for a case: the check of the data and the time of the case. What holds for the agent and for a day still holds, such as the limit of a day.
+- **It does not act for a person.** A native agent can use the [access of the person](person-access.md) it works for. A governed agent always acts with its own identity.
+- **It does not test the agent.** The tests of the package try the actions: their approval, their limit and what they book. No test of the Runtime says anything about your agent. Test it with your kit.
+- **It does not start the agent.** Your program decides when a governed agent works. A run that is started in the Runtime itself, by a person, a schedule or an event, is a native run: there the Runtime runs the agent of the package with the model of the area.
+- **It does not keep the key of the agent safe on your side.** Whoever has the key can use the tools of the agent, within the same rules. Keep it where your program keeps its other secrets.
+
+What the agent does without the door is not seen at all. An agent that also has a password of the business system in its own settings can go around every rule on this page. Give it no such password.
+
+## Set it up
+
+1. **Describe the agent in a package.** The file of the agent names its tools, and a workflow has a step for it. The cases of the agent are cases of this workflow. `packages/agent-runtime/examples/refund-clerk` is an example. The package needs [tests](test-sets.md) like every other, and they can try the actions alone. Sign, install and activate it like every [release](releases.md).
+2. **Give the agent its identity.** An administrator names the person who answers for it, an end date and the account for each connection: `PUT /api/v1/areas/<area>/identities/agent/<package>/<agent>`, or the page of the [identities](identities.md).
+3. **Make its key.** An administrator who is signed in makes an [access key](runtime.md#access-keys) with the role `agent`, with `POST /api/v1/areas/<area>/access-keys`:
+
+   ```json
+   {
+     "name": "The refund clerk",
+     "role": "agent",
+     "agent": { "package": "refund-clerk", "agent": "refund-clerk", "workflow": "refunds-by-clerk" },
+     "endsAt": "2027-06-30T00:00:00Z"
+   }
+   ```
+
+   The key begins with `nxd_` and is shown once. It opens the door and nothing else. Whoever made the key cannot approve what the agent asks for.
+4. **Connect the MCP client of your kit.**
+
+   | | |
+   | --- | --- |
+   | Address | `https://tools.example.com/agents/api/v1/door/mcp` |
+   | Transport | Streamable HTTP, `POST` only, without a session. A request has at most 1 MiB |
+   | Versions | `2026-07-28` and `2025-11-25` |
+   | Header `Authorization` | `Bearer nxd_…` |
+   | Header `Nexgile-Case` | The id of the case that these calls belong to, see below |
+
+The door keeps no connection open and sends nothing by itself. When a release is activated, the list of tools is another one at the next `tools/list`.
+
+## Cases
+
+One request of a customer, one letter, one ticket: that is a case. Your program names it in the header `Nexgile-Case` of each request, with an id of its own: one line of at most 200 characters. Take letters, digits and `-`, because a header carries nothing else safely.
+
+- Calls with the same id belong to one run of the workflow. The record shows them together, and an action can rest on what the agent read before in the same case.
+- The time that the workflow gives a case (`deadline`) counts from the first call. After it, the run ends as overdue, and the next call with the same id begins a new run of the same case.
+- When the work is done, call the tool `close_case`. A later call with the same id begins a new run of the same case. The same action with the same input is still not done twice.
+- An id that a case of another agent or a run of the Runtime itself has is refused (`case_taken`). Take another id.
+
+**Without the header, each call is a case of its own.** The run ends with the answer, or stays open while it waits for an approval. Nothing was read in the run of an action, so no action is checked against what the agent saw before.
+
+## Answers
+
+Each answer of a tool has a `state`, as text and as structured content:
+
+| `state` | Means | Do |
+| --- | --- | --- |
+| `done` | It is done, or it was done before with the same input. `output` is the result | Go on |
+| `waits_for_approval` | A person has to say yes first. Nothing has happened. `approvalId` names the request | Ask later with the tool `state_of_approval`. When the person has said yes, that call does the action and gives its result |
+| `refused` | A rule says no: `code` and `message` say which, such as `over_limit`, `stopped`, `data_changed` | Do not try it another way. Tell a person |
+| `needs_access` | An account that the call needs is not connected. Nothing has happened | Ask again later with the same input |
+| `failed` | Nothing happened. `code` and `message` say why | You may ask again |
+| `unknown` | The call left and no answer came. Nobody can say whether it happened. A person looks at it | Do not ask for it again, and do not try it another way |
+
+`refused`, `failed` and `unknown` are marked as errors of the tool (`isError`), so a kit shows them to the model as such.
+
+**The same call again does nothing twice.** The same tool with the same input in the same case is the same request, however often it comes and in whatever order its fields stand. So when your kit gives up after its own timeout and tries again, the action is done once and both calls get the same answer.
+
+Ask for the state of an approval once a minute at most. People take hours.
+
+## Stops
+
+An operator can [stop](stops.md) the agent, the workflow, the release or the area. The next call is refused with `stopped`, and nothing leaves the Runtime. After the stop is lifted, the calls go on.
+
+A stop with "end" of one run, of the workflow, of the release or of the area ends the open runs of the agent. A call with the same case id afterwards begins a new run. A stop of the agent itself does not end its open runs, whatever its form: they are refused while it holds.
+
+## What the Runtime keeps
+
+A run of a governed agent is a row of `runs` like every other, with the id of the agent and with whether it named its case. Its events are in the record of the run, and its key is a row of `access_keys` ([database](database.md)). The Runtime keeps the hash of the key and never the key.

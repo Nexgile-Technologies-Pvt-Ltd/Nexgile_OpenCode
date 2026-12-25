@@ -406,6 +406,18 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   findReleasesOf: { call: (tx) => store.findReleasesOf(tx, [store.sha256('refunds 1.0.0')]), answer: [] },
   releaseForNewRun: { call: (tx) => store.releaseForNewRun(tx, 'refunds'), answer: { kind: 'none' } },
   releaseSpace: { call: (tx) => store.releaseSpace(tx), answer: { releases: 0, bytes: 0 } },
+  // door.ts: the case and the run of an agent of another kit in another area are not there, and its release starts no run here
+  openDoorRun: {
+    call: (tx, ids) => store.openDoorRun(tx, { package: 'refunds', agent: 'booker', workflow: 'refund', key: `case of ${ids.runId}`, runId: 'mine', caseId: 'mine', releaseId: ids.releaseId, accessKey: 'key-of-sales', at, deadlineAt: null }),
+    answer: 'refused',
+  },
+  doorRun: { call: (tx, ids) => store.doorRun(tx, { package: 'refunds', agent: 'booker' }, ids.runId), answer: null },
+  doorRunById: { call: (tx, ids) => store.doorRunById(tx, ids.runId), answer: null },
+  doorRunOfCase: { call: (tx, ids) => store.doorRunOfCase(tx, { package: 'refunds', agent: 'booker', workflow: 'refund' }, `case of ${ids.runId}`), answer: null },
+  letGoOfDoorCase: { call: (tx, ids) => store.letGoOfDoorCase(tx, ids.runId, at), answer: undefined },
+  listSeenByRun: { call: (tx, ids) => store.listSeenByRun(tx, ids.runId, 10), answer: [] },
+  listOverdueDoorRuns: { call: (tx) => store.listOverdueDoorRuns(tx, new Date('2030-01-01')), answer: [] },
+  makerOfDoorRun: { call: (tx, ids) => store.makerOfDoorRun(tx, ids.runId), answer: null },
   // agents.ts
   sumCosts: { call: (tx) => store.sumCosts(tx, { from: '2026-12-01', to: '2026-12-31', timeZone: 'Europe/Berlin' }), answer: { total: { costUsd: '0', calls: 0, callsWithoutPrice: 0, runs: 0, tokensIn: 0, tokensOut: 0 }, days: [], agents: [], workflows: [], models: [] } },
   countOpenRunsOfWorkflows: { call: (tx) => store.countOpenRunsOfWorkflows(tx), answer: [] },
@@ -628,6 +640,37 @@ describe('no function reaches a row of another area', () => {
       for (const table of ['worker_calls', 'workers', 'studio_days', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
+
+  test('the calls of the open door above are real: in its own area the run of an agent of another kit is found', async () => {
+    class Undo extends Error {}
+    const grant = { package: 'refunds', agent: 'booker', workflow: 'refund' }
+    await t.store
+      .inArea('sales', async (tx) => {
+        await store.addAccessKey(tx, { id: 'key-of-agent', name: 'n', hash: 'hash of the agent', start: 'nxd_', role: 'agent', agent: grant, by: 'maker', at, endsAt: new Date('2027-01-01') })
+        const opened = await store.openDoorRun(tx, { ...grant, key: 'letter 1', runId: 'door-run', caseId: 'door-case', releaseId: ids.releaseId, accessKey: 'key-of-agent', at, deadlineAt: at })
+        expect(opened).toMatchObject({ isNew: true, run: { runId: 'door-run', caseId: 'door-case', namedCase: true, isOpen: true } })
+        expect(await store.openDoorRun(tx, { ...grant, key: 'letter 1', runId: 'other', caseId: 'other', releaseId: ids.releaseId, accessKey: 'key-of-agent', at, deadlineAt: at })).toMatchObject({ isNew: false, run: { runId: 'door-run' } })
+        expect((await store.doorRun(tx, grant, 'door-run'))?.runId).toBe('door-run')
+        expect((await store.doorRunById(tx, 'door-run'))?.runId).toBe('door-run')
+        expect((await store.doorRunOfCase(tx, grant, 'letter 1'))?.runId).toBe('door-run')
+        expect(await store.makerOfDoorRun(tx, 'door-run')).toBe('maker')
+        expect(await store.listOverdueDoorRuns(tx, new Date('2030-01-01'))).toEqual([{ runId: 'door-run', agent: 'booker' }])
+        await store.addObservation(tx, { id: 'seen-by-door', runId: 'door-run', tool: { kind: 'read', id: 'get-invoice' }, input: {}, forPerson: null, at, version: null, digest: 'd', kept: { digest: 'd', size: 1, keyId: null, until: at } })
+        expect(await store.listSeenByRun(tx, 'door-run', 10)).toEqual(['seen-by-door'])
+        // what was read and is not kept any more is nothing that an action can rest on
+        expect(await store.forgetObservation(tx, 'seen-by-door', at)).toBe(true)
+        expect(await store.listSeenByRun(tx, 'door-run', 10)).toEqual([])
+        // the key of the case is free again, so another run can have it
+        const later = new Date(at.getTime() + 1)
+        expect(await store.findCase(tx, { package: 'refunds', workflow: 'refund', key: 'letter 1', at: later })).toMatchObject({ runId: 'door-run', isHeld: true })
+        await store.letGoOfDoorCase(tx, 'door-run', at)
+        expect(await store.findCase(tx, { package: 'refunds', workflow: 'refund', key: 'letter 1', at: later })).toMatchObject({ runId: 'door-run', isHeld: false })
+        throw new Undo()
+      })
+      .catch((err: unknown) => {
+        if (!(err instanceof Undo)) throw err
+      })
+  })
 
   test('the calls above are real: in their own area the same ids are found', async () => {
     await t.store.inArea('sales', async (tx) => {

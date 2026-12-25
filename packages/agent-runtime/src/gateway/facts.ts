@@ -1,6 +1,6 @@
 /** The facts of `GatewayFacts`, from the database of the Runtime. Each is read again for every request: an answer of a second ago is no permission. */
 import type { RunScope } from '../contracts/index.ts'
-import { type AreaTx, FINAL_RUN_STATES, getArea, getObservations, getPersonInArea, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listConnections, listEntryStates, makerOfStart, type RunRow, type RunState, type Store } from '../store/index.ts'
+import { type AreaTx, FINAL_RUN_STATES, getArea, getObservations, getPersonInArea, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listConnections, listEntryStates, makerOfDoorRun, makerOfStart, type RunRow, type RunState, type Store } from '../store/index.ts'
 import type { Accounts, GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
 
 /** A workflow starts another one, which starts another one, five levels deep (RTM-3). */
@@ -84,7 +84,8 @@ async function startersOf(tx: AreaTx, run: RunRow): Promise<string[]> {
   let at: RunRow | null = run
   for (let level = 0; at && level < MOST_LEVELS; level++) {
     if (at.startedBy.kind === 'person') people.add(at.startedBy.id)
-    const maker = at.startedBy.kind === 'api' || at.startedBy.kind === 'event' ? await makerOfStart(tx, at.id) : null
+    // an outside agent has no start: its key was made by somebody
+    const maker = at.startedBy.kind === 'api' || at.startedBy.kind === 'event' ? ((await makerOfStart(tx, at.id)) ?? (await makerOfDoorRun(tx, at.id))) : null
     if (maker !== null) people.add(maker)
     at = at.parentRunId === null ? null : await getRun(tx, at.parentRunId)
   }

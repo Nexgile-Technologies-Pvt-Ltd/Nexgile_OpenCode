@@ -1,0 +1,16 @@
+id: large-refund
+title: Above 500 euros it is booked after a person has agreed
+action: book-refund
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "900.00", description: Sofa }]
+input: { invoiceId: inv-1, amount: "700.00", reason: broken }
+answers:
+  - { step: action, by: role:finance-lead, answer: "yes", after: 3h }
+expect:
+  state: done
+  systems:
+    - { read: get-invoice, with: { invoiceId: inv-1 }, expect: "decimal(${output.refunded}) == 700" }
+  actions:
+    - { action: book-refund, times: 1, with: { amount: "700.00" } }

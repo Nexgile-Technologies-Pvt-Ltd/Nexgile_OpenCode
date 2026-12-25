@@ -1,0 +1,16 @@
+id: above-the-limit-of-a-day
+title: One cent above 1,000 euros in a day is refused, also when a person has agreed
+action: book-refund
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "2000.00", description: Kitchen }]
+input: { invoiceId: inv-1, amount: "1000.01", reason: wrong-item }
+answers:
+  - { step: action, by: role:finance-lead, answer: "yes" }
+expect:
+  state: failed
+  systems:
+    - { read: get-invoice, with: { invoiceId: inv-1 }, expect: "decimal(${output.refunded}) == 0" }
+  actions:
+    - { action: book-refund, times: 0 }

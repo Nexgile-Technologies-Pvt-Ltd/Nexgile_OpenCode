@@ -190,6 +190,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'case_signs.*': 'letters and numbers by which values were replaced',
   'runs.package': 'of the package',
   'runs.workflow': 'of the package',
+  'runs.door_agent': 'of the package',
   'runs.state': 'a word of ours',
   'runs.started_by_kind': 'a word of ours',
   'runs.started_by': 'who did something is what the record is for',

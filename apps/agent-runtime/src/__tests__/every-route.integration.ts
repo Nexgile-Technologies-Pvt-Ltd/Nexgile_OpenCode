@@ -8,6 +8,9 @@ import { ROUTE_FIXTURES, type RouteFixture } from './route-fixtures.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { GRANT, workerConnection } from './worker-calls.ts'
 
+/** An agent of a package that the area does not have: its key holds, and it has nothing. */
+const DOOR = { package: 'no-package', agent: 'no-agent', workflow: 'no-workflow' }
+
 /** What a caller is, for the table. `roles`: those in the area `finance`. */
 interface Kind {
   caller: TestCaller
@@ -15,6 +18,8 @@ interface Kind {
   isKey: boolean
   /** The key of an action worker, which can do nothing but ask for work. */
   isWorker: boolean
+  /** The key of an agent of another kit, which can do nothing but use its tools at the open door. */
+  isAgent: boolean
   roles: readonly string[]
 }
 
@@ -32,7 +37,7 @@ afterAll(() => t.drop())
 async function everybody(): Promise<Map<string, Kind>> {
   const kinds = new Map<string, Kind>()
   const now = Date.now()
-  const put = (name: string, caller: TestCaller, more: Partial<Kind> = {}) => kinds.set(name, { caller, signedIn: true, isKey: false, isWorker: false, roles: [], ...more })
+  const put = (name: string, caller: TestCaller, more: Partial<Kind> = {}) => kinds.set(name, { caller, signedIn: true, isKey: false, isWorker: false, isAgent: false, roles: [], ...more })
   put('nobody', NOBODY, { signedIn: false })
   for (const role of ROLES) {
     put(`${role} of the area`, await addPerson(program, role, { finance: [role] }), { roles: [role] })
@@ -43,6 +48,7 @@ async function everybody(): Promise<Map<string, Kind>> {
   for (const area of ['finance', 'sales']) {
     await workerConnection(program, area)
     put(`key of a worker in ${area}`, await addKey(program, area, 'worker', { worker: GRANT }), { isKey: true, isWorker: true })
+    put(`key of an agent of another kit in ${area}`, await addKey(program, area, 'agent', { agent: DOOR }), { isKey: true, isAgent: true })
   }
   put('a role that only a package knows', await addPerson(program, 'lead', { finance: ['finance-lead'] }), { roles: ['finance-lead'] })
   put('signed in, without any role', await addPerson(program, 'new'))
@@ -52,16 +58,19 @@ async function everybody(): Promise<Map<string, Kind>> {
   put('a key that has ended', await addKey(program, 'finance', 'administrator', { endsAt: new Date(now - 1000) }), { signedIn: false })
   put('a key that was revoked', await addKey(program, 'finance', 'administrator', { revoked: true }), { signedIn: false })
   put('a key of a worker that was revoked', await addKey(program, 'finance', 'worker', { worker: GRANT, revoked: true }), { signedIn: false })
+  put('a key of an agent of another kit that was revoked', await addKey(program, 'finance', 'agent', { agent: DOOR, revoked: true }), { signedIn: false })
+  put('a key of an agent of another kit that has ended', await addKey(program, 'finance', 'agent', { agent: DOOR, endsAt: new Date(now - 1000) }), { signedIn: false })
   put('a key that never was', { id: '', headers: { authorization: `Bearer nxr_${'A'.repeat(43)}` } }, { signedIn: false })
   put('a password in place of a key', { id: '', headers: { authorization: 'Basic YTpi' } }, { signedIn: false })
   return kinds
 }
 
 /** The status that the entry of a route means for a caller. */
-function wanted({ who, keys, status, onlyFor }: RouteFixture, { signedIn, isKey, isWorker, roles }: Kind): number {
+function wanted({ who, keys, status, onlyFor }: RouteFixture, { signedIn, isKey, isWorker, isAgent, roles }: Kind): number {
   if (who === 'anyone') return status
   if (!signedIn) return 401
   if (isWorker || who === 'worker') return isWorker && who === 'worker' ? status : 403
+  if (isAgent || who === 'outside_agent') return isAgent && who === 'outside_agent' ? status : 403
   if (who === 'signed_in') return isKey && keys === false ? 403 : status
   if (roles.length === 0) return 404
   if (isKey && keys === false) return 403
@@ -87,8 +96,8 @@ describe('every route', () => {
     const found: Record<string, number> = {}
     const right: Record<string, number> = {}
     for (const [name, kind] of entry.endsSession ? await everybody() : kinds) {
-      const { path, body } = await entry.request(program, kind.roles)
-      const answer = await call(program, kind.caller, route.method, path, body)
+      const { path, body, headers } = await entry.request(program, kind.roles)
+      const answer = await call(program, kind.caller, route.method, path, body, headers)
       found[name] = answer.status
       right[name] = wanted(entry, kind)
       if (answer.status !== entry.status) expect(answer.body.error.code).toBeString()

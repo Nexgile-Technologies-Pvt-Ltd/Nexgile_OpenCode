@@ -1,0 +1,365 @@
+/**
+ * The open door on the tables of the Runtime (ADK-7), in front of the real gateway with its ledger, approvals, record and observations on
+ * PostgreSQL. The business system is the made-up finance system of the gateway's own tests.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { JsonObject } from '../../contracts/index.ts'
+import { gatewayWorld, STOP, type GatewayWorld } from '../../gateway/__tests__/world.ts'
+import { refundsPackage } from '../../gateway/__tests__/package.ts'
+import { StoredJournal } from '../../runs/index.ts'
+import { activateRelease, addAccessKey, deactivateRelease, openDoorRun, setReleaseState, sha256 } from '../../store/index.ts'
+import { addTestRun } from '../../store/testing/index.ts'
+import type { DoorAnswer, OpenDoor, OutsideAgent } from '../door.ts'
+import { createStoredDoor, MOST_SEEN, type StoredDoor } from '../stored.ts'
+
+const RELEASE_ID = 'finance-refunds-1.0.0'
+const CLERK: OutsideAgent = { areaId: 'finance', package: 'refunds', agentId: 'refund-agent', workflowId: 'refund', keyId: 'key-clerk' }
+const SECOND: OutsideAgent = { ...CLERK, agentId: 'second-agent', keyId: 'key-second' }
+
+let w: GatewayWorld
+let stored: StoredDoor
+let door: OpenDoor
+let journal: StoredJournal
+let count = 0
+/** An invoice and a case that no other test has. */
+const fresh = (): { invoiceId: string; caseId: string } => ({ invoiceId: `door-inv-${++count}`, caseId: `door case ${count}` })
+const refund = (invoiceId: string, amount: string): JsonObject => ({ invoiceId, amount })
+
+interface RunLine { id: string; state: string; agent: string | null; named: boolean | null; key: string; caseId: string; by: string }
+/** The runs of outside agents, the oldest first. */
+const doorRuns = async (keyLike = '%'): Promise<RunLine[]> =>
+  [...((await w.people.sql`
+    select r.id, r.state, r.door_agent as agent, r.door_case as named, c.key, r.case_id as "caseId", r.started_by_kind || ':' || r.started_by as by
+    from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.door_agent is not null and c.key like ${keyLike} order by r.created_at, r.id`) as RunLine[])]
+const eventsOf = async (runId: string): Promise<string[]> => (await w.events(runId)).map(({ type }) => type)
+const approve = async (approvalId: string, person = 'ben', answer: 'yes' | 'no' = 'yes'): Promise<void> => {
+  expect((await w.people.approvals.decide({ areaId: 'finance', approvalId, person, answer, reason: answer === 'no' ? 'Not this one.' : null })).kind).toBe('taken')
+}
+const idOf = (answer: DoorAnswer): string => {
+  if (answer.state !== 'waits_for_approval') throw new Error(`It does not wait: ${JSON.stringify(answer)}`)
+  return answer.approvalId
+}
+
+beforeAll(async () => {
+  w = await gatewayWorld()
+  const { t, clock } = w.people
+  // a signal about a run that the engine does not run finds nobody, as in the program
+  w.people.engine.unknown = true
+  const at = clock.now()
+  await t.store.inArea('finance', async (tx) => {
+    await activateRelease(tx, { releaseId: RELEASE_ID, instead: null, by: 'otto', reason: 'For a test', at })
+    for (const [id, agent] of [['key-clerk', 'refund-agent'], ['key-second', 'second-agent']] as const) {
+      await addAccessKey(tx, { id, name: id, hash: sha256(id), start: 'nxr_made-up', role: 'agent', agent: { package: 'refunds', agent, workflow: 'refund' }, by: 'cora', at, endsAt: new Date(at.getTime() + 300 * 86_400_000) })
+    }
+  })
+  journal = new StoredJournal({ store: t.store, record: w.record, clock })
+})
+afterAll(() => w.drop())
+beforeEach(async () => {
+  Object.assign(w, { stop: () => null, package: refundsPackage() })
+  Object.assign(w.finance, { next: [], readsFail: null, words: {}, version: null, onWrite: () => {} })
+  w.broken.clear()
+  // each test has its own day, and so its own limit
+  w.people.clock.forward(24 * 3_600_000)
+  w.restart()
+  w.finance.writes.length = 0
+  w.finance.reads.length = 0
+  stored = createStoredDoor({ store: w.people.t.store, gateway: w.gateway, approvals: w.people.approvals, journal, releases: { load: async () => w.package }, clock: w.people.clock })
+  door = stored.door
+})
+
+describe('the refund task', () => {
+  test('a small refund goes through, a large one waits for a person and is done after the yes, and one above the limit of the day is refused', async () => {
+    const [a, b, c] = [fresh(), fresh(), fresh()]
+    expect(await door.call(CLERK, { tool: 'book-refund', input: refund(a.invoiceId, '120.00'), caseId: a.caseId })).toEqual({ state: 'done', output: { refundId: `rf-${a.invoiceId}` }, receipt: expect.any(String) })
+
+    const large = await door.call(CLERK, { tool: 'book-refund', input: refund(b.invoiceId, '700.00'), caseId: b.caseId })
+    const approvalId = idOf(large)
+    expect(w.finance.writes.length).toBe(1)
+    expect((await door.approval(CLERK, approvalId)).state).toBe('waits_for_approval')
+    await approve(approvalId)
+    expect(await door.approval(CLERK, approvalId)).toEqual({ state: 'done', output: { refundId: `rf-${b.invoiceId}` }, receipt: expect.any(String) })
+    expect(w.finance.writes.map(({ input }) => input.invoiceId)).toEqual([a.invoiceId, b.invoiceId])
+
+    // 820 of 1,000 euros are used
+    expect(await door.call(CLERK, { tool: 'book-refund', input: refund(c.invoiceId, '250.00'), caseId: c.caseId })).toMatchObject({ state: 'refused', code: 'over_limit' })
+    expect(w.finance.writes.length).toBe(2)
+
+    // each case is a run of the workflow that the agent works on, started by its key, and its record says what happened
+    const runs = await doorRuns('door case %')
+    expect(runs.slice(-3).map(({ state, agent, named, key, by }) => ({ state, agent, named, key, by }))).toEqual([a, b, c].map(({ caseId }) => ({ state: 'running', agent: 'refund-agent', named: true, key: caseId, by: 'api:key-clerk' })))
+    const [first, second, third] = runs.slice(-3)
+    expect(await eventsOf(first!.id)).toEqual(['run.started', 'action.asked', 'action.done'])
+    expect(await eventsOf(second!.id)).toEqual(['run.started', 'action.asked', 'approval.asked', 'approval.decided', 'action.done'])
+    expect(await eventsOf(third!.id)).toEqual(['run.started', 'action.asked', 'action.refused'])
+    const asked = (await w.events(first!.id)).find(({ type }) => type === 'action.asked')!
+    expect(asked).toMatchObject({ agentId: 'refund-agent', tool: { kind: 'action', id: 'book-refund' } })
+  })
+
+  test('a no of the person: the refund is not booked, and asking again changes nothing', async () => {
+    const { invoiceId, caseId } = fresh()
+    const approvalId = idOf(await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '700.00'), caseId }))
+    await approve(approvalId, 'ben', 'no')
+    const refused = await door.approval(CLERK, approvalId)
+    expect(refused).toMatchObject({ state: 'refused' })
+    expect(await door.approval(CLERK, approvalId)).toEqual(refused)
+    expect(w.finance.writes).toEqual([])
+  })
+
+  test('whoever made the key of the agent cannot approve what it asks for', async () => {
+    await w.people.give('cora', 'finance-lead')
+    const { invoiceId, caseId } = fresh()
+    const approvalId = idOf(await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '700.00'), caseId }))
+    expect((await w.people.approvals.get('finance', approvalId))!.request.excluded).toEqual(['cora'])
+    expect((await w.people.approvals.decide({ areaId: 'finance', approvalId, person: 'cora', answer: 'yes', reason: null })).kind).toBe('refused')
+    await w.people.take('cora', 'finance-lead')
+  })
+})
+
+describe('what an outside agent sees', () => {
+  test('the tools of its agent in the active release, and nothing without one', async () => {
+    expect((await door.tools(CLERK)).map(({ name }) => name)).toEqual(['get-invoice', 'get-refund', 'book-refund', 'book-small-refund', 'send-letter', 'personal-refund'])
+    expect((await door.tools(SECOND)).map(({ name }) => name)).toEqual(['book-refund'])
+    expect((await door.tools({ ...CLERK, agentId: 'reader' })).map(({ name }) => name)).toEqual(['get-invoice'])
+    // an agent, a workflow or a package that the area does not have
+    for (const other of [{ agentId: 'nobody' }, { workflowId: 'payroll' }, { package: 'payroll' }, { areaId: 'sales' }, { areaId: 'no-area' }]) {
+      const agent = { ...CLERK, ...other }
+      expect([other, await door.tools(agent)]).toEqual([other, []])
+      expect([other, (await door.call(agent, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: 'x' })).state]).toEqual([other, 'refused'])
+    }
+    const { store } = w.people.t
+    await store.inArea('finance', (tx) => deactivateRelease(tx, RELEASE_ID))
+    try {
+      expect(await door.tools(CLERK)).toEqual([])
+      expect(await door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: 'x' })).toEqual({ state: 'refused', code: 'not_valid', message: 'This agent has no access here now.' })
+    } finally {
+      await store.inArea('finance', (tx) => activateRelease(tx, { releaseId: RELEASE_ID, instead: null, by: 'otto', reason: 'For a test', at: w.people.clock.now() }))
+    }
+    // the active release was signed with a key that nobody trusts any more: nothing new begins with it
+    await store.inArea('finance', (tx) => setReleaseState(tx, RELEASE_ID, 'revoked', 'Its key was taken back.'))
+    try {
+      expect(await door.tools(CLERK)).toEqual([])
+      expect(await door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: 'x' })).toEqual({ state: 'refused', code: 'not_valid', message: 'This agent has no access here now.' })
+    } finally {
+      await store.inArea('finance', (tx) => setReleaseState(tx, RELEASE_ID, 'installed', 'For a test'))
+    }
+    expect((await door.tools(CLERK)).length).toBe(6)
+    expect(await doorRuns('x')).toEqual([])
+  })
+
+  test('the gateway refuses what the door let through by mistake: an action for an agent whose file does not name it', async () => {
+    // the door's own list is one check, and the gateway is the other
+    const scope = { areaId: 'finance', runId: (await doorRunOf(SECOND, fresh().caseId)).id, caseId: '', releaseDigest: '' }
+    const run = (await w.people.sql`select r.case_id as "caseId", l.digest from runs r join releases l on l.id = r.release_id and l.area_id = r.area_id where r.id = ${scope.runId}`) as Array<{ caseId: string; digest: string }>
+    const result = await w.gateway.act({ scope: { ...scope, caseId: run[0]!.caseId, releaseDigest: run[0]!.digest }, requestKey: 'by-hand', tool: { kind: 'action', id: 'send-letter' }, input: { invoiceId: 'inv-1' }, agentId: 'second-agent', forPerson: null, observationIds: [] })
+    expect(result).toMatchObject({ kind: 'refused', code: 'not_named' })
+  })
+})
+
+/** Opens the run of a case through a call that the gateway refuses or does, and gives its row. */
+async function doorRunOf(agent: OutsideAgent, caseId: string): Promise<RunLine> {
+  await door.call(agent, { tool: 'book-refund', input: { invoiceId: `opens-${caseId}`, amount: '1.00' }, caseId })
+  return (await doorRuns(caseId)).at(-1)!
+}
+
+describe('a case', () => {
+  test('the calls of one case share a run, and an action rests on what its reads saw: when that has changed, it is refused', async () => {
+    const { invoiceId, caseId } = fresh()
+    w.finance.invoices.set(invoiceId, { invoiceId, amount: '300.00' })
+    const seen = await door.call(CLERK, { tool: 'get-invoice', input: { invoiceId }, caseId })
+    expect(seen).toMatchObject({ state: 'done', output: { invoiceId, amount: '300.00' } })
+    // somebody changes the invoice in the business system after the agent read it
+    w.finance.invoices.set(invoiceId, { invoiceId, amount: '30.00' })
+    const stale = await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '300.00'), caseId })
+    expect(stale).toMatchObject({ state: 'refused', code: 'data_changed' })
+    expect(w.finance.writes).toEqual([])
+    // it reads again and decides again
+    await door.call(CLERK, { tool: 'get-invoice', input: { invoiceId }, caseId })
+    expect((await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '30.00'), caseId })).state).toBe('done')
+    expect((await doorRuns(caseId)).length).toBe(1)
+  })
+
+  test('without a case id each call is a case of its own: its run ends with the answer, and the action does not rest on the read', async () => {
+    const { invoiceId } = fresh()
+    w.finance.invoices.set(invoiceId, { invoiceId, amount: '300.00' })
+    const before = (await doorRuns('call %')).length
+    await door.call(CLERK, { tool: 'get-invoice', input: { invoiceId }, caseId: null })
+    w.finance.invoices.set(invoiceId, { invoiceId, amount: '30.00' })
+    // nobody can say that these two calls belong together, so the change is not noticed
+    expect((await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '300.00'), caseId: null })).state).toBe('done')
+    const runs = (await doorRuns('call %')).slice(before)
+    expect(runs.map(({ state, named, key, id }) => [state, named, key === `call ${id}`])).toEqual([['done', false, true], ['done', false, true]])
+    expect(new Set(runs.map(({ caseId }) => caseId)).size).toBe(2)
+    expect(await eventsOf(runs[1]!.id)).toEqual(['run.started', 'action.asked', 'action.done', 'run.finished'])
+  })
+
+  test('a call without a case that waits for a person keeps its run open until that is decided', async () => {
+    const { invoiceId } = fresh()
+    const approvalId = idOf(await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '700.00'), caseId: null }))
+    const run = (await doorRuns('call %')).at(-1)!
+    expect(run.state).toBe('running')
+    await approve(approvalId)
+    expect((await door.approval(CLERK, approvalId)).state).toBe('done')
+    expect((await doorRuns('call %')).at(-1)).toMatchObject({ id: run.id, state: 'done' })
+  })
+
+  test('the agent closes its case: the run is done, and the next call with the same id begins a new run of the same case', async () => {
+    const { invoiceId, caseId } = fresh()
+    await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '10.00'), caseId })
+    expect(await door.closeCase(CLERK, caseId)).toEqual({ state: 'done', output: null, receipt: caseId })
+    expect(await door.closeCase(CLERK, caseId)).toMatchObject({ state: 'refused', code: 'not_valid' })
+    // the same refund again is the same piece of work, also from another run: the first result comes back, and nothing is booked twice
+    expect(await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '10.00'), caseId })).toMatchObject({ state: 'done', output: { refundId: `rf-${invoiceId}` } })
+    expect(await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '11.00'), caseId })).toMatchObject({ state: 'refused', code: 'key_reused' })
+    const runs = await doorRuns(caseId)
+    expect(runs.map(({ state }) => state)).toEqual(['done', 'running'])
+    expect(runs[0]!.caseId).toBe(runs[1]!.caseId)
+    expect((await eventsOf(runs[0]!.id)).at(-1)).toBe('run.finished')
+    expect(w.finance.writes.length).toBe(1)
+  })
+
+  test('closing a case takes back what waits for a person: a yes that comes later books nothing', async () => {
+    const [open, given] = [fresh(), fresh()]
+    const first = idOf(await door.call(CLERK, { tool: 'book-refund', input: refund(open.invoiceId, '700.00'), caseId: open.caseId }))
+    const second = idOf(await door.call(CLERK, { tool: 'book-refund', input: refund(given.invoiceId, '600.00'), caseId: given.caseId }))
+    await approve(second)
+    for (const { caseId } of [open, given]) expect((await door.closeCase(CLERK, caseId)).state).toBe('done')
+    for (const id of [first, second]) {
+      expect((await w.people.approvals.get('finance', id))!.state).toBe('withdrawn')
+      expect((await door.approval(CLERK, id)).state).toBe('refused')
+    }
+    expect((await w.people.approvals.decide({ areaId: 'finance', approvalId: first, person: 'ben', answer: 'yes', reason: null })).kind).not.toBe('taken')
+    expect(w.finance.writes).toEqual([])
+  })
+
+  test('a case id that a run of the Runtime itself holds, or the run of another agent, is not taken over', async () => {
+    const { store } = w.people.t
+    const runId = await addTestRun(store, 'finance', { releaseId: RELEASE_ID, at: w.people.clock.now() })
+    expect(await door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: `case of ${runId}` })).toEqual({ state: 'refused', code: 'case_taken', message: 'Somebody else works on the case with this id. Take another id for yours.' })
+    expect(await eventsOf(runId)).toEqual([])
+
+    const { invoiceId, caseId } = fresh()
+    expect((await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '10.00'), caseId })).state).toBe('done')
+    expect(await door.call(SECOND, { tool: 'book-refund', input: refund(`${invoiceId}-b`, '10.00'), caseId })).toMatchObject({ state: 'refused', code: 'case_taken' })
+    expect(await door.closeCase(SECOND, caseId)).toMatchObject({ state: 'refused', code: 'not_valid' })
+    expect((await doorRuns(caseId)).map(({ agent, state }) => [agent, state])).toEqual([['refund-agent', 'running']])
+    expect(w.finance.writes.length).toBe(1)
+  })
+
+  test('ten first calls of a case at the same moment make one run, and the same action in them is booked once', async () => {
+    const { invoiceId, caseId } = fresh()
+    const answers = await Promise.all(Array.from({ length: 10 }, () => door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '10.00'), caseId })))
+    expect(answers.map(({ state }) => state)).toEqual(Array.from({ length: 10 }, () => 'done'))
+    expect(new Set(answers.map((answer) => JSON.stringify(answer))).size).toBe(1)
+    expect(w.finance.writes.length).toBe(1)
+    const runs = await doorRuns(caseId)
+    expect(runs.length).toBe(1)
+    expect((await eventsOf(runs[0]!.id)).filter((type) => type === 'run.started' || type === 'action.done')).toEqual(['run.started', 'action.done'])
+  })
+
+  test('a new case id for every call does not get around the limit of the agent for the day', async () => {
+    const states: string[] = []
+    for (let n = 0; n < 4; n++) states.push((await door.call(CLERK, { tool: 'book-refund', input: refund(fresh().invoiceId, '300.00'), caseId: n === 3 ? null : `made up ${count}` })).state)
+    expect(states).toEqual(['done', 'done', 'done', 'refused'])
+    // the limit is the agent's: another agent of the package has its own
+    expect((await door.call(SECOND, { tool: 'book-refund', input: refund(fresh().invoiceId, '300.00'), caseId: null })).state).toBe('done')
+    expect(w.finance.writes.length).toBe(4)
+  })
+
+  test(`an action rests on the newest ${MOST_SEEN} reads of its case at most`, async () => {
+    const { caseId } = fresh()
+    const { store } = w.people.t
+    const { run } = (await store.inArea('finance', (tx) => openDoorRun(tx, { package: 'refunds', agent: 'refund-agent', workflow: 'refund', key: caseId, runId: Bun.randomUUIDv7(), caseId: Bun.randomUUIDv7(), releaseId: RELEASE_ID, accessKey: 'key-clerk', at: w.people.clock.now(), deadlineAt: null }))) as { run: { runId: string } }
+    const at = w.people.clock.now().getTime()
+    await w.people.sql`
+      insert into observations (area_id, id, run_id, tool_kind, tool, input, at, digest, kept_digest, kept_size, keep_until)
+      select 'finance', 'seen-' || ${caseId} || '-' || lpad(n::text, 4, '0'), ${run.runId}, 'read', 'get-refund', '{}'::jsonb, ${new Date(at)}::timestamptz - (n || ' seconds')::interval, 'd', 'k', 1, ${new Date(at + 86_400_000)}
+      from generate_series(1, ${MOST_SEEN + 50}) n`
+    const asked: string[][] = []
+    const act = w.gateway.act.bind(w.gateway)
+    w.gateway.act = async (request, signal) => {
+      asked.push(request.observationIds)
+      return act({ ...request, observationIds: [] }, signal)
+    }
+    await door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'no-such-invoice' }, caseId })
+    expect(asked[0]!.length).toBe(MOST_SEEN)
+    // the newest ones, the oldest of them first
+    expect([asked[0]![0], asked[0]!.at(-1)]).toEqual([`seen-${caseId}-${String(MOST_SEEN).padStart(4, '0')}`, `seen-${caseId}-0001`])
+  })
+})
+
+describe('what ends a run from outside', () => {
+  test('a stop holds at the next call, also for the state of an approval that was given before', async () => {
+    const { invoiceId, caseId } = fresh()
+    const approvalId = idOf(await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '700.00'), caseId }))
+    await approve(approvalId)
+    w.stop = () => STOP
+    expect(await door.call(CLERK, { tool: 'get-invoice', input: { invoiceId }, caseId })).toMatchObject({ state: 'refused', code: 'stopped' })
+    expect(await door.approval(CLERK, approvalId)).toMatchObject({ state: 'refused', code: 'stopped' })
+    expect(w.finance.writes).toEqual([])
+    expect(w.finance.reads).toEqual([])
+    w.stop = () => null
+    expect((await door.approval(CLERK, approvalId)).state).toBe('done')
+  })
+
+  test('the time of the workflow is over: the run ends as overdue, what waited is taken back, and the next call begins a new run', async () => {
+    // the runs of the tests before, which are days old by now
+    await stored.endOverdue('finance')
+    const [swept, late] = [fresh(), fresh()]
+    const first = idOf(await door.call(CLERK, { tool: 'book-refund', input: refund(swept.invoiceId, '700.00'), caseId: swept.caseId }))
+    await door.call(CLERK, { tool: 'book-refund', input: refund(late.invoiceId, '10.00'), caseId: late.caseId })
+    expect(await stored.endOverdue('finance')).toBe(0)
+    const [{ deadline }] = (await w.people.sql`select max(deadline_at) as deadline from runs where door_agent is not null`) as [{ deadline: Date }]
+    w.people.clock.at = deadline.getTime()
+
+    // the call that comes after the time does not go into the old run
+    expect((await door.call(CLERK, { tool: 'book-refund', input: refund(`${late.invoiceId}-b`, '10.00'), caseId: late.caseId })).state).toBe('done')
+    expect((await doorRuns(late.caseId)).map(({ state }) => state)).toEqual(['overdue', 'running'])
+
+    // and the program ends the others every minute
+    expect(await stored.endOverdue('finance')).toBeGreaterThanOrEqual(1)
+    expect(await stored.endOverdue('finance')).toBe(0)
+    const [run] = await doorRuns(swept.caseId)
+    expect(run!.state).toBe('overdue')
+    expect((await eventsOf(run!.id)).at(-1)).toBe('run.finished')
+    expect((await w.people.approvals.get('finance', first))!.state).toBe('withdrawn')
+    expect(await stored.endOverdue('sales')).toBe(0)
+  })
+
+  test('an operator ended the run of a case: the next call of the agent begins a new run of that case', async () => {
+    const { invoiceId, caseId } = fresh()
+    await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '10.00'), caseId })
+    const [run] = await doorRuns(caseId)
+    expect(await journal.runIsCanceled('finance', run!.id, 'An operator ended it.')).toBe(true)
+    expect((await door.call(CLERK, { tool: 'book-refund', input: refund(`${invoiceId}-b`, '10.00'), caseId })).state).toBe('done')
+    expect((await doorRuns(caseId)).map(({ state, caseId: id }) => [state, id === run!.caseId])).toEqual([['canceled', true], ['running', true]])
+  })
+
+  test('the process stopped after the run was made and before its record began: the next call writes the beginning once', async () => {
+    const { invoiceId, caseId } = fresh()
+    const { store } = w.people.t
+    await store.inArea('finance', (tx) => openDoorRun(tx, { package: 'refunds', agent: 'refund-agent', workflow: 'refund', key: caseId, runId: Bun.randomUUIDv7(), caseId: Bun.randomUUIDv7(), releaseId: RELEASE_ID, accessKey: 'key-clerk', at: w.people.clock.now(), deadlineAt: null }))
+    expect((await doorRuns(caseId)).map(({ state }) => state)).toEqual(['queued'])
+    await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '10.00'), caseId })
+    await door.call(CLERK, { tool: 'book-refund', input: refund(`${invoiceId}-b`, '10.00'), caseId })
+    const [run] = await doorRuns(caseId)
+    expect(run!.state).toBe('running')
+    expect((await eventsOf(run!.id)).filter((type) => type === 'run.started')).toEqual(['run.started'])
+  })
+})
+
+describe('another area', () => {
+  test('an agent of one area gets nothing of another: no run, no approval, no case', async () => {
+    const { invoiceId, caseId } = fresh()
+    const approvalId = idOf(await door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, '700.00'), caseId }))
+    await approve(approvalId)
+    const other: OutsideAgent = { ...CLERK, areaId: 'sales' }
+    expect(await door.approval(other, approvalId)).toEqual({ state: 'refused', code: 'not_valid', message: 'There is no such approval for you.' })
+    expect(await door.approval(SECOND, approvalId)).toEqual({ state: 'refused', code: 'not_valid', message: 'There is no such approval for you.' })
+    expect((await door.closeCase(other, caseId)).state).toBe('refused')
+    expect(w.finance.writes).toEqual([])
+    expect((await w.people.sql`select count(*)::int as n from runs where area_id = 'sales' and door_agent is not null`) as Array<{ n: number }>).toEqual([{ n: 0 }])
+    // and the approval of a run that the Runtime itself works on, in the same area
+    expect((await door.approval(CLERK, 'no-such-approval')).state).toBe('refused')
+  })
+})

@@ -7,6 +7,7 @@ import type { Gateway } from '@nexgile/agent-runtime/gateway'
 import type { PostgresLedger } from '@nexgile/agent-runtime/ledger'
 import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
+import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
@@ -74,6 +75,8 @@ export interface Runtime {
   readonly workflows: Workflows
   /** Where runs and action workers meet: the programs of the customer that run own functions. */
   readonly workers: WorkerExchange
+  /** Where agents of other kits come in: each of their calls goes through the gateway. */
+  readonly door: DoorHandler
   /** The connection with Nexgile Studio. Null: the settings name none. */
   readonly studio: StudioLink | null
   /** The company's sign-in service, and the part that asks it again about people who are signed in. Null in development, which has none. */

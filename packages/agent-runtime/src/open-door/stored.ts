@@ -1,0 +1,148 @@
+/**
+ * The open door on the tables of the Runtime (ADK-7): the runs of outside agents, the release that they work with, and their approvals.
+ *
+ * A case of an outside agent is a case of its workflow, and has a run like every case. The engine does not run that run: the agent does
+ * the work, and each of its calls is checked, counted and recorded in it. So the pages, the record, the limits for a case and a stop of a
+ * run work for it as for every run.
+ */
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { ActionGateway, Approvals, Clock, RunScope } from '../contracts/index.ts'
+import { CannotRun, checkedWorkflow, type Journal } from '../interpreter/index.ts'
+import { windowOf } from '../ledger/index.ts'
+import { doorRun, doorRunById, doorRunOfCase, type DoorRunRow, getArea, letGoOfDoorCase, listOverdueDoorRuns, listSeenByRun, openDoorRun, releaseForNewRun, type Store } from '../store/index.ts'
+import { OpenDoor, type DoorRelease, type DoorRun, type DoorRuns, type OutsideAgent, type WaitingRequest } from './door.ts'
+
+/** An action rests on what the newest reads of its run saw. More than these are not compared. */
+export const MOST_SEEN = 200
+
+export interface StoredDoorOptions {
+  store: Store
+  gateway: ActionGateway
+  approvals: Pick<Approvals, 'get'> & {
+    /** Nobody waits for the approvals of this run any more. */
+    withdraw(areaId: string, runId: string, reason: string): Promise<void>
+  }
+  /** Writes the beginning and the end of a run into its record. */
+  journal: Pick<Journal, 'runBegins' | 'runEnds'>
+  releases: { load(areaId: string, digest: string): Promise<AgentPackage | null> }
+  clock: Pick<Clock, 'now'>
+}
+
+export interface StoredDoor {
+  door: OpenDoor
+  /**
+   * Ends the runs of outside agents whose time is over: the deadline of their workflow, counted from the first call of the case. The
+   * program calls it every minute for each area. Gives how many it ended.
+   *
+   * - Repeat: a run that is over stays as it is.
+   */
+  endOverdue(areaId: string): Promise<number>
+}
+
+export function createStoredDoor(options: StoredDoorOptions): StoredDoor {
+  const { store, gateway, approvals, releases, clock } = options
+  const runs = new StoredDoorRuns(options)
+
+  const release = async (agent: OutsideAgent): Promise<DoorRelease | null> => {
+    const found = await store.inArea(agent.areaId, async (tx) => ({ area: await getArea(tx), active: await releaseForNewRun(tx, agent.package) }), 'door.release')
+    // a release whose key nobody trusts any more is not used for something new
+    if (!found.area || found.active.kind !== 'ready') return null
+    const pkg = await releases.load(agent.areaId, found.active.release.digest)
+    if (!pkg || !Object.hasOwn(pkg.workflows, agent.workflowId)) return null
+    const today = windowOf('day', clock.now(), found.area.timeZone, null).key.slice('day:'.length)
+    return { id: found.active.release.id, digest: found.active.release.digest, pkg, today }
+  }
+
+  const waiting = async (areaId: string, approvalId: string): Promise<WaitingRequest | null> => {
+    const approval = await approvals.get(areaId, approvalId)
+    if (!approval) return null
+    const { scope, requestKey, actionId, input, observationIds } = approval.request
+    return { state: approval.state, scope, requestKey, actionId, input, observationIds }
+  }
+
+  return {
+    door: new OpenDoor({ gateway, release, runs, waiting, clock }),
+    endOverdue: async (areaId) => {
+      const overdue = await store.inArea(areaId, (tx) => listOverdueDoorRuns(tx, clock.now()), 'door.overdue')
+      for (const { runId } of overdue) await runs.end(areaId, runId, 'overdue')
+      return overdue.length
+    },
+  }
+}
+
+class StoredDoorRuns implements DoorRuns {
+  constructor(private readonly options: StoredDoorOptions) {}
+
+  async open(agent: OutsideAgent, release: DoorRelease, caseId: string | null): Promise<DoorRun | null> {
+    const { store, clock, journal } = this.options
+    const grant = { package: agent.package, agent: agent.agentId, workflow: agent.workflowId }
+    let deadlineMs: number
+    try {
+      deadlineMs = checkedWorkflow(release.pkg, agent.workflowId).deadlineMs
+    } catch (error) {
+      // the release has no such workflow, or one that this Runtime cannot read: then nobody works on its cases
+      if (error instanceof CannotRun) return null
+      throw error
+    }
+    // twice: the run that is there may be over its time, and then the next one begins
+    for (let round = 0; round < 2; round++) {
+      const at = clock.now()
+      const opened = await store.inArea(
+        agent.areaId,
+        (tx) => openDoorRun(tx, { ...grant, key: caseId, runId: Bun.randomUUIDv7(), caseId: Bun.randomUUIDv7(), releaseId: release.id, accessKey: agent.keyId, at, deadlineAt: new Date(at.getTime() + deadlineMs) }),
+        'door.open',
+      )
+      if (opened === 'taken') return null
+      const { run } = opened
+      if (!opened.isNew && run.deadlineAt !== null && run.deadlineAt <= at) {
+        await this.end(agent.areaId, run.runId, 'overdue')
+        continue
+      }
+      const scope: RunScope = { areaId: agent.areaId, runId: run.runId, caseId: run.caseId, releaseDigest: run.releaseDigest }
+      // also for a run that another call made a moment ago, or whose process stopped before this was written: the second time changes nothing
+      if (opened.isNew || !run.isBegun) await journal.runBegins({ scope, workflow: agent.workflowId, startedBy: { kind: 'api', id: agent.keyId }, forPerson: null, input: {}, content: null, startedAt: at.toISOString(), level: 1, parentRunId: null })
+      return this.toRun(scope, run)
+    }
+    return null
+  }
+
+  /** The gateway keeps what a read saw, with its run. Nothing is written a second time. */
+  async saw(): Promise<void> {}
+
+  async find(agent: OutsideAgent, runId: string): Promise<DoorRun | null> {
+    const run = await this.options.store.inArea(agent.areaId, (tx) => doorRun(tx, { package: agent.package, agent: agent.agentId }, runId), 'door.find')
+    return run && this.toRun({ areaId: agent.areaId, runId: run.runId, caseId: run.caseId, releaseDigest: run.releaseDigest }, run)
+  }
+
+  async close(scope: RunScope): Promise<void> {
+    await this.end(scope.areaId, scope.runId, 'done')
+  }
+
+  async closeCase(agent: OutsideAgent, caseId: string): Promise<boolean> {
+    const run = await this.options.store.inArea(agent.areaId, (tx) => doorRunOfCase(tx, { package: agent.package, agent: agent.agentId, workflow: agent.workflowId }, caseId), 'door.case')
+    if (!run) return false
+    await this.end(agent.areaId, run.runId, 'done')
+    return true
+  }
+
+  /**
+   * The run is over: its key is free for the next run of the case, and nobody is asked about it any more. An approval that was given and
+   * not used is taken back too, so nothing happens later for a case that its agent has closed.
+   */
+  async end(areaId: string, runId: string, result: 'done' | 'overdue'): Promise<void> {
+    const { store, clock, journal, approvals } = this.options
+    const run = await store.inArea(areaId, async (tx) => {
+      await letGoOfDoorCase(tx, runId, clock.now())
+      return doorRunById(tx, runId)
+    }, 'door.end')
+    if (!run) return
+    await approvals.withdraw(areaId, runId, result === 'done' ? 'The agent has closed the case.' : 'The time of the case was over.')
+    const problem = result === 'overdue' ? { code: 'overdue', message: 'The time of the case was over before its agent closed it.' } : null
+    await journal.runEnds({ areaId, runId, caseId: run.caseId, releaseDigest: run.releaseDigest }, { result, output: null, problem, retries: 0 })
+  }
+
+  private async toRun(scope: RunScope, run: DoorRunRow): Promise<DoorRun> {
+    const observationIds = await this.options.store.inArea(scope.areaId, (tx) => listSeenByRun(tx, scope.runId, MOST_SEEN), 'door.seen')
+    return { scope, observationIds: observationIds.reverse(), isOfOneCall: !run.namedCase }
+  }
+}
