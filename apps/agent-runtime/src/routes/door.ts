@@ -23,7 +23,10 @@ export const doorRoutes = [
     summary:
       'The open door, a server of the Model Context Protocol over Streamable HTTP for the versions 2026-07-28 and 2025-11-25, without a session. An agent of another kit lists its tools (`tools/list`) and calls them (`tools/call`). The header `Nexgile-Case` says which case its calls belong to. A key that sends more requests in a minute than the settings of its area allow (`doorRequestsPerMinute`, 300 without it) gets 429 with `retry-after`.',
     errors: ['too_many'],
-    answer: { own: 'A message of the Model Context Protocol: one JSON body, or for a client of the older version one event of a stream that ends at once.' },
+    answer: {
+      own: 'A message of the Model Context Protocol: one JSON body, or for a client of the older version one event of a stream that ends at once.',
+      or: { 400: 'An error of JSON-RPC: no message, a version of the protocol that nobody knows, or more than 100 messages in one', 406: 'An error of JSON-RPC: "accept" names neither JSON nor a stream', 413: 'An error of JSON-RPC: the message is too large', 415: 'An error of JSON-RPC: what was sent is not named as JSON' },
+    },
     handle: async ({ runtime, request, caller }) => {
       // else the agent would get the answer of a program that is about to go
       if (runtime.stopping) throw new HttpError('unavailable', 'This Runtime ends. Ask again in a moment.', { headers: { 'retry-after': '1' } })

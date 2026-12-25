@@ -28048,6 +28048,9 @@
           "200": {
             "description": "A message of the Model Context Protocol: one JSON body, or for a client of the older version one event of a stream that ends at once."
           },
+          "400": {
+            "description": "An error of JSON-RPC: no message, a version of the protocol that nobody knows, or more than 100 messages in one"
+          },
           "401": {
             "description": "not_signed_in",
             "content": {
@@ -28067,6 +28070,15 @@
                 }
               }
             }
+          },
+          "406": {
+            "description": "An error of JSON-RPC: \"accept\" names neither JSON nor a stream"
+          },
+          "413": {
+            "description": "An error of JSON-RPC: the message is too large"
+          },
+          "415": {
+            "description": "An error of JSON-RPC: what was sent is not named as JSON"
           },
           "429": {
             "description": "too_many",

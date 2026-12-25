@@ -68,7 +68,7 @@ describe('the description of the API', () => {
     const door = api.paths['/api/v1/door/mcp']!.post
     expect(door).toMatchObject({ description: 'Only for the access key of an agent of another kit, of the role agent.', security: [{ accessKey: [] }] })
     expect(door['x-roles']).toBeUndefined()
-    expect(Object.keys(door.responses)).toEqual(['200', '401', '403', '429', '500', '503'])
+    expect(Object.keys(door.responses)).toEqual(['200', '400', '401', '403', '406', '413', '415', '429', '500', '503'])
   })
 
   test('names each status that a route gives, also of one that only sends the browser on (#1564)', () => {

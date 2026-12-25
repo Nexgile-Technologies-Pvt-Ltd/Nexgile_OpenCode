@@ -166,6 +166,17 @@ describe('the key of an outside agent', () => {
     for (const caller of [administrator, operator, await addKey(program, 'finance', 'administrator'), await addKey(program, 'finance', 'operator')]) expect((await call(program, caller, 'POST', '/api/v1/door/mcp', list, accept)).status).toBe(403)
     const others: Array<Record<string, string>> = [{}, { authorization: 'Bearer nxr_' + 'A'.repeat(43) }, { authorization: `Bearer ${key}x` }, { authorization: `Basic ${btoa(`clerk:${key}`)}` }]
     for (const headers of others) expect((await call(program, { id: '', headers }, 'POST', '/api/v1/door/mcp', list, accept)).status).toBe(401)
+    // what is no message is refused by its form, each with a status that the description of the API names
+    const odd: Array<[number, unknown, Record<string, string>]> = [
+      [400, new Blob(['{'], { type: 'application/json' }), accept],
+      [400, { hello: 1 }, accept],
+      [400, Array.from({ length: 101 }, (_, id) => ({ ...list, id })), accept],
+      [400, list, { ...accept, 'mcp-protocol-version': '1999-01-01' }],
+      [406, list, { accept: 'text/html' }],
+      [413, { ...list, params: { x: 'x'.repeat(8_000_000) } }, accept],
+      [415, new Blob([JSON.stringify(list)], { type: 'text/plain' }), accept],
+    ]
+    for (const [status, body, headers] of odd) expect([status, (await call(program, asAgent, 'POST', '/api/v1/door/mcp', body, headers)).status]).toEqual([status, status])
     // the door has one address and one way to ask
     for (const method of ['GET', 'DELETE', 'PUT']) expect([method, (await call(program, asAgent, method, '/api/v1/door/mcp')).status]).toEqual([method, 405])
   })
