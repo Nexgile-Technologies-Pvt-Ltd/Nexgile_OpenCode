@@ -173,12 +173,13 @@ each one can be moved with its variable in `infra/.env.local` (or in the shell f
 | 4150 | agent Runtime (only `bun run agents:dev`) | `NEXGILE_DEV_AGENT_RUNTIME_PORT` |
 | 4151 | made-up business systems (only `bun run agents:dev`) | `NEXGILE_DEV_BUSINESS_PORT` |
 | 4152 | scripted model of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_AGENTS_LLM_PORT` |
+| 4153 | development sign-in of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_AGENTS_SIGN_IN_PORT` |
 | 5182 | agent console (only `bun run agents:dev`) | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | PostgreSQL of the agent stack (only `bun run agents:dev`) | `NEXGILE_DEV_AGENTS_PG_PORT` |
 
 The doctor checks every port above (4318 and 3300 only with `--profile=otel`), including the ones
 reserved for services later issues add (4111, 4130, 5181), so those issues do not change the
-doctor. It does not check the five ports of the agent stack: `bun run agents:dev` is a command of its own
+doctor. It does not check the ports of the agent stack: `bun run agents:dev` is a command of its own
 ([docs/agents/local-stack.md](../agents/local-stack.md)), runs beside this stack, and checks them itself.
 
 ## Backing services (`infra/compose.yaml`)

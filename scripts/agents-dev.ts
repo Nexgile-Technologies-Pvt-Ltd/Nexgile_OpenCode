@@ -7,6 +7,7 @@
  *   the Runtime       apps/agent-runtime on 4150, with settings that this command writes (infra/.data/agents-runtime.yaml)
  *   made-up systems   infra/dev/fake-business.ts on 4151: business systems that answer late, twice or not at all on request
  *   scripted model    infra/dev/fake-llm.ts on 4152: OpenAI-compatible, no key
+ *   sign-in           the development sign-in on 4153: a page that lists the test people, no password
  *   the console       apps/agent-console on 5182
  *
  *   bun run agents:dev [--detach]   start everything; wait for Ctrl+C, or with --detach exit once it answers
@@ -15,7 +16,7 @@
  *   bun run agents:dev reset --yes  stop it, and delete its database and its logs
  *
  * It works on a database of this machine only. It never reads infra/dev/staging-db.env, and no address of a database or
- * of platform-api in the shell reaches a part that it starts. Of infra/.env.local it reads the five ports below, when
+ * of platform-api in the shell reaches a part that it starts. Of infra/.env.local it reads the ports below, when
  * the file is there, and nothing else.
  */
 import { randomBytes } from 'node:crypto'
@@ -31,7 +32,7 @@ import { REPO_ROOT } from './cloud-dev/paths.ts'
 import { STACK_PORTS } from './cloud-dev/ports.ts'
 
 export const AGENTS_DEV_USAGE = `Usage:
-  bun run agents:dev [--detach]   start PostgreSQL, the Runtime, the made-up business systems, the scripted model and the console
+  bun run agents:dev [--detach]   start PostgreSQL, the made-up business systems, the scripted model, the sign-in, the Runtime and the console
   bun run agents:dev status       what answers now
   bun run agents:dev stop         stop what a start left running
   bun run agents:dev reset --yes  stop it, and delete its database and its logs
@@ -69,13 +70,14 @@ export const AGENTS_PORTS = {
   runtime: 'NEXGILE_DEV_AGENT_RUNTIME_PORT',
   business: 'NEXGILE_DEV_BUSINESS_PORT',
   model: 'NEXGILE_DEV_AGENTS_LLM_PORT',
+  signIn: 'NEXGILE_DEV_AGENTS_SIGN_IN_PORT',
   console: 'NEXGILE_DEV_AGENT_CONSOLE_PORT',
   postgres: 'NEXGILE_DEV_AGENTS_PG_PORT',
 } as const
 export type PortName = keyof typeof AGENTS_PORTS
 export type AgentsPorts = Record<PortName, number>
 
-const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', model: 'the scripted model', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
+const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', model: 'the scripted model', signIn: 'the development sign-in', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
 
 /** Names another folder for the cluster, for a machine where the user `postgres` cannot reach the repository. */
 export const PG_DIR_VARIABLE = 'NEXGILE_DEV_AGENTS_PG_DIR'
@@ -92,7 +94,7 @@ export const RUNTIME_LOGIN = 'agent_runtime_program'
 
 type Env = Readonly<Record<string, string | undefined>>
 
-/** The five ports: from the shell, else from the text of infra/.env.local, else the usual ones. Two parts cannot share one. */
+/** The ports: from the shell, else from the text of infra/.env.local, else the usual ones. Two parts cannot share one. */
 export function agentsPorts(env: Env, envLocal: string | null = null): AgentsPorts {
   const local = new Map((envLocal === null ? [] : parseEnvFile(envLocal)).map(e => [e.key, e.value]))
   const ports = {} as AgentsPorts
@@ -163,15 +165,28 @@ export function runtimeDatabase(env: Env, postgresPort: number): RuntimeDatabase
 export const RUNTIME_KEY_FILE = 'agents-runtime.key'
 export const RUNTIME_SETTINGS_FILE = 'agents-runtime.yaml'
 
+/** The variable with which the Runtime proves itself to the sign-in service. The name is the one of docs/agents/runtime.md. */
+export const SIGN_IN_SECRET_VARIABLE = 'AGENTS_CLIENT_SECRET'
+
+/**
+ * What the development sign-in says about its client when it starts (apps/platform-api/scripts/dev-oidc.ts prints
+ * three lines for platform-api). Null as long as the lines are not there.
+ */
+export function signInClient(log: string): { id: string; secret: string } | null {
+  const id = /^PLATFORM_OIDC_CLIENT_ID=(\S+)$/m.exec(log)?.[1]
+  const secret = /^PLATFORM_OIDC_CLIENT_SECRET=(\S+)$/m.exec(log)?.[1]
+  return id && secret ? { id, secret } : null
+}
+
 /**
  * The settings of the Runtime on this machine, as the text of its YAML file (docs/agents/runtime.md). The file lies in
  * the data folder, so the folders in it are named from there. Nothing secret stands in it: the addresses of the
- * database come from the environment of the Runtime's process, the key from its file.
+ * database and the client's secret come from the environment of the Runtime's process, the key from its file.
  *
  * Two areas, with the people of infra/dev/seed/users.json: `finance` for the people of acme.test, `support` for the
  * people of globex.test, so that the wall between areas can be tried.
  */
-export function runtimeSettings(ports: AgentsPorts, signInPort: number): string {
+export function runtimeSettings(ports: AgentsPorts, signInClientId: string): string {
   return `# Written by \`bun run agents:dev\` at each start: change scripts/agents-dev.ts, not this file.
 # The settings of the Runtime on this machine. docs/agents/runtime.md explains each field.
 address: http://127.0.0.1:${ports.runtime}
@@ -184,9 +199,10 @@ objects:
 encryptionKeys:
   - { id: dev-1, key: { file: ./${RUNTIME_KEY_FILE} } }
 signIn:
-  # The development sign-in of \`bun run local:dev\`. agents:dev starts none of its own yet (#1357)
-  issuer: http://127.0.0.1:${signInPort}
-  clientId: nexgile-agents-dev
+  # The development sign-in that agents:dev starts: a page that lists the test people
+  issuer: http://127.0.0.1:${ports.signIn}
+  clientId: ${signInClientId}
+  clientSecret: { env: ${SIGN_IN_SECRET_VARIABLE} }
 mail:
   folder: ./agents-mail
 areas:
@@ -272,7 +288,7 @@ async function answers(url: string, holds: (body: string) => boolean = () => tru
 }
 
 interface Part {
-  name: 'runtime' | 'business' | 'model' | 'console'
+  name: 'runtime' | 'business' | 'model' | 'signin' | 'console'
   label: string
   port: PortName
   /** Shown beside the part once it is up. */
@@ -311,10 +327,22 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       env: {},
     },
     {
+      name: 'signin',
+      label: 'sign-in',
+      port: 'signIn',
+      where: `${local(ports.signIn)}   (the test people sign in without a password; the Runtime sends the browser there)`,
+      health: local(ports.signIn, '/.well-known/openid-configuration'),
+      isOurs: body => body.includes('"authorization_endpoint"'),
+      // The development sign-in of the cloud stack: the same page, the same people
+      cmd: [BUN, '--no-env-file', 'apps/platform-api/scripts/dev-oidc.ts', '--port', String(ports.signIn), '--users', 'infra/dev/seed/users.json'],
+      cwd: repoRoot,
+      env: {},
+    },
+    {
       name: 'runtime',
       label: 'Runtime',
       port: 'runtime',
-      where: local(ports.runtime),
+      where: `${local(ports.runtime)}   (sign in at /sign-in; who you are: /api/v1/me)`,
       health: local(ports.runtime, '/health/ready'),
       cmd: [BUN, '--no-env-file', 'apps/agent-runtime/src/main.ts', 'run', '--settings', join(dataDir, RUNTIME_SETTINGS_FILE)],
       cwd: repoRoot,
@@ -571,19 +599,27 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
     return giveUp(`the databases could not be made: ${e instanceof Error ? e.message : String(e)}`)
   }
 
-  // What the Runtime reads at its start. The key is made once: what the database keeps encrypted opens only with it
+  // The key of the Runtime is made once: what the database keeps encrypted opens only with it
   const keyFile = join(dataDir, RUNTIME_KEY_FILE)
   if (!existsSync(keyFile)) writeFileSync(keyFile, `${randomBytes(32).toString('base64')}\n`, { mode: 0o600 })
-  writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), runtimeSettings(ports, STACK_PORTS.find(p => p.env === 'NEXGILE_DEV_OIDC_PORT')?.default ?? 9400))
 
   // The parts, one after the other
   const childEnv = { ...partEnv(env), ...(noProxy === null ? {} : { NO_PROXY: noProxy, no_proxy: noProxy }) }
   const lines: string[] = []
   for (const part of parts(repoRoot, dataDir, ports, database)) {
     if (!(await portFree(ports[part.port]))) return giveUp(portTaken(part.port, ports))
+    const more: Record<string, string> = {}
+    if (part.name === 'runtime') {
+      // The Runtime's settings name the client of the sign-in that has just started, as that one says it
+      let client = signInClient(readFileSync(logOf('signin'), 'utf8'))
+      for (const until = Date.now() + 10_000; client === null && Date.now() < until; client = signInClient(readFileSync(logOf('signin'), 'utf8'))) await Bun.sleep(50)
+      if (client === null) return giveUp(`the development sign-in did not say which client it takes (see ${logOf('signin')})`)
+      writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), runtimeSettings(ports, client.id))
+      more[SIGN_IN_SECRET_VARIABLE] = client.secret
+    }
     const logFile = logOf(part.name)
     const fd = openSync(logFile, 'w')
-    const child = Bun.spawn({ cmd: part.cmd, cwd: part.cwd, env: { ...childEnv, ...part.env }, stdin: 'ignore', stdout: fd, stderr: fd, detached: true, windowsHide: true })
+    const child = Bun.spawn({ cmd: part.cmd, cwd: part.cwd, env: { ...childEnv, ...part.env, ...more }, stdin: 'ignore', stdout: fd, stderr: fd, detached: true, windowsHide: true })
     closeSync(fd)
     child.unref()
     state.children.push({ name: part.name, pid: child.pid, mark: processMark(child.pid), ...(part.stopMs === undefined ? {} : { stopMs: part.stopMs }) })

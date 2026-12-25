@@ -2,7 +2,7 @@
  * The ports of the local stack (#367 conventions, "Ports in the local stack", plus 4112, the fake
  * GitHub's HTTPS listener). Each is overridable with its NEXGILE_DEV_* variable. The doctor checks
  * all of them, including the ones reserved for services later issues add (4111, 4130, 5181), so
- * those issues do not change the doctor. The five ports of the agent stack (`bun run agents:dev`,
+ * those issues do not change the doctor. The ports of the agent stack (`bun run agents:dev`,
  * docs/agents/local-stack.md) are here too: that command checks them, the doctor does not.
  */
 import { portOf } from './env.ts'
@@ -44,6 +44,7 @@ export const STACK_PORTS: StackPort[] = [
   { env: 'NEXGILE_DEV_AGENT_RUNTIME_PORT', default: 4150, label: 'agent Runtime (AFD-5)', profile: 'agents' },
   { env: 'NEXGILE_DEV_BUSINESS_PORT', default: 4151, label: 'made-up business systems (AFD-5)', profile: 'agents' },
   { env: 'NEXGILE_DEV_AGENTS_LLM_PORT', default: 4152, label: 'scripted model of the agent stack (AFD-5)', profile: 'agents' },
+  { env: 'NEXGILE_DEV_AGENTS_SIGN_IN_PORT', default: 4153, label: 'development sign-in of the agent stack (AFD-5)', profile: 'agents' },
   { env: 'NEXGILE_DEV_AGENT_CONSOLE_PORT', default: 5182, label: 'agent console (AFD-5)', profile: 'agents' },
   { env: 'NEXGILE_DEV_AGENTS_PG_PORT', default: 5443, label: 'PostgreSQL of the agent stack (AFD-5)', profile: 'agents' },
 ]

@@ -29,6 +29,8 @@ import {
   RUNTIME_SETTINGS_FILE,
   runtimeDatabase,
   runtimeSettings,
+  SIGN_IN_SECRET_VARIABLE,
+  signInClient,
 } from '../agents-dev.ts'
 import { clusterOwner, lockOf, lockPid, type LockProbe, otherOwner, ownerFromPasswd, postgresEnv, releaseStaleLock, ROOT_WITHOUT_POSTGRES } from '../agents-dev/cluster.ts'
 import { alive, type Probe, processMark, readStat, stillOurs } from '../agents-dev/processes.ts'
@@ -86,7 +88,7 @@ function freePort(): Promise<number> {
   })
 }
 
-/** Five ports that nothing listens on, as the variables of the command. */
+/** A port for each part that nothing listens on, as the variables of the command. */
 async function freePorts(): Promise<Record<string, string>> {
   const found = new Set<number>()
   while (found.size < VARIABLES.length) found.add(await freePort())
@@ -155,7 +157,7 @@ describe('the arguments', () => {
 })
 
 describe('the ports', () => {
-  const usual: AgentsPorts = { runtime: 4150, business: 4151, model: 4152, console: 5182, postgres: 5443 }
+  const usual: AgentsPorts = { runtime: 4150, business: 4151, model: 4152, signIn: 4153, console: 5182, postgres: 5443 }
 
   test('the usual ones are those of the plan and of scripts/cloud-dev/ports.ts', () => {
     expect(agentsPorts({})).toEqual(usual)
@@ -175,7 +177,7 @@ describe('the ports', () => {
     expect(agentsPorts({ NEXGILE_DEV_BUSINESS_PORT: '' }, file)).toEqual({ ...usual, business: 4999, postgres: 5999 })
   })
 
-  test('of infra/.env.local only the five ports are read: an address of a database in it changes nothing', () => {
+  test('of infra/.env.local only the ports are read: an address of a database in it changes nothing', () => {
     const file = 'DATABASE_URL=postgres://someone:a-password@db.example.test:5432/app\nAGENTS_DATABASE_URL=postgres://db.example.test/x\nNEXGILE_ENV=production\nNEXGILE_DEV_AGENT_CONSOLE_PORT=5999\n'
     expect(agentsPorts({}, file)).toEqual({ ...usual, console: 5999 })
     expect(runtimeDatabase({}, agentsPorts({}, file).postgres).url).toBe('postgres://agent_runtime_program@127.0.0.1:5443/agent_runtime')
@@ -195,14 +197,14 @@ describe('the ports', () => {
     expect(() => agentsPorts({ NEXGILE_DEV_AGENT_CONSOLE_PORT: '7000' }, 'NEXGILE_DEV_AGENTS_PG_PORT=7000\n')).toThrow('are both 7000')
   })
 
-  test('a taken port: one sentence that names the port, the part and the five settings for a second clone', () => {
+  test('a taken port: one sentence that names the port, the part and the settings for a second clone', () => {
     const said = portTaken('business', usual)
     expect(said).toBe(
-      'port 4151 (the made-up business systems) is in use on 127.0.0.1. Stop what listens there. If another clone of this repository runs agents:dev, give this one other ports: NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev',
+      'port 4151 (the made-up business systems) is in use on 127.0.0.1. Stop what listens there. If another clone of this repository runs agents:dev, give this one other ports: NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev',
     )
     // The ports it offers are ports again, and the offer is one that the command takes
     const offered = Object.fromEntries([...said.matchAll(/(NEXGILE_DEV_[A-Z_]+)=(\d+)/g)].map(m => [m[1] as string, m[2] as string]))
-    expect(agentsPorts(offered)).toEqual({ runtime: 4250, business: 4251, model: 4252, console: 5282, postgres: 5543 })
+    expect(agentsPorts(offered)).toEqual({ runtime: 4250, business: 4251, model: 4252, signIn: 4253, console: 5282, postgres: 5543 })
     expect(portTaken('postgres', usual, ': another PostgreSQL answers there, with its data in /somewhere')).toContain('port 5443 (the PostgreSQL of agents:dev) is in use on 127.0.0.1: another PostgreSQL answers there, with its data in /somewhere. Stop')
   })
 
@@ -348,7 +350,7 @@ describe('what a part gets from the shell', () => {
     expect(postgresEnv({ PATH: '/usr/bin', PGHOST: 'db.example.test', PGPORT: '1', PGDATA: '/x', PGPASSWORD: 'y', PGUSER: 'z', PGSERVICEFILE: '/s', LANG: 'C', PGX: undefined })).toEqual({ PATH: '/usr/bin', LANG: 'C' })
   })
 
-  test('the command and its helpers load nothing of local:dev, of staging or of platform-api', () => {
+  test('the command and its helpers import nothing of local:dev, of staging or of platform-api', () => {
     for (const file of ['scripts/agents-dev.ts', 'scripts/agents-dev/cluster.ts', 'scripts/agents-dev/processes.ts', 'scripts/cloud-dev/local-postgres.ts']) {
       const imports = [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^import .* from '([^']+)'$/gm)].map(m => m[1] as string)
       expect(imports.length).toBeGreaterThan(0)
@@ -560,7 +562,7 @@ describe('what stop may end', () => {
     const seen = await agents(['status'], { ...ports, PATH: process.env.PATH }, join(temp(), 'data'))
     expect(seen.code).toBe(1)
     expect(seen.out[0]).toBe('agents:dev is not running (no start is recorded)')
-    expect(seen.out.slice(1).map(line => line.split(/\s+/)[0])).toEqual(['down', 'down', 'down', 'down', 'down'])
+    expect(seen.out.slice(1).map(line => line.split(/\s+/)[0])).toEqual(['down', 'down', 'down', 'down', 'down', 'down'])
     expect(seen.out.join('\n')).toContain(`127.0.0.1:${ports.NEXGILE_DEV_BUSINESS_PORT}/_dev`)
   })
 })
@@ -691,42 +693,48 @@ describe('the lock file of a cluster that was not stopped in order', () => {
 })
 
 describe('the settings that the Runtime gets', () => {
-  const ports: AgentsPorts = { runtime: 4150, business: 4151, model: 4152, console: 5182, postgres: 5443 }
+  const ports: AgentsPorts = { runtime: 4150, business: 4151, model: 4152, signIn: 4153, console: 5182, postgres: 5443 }
   const key = Buffer.alloc(32, 7).toString('base64')
   const folder = temp()
   writeFileSync(join(folder, RUNTIME_KEY_FILE), `${key}\n`)
-  const read = (text: string) => parseSettings(text, { folder, env: { [RUNTIME_DATABASE_VARIABLE]: 'postgres://agent_runtime_program@127.0.0.1:5443/agent_runtime', [RUNTIME_DATABASE_OWNER_VARIABLE]: 'postgres://nexgile@127.0.0.1:5443/agent_runtime' } })
+  const env = { [RUNTIME_DATABASE_VARIABLE]: 'postgres://agent_runtime_program@127.0.0.1:5443/agent_runtime', [RUNTIME_DATABASE_OWNER_VARIABLE]: 'postgres://nexgile@127.0.0.1:5443/agent_runtime', [SIGN_IN_SECRET_VARIABLE]: 'a-made-up-word' }
+  const read = (text: string) => parseSettings(text, { folder, env })
 
   test('the Runtime\'s own reader takes the file without a complaint', () => {
-    const settings = read(runtimeSettings(ports, 9400))
+    const settings = read(runtimeSettings(ports, 'a-client'))
     expect(settings.address).toEqual({ origin: 'http://127.0.0.1:4150', path: '', secure: false })
     expect(settings.listen).toEqual({ host: '127.0.0.1', port: 4150 })
     expect(settings.database.url).toBe('postgres://agent_runtime_program@127.0.0.1:5443/agent_runtime')
     expect(settings.database.ownerUrl).toBe('postgres://nexgile@127.0.0.1:5443/agent_runtime')
     expect(settings.objects).toEqual({ kind: 'folder', folder: join(folder, 'agents-objects') })
     expect(settings.mail).toEqual({ kind: 'folder', folder: join(folder, 'agents-mail') })
-    expect(settings.signIn.issuer).toBe('http://127.0.0.1:9400')
+    // The sign-in service is the one that the command starts
+    expect(settings.signIn.issuer).toBe('http://127.0.0.1:4153')
+    expect(settings.signIn.clientId).toBe('a-client')
+    expect(settings.signIn.clientSecret).toBe('a-made-up-word')
     expect(settings.studio).toBeNull()
     expect(settings.areas.map(area => area.id)).toEqual(['finance', 'support'])
   })
 
   test('it listens on this machine only, on the port of the command', () => {
-    const settings = read(runtimeSettings({ ...ports, runtime: 4250 }, 9400))
+    const settings = read(runtimeSettings({ ...ports, runtime: 4250 }, 'a-client'))
     expect(settings.listen).toEqual({ host: '127.0.0.1', port: 4250 })
     expect(settings.address.origin).toBe('http://127.0.0.1:4250')
   })
 
-  test('nothing secret stands in the file: no address of a database and no key', () => {
-    const text = runtimeSettings(ports, 9400)
+  test('nothing secret stands in the file: no address of a database, no key and no secret of the sign-in', () => {
+    const text = runtimeSettings(ports, 'a-client')
     expect(text).not.toContain('postgres://')
     expect(text).not.toContain(key)
+    expect(text).not.toContain('a-made-up-word')
+    expect(text).toContain(`clientSecret: { env: ${SIGN_IN_SECRET_VARIABLE} }`)
     expect(text).toContain(`url: { env: ${RUNTIME_DATABASE_VARIABLE} }`)
     expect(text).toContain(`key: { file: ./${RUNTIME_KEY_FILE} }`)
   })
 
   test('every person in it is one of the seeded test people, each area has its five roles, and no person is in both areas', () => {
     const seeded = new Set((JSON.parse(readFileSync(join(ROOT, 'infra', 'dev', 'seed', 'users.json'), 'utf8')) as Array<{ email: string }>).map(user => user.email))
-    const settings = read(runtimeSettings(ports, 9400))
+    const settings = read(runtimeSettings(ports, 'a-client'))
     const peopleOf = (id: string) => new Set(Object.values(settings.areas.find(area => area.id === id)?.roles ?? {}).flatMap(holders => holders.people))
     for (const area of settings.areas) {
       for (const role of ['administrator', 'operator', 'builder', 'approver', 'auditor']) expect(area.roles[role]?.people.length).toBeGreaterThan(0)
@@ -739,6 +747,31 @@ describe('the settings that the Runtime gets', () => {
     }
     expect([...peopleOf('finance')].filter(person => peopleOf('support').has(person))).toEqual([])
     expect(settings.areas.find(area => area.id === 'finance')?.roles['finance-lead']?.people).toEqual(['owner@acme.test'])
+  })
+})
+
+describe('the client of the development sign-in', () => {
+  test('is read from the lines that the sign-in prints when it starts', () => {
+    const log = 'PLATFORM_OIDC_ISSUER=http://127.0.0.1:4153\nPLATFORM_OIDC_CLIENT_ID=a-client\nPLATFORM_OIDC_CLIENT_SECRET=a-made-up-word\nDevelopment sign-in on http://127.0.0.1:4153 with 8 people\n'
+    expect(signInClient(log)).toEqual({ id: 'a-client', secret: 'a-made-up-word' })
+    expect(signInClient(log.replaceAll('\n', '\r\n').replaceAll('\r\n', '\n'))).toEqual({ id: 'a-client', secret: 'a-made-up-word' })
+  })
+
+  test('is not there as long as a line is missing or empty', () => {
+    expect(signInClient('')).toBeNull()
+    expect(signInClient('PLATFORM_OIDC_CLIENT_ID=a-client\n')).toBeNull()
+    expect(signInClient('PLATFORM_OIDC_CLIENT_SECRET=a-made-up-word\n')).toBeNull()
+    expect(signInClient('PLATFORM_OIDC_CLIENT_ID=\nPLATFORM_OIDC_CLIENT_SECRET=a-made-up-word\n')).toBeNull()
+    // Not in the middle of another line: each of the two has to be a line of its own
+    expect(signInClient('note: PLATFORM_OIDC_CLIENT_ID=a-client\nPLATFORM_OIDC_CLIENT_SECRET=a-made-up-word\n')).toBeNull()
+    expect(signInClient('PLATFORM_OIDC_CLIENT_ID=a-client\nnote: PLATFORM_OIDC_CLIENT_SECRET=a-made-up-word\n')).toBeNull()
+    expect(signInClient('PLATFORM_OIDC_CLIENT_ID=a-client and more\nPLATFORM_OIDC_CLIENT_SECRET=a-made-up-word\n')).toBeNull()
+  })
+
+  test('the script that the command starts still prints these lines', () => {
+    const script = readFileSync(join(ROOT, 'apps', 'platform-api', 'scripts', 'dev-oidc.ts'), 'utf8')
+    expect(script).toContain('`PLATFORM_OIDC_CLIENT_ID=${DEV_OIDC_CLIENT_ID}`')
+    expect(script).toContain('`PLATFORM_OIDC_CLIENT_SECRET=${DEV_OIDC_CLIENT_SECRET}`')
   })
 })
 
@@ -776,10 +809,33 @@ describe('the guide docs/agents/local-stack.md', () => {
   })
 
   test('the people of its table of areas are the ones of the settings', () => {
-    const settings = runtimeSettings(agentsPorts({}), 9400)
+    const settings = runtimeSettings(agentsPorts({}), 'a-client')
     for (const person of new Set(settings.match(/[a-z]+@[a-z]+\.test/g))) expect(guide).toContain(`\`${person}\``)
   })
 })
+
+/**
+ * Signs a test person in to the Runtime as a browser does: to the Runtime, on to the sign-in service, and back with a
+ * code. The answer asks the Runtime with the session of that person.
+ */
+async function signIn(ports: AgentsPorts, email: string): Promise<(path: string) => Promise<{ status: number; body: unknown }>> {
+  const runtime = `http://127.0.0.1:${ports.runtime}`
+  const cookies = (response: Response) => response.headers.getSetCookie().map(line => line.split(';')[0] as string)
+  const begun = await fetch(`${runtime}/sign-in`, { redirect: 'manual' })
+  const toService = new URL(begun.headers.get('location') ?? '')
+  expect(toService.origin).toBe(`http://127.0.0.1:${ports.signIn}`)
+  // The page with the people is skipped: the hint names the person, as a click on their button does
+  toService.searchParams.set('login_hint', email)
+  const back = (await fetch(toService, { redirect: 'manual' })).headers.get('location') ?? ''
+  expect(back).toStartWith(`${runtime}/sign-in/callback?`)
+  const done = await fetch(back, { redirect: 'manual', headers: { cookie: cookies(begun).join('; ') } })
+  expect(done.status).toBe(302)
+  const session = cookies(done).filter(pair => !pair.endsWith('=')).join('; ')
+  return async (path) => {
+    const answer = await fetch(`${runtime}${path}`, { headers: { cookie: session } })
+    return { status: answer.status, body: await answer.json() }
+  }
+}
 
 // The real command with the real parts
 const found = locatePostgres(postgresBinCandidates(process.platform, process.env.PATH ?? ''))
@@ -818,7 +874,7 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
 
         // Each part is up
         const status = await run('status')
-        expect(Object.fromEntries(status.out.map(line => [line.slice(8, 26).trim(), line.split(/\s+/)[0]]))).toEqual({ PostgreSQL: 'up', 'made-up systems': 'up', 'scripted model': 'up', Runtime: 'up', console: 'up' })
+        expect(Object.fromEntries(status.out.map(line => [line.slice(8, 26).trim(), line.split(/\s+/)[0]]))).toEqual({ PostgreSQL: 'up', 'made-up systems': 'up', 'scripted model': 'up', 'sign-in': 'up', Runtime: 'up', console: 'up' })
         expect(status.code).toBe(0)
 
         // The Runtime is the real program: it made its tables with the owner's login, and works with its own
@@ -831,8 +887,22 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
         // Its key was made on this machine, for the owner of the files alone, and its settings hold no secret
         expect(readFileSync(join(dataDir, RUNTIME_KEY_FILE), 'utf8')).toMatch(/^[A-Za-z0-9+/]{43}=\n$/)
         if (process.platform !== 'win32') expect(statSync(join(dataDir, RUNTIME_KEY_FILE)).mode & 0o077).toBe(0)
-        expect(readFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), 'utf8')).toBe(runtimeSettings(ports, 9400))
+        const client = signInClient(readFileSync(join(dataDir, 'logs', 'agents-signin.log'), 'utf8'))
+        expect(client).not.toBeNull()
+        expect(readFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), 'utf8')).toBe(runtimeSettings(ports, client?.id ?? ''))
+        expect(readFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), 'utf8')).not.toContain(client?.secret ?? '')
         const firstKey = readFileSync(join(dataDir, RUNTIME_KEY_FILE), 'utf8')
+
+        // A test person signs in through the real sign-in page and is the person of the settings, with the roles of their area
+        expect((await fetch(`http://127.0.0.1:${ports.runtime}/api/v1/me`)).status).toBe(401)
+        const owner = await signIn(ports, 'owner@acme.test')
+        expect(await owner('/api/v1/me')).toMatchObject({ status: 200, body: { kind: 'person', name: 'Olivia Owner', email: 'owner@acme.test', areas: [{ id: 'finance', name: 'Finance', roles: ['administrator', 'approver', 'finance-lead'] }] } })
+        expect((await owner('/api/v1/areas/finance')).status).toBe(200)
+        // Somebody of the other area: their own area and nothing of this one
+        const other = await signIn(ports, 'viewer@globex.test')
+        expect(await other('/api/v1/me')).toMatchObject({ status: 200, body: { email: 'viewer@globex.test', areas: [{ id: 'support', roles: ['auditor'] }] } })
+        expect((await other('/api/v1/areas/finance')).status).toBe(404)
+        expect((await other('/api/v1/areas/support')).status).toBe(200)
 
         // The parts are the real ones: a refund is booked in Ledgerly and is in its true state
         const health = (await (await fetch(`http://127.0.0.1:${ports.business}/healthz`)).json()) as { name: string; pid: number }
@@ -869,7 +939,7 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
         expect((await run('stop')).out).toEqual(['nothing to stop (no start of agents:dev is recorded)'])
         const down = await run('status')
         expect(down.code).toBe(1)
-        expect(down.out.slice(1).map(line => line.split(/\s+/)[0])).toEqual(['down', 'down', 'down', 'down', 'down'])
+        expect(down.out.slice(1).map(line => line.split(/\s+/)[0])).toEqual(['down', 'down', 'down', 'down', 'down', 'down'])
 
         // A start again uses the cluster, the database, the login and the key that are there
         const again = await run('--detach')

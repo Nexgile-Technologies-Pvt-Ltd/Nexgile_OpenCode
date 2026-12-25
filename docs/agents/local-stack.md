@@ -1,6 +1,6 @@
 # The agent stack on your machine
 
-`bun run agents:dev` starts everything that an agent needs on one machine: the Runtime with a database of its own, made-up business systems that an agent can read and change, a scripted model, and the console. It needs Bun and an installed PostgreSQL 16 or later. It needs no Docker, no shared database, no customer's system, no paid model and no internet.
+`bun run agents:dev` starts everything that an agent needs on one machine: the Runtime with a database of its own, made-up business systems that an agent can read and change, a scripted model, a sign-in page with test people, and the console. It needs Bun and an installed PostgreSQL 16 or later. It needs no Docker, no shared database, no customer's system, no paid model and no internet.
 
 ```sh
 bun install
@@ -14,9 +14,10 @@ Without `--detach` the command stays in the foreground until Ctrl+C. A second st
 
 | Part | Address | What it is |
 | --- | --- | --- |
-| Runtime | http://127.0.0.1:4150 | `apps/agent-runtime`, the real program ([runtime.md](runtime.md)). `/health/ready` says whether it works |
+| Runtime | http://127.0.0.1:4150 | `apps/agent-runtime`, the real program ([runtime.md](runtime.md)). `/health/ready` says whether it works, `/sign-in` signs you in, `/api/v1/me` says who you are |
 | Made-up business systems | http://127.0.0.1:4151 | `infra/dev/fake-business.ts`. `/_dev` says what is there |
 | Scripted model | http://127.0.0.1:4152/v1 | `infra/dev/fake-llm.ts`: speaks like the API of OpenAI, takes no key, and answers what a test tells it |
+| Sign-in | http://127.0.0.1:4153 | The development sign-in of the cloud stack (`apps/platform-api/scripts/dev-oidc.ts`): a page that lists the test people, without a password |
 | Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode |
 | PostgreSQL | 127.0.0.1:5443 | A cluster of its own in `infra/.data/agents-pg`, with the Runtime's database `agent_runtime` |
 
@@ -24,7 +25,7 @@ Everything listens on `127.0.0.1` only and holds made-up data only.
 
 ## What it never touches
 
-- **No shared environment.** The command never reads `infra/dev/staging-db.env`. Of `infra/.env.local` it reads the five ports below and nothing else. A part that it starts gets no address of a database and no setting of platform-api from your shell, so a shell that was prepared for staging or for `bun run local:dev` sends nothing there.
+- **No shared environment.** The command never reads `infra/dev/staging-db.env`. Of `infra/.env.local` it reads the ports below and nothing else. A part that it starts gets no address of a database and no setting of platform-api from your shell, so a shell that was prepared for staging or for `bun run local:dev` sends nothing there.
 - **No database on another machine.** You may give the Runtime a database of your own in `AGENTS_DATABASE_URL` (the program's login) and `AGENTS_DATABASE_OWNER_URL` (the owner's login). Both must be on `127.0.0.1`, `localhost` or `[::1]`. Any other host is refused, and so is an address with a parameter that can name another server (`host`, `hostaddr`, `port`, `service`, `servicefile`). The message names the host and never the rest of the value.
 - **No run outside development.** With `NEXGILE_ENV=staging` or `NEXGILE_ENV=production` the command and the made-up systems refuse to start.
 
@@ -42,7 +43,7 @@ At each start the command writes the Runtime's settings to `infra/.data/agents-r
 | `finance` | `owner@acme.test`, `admin@acme.test` | `admin@acme.test` | `editor@acme.test`, `member@acme.test` | `owner@acme.test`, `admin@acme.test` | `viewer@acme.test` | `finance-lead`: `owner@acme.test` |
 | `support` | `owner@globex.test` | `owner@globex.test` | `member@globex.test` | `owner@globex.test` | `viewer@globex.test` | none |
 
-The command starts no sign-in service yet. The settings name the development sign-in of `bun run local:dev` (port 9400) as the place where people will sign in.
+To sign in, open http://127.0.0.1:4150/sign-in and pick a person. The Runtime sends the browser to the sign-in page on port 4153 and takes the person back with the roles of the table. A person of one area gets 404 for the other area. The settings name the client of the sign-in as that one prints it at its start, and its secret reaches the Runtime through the environment of its process, not through the file.
 
 ## The made-up business systems
 
@@ -100,13 +101,14 @@ An order holds for the next `times` calls that match its `system`, `method` and 
 | 4150 | `NEXGILE_DEV_AGENT_RUNTIME_PORT` |
 | 4151 | `NEXGILE_DEV_BUSINESS_PORT` |
 | 4152 | `NEXGILE_DEV_AGENTS_LLM_PORT` |
+| 4153 | `NEXGILE_DEV_AGENTS_SIGN_IN_PORT` |
 | 5182 | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | `NEXGILE_DEV_AGENTS_PG_PORT` |
 
-The shell comes first, then `infra/.env.local`, then the port of the table. When a port is taken, the command says which one and prints the five settings for a second clone, ready to copy:
+The shell comes first, then `infra/.env.local`, then the port of the table. When a port is taken, the command says which one and prints the settings for a second clone, ready to copy:
 
 ```sh
-NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
+NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
 ```
 
 `stop` and `status` know the ports of the start that they belong to: they need the variables only for a new start. Each clone stops only what it started itself.
@@ -129,4 +131,4 @@ NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_A
 
 ## What is not there yet
 
-These come with the next parts of [#1357](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1357): Servicely (a made-up service desk), Stockly (a made-up database in the same cluster), the example package `packages/agent-runtime/examples/refund`, and a sign-in service for the console.
+These come with the next parts of [#1357](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1357): Servicely (a made-up service desk), Stockly (a made-up database in the same cluster), and the example package `packages/agent-runtime/examples/refund`.
