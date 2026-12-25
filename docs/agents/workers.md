@@ -4,7 +4,7 @@ Some steps are code: a price formula, a call to an old library. An action worker
 
 A worker only calls out, over HTTPS. It listens nowhere, so no firewall has to be opened for it.
 
-> **Not there yet:** the library and the [protocol](worker-protocol.md) stand. The Runtime's side is being built in ADK-4 (#1418): the role `worker` of an access key, and connections of the kind `worker`.
+> **Not there yet:** the library, the [protocol](worker-protocol.md), and the side of the Runtime stand: a worker can come in and asks for work. The steps and the tools of a package do not call it yet. That is the last part of ADK-4 (#1418).
 
 ## Write a function
 
@@ -62,6 +62,50 @@ Whatever a function throws becomes a problem in the run, with its words: write a
 | `new FunctionFailure('…', { nothingHappened: true })` | Only for an `action`: it is certain that nothing was changed. Check the input first, and throw this before the change |
 
 Two groups of functions that must not see each other's secrets belong into two workers with two keys: functions in one process can always reach each other, whatever a library does.
+
+## Let it in
+
+1. The settings of the Runtime name a connection of the kind `worker` in the area. It has no address, because the worker comes to the Runtime:
+
+   ```yaml
+   areas:
+     finance:
+       connections:
+         prices: { kind: worker }
+   ```
+
+2. An administrator of the area makes an access key that names this connection and the functions which this worker may offer. The answer shows the key once.
+
+   ```sh
+   POST /api/v1/areas/finance/access-keys
+   { "name": "prices", "role": "worker", "worker": { "connection": "prices", "functions": ["computeTax"] }, "endsAt": "2027-06-30T00:00:00Z" }
+   ```
+
+3. The worker starts with this key. A key of the role `worker` can ask for work and give results, and nothing else: it reads no run and starts none. It ends after a year at the latest.
+
+Several workers can have the same key. When you take it back, all of them end, and what they had begun counts as lost: a read goes to another worker, and an action is looked at by its check or by a person.
+
+### Secrets for a function
+
+The settings say which function gets which secret, and where each one lies:
+
+```yaml
+prices:
+  kind: worker
+  settings:
+    functions:
+      computeTax: { secrets: [tariff-key] }
+  secrets:
+    tariff-key: { file: /run/secrets/tariff-key }
+```
+
+`computeTax` finds it in `secrets['tariff-key']`, and no other function gets it. The places are those of [every other secret](secrets.md#where-a-secret-can-lie), except `stored`. It is read for each call and travels only with it. When it cannot be read, the call does not leave, and the operators of the area hear why.
+
+What a worker needs for itself, such as the password of its own database, can also stay in its own environment. The Runtime does not have to know it.
+
+### See who is there
+
+`GET /api/v1/areas/<area>/workers` shows the workers that asked within the last minute, what each one offers, and which functions wait for one. When nobody takes a function for a minute, the operators of the area get an entry with the reason: no worker is there, those that are there offer another version, or all of them are busy.
 
 ## Run it
 

@@ -6,10 +6,11 @@ import type { Json } from '../contracts/json.ts'
 import { toArea, type AreaRow } from './areas.ts'
 import { all, one, sqlOf, type AdminTx } from './internal.ts'
 import type { ReceiverName } from './events.ts'
-import type { Role } from './people.ts'
+import type { KeyRole } from './people.ts'
 import type { StopRow } from './stops.ts'
 import type { StudioDay } from './studio.ts'
 import type { Stop } from '../contracts/stops.ts'
+import { type CallError, type FunctionName, NO_WORKER, WORKERS_CHANNEL, type WorkerGrant } from './workers.ts'
 
 /** Makes an area, or changes its name, zone and settings: they come from the settings of the installation at each start. */
 export async function putArea(tx: AdminTx, area: { id: string; name: string; timeZone: string; settings?: Json; at: Date }): Promise<void> {
@@ -194,13 +195,25 @@ export async function deleteOldSignIns(tx: AdminTx, before: Date): Promise<numbe
   return (await sqlOf(tx)`delete from sign_ins where ends_at < ${before} or ended_at < ${before} returning id`).length
 }
 
+export interface FoundKey {
+  area: string
+  id: string
+  name: string
+  role: KeyRole
+  /** Only for the role `worker`. */
+  worker: WorkerGrant | null
+  createdBy: string
+  lastUsedAt: Date | null
+}
+
 /** The key of a program, while it holds. The key is looked up by its hash, and says itself for which area it is. */
-export async function findAccessKey(tx: AdminTx, keyHash: string, now: Date): Promise<{ area: string; id: string; name: string; role: Role; createdBy: string; lastUsedAt: Date | null } | null> {
-  return one(
-    await sqlOf(tx)<{ area: string; id: string; name: string; role: Role; createdBy: string; lastUsedAt: Date | null }>`
-      select k.area_id as area, k.id, k.name, k.role, k.created_by as "createdBy", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
+export async function findAccessKey(tx: AdminTx, keyHash: string, now: Date): Promise<FoundKey | null> {
+  const row = one(
+    await sqlOf(tx)<Omit<FoundKey, 'worker'> & { worker: string | null }>`
+      select k.area_id as area, k.id, k.name, k.role, k.worker::text as worker, k.created_by as "createdBy", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
       where k.key_hash = ${keyHash} and k.revoked_at is null and k.ends_at > ${now} and a.closed_at is null`,
   )
+  return row && { ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant) }
 }
 
 export async function touchAccessKey(tx: AdminTx, area: string, keyId: string, at: Date): Promise<void> {
@@ -370,4 +383,91 @@ export async function markDaysTold(tx: AdminTx, days: ReadonlyArray<Pick<StudioD
 /** Deletes the days before `before` (`2026-01-31`), which no page of Studio shows any more. */
 export async function deleteOldStudioDays(tx: AdminTx, before: string): Promise<number> {
   return (await sqlOf(tx)`delete from studio_days where day < ${before}::date returning day`).length
+}
+
+/** As `tellWorkers`. */
+export async function tellAllWorkers(tx: AdminTx, message: object): Promise<void> {
+  await sqlOf(tx)`select pg_notify(${WORKERS_CHANNEL}, ${JSON.stringify(message)})`
+}
+
+export interface AskedFor extends FunctionName {
+  area: string
+  connection: string
+}
+
+/** What waits for a worker now, and how often. */
+export async function listAskedFor(tx: AdminTx, now: Date): Promise<Array<AskedFor & { count: number }>> {
+  return all(
+    await sqlOf(tx)<AskedFor & { count: number }>`
+      select area_id as area, connection, function as name, version, kind, count(*)::int as count from worker_calls
+      where state in ('waiting', 'wanted') and ended_at is null and (invite_from is null or invite_from <= ${now}) group by 1, 2, 3, 4, 5 order by min(asked_at) limit 1000`,
+  )
+}
+
+/** Which of these calls have ended. */
+export async function endedCalls(tx: AdminTx, ids: readonly string[]): Promise<string[]> {
+  return (await sqlOf(tx)<{ id: string }>`select id from worker_calls where id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))) and ended_at is not null`).map(({ id }) => id)
+}
+
+export interface LookAfter {
+  now: Date
+  /** Given before this and not begun: the worker never got it. */
+  givenBefore: Date
+  /** Null: this program or its database was away, so nobody knows which workers are lost, or late. */
+  lost: { /** No sign since then. */ silentBefore: Date; /** A result that is on its way may be so late. */ graceMs: number; /** So often a read is begun. */ mostTimes: number } | null
+}
+
+/** Brings the calls to their next state that no worker brings there. Gives those that have ended, and what waits again. */
+export async function lookAfterCalls(tx: AdminTx, { now, givenBefore, lost }: LookAfter): Promise<{ ended: string[]; again: AskedFor[] }> {
+  const sql = sqlOf(tx)
+  const words = (code: string, message: string, nothingHappened: boolean): string => JSON.stringify({ code, message, again: true, nothingHappened } satisfies CallError)
+  const ended = [
+    ...(await sql<{ id: string }>`
+      update worker_calls c set state = 'canceled', ended_at = ${now}, signal_due = false from runs r
+      where r.area_id = c.area_id and r.id = c.run_id and r.ended_at is not null and c.ends_with_run and c.ended_at is null returning c.id`),
+    ...(await sql<{ id: string }>`
+      update worker_calls set state = 'failed', ended_at = ${now}, error = ${words(NO_WORKER, 'No worker began with it in time.', true)}::text::jsonb
+      where ended_at is null and state in ('waiting', 'given') and begin_by <= ${now} returning id`),
+  ]
+  const again = [
+    ...(await sql<AskedFor>`
+      update worker_calls set state = 'waiting' where ended_at is null and state = 'given' and given_at < ${givenBefore} returning area_id as area, connection, function as name, version, kind`),
+  ]
+  if (lost) {
+    const { silentBefore, graceMs, mostTimes } = lost
+    ended.push(
+      ...(await sql<{ id: string }>`
+        update worker_calls set state = case kind when 'action' then 'unknown' else 'failed' end, ended_at = ${now}, error = ${words('timeout', 'The function took too long.', false)}::text::jsonb
+        where ended_at is null and state = 'begun' and begun_at + (timeout_ms + ${graceMs}::int) * interval '1 millisecond' < ${now} returning id`),
+      ...(await sql<{ id: string }>`
+        update worker_calls set state = case kind when 'action' then 'unknown' else 'failed' end, ended_at = ${now}, error = ${words('worker_lost', 'The worker disappeared while the function ran.', false)}::text::jsonb
+        where ended_at is null and state = 'begun' and heard_at < ${silentBefore} and (kind = 'action' or times >= ${mostTimes}) returning id`),
+    )
+    again.push(
+      ...(await sql<AskedFor>`
+        update worker_calls set state = 'waiting' where ended_at is null and state = 'begun' and heard_at < ${silentBefore} returning area_id as area, connection, function as name, version, kind`),
+    )
+  }
+  return { ended: ended.map(({ id }) => id), again }
+}
+
+/** Ends that a run in the engine has not heard of. */
+export async function listDueSignals(tx: AdminTx, limit = 500): Promise<Array<{ area: string; id: string; runId: string }>> {
+  return all(
+    await sqlOf(tx)<{ area: string; id: string; runId: string }>`select area_id as area, id, run_id as "runId" from worker_calls where signal_due and ended_at is not null order by ended_at limit ${limit}`,
+  )
+}
+
+/** The areas in which something waits for a worker since before then, and the operators have not heard of it. */
+export async function areasWithUnanswered(tx: AdminTx, before: Date): Promise<string[]> {
+  return (await sqlOf(tx)<{ id: string }>`select distinct area_id as id from worker_calls where ended_at is null and state in ('waiting', 'wanted') and trouble_at is null and asked_at < ${before} order by 1`).map(({ id }) => id)
+}
+
+/** Calls whose end is so old that nobody asks for them again, and workers that were not here for long. An action stays until the ledger knows its end. */
+export async function deleteOldWorkerRows(tx: AdminTx, before: { calls: Date; workers: Date }): Promise<void> {
+  const sql = sqlOf(tx)
+  await sql`
+    delete from worker_calls c where c.ended_at < ${before.calls} and not c.signal_due
+      and not exists (select 1 from action_attempts a where c.kind = 'action' and a.area_id = c.area_id and a.id = c.question and a.ended_at is null)`
+  await sql`delete from workers where seen_at < ${before.workers}`
 }

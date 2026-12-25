@@ -419,8 +419,8 @@ describe('the business systems of an area', () => {
     ['a name that no package can write', '      ledger:', '      Ledger:', `${field}.Ledger`, 'is not a name that can stand here'],
     ['a library without its site', 'sites: [https://example.sharepoint.com/sites/handbook]', 'sites: []', `${field}.handbook.settings.sites`, 'has to be 1 or more'],
     ['documents that nobody may read', 'https://login.example.com/token, client_id: studio, scope: offline_access Sites.Read.All }', 'https://login.example.com/token, client_id: studio }', `${field}.handbook.settings.sign_in.person.scope`, 'Without a permission to read'],
-    ['a kind that nobody speaks', 'kind: http', 'kind: soap', `${field}.ledger.kind`, 'http, mcp, servicenow, sharepoint or sql'],
-    ['no kind', '        kind: http\n', '', `${field}.ledger.kind`, 'http, mcp, servicenow, sharepoint or sql'],
+    ['a kind that nobody speaks', 'kind: http', 'kind: soap', `${field}.ledger.kind`, 'http, mcp, servicenow, sharepoint, sql or worker'],
+    ['no kind', '        kind: http\n', '', `${field}.ledger.kind`, 'http, mcp, servicenow, sharepoint, sql or worker'],
     ['no settings', '        settings: { url: https://tools.example.com/mcp, sign_in: none }\n', '', `${field}.search.settings`, 'is missing'],
     ['no address', 'url: https://ledger.example.com/api, ', '', `${field}.ledger.settings.url`, 'is missing'],
     ['a login in the address', 'https://ledger', 'https://clerk:hidden-word@ledger', `${field}.ledger.settings.url`, 'Take the name and the password out'],
@@ -436,6 +436,53 @@ describe('the business systems of an area', () => {
     ['a secret that nobody sends', 'sign_in: none }\n', 'sign_in: none }\n        secret: { env: LEDGER_KEY }\n', `${field}.search.secret`, 'is never sent'],
   ])('%s', (_, from, to, at, says) => {
     expect(wrong(from, to)).toMatchObject([{ field: at, line: expect.any(Number), message: expect.stringContaining(says) }])
+  })
+})
+
+describe('the action workers of an area', () => {
+  const WORKERS = `    connections:
+      prices:
+        kind: worker
+        settings:
+          functions:
+            computeTax: { secrets: [table] }
+            book: { secrets: [bank, table] }
+        secrets:
+          table: { env: TAX_TABLE }
+          bank: { file: ./bank }
+      calendar: { kind: worker }
+      ledger: { kind: http, settings: { url: https://ledger.example.com, sign_in: bearer }, secret: stored }
+`
+  const withThem = (change: (text: string) => string = (text) => text) => but('  sales:\n', `${change(WORKERS)}  sales:\n`)
+
+  test('are read with the secrets of their functions, and may have none', () => {
+    expect(read(withThem()).areas[0]!.connections).toEqual([
+      {
+        name: 'prices',
+        kind: 'worker',
+        settings: { functions: { computeTax: { secrets: ['table'] }, book: { secrets: ['bank', 'table'] } } },
+        secret: null,
+        functionSecrets: [{ name: 'prices-table', field: 'table', place: { env: 'TAX_TABLE' } }, { name: 'prices-bank', field: 'bank', place: { file: './bank' } }],
+      },
+      { name: 'calendar', kind: 'worker', settings: { functions: {} }, secret: null, functionSecrets: [] },
+      { name: 'ledger', kind: 'http', settings: { url: 'https://ledger.example.com', sign_in: 'bearer' }, secret: 'stored' },
+    ])
+  })
+
+  const field = 'areas.finance.connections'
+  test.each<[string, string, string, string, string]>([
+    ['a secret that is not there', '          bank: { file: ./bank }\n', '', `${field}.prices.settings.functions.book.secrets.0`, 'names "bank", which is missing in "secrets"'],
+    ['a secret that no function gets', '[bank, table]', '[table]', `${field}.prices.secrets.bank`, 'goes to nobody'],
+    ['the secret itself', '{ env: TAX_TABLE }', 'hidden-word', `${field}.prices.secrets.table`, 'is a secret, so it does not stand in this file: write { env: NAME }'],
+    ['a secret in the Runtime', '{ env: TAX_TABLE }', 'stored', `${field}.prices.secrets.table`, 'cannot be stored in the Runtime: write { env: NAME }'],
+    ['a key service that the settings do not know', '{ env: TAX_TABLE }', '{ aws: tax }', `${field}.prices.secrets.table.aws`, 'needs "secrets.aws"'],
+    ['a secret as another kind has it', '{ kind: worker }', '{ kind: worker, secret: { env: KEY } }', `${field}.calendar.secret`, 'is not a setting'],
+    ['an address: the worker comes to the Runtime', '{ kind: worker }', '{ kind: worker, settings: { url: https://worker.example.com } }', `${field}.calendar.settings.url`, 'is not a setting'],
+    ['the name of another secret', '      calendar:', '      prices-table:', `${field}.prices.secrets.table`, 'makes the name "prices-table", which another connection or secret of this area has already'],
+    ['a name that is too long together', '      prices:', `      ${'p'.repeat(60)}:`, `${field}.${'p'.repeat(60)}.secrets.table`, 'has more than 63 characters'],
+  ])('%s', (_, from, to, at, says) => {
+    expect(WORKERS).toContain(from)
+    expect(problems(withThem((text) => text.replace(from, to)))[0]).toMatchObject({ field: at, line: expect.any(Number), message: expect.stringContaining(says) })
   })
 })
 

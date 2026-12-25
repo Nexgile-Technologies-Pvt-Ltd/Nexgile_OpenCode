@@ -310,9 +310,10 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 #### P5. Somebody answers in place of the customer's own functions
 
 - **Who:** A3, A4
-- **Holds it back:** Nothing yet: the Runtime calls no function of a customer.
-- **Not there yet:** the protocol of the workers and its key (ADK-4)
-- **Left:** To be written with ADK-4.
+- **Holds it back:** The Runtime calls nobody: a worker comes to it, with an access key that an administrator made. The key names one connection and the functions that it may offer, works in one area, ends after a year at the latest and can do nothing but ask for work. Each call belongs to one worker, whose ticket nobody else can use. A function gets the secrets that the settings name for it, and no other ones. What a worker gives is data from outside, and the call and its result lie encrypted.
+- **Tested by:** [workers](../../apps/agent-runtime/src/__tests__/workers.integration.ts) "asks only for its connection and its functions"; [exchange](../../packages/agent-runtime/src/workers/__tests__/exchange.integration.ts) "only the worker that has it can speak for it"; [exchange](../../packages/agent-runtime/src/workers/__tests__/exchange.integration.ts) "its key is taken back or ends meanwhile: it gets nothing more"; [exchange](../../packages/agent-runtime/src/workers/__tests__/exchange.integration.ts) "a function gets its own and no others"; [exchange](../../packages/agent-runtime/src/workers/__tests__/exchange.integration.ts) "nothing of it can be read in the database"
+- **Not there yet:** the steps and the tools of a package that call such a function (ADK-4)
+- **Left:** Who has the key of a worker can answer for its functions, and gets the input and the secrets of the calls that they take. Functions in one process reach each other's secrets. Give each group of functions a key and a process of its own.
 - **Owner:** ADK-4
 
 #### P6. Studio is broken into and sends a package

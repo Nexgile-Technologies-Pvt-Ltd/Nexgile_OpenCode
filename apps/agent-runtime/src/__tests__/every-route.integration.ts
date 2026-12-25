@@ -6,12 +6,15 @@ import { ROUTES } from '../routes/index.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { ROUTE_FIXTURES, type RouteFixture } from './route-fixtures.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
+import { GRANT, workerConnection } from './worker-calls.ts'
 
 /** What a caller is, for the table. `roles`: those in the area `finance`. */
 interface Kind {
   caller: TestCaller
   signedIn: boolean
   isKey: boolean
+  /** The key of an action worker, which can do nothing but ask for work. */
+  isWorker: boolean
   roles: readonly string[]
 }
 
@@ -29,13 +32,17 @@ afterAll(() => t.drop())
 async function everybody(): Promise<Map<string, Kind>> {
   const kinds = new Map<string, Kind>()
   const now = Date.now()
-  const put = (name: string, caller: TestCaller, more: Partial<Kind> = {}) => kinds.set(name, { caller, signedIn: true, isKey: false, roles: [], ...more })
+  const put = (name: string, caller: TestCaller, more: Partial<Kind> = {}) => kinds.set(name, { caller, signedIn: true, isKey: false, isWorker: false, roles: [], ...more })
   put('nobody', NOBODY, { signedIn: false })
   for (const role of ROLES) {
     put(`${role} of the area`, await addPerson(program, role, { finance: [role] }), { roles: [role] })
     put(`${role} of another area`, await addPerson(program, role, { sales: [role] }))
     put(`key of ${role}`, await addKey(program, 'finance', role), { isKey: true, roles: [role] })
     put(`key of ${role} in another area`, await addKey(program, 'sales', role), { isKey: true })
+  }
+  for (const area of ['finance', 'sales']) {
+    await workerConnection(program, area)
+    put(`key of a worker in ${area}`, await addKey(program, area, 'worker', { worker: GRANT }), { isKey: true, isWorker: true })
   }
   put('a role that only a package knows', await addPerson(program, 'lead', { finance: ['finance-lead'] }), { roles: ['finance-lead'] })
   put('signed in, without any role', await addPerson(program, 'new'))
@@ -44,15 +51,17 @@ async function everybody(): Promise<Map<string, Kind>> {
   put('a person who was turned off', await addPerson(program, 'left', { finance: [...ROLES] }, { deactivated: true }), { signedIn: false })
   put('a key that has ended', await addKey(program, 'finance', 'administrator', { endsAt: new Date(now - 1000) }), { signedIn: false })
   put('a key that was revoked', await addKey(program, 'finance', 'administrator', { revoked: true }), { signedIn: false })
+  put('a key of a worker that was revoked', await addKey(program, 'finance', 'worker', { worker: GRANT, revoked: true }), { signedIn: false })
   put('a key that never was', { id: '', headers: { authorization: `Bearer nxr_${'A'.repeat(43)}` } }, { signedIn: false })
   put('a password in place of a key', { id: '', headers: { authorization: 'Basic YTpi' } }, { signedIn: false })
   return kinds
 }
 
 /** The status that the entry of a route means for a caller. */
-function wanted({ who, keys, status, onlyFor }: RouteFixture, { signedIn, isKey, roles }: Kind): number {
+function wanted({ who, keys, status, onlyFor }: RouteFixture, { signedIn, isKey, isWorker, roles }: Kind): number {
   if (who === 'anyone') return status
   if (!signedIn) return 401
+  if (isWorker || who === 'worker') return isWorker && who === 'worker' ? status : 403
   if (who === 'signed_in') return isKey && keys === false ? 403 : status
   if (roles.length === 0) return 404
   if (isKey && keys === false) return 403
@@ -69,7 +78,7 @@ describe('every route', () => {
     for (const { id, who } of ROUTES) {
       const entry = ROUTE_FIXTURES[id]!
       const roles = who.kind === 'roles' ? [...who.roles].sort() : who.kind
-      expect({ id, roles, keys: who.kind !== 'anyone' && who.people ? false : undefined }).toEqual({ id, roles: typeof entry.who === 'string' ? entry.who : ([...entry.who].sort() as Role[]), keys: entry.keys })
+      expect({ id, roles, keys: 'people' in who && who.people ? false : undefined }).toEqual({ id, roles: typeof entry.who === 'string' ? entry.who : ([...entry.who].sort() as Role[]), keys: entry.keys })
     }
   })
 

@@ -59,7 +59,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `people` | Who signed in: the id at the sign-in service, name, email address | Sign-in | Always, because the record names them. Who left is deactivated |
 | `sign_ins` | Sessions: the hash of the token, the groups | Sign-in | Until 30 days after their end |
 | `area_roles` | Who has which role in an area, through a group or by hand | Sign-in, administrators | Until the role ends |
-| `access_keys` | Keys of programs: hash, role, end date (at most a year). Never the key | Administrators | Always, to say later who a key belonged to |
+| `access_keys` | Keys of programs: hash, role, end date (at most a year), and for an [action worker](workers.md) which functions it may offer. Never the key | Administrators | Always, to say later who a key belonged to |
 | `releases` | Installed packages: version, digest, who signed it, state | Operators, the watched folder | Until an operator deletes one that no run used |
 | `active_releases` | Which release new runs take | Operators | One row for each package |
 | `connections` | Addresses of business systems and models, without a secret | Administrators | Until deleted |
@@ -99,6 +99,8 @@ An area is a part of the company with its own agents, people, connections and li
 | `source_looks` | When each database, service and document that entries rest on [was looked at](map-watch.md), and why a look failed | Watch | As long as an entry rests on it |
 | `entry_facts` | What an entry needs of its source, as it was when the entry was right: columns, fields, sentences. No value of a row | Watch, owners of entries | One row for each entry and source |
 | `entry_findings` | The entries whose source has changed or whose last day is over, and who uses them | Watch, owners of entries | Until the source is right again or the owner confirms |
+| `workers` | The [action workers](workers.md) that ask for work: name, key, the functions that they offer with their shapes, and when they asked last | Program | 7 days after they asked last |
+| `worker_calls` | The calls of functions: who asked, which worker has it, since when, and how it ended. Input and result are encrypted, because they can hold what the record hides | Program | An hour after the end. One of an action until the ledger knows its end. One that waits goes with its run |
 | `stops` | [Stop switches](stops.md): what they cover, who set and who ended them. A stop of the whole Runtime has no area and is seen in all | Operators | Always |
 | `stopped_runs` | The places at which runs wait while a stop holds, and whether they have heard that it is over | Program | Until the run goes on there, or is over |
 | `troubles` | What an operator has to repair and no run says alone, such as a model that its vendor took away: one row for each, with how often it happened | Model client | Until 90 days after an operator took note |

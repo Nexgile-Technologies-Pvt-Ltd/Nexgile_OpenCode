@@ -15,6 +15,7 @@ import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { EventDoor, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioLink } from '@nexgile/agent-runtime/studio-link'
+import type { WorkerExchange } from '@nexgile/agent-runtime/workers'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -67,6 +68,8 @@ export interface Runtime {
   readonly eventDoor: EventDoor
   /** What reaches the runs of workflows from outside: events, and the end by a person. */
   readonly workflows: Workflows
+  /** Where runs and action workers meet: the programs of the customer that run own functions. */
+  readonly workers: WorkerExchange
   /** The connection with Nexgile Studio. Null: the settings name none. */
   readonly studio: StudioLink | null
   /** The company's sign-in service, and the part that asks it again about people who are signed in. Null in development, which has none. */

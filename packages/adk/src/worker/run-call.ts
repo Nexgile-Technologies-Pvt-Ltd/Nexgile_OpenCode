@@ -59,8 +59,10 @@ export async function runCall(fn: WorkerFunction, call: Call, { signal: outside,
   const failed = (code: string, message: string, more: { again?: boolean; nothingHappened?: boolean } = {}): string => written({ error: { code, message: cut(hide(message), LIMITS.message), ...more } })
   const over = (result: string): Ran => ({ result, ended: Promise.resolve() })
 
-  const wrong = checkData(fn.input, call.input)
-  if (wrong.length > 0) return over(failed('wrong_input', `The input does not fit the function "${fn.name}" ${fn.version}: ${placesOf(wrong)}`, { again: false, nothingHappened: true }))
+  // `fitData` leaves out what nobody knows, and reads an amount that comes as a number: each of the two sees what the other one does not
+  const fits = fitData(fn.input, call.input)
+  const wrong = [...(fits.ok ? [] : fits.problems), ...checkData(fn.input, call.input).filter(({ code }) => code === 'unknown_field')]
+  if (!fits.ok || wrong.length > 0) return over(failed('wrong_input', `The input does not fit the function "${fn.name}" ${fn.version}: ${placesOf(wrong)}`, { again: false, nothingHappened: true }))
 
   const time = new AbortController()
   const signal = AbortSignal.any([outside, time.signal])
@@ -68,16 +70,16 @@ export async function runCall(fn: WorkerFunction, call: Call, { signal: outside,
   const context: CallContext = { signal, log, secrets, key: call.key, attempt: call.attempt, run: call.run, step: call.step }
 
   // `async`: a function that throws at once is one that failed too
-  const work = (async () => fn.run(call.input as never, context))()
+  const work = (async () => fn.run(fits.value as never, context))()
   const ended = work.then(
     () => {},
     () => {},
   )
   const outcome = work.then(
     (output): string => {
-      const fits = fitData(fn.output, output)
-      if (!fits.ok) return failed('output', `The function gave something else than it says: ${placesOf(fits.problems)}`, { again: false })
-      const result = written({ output: fits.value })
+      const given = fitData(fn.output, output)
+      if (!given.ok) return failed('output', `The function gave something else than it says: ${placesOf(given.problems)}`, { again: false })
+      const result = written({ output: given.value })
       const bytes = Buffer.byteLength(result)
       return bytes > LIMITS.resultBytes ? failed('too_large', `The function gave ${(bytes / 1_000_000).toFixed(1)} MB. At most ${LIMITS.resultBytes / 1_000_000} MB are possible.`, { again: false }) : result
     },

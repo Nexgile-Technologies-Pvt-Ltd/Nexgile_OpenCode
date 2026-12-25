@@ -14,6 +14,7 @@ import {
   addQuestionFile,
   addRun,
   addStart,
+  askWorkers,
   endApproval,
   endQuestion,
   endTriggerEvent,
@@ -119,6 +120,8 @@ async function fullRun(): Promise<RunScope> {
     await addQuestionFile(tx, { id: `file-${runId}`, questionId: `question-${runId}`, personId: 'sam', field: 'photo', name: `${ADA}.jpg`, type: 'image/jpeg', digest: sha256(file), size: file.length, addedAt: at })
     await endQuestion(tx, { id: `question-${runId}`, runId, about: null }, { state: 'answered', answer: letter, reason: null, at })
     await addNotices(tx, { about: 'approval', id: `approval-${runId}` }, 'asked', ['sam'], at)
+    const asked = { id: `call-${runId}`, runId, question: 'tax', step: 'tax', connection: 'prices', name: 'computeTax', version: '1', kind: 'read', input: { ciphertext: new TextEncoder().encode(ADA), keyId: 'k' }, outputSchema: null, endsWithRun: true, at } as const
+    await askWorkers(tx, asked, { repeatKey: ADA, timeoutMs: 1_000, beginBy: null })
   })
   await end(scope)
   return scope
@@ -137,6 +140,7 @@ const TABLES: Record<string, string> = {
   stopped_runs: 'x.run_id = $run',
   action_attempts: 'x.run_id = $run',
   observations: 'x.run_id = $run',
+  worker_calls: 'x.run_id = $run',
   approvals: 'x.run_id = $run',
   questions: 'x.run_id = $run',
   trigger_events: 'x.run_id = $run',
@@ -243,6 +247,7 @@ describe('the personal data of a case', () => {
     for (const table of Object.keys(TABLES)) expect([table, rows[table]!.filter((row) => row.includes('Ada'))]).toEqual([table, []])
     expect(rows.hidden_values).toEqual([])
     expect(rows.question_files).toEqual([])
+    expect(rows.worker_calls).toEqual([])
     const files = await filesWith('Ada')
     expect(files.filter((file) => file.includes(scope.runId))).toEqual([])
     expect(await readdir(join(w.t.folder, 'finance', 'runs'))).toEqual([other.runId])
@@ -281,8 +286,8 @@ describe('the personal data of a case', () => {
     await w.sql.begin(async (sql) => {
       await sql`set local session_replication_role = replica`
       for (const { table, column, type } of columns) {
-        // the rows of these two go as a whole
-        if (!(table in TABLES) || isKept(table, column) || table === 'hidden_values' || table === 'question_files') continue
+        // the rows of these three go as a whole
+        if (!(table in TABLES) || isKept(table, column) || ['hidden_values', 'question_files', 'worker_calls'].includes(table)) continue
         const value = type === 'text' ? `'MARK'` : type === 'ARRAY' ? `array['MARK']` : type === 'bytea' ? `'MARK'::bytea` : `'{"code":"c","message":"MARK","saw":"MARK"}'`
         // a value lies in the row, or its digest and size do
         const digest = columns.find((other) => other.table === table && other.column === `${column}_digest` && other.isNullable)

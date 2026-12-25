@@ -508,7 +508,10 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
     if (!isAreaId(id)) problem(['areas', id], 'is not the id of an area: it begins with a small letter and has small letters, digits and "-", at most 63')
     if (!isGroup(area)) continue
     const places = [
-      ...Object.entries(isGroup(area.connections) ? area.connections : {}).map(([name, connection]) => ({ path: ['connections', name, 'secret'], place: isGroup(connection) ? connection.secret : null })),
+      ...Object.entries(isGroup(area.connections) ? area.connections : {}).flatMap(([name, connection]) => {
+        const ownSecrets = isGroup(connection) && isGroup(connection.secrets) ? Object.entries(connection.secrets) : []
+        return [{ path: ['connections', name, 'secret'], place: isGroup(connection) ? connection.secret : null }, ...ownSecrets.map(([secret, place]) => ({ path: ['connections', name, 'secrets', secret], place }))]
+      }),
       ...Object.entries(isGroup(area.events) ? area.events : {}).flatMap(([trigger, event]) => ['secret', 'oldSecret'].map((field) => ({ path: ['events', trigger, field], place: isGroup(event) ? event[field] : null }))),
     ]
     for (const { path, place } of places) {

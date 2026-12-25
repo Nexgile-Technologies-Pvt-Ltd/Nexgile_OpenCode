@@ -1,0 +1,640 @@
+/**
+ * Where the runs and the action workers meet (ADK-4): a run asks for a function, and a worker that offers it takes the call, says that it
+ * lives, and gives the end. Everything stands in the database, so any program can answer any worker, and a restart loses nothing.
+ * docs/agents/worker-protocol.md is what a worker sees of it.
+ *
+ * - A call belongs to one worker at a time. One that was given and not begun goes to another worker, because nothing has happened yet.
+ * - One that was begun by a worker that is lost: a read goes to another one, an action to nobody. It is not known whether it happened.
+ * - An action has one call for its attempt in the ledger, for ever: whoever asks again gets what became of the first one.
+ */
+import { randomBytes } from 'node:crypto'
+import type { Clock, DurableEngine, Json, JsonObject, RunScope, StopQuestion } from '../contracts/index.ts'
+import { workerSignal } from '../contracts/index.ts'
+import type { RuntimeKeys } from '../record/case-keys.ts'
+import { openSecret, sealSecret, secretCleaner, SecretUnreadable, type SealedPlace } from '../secrets/index.ts'
+import {
+  addTrouble, areasWithUnanswered, askWorkers, type AskedFor, awaitSignal, type CallEnd, type CallError, type AreaTx, deleteOldWorkerRows, deleteWorkerCall, endCall, endCallSignal, endedCalls, endOfCall, type FunctionName, functionOfCall, getConnection,
+  giveCall, hearOfCall, holdCall, inputOfCall, inviteRun, listAskedFor, listDueSignals, listWaiting, listWorkers, lookAfterCalls, NO_WORKER, type NotWanted, noteWorker, type OfferedFunction, runToTell, type Store, takeCallBack,
+  takeUnanswered, tellAllWorkers, tellWorkers, touchWorker, type NewCall, type Ticket, type Unanswered, type WaitingCall, withdrawCall, workerKeyHolds, type WorkerRow,
+} from '../store/index.ts'
+import { Bell } from './bell.ts'
+import { inputFits, offers, outputFits } from './fits.ts'
+import { secretsOf, workerSecretName } from './settings.ts'
+
+/** The lengths of docs/agents/worker-protocol.md, and those of our own. */
+export const WORKER_TIMES = {
+  /** Given and not begun. */
+  givenMs: 10_000,
+  /** Begun and silent. */
+  silentMs: 30_000,
+  /** After the time of the function, for a result that is on its way. */
+  graceMs: 5_000,
+  /** So long after its last sign a worker counts as being there. */
+  thereMs: 60_000,
+  /** So long nobody takes a call before the operators hear of it. */
+  troubleMs: 60_000,
+  /** Between two looks for what a message did not say. */
+  lookMs: 2_000,
+  /** Between two rounds of the clockwork. */
+  roundMs: 5_000,
+  /** How long an end stays for whoever asks again. */
+  keepCallsMs: 3_600_000,
+  keepWorkersMs: 7 * 86_400_000,
+}
+export type WorkerTimes = typeof WORKER_TIMES
+/** So often a read is begun before it counts as failed: it may be what ends the workers. */
+const MOST_TIMES = 3
+/** Calls that a worker looks at in one query. */
+const PAGE = 20
+const CLEAN_EVERY_MS = 10 * 60_000
+/** A worker with a free place lets one run after the other ask, so that not all of them come at once and most of them in vain. */
+const INVITE_EVERY_MS = 1_000
+
+export interface ExchangeDeps {
+  store: Store
+  clock: Pick<Clock, 'now'>
+  engine: Pick<DurableEngine, 'signal'>
+  /** What a call and its result are encrypted with: they can hold what the record hides. */
+  keys: RuntimeKeys
+  /** To hear of what other programs did. */
+  databaseUrl: string
+  /** The value of a secret of the area. Rejects with `SecretUnreadable`, and has told the operators. */
+  secretOf(areaId: string, name: string): Promise<string>
+  /** `Stops.covering`: a function that nobody has begun does not begin while a person holds its system back. */
+  stopped(question: StopQuestion): Promise<unknown>
+  log: { warn(event: string, details: Record<string, string | number | null>): void }
+}
+
+/** The key of a worker. */
+export interface WorkerKey {
+  id: string
+  area: string
+}
+
+export interface Offer {
+  /** The name of the worker, for people. */
+  worker: string
+  connection: string
+  functions: OfferedFunction[]
+  waitMs: number
+}
+
+/** What a worker gets. */
+export interface GivenCall extends FunctionName {
+  ticket: string
+  input: Json
+  secrets: Record<string, string>
+  /** Against repeats. */
+  key: string
+  attempt: number
+  timeoutMs: number
+  runId: string
+  step: string
+}
+
+/** A call that this worker has, and the secrets that go with it: the names for the function, and their rows in the area. */
+type Taken = Omit<GivenCall, 'secrets'> & { wants: Array<{ secret: string; row: string }> }
+
+export type SaidEnd = { output: Json } | { error: CallError }
+
+/** The key does not hold any more, or the area has no such connection: the worker has to end. */
+export class WorkerRefused extends Error {
+  override readonly name = 'WorkerRefused'
+  constructor(
+    readonly code: 'key_ended' | 'no_connection',
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+export interface AskedCall extends FunctionName {
+  scope: Pick<RunScope, 'areaId' | 'runId'>
+  /** The same question is the same call: see `store/workers.ts`. */
+  question: string
+  step: string
+  /** Of the area. */
+  connection: string
+  input: JsonObject
+  outputSchema: JsonObject | null
+  endsWithRun: boolean
+}
+export interface CallInput {
+  repeatKey: string
+  /** From the begin of the function. */
+  timeoutMs: number
+  /** So long it may wait for a worker that begins. Null: as long as its run. */
+  beginWithinMs: number | null
+}
+
+export type Ended = { state: 'done'; output: Json; /** When a worker began with it. */ at: Date } | { state: 'failed' | 'unknown' | 'canceled'; error: CallError }
+
+/** One request of a worker that waits for work. */
+interface Poll {
+  area: string
+  offer: Offer
+  /** What does not fit to this worker. It is not looked at twice. */
+  skipped: Set<string>
+  /** There may be something new, and it has not looked since. */
+  rung: AskedFor | null
+  wake: (() => void) | null
+}
+
+/** The call was not begun, because a person holds its system back. */
+export const HELD_BACK = 'held_back'
+/** What these codes say, only the Runtime can know: a function that gives one of them has failed, and no more. The last two are those of `connectors/failure.ts`. */
+const OUR_CODES: ReadonlySet<string> = new Set([NO_WORKER, HELD_BACK, 'no_person_access', 'version_changed'])
+const GONE: CallError = { code: 'gone', message: 'What became of this call is not known here any more.', again: true, nothingHappened: false }
+const TICKET = /^wkt_([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})[A-Za-z0-9_-]{22}$/
+const ticketFor = (id: string): string => `wkt_${id.replaceAll('-', '')}${randomBytes(16).toString('base64url')}`
+function ticketOf(text: string): Ticket | null {
+  const found = TICKET.exec(text)
+  return found && { id: found.slice(1).join('-'), ticket: text }
+}
+const place = (areaId: string, id: string, part: 'input' | 'output'): SealedPlace => ['worker_call', areaId, id, part]
+const errorName = (error: unknown): string => (error instanceof Error ? error.name : typeof error)
+
+export class WorkerExchange {
+  private readonly times: WorkerTimes
+  private readonly me = crypto.randomUUID()
+  private readonly bell: Bell
+  private readonly polls = new Set<Poll>()
+  private readonly waits = new Map<string, Set<() => void>>()
+  private readonly closing = new AbortController()
+  private rounds: Promise<void> = Promise.resolve()
+  /** From this moment on, a worker that says nothing is lost: before it, the silence may have been ours. */
+  private judgesFrom: number | null = null
+  private cleanedAt = 0
+  private isStopping = false
+
+  constructor(
+    private readonly deps: ExchangeDeps,
+    times: Partial<WorkerTimes> = {},
+  ) {
+    this.times = { ...WORKER_TIMES, ...times }
+    this.bell = new Bell({ databaseUrl: deps.databaseUrl, lookEveryMs: this.times.lookMs, heard: (message) => this.heard(message), look: () => this.look() })
+  }
+
+  start(): void {
+    this.bell.start()
+    this.rounds = this.goRound()
+  }
+
+  /** Gives nothing out any more: every worker that waits hears so now. What was asked goes on until `end` is called. */
+  leave(): void {
+    this.isStopping = true
+    for (const poll of this.polls) poll.wake?.()
+    for (const waiting of this.waits.values()) for (const wake of waiting) wake()
+  }
+
+  /** Whether somebody here waits for the end of a call. */
+  get isAwaited(): boolean {
+    return this.waits.size > 0
+  }
+
+  async stop(): Promise<void> {
+    this.leave()
+    this.closing.abort()
+    await this.rounds
+    await this.bell.stop()
+  }
+
+  // --- The three requests of a worker ----------------------------------------------------------------------------------------
+
+  /** The next call for this worker, as soon as there is one; null when the time is over. `gone`: nobody reads the answer any more. */
+  async next(key: WorkerKey, offer: Offer, gone: AbortSignal): Promise<GivenCall | null> {
+    const until = performance.now() + offer.waitMs
+    await this.deps.store.inArea(key.area, async (tx) => {
+      await this.connectionIn(tx, offer.connection)
+      await noteWorker(tx, { keyId: key.id, name: offer.worker, connection: offer.connection, functions: offer.functions, at: this.deps.clock.now() })
+    }, 'workers.here')
+    const poll: Poll = { area: key.area, offer, skipped: new Set(), rung: null, wake: null }
+    const wake = () => poll.wake?.()
+    let invitedAt = -INVITE_EVERY_MS
+    gone.addEventListener('abort', wake)
+    this.polls.add(poll)
+    try {
+      for (;;) {
+        poll.rung = null
+        if (gone.aborted || this.isStopping) return null
+        const { given, invited } = await this.take(key, poll, performance.now() - invitedAt >= INVITE_EVERY_MS)
+        if (invited !== null) {
+          invitedAt = performance.now()
+          await this.tellRun(key.area, invited)
+        }
+        if (given !== null) {
+          const call = await this.handOver(key, given)
+          if (call === 'again') continue
+          if (!gone.aborted) return call
+          await this.takeBack(key, call, offer.connection)
+          return null
+        }
+        if (poll.rung !== null) continue
+        const left = until - performance.now()
+        if (left <= 0) return null
+        await sleep(left, (resolve) => (poll.wake = resolve))
+        poll.wake = null
+      }
+    } finally {
+      this.polls.delete(poll)
+      gone.removeEventListener('abort', wake)
+      // it was woken for something that it has not looked at: another one does
+      if (poll.rung !== null) this.ring(poll.rung)
+    }
+  }
+
+  /** The worker asks whether it may begin, or says that the function still runs. Null: go on. */
+  async alive(key: WorkerKey, text: string): Promise<NotWanted | null> {
+    const ticket = ticketOf(text)
+    if (!ticket) return 'unknown'
+    const { store, clock } = this.deps
+    const at = clock.now()
+    const heard = await store.inArea(key.area, async (tx) => {
+      const call = await holdCall(tx, ticket, key.id, at)
+      if (typeof call === 'string') return call
+      if (call.isNew && (await this.deps.stopped({ areaId: key.area, connection: call.connection })) != null) {
+        const error: CallError = { code: HELD_BACK, message: 'A person has stopped this system.', again: true, nothingHappened: true }
+        await endCall(tx, ticket, key.id, { at, error })
+        await tellWorkers(tx, { by: this.me, ended: [call.id] })
+        return { ...call, isStopped: true }
+      }
+      await hearOfCall(tx, call.id, at)
+      await touchWorker(tx, key.id, call.worker, at)
+      return { ...call, isStopped: false }
+    }, 'workers.alive')
+    if (typeof heard === 'string') return heard
+    if (!heard.isStopped) return null
+    await this.ended(key.area, ticket.id)
+    return 'canceled'
+  }
+
+  /** The worker gives the end. The same once more is taken and changes nothing. Null: taken. */
+  async result(key: WorkerKey, text: string, said: SaidEnd): Promise<NotWanted | null> {
+    const ticket = ticketOf(text)
+    return ticket ? this.end(key, ticket, await this.withoutSecrets(key.area, ticket, said)) : 'unknown'
+  }
+
+  private async end(key: WorkerKey, ticket: Ticket, said: SaidEnd): Promise<NotWanted | null> {
+    const { store, clock, keys } = this.deps
+    const at = clock.now()
+    const end = 'output' in said ? { at, seal: (id: string) => sealSecret(keys, place(key.area, id, 'output'), JSON.stringify(said.output)) } : { at, error: said.error }
+    const taken = await store.inArea(key.area, async (tx) => {
+      const result = await endCall(tx, ticket, key.id, end)
+      if (typeof result !== 'string' && result.isNew) await tellWorkers(tx, { by: this.me, ended: [ticket.id] })
+      return result
+    }, 'workers.result')
+    if (typeof taken === 'string') return taken
+    if (taken.isNew) await this.ended(key.area, ticket.id)
+    return null
+  }
+
+  // --- What the Runtime asks ----------------------------------------------------------------------------------------------------
+
+  /** Whether a worker is there that offers this function, now or a moment ago. */
+  async isThere(asked: Pick<AskedCall, 'scope' | 'connection' | 'input' | 'outputSchema'> & FunctionName): Promise<boolean> {
+    return (await this.here(asked.scope.areaId, asked.connection)).some(({ functions }) => functions.some((offered) => offers(offered, asked) && outputFits(offered, asked.outputSchema) && inputFits(offered, asked.input)))
+  }
+
+  /** The workers that are there. */
+  here(area: string, connection: string | null = null): Promise<WorkerRow[]> {
+    const now = this.deps.clock.now()
+    return this.deps.store.inArea(area, (tx) => listWorkers(tx, { connection, now, since: new Date(now.getTime() - this.times.thereMs) }), 'workers.list')
+  }
+
+  /**
+   * Puts the call into the queue. Its id; for a question that was asked before, the id of the call that it has. Rejects with `WorkerRefused`
+   * when the area has no such connection.
+   */
+  async ask(asked: AskedCall, { repeatKey, timeoutMs, beginWithinMs }: CallInput): Promise<string> {
+    const [row, wanted] = this.rowOf(asked)
+    const made = await this.deps.store.inArea(wanted.area, async (tx) => {
+      await this.connectionIn(tx, asked.connection)
+      const made = await askWorkers(tx, row, { repeatKey, timeoutMs, beginBy: beginWithinMs === null ? null : new Date(row.at.getTime() + beginWithinMs) })
+      if (made.isNew) await tellWorkers(tx, { by: this.me, asked: wanted })
+      return made
+    }, 'workers.ask')
+    if (made.isNew) this.ring(wanted)
+    return made.id
+  }
+
+  /** A run needs such a worker, and none is there or free. The run hears `workerSignal(id)` as soon as one is. */
+  async want(asked: AskedCall): Promise<string> {
+    const [row, wanted] = this.rowOf(asked)
+    const { id } = await this.deps.store.inArea(wanted.area, (tx) => askWorkers(tx, row, null), 'workers.want')
+    // one may have come in the moment before this was written
+    this.ring(wanted)
+    return id
+  }
+
+  private rowOf({ scope: { areaId: area, runId }, input, ...asked }: AskedCall): [NewCall, AskedFor] {
+    const id = Bun.randomUUIDv7()
+    const sealed = sealSecret(this.deps.keys, place(area, id, 'input'), JSON.stringify(input))
+    return [{ ...asked, id, runId, input: sealed, at: this.deps.clock.now() }, { area, connection: asked.connection, name: asked.name, version: asked.version, kind: asked.kind }]
+  }
+
+  /**
+   * How the call ended, or null when it is still open after this time. Rejects when `signal` is aborted, and then the call goes on. With
+   * `untilStop`, it does not hold up a program that ends.
+   */
+  async wait(area: string, id: string, withinMs: number, { signal, untilStop = false }: { signal?: AbortSignal; untilStop?: boolean } = {}): Promise<Ended | null> {
+    const until = performance.now() + withinMs
+    let isRung = false
+    let wakeUp: (() => void) | null = null
+    const wake = () => {
+      isRung = true
+      wakeUp?.()
+    }
+    const waiting = this.waits.get(id) ?? new Set()
+    this.waits.set(id, waiting.add(wake))
+    signal?.addEventListener('abort', wake)
+    try {
+      for (;;) {
+        isRung = false
+        signal?.throwIfAborted()
+        const end = await this.deps.store.inArea(area, (tx) => endOfCall(tx, id), 'workers.end')
+        if (end !== 'open') return end === null ? { state: 'unknown', error: GONE } : this.opened(area, id, end)
+        if (isRung) continue
+        const left = until - performance.now()
+        if (left <= 0 || (untilStop && this.isStopping)) return null
+        await sleep(left, (resolve) => (wakeUp = resolve))
+        wakeUp = null
+      }
+    } finally {
+      waiting.delete(wake)
+      if (waiting.size === 0) this.waits.delete(id)
+      signal?.removeEventListener('abort', wake)
+    }
+  }
+
+  /** From now on, the run waits in the engine for `workerSignal(id)`. False: the call has ended already. */
+  sleep(area: string, id: string): Promise<boolean> {
+    return this.deps.store.inArea(area, (tx) => awaitSignal(tx, id), 'workers.sleep')
+  }
+
+  /** Nobody waits for it any more. True: no worker had begun, so nothing has happened, and nothing will. */
+  withdraw(area: string, id: string, error: CallError): Promise<boolean> {
+    return this.deps.store.inArea(area, (tx) => withdrawCall(tx, id, { at: this.deps.clock.now(), error, alsoBegun: false }), 'workers.withdraw')
+  }
+
+  /** The same for a function that only reads, and a worker that has begun hears that it can stop. */
+  async cancelRead(area: string, id: string): Promise<void> {
+    const error: CallError = { code: 'canceled', message: 'Nobody waits for it any more.', again: true, nothingHappened: true }
+    await this.deps.store.inArea(area, (tx) => withdrawCall(tx, id, { at: this.deps.clock.now(), error, alsoBegun: true }), 'workers.withdraw')
+  }
+
+  /** The answer is where it belongs, and nobody asks for this call again. */
+  async forget(area: string, id: string): Promise<void> {
+    await this.deps.store.inArea(area, (tx) => deleteWorkerCall(tx, id), 'workers.forget')
+  }
+
+  // --- Giving out ---------------------------------------------------------------------------------------------------------------
+
+  private async connectionIn(tx: Parameters<typeof getConnection>[0], name: string) {
+    const connection = await getConnection(tx, name)
+    if (connection?.kind !== 'worker') throw new WorkerRefused('no_connection', `This area has no connection "${name}" of the kind "worker".`)
+    return connection
+  }
+
+  /** The oldest call that fits. Without one, a run that waits for such a worker may ask now. */
+  private take(key: WorkerKey, { offer, skipped }: Poll, mayInvite: boolean): Promise<{ given: Taken | null; invited: string | null }> {
+    const { store, clock } = this.deps
+    return store.inArea(key.area, async (tx) => {
+      const now = clock.now()
+      if (!(await workerKeyHolds(tx, key.id, now))) throw new WorkerRefused('key_ended', 'This access key was taken back or has ended.')
+      const { connection, functions } = offer
+      const { settings } = await this.connectionIn(tx, connection)
+      let after: WaitingCall | null = null
+      do {
+        const page: WaitingCall[] = await listWaiting(tx, 'waiting', { connection, functions, now, after, limit: PAGE })
+        for (const call of page) {
+          if (skipped.has(call.id)) continue
+          const input = await this.fits(tx, call, functions)
+          if (input === null) {
+            skipped.add(call.id)
+            // another worker may be of the version that fits
+            this.ring({ area: key.area, connection, name: call.name, version: call.version, kind: call.kind }, 1, (other) => !other.skipped.has(call.id))
+            continue
+          }
+          const ticket = ticketFor(call.id)
+          const row = await giveCall(tx, call.id, { ticket, keyId: key.id, worker: offer.worker, at: now })
+          if (!row) continue
+          const { name, version, kind } = call
+          return { given: { ticket, name, version, kind, input, key: row.repeatKey, attempt: row.times + 1, timeoutMs: row.timeoutMs, runId: row.runId, step: row.step, wants: secretsOf(settings, name).map((secret) => ({ secret, row: workerSecretName(connection, secret) })) }, invited: null }
+        }
+        after = page.length === PAGE ? page.at(-1)! : null
+      } while (after !== null)
+      if (mayInvite) {
+        for (const call of await listWaiting(tx, 'wanted', { connection, functions, now, after: null, limit: PAGE })) {
+          if (skipped.has(call.id)) continue
+          if ((await this.fits(tx, call, functions)) === null) skipped.add(call.id)
+          else if (await inviteRun(tx, call.id, now)) return { given: null, invited: call.id }
+        }
+      }
+      return { given: null, invited: null }
+    }, 'workers.next')
+  }
+
+  /** The input of a call that one of these functions can take, or null. */
+  private async fits(tx: AreaTx, call: WaitingCall, functions: readonly OfferedFunction[]): Promise<JsonObject | null> {
+    const input = await this.inputOf(tx, call.id)
+    return input !== null && functions.some((offered) => offers(offered, call) && outputFits(offered, call.outputSchema) && inputFits(offered, input)) ? input : null
+  }
+
+  private async inputOf(tx: AreaTx, id: string): Promise<JsonObject | null> {
+    const sealed = await inputOfCall(tx, id)
+    return sealed && (JSON.parse(openSecret(this.deps.keys, place(tx.area, id, 'input'), sealed)) as JsonObject)
+  }
+
+  /** Adds the secrets of the function. Without one of them it cannot run, and nothing has happened. */
+  private async handOver(key: WorkerKey, { wants, ...call }: Taken): Promise<GivenCall | 'again'> {
+    try {
+      const values = await Promise.all(wants.map(async ({ secret, row }) => [secret, await this.deps.secretOf(key.area, row)] as const))
+      return { ...call, secrets: Object.fromEntries(values) }
+    } catch (error) {
+      if (!(error instanceof SecretUnreadable)) throw error
+      await this.end(key, ticketOf(call.ticket)!, { error: { code: 'no_secret', message: 'A secret that the settings give to this function cannot be read. The operators know why.', again: true, nothingHappened: true } })
+      return 'again'
+    }
+  }
+
+  /** A function can give its secrets back, for example in the words of an error. What a run gets, and people read, holds none of them. */
+  private async withoutSecrets(area: string, ticket: Ticket, said: SaidEnd): Promise<SaidEnd> {
+    const rows = await this.deps.store.inArea(area, async (tx) => {
+      const call = await functionOfCall(tx, ticket)
+      const connection = call && (await getConnection(tx, call.connection))
+      return connection ? secretsOf(connection.settings, call!.name).map((secret) => workerSecretName(connection.name, secret)) : []
+    }, 'workers.result')
+    const clean = secretCleaner(await Promise.all(rows.map((row) => this.deps.secretOf(area, row))))
+    if ('output' in said) return rows.length === 0 ? said : { output: textsOf(said.output, clean) }
+    const { code, message, ...more } = said.error
+    return { error: { ...more, code: OUR_CODES.has(code) ? 'failed' : code, message: clean(message) } }
+  }
+
+  private async takeBack(key: WorkerKey, { ticket, name, version, kind }: GivenCall, connection: string): Promise<void> {
+    const asked: AskedFor = { area: key.area, connection, name, version, kind }
+    const isBack = await this.deps.store.inArea(key.area, async (tx) => {
+      const back = await takeCallBack(tx, ticketOf(ticket)!)
+      if (back) await tellWorkers(tx, { by: this.me, asked })
+      return back
+    }, 'workers.back')
+    if (isBack) this.ring(asked)
+  }
+
+  // --- Waking who waits ---------------------------------------------------------------------------------------------------------
+
+  /** Wakes as many workers as there is work, those first that waited longest since their last look. */
+  private ring(asked: AskedFor, count = 1, mayTake: (poll: Poll) => boolean = () => true): void {
+    for (const poll of [...this.polls]) {
+      if (count === 0) return
+      if (poll.rung !== null || poll.area !== asked.area || poll.offer.connection !== asked.connection || !poll.offer.functions.some((offered) => offers(offered, asked)) || !mayTake(poll)) continue
+      count--
+      poll.rung = asked
+      this.polls.delete(poll)
+      this.polls.add(poll)
+      poll.wake?.()
+    }
+  }
+
+  private heard(message: unknown): void {
+    const { by, asked, ended } = message as { by?: string; asked?: AskedFor; ended?: string[] }
+    if (by === this.me) return
+    if (asked) this.ring(asked)
+    for (const id of ended ?? []) this.wakeWaiting(id)
+  }
+
+  private wakeWaiting(id: string): void {
+    for (const wake of this.waits.get(id) ?? []) wake()
+  }
+
+  /** What a message did not say, because it was lost or nobody can listen here. */
+  private async look(): Promise<void> {
+    if (this.polls.size === 0 && this.waits.size === 0) return
+    const { asked, ended } = await this.deps.store.asAdministrator(async (tx) => ({
+      asked: this.polls.size === 0 ? [] : await listAskedFor(tx, this.deps.clock.now()),
+      ended: this.waits.size === 0 ? [] : await endedCalls(tx, [...this.waits.keys()]),
+    }), 'workers.look')
+    for (const { count, ...one } of asked) this.ring(one, count)
+    for (const id of ended) this.wakeWaiting(id)
+  }
+
+  // --- The clockwork --------------------------------------------------------------------------------------------------------------
+
+  private async goRound(): Promise<void> {
+    const { signal } = this.closing
+    while (!signal.aborted) {
+      try {
+        await this.round()
+      } catch (error) {
+        this.judgesFrom = null
+        this.deps.log.warn('workers.round_failed', { error: errorName(error) })
+      }
+      if (!signal.aborted) await sleep(this.times.roundMs, (resolve) => signal.addEventListener('abort', resolve, { once: true }))
+    }
+  }
+
+  /** Does what is due now. Several programs may do it at once. */
+  async round(): Promise<void> {
+    const { store, clock } = this.deps
+    const now = clock.now()
+    const at = now.getTime()
+    const before = (ms: number): Date => new Date(at - ms)
+    const { givenMs, silentMs, graceMs, troubleMs, keepCallsMs, keepWorkersMs } = this.times
+    // workers could not speak while this program or its database was away, and say so again after a pause
+    this.judgesFrom ??= at + silentMs + givenMs
+    const lost = at < this.judgesFrom ? null : { silentBefore: before(silentMs), graceMs, mostTimes: MOST_TIMES }
+    const { ended, again } = await store.asAdministrator(async (tx) => {
+      const result = await lookAfterCalls(tx, { now, givenBefore: before(givenMs), lost })
+      for (let i = 0; i < result.ended.length; i += 100) await tellAllWorkers(tx, { by: this.me, ended: result.ended.slice(i, i + 100) })
+      for (const asked of result.again) await tellAllWorkers(tx, { by: this.me, asked })
+      return result
+    }, 'workers.round')
+    for (const id of ended) this.wakeWaiting(id)
+    for (const asked of again) this.ring(asked)
+    for (const { area, id } of await store.asAdministrator((tx) => listDueSignals(tx), 'workers.signals')) await this.tellRun(area, id)
+    for (const area of await store.asAdministrator((tx) => areasWithUnanswered(tx, before(troubleMs)), 'workers.unanswered')) await this.tellOperators(area, before(troubleMs), now)
+    if (at - this.cleanedAt < CLEAN_EVERY_MS) return
+    await store.asAdministrator((tx) => deleteOldWorkerRows(tx, { calls: before(keepCallsMs), workers: before(keepWorkersMs) }), 'workers.clean')
+    this.cleanedAt = at
+  }
+
+  private async ended(area: string, id: string): Promise<void> {
+    this.wakeWaiting(id)
+    await this.tellRun(area, id)
+  }
+
+  /** Tells the run that this has ended, when it waits for that in the engine. What fails is done again by the next round: the engine knows a signal by its id. */
+  private async tellRun(area: string, id: string): Promise<void> {
+    const { store, engine, log } = this.deps
+    try {
+      const runId = await store.inArea(area, (tx) => runToTell(tx, id), 'workers.signal')
+      if (runId === null) return
+      const name = workerSignal(id)
+      await engine.signal({ runId, name, signalId: name, value: null }).catch((error: unknown) => {
+        // a run that no engine knows, such as one of a test, has nobody to tell
+        if (!(error instanceof Error) || error.name !== 'UnknownRun') throw error
+      })
+      await store.inArea(area, (tx) => endCallSignal(tx, id), 'workers.signal')
+    } catch (error) {
+      log.warn('workers.signal_failed', { call: id, error: errorName(error) })
+    }
+  }
+
+  private async tellOperators(area: string, before: Date, now: Date): Promise<void> {
+    const here = await this.here(area)
+    await this.deps.store.inArea(area, async (tx) => {
+      for (const late of await takeUnanswered(tx, before, now)) {
+        const input = await this.inputOf(tx, late.id)
+        const { connection, name, version, kind, runs, since } = late
+        await addTrouble(tx, {
+          code: 'worker.missing',
+          about: { connection, function: name, version },
+          message: `No worker takes the ${kind === 'read' ? 'function' : 'action'} "${name}" in the version "${version}" of the connection "${connection}". ${runs === 1 ? 'A run waits' : `${runs} runs wait`} for it since ${since.toISOString()}. ${whyNobody(late, input, here.filter((worker) => worker.connection === connection))}`,
+          at: now,
+        })
+      }
+    }, 'workers.trouble')
+  }
+
+  private opened(area: string, id: string, { state, output, error, at }: CallEnd): Ended {
+    if (state !== 'done') return { state, error: error ?? GONE }
+    return { state, at, output: JSON.parse(openSecret(this.deps.keys, place(area, id, 'output'), output!)) as Json }
+  }
+}
+
+/** Why nobody takes a call, for the person who looks after the workers. */
+export function whyNobody(call: Pick<Unanswered, 'name' | 'version' | 'kind' | 'outputSchema'>, input: JsonObject | null, here: readonly WorkerRow[]): string {
+  if (here.length === 0) return 'No worker of this connection is there. Start one, or look into what it wrote.'
+  const names = here.slice(0, 5).map(({ name }) => `"${name}"`).join(', ') + (here.length > 5 ? ` and ${here.length - 5} more` : '')
+  const same = here.flatMap(({ functions }) => functions.filter(({ name }) => name === call.name))
+  if (same.length === 0) return `The workers that are there (${names}) do not offer it.`
+  const version = same.filter((offered) => offered.version === call.version)
+  if (version.length === 0) return `The workers that are there offer it in ${listed('the version', 'the versions', same.map((offered) => offered.version))}.`
+  const offered = version.filter(({ kind }) => kind === call.kind)
+  if (offered.length === 0) return `The workers that are there offer it as "${version[0]!.kind}", and the package uses it as "${call.kind}".`
+  if (!offered.some((one) => outputFits(one, call.outputSchema))) return 'The workers that are there say that it gives something else than the release needs. Give the function another version when its output changes.'
+  if (input !== null && !offered.some((one) => outputFits(one, call.outputSchema) && inputFits(one, input))) return 'The workers that are there say that it takes another input than the release gives. Give the function another version when its input changes.'
+  return `The workers that offer it (${names}) had no free place, or do not begin what they get. Start more of them, or look into what they wrote.`
+}
+
+/** The value with every text in it changed, the names of its fields too. */
+function textsOf(value: Json, change: (text: string) => string): Json {
+  if (typeof value === 'string') return change(value)
+  if (Array.isArray(value)) return value.map((one) => textsOf(one, change))
+  if (typeof value === 'object' && value !== null) return Object.fromEntries(Object.entries(value).map(([name, one]) => [change(name), textsOf(one, change)]))
+  return value
+}
+
+const listed = (one: string, several: string, values: string[]): string => {
+  const all = [...new Set(values)].slice(0, 10).map((value) => `"${value}"`)
+  return `${all.length === 1 ? one : several} ${all.join(', ')}`
+}
+
+/** Waits so long, or until what `onWake` gets is called. */
+async function sleep(ms: number, onWake: (wake: () => void) => void): Promise<void> {
+  let timer: NodeJS.Timeout | undefined
+  await new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms)
+    onWake(resolve)
+  })
+  clearTimeout(timer)
+}

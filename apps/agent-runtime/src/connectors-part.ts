@@ -13,14 +13,16 @@ import { SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql'
 import type { Clock, JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
-import { AreaSecrets, keyServices, localSecrets, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
+import { AreaSecrets, keyServices, localSecrets, outerPlace, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { deleteConnection, deleteSecret, getSecret, listConnections, listSecrets, putConnection, putSecret, type AreaTx, type Store } from '@nexgile/agent-runtime/store'
+import { WORKER_SECRET, workerSecretName, WorkerSettingsSchema } from '@nexgile/agent-runtime/workers'
 import type { Log } from './log.ts'
 import type { Environment } from './models-part.ts'
 import type { Settings } from './settings.ts'
 
 /** The name that a package has in its `connections.yaml`. */
 const NAME = /^[a-z][a-z0-9-]{0,62}$/
+const LONGEST_NAME = 63
 const secret = secretPlace.optional()
 
 export const connectionsSchema = z
@@ -35,23 +37,59 @@ export const connectionsSchema = z
           z.strictObject({ kind: z.literal('servicenow'), settings: ServiceNowSettingsSchema, secret }),
           z.strictObject({ kind: z.literal('sharepoint'), settings: SharePointSettingsSchema, secret }),
           z.strictObject({ kind: z.literal('sql'), settings: SqlSettingsSchema, secret }),
+          // a program of the customer: it comes to the Runtime with an access key, and gets for each function the secrets that stand here
+          z.strictObject({ kind: z.literal('worker'), settings: WorkerSettingsSchema.prefault({}), secrets: z.record(z.string().regex(WORKER_SECRET), outerPlace).default({}) }),
         ],
-        { error: 'is not a kind of connection that this version knows: http, mcp, servicenow, sharepoint or sql' },
+        { error: 'is not a kind of connection that this version knows: http, mcp, servicenow, sharepoint, sql or worker' },
       )
-      .superRefine(({ settings, secret: place }, ctx) => {
+      .superRefine((connection, ctx) => {
+        if (connection.kind === 'worker') return checkWorker(connection, ctx)
+        const { settings, secret: place } = connection
         const signsIn = !('sign_in' in settings && settings.sign_in === 'none')
         if (signsIn && place === undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: `is missing: ${SECRET_PLACES}` })
         if (!signsIn && place !== undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: 'is never sent, because "sign_in" is none' })
       }),
   )
+  .superRefine((all, ctx) => {
+    // each secret has one name in the area: the one of a connection is called like it, and those of a worker like it and then themselves
+    const taken = new Set(Object.keys(all))
+    for (const [name, connection] of Object.entries(all)) {
+      if (connection?.kind !== 'worker') continue
+      for (const secret of Object.keys(connection.secrets ?? {})) {
+        const row = workerSecretName(name, secret)
+        if (row.length > LONGEST_NAME) ctx.addIssue({ code: 'custom', path: [name, 'secrets', secret], message: `makes the name "${row}", which has more than ${LONGEST_NAME} characters` })
+        else if (taken.has(row)) ctx.addIssue({ code: 'custom', path: [name, 'secrets', secret], message: `makes the name "${row}", which another connection or secret of this area has already` })
+        taken.add(row)
+      }
+    }
+  })
   .nullish()
-  .transform((all) => Object.entries(all ?? {}).map(([name, { kind, settings, secret: place }]): ConnectionSettings => ({ name, kind, settings: settings as JsonObject, secret: place ?? null })))
+  .transform((all) =>
+    Object.entries(all ?? {}).map(([name, connection]): ConnectionSettings => {
+      const { kind, settings } = connection
+      if (kind === 'worker') return { name, kind, settings, secret: null, functionSecrets: Object.entries(connection.secrets).map(([secret, place]) => ({ name: workerSecretName(name, secret), field: secret, place })) }
+      return { name, kind, settings: settings as JsonObject, secret: connection.secret ?? null }
+    }),
+  )
+
+function checkWorker({ settings: { functions }, secrets }: { settings: { functions: Record<string, { secrets: string[] }> }; secrets: Record<string, unknown> }, ctx: z.RefinementCtx): void {
+  const used = new Set<string>()
+  for (const [name, { secrets: names }] of Object.entries(functions)) {
+    for (const [at, secret] of names.entries()) {
+      used.add(secret)
+      if (!Object.hasOwn(secrets, secret)) ctx.addIssue({ code: 'custom', path: ['settings', 'functions', name, 'secrets', at], message: `names "${secret}", which is missing in "secrets" beside "settings"` })
+    }
+  }
+  for (const secret of Object.keys(secrets)) if (!used.has(secret)) ctx.addIssue({ code: 'custom', path: ['secrets', secret], message: 'goes to nobody: name it in "settings.functions" for the functions that need it' })
+}
 
 export interface ConnectionSettings {
   name: string
-  kind: 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'sql'
+  kind: 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'sql' | 'worker'
   settings: JsonObject
   secret: SecretPlace | null
+  /** Of a worker: its secrets by the names that they have in the database, and `field` as its functions get them. */
+  functionSecrets?: Array<{ name: string; field: string; place: Exclude<SecretPlace, 'stored'> }>
 }
 
 /** Whoever changed a row in another way keeps it: only what came from the settings goes with them. */
@@ -65,7 +103,8 @@ export async function putConnections({ areas, folder }: Pick<Settings, 'areas' |
       async (tx) => {
         const known = await listConnections(tx)
         const rows = await listSecrets(tx)
-        for (const { name, kind, settings, secret: place } of connections) {
+        for (const { name, kind, settings, secret: place, functionSecrets = [] } of connections) {
+          for (const one of functionSecrets) await keepPlace(tx, one.name, one.place, folder, at)
           const row = known.find((one) => one.name === name)
           const wanted = { kind, settings, secret: place && name }
           if (place && place !== 'stored') await keepPlace(tx, name, place, folder, at)
@@ -79,7 +118,7 @@ export async function putConnections({ areas, folder }: Pick<Settings, 'areas' |
         }
         const old = known.filter(({ name, changedBy }) => changedBy === BY && !connections.some((one) => one.name === name))
         for (const { name } of old) await deleteConnection(tx, name)
-        const used = new Set(connections.filter((one) => one.secret).map(({ name }) => name))
+        const used = new Set(connections.flatMap(({ name, secret: place, functionSecrets = [] }) => [...(place ? [name] : []), ...functionSecrets.map((one) => one.name)]))
         for (const { name, changedBy } of await listSecrets(tx)) if (changedBy === BY && !used.has(name)) await deleteSecret(tx, name)
         return old.map(({ name }) => name)
       },
@@ -131,13 +170,14 @@ export function createPersonAccess({ settings, store, network, secrets, question
 export async function createConnectors({ settings, store, network, secrets, people, log, toolChanged }: Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets } & Pick<ConnectorsParts, 'people' | 'toolChanged'>): Promise<Connectors> {
   // like the key of a model, a secret that is not there stops one connection and not the program. A key service is not asked: it may be slow
   for (const { id, connections } of settings.areas) {
-    for (const { name, secret: place } of connections) {
+    const all = connections.flatMap(({ name, secret: place, functionSecrets = [] }) => [{ row: name, place, field: `${name}.secret` }, ...functionSecrets.map((one) => ({ row: one.name, place: one.place, field: `${name}.secrets.${one.field}` }))])
+    for (const { row, place, field } of all) {
       if (!place || (place !== 'stored' && !('env' in place) && !('file' in place))) continue
       try {
-        await secrets.look(id, name)
+        await secrets.look(id, row)
       } catch (err) {
         if (!(err instanceof SecretUnreadable)) throw err
-        log.warn('connection_secret_missing', { field: `areas.${id}.connections.${name}.secret`, why: err.message })
+        log.warn('connection_secret_missing', { field: `areas.${id}.connections.${field}`, why: err.message })
       }
     }
   }

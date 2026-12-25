@@ -43,6 +43,8 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
   const before = one(await sql<{ was: boolean }>`select data_key_destroyed_at is not null as was from cases where area_id = ${tx.area} and id = ${caseId}`)
   if (!before) return null
   const [row] = await sql<{ runs: string | null }>`select to_json(forget_case(${caseId}))::text as runs`
+  // what went to a worker and came back from it stays there for an hour
+  if (row!.runs !== null) await sql`delete from worker_calls where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${row!.runs}::text::jsonb))`
   return row!.runs === null ? 'open' : { runs: JSON.parse(row!.runs) as string[], wasForgotten: before.was }
 }
 
@@ -65,6 +67,9 @@ export async function listCleanUps(tx: AreaTx, page: { after?: string; limit?: n
 export async function endCleanUp(tx: AreaTx, runId: string, what: CleanUp): Promise<boolean> {
   const sql = sqlOf(tx)
   const rows = await sql`update runs set cleanup_due = null where area_id = ${tx.area} and id = ${runId} and cleanup_due = ${what} returning id`
-  if (rows.length > 0 && what === 'record') await sql`delete from trigger_events where area_id = ${tx.area} and run_id = ${runId}`
+  if (rows.length > 0 && what === 'record') {
+    await sql`delete from trigger_events where area_id = ${tx.area} and run_id = ${runId}`
+    await sql`delete from worker_calls where area_id = ${tx.area} and run_id = ${runId}`
+  }
   return rows.length > 0
 }

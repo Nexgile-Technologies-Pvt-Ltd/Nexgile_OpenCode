@@ -1,5 +1,5 @@
 /** The secrets with which other systems sign their events (RTM-7). The settings of an area say where each lies; docs/agents/starts.md is the page. */
-import { type AreaSecrets, OUTER_PLACES, referenceOf, type SecretPlace, secretPlace, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
+import { type AreaSecrets, OUTER_PLACES, outerPlace, referenceOf, type SecretPlace, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { keyOfSecret, LEAST_SECRET_BYTES } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
 import type { Log } from './log.ts'
@@ -8,17 +8,11 @@ import type { Settings } from './settings.ts'
 /** The package, the workflow and the name of its start: `refunds.refund.order-returned`. */
 const TRIGGER = /^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*){2}$/
 
-const place = secretPlace.transform((value, ctx): Exclude<SecretPlace, 'stored'> => {
-  if (value !== 'stored') return value
-  ctx.addIssue({ code: 'custom', message: `cannot be stored in the Runtime: ${OUTER_PLACES}`, input: undefined })
-  return z.NEVER
-})
-
 export const eventsSchema = z
   .record(z.string().regex(TRIGGER, 'is not the name of a start: write the package, the workflow and the id of the start with dots between them, such as refunds.refund.order-returned'), z.strictObject({
-    secret: place,
+    secret: outerPlace,
     /** While the sender changes to a new secret, the one before holds too. */
-    oldSecret: place.optional(),
+    oldSecret: outerPlace.optional(),
   }, { error: `needs "secret": ${OUTER_PLACES}` }))
   .nullish()
   .transform((all) => Object.entries(all ?? {}).map(([trigger, { secret, oldSecret }]): EventSecrets => ({ trigger, places: [secret, ...(oldSecret ? [oldSecret] : [])] })))

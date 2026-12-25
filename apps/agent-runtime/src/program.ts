@@ -13,6 +13,7 @@ import { createRecordVerifier, recordRetry, signersOf, StoredRunRecord } from '@
 import { LogSender } from '@nexgile/agent-runtime/telemetry'
 import { StoredObservations } from '@nexgile/agent-runtime/observations'
 import { SourceWatch, ToolWatch } from '@nexgile/agent-runtime/watch'
+import type { WorkerTimes } from '@nexgile/agent-runtime/workers'
 import { closeArea, listAreas, migrateStore, openingError, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { createConnectors, createPersonAccess, createSecrets, putConnections } from './connectors-part.ts'
@@ -47,6 +48,7 @@ import { createStudio, studioPart } from './studio-part.ts'
 import { telemetryPart } from './telemetry-part.ts'
 import { VERSION } from './version.ts'
 import { watchPart } from './watch-part.ts'
+import { createWorkers } from './workers-part.ts'
 
 export interface ProgramOptions {
   log?: Log
@@ -67,6 +69,8 @@ export interface ProgramOptions {
   /** Other parts and routes, for tests. Without the part `engine`, several programs can run in one process: its library allows one engine. */
   parts?: (base: PartsBase) => Part[]
   routes?: readonly Route[]
+  /** Shorter times for the lost workers of a test. */
+  workerTimes?: Partial<WorkerTimes>
   /** Where the built Console lies. */
   consoleFolder?: string
 }
@@ -78,6 +82,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine'
   stopKeeper: Part
   startKeeper: Part
   watch: Part
+  workers: Part
   /** Which of several programs with one database this is. */
   programId: string
 }
@@ -88,7 +93,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine'
  */
 export function partsOf(base: PartsBase): Part[] {
   const telemetry = telemetryPart(base)
-  return [telemetry, releasesPart(base), base.actions, enginePart(base.engine, base.clock), base.inbox, base.stopKeeper, base.startKeeper, base.recordKeeper, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch]), cleaning(base)]
+  return [telemetry, releasesPart(base), base.actions, base.workers, enginePart(base.engine, base.clock), base.inbox, base.stopKeeper, base.startKeeper, base.recordKeeper, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch]), cleaning(base)]
 }
 
 export interface Program {
@@ -193,6 +198,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const models = tape?.models(vendors) ?? vendors
     const secrets = createSecrets({ settings, store, network, env, clock, log })
     const personAccess = createPersonAccess({ settings, store, network, secrets, questions, clock })
+    const { workers, part: workersPart } = createWorkers({ settings, store, engine, secrets, stops, clock, log }, options.workerTimes)
     const connectors = await createConnectors({ settings, store, network, secrets, people: personAccess, log, toolChanged: ({ areaId, connection, tool, seen }) => tools.sawAtCall(areaId, connection, tool, seen) })
     const tools = new ToolWatch({ store, clock, packagesOf: (area) => releases.inUse(area), look: (area, connection, signal) => connectors.lookAtTools(area, connection, signal), log })
     const sources = new SourceWatch({
@@ -219,8 +225,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const signIn = service && { service, checks: new SessionChecks({ settings, store, clock, log, service }) }
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, actions, stopKeeper, startKeeper, watch: watchPart({ settings, identities, personAccess, tools, sources, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
-    const runtime: Runtime = { settings, store, record, recordCheck, engine, secrets, keptSecrets: new KeptSecrets({ store, clock, keys: settings.encryptionKeys }), connectors, personAccess, gateway, ledger, approvals, questions, content, stops, switches, identities, releases, network, models, starts, eventDoor, workflows, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
+    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, actions, stopKeeper, startKeeper, workers: workersPart, watch: watchPart({ settings, identities, personAccess, tools, sources, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
+    const runtime: Runtime = { settings, store, record, recordCheck, engine, secrets, keptSecrets: new KeptSecrets({ store, clock, keys: settings.encryptionKeys }), connectors, personAccess, gateway, ledger, approvals, questions, content, stops, switches, identities, releases, network, models, starts, eventDoor, workflows, workers, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

@@ -1,5 +1,5 @@
 /** People and programs for tests: each with a session or a key, made in the store without the sign-in service. */
-import { addAccessKey, addSignIn, deactivatePerson, endSignIn, giveRole, putPerson, revokeAccessKey, sha256, type Role } from '@nexgile/agent-runtime/store'
+import { addAccessKey, addSignIn, deactivatePerson, endSignIn, giveRole, type KeyRole, putPerson, revokeAccessKey, sha256, type WorkerGrant } from '@nexgile/agent-runtime/store'
 import { KEY_START } from '../http/caller.ts'
 import type { Program } from '../program.ts'
 import { cookieName, newSessionToken } from '../sign-in/session.ts'
@@ -31,14 +31,15 @@ export async function addPerson(program: Program, name: string, roles: Record<st
   return { id, headers: { cookie: `${cookieName(settings.address)}=${token}`, origin: settings.address.origin } }
 }
 
-export async function addKey(program: Program, area: string, role: Role, more: { endsAt?: Date; revoked?: boolean } = {}): Promise<TestCaller> {
+/** `worker`: what the key of an action worker may offer. */
+export async function addKey(program: Program, area: string, role: KeyRole, more: { endsAt?: Date; revoked?: boolean; worker?: WorkerGrant } = {}): Promise<TestCaller> {
   const { store, clock } = program.runtime
   const at = clock.now()
   const id = `key-${crypto.randomUUID()}`
   const key = `${KEY_START}${newSessionToken()}`
   const madeAt = more.endsAt && more.endsAt <= at ? new Date(more.endsAt.getTime() - DAY) : at
   await store.inArea(area, async (tx) => {
-    await addAccessKey(tx, { id, name: `${role} of ${area}`, hash: sha256(key), start: key.slice(0, 10), role, by: 'test', at: madeAt, endsAt: more.endsAt ?? new Date(at.getTime() + DAY) })
+    await addAccessKey(tx, { id, name: `${role} of ${area}`, hash: sha256(key), start: key.slice(0, 10), role, worker: more.worker ?? null, by: 'test', at: madeAt, endsAt: more.endsAt ?? new Date(at.getTime() + DAY) })
     if (more.revoked) await revokeAccessKey(tx, id, { by: 'test', at })
   })
   return { id, headers: { authorization: `Bearer ${key}` } }

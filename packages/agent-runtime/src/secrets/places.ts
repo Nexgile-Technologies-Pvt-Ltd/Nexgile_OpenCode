@@ -106,6 +106,12 @@ export const secretPlace = z.union(
   { error: `is a secret, so it does not stand in this file: ${SECRET_PLACES}` },
 )
 export type SecretPlace = z.output<typeof secretPlace>
+/** For a secret that no administrator can give to the Runtime itself: it always lies elsewhere. */
+export const outerPlace = secretPlace.transform((place, ctx) => {
+  if (place !== 'stored') return place
+  ctx.addIssue({ code: 'custom', message: `cannot be stored in the Runtime: ${OUTER_PLACES}`, input: undefined })
+  return z.NEVER
+})
 
 /** As the table of the secrets has it. */
 export function referenceOf(place: Exclude<SecretPlace, 'stored'>, folder: string): { source: OuterSource; reference: string } {

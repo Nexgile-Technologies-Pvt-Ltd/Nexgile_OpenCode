@@ -98,10 +98,9 @@ export function startWorker(options: WorkerOptions): RunningWorker {
         return
       }
     }
-    let refused: WorkerRefused | null = null
-    const beating = beat().catch((error: unknown) => {
+    // only a refusal gets here: the next request for work meets the same one, and then the worker ends
+    const beating = beat().catch(() => {
       if (isOver.signal.aborted) return
-      refused = error as WorkerRefused
       own.abort(new Interrupted('canceled', 'The Runtime does not take the access key any longer.'))
     })
     const { result, ended } = await runCall(fn, call, { signal: AbortSignal.any([own.signal, cutting.signal]), worker: name, write })
@@ -113,13 +112,11 @@ export function startWorker(options: WorkerOptions): RunningWorker {
         const { taken, why } = await wire.result(ticket, result, AbortSignal.any([AbortSignal.timeout(LIMITS.resultSeconds * 1_000), leaving.signal]))
         if (!taken) log.warn('The Runtime did not take a result.', { function: fn.name, run: call.run, step: call.step, why })
       } catch (error) {
-        if (error instanceof WorkerRefused) refused = error
-        else log.error('A result could not be given: the Runtime was away for too long.', { function: fn.name, run: call.run, step: call.step })
+        if (!(error instanceof WorkerRefused)) log.error('A result could not be given: the Runtime was away for too long.', { function: fn.name, run: call.run, step: call.step })
       }
     }
     isOver.abort()
     await beating
-    if (refused) throw refused as WorkerRefused
     // one turn, so that a function that has ended is not counted
     await new Promise((resolve) => setImmediate(resolve))
     if (left > atOnce) throw new TooManyLeft(`${left} functions go on although their calls are over, because they do not listen to their signal. Only a new process ends them.`)

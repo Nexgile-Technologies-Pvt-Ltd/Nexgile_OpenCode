@@ -144,9 +144,10 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.observationDays` | no | How many days the Runtime keeps [what agents have read](observations.md), to compare it before something is changed. 90 without it |
 | `areas.<id>.content` | no | What happens with card numbers, email addresses, keys and hidden orders in texts ([content-checks.md](content-checks.md#what-an-area-chooses)). Without it, the careful values hold |
 | `areas.<id>.connections.<name>` | no | A business system that agents and workflows of this area may call. A package names it in its `connections.yaml` with the same name, at most 63 small letters, digits and `-`. No other area reaches it. With `sign_in: { person: … }` each person uses [their own account](person-access.md) there |
-| `….kind` | yes | `http` ([http.md](http.md)), `mcp` ([mcp.md](mcp.md)), `servicenow` ([servicenow.md](servicenow.md)), `sharepoint` ([sharepoint.md](sharepoint.md)) or `sql` ([databases.md](databases.md)) |
+| `….kind` | yes | `http` ([http.md](http.md)), `mcp` ([mcp.md](mcp.md)), `servicenow` ([servicenow.md](servicenow.md)), `sharepoint` ([sharepoint.md](sharepoint.md)), `sql` ([databases.md](databases.md)) or `worker`, for [your own functions](workers.md#let-it-in) |
 | `….settings` | yes | Where the system is and how the Runtime signs in, as the page of the kind says |
 | `….secret` | when it signs in, secret | Where the key, the token or the password lies: a file, a variable, a key service, or `stored` in the Runtime ([secrets.md](secrets.md#where-a-secret-can-lie)). A changed secret works without a restart |
+| `….secrets` | only for a `worker`, secret | Where the secrets of its functions lie. `….settings.functions` says which function gets which ([workers.md](workers.md#secrets-for-a-function)) |
 | `areas.<id>.events.<start>` | no | With which secret another system signs the events that [start a workflow](starts.md#with-a-signature). `<start>` is the package, the workflow and the id of the start, such as `refunds.refund.order-returned` |
 | `areas.<id>.releasesFolder` | no | A folder whose releases are [installed by themselves](releases.md#four-ways-to-install) |
 | `areas.<id>.documentsFolder` | no | Where the texts of the documents lie that rules quote ([map-watch.md](map-watch.md#the-folder-for-documents)). Without it, nobody notices when a quoted sentence is not there any more, and the owners hear of that after three days |
@@ -194,6 +195,8 @@ Every right is a role in one area. Somebody can have several, and somebody witho
 | `operator` | Install, activate, start and stop |
 | `auditor` | Read everything, change nothing |
 | `administrator` | People, access keys, connections |
+
+An access key has one of these roles, except `approver`, or the role `worker`: with it, an [action worker](workers.md#let-it-in) asks for work and can do nothing else.
 
 A package can name roles of its own, such as `finance-lead`. They stand in the same list and are given in the same way. Alone, such a role opens the [inbox](console.md#inbox) and the [changed tools](console.md#changed-tools), and no run and no record. Nobody can approve what they started, whatever their roles are.
 

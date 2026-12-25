@@ -15,7 +15,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isOfPeople', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'sha256', 'usedBy']
+const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isOfPeople', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'sha256', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -60,6 +60,13 @@ const OVER_ALL_AREAS: Record<string, string> = {
   listUntoldDays: 'the numbers of all areas go to Studio in one request',
   markDaysTold: 'as listUntoldDays',
   deleteOldStudioDays: 'cleaning up',
+  tellAllWorkers: 'the programs of one database tell each other which calls of workers have ended, or wait again',
+  listAskedFor: 'a program that starts hears what waits for a worker, in all areas',
+  endedCalls: 'as listAskedFor',
+  lookAfterCalls: 'one round looks after the calls of all areas',
+  listDueSignals: 'as lookAfterCalls',
+  areasWithUnanswered: 'as areasWithStarts',
+  deleteOldWorkerRows: 'cleaning up',
 }
 
 const at = new Date('2026-12-04T10:00:00Z')
@@ -85,6 +92,12 @@ const ERP: store.SourceName = { kind: 'database', source: 'erp' }
 const INVOICE: store.EntryName = { package: 'refunds', entry: 'object/invoice' }
 const FINDING: Parameters<typeof store.putFinding>[1] = { ...INVOICE, ...ERP, digest: 'd', title: 'Invoice', owner: 'finance-head', state: 'asked', seen: 's', changes: [], evidence: { facts: 1 }, usedBy: { workflows: [], agents: [] }, foundAt: at, until: at, isNews: true }
 const COUNT: store.EventCount = { name: 'nexgile.runs.finished', labels: { 'nexgile.result': 'done' }, value: 1, times: 1, buckets: null }
+const WORKER_KEY = 'worker-key-of-sales'
+const TAX: store.OfferedFunction = { name: 'computeTax', version: '1', kind: 'read' }
+const TICKET: store.Ticket = { id: 'begun-call', ticket: 'ticket' }
+const callOf = (runId: string, id: string): store.NewCall => ({ ...TAX, id, runId, question: id, step: id, connection: 'prices', input: SEALED, outputSchema: null, endsWithRun: true, at })
+const NOBODY: store.CallError = { code: 'no_worker', message: 'x', again: true, nothingHappened: true }
+const TIMES = { repeatKey: 'k', timeoutMs: 60_000, beginBy: null }
 const NEW_EVENT = { at, type: 'run.started', v: 1, actor: { kind: 'system' }, releaseDigest: 'x', digest: 'a'.repeat(64) } as const
 
 /**
@@ -402,6 +415,31 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   },
   countReservations: { call: (tx, ids) => store.countReservations(tx, ids.attemptId, 1, at), answer: undefined },
   getCounter: { call: (tx) => store.getCounter(tx, 'counter of sales'), answer: null },
+  // workers.ts
+  noteWorker: { call: (tx) => store.noteWorker(tx, { keyId: WORKER_KEY, name: 'w', connection: 'prices', functions: [TAX], at }), answer: 'refused' },
+  touchWorker: { call: (tx) => store.touchWorker(tx, WORKER_KEY, 'w', new Date('2027-01-01')), answer: undefined },
+  listWorkers: { call: (tx) => store.listWorkers(tx, { since: at, now: at }), answer: [] },
+  workerKeyHolds: { call: (tx) => store.workerKeyHolds(tx, WORKER_KEY, at), answer: false },
+  askWorkers: { call: (tx, ids) => store.askWorkers(tx, callOf(ids.runId, 'another-call'), TIMES), answer: 'refused' },
+  endOfCall: { call: (tx) => store.endOfCall(tx, 'ended-call'), answer: null },
+  awaitSignal: { call: (tx) => store.awaitSignal(tx, 'open-call'), answer: false },
+  withdrawCall: { call: (tx) => store.withdrawCall(tx, 'open-call', { at, error: NOBODY, alsoBegun: true }), answer: false },
+  deleteWorkerCall: { call: (tx) => store.deleteWorkerCall(tx, 'open-call'), answer: undefined },
+  listWaiting: { call: (tx) => store.listWaiting(tx, 'waiting', { connection: 'prices', functions: [TAX], now: at, after: null, limit: 10 }), answer: [] },
+  inputOfCall: { call: (tx) => store.inputOfCall(tx, 'open-call'), answer: null },
+  // the ids are true, and the area is another one
+  giveCall: { call: (tx) => store.giveCall(tx, 'open-call', { ticket: 't', keyId: WORKER_KEY, worker: 'w', at }), answer: null },
+  functionOfCall: { call: (tx) => store.functionOfCall(tx, TICKET), answer: null },
+  takeCallBack: { call: (tx) => store.takeCallBack(tx, { id: 'given-call', ticket: 'ticket' }), answer: false },
+  inviteRun: { call: (tx) => store.inviteRun(tx, 'wanted-call', at), answer: false },
+  holdCall: { call: (tx) => store.holdCall(tx, TICKET, WORKER_KEY, at), answer: 'unknown' },
+  hearOfCall: { call: (tx) => store.hearOfCall(tx, 'given-call', at), answer: undefined },
+  endCall: { call: (tx) => store.endCall(tx, TICKET, WORKER_KEY, { at, error: NOBODY }), answer: 'unknown' },
+  tellWorkers: { call: (tx) => store.tellWorkers(tx, {}), answer: undefined },
+  listWaitingFor: { call: (tx) => store.listWaitingFor(tx), answer: [] },
+  runToTell: { call: (tx) => store.runToTell(tx, 'ended-call'), answer: null },
+  endCallSignal: { call: (tx) => store.endCallSignal(tx, 'ended-call'), answer: undefined },
+  takeUnanswered: { call: (tx) => store.takeUnanswered(tx, new Date('2030-01-01'), at), answer: [] },
   activateRelease: { call: (tx, ids) => store.activateRelease(tx, { releaseId: ids.otherReleaseId, instead: ids.releaseId, by: 'p', reason: 'r', at }), answer: { isActive: false, activeReleaseId: null } },
 }
 
@@ -487,6 +525,14 @@ beforeAll(async () => {
     await store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' })
     await store.addNotices(tx, { about: 'approval', id: 'approval' }, 'asked', [PERSON], at)
     await store.addAccessKey(tx, { id: 'key-of-sales', name: 'n', hash: 'hash', start: 'nxa_', role: 'operator', by: 'p', at, endsAt: new Date('2027-01-01') })
+    await store.addAccessKey(tx, { id: WORKER_KEY, name: 'w', hash: 'hash-w', start: 'nxa_', role: 'worker', worker: { connection: 'prices', functions: ['computeTax'] }, by: 'p', at, endsAt: new Date('2027-01-01') })
+    await store.noteWorker(tx, { keyId: WORKER_KEY, name: 'w', connection: 'prices', functions: [TAX], at })
+    for (const id of ['open-call', 'given-call', 'begun-call', 'ended-call']) await store.askWorkers(tx, callOf(runId, id), TIMES)
+    await store.askWorkers(tx, callOf(runId, 'wanted-call'), null)
+    for (const id of ['given-call', 'begun-call', 'ended-call']) await store.giveCall(tx, id, { ticket: 'ticket', keyId: WORKER_KEY, worker: 'w', at })
+    for (const id of ['begun-call', 'ended-call']) await store.hearOfCall(tx, id, at)
+    await store.awaitSignal(tx, 'ended-call')
+    await store.endCall(tx, { id: 'ended-call', ticket: 'ticket' }, WORKER_KEY, { at, seal: () => SEALED })
     return (await store.getRun(tx, runId))!.caseId
   })
   // one whose record is gone, and what is left of it still has to go
@@ -533,7 +579,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null where id = 'finance'`
-      for (const table of ['studio_days', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['worker_calls', 'workers', 'studio_days', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -552,7 +598,7 @@ describe('no function reaches a row of another area', () => {
       expect((await store.findAttempt(tx, 'book-refund', 'key of sales'))?.id).toBe(ids.attemptId)
       expect(await store.listAttempts(tx, { list: 'loud' })).toHaveLength(1)
       expect((await store.getCounter(tx, 'counter of sales'))?.reserved).toBe('5')
-      const lists = [store.listRunEvents(tx, ids.runId), store.listAreaEvents(tx), store.listConnections(tx), store.listObservations(tx, ids.runId), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS)]
+      const lists = [store.listRunEvents(tx, ids.runId), store.listAreaEvents(tx), store.listConnections(tx), store.listObservations(tx, ids.runId), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS)]
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
       expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx)].map((list) => list.length)).toEqual([2, 1])
       expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(2)
@@ -579,6 +625,16 @@ describe('no function reaches a row of another area', () => {
       expect(await store.deleteAccessOfGone(tx)).toEqual([{ connection: 'service-desk', personId: GONE }])
       expect((await store.takeNotices(tx, at, at, new Date('2030-01-01')))?.notices).toHaveLength(1)
       expect((await store.listSecrets(tx)).map((x) => x.name)).toEqual(['desk-key', 'free-key'])
+      expect(await store.listWorkers(tx, { since: at, now: at })).toMatchObject([{ name: 'w', functions: [TAX] }])
+      expect(await store.workerKeyHolds(tx, WORKER_KEY, at)).toBe(true)
+      expect((await store.listWaiting(tx, 'waiting', { connection: 'prices', functions: [TAX], now: at, after: null, limit: 10 })).map(({ id }) => id)).toEqual(['open-call'])
+      expect(await store.listWaitingFor(tx)).toMatchObject([{ name: 'computeTax', count: 2 }])
+      expect([await store.inputOfCall(tx, 'open-call'), await store.endOfCall(tx, 'ended-call'), await store.runToTell(tx, 'ended-call')]).toMatchObject([SEALED, { state: 'done', output: SEALED }, ids.runId])
+      expect([await store.holdCall(tx, TICKET, WORKER_KEY, at), await store.functionOfCall(tx, TICKET)]).toMatchObject([{ id: 'begun-call', isNew: false }, { name: 'computeTax' }])
+      expect(await store.endCall(tx, TICKET, WORKER_KEY, { at, error: NOBODY })).toEqual({ isNew: true })
+      expect([await store.takeCallBack(tx, { id: 'given-call', ticket: 'ticket' }), await store.awaitSignal(tx, 'given-call'), await store.inviteRun(tx, 'wanted-call', at)]).toEqual([true, true, true])
+      expect(await store.takeUnanswered(tx, new Date('2030-01-01'), at)).toMatchObject([{ name: 'computeTax', runs: 1 }])
+      expect(await store.withdrawCall(tx, 'open-call', { at, error: NOBODY, alsoBegun: true })).toBe(true)
     })
   })
 

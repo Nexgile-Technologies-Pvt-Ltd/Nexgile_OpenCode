@@ -21,6 +21,7 @@ import { studioRoutes } from './studio.ts'
 import { telemetryRoutes } from './telemetry.ts'
 import { toolRoutes } from './tools.ts'
 import { troubleRoutes } from './troubles.ts'
+import { workerRoutes } from './worker.ts'
 
 export const ROUTES: readonly Route[] = [
   ...healthRoutes,
@@ -44,4 +45,5 @@ export const ROUTES: readonly Route[] = [
   ...decisionRoutes,
   ...inboxRoutes,
   ...telemetryRoutes,
+  ...workerRoutes,
 ]

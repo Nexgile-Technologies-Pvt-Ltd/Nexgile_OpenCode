@@ -21,6 +21,8 @@ export type Who =
   | { kind: 'roles'; roles: readonly Role[]; people?: true }
   /** Any role in the area, also one that only a package names, such as `finance-lead`. The route itself looks who of them may do what. `people`: an access key may not. */
   | { kind: 'any_role'; people?: true }
+  /** Only the access key of an action worker, which can do nothing else (ADK-4). It says itself for which area it is. */
+  | { kind: 'worker' }
 
 export interface RouteContext<Params = Record<string, string>, Query = unknown, Body = unknown> {
   runtime: Runtime

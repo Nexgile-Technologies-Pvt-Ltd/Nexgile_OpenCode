@@ -329,7 +329,11 @@ export interface ApiRoutes {
         id: string
         name: string
         start: string
-        role: "builder" | "approver" | "operator" | "auditor" | "administrator"
+        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker"
+        worker: {
+          connection: string
+          functions: Array<string>
+        } | null
         createdBy: string
         createdByName: string | null
         createdAt: string
@@ -340,7 +344,7 @@ export interface ApiRoutes {
       more: boolean
     }
   }
-  /** Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. */
+  /** Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. */
   'access_keys.create': {
     params: {
       area: string
@@ -348,7 +352,11 @@ export interface ApiRoutes {
     query: undefined
     body: {
       name: string
-      role: "builder" | "operator" | "auditor" | "administrator"
+      role: "builder" | "operator" | "auditor" | "administrator" | "worker"
+      worker?: {
+        connection: string
+        functions: Array<string>
+      }
       endsAt: string
     }
     answer: {
@@ -2602,6 +2610,100 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** An action worker asks for work. The answer comes as soon as there is some, and at the latest after `waitSeconds`. */
+  'worker.next': {
+    params: undefined
+    query: undefined
+    body: {
+      worker: string
+      connection: string
+      functions: Array<{
+        name: string
+        version: string
+        kind: "read" | "action"
+        input?: Record<string, unknown>
+        output?: Record<string, unknown>
+      }>
+      waitSeconds: number
+    }
+    answer: {
+      call: {
+        ticket: string
+        function: string
+        version: string
+        kind: "read" | "action"
+        input: unknown
+        secrets: Record<string, string>
+        key: string
+        attempt: number
+        timeoutSeconds: number
+        run: string
+        step: string
+      } | null
+    }
+  }
+  /** The worker asks whether it may begin, once before the function begins, and says every 10 seconds that it still runs. */
+  'worker.alive': {
+    params: {
+      ticket: string
+    }
+    query: undefined
+    body: Record<string, never>
+    answer: {
+      goOn: boolean
+      why?: "canceled" | "too_late" | "unknown"
+    }
+  }
+  /** The worker gives what the function gave, or why it failed. The same once more changes nothing. */
+  'worker.result': {
+    params: {
+      ticket: string
+    }
+    query: undefined
+    body: {
+      output?: unknown
+      error?: {
+        code: string
+        message: string
+        again?: boolean
+        nothingHappened?: boolean
+      }
+    }
+    answer: {
+      taken: boolean
+      why?: "canceled" | "too_late" | "unknown"
+    }
+  }
+  /** The action workers of the area that are there, what they offer, and what waits for a worker. */
+  'workers.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      workers: Array<{
+        name: string
+        connection: string
+        key: string
+        functions: Array<{
+          name: string
+          version: string
+          kind: "read" | "action"
+        }>
+        firstAt: string
+        seenAt: string
+      }>
+      waiting: Array<{
+        connection: string
+        function: string
+        version: string
+        kind: "read" | "action"
+        count: number
+        since: string
+      }>
+    }
+  }
 }
 
 export type RouteId = keyof ApiRoutes
@@ -2686,4 +2788,8 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'telemetry.content': { method: 'GET', path: '/api/v1/areas/{area}/telemetry/content', roles: ['operator', 'auditor', 'administrator'] },
   'telemetry.show_content': { method: 'PUT', path: '/api/v1/areas/{area}/telemetry/content', roles: ['administrator'] },
   'telemetry.hide_content': { method: 'DELETE', path: '/api/v1/areas/{area}/telemetry/content', roles: ['administrator'] },
+  'worker.next': { method: 'POST', path: '/api/v1/worker/next', roles: null },
+  'worker.alive': { method: 'POST', path: '/api/v1/worker/calls/{ticket}/alive', roles: null },
+  'worker.result': { method: 'POST', path: '/api/v1/worker/calls/{ticket}/result', roles: null },
+  'workers.list': { method: 'GET', path: '/api/v1/areas/{area}/workers', roles: ['operator', 'administrator', 'auditor', 'builder'] },
 }

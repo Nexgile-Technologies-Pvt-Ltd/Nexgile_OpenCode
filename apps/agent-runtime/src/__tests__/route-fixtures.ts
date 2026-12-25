@@ -15,10 +15,11 @@ import { recordedRun } from './recorded-run.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
 import { ordersIn } from './orders.ts'
 import { failedTestRun } from './test-runs.ts'
+import { OFFERED, WORKER_CONNECTION } from './worker-calls.ts'
 
 export interface RouteFixture {
-  /** Roles in the area; or any role there, also one that a package names; or everybody who is signed in; or anyone. */
-  who: readonly Role[] | 'any_role' | 'signed_in' | 'anyone'
+  /** Roles in the area; or any role there, also one that a package names; or everybody who is signed in; or anyone; or only the key of an action worker. */
+  who: readonly Role[] | 'any_role' | 'signed_in' | 'anyone' | 'worker'
   /** False: an access key may not, whatever its role. */
   keys?: false
   status: number
@@ -215,6 +216,11 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'questions.get': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}` }) },
   'questions.answer': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}/answer`, body: { answer: { address: 'new' } } }) },
   'questions.add_file': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}/files?field=letter&name=letter.txt&type=text/plain`, body: new Blob(['Dear all'], { type: 'application/octet-stream' }) }) },
+  'worker.next': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/next', body: { worker: 'w-1', connection: WORKER_CONNECTION, functions: [OFFERED], waitSeconds: 0 } }) },
+  // a worker whose ticket nobody knows hears so in the answer: it goes on with its work
+  'worker.alive': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/alive', body: {} }) },
+  'worker.result': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/result', body: { output: { tax: '1.00' } } }) },
+  'workers.list': { who: ['operator', 'administrator', 'auditor', 'builder'], status: 200, request: at('/api/v1/areas/finance/workers') },
   'unknown_results.list': { who: ['operator', 'auditor'], keys: false, status: 200, request: at('/api/v1/areas/finance/unknown-results') },
   'unknown_results.get': { who: ['operator', 'auditor'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/unknown-results/${await unknownResult(program)}` }) },
   'unknown_results.answer': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/unknown-results/${await unknownResult(program)}/answer`, body: { saw: 'happened', where: 'the list of refunds', words: 'It is there.' } }) },

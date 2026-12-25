@@ -2,7 +2,7 @@
 
 An action worker is a program of yours that runs your own functions: a price formula, a call to an old library. It runs on your machines, under your accounts, and asks the [Runtime](runtime.md) for work. The Runtime never calls it.
 
-> **Not there yet:** the Runtime's side is being built in ADK-4 (#1418). Until then, `bun packages/adk/src/worker/__tests__/play.ts` in a clone of this repository plays the Runtime for a worker.
+> **Not there yet:** the Runtime has all of this page, and no step of a package calls a function yet: that is the last part of ADK-4 (#1418). Until then, `bun packages/adk/src/worker/__tests__/play.ts` in a clone of this repository plays a Runtime that has work.
 
 For TypeScript there is a library: [workers.md](workers.md). This page is for everybody who writes a worker in another language. It is complete: nothing else has to be read, and a [whole worker](#a-whole-worker) at the end has less than 50 lines.
 
@@ -11,7 +11,7 @@ For TypeScript there is a library: [workers.md](workers.md). This page is for ev
 | | |
 | --- | --- |
 | The address of the Runtime | Such as `https://tools.example.com/agents`. All paths of this page are below it |
-| An access key of the role `worker` | An administrator of the area makes it, with the list of the functions that it may offer. It begins with `nxr_` |
+| An access key of the role `worker` | An administrator of the area [makes it](workers.md#let-it-in), with the list of the functions that it may offer. It begins with `nxr_` |
 | The name of a connection | An area has connections, and one of the kind `worker` holds a group of functions. The key names it too |
 
 A worker opens connections to the Runtime and listens nowhere, so its network needs only HTTPS out. A key belongs to one area, so nothing has to name the area.

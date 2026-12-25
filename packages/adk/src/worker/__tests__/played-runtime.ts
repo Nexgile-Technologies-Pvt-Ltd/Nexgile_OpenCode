@@ -24,6 +24,7 @@ export interface NewCall {
 
 export interface PlayedCall {
   id: string
+  run: string
   function: string
   version: string
   kind: 'read' | 'action'
@@ -74,10 +75,28 @@ interface Offer {
 const MOST_BYTES = 10_000_000
 const over = (state: PlayedCall['state']): boolean => !['waiting', 'given', 'begun'].includes(state)
 
-export class PlayedRuntime {
-  readonly key = PLAYED_KEY
-  readonly calls = new Map<string, PlayedCall>()
+/** What the tests of a worker need of a Runtime: this one, or the real one behind a door that can be shut (apps/agent-runtime). */
+export interface RuntimeOfTests {
+  readonly address: string
+  readonly key: string
+  /** Gives a call only to a worker whose shapes fit to it, as the real one does. The played one gives it, and the worker has to look itself. */
+  readonly looksAtShapes: boolean
+  mode: Mode
+  readonly calls: ReadonlyMap<string, PlayedCall>
   /** Everything that came, for a test that looks at it. */
+  readonly requests: ReadonlyArray<{ path: string; body: any; mode: Mode }>
+  add(call: NewCall): PlayedCall
+  /** Nobody waits for its result any longer. */
+  cancel(id: string): void
+  /** The call, as soon as `holds`. Without one: as soon as it is over. A call that nobody waits for may be older than the truth. */
+  when(id: string, holds?: (call: PlayedCall) => boolean, withinMs?: number): Promise<PlayedCall>
+  close(): Promise<void>
+}
+
+export class PlayedRuntime implements RuntimeOfTests {
+  readonly key = PLAYED_KEY
+  readonly looksAtShapes = false
+  readonly calls = new Map<string, PlayedCall>()
   readonly requests: Array<{ path: string; body: any; mode: Mode }> = []
   mode: Mode = 'good'
   private readonly polls = new Set<Poll>()
@@ -114,7 +133,7 @@ export class PlayedRuntime {
   // --- What a workflow would do -----------------------------------------------------------------------------------------------
 
   add({ function: name, version = '1', kind = 'read', input = {}, timeoutSeconds = 60, secrets = {} }: NewCall): PlayedCall {
-    const call: PlayedCall = { id: randomBytes(8).toString('hex'), function: name, version, kind, input, timeoutSeconds, secrets, key: randomBytes(16).toString('hex'), state: 'waiting', ticket: null, givenTo: [], begun: 0, beats: 0 }
+    const call: PlayedCall = { id: randomBytes(8).toString('hex'), run: 'run-1', function: name, version, kind, input, timeoutSeconds, secrets, key: randomBytes(16).toString('hex'), state: 'waiting', ticket: null, givenTo: [], begun: 0, beats: 0 }
     this.calls.set(call.id, call)
     this.give()
     return call
@@ -124,7 +143,6 @@ export class PlayedRuntime {
     this.end(this.calls.get(id)!, 'canceled')
   }
 
-  /** The call, as soon as `holds`. Without one: as soon as it is over. */
   async when(id: string, holds: (call: PlayedCall) => boolean = (call) => over(call.state), withinMs = 60_000): Promise<PlayedCall> {
     const call = this.calls.get(id)!
     return new Promise((resolve, reject) => {
@@ -264,7 +282,7 @@ export class PlayedRuntime {
             this.mode = 'good'
             return void response.destroy()
           }
-          send(200, { call: call && { ticket: call.ticket, function: call.function, version: call.version, kind: call.kind, input: call.input, secrets: call.secrets, key: call.key, attempt: call.givenTo.length, timeoutSeconds: call.timeoutSeconds, run: 'run-1', step: `step-${call.id}`, somethingNew: { of: 'a newer Runtime' } } })
+          send(200, { call: call && { ticket: call.ticket, function: call.function, version: call.version, kind: call.kind, input: call.input, secrets: call.secrets, key: call.key, attempt: call.givenTo.length, timeoutSeconds: call.timeoutSeconds, run: call.run, step: `step-${call.id}`, somethingNew: { of: 'a newer Runtime' } } })
         },
       }
       const timer = setTimeout(() => {

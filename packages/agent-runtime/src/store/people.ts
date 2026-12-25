@@ -1,8 +1,11 @@
 /** Who may do what in an area, and the keys of programs (RTM-9). People and their sign-ins are of the whole Runtime: `admin.ts`. */
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import type { WorkerGrant } from './workers.ts'
 
 export const ROLES = ['builder', 'approver', 'operator', 'auditor', 'administrator'] as const
 export type Role = (typeof ROLES)[number]
+/** What an access key can be. A worker (ADK-4) is no person, and its key can do nothing else. */
+export type KeyRole = Role | 'worker'
 /** `group`: the settings give the role to a group of the sign-in service. `hand`: an administrator gave it. */
 export type RoleSource = 'group' | 'hand'
 
@@ -77,7 +80,9 @@ export interface AccessKeyRow {
   name: string
   /** The first characters of the key, to know it again. */
   start: string
-  role: Role
+  role: KeyRole
+  /** Only for the role `worker`. */
+  worker: WorkerGrant | null
   createdBy: string
   /** Null when this person is not known here. */
   createdByName: string | null
@@ -88,25 +93,29 @@ export interface AccessKeyRow {
   revokedBy: string | null
 }
 
+type RawKey = Omit<AccessKeyRow, 'worker'> & { worker: string | null }
+const toKey = (row: RawKey): AccessKeyRow => ({ ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant) })
+
 /** Keeps a new key by its hash. The key itself is never written. */
-export async function addAccessKey(tx: AreaTx, key: { id: string; name: string; hash: string; start: string; role: Role; by: string; at: Date; endsAt: Date }): Promise<void> {
+export async function addAccessKey(tx: AreaTx, key: { id: string; name: string; hash: string; start: string; role: KeyRole; worker?: WorkerGrant | null; by: string; at: Date; endsAt: Date }): Promise<void> {
   await sqlOf(tx)`
-    insert into access_keys (area_id, id, name, key_hash, key_start, role, created_by, created_at, ends_at)
-    values (${tx.area}, ${key.id}, ${key.name}, ${key.hash}, ${key.start}, ${key.role}, ${key.by}, ${key.at}, ${key.endsAt})`
+    insert into access_keys (area_id, id, name, key_hash, key_start, role, worker, created_by, created_at, ends_at)
+    values (${tx.area}, ${key.id}, ${key.name}, ${key.hash}, ${key.start}, ${key.role}, ${key.worker ? JSON.stringify(key.worker) : null}::text::jsonb, ${key.by}, ${key.at}, ${key.endsAt})`
 }
 
 /** The newest first, those that ended too. At most 1,000. */
 export async function listAccessKeys(tx: AreaTx, limit?: number): Promise<AccessKeyRow[]> {
-  return all(await sqlOf(tx)<AccessKeyRow>`
-    select k.id, k.name, k.key_start as start, k.role, k.created_by as "createdBy", p.name as "createdByName", k.created_at as "createdAt", k.ends_at as "endsAt", k.last_used_at as "lastUsedAt", k.revoked_at as "revokedAt", k.revoked_by as "revokedBy"
-    from access_keys k left join people p on p.id = k.created_by where k.area_id = ${tx.area} order by k.created_at desc, k.id desc limit ${pageSize(limit, 1000, 1000)}`)
+  return all(await sqlOf(tx)<RawKey>`
+    select k.id, k.name, k.key_start as start, k.role, k.worker::text as worker, k.created_by as "createdBy", p.name as "createdByName", k.created_at as "createdAt", k.ends_at as "endsAt", k.last_used_at as "lastUsedAt", k.revoked_at as "revokedAt", k.revoked_by as "revokedBy"
+    from access_keys k left join people p on p.id = k.created_by where k.area_id = ${tx.area} order by k.created_at desc, k.id desc limit ${pageSize(limit, 1000, 1000)}`).map(toKey)
 }
 
 /** Ends a key at once. Null: there is no such key, or it was revoked before. */
 export async function revokeAccessKey(tx: AreaTx, keyId: string, end: { by: string; at: Date }): Promise<AccessKeyRow | null> {
-  return one(
-    await sqlOf(tx)<AccessKeyRow>`
+  const row = one(
+    await sqlOf(tx)<RawKey>`
       update access_keys set revoked_at = ${end.at}, revoked_by = ${end.by} where area_id = ${tx.area} and id = ${keyId} and revoked_at is null
-      returning id, name, key_start as start, role, created_by as "createdBy", (select p.name from people p where p.id = created_by) as "createdByName", created_at as "createdAt", ends_at as "endsAt", last_used_at as "lastUsedAt", revoked_at as "revokedAt", revoked_by as "revokedBy"`,
+      returning id, name, key_start as start, role, worker::text as worker, created_by as "createdBy", (select p.name from people p where p.id = created_by) as "createdByName", created_at as "createdAt", ends_at as "endsAt", last_used_at as "lastUsedAt", revoked_at as "revokedAt", revoked_by as "revokedBy"`,
   )
+  return row && toKey(row)
 }

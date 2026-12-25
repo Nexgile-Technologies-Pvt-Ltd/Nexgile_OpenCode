@@ -1,0 +1,178 @@
+/**
+ * The three requests of an action worker (ADK-4), as docs/agents/worker-protocol.md describes them, and what operators see of the workers.
+ * Everything in that page holds for programs in other languages: a change here is a change there, and only adds.
+ */
+import { ObjectDataSchema } from '@nexgile/agent-spec/schema'
+import { type JsonObject } from '@nexgile/agent-runtime/contracts'
+import { listWaitingFor, type OfferedFunction } from '@nexgile/agent-runtime/store'
+import { type SaidEnd, WorkerRefused } from '@nexgile/agent-runtime/workers'
+import { z } from 'zod'
+import { type Caller, type KeyCaller } from '../http/caller.ts'
+import { HttpError } from '../http/errors.ts'
+import { Id, Name, Time } from '../http/fields.ts'
+import { route } from '../http/routes.ts'
+
+const MOST_FUNCTIONS = 200
+const LONGEST_WAIT_S = 25
+/** The largest result. A larger one gets 413, and the worker sends an error in its place. */
+const MOST_RESULT_BYTES = 10_000_000
+const MOST_MESSAGE = 2_000
+/** Deeper than any value of a package can be. */
+const MOST_LEVELS = 200
+
+const FunctionName = z.string().min(1).max(200).regex(/^\P{Cc}*$/u, 'has signs in it that nobody can see')
+const Kind = z.enum(['read', 'action'])
+/** Checked by the schema of the package format; the description of the API says only that it is an object. */
+const Shape = z.record(z.string(), z.unknown()).superRefine((value, ctx) => {
+  const checked = ObjectDataSchema.safeParse(value)
+  if (!checked.success) for (const issue of checked.error.issues.slice(0, 5)) ctx.addIssue({ code: 'custom', path: issue.path as (string | number)[], message: issue.message })
+})
+const Offered = z.strictObject({ name: FunctionName, version: FunctionName, kind: Kind, input: Shape.optional(), output: Shape.optional() })
+
+const Ask = z.strictObject({
+  worker: Name.max(100),
+  connection: z.string().regex(/^[a-z][a-z0-9-]{0,62}$/, 'is not the name of a connection'),
+  functions: z
+    .array(Offered)
+    .min(1)
+    .max(MOST_FUNCTIONS)
+    .superRefine((functions, ctx) => {
+      const seen = new Set<string>()
+      for (const [index, { name, version }] of functions.entries()) {
+        const one = JSON.stringify([name, version])
+        if (seen.has(one)) ctx.addIssue({ code: 'custom', path: [index], message: `"${name}" stands here twice with the version "${version}"` })
+        seen.add(one)
+      }
+    }),
+  waitSeconds: z.number().min(0).max(LONGEST_WAIT_S),
+})
+
+const Call = z.object({
+  ticket: z.string(),
+  function: z.string(),
+  version: z.string(),
+  kind: Kind,
+  input: z.unknown(),
+  secrets: z.record(z.string(), z.string()),
+  key: z.string(),
+  attempt: z.int(),
+  timeoutSeconds: z.number(),
+  run: Id,
+  step: z.string(),
+})
+
+const Result = z
+  .strictObject({
+    output: z.unknown().optional(),
+    error: z
+      .strictObject({
+        code: z.string().regex(/^[a-z0-9_]{1,60}$/, 'is a short word of small letters, digits and "_"'),
+        message: z.string().refine((text) => Array.from(text).length <= MOST_MESSAGE, `has more than ${MOST_MESSAGE} characters`),
+        again: z.boolean().optional(),
+        nothingHappened: z.boolean().optional(),
+      })
+      .optional(),
+  })
+  .refine((value) => Object.hasOwn(value, 'output') !== (value.error !== undefined), 'has either "output" or "error"')
+
+const Why = z.enum(['canceled', 'too_late', 'unknown'])
+const TicketPath = z.object({ ticket: z.string().min(1).max(200) })
+
+const keyOf = (caller: Caller): KeyCaller => caller as KeyCaller
+
+/** Without the sign 0 and half characters, which the database does not take. */
+const words = (text: string): string => text.replaceAll('\0', '\uFFFD').toWellFormed()
+
+/** Whether a value is no deeper than this, without calling itself: the value comes from outside. */
+function isFlat(value: unknown): boolean {
+  let level: unknown[] = [value]
+  for (let depth = 0; level.length > 0; depth++) {
+    if (depth > MOST_LEVELS) return false
+    level = level.flatMap((one) => (typeof one === 'object' && one !== null ? Object.values(one) : []))
+  }
+  return true
+}
+
+function endOf({ output, error }: z.output<typeof Result>): SaidEnd {
+  if (error) return { error: { code: error.code, message: words(error.message), again: error.again ?? true, nothingHappened: error.nothingHappened ?? false } }
+  // that it happened is not lost with an answer that nobody can use
+  return { output: isFlat(output) ? (output as JsonObject) : null }
+}
+
+/** The worker cannot go on with this key. */
+function refused(error: unknown): never {
+  if (error instanceof WorkerRefused) throw new HttpError(error.code === 'key_ended' ? 'not_signed_in' : 'forbidden', error.message)
+  throw error
+}
+
+export const workerRoutes = [
+  route({
+    id: 'worker.next',
+    method: 'POST',
+    path: '/api/v1/worker/next',
+    who: { kind: 'worker' },
+    summary: 'An action worker asks for work. The answer comes as soon as there is some, and at the latest after `waitSeconds`.',
+    body: Ask,
+    // two hundred functions with their shapes
+    maxBody: 4_000_000,
+    answer: z.object({ call: Call.nullable() }),
+    handle: async ({ runtime, request, caller, body }) => {
+      const { id, area, worker } = keyOf(caller)
+      const { connection, functions, waitSeconds } = body
+      if (worker?.connection !== connection) throw new HttpError('forbidden', `This access key is for the connection "${worker?.connection}", and not for "${connection}".`)
+      const other = functions.find(({ name }) => !worker.functions.includes(name))
+      if (other) throw new HttpError('forbidden', `This access key may not offer the function "${other.name}". An administrator makes one that names it.`)
+      // else the worker would ask again at once
+      if (runtime.stopping) throw new HttpError('unavailable', 'This Runtime ends. Ask again in a moment.', { headers: { 'retry-after': '1' } })
+      const given = await runtime.workers.next({ id, area }, { worker: body.worker, connection, functions: functions as OfferedFunction[], waitMs: waitSeconds * 1_000 }, request.signal).catch(refused)
+      if (!given) return { call: null }
+      const { name, timeoutMs, runId, ...call } = given
+      return { call: { ...call, function: name, timeoutSeconds: timeoutMs / 1_000, run: runId } }
+    },
+  }),
+  route({
+    id: 'worker.alive',
+    method: 'POST',
+    path: '/api/v1/worker/calls/:ticket/alive',
+    who: { kind: 'worker' },
+    summary: 'The worker asks whether it may begin, once before the function begins, and says every 10 seconds that it still runs.',
+    params: TicketPath,
+    body: z.strictObject({}),
+    answer: z.object({ goOn: z.boolean(), why: Why.optional() }),
+    handle: async ({ runtime, caller, params }) => {
+      const why = await runtime.workers.alive(keyOf(caller), params.ticket)
+      return why === null ? { goOn: true } : { goOn: false, why }
+    },
+  }),
+  route({
+    id: 'worker.result',
+    method: 'POST',
+    path: '/api/v1/worker/calls/:ticket/result',
+    who: { kind: 'worker' },
+    summary: 'The worker gives what the function gave, or why it failed. The same once more changes nothing.',
+    params: TicketPath,
+    body: Result,
+    maxBody: MOST_RESULT_BYTES,
+    answer: z.object({ taken: z.boolean(), why: Why.optional() }),
+    handle: async ({ runtime, caller, params, body }) => {
+      const why = await runtime.workers.result(keyOf(caller), params.ticket, endOf(body))
+      return why === null ? { taken: true } : { taken: false, why }
+    },
+  }),
+  route({
+    id: 'workers.list',
+    method: 'GET',
+    path: '/api/v1/areas/:area/workers',
+    who: { kind: 'roles', roles: ['operator', 'administrator', 'auditor', 'builder'] },
+    summary: 'The action workers of the area that are there, what they offer, and what waits for a worker.',
+    answer: z.object({
+      workers: z.array(z.object({ name: z.string(), connection: z.string(), key: Id, functions: z.array(z.object({ name: z.string(), version: z.string(), kind: Kind })), firstAt: Time, seenAt: Time })),
+      waiting: z.array(z.object({ connection: z.string(), function: z.string(), version: z.string(), kind: Kind, count: z.int(), since: Time })),
+    }),
+    handle: async ({ runtime, area }) => {
+      const workers = await runtime.workers.here(area)
+      const waiting = await runtime.store.inArea(area, (tx) => listWaitingFor(tx))
+      return { workers: workers.map(({ keyId, ...one }) => ({ ...one, key: keyId })), waiting: waiting.map(({ name, ...one }) => ({ ...one, function: name })) }
+    },
+  }),
+]

@@ -1,12 +1,12 @@
 /**
  * What every worker has to do, whatever language it is written in: each rule of docs/agents/worker-protocol.md, looked at from outside
- * against a program that plays the Runtime. The worker offers the functions of `probe.ts` for the connection `probe`.
+ * against a program that plays the Runtime, or against the real one (apps/agent-runtime/src/__tests__/workers.shared.integration.ts). The worker offers the functions of `probe.ts` for the connection `probe`.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PLAYED_KEY, PlayedRuntime, type Mode, type NewCall, type Times } from './played-runtime.ts'
+import { PlayedRuntime, type Mode, type NewCall, type RuntimeOfTests, type Times } from './played-runtime.ts'
 
 export interface StartedWorker {
   pid: number
@@ -37,20 +37,25 @@ export function started(command: string[], env: Record<string, string>): Started
 
 const SECOND = 1_000
 
-export function workerTests(language: string, start: StartWorker, { hasWrongClock = true }: { hasWrongClock?: boolean } = {}): void {
+export interface WorkerTestOptions {
+  hasWrongClock?: boolean
+  runtime?: (times: Partial<Times>) => Promise<RuntimeOfTests>
+}
+
+export function workerTests(language: string, start: StartWorker, { hasWrongClock = true, runtime = (times) => PlayedRuntime.start({ times }) }: WorkerTestOptions = {}): void {
   const folder = mkdtempSync(join(tmpdir(), 'worker-'))
   let files = 0
   afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
   const begin = async (env: Record<string, string> = {}, times: Partial<Times> = {}, mode: Mode = 'good') => {
-    const played = await PlayedRuntime.start({ times })
+    const played = await runtime(times)
     played.mode = mode
     const file = join(folder, `noted-${files++}`)
     writeFileSync(file, '')
     const workers: StartedWorker[] = []
     /** One more worker of the same kind, for the same Runtime. */
     const another = (): StartedWorker => {
-      const worker = start({ NEXGILE_RUNTIME: played.address, NEXGILE_ACCESS_KEY: PLAYED_KEY, PROBE_FILE: file, ...env })
+      const worker = start({ NEXGILE_RUNTIME: played.address, NEXGILE_ACCESS_KEY: played.key, PROBE_FILE: file, ...env })
       workers.push(worker)
       return worker
     }
@@ -94,10 +99,15 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
       })
 
       test('runs the version that the call names', async () => {
-        const { ask } = await same()
+        const { ask, played } = await same()
         expect(await ask({ function: 'add', version: '2', input: { a: 2, b: 3, c: 4 } })).toMatchObject({ state: 'done', output: { sum: 9 } })
         // the first version does not know "c", and nothing of it runs
-        expect(await ask({ function: 'add', version: '1', input: { a: 2, b: 3, c: 4 } })).toMatchObject({ state: 'failed', error: { code: 'wrong_input', again: false, nothingHappened: true, message: expect.stringContaining('"c"') } })
+        const wrong = played.add({ function: 'add', version: '1', input: { a: 2, b: 3, c: 4 } })
+        if (played.looksAtShapes) {
+          await Bun.sleep(1_000)
+          return expect(wrong.givenTo).toEqual([])
+        }
+        expect(await played.when(wrong.id)).toMatchObject({ state: 'failed', error: { code: 'wrong_input', again: false, nothingHappened: true, message: expect.stringContaining('"c"') } })
       })
 
       test('loses no letter and no digit on the way', async () => {
@@ -109,7 +119,7 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
       test('gives the function the key against repeats and where the call comes from', async () => {
         const { ask } = await same()
         const call = await ask({ function: 'about' })
-        expect(call).toMatchObject({ state: 'done', output: { key: call.key, attempt: 1, run: 'run-1', step: `step-${call.id}` } })
+        expect(call).toMatchObject({ state: 'done', output: { key: call.key, attempt: 1, run: call.run, step: `step-${call.id}` } })
       })
 
       test('an error of a function is told with its words, also when it is no error at all', async () => {
@@ -152,7 +162,7 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
       })
 
       test('a function sees its own secrets alone, and the log and the errors have none', async () => {
-        const { ask, worker } = await same()
+        const { ask, worker, played } = await same()
         const [first, second] = ['S3cret-"of"-the-first', 'S3cret of the second/+?']
         const calls = await Promise.all([ask({ function: 'careless', input: { fails: false }, secrets: { first } }), ask({ function: 'careless', input: { fails: false }, secrets: { second } }), ask({ function: 'careless', input: { fails: false } })])
         expect(calls.map((call) => call.output)).toEqual([{ names: 'first' }, { names: 'second' }, { names: '' }])
@@ -160,7 +170,7 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
         expect(failed.error!.message).toMatch(/^The library refused (?!.*S3cret)/)
         expect(worker.output()).toContain('the secrets are')
         expect(worker.output()).not.toContain('S3cret')
-        expect(worker.output()).not.toContain(PLAYED_KEY)
+        expect(worker.output()).not.toContain(played.key)
       })
 
       test('a function whose time is over is told so, also when it does not listen, and the worker goes on', async () => {
@@ -238,12 +248,12 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
       alone('ends itself and its functions when its key is taken back, and says why', async ({ played, worker, noted }) => {
         const call = played.add({ function: 'waits', input: { seconds: 600 } })
         await until(() => noted().length === 1)
-        expect(call.state).toBe('begun')
+        await played.when(call.id, (one) => one.state === 'begun')
         played.mode = 'revoked'
         expect(await worker.exited).toBeGreaterThan(0)
         expect(noted()).toEqual(['waits began', 'waits was ended'])
         expect(worker.output()).toContain('This access key is not known here, or it has ended.')
-        expect(worker.output()).not.toContain(PLAYED_KEY)
+        expect(worker.output()).not.toContain(played.key)
       }, { seconds: 60 })
 
       alone('says that an address knows nothing of workers, and does not ask for ever', async ({ played, worker }) => {
@@ -259,7 +269,7 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
           await Bun.sleep(500)
           const late = played.add({ function: 'add', input: { a: 1, b: 1 } })
           await worker.exited
-          expect(call.state).toBe('done')
+          expect(await played.when(call.id, undefined, 1_000)).toMatchObject({ state: 'done' })
           expect(late.begun).toBe(0)
         })
       }

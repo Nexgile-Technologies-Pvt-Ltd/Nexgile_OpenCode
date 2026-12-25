@@ -60,6 +60,6 @@ describe('the description of the API', () => {
     expect(Object.keys(give.responses)).toEqual(['204', '400', '401', '403', '404', '500', '503'])
     const create = api.paths['/api/v1/areas/{area}/access-keys']!.post
     expect(create.requestBody.content['application/json'].schema).toMatchObject({ required: ['name', 'role', 'endsAt'], additionalProperties: false })
-    expect(create.requestBody.content['application/json'].schema.properties.role.enum).toEqual(['builder', 'operator', 'auditor', 'administrator'])
+    expect(create.requestBody.content['application/json'].schema.properties.role.enum).toEqual(['builder', 'operator', 'auditor', 'administrator', 'worker'])
   })
 })
