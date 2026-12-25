@@ -151,9 +151,12 @@ export class StudioClient {
     return this.behind
   }
 
-  /** Asks what is new. With `ask.wait`, the answer comes when there is something, or after 25 seconds. */
+  /**
+   * Asks what is new. With `ask.wait`, the answer comes when there is something, or after 25 seconds. How wrong the clock is stands in it as
+   * it is known when it goes out, because this very question can be the one that finds out.
+   */
   async ask(ask: StudioLinkAsk, signal?: AbortSignal): Promise<StudioLinkNews> {
-    const bytes = await this.signed('POST', '/ask', { body: JSON.stringify(ask), most: MOST.news, timeoutMs: ask.wait ? STUDIO_LINK_LIMITS.waitMs + WAIT_MORE_MS : TIMEOUT_MS, ...(signal && { signal }) })
+    const bytes = await this.signed('POST', '/ask', { body: () => JSON.stringify({ ...ask, clockBehindMs: this.behind } satisfies StudioLinkAsk), most: MOST.news, timeoutMs: ask.wait ? STUDIO_LINK_LIMITS.waitMs + WAIT_MORE_MS : TIMEOUT_MS, ...(signal && { signal }) })
     const news = StudioLinkNews.safeParse(json(bytes))
     if (!news.success) throw new StudioAway('not_studio')
     return news.data
@@ -177,15 +180,16 @@ export class StudioClient {
     await this.signed('POST', `/orders/${orderId}/answer`, { body: JSON.stringify(answer), timeoutMs: FILE_TIMEOUT_MS, ...(signal && { signal }) })
   }
 
-  private async signed(method: 'GET' | 'POST', path: string, sending: Sending): Promise<Uint8Array> {
+  private async signed(method: 'GET' | 'POST', path: string, { body: made, ...rest }: Omit<Sending, 'body'> & { body?: string | (() => string) }): Promise<Uint8Array> {
     const { clock, runtimeId } = this.options
     const H = STUDIO_LINK_HEADERS
     for (let again = false; ; again = true) {
       const at = clock.now().getTime()
-      const signed = { method, path: `${LINK}${path}`, time: String(at + this.behind), nonce: randomBytes(16).toString('base64url'), digest: createHash('sha256').update(sending.body ?? '').digest('hex') }
+      const body = typeof made === 'function' ? made() : made
+      const signed = { method, path: `${LINK}${path}`, time: String(at + this.behind), nonce: randomBytes(16).toString('base64url'), digest: createHash('sha256').update(body ?? '').digest('hex') }
       const { status, bytes, refusal } = await send(this.options, method, signed.path, {
         [H.id]: runtimeId, [H.time]: signed.time, [H.nonce]: signed.nonce, [H.digest]: signed.digest, [H.signature]: sign(null, Buffer.from(studioLinkSignedText(signed)), this.key).toString('base64url'),
-      }, sending)
+      }, { ...rest, ...(body !== undefined && { body }) })
       if (status >= 200 && status < 300) return bytes
       const details = Array.isArray(refusal.details) ? undefined : refusal.details
       if (!again && refusal.code === 'unauthenticated') {

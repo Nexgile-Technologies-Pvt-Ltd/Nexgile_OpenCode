@@ -1,0 +1,33 @@
+/**
+ * Gives a process another clock: `bun --preload moved-clock.ts main.ts run`. The file that MOVED_CLOCK names holds by how many milliseconds
+ * it is wrong, and may be changed while the process runs. What waits for a minute or longer waits by this clock, so that a test can let a day
+ * go by. Shorter waits, such as those for an answer, last as long as they say.
+ */
+import { readFileSync } from 'node:fs'
+
+const file = process.env.MOVED_CLOCK!
+let by = 0
+const read = () => {
+  by = Number(readFileSync(file, 'utf8')) || 0
+}
+read()
+setInterval(read, 50).unref()
+
+const True = Date
+const now = () => True.now() + by
+globalThis.Date = new Proxy(True, {
+  construct: (target, given, as) => Reflect.construct(target, given.length === 0 ? [now()] : given, as === globalThis.Date ? target : as),
+  get: (target, name) => (name === 'now' ? now : Reflect.get(target, name)),
+}) as DateConstructor
+
+const { setTimeout: later } = globalThis
+globalThis.setTimeout = ((what: (...args: unknown[]) => void, ms = 0, ...args: unknown[]) => {
+  if (ms < 60_000) return later(what, ms, ...args)
+  const due = now() + ms
+  const timer = setInterval(() => {
+    if (now() < due) return
+    clearInterval(timer)
+    what(...args)
+  }, 100)
+  return timer
+}) as typeof setTimeout

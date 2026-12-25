@@ -102,8 +102,8 @@ async function pair({ code: written, by }: Extract<StudioCommand, { what: 'pair'
 }
 
 const REFUSED: Record<string, string> = {
-  runtime_unknown: 'Studio does not know this Runtime any more: its key was taken back, or it was removed. Make a new code in Studio, then: studio pair',
-  signature_invalid: 'Studio has another key for this Runtime: another program was paired in its place. Make a new code in Studio, then: studio pair',
+  runtime_unknown: 'Studio does not know this Runtime any more: its key was taken back, or it was removed. Make a new code in Studio, then: studio pair --code <code>',
+  signature_invalid: 'Studio has another key for this Runtime: another program was paired in its place. Make a new code in Studio, then: studio pair --code <code>',
   studio_off: 'Studio is turned off for this organisation at the moment. The Runtime asks again every five minutes.',
 }
 
@@ -119,6 +119,6 @@ async function status(settings: Settings, store: Store, output: Output): Promise
   output.out(link.heardAt ? `Studio answered last on ${link.heardAt.toISOString()}.` : 'Studio has not answered a signed request yet. Does the Runtime run?')
   if (waiting > 0) output.out(`Not told yet: ${waiting === 1000 ? '1,000 or more lines' : waiting === 1 ? '1 line' : `${waiting} lines`} of daily numbers.`)
   if (link.clockBehindMs !== 0) output.out(`${clockWords(link.clockBehindMs)} Put it right.`)
-  if (link.refused) output.err(`${REFUSED[link.refused] ?? `Studio refuses this Runtime (${link.refused}).`} Agents work on without it.`)
+  if (link.refused) output.err(`Agents work on, but ${REFUSED[link.refused] ?? `Studio refuses this Runtime (${link.refused}).`}`)
   return link.refused ? 1 : 0
 }

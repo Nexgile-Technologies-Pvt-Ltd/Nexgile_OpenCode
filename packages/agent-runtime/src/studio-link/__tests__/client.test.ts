@@ -34,6 +34,8 @@ test('a clock that is 10 minutes wrong: the request goes again with the time of 
   studio.aheadMs = 10 * MINUTE
   await client.ask(ASK)
   expect([client.clockBehindMs, studio.seen.length]).toEqual([10 * MINUTE, 3])
+  // the question that found it out says so, because it can stay open for a while
+  expect(studio.seen.slice(1).map(({ body }) => JSON.parse(body).clockBehindMs)).toEqual([0, 10 * MINUTE])
   await client.ask(ASK)
   expect(studio.seen.length).toBe(4)
   // the clock is right again, as right as two clocks are: the time that was put on top is wrong now

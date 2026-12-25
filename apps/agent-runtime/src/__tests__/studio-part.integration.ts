@@ -124,7 +124,7 @@ test('a key that Studio took back: the status and every area say what to do, and
   for (const id of studio.keys.keys()) studio.takeKeyBack(id)
   await until('the log says it', () => isSaid('studio_refused'))
   await until('every area says it', async () => (await program.runtime.store.inArea('sales', (tx) => listTroubles(tx))).some(({ code }) => code === 'studio.refused'))
-  expect(await run('status')).toMatchObject({ code: 1, err: 'Studio does not know this Runtime any more: its key was taken back, or it was removed. Make a new code in Studio, then: studio pair Agents work on without it.' })
+  expect(await run('status')).toMatchObject({ code: 1, err: 'Agents work on, but Studio does not know this Runtime any more: its key was taken back, or it was removed. Make a new code in Studio, then: studio pair --code <code>' })
   expect(await ready(program)).toBe(true)
   t.lines.length = 0
   expect(await run(`pair --code ${newCode()}`)).toMatchObject({ code: 0 })

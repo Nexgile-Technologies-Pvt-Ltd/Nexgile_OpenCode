@@ -1,0 +1,479 @@
+/**
+ * STU-12 with the real program: `apps/agent-runtime` runs in processes of its own, behind the proxy of a made-up company that opens TLS, and
+ * speaks with platform-api over a real port. Its runs go through the real engine and gateway, to a made-up finance system.
+ *
+ * It works a day with Studio, and a day without. Everything that arrives here from it is kept and searched for what must not leave the
+ * company. Run by `bun run test:platform studio/runtimes/__tests__/real` with TEST_DATABASE_URL; it needs openssl.
+ */
+import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { copyFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { refundFiles, testRelease } from '@nexgile/agent-runtime/releases/testing'
+import { openStore, sha256, type Store } from '@nexgile/agent-runtime/store'
+import { verifyRelease } from '@nexgile/agent-spec/release'
+import type { StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
+import { StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
+import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/http/__tests__/company.ts'
+import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
+import { addPerson, call, type TestCaller } from '../../../../../agent-runtime/src/__tests__/callers.ts'
+import { createInstallation, RELEASE_KEY, type TestInstallation } from '../../../../../agent-runtime/src/__tests__/test-program.ts'
+import { until } from '../../../../../agent-runtime/src/__tests__/test-runs.ts'
+import { objectsOf } from '../../../../../agent-runtime/src/objects-part.ts'
+import type { Program } from '../../../../../agent-runtime/src/program.ts'
+import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { createCapturingLogger } from '../../../observability/logger.ts'
+import { StudioLinkService } from '../link-service.ts'
+import { releasesChanged } from '../releases.ts'
+
+setDefaultTimeout(180_000)
+
+const HOST = 'studio.example.test'
+const LOGIN = 'runtime:made-up-proxy-word'
+const MAIN = resolve(import.meta.dir, '../../../../../agent-runtime/src/main.ts')
+const CLOCK = resolve(import.meta.dir, '../../../../../agent-runtime/src/__tests__/moved-clock.ts')
+const MINUTE = 60_000
+const DAY = 86_400_000
+
+/** The systems of the company itself are reached without its proxy, so all that the proxy sees is for Studio. */
+const settingsText = (proxy: string, business: string, signIn: string) => `address: https://agents.nordstern.test
+listen: 127.0.0.1:0
+database:
+  url: { env: DB_URL }
+  ownerUrl: { env: DB_OWNER_URL }
+objects:
+  folder: ./objects
+encryptionKeys:
+  - { id: key-1, key: { env: ENCRYPTION_KEY } }
+signIn:
+  issuer: ${signIn}
+  clientId: agents
+  clientSecret: { env: CLIENT_SECRET }
+mail:
+  folder: ./mail
+network:
+  proxy: ${proxy}
+  proxyLogin: { env: PROXY_LOGIN }
+  noProxy: [127.0.0.1]
+  certificates: [./company-ca.pem]
+studio:
+  address: https://${HOST}
+releases:
+  keys:
+    - { name: Test, publicKey: { file: ./release-key.pem } }
+areas:
+  finance:
+    name: Finanzbuchhaltung Nordstern
+    timeZone: Europe/Berlin
+    connections:
+      ledgerly:
+        kind: http
+        settings: { url: ${business}/ledgerly, sign_in: { header: X-Api-Key } }
+        secret: { env: LEDGERLY_KEY }
+    roles:
+      administrator: { people: [administrator@nordstern.test] }
+  sandbox:
+    name: Spielwiese Nordstern
+    timeZone: Europe/Berlin
+    forTests: true
+    roles:
+      administrator: { people: [administrator@nordstern.test] }
+`
+
+/** The example, without its model: a person answers a question, and a refund above 500 euros needs the yes of another person. */
+const WORKFLOW = `id: refund
+title: Refund a customer
+time_zone: Europe/Berlin
+case: { key: "\${input.letter}" }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, minLength: 1, maxLength: 40 }
+    amount: { type: string, format: decimal, currency: EUR }
+    letter: { type: string, maxLength: 20000 }
+  required: [invoiceId, amount, letter]
+steps:
+  - id: ask
+    title: Is it true?
+    kind: ask
+    to: role:finance-lead
+    question: "Is this true? \${input.letter}"
+    form:
+      - { id: note, label: What do you know?, kind: text, required: true, max_length: 200 }
+    deadline: 10d
+    stand_in: role:finance-head
+  - id: book
+    title: Book the refund
+    kind: action
+    action: book-refund
+    with: { invoiceId: "\${input.invoiceId}", amount: "\${input.amount}", currency: EUR }
+    on_failure: stop
+  - { id: booked, title: Booked, kind: end, result: booked }
+deadline: 20d
+`
+const POLICY = 'permit (\n  principal == Workflow::"refund",\n  action == Action::"book-refund",\n  resource\n);\n'
+const TEST = 'id: small\ntitle: A small refund\nworkflow: refund\ninput: { invoiceId: INV-1, amount: "10.00", letter: Broken. }\nanswers:\n  - { step: ask, by: role:finance-lead, value: { note: Yes. } }\nmust: true\nexpect: { result: booked }\n'
+
+async function release(version: string): Promise<{ archive: Uint8Array; listed: StudioLinkRelease }> {
+  const files = new Map([...refundFiles()].filter(([path]) => /^(agent-package|connections|ontology|policies)/.test(path)))
+  const text = (path: string) => new TextDecoder().decode(files.get(path))
+  for (const path of files.keys()) if (path.startsWith('ontology/')) files.set(path, new TextEncoder().encode(text(path).replace('from: 2027-01-01', 'from: 2026-01-01')))
+  for (const [path, content] of [['workflows/refund.yaml', WORKFLOW], ['tests/small.yaml', TEST], ['policies/refund.cedar', POLICY]] as const) files.set(path, new TextEncoder().encode(content))
+  // as the made-up finance system wants it
+  const [action, look] = ['ontology/actions/book-refund.yaml', 'ontology/reads/get-refund.yaml']
+  files.set(action, new TextEncoder().encode(text(action).replace('  required: [invoiceId, amount]', '    currency: { type: string, enum: [EUR] }\n  required: [invoiceId, amount, currency]').replaceAll('refundId', 'id').replace("== 'booked'", "== 'paid'")))
+  files.set(look, new TextEncoder().encode(text(look).replace('path: /refunds', 'path: "/invoices/{invoiceId}"').replace('[none, booked]', '[open, paid, cancelled]')))
+  const archive = await testRelease(RELEASE_KEY, { files, version })
+  const read = await verifyRelease(archive, { keys: [RELEASE_KEY.trust] })
+  if (!read.ok) throw new Error(read.message)
+  return { archive, listed: { package: read.statement.name, version, digest: read.statement.digest, file: { digest: sha256(archive), bytes: archive.length }, state: 'published' } }
+}
+
+// ── Studio ───────────────────────────────────────────────────────────────────
+
+let w: OrgsWorld
+let c: TwoOrgContext
+let app: WorldApp
+let link: StudioLinkService
+let company: Company
+let server: ReturnType<typeof Bun.serve> | null = null
+/** Every request that arrived, with all that was in it. */
+const arrived: Array<{ path: string; text: string }> = []
+let releases: Array<{ archive: Uint8Array; listed: StudioLinkRelease }> = []
+
+function openStudio(): void {
+  server = Bun.serve({
+    port: 0, hostname: '127.0.0.1', idleTimeout: 0, tls: company.server,
+    async fetch(request) {
+      const { pathname, search } = new URL(request.url)
+      const body = request.method === 'GET' ? '' : await request.text()
+      arrived.push({ path: pathname, text: `${request.method} ${pathname}${search}\n${[...request.headers].map(([name, value]) => `${name}: ${value}`).join('\n')}\n\n${body}` })
+      return await app.fetch(`https://${HOST}${pathname}${search}`, { method: request.method, headers: request.headers, signal: request.signal, ...(body && { body }) })
+    },
+  })
+  company.leadTo(server.port!)
+}
+/** Nobody answers any more, and what is open is cut. */
+async function closeStudio(): Promise<void> {
+  await server?.stop(true)
+  server = null
+  company.leadTo(1)
+}
+async function publish(next: typeof releases): Promise<void> {
+  releases = next
+  await w.t.db.withOrg(c.orgA.id, (tx) => releasesChanged(tx))
+}
+const page = async (rest = '', who: Person = c.members.A.viewer) => {
+  const { status, body } = await w.call(who, 'GET', `/api/v1/orgs/${c.orgA.id}/studio/runtimes${rest}`)
+  expect([rest, status]).toEqual([rest, 200])
+  return body
+}
+/** A person may read 600 pages in a minute. */
+async function untilShown(what: string, holds: () => Promise<boolean>, withinMs = 40_000): Promise<void> {
+  const end = performance.now() + withinMs
+  while (!(await holds())) {
+    if (performance.now() > end) throw new Error(`Studio does not show it: ${what}`)
+    await Bun.sleep(250)
+  }
+}
+const admin = (method: string, rest: string, body?: unknown) => w.call(c.members.A.admin, method, `/api/v1/orgs/${c.orgA.id}/studio/runtimes${rest}`, body)
+
+// ── The Runtime ──────────────────────────────────────────────────────────────
+
+let t: TestInstallation
+let store: Store
+let signInService: ReturnType<typeof Bun.serve>
+let business: Awaited<ReturnType<typeof startFakeBusiness>>
+let settingsFile = ''
+let clockFile = ''
+let environment: Record<string, string>
+const children: Array<ReturnType<typeof Bun.spawn>> = []
+
+const bun = (...args: string[]) => Bun.spawn([process.execPath, '--preload', CLOCK, MAIN, ...args, '--settings', settingsFile], { env: environment, stdout: 'pipe', stderr: 'pipe' })
+async function command(...args: string[]) {
+  const child = bun(...args)
+  const [code, out, err] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+  return { code, out: out.trim(), err: err.trim() }
+}
+interface Running {
+  /** For the helpers of the Runtime's own tests, which need its address and its store. */
+  program: Program
+  log: Array<{ event: string; [field: string]: unknown }>
+  stop(signal?: 'SIGTERM' | 'SIGKILL'): Promise<number>
+}
+async function startRuntime(): Promise<Running> {
+  const child = bun('run')
+  children.push(child)
+  const log: Running['log'] = []
+  const errors = new Response(child.stderr).text()
+  void (async () => {
+    let rest = ''
+    for await (const bytes of child.stdout) {
+      const lines = (rest + new TextDecoder().decode(bytes)).split('\n')
+      rest = lines.pop()!
+      log.push(...lines.filter(Boolean).map((line) => JSON.parse(line)))
+    }
+  })()
+  let ended = false
+  void child.exited.then(() => { ended = true })
+  await until('the Runtime listens', () => ended || log.some(({ event }) => event === 'listening'), 40_000)
+  if (ended) throw new Error(`the Runtime ended: ${await errors}`)
+  const { port } = log.find(({ event }) => event === 'listening') as unknown as { port: number }
+  const runtime = { store, settings: t.settings(() => settings), clock: { now: () => new Date(w.clock.now) } }
+  return {
+    program: { url: `http://127.0.0.1:${port}`, runtime } as unknown as Program,
+    log,
+    async stop(signal = 'SIGTERM') {
+      child.kill(signal)
+      return await child.exited
+    },
+  }
+}
+/** The clock of the Runtime's server is so much ahead of Studio's. */
+const setApart = (ms: number) => writeFileSync(clockFile, String(w.clock.now - Date.now() + ms))
+/** The clocks of both go on by so much. */
+function pass(ms: number): void {
+  w.clock.now += ms
+  setApart(0)
+}
+/** A Runtime with its code, made by an admin in Studio. */
+async function makeRuntime(name: string) {
+  const { runtime: { id }, pairing: { code } } = StudioRuntimeMade.parse((await admin('POST', '', { name })).body)
+  return { id, code, shown: async () => StudioRuntime.parse(await page(`/${id}`)) }
+}
+const pairWith = (code: string) => command('studio', 'pair', '--code', code, '--by', 'Ottilie Verwalterin')
+
+let settings = ''
+beforeAll(async () => {
+  if (!hasOpenssl) return
+  company = (await openCompany({ names: [HOST], login: LOGIN }))!
+  w = await orgsWorld()
+  let moved = 0
+  Object.defineProperty(w.clock, 'now', { get: () => Date.now() + moved, set: (at: number) => { moved = Math.round(at - Date.now()) } })
+  c = await twoOrgs(w, 'real')
+  link = new StudioLinkService({
+    db: w.t.db, auditSink: w.deps.auditSink, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
+    releases: { list: async (tx) => (tx.orgId === c.orgA.id ? releases.map(({ listed }) => listed) : []), file: async (_tx, digest) => releases.find(({ listed }) => listed.digest === digest)?.archive ?? null },
+    encryptForOrg: (tx, ctx, plain) => w.deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => w.deps.keys.decryptForOrg(tx, ctx, value),
+  })
+  app = w.app({ deps: { studioLink: link } })
+  openStudio()
+
+  business = await startFakeBusiness({ port: 0 })
+  signInService = Bun.serve({
+    port: 0, hostname: '127.0.0.1', tls: company.server,
+    fetch: ({ url }) => {
+      const { origin } = new URL(url)
+      return Response.json({ issuer: origin, authorization_endpoint: `${origin}/authorize`, token_endpoint: `${origin}/token`, jwks_uri: `${origin}/keys` })
+    },
+  })
+  settings = settingsText(company.address, business.url, `https://127.0.0.1:${signInService.port}`)
+  t = await createInstallation(() => settings)
+  settingsFile = join(t.folder, 'runtime.yaml')
+  clockFile = join(t.folder, 'clock')
+  writeFileSync(settingsFile, settings)
+  writeFileSync(clockFile, '0')
+  copyFileSync(join(company.dir, 'ca.pem'), join(t.folder, 'company-ca.pem'))
+  // nothing of this machine's own environment, whose proxy would be another way out
+  Object.assign(t.env, { PROXY_LOGIN: LOGIN, LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk })
+  environment = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', ...(process.env.SystemRoot && { SystemRoot: process.env.SystemRoot }), ...t.env, MOVED_CLOCK: clockFile }
+  expect(await command('migrate')).toMatchObject({ code: 0 })
+  const read = t.settings()
+  store = await openStore({ url: read.database.url, objects: objectsOf(read, { network: globalThis, env: {}, now: () => new Date() }).values, connections: 2 })
+}, 180_000)
+afterAll(async () => {
+  for (const child of children) child.kill('SIGKILL')
+  await Promise.all(children.map((child) => child.exited))
+  await store?.close()
+  await t?.drop()
+  await business?.stop()
+  await signInService?.stop(true)
+  await server?.stop(true)
+  await link?.close()
+  company?.close()
+  await w?.close()
+}, 60_000)
+
+test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approvals and stops work, the numbers are complete, and no word of the work left', async () => {
+  const { id, code, shown } = await makeRuntime('Nordstern')
+  const first = await startRuntime()
+  expect((await shown()).state).toBe('waiting')
+  expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+  await untilShown('Studio hears of the areas', async () => (await shown()).areas.length === 2)
+  expect(await shown()).toMatchObject({ state: 'connected', clockBehindMs: null, takes: ['releases'], health: { ready: true, parts: [], troubles: [] }, areas: [{ id: 'finance', isTest: false, active: [] }, { id: 'sandbox', isTest: true }] })
+
+  // ── a release of Studio is installed and activated by people of the Runtime
+  const week = { endsAt: new Date(w.clock.now + 8 * DAY) }
+  const operator = await addPerson(first.program, 'Olga Personenname', { finance: ['operator', 'auditor'] }, week)
+  const lead = await addPerson(first.program, 'Lena Personenname', { finance: ['finance-lead'] }, week)
+  const administrator = await addPerson(first.program, 'Adele Personenname', { finance: ['administrator'] }, week)
+  let there = first
+  const ask = async (who: TestCaller, method: string, path: string, body?: unknown) => await call(there.program, who, method, `/api/v1/areas/finance${path}`, body)
+  const [one, two] = [await release('1.0.0'), await release('1.1.0')]
+  await publish([one])
+  await until('the Runtime has the list', async () => (await ask(operator, 'GET', '/studio/releases')).body.releases.length === 1)
+  const installed = await ask(operator, 'POST', `/studio/releases/${one.listed.digest}/install`)
+  expect([installed.status, installed.body.error]).toEqual([201, undefined])
+  const identity = await ask(administrator, 'PUT', '/identities/workflow/refund/refund', { sponsor: lead.id, until: new Date(w.clock.now + 90 * DAY).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' } })
+  expect([identity.status, identity.body.error]).toEqual([200, undefined])
+  const active = await ask(operator, 'POST', `/releases/${installed.body.release.id}/activate`, { reason: 'Geprüft von Olga' })
+  expect([active.status, active.body.error]).toEqual([200, undefined])
+
+  // ── work
+  let letters = 0
+  const start = async (invoiceId: string, amount: string) => {
+    const answer = await ask(operator, 'POST', '/workflows/refund/runs', { input: { invoiceId, amount, letter: `Der Kunde Hans Kundenname schreibt Brief ${++letters}` } })
+    return answer
+  }
+  const started = async (invoiceId: string, amount: string): Promise<string> => {
+    const { status, body } = await start(invoiceId, amount)
+    expect([status, body.error]).toEqual([201, undefined])
+    return body.runId
+  }
+  const run = async (runId: string) => (await ask(operator, 'GET', `/runs/${runId}`)).body
+  /** Whether it is so; an error when the run ended otherwise. */
+  const isIn = async (runId: string, state: string): Promise<boolean> => {
+    const { state: now, error } = await run(runId)
+    if (now !== state && ['done', 'failed', 'canceled'].includes(now)) throw new Error(`the run is ${now}: ${JSON.stringify(error)}`)
+    return now === state
+  }
+  const isOver = (runId: string, state: string) => until(`${runId} is ${state}`, () => isIn(runId, state))
+  const waiting = async (runId: string, kind: 'question' | 'approval') => {
+    let found: string | undefined
+    await until(`${runId} asks a person`, async () => {
+      if (!(await isIn(runId, 'waiting'))) return false
+      found = (await ask(lead, 'GET', `/inbox?kind=${kind}`)).body.entries.find((entry: { run: string }) => entry.run === runId)?.id
+      return found !== undefined
+    })
+    return found!
+  }
+  const answers = async (runId: string) => {
+    const { status, body } = await ask(lead, 'POST', `/questions/${await waiting(runId, 'question')}/answer`, { answer: { note: 'Ja, das ist wahr, sagt Lena' } })
+    expect([status, body.outcome]).toEqual([200, 'taken'])
+  }
+  const says = async (runId: string, answer: 'yes' | 'no') => {
+    const { status, body } = await ask(lead, 'POST', `/approvals/${await waiting(runId, 'approval')}/decide`, { answer, reason: 'Begründung mit Kontonummer 4711' })
+    expect([status, body.outcome]).toEqual([200, 'taken'])
+  }
+  const small = await started('inv-1001', '100.00')
+  await answers(small)
+  await isOver(small, 'done')
+  const large = await started('inv-1002', '700.00')
+  await answers(large)
+  await says(large, 'yes')
+  await isOver(large, 'done')
+  const refused = await started('inv-1002', '800.00')
+  await answers(refused)
+  await says(refused, 'no')
+  await isOver(refused, 'failed')
+  const overNight = await started('inv-1010', '20.00')
+  const question = await waiting(overNight, 'question')
+
+  const numbers = async () => StudioRuntimeNumbers.parse(await page(`/${id}/numbers`))
+  const [day] = [new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(w.clock.now)]
+  const zero = { started: 0, done: 0, failed: 0, canceled: 0, overdue: 0, costUsd: '0' }
+  // the numbers are told every five minutes
+  pass(6 * MINUTE)
+  await untilShown('the first day is told', async () => (await numbers()).days[0]?.started === 4)
+  expect((await numbers()).days).toEqual([{ day, ...zero, started: 4, done: 2, failed: 1 }])
+  await untilShown('the page says what is active', async () => (await shown()).areas[0]!.active.length === 1)
+  expect((await shown()).areas[0]).toMatchObject({ open: 1, active: [{ package: 'refund', version: '1.0.0', digest: one.listed.digest }] })
+
+  // ── a day without Studio, on which it also takes the release back and brings out another one
+  await closeStudio()
+  await until('the Runtime notices', () => first.log.some(({ event }) => event === 'studio_away'))
+  releases = [{ ...one, listed: { ...one.listed, state: 'taken_back' } }, two]
+  pass(DAY)
+  const second = await startRuntime()
+  there = second
+  expect(await (await fetch(`${second.program.url}/health/ready`)).json()).toMatchObject({ ready: true })
+  expect((await ask(lead, 'POST', `/questions/${question}/answer`, { answer: { note: 'Heute sagt Lena ja' } })).body.outcome).toBe('taken')
+  await isOver(overNight, 'done')
+  const without = await started('inv-1002', '600.00')
+  await answers(without)
+  await says(without, 'yes')
+  await isOver(without, 'done')
+  // one of the two programs is gone without a word, and the other one goes on
+  expect(await first.stop('SIGKILL')).not.toBe(0)
+  const stopped = await started('inv-1010', '30.00')
+  await waiting(stopped, 'question')
+  const stop = await ask(operator, 'POST', '/stops', { covers: 'workflow', id: 'refund', form: 'end', reason: 'Gestoppt wegen Hans Kundenname' })
+  expect([stop.status, stop.body.error]).toEqual([201, undefined])
+  await isOver(stopped, 'canceled')
+  await isOver(await started('inv-1010', '1.00'), 'canceled')
+  expect((await ask(operator, 'DELETE', `/stops/${stop.body.stop.stopId}`, { reason: 'Hans hat angerufen' })).status).toBe(204)
+  const last = await started('inv-1010', '40.00')
+  await answers(last)
+  await isOver(last, 'done')
+  expect(arrived.filter(({ path }) => path.endsWith('/pair'))).toHaveLength(1)
+  expect((await shown()).state).toBe('silent')
+  pass(6 * MINUTE)
+  await until('the numbers wait', async () => (await command('studio', 'status')).out.includes('Not told yet: 1 line of daily numbers.'))
+
+  // ── the line is back
+  openStudio()
+  pass(6 * MINUTE)
+  await untilShown('Studio hears of it again', async () => (await shown()).state === 'connected')
+  const next = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(w.clock.now)
+  await untilShown('the day without Studio is told', async () => (await numbers()).days[0]?.day === next && (await numbers()).days[0]!.done === 3)
+  expect((await numbers()).days).toEqual([{ day: next, ...zero, started: 4, done: 3, canceled: 2 }, { day, ...zero, started: 4, done: 2, failed: 1 }])
+  expect((await numbers()).packages).toEqual([{ area: 'finance', package: 'refund', ...zero, started: 8, done: 5, failed: 1, canceled: 2 }])
+  // what was taken back meanwhile starts nothing new
+  await untilShown('the release is retired', async () => (await shown()).areas[0]!.active.length === 0)
+  expect((await start('inv-1010', '2.00')).status).toBeGreaterThanOrEqual(400)
+  expect((await shown()).health!.troubles).toContainEqual({ code: 'release.taken_back', count: 1 })
+
+  // ── what left the company
+  expect([...new Set(company.asked.map(({ host, allowed }) => `${host} ${allowed}`))]).toEqual([`${HOST}:443 true`])
+  const all = arrived.map(({ text }) => text).join('\n')
+  expect(new Set(arrived.map(({ path }) => path.replace(/[0-9a-f]{64}$/, '…')))).toEqual(new Set(['pair', 'ask', 'numbers', 'releases/…'].map((name) => `/api/v1/studio-link/${name}`)))
+  const secrets = Object.entries(environment).filter(([name]) => /KEY|LOGIN|URL/.test(name)).flatMap(([, value]) => [value, encodeURIComponent(value), Buffer.from(value).toString('base64')])
+  const words = ['Hans', 'Kundenname', 'Brief', 'inv-10', 'INV-', '4711', 'Begründung', 'Lena', 'Olga', 'Personenname', 'Ottilie', 'nordstern.test', 'Finanzbuchhaltung', 'Spielwiese', 'Refund a customer', 'Geprüft', 'Gestoppt', '700.00', '600.00', 'finance-lead', business.url, t.folder, operator.id, lead.id, small, large]
+  for (const word of [...words, ...secrets]) expect([word, all.includes(word)]).toEqual([word, false])
+  if (process.env.KEEP_BYTES) writeFileSync(process.env.KEEP_BYTES, all)
+  expect(await second.stop()).toBe(0)
+})
+
+test.skipIf(!hasOpenssl)('a clock that is ten minutes wrong, a key that was taken back, a new code, and an organisation that is deleted: each is said in both places, and the Runtime works on', async () => {
+  await command('studio', 'leave')
+  const { id, code, shown } = await makeRuntime('Südkreuz')
+  setApart(10 * MINUTE)
+  const { program, stop } = await startRuntime()
+  const isReady = async () => expect(await (await fetch(`${program.url}/health/ready`)).json()).toMatchObject({ ready: true })
+  const status = () => command('studio', 'status')
+  expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+  await untilShown('the clock is ahead', async () => (await shown()).clockBehindMs !== null)
+  expect(Math.round((await shown()).clockBehindMs! / MINUTE)).toBe(-10)
+  expect((await shown()).state).toBe('connected')
+  expect(await status()).toMatchObject({ code: 0, out: expect.stringContaining('The clock of this server is 10 minutes ahead of the clock of Studio. Put it right.') })
+  setApart(-10 * MINUTE)
+  // the question that is open ends with every new list
+  await publish([await release('2.0.0')])
+  await untilShown('the clock is behind', async () => Math.round((await shown()).clockBehindMs! / MINUTE) === 10)
+  setApart(0)
+  await publish([await release('2.0.1')])
+  await untilShown('the clock is right', async () => (await shown()).clockBehindMs === null)
+  // here it stands with the answer, which can take 25 seconds
+  await until('the Runtime says so too', async () => !(await status()).out.includes('clock'), 40_000)
+  await isReady()
+
+  // ── the key is taken back, and a new code connects the same Runtime again
+  expect((await admin('POST', `/${id}/take-back`)).body).toMatchObject({ state: 'taken_back' })
+  await until('the Runtime hears of it', async () => (await status()).code === 1)
+  expect((await status()).err).toBe('Agents work on, but Studio does not know this Runtime any more: its key was taken back, or it was removed. Make a new code in Studio, then: studio pair --code <code>')
+  await isReady()
+  expect(await pairWith((await admin('POST', `/${id}/code`)).body.code)).toMatchObject({ code: 0, err: '' })
+  await untilShown('it is connected again', async () => (await shown()).state === 'connected')
+  expect(await status()).toMatchObject({ code: 0, err: '' })
+
+  // ── the organisation is gone
+  await w.t.admin`update organizations set deleted_at = now() where id = ${c.orgA.id}`
+  try {
+    await until('the Runtime hears of it', async () => (await status()).code === 1, 40_000)
+    await isReady()
+  } finally {
+    await w.t.admin`update organizations set deleted_at = null where id = ${c.orgA.id}`
+  }
+  expect(await stop()).toBe(0)
+})

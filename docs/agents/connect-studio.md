@@ -141,6 +141,10 @@ run `studio leave` in the copy.
   `STUDIO_LINK_VERSION`, and Studio gives no order to a Runtime that is too old for it. `messages-1.json` beside the tests holds the messages
   of the first programs. The schemas have to read them for ever.
 
+- **Tests.** `runtimes.integration.ts` has a made-up Runtime and every refusal. `real-runtime.integration.ts` starts real programs behind the
+  proxy of a made-up company, lets them work a day with Studio and a day without it, and searches every byte that arrived for the words of
+  the work. It needs `openssl`.
+
 ```sh
 TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres bun run test:platform studio/runtimes
 ```

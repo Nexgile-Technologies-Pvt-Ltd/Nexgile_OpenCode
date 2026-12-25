@@ -1,6 +1,6 @@
 /**
  * STU-12 on PostgreSQL through platform-api: how people connect a Runtime with Studio, what a Runtime says and hears, and what is refused.
- * The Runtime is made up (made-up-runtime.ts); `apps/agent-runtime` has the test with the real program.
+ * The Runtime is made up (made-up-runtime.ts); real-runtime.integration.ts has the tests with the real program.
  * Run by `bun run test:platform studio/runtimes` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -8,6 +8,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { unpackPackage } from '@nexgile/agent-spec/release'
 import { STUDIO_LINK_LIMITS, type StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
 import { ORG_ROLES, ROUTES, STUDIO_LINK_ROUTES, STUDIO_RUNTIME_LIMITS as L, STUDIO_RUNTIME_ROUTES, StudioRuntime, StudioRuntimeList, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
+import first from '../../../../../../packages/agent-spec/src/studio-link/__tests__/messages-1.json'
 import { orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
@@ -629,6 +630,27 @@ describe('organisations', () => {
       await link.close()
     }
   })
+})
+
+test('a Runtime that nobody brought up to date: what the first programs sent is taken as it was, and shown', async () => {
+  const { runtime, pairing } = await made('Plant of the first version')
+  const program = new MadeUpRuntime(w, w.clock)
+  expect((await program.pair(pairing.code, { ...first.pair, code: pairing.code, publicKey: program.publicKey }, '10.3.0.2')).status).toBe(200)
+  const asked = await program.send('POST', '/ask', JSON.stringify({ ...first.ask, wait: false }))
+  // it had an order that is not known here, and may drop it
+  expect([asked.status, asked.body]).toEqual([200, { orders: [], stopped: first.ask.busy, releases: null }])
+  expect(await shown(runtime.id)).toMatchObject({ state: 'connected', version: first.ask.version, takes: first.ask.takes, health: first.ask.health, areas: first.ask.areas })
+  const [line] = first.numbers.days
+  expect((await program.send('POST', '/numbers', JSON.stringify({ days: [{ ...line, day: today() }] }))).status).toBe(200)
+  const told = StudioRuntimeNumbers.parse((await w.call(c.members.A.viewer, 'GET', at(runtime.id, '/numbers'))).body)
+  expect(told.packages).toEqual([{ area: 'finance', package: 'refunds', started: 12, done: 9, failed: 1, canceled: 0, overdue: 0, costUsd: '1.75' }])
+  for (const answer of first.answers) {
+    const orderId = await order(program)
+    expect((await program.news()).orders.map(({ id }) => id)).toEqual([orderId])
+    expect((await program.send('POST', `/orders/${orderId}/answer`, JSON.stringify(answer))).status).toBe(200)
+    const state = (await stateOf(orderId)).order.state
+    expect(state).toBe('failed' in answer ? 'failed' : 'done')
+  }
 })
 
 test('a question with nothing new stays open, and ends when the process stops', async () => {
