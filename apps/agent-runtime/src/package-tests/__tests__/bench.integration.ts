@@ -144,7 +144,7 @@ steps:
     expect(saysOf(report)).toEqual([
       ['right', 'passed', null, []],
       ['wrong', 'failed', null, [
-        `book-refund with {"reason":"${IBAN}"} was done not once, and the test expects once. No attempt is in the ledger`, 'book-refund was done, and the test does not name it',
+        `book-refund with {"reason":"${IBAN}"} was not done, and the test expects it once. No attempt is in the ledger`, 'book-refund was done, and the test does not name it',
         `The output: \${output.iban} == '${IBAN}' is not true`,
       ]],
     ])

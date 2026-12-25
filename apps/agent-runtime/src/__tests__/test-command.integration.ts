@@ -118,7 +118,7 @@ describe('what an agent says does not count', () => {
     expect(jsonOf(result).results[0].failures.map(({ message }: { message: string }) => message)).toEqual([
       'get-invoice: decimal(${output.refunded}) == 120 is not true',
       'list-refunds: len(${output.items}) == 1 is not true',
-      'book-refund with {"invoiceId":"inv-1","amount":"120.00","reason":"broken"} was done not once, and the test expects once. No attempt is in the ledger',
+      'book-refund with {"invoiceId":"inv-1","amount":"120.00","reason":"broken"} was not done, and the test expects it once. No attempt is in the ledger',
     ])
     await nothingIsLeft(folder)
   }, 60_000)

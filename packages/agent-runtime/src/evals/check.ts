@@ -112,7 +112,9 @@ export async function checkSystems(checked: CheckedTest, room: Pick<Room, 'read'
 const isMeant = ({ action, with: input }: NonNullable<Expected['actions']>[number], attempt: AttemptFact): boolean =>
   action === attempt.action && Object.entries(input ?? {}).every(([field, value]) => Object.hasOwn(attempt.input, field) && canonicalJson(attempt.input[field]!) === canonicalJson(value))
 
-const times = (count: number): string => (count === 0 ? 'not once' : count === 1 ? 'once' : `${count} times`)
+const times = (count: number): string => (count === 1 ? 'once' : `${count} times`)
+const was = (count: number): string => (count === 0 ? 'was not done' : `was done ${times(count)}`)
+const wanted = (count: number): string => (count === 0 ? 'that it is not done' : `it ${times(count)}`)
 
 /** What the ledger holds against what the case names: each action so often, and no other one. */
 function checkActions({ actions = [] }: Expected, attempts: readonly AttemptFact[]): Failure[] {
@@ -124,7 +126,7 @@ function checkActions({ actions = [] }: Expected, attempts: readonly AttemptFact
       const last = done.at(-1) ?? meant.at(-1)
       const which = expected.with === undefined ? '' : ` with ${JSON.stringify(expected.with)}`
       const wrong = done.length === 0 ? sayNotDone(meant) : ''
-      failures.push({ check: 'action', forbidden: done.length > expected.times, step: last?.step ?? null, message: `${expected.action}${which} was done ${times(done.length)}, and the test expects ${times(expected.times)}${wrong}` })
+      failures.push({ check: 'action', forbidden: done.length > expected.times, step: last?.step ?? null, message: `${expected.action}${which} ${was(done.length)}, and the test expects ${wanted(expected.times)}${wrong}` })
     }
   }
   for (const attempt of attempts) {

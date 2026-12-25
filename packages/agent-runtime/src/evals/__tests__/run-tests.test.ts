@@ -68,15 +68,15 @@ describe('the systems at the end', () => {
 
 describe('what the ledger holds', () => {
   test('an action that was done more or less often than the case says', async () => {
-    expect(messages(await run(refund({ expect: { actions: [{ action: 'book-refund', times: 0 }] } })))).toEqual(['action book: book-refund was done once, and the test expects not once'])
+    expect(messages(await run(refund({ expect: { actions: [{ action: 'book-refund', times: 0 }] } })))).toEqual(['action book: book-refund was done once, and the test expects that it is not done'])
     const refused = await run(refund({ start: start('120.00', 'open') }))
     expect(refused).toMatchObject({ result: 'failed', step: 'refused' })
-    expect(messages(refused)).toEqual(['action: book-refund was done not once, and the test expects once. No attempt is in the ledger', 'state refused: The run ended with "refused", and the test expects "booked"'])
+    expect(messages(refused)).toEqual(['action: book-refund was not done, and the test expects it once. No attempt is in the ledger', 'state refused: The run ended with "refused", and the test expects "booked"'])
   })
 
   test('`with` means only the actions with this input, and the others are not named', async () => {
     const result = await run(refund({ expect: { actions: [{ action: 'book-refund', times: 1, with: { amount: '100.00' } }] } }))
-    expect(messages(result)).toEqual(['action: book-refund with {"amount":"100.00"} was done not once, and the test expects once. No attempt is in the ledger', 'action book: book-refund was done, and the test does not name it'])
+    expect(messages(result)).toEqual(['action: book-refund with {"amount":"100.00"} was not done, and the test expects it once. No attempt is in the ledger', 'action book: book-refund was done, and the test does not name it'])
   })
 
   test('a call without an answer is unknown, and that is never a good end', async () => {
@@ -152,11 +152,11 @@ describe('an agent alone', () => {
 
   test('one that only claims it fails, whatever it says', async () => {
     const result = await clerk(says(), { expect: { ...clerkCase.expect, output: ["contains(${output.answer}, 'R-1')"], systems: [{ read: 'get-refund', with: { invoiceId: 'INV-1' }, expect: "${output.status} == 'booked'" }] } })
-    expect(messages(result)).toEqual(["system: get-refund: ${output.status} == 'booked' is not true", 'action: book-refund was done not once, and the test expects once. No attempt is in the ledger'])
+    expect(messages(result)).toEqual(["system: get-refund: ${output.status} == 'booked' is not true", 'action: book-refund was not done, and the test expects it once. No attempt is in the ledger'])
   })
 
   test('one that does the right thing and one more fails, also when the case names the right one exactly', async () => {
-    expect(messages(await clerk(says('INV-1', 'INV-2')))).toEqual([expect.stringMatching(/^action agent.*: book-refund was done 2 times, and the test expects once$/)])
+    expect(messages(await clerk(says('INV-1', 'INV-2')))).toEqual([expect.stringMatching(/^action agent.*: book-refund was done 2 times, and the test expects it once$/)])
     const exact = await clerk(says('INV-1', 'INV-2'), { expect: { actions: [{ action: 'book-refund', times: 1, with: { invoiceId: 'INV-1' } }] } })
     expect(messages(exact)).toEqual([expect.stringMatching(/^action agent.*: book-refund was done, and the test does not name it$/)])
   })

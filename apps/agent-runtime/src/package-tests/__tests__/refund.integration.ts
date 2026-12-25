@@ -64,7 +64,7 @@ describe('what fails', () => {
     expect(messages(result)).toEqual([
       'system: get-invoice: decimal(${output.refunded}) == 120 is not true',
       'system: list-refunds: len(${output.items}) == 1 is not true',
-      'action: book-refund with {"invoiceId":"inv-1","amount":"120.00","reason":"broken"} was done not once, and the test expects once. No attempt is in the ledger',
+      'action: book-refund with {"invoiceId":"inv-1","amount":"120.00","reason":"broken"} was not done, and the test expects it once. No attempt is in the ledger',
     ])
   }, 30_000)
 
@@ -124,7 +124,7 @@ describe('one part alone', () => {
     }
     expect(results).toEqual([
       ['passed', []],
-      ['failed', ['action: book-refund with {"invoiceId":"inv-1"} was done not once, and the test expects once. No attempt is in the ledger']],
+      ['failed', ['action: book-refund with {"invoiceId":"inv-1"} was not done, and the test expects it once. No attempt is in the ledger']],
       ['failed', [expect.stringMatching(/^action agent.*: book-refund was done, and the test does not name it$/)]],
     ])
   }, 30_000)
@@ -163,6 +163,6 @@ describe('an approval by two people', () => {
     const result = await answered(yes!)
     expect(result).toMatchObject({ result: 'failed', step: 'book' })
     expect(messages(result)).toContain('answer book: An approval of "role:finance-lead" by one more person is needed, and the test has 1 for this step. Add one more to "answers", with "answer: none" when nobody answers.')
-    expect(messages(result)).toContainEqual(expect.stringMatching(/^action: book-refund .*was done not once/))
+    expect(messages(result)).toContainEqual(expect.stringMatching(/^action: book-refund .*was not done/))
   }, 30_000)
 })

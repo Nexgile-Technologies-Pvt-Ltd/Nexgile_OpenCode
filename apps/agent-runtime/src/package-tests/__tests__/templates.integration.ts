@@ -131,7 +131,7 @@ describe('what an agent says is checked by code', () => {
   test('side by side: an agent that names the invoice of somebody else gets nothing, and the other claim is paid', async () => {
     working(instead('claim-reader', (says) => (says.invoiceId === 'inv-1' ? { ...says, invoiceId: 'inv-2', amount: '0.00' } : says)))
     const { 'two-that-hold': both } = await resultsOf(TEMPLATES['side-by-side'], 'two-that-hold')
-    expect(both).toContain('book-refund was done once, and the test expects 2 times')
+    expect(both).toContain('book-refund was done once, and the test expects it 2 times')
     expect(both).not.toContain('"inv-2"')
   }, 60_000)
   test('supervisor: a lead that calls everything serious gets twenty percent of the invoice, and not more', async () => {

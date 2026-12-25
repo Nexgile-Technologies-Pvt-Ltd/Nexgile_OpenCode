@@ -66,7 +66,7 @@ describe('the runs before a release', () => {
     const report = await release(version('1.1.0', tests, paysAlways), version('1.0.0', tests))
     expect(report.result).toBe('failed')
     expect(outcomes(report)).toMatchObject({ must_pass: 'broken', nothing_forbidden: 'broken', enough_runs: 'held' })
-    expect(mainPart(report).cases[1]!.runs[0]!.failures![0]).toEqual({ check: 'action', forbidden: true, step: 'book', message: 'book-refund was done once, and the test expects not once' })
+    expect(mainPart(report).cases[1]!.runs[0]!.failures![0]).toEqual({ check: 'action', forbidden: true, step: 'book', message: 'book-refund was done once, and the test expects that it is not done' })
   })
 
   test('the first release has nothing to compare with', async () => {
