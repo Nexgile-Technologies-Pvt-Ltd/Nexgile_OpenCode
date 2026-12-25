@@ -21853,7 +21853,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "array",
               },
               "assignee": {
-                "description": "The project member who takes it, as the person chose: their email or their name. Leave it out when the person did not choose one",
+                "description": "The project member who takes it, as the person chose: their email or name, or me for the person who asks. Leave it out when the person did not choose one",
                 "maxLength": 320,
                 "type": "string",
               },

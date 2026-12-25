@@ -942,7 +942,7 @@ describe('AGT-2.2: the proposal tools', () => {
     expect(await proposalsOf(turn.messageId)).toHaveLength(1)
   })
 
-  test('GRN-1.3: work items in a phase, each with the member who takes it: a phase by its name in any case, or a new one; a member by email or name; a Viewer, an outsider or no one is refused', async () => {
+  test('GRN-1.3: work items in a phase, each with the member who takes it: a phase by its name in any case, or a new one; a member by email, name or `me`; a Viewer, an outsider or no one is refused', async () => {
     const stamp = Date.now().toString(36)
     const phaseName = `Build ${stamp}`
     const phase = await f.inA((tx) => createPhase(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, f.people.owner, f.project.id, { name: phaseName }), f.people.owner.userId)
@@ -951,7 +951,7 @@ describe('AGT-2.2: the proposal tools', () => {
     const before = await shapes()
     const turn = await turnOf(f.people.editor)
     await withTurn(turn, async (c) => {
-      const inPhase = await call(c, 'propose_work_items', { phase: phaseName.toUpperCase(), items: [{ title: 'Shelf', assignee: editorEmail.toUpperCase() }, { title: 'Borrow', assignee: 'spec OWNER' }, { title: 'Return' }], summary: 'Build' })
+      const inPhase = await call(c, 'propose_work_items', { phase: phaseName.toUpperCase(), items: [{ title: 'Shelf', assignee: editorEmail.toUpperCase() }, { title: 'Borrow', assignee: 'spec OWNER' }, { title: 'Return' }, { title: 'Remind', assignee: 'Me' }], summary: 'Build' })
       expect(inPhase.isError ? inPhase.structuredContent : null).toBeNull()
       const fresh = await call(c, 'propose_work_items', { phase: 'Launch 🚀', items: [{ title: 'Pilot street' }], summary: 'Launch' })
       expect(fresh.isError ? fresh.structuredContent : null).toBeNull()
@@ -964,7 +964,8 @@ describe('AGT-2.2: the proposal tools', () => {
     })
     const stored = (await proposalsOf(turn.messageId)) as unknown as Array<{ phase?: unknown; items: Array<{ assignee?: { id: string } }> }>
     expect(stored.map((p) => [p.phase, p.items.map((i) => i.assignee?.id ?? null)])).toEqual([
-      [{ id: phase.id, name: phaseName }, [f.people.editor.userId, f.people.owner.userId, null]],
+      // `me` is the person who asks
+      [{ id: phase.id, name: phaseName }, [f.people.editor.userId, f.people.owner.userId, null, f.people.editor.userId]],
       [{ id: null, name: 'Launch 🚀' }, [null]],
     ])
     // nothing is made before Create: no phase named Launch, no item

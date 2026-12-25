@@ -275,15 +275,16 @@ export async function phaseNamed(tx: OrgTx, projectId: string, name: string): Pr
  * GRN-1.3: the one person `who` names (their email, or their name, case aside) among the organisation's members who
  * may take work items in the project (`workItem.write`, as an assignee must); `none` or `ambiguous` otherwise. A name
  * nobody has whole is found by its words: "Aiko Tanaka", or "Aiko", is the one member named "Aiko Tanaka 田中愛子",
- * as an agent or a person shortens it.
+ * as an agent or a person shortens it. `me` is the person who asks (`askedBy`), as in the filters of the read tools.
  */
-export async function assigneeNamed(tx: OrgTx, projectId: string, who: string): Promise<{ id: string; name: string } | 'none' | 'ambiguous'> {
+export async function assigneeNamed(tx: OrgTx, projectId: string, who: string, askedBy: string): Promise<{ id: string; name: string } | 'none' | 'ambiguous'> {
   const project = await findLiveProject(tx, projectId)
   if (!project) return 'none'
   const named = await tx.named('specs.agent_chat.assignee_named')<{ id: string; name: string }>`
     select u.id::text as id, coalesce(nullif(u.display_name, ''), u.primary_email) as name
     from memberships m join users u on u.id = m.user_id
-    where m.org_id = ${tx.orgId} and (lower(u.primary_email) = lower(${who.trim()}) or lower(u.display_name) = lower(${who.trim()}))
+    where m.org_id = ${tx.orgId}
+      and case when lower(${who.trim()}) = 'me' then u.id = ${askedBy}::uuid else lower(u.primary_email) = lower(${who.trim()}) or lower(u.display_name) = lower(${who.trim()}) end
     order by u.id
     limit 5`
   const words = who.trim().toLowerCase().split(/\s+/)

@@ -2323,7 +2323,7 @@ const ProposeWorkItemsInput = z.strictObject({
           .max(320)
           .refine(oneLine, { message: 'must not contain control characters' })
           .optional()
-          .describe("The project member who takes it, as the person chose: their email or their name. Leave it out when the person did not choose one"),
+          .describe("The project member who takes it, as the person chose: their email or name, or me for the person who asks. Leave it out when the person did not choose one"),
         link: z
           .strictObject({
             url: ExternalUrl.describe('An https address outside Nexgile, such as https://acme.atlassian.net/browse/SHOP-12'),

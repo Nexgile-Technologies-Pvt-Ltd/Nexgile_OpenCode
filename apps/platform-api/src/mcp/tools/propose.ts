@@ -594,7 +594,7 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
     const assignees = new Map<string, { id: string; name: string }>()
     for (const [n, who] of input.items.map((i, n) => [n, i.assignee] as const)) {
       if (who === undefined || assignees.has(who.toLowerCase())) continue
-      const found = await assigneeNamed(tx, place.projectId, who)
+      const found = await assigneeNamed(tx, place.projectId, who, ctx.principal.userId)
       if (found === 'none') throw new McpToolFailure('invalid_input', `items[${n}].assignee: no member of this project who may take work items is named "${who}". Ask the person, or leave the assignee out.`)
       if (found === 'ambiguous') throw new McpToolFailure('invalid_input', `items[${n}].assignee: more than one member is named "${who}". Use their email.`)
       assignees.set(who.toLowerCase(), found)

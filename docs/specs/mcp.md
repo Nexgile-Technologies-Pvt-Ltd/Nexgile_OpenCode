@@ -1616,7 +1616,7 @@ the backlog or in `spec` (a slug or id of the chat's project). **Create** makes 
 above. GRN-1.3: optional `phase`, the name of the phase the items go in (one line, 1 to 100 characters): one of the
 project's phases (by its name, in any case), or a new phase that **Create** makes (and joins, by name, when someone
 made it meanwhile); and each item's optional `assignee`, the project member who takes it, by email or name (in any
-case; "Aiko Tanaka" finds the one member named "Aiko Tanaka 田中愛子"), who must be allowed to take work items (an Editor or above). The proposal card shows the phase ("In a new
+case, or `me` for the person who asks; "Aiko Tanaka" finds the one member named "Aiko Tanaka 田中愛子"), who must be allowed to take work items (an Editor or above). The proposal card shows the phase ("In a new
 phase, … made when you press Create") and each item's person. Errors: `forbidden`, `not_found` (the spec),
 `invalid_input` (an `assignee` nobody of the project who may take work items has, or one that two members share: the
 message says to use the email; a phase over 100 characters or on two lines), `limit_reached`, `request_id_reused`.
@@ -2432,6 +2432,7 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1114):** `propose_work_items` takes `me` as an item's `assignee`: the person who asks.
 - **2026-12 (#1114):** `list_knowledge_folders` answers `organisationFiles` for a project: how many files of the organisation count in
   it too. A project without files of its own looked like one without any knowledge.
 - **2026-12 (#1326):** evidence without a `repository` is looked for in the repository that the answer works on (a step of a long

@@ -28,8 +28,8 @@ same. The third answer has its own scripted runs in `apps/platform-api/test/skil
 `brownfield-shop` with one new area, and its checks are `partlyBuiltProblems` in `rubric-checks.ts`.
 
 Version 7 lists the organisation's files too when the folders tool says that some count in the project: a new project
-without files of its own was told that it has no knowledge. This scenario's notes are the project's own, so its criteria
-are the same.
+without files of its own was told that it has no knowledge. It assigns a work item with `me` to the person it talks to.
+This scenario's notes are the project's own, and it ends before the work items, so its criteria are the same.
 
 ## Scenario
 

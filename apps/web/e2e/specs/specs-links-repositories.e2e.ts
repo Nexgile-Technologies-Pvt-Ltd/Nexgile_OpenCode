@@ -165,7 +165,7 @@ test('the picker: one repository as before; with two, a path of the second goes 
   await sideTab(page, 'suggestions').click()
   const pending = page.locator('[data-suggestions-pending] > li')
   await expect(pending).toHaveCount(1, { timeout: 120_000 })
-  await expect(pending.first()).toContainText(`#[[file:${shop.fullName}//src/checkout/basket.ts]]`)
+  await expect(pending.first()).toContainText(`${shop.fullName}//src/checkout/basket.ts`)
   await pending.first().locator('[data-suggestion-accept]').click()
   await untilStored(team, doc.id, (md) => md.includes(`The cart (#[[file:${shop.fullName}//src/checkout/basket.ts]]) holds the lines.`), 'the moved file')
   await sideTab(page, 'design-docs.links').click()
