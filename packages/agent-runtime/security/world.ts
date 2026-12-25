@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { readTool } from '@nexgile/agent-spec/mcp'
 import { agentRequests } from '../src/agent-step/index.ts'
 import { connectorsOf, type Connectors } from '../src/connectors/index.ts'
+import { PersonAccess } from '../src/connectors/person/index.ts'
 import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../src/content-checks/index.ts'
 import type { Approval, Clock, ContentChecks, Json, JsonObject, KeptEvent, RunEvent, RunScope } from '../src/contracts/index.ts'
 import { migrateEngine, PostgresEngine } from '../src/engine/index.ts'
@@ -29,9 +30,9 @@ import { JumpingClock } from '../src/runs/__tests__/world.ts'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '../src/runs/index.ts'
 import { AreaSecrets } from '../src/secrets/index.ts'
 import { StopSwitches, StoredStops } from '../src/stops/index.ts'
-import { addRun, getRun, putArea, putConnection, putSecret, takeCase } from '../src/store/index.ts'
+import { addRun, getRun, putArea, putConnection, putSecret, takeCase, type AreaTx } from '../src/store/index.ts'
 import { createTestStore, openConnections, type TestStore } from '../src/store/testing/index.ts'
-import { Ledger, LEDGER_SECRET, Notes, NOTES_SECRET, TOOLS } from './company.ts'
+import { DESK_SECRET, Ledger, LEDGER_SECRET, Notes, NOTES_SECRET, TOOLS } from './company.ts'
 import { type Heard, serveObeyingModel } from './obeying-model.ts'
 
 const FOLDER = join(import.meta.dir, 'package')
@@ -76,6 +77,8 @@ export class World {
   readonly ledger: PostgresLedger
   readonly approvals: PostgresApprovals
   readonly questions: PostgresQuestions
+  /** The accounts of people in the systems of an area. */
+  readonly personAccess: PersonAccess
   readonly stops: StoredStops
   readonly switches: StopSwitches
   readonly clockwork: InboxClockwork
@@ -107,11 +110,13 @@ export class World {
     const stops = (this.stops = new StoredStops({ store, record, clock }))
     this.switches = new StopSwitches({ store, clock })
     const releases = (this.releases = new StoredReleases({ store, clock, keys: [KEY.trust], models: () => ({ main: 'made-up' }), isForTests: () => false }))
-    const secrets = new AreaSecrets({ store, clock, keys: KEYS, env: { LEDGER: LEDGER_SECRET, NOTES: NOTES_SECRET }, services: {}, log })
-    this.connectors = connectorsOf({ store, secretOf: (area, name) => secrets.read(area, name) })
+    const secrets = new AreaSecrets({ store, clock, keys: KEYS, env: { LEDGER: LEDGER_SECRET, NOTES: NOTES_SECRET, DESK: DESK_SECRET }, services: {}, log })
+    const secretOf = (area: string, name: string) => secrets.read(area, name)
+    const personAccess = (this.personAccess = new PersonAccess({ store, questions, keys: KEYS, secretOf, fetch, clock, redirectUri: 'http://127.0.0.1/connect/callback', linkTo: (area, connection) => `http://127.0.0.1/connect?area=${area}&connection=${connection}` }))
+    this.connectors = connectorsOf({ store, secretOf, people: personAccess })
     this.ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) })
     const gateway = (this.gateway = new Gateway({
-      packages: releases, facts: new StoredFacts(store), stops, content, approvals, ledger: this.ledger, record, clock, log, observations: new StoredObservations({ store, keys: KEYS }), connectors: this.connectors,
+      packages: releases, facts: new StoredFacts(store), stops, content, approvals, ledger: this.ledger, record, clock, log, observations: new StoredObservations({ store, keys: KEYS }), connectors: this.connectors, personAccess,
       policy: createPolicyDecider({ packages: releases }),
     }))
     const models = createModelClient({
@@ -153,8 +158,8 @@ export class World {
   }
 
   /** An area of its own for one attack, with its systems, its people and an active release. So each has all its limits. */
-  async area(options: TestReleaseOptions & { content?: ContentPolicy; model?: RealModel } = {}): Promise<Area> {
-    const { content, model, change = {}, ...release } = options
+  async area(options: TestReleaseOptions & { content?: ContentPolicy; model?: RealModel; /** Adds connections of its own. */ connect?: (tx: AreaTx, at: Date) => Promise<void> } = {}): Promise<Area> {
+    const { content, model, change = {}, connect, ...release } = options
     const id = `area-${this.areas.length + 1}`
     const area = new Area(this, id, model)
     await area.notes.open()
@@ -169,6 +174,7 @@ export class World {
         await putConnection(tx, { name, kind, settings, secret: name, by: 'settings', at })
       }
       await putConnection(tx, { name: 'customers', kind: 'sql', settings: {}, by: 'settings', at })
+      await connect?.(tx, at)
     })
     this.areas.push(area)
     this.models = this.readModels()

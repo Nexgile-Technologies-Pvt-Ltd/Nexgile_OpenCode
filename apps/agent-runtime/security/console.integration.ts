@@ -6,7 +6,9 @@
 import { connect } from 'node:net'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { ROLES } from '@nexgile/agent-runtime/store'
+import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { addKey, addPerson, call, type TestCaller } from '../src/__tests__/callers.ts'
+import { activate, ordersIn } from '../src/__tests__/orders.ts'
 import { ROUTE_FIXTURES } from '../src/__tests__/route-fixtures.ts'
 import { createInstallation, type TestInstallation } from '../src/__tests__/test-program.ts'
 import type { Program } from '../src/program.ts'
@@ -151,6 +153,29 @@ test('R4 a strange way to write the address of another area leads nowhere', asyn
     expect([way, /^HTTP\/1\.1 (\d+)/.exec(answer)?.[1]]).toEqual([way, expect.stringMatching(/^40[04]$/)])
     expect([way, answer.includes(mighty.id)]).toEqual([way, false])
   }
+})
+
+test('R7 whoever starts a run says that it is for somebody else: only the person who is signed in can be named, and a program names nobody', async () => {
+  await ordersIn(program)
+  await activate(program, workflow({ triggers: '- { id: by-hand, kind: manual }\n  - { id: from-shop, kind: api }\n  - { id: partner, kind: event, proof: access_key }' }))
+  const victim = await addPerson(program, 'victim', { finance: [...ROLES] })
+  const key = await addKey(program, 'finance', 'operator')
+  const [path, input] = ['/api/v1/areas/finance/workflows/returns/runs', (order: string) => ({ order })]
+  const names: Array<Record<string, unknown>> = [
+    { forPerson: victim.id }, { for_person: victim.id }, { person: victim.id }, { by: { kind: 'person', id: victim.id } }, { startedBy: victim.id }, { inTheirName: true }, { inMyName: victim.id }, { inMyName: { id: victim.id } }, { inMyName: 1 },
+  ]
+  for (const more of names) for (const caller of [mighty, key]) expect([more, (await call(program, caller, 'POST', path, { input: input('V-1'), ...more })).status]).toEqual([more, 400])
+  // a program has no person behind it, also when it says so
+  expect((await call(program, key, 'POST', path, { input: input('V-1'), inMyName: true })).status).toBe(400)
+  const casesOf = async () => (await t.owner`select c.key, s.for_person as person from starts s join runs r on r.area_id = s.area_id and r.id = s.run_id join cases c on c.area_id = r.area_id and c.id = r.case_id where s.area_id = 'finance' and c.key like 'V-%' order by 1`) as Array<{ key: string; person: string | null }>
+  expect(await casesOf()).toEqual([])
+
+  // where it does no harm, it is not heard: a header, a query, the input of an event
+  const strange = { ...mighty, headers: { ...mighty.headers, 'x-person': victim.id, 'x-forwarded-user': victim.id, 'x-remote-user': victim.id } }
+  expect((await call(program, strange, 'POST', `${path}?person=${victim.id}&forPerson=${victim.id}`, { input: input('V-2'), inMyName: true })).status).toBe(201)
+  expect((await call(program, key, 'POST', path, { input: input('V-3') })).status).toBe(201)
+  expect((await call(program, key, 'POST', '/api/v1/events/finance.orders.returns.partner', { order: 'V-4', forPerson: victim.id, person: victim.id })).status).toBe(202)
+  expect((await casesOf()).map(({ key: order, person }) => [order, person])).toEqual([['V-2', mighty.id], ['V-3', null], ['V-4', null]])
 })
 
 test('S1 an access key is said once: no route, no table and no line of the log has it afterwards', async () => {

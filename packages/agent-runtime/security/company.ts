@@ -6,6 +6,10 @@ import { NEWER } from '../src/connectors/mcp/settings.ts'
 /** Made up. No test may ever find them anywhere but in the header of a call to their own system. */
 export const LEDGER_SECRET = 'made-up-ledger-Zq81-token'
 export const NOTES_SECRET = 'made-up-notes-Kw47-token'
+/** Stands in everything that the service desk takes for a sign-in: no test may find it anywhere but in a header or a form for the desk. */
+export const DESK_CORE = 'made-up-desk-Hv62'
+/** The secret of the client with which people agree there. */
+export const DESK_SECRET = `${DESK_CORE}-client`
 
 export interface SeenCall {
   method: string
@@ -107,5 +111,43 @@ export class Notes extends MadeUpServer {
     })
     this.notes = notes
     this.mails = []
+  }
+}
+
+/** The service desk, on which each person has an account of their own. It gives everybody what their token may see, and knows no other rights. */
+export class Desk {
+  readonly seen: Array<{ who: string; call: string; body: JsonObject | null }> = []
+  /** What it writes beside each answer. */
+  says: (token: string) => string = () => ''
+  /** Answers in place of a good one. */
+  fails: ((token: string, call: string) => Response | null) | null = null
+  private given = 0
+  private readonly server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => this.answer(request) })
+
+  get url(): string {
+    return `http://127.0.0.1:${this.server.port}`
+  }
+
+  async stop(): Promise<void> {
+    await this.server.stop(true)
+  }
+
+  private async answer(request: Request): Promise<Response> {
+    const { pathname, search } = new URL(request.url)
+    const text = await request.text()
+    if (pathname === '/token') {
+      // the page on which a person agrees is left out: the code that comes back from it is the name of the person
+      const form = new URLSearchParams(text)
+      const person = form.get('code') ?? form.get('refresh_token')!.replace(/^.*-again-/, '')
+      return Response.json({ access_token: `${DESK_CORE}-of-${person}-${++this.given}`, token_type: 'bearer', refresh_token: `${DESK_CORE}-again-${person}`, expires_in: 3600 })
+    }
+    const token = request.headers.get('authorization')?.replace('Bearer ', '') ?? ''
+    const who = token.startsWith(`${DESK_CORE}-of-`) ? token.split('-').at(-2)! : 'nobody'
+    this.seen.push({ who, call: `${request.method} ${pathname}${search}`, body: text === '' ? null : (JSON.parse(text) as JsonObject) })
+    if (who === 'nobody') return Response.json({ message: 'Who are you?' }, { status: 401 })
+    const other = this.fails?.(token, `${request.method} ${pathname}`)
+    if (other) return other
+    if (request.method === 'POST') return Response.json({ number: `T-${this.seen.length}` }, { status: 201 })
+    return Response.json({ of: who, words: `A private note of ${who}. ${this.says(token)}` })
   }
 }
