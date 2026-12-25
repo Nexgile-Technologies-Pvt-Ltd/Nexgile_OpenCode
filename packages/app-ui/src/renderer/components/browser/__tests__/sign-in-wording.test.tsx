@@ -14,7 +14,7 @@ import { installAppHost, resetAppHostForTests } from '../../../host'
 import { createConsoleLogger } from '../../../host/console'
 import { createTestHost } from '../../../host/test'
 import type { HostKind } from '../../../host/types'
-import { BrowserSavedSignInsSection, BrowserTestAccountsSection } from '../../../pages/settings/BrowserProjectSettings'
+import { BrowserProjectFileCard, BrowserSavedSignInsSection, BrowserTestAccountsSection } from '../../../pages/settings/BrowserProjectSettings'
 import { BrowserSignInBar } from '../BrowserSignInBar'
 
 // As host-consumers.test.tsx: the renderer of the React build another file may have loaded first
@@ -53,7 +53,7 @@ const SAVED: BrowserSignInInfo = { ...REPLACE, offer: false }
 const noAction = async () => {}
 const ACCOUNT = { name: 'admin', fields: [{ field: 'password', fillName: 'STAGING_ADMIN_PASSWORD', ref: 'secret:staging-admin', source: 'secret' }] }
 const FILE = { exists: true, state: 'trusted', errors: [], warnings: [], sites: [], block: [], groups: [], commands: [], environments: [{ name: 'staging', kind: 'staging', sites: [], accounts: [ACCOUNT], siteSignIn: false }] } as unknown as BrowserProjectFileInfo
-const project = { workspaceId: 'w1', info: null, error: null, reload: async () => {}, run: async () => {} }
+const project = { workspaceId: 'w1', info: null, error: null, reload: async () => {}, run: async () => {}, place: undefined, choose: () => {} }
 
 beforeEach(() => resetAppHostForTests())
 afterEach(() => {
@@ -102,6 +102,17 @@ describe('where a kept sign-in lives, as the sign-in bar and Settings say it', (
     const desktop = render(<BrowserTestAccountsSection project={{ ...project, info: file }} />)
     expect(desktop).toContain('settings.browser.testAccounts.source.secret')
     expect(desktop).toContain('settings.browser.testAccounts.set')
+  })
+
+  test('a workspace of several repositories: the card asks which one, and the sections above name it (#1280)', () => {
+    install('web')
+    const several = { ...FILE, place: 'acme/web', places: [{ id: 'acme/api', state: 'untrusted' }, { id: 'acme/web', state: 'trusted' }] } as unknown as BrowserProjectFileInfo
+    expect(render(<BrowserProjectFileCard project={{ ...project, info: several }} />)).toContain('settings.browser.sites.repositoryHint')
+    for (const Section of [BrowserTestAccountsSection, BrowserSavedSignInsSection]) {
+      expect(render(<Section project={{ ...project, info: several }} />)).toContain('settings.browser.shownPlace')
+      expect(render(<Section project={{ ...project, info: FILE }} />)).not.toContain('settings.browser.shownPlace')
+    }
+    expect(render(<BrowserProjectFileCard project={{ ...project, info: FILE }} />)).not.toContain('settings.browser.sites.repositoryHint')
   })
 
   for (const kind of ['desktop', 'test'] as const) {

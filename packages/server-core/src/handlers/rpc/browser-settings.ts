@@ -14,6 +14,8 @@
  * - `afterSet`: after `SET` (the desktop applies the settings to the person's Chrome).
  * - `afterProjectFileChange`: after an approval or revocation (the desktop checks its open pages
  *   again; the runner's site rules read the approvals again on their own).
+ * - `projectPlaces`: the folders whose file the person can choose, where a workspace holds several repositories (the
+ *   runner). The requests about the file and the sign-ins then take the chosen one's id as their last argument.
  * - `afterSignInsForgotten`: after "Forget" or "Forget all": the bar of an open browser that names the sign-in goes.
  *
  * `CHANGED` goes to every client (`{ to: 'all' }`). Every change applies to the host's browser at once
@@ -25,6 +27,7 @@ import { dirname } from 'node:path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
+import type { BrowserProjectFileInfo } from '@nexgile/shared/config/browser-project-file'
 import type { BrowserSettings, BrowserSettingsState } from '@nexgile/shared/config/browser-settings'
 import type { RpcServer } from '@nexgile/server-core/transport'
 
@@ -83,7 +86,16 @@ export interface BrowserSettingsHost {
   afterSignInsForgotten?: (which: ForgottenSignIns) => unknown
   /** The folder a workspace's browser.json lives in (default: `browserProjectFolder`). */
   projectFolder?: (workspaceId: unknown) => string | null
+  /** The folders to choose from, each with the id that the requests name it by (default: none, only `projectFolder`). */
+  projectPlaces?: (workspaceId: unknown) => BrowserProjectPlaceFolder[]
 }
+
+export interface BrowserProjectPlaceFolder {
+  id: string
+  folder: string
+}
+
+export const PLACE_GONE = 'This repository is not in the workspace any more. Choose another one.'
 
 /** The folder a workspace's browser.json lives in: its default working folder (else the workspace folder). */
 export function browserProjectFolder(workspaceId: unknown): string | null {
@@ -99,11 +111,26 @@ async function readState(): Promise<BrowserSettingsState> {
 }
 
 export function registerBrowserSettingsHandlers(server: RpcServer, host: BrowserSettingsHost): void {
-  const folderOf = host.projectFolder ?? browserProjectFolder
-  const requireFolder = (workspaceId: unknown): string => {
-    const folder = folderOf(workspaceId)
+  const defaultFolderOf = host.projectFolder ?? browserProjectFolder
+  /** The folder of the chosen place, else the workspace's. Only an id of the host's own list becomes a folder, never a path. */
+  const folderOf = (workspaceId: unknown, place: unknown): string | null => {
+    if (!host.projectPlaces || typeof place !== 'string') return defaultFolderOf(workspaceId)
+    const chosen = host.projectPlaces(workspaceId).find(p => p.id === place)
+    if (!chosen) throw new Error(PLACE_GONE)
+    return chosen.folder
+  }
+  const requireFolder = (workspaceId: unknown, place: unknown): string => {
+    const folder = folderOf(workspaceId, place)
     if (!folder) throw new Error('Open a folder to see its .nexgile/browser.json.')
     return folder
+  }
+  /** What the page shows of a file, with the places to choose from when there are several. */
+  const withPlaces = async (info: BrowserProjectFileInfo, workspaceId: unknown, folder: string): Promise<BrowserProjectFileInfo> => {
+    const places = host.projectPlaces?.(workspaceId) ?? []
+    if (places.length < 2) return info
+    const { browserProjectApprovalState, readBrowserProjectFile } = await import('@nexgile/shared/config/browser-project-approval')
+    const place = places.find(p => p.folder === folder)?.id
+    return { ...info, ...(place ? { place } : {}), places: places.map(p => ({ id: p.id, state: browserProjectApprovalState(readBrowserProjectFile(p.folder)) })) }
   }
   /** The folder sign-ins are kept for: the one whose browser.json applies, which can be above the workspace's folder. */
   const signInFolderOf = async (folder: string): Promise<string> => {
@@ -132,41 +159,43 @@ export function registerBrowserSettingsHandlers(server: RpcServer, host: Browser
 
   server.handle(RPC_CHANNELS.browserSettings.CHECK_BROWSER, () => host.checkBrowser())
 
-  server.handle(RPC_CHANNELS.browserSettings.GET_PROJECT_FILE, async (_ctx, workspaceId: unknown) => {
-    const folder = folderOf(workspaceId)
+  server.handle(RPC_CHANNELS.browserSettings.GET_PROJECT_FILE, async (_ctx, workspaceId: unknown, place?: unknown) => {
+    const folder = folderOf(workspaceId, place)
     if (!folder) return null
     const { describeBrowserProjectFile } = await import('@nexgile/shared/config/browser-project-approval')
-    return describeBrowserProjectFile(folder)
+    return withPlaces(describeBrowserProjectFile(folder), workspaceId, folder)
   })
 
-  server.handle(RPC_CHANNELS.browserSettings.APPROVE_PROJECT_FILE, async (_ctx, workspaceId: unknown, digest: unknown) => {
+  server.handle(RPC_CHANNELS.browserSettings.APPROVE_PROJECT_FILE, async (_ctx, workspaceId: unknown, digest: unknown, place?: unknown) => {
     const { approveBrowserProjectFile } = await import('@nexgile/shared/config/browser-project-approval')
-    const info = approveBrowserProjectFile(requireFolder(workspaceId), typeof digest === 'string' ? digest : undefined)
+    const folder = requireFolder(workspaceId, place)
+    const info = approveBrowserProjectFile(folder, typeof digest === 'string' ? digest : undefined)
     host.afterProjectFileChange?.()
-    return info
+    return withPlaces(info, workspaceId, folder)
   })
 
-  server.handle(RPC_CHANNELS.browserSettings.REVOKE_PROJECT_FILE, async (_ctx, workspaceId: unknown) => {
+  server.handle(RPC_CHANNELS.browserSettings.REVOKE_PROJECT_FILE, async (_ctx, workspaceId: unknown, place?: unknown) => {
     const { revokeBrowserProjectFile } = await import('@nexgile/shared/config/browser-project-approval')
-    const info = revokeBrowserProjectFile(requireFolder(workspaceId))
+    const folder = requireFolder(workspaceId, place)
+    const info = revokeBrowserProjectFile(folder)
     host.afterProjectFileChange?.()
-    return info
+    return withPlaces(info, workspaceId, folder)
   })
 
-  server.handle(RPC_CHANNELS.browserSettings.CREATE_PROJECT_FILE, async (_ctx, workspaceId: unknown) => {
+  server.handle(RPC_CHANNELS.browserSettings.CREATE_PROJECT_FILE, async (_ctx, workspaceId: unknown, place?: unknown) => {
     const { describeBrowserProjectFile, readBrowserProjectFile } = await import('@nexgile/shared/config/browser-project-approval')
-    const folder = requireFolder(workspaceId)
+    const folder = requireFolder(workspaceId, place)
     const { path, exists } = readBrowserProjectFile(folder)
     if (!exists) {
       mkdirSync(dirname(path), { recursive: true })
       writeFileSync(path, BROWSER_PROJECT_FILE_TEMPLATE, 'utf-8')
     }
-    return describeBrowserProjectFile(folder)
+    return withPlaces(describeBrowserProjectFile(folder), workspaceId, folder)
   })
 
-  server.handle(RPC_CHANNELS.browserSettings.OPEN_PROJECT_FILE, async (_ctx, workspaceId: unknown): Promise<string | BrowserProjectFileLocation> => {
+  server.handle(RPC_CHANNELS.browserSettings.OPEN_PROJECT_FILE, async (_ctx, workspaceId: unknown, place?: unknown): Promise<string | BrowserProjectFileLocation> => {
     const { readBrowserProjectFile } = await import('@nexgile/shared/config/browser-project-approval')
-    const { path, exists } = readBrowserProjectFile(requireFolder(workspaceId))
+    const { path, exists } = readBrowserProjectFile(requireFolder(workspaceId, place))
     if (!exists) throw new Error('There is no .nexgile/browser.json in this folder yet.')
     // No editor here (the runner): the path, for the web app to open (WEB-09)
     if (!host.openProjectFile) return { path }
@@ -192,25 +221,25 @@ export function registerBrowserSettingsHandlers(server: RpcServer, host: Browser
     await deleteBrowserSecret(key)
   })
 
-  server.handle(RPC_CHANNELS.browserSettings.LIST_SIGN_INS, async (_ctx, workspaceId: unknown) => {
-    const folder = folderOf(workspaceId)
+  server.handle(RPC_CHANNELS.browserSettings.LIST_SIGN_INS, async (_ctx, workspaceId: unknown, place?: unknown) => {
+    const folder = folderOf(workspaceId, place)
     if (!folder) return []
     const { listBrowserSignIns } = await import('@nexgile/shared/config/browser-credentials')
     return listBrowserSignIns(await signInFolderOf(folder))
   })
 
-  server.handle(RPC_CHANNELS.browserSettings.FORGET_SIGN_IN, async (_ctx, workspaceId: unknown, environment: unknown, session: unknown) => {
+  server.handle(RPC_CHANNELS.browserSettings.FORGET_SIGN_IN, async (_ctx, workspaceId: unknown, environment: unknown, session: unknown, place?: unknown) => {
     if (typeof environment !== 'string' || typeof session !== 'string') throw new Error('Invalid sign-in')
     const { forgetBrowserSignIn, listBrowserSignIns } = await import('@nexgile/shared/config/browser-credentials')
-    const folder = await signInFolderOf(requireFolder(workspaceId))
+    const folder = await signInFolderOf(requireFolder(workspaceId, place))
     await forgetBrowserSignIn(folder, environment, session)
     host.afterSignInsForgotten?.({ folder, environment, session })
     return listBrowserSignIns(folder)
   })
 
-  server.handle(RPC_CHANNELS.browserSettings.FORGET_ALL_SIGN_INS, async (_ctx, workspaceId: unknown) => {
+  server.handle(RPC_CHANNELS.browserSettings.FORGET_ALL_SIGN_INS, async (_ctx, workspaceId: unknown, place?: unknown) => {
     const { forgetAllBrowserSignIns } = await import('@nexgile/shared/config/browser-credentials')
-    const folder = await signInFolderOf(requireFolder(workspaceId))
+    const folder = await signInFolderOf(requireFolder(workspaceId, place))
     await forgetAllBrowserSignIns(folder)
     host.afterSignInsForgotten?.({ folder })
     return []

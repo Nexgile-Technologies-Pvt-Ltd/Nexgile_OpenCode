@@ -10,7 +10,8 @@
  * - The project file: the workspace's folder holds the connected repositories' checkouts, so Settings > Browser (and a
  *   chat started at that folder) uses a checkout's `.nexgile/browser.json` (`cloudBrowserProjectFolder`): the folder's
  *   own file when it has one, else the first checkout under it that has one (by repository name), else the only
- *   checkout. Approving it needs the checkout trusted (RUN-05's `cloud-workspace:trust-repository`).
+ *   checkout. With several repositories the page offers each of them (`cloudBrowserProjectPlaces`, #1280): the requests
+ *   about the file and the sign-ins name the chosen one by its repository name, never by a path. Approving it needs the checkout trusted (RUN-05's `cloud-workspace:trust-repository`).
  * - Test accounts (`SET_SECRET`, Proposed limits): a key of 1 to 100 letters, digits, `.`, `-` and `_` (no `/`), a
  *   value of at most 4 KiB in UTF-8, at most 200 per workspace. Over a limit the call answers an error and nothing is
  *   stored. Values live only in the credential store (`credentials.enc`, RUN-04).
@@ -31,10 +32,12 @@ import {
   browserProjectFolder,
   registerBrowserSettingsHandlers,
   type BrowserCheckResult,
+  type BrowserProjectPlaceFolder,
   type ForgottenSignIns,
 } from '@nexgile/server-core/handlers/rpc/browser-settings'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { browserProjectFileFolder } from '@nexgile/shared/config/browser-project-approval'
+import { BROWSER_PROJECT_WORKSPACE_PLACE } from '@nexgile/shared/config/browser-project-file'
 import { CLOUD_SECRET_KEY_MAX, isCloudSecretKey } from '@nexgile/shared/config/browser-secret-key'
 import type { BrowserSitePolicy } from '@nexgile/shared/config/browser-site-policy'
 import type { ChannelOverride } from './channel-guard.ts'
@@ -79,9 +82,11 @@ export interface RunnerBrowserSettingsOptions {
 
 /** The `browser-settings` channels and `settings:setBrowserSitePolicy` on the runner. */
 export function registerRunnerBrowserSettingsHandlers(server: RpcServer, options: RunnerBrowserSettingsOptions = {}): void {
+  const checkouts = options.checkouts ?? (() => [])
   registerBrowserSettingsHandlers(server, {
     checkBrowser: () => cloudBrowserCheck(options.chromiumVersion?.() ?? null),
-    projectFolder: cloudWorkspaceProjectFolder(options.checkouts ?? (() => [])),
+    projectFolder: cloudWorkspaceProjectFolder(checkouts),
+    projectPlaces: cloudWorkspaceProjectPlaces(checkouts),
     ...(options.signInsForgotten ? { afterSignInsForgotten: options.signInsForgotten } : {}),
   })
   server.handle(RPC_CHANNELS.settings.SET_BROWSER_SITE_POLICY, async (_ctx, policy: BrowserSitePolicy) => {
@@ -103,8 +108,8 @@ export interface BrowserSettingsOverrideOptions {
   now?: () => Date
   /** The connected repositories' checkouts (default: none, so the path is the file's inside the project folder). */
   checkouts?: () => BrowserSettingsCheckout[]
-  /** The folder of a workspace's project file (default: server-core's, as the handlers use). */
-  projectFolder?: (workspaceId: unknown) => string | null
+  /** The folder of a workspace's project file, or of the place chosen in it (default: server-core's, as the handlers use). */
+  projectFolder?: (workspaceId: unknown, place?: unknown) => string | null
   /** The test accounts saved now (default: the credential store's `browser_secret` entries). */
   savedSecretKeys?: () => Promise<string[]>
   /** The digest a folder's approval is bound to (default: config.json's `browserProjectApprovals`). */
@@ -141,6 +146,28 @@ export function cloudWorkspaceProjectFolder(checkouts: () => BrowserSettingsChec
   }
 }
 
+/**
+ * The folders whose file Settings > Browser can show for the workspace's folder: every checkout under it by repository
+ * name, and the folder itself first when its own file (or none at all) is what applies there.
+ */
+export function cloudBrowserProjectPlaces(folder: string, checkouts: BrowserSettingsCheckout[]): BrowserProjectPlaceFolder[] {
+  const applies = cloudBrowserProjectFolder(folder, checkouts)
+  const at = browserProjectFileFolder(resolve(folder))
+  const below = checkouts
+    .map(c => ({ id: c.nameWithOwner, folder: resolve(c.path) }))
+    .filter(c => c.folder !== at && isWithin(at, c.folder))
+    .sort((a, b) => a.id.localeCompare(b.id))
+  return applies === at ? [{ id: BROWSER_PROJECT_WORKSPACE_PLACE, folder: at }, ...below] : below
+}
+
+/** The places of a workspace: those of its default folder. */
+export function cloudWorkspaceProjectPlaces(checkouts: () => BrowserSettingsCheckout[]): (workspaceId: unknown) => BrowserProjectPlaceFolder[] {
+  return workspaceId => {
+    const folder = browserProjectFolder(workspaceId)
+    return folder ? cloudBrowserProjectPlaces(folder, checkouts()) : []
+  }
+}
+
 /** The project file's path inside the checkout that holds it, else inside the project folder. */
 export function projectFileInRepository(folder: string, checkouts: BrowserSettingsCheckout[]): { repository?: string; path: string } {
   const file = `${folder.replace(/[\\/]+$/, '')}${sep}.nexgile${sep}browser.json`
@@ -170,7 +197,11 @@ export function browserSettingsOverrides(options: BrowserSettingsOverrideOptions
   const emit = options.emit ?? enqueueRunnerEvents
   const now = options.now ?? (() => new Date())
   const checkouts = options.checkouts ?? (() => [])
-  const folderOf = options.projectFolder ?? cloudWorkspaceProjectFolder(checkouts)
+  const defaultFolderOf = cloudWorkspaceProjectFolder(checkouts)
+  const placesOf = cloudWorkspaceProjectPlaces(checkouts)
+  // As the handlers: the chosen repository's folder, else the workspace's
+  const folderOf = options.projectFolder ?? ((workspaceId: unknown, place?: unknown) =>
+    typeof place === 'string' ? placesOf(workspaceId).find(p => p.id === place)?.folder ?? null : defaultFolderOf(workspaceId))
   const savedKeys = options.savedSecretKeys ?? storedSecretKeys
   const approvalOf = options.approvalDigest ?? approvalDigest
   const ch = RPC_CHANNELS.browserSettings
@@ -184,8 +215,8 @@ export function browserSettingsOverrides(options: BrowserSettingsOverrideOptions
     }
   }
 
-  const fileEvent = (ctx: RequestContext, type: 'browser_project_file.approved' | 'browser_project_file.revoked', workspaceId: unknown, digest: string | undefined) => {
-    const folder = folderOf(workspaceId)
+  const fileEvent = (ctx: RequestContext, type: 'browser_project_file.approved' | 'browser_project_file.revoked', workspaceId: unknown, digest: string | undefined, place: unknown) => {
+    const folder = folderOf(workspaceId, place)
     if (!folder || !digest) return
     const where = projectFileInRepository(folder, checkouts())
     const path = where.path.length <= PATH_MAX_IN_EVENT ? where.path : undefined
@@ -217,17 +248,17 @@ export function browserSettingsOverrides(options: BrowserSettingsOverrideOptions
       }
       return result
     },
-    [ch.APPROVE_PROJECT_FILE]: core => async (ctx, workspaceId: unknown, ...rest: unknown[]) => {
-      const info = await core(ctx, workspaceId, ...rest) as { digest?: string } | null
-      fileEvent(ctx, 'browser_project_file.approved', workspaceId, info?.digest)
+    [ch.APPROVE_PROJECT_FILE]: core => async (ctx, workspaceId: unknown, digest: unknown, place: unknown, ...rest: unknown[]) => {
+      const info = await core(ctx, workspaceId, digest, place, ...rest) as { digest?: string } | null
+      fileEvent(ctx, 'browser_project_file.approved', workspaceId, info?.digest, place)
       return info
     },
-    [ch.REVOKE_PROJECT_FILE]: core => async (ctx, workspaceId: unknown, ...rest: unknown[]) => {
+    [ch.REVOKE_PROJECT_FILE]: core => async (ctx, workspaceId: unknown, place: unknown, ...rest: unknown[]) => {
       // The hash of what was approved: the file may have changed or gone since
-      const folder = folderOf(workspaceId)
+      const folder = folderOf(workspaceId, place)
       const approved = folder ? await approvalOf(folder) : undefined
-      const info = await core(ctx, workspaceId, ...rest)
-      fileEvent(ctx, 'browser_project_file.revoked', workspaceId, approved)
+      const info = await core(ctx, workspaceId, place, ...rest)
+      fileEvent(ctx, 'browser_project_file.revoked', workspaceId, approved, place)
       return info
     },
   }

@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
-import { BROWSER_PROJECT_FILE_TEMPLATE, HANDLED_CHANNELS } from '../browser-settings'
+import { BROWSER_PROJECT_FILE_TEMPLATE, HANDLED_CHANNELS, PLACE_GONE } from '../browser-settings'
 
 const HANDLERS = pathToFileURL(join(import.meta.dir, '..', 'browser-settings.ts')).href
 const TRUSTED = pathToFileURL(join(import.meta.dir, '..', '..', '..', '..', '..', 'shared', 'src', 'config', 'trusted-folders.ts')).href
@@ -245,5 +245,63 @@ describe('browser settings handlers (server-core)', () => {
       ['afterSignInsForgotten', { folder: s.project, environment: 'staging', session: 'main' }],
       ['afterSignInsForgotten', { folder: s.project }],
     ])
+  })
+
+  it('several repositories: each file is read, approved, created and withdrawn by its name; no path is taken for one (#1280)', () => {
+    const s = setup()
+    for (const [name, file] of [['web', STAGING_FILE], ['api', { sites: ['api.example.com'] }], ['docs', null]] as const) {
+      mkdirSync(join(s.project, name, ...(file ? ['.nexgile'] : [])), { recursive: true })
+      if (file) writeFileSync(join(s.project, name, '.nexgile', 'browser.json'), JSON.stringify(file))
+    }
+    const at = (name: string) => JSON.stringify(join(s.project, name))
+    const host = `{
+      checkBrowser: () => null,
+      projectFolder: () => ${at('api')},
+      projectPlaces: () => [{ id: 'acme/api', folder: ${at('api')} }, { id: 'acme/docs', folder: ${at('docs')} }, { id: 'acme/web', folder: ${at('web')} }],
+      afterSignInsForgotten: (which) => { hostCalls.push(which) },
+    }`
+    const lines = run(s, host, `
+      const states = (info) => [info.place, info.state, info.places.map(p => p.id + ' ' + p.state).join(', ')]
+      const get = (place) => call('browser-settings:get-project-file', 'w1', place)
+      out(states(await get()))
+      const web = await get('acme/web')
+      out([...states(web), web.environments.map(e => e.name)])
+      out(states(await call('browser-settings:approve-project-file', 'w1', web.digest, 'acme/web')))
+      out(states(await get()))
+      out(states(await call('browser-settings:create-project-file', 'w1', 'acme/docs')))
+      out(await call('browser-settings:open-project-file', 'w1', 'acme/web'))
+      const { saveBrowserSignIn } = await import('@nexgile/shared/config/browser-credentials')
+      await saveBrowserSignIn({ folder: ${at('web')}, environment: 'staging', kind: 'staging', session: 'main', cookies: 1, sites: [], state: { cookies: [] } })
+      out([(await call('browser-settings:list-sign-ins', 'w1')).length, (await call('browser-settings:list-sign-ins', 'w1', 'acme/web')).length])
+      out(await call('browser-settings:forget-sign-in', 'w1', 'staging', 'main', 'acme/web'))
+      await call('browser-settings:forget-all-sign-ins', 'w1', 'acme/web')
+      out(hostCalls.map(w => w.folder))
+      out(states(await call('browser-settings:revoke-project-file', 'w1', 'acme/web')))
+      out([await fail(() => get('acme/gone')), await fail(() => get(${at('web')})), await fail(() => call('browser-settings:approve-project-file', 'w1', web.digest, '../web'))])
+    `).map(line => JSON.parse(line))
+    expect(lines[0]).toEqual(['acme/api', 'untrusted', 'acme/api untrusted, acme/docs none, acme/web untrusted'])
+    expect(lines[1]).toEqual(['acme/web', 'untrusted', 'acme/api untrusted, acme/docs none, acme/web untrusted', ['staging']])
+    expect(lines[2]).toEqual(['acme/web', 'trusted', 'acme/api untrusted, acme/docs none, acme/web trusted'])
+    // The approval of one is not the other's
+    expect(lines[3]).toEqual(['acme/api', 'untrusted', 'acme/api untrusted, acme/docs none, acme/web trusted'])
+    expect(lines[4]![0]).toBe('acme/docs')
+    expect(existsSync(join(s.project, 'docs', '.nexgile', 'browser.json'))).toBe(true)
+    expect(lines[5]).toEqual({ path: join(s.project, 'web', '.nexgile', 'browser.json') })
+    expect(lines[6]).toEqual([0, 1])
+    expect(lines[7]).toEqual([])
+    expect(lines[8]).toEqual([join(s.project, 'web'), join(s.project, 'web')])
+    expect(lines[9]).toEqual(['acme/web', 'untrusted', expect.stringContaining('acme/web untrusted')])
+    expect(lines[10]).toEqual([`error: ${PLACE_GONE}`, `error: ${PLACE_GONE}`, `error: ${PLACE_GONE}`])
+  })
+
+  it('one repository, or a host without places (the desktop): no choice, and a place given is not looked at', () => {
+    const s = setup(STAGING_FILE)
+    const only = `{ checkBrowser: () => null, projectPlaces: () => [{ id: 'acme/web', folder: ${JSON.stringify(s.project)} }] }`
+    const answer = (host: string) => JSON.parse(run(s, host, `
+      const info = await call('browser-settings:get-project-file', 'w1'${host === only ? '' : ", 'acme/other'"})
+      out([info.state, 'place' in info, 'places' in info])
+    `)[0]!)
+    expect(answer(only)).toEqual(['untrusted', false, false])
+    expect(answer(DESKTOP_HOST)).toEqual(['untrusted', false, false])
   })
 })

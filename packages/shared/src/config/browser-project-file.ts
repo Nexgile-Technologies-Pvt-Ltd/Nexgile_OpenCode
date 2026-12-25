@@ -591,9 +591,23 @@ export interface BrowserProjectAccountField {
   fillName: string
 }
 
+/** One of the folders whose browser file Settings > Browser can show: a cloud workspace holds several repositories. */
+export interface BrowserProjectPlace {
+  /** The repository's name with its owner; `.` is the workspace's own folder. */
+  id: string
+  state: BrowserProjectFileState
+}
+
+/** The id of the workspace's own folder among the places. */
+export const BROWSER_PROJECT_WORKSPACE_PLACE = '.'
+
 export interface BrowserProjectFileInfo {
   /** The folder the file belongs to. */
   folder: string
+  /** Which of `places` this is; left out where a workspace has one folder (the desktop app). */
+  place?: string
+  /** The folders to choose from, only when there are at least two. */
+  places?: BrowserProjectPlace[]
   path: string
   exists: boolean
   state: BrowserProjectFileState

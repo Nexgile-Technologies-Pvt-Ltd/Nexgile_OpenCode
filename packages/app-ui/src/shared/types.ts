@@ -1591,20 +1591,23 @@ export interface ElectronAPI {
     onChanged(callback: (state: BrowserSettingsState) => void): () => void
     /** "Which browser will be used?" */
     checkBrowser(): Promise<BrowserEngineCheck>
-    /** The workspace folder's .nexgile/browser.json, or null when the workspace has no folder */
-    getProjectFile(workspaceId: string): Promise<BrowserProjectFileInfo | null>
-    approveProjectFile(workspaceId: string, digest: string): Promise<BrowserProjectFileInfo>
-    revokeProjectFile(workspaceId: string): Promise<BrowserProjectFileInfo>
-    createProjectFile(workspaceId: string): Promise<BrowserProjectFileInfo>
+    /**
+     * The workspace folder's .nexgile/browser.json, or null when the workspace has no folder. `place` is one of the
+     * answer's `places` (a cloud workspace with several repositories); without it, the file that applies in its folder.
+     */
+    getProjectFile(workspaceId: string, place?: string): Promise<BrowserProjectFileInfo | null>
+    approveProjectFile(workspaceId: string, digest: string, place?: string): Promise<BrowserProjectFileInfo>
+    revokeProjectFile(workspaceId: string, place?: string): Promise<BrowserProjectFileInfo>
+    createProjectFile(workspaceId: string, place?: string): Promise<BrowserProjectFileInfo>
     /** The desktop opens the file in the person's editor and answers its path; the runner answers `{ path }` for the web app to open (WEB-09) */
-    openProjectFile(workspaceId: string): Promise<string | { path: string }>
+    openProjectFile(workspaceId: string, place?: string): Promise<string | { path: string }>
     /** Which of these `secret:` keys have a value saved in the keychain */
     getSavedSecrets(keys: string[]): Promise<string[]>
     setSecret(key: string, value: string): Promise<void>
     deleteSecret(key: string): Promise<void>
-    listSignIns(workspaceId: string): Promise<BrowserSavedSignIn[]>
-    forgetSignIn(workspaceId: string, environment: string, session: string): Promise<BrowserSavedSignIn[]>
-    forgetAllSignIns(workspaceId: string): Promise<BrowserSavedSignIn[]>
+    listSignIns(workspaceId: string, place?: string): Promise<BrowserSavedSignIn[]>
+    forgetSignIn(workspaceId: string, environment: string, session: string, place?: string): Promise<BrowserSavedSignIn[]>
+    forgetAllSignIns(workspaceId: string, place?: string): Promise<BrowserSavedSignIn[]>
   }
 
   // Recording a workflow in the built-in browser for the agent to repeat (issue #76)

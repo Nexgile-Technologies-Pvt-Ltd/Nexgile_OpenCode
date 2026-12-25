@@ -26,6 +26,7 @@ import {
   browserSettingsOverrides,
   cloudBrowserCheck,
   cloudBrowserProjectFolder,
+  cloudBrowserProjectPlaces,
   projectFileInRepository,
   SECRET_EMPTY_REFUSED,
   SECRET_KEY_REFUSED,
@@ -172,6 +173,20 @@ describe('the audit events', () => {
     expect(JSON.stringify(events)).not.toContain('staging.example.com')
   })
 
+  it('an approval and a revocation name the chosen repository, and hand the choice on (#1280)', async () => {
+    const asked: string[] = []
+    const { handler, events, coreCalls } = setup({
+      checkouts: () => [{ nameWithOwner: 'acme/app', path: CHECKOUT }, { nameWithOwner: 'acme/site', path: join(WORKSPACE, 'acme', 'site') }],
+      projectFolder: (_workspace, place) => join(WORKSPACE, 'acme', place === 'acme/site' ? 'site' : 'app'),
+      approvalDigest: async folder => { asked.push(folder); return APPROVED_DIGEST },
+    })
+    await handler(ch.APPROVE_PROJECT_FILE, { digest: DIGEST })(member('owner-1'), 'w1', DIGEST, 'acme/site')
+    await handler(ch.REVOKE_PROJECT_FILE, { state: 'untrusted' })(member('owner-1'), 'w1', 'acme/site')
+    expect(events.map(e => e.data.repository)).toEqual(['acme/site', 'acme/site'])
+    expect(asked).toEqual([join(WORKSPACE, 'acme', 'site')])
+    expect(coreCalls).toEqual([[ch.APPROVE_PROJECT_FILE, ['w1', DIGEST, 'acme/site']], [ch.REVOKE_PROJECT_FILE, ['w1', 'acme/site']]])
+  })
+
   it('a revocation with nothing approved, a refused approval or no folder sends nothing', async () => {
     const none = setup({ approved: undefined })
     await none.handler(ch.REVOKE_PROJECT_FILE, { state: 'untrusted' })(member('owner-1'), 'w1')
@@ -232,6 +247,25 @@ describe('the folder whose project file applies in the cloud', () => {
     const a = { nameWithOwner: 'a/a', path: folder('three', 'a', 'a') }
     const b = { nameWithOwner: 'b/b', path: folder('three', 'b', 'b') }
     expect(cloudBrowserProjectFolder(three, [a, b])).toBe(three)
+  })
+
+  it('Settings offers every repository of the workspace by name, and the folder itself where that is what applies (#1280)', () => {
+    const ws = folder('places')
+    const zed = { nameWithOwner: 'zed/site', path: withFile(folder('places', 'zed', 'site')) }
+    const api = { nameWithOwner: 'acme/api', path: folder('places', 'acme', 'api') }
+    const away = { nameWithOwner: 'acme/away', path: withFile(folder('places-b', 'acme', 'away')) }
+    expect(cloudBrowserProjectPlaces(ws, [zed, api, away])).toEqual([{ id: 'acme/api', folder: api.path }, { id: 'zed/site', folder: zed.path }])
+    // The one that applies without a choice is one of them, so the page can name it
+    expect(cloudBrowserProjectPlaces(ws, [zed, api]).map(p => p.folder)).toContain(cloudBrowserProjectFolder(ws, [zed, api]))
+    // Several repositories and no file: "Create file" makes the workspace's own, which is the first choice
+    const none = folder('places-none')
+    const a = { nameWithOwner: 'a/a', path: folder('places-none', 'a', 'a') }
+    const b = { nameWithOwner: 'b/b', path: folder('places-none', 'b', 'b') }
+    expect(cloudBrowserProjectPlaces(none, [b, a])).toEqual([{ id: '.', folder: none }, { id: 'a/a', folder: a.path }, { id: 'b/b', folder: b.path }])
+    withFile(none)
+    withFile(a.path)
+    expect(cloudBrowserProjectPlaces(none, [b, a]).map(p => p.id)).toEqual(['.', 'a/a', 'b/b'])
+    expect(cloudBrowserProjectPlaces(ws, [api])).toEqual([{ id: 'acme/api', folder: api.path }])
   })
 
   it('a folder with its own file, a checkout or a folder inside one is itself, whatever its siblings hold', () => {

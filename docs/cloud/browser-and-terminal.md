@@ -97,6 +97,9 @@ mouse, keys and pastes back to the page when the browser is yours to use.
   Sites. "Review and approve" lists each environment with its address, its other sites and the test accounts typed
   there, because an account's values and a kept sign-in go only to those. A file that changes afterwards is not used
   until this version is approved, so read the addresses again.
+  In a workspace with several repositories, **Repository** there lists each of them with the state of its file. Choose
+  one to read, approve or create its file; Test accounts and Saved sign-ins above then show those of the same one. Each
+  file has an approval of its own.
 - **What the web app leaves out.** The runner has no window to open, so there is no Open window, and Settings > Browser
   has no separate-window switches. Your own Chrome and importing cookies from the browsers on your computer are desktop
   features, so Settings > Browser does not show them.
