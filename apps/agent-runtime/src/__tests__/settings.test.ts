@@ -506,7 +506,10 @@ describe('development', () => {
         { email: 'second-colleague@localhost', name: 'Second colleague' },
       ],
       endsWithInput: false,
+      recording: null,
     })
+    expect(read(dev('  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  recording: { folder: . }')).development!.recording).toEqual({ folder: folder, play: null })
+    expect(read(dev('  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  recording: { folder: ./kept, play: ./then.json }')).development!.recording).toEqual({ folder: join(folder, 'kept'), play: join(folder, 'then.json') })
     expect(settings.areas.map(({ forTests }) => forTests)).toEqual([true])
     expect(read(dev('  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  people: { kim@localhost: Kim }')).development!.people).toEqual([{ email: 'kim@localhost', name: 'Kim' }])
     // every other installation

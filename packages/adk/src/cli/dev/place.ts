@@ -34,7 +34,7 @@ export interface State {
 export interface Place {
   /** The folder of the package. */
   folder: string
-  /** `.nexgile/dev` in it. */
+  /** `.nexgile/dev` in it, or `.nexgile/replay`. */
   root: string
   keys: Keys
   state: State
@@ -60,12 +60,14 @@ function read<T>(path: string, is: (value: unknown) => value is T): T | null {
 
 const random = (bytes: number): string => randomBytes(bytes).toString('base64url')
 
-const rootIn = (folder: string): string => join(folder, '.nexgile', 'dev')
-export const hasPlace = (folder: string): boolean => existsSync(join(rootIn(folder), 'keys.json'))
+/** `replay`: a replay has a database and runs of its own, so that it begins anew each time and changes nothing of the others. */
+type PlaceName = 'dev' | 'replay'
+const rootIn = (folder: string, name: PlaceName): string => join(folder, '.nexgile', name)
+export const hasPlace = (folder: string, name: PlaceName = 'dev'): boolean => existsSync(join(rootIn(folder, name), 'keys.json'))
 
-export async function openPlace(given: string, { cwd }: Surroundings): Promise<Place> {
+export async function openPlace(given: string, { cwd }: Surroundings, name: PlaceName = 'dev'): Promise<Place> {
   const folder = realpathSync(given)
-  const root = rootIn(folder)
+  const root = rootIn(folder, name)
   const path = (name: string) => join(root, name)
   const show = (name: string) => shown(path(name), cwd)
   try {
@@ -76,7 +78,7 @@ export async function openPlace(given: string, { cwd }: Surroundings): Promise<P
   }
   let keys = read(path('keys.json'), isKeys)
   // of a folder that was copied, both would work with one database. One that was moved keeps what it has
-  const isCopy = keys !== null && keys.folder !== folder && hasPlace(keys.folder)
+  const isCopy = keys !== null && keys.folder !== folder && hasPlace(keys.folder, name)
   if (keys === null || isCopy || keys.folder !== folder) {
     keys = keys === null || isCopy
       ? { id: randomBytes(6).toString('hex'), folder, development: random(32), encryption: randomBytes(32).toString('base64'), database: random(24), signing: await generateKeys() }

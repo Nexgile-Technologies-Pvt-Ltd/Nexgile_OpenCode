@@ -37,6 +37,9 @@ export interface ExecutionTools {
 }
 
 const branches = new AsyncLocalStorage<Branch>()
+const atWork = new AsyncLocalStorage<{ runId: string; key: string }>()
+/** The step for which this code works right now, or null outside of one. For what stands around the calls to the outside, such as a recording. */
+export const stepAtWork = (): { runId: string; key: string } | null => atWork.getStore() ?? null
 const LONGEST_BACKOFF_MS = 3_600_000
 const never = <T>(): Promise<T> => new Promise<T>(() => {})
 
@@ -272,7 +275,7 @@ export class Execution implements DurableContext {
       )
     })
     const working = Promise.resolve()
-      .then(() => work(attempt, AbortSignal.any([canceled, time.signal])))
+      .then(() => atWork.run({ runId: this.runId, key }, () => work(attempt, AbortSignal.any([canceled, time.signal]))))
       .then(
         (value): Tried => {
           const problem = notJson(value)

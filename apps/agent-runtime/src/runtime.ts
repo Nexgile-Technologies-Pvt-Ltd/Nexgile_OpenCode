@@ -18,6 +18,8 @@ import type { StudioLink } from '@nexgile/agent-runtime/studio-link'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
+import type { ReplayClock } from './recording/clock.ts'
+import type { Tape } from './recording/tape.ts'
 import type { Settings } from './settings.ts'
 import type { SessionChecks } from './sign-in/checks.ts'
 import type { SignInService } from './sign-in/service.ts'
@@ -69,6 +71,8 @@ export interface Runtime {
   readonly studio: StudioLink | null
   /** The company's sign-in service, and the part that asks it again about people who are signed in. Null in development, which has none. */
   readonly signIn: { readonly service: SignInService; readonly checks: SessionChecks } | null
+  /** In development: what is written down or played while runs work. `clock`: only when something is played. */
+  readonly recording: { readonly tape: Tape; readonly clock: ReplayClock | null } | null
   readonly clock: Clock
   readonly log: Log
   readonly version: string

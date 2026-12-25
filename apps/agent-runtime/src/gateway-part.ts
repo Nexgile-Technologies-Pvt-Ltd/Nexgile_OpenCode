@@ -31,16 +31,17 @@ interface Base {
   stops: Stops
   observations: Observations
   connectors: GatewayParts['connectors']
+  aroundCalls?: GatewayParts['aroundCalls']
   personAccess: GatewayParts['personAccess']
   log: Log
   clock: Clock
 }
 
-export function createGateway({ settings, store, releases, record, approvals, content, stops, observations, connectors, personAccess, log, clock }: Base): GatewayInProgram {
+export function createGateway({ settings, store, releases, record, approvals, content, stops, observations, connectors, aroundCalls, personAccess, log, clock }: Base): GatewayInProgram {
   const closing = new AbortController()
   const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) })
-  const gateway = new Gateway({ packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, observations, connectors, personAccess, content, approvals, ledger, record, clock, log }, { closing: closing.signal })
+  const gateway = new Gateway({ packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, observations, connectors, aroundCalls, personAccess, content, approvals, ledger, record, clock, log }, { closing: closing.signal })
   return { gateway, ledger, part: gatewayPart({ gateway, ledger, store, log, clock }, closing) }
 }
 

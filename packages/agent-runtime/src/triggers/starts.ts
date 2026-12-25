@@ -190,7 +190,10 @@ export class Starts {
       // Another start of the same case was faster
       await forget()
       if (kept && !('inline' in kept)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
-    } else if (waits) this.options.onWaits()
+      return result
+    }
+    this.options.onNew?.({ areaId, runId, caseId, workflow: row.workflow, input, at })
+    if (waits) this.options.onWaits()
     else this.options.onReady(runStart({ areaId, runId, caseId, workflow: row.workflow, releaseDigest: row.releaseDigest, startedBy: asked.by, forPerson: asked.forPerson, input: checked!.input, content: checked!.content, createdAt: at }))
     return result
   }

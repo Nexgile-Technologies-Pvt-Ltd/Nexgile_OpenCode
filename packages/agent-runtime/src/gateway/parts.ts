@@ -3,7 +3,7 @@
  * here beside them are facts that only the gateway needs, and `StoredFacts` of `facts.ts` reads them from the database.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { ActionRequest, Approvals, Clock, ContentChecks, Observations, PolicyDecider, RunRecord, Stops, Time, ToolConnector } from '../contracts/index.ts'
+import type { ActionRequest, Approvals, Clock, ContentChecks, Observations, PolicyDecider, RunRecord, Stops, Time, ToolCall, ToolConnector, ToolOutcome } from '../contracts/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
 
 export interface RunFacts {
@@ -57,6 +57,9 @@ export interface ConnectorSource {
   of(areaId: string, connection: string): Promise<ToolConnector | null>
 }
 
+/** Stands around each call to a business system, such as a recording. `send` makes the call; without it, the system hears nothing. */
+export type AroundCalls = (way: 'read' | 'write', call: ToolCall, send: () => Promise<ToolOutcome>) => Promise<ToolOutcome>
+
 /** The accounts of people in business systems: `PersonAccess` of `connectors/person`. */
 export interface PeopleAccess {
   /** Whether a call for this person can leave now. It rejects when that cannot be found out. */
@@ -85,6 +88,7 @@ export interface GatewayParts {
   ledger: PostgresLedger
   record: Pick<RunRecord, 'append'>
   connectors: ConnectorSource
+  aroundCalls?: AroundCalls
   /** Without it, no system is used with the account of a person. */
   personAccess?: PeopleAccess
   clock: Clock

@@ -34,6 +34,8 @@ import { DEVELOPMENT_ROUTES } from './routes/development.ts'
 import { readiness } from './routes/health.ts'
 import { ROUTES } from './routes/index.ts'
 import type { Runtime } from './runtime.ts'
+import { ReplayClock } from './recording/clock.ts'
+import { readRecording, Tape, tapeIn } from './recording/tape.ts'
 import { SessionChecks } from './sign-in/checks.ts'
 import { SignInService, type Fetch } from './sign-in/service.ts'
 import { sessionCaller } from './sign-in/session.ts'
@@ -79,11 +81,11 @@ export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine'
 
 /**
  * What works by itself, in the order in which it starts. The systems that hear of events come before anything that makes one. The releases
- * come before the engine, which lets open runs go on: by then it is known whose key is trusted no more.
+ * come before the engine, which lets open runs go on: by then it is known whose key is trusted no more. A replay looks at no system.
  */
 export function partsOf(base: PartsBase): Part[] {
   const telemetry = telemetryPart(base)
-  return [telemetry, releasesPart(base), base.actions, enginePart(base.engine, base.clock), base.inbox, base.stopKeeper, base.startKeeper, base.recordKeeper, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), base.watch, cleaning(base)]
+  return [telemetry, releasesPart(base), base.actions, enginePart(base.engine, base.clock), base.inbox, base.stopKeeper, base.startKeeper, base.recordKeeper, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch]), cleaning(base)]
 }
 
 export interface Program {
@@ -155,7 +157,11 @@ async function putAreas(settings: Settings, store: Store, log: Log, at: Date): P
 }
 
 export async function startProgram(settings: Settings, options: ProgramOptions = {}): Promise<Program> {
-  const { log: ownLog = jsonLog(), clock = systemClock, waitForDatabaseMs = 60_000, stopMs = STOP_MS, env = process.env } = options
+  const { log: ownLog = jsonLog(), clock: ownClock = systemClock, waitForDatabaseMs = 60_000, stopMs = STOP_MS, env = process.env } = options
+  const recording = settings.development?.recording ?? null
+  const play = recording?.play ? readRecording(recording.play) : null
+  const replayClock = play && new ReplayClock(new Date(play.runs[0]!.at), ownClock)
+  const clock = replayClock ?? ownClock
   const programId = crypto.randomUUID()
   const { openTelemetry } = settings.telemetry
   const logSender = openTelemetry?.logs ? new LogSender({ target: openTelemetry.target, service: { version: VERSION, instance: programId }, clock }) : null
@@ -179,7 +185,9 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys }), policyOf: (area) => policies.get(area) ?? DEFAULT_CONTENT_POLICY })
     const stops = new StoredStops({ store, record, clock })
     const releases = createReleases({ settings, store, clock }, closing.signal)
-    const models = await createModels({ settings, env, network, store, stops, releases, clock, log })
+    const tape = recording && new Tape({ store, log, path: tapeIn(recording.folder), play })
+    const vendors = await createModels({ settings, env, network, store, stops, releases, clock, log })
+    const models = tape?.models(vendors) ?? vendors
     const secrets = createSecrets({ settings, store, network, env, clock, log })
     const personAccess = createPersonAccess({ settings, store, network, secrets, questions, clock })
     const connectors = await createConnectors({ settings, store, network, secrets, people: personAccess, log, toolChanged: ({ areaId, connection, tool, seen }) => tools.sawAtCall(areaId, connection, tool, seen) })
@@ -189,12 +197,12 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       lookAtDatabase: (area, connection, questions, signal) => connectors.lookAtDatabase(area, connection, questions, signal),
       descriptionOf: (area, connection, signal) => connectors.descriptionOf(area, connection, signal),
     })
-    const { part: actions, gateway, ledger } = createGateway({ settings, store, releases, record, approvals, content, stops, observations: new StoredObservations({ store, keys: settings.encryptionKeys }), connectors, personAccess, log, clock })
-    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, clock })
+    const { part: actions, gateway, ledger } = createGateway({ settings, store, releases, record, approvals, content, stops, observations: new StoredObservations({ store, keys: settings.encryptionKeys }), connectors, aroundCalls: tape?.aroundCalls, personAccess: tape?.people(personAccess) ?? personAccess, log, clock })
+    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, clock, ...(tape ? { around: (functions) => tape.functions(functions) } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const secretsOf = eventSecrets(settings, secrets)
     await lookAtEventSecrets(settings, secretsOf, log)
-    const { part: startKeeper, starts, eventDoor } = createStarts({ settings, store, releases, content, engine, workflows, stops, secretsOf, clock, log })
+    const { part: startKeeper, starts, eventDoor } = createStarts({ settings, store, releases, content, engine, workflows, stops, secretsOf, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
     const studio = createStudio({
       settings, store, network, releases, clock, log,
       async health() {
@@ -209,7 +217,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
     const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, actions, stopKeeper, startKeeper, watch: watchPart({ settings, identities, personAccess, tools, sources, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
-    const runtime: Runtime = { settings, store, record, recordCheck, engine, secrets, keptSecrets: new KeptSecrets({ store, clock, keys: settings.encryptionKeys }), connectors, personAccess, gateway, ledger, approvals, questions, content, stops, switches, identities, releases, network, models, starts, eventDoor, workflows, studio, signIn, clock, log, version: VERSION, parts, stopping: false }
+    const runtime: Runtime = { settings, store, record, recordCheck, engine, secrets, keptSecrets: new KeptSecrets({ store, clock, keys: settings.encryptionKeys }), connectors, personAccess, gateway, ledger, approvals, questions, content, stops, switches, identities, releases, network, models, starts, eventDoor, workflows, studio, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

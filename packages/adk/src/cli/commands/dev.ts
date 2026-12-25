@@ -1,21 +1,26 @@
 import { existsSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import type { Recording } from '@nexgile/agent-spec/recording'
 import type { Call, Command, Result, Surroundings } from '../command.ts'
 import { hold } from '../dev/lock.ts'
 import { containerOf, DATABASE_VARIABLE, forgetIn, serverOf, useDocker, useServer, type Database } from '../dev/database.ts'
 import { Desk } from '../dev/desk.ts'
 import { Deployer, NotDeployed, readSource, type Source } from '../dev/deploy.ts'
-import { openDocker } from '../dev/docker.ts'
+import { openDocker, type Docker } from '../dev/docker.ts'
 import { signIn, type Person } from '../dev/people.ts'
 import { hasPlace, openPlace, type Place } from '../dev/place.ts'
 import { openProgram, portFor, PROGRAM_OPTIONS, type Running } from '../dev/program.ts'
-import { Runs, startWith, testsOfWorkflows } from '../dev/runs.ts'
-import { DEV_FILE, modelRoles, MODEL_OPTIONS, ownModel, PEOPLE, readDevFile, runtimeSettings, type DevFile } from '../dev/settings.ts'
+import { placeOfRecording, readRecording, Recorder, settingsToRecord, TAPE } from '../dev/recording.ts'
+import { Replay, settingsOfReplay } from '../dev/replay.ts'
+import { Runs, startWith, testsOfWorkflows, type Waiting } from '../dev/runs.ts'
+import { DEV_FILE, modelRoles, MODEL_OPTIONS, ownModel, PEOPLE, PLAYED, readDevFile, runtimeSettings, type DevFile } from '../dev/settings.ts'
+import { Traces } from '../dev/traces.ts'
 import { watchFolder } from '../dev/watch.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { countFindings, sayFinding, sayHidden, type Finding } from '../findings.ts'
 import { readFolder, shown } from '../folder.ts'
 import { count } from '../text.ts'
+import { writeWhole } from '../whole-file.ts'
 
 const problem = (code: string, message: string): CommandError => new CommandError(EXIT.problem, code, message)
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -31,6 +36,8 @@ export const dev: Command = {
     ...PROGRAM_OPTIONS,
     port: { value: '<number>', says: 'Where the Runtime answers on this machine. Without it: 4170, or the next one that is free.' },
     run: { value: '<test>', says: 'Start a run with the input of this test of a workflow, and again after each change.' },
+    record: { value: '<file>', says: 'Write the runs into this file, with everything that models, business systems and people answered.' },
+    replay: { value: '<file>', says: 'Start the runs of such a file again: without a key, without the business systems, and without cost.' },
     forget: { says: 'Delete the runs, the database and the keys that "dev" keeps for this folder, and end.' },
   },
   more: `It starts the same Runtime as in production, in a mode for development: only this machine reaches it, and every run is a test. The link
@@ -38,11 +45,15 @@ that it prints opens the Console, as one of three made-up people. Whoever starts
 
 A saved file is checked and in use for the next run. With an error in the package, new runs stay with the last good state.
 What happens in the runs stands here too. Type "run <test>" to start one, and answer here what waits for a person.
-Runs and answers are still there at the next start. They are in a database, and in .nexgile/dev, which is no part of the package.`,
+Runs and answers are still there at the next start. They are in a database, and in .nexgile/dev, which is no part of the package.
+
+With --replay, a colleague sees the same runs. Each one is compared with what it did when it was recorded, also after a change of the package.
+A recording holds true data of the business systems: look through it before you give it to somebody.`,
   examples: [
     { line: 'ANTHROPIC_API_KEY=... nexgile-agents dev', says: 'Runs the package in this folder, with a small model of Anthropic.' },
     { line: 'nexgile-agents dev refund --model qwen3 --model-service http://127.0.0.1:11434/v1', says: 'With a model on this machine, without a key and without cost.' },
     { line: 'nexgile-agents dev --run broken-lamp', says: 'Starts a run with the input of tests/broken-lamp.yaml at once, and after each saved file.' },
+    { line: 'nexgile-agents dev --run broken-lamp --record ../lamp.recording.json', says: 'Writes what happens into a file. A colleague sees it with --replay ../lamp.recording.json.' },
     { line: 'nexgile-agents dev --database MY_POSTGRES', says: 'Without Docker: MY_POSTGRES has the address of a PostgreSQL 16 on this machine.' },
   ],
   exits: {
@@ -53,14 +64,15 @@ Runs and answers are still there at the next start. They are in a database, and 
   async run(call, around) {
     const { folder: given, files } = readFolder(call.words[0], around)
     if (!files.has('agent-package.yaml')) throw wrongUse(`There is no package in ${shown(given, around.cwd)}: it has no agent-package.yaml. "nexgile-agents init" makes one.`)
-    if (call.switches.has('forget') && !hasPlace(given)) return { exit: EXIT.ok, json: { folder: shown(given, around.cwd) }, notes: ['There is nothing to delete: "dev" has kept nothing for this folder.'] }
+    const recorded = modeOf(call, given, around)
+    if (call.switches.has('forget') && !hasPlace(given) && !hasPlace(given, 'replay')) return { exit: EXIT.ok, json: { folder: shown(given, around.cwd) }, notes: ['There is nothing to delete: "dev" has kept nothing for this folder.'] }
     const stop = around.untilStopped()
-    const place = await openPlace(given, around)
+    const place = await openPlace(given, around, recorded?.kind === 'replay' ? 'replay' : 'dev')
     const letGo = await hold(place.keys.id, around.windows)
     if (letGo === null) throw problem('runs_already', `"dev" works in ${shown(given, around.cwd)} already, in another window. End it there with Ctrl+C.`)
     try {
       if (call.switches.has('forget')) return await forget(call, place, around)
-      return await new Development(call, given, place, around, stop).run()
+      return await new Development(call, given, place, around, stop, recorded).run()
     } finally {
       letGo()
     }
@@ -73,16 +85,34 @@ async function forget({ options }: Call, place: Place, around: Surroundings): Pr
     const answer = await around.ask('Delete them? Type yes: ', [`The runs, the database and the keys of ${shown(place.folder, around.cwd)}`])
     if (answer.trim().toLowerCase() !== 'yes') throw problem('not_wanted', 'Nothing was deleted.')
   }
-  if (server) await forgetIn(server, place)
-  else {
-    const docker = await openDocker(place.keys.id, around.env, () => {}, around.untilStopped())
-    const name = containerOf(place, 'database')
-    await docker.remove(name)
-    const { exit, error } = await docker.ask(['volume', 'rm', '--force', name])
-    if (exit !== 0) throw problem('not_deleted', `Docker could not delete the volume ${name}: ${error.trim()}`)
+  const docker = server === null ? await openDocker(place.keys.id, around.env, () => {}, around.untilStopped()) : null
+  for (const one of [place, ...(hasPlace(place.folder, 'replay') ? [await openPlace(place.folder, around, 'replay')] : [])]) {
+    await deleteDatabase(one, server, docker)
+    rmSync(one.root, { recursive: true, force: true })
   }
-  rmSync(place.root, { recursive: true, force: true })
   return { exit: EXIT.ok, json: { folder: shown(place.folder, around.cwd) }, notes: ['Deleted. The next "nexgile-agents dev" begins anew.'] }
+}
+
+async function deleteDatabase(place: Place, server: string | null, docker: Docker | null): Promise<void> {
+  if (server !== null) return forgetIn(server, place)
+  const name = containerOf(place, 'database')
+  await docker!.remove(name)
+  const { exit, error } = await docker!.ask(['volume', 'rm', '--force', name])
+  if (exit !== 0) throw problem('not_deleted', `Docker could not delete the volume ${name}: ${error.trim()}`)
+}
+
+/** What `--record` and `--replay` want. */
+type Recorded = { kind: 'record'; path: string; name: string; isThere: boolean } | { kind: 'replay'; name: string; recording: Recording }
+
+function modeOf({ options, switches }: Call, folder: string, around: Surroundings): Recorded | null {
+  const { record, replay } = options
+  if (record === undefined && replay === undefined) return null
+  if (record !== undefined && replay !== undefined) throw wrongUse('--record writes a file and --replay reads one. Take one of the two.')
+  if (switches.has('forget')) throw wrongUse(`--forget only deletes. It does not go together with --${record === undefined ? 'replay' : 'record'}.`)
+  if (record !== undefined) return { kind: 'record', ...placeOfRecording(record, folder, around) }
+  const other = ['settings', 'run', ...Object.keys(MODEL_OPTIONS)].find((name) => options[name] !== undefined)
+  if (other !== undefined) throw wrongUse(`--${other} does not go together with --replay: which runs there are, and every answer in them, comes from the recording.`)
+  return { kind: 'replay', name: shown(resolve(around.cwd, replay!), around.cwd), recording: readRecording(replay!, around) }
 }
 
 /** One use of the command, from its start to Ctrl+C. */
@@ -101,6 +131,10 @@ class Development {
   private test: string | undefined
   private wasReady = false
   private changes = 0
+  private recorder: Recorder | null = null
+  private replay: Replay | null = null
+  /** Something in the background went wrong for good. */
+  private readonly trouble = Promise.withResolvers<never>()
 
   constructor(
     private readonly call: Call,
@@ -108,7 +142,9 @@ class Development {
     private readonly place: Place,
     private readonly around: Surroundings,
     private readonly stop: AbortSignal,
+    private readonly recorded: Recorded | null,
   ) {
+    this.trouble.promise.catch(() => {})
     this.tell = around.tell ?? (() => {})
     this.settingsPath = call.options.settings === undefined ? join(folder, DEV_FILE) : resolve(around.cwd, call.options.settings)
   }
@@ -124,7 +160,7 @@ class Development {
       if (this.wasReady) this.tell('Stopping ...')
       for (const end of this.ends.reverse()) await end()
     }
-    return { exit: EXIT.ok, json: { folder: shown(this.folder, this.around.cwd), address: this.address, changes: this.changes }, notes: ['Everything is stopped. The next "nexgile-agents dev" goes on with these runs.'] }
+    return { exit: EXIT.ok, json: { folder: shown(this.folder, this.around.cwd), address: this.address, changes: this.changes }, notes: [`Everything is stopped. ${this.replay ? 'The next replay begins anew.' : 'The next "nexgile-agents dev" goes on with these runs.'}`] }
   }
 
   private get address(): string {
@@ -138,9 +174,10 @@ class Development {
     const watching = watchFolder(this.folder, [this.settingsPath], stop)
     this.ends.push(() => watching.close())
     let source = await readSource(this.folder, around)
-    let file = this.readSettings()
+    let file = this.readSettings(source, null)
     if (file.findings.length > 0) return { exit: EXIT.problem, json: {}, findings: file.findings }
-    const model = ownModel(call, around)
+    const { recorded } = this
+    const model = recorded?.kind === 'replay' ? null : ownModel(call, around)
     const program = openProgram(call.options.program, place, around)
     const server = serverOf(call.options.database, around)
     this.port = await portFor(call.options.port, place.state.port)
@@ -148,15 +185,17 @@ class Development {
     let database: Database | null = null
     const settingsWith = (of: DevFile) => {
       for (const role of source.package ? modelRoles(source.package) : []) this.roles.add(role)
-      return runtimeSettings(place, of, { port: this.port, database: database ?? { ownerUrl: 'postgres://not-yet', programUrl: 'postgres://not-yet' }, model, roles: this.roles.size === 0 && model ? ['main'] : [...this.roles], around })
+      return runtimeSettings(place, of, { port: this.port, database: database ?? { ownerUrl: 'postgres://not-yet', programUrl: 'postgres://not-yet' }, model, roles: this.roles.size === 0 && model ? ['main'] : [...this.roles], around, recording: recorded && (recorded.kind === 'record' ? 'record' : 'play') })
     }
     /** What the Runtime does not take, as findings in the file. */
     const wrongIn = async (of: DevFile): Promise<Finding[]> => {
       const { text, env } = settingsWith(of)
       return (await program.check(text, env)).map(({ field, message }) => of.findingFor(field, message) ?? { file: of.name, code: 'wrong_setting', severity: 'error', place: field, message })
     }
+    const docker = server === null ? await openDocker(place.keys.id, around.env, this.tell, stop) : null
+    if (recorded?.kind === 'replay') await this.beginAnew(recorded.recording, () => deleteDatabase(place, server, docker))
     // both take a second or more
-    const [begun, wrong] = await Promise.allSettled([server ? useServer(server, place) : useDocker(await openDocker(place.keys.id, around.env, this.tell, stop), place, around.env, pause, stop), wrongIn(file)])
+    const [begun, wrong] = await Promise.allSettled([docker ? useDocker(docker, place, around.env, pause, stop) : useServer(server!, place), wrongIn(file)])
     if (begun.status === 'fulfilled') {
       database = begun.value
       this.ends.push(() => begun.value.stop())
@@ -187,11 +226,17 @@ class Development {
     this.tell(`Database: ${begun.value.says}`)
     this.tell(`Runtime: ${this.address}, ${program.says}. Its log is ${place.show('runtime.log')}`)
     if (model) this.tell(`Model: ${model.says}`)
+    if (recorded?.kind === 'replay') this.tell(`Models and business systems: ${recorded.name}, ${count(recorded.recording.runs.length, 'run')} of ${recorded.recording.package.name} ${recorded.recording.package.version}`)
 
     const [developer, ...others] = await Promise.all(PEOPLE.map((email) => signIn(this.address, place.keys.development, email, around.env)))
-    const deployer = new Deployer(place, [developer!, ...others], file.name)
-    const runs = new Runs(developer!, this.tell, () => desk.look())
-    const desk: Desk = new Desk({ people: [developer!, ...others], waiting: runs.waiting, tell: this.tell, start: (test) => this.startRun(developer!, test) })
+    const people = [developer!, ...others] as const
+    const deployer = new Deployer(place, people, file.name)
+    const waiting = new Map<string, Waiting>()
+    if (recorded?.kind === 'replay') this.replay = new Replay({ recording: recorded.recording, place, people, waiting, tell: this.tell, onLeft: () => desk.look() })
+    const traces = recorded?.kind === 'record' ? this.record(recorded, people, () => file) : null
+    const { replay } = this
+    const runs = new Runs(developer!, this.tell, waiting, () => (replay ?? desk).look(), (replay ?? traces)?.hear)
+    const desk: Desk = new Desk({ people, waiting: replay?.left ?? waiting, tell: this.tell, start: (test) => this.startRun(developer!, test) })
     await this.bring(deployer, source, null)
     await runs.begin()
     if (!running!.hasConsole) this.tell('The Console is not built. Run "bun run build" in apps/agent-console of the repository, and start again. Everything else works without it.')
@@ -204,7 +249,7 @@ class Development {
     await this.runAgain(developer!, source)
 
     while (!stop.aborted) {
-      const since = await Promise.race([watching.next(), begun.value.gone, running!.gone, following])
+      const since = await Promise.race([watching.next(), begun.value.gone, running!.gone, following, this.trouble.promise])
       if (stop.aborted) break
       if (typeof since === 'string') throw problem('ended', since)
       const next = await this.again(source, file)
@@ -232,10 +277,42 @@ class Development {
     return null
   }
 
+  /** A replay has no traces of the last time: the time of its runs is that of the recording, and would be before them. */
+  private async beginAnew(recording: Recording, deleteOld: () => Promise<void>): Promise<void> {
+    const { place } = this
+    // after everything else is stopped
+    this.ends.push(deleteOld)
+    await deleteOld()
+    for (const name of ['objects', 'mail', TAPE]) rmSync(place.path(name), { recursive: true, force: true })
+    place.keep({ port: place.state.port })
+    await writeWhole([{ path: place.path(PLAYED), bytes: new TextEncoder().encode(JSON.stringify(recording)), secret: true }], 'replace', () => place.show(PLAYED))
+  }
+
+  private record({ path, name, isThere }: Extract<Recorded, { kind: 'record' }>, people: readonly Person[], file: () => DevFile): Traces {
+    const { place, tell } = this
+    const recorder = new Recorder({
+      path, name, place, tell,
+      settings: () => settingsToRecord(file()),
+      package: () => ({ pkg: this.inUse!.package!, version: place.state.active!.version }),
+    })
+    const traces = new Traces((id) => people.find((person) => person.id === id)?.email ?? id, (trace) => recorder.ended(trace))
+    this.ends.push(async () => {
+      await recorder.idle()
+      for (const open of traces.open()) tell(`${open} has not ended, so it is not in ${name}.`)
+    })
+    tell(`Recording: ${name}, as soon as a run ends${isThere ? '. The runs that are in it now go then' : ''}`)
+    return traces
+  }
+
   /** `--run`: whoever changes something sees at once what comes of it. */
   private async runAgain(developer: Person, source: Source): Promise<void> {
     const { run: test } = this.call.options
-    if (test !== undefined && this.inUse === source) await this.startRun(developer, test).catch((err: unknown) => this.tellProblem(err))
+    if (this.inUse !== source) return
+    // it takes as long as its runs, and files can be saved meanwhile
+    this.replay?.play(source.package!).catch((err: unknown) => {
+      if (!this.stop.aborted) this.trouble.reject(err)
+    })
+    if (test !== undefined) await this.startRun(developer, test).catch((err: unknown) => this.tellProblem(err))
   }
 
   private async startRun(developer: Person, test = this.test): Promise<void> {
@@ -254,7 +331,10 @@ class Development {
     this.tell(err.message)
   }
 
-  private readSettings(): DevFile {
+  /** `before`: a replay keeps what it has while the package has an error, because nobody knows then what it needs. */
+  private readSettings({ package: pkg }: Source, before: DevFile | null): DevFile {
+    const { recorded } = this
+    if (recorded?.kind === 'replay') return before && !pkg ? before : settingsOfReplay(recorded.recording, recorded.name, pkg)
     return readDevFile(this.folder, this.call.options.settings, this.around)
   }
 
@@ -262,7 +342,8 @@ class Development {
   private async again(source: Source, file: DevFile): Promise<{ source: Source; file: DevFile } | null> {
     if (!existsSync(this.folder)) throw problem('no_folder', `The folder ${shown(this.folder, this.around.cwd)} is gone.`)
     try {
-      const next = { source: await readSource(this.folder, this.around), file: this.readSettings() }
+      const read = await readSource(this.folder, this.around)
+      const next = { source: read, file: this.readSettings(read, file) }
       return next.source.state === source.state && next.file.state === file.state ? null : next
     } catch (err) {
       if (!(err instanceof CommandError)) throw err

@@ -79,6 +79,15 @@ export interface DevelopmentSettings {
   people: Array<{ email: string; name: string }>
   /** The program stops when its standard input ends, so it is not left over when the command that started it is gone, however that ended. */
   endsWithInput: boolean
+  /** Null: nothing is recorded or played. */
+  recording: RecordingSettings | null
+}
+
+export interface RecordingSettings {
+  /** The folder in which the program writes down what comes from outside while runs work. */
+  folder: string
+  /** A file with a recording: its answers are given, and no model and no business system is called. Null: they are called and written down. */
+  play: string | null
 }
 
 export type ObjectSettings =
@@ -394,6 +403,7 @@ function schemas({ folder, env }: SettingsSource) {
         key: secret((key) => (/^[A-Za-z0-9_-]{32,200}$/.test(key) ? null : 'is not 32 to 200 random letters, digits, "-" and "_"')),
         people: z.record(z.string().max(320).regex(EMAIL, 'is not an email address'), text(200)).refine((people) => Object.keys(people).length > 0, 'names nobody').default(DEVELOPERS),
         endsWithInput: z.boolean().default(false),
+        recording: z.strictObject({ folder: text(1000).transform(at), play: text(1000).transform(at).nullish().transform((v) => v ?? null) }).nullish().transform((v) => v ?? null),
       })
       .nullish()
       .transform((v): DevelopmentSettings | null => (v ? { ...v, people: Object.entries(v.people).map(([email, name]) => ({ email, name })) } : null)),

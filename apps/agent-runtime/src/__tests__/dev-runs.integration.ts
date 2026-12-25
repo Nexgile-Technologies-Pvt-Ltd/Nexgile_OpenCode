@@ -1,10 +1,9 @@
 /** The runs of `nexgile-agents dev` (ADK-3): what stands in the terminal, and what a person types there. With the refund example, a made-up model and a made-up finance system. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { startVendors, type MadeUpVendors } from '@nexgile/agent-runtime/testing'
-import { cpSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CTRL_C, CTRL_D } from '../../../../infra/dev/terminal.ts'
 import { comeIn, devFolders, type DevFolders } from './dev-command.ts'
+import { change, openShop, type Shop } from './dev-shop.ts'
 
 const LINK = /^Open (http:\/\/\S+)$/
 const READY = /^A saved file is in use for the next run\. Ctrl\+C ends everything\.$/
@@ -12,63 +11,22 @@ const READY = /^A saved file is in use for the next run\. Ctrl\+C ends everythin
 const IDLE = /^> $/
 
 let folders: DevFolders
-let vendors: MadeUpVendors
-let ledger: ReturnType<typeof Bun.serve>
-/** What was booked, by the key of the request. */
-const booked = new Map<string, { refundId: string; invoiceId: string; amount: string; status: string }>()
+let finance: Shop
 
 beforeAll(async () => {
   folders = await devFolders()
-  vendors = await startVendors()
-  ledger = Bun.serve({
-    port: 0, hostname: '127.0.0.1',
-    async fetch(request) {
-      const { pathname, searchParams } = new URL(request.url)
-      if (pathname.startsWith('/invoices/')) return Response.json({ invoiceId: pathname.slice('/invoices/'.length), customerId: 'C-1', amount: '900.00', status: 'paid' })
-      // the Runtime looks after each booking whether it is there
-      if (request.method !== 'POST') return Response.json([...booked.values()].findLast((one) => one.invoiceId === searchParams.get('invoiceId')) ?? { status: 'none' })
-      const { invoiceId, amount } = (await request.json()) as { invoiceId: string; amount: string }
-      const key = request.headers.get('idempotency-key')!
-      if (!booked.has(key)) booked.set(key, { refundId: `R-${booked.size + 1}`, invoiceId, amount, status: 'booked' })
-      return Response.json(booked.get(key), { status: 201 })
-    },
-  })
+  finance = await openShop()
 }, 30_000)
 afterAll(async () => {
-  await ledger?.stop(true)
-  await vendors?.close()
+  await finance?.close()
   await folders?.remove()
 })
 
 // an answer that nobody asked for is not for the next test
-beforeEach(() => vendors.reset())
+beforeEach(() => finance.vendors.reset())
 
-const change = (path: string, from: string, to: string): void => {
-  const text = readFileSync(path, 'utf8')
-  const next = text.replace(from, () => to)
-  if (next === text) throw new Error(`${path} has no ${from}`)
-  writeFileSync(path, next)
-}
-
-/** The refund example, valid today. */
-function shop(name: string): string {
-  const folder = join(folders.root, name)
-  cpSync(join(import.meta.dir, '../../../../packages/agent-spec/fixtures/v1/refund'), folder, { recursive: true })
-  for (const path of readdirSync(join(folder, 'ontology'), { recursive: true, encoding: 'utf8' })) {
-    const file = join(folder, 'ontology', path)
-    if (statSync(file).isFile()) writeFileSync(file, readFileSync(file, 'utf8').replace('from: 2027-01-01, until: 2027-12-31', 'from: 2026-01-01, until: null').replace('from: 2027-01-01', 'from: 2026-01-01'))
-  }
-  writeFileSync(join(folder, '.nexgile-dev.yaml'), `connections:
-  ledgerly: { kind: http, settings: { url: "http://127.0.0.1:${ledger.port}", sign_in: none } }
-models:
-  connections:
-    made-up: { kind: openai-compatible, address: ${vendors.address}/v1, key: none }
-  roles:
-    main: { connection: made-up, model: made-up, prices: { input: "1.00", output: "5.00" } }
-`)
-  return folder
-}
-const reads = (amount: string): void => vendors.plan({ kind: 'text', text: [JSON.stringify({ amount, reason: 'late' })] })
+const shop = (name: string): string => finance.fill(join(folders.root, name))
+const reads = (amount: string): void => finance.reads(amount)
 
 describe.skipIf(process.platform === 'win32')('at a terminal', () => {
   test('a person starts a run with a test, says no and why, fills in a form, starts the same again and says yes', async () => {
@@ -104,7 +62,7 @@ describe.skipIf(process.platform === 'win32')('at a terminal', () => {
     dev.type('We told the customer why.')
     await dev.line(/^INV-2 ask-finance: Developer answered \{"note":"We told the customer why\."\}$/)
     await dev.line(/^INV-2: failed, after \d+\.\d s, 0\.001125 USD: A person said no: "the delay was agreed"\.$/)
-    expect(booked.size).toBe(0)
+    expect(finance.booked.size).toBe(0)
 
     // the same case again, and "run" alone is the one of before
     reads('900.00')
@@ -121,7 +79,7 @@ describe.skipIf(process.platform === 'win32')('at a terminal', () => {
     await dev.line(/^INV-2 book: Colleague said yes$/)
     await dev.line(/^INV-2 book: done: \{"refundId":"R-1"\}$/)
     await dev.line(/^INV-2: done, after \d+\.\d s, 0\.001125 USD: \{"refundId":"R-1"\}$/)
-    expect([...booked.values()]).toEqual([{ refundId: 'R-1', invoiceId: 'INV-2', amount: '900.00', status: 'booked' }])
+    expect([...finance.booked.values()]).toEqual([{ refundId: 'R-1', invoiceId: 'INV-2', amount: '900.00', status: 'booked' }])
     dev.type('answer')
     await dev.line(/^Nothing waits for a person\.$/)
     dev.type('what?')
@@ -175,7 +133,7 @@ test('--run starts a run at once and after each change, but not with a mistake; 
   await dev.line(/^refund 1\.0\.0-dev\.\d+ is active, after /)
   await dev.line(/^INV-1 book: action book-refund with \{.*"amount":"121\.00".*\}$/)
   await dev.line(/^INV-1: done, after /)
-  const asked = vendors.seen.length
+  const asked = finance.vendors.seen.length
   change(agent, 'max_tool_calls: 4', 'most_tool_calls: 4')
   await dev.line(/^1 error\. New runs still take refund /)
 
@@ -184,7 +142,7 @@ test('--run starts a run at once and after each change, but not with a mistake; 
   expect((await developer.call('POST', '/workflows/refund/runs', { input: { invoiceId: 'INV-9', letter: 'Late.' } })).status).toBe(201)
   await dev.line(/^INV-9 book: waits for a yes of finance-lead: Book a refund$/)
   // the run with the mistake would have asked the model too
-  expect(vendors.seen.length).toBe(asked + 1)
+  expect(finance.vendors.seen.length).toBe(asked + 1)
   expect(dev.read()).not.toContain('yes or no?')
   dev.process.kill('SIGINT')
   expect(await dev.ended).toBe(0)

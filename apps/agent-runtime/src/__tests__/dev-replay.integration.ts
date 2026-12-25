@@ -1,0 +1,251 @@
+/** `nexgile-agents dev --record` and `--replay` (ADK-3): somebody records a run, and a colleague sees the same one without a key, without the model and without the finance system. */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { CTRL_C } from '../../../../infra/dev/terminal.ts'
+import { comeIn, devFolders, type Dev, type DevFolders } from './dev-command.ts'
+import { change, openShop, type Shop } from './dev-shop.ts'
+
+const LINK = /^Open (http:\/\/\S+)$/
+const READY = /^A saved file is in use for the next run\./
+const IDLE = /^> $/
+/** What stands in a line of a run, without the time that it took and without the place to type before it. */
+const linesOf = (text: string, name: string): string[] => text.split('\n').map((line) => line.replace(/^(?:> )+/, '').replace(/after \d+\.\d s/, 'after a while')).filter((line) => line.startsWith(name) && !/ is in .* now, which has |as in the recording/.test(line))
+
+let folders: DevFolders
+let finance: Shop
+
+beforeAll(async () => {
+  folders = await devFolders()
+  finance = await openShop()
+}, 30_000)
+afterAll(async () => {
+  await finance?.close()
+  await folders?.remove()
+})
+
+/** What the colleague has: the package from git, and the file. */
+function colleague(name: string, from: string): string {
+  const folder = join(folders.root, name)
+  cpSync(from, folder, { recursive: true, filter: (path) => !/[\\/]\.nexgile/.test(path) })
+  expect(existsSync(join(folder, '.nexgile-dev.yaml'))).toBe(false)
+  return folder
+}
+const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'))
+const stop = async (dev: Dev): Promise<void> => {
+  dev.process.kill('SIGINT')
+  expect(await dev.ended).toBe(0)
+}
+
+/** A second workflow inside the first one, an event, a call of the model with a tool, a card number, and the ids of the run in what the model reads. */
+function widen(folder: string): void {
+  change(join(folder, 'workflows/refund.yaml'), '  - id: decide\n', `  - id: goods
+    title: Wait until the goods are back
+    kind: wait
+    event: goods-back
+    key: \${input.invoiceId}
+    deadline: 10d
+    output: { type: object, properties: { place: { type: string } }, required: [place] }
+
+  - id: once-more
+    title: Look at it once more
+    kind: workflow
+    workflow: look-again
+    with: { invoiceId: "\${input.invoiceId}", letter: "Run \${run.id} of case \${run.caseId}, begun \${run.startedAt}: \${steps.goods.output.place}" }
+
+  - id: decide
+`)
+  writeFileSync(join(folder, 'workflows/look-again.yaml'), `id: look-again
+title: Look at it once more
+time_zone: Europe/Berlin
+case: { key: "\${input.invoiceId}", keep: 30d }
+triggers: [{ id: by-hand, kind: manual }]
+input:
+  type: object
+  properties: { invoiceId: { type: string }, letter: { type: string } }
+  required: [invoiceId, letter]
+steps:
+  - id: read-again
+    title: Read it again
+    kind: agent
+    agent: letter-reader
+    with: { invoiceId: "\${input.invoiceId}", letter: "\${input.letter}, now \${run.id}" }
+  - id: sure
+    title: Is it sure?
+    kind: ask
+    to: role:finance-lead
+    question: Is \${steps.read-again.output.amount} right?
+    form: [{ id: note, label: Why?, kind: text, required: true, max_length: 1000 }]
+    deadline: 48h
+output: { amount: "\${steps.read-again.output.amount}" }
+deadline: 10d
+`)
+}
+
+describe.skipIf(process.platform === 'win32')('a run that people decided at a terminal', () => {
+  let recording = ''
+  let recorded = ''
+  let original = ''
+
+  beforeAll(async () => {
+    original = finance.fill(join(folders.root, 'recorded'))
+    recording = join(folders.root, 'two runs.json')
+    // the person stands in the package, and the file is beside it
+    const dev = folders.atTerminal(original, ['--record', 'two runs.json'])
+    await dev.line(/^Recording: two runs\.json, as soon as a run ends$/)
+    await dev.line(READY)
+    await dev.line(IDLE)
+    expect(existsSync(recording)).toBe(false)
+    finance.reads('900.00')
+    dev.type('run large-refund-refused')
+    await dev.line(/^Colleague, yes or no\? $/)
+    dev.type('no the delay was agreed')
+    await dev.line(/^Developer, note\? $/)
+    dev.type('We told the customer.')
+    await dev.line(/^INV-2 is in two runs\.json now, which has 1 run\.$/)
+    finance.reads('120.00')
+    await dev.line(IDLE)
+    dev.type('run small-refund')
+    await dev.line(/^INV-1 is in two runs\.json now, which has 2 runs\.$/)
+    dev.press(CTRL_C)
+    expect(await dev.ended).toBe(0)
+    recorded = dev.read()
+  }, 60_000)
+
+  test('a colleague sees the same lines, without the model, the finance system and any settings; nothing of the replay is left', async () => {
+    const [seen, calls, booked] = [finance.vendors.seen.length, finance.calls, finance.booked.size]
+    const folder = colleague('colleague', original)
+    const dev = folders.start(folder, ['--replay', recording])
+    await dev.line(/^Models and business systems: .*two runs\.json, 2 runs of refund 1\.0\.0-dev\.\d+$/)
+    const link = (await dev.line(LINK))[1]!
+    await dev.line(/^INV-2: as in the recording, 6 steps\.$/)
+    await dev.line(/^INV-1: as in the recording, 6 steps\.$/)
+    await dev.line(/^Replayed 2 runs: as in the recording\.$/)
+    for (const name of ['INV-1', 'INV-2']) {
+      const lines = linesOf(dev.read(), name)
+      expect(lines.length).toBeGreaterThan(8)
+      // what `dev` asks the person at the terminal stands there too
+      expect(linesOf(recorded, name).filter((line) => !/^INV-\d \S+: (?:Book a refund|The refund for invoice INV-2 was not booked\. What happens now\?)$/.test(line))).toEqual(lines)
+    }
+    // the page has them too, and says when they were
+    const { runs } = (await (await comeIn(link, 'developer@localhost')).call('GET', '/runs')).body
+    const { at } = read(recording).runs[0]
+    expect(runs).toHaveLength(2)
+    expect(Math.abs(Date.parse(runs[1].createdAt) - Date.parse(at))).toBeLessThan(5_000)
+    expect([finance.vendors.seen.length, finance.calls, finance.booked.size]).toEqual([seen, calls, booked])
+    // nor does the Runtime look at any of them by itself, as it does each hour elsewhere
+    const startedIn = (root: string): string[] => [...readFileSync(join(root, 'runtime.log'), 'utf8').matchAll(/"event":"part_started","part":"(\w+)"/g)].map(([, part]) => part!)
+    expect(startedIn(join(original, '.nexgile/dev'))).toContain('watch')
+    expect(startedIn(join(folder, '.nexgile/replay'))).toContain('gateway')
+    expect(startedIn(join(folder, '.nexgile/replay'))).not.toContain('watch')
+
+    await stop(dev)
+    const { id } = read(join(folder, '.nexgile/replay/keys.json'))
+    expect(await folders.left()).not.toContain(`nexgile_dev_${id}`)
+    // a replay is no part of what the colleague does there
+    expect(existsSync(join(folder, '.nexgile/dev'))).toBe(false)
+  }, 60_000)
+
+  test('a changed package: other instructions, another limit for an approval, and another input each say at which step', async () => {
+    const folder = colleague('changed', original)
+    const dev = folders.start(folder, ['--replay', recording])
+    await dev.line(/^Replayed 2 runs: as in the recording\.$/)
+
+    // the approval is needed now for the small refund too, and nobody has said yes to it
+    change(join(folder, 'ontology/actions/book-refund.yaml'), '> 500', '> 100')
+    await dev.line(/^INV-1 book: The recording does not fit\. At the step book, nobody was asked then\.$/)
+    // it waits for a person in the Console, and a new state of the package begins anew all the same
+    change(join(folder, 'ontology/actions/book-refund.yaml'), '> 100', '> 1000')
+    await dev.line(/^INV-2 book: refused: The recording does not fit\. At the step book, nothing was changed then\.$/)
+    await dev.line(/^INV-2: not as in the recording\. At the step book, nothing was changed then\.$/)
+    await dev.line(/^INV-1: as in the recording, 6 steps\.$/)
+    await dev.line(/^Replayed 2 runs: 1 of them not as in the recording\.$/)
+
+    change(join(folder, 'agents/letter-reader.yaml'), 'Do not promise anything', 'Never promise anything')
+    await dev.line(/^INV-2 read-letter: failed: .*The recording does not fit\. At the step read-letter, the model gets something else now: its instructions, which the package writes\.$/)
+    await dev.line(/^INV-2: not as in the recording\. At the step read-letter, the model gets something else now: its instructions, which the package writes\.$/)
+    await dev.line(/^Replayed 2 runs: not as in the recording\.$/)
+    await stop(dev)
+  }, 60_000)
+
+  test('the time is that of the recording: a rule that is over by now holds as it did then', async () => {
+    const folder = colleague('later', original)
+    const old = join(folders.root, 'old.json')
+    const file = read(recording)
+    file.runs[0].at = '2026-03-02T10:00:00.000Z'
+    file.runs[1].at = '2026-03-04T10:00:00.000Z'
+    writeFileSync(old, JSON.stringify(file))
+    change(join(folder, 'ontology/actions/book-refund.yaml'), 'valid: { from: 2026-01-01, until: null }', 'valid: { from: 2026-01-01, until: 2026-03-31 }')
+    const dev = folders.start(folder, ['--replay', old])
+    const link = (await dev.line(LINK))[1]!
+    await dev.line(/^Replayed 2 runs: as in the recording\.$/)
+    const { runs } = (await (await comeIn(link, 'developer@localhost')).call('GET', '/runs')).body
+    expect(runs.map(({ createdAt }: { createdAt: string }) => createdAt.slice(0, 15))).toEqual(['2026-03-04T10:0', '2026-03-02T10:0'])
+    await stop(dev)
+  }, 60_000)
+})
+
+test('a workflow in a workflow, an event, a tool of the model, a card number and the ids of the run are all replayed', async () => {
+  const folder = finance.fill(join(folders.root, 'wide'))
+  widen(folder)
+  change(join(folder, 'tests/small-refund.yaml'), 'letter: ', 'letter: My card is 4111 1111 1111 1111. ')
+  const recording = join(folders.root, 'wide.json')
+  finance.vendors.reset()
+  finance.reads('120.00')
+  finance.vendors.plan({ kind: 'tool', name: 'get-invoice', input: JSON.stringify({ invoiceId: 'INV-1' }) })
+  finance.reads('120.00')
+  const dev = folders.start(folder, ['--record', recording, '--run', 'small-refund'])
+  const link = (await dev.line(LINK))[1]!
+  await dev.line(/^INV-1 invoice: done/)
+  const developer = await comeIn(link, 'developer@localhost')
+  while ((await developer.call('POST', '/events', { event: 'goods-back', key: 'INV-1', value: { place: 'Hall 3' } })).body.heard === 0) await Bun.sleep(50)
+  await dev.line(/^\S+ sure: waits for an answer of finance-lead: /)
+  const [entry] = (await developer.call('GET', '/inbox')).body.entries
+  expect((await developer.call('POST', `/questions/${entry.id}/answer`, { answer: { note: 'It is' } })).body.outcome).toBe('taken')
+  await dev.line(/^INV-1 is in .*wide\.json now, which has 1 run\.$/)
+  await stop(dev)
+
+  const text = readFileSync(recording, 'utf8')
+  const [run] = read(recording).runs
+  expect(run.calls.filter(({ step }: { step: string }) => step === 'look-again/read-again').map(({ kind }: { kind: string }) => kind)).toEqual(['cost', 'model', 'read', 'cost', 'model'])
+  expect(run.events).toEqual([{ event: 'goods-back', key: 'INV-1', value: { place: 'Hall 3' } }])
+  expect(run.people).toEqual([{ step: 'look-again/sure', about: 'question', by: 'developer@localhost', answer: { note: 'It is' } }])
+  // what the run began with is there as it came
+  expect(run.input.letter).toContain('4111 1111 1111 1111')
+  expect(text).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-/)
+
+  const calls = finance.calls
+  const again = folders.start(colleague('wide-too', folder), ['--replay', recording])
+  await again.line(/^Replayed 1 run: as in the recording\.$/)
+  // each run has its own ids, its own time and its own letters for what is hidden
+  const alike = (text: string) => linesOf(text, 'INV-1').map((line) => line.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'an id').replace(/begun [^:]+:\d\d:[\d.]+Z/, 'begun').replace(/\[card 1 [a-z]{5}\]/, 'a card'))
+  expect(alike(again.read())).toEqual(alike(dev.read()))
+  expect(again.read()).not.toContain('4111')
+  expect(finance.calls).toBe(calls)
+  await stop(again)
+}, 60_000)
+
+test('what cannot be a recording is said before anything starts', async () => {
+  const folder = finance.fill(join(folders.root, 'wrong'))
+  const other = join(folders.root, 'other.json')
+  writeFileSync(other, '{ "format": "something" }')
+  const newer = join(folders.root, 'newer.json')
+  writeFileSync(newer, '{ "format": "nexgile.recording/v2" }')
+  const calls: Array<[string[], RegExp]> = [
+    [['--record', join(folder, 'runs.json')], /would become a file of the package/],
+    [['--record', other], /other\.json is there and is no recording\. Take another name: nothing is written over it\./],
+    [['--record', join(folders.root, 'nowhere/runs.json')], /There is no folder nowhere for the recording\./],
+    [['--record', 'a.json', '--replay', 'a.json'], /Take one of the two\./],
+    [['--replay', 'a.json'], /There is no file a\.json\. "nexgile-agents dev --record a\.json" makes it\./],
+    [['--replay', other], /other\.json is no recording that this version can read, at /],
+    [['--replay', newer], /newer\.json was written by a newer version of this command line/],
+    [['--replay', newer, '--run', 'small-refund'], /--run does not go together with --replay/],
+    [['--replay', newer, '--forget'], /--forget only deletes/],
+  ]
+  for (const [options, message] of calls) {
+    const { exit, error } = await folders.call(['dev', folder, ...options])
+    expect({ options, exit, error }).toEqual({ options, exit: 2, error: expect.stringMatching(message) })
+  }
+  expect(readFileSync(other, 'utf8')).toBe('{ "format": "something" }')
+  expect(existsSync(join(folder, '.nexgile'))).toBe(false)
+}, 60_000)

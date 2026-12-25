@@ -19,9 +19,10 @@ export interface StartsBase {
   secretsOf: EventDoorOptions['secretsOf']
   clock: Clock
   log: Log
+  onNew?: StartsOptions['onNew']
 }
 
-export function createStarts({ settings, store, releases, content, engine, workflows, stops, secretsOf, clock, log }: StartsBase): { part: Part; starts: Starts; eventDoor: EventDoor } {
+export function createStarts({ settings, store, releases, content, engine, workflows, stops, secretsOf, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; eventDoor: EventDoor } {
   const keeper = new StartKeeper({ store, engine, clock, log, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), openAnswers: () => starts.openAnswers })
   const stopped = new AbortController()
   let loop = Promise.resolve()
@@ -34,6 +35,7 @@ export function createStarts({ settings, store, releases, content, engine, workf
     onReady: (start) => void (stopped.signal.aborted || keeper.give(start)),
     onWaits: () => keeper.wake(),
     isTest: settings.development !== null,
+    onNew,
   })
   const schedules = new Schedules({ store, clock, starts, stops, log })
   return {

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Json, StepOptions } from '../../contracts/index.ts'
 import { PROGRAM_ROLE } from '../../store/index.ts'
 import { createTestStore } from '../../store/testing/index.ts'
-import { migrateEngine, type EngineNotice, type OpenRun, type PostgresEngine } from '../index.ts'
+import { migrateEngine, stepAtWork, type EngineNotice, type OpenRun, type PostgresEngine } from '../index.ts'
 import { createWorld, until, type World } from './world.ts'
 
 const ONCE: StepOptions = { timeoutMs: 5000, attempts: 1, backoffMs: 10, retryOn: 'never' }
@@ -71,6 +71,10 @@ beforeAll(async () => {
     await ctx.step(`tell ${ctx.retries}`, did('tell', 1), ONCE)
     return [...parts, advice.kind === 'signal' ? advice.value : null]
   })
+  engine.register('looks@1', async (ctx) => {
+    const look = (key: string) => () => ctx.step(key, async () => (await Bun.sleep(1), stepAtWork()) as Json, ONCE)
+    return [...(await ctx.all([look('left'), look('right/1')], { atOnce: 2 })), stepAtWork()]
+  })
   engine.register('throws@1', async () => {
     throw new Error('a mistake in the program')
   })
@@ -84,6 +88,12 @@ afterAll(async () => {
 })
 
 const over = (runId: string) => until(() => engine.result(runId), { what: () => engine.openRuns() })
+
+test('code below a step can ask which step of which run it works for, also with two at once, and nobody else can', async () => {
+  await Promise.all(['looks-1', 'looks-2'].map((runId) => engine.start({ runId, program: 'looks@1', input: null })))
+  for (const runId of ['looks-1', 'looks-2']) expect(await over(runId)).toEqual({ status: 'done', output: [{ runId, key: 'left' }, { runId, key: 'right/1' }, null] })
+  expect(stepAtWork()).toBeNull()
+})
 
 describe('a step that takes too long', () => {
   test('fails at its time although it does not listen, and its late result is dropped and noted', async () => {

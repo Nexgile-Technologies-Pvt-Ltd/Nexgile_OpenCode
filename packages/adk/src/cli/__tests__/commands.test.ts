@@ -362,5 +362,5 @@ test('the built file needs nothing beside it', () => {
   cpSync(cli.program, alone)
   expect(spawnSync('node', [alone, 'version'], { cwd: '/', encoding: 'utf8' }).stdout).toContain('nexgile-agents')
   // 2.3 MB of it are the driver for SQL Server, and with it the ways to sign in at Azure, and 1.5 MB are Cedar, which reads the policies
-  expect(statSync(alone).size).toBeLessThan(4_600_000)
+  expect(statSync(alone).size).toBeLessThan(4_800_000)
 })

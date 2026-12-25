@@ -110,6 +110,8 @@ export const startRoutes = [
       if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')
       if (body.inMyName && caller.kind !== 'person') throw new HttpError('bad_request', 'An access key has no rights of a person. Leave out "inMyName".')
       const { input, package: name, trigger, inMyName, trial } = body
+      const at = trial && runtime.recording?.tape.timeOf({ workflow: params.workflow, input: input as JsonObject })
+      if (at) runtime.recording?.clock?.goOnTo(at)
       const result = await runtime.starts.start({
         areaId: area, workflow: params.workflow, package: name, trigger, input, idempotencyKey: idempotencyKey(request),
         by: { kind: caller.kind === 'person' ? 'person' : 'api', id: caller.id }, inTheirName: inMyName, isTrial: trial,
@@ -167,7 +169,9 @@ export const startRoutes = [
     async handle({ runtime, request, caller, area, body: { event, key, value } }) {
       // The same name of another caller, or for another event, means something else
       const eventId = sha256(JSON.stringify([actorOf(caller), event, key, idempotencyKey(request) ?? crypto.randomUUID()]))
-      return { heard: await runtime.workflows.events.tell({ areaId: area, event, key, value: value as JsonObject, eventId }) }
+      const heard = await runtime.workflows.events.tell({ areaId: area, event, key, value: value as JsonObject, eventId })
+      if (heard > 0) runtime.recording?.tape.told({ event, key, value: value as JsonObject }, runtime.clock.now())
+      return { heard }
     },
   }),
 ]

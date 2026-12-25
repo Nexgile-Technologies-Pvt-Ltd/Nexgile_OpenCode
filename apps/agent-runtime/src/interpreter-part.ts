@@ -26,6 +26,8 @@ export interface InterpreterBase {
   stops: Stops
   releases: Releases
   clock: Clock
+  /** What stands around the calls of functions, such as a recording. */
+  around?(functions: Functions): Functions
 }
 
 const NOT_YET = {
@@ -46,7 +48,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
   const journal = new StoredJournal({ store, record, clock })
   const events = new StoredEventWaits({ store, engine, clock })
   const runs = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals })
-  const services: InterpreterServices = { ...NOT_YET, ...base, agents: agentRequests({ dollarsFor: dollarsFor(base.settings.models) }), journal, events, runs }
+  const services: InterpreterServices = { functions: base.around?.(NOT_YET.functions) ?? NOT_YET.functions, ...base, agents: agentRequests({ dollarsFor: dollarsFor(base.settings.models) }), journal, events, runs }
   registerInterpreter(engine, services)
   return { events, cancel: (request) => cancelRun({ engine, journal, approvals, runs }, request) }
 }

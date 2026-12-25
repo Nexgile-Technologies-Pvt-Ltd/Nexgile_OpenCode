@@ -17,6 +17,8 @@ import type { Place } from './place.ts'
 
 export const DEV_FILE = '.nexgile-dev.yaml'
 export const AREA = 'development'
+/** The recording that the Runtime plays, beside its settings. */
+export const PLAYED = 'recording.json'
 
 /** Three, because who starts a run may not approve what it does, and an action can need the yes of two. They are those of the Runtime. */
 export const PEOPLE = ['developer@localhost', 'colleague@localhost', 'second-colleague@localhost'] as const
@@ -174,7 +176,7 @@ export interface RuntimeSettings {
   withoutModel: string[]
 }
 
-export function runtimeSettings(place: Place, file: DevFile, { port, database, model, roles, around }: { port: number; database: Pick<Database, 'ownerUrl' | 'programUrl'>; model: OwnModel | null; roles: readonly string[]; around: Surroundings }): RuntimeSettings {
+export function runtimeSettings(place: Place, file: DevFile, { port, database, model, roles, around, recording = null }: { port: number; database: Pick<Database, 'ownerUrl' | 'programUrl'>; model: OwnModel | null; roles: readonly string[]; around: Surroundings; recording?: 'record' | 'play' | null }): RuntimeSettings {
   const { keys } = place
   const own = wholePaths(file.value, dirname(resolve(around.cwd, file.name))) as Group
   // what is no group goes on as it is: the Runtime says what is wrong with it
@@ -190,7 +192,7 @@ export function runtimeSettings(place: Place, file: DevFile, { port, database, m
     database: { url: { env: 'NEXGILE_DEV_PROGRAM_URL' }, ownerUrl: { env: 'NEXGILE_DEV_OWNER_URL' } },
     objects: { folder: './objects' },
     encryptionKeys: [{ id: 'dev', key: { env: 'NEXGILE_DEV_ENCRYPTION_KEY' } }],
-    development: { key: { env: 'NEXGILE_DEV_KEY' }, endsWithInput: true },
+    development: { key: { env: 'NEXGILE_DEV_KEY' }, endsWithInput: true, ...(recording ? { recording: { folder: '.', ...(recording === 'play' ? { play: `./${PLAYED}` } : {}) } } : {}) },
     mail: { folder: './mail' },
     releases: { keys: [{ name: 'dev', publicKey: keys.signing.public_key }] },
     ...(own.network === undefined ? {} : { network: own.network }),

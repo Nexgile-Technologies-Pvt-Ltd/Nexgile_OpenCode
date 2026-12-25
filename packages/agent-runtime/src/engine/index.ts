@@ -1,4 +1,5 @@
 /** The durable engine: the only folder that knows which library it is (docs/adr/0034-durable-engine.md). */
 export { migrateEngine, PostgresEngine, type RunResult } from './postgres-engine.ts'
+export { stepAtWork } from './execution.ts'
 export type { EngineNotice, EngineSettings } from './settings.ts'
 export type { FailedRun, OpenRun, RunTrouble } from './operator.ts'

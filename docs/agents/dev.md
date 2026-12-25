@@ -25,7 +25,7 @@ Open http://127.0.0.1:4170/sign-in/development?key=...
 A saved file is in use for the next run. Ctrl+C ends everything.
 Type "run <test>" to start a run with the input of a test, "run" for the same again, or "answer" for what waits for a person.
 > run broken-lamp
-L-1: sort-letter begins with {"letterId":"L-1","letter":"The lamp arrived broken. I want my money back."}
+L-1: sort-letter begins with {"letter":"The lamp arrived broken. I want my money back.","letterId":"L-1"}
 L-1 read: claude-haiku-5-5 answered, 412 tokens in and 12 out, 0.0005 USD
 L-1 read: done: {"topic":"refund"}
 L-1: done, after 1.4 s, 0.0005 USD: {"topic":"refund"}
@@ -41,6 +41,47 @@ The first start downloads the image of the database, once. The link opens the [C
 - **Every run** of the folder is shown, also one that the Console, an event or the clock has started: what the model cost, what a rule decided, what an action was done with, and what came of each step. A long value is cut. The Console has all of it.
 - **The same case again** begins anew here, with new actions. Everywhere else, a case that has a run keeps it.
 - **An approval or a question** is shown with who is asked, and you type the answer: `yes`, `no` and why, or one field of the form after the other. An empty line leaves it open. `answer` asks again. When the output goes into a file or a pipe, nobody is asked: answer in the Console.
+
+## Show a colleague what you saw
+
+```sh
+nexgile-agents dev --run broken-lamp --record ../lamp.recording.json
+```
+
+Each run that ends goes into the file: its input, what every model and every business system answered, the events, and what people decided. Your colleague needs the folder and the file, and nothing else: no key, no settings, no business system. Nothing is changed anywhere, and nothing is paid.
+
+```sh
+nexgile-agents dev --replay ../lamp.recording.json
+```
+
+```
+Models and business systems: ../lamp.recording.json, 1 run of my-agent 0.1.0-dev.1782375600000
+> L-1: sort-letter begins with {"letter":"The lamp arrived broken. I want my money back.","letterId":"L-1"}
+L-1 read: claude-haiku-5-5 answered, 412 tokens in and 12 out, 0.0005 USD
+L-1 read: done: {"topic":"refund"}
+L-1: done, after 0.3 s, 0.0005 USD: {"topic":"refund"}
+L-1: as in the recording, 1 step.
+Replayed 1 run: as in the recording.
+```
+
+- **Look through the file before you give it to somebody.** It has the true data of your business systems, also what the Runtime hides from the model. It has no key and no address of a system. Write it beside the folder of the package, not into it: everything in the folder becomes part of a release.
+- **The newest run counts.** A run of the same workflow with the same input takes the place of the one before. A run that has not ended is not in the file, and `dev` says so at the end. A new `--record` begins the file anew.
+- **A replay begins anew each time**, with a database of its own. Your own runs stay as they are. Save a file, and all runs of the recording are played again. So you see at once whether a change of the package changes what it does.
+- **The clock** is that of the recording, so a rule about a date decides as it did then. A step that waits for an hour waits for an hour again.
+- **A run of your own** in a replay, from the Console, gets the same answers when it has the input of a recorded one.
+
+### When a recording does not fit
+
+An answer counts only for the same question. After a change of the package, the first step that asks something else says what is different. It fails, and nothing is guessed:
+
+```
+L-1 read: the model for main gave no answer (not_set_up)
+L-1 read: failed: The recording does not fit. At the step read, the model gets something else now: its instructions, which the package writes.
+L-1: not as in the recording. At the step read, the model gets something else now: its instructions, which the package writes.
+Replayed 1 run: not as in the recording.
+```
+
+Record it again, with a model and the business systems. Where only a later step is new, such as an approval that nobody was asked for then, you are asked in the terminal.
 
 ## Who you are
 
@@ -98,10 +139,10 @@ Each folder has a Runtime, a database, keys and a port of its own. The first tak
 
 ## What it keeps
 
-Everything is in `.nexgile/dev` in the folder of the package, and in the database. Neither git nor the package has any of it.
+Everything is in `.nexgile/dev` in the folder of the package, and in the database. A replay has `.nexgile/replay`. Neither git nor the package has any of it.
 
 ```sh
-nexgile-agents dev --forget      # deletes the runs, the database and the keys of this folder
+nexgile-agents dev --forget      # deletes the runs, the database and the keys of this folder, and what a replay kept
 ```
 
 A folder that you move keeps its runs. A folder that you copy begins with none.
@@ -117,4 +158,5 @@ A folder that you move keeps its runs. A folder that you copy begins with none.
 | The disk … is full | Make room. `docker system df` shows what Docker keeps |
 | There is no model for the role … | Set a key, or name a model, and start again |
 | The Console is not built | Run `bun run build` in `apps/agent-console` of the repository, and start again. The terminal works without it |
+| The recording does not fit | [The package or the input is another one](#when-a-recording-does-not-fit). Record it again |
 | The Runtime ended by itself | The reason stands beside it, and all of its log in `.nexgile/dev/runtime.log` |

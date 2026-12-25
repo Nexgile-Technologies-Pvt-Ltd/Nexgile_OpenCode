@@ -29,7 +29,7 @@ export interface Asking {
   note(answer: ContentAnswer): Promise<void>
 }
 
-type Parts = Pick<GatewayParts, 'connectors' | 'content' | 'log'>
+type Parts = Pick<GatewayParts, 'aroundCalls' | 'connectors' | 'content' | 'log'>
 
 export class Systems {
   constructor(private readonly parts: Parts) {}
@@ -127,7 +127,9 @@ export class Systems {
       timer = setTimeout(() => resolve({ kind: 'not_known', code: 'timeout', message: 'The connector did not come back in time.' }), call.timeoutMs + GRACE_MS)
     })
     try {
-      return await Promise.race([connector[way]({ ...call, areaId, connection: account, operation, outputSchema: outputSchema as JsonObject | null, input: sent.value as JsonObject }, signal), silence])
+      const whole: ToolCall = { ...call, areaId, connection: account, operation, outputSchema: outputSchema as JsonObject | null, input: sent.value as JsonObject }
+      const send = (): Promise<ToolOutcome> => connector[way](whole, signal)
+      return await Promise.race([this.parts.aroundCalls ? this.parts.aroundCalls(way, whole, send) : send(), silence])
     } catch (err) {
       if (signal.aborted) throw err
       // it never should. What it says may hold the true input, so only its kind is told

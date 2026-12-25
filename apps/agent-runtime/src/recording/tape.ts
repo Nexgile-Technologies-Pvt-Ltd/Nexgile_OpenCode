@@ -1,0 +1,185 @@
+/**
+ * What the Runtime writes down for a recording while runs work, and how it plays one (ADK-3). Only in development. It stands around the
+ * calls to the outside, the models, the business systems and the functions, and knows from the engine which step of which run makes each.
+ */
+import { appendFileSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { isSameInput, named, ordered, ownValues, RecordingSchema, tapeLines, type AskedOfModel, type OwnValues, type RecordedCall, type RecordedRun, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
+import type { JsonObject, ModelClient, ModelRequest } from '@nexgile/agent-runtime/contracts'
+import { stepAtWork } from '@nexgile/agent-runtime/engine'
+import type { AroundCalls, PeopleAccess } from '@nexgile/agent-runtime/gateway'
+import type { Functions } from '@nexgile/agent-runtime/interpreter'
+import { inputDigest } from '@nexgile/agent-runtime/ledger'
+import { getRun, type Store } from '@nexgile/agent-runtime/store'
+import { errorWords, type Log } from '../log.ts'
+import { SettingsError } from '../settings.ts'
+import { misfit, Player } from './player.ts'
+
+/** Where a call belongs. */
+export interface CallPlace {
+  /** The run that no other run started. */
+  root: string
+  step: string
+  own: OwnValues
+}
+
+export interface TapeOptions {
+  store: Store
+  log: Log
+  /** Where the lines go. */
+  path: string
+  /** What is played. Null: the calls go out, and their answers are written down. */
+  play: Recording | null
+}
+
+const TAPE = 'tape.jsonl'
+export const tapeIn = (folder: string): string => join(folder, TAPE)
+
+export function readRecording(path: string): Recording {
+  try {
+    return RecordingSchema.parse(JSON.parse(readFileSync(path, 'utf8')))
+  } catch {
+    throw new SettingsError([{ field: 'development.recording.play', message: 'is no file with a recording that this version can read' }])
+  }
+}
+
+/** `book/3/approval-1` and `book/3@end` belong to the step `book/3`. */
+export const stepOf = (key: string): string => /^.+?(?=@|\/(?:model|tool|approval|again|attempt)-\d|$)/.exec(key)![0]
+
+/** What the Runtime itself writes into a text for a model, and what is another one in each run: the border around data, which has a digest of it, and where a long answer is kept. */
+const DRAWN = /<\/?data-[0-9a-f]{16}\b|\b(?:observation|receipt|attempt) [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g
+
+const askedOf = ({ role, instructions, messages, tools }: ModelRequest, own: OwnValues): AskedOfModel => {
+  const digest = (value: unknown): string => inputDigest(ordered(named(value, own)).replaceAll(DRAWN, '')).slice(0, 16)
+  return { role, instructions: digest(instructions), tools: digest(tools), messages: messages.map((message) => ({ role: message.role, ...(message.role === 'tool' ? { by: message.name } : {}), digest: digest(message) })) }
+}
+
+export class Tape {
+  private readonly player: Player | null
+  private readonly places = new Map<string, Promise<CallPlace & { workflow: string }>>()
+
+  constructor(private readonly options: TapeOptions) {
+    this.player = options.play && new Player(options.play)
+    // after a new start of the program, the runs of before go on
+    if (this.player) for (const line of this.lines()) if (line.kind === 'start') this.player.begins(line)
+  }
+
+  private lines(): TapeLine[] {
+    try {
+      return tapeLines(readFileSync(this.options.path, 'utf8'))
+    } catch {
+      return []
+    }
+  }
+
+  private write(line: TapeLine): void {
+    try {
+      appendFileSync(this.options.path, `${JSON.stringify(line)}\n`)
+    } catch (err) {
+      // what was done is done: the run does not fail for its recording
+      this.options.log.warn('recording_not_written', errorWords(err))
+    }
+  }
+
+  started({ runId, caseId, workflow, input, at }: { runId: string; caseId: string; workflow: string; input: JsonObject; at: Date }): void {
+    const line = { kind: 'start' as const, run: runId, case: caseId, workflow, input, at: at.toISOString() }
+    this.write(line)
+    this.player?.begins(line)
+  }
+
+  told(event: RecordedRun['events'][number], at: Date): void {
+    this.write({ kind: 'event', at: at.toISOString(), event })
+  }
+
+  /** When the run of the recording with this input began. */
+  timeOf(run: Pick<RecordedRun, 'workflow' | 'input'>): Date | null {
+    const found = this.options.play?.runs.find((one) => isSameInput(one, run))
+    return found ? new Date(found.at) : null
+  }
+
+  /** Null: it is no work of a run, such as a look of the Runtime at something by itself. */
+  private async place(areaId: string): Promise<CallPlace | null> {
+    const at = stepAtWork()
+    if (!at) return null
+    let known = this.places.get(at.runId)
+    if (!known) {
+      this.places.set(at.runId, (known = this.placeOf(areaId, at.runId)))
+      known.catch(() => this.places.delete(at.runId))
+    }
+    const { workflow, ...place } = await known
+    const isInner = place.root !== at.runId
+    return { ...place, step: `${isInner ? `${workflow}/` : ''}${stepOf(at.key)}` }
+  }
+
+  private async placeOf(areaId: string, runId: string): Promise<CallPlace & { workflow: string }> {
+    const inner: Array<{ workflow: string; id: string; at: string }> = []
+    for (let id = runId; ; ) {
+      const run = (await this.options.store.inArea(areaId, (tx) => getRun(tx, id), 'recording.run'))!
+      const [{ workflow, caseId, parentRunId }, at] = [run, run.createdAt.toISOString()]
+      if (parentRunId === null) return { root: id, step: '', workflow: inner[0]?.workflow ?? workflow, own: ownValues({ id, caseId, at }, inner) }
+      inner.push({ workflow, id, at })
+      id = parentRunId
+    }
+  }
+
+  private keep({ root, step, own }: CallPlace, call: Pick<RecordedCall, 'kind' | 'asked'> & { answer: unknown }): void {
+    const { kind, asked, answer } = call
+    this.write({ kind: 'call', run: root, call: { step, kind, asked, answer: named(answer, own) } as RecordedCall })
+  }
+
+  models(client: ModelClient): ModelClient {
+    const { player } = this
+    return {
+      highestCost: async (request) => {
+        const place = await this.place(request.areaId)
+        if (!place) return client.highestCost(request)
+        const asked = askedOf(request, place.own)
+        if (player) return player.costOf(place, asked)
+        const answer = await client.highestCost(request)
+        this.keep(place, { kind: 'cost', asked, answer })
+        return answer
+      },
+      call: async (request, signal) => {
+        const place = await this.place(request.areaId)
+        if (!place) return client.call(request, signal)
+        const asked = askedOf(request, place.own)
+        if (player) return player.askModel(place, asked, JSON.stringify([request.instructions, request.messages]))
+        const answer = await client.call(request, signal)
+        this.keep(place, { kind: 'model', asked, answer })
+        return answer
+      },
+    }
+  }
+
+  readonly aroundCalls: AroundCalls = async (kind, { areaId, connection, operation, input }, send) => {
+    const { player } = this
+    const place = await this.place(areaId)
+    if (!place) return player ? { kind: 'not_sent', code: 'no_replay', message: misfit('This is no call of a run.') } : send()
+    const asked = named({ connection, operation, input }, place.own)
+    if (player) return player.askSystem(place, kind, asked, JSON.stringify(input))
+    const answer = await send()
+    // whoever goes on with the run asks once more
+    if (!(answer.kind !== 'done' && answer.code === 'canceled')) this.keep(place, { kind, asked, answer })
+    return answer
+  }
+
+  functions(functions: Functions): Functions {
+    const { player } = this
+    return {
+      call: async (call, signal) => {
+        const place = await this.place(call.scope.areaId)
+        if (!place) return functions.call(call, signal)
+        const asked = named({ connection: call.connection, operation: { function: call.function, version: call.version }, input: call.input }, place.own)
+        if (player) return player.askFunction(place, asked, JSON.stringify(call.input))
+        const answer = await functions.call(call, signal)
+        this.keep(place, { kind: 'function', asked, answer })
+        return answer
+      },
+    }
+  }
+
+  /** In a replay, nobody has to connect an account of their own. */
+  people(access: PeopleAccess): PeopleAccess {
+    return this.player ? { look: () => Promise.resolve('ready'), ask: () => Promise.resolve({ kind: 'ready' }) } : access
+  }
+}

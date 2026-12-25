@@ -1,6 +1,6 @@
 /** What a start needs, and what comes of it (RTM-7). docs/agents/starts.md is the page. */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { Clock, ContentChecks } from '../contracts/index.ts'
+import type { Clock, ContentChecks, JsonObject } from '../contracts/index.ts'
 import type { RunStart } from '../interpreter/index.ts'
 import type { Store } from '../store/index.ts'
 
@@ -90,6 +90,8 @@ export interface StartsOptions {
   onReady(start: RunStart): void
   /** A start waits in line. */
   onWaits(): void
+  /** A new run is written down. `input` is what came, before the checks of the content hide something in it. */
+  onNew?(run: { areaId: string; runId: string; caseId: string; workflow: string; input: JsonObject; at: Date }): void
   /** Every run that begins here counts as a test: a Runtime in development. */
   isTest?: boolean
 }

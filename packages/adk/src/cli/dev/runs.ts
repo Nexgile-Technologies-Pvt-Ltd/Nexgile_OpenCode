@@ -17,6 +17,10 @@ export interface Waiting {
   id: string
   /** The case and the step, as they stand before each line. */
   place: string
+  run: string
+  workflow: string
+  /** Null: nobody knows which one. */
+  step: string | null
 }
 
 interface Listed {
@@ -24,11 +28,12 @@ interface Listed {
   caseKey: string
   package: string
   workflow: string
+  startedBy: { kind: string }
   state: string
   endedAt: string | null
 }
 /** An event as the Runtime has it. A newer one can say more. */
-type Event = { type: string; step?: string } & Record<string, any>
+export type Event = { type: string; step?: string } & Record<string, any>
 interface Page {
   events: Array<{ number: number; at: string; event: Event }>
   people: Record<string, string>
@@ -36,15 +41,22 @@ interface Page {
   more: boolean
 }
 
+/** `null` for the step: the event is one of the whole run. */
+export type Hear = (run: Pick<Followed, 'id' | 'name' | 'workflow' | 'parent'>, event: Event, step: string | null) => void
+
 interface Followed {
   id: string
   name: string
   workflow: string
+  /** The run whose step started it. */
+  parent: string | null
   /** The number of the last event that was read. */
   last: number
   /** It was there before `dev`: what happened then is no news. */
   isOld: boolean
   began: number
+  /** It has steps that start runs. */
+  startsOthers: boolean
   /** By the key of a request to a business system, and by the id of a question: the step. */
   steps: Map<string, string>
   /** By the step: what was printed last as its output, or as what went wrong. */
@@ -65,17 +77,25 @@ const pause = (ms: number, signal: AbortSignal): Promise<void> =>
     signal.addEventListener('abort', done, { once: true })
   })
 
+const stepOf = (run: Followed, event: Event): string | null => event.step ?? run.steps.get((event.requestKey ?? event.questionId) as string) ?? null
+const placeOf = (run: Followed, event: Event): string => {
+  const step = stepOf(run, event)
+  return step === null ? run.name : `${run.name} ${step}`
+}
+
 export class Runs {
-  /** By the id of the approval or the question, the oldest first. */
-  readonly waiting = new Map<string, Waiting>()
   private readonly open = new Map<string, Followed>()
   private readonly known = new Set<string>()
 
   constructor(
     private readonly developer: Person,
     private readonly tell: (line: string) => void,
+    /** By the id of the approval or the question, the oldest first. */
+    private readonly waiting: Map<string, Waiting>,
     /** `waiting` is another one now. */
     private readonly onWaiting: () => void,
+    /** Gets every event, also those that are no news for a person. */
+    private readonly hear: Hear = () => {},
   ) {}
 
   /** Those that are open from the last time go on. */
@@ -111,27 +131,45 @@ export class Runs {
       if (next === null || fresh.length < runs.length) break
       before = next
     }
-    for (const { id, caseKey, workflow, endedAt } of found.reverse()) {
+    for (const { id, caseKey, workflow, startedBy, endedAt } of found.reverse()) {
       this.known.add(id)
-      if (!isOld || endedAt === null) this.open.set(id, { id, name: cut(caseKey, MOST_OF_A_CASE), workflow, last: 0, isOld, began: performance.now(), steps: new Map(), said: new Map() })
+      if (isOld && endedAt !== null) continue
+      const parent = startedBy.kind === 'workflow' ? (await this.developer.call<{ parentRunId: string | null }>('/api/v1/areas/:area/runs/:run', { params: { run: id } })).parentRunId : null
+      this.open.set(id, { id, name: cut(caseKey, MOST_OF_A_CASE), workflow, parent, last: 0, isOld, startsOthers: false, began: performance.now(), steps: new Map(), said: new Map() })
     }
   }
 
   private async readAll(): Promise<void> {
     let isOther = false
-    for (const run of this.open.values()) {
-      for (let page: Page | undefined; page === undefined || page.more; ) {
-        page = await this.developer.call<Page>('/api/v1/areas/:area/runs/:run/events', { params: { run: run.id }, query: { after: String(run.last) } })
-        for (const { number, event } of page.events) {
-          run.last = number
-          isOther = this.keepWaiting(run, event) || isOther
-          const line = run.isOld ? null : this.lineOf(run, event, page.people)
-          if (line !== null) this.tell(line)
-        }
-        if (!page.more && page.events.length === 0 && ['done', 'failed', 'canceled', 'overdue'].includes(page.state)) this.open.delete(run.id)
-      }
-    }
+    for (const run of [...this.open.values()]) isOther = (await this.read(run)) || isOther
     if (isOther) this.onWaiting()
+  }
+
+  /** What is new in a run. True when something else waits for a person now. */
+  private async read(run: Followed): Promise<boolean> {
+    let isOther = false
+    for (let page: Page | undefined; page === undefined || page.more; ) {
+      page = await this.developer.call<Page>('/api/v1/areas/:area/runs/:run/events', { params: { run: run.id }, query: { after: String(run.last) } })
+      for (const { number, event } of page.events) {
+        if (event.type === 'step.started' && event.kind === 'workflow') run.startsOthers = true
+        // the run inside a step is over before the step is, and so its end is told before
+        if (run.startsOthers && /^(?:step|run)\.finished$/.test(event.type)) isOther = (await this.readInside(run)) || isOther
+        run.last = number
+        isOther = this.keepWaiting(run, event) || isOther
+        const line = run.isOld ? null : this.lineOf(run, event, page.people)
+        if (line !== null) this.tell(line)
+        this.hear(run, event, stepOf(run, event))
+      }
+      if (!page.more && page.events.length === 0 && ['done', 'failed', 'canceled', 'overdue'].includes(page.state)) this.open.delete(run.id)
+    }
+    return isOther
+  }
+
+  private async readInside({ id }: Followed): Promise<boolean> {
+    let isOther = false
+    await this.findNew(false)
+    for (const run of [...this.open.values()]) if (run.parent === id) isOther = (await this.read(run)) || isOther
+    return isOther
   }
 
   /** True when something else waits for a person now. */
@@ -140,10 +178,10 @@ export class Runs {
     if (event.type === 'question.asked') run.steps.set(event.questionId as string, event.step!)
     switch (event.type) {
       case 'approval.asked':
-        this.waiting.set(event.approvalId as string, { about: 'approval', id: event.approvalId as string, place: this.place(run, event) })
+        this.waiting.set(event.approvalId as string, { about: 'approval', id: event.approvalId as string, place: placeOf(run, event), run: run.id, workflow: run.workflow, step: stepOf(run, event) })
         return true
       case 'question.asked':
-        this.waiting.set(event.questionId as string, { about: 'question', id: event.questionId as string, place: this.place(run, event) })
+        this.waiting.set(event.questionId as string, { about: 'question', id: event.questionId as string, place: placeOf(run, event), run: run.id, workflow: run.workflow, step: stepOf(run, event) })
         return true
       case 'approval.decided':
       case 'question.answered':
@@ -153,20 +191,15 @@ export class Runs {
     }
   }
 
-  private place(run: Followed, event: Event): string {
-    const step = event.step ?? run.steps.get((event.requestKey ?? event.questionId) as string)
-    return step ? `${run.name} ${step}` : run.name
-  }
-
   /** Null: it is no news for a person. */
   private lineOf(run: Followed, event: Event, people: Record<string, string>): string | null {
     const words = this.wordsOf(run, event, people)
-    return words === null ? null : `${this.place(run, event)}: ${words}`
+    return words === null ? null : `${placeOf(run, event)}: ${words}`
   }
 
   private wordsOf(run: Followed, event: Event, people: Record<string, string>): string | null {
     const { problem } = event as { problem?: { message?: string } | null }
-    const place = this.place(run, event)
+    const place = placeOf(run, event)
     /** What a rule, a system or a person said is said once, and not again as the end of the step. */
     const once = (text: string): string => {
       if (text === '' || run.said.get(place) === text) return ''
@@ -231,13 +264,18 @@ export class Runs {
 /** The tests that say how a workflow begins. Those of one agent, rule or action alone need no run. */
 export const testsOfWorkflows = (pkg: AgentPackage): string[] => Object.values(pkg.tests).filter(({ workflow }) => workflow !== undefined).map(({ id }) => id).sort()
 
+/** Starts a run, also of a case that has one. Gives its id. */
+export async function startRun(person: Person, pkg: AgentPackage, workflow: string, input: unknown): Promise<string> {
+  return (await person.call<{ runId: string }>('/api/v1/areas/:area/workflows/:workflow/runs', { method: 'POST', params: { workflow }, body: { input, package: pkg.manifest.name, trial: true } })).runId
+}
+
 /** Starts a run with the input of a test. The model and the business systems are those of the settings, and not those that the test makes up. */
 export async function startWith(developer: Person, pkg: AgentPackage, name: string): Promise<void> {
   const test = Object.hasOwn(pkg.tests, name) ? pkg.tests[name] : undefined
   const possible = testsOfWorkflows(pkg)
   if (test?.workflow === undefined) throw wrongUse(`${test ? `The test ${name} is not one of a workflow` : `There is no test ${name}`}. ${possible.length === 0 ? 'The package has none that starts a workflow: write one into tests/.' : `Those of workflows are ${listed(possible, 'test')}.`}`)
   try {
-    await developer.call('/api/v1/areas/:area/workflows/:workflow/runs', { method: 'POST', params: { workflow: test.workflow }, body: { input: test.input, package: pkg.manifest.name, trial: true } })
+    await startRun(developer, pkg, test.workflow, test.input)
   } catch (err) {
     if (!(err instanceof CommandError) || err.exit !== EXIT.problem) throw err
     const fields = (err.more.fields as Array<{ field: string; message: string }> | undefined) ?? []

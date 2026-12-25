@@ -126,6 +126,20 @@ describe('the input', () => {
     expect(await world.t.store.load(area.id, (await area.run(runId)).input)).toEqual(input)
   })
 
+  test('is told once for each new run, as it came: before anything in it is hidden', async () => {
+    await area.activate()
+    const told: unknown[] = []
+    const program = area.newProgram({ onNew: (run) => told.push(run) })
+    const input = { order: 'A-1', note: 'My card is 4111 1111 1111 1111' }
+    const runId = await area.started(input, MIA, program)
+    const { caseId, createdAt } = await area.run(runId)
+    expect(told).toEqual([{ areaId: area.id, runId, caseId, workflow: 'returns', input, at: createdAt }])
+    // the case has its run, and an input that does not fit starts none
+    expect(await area.start(input, MIA, program)).toMatchObject({ isNew: false })
+    expect(reasonOf(await area.start({ note: 'x' }, MIA, program))).toBe('input_wrong')
+    expect(told).toHaveLength(1)
+  })
+
   test('has signs in place of what the area hides, and the start says what was found', async () => {
     await area.activate()
     const runId = await area.started({ order: 'A-1', note: 'My card is 4111 1111 1111 1111, write to ada@acme.test' })
