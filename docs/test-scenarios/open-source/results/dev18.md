@@ -11,18 +11,18 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | --- | --- | --- | --- |
 | Accounts, organisations, roles and sign-in | 16 of 16 | 149 of 149 | 12 of 16 |
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 16 of 18 |
-| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 38 of 40 | 293 of 313 |
-| What Nexgile knows of the code: index, graph, history, search, owners, findings (in depth) | 13 of 13 | 59 of 60 | 6 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 137 of 140 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 120 of 124 | 58 of 152 |
-| Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 73 of 96 | 0 of 0 |
+| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 38 of 40 | 294 of 313 |
+| What Nexgile knows of the code: index, graph, history, search, owners, findings (in depth) | 13 of 13 | 59 of 60 | 9 of 9 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 137 of 140 | 4 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 120 of 124 | 133 of 152 |
+| Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 95 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 173 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 108 of 110 | 6 of 10 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 108 of 110 | 7 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 2 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 9 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 25 of 72 | 0 of 0 |
-| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 44 of 122 |
+| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 46 of 122 |
 
 ## Accounts, organisations, roles and sign-in
 
@@ -232,6 +232,7 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | `shell:openUrl` | The web app opens the link in a new browser tab itself; used from chats and from the Browser panel's menu. |
 | `shell:showInFolder` | The web app answers it itself with the file's path and the buttons Copy path and Download. |
 | `specs.codeRules.noteSeen` | The note shows only for a repository that was indexed before the release that began to leave out folders of generated code: a new organisation has none |
+| `specs.demandLists.get` | No screen reads one list alone: the page of the lists reads them all (specs.demandLists.list) and picks one. The integration tests of demands read it as each kind of user. |
 | `specs.knowledge.document` | Only a note written before the release that gave notes a document of their own calls it: a new organisation has none. The refusal for a file (409) was checked |
 | `specs.knowledge.recording.delete` | Recordings need the image with the speech models, which the local stack does not run (flag specs.knowledge_recordings is off); covered by the platform tests |
 | `specs.knowledge.recording.download` | Recordings need the image with the speech models, which the local stack does not run (flag specs.knowledge_recordings is off); covered by the platform tests |
