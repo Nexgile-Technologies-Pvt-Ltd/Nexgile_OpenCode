@@ -30,14 +30,14 @@ export type Field =
   | ({ as: 'expression'; risk: RiskRule } & Optional)
   /** A group of fields. */
   | ({ as: 'group'; shape: Shape; risk?: RiskRule } & Optional)
-  /** Values without an order, each there once. `whole`: leaving the list out is not the same as an empty list. */
-  | ({ as: 'set'; one: RiskRule; whole?: RiskRule } & Optional)
+  /** Values without an order, each there once. `whole`: leaving the list out is not the same as an empty list. `expressions`: each is one. */
+  | ({ as: 'set'; one: RiskRule; whole?: RiskRule; expressions?: true } & Optional)
   /** By a name: a fixed value or a text with references. `expressions`: each is one, or a cell such as `{ expr: "…" }`. */
   | ({ as: 'values'; one: RiskRule; expressions?: 'text' | 'cell'; covers?: readonly string[] } & Optional)
   /** Things with an id or a name. `ordered`: another order means something else, and then it is this risk. */
   | ({ as: 'things'; by: 'id' | 'name'; shape: Shape; one: RiskRule; ordered?: (parent: JsonObject) => boolean; moved?: RiskRule } & Optional)
-  /** Things without a name. `like`: what two of them share when one is the other one, changed. */
-  | ({ as: 'items'; covers: readonly string[]; like: (item: JsonObject) => string; one: RiskRule } & Optional)
+  /** Things without a name. `like`: what two of them share when one is the other one, changed. `expression`: the field that holds one. */
+  | ({ as: 'items'; covers: readonly string[]; like: (item: JsonObject) => string; one: RiskRule; expression?: string } & Optional)
   /** The shape of an input, an output or a field. */
   | ({ as: 'data'; in?: Thing['what'] } & Optional)
   | ({ as: 'limits'; covers: readonly string[] } & Optional)
@@ -516,9 +516,9 @@ const EXPECT: Shape = {
   fields: {
     result: value(guards(), optional),
     state: value(guards(), optional),
-    systems: { as: 'items', covers: ['read', 'with', 'expect', 'within'], like: (item) => String(item.read), one: expected, optional: true },
+    systems: { as: 'items', covers: ['read', 'with', 'expect', 'within'], like: (item) => String(item.read), one: expected, expression: 'expect', optional: true },
     actions: { as: 'items', covers: ['action', 'times', 'with'], like: (item) => String(item.action), one: guards(), optional: true },
-    output: { as: 'set', one: guards(), optional: true },
+    output: { as: 'set', one: guards(), expressions: true, optional: true },
     judge: { as: 'set', one: guards(), optional: true },
     other_changes: { as: 'items', covers: ['connection', 'place', 'reason'], like: (item) => `${item.connection} ${item.place}`, one: gives('neutral'), optional: true },
   },

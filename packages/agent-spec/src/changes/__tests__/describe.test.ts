@@ -128,6 +128,25 @@ describe('more is riskier, less is safer', () => {
     says('tests/small-refund.yaml', [["== 'booked'", "!= ''"]], ['unclear test.expect.systems changed'])
   })
 
+  test('what a test expects, written in another way, is no change', () => {
+    const TEST = 'tests/small-refund.yaml'
+    const [READ, EXPECT] = ['    - read: get-refund\n      with: { invoiceId: INV-1 }\n', `      expect: "\${output.status} == 'booked'"`]
+    const changes = (before: Edit[], after: Edit[]) => {
+      const { changes, form } = between(edited(TEST, before), edited(TEST, after))
+      expect(form).toEqual(changes.length === 0 ? [TEST] : [])
+      return changes.map(line)
+    }
+    const other = '      expect: ${output.status}  ==  "booked"'
+    expect(changes([], [[EXPECT, other]])).toEqual([])
+    expect(changes([], [[EXPECT, `${other}\n      within: 1m`]])).toEqual(['unclear test.expect.systems changed'])
+    // two that look at the same thing: only the other one has changed
+    const and = (id: string): string => `\n${READ}      expect: \${output.refundId} == "${id}"`
+    expect(changes([[EXPECT, EXPECT + and('R-1')]], [[EXPECT, other + and('R-2')]])).toEqual(['unclear test.expect.systems changed'])
+    const output = (text: string): Edit[] => [['  result: booked', `  result: booked\n  output:\n    - ${text}`]]
+    expect(changes(output('${output.refundId} != ""'), output("${output.refundId}!=''"))).toEqual([])
+    expect(changes(output('${output.refundId} != ""'), output('${output.refundId} != "R"'))).toEqual(['riskier test.expect.output removed', 'safer test.expect.output added'])
+  })
+
   test('what an action takes', () => {
     says(ACTION, [['minimum: "0.01"', 'maximum: "900.00"']], ['riskier data.minimum removed input amount', 'safer data.maximum added input amount'])
     says(ACTION, [['required: [invoiceId, amount]', 'required: [invoiceId]']], ['riskier data.required removed input amount'])

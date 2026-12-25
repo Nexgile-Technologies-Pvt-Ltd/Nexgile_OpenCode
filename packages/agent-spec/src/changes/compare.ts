@@ -134,18 +134,28 @@ function compareSet(out: Sink, at: At, key: string, field: Extract<Field, { as: 
   if (field.whole && (before === undefined || after === undefined)) return noteValue(out, at, key, field.whole, before, after)
   const [b, a] = [before ?? [], after ?? []]
   const name = field.whole ? `${key}.value` : key
+  const has = (list: Json[], value: Json) => list.includes(value) || (field.expressions === true && list.some((other) => sameCondition('text', other, value)))
   b.forEach((value, index) => {
-    if (!a.includes(value)) noteValue(out, under(at, [index], []), name, field.one, value, undefined)
+    if (!has(a, value)) noteValue(out, under(at, [index], []), name, field.one, value, undefined)
   })
   a.forEach((value, index) => {
-    if (!b.includes(value)) noteValue(out, under(at, [], [index]), name, field.one, undefined, value)
+    if (!has(b, value)) noteValue(out, under(at, [], [index]), name, field.one, undefined, value)
   })
 }
 
 function compareItems(out: Sink, at: At, key: string, field: Extract<Field, { as: 'items' }>, before: JsonObject[], after: JsonObject[]): void {
   const numbered = (list: JsonObject[]) => list.map((value, index) => ({ value, index }))
   const same = pairBy(numbered(before), numbered(after), ({ value }) => canonical(value))
-  const { pairs, removed, added } = pairBy(same.removed, same.added, ({ value }) => field.like(value))
+  const { expression } = field
+  // one condition that is written in two ways is no change
+  const isSame = (b: JsonObject, a: JsonObject) => expression !== undefined && canonical(b, expression) === canonical(a, expression) && sameCondition('text', b[expression], a[expression])
+  const left = [...same.added]
+  const gone = same.removed.filter((b) => {
+    const at = left.findIndex((a) => isSame(b.value, a.value))
+    if (at >= 0) left.splice(at, 1)
+    return at < 0
+  })
+  const { pairs, removed, added } = pairBy(gone, left, ({ value }) => field.like(value))
   for (const [b, a] of pairs) noteValue(out, under(at, [b.index], [a.index]), key, field.one, b.value, a.value)
   for (const { value, index } of removed) noteValue(out, under(at, [index], []), key, field.one, value, undefined)
   for (const { value, index } of added) noteValue(out, under(at, [], [index]), key, field.one, undefined, value)
