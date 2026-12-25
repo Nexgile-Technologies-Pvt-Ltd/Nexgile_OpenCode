@@ -172,6 +172,23 @@ describe('retries', () => {
     expect(ends(workflows.current)).toEqual({ one: 'done' })
   })
 
+  test.each(['runBegins', 'runEnds'] as const)('%s is written, however long the database refuses it: no run is over for the engine and open for the people', async (which) => {
+    const { gateway, workflows } = failsTimes(0, 'away', 'not_sent')
+    const made = (workflows.current = make(`- ${read('one')}`, undefined, { gateway }))
+    const { journal, clock } = made
+    const write = journal[which].bind(journal) as (...given: unknown[]) => Promise<never>
+    const began = clock.now().getTime()
+    let asked = 0
+    journal[which] = async (...given: unknown[]) => {
+      if (++asked <= 12) throw new Error('refused')
+      return write(...given)
+    }
+    expect(await made.run('flow')).toMatchObject({ result: 'done', engine: { state: 'done' } })
+    expect(asked).toBe(13)
+    // the pauses grow: 1 second, 2, 4 and so on
+    expect(clock.now().getTime() - began).toBe((2 ** 12 - 1) * 1_000)
+  })
+
   test('without "retry" there is one attempt; a refusal is not repeated at all', async () => {
     const once = failsTimes(9, 'away', 'not_sent')
     once.workflows.current = make(`- ${read('one')}`, undefined, { gateway: once.gateway })

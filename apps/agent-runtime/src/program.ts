@@ -20,7 +20,7 @@ import { SourceWatch, ToolWatch } from '@nexgile/agent-runtime/watch'
 import type { StudioLink } from '@nexgile/agent-runtime/studio-link'
 import type { TryTimes } from '@nexgile/agent-runtime/tries'
 import { WorkerConnector, type WorkerTimes } from '@nexgile/agent-runtime/workers'
-import { closeArea, listAreas, listForgottenKeyNames, migrateStore, openingError, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
+import { closeArea, isDown, listAreas, listForgottenKeyNames, migrateStore, openingError, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { connectorsInWorld, createConnectors, createPersonAccess, createSecrets, putConnections, setConnections } from './connectors-part.ts'
 import { createEngine, enginePart } from './engine-part.ts'
@@ -135,7 +135,7 @@ export interface Program {
 
 /** Which field of the settings a problem of the store belongs to. */
 function asSettingsProblem(err: unknown, field: string): unknown {
-  return err instanceof StoreError && ['wrong_login', 'wrong_encryption', 'shared_connections', 'unreachable'].includes(err.code) ? new SettingsError([{ field, message: err.message }]) : err
+  return isDown(err) || (err instanceof StoreError && ['wrong_login', 'wrong_encryption', 'shared_connections'].includes(err.code)) ? new SettingsError([{ field, message: err.message }]) : err
 }
 
 /** How often `migrateDatabase` says that it is not done yet. */
@@ -190,8 +190,8 @@ async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: nu
         onInside: ({ outer, inner }) => log.warn(CALL_INSIDE, { outer, inner }),
       })
     } catch (err) {
-      if (!(err instanceof StoreError && err.code === 'unreachable') || clock.now().getTime() >= end) throw asSettingsProblem(err, field)
-      log.warn('database_does_not_answer', { waits: true })
+      if (!isDown(err) || clock.now().getTime() >= end) throw asSettingsProblem(err, field)
+      log.warn('database_does_not_answer', { waits: true, code: err.code })
       await pause(clock, 1000, signal)
     }
   }

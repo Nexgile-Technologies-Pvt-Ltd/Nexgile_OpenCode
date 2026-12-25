@@ -143,6 +143,27 @@ describe('the start', () => {
       proxy.stop()
     }
   })
+
+  test('waits for a database that has no free connection, and the log says so', async () => {
+    const before = t.lines.length
+    const admin = new SQL(process.env.TEST_DATABASE_URL!, { max: 1 })
+    const database = new URL(t.env.DB_URL!).pathname.slice(1)
+    const mayHave = (connections: number) => admin.unsafe(`alter database "${database}" connection limit ${connections}`)
+    try {
+      await mayHave(0)
+      const starting = t.start({ waitForDatabaseMs: 20_000 })
+      const line = () => t.lines.slice(before).find(({ event }) => event === 'database_does_not_answer')
+      while (!line()) await Bun.sleep(20)
+      expect(line()).toMatchObject({ level: 'warn', waits: true, code: 'busy' })
+      await mayHave(-1)
+      const program = await starting
+      expect(await ready(program.url)).toMatchObject({ status: 200 })
+      await program.stop()
+    } finally {
+      await mayHave(-1)
+      await admin.end()
+    }
+  })
 })
 
 test('work that asks for a second connection to the database while it holds one: the log names both, and a test that did it fails at its end', async () => {

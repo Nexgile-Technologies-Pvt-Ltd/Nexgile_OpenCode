@@ -15,7 +15,7 @@ import type { DataSchema, Step } from '@nexgile/agent-spec/schema'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { pause } from '../clock/index.ts'
 import {
-  type Actor, type DurableContext, type Json, type JsonObject, NothingHappened, NotNow, type Problem, type SeenBy, StepFailed, type StopQuestion,
+  type Actor, type DurableContext, type Json, type JsonObject, NothingHappened, NotNow, type Problem, type SeenBy, StepFailed, type StepOptions, type StopQuestion,
 } from '../contracts/index.ts'
 import { besideTheStep } from '../engine/step-at-work.ts'
 import { isDown } from '../store/index.ts'
@@ -35,6 +35,12 @@ import {
 const MOST_BACK = 2
 /** Attempts beside those of the package, for errors that are none of the step: the database was away in the middle of it. */
 const SPARE_ATTEMPTS = 5
+
+/**
+ * The beginning and the end of a run are written, however long that takes. Until then the run is open, and an operator sees it among those with
+ * a step that fails. If it gave up, the run would be over for the engine and open for the people for ever.
+ */
+export const WRITING: StepOptions = { timeoutMs: 60_000, attempts: Number.MAX_SAFE_INTEGER, backoffMs: 1_000, retryOn: 'any_error' }
 
 /** How a run ended, as its program gives it back to the engine. */
 export type RunOutcome = { result: RunResult['result']; end: { step: string; result: string; message: string | null } | null }
@@ -652,7 +658,7 @@ export async function finish(ctx: DurableContext, start: RunStart, services: Int
       if (parentRunId !== null) await tellParent(services, parentRunId, scope.runId, ctx.retries)
       return null
     },
-    { timeoutMs: 60_000, attempts: 10, backoffMs: 1_000, retryOn: 'any_error' },
+    WRITING,
   )
 }
 

@@ -16,7 +16,7 @@ import { AtWork } from './at-work.ts'
 import { type Activity, Execution, LeftTheMemory, stepKeyOf, stepName, type ExecutionTools } from './execution.ts'
 import { History, undoneBy, type HistoryRecord, type Kept } from './history.ts'
 import { readOpenRuns, type FailedRun, type OpenRun } from './operator.ts'
-import { awayCode, patience, type Patiently } from './outage.ts'
+import { awayCode, awayCodeIn, NOT_KNOWN, patience, refusedCode, type Patiently } from './outage.ts'
 import { completeSettings, type CompleteSettings, type EngineNotice, type EngineSettings } from './settings.ts'
 import { PROGRAM_ROLE, StoreError } from '../store/index.ts'
 import { EngineTables, HOLDERS_INDEX, LIBRARY_SCHEMA, PUT_ASIDE, type Retry } from './tables.ts'
@@ -105,6 +105,10 @@ export class PostgresEngine implements DurableEngine {
   private readonly closing = new AbortController()
   private readonly pool: Pool
   private readonly beatPool: Pool
+  /** Tells that the database or the object store is away, once in ten seconds. */
+  private readonly onAway: (err: unknown, code: string) => void
+  /** When each line of the library went on for the last time. */
+  private readonly saidAt = new Map<string, number>()
   private readonly patiently: Patiently
   private readonly tables: EngineTables
   private readonly waits: Waits
@@ -140,15 +144,17 @@ export class PostgresEngine implements DurableEngine {
     // others take this worker for gone, and they would take the same runs from each other for ever
     this.pool = connect(Math.max(3, poolSize - 1))
     this.beatPool = connect(1)
-    const toldAt = { database_away: -Infinity, object_store_away: -Infinity }
-    const onAway = (err: unknown, code: string) => {
+    const told = { database_away: { at: -Infinity, code: '' }, object_store_away: { at: -Infinity, code: '' } }
+    const onAway = (this.onAway = (err: unknown, code: string) => {
       const why = err instanceof StoreError ? err.objectStore : undefined
       const notice: EngineNotice = why === undefined ? { kind: 'database_away', code } : { kind: 'object_store_away', why }
-      // Many calls wait at once: one notice of each in ten seconds is enough
-      if (performance.now() - toldAt[notice.kind] < 10_000) return
-      toldAt[notice.kind] = performance.now()
+      // Many calls wait at once: one notice of each in ten seconds is enough. One without a reason lets one with a reason go first
+      const last = told[notice.kind]
+      const quietMs = code === NOT_KNOWN ? 2 * SAME_NOTICE_MS : last.code === NOT_KNOWN ? 0 : SAME_NOTICE_MS
+      if (performance.now() - last.at < quietMs) return
+      told[notice.kind] = { at: performance.now(), code }
       this.notice(notice)
-    }
+    })
     this.patiently = patience(onAway, this.closing.signal)
     this.tables = new EngineTables(this.pool, this.patiently)
     this.values = new Values(this.settings.objects, this.settings.inlineBytes, this.patiently)
@@ -187,6 +193,10 @@ export class PostgresEngine implements DurableEngine {
       atWork: new AtWork(),
       canceled: (runId) =>
         this.patiently(async () => ((await this.libraryStatus(runId))?.status === 'CANCELLED' ? await this.tables.cancelReason(runId) : null)),
+      onLetGo: (runId, code) => {
+        this.notice({ kind: 'run_let_go', runId, code })
+        this.waits.leave(runId)
+      },
       onLate: (late) => {
         this.notice({ kind: 'late_result', ...late })
         void this.tables.lateResult(late.runId, late.step).catch(() => {})
@@ -478,8 +488,15 @@ export class PostgresEngine implements DurableEngine {
   }
 
   private libraryLog(level: 'warn' | 'error', entry: unknown): void {
-    const message = this.state === 'open' ? notUsual(entry instanceof Error ? entry.message : String(entry)) : null
-    if (message !== null) this.notice({ kind: 'engine_log', level, message })
+    const line = entry instanceof Error ? entry.message : String(entry)
+    const message = this.state === 'open' ? notUsual(line) : null
+    if (message === null) return
+    // It writes a line for each statement that it tries again, and others for its own work: thousands while a disk is full
+    const code = awayCodeIn(line)
+    if (code !== NOT_KNOWN || message === NO_DATABASE) return this.onAway(null, code)
+    if (performance.now() - (this.saidAt.get(message) ?? -Infinity) < SAME_NOTICE_MS) return
+    this.saidAt.set(message, performance.now())
+    this.notice({ kind: 'engine_log', level, message })
   }
 
   private async takeOver(workerId: string): Promise<void> {
@@ -516,7 +533,10 @@ export class PostgresEngine implements DurableEngine {
     } catch (err) {
       // The engine closes while the database is away: the run did not fail, and whoever goes on with it does this once more
       if (this.closes(err)) return await new Promise<never>(() => {})
-      if (err instanceof LeftTheMemory) {
+      // Before the program began: the database refused what the engine reads or writes for it
+      const refused = err instanceof RunFailed ? null : refusedCode(err)
+      if (refused !== null) this.notice({ kind: 'run_let_go', runId, code: refused })
+      if (refused !== null || err instanceof LeftTheMemory) {
         isGone()
         // This call never returns, and the library writes no end of the run. Nothing holds the call: with what it had, it leaves the memory
         DBOSExecutor.globalInstance?.systemDatabase.forgetRunningWorkflows([runId])
@@ -600,6 +620,10 @@ function mustBeJson(value: unknown, what: string): void {
 const FAILED_RUN = 'The run failed. '
 /** What the library says each time a run is canceled or goes to another worker. */
 const USUAL = /is no longer owned by this execution|was cancelled during execution/
+/** What the library says of every statement that the database does not do now, whatever the reason is. */
+const NO_DATABASE = 'Database connection failed'
+/** One notice of the same is enough for so long. */
+const SAME_NOTICE_MS = 10_000
 /** What an operator should hear, as far as it is always the same text. */
 const KNOWN = /^(?:Database connection failed|Error in notifications (?:client|listener)|LISTEN\/NOTIFY self-test failed|Exception (?:from|finding work|in background job|taking the)|Unexpected error (?:in|on|polling)|Error (?:polling|getting|listing|fetching|releasing)|Could not execute workflow|Failed to (?:find|deserialize|grant)|The system database lost a prepared statement|Notifier|Increasing polling interval)/
 

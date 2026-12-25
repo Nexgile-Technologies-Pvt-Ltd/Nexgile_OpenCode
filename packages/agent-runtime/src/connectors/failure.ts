@@ -51,8 +51,8 @@ export function outcomeOf({ kind, code, message }: CallFailure, call: 'read' | '
   return { kind: call === 'read' ? 'refused' : 'not_known', code, message }
 }
 
-/** No connection came about: no address for the name, nobody who listens, no way through the network. */
-const NOT_REACHED = /^(ECONNREFUSED|ConnectionRefused|ENOTFOUND|EAI_\w+|EHOSTUNREACH|ENETUNREACH|EADDRNOTAVAIL|FailedToOpenSocket)$/
+/** No connection came about: no address for the name, nobody who listens, no way through the network, or this program may open no more files. */
+const NOT_REACHED = /^(EMFILE|ENFILE|ENOBUFS|ECONNREFUSED|ConnectionRefused|ENOTFOUND|EAI_\w+|EHOSTUNREACH|ENETUNREACH|EADDRNOTAVAIL|FailedToOpenSocket)$/
 /** The certificate is looked at before anything of the call is sent. */
 const NOT_TRUSTED = /CERT|SELF_SIGNED|UNABLE_TO_(GET|VERIFY)|HOSTNAME_MISMATCH/
 

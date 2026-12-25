@@ -3,11 +3,34 @@ import { isAway, StoreError } from '../store/index.ts'
 
 /**
  * SQLSTATE classes and codes that say that the server cannot do it now: connections, no room, shutting down, a login that is being changed, a
- * server that became a read-only copy, a database that is being restored. Not 57014, which is a limit of time for one statement.
+ * server that became a read-only copy, a database that is being restored, errors of the disk under it, other work that was in the way. Not
+ * 57014, which is a limit of time for one statement.
  */
-const AWAY_STATES = /^(?:08...|53...|28...|57P..|25006|3D000)$/
-const AWAY_ERRNOS = new Set(['ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'EPIPE', 'ETIMEDOUT', 'ENOTFOUND', 'EHOSTUNREACH', 'ENETUNREACH', 'EAI_AGAIN'])
+const AWAY_STATES = /^(?:08...|53...|28...|57P..|58...|25006|3D000|40001|40P01|55P03)$/
+const AWAY_ERRNOS = new Set(['ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'EPIPE', 'ETIMEDOUT', 'ENOTFOUND', 'EHOSTUNREACH', 'ENETUNREACH', 'EAI_AGAIN', 'EMFILE', 'ENFILE'])
 const AWAY_WORDS = /connection terminated|connection timeout|timeout exceeded when trying to connect|server closed the connection|encountered a connection error/i
+
+/** What PostgreSQL says in English, for whoever has only the text of an error. */
+const AWAY_TEXTS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/No space left on device/i, '53100'],
+  [/too many (?:clients|connections)|connection slots/i, '53300'],
+  [/out of (?:shared )?memory/i, '53200'],
+  [/Input\/output error/i, '58030'],
+  [/deadlock detected/i, '40P01'],
+  [/due to lock timeout/i, '55P03'],
+  [/read-only transaction/i, '25006'],
+  [/authentication failed|not permitted to log in/i, '28000'],
+  [/the database system is |terminating connection/i, '57P03'],
+  [AWAY_WORDS, 'connection_lost'],
+]
+/** Where only the text of the error is there, and it is one that nobody here knows. */
+export const NOT_KNOWN = 'not_known'
+
+/** The code of a database that is away, from a line that quotes its error. Nothing else of the line goes on. */
+export function awayCodeIn(line: string): string {
+  const network = line.match(/\bE[A-Z_]{4,}\b/g)?.find((word) => AWAY_ERRNOS.has(word))
+  return network ?? AWAY_TEXTS.find(([text]) => text.test(line))?.[1] ?? NOT_KNOWN
+}
 
 /** The code of an error that says that it is away now, or null for any other error. */
 export function awayCode(err: unknown): string | null {
@@ -21,6 +44,17 @@ export function awayCode(err: unknown): string | null {
     if (found) return found
   }
   return cause === undefined || cause === err ? null : awayCode(cause)
+}
+
+/**
+ * The SQLSTATE of an error of PostgreSQL that the engine's driver gave, whatever it says, or null. The statements of the engine and of its library
+ * are always the same, so it says something about the database and nothing about the run.
+ */
+export function refusedCode(err: unknown): string | null {
+  if (err === null || typeof err !== 'object') return null
+  const { code, severity, cause } = err as { code?: unknown; severity?: unknown; cause?: unknown }
+  if (typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) && severity !== undefined) return code
+  return cause === undefined || cause === err ? null : refusedCode(cause)
 }
 
 /**

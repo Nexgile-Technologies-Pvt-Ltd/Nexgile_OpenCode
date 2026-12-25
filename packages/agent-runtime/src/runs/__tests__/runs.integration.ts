@@ -398,6 +398,20 @@ describe('a cancel', () => {
     expect(await w.kept(runId)).toHaveLength(count)
   }, 30_000)
 
+  test('of a run that is over for the engine and could not write its end: a person can end it all the same', async () => {
+    const runId = await w.start(flow(`- ${ask('it')}`))
+    const question = await w.question(runId)
+    // as the library leaves a run whose program ended with an error that is none of a step
+    await w.until(async () => (await w.engine.status(runId)) === 'waiting')
+    await w.sql`update agent_engine_dbos.workflow_status set status = 'ERROR' where workflow_uuid = ${runId}`
+    expect(await w.engine.status(runId)).toBe('failed')
+    expect(await w.cancel(runId, 'It stands still.')).toBe(true)
+    expect(await w.row(runId)).toMatchObject({ state: 'canceled' })
+    expect((await w.questions.get('finance', question.questionId))!.state).toBe('withdrawn')
+    expect((await w.events(runId)).at(-1)).toMatchObject({ type: 'run.finished', result: 'canceled' })
+    expect(await w.cancel(runId, 'Again.')).toBe(false)
+  }, 30_000)
+
   test('in the middle of an action: it comes to its end, and nothing of the run is written after its last event', async () => {
     const open = Promise.withResolvers<void>()
     const begun = Promise.withResolvers<void>()

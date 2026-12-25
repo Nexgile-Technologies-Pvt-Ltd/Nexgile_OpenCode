@@ -5,7 +5,7 @@
 import { DbUnavailableError, isConnectionError, sqlState } from '@nexgile/db/src/errors.ts'
 
 export type StoreProblem =
-  /** Every connection of the pool is in use, and none became free in time. */
+  /** Every connection of the pool is in use, and none became free in time. Or the server has not enough memory, locks or connections now. */
   | 'busy'
   /** The database does not answer. */
   | 'unreachable'
@@ -75,6 +75,12 @@ export function storeError(err: unknown, work: string): unknown {
   // 53100 disk_full; 53300 too_many_connections is a server that has no room for one more
   if (state === '53100') return new StoreError('full', `The disk of the database is full (${work}). Nothing was written.`, { cause: err })
   if (state === '53300') return new StoreError('busy', `The database server takes no more connections (${work}).`, { cause: err })
+  // 53200 out_of_memory, 53000 insufficient_resources, 53400 configuration_limit_exceeded
+  if (state.startsWith('53')) return new StoreError('busy', `The database server has not enough memory or another resource (${work}). Nothing was written.`, { cause: err })
+  // 40001 and 40P01: ended for another transaction, 55P03 lock_not_available: a server that lets nobody wait long for a lock
+  if (state === '40001' || state === '40P01' || state === '55P03') return new StoreError('busy', `Other work in the database was in the way (${work}). Nothing was written.`, { cause: err })
+  // 58000 system_error, 58030 io_error, 58P01 undefined_file: what is under the server
+  if (state.startsWith('58')) return new StoreError('unreachable', `The disk or the system under the database gives errors (${work}).`, { cause: err })
   // 25006 read_only_sql_transaction: another machine has taken its place, and this one takes no changes any more
   if (state === '25006') return new StoreError('unreachable', `The database takes no changes now (${work}).`, { cause: err })
   // 28000, 28P01: no such login or a wrong password; 3D000: no such database

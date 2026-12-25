@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { FolderObjects, StoreError } from '../../store/index.ts'
-import { awayCode } from '../outage.ts'
+import { awayCode, awayCodeIn } from '../outage.ts'
 import { completeSettings } from '../settings.ts'
 import { notUsual } from '../postgres-engine.ts'
 
@@ -21,6 +21,27 @@ describe('the settings of the engine', () => {
 })
 
 describe('a database that is away', () => {
+  test.each([
+    ['could not extend file "base/16385/16664": No space left on device', '53100'],
+    ['could not write to file "pg_wal/xlogtemp.1": No space left on device', '53100'],
+    ['sorry, too many clients already', '53300'],
+    ['remaining connection slots are reserved for roles with the SUPERUSER attribute', '53300'],
+    ['too many connections for role "engine"', '53300'],
+    ['cannot execute UPDATE in a read-only transaction', '25006'],
+    ['could not read block 3 in file "base/16385/16664": Input/output error', '58030'],
+    ['deadlock detected', '40P01'],
+    ['canceling statement due to lock timeout', '55P03'],
+    ['role "engine" is not permitted to log in', '28000'],
+    ['the database system is in recovery mode', '57P03'],
+    ['terminating connection due to administrator command', '57P03'],
+    ['connect ECONNREFUSED 127.0.0.1:5432', 'ECONNREFUSED'],
+    ['getaddrinfo ENOTFOUND db.example.test', 'ENOTFOUND'],
+    ['Connection terminated unexpectedly', 'connection_lost'],
+    ['auf dem Gerät ist kein Speicherplatz mehr verfügbar', 'not_known'],
+  ])('the library quotes "%s"', (text, code) => {
+    expect(awayCodeIn(`Database connection failed: ${text}. Retrying in 1.00s (attempt 1)`)).toBe(code)
+  })
+
   test('is told from a mistake in a statement', () => {
     expect(awayCode(Object.assign(new Error('x'), { code: '57P01' }))).toBe('57P01')
     expect(awayCode(Object.assign(new Error('x'), { code: '08006' }))).toBe('08006')
@@ -29,8 +50,8 @@ describe('a database that is away', () => {
     expect(awayCode(new Error('Connection terminated unexpectedly'))).toBe('connection_lost')
     expect(awayCode(new AggregateError([Object.assign(new Error('x'), { code: 'ECONNREFUSED' })]))).toBe('ECONNREFUSED')
     expect(awayCode(new Error('x', { cause: Object.assign(new Error('y'), { code: 'ECONNRESET' }) }))).toBe('ECONNRESET')
-    for (const code of ['25006', '28P01', '3D000', '53100']) expect(awayCode(Object.assign(new Error('x'), { code }))).toBe(code)
-    for (const code of ['23505', '42P01', '57014', '40001']) expect(awayCode(Object.assign(new Error('x'), { code }))).toBeNull()
+    for (const code of ['25006', '28P01', '3D000', '53100', '53200', '58030', '40P01', '40001', '55P03']) expect(awayCode(Object.assign(new Error('x'), { code }))).toBe(code)
+    for (const code of ['23505', '42P01', '57014', '54000', 'XX000']) expect(awayCode(Object.assign(new Error('x'), { code }))).toBeNull()
     expect(awayCode(new StoreError('unreachable', 'x'))).toBe('unreachable')
     expect(awayCode(new StoreError('value_lost', 'x'))).toBeNull()
     expect(awayCode('text')).toBeNull()

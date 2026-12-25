@@ -73,7 +73,7 @@ describe('a failure on the way', () => {
   const kindOf = (code: string) => networkFailure(Object.assign(new TypeError('fetch failed'), { cause: { code } }), 'the system').kind
 
   test('only a call that is proven to have stayed here was not sent', () => {
-    for (const code of ['ECONNREFUSED', 'ConnectionRefused', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'FailedToOpenSocket', 'CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'ERR_TLS_CERT_ALTNAME_INVALID']) expect({ code, kind: kindOf(code) }).toEqual({ code, kind: 'not_sent' })
+    for (const code of ['ECONNREFUSED', 'ConnectionRefused', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH', 'FailedToOpenSocket', 'EMFILE', 'ENFILE', 'ENOBUFS', 'CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'ERR_TLS_CERT_ALTNAME_INVALID']) expect({ code, kind: kindOf(code) }).toEqual({ code, kind: 'not_sent' })
     for (const code of ['ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ConnectionClosed', 'UND_ERR_SOCKET', '', 'something else: ECONNREFUSED']) expect({ code, kind: kindOf(code) }).toEqual({ code, kind: 'not_known' })
   })
 

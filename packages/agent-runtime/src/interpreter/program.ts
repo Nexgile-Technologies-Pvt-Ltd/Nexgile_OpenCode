@@ -4,7 +4,7 @@ import { type DurableContext, type DurableEngine, type Json, RunCanceled, StepFa
 import { type CheckedWorkflow, checkedWorkflow } from './checked.ts'
 import { CannotRun, problemOf, StepProblem } from './problems.ts'
 import type { InterpreterServices, RunStart } from './services.ts'
-import { finish, WorkflowRun, writeNote } from './workflow-run.ts'
+import { finish, WorkflowRun, writeNote, WRITING } from './workflow-run.ts'
 
 /**
  * The name under which the engine knows it. A change that gives an open run other steps, another order of waits or another meaning of a
@@ -20,7 +20,6 @@ export function registerInterpreter(engine: Pick<DurableEngine, 'register'>, ser
   for (const name of [PROGRAM, ON_SIGNS]) engine.register(name, async (ctx, input) => (await runWorkflow(ctx, input as unknown as RunStart, services, name === ON_SIGNS)) as unknown as Json)
 }
 
-const WRITING = { timeoutMs: 60_000, attempts: 10, backoffMs: 1_000, retryOn: 'any_error' } as const
 
 export async function runWorkflow(ctx: DurableContext, start: RunStart, services: InterpreterServices, decidesOnSigns = false) {
   const { scope } = start

@@ -7,6 +7,7 @@
  *     bun run load:faults --actions 300 --off check                           without a protection: key, check, reservation or hiding
  *     bun run load:faults --actions 300 --through door                        the orders come from agents of another kit, through the open door
  *     bun run load:faults --restart 'pg_ctl -D <folder> -m immediate restart' restarts PostgreSQL itself, not only the way to it
+ *     bun run load:faults --trouble '<command>'                               does something to PostgreSQL and undoes it, such as filling its disk
  *
  * It ends with 1 when something is wrong that nobody was told of.
  */
@@ -34,16 +35,24 @@ const { values } = parseArgs({
     off: { type: 'string' },
     through: { type: 'string', default: 'workflow' },
     restart: { type: 'string' },
+    trouble: { type: 'string' },
     keep: { type: 'boolean', default: false },
   },
 })
-const number = (name: Exclude<keyof typeof values, 'off' | 'through' | 'restart' | 'keep'>): number => {
+const number = (name: Exclude<keyof typeof values, 'off' | 'through' | 'restart' | 'trouble' | 'keep'>): number => {
   const value = Number(values[name])
   if (!Number.isFinite(value) || value < 0) throw new Error(`--${name} takes a number.`)
   return value
 }
 if (values.off !== undefined && !(values.off in PROTECTIONS)) throw new Error(`--off takes one of ${Object.keys(PROTECTIONS).join(', ')}.`)
 if (values.through !== 'workflow' && values.through !== 'door') throw new Error('--through takes workflow or door.')
+if (values.restart !== undefined && values.trouble !== undefined) throw new Error('--restart and --trouble do not go together.')
+
+/** Not with `spawnSync`: the made-up company and the way to the database are in this process, and go on meanwhile. */
+async function command(line: string): Promise<void> {
+  const exitCode = await Bun.spawn(['sh', '-c', line], { stdin: 'ignore', stdout: 'ignore', stderr: 'inherit' }).exited
+  if (exitCode !== 0) throw new Error(`The command for PostgreSQL ended with ${exitCode}.`)
+}
 
 const git = (...args: string[]): string => spawnSync('git', args, { cwd: import.meta.dir, encoding: 'utf8' }).stdout.trim()
 const machine = { cpus: cpus().length, cpuModel: cpus()[0]?.model.trim() ?? 'unknown', memoryGiB: Math.round(totalmem() / 2 ** 30), os: `${platform()} ${release()}`, bun: Bun.version }
@@ -61,12 +70,8 @@ const options: RunOptions = {
   speed: number('speed'),
   ...(values.off !== undefined && { off: values.off as Protection }),
   through: values.through,
-  ...(values.restart !== undefined && {
-    async restartDatabase() {
-      const { exitCode } = Bun.spawnSync(['sh', '-c', values.restart!], { stdout: 'ignore', stderr: 'inherit' })
-      if (exitCode !== 0) throw new Error(`The restart of PostgreSQL ended with ${exitCode}.`)
-    },
-  }),
+  ...(values.restart !== undefined && { restartDatabase: () => command(values.restart!) }),
+  ...(values.trouble !== undefined && { troubleDatabase: () => command(values.trouble!) }),
   log: (line) => console.log(`${new Date().toISOString().slice(11, 19)} ${line}`),
 }
 const result = await runWithFaults(options)

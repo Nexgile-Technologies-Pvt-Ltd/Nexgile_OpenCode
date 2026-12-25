@@ -10,8 +10,11 @@ export type EngineNotice =
   | { kind: 'late_result'; runId: string; step: string; attempt: number; lateByMs: number; ended: 'with_a_result' | 'with_an_error' }
   | { kind: 'worker_gone'; workerId: string; runs: number }
   | { kind: 'program_missing'; runId: string; program: string }
+  /** `code`: an SQLSTATE, a word of the network, a code of the store, or `not_known`. */
   | { kind: 'database_away'; code: string }
   | { kind: 'object_store_away'; why: string }
+  /** The database refused what the engine writes down for this run, with this SQLSTATE. The run left the memory, and goes on a moment later. */
+  | { kind: 'run_let_go'; runId: string; code: string }
   | { kind: 'engine_log'; level: 'warn' | 'error'; message: string }
 
 export interface EngineSettings {

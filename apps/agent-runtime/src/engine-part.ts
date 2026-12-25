@@ -7,6 +7,24 @@ import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 import { VERSION } from './version.ts'
 
+const WHY: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^(?:53100|full)$/, 'its disk is full'],
+  [/^53300$/, 'it has no free connection'],
+  [/^busy$/, 'it has no free connection, or not enough memory or another resource'],
+  [/^53/, 'it has not enough memory or another resource'],
+  [/^58/, 'its disk or its system gives errors'],
+  [/^(?:40001|40P01|55P03)$/, 'other work in it was in the way'],
+  [/^28/, 'it refuses the login'],
+  [/^3D000$/, 'there is no database of this name'],
+  [/^25006$/, 'it takes no changes'],
+  [/^57P/, 'it starts, stops or ended the connection'],
+  [/^E[MN]FILE$/, 'this program may open no more files and connections'],
+  [/^too_slow$/, 'it takes too long'],
+  [/^not_known$/, 'it did not do a statement, which is tried again'],
+]
+/** What an operator reads beside the code, which only a few know by heart. */
+export const whyAway = (code: string): string => WHY.find(([codes]) => codes.test(code))?.[1] ?? 'it does not answer'
+
 /** Notices have no text of an error and no value of a run, so all of them go into the log. */
 function write(log: Log, notice: EngineNotice): void {
   switch (notice.kind) {
@@ -15,9 +33,11 @@ function write(log: Log, notice: EngineNotice): void {
     case 'program_missing':
       return log.warn('run_has_no_program', { run: notice.runId, program: notice.program })
     case 'database_away':
-      return log.warn('engine_waits_for_the_database', { code: notice.code })
+      return log.warn('engine_waits_for_the_database', { code: notice.code, why: whyAway(notice.code) })
     case 'object_store_away':
       return log.warn('engine_waits_for_the_object_store', { objectStore: notice.why })
+    case 'run_let_go':
+      return log.warn('run_goes_on_later', { run: notice.runId, code: notice.code })
     case 'worker_gone':
       return log.info('runs_taken_over', { from: notice.workerId, runs: notice.runs })
     case 'late_result':

@@ -83,8 +83,9 @@ The Runtime as a program ([runtime.md](runtime.md)) opens the engine after the d
 | --- | --- |
 | `runs_taken_over` | A worker is gone (`from`), and its `runs` go on here |
 | `run_has_no_program` | See `program_missing` above |
-| `engine_waits_for_the_database` | It is away or refuses, with its code. At most one line in ten seconds |
+| `engine_waits_for_the_database` | It is away or refuses. `why` says it in words, such as "its disk is full", and `code` is what the database said. At most one line in ten seconds. The runs go on by themselves when it is back |
 | `engine_waits_for_the_object_store` | The same for the [object store](runtime.md#the-object-store). `objectStore` says why |
+| `run_goes_on_later` | The database refused what the engine writes down for this run, for a reason that is none of the run, such as an error inside the database (`code`). The run goes on by itself after some seconds, with what is written. Does the line come again and again, then look at the log of the database |
 | `late_result_dropped` | A step answered after its time limit, `lateByMs` too late |
 | `engine_says` | The library wrote a line. Only texts that cannot quote a value are shown |
 

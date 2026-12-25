@@ -12,8 +12,8 @@ import type { JsonObject } from '../contracts/index.ts'
 import { CannotRun, type Releases } from '../interpreter/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, findRelease, findReleaseByDigest, getActiveRelease, getRelease, hasTrouble, listActiveReleases, listConnections, listReleases,
-  listReleasesInUse, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, StoreError, wasReleaseActive,
+  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, findRelease, findReleaseByDigest, getActiveRelease, getRelease, hasTrouble, isAway, listActiveReleases, listConnections, listReleases,
+  listReleasesInUse, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, wasReleaseActive,
 } from '../store/index.ts'
 import { readReport, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
 import { followRelease } from '../triggers/rows.ts'
@@ -29,7 +29,6 @@ const MOST_KEPT = 100
 const LONGEST_REASON = 1_000
 /** While the database or the store of the archives is away, a run waits for its package. */
 const PAUSES_MS = [200, 1_000, 5_000]
-const MAY_PASS: ReadonlySet<string> = new Set(['busy', 'unreachable', 'too_slow'])
 
 type Verified = Extract<VerifyResult, { ok: true }>
 type OpenedRelease = Pick<Verified, 'package' | 'report'>
@@ -393,7 +392,7 @@ export class StoredReleases implements Releases {
       try {
         return await this.openOnce(areaId, digest)
       } catch (error) {
-        if (!(error instanceof StoreError) || !MAY_PASS.has(error.code)) throw error
+        if (!isAway(error)) throw error
         await pause(clock, PAUSES_MS[Math.min(tries, PAUSES_MS.length - 1)]!, closing)
       }
     }

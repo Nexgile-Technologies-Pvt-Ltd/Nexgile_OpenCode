@@ -225,6 +225,74 @@ describe('a database that is there and does not let the engine write', () => {
       for (const runId of runs) await engine.forget(runId)
     }), 60_000)
 
+  /** For a while, every table of the engine and of its library answers a change with this error of PostgreSQL. */
+  async function refusingFor(ms: number, code: string, message: string, work: (refuse: () => Promise<void>) => Promise<void>): Promise<void> {
+    await world.sql.unsafe(`
+      create table public.trouble (is_there boolean); insert into public.trouble values (false);
+      create function public.trouble() returns trigger language plpgsql security definer as $$ begin
+        if (select is_there from public.trouble) then raise exception '${message}' using errcode = '${code}'; end if;
+        return null;
+      end $$;
+      do $$ declare place regclass; begin
+        for place in select oid from pg_class where relkind = 'r' and relnamespace in ('agent_engine'::regnamespace, 'agent_engine_dbos'::regnamespace) loop
+          execute format('create trigger trouble before insert or update on %s for each statement execute function public.trouble()', place);
+        end loop;
+      end $$`)
+    try {
+      await work(async () => {
+        await world.sql`update public.trouble set is_there = true`
+        await Bun.sleep(ms)
+        await world.sql`update public.trouble set is_there = false`
+      })
+    } finally {
+      await world.sql`drop function public.trouble cascade`
+      await world.sql`drop table public.trouble`
+    }
+  }
+
+  test('has a full disk for a while: the runs wait for it and end, and the operator reads the reason and not a line for each statement', () =>
+    refusingFor(3000, '53100', 'could not extend file "base/1/2": No space left on device', async (refuse) => {
+      const notices: EngineNotice[] = []
+      const engine = world.engine({ workerId: 'full', onNotice: (n) => notices.push(n) })
+      try {
+        const runs = ids('full', 10)
+        engine.register('trial@1', here('full'))
+        await engine.open()
+        for (const runId of runs) await engine.start({ runId, program: 'trial@1', input: { rounds: 2, stepMs: 100 } })
+        await until(async () => (await world.sql`select 1 from trial_steps where run_id like 'full-%' limit 20`).length === 20)
+        await refuse()
+        await answering(engine, () => until(() => ended(runs), { withinMs: 30_000, what: () => world.counts() }))
+        expect(await look(runs)).toMatchObject({ results: [trialResult(2)], ranAgain: [], interrupted: 0 })
+        expect(notices.filter((one) => one.kind === 'database_away')).toEqual([{ kind: 'database_away', code: '53100' }])
+        expect(notices.filter((one) => one.kind === 'engine_log')).toEqual([])
+        for (const runId of runs) await engine.forget(runId)
+      } finally {
+        await engine.close()
+      }
+    }), 60_000)
+
+  test('has an error of its own for a while: that is no fault of the runs. They go on later by themselves, and no finished step runs again', () =>
+    refusingFor(1500, 'XX000', 'tuple concurrently updated', async (refuse) => {
+      const notices: EngineNotice[] = []
+      const engine = world.engine({ workerId: 'inside', beatEveryMs: 200, deadAfterMs: 1000, onNotice: (n) => notices.push(n) })
+      try {
+        const runs = ids('inside', 10)
+        engine.register('trial@1', here('inside'))
+        await engine.open()
+        for (const runId of runs) await engine.start({ runId, program: 'trial@1', input: { rounds: 2, stepMs: 100 } })
+        await until(async () => (await world.sql`select 1 from trial_steps where run_id like 'inside-%' limit 20`).length === 20)
+        await refuse()
+        await answering(engine, () => until(() => ended(runs), { withinMs: 30_000, what: () => world.counts() }))
+        expect(await look(runs)).toMatchObject({ results: [trialResult(2)], ranAgain: [] })
+        const later = notices.filter((one) => one.kind === 'run_let_go')
+        expect(later.length).toBeGreaterThan(0)
+        expect(new Set(later.map(({ code }) => code))).toEqual(new Set(['XX000']))
+        for (const runId of runs) await engine.forget(runId)
+      } finally {
+        await engine.close()
+      }
+    }), 60_000)
+
   test('a run whose end could not be written ends later, and does nothing twice', () =>
     withLogin(async (engine, alter) => {
       const did: string[] = []

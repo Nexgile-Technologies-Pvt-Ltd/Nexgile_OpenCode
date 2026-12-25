@@ -166,6 +166,22 @@ test('a folder holds no half file, and what a stopped program left is not counte
   expect(await objects.deleteUnder('finance/runs/r1/')).toBe(1)
 })
 
+test('a value outlives a loss of power: its name and those of the folders that were made for it are on the disk before anybody hears of it', async () => {
+  const root = join(folder, 'names')
+  const run = join(root, 'finance/runs/r1')
+  const synced: string[] = []
+  const objects = new FolderObjects(root, async (one) => {
+    // under its own name by then, not the one that it had while it was made
+    if (synced.push(one) === 1) expect(await readdir(run)).toEqual(['a'])
+  })
+  await mkdir(folder, { recursive: true })
+  await objects.put('finance/runs/r1/a', bytes('x'))
+  expect(synced.splice(0)).toEqual([run, join(root, 'finance/runs'), join(root, 'finance'), root, folder])
+  synced.push('before')
+  await objects.put('finance/runs/r1/b', bytes('x'))
+  expect(synced).toEqual(['before', run])
+})
+
 test('a folder that cannot be written says so', async () => {
   await mkdir(folder, { recursive: true })
   await writeFile(join(folder, 'a-file'), 'x')

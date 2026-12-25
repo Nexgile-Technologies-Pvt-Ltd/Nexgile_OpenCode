@@ -26,8 +26,8 @@ export async function cancelRun(services: CancelServices, { areaId, runId, paren
   const { engine, journal, approvals, runs } = services
   await engine.cancel(runId, reason)
   const state: RunState | null = await engine.status(runId)
-  // It came to its end by itself, and writes that by itself
-  if (state === 'done' || state === 'failed') return false
+  // It came to its end by itself, and has written that before the engine knew it. Only a run that could not is still open for the people
+  if ((state === 'done' || state === 'failed') && (await runs.resultOf(areaId, runId)) !== null) return false
   await approvals.withdraw(areaId, runId, reason)
   await runs.cancelAll(areaId, runId, reason)
   const isNew = await journal.runIsCanceled(areaId, runId, reason)

@@ -83,6 +83,9 @@ database itself goes on. The run ends with 1 when it finds a mistake that nobody
 taken away it has to. A mistake is also when money went to another account, or when an account that the area hides can be
 read anywhere at the end (`agents/faults/readable.ts`). Give it a PostgreSQL of its own: `--restart` takes all other work on it down too.
 
+`--trouble '<command>'` stands in place of the outages: the way to the database stays open, and the command makes PostgreSQL
+itself refuse and then lets it work again. A script that fills its disk, waits 30 seconds and makes room is one.
+
 With `--through door` the agents are programs outside the Runtime (`agents/faults/outside.ts`): they call the actions
 through the open door with one access key, name their case in a header, and send the same call again when no answer
 comes ([what such a run found](../../docs/agents/open-door.md#on-a-bad-day)).

@@ -40,15 +40,17 @@ export interface RunOptions {
   through?: 'workflow' | 'door'
   /** Restarts PostgreSQL while the door before it is shut. */
   restartDatabase?: () => Promise<unknown>
+  /** In place of an outage: does something to PostgreSQL and undoes it, such as filling its disk. The way to it stays open. */
+  troubleDatabase?: () => Promise<unknown>
   /** After the comparison somebody books one order a second time by hand, and the lists are compared again: does the run find a single silent duplicate? */
   plant?: boolean
-  /** Called at the end, before everything is taken away: to find out how something went wrong. */
+  /** Called at the end, also at a bad one, before everything is taken away: to find out how something went wrong. */
   look?: (installation: Installation, world: World) => Promise<unknown>
   log?: (line: string) => void
 }
 
 export interface RunResult {
-  options: Omit<RunOptions, 'log' | 'look' | 'restartDatabase'>
+  options: Omit<RunOptions, 'log' | 'look' | 'restartDatabase' | 'troubleDatabase'>
   seconds: number
   /** Orders that a business system heard of or that the ledger holds. */
   tried: number
@@ -75,7 +77,7 @@ const share3 = (part: number): number => Math.round(part * 1000) / 1000
 const FINAL = ['done', 'failed', 'canceled']
 
 export async function runWithFaults(options: RunOptions): Promise<RunResult> {
-  const { seed, actions, share = 0.25, stops = 0, databaseStops = 0, systemStops = 0, runtimes = 2, casesAtOnce = 5, agentsAtOnce = 4, speed = 30, off, through = 'workflow', restartDatabase, plant = false, log = () => {} } = options
+  const { seed, actions, share = 0.25, stops = 0, databaseStops = 0, systemStops = 0, runtimes = 2, casesAtOnce = 5, agentsAtOnce = 4, speed = 30, off, through = 'workflow', restartDatabase, troubleDatabase, plant = false, log = () => {} } = options
   const began = performance.now()
   const plan = planOf({ seed, actions, stops, databaseStops, systemStops })
   const time = { from: Date.now(), speed }
@@ -100,11 +102,17 @@ export async function runWithFaults(options: RunOptions): Promise<RunResult> {
     })
     after.unshift(() => installation.close())
     const outside = through === 'door' ? await OutsideAgents.open(installation, plan, speed) : null
-    upsets.start({ installation, door, world, restartDatabase, log })
+    upsets.start({ installation, door, world, restartDatabase, troubleDatabase, log })
 
-    if (outside) await outside.giveCases(casesAtOnce, agentsAtOnce, log)
-    else await giveCases(plan, installation, casesAtOnce, log)
-    await upsets.settled()
+    try {
+      if (outside) await outside.giveCases(casesAtOnce, agentsAtOnce, log)
+      else await giveCases(plan, installation, casesAtOnce, log)
+      await upsets.settled()
+    } catch (err) {
+      log(`it did not come to its end. The logs of the programs are in ${installation.keepLogs()}`)
+      await Promise.resolve(options.look?.(installation, world)).catch(() => {})
+      throw err
+    }
     log(`all agents are done after ${Math.round((performance.now() - began) / 1000)} s; ${upsets.hardStops} hard stops`)
 
     world.calm()
@@ -154,9 +162,9 @@ export async function runWithFaults(options: RunOptions): Promise<RunResult> {
   }
 }
 
-/** The connection of the bench itself is cut too when PostgreSQL starts again. */
+/** The connection of the bench itself is cut too when PostgreSQL starts again. It waits three minutes for it. */
 async function asked<T>(question: () => Promise<T>): Promise<T> {
-  for (let left = 60; ; left--) {
+  for (let left = 720; ; left--) {
     try {
       return await question()
     } catch (err) {
@@ -188,7 +196,7 @@ async function giveCases(plan: Plan, installation: Installation, atOnce: number,
     await Bun.sleep(200)
     const over = await asked(() => installation.owner<Array<{ id: string; state: string }>>`select id, state from runs where area_id = ${AREA} and state = any(string_to_array(${FINAL.join(',')}, ','))`)
     for (const { id } of over) if (open.delete(id)) lastEnd = performance.now()
-    if (performance.now() - lastEnd > 180_000) throw new Error(`No run ended for three minutes. Open: ${[...open].join(', ')}. The logs are in ${installation.folder}.`)
+    if (performance.now() - lastEnd > 180_000) throw new Error(`No run ended for three minutes. Open: ${[...open].join(', ')}.`)
   }
 }
 
@@ -235,6 +243,7 @@ interface Around {
   door: Door
   world: World
   restartDatabase?: () => Promise<unknown>
+  troubleDatabase?: () => Promise<unknown>
   log: (line: string) => void
 }
 
@@ -281,8 +290,14 @@ class Upsets {
   }
 
   private outage({ of, forMs }: Plan['outages'][number]): void {
-    const { door, world, restartDatabase, log } = this.around!
+    const { door, world, restartDatabase, troubleDatabase, log } = this.around!
     this.then(async () => {
+      if (of === 'database' && troubleDatabase) {
+        this.databaseStops++
+        log('trouble for the database')
+        await troubleDatabase()
+        return log('no more trouble for the database')
+      }
       log(`${of} away for ${forMs} ms`)
       if (of === 'systems') {
         this.systemStops++

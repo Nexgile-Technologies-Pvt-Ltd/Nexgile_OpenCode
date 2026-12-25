@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { encryptionProblem, openingError, StoreError } from '../errors.ts'
+import { encryptionProblem, isDown, openingError, StoreError, storeError } from '../errors.ts'
 
 describe('a first connection that does not begin', () => {
   // the messages of Bun's client, of pg and of PostgreSQL 16, as they came from a server that forces TLS with an authority of its own
@@ -27,5 +27,31 @@ describe('a first connection that does not begin', () => {
     const own = new StoreError('older_database', 'a certificate')
     expect(openingError(own, 'open')).toBe(own)
     expect(openingError('text', 'open')).toBe('text')
+  })
+})
+
+describe('what PostgreSQL says about itself and not about the statement', () => {
+  const said = (code: string) => storeError(Object.assign(new Error('of a row with 4111'), { code }), 'save') as StoreError
+  test.each([
+    ['53000', 'busy', 'not enough memory or another resource'],
+    ['53100', 'full', 'disk of the database is full'],
+    ['53200', 'busy', 'not enough memory or another resource'],
+    ['53300', 'busy', 'takes no more connections'],
+    ['53400', 'busy', 'not enough memory or another resource'],
+    ['58000', 'unreachable', 'gives errors'],
+    ['58030', 'unreachable', 'gives errors'],
+    ['40001', 'busy', 'Other work in the database was in the way'],
+    ['40P01', 'busy', 'Other work in the database was in the way'],
+    ['55P03', 'busy', 'Other work in the database was in the way'],
+    ['25006', 'unreachable', 'takes no changes now'],
+    ['57P03', 'unreachable', 'does not answer'],
+  ] as const)('%s passes by itself: whoever has time asks again', (state, code, text) => {
+    const problem = said(state)
+    expect([problem.code, isDown(problem), problem.message]).toEqual([code, true, expect.stringContaining(text)])
+    expect(problem.message).not.toContain('4111')
+  })
+
+  test.each(['23505', '42501', '42P01', '22001', '54000', 'XX000', '57014'])('%s does not, or only for a smaller question', (state) => {
+    expect(isDown(said(state))).toBe(false)
   })
 })

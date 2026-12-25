@@ -7,7 +7,7 @@ import { notJson, NothingHappened, NotNow, notNowPauseMs, RunCanceled, StepFaile
 import { isDown } from '../store/index.ts'
 import type { AtWork } from './at-work.ts'
 import type { History, Kept } from './history.ts'
-import type { Patiently } from './outage.ts'
+import { refusedCode, type Patiently } from './outage.ts'
 import { LONGEST_TIMER_MS, type CompleteSettings } from './settings.ts'
 import { asStep } from './step-at-work.ts'
 import type { EngineTables } from './tables.ts'
@@ -37,6 +37,7 @@ export interface ExecutionTools {
   /** The reason for which a run was canceled, or null when it is not. */
   canceled(runId: string): Promise<string | null>
   /** A step answered after its time, or after its run was canceled. */
+  onLetGo(runId: string, code: string): void
   onLate(late: { runId: string; step: string; attempt: number; lateByMs: number; ended: 'with_a_result' | 'with_an_error' }): void
 }
 
@@ -53,7 +54,7 @@ const never = <T>(): Promise<T> => new Promise<T>(() => {})
 /** `isAway`: what it needs is away for now. With `nothingHappened`, that is no failure. */
 type Tried = { ok: true; value: Json } | { ok: false; code: StepFailure; message: string; nothingHappened: boolean; isAway?: boolean }
 
-/** The run only waits, and no program holds it any more: this execution is over without an end of the run. */
+/** The run only waits, or the database did not take what it did, and no program holds it any more: this execution is over without an end of the run. */
 export class LeftTheMemory extends Error {
   override readonly name = 'LeftTheMemory'
 }
@@ -80,7 +81,7 @@ export class Execution implements DurableContext {
   readonly ended: Promise<never>
   private end!: (err: unknown) => void
   private canceled: RunCanceled | undefined
-  /** Another worker has the run, or nobody, because it only waits. */
+  /** Another worker has the run, or nobody for now. */
   private handedOver = false
   private readonly local = new AbortController()
   private readonly steps = new Map<string, Promise<Kept>>()
@@ -122,7 +123,7 @@ export class Execution implements DurableContext {
     this.local.abort()
   }
 
-  /** The run only waits and has left the memory: whatever the program holds of it can go. */
+  /** The run has left the memory: whatever the program holds of it can go. */
   leave(): void {
     this.handedOver = true
     this.end(new LeftTheMemory())
@@ -251,9 +252,14 @@ export class Execution implements DurableContext {
       // Only the library throws here, or our own tables: what a step throws is a kept result. The library stops an execution that
       // may not write any more. The run was canceled, or another worker has it: only the database knows which
       if (this.tools.closing.aborted || this.handedOver) return never()
-      const reason = await this.tools.canceled(this.runId)
+      let reason: string | null
+      try {
+        reason = await this.tools.canceled(this.runId)
+      } catch (second) {
+        return this.letGo(second)
+      }
       if (reason === null) {
-        if ((err as Error | null)?.name !== 'DBOSWorkflowConflictError') throw err
+        if ((err as Error | null)?.name !== 'DBOSWorkflowConflictError') return this.letGo(err)
         this.handedOver = true
         this.end(err)
         return never()
@@ -264,6 +270,18 @@ export class Execution implements DurableContext {
     } finally {
       written()
     }
+  }
+
+  /**
+   * The database refuses what the engine writes down, and may take it in a moment: the program must not hear of that, because it did nothing
+   * wrong and could not write its end either. Somebody goes on with the run later, with what is written.
+   */
+  private letGo(err: unknown): Promise<never> {
+    const code = refusedCode(err)
+    if (code === null) throw err
+    if (!this.handedOver) this.tools.onLetGo(this.runId, code)
+    this.leave()
+    return never()
   }
 
   private keptAt(): { t: number; p: string } {

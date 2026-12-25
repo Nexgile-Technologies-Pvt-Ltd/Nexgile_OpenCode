@@ -57,12 +57,35 @@ function folderAway(what: 'written' | 'read' | 'changed', err: unknown): StoreEr
   return new StoreError('unreachable', `The folder of the object store cannot be ${what} (${why}).`, { cause: err, objectStore: why })
 }
 
+/** The disk is full, or what this user may have of it. */
+const NO_ROOM: ReadonlySet<unknown> = new Set(['ENOSPC', 'EDQUOT'])
+/** What Windows and some shared disks say to a wish that they cannot fulfil for a folder. PostgreSQL goes on there too. */
+const NOT_FOR_FOLDERS: ReadonlySet<unknown> = new Set(['EISDIR', 'EINVAL', 'EBADF', 'EPERM', 'EACCES', 'ENOTSUP'])
+
+/** Waits until the names in a folder are on the disk. */
+async function syncNames(folder: string): Promise<void> {
+  try {
+    const opened = await open(folder, 'r')
+    try {
+      await opened.sync()
+    } finally {
+      await opened.close()
+    }
+  } catch (err) {
+    if (!NOT_FOR_FOLDERS.has(errorCode(err))) throw err
+  }
+}
+
 /** A folder on this machine, or on a disk that several machines share. */
 export class FolderObjects implements ObjectStore {
   readonly kind = 'folder'
   private readonly root: string
 
-  constructor(folder: string) {
+  /** `keepNames` waits until the names in a folder are on the disk. A test looks which ones it is asked for. */
+  constructor(
+    folder: string,
+    private readonly keepNames: (folder: string) => Promise<void> = syncNames,
+  ) {
     this.root = resolve(folder)
   }
 
@@ -75,7 +98,7 @@ export class FolderObjects implements ObjectStore {
     // a reader never sees half a file, and the bytes are on the disk before a row names them
     const making = `${path}.${randomUUID()}.part`
     try {
-      await mkdir(dirname(path), { recursive: true })
+      const made = await mkdir(dirname(path), { recursive: true })
       const file = await open(making, 'wx')
       try {
         await file.writeFile(bytes)
@@ -84,9 +107,15 @@ export class FolderObjects implements ObjectStore {
         await file.close()
       }
       await rename(making, path)
+      // a loss of power takes away a name that only the memory knows, also that of a new folder, and the bytes with it
+      const top = made === undefined ? dirname(path) : dirname(made)
+      for (let folder = dirname(path); ; folder = dirname(folder)) {
+        await this.keepNames(folder)
+        if (folder === top) break
+      }
     } catch (err) {
       await rm(making, { force: true }).catch(() => {})
-      if (errorCode(err) === 'ENOSPC') throw new StoreError('full', 'The disk of the object store is full. Nothing was written.', { cause: err, objectStore: 'ENOSPC' })
+      if (NO_ROOM.has(errorCode(err))) throw new StoreError('full', 'The disk of the object store is full. Nothing was written.', { cause: err, objectStore: String(errorCode(err)) })
       throw folderAway('written', err)
     }
   }

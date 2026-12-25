@@ -9,7 +9,7 @@
  */
 import { SQL } from 'bun'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { testKey, testRelease } from '@nexgile/agent-runtime/releases/testing'
@@ -451,6 +451,13 @@ export class Installation {
 
   async set(behaviour: Partial<Behaviour>): Promise<void> {
     await fetch(`${this.companyUrl}/_set`, { method: 'POST', body: JSON.stringify(behaviour) })
+  }
+
+  /** A folder with the logs of the programs that stays when the rest is taken away. */
+  keepLogs(): string {
+    const kept = mkdtempSync(join(tmpdir(), 'agents-load-logs-'))
+    for (const name of readdirSync(this.folder)) if (name.endsWith('.log')) copyFileSync(join(this.folder, name), join(kept, name))
+    return kept
   }
 
   /** Ends everything, and takes the database and the folder away. */
