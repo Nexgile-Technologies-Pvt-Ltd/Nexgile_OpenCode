@@ -443,6 +443,8 @@ export const SHARED_SPECS_KEYS: readonly string[] = [
  * keys as literals, so it needs no entry.)
  */
 export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
+  // The menus of the document's toolbar, by the group of their actions.
+  'specs.editor.toolbar.*': 'apps/web/src/specs/editor/DocumentActions.tsx',
   // DSI-7: what is open about a feature that uses AI, by the finding.
   'specs.ai.checks.*': 'packages/spec-model/src/checks.ts',
   // SCP-14: the buttons for one requirement, for those that are ticked and for all, by the action, and what was done.

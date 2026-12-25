@@ -110,7 +110,7 @@ describe("prefix registry", () => {
     expect(ownerOfKey("")).toBeUndefined();
   });
 
-  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, and ONT-6's words of the business map", () => {
+  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, ONT-6's words of the business map, and the menus of the document's toolbar", () => {
     expect(SHARED_SPECS_KEYS).toEqual([
       "specs.designLevel.highLevel",
       "specs.designLevel.lowLevel",
@@ -127,6 +127,7 @@ describe("prefix registry", () => {
       expect(typeof (enMessages as Record<string, unknown>)[key]).toBe("string");
     }
     expect(DYNAMIC_KEYS).toEqual({
+      "specs.editor.toolbar.*": "apps/web/src/specs/editor/DocumentActions.tsx",
       "web.notifications.types.*": "apps/platform-api/src/notifications/catalogue.ts",
       "web.notifications.email.*": "apps/platform-api/src/notifications/email/templates/index.ts",
       "web.apiTokens.areas.*": "apps/web/src/account/tokens/CreateTokenDialog.tsx",
