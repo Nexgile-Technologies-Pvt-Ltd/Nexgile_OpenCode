@@ -35,7 +35,7 @@ nexgile-agents verify my-agent/.nexgile/my-agent-0.1.0.release.tar.gz --public-k
 | `build [folder]` | Checks the package and packs it into one archive, with the same bytes on every system. Prints the path of the archive, and the digest on the error output | `--out <file>`: a place of your choice, but not in the package itself |
 | `diff <before> [after]` | Says what the change of a package means, the riskier parts first. Each side is a folder or an archive of `build` or `sign`; without `[after]`, the current folder | `--refuse-riskier`: end with 1 when a change is riskier, or when nobody can say whether it is |
 | `map draft [folder]` | Drafts entries of the [business map](business-map.md) from a service, a database or written procedures, as files of the package. See [below](#draft-the-business-map) | `--from-openapi <file>`: the description of a service<br>`--from-sql <variable>`: the variable with the address of a database<br>`--from-document <file>`: the text of a written procedure, once or several times<br>`--choose <pattern>`: what to draft, once or several times; without it, the command lists what there is<br>`--connection <name>`: for a service, as in `connections.yaml`<br>`--name <name>`: what the drafts call the source<br>`--owner <owner>` and `--from-day <day>`: who is responsible for the drafts, and from which day they hold<br>`--example-values`: for a database, also read different values of columns that look like a list of choices<br>`--model <name>`, `--model-service <address>` and `--model-key <variable>`: for documents, the model that reads them<br>`--keep-mine`: turn down what the source says differently from you |
-| `map check [folder]` | Not there yet: it will ask a database or a service of tests whether every entry of the map holds there. It comes with [#1391](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1391) | |
+| `map check [folder]` | Holds the entries of the business map against real data, before a person reads them, and gives the state `tested` to a draft that passes everything. See [below](#check-the-business-map) | `--from-sql <variable>`: for objects and links, the variable with the address of their database<br>`--name <name>`: what the entries call this database, as in `map draft`<br>`--cases <file>`: for rules, settled cases of the past, as CSV or JSON<br>`--entry <entry>`: only this one, such as `link/customer-of-order`, once or several times<br>`--without-examples`: write no key and no value of a row |
 | `map approve [folder]` | Shows entries of the map that wait, one at a time, and asks a person to approve each with their key. Only in a terminal. See [below](#approve-without-studio) | `--entry <entry>`: only this one, such as `object/invoice`, or the path of its file; it can be there several times<br>`--by <person>`: who you are<br>`--key-file <file>`: your private key<br>`--note <text>`: a sentence about your decision |
 | `map approvals [folder]` | Checks that every approval of the map is signed by somebody whom you trust. See [below](#approve-without-studio) | `--public-key <file>`: the key of somebody who may approve, once or several times |
 | `map types [folder]` | Writes the approved entries of the business map as types for your code. See [below](#types-for-your-code) | `--typescript <file>`: where the TypeScript types go<br>`--python <file>`: where the Python classes go<br>`--drafts`: also what nobody has approved yet, with `Draft` in its name |
@@ -94,6 +94,23 @@ A description of a service is read from a file, never from the network: [Drafts 
 - **The model is yours.** `--model-service` is the address of any service that speaks like the API of OpenAI (`/chat/completions`), with its `/v1`: a vendor, a gateway of your company, or a server on your machine such as `http://127.0.0.1:11434/v1`. `--model-key` is the name of a variable with the key. The words of your documents go there and nowhere else.
 - **Nothing is sent before you say yes.** Without `--model`, the command says how long the documents are and what stands beside their text, such as open changes. With it, it says how much the model would read, and asks. In a build, `--yes` says it.
 - **No answer is paid for twice.** The answers are kept in `.nexgile/documents.json` in the folder of the package, which is not for Git. When the connection breaks, the same command goes on from there. The same documents with the same model give the same drafts, without asking. Delete the file to ask again.
+
+## Check the business map
+
+A person who gets 400 drafts approves them without reading. So let the data speak first:
+
+```sh
+nexgile-agents map check shop --from-sql ORDERS_DATABASE_URL    # objects and links: is each key a key, does each link find its other side?
+nexgile-agents map check shop --cases refunds-2026.csv          # rules: what do they say to the cases of last year?
+```
+
+The command names what is wrong with the number of rows and the keys of a few of them, in the order of a review: what can do the most harm comes first. A draft that passes everything gets `state: tested` in its file, and still needs its approval. What cannot be checked, such as a table without rows, is `not known` and stays a draft. All results are kept in `.nexgile-map.json`.
+
+- **The table of past cases** is CSV or JSON, with one case in each row. A column belongs to a field of a rule when it has its name: `Amount` or `paid by` fit `amount` and `paidBy`. A column with the name of a field of the output says what a person decided, and one called `date` when. One file is enough for all rules.
+- **Personal data stays in the database**, and of the table of past cases only the numbers of rows are shown. When the keys of rows do not belong into Git either, say `--without-examples`.
+- **On a build server** the command ends with 1 when a check has failed.
+
+What each check asks, and when it fails, is in [The checks of the business map](map-checks.md).
 
 ## Approve without Studio
 

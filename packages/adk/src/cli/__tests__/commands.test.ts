@@ -361,6 +361,7 @@ test('the built file needs nothing beside it', () => {
   const alone = join(cwd, 'alone.mjs')
   cpSync(cli.program, alone)
   expect(spawnSync('node', [alone, 'version'], { cwd: '/', encoding: 'utf8' }).stdout).toContain('nexgile-agents')
-  // 2.3 MB of it are the driver for SQL Server, and with it the ways to sign in at Azure, and 1.5 MB are Cedar, which reads the policies
+  // 2.3 MB of it are the driver for SQL Server, and with it the ways to sign in at Azure, and 1.5 MB are Cedar, which reads the policies.
+  // The rest is ours, 0.8 MB. The limit is a little above that, so that a new package from outside is noticed.
   expect(statSync(alone).size).toBeLessThan(4_800_000)
 })

@@ -3,11 +3,11 @@ import { basename, resolve } from 'node:path'
 import { ENTRY_KINDS } from '@nexgile/agent-ontology'
 import { byRisk, contentText, keyOf, mergeDrafts, type EntryContent, type MapEntry, type MergeReport, type OpenPoint } from '@nexgile/agent-ontology/entry'
 import { draftFromOpenApi, operationsIn, type LeftOut } from '@nexgile/agent-ontology/from-openapi'
-import { ConnectionLost, draftFromDatabase, placeDrafts, placeOf, SqlFailed, WrongAddress } from '@nexgile/agent-ontology/from-sql'
+import { draftFromDatabase, placeDrafts, placeOf } from '@nexgile/agent-ontology/from-sql'
 import { dateProblem, idProblem, OwnerSchema, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
-import { openDatabase } from '../../map/database.ts'
 import { digestOf, draftBytes, pathOf, type MapOnDisk, type Said } from '../../map/state.ts'
 import type { Call, Command, Result, Surroundings } from '../command.ts'
+import { aboutAccount, databaseFrom } from '../database.ts'
 import { CommandError, EXIT, fileError, wrongUse } from '../exit.ts'
 import { shown } from '../folder.ts'
 import { readMapFolder } from '../map-folder.ts'
@@ -65,62 +65,29 @@ function fromOpenApi(file: string, { options }: Call, around: Surroundings): Sou
 
 const listed = (word: string, list: Listed['list']): Listed => ({ list, next: `${count(list.length, word)}. Nothing was written. Choose some with --choose${list[0] ? `, such as --choose '${list[0].place}', or --choose '*' for all` : ''}.` })
 
-const ADDRESSES = 'postgres://name:password@host/database or sqlserver://name:password@host/database'
-
-function fromSql(variable: string, { options, switches }: Call, { env }: Surroundings): Source {
-  // an address in the history of a shell is a password in the history of a shell. So what was given is not repeated here
-  if (!/^[a-z_]\w*$/i.test(variable)) throw wrongUse('--from-sql takes the name of a variable, such as --from-sql ORDERS_DATABASE_URL. The address itself would stay in the history of the shell, with its password: put it into the variable.')
-  const url = env[variable]?.trim()
-  if (!url) throw wrongUse(`The variable ${variable} is empty or not set. It has the address of the database: ${ADDRESSES}.`)
-  if (!URL.canParse(url)) throw wrongUse(`The variable ${variable} holds no address, such as ${ADDRESSES}.`)
-  const name = nameOf(options.name ?? (databaseIn(url) || 'database'))
+function fromSql(variable: string, { options, switches }: Call, around: Surroundings): Source {
+  const { name, use } = databaseFrom(variable, options.name, around)
   return {
     name,
-    async draft({ disk }, said, choose, at) {
-      let opened
-      try {
-        opened = await openDatabase(url, name)
-      } catch (err) {
-        throw wrongUse(`${variable}: ${err instanceof WrongAddress ? err.message : 'this address cannot be read.'}`)
+    draft: ({ disk }, said, choose, at) => use(async (database) => {
+      const { reader } = database
+      const rights = await aboutAccount(database)
+      const list = await reader.list()
+      if (choose.length === 0) return listed('table', list.map((one) => ({ place: placeOf(one), says: `${one.kind === 'view' ? 'view, ' : ''}${count(one.columns, 'column')}${one.rows.count === null ? '' : `, about ${count(one.rows.count, 'row')}`}${one.readable ? '' : ', no right to read it'}` })))
+      const drafts = await draftFromDatabase({ reader, tables: chosen(list, choose, placeOf), exampleValues: switches.has('example-values') })
+      const placed = await placeDrafts(disk.map, reader, drafts, BY, at, said)
+      const outside = [...new Set(drafts.outside.map(({ to }) => to))]
+      return {
+        disk: { ...disk, map: placed.map }, reports: [placed.objects, placed.links],
+        leftOut: drafts.leftOut.map(({ table, why, message }) => ({ place: table, title: table, code: why, text: message ?? why.replaceAll('_', ' ') })),
+        questions: [
+          ...(said.owner === undefined ? [WHO_OWNS('this database')] : []),
+          ...(said.valid === undefined ? [FROM_WHEN] : []),
+          ...placed.questions.map(({ text }) => text),
+        ],
+        notes: [...rights, ...(outside.length > 0 ? [`The database also links to tables that you did not choose: ${outside.slice(0, SHOWN).join(', ')}${outside.length > SHOWN ? ', …' : ''}.`] : [])],
       }
-      if (!opened) throw wrongUse(`${variable} is the address of something else. This command reads PostgreSQL and SQL Server: ${ADDRESSES}.`)
-      const { reader, close } = opened
-      try {
-        const { name: account, tooMuch } = await reader.account()
-        const rights = tooMuch.length === 0 ? [] : [`The account "${account}" may do more than read. Nothing was changed, but an account that can only read is safer: ${tooMuch.join(' ')}`]
-        const list = await reader.list()
-        if (choose.length === 0) return listed('table', list.map((one) => ({ place: placeOf(one), says: `${one.kind === 'view' ? 'view, ' : ''}${count(one.columns, 'column')}${one.rows.count === null ? '' : `, about ${count(one.rows.count, 'row')}`}${one.readable ? '' : ', no right to read it'}` })))
-        const drafts = await draftFromDatabase({ reader, tables: chosen(list, choose, placeOf), exampleValues: switches.has('example-values') })
-        const placed = await placeDrafts(disk.map, reader, drafts, BY, at, said)
-        const outside = [...new Set(drafts.outside.map(({ to }) => to))]
-        return {
-          disk: { ...disk, map: placed.map }, reports: [placed.objects, placed.links],
-          leftOut: drafts.leftOut.map(({ table, why, message }) => ({ place: table, title: table, code: why, text: message ?? why.replaceAll('_', ' ') })),
-          questions: [
-            ...(said.owner === undefined ? [WHO_OWNS('this database')] : []),
-            ...(said.valid === undefined ? [FROM_WHEN] : []),
-            ...placed.questions.map(({ text }) => text),
-          ],
-          notes: [...rights, ...(outside.length > 0 ? [`The database also links to tables that you did not choose: ${outside.slice(0, SHOWN).join(', ')}${outside.length > SHOWN ? ', …' : ''}.`] : [])],
-        }
-      } catch (err) {
-        // what a database says can name the account, and never the password or the address
-        if (err instanceof ConnectionLost) throw new CommandError(EXIT.notReachable, 'not_reachable', `${err.message} Nothing was written.`)
-        if (err instanceof SqlFailed) throw new CommandError(/^28|^18456$/.test(err.code) ? EXIT.notAllowed : EXIT.problem, 'database', `The database says: ${err.message} (${err.code}). Nothing was written.`)
-        throw err
-      } finally {
-        await close().catch(() => {})
-      }
-    },
-  }
-}
-
-function databaseIn(url: string): string {
-  const written = new URL(url).pathname.slice(1)
-  try {
-    return decodeURIComponent(written)
-  } catch {
-    return written
+    }),
   }
 }
 

@@ -73,6 +73,16 @@ function withService(folder: string): void {
   put(folder, 'letters.json', JSON.stringify({ openapi: '3.0.3', info: { title: 'Letters', version: '1' }, paths: { '/letters/{id}': { get: { summary: 'Reads one letter', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: answer } } } } }))
 }
 
+const PAST = 'Amount,Status\n20.00,paid\n6000.00,paid\n'
+const withPast = (text: string) => (folder: string): void => {
+  refund(folder)
+  put(folder, 'past.csv', text)
+}
+function withTable(folder: string): void {
+  refund(folder)
+  put(folder, 'ontology/objects/order.yaml', 'id: order\ntitle: Order\ntable: public.orders\nkey: [id]\nfields:\n  id: { type: integer }\nstate: draft\nsource: { kind: database, ref: orders }\n')
+}
+
 const APPROVED = 'refund/ontology/objects/invoice.yaml'
 async function toApprove(folder: string): Promise<void> {
   await signable(folder)
@@ -107,7 +117,11 @@ export const EXIT_CASES: ExitCase[] = [
   { command: 'map types', exit: 0, says: 'the example package', args: ['map', 'types', 'refund', '--typescript', 'map.ts'], make: (folder) => refund(join(folder, 'refund')), reads: /^map\.ts\n/ },
   { command: 'map types', exit: 1, says: 'a file of somebody else', args: ['map', 'types', 'refund', '--typescript', 'map.ts'], make: (folder) => (refund(join(folder, 'refund')), put(folder, 'map.ts', 'export {}\n')), reads: 'map.ts is there, and this command has not written it.' },
   { command: 'map types', exit: 2, says: 'no place', args: ['map', 'types'], make: refund, reads: 'Say where the types go' },
-  { command: 'map check', exit: 1, says: 'whatever is asked', args: ['map', 'check'], make: refund, reads: 'Checking the map against real data is not there yet: it comes with issue #1391.' },
+  { command: 'map check', exit: 0, says: 'rules on past cases', args: ['map', 'check', '--cases', 'past.csv'], make: withPast(PAST), reads: /^ontology\/rules\/refund-allowed\.yaml passed When a refund is allowed\n {4}cases: .*"allowed" is yes in 1 \(50%\), no in 1 \(50%\)\.\n1 entry checked: 1 passed, 0 failed, 0 not known\.$/m },
+  { command: 'map check', exit: 1, says: 'cases for which a rule has no answer', args: ['map', 'check', '--cases', 'past.csv'], make: (folder) => (withPast(PAST)(folder), edit(join(folder, 'ontology/rules/refund-allowed.yaml'), 'more: "5000.00"', 'more: "9000.00"')), reads: 'cases, failed: 1 of 2 past cases gets no answer: no row of its table fits (row 3).' },
+  { command: 'map check', exit: 2, says: 'nothing to check with', args: ['map', 'check'], make: refund, reads: 'Say what to check with: --from-sql <variable> for objects and links, --cases <file> for rules, or both.' },
+  { command: 'map check', exit: 3, says: 'a database that lets nobody in', args: ['map', 'check', '--from-sql', 'ORDERS'], make: withTable, env: (database) => ({ ORDERS: database }), reads: 'password authentication failed for user "mia" (28P01). Nothing was written.' },
+  { command: 'map check', exit: 4, says: 'no database there', args: ['map', 'check', '--from-sql', 'ORDERS'], make: withTable, env: () => ({ ORDERS: 'postgres://mia:hidden-word@127.0.0.1:9/orders' }), reads: 'Cannot reach the database: nothing listens there (ECONNREFUSED). Nothing was written.' },
   { command: 'map approve', exit: 0, says: 'one entry', args: ['map', 'approve', 'refund', '--entry', 'object/invoice', ...MIA], typed: ['invoice'], make: toApprove, reads: /^refund\/ontology\/objects\/invoice\.yaml\n1 approved\.\n/ },
   { command: 'map approve', exit: 1, says: 'a public key in place of the private one', args: ['map', 'approve', 'refund', '--entry', 'object/invoice', '--by', 'person:mia@acme.test'], typed: ['signing.pem.pub'], make: toApprove, reads: 'signing.pem.pub: This is no private Ed25519 key.' },
   { command: 'map approve', exit: 2, says: 'no terminal', args: ['map', 'approve', 'refund', ...MIA], make: toApprove, reads: 'Only a person approves, so this command needs a terminal' },

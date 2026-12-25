@@ -154,6 +154,32 @@ describe('which fields are personal', () => {
   })
 })
 
+test('the results stand in the order of the map, whichever answer comes first', async () => {
+  const answers = rowsThat({})
+  let isFirst = true
+  const rows: RowQuestions = { ...answers, twice: async (question) => { if (isFirst) { isFirst = false; await Bun.sleep(20) } return await answers.twice(question) } }
+  const looks = await checkMap({ map: mapOf(order, customer, link()), databases: new Map([['shop', { reader: memoryDatabase(SHOP), rows }]]), today: TODAY })
+  expect([...looks.keys()]).toEqual(['object/order', 'object/customer', 'link/customer-of-order'])
+})
+
+test('without examples no answer has a key or a value, and the database is not asked for one', async () => {
+  const asked: unknown[] = []
+  const answers = rowsThat({ twice: { twice: 2, examples: [['7']] }, partners: { found: 99, several: 1, without: [['8', 'x']], withSeveral: [['9', 'y']] } })
+  const rows: RowQuestions = { ...answers, twice: (question) => (asked.push(question.show), answers.twice(question)), partners: (question) => (asked.push(question.show), answers.partners(question)) }
+  const said = async (examples: boolean) => [...(await checkMap({ map: mapOf({ ...order, content: { ...order.content, key: ['customer'] } }, customer, link()), databases: new Map([['shop', { reader: memoryDatabase(SHOP), rows }]]), today: TODAY, examples })).values()].flatMap(({ results }) => results.flatMap(({ note }) => note ?? []))
+  const full = await said(true)
+  expect(full).toEqual([
+    '"customer" is not different in each row: 2 of 100 rows share theirs with another one, such as customer "7".',
+    '"id" is not different in each row: 2 of 100 rows share theirs with another one, such as id "7".',
+    '1 of 100 rows (1%) finds no partner, such as customer "8".',
+    '1 of 100 rows finds more than one partner, such as customer "9". This entry says that there is only one.',
+  ])
+  expect(asked.splice(0).flat()).not.toEqual([])
+  expect(await said(false)).toEqual(full.map((one) => one.replace(/, such as \w+ "\d"/, '')))
+  expect(asked.length).toBeGreaterThan(0)
+  expect(asked.flat()).toEqual([])
+})
+
 test('which columns say when a row was written', () => {
   const kinds = { created_at: 'moment', AEDAT: 'date', 'geändert_am': 'date', opened_on: 'date', valid_until: 'moment', due_date: 'date', birth_date: 'date', shippedAt: 'moment', created_by: 'text' }
   expect(timeColumns(table('public.x', { a: 'text' }))).toEqual({ written: [], other: [] })

@@ -1,6 +1,7 @@
 /** What one entry got from the checks: a result for each of them, as the map keeps it, and the numbers behind it for the report. */
 import type { CheckResult, EntryContent } from '../entry/entry.ts'
-import type { NoAnswer } from './rows.ts'
+import { EXAMPLES, type NoAnswer } from './rows.ts'
+import { quote } from './say.ts'
 
 export type FindingCode =
   | 'no_key'
@@ -13,13 +14,18 @@ export type FindingCode =
   | 'no_partner'
   | 'several_partners'
   | 'several_from'
+  | 'no_answer'
+  | 'unused_rows'
+  | 'one_answer'
+  | 'other_decision'
+  | 'other_rule'
 
 /** Something about the data that a person should know, also when the check passed. */
 export interface Finding {
   code: FindingCode
-  /** Fields of the object, or of the object on the side "from" of a link. */
+  /** Fields of the object, of the object on the side "from" of a link, or of the output of a rule. */
   fields: string[]
-  /** How many rows, of how many. */
+  /** How many rows, of how many. For a rule, past cases. */
   count: number
   of: number
   text: string
@@ -70,3 +76,14 @@ export const objectOfSide = (link: EntryContent, side: 'from' | 'to'): string | 
   const id = (link[side] as { object?: unknown } | undefined)?.object
   return typeof id === 'string' ? id : null
 }
+
+/** What a draft can lack without being wrong about the system: who owns it, from when it holds, and where it comes from. */
+const PAPERS = { description: 'A draft.', source: { kind: 'person', ref: 'person:nobody@example.test' }, owner: 'role:nobody', valid: { from: '2000-01-01', until: null } }
+
+/** The entry for its schema, with made-up papers. They are checked before an approval, and not here. */
+export function withoutPapers({ approved: _approved, ...fields }: EntryContent): object {
+  return { ...fields, ...PAPERS, state: 'draft' }
+}
+/** The first things that are wrong with an entry, with their places. */
+export const whatIsWrong = (problems: readonly { path: readonly PropertyKey[]; message: string }[]): string =>
+  problems.slice(0, EXAMPLES).map(({ path, message }) => `${path.length > 0 ? `${quote(path.join('.'))}: ` : ''}${message}`).join(' ')

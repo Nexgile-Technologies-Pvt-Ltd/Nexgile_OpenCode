@@ -1,0 +1,162 @@
+/** `nexgile-agents map check` on a real PostgreSQL, with the made-up company Stockly. On a real SQL Server: `command-line-map.container.ts`. */
+import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { SQL } from 'bun'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { createTestDatabase, type TestDatabase } from '@nexgile/db/src/testing.ts'
+import { installStockly, STOCKLY_WRONG, stocklyUrl } from '../../../../infra/dev/fake-business/stockly.ts'
+import { buildMapCommand, type MapCommand } from './map-command.ts'
+
+// each call starts the program in Node.js, and a test makes up to seven of them
+setDefaultTimeout(60_000)
+let database: TestDatabase
+let command: MapCommand
+let url: string
+let linesKey: string
+beforeAll(async () => {
+  ;[database, command] = await Promise.all([createTestDatabase({ migrate: false, report: false }), buildMapCommand()])
+  await installStockly(database.url)
+  url = stocklyUrl(database.url, 'reader', true)
+  const { exit } = await command.call(['map', 'draft', command.folder, '--from-sql', 'STOCKLY', '--name', 'stockly', '--choose', '*'], { STOCKLY: url })
+  expect(exit).toBe(0)
+  // a table without a key in the database, and what somebody says who knows the company
+  const [lines, text] = Object.entries(command.files()).find(([, one]) => one.includes('\ntable: public.shipment_lines\n'))!
+  linesKey = lines.replace(/^ontology\/objects\/(.*)\.yaml$/, 'object/$1')
+  writeFileSync(join(command.folder, lines), text.replace(/^table: .*$/m, '$&\nkey: [shipment_id, line_no]'))
+})
+afterAll(async () => {
+  command?.remove()
+  await database?.drop()
+})
+const check = (...args: string[]) => command.call(['map', 'check', command.folder, ...args], { STOCKLY: url })
+const STOCKLY = ['--from-sql', 'STOCKLY', '--name', 'stockly']
+const stateOf = (path: string) => /^state: (\w+)$/m.exec(command.files()[path]!)?.[1]
+
+test('Stockly: what is wrong is named, what passed is tested, and the rest of each file stays as it was', async () => {
+  const before = command.files()
+  const { exit, out, error } = await check(...STOCKLY)
+  expect(exit).toBe(1)
+  expect(error).toMatch(/^\d+ entries checked: \d+ passed, \d+ failed, \d+ not known\.\nWhat is not known is not tested\. It stays a draft\.\n$/)
+  // one sentence for each thing that was planted, in the order of STOCKLY_WRONG
+  const sentences = [
+    '3 of 300 rows (1%) find no partner, such as shipment_id "sh-', /3 of 300 rows \(1%\) find no partner, such as shipment_id "SH-\d+", line_no "\d+", sku "/, '2 of 29 rows (7%) find no partner, such as id "19", shipment_id "SH-', '"shipment_id" and "line_no" together are not different in each row: 2 of 300 rows share theirs',
+    '6 of 54 rows find more than one partner', '"ean" is empty in 38 of 40 rows.', '"name" and "description" say the same in all 40 rows', 'The newest row is of 2023-11-30 ("AEDAT")',
+  ]
+  expect(sentences).toHaveLength(STOCKLY_WRONG.length)
+  for (const sentence of sentences) expect(out).toEqual(typeof sentence === 'string' ? expect.stringContaining(sentence) : expect.stringMatching(sentence))
+  expect(out).not.toMatch(/@[a-z.-]+\.test/)
+
+  const after = command.files()
+  const files = Object.keys(after).filter((path) => path.startsWith('ontology/'))
+  expect(Object.keys(after)).toEqual(Object.keys(before))
+  const map = JSON.parse(after['.nexgile-map.json']!) as { entries: { kind: string; state: string; content: { id: string }; checks: { results: { outcome: string }[] } }[] }
+  for (const { kind, content, state, checks } of map.entries) {
+    const path = `ontology/${kind}s/${content.id}.yaml`
+    expect([path, stateOf(path)]).toEqual([path, checks.results.every(({ outcome }) => outcome === 'passed') ? 'tested' : 'draft'])
+    expect(state).toBe(stateOf(path)!)
+  }
+  for (const path of files) expect(after[path]!.replace(/^state: tested$/m, 'state: draft')).toBe(before[path]!)
+  expect(files.filter((path) => stateOf(path) === 'tested').length).toBeGreaterThan(20)
+
+  // the same again: the results have another time, and no file of an entry changes
+  await check(...STOCKLY)
+  for (const path of files) expect(command.files()[path]).toBe(after[path]!)
+  // a new draft of the same database takes nothing back
+  await command.call(['map', 'draft', command.folder, '--from-sql', 'STOCKLY', '--name', 'stockly', '--choose', '*'], { STOCKLY: url })
+  for (const path of files) expect(command.files()[path]).toBe(after[path]!)
+  // and it still knows which ones no person has touched
+  const mine = (JSON.parse(command.files()['.nexgile-map.json']!) as { entries: { kind: string; content: { id: string }; writtenBy: { kind: string } }[] }).entries.filter(({ writtenBy }) => writtenBy.kind === 'person')
+  expect(mine.map(({ kind, content }) => `${kind}/${content.id}`)).toEqual([linesKey])
+})
+
+test('a change by hand makes a draft again, and what was changed while the check ran gets no result', async () => {
+  const path = 'ontology/objects/warehouse.yaml'
+  expect(stateOf(path)).toBe('tested')
+  const file = join(command.folder, path)
+  const mine = command.files()[path]!.replace(/^title: .*$/m, 'title: Halls # Mia')
+  writeFileSync(file, mine)
+  const one = await check(...STOCKLY, '--entry', path, '--json')
+  expect(JSON.parse(one.out)).toMatchObject({ ok: true, passed: 1, failed: 0, not_known: 0, entries: [{ entry: 'object/warehouse', title: 'Halls', outcome: 'passed', state: 'tested', object: { rows: expect.any(Number), all: true } }] })
+  expect(command.files()[path]).toBe(mine.replace(/^state: \w+$/m, 'state: tested'))
+
+  // somebody holds a table, so the command waits in the middle of its work
+  const admin = new SQL(database.url, { max: 1 })
+  try {
+    await admin.unsafe('begin; lock table public.warehouses in access exclusive mode')
+    const running = check(...STOCKLY, '--entry', path, '--entry', 'object/product')
+    const waits = async () => (await admin`select count(*)::int as n from pg_locks l join pg_class c on c.oid = l.relation where c.relname = 'warehouses' and not l.granted`) as { n: number }[]
+    while ((await waits())[0]!.n === 0) await Bun.sleep(20)
+    writeFileSync(file, mine.replace('Halls', 'Our halls'))
+    await admin.unsafe('commit')
+    expect((await running).error).toContain('1 entry checked: 1 passed, 0 failed, 0 not known.\n1 entry was changed meanwhile. Check it again.\n')
+    expect(command.files()[path]).toContain('title: Our halls # Mia\n')
+
+    await admin.unsafe('begin; lock table public.warehouses in access exclusive mode')
+    const other = check(...STOCKLY, '--entry', path)
+    while ((await waits())[0]!.n === 0) await Bun.sleep(20)
+    writeFileSync(file, 'id: [')
+    const broken = command.files()
+    await admin.unsafe('commit')
+    expect(await other).toMatchObject({ exit: 1, out: '', error: expect.stringContaining('A file was changed while the map was checked, and it cannot be read now. Nothing was written.') })
+    expect(command.files()).toEqual(broken)
+    writeFileSync(file, mine)
+  } finally {
+    await admin.close()
+  }
+
+  // what a person left out of a file stays out, as long as nothing has passed
+  const failing = 'ontology/objects/low-stock.yaml'
+  const short = command.files()[failing]!.replace(/^state: draft\n/m, '')
+  writeFileSync(join(command.folder, failing), short)
+  expect((await check(...STOCKLY, '--entry', failing)).exit).toBe(1)
+  expect(command.files()[failing]).toBe(short)
+})
+
+test('--without-examples writes how many rows are wrong, and not which', async () => {
+  const { out } = await check(...STOCKLY, '--without-examples')
+  expect(out).toMatch(/find no partner\./)
+  expect(out).not.toContain('such as')
+  expect(command.files()['.nexgile-map.json']).not.toMatch(/rows[^"]*such as/)
+})
+
+test('rules are tried on past cases, in the same call or alone', async () => {
+  const rule = (id: string, most: string) => writeFileSync(join(command.folder, `ontology/rules/${id}.yaml`), [
+    `id: ${id}`, `title: ${id}`, 'input: { type: object, properties: { amount: { type: string, format: decimal } }, required: [amount] }', 'output: { type: object, properties: { allowed: { type: boolean } }, required: [allowed] }',
+    `expressions: { allowed: "\${input.amount} <= ${most}" }`, 'state: draft', 'source: { kind: document, ref: refunds.txt, quote: Up to 500 euros. }', '',
+  ].join('\n'))
+  mkdirSync(join(command.folder, 'ontology/rules'), { recursive: true })
+  rule('small', '500')
+  const cases = join(command.folder, '../cases.csv')
+  writeFileSync(cases, `Case;Amount;Allowed\n${Array.from({ length: 30 }, (_, n) => `${n};${n * 40},50;${n < 13 ? 'ja' : 'nein'}`).join('\n')}\n`)
+  const alone = await check('--cases', cases)
+  expect(alone).toEqual({ exit: 0, out: expect.stringMatching(/small\.yaml passed small\n {4}cases: 30 past cases\. "allowed" is yes in 13 \(43%\), no in 17 \(57%\)\.\n$/), error: '1 entry checked: 1 passed, 0 failed, 0 not known.\n' })
+  expect(stateOf('ontology/rules/small.yaml')).toBe('tested')
+
+  // a database says nothing about a rule
+  expect(await check(...STOCKLY, '--entry', 'object/product', '--entry', 'rule/small')).toEqual({ exit: 2, out: '', error: 'rule/small cannot be checked with this: a database is for objects and links, --cases is for rules, and reads and actions are checked in a Runtime.\n' })
+
+  rule('smaller', '200')
+  const both = await check('--cases', cases, ...STOCKLY)
+  expect(both.exit).toBe(1)
+  // rules come before links and objects: a wrong one does more harm
+  expect(both.out.split('\n')[0]).toMatch(/ontology\/rules\/small\.yaml failed small$/)
+  expect(both.out).toContain('other rules, failed: In 8 of 30 past cases the rule "smaller" (rule/smaller) says something else, such as row 7 ("allowed" is yes here and no there)')
+  expect([stateOf('ontology/rules/small.yaml'), stateOf('ontology/rules/smaller.yaml')]).toEqual(['draft', 'draft'])
+  for (const path of ['small', 'smaller']) rmSync(join(command.folder, `ontology/rules/${path}.yaml`))
+})
+
+test('what cannot be meant is wrong use, and nothing is written', async () => {
+  const before = command.files()
+  const says = async (...args: string[]) => { const { exit, out, error } = await check(...args); return [exit, out, error.split('\n')[0]] }
+  expect(await says()).toEqual([2, '', 'Say what to check with: --from-sql <variable> for objects and links, --cases <file> for rules, or both.'])
+  expect(await says('--name', 'x', '--cases', 'y')).toEqual([2, '', '--name belongs to --from-sql.'])
+  expect(await says('--from-sql', 'STOCKLY', '--name', 'shop')).toEqual([2, '', 'No object and no link of this map is from "shop". Say with --name which one it is: stockly.'])
+  expect(await says(...STOCKLY, '--entry', 'object/gone')).toEqual([2, '', 'There is no object/gone in the package.'])
+  expect(await says('--cases', 'nowhere.csv')).toEqual([2, '', 'There is no file nowhere.csv. Give a table of past cases, as CSV or JSON.'])
+  const empty = join(command.folder, '../empty.csv')
+  writeFileSync(empty, 'amount\n')
+  expect(await says('--cases', empty)).toEqual([1, '', expect.stringMatching(/empty\.csv: The table has a head and no rows\.$/)])
+  writeFileSync(empty, 'amount\n1\n')
+  expect(await says('--cases', empty)).toEqual([2, '', '--cases is for rules, and this map has none.'])
+  expect(command.files()).toEqual(before)
+})

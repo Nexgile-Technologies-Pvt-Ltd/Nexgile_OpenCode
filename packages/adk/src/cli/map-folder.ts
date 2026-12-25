@@ -54,6 +54,16 @@ export function nameOf({ files, folder }: MapFolder): string {
   return typeof manifest?.name === 'string' ? manifest.name : basename(folder)
 }
 
+const ENTRY = /^(object|link|read|rule|action)\/([a-z0-9-]+)$/
+const FILE = /(?:^|\/)ontology\/(object|link|read|rule|action)s\/([a-z0-9-]+)\.yaml$/
+
+/** `object/invoice`, or the path of its file, as the shell completes it. */
+export function entryIn(word: string): string {
+  const found = ENTRY.exec(word) ?? FILE.exec(word.replaceAll('\\', '/'))
+  if (!found) throw wrongUse('--entry is one entry, such as object/invoice, or the path of its file.')
+  return `${found[1]}/${found[2]}`
+}
+
 /** The day of the person at this machine: year, month and day. */
 export function today(now = new Date()): string {
   return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-')

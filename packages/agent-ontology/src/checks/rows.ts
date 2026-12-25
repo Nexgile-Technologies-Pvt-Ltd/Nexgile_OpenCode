@@ -114,3 +114,13 @@ export function perhapsSame(columns: readonly { name: string; kind: string; empt
   const pairs = [...alike.values()].flatMap((group) => group.flatMap((one, index) => group.slice(index + 1).map(({ name }): [string, string] => [one.name, name])))
   return pairs.slice(0, PAIRS)
 }
+
+/** The same questions, but no answer has a key or a value of a row, and the database is not asked for one. */
+export function withoutExamples(rows: RowQuestions): RowQuestions {
+  const without = <T extends object>(answer: Answer<T>, none: Partial<T>): Answer<T> => (answer.ok ? { ok: true, value: { ...answer.value, ...none } } : answer)
+  return {
+    fill: (question) => rows.fill(question),
+    twice: async (question) => without(await rows.twice({ ...question, show: [] }), { examples: [] }),
+    partners: async (question) => without(await rows.partners({ ...question, show: [] }), { without: [], withSeveral: [] }),
+  }
+}

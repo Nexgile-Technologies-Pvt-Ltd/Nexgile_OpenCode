@@ -6,21 +6,11 @@ import { digestOf, pathOf, pathOfKey, signApproval, withoutComments } from '../.
 import type { Command, Result, Surroundings } from '../command.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { checkFiles, findingsOf, type Finding } from '../findings.ts'
-import { nameOf, readMapFolder, today, type MapFolder } from '../map-folder.ts'
+import { entryIn, nameOf, readMapFolder, today, type MapFolder } from '../map-folder.ts'
 import { readNamed } from '../named-file.ts'
 import { difference } from '../text.ts'
 
 const MOST_WORDS = 200
-const ENTRY = /^(object|link|read|rule|action)\/([a-z0-9-]+)$/
-const FILE = /(?:^|\/)ontology\/(object|link|read|rule|action)s\/([a-z0-9-]+)\.yaml$/
-
-/** `object/invoice`, or the path of its file, as the shell completes it. */
-function keyIn(word: string): string {
-  const found = ENTRY.exec(word) ?? FILE.exec(word.replaceAll('\\', '/'))
-  if (!found) throw wrongUse('--entry is one entry, such as object/invoice, or the path of its file.')
-  return `${found[1]}/${found[2]}`
-}
-
 /** Its source and its content, as a person has to see them before they decide. */
 function shownEntry(entry: MapEntry, text: string, place: string): string[] {
   const { content, inUse, proposals, open, outdated } = entry
@@ -91,7 +81,7 @@ export const mapApprove: Command = {
     const first = await read()
     if (Array.isArray(first)) return { exit: EXIT.problem, json: {}, findings: first }
 
-    const wanted = lists.entry?.map(keyIn)
+    const wanted = lists.entry?.map(entryIn)
     const all = new Map(first.disk.map.entries.map((entry) => [keyOf(entry), entry]))
     for (const key of wanted ?? []) if (!all.has(key)) throw wrongUse(`There is no ${key} in the package.`)
     const isWaiting = ({ state }: MapEntry): boolean => state !== 'approved'

@@ -1,9 +1,10 @@
 /**
  * Runs the checks of a map and writes what they said beside each entry (ONT-5, docs/agents/map-checks.md).
  *
- * No check changes data: the questions about rows only read. A check that could not run, for whatever reason, is written down as such, and
- * an entry with one is not `tested`.
+ * No check changes data: the questions about rows only read, and a rule only calculates. A check that could not run, for whatever reason, is
+ * written down as such, and an entry with one is not `tested`.
  */
+import type { PastFile } from '@nexgile/agent-spec/make-tests'
 import { hasSource, recordChecks } from '../entry/change.ts'
 import { entryDigest } from '../entry/canonical.ts'
 import { keyOf, type Actor, type BusinessMap, type MapEntry } from '../entry/entry.ts'
@@ -11,8 +12,11 @@ import { ConnectionLost } from '../from-sql/describe.ts'
 import { checkLink, type LinkLook, type LinkNumbers } from './links.ts'
 import { failed, notRun, objectOfSide, type Checked } from './look.ts'
 import { checkObject, NO_NUMBERS, type ObjectLook, type ObjectNumbers } from './objects.ts'
+import { pastCases } from './past.ts'
 import { databasesOf, tablesOf, type DatabaseToCheck, type TableAt } from './places.ts'
 import { withPersonalMarks } from './private.ts'
+import { withoutExamples } from './rows.ts'
+import { ruleChecks, type RuleNumbers } from './rules.ts'
 
 /** The longest time for the checks of one entry. */
 export const CHECK_MS = 30_000
@@ -27,16 +31,21 @@ export interface EntryLook {
   results: Checked[]
   object?: ObjectNumbers
   link?: LinkNumbers
+  rule?: RuleNumbers
 }
 /** What the checks said, by the key of the entry (`object/invoice`). */
 export type Looks = Map<string, EntryLook>
 
 export interface CheckOptions {
   map: BusinessMap
-  /** By the name that the sources of the entries have for them. */
+  /** By the name that the sources of the entries have for them. Without any, nobody looks at objects and links. */
   databases: ReadonlyMap<string, DatabaseToCheck>
+  /** Settled cases of the past. Without them, nobody looks at rules. */
+  cases?: PastFile
   /** Year-month-day, in the time zone of whoever asks. */
   today: string
+  /** `false`: the results name no key and no value of a row of a database, and no decision of a past case. For a history that many can read. */
+  examples?: boolean
   /** Only these entries. The others are still read, because a link needs its objects. */
   only?: (entry: MapEntry) => boolean
   timeoutMs?: number
@@ -45,6 +54,8 @@ export interface CheckOptions {
   signal?: AbortSignal
 }
 
+/** The check that says why nobody could look. */
+const FIRST: Partial<Record<MapEntry['kind'], string>> = { object: 'table', link: 'partner' }
 const SLOW = 'It took too long, so nobody knows.'
 const LOST = 'The database does not answer any more.'
 const NO_DATABASE = 'Nobody said where its database is.'
@@ -60,8 +71,10 @@ export async function within<T>(ms: number, work: () => Promise<T>, otherwise: T
 }
 
 export async function checkMap(options: CheckOptions): Promise<Looks> {
-  const { map, databases, today, timeoutMs = CHECK_MS, signal } = options
-  const entries = map.entries.filter(({ kind }) => kind === 'object' || kind === 'link')
+  const { map, today, timeoutMs = CHECK_MS, signal } = options
+  const databases = options.examples === false ? new Map([...options.databases].map(([name, { reader, rows }]) => [name, { reader, rows: withoutExamples(rows) }])) : options.databases
+  const rules = map.entries.filter(({ kind }) => kind === 'rule')
+  const entries = [...(databases.size > 0 ? map.entries.filter(({ kind }) => kind === 'object' || kind === 'link') : []), ...(options.cases ? rules : [])]
   const wanted = entries.filter((entry) => options.only?.(entry) ?? true)
   const written = new Map(map.entries.filter(({ kind }) => kind === 'object').map(({ content }) => [content.id, content]))
   // a link needs the tables of its two objects, also when nobody asks about those
@@ -96,7 +109,9 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     return checkLink(content, { object: from, table: left.table! }, { object: to, table: right.table! }, databases.get(name)!.rows)
   }
 
-  const looks: Looks = new Map()
+  const lookAtRule = options.cases && ruleChecks(rules, pastCases(options.cases), today, options.examples)
+
+  const looks = new Map<MapEntry, EntryLook>()
   const waiting = [...wanted]
   let [done, lost] = [0, 0]
   const work = async () => {
@@ -105,10 +120,11 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
       options.report?.(done, wanted.length)
       const { kind, content } = entry
       const digest = await entryDigest(entry)
-      const without = (note: string): EntryLook => ({ digest, results: [notRun(kind === 'object' ? 'table' : 'partner', note)] })
+      const without = (note: string): EntryLook => ({ digest, results: [notRun(FIRST[kind] ?? kind, note)] })
       let look: EntryLook
       try {
-        if (lost >= GIVE_UP_AFTER) look = without(LOST)
+        if (kind === 'rule') { const { results, numbers } = lookAtRule!(entry); look = { digest, results, rule: numbers } }
+        else if (lost >= GIVE_UP_AFTER) look = without(LOST)
         else {
           look = await within(timeoutMs, async (): Promise<EntryLook> => {
             if (kind === 'object') { const { results, numbers } = await lookAtObject(content.id); return { digest, results, object: numbers } }
@@ -122,13 +138,14 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
         lost++
         look = without(LOST)
       }
-      looks.set(keyOf(entry), look)
+      looks.set(entry, look)
       done++
     }
   }
   await Promise.all(Array.from({ length: AT_ONCE }, work))
   options.report?.(done, wanted.length)
-  return looks
+  // in the order of the map, whichever answer came first
+  return new Map(wanted.flatMap((entry) => { const look = looks.get(entry); return look ? [[keyOf(entry), look] as const] : [] }))
 }
 
 /** The map with the results beside its entries. An entry that was changed meanwhile keeps what it had. */

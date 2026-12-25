@@ -1,7 +1,7 @@
 /** The same order on every machine, whatever its language is. */
 export const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
-export const count = (n: number, word: string): string => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`
+export const count = (n: number, word: string, many = `${word}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? word : many}`
 /** A moment as the Runtime gives it, without the part of a second. */
 export const time = (iso: string): string => iso.replace(/\.\d+Z$/, 'Z')
 
