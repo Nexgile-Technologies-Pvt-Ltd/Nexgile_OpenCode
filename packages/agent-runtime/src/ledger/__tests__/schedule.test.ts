@@ -19,4 +19,9 @@ describe('looks after a result', () => {
     expect(nextLookIn('done', 'check', 0)).toBeNull()
     expect(nextLookIn('claimed', null, 0)).toBeNull()
   })
+
+  test('whatever the end is, when the work of an attempt before it can still come', () => {
+    for (const state of ['done', 'failed'] as const) for (const by of ['answer', 'check'] as const) expect([0, 1, 2].map((n) => nextLookIn(state, by, n, true))).toEqual([30 * 60_000, 24 * 3_600_000, null])
+    expect(nextLookIn('unknown', null, 0, true)).toBe(15 * 60_000)
+  })
 })

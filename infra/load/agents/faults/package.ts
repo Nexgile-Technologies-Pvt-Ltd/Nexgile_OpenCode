@@ -22,7 +22,7 @@ effect: ${effect}
 undo: ${effect === 'final' ? 'null' : 'ask-to-take-back'}
 key: ["\${input.order}"]
 key_sent_as: ${hasKey(id) ? '{ header: Idempotency-Key }' : 'none'}
-check: { read: ${isTicket(id) ? 'tickets' : 'refunds'}, expect: "len(\${output.${isTicket(id) ? 'result' : 'items'}}) > 0" }
+check: { read: ${isTicket(id) ? 'tickets' : 'refunds'}, expect: "len(\${output.${isTicket(id) ? 'result' : 'items'}}) > 0", times: "len(\${output.${isTicket(id) ? 'result' : 'items'}})" }
 limit: ${isTicket(id) ? `{ count_of: actions, max: ${MOST_TICKETS}, per: case, for: area }` : `{ sum_of: "\${input.amount}", currency: EUR, max: "${(MOST_CENTS / 100).toFixed(2)}", per: case, for: area }`}
 approval: { when: never, reason: The bench measures the ledger and not people. }
 ${HEAD}`

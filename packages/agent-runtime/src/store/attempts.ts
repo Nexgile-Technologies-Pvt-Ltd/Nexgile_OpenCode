@@ -194,7 +194,17 @@ export async function findContradictedFailure(tx: AreaTx, action: string, key: s
   )
 }
 
-/** The failures with the key are not looked at any more: with a new attempt, a look could not tell which of them it sees. */
+/** Another attempt with the key went out, and since that time only a look or a person said that nothing came of it. */
+export async function wentOutBefore(tx: AreaTx, { action, key, id }: Pick<AttemptRow, 'action' | 'key' | 'id'>, since: Date): Promise<boolean> {
+  const [{ yes }] = (await sqlOf(tx)`
+    select exists (
+      select 1 from action_attempts
+      where area_id = ${tx.area} and action = ${action} and key = ${key} and state = 'failed' and id <> ${id} and sends > 0 and settled_by <> 'answer' and ended_at > ${since}
+    ) as yes`) as [{ yes: boolean }]
+  return yes
+}
+
+/** The failures with the key are not looked at any more: a look could not tell which of them it sees. The new attempt is looked at instead (`wentOutBefore`). */
 export async function endLooksAtFailures(tx: AreaTx, action: string, key: string): Promise<void> {
   await sqlOf(tx)`update action_attempts set look_at = null where area_id = ${tx.area} and action = ${action} and key = ${key} and state = 'failed' and look_at is not null`
 }

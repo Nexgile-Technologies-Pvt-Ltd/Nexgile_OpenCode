@@ -16,6 +16,7 @@ import {
   countReservations,
   endAttempt,
   endLooksAtFailures,
+  wentOutBefore,
   findAttempt,
   findAttemptOfRequest,
   findContradictedFailure,
@@ -38,7 +39,7 @@ import {
 import { isAmount } from './amount.ts'
 import { inputDigest, isUsableKey, keyDigest, sentKey } from './key.ts'
 import { counterIdOf, usedOf } from './left.ts'
-import { nextLookIn } from './schedule.ts'
+import { nextLookIn, SETTLED_LOOKS_MS } from './schedule.ts'
 import { LATE_ANSWER_MS, nextLookAt } from './states.ts'
 import type { ClaimOptions, Contradiction, ContradictionKind, CouldNotTell, Evidence, EvidenceFrom, EvidenceResult, LedgerAttempt, PersonsAnswer } from './types.ts'
 import { windowOf, type Window } from './window.ts'
@@ -400,14 +401,16 @@ export class PostgresLedger implements Ledger {
   private async lookedAgain(tx: AreaTx, a: AttemptRow, now: Date, from: EvidenceFrom): Promise<RowResult> {
     if (from === 'answer' || a.lookAt === null) return { kind: 'same', attempt: a }
     const looks = a.looks + 1
-    const wait = nextLookIn(a.state, a.settledBy, looks)
+    // whatever the reason for the first look was, the later ones belong to it
+    const wait = nextLookIn(a.state, a.settledBy, looks, true)
     return { kind: 'same', attempt: (await markAttemptLooked(tx, a.id, { answerBy: a.answerBy, keyIsSent: a.keyIsSent, looks, lookedAt: a.lookedAt, lookAt: wait === null ? null : later(now, wait) }))! }
   }
 
   private async end(tx: AreaTx, a: AttemptRow, now: Date, end: Omit<AttemptEnd, 'at' | 'lookAt'>): Promise<AttemptRow> {
     if (end.state !== 'unknown') await countReservations(tx, a.id, end.state === 'done' ? 1 : 0, now)
-    // a call that never left is not looked at
-    const wait = a.state === 'claimed' ? null : nextLookIn(end.state, end.settledBy, 0)
+    const isAnother = await wentOutBefore(tx, a, later(now, -DOUBT_MS))
+    // a call that never left is not looked at, unless the work of the one before it can still come
+    const wait = a.state === 'claimed' && !isAnother ? null : nextLookIn(end.state, end.settledBy, 0, isAnother)
     const attempt = (await endAttempt(tx, a, { ...end, ...(end.problem ? { problem: problemOf(end.problem) } : {}), ...(end.said ? { said: { ...end.said, saw: cut(end.said.saw) } } : {}), at: now, lookAt: wait === null ? null : later(now, wait) }))!
     await this.onChange(tx, { what: 'ended', attempt })
     return attempt
@@ -418,6 +421,9 @@ function assertWhole({ person, where, words }: CouldNotTell): void {
   const missing = person.trim() === '' ? 'the person' : where.trim() === '' ? 'the place where the person looked' : words.trim() === '' ? 'what the person saw' : null
   if (missing) throw new TypeError(`ledger: an answer needs ${missing}`)
 }
+
+/** So long after a failure that only a look or a person saw, its work can still come. */
+const DOUBT_MS = SETTLED_LOOKS_MS.reduce((sum, ms) => sum + ms, 0)
 
 const noSuchAttempt = (): Error => new Error('ledger: there is no such attempt')
 const later = (time: Date, ms: number): Date => new Date(time.getTime() + ms)

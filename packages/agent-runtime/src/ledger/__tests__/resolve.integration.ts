@@ -167,6 +167,77 @@ describe('the sweep', () => {
     expect(await sweep(bank)).toMatchObject({ looked: 0 })
   })
 
+  describe('the first call does its work long after it had failed, and a second attempt went out meanwhile', () => {
+    async function tried(second: Fault): Promise<{ bank: Bank; first: LedgerAttempt; next: LedgerAttempt }> {
+      await quiet()
+      const bank = new Bank(clock, false)
+      bank.faults = ['late', second]
+      bank.lateBy = 20 * MINUTE
+      const claim = refund()
+      const first = await carryOut(w.ledger, await claimed(claim), bank.tools, options())
+      expect([first.state, bank.booked(first)]).toEqual(['failed', 0])
+      const next = await carryOut(w.ledger, await claimed(claim), bank.tools, options())
+      w.clock.forward(30 * MINUTE)
+      return { bank, first, next }
+    }
+
+    test('the second did it too: that is twice, and a loud entry within the hour', async () => {
+      const { bank, first, next } = await tried('none')
+      expect([next.state, bank.booked(next)]).toEqual(['done', 2])
+      expect(await sweep(bank)).toMatchObject({ looked: 1, contradicted: 1 })
+      expect(await w.ledger.get('finance', next.attemptId)).toMatchObject({ state: 'done', contradiction: { kind: 'more_than_once', times: 2 } })
+      // a look could not tell them apart, so it is said once
+      expect(await w.ledger.get('finance', first.attemptId)).toMatchObject({ contradiction: null, lookAt: null })
+    })
+
+    test('the second was refused: it happened after all, and a third attempt does not go out', async () => {
+      const { bank, next } = await tried('refuses')
+      expect([next.state, next.problem?.code, bank.booked(next)]).toEqual(['failed', 'http_409', 1])
+      expect(await sweep(bank)).toMatchObject({ looked: 1, contradicted: 1 })
+      expect(await w.ledger.get('finance', next.attemptId)).toMatchObject({ state: 'failed', contradiction: { kind: 'happened_after_all' } })
+      expect(await w.ledger.claim(refund({ key: next.key as string[], input: next.input }))).toMatchObject({ kind: 'exists', attempt: { attemptId: next.attemptId } })
+    })
+
+    test('the second never left: the first one is still looked for', async () => {
+      await quiet()
+      const bank = new Bank(clock, false)
+      bank.faults = ['late']
+      bank.lateBy = 20 * MINUTE
+      const claim = refund()
+      await carryOut(w.ledger, await claimed(claim), bank.tools, options())
+      const next = await claimed(claim)
+      await w.ledger.giveBack('finance', next.attemptId, { code: 'stopped', message: 'A person stopped it.' })
+      w.clock.forward(30 * MINUTE)
+      expect(await sweep(bank)).toMatchObject({ looked: 1, contradicted: 1 })
+    })
+  })
+
+  test('two looks after a second attempt, and none when the system itself had refused the first one or when that is days ago', async () => {
+    const lookAt = async (first: Fault, pause: number): Promise<number | null> => {
+      await quiet()
+      const bank = new Bank(clock, false)
+      bank.faults = [first]
+      const claim = refund()
+      await carryOut(w.ledger, await claimed(claim), bank.tools, options())
+      w.clock.forward(pause)
+      const { attemptId, state } = await carryOut(w.ledger, await claimed(claim), bank.tools, options())
+      expect(state).toBe('done')
+      const next = (await w.ledger.get('finance', attemptId))!.lookAt
+      if (next) {
+        for (const wait of [30 * MINUTE, 24 * HOUR]) {
+          w.clock.forward(wait)
+          expect(await sweep(bank)).toMatchObject({ looked: 1, contradicted: 0 })
+        }
+        w.clock.forward(1_000 * HOUR)
+        expect(await sweep(bank)).toMatchObject({ looked: 0 })
+      }
+      return next && next.getTime() - w.clock.at
+    }
+    expect(await lookAt('error_500', 0)).not.toBeNull()
+    expect(await lookAt('refuses', 0)).toBeNull()
+    expect(await lookAt('error_500', 30 * HOUR)).toBeNull()
+  })
+
   test('an unknown result settles by itself once the system can be read again', async () => {
     await quiet()
     const bank = new Bank(clock, false)
@@ -242,7 +313,7 @@ describe('the sweep', () => {
     expect(await w.ledger.get('finance', a.attemptId)).toMatchObject({ state: 'unknown', sent: 1, problem: { code: 'release_gone' } })
   })
 
-  test('a second attempt with the same key ends the looks at the failure before it: they would see the second one', async () => {
+  test('after a second attempt with the same key only that one is looked at: a look at the first would see the second one', async () => {
     await quiet()
     const bank = new Bank(clock, false)
     bank.faults = ['error_500']
@@ -252,8 +323,8 @@ describe('the sweep', () => {
     const second = await carryOut(w.ledger, await claimed(claim), bank.tools, options())
     expect(second.state).toBe('done')
     w.clock.forward(HOUR)
-    expect(await sweep(bank)).toMatchObject({ looked: 0 })
-    expect((await w.ledger.get('finance', first.attemptId))!.contradiction).toBeNull()
+    expect(await sweep(bank)).toMatchObject({ looked: 1, contradicted: 0 })
+    for (const { attemptId } of [first, second]) expect((await w.ledger.get('finance', attemptId))!.contradiction).toBeNull()
   })
 })
 

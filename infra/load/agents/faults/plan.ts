@@ -151,7 +151,8 @@ export function faultFor({ seed, share, speed }: { seed: number; share: number; 
     case 'late':
       return { fault, after_ms: Math.round(pick(LATE_MS, roll('how long')) / speed) }
     case 'limit_429':
-      return { fault, retry_after: 1 }
+      // whole seconds of the machine, and one of them is long here
+      return { fault, retry_after: roll('how long') < 0.9 ? 0 : 1 }
     case 'wrong_shape':
       return { fault, as: pick(['json', 'text', 'broken_json'] as const, roll('shape')) }
     default:

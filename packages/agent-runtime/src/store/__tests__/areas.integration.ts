@@ -269,6 +269,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // starts.ts
   addStart: { call: (tx, ids) => store.addStart(tx, { runId: ids.runId, triggerId: 'form', forPerson: null, accessKey: null, content: null, at, waits: false }), answer: 'refused' },
   findCase: { call: (tx, ids) => store.findCase(tx, { package: 'refunds', workflow: 'refund', key: `case of ${ids.runId}`, at }), answer: null },
+  letGoOfCase: { call: (tx, ids) => store.letGoOfCase(tx, { package: 'refunds', workflow: 'refund', key: `case of ${ids.runId}`, at }), answer: undefined },
   letStartsIn: { call: (tx) => store.letStartsIn(tx, 'form', { atOnce: null, perHour: null, most: 10, now: at }), answer: [] },
   listLines: { call: (tx) => store.listLines(tx), answer: [] },
   listStartsToGive: { call: (tx, ids) => Promise.all([store.listStartsToGive(tx, { runIds: [ids.runId] }), store.listStartsToGive(tx, { before: new Date('2030-01-01'), limit: 10 })]), answer: [[], []] },
@@ -367,6 +368,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   findUndoOf: { call: (tx, ids) => store.findUndoOf(tx, ids.attemptId), answer: null },
   markAttemptAnswered: { call: (tx, ids) => store.markAttemptAnswered(tx, { id: ids.attemptId, runId: ids.runId }, { at, output: { inline: 1 } }), answer: null },
   findContradictedFailure: { call: (tx) => store.findContradictedFailure(tx, 'book-refund', 'key of sales'), answer: null },
+  wentOutBefore: { call: (tx) => store.wentOutBefore(tx, { action: 'book-refund', key: 'key of sales', id: 'other' }, new Date(0)), answer: false },
   endLooksAtFailures: { call: (tx) => store.endLooksAtFailures(tx, 'book-refund', 'key of sales'), answer: undefined },
   getAttempt: { call: (tx, ids) => store.getAttempt(tx, ids.attemptId), answer: null },
   lockAttempt: { call: (tx, ids) => store.lockAttempt(tx, ids.attemptId), answer: null },

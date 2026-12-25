@@ -18,11 +18,13 @@ export const SETTLED_LOOKS_MS = [30 * MINUTE, 24 * HOUR] as const
 /** A claim that was not sent for so long is of a process that stopped. It is taken back; nothing was sent. */
 export const STALE_CLAIM_MS = 10 * MINUTE
 
-/** Milliseconds until the next look, or null for none; `looks` is how many there were in this state. */
-export function nextLookIn(state: AttemptState, by: SettledBy | null, looks: number): number | null {
+/**
+ * Milliseconds until the next look, or null for none; `looks` is how many there were in this state. `isAnother`: an attempt before this one
+ * went out with the same key, and only a look or a person said that nothing came of it. Its work can still come beside this one's.
+ */
+export function nextLookIn(state: AttemptState, by: SettledBy | null, looks: number, isAnother = false): number | null {
   if (state === 'unknown') return UNKNOWN_LOOKS_MS[looks] ?? null
   // the answer of the system itself is proof; a look that saw the result is, too
-  if (state === 'failed' && by !== 'answer') return SETTLED_LOOKS_MS[looks] ?? null
-  if (state === 'done' && by === 'person') return SETTLED_LOOKS_MS[looks] ?? null
+  if (isAnother || (state === 'failed' && by !== 'answer') || (state === 'done' && by === 'person')) return SETTLED_LOOKS_MS[looks] ?? null
   return null
 }
