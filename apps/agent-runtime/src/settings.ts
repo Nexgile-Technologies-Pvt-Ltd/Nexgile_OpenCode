@@ -53,6 +53,8 @@ export interface AreaSettings {
   documentsFolder: string | null
   /** For so many days an entry of the map stays in use while its owner is asked whether it is still right. */
   confirmWithinDays: number
+  /** The roles that may say which documents agents may decide with. Empty: nobody may, and an agent that has to decide finds nothing. */
+  pageOwners: string[]
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
   forTests: boolean
   /** By role: one of the five of the Runtime, or a role that a package names. */
@@ -369,6 +371,7 @@ function schemas({ folder, env }: SettingsSource) {
     events: eventsSchema,
     releasesFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
     documentsFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
+    pageOwners: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).nullish().transform((v) => [...new Set(v ?? [])]),
     confirmWithinDays: z.int().min(1).max(365).nullish().transform((v) => v ?? CONFIRM_WITHIN_DAYS),
     forTests: z.boolean().default(false),
     roles: z.record(z.string(), holders),

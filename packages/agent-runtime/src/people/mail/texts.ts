@@ -15,6 +15,8 @@ export interface Line {
   link: string
   /** The entries whose source has changed. */
   entries?: ReadonlyArray<Pick<FindingRow, 'title' | 'entry' | 'state' | 'changes' | 'kind' | 'until' | 'usedBy'>>
+  /** How many approved documents have a new version. */
+  pages?: number
   /** The source at which nobody can look. */
   look?: Pick<SourceLookRow, 'kind' | 'source' | 'unseenSince'>
 }
@@ -22,7 +24,7 @@ export interface Line {
 /** An email with hundreds of links is read by nobody. */
 export const MOST_LINES = 20
 
-const THING: Record<NoticeAbout, string> = { approval: 'an approval', question: 'a question', stop: 'a stop', map: 'the business map' }
+const THING: Record<NoticeAbout, string> = { approval: 'an approval', question: 'a question', stop: 'a stop', map: 'the business map', page: 'approved documents' }
 const upper = (text: string): string => text[0]!.toUpperCase() + text.slice(1)
 
 const WORDS: Record<NoticeKind, (thing: string) => string> = {
@@ -34,7 +36,7 @@ const WORDS: Record<NoticeKind, (thing: string) => string> = {
   still_stopped: () => 'A stop still holds after one day. Let it go on, or leave it as it is.',
   not_done: () => 'What you approved was not done. Its page says why.',
   nobody_else: thing => `${upper(thing)} was not answered in time, and no other person stands in. Give somebody the role, or it ends without an answer.`,
-  changed: () => 'The sources of these entries of the business map are not as they were when the entries were approved. Say whether each one is still right, or have it changed.',
+  changed: thing => thing === THING.page ? 'Approved documents have a new version. No agent decides with them until you have looked at it and approved it.' : 'The sources of these entries of the business map are not as they were when the entries were approved. Say whether each one is still right, or have it changed.',
   no_look: () => 'Nobody could look at a source of the business map for days, so nobody notices when an entry that rests on it is not right any more.',
 }
 
@@ -42,7 +44,7 @@ const WORDS: Record<NoticeKind, (thing: string) => string> = {
 const SUBJECTS: Partial<Record<NoticeKind, (thing: string) => string>> = {
   still_stopped: thing => `${thing} still holds`,
   not_done: thing => `${thing} led to nothing`,
-  changed: () => 'entries of the business map need you',
+  changed: thing => (thing === THING.page ? 'approved documents need you' : 'entries of the business map need you'),
   no_look: () => 'nobody can look at a source of the business map',
 }
 const SOURCES: Record<SourceLookRow['kind'], string> = { database: 'the database', service: 'the service', document: 'the document' }
@@ -69,6 +71,7 @@ export function mailText(input: { area: { name: string; timeZone: string }; line
   const inFull = (line: Line) => [
     sentence(line),
     ...(line.look ? [`${upper(SOURCES[line.look.kind])} "${line.look.source}", not seen since ${when.format(line.look.unseenSince)}`] : []),
+    ...(line.pages === undefined ? [] : [`${line.pages} ${line.pages === 1 ? 'document' : 'documents'}`]),
     ...entriesOf(line.entries ?? [], when),
   ]
   // the name of an area is one that an administrator wrote, and a subject is one line

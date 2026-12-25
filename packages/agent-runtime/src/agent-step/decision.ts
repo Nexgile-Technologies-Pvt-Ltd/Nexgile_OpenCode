@@ -216,7 +216,7 @@ export class Decision {
     if (state !== 'answered') return this.notKnown(`Two approved sources disagree about ${named(fields.map(({ field }) => field.path))}, and nobody said in time which one is right.`, results, sources)
     const { right, note = null } = answer as { right: string; note?: string | null }
     this.person = answeredBy
-    const saidOf = (source: Source, { quote }: Statement): SaidOfSource => ({ title: source.title, address: source.address, owner: source.owner, quote })
+    const saidOf = (source: Source, { quote, value }: Statement): SaidOfSource => ({ title: source.title, address: source.address, owner: source.owner, quote, value, holdsFor: source.holdsFor })
     const kept = fields.map(({ field, ofA, ofB }): KeptAnswer => ({
       field: field.path, between: [a, b].map(({ key: source, version }) => ({ key: source, version })) as KeptAnswer['between'], right: right === NONE ? null : right === 'a' ? a.key : b.key,
       person: answeredBy!, note, said: [saidOf(a, ofA), saidOf(b, ofB)], runId: scope.runId,

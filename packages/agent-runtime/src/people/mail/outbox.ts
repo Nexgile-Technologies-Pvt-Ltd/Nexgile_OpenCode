@@ -6,7 +6,7 @@
  * more. An email can come twice when the program stops right after the mail server took it. It has the same id then.
  */
 import {
-  delayNotices, endNotices, getApproval, getArea, getPersonInArea, getQuestion, getStop, listDecisions, listFindings, listSourceLooks, takeNotices,
+  delayNotices, endNotices, getApproval, getArea, getPersonInArea, getQuestion, getStop, listApprovedPages, listDecisions, listFindings, listSourceLooks, takeNotices,
   type ApprovalRow, type AreaRow, type AreaTx, type NoticeRow, type PersonInArea, type QuestionRow,
 } from '../../store/index.ts'
 import { askedOf, askedOfQuestion, votesOf } from '../change.ts'
@@ -34,6 +34,9 @@ export const inboxLink = (address: string, areaId: string, id?: string): string 
 
 /** Where a person takes a stop away. */
 export const stopsLink = (address: string, areaId: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/stops`
+
+/** Where the owner of approved pages looks at their new versions. */
+export const pagesLink = (address: string, areaId: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/pages`
 
 /** Where the owner of an entry reads what has changed, and confirms it. */
 export const sourcesLink = (address: string, areaId: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/sources`
@@ -64,7 +67,7 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
       if (still === null) continue
       needed.push(notice)
       // the last word about a thing: a reminder says all that the first notice says
-      const link = notice.about === 'stop' ? stopsLink(options.address, areaId) : notice.about === 'map' ? sourcesLink(options.address, areaId) : inboxLink(options.address, areaId, notice.aboutId)
+      const link = notice.about === 'stop' ? stopsLink(options.address, areaId) : notice.about === 'map' ? sourcesLink(options.address, areaId) : notice.about === 'page' ? pagesLink(options.address, areaId) : inboxLink(options.address, areaId, notice.aboutId)
       lines.set(notice.aboutId, { about: notice.about, kind: notice.kind, ...still, link })
     }
     const ids = needed.map(n => n.id)
@@ -104,7 +107,7 @@ const codeOf = (error: unknown): string => {
 }
 
 /** Until when the person can do something about it, or null when there is nothing left for them. */
-async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea): Promise<Pick<Line, 'until' | 'entries' | 'look'> | null> {
+async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea): Promise<Pick<Line, 'until' | 'entries' | 'look' | 'pages'> | null> {
   if (!person.active) return null
   if (notice.about === 'map') {
     if (person.roles.length === 0) return null
@@ -113,6 +116,11 @@ async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea): 
     const names = namesOf(person)
     const entries = (await listFindings(tx, { messageId: notice.aboutId })).filter(({ owner }) => names.includes(owner))
     return entries.length > 0 ? { until: null, entries } : null
+  }
+  if (notice.about === 'page') {
+    const names = namesOf(person)
+    const pages = (await listApprovedPages(tx, { messageId: notice.aboutId, isNewer: true })).filter(({ owner }) => names.includes(owner))
+    return pages.length > 0 ? { until: null, pages: pages.length } : null
   }
   if (notice.about === 'stop') {
     const stop = await getStop(tx, notice.aboutId)

@@ -210,6 +210,13 @@ describe('the releases', () => {
     for (const days of ['0', '366', '1.5', 'soon']) expect(problems(but('  finance:\n', `  finance:\n    confirmWithinDays: ${days}\n`)).map(({ field }) => field)).toEqual(['areas.finance.confirmWithinDays'])
   })
 
+  test('the roles that may own pages: nobody without them', () => {
+    const of = (text: string) => read(text).areas.map(({ pageOwners }) => pageOwners)
+    expect(of(SOUND)).toEqual([[], []])
+    expect(of(but('  finance:\n', '  finance:\n    pageOwners: [finance-lead, legal, legal]\n'))).toEqual([['finance-lead', 'legal'], []])
+    expect(problems(but('  finance:\n', '  finance:\n    pageOwners: ["role:finance-lead"]\n')).map(({ field }) => field)).toEqual(['areas.finance.pageOwners.0'])
+  })
+
   test.each([
     ['a key that is none', '  keys: [{ name: A, publicKey: hidden-word }]', 'keys.0.publicKey', 'is no public Ed25519 key'],
     ['a private key', '  keys: [{ name: A, publicKey: "-----BEGIN PRIVATE KEY-----\\nhidden-word\\n-----END PRIVATE KEY-----" }]', 'keys.0.publicKey', 'is a private key'],

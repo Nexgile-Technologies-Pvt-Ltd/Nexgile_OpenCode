@@ -1416,6 +1416,163 @@ export interface ApiRoutes {
     }
     answer: null
   }
+  /** The documents that are approved for decisions: all of them for a builder, an operator, an auditor and an administrator, and for others those that they own. */
+  'pages.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      pages: Array<{
+        connection: string
+        page: string
+        title: string
+        address: string
+        version: string
+        owner: string
+        from: string
+        until: string
+        holdsFor: Record<string, Array<string>>
+        note: string | null
+        approvedBy: {
+          id: string
+          name: string | null
+        }
+        approvedAt: string
+        state: "used" | "newer" | "over" | "later"
+        newerVersion: string | null
+        newerAt: string | null
+        mayApprove: boolean
+        mayWithdraw: boolean
+      }>
+      connections: Array<string>
+      owners: Array<string>
+    }
+  }
+  /** Agents may decide with this version of the document from now on, on these days and for these cases. It takes the place of the version that was approved before. The record of the area names the person. */
+  'pages.approve': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      connection: string
+      page: string
+      version: string
+      owner: string
+      from: string
+      until: string
+      holdsFor: Record<string, Array<string>>
+      note: string | null
+    }
+    answer: null
+  }
+  /** Nobody decides with this document any more. For its owner and for an administrator. The record of the area names the person. */
+  'pages.withdraw': {
+    params: {
+      area: string
+    }
+    query: {
+      connection: string
+      page: string
+    }
+    body: undefined
+    answer: null
+  }
+  /** The documents that the person finds with these words, with their own account. Only for somebody who may own pages. */
+  'pages.find': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      connection: string
+      question: string
+    }
+    answer: {
+      documents: Array<{
+        page: string
+        title: string
+        address: string
+        version: string
+        changedAt: string | null
+        isDraft: boolean
+        approved: {
+          version: string
+          owner: string
+          until: string
+        } | null
+      }>
+    }
+  }
+  /** One document as an agent gets it, read with the account of the person. Only for somebody who may own pages. */
+  'pages.read': {
+    params: {
+      area: string
+    }
+    query: {
+      connection: string
+      page: string
+    }
+    body: undefined
+    answer: {
+      page: string
+      title: string
+      address: string
+      version: string
+      changedAt: string | null
+      isDraft: boolean
+      approved: {
+        version: string
+        owner: string
+        until: string
+      } | null
+      connection: string
+      parts: Array<{
+        place: string
+        text: string
+      }>
+    }
+  }
+  /** What owners have said when two approved sources disagreed, the newest first, each with a draft of a rule for the business map. For the owners of one of the two sources, and for those who see every page. */
+  'pages.answers': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      answers: Array<{
+        package: string
+        agent: string
+        field: string
+        said: [{
+          title: string
+          address: string | null
+          owner: string
+          quote: string
+        }, {
+          title: string
+          address: string | null
+          owner: string
+          quote: string
+        }]
+        right: number | null
+        note: string | null
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        run: string
+        draft: {
+          path: string
+          text: string
+        } | null
+      }>
+    }
+  }
   /** The reads and actions whose tool is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new tool. */
   'tools.list_changes': {
     params: {
@@ -3388,6 +3545,12 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'sources.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/source-changes', roles: ['*'] },
   'sources.get_changes': { method: 'GET', path: '/api/v1/areas/{area}/source-changes/{package}/{kind}/{entry}', roles: ['*'] },
   'sources.confirm': { method: 'POST', path: '/api/v1/areas/{area}/source-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },
+  'pages.list': { method: 'GET', path: '/api/v1/areas/{area}/pages', roles: ['*'] },
+  'pages.approve': { method: 'PUT', path: '/api/v1/areas/{area}/pages', roles: ['*'] },
+  'pages.withdraw': { method: 'DELETE', path: '/api/v1/areas/{area}/pages', roles: ['*'] },
+  'pages.find': { method: 'POST', path: '/api/v1/areas/{area}/pages/find', roles: ['*'] },
+  'pages.read': { method: 'GET', path: '/api/v1/areas/{area}/pages/text', roles: ['*'] },
+  'pages.answers': { method: 'GET', path: '/api/v1/areas/{area}/pages/answers', roles: ['*'] },
   'tools.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes', roles: ['*'] },
   'tools.get_change': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}', roles: ['*'] },
   'tools.confirm_change': { method: 'POST', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },

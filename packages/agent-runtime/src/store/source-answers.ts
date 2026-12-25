@@ -1,4 +1,5 @@
 /** What people have said about two approved sources that disagree (KDL-5): one row for each field and each two sources, with the newest answer. */
+import type { Json } from '../contracts/index.ts'
 import { all, sqlOf, type AreaTx } from './internal.ts'
 
 export interface SourceInVersion {
@@ -27,6 +28,9 @@ export interface SaidRow {
   address: string | null
   owner: string
   quote: string
+  /** What it says for the field, and for which cases it holds. Not there in rows of before. */
+  value?: Json
+  holdsFor?: Record<string, string[]>
 }
 
 export async function putSourceAnswer(tx: AreaTx, one: SourceAnswerRow): Promise<void> {

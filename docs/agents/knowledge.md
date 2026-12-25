@@ -4,6 +4,31 @@ Half of what a search finds is old, and two documents say different things. An a
 
 What stands in the business map has its own approval ([map-review.md](map-review.md)): an agent gets only entries that are approved and hold today. This page is about documents, such as those in [SharePoint](sharepoint.md).
 
+## Who approves a page
+
+The settings of the area name the roles that may own pages:
+
+```yaml
+areas:
+  support:
+    pageOwners: [support-lead, legal]
+```
+
+Without `pageOwners`, nobody can approve a page, and an agent that has to decide finds nothing. A person who has one of these roles looks for a document, reads it as an agent gets it, and approves this version. They read it with [their own account](person-access.md), so nobody sees here what they may not read in SharePoint.
+
+| Who | What they may do |
+| --- | --- |
+| The owner: somebody with the role of the page | Approve it, approve its new version, withdraw it |
+| Another role of `pageOwners` | Nothing with this page. It has to be withdrawn first |
+| An administrator | Withdraw it. That is the careful direction |
+| Builder, operator, auditor | See all approved pages |
+
+What is approved is what the document system has at this moment. When the document has another version than the person has read, nothing is approved. A draft, and a document without a version, cannot be approved.
+
+When somebody sees a new version, everybody with the role of the owner gets one email. It names no document. When nobody has the role, the operators have the trouble `pages.nobody`.
+
+The record of the area has `page.approved` and `page.withdrawn` with the person, the number of the page, its version, its owner and its days. The title is not in it, because nobody can delete from this record.
+
 ## Two uses
 
 ```yaml
@@ -71,6 +96,8 @@ The owners of both sources get one question with both passages, their versions, 
 
 The answer is kept for this field of this agent and these two versions. Nobody is asked again as long as both stay the same, and other runs that wait with the same question go on with the same answer. A new version of one of them ends it.
 
+Each answer that names the right one gives a draft of a rule for the [business map](map-review.md): a file for `ontology/rules` with the value, the cases, the owner and the quote. Its state is `draft`. Somebody puts it into the package and approves it there, and until then it decides nothing.
+
 The record has the event `sources.compared`: the sources with owner, version, date and last day, what each of them says with its passage, who decided, and what was found and not used.
 
 ## Before something is done
@@ -86,12 +113,14 @@ So an action waits for a person after each of these: a read with `explain`, an a
 
 After the yes of a person, the pages are looked at once more. A new version that came meanwhile stops the action. For a page that was read with `explain`, only its version counts, because nobody has approved it.
 
+Two things are not checked. An agent that asks a [helper](teams.md) can still change what the helper has decided, so let the step that decides be the one before the action. And when the last day of a rule of the map is over between the decision and a later action, the action is still done.
+
 ## In a document
 
 A paragraph that quotes another document begins with `> `: quotes on web pages and pages of SharePoint, and the styles "Quote" and "Intense Quote" of Word. So an old rule that a new document quotes does not read like a rule.
 
 ## For developers
 
-- `packages/agent-runtime/src/knowledge`: `holds.ts` (cases, days, the closer page), `found.ts` (what may be used), `pages.ts` (the approved pages for the gateway), `compare.ts` (what holds when several speak of one field), `statements.ts` (what a model reads in one source, and the check of its passage), `answers.ts` (what people said before). The tables are [`approved_pages` and `source_answers`](database.md). `gateway/gateway.ts` asks before an action; the pages of a read and the step that held them to the sources stand in `observations`.
+- `packages/agent-runtime/src/knowledge`: `holds.ts` (cases, days, the closer page), `found.ts` (what may be used), `pages.ts` (the approved pages for the gateway), `compare.ts` (what holds when several speak of one field), `statements.ts` (what a model reads in one source, and the check of its passage), `answers.ts` (what people said before), `desk.ts` (approving and withdrawing), `draft.ts` (the draft of a rule). The tables are [`approved_pages` and `source_answers`](database.md). `gateway/gateway.ts` asks before an action; the pages of a read and the step that held them to the sources stand in `observations`.
 - `packages/agent-runtime/src/agent-step/decision.ts` is the way from the answer of the agent to its end. Every call, question and event is a step that is kept, so a restart asks nobody twice.
 - A connector for documents gets `onlyPages` in the call and names in `documents` what it has found. For a decision, one that does not name its documents is refused.

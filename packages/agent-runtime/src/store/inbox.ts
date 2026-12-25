@@ -551,8 +551,8 @@ export async function countInbox(tx: AreaTx, q: Pick<InboxQuestion, 'personId' |
 // The outbox of the emails
 
 export type NoticeKind = 'asked' | 'remind' | 'stand_in' | 'answered' | 'nobody' | 'nobody_else' | 'still_stopped' | 'not_done' | 'changed' | 'no_look'
-/** What an email is about: what waits in the inbox, a stop that still holds, or entries of the business map whose source has changed. */
-export type NoticeAbout = InboxKind | 'stop' | 'map'
+/** What an email is about: what waits in the inbox, a stop that still holds, entries of the business map whose source has changed, or approved pages that have a new version. */
+export type NoticeAbout = InboxKind | 'stop' | 'map' | 'page'
 export type NoticeResult = 'sent' | 'not_needed' | 'no_address' | 'refused' | 'given_up'
 
 /** One notice of a kind for a person and a thing, however often it is asked for. */

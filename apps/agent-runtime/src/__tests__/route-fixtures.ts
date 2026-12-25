@@ -8,6 +8,7 @@
 import { activateRelease, addTrouble, beginRecoveries, getActiveRelease, listPeopleFor, markRecoveryTold, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
+import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
 import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
 import { askApproval, askQuestion, unknownResult } from './inbox-things.ts'
@@ -225,6 +226,13 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // the route itself lets in who sees the values of the cases, and who has the role for the review: here every role that calls has it
   'runs.decision': { who: 'any_role', status: 200, request: async (program, roles) => ({ path: `/api/v1/areas/finance/runs/${await decidedRun(program, roles[0])}/decision` }) },
   'runs.decision_page': { who: 'any_role', status: 200, request: async (program, roles) => ({ path: `/api/v1/areas/finance/runs/${await decidedRun(program, roles[0])}/decision/page?language=de` }) },
+  'pages.list': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/pages') },
+  // looking and approving is for the roles that the settings name: here for each of them
+  'pages.find': { who: 'any_role', keys: false, status: 200, request: async (program, owners) => ({ path: '/api/v1/areas/finance/pages/find', body: { connection: (await document(program, { owners })).connection, question: 'returns' } }) },
+  'pages.read': { who: 'any_role', keys: false, status: 200, request: async (program, owners) => ({ path: `/api/v1/areas/finance/pages/text?${nameIn(await document(program, { owners }))}` }) },
+  'pages.approve': { who: 'any_role', keys: false, status: 204, request: async (program, owners) => ({ path: '/api/v1/areas/finance/pages', body: approvalOf(await document(program, { owners }), owners[0]) }) },
+  'pages.withdraw': { who: 'any_role', keys: false, status: 204, request: async (program, [owner]) => ({ path: `/api/v1/areas/finance/pages?${nameIn(await approvedPage(program, { owner }))}` }) },
+  'pages.answers': { who: 'any_role', keys: false, status: 200, request: async (program, [owner]) => (await sourceAnswer(program, await recordedRun(program), { owner }), { path: '/api/v1/areas/finance/pages/answers' }) },
   'sources.list_changes': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/source-changes') },
   'sources.get_changes': { who: 'any_role', status: 200, request: async (program) => ({ path: await changedSource(program) }) },
   // the owner of the entry is a role that the caller has

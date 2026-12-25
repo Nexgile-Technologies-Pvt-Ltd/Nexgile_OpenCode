@@ -5,6 +5,7 @@ import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/c
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Gateway } from '@nexgile/agent-runtime/gateway'
 import type { PostgresLedger } from '@nexgile/agent-runtime/ledger'
+import type { PageDesk } from '@nexgile/agent-runtime/knowledge'
 import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
@@ -41,6 +42,8 @@ export interface Runtime {
   readonly keptSecrets: KeptSecrets
   /** The connections of each area to its business systems. For runs, only the gateway calls them. */
   readonly connectors: Connectors
+  /** Where the owners of documents say which of them agents may decide with. */
+  readonly pages: PageDesk
   /** The accounts of people in these systems, for what is done in their name. */
   readonly personAccess: PersonAccess
   /** The only way to a business system, for runs (`act`) and for an operator who takes something back (`undo`). */

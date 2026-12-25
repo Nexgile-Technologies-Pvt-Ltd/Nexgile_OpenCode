@@ -1,5 +1,5 @@
 /** What people have said about two approved sources that disagree (KDL-5). Nobody is asked again as long as both stay the same. */
-import type { Clock, RunScope } from '../contracts/index.ts'
+import type { Clock, Json, RunScope } from '../contracts/index.ts'
 import { listSourceAnswers, markDecided, putSourceAnswer, type Store } from '../store/index.ts'
 import type { SourceAnswer } from './compare.ts'
 
@@ -15,6 +15,9 @@ export interface SaidOfSource {
   address: string | null
   owner: string
   quote: string
+  /** What it says for the field, and for which cases it holds: a draft of a rule is made of it. */
+  value?: Json
+  holdsFor?: Record<string, string[]>
 }
 
 export interface KeptAnswer extends SourceAnswer {

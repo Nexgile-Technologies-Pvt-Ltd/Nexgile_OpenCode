@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileMailer, inboxLink, MailDelayed, MailRefused, smtpMailer } from '../index.ts'
-import { sourcesLink, stopsLink } from '../mail/outbox.ts'
+import { pagesLink, sourcesLink, stopsLink } from '../mail/outbox.ts'
 import { mailText, type Line } from '../mail/texts.ts'
 import { startMailServer, type TestMailServer } from '../testing/index.ts'
 
@@ -54,6 +54,12 @@ describe('the words', () => {
     const { subject, text } = mailText({ area, lines: [line({ about: 'stop', kind: 'asked', until: null, link: stopsLink('https://agents.example.com', 'finance') })], hasMore: false, inbox })
     expect(subject).toBe('Finance: a stop waits')
     expect(text.split('\n').slice(0, 2)).toEqual(['Runs are stopped until you decide. Let them go on, or end them.', 'https://agents.example.com/areas/finance/stops'])
+  })
+
+  test('approved documents with a new version: how many, and no name', () => {
+    const { subject, text } = mailText({ area, lines: [line({ about: 'page', kind: 'changed', until: null, pages: 2, link: pagesLink('https://agents.example.com/', 'finance') })], hasMore: false, inbox })
+    expect(subject).toBe('Finance: approved documents need you')
+    expect(text.split('\n').slice(0, 4)).toEqual(['Approved documents have a new version. No agent decides with them until you have looked at it and approved it.', '2 documents', 'https://agents.example.com/areas/finance/pages', ''])
   })
 
   test('entries of the business map: what is not used comes first, then what is used until a day, each with those who use it', () => {
