@@ -243,6 +243,12 @@ describe('TST-5: bugs', () => {
     expect(testBugTitle({ title: '   ', description: '- The cart forgets 🐞' })).toBe('The cart forgets 🐞')
     expect([...testBugTitle({ title: '', description: '🐞'.repeat(400) })]).toHaveLength(300)
     expect(testBugTitle({ title: '', description: '   ' })).toBe('')
+    // without the marks of Markdown: a title is shown as plain words
+    expect(testBugTitle({ title: '', description: 'The service answers **200** with no `password`, see [the log](https://x.test/a_(1)) of __today__' })).toBe('The service answers 200 with no password, see the log of today')
+    expect(testBugTitle({ title: '', description: '```sh\ncurl /cart\n```' })).toBe('curl /cart')
+    // what only looks like a mark stays, and so does a title somebody wrote
+    expect(testBugTitle({ title: '', description: '2 ** 3 is not a ** b, [x] and snake__case' })).toBe('2 ** 3 is not a ** b, [x] and snake__case')
+    expect(testBugTitle({ title: 'Own **title**', description: 'x' })).toBe('Own **title**')
   })
 
   test('the fields: a description is required (20,000 code points), a title one line of 300, a reason 2,000', () => {

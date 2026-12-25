@@ -644,14 +644,22 @@ export function checkTestBugFields(input: { title?: string; description?: string
 }
 
 /**
- * The title a bug shows: its own, or the first line of its description without a heading or list marker, its tabs and
- * runs of spaces made one space (cut to 300 characters).
+ * The title a bug shows: its own, or the first line of its description without the marks of Markdown, its tabs and runs of
+ * spaces made one space (cut to 300 characters).
  */
 export function testBugTitle(bug: { title: string; description: string }): string {
   const own = bug.title.trim()
   if (own) return own
-  const first = bug.description.split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 0) ?? ''
-  const cleaned = first.replace(/^#{1,6}\s+/, '').replace(/^[-*+]\s+/, '').replace(/\s+/g, ' ').trim()
+  // A fence of code is no words, and what Markdown writes around a word is not part of a title.
+  const first = bug.description.split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 0 && !/^(?:`{3,}|~{3,})\w*$/.test(l)) ?? ''
+  const cleaned = first
+    .replace(/^#{1,6}\s+/, '')
+    .replace(/^[-*+]\s+/, '')
+    .replace(/!?\[([^\]]+)\]\([^()]*(?:\([^()]*\)[^()]*)*\)/g, '$1')
+    .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, '$2')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
   return [...cleaned].slice(0, TEST_BUG_LIMITS.titleChars).join('')
 }
 
