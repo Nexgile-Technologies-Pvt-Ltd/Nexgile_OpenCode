@@ -143,6 +143,7 @@ import { checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE,
 import { documentText } from './answer-markers.ts'
 import { requireFeatureTests } from './list-test-cases.ts'
 import { ownRuleIds, renumberedNote, ruleIdsOn } from './rule-ids.ts'
+import { itemCriteria } from './item-criteria.ts'
 import { authorizeAction, documentPlaceOf, documentUrl, findSpec, inOrg, noteScope, organisationsOf } from './lookup.ts'
 import { changeActorOf, specsContextOf, suggestionsEnvOf, workItemsContextOf } from './services.ts'
 
@@ -679,10 +680,19 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
         )
       }
     }
+    // the criteria each item meets, of the spec it goes in (the source's own, when the call names no spec)
+    const criteria = await itemCriteria(tx, specId === null ? null : await findSpec(tx, place.projectId, specId), input.items.map((i) => i.criteria), (n) => `items[${n}].criteria`)
     // GRN-1.3: an existing phase by its name, or a new one Create makes
     const phase = input.phase === undefined ? undefined : ((await phaseNamed(tx, place.projectId, input.phase)) ?? { id: null, name: input.phase })
     await requireRulesRead(deps, ctx, tx, place.projectId, 'work_items.write')
-    return { kind: 'work_items', summary: input.summary, specId, ...(source ? { source } : {}), items, ...(phase ? { phase } : {}) }
+    return {
+      kind: 'work_items',
+      summary: input.summary,
+      specId,
+      ...(source ? { source } : {}),
+      items: items.map((item, n) => ({ ...item, ...(criteria[n]!.length > 0 ? { criteria: criteria[n]! } : {}) })),
+      ...(phase ? { phase } : {}),
+    }
   })
 })
 

@@ -2,9 +2,9 @@
  * `create_work_item` (CAG-1): a coding agent records work the team has not planned yet (a missing task, a follow-up of
  * its change) as a new work item, through SPC-10's `createWorkItem` with source `mcp`: in a spec (an item of a spec
  * with a task list gets its task line, as one made in the web app does) or in the project's backlog, with Purpose,
- * Acceptance and Out of scope, type, priority, labels, a parent and the items it waits for. It starts in the
- * project's default status, unassigned: the agent claims it with `update_work_item_status`. Its history's first row
- * says "created … via <client>" (the client's registered name, as every MCP change).
+ * Acceptance and Out of scope, the spec's criteria it meets, type, priority, labels, a parent and the items it waits
+ * for. It starts in the project's default status, unassigned: the agent claims it with `update_work_item_status`. Its
+ * history's first row says "created … via <client>" (the client's registered name, as every MCP change).
  *
  * Needs `specs.workItem.write` on the project (an Editor, Admin or Owner, with `specs:write`): a Viewer or Commenter
  * gets `forbidden`, a project the person cannot see `not_found`. SPC-10's limits answer `limit_reached` (20,000 items
@@ -16,6 +16,7 @@ import { readItem } from '../../specs/work-items/records.ts'
 import { McpToolFailure } from '../errors.ts'
 import { asToolArguments, dependencyFailure, requireCodingAgentWrites, workItemWritten } from './coding-agent-writes.ts'
 import { defineSpecsTool } from './define.ts'
+import { itemCriteria } from './item-criteria.ts'
 import { authorizeAction, findOne, findSpec, findVisibleProject, inOrg, organisationsOf } from './lookup.ts'
 import { changeActorOf, workItemsContextOf } from './services.ts'
 
@@ -34,9 +35,11 @@ export const createWorkItemTool = defineSpecsTool('create_work_item', async (dep
       ...(input.acceptance !== undefined ? { acceptance: input.acceptance } : {}),
       ...(input.outOfScope !== undefined ? { outOfScope: input.outOfScope } : {}),
     }
+    const [criteria] = await itemCriteria(tx, spec, [input.criteria], () => 'criteria')
     const row = await createWorkItem(tx, c, actor, found.hit.id, {
       title: input.title,
       ...(spec ? { specId: spec.id } : {}),
+      ...(criteria!.length > 0 ? { requirementIds: criteria! } : {}),
       ...(input.type ? { type: input.type } : {}),
       ...(input.priority ? { priority: input.priority } : {}),
       ...(input.labels?.length ? { labels: input.labels } : {}),

@@ -118,7 +118,7 @@ import { BULK_SKIP_REASONS, SUGGESTION_LIMITS } from './specs-suggestions.ts'
 import { RULE_TEST_LIMITS, TEST_LIMIT_SIDES } from './specs-rule-tests.ts'
 import { TEST_RULE_LIMITS } from './specs-test-rules.ts'
 import { TEST_LIMITS } from './specs-tests.ts'
-import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES, WorkItemRef, type WorkItemStatus } from './specs-work-items.ts'
+import { RequirementId, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES, WorkItemRef, type WorkItemStatus } from './specs-work-items.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SPEC_MARKDOWN_MEDIA_TYPE, SpecDocumentKindSchema, SpecFlowSchema, SpecTypeSchema } from './specs.ts'
 
 /** Step 7's limits that are not settings (the cost, time and daily turns are `SPECS_AGENT_CHAT_*`, PLT-11 may override). */
@@ -373,6 +373,8 @@ export const AgentChatProposedItem = z.strictObject({
   /** WI-1: the item's acceptance checks and its out of scope, the other two parts of its description. */
   acceptance: z.array(z.string().min(1).max(AGENT_CHAT_LIMITS.workItemAcceptanceLineChars)).max(AGENT_CHAT_LIMITS.workItemAcceptanceLines).optional(),
   outOfScope: z.string().max(AGENT_CHAT_LIMITS.workItemOutOfScopeChars).optional(),
+  /** The acceptance criteria of the proposal's spec the item meets (`1.2`): Create gives them to the item, whose line in tasks.md then names them. */
+  criteria: z.array(RequirementId).max(WORK_ITEM_LIMITS.requirementIds).optional(),
   type: z.enum(WORK_ITEM_TYPES).optional(),
   /** JSY-1.2: the state it starts in, for work that is under way already (a ticket of another tool); absent: the project's own first one. */
   status: z.enum(PROPOSED_ITEM_STATUSES).optional(),

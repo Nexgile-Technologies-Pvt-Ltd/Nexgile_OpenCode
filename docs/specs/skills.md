@@ -172,7 +172,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 1 |
 | Check design references | SYNC-3 (#743) | Yes, version 1 |
 | Fix design from drift | SYNC-4 (#744) | Yes, version 1 |
-| Extract work items | WI-1 (#747) | Yes, version 1 |
+| Extract work items | WI-1 (#747), #1111 | Yes, version 2 |
 | Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Yes, version 1 each |
 | Draft test cases | TST-2 (#758), TST-7 (#773), #815, RUL-8 (#1004) | Yes, version 4 |
 | Run tests | TST-4 (#765) | Yes, version 1 |
@@ -766,7 +766,7 @@ The agent:
    work items?" (**Create**, recommended, **Change** and **Cancel**, and the person's own words). Nothing is written in
    this answer;
 3. on **Create**, proposes the items with `propose_work_items` and `source` (the document): each with its title,
-   purpose, acceptance and out of scope. On **Change** or the person's words it writes the new list and asks again; on
+   purpose, acceptance and out of scope, and for a spec's design with the acceptance criteria it meets. On **Change** or the person's words it writes the new list and asks again; on
    **Cancel** or a skip it creates nothing.
 
 The proposal under the answer says how many items and which document each is linked to ("6 work items, each linked
@@ -777,7 +777,8 @@ exists until the person presses **Create work items**. Then each item:
   project's backlog for a project document, with its three parts;
 - has the document in its [Context](work-items.md#context), added by the person;
 - in a spec, gets its line in the spec's `tasks.md` with its `_Item:` key, as any item made for a spec does
-  ([Items and tasks.md](work-items.md#items-and-tasksmd)), so the two stay in step. The lines are written by the sync,
+  ([Items and tasks.md](work-items.md#items-and-tasksmd)), so the two stay in step. The line names the criteria the
+  item meets (`_Requirements: 1.2_`), so they count as covered by a task. The lines are written by the sync,
   not proposed as suggestions: a suggestion of the same line would give the task twice.
 
 **Only what is new.** Running the skill again on the document, after it gained a part, lists and proposes only the

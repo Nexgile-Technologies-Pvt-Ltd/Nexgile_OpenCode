@@ -104,7 +104,7 @@ describe('the shipped rubrics', () => {
 
   it("Extract work items' rubric as written (WI-1): 9 criteria, 20 points, 15 to pass, three Musts, one for the judge", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'extract-work-items.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/extract-work-items', version: 1, points: 20, pass: 15, title: 'Rubric: Extract work items (WI-1, #747)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/extract-work-items', version: 2, points: 20, pass: 15, title: 'Rubric: Extract work items (WI-1, #747)' });
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 3, 4]);
     expect(RUBRIC_CHECKS['builtin/extract-work-items']!.judged).toEqual([9]);

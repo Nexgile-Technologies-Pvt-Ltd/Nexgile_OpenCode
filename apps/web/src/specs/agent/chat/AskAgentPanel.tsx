@@ -332,8 +332,8 @@ function ChatList({ props, tall = false }: { props: AskAgentViewProps; tall?: bo
 }
 
 /**
- * The items of a Propose work items: each title, and (WI-1) the purpose, acceptance and out of scope it will be created
- * with, under a disclosure so a list of twenty stays short. BRN-6: an item imported from a ticket shows the ticket it
+ * The items of a Propose work items: each title, and (WI-1) the purpose, acceptance, out of scope and criteria of the
+ * spec it will be created with, under a disclosure so a list of twenty stays short. BRN-6: an item imported from a ticket shows the ticket it
  * will link to (its title or address, and its host), opened in a new tab as WI-7's web addresses are.
  */
 function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, { kind: 'work_items' }> }) {
@@ -341,7 +341,7 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
   return (
     <ol className="flex min-w-0 flex-col gap-1 pl-4 text-label-sm" style={{ listStyleType: 'decimal' }} data-proposal-items="">
       {proposal.items.map((item, i) => {
-        const described = Boolean(item.purpose) || Boolean(item.acceptance?.length) || Boolean(item.outOfScope) || Boolean(item.blockedReason)
+        const described = Boolean(item.purpose) || Boolean(item.acceptance?.length) || Boolean(item.outOfScope) || Boolean(item.criteria?.length) || Boolean(item.blockedReason)
         // GRN-1.3: who the person chose to take it
         const assignee = item.assignee && (
           <span className="text-foreground/70" data-proposal-assignee={item.assignee.id}>
@@ -413,6 +413,12 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
                   <div className="mt-1" data-proposal-item-out-of-scope="">
                     <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemOutOfScope')}</p>
                     <p className="whitespace-pre-wrap break-words">{item.outOfScope}</p>
+                  </div>
+                )}
+                {item.criteria && item.criteria.length > 0 && (
+                  <div className="mt-1" data-proposal-item-criteria="">
+                    <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemCriteria')}</p>
+                    <p className="break-words">{item.criteria.join(', ')}</p>
                   </div>
                 )}
               </details>

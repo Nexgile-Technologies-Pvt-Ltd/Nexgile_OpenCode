@@ -158,11 +158,14 @@ describe('an answer that ended', () => {
       items: [
         { title: 'Show the cart summary', purpose: 'Buyers see what they pay for.\nBefore paying.', acceptance: ['The total matches the lines', 'Taxes are shown'], outOfScope: 'Discount codes (a later item).' },
         { title: 'Prendre les paiements par carte 💳 <b>now</b>' },
-        { title: 'Record the order', acceptance: ['One row per order'] },
+        { title: 'Record the order', acceptance: ['One row per order'], criteria: ['1.2', '3.1'] },
       ],
       applied: null,
     }
     const html = view({ messages: [question, answer({ proposals: [extracted] })] })
+    expect(html).toMatch(/Record the order[\s\S]*data-proposal-item-criteria=""[\s\S]*1\.2, 3\.1/)
+    expect(html.match(/data-proposal-item-criteria=""/g)).toHaveLength(1)
+    expect(textOf(html)).toContain(en('specs.agent.chat.proposal.itemCriteria'))
     expect(textOf(html)).toContain(en('specs.agent.chat.proposal.workItemsFrom_other', { count: 3, title: 'Checkout: <Design>' }))
     expect(html).toContain('data-proposal-items=""')
     expect(html.match(/data-proposal-item="\d"/g)).toEqual(['data-proposal-item="0"', 'data-proposal-item="1"', 'data-proposal-item="2"'])

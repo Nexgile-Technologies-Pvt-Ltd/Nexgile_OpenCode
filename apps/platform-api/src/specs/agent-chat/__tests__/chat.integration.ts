@@ -1881,6 +1881,18 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     expect(ctx.body.links).toEqual([expect.objectContaining({ kind: 'document', targetId: designId })])
   })
 
+  test("Create gives each item the criteria its proposal names, so its task covers them; a proposal without them, or for the backlog, gives none", async () => {
+    const { specId: sid, designId } = await designOf('Covered')
+    const base = extracted(sid, designId, ['Refuse old links', 'Set the service up']) as Extract<NewAgentChatProposal, { kind: 'work_items' }>
+    const inSpec: NewAgentChatProposal = { ...base, items: base.items.map((i, n) => (n === 0 ? { ...i, criteria: ['1.1', '2.3'] } : i)) }
+    const backlog: NewAgentChatProposal = { kind: 'work_items', summary: 's', specId: null, items: [{ title: `Backlog ${sid}`, criteria: ['1.1'] }] }
+    const { chatId, messageId } = await proposed(P.extract, [inSpec, backlog])
+    for (const id of ['p1', 'p2']) expect((await apply(P.extract, chatId, messageId, id)).status).toBe(200)
+    const made = [...(await appliedOf(P.extract, chatId, 'p1'))!.workItems!, ...(await appliedOf(P.extract, chatId, 'p2'))!.workItems!]
+    const kept = await Promise.all(made.map(async (item) => (await api.call(P.extract, 'GET', `/api/v1/orgs/${A}/work-items/${item.key}`)).body.requirementIds))
+    expect(kept).toEqual([['1.1', '2.3'], [], []])
+  })
+
   test('BRN-6: Create links each imported item to its ticket, a web address of the item added by the person; an item without a link has none', async () => {
     const { specId: sid, designId } = await designOf('Imported')
     const base = extracted(sid, designId, ["Keep a guest's cart for 30 days", 'Pay with a saved card', 'Write the import notes']) as Extract<NewAgentChatProposal, { kind: 'work_items' }>

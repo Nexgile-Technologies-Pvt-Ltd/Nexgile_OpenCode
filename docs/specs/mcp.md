@@ -1635,6 +1635,11 @@ named with its key in one `invalid_input` (`list_work_items` with `document` lis
 `invalid_input` (a document of another kind), `not_found` (deleted, of another project or organisation, or unknown),
 `feature_disabled` (the kill switch `specs.agent_extract_work_items` is off; the call without `source` still works).
 
+Each item of a spec may carry `criteria`, the ids of the spec's acceptance criteria it meets (`1.2`; at most 100):
+**Create** gives them to the item, and its line in tasks.md names them (`_Requirements: 1.2_`), so the plan's check
+counts them as covered. An id the spec does not have, or `criteria` on an item of the backlog, is `invalid_input`; the
+message lists the ids the spec has.
+
 BRN-6 ([skills.md](skills.md#import-from-jira-or-old-documents)): each item may carry `link`, the ticket or page
 outside Nexgile it comes from (an imported Jira issue): `url`, an https address with a host and without a user name or
 password (at most 2,048 characters, as WI-7's web addresses), and an optional one-line `title` of 1 to 200 characters
@@ -2237,8 +2242,9 @@ a new work item of a `project` (key or id, with `organisation` optional), throug
 New item, with source MCP: in a `spec` (slug or id; an item of a spec with a task list gets its task line, as one made
 in the web app does) or, without it, in the project's backlog. Input: `title` (one line, 1 to 300 characters),
 `purpose`, `acceptance` (the item's own criteria, one line each, at most 100) and `outOfScope` (Markdown, at most 16 KB
-each), `type` and `priority` (the web app's values and defaults), `labels` (names; a new name becomes a label of the
-project, at most 20), `parent` and `dependsOn` (items of the same project it is part of and waits for, at most 20),
+each), `criteria` (with `spec`: the ids of the spec's acceptance criteria the item meets, such as `1.2`, at most 100;
+the item's line in tasks.md names them), `type` and `priority` (the web app's values and defaults), `labels` (names; a
+new name becomes a label of the project, at most 20), `parent` and `dependsOn` (items of the same project it is part of and waits for, at most 20),
 `requestId`. It starts in the project's default status, unassigned: the agent claims it with
 `update_work_item_status`. Its history's first row says it was created via the client (the client's registered name,
 as every MCP change). The answer is the `item`: `id`, `key`, `title`, `status`, `statusName`, `type`, `priority`,

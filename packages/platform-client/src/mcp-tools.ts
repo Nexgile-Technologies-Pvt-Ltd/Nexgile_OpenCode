@@ -533,7 +533,7 @@ const ListWorkItemsInput = z.strictObject({
     .optional()
     .describe('The statuses to list; the default is every status but done and canceled'),
   spec: SpecRef.optional(),
-  document: DocumentId.optional().describe("WI-1: only the items whose Context links this document (its id), such as those extracted from a design before"),
+  document: DocumentId.optional().describe("Only the items whose Context links this document (its id), such as those extracted from a design before"),
   limit: z.number().int().min(1).max(SPECS_MCP_LIMITS.itemsPageMax).optional().describe('1 to 100, default 50'),
   cursor: z.string().min(1).max(512).optional().describe('nextCursor of the previous page'),
 })
@@ -1766,6 +1766,9 @@ const statusIsElsewhere = (issue: { code?: string; keys?: readonly PropertyKey[]
     : undefined
 }
 
+/** The acceptance criteria of its spec that a work item meets, by id (`1.2`, or with the spec's slug before it, `sign-in:1.2`). */
+const ItemCriteria = z.array(z.string().trim().min(1).max(200).refine(oneLine, { message: 'must not contain control characters' })).max(WORK_ITEM_LIMITS.requirementIds)
+
 const CreateWorkItemInput = z.strictObject({
   organisation: Organisation.optional(),
   project: ProjectRef,
@@ -1774,6 +1777,7 @@ const CreateWorkItemInput = z.strictObject({
   purpose: WorkItemSection.optional().describe('Purpose: why the item is needed and what to do, Markdown (at most 16 KB)'),
   acceptance: WorkItemAcceptance.optional().describe("Acceptance: the item's own acceptance criteria, one line each (at most 100)"),
   outOfScope: WorkItemSection.optional().describe('Out of scope: what this item does not do, Markdown (at most 16 KB)'),
+  criteria: ItemCriteria.optional().describe("The acceptance criteria of the spec that the item meets, by id, such as 1.2: its line in tasks.md names them, so they count as covered. Needs spec"),
   type: z.enum(WORK_ITEM_TYPES).optional().describe('feature (the default; bug in a bugfix spec), bug, chore, test or docs'),
   priority: z.enum(WORK_ITEM_PRIORITIES).optional().describe('none without it'),
   labels: WorkItemLabels.optional().describe("Label names of the project (a new name becomes a new label), at most 20"),
@@ -2278,7 +2282,7 @@ const ProposeDocumentInput = z.strictObject({
 const ProposeWorkItemsInput = z.strictObject({
   spec: SpecRef.optional().describe("The spec the items belong to (its slug or id); without it, the project's backlog, or the spec of source"),
   source: DocumentId.optional().describe(
-    "WI-1: the document the items are extracted from (its id): a spec's design, a feature document or a system design document of this project. Each item is linked to it, items of a spec's design go in that spec, and an item whose title an item linked to it already has is refused (list_work_items with document lists those).",
+    "The document the items are extracted from (its id): a spec's design, a feature document or a system design document. Each item is linked to it, items of a spec's design go in that spec, and an item whose title an item linked to it already has is refused (list_work_items with document lists those).",
   ),
   items: z
     .array(
@@ -2301,18 +2305,19 @@ const ProposeWorkItemsInput = z.strictObject({
           )
           .max(SPECS_MCP_LIMITS.proposalAcceptanceLines)
           .optional()
-          .describe('WI-1: the acceptance checks, one observable check a line, at most 10'),
+          .describe('One observable check a line, at most 10'),
         outOfScope: z
           .string()
           .max(SPECS_MCP_LIMITS.proposalOutOfScopeChars)
           .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
           .optional()
-          .describe('WI-1: what the item does not do, and where that work is tracked'),
+          .describe('What the item does not do, and where that work is tracked'),
+        criteria: ItemCriteria.optional().describe("Ids of the spec's acceptance criteria the item meets, such as 1.2"),
         type: z.enum(WORK_ITEM_TYPES).optional(),
         status: z
           .enum(PROPOSED_ITEM_STATUSES)
           .optional()
-          .describe("Only for work that is under way already, such as an imported ticket (its status in list_tracker_items). Without it an item starts in the project's first status"),
+          .describe("Only for work under way already, such as an imported ticket (its status in list_tracker_items); without it, the project's first status"),
         blockedReason: z
           .string()
           .trim()
@@ -2320,7 +2325,7 @@ const ProposeWorkItemsInput = z.strictObject({
           .max(AGENT_CHAT_LIMITS.workItemBlockedReasonChars)
           .refine(oneLine, { message: 'must not contain control characters' })
           .optional()
-          .describe('Needed with status blocked: what it waits for, as the ticket says'),
+          .describe('With status blocked: what it waits for, as the ticket says'),
         assignee: z
           .string()
           .trim()
@@ -2328,7 +2333,7 @@ const ProposeWorkItemsInput = z.strictObject({
           .max(320)
           .refine(oneLine, { message: 'must not contain control characters' })
           .optional()
-          .describe("The project member who takes it, as the person chose: their email or name, or me for the person who asks. Leave it out when the person did not choose one"),
+          .describe("The member who takes it, only when the person chose one: their email or name, or me for the person who asks"),
         link: z
           .strictObject({
             url: ExternalUrl.describe('An https address outside Nexgile, such as https://acme.atlassian.net/browse/SHOP-12'),
@@ -2336,7 +2341,7 @@ const ProposeWorkItemsInput = z.strictObject({
             title: z.string().trim().min(1).max(200).refine(oneLine, { message: 'must not contain control characters' }).optional().describe("What the link is, such as the ticket's key: SHOP-12"),
           })
           .optional()
-          .describe('BRN-6: the ticket or page outside Nexgile the item comes from (an imported ticket): Create links it to the item as a web address (WI-7)'),
+          .describe('The ticket or page outside Nexgile the item comes from: Create links it to the item'),
       }),
     )
     .min(1)
@@ -5719,7 +5724,7 @@ export const SPECS_MCP_TOOLS = {
     chatOnly: true,
     title: 'Propose a new document',
     description:
-      'Propose a new spec, product, steering, system design or feature document, or knowledge note, in the project of this chat, with the Markdown to start with. Nothing is created now: the person sees the proposal under your answer and presses Create; your text then arrives in the new document as suggestions they review. Answers the proposal id.',
+      'Propose a new spec, product, steering, system design or feature document, or knowledge note, in the project of this chat, with the Markdown to start with. Nothing is created now: the person sees the proposal under your answer and presses Create; your text then arrives in the new document as suggestions they review.',
     input: ProposeDocumentInput,
     output: ProposeDocumentOutput,
   }),
@@ -5728,7 +5733,7 @@ export const SPECS_MCP_TOOLS = {
     chatOnly: true,
     title: 'Propose work items',
     description:
-      "Propose new work items in a spec of this chat's project or in its backlog, optionally in a phase and each with the member who takes it. Nothing is created until the person presses Create under your answer. Answers the proposal id.",
+      "Propose new work items in a spec of this chat's project or in its backlog, optionally in a phase and each with the member who takes it. Nothing is created until the person presses Create under your answer.",
     input: ProposeWorkItemsInput,
     output: ProposalOutput,
   }),
@@ -5736,7 +5741,7 @@ export const SPECS_MCP_TOOLS = {
     access: 'write',
     chatOnly: true,
     title: 'Propose a new title',
-    description: "Propose a new title for a spec, a product, steering or system design document, or a work item of this chat's project. Nothing changes until the person applies it. Answers the proposal id.",
+    description: "Propose a new title for a spec, a product, steering or system design document, or a work item of this chat's project. Nothing changes until the person applies it.",
     input: ProposeRenameInput,
     output: ProposalOutput,
   }),
@@ -5745,7 +5750,7 @@ export const SPECS_MCP_TOOLS = {
     chatOnly: true,
     title: 'Propose a move',
     description:
-      "Propose moving, in this chat's project, a work item under another work item, a feature document under another feature (at most 5 levels; with before or after to place it among the features), or a knowledge file or folder into a knowledge folder; or any of them to the top level. The person confirms in a dialog before anything moves. Answers the proposal id.",
+      "Propose moving, in this chat's project, a work item under another work item, a feature document under another feature (at most 5 levels; with before or after to place it among the features), or a knowledge file or folder into a knowledge folder; or any of them to the top level. The person confirms in a dialog before anything moves.",
     input: ProposeMoveInput,
     output: ProposalOutput,
   }),
@@ -5754,7 +5759,7 @@ export const SPECS_MCP_TOOLS = {
     chatOnly: true,
     title: 'Propose a deletion',
     description:
-      "Propose deleting a spec, a product, steering or system design document, a work item, or a comment you made, in this chat's project. The person confirms in a dialog naming it before anything is deleted. Answers the proposal id.",
+      "Propose deleting a spec, a product, steering or system design document, a work item, or a comment you made, in this chat's project. The person confirms in a dialog naming it before anything is deleted.",
     input: ProposeDeleteInput,
     output: ProposalOutput,
   }),
@@ -5763,7 +5768,7 @@ export const SPECS_MCP_TOOLS = {
     chatOnly: true,
     title: 'Propose work item changes',
     description:
-      "Propose changes of several work items of this chat's project at once, each with its reason: a phase for each (never earlier than the phase of an item it waits for), or a cancel, or a merge of a duplicate into the item it duplicates (canceled as its duplicate; never a deletion). Nothing changes until the person presses Apply changes under your answer; then all of them change, or none. Answers the proposal id.",
+      "Propose changes of several work items of this chat's project at once, each with its reason: a phase for each (never earlier than the phase of an item it waits for), or a cancel, or a merge of a duplicate into the item it duplicates (canceled as its duplicate; never a deletion). Nothing changes until the person presses Apply changes under your answer; then all of them change, or none.",
     input: ProposeWorkItemChangesInput,
     output: ProposalOutput,
   }),
@@ -5781,7 +5786,7 @@ export const SPECS_MCP_TOOLS = {
     chatOnly: true,
     title: 'Propose an API contract',
     description:
-      "Propose an API contract (OpenAPI or AsyncAPI) for a spec of this chat's project: one you draft from its requirements, or a file of a connected repository (call once without requirements to get its routes, then again with those of each). Every route names the acceptance criteria it is for. Errors are answered by line. Nothing is added until the person presses Create under your answer. To change a contract the spec has, use suggest_spec_change instead. Answers the proposal id.",
+      "Propose an API contract (OpenAPI or AsyncAPI) for a spec of this chat's project: one you draft from its requirements, or a file of a connected repository (call once without requirements to get its routes, then again with those of each). Every route names the acceptance criteria it is for. Errors are answered by line. Nothing is added until the person presses Create under your answer. To change a contract the spec has, use suggest_spec_change instead.",
     input: ProposeContractInput,
     output: ProposeContractOutput,
   }),

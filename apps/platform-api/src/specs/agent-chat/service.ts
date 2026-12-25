@@ -1389,6 +1389,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
               {
                 title: item.title,
                 ...(proposal.specId ? { specId: proposal.specId } : {}),
+                // the line of tasks.md names them, so the plan's check counts them as covered
+                ...(proposal.specId && item.criteria?.length ? { requirementIds: item.criteria } : {}),
                 ...(item.type ? { type: item.type } : {}),
                 ...(item.status ? { status: item.status } : {}),
                 ...(item.status === 'blocked' && item.blockedReason ? { blockedReason: item.blockedReason } : {}),

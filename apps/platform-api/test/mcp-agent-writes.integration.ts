@@ -2390,6 +2390,33 @@ describe('WI-1: propose_work_items with a source, and the duplicate rule', () =>
     expect(await shapes()).toEqual(before)
   })
 
+  test("the criteria an item meets are the spec's own ids, each once; an id it does not have, or criteria without a spec, propose nothing", async () => {
+    const turn = await turnOf(f.people.editor)
+    const lock = '# Requirements\n\n## Requirement 1: Lock\n\n### Acceptance Criteria\n\n1. WHEN a password is wrong five times THE SYSTEM SHALL lock the account\n2. WHEN an account is locked THE SYSTEM SHALL email its owner\n'
+    const made = await f.inA((tx) => createSpec(tx, f.ctx, f.people.owner, f.project.id, { name: `Locks ${Date.now().toString(36)}`, type: 'feature', markdown: { requirements: lock } }), f.people.owner.userId)
+    const { slug, id: specId } = made.spec
+    const source = made.documents.find((d) => d.kind === 'design')!.id
+    await withTurn(turn, async (c) => {
+      const refusals: Array<[Record<string, unknown>, string]> = [
+        [{ source, items: [{ title: 'Lock', criteria: ['1.1'] }, { title: 'Email', criteria: ['1.2', '1.3', 'Requirement 1'] }] }, `1.3 (items[1].criteria), Requirement 1 (items[1].criteria) are not criteria of the spec ${slug} (its criteria are 1.1, 1.2). Correct them and call again: nothing was made.`],
+        [{ items: [{ title: 'Plain' }, { title: 'Lock', criteria: ['1.1'] }] }, 'items[1].criteria: an item of the backlog has no spec whose criteria it could meet. Name the spec, or leave the criteria out.'],
+      ]
+      for (const [args, says] of refusals) {
+        const res = await call(c, 'propose_work_items', { ...args, summary: 's' })
+        expect([codeOf(res), messageOf(res)]).toEqual(['invalid_input', says])
+      }
+      expect(await proposalsOf(turn.messageId)).toEqual([])
+      const items = [{ title: 'Lock the account', criteria: [`${slug}:1.1`, '1.1', '1.2'] }, { title: 'Set the service up' }, { title: 'Write the guide', criteria: [] }]
+      expect((await call(c, 'propose_work_items', { source, items, summary: 'From the design' })).isError).toBeUndefined()
+      // the same without a source, with the spec named
+      expect((await call(c, 'propose_work_items', { spec: slug, items: [{ title: 'Email the owner', criteria: ['1.2'] }], summary: 'By hand' })).isError).toBeUndefined()
+    })
+    expect((await proposalsOf(turn.messageId)).map((p) => [(p as { specId: string }).specId, (p as { items: unknown }).items])).toEqual([
+      [specId, [{ title: 'Lock the account', criteria: ['1.1', '1.2'] }, { title: 'Set the service up' }, { title: 'Write the guide' }]],
+      [specId, [{ title: 'Email the owner', criteria: ['1.2'] }]],
+    ])
+  })
+
   test('a source that is not a design, of another project or organisation, deleted or unknown, or the design of another spec, is refused', async () => {
     const turn = await turnOf(f.people.editor)
     const requirements = f.documents.find((d) => d.kind === 'requirements')!.id

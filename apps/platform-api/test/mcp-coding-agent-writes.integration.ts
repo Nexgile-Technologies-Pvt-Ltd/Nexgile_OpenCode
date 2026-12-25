@@ -24,7 +24,7 @@ import { createNote, createUploads } from '../src/knowledge/files.ts'
 import { SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
 import { startCollab, type CollabService } from '../src/specs/collab/index.ts'
 import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
-import { createProject, putMember } from '../src/specs/store.ts'
+import { createProject, createSpec, putMember } from '../src/specs/store.ts'
 import { eventJson, findItem, listEvents, readItem, type WorkItemRow } from '../src/specs/work-items/records.ts'
 import { createWorkItem } from '../src/specs/work-items/service.ts'
 import { createWorkItemsFixture, type WorkItemsFixture } from '../src/specs/work-items/__tests__/fixtures.ts'
@@ -208,6 +208,21 @@ describe('create_work_item', () => {
       expect((await itemNow(res.structuredContent.item.key)).specId).toBe(f.spec.id)
       const before = await written()
       expect(codeOf(await call(c, 'create_work_item', { project: f.project.key, spec: 'no-such-spec', title: 'Lost' }))).toBe('not_found')
+      expect(await written()).toEqual(before)
+    })
+  })
+
+  test("the criteria of the spec that the item meets are kept on it; an id the spec does not have, or criteria without a spec, make nothing", async () => {
+    const requirements = '# Requirements\n\n## Requirement 1: Links\n\n### Acceptance Criteria\n\n1. WHEN a link is an hour old THE SYSTEM SHALL refuse it\n'
+    const made = await f.inA((tx) => createSpec(tx, f.ctx, f.people.owner, f.project.id, { name: `Links ${Date.now().toString(36)}`, type: 'feature', markdown: { requirements } }), f.people.owner.userId)
+    await as(f.people.editor, CLIENTS.items, async (c) => {
+      const res = ok(await call(c, 'create_work_item', { project: f.project.key, spec: made.spec.slug, title: 'Refuse old links', criteria: ['1.1', `${made.spec.slug}:1.1`] }))
+      expect((await itemNow(res.structuredContent.item.key)).requirementIds).toEqual(['1.1'])
+      const before = await written()
+      const unknown = await call(c, 'create_work_item', { project: f.project.key, spec: made.spec.slug, title: 'Lost', criteria: ['9.9'] })
+      expect([codeOf(unknown), unknown.content[0]?.text]).toEqual(['invalid_input', expect.stringContaining(`9.9 (criteria) is not a criterion of the spec ${made.spec.slug} (its criteria are 1.1)`)])
+      const backlog = await call(c, 'create_work_item', { project: f.project.key, title: 'Lost', criteria: ['1.1'] })
+      expect([codeOf(backlog), backlog.content[0]?.text]).toEqual(['invalid_input', expect.stringContaining('an item of the backlog has no spec')])
       expect(await written()).toEqual(before)
     })
   })

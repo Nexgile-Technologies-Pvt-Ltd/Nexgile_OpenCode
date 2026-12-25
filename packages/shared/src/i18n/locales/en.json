@@ -8183,6 +8183,7 @@
   "specs.agent.chat.proposal.itemChangesNoteRestore": "A canceled item can be restored.",
   "specs.agent.chat.proposal.itemChanges_one": "Changes 1 work item",
   "specs.agent.chat.proposal.itemChanges_other": "Changes {{count}} work items",
+  "specs.agent.chat.proposal.itemCriteria": "Meets the acceptance criteria",
   "specs.agent.chat.proposal.itemLink": "Links to",
   "specs.agent.chat.proposal.itemOutOfScope": "Out of scope",
   "specs.agent.chat.proposal.itemPurpose": "Purpose",
