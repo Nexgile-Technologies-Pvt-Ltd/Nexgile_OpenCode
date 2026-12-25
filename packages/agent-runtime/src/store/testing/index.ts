@@ -1,4 +1,5 @@
 /** A database of the Runtime for one test file, on the server of TEST_DATABASE_URL, and a small company in it. */
+import { SQL } from 'bun'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,8 +15,38 @@ export interface TestStore {
   drop(): Promise<void>
 }
 
-/** Areas `finance` and `sales`, without anything in them. Work that asks for a second connection while it holds one fails, and `drop` fails then too: the code around it may have taken the failure for another one. */
-export async function createTestStore(options: Partial<Omit<OpenStoreOptions, 'url'>> = {}): Promise<TestStore> {
+/**
+ * How often PostgreSQL has ended a transaction of this database because two of them waited for each other. Ask when the programs of the test
+ * have closed their connections: each hands in its number at its end.
+ */
+export async function countDeadlocks(ownerUrl: string): Promise<number> {
+  const sql = new SQL(ownerUrl, { max: 1 })
+  try {
+    for (let look = 0; look < 30; look++) {
+      const [{ open }] = (await sql`select count(*)::int as open from pg_stat_activity where datname = current_database() and backend_type = 'client backend' and pid <> pg_backend_pid()`) as [{ open: number }]
+      if (open === 0) break
+      await Bun.sleep(10)
+    }
+    const [{ deadlocks }] = (await sql`select deadlocks::int as deadlocks from pg_stat_database where datname = current_database()`) as [{ deadlocks: number }]
+    return deadlocks
+  } finally {
+    await sql.close().catch(() => {})
+  }
+}
+
+/** Why a test fails at its end although nothing was wrong in it. Null: no two transactions waited for each other. */
+export async function deadlockProblem(ownerUrl: string): Promise<string | null> {
+  const count = await countDeadlocks(ownerUrl)
+  if (count === 0) return null
+  return `${count === 1 ? 'Once' : `${count} times`}, two transactions waited for each other, and PostgreSQL ended one. Its log says "deadlock detected" with both statements. The order of the rows is in docs/agents/database.md.`
+}
+
+/**
+ * Areas `finance` and `sales`, without anything in them. Work that asks for a second connection while it holds one fails, and `drop` fails then
+ * too: the code around it may have taken the failure for another one. It fails for the same reason when two transactions waited for each
+ * other, unless the test `mayDeadlock`.
+ */
+export async function createTestStore({ mayDeadlock = false, ...options }: Partial<Omit<OpenStoreOptions, 'url'>> & { mayDeadlock?: boolean } = {}): Promise<TestStore> {
   // an empty database: the migrations of @nexgile/db are platform-api's
   const database = await createTestDatabase({ migrate: false, report: false })
   const folder = await mkdtemp(join(tmpdir(), 'nexgile-agents-'))
@@ -35,8 +66,10 @@ export async function createTestStore(options: Partial<Omit<OpenStoreOptions, 'u
       folder,
       async drop() {
         await store.close()
+        const deadlock = mayDeadlock ? null : await deadlockProblem(database.url)
         await database.drop()
         await rm(folder, { recursive: true, force: true })
+        if (deadlock) throw new Error(deadlock)
         if (inside.size > 0) throw new Error([...inside].join('\n'))
       },
     }

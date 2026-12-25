@@ -63,6 +63,9 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
   const sql = sqlOf(tx)
   const before = one(await sql<{ was: boolean }>`select data_key_destroyed_at is not null as was from cases where area_id = ${tx.area} and id = ${caseId}`)
   if (!before) return null
+  // the actions before their runs, as in the ledger: something can still be found out about one of them after the end of its run
+  await sql`
+    select id from action_attempts where area_id = ${tx.area} and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId})) order by id for update`
   const [row] = await sql<{ runs: string | null }>`select to_json(forget_case(${caseId}))::text as runs`
   // what went to a worker and came back from it stays there for an hour
   if (row!.runs !== null) await sql`delete from worker_calls where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${row!.runs}::text::jsonb))`

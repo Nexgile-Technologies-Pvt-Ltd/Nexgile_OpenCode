@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { testKey } from '@nexgile/agent-runtime/releases/testing'
+import { deadlockProblem } from '@nexgile/agent-runtime/store/testing'
 import { createTestDatabase } from '@nexgile/db/src/testing.ts'
 import { jsonLog, type Log } from '../log.ts'
 import { CALL_INSIDE, startProgram, type Program, type ProgramOptions } from '../program.ts'
@@ -80,6 +81,7 @@ export async function createInstallation(change: (text: string) => string = (tex
       await Promise.all(programs.map((program) => program.stop()))
       await owner.unsafe(`drop owned by ${login}`)
       await owner.close()
+      const deadlock = await deadlockProblem(database.url)
       await database.drop()
       const server = new SQL(process.env.TEST_DATABASE_URL!, { max: 1 })
       await server.unsafe(`drop role if exists ${login}`)
@@ -87,6 +89,7 @@ export async function createInstallation(change: (text: string) => string = (tex
       await rm(folder, { recursive: true, force: true })
       // as `createTestStore` does it: the program may have taken the failure for another one
       const inside = lines.filter(({ event }) => event === CALL_INSIDE)
+      if (deadlock) throw new Error(deadlock)
       if (inside.length > 0) throw new Error(`The program asked for a second connection to the database while it held one: ${JSON.stringify(inside[0])}`)
     },
   }

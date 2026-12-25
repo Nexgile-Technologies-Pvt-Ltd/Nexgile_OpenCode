@@ -81,8 +81,9 @@ export async function giveRole(tx: AreaTx, input: { personId: string; role: stri
  */
 export async function takeRole(tx: AreaTx, input: { personId: string; role: string }): Promise<'taken' | 'not_there' | 'last'> {
   const sql = sqlOf(tx)
+  // for every role: `takeEveryRole` holds the area too before it takes them, and each writes into the record of the area at the end
+  await sql`select id from areas where id = ${tx.area} for no key update`
   if (input.role === 'administrator') {
-    await sql`select id from areas where id = ${tx.area} for no key update`
     const left = await sql`
       select 1 from area_roles r join people p on p.id = r.person_id
       where r.area_id = ${tx.area} and r.role = 'administrator' and p.deactivated_at is null and not (r.person_id = ${input.personId} and r.source = 'hand') limit 1`

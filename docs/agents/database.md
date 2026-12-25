@@ -197,6 +197,18 @@ On 25 December 2026, on a virtual machine with 4 processors, PostgreSQL 16.16 on
 - A search in an area with 100,000 runs, by `run-search.integration.ts`: 1 to 3 milliseconds for the key of a case, what a run is about, or a receipt, and as fast for a beginning that every key has. The indexes `cases_search_idx` and `runs_subject_idx` work only with `^@` on the columns `search_key` and `search_subject`: under row-level security PostgreSQL does not use an index for `like` or for `lower(key)`.
 - An area after five years, with 400,000 runs that are over, 3,000 that wait, 4 million events, 1,000 releases and 5,000 people (7 GB, about 18 KB for each run): each page of the Console and each round of the clockwork takes as long as on the first day. A page of the list of runs or of a search, with any filter: 2 to 15 milliseconds. Costs of 30 days: 70 milliseconds. The check of one run: 80 milliseconds, because it counts the runs on all signed lists.
 
+## The order of the rows
+
+Two transactions that hold a row each, and then want the row of the other one, wait for each other. PostgreSQL ends one of them after a second. Nothing is written twice or lost: a step of a run is done again, and a person hears "Try again in a moment". So that it does not come to this, every transaction takes its rows in this order:
+
+1. The action (`action_attempts`), the approval or the question. Several of them by their ids.
+2. The run (`runs`), and then what belongs to it: its steps, its waits, its events.
+3. The case (`cases`). A start is the exception: it takes the case first, and its run is new, so nobody else has it.
+4. The counters of limits (`limit_counters`), by their ids. Everybody who uses the limit waits for this row, so nothing comes after it but the end of the transaction.
+5. The area (`areas`), because each event of its record changes this row. Who has to decide alone about the people or the releases of an area takes it first instead, before every other row.
+
+On 25 December 2026 we compared this with what the program does: PostgreSQL wrote down all statements of the integration tests, and a script took from them which rows each kind of transaction holds, one after the other.
+
 ## For developers
 
 - A new table or column is a new file in `packages/agent-runtime/migrations`. An applied file never changes. It only adds: no column goes away, gets another type or has to be filled by a program that does not know it, and an index on a table that is there is made `concurrently` ([migration-rules.ts](../../packages/db/src/migration-rules.ts)). A new table has `area_id` first in its key, row-level security with the policy `one_area`, and grants for `nexgile_agents` in the same file. `schema.integration.ts` says what is missing.
@@ -204,6 +216,7 @@ On 25 December 2026, on a virtual machine with 4 processors, PostgreSQL 16.16 on
 - A new function of the store gets a line in `areas.integration.ts`, where it is called with the ids of another area. The last test of that file calls it again in an area with 20,000 runs, and fails when it reads a whole table. What helps: a list in `= any(array(…))` in place of a query in an `in`, two queries with `union all` in place of an `or`, and an index. A function that has to read many rows, because it counts them or an operator asks once, is named in `READS_MANY` with the reason.
 - What looks for a few rows among all of an area, such as the runs that failed or the notices of the last minutes, gets a line in `years.integration.ts`: there, 40,000 runs are over and a few are not. PostgreSQL does not know how few rows an index with a condition has. It takes a third of the table for a condition such as `ended_at > created_at`, and goes through all of it. What helps: ask for the ids alone first, and write a condition into the statement only when it is asked, in the words of the index.
 - No index of `runs` names a column that each event changes, such as `event_count`, neither as a column nor in its condition. PostgreSQL writes no index anew as long as no column of any index changes, and each event writes its run. One index with such a condition made each event write all fourteen. `to_list` says the same and changes seldom, and `runs-to-list.integration.ts` counts it.
+- A transaction takes the rows that others need too in the order of the next section. `createTestStore` counts how often PostgreSQL ended a transaction because two waited for each other, and its `drop` fails when that happened.
 - `createTestStore` of `@nexgile/agent-runtime/store/testing` makes a database for one test file with the areas `finance` and `sales`.
 
 ```sh
