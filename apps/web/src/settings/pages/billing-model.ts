@@ -142,6 +142,15 @@ export function billingSettled(view: Pick<BillingViewData, 'status' | 'plan' | '
 /** The subscription was cancelled: its period ends and is not renewed, whether the provider says `canceled` at once or at the end. */
 export const billingEnds = (view: Pick<BillingViewData, 'status' | 'cancelAtPeriodEnd'>): boolean => view.cancelAtPeriodEnd || view.status === 'canceled'
 
+/** After a failed payment: until when the plan stays, or since when it is gone. */
+export function pastDueWords(view: Pick<BillingViewData, 'graceEndsAt'>, now: number): { key: string; on: string | null } {
+  if (!view.graceEndsAt) return { key: 'web.settings.billing.pastDue', on: null }
+  return { key: Date.parse(view.graceEndsAt) > now ? 'web.settings.billing.pastDueUntil' : 'web.settings.billing.pastDueEnded', on: view.graceEndsAt }
+}
+
+/** A plan that can be bought: another one, or the one that was cancelled, to go on with it. */
+export const mayChoosePlan = (plan: { purchasable: boolean; current: boolean }, view: Pick<BillingViewData, 'status'>): boolean => plan.purchasable && (!plan.current || view.status === 'canceled')
+
 export const BILLING_POLL_EVERY_MS = 2000
 export const BILLING_POLL_MAX_MS = 30_000
 

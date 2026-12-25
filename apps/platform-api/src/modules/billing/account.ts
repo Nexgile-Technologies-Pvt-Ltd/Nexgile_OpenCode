@@ -20,7 +20,7 @@ import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import { billingFeatureOf, effectiveLimits } from '../usage/limits.ts'
 import { deploymentDefaults } from '../usage/index.ts'
 import type { QuotaService } from '../usage/quotas.ts'
-import { listSubscriptions } from './apply.ts'
+import { graceEndsAt, listSubscriptions } from './apply.ts'
 import { BillingUnavailableError } from './provider.ts'
 import type { BillingServices } from './service.ts'
 
@@ -102,6 +102,7 @@ export async function billingView(tx: OrgTx, deps: AccountDeps, userId: string):
     plan: { id: plan.planId, name: plan.planName },
     currentPeriodEnd: sub ? sub.currentPeriodEnd.toISOString() : null,
     cancelAtPeriodEnd: sub?.cancelAtPeriodEnd ?? false,
+    graceEndsAt: sub?.status === 'past_due' && sub.pastDueSince ? graceEndsAt(sub.pastDueSince, deps.config.billing.graceDays).toISOString() : null,
     billingEmail: customer?.billing_email ?? (await callerEmail(tx, userId)),
     allowedRedirectOrigins: [...deps.config.billing.allowedOrigins],
   }

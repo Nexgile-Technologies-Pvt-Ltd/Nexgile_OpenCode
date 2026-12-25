@@ -16,6 +16,8 @@ import {
   BILLING_STATUS_KEYS,
   checkoutKey,
   checkoutReturnOf,
+  mayChoosePlan,
+  pastDueWords,
   pollBilling,
   readBillingLeave,
   rememberBillingLeave,
@@ -153,6 +155,23 @@ describe('the return from the provider', () => {
     expect(billingEnds(view({ status: 'past_due' }))).toBe(false)
   })
 
+  test('after a failed payment the page says until when the plan stays, and afterwards since when it is gone', () => {
+    const now = Date.parse('2027-01-02T10:00:00Z')
+    const until = pastDueWords(view({ status: 'past_due', graceEndsAt: '2027-01-05T10:00:00.000Z' }), now)
+    expect([words[until.key], until.on]).toEqual(['The last payment failed. Update the payment method by {{date}} to keep this plan.', '2027-01-05T10:00:00.000Z'])
+    const gone = pastDueWords(view({ status: 'past_due', graceEndsAt: '2027-01-01T10:00:00.000Z' }), now)
+    expect(words[gone.key]).toBe('The last payment failed, and the paid plan ended on {{date}}. Update the payment method to get it back.')
+    expect(words[pastDueWords(view({ status: 'past_due' }), now).key]).toBe('The last payment failed. Update the payment method to keep this plan.')
+  })
+
+  test('the plan of a cancelled subscription can be bought again before it ends; the current one of a running one cannot', () => {
+    const team = { purchasable: true, current: true }
+    expect(mayChoosePlan(team, view({ status: 'canceled' }))).toBe(true)
+    expect(mayChoosePlan(team, view({ status: 'active' }))).toBe(false)
+    expect(mayChoosePlan({ purchasable: true, current: false }, view({ status: 'active' }))).toBe(true)
+    expect(mayChoosePlan({ purchasable: false, current: false }, view({ status: 'canceled' }))).toBe(false)
+  })
+
   test('C4: every 2 s; stops at the change; gives up after 30 s with no endless loop', async () => {
     let clock = 0
     const sleeps: number[] = []
@@ -211,6 +230,7 @@ function view(over: Partial<BillingViewData>): BillingViewData {
     plan: { id: 'default', name: 'Default' },
     currentPeriodEnd: null,
     cancelAtPeriodEnd: false,
+    graceEndsAt: null,
     billingEmail: 'owner@acme.test',
     allowedRedirectOrigins: ['http://localhost:5180'],
     ...over,

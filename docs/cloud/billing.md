@@ -64,7 +64,7 @@ organisation's member 404. The routes take a session only (no API token), the un
 
 | Route | Answer |
 | --- | --- |
-| `GET /api/v1/orgs/:orgId/billing` (`billing.get`) | `{ provider, enabled, status, plan: { id, name }, currentPeriodEnd, cancelAtPeriodEnd, billingEmail, allowedRedirectOrigins }`; `status` is the newest subscription's, null before any |
+| `GET /api/v1/orgs/:orgId/billing` (`billing.get`) | `{ provider, enabled, status, plan: { id, name }, currentPeriodEnd, cancelAtPeriodEnd, graceEndsAt, billingEmail, allowedRedirectOrigins }`; `status` is the newest subscription's, null before any; `graceEndsAt` is when the plan of a `past_due` one goes, else null |
 | `GET …/billing/plans` (`billing.plans.list`) | `{ items: [{ id, name, limits, displayPrice, purchasable, current }] }` for every plan that is not archived, `default` first; `purchasable` when the plan has a `priceRef` and billing is on |
 | `POST …/billing/checkout` (`billing.checkout`) `{ planId }` | `{ url }` of the provider's checkout; `Idempotency-Key` supported (the same key gives the same `url`) |
 | `POST …/billing/portal` (`billing.portal`) | `{ url }` of the provider's portal |

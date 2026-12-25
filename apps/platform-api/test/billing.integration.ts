@@ -264,6 +264,8 @@ describe('checkout and the fake pages', () => {
     expect([failed.status, failed.location]).toEqual([302, `${ORIGIN}/o/${s.org.slug}/settings/billing`])
     const pd = await until(() => call(s, s.owner, 'GET', billingPath(s)), (a) => a.body.status === 'past_due')
     expect(pd.value.body.status).toBe('past_due')
+    // the page says until when the plan stays: 7 days from the failed payment
+    expect(Math.round((Date.parse(pd.value.body.graceEndsAt as string) - Date.now()) / 86_400_000)).toBe(7)
     expect((await planOf(s))?.plan_id).toBe('team-test')
     const mail = await until(
       async () => (await w.t.admin`select to_address from email_outbox where org_id = ${s.org.id} and template = 'billing.payment_failed'`) as Array<{ to_address: string }>,

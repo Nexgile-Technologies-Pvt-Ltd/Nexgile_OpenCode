@@ -46,6 +46,8 @@ export const BillingView = z.strictObject({
   plan: z.strictObject({ id: z.string().max(40), name: z.string().max(200) }),
   currentPeriodEnd: Timestamp.nullable(),
   cancelAtPeriodEnd: z.boolean(),
+  /** A payment failed: until when the plan stays without one (past, once the organisation went back to the default plan); else null. */
+  graceEndsAt: Timestamp.nullable(),
   /** Where invoices go: the customer's address, else the caller's (an owner's) address; null when neither is known. */
   billingEmail: z.string().max(254).nullable(),
   /** The provider's checkout and portal origins (PLATFORM_BILLING_ALLOWED_ORIGINS): where a returned `url` may lead. */

@@ -239,7 +239,7 @@ test('Billing as the owner: plans, plan_not_purchasable, checkout cancelled and 
   await expect(page).toHaveURL(/\/api\/v1\/dev\/billing\/fake-portal\?session=/)
   await page.getByRole('button', { name: 'Payment failed', exact: true }).click()
   await expect(page).toHaveURL(`${stack.web}${billingPage(org)}`)
-  await expect(page.locator('[data-billing-past-due]')).toContainText(en('web.settings.billing.pastDue'), { timeout: 30_000 })
+  await expect(page.locator('[data-billing-past-due]')).toContainText(/^The last payment failed\. Update the payment method by .+ \d{4} to keep this plan\./, { timeout: 30_000 })
   view = await client.call('billing.get', { params: { orgId: org.id } })
   expect(view.status).toBe('past_due')
   await expect(page.locator('[data-billing-status="past_due"]')).toHaveText(en('web.settings.billing.status.pastDue'))

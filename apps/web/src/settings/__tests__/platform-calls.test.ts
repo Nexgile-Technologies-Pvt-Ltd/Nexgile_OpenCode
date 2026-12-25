@@ -297,6 +297,7 @@ describe('WEB-18: usage, billing, audit log, activity', () => {
     plan: { id: 'default', name: 'Default' },
     currentPeriodEnd: null,
     cancelAtPeriodEnd: false,
+    graceEndsAt: null,
     billingEmail: 'owner@acme.test',
     allowedRedirectOrigins: ['http://localhost:5180'],
   }

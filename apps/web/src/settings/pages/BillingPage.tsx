@@ -40,6 +40,8 @@ import {
   checkoutKey,
   checkoutReturnOf,
   forgetBillingLeave,
+  mayChoosePlan,
+  pastDueWords,
   pollBilling,
   readBillingLeave,
   rememberBillingLeave,
@@ -115,6 +117,7 @@ export default function BillingPage() {
 
   const view = billing.state.status === 'ready' ? billing.state.data : null
   const disabled = (view && !view.enabled) || problem?.disabled === true
+  const overdue = pastDueWords(view ?? { graceEndsAt: null }, Date.now())
 
   async function go(kind: 'portal' | 'checkout', planId?: string) {
     if (busy || !view) return
@@ -173,14 +176,14 @@ export default function BillingPage() {
             )}
             {view.status === 'past_due' && !disabled && (
               <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive" data-billing-past-due="">
-                <span className="flex-1">{t('web.settings.billing.pastDue')}</span>
+                <span className="flex-1">{t(overdue.key, { date: (overdue.on && formatDate(overdue.on, locale)) ?? '' })}</span>
                 <SecondaryButton onClick={() => void go('portal')} aria-disabled={busy !== null}>{t('web.settings.billing.updatePayment')}</SecondaryButton>
               </div>
             )}
             <dl className="grid gap-3 text-label-sm sm:grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]" data-billing-view="">
               <Row label={t('web.settings.billing.plan')}><span data-billing-plan={view.plan.id}>{view.plan.name}</span></Row>
               <Row label={t('web.settings.billing.statusLabel')}><span className={`inline-flex rounded-full px-2.5 py-1 text-caption font-medium ${view.status === 'past_due' ? 'bg-destructive-tint text-destructive' : view.status === 'active' ? 'bg-success-tint text-success' : 'bg-fill-selected text-secondary'}`} data-billing-status={view.status ?? 'none'}>{t(billingStatusKey(view.status))}</span></Row>
-              {view.currentPeriodEnd && (
+              {view.currentPeriodEnd && view.status !== 'past_due' && (
                 <Row label={t(billingEnds(view) ? 'web.settings.billing.endsOn' : 'web.settings.billing.renewsOn')}>{formatDate(view.currentPeriodEnd, locale) ?? ''}</Row>
               )}
               <Row label={t('web.settings.billing.provider')}><span data-billing-provider={view.provider}>{view.provider}</span></Row>
@@ -196,7 +199,7 @@ export default function BillingPage() {
             {plans.state.status === 'ready' && (
               <ul className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))]" data-billing-plans="">
                 {plans.state.data.items.map(plan => (
-                  <PlanCard key={plan.id} plan={plan} locale={locale} canBuy={!disabled && plan.purchasable && !plan.current && !hidden.has(plan.id)} busy={busy} onChoose={() => void go('checkout', plan.id)} />
+                  <PlanCard key={plan.id} plan={plan} locale={locale} canBuy={!disabled && mayChoosePlan(plan, view) && !hidden.has(plan.id)} busy={busy} onChoose={() => void go('checkout', plan.id)} />
                 ))}
               </ul>
             )}

@@ -32590,6 +32590,8 @@
   "web.settings.billing.noPrice": "Contact Nexgile for pricing",
   "web.settings.billing.opening": "Opening…",
   "web.settings.billing.pastDue": "The last payment failed. Update the payment method to keep this plan.",
+  "web.settings.billing.pastDueEnded": "The last payment failed, and the paid plan ended on {{date}}. Update the payment method to get it back.",
+  "web.settings.billing.pastDueUntil": "The last payment failed. Update the payment method by {{date}} to keep this plan.",
   "web.settings.billing.plan": "Plan",
   "web.settings.billing.planNotPurchasable": "This plan cannot be bought here. Contact Nexgile to change to it.",
   "web.settings.billing.pricePerMonth": "{{price}} a month",
