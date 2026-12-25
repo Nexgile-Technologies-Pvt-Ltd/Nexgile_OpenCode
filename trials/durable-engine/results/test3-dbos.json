@@ -1,0 +1,5 @@
+{"machine":"4 x Intel(R) Xeon(R) Processor @ 2.10GHz, 16 GB, linux x64, Bun 1.4.5, Node.js v22.24.0"}
+{"test":3,"engine":"dbos","way":"computed version, no care","runs":100,"after":{"open":100},"statusOfOne":"PENDING","newRun":"the new steps","afterTheCodeWasRepaired":{"finished with the old steps":100}}
+{"test":3,"engine":"dbos","way":"naive: one version, no care","runs":100,"after":{"failed: During execution of workflow RUN step 1, function s2 was recorded when s1b was expected. Check that your workflow is deterministic.":100},"statusOfOne":"ERROR","newRun":"the new steps","afterTheCodeWasRepaired":{"failed: During execution of workflow RUN step 1, function s2 was recorded when s1b was expected. Check that your workflow is deterministic.":100}}
+{"test":3,"engine":"dbos","way":"the switch of the engine (patch)","runs":100,"after":{"finished with the old steps":100},"statusOfOne":"SUCCESS","newRun":"the new steps"}
+{"test":3,"engine":"dbos","way":"the version in the name of the program","runs":100,"after":{"finished with the old steps":100},"statusOfOne":"SUCCESS","newRun":"the new steps"}

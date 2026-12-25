@@ -1,0 +1,4 @@
+{"machine":"4 x Intel(R) Xeon(R) Processor @ 2.10GHz, 16 GB, linux x64, Bun 1.4.5, Node.js v22.24.0"}
+{"test":3,"engine":"temporal","way":"naive: one version, no care","runs":100,"after":{"open":100},"statusOfOne":"RUNNING","newRun":"the new steps","afterTheCodeWasRepaired":{"finished with the old steps":100}}
+{"test":3,"engine":"temporal","way":"the switch of the engine (patch)","runs":100,"after":{"finished with the old steps":100},"statusOfOne":"COMPLETED","newRun":"the new steps"}
+{"test":3,"engine":"temporal","way":"the version in the name of the program","runs":100,"after":{"finished with the old steps":100},"statusOfOne":"COMPLETED","newRun":"the new steps"}

@@ -1,0 +1,9 @@
+way out from the network: closed (ENETUNREACH)
+temporal-server Up 5 seconds
+temporal ready after 715 ms
+temporal ["deadline","signal"] {"runs":2,"notFinished":0,"steps":22,"executions":22,"stoppedWhileRunning":0,"resultLost":0,"finishedStepRanAgain":0,"atTheSameTime":0,"wrongResult":0} v8.promiseHooks.createHook is not available; stack trace collection will be disabled.
+ready w1 v1
+
+questions for names, as the name server saw them:
+      1 question: temporal-server
+packets: {"packetsTo": {"inside the network": 14925}, "dnsQuestions": {"temporal-server": 2}}

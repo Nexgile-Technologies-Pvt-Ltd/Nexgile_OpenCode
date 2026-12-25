@@ -1,0 +1,15 @@
+{
+  "name": "durable-engine-trial",
+  "private": true,
+  "type": "module",
+  "description": "AFD-3 (#1355): the trial of two durable engines. This folder stays on its branch and never goes to main.",
+  "dependencies": {
+    "@dbos-inc/dbos-sdk": "5.9.0",
+    "@temporalio/activity": "1.28.0",
+    "@temporalio/client": "1.28.0",
+    "@temporalio/worker": "1.28.0",
+    "@temporalio/workflow": "1.28.0",
+    "@temporalio/common": "1.28.0",
+    "pg": "8.20.0"
+  }
+}

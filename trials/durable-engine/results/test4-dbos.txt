@@ -1,0 +1,6 @@
+way out from the network: closed (ENETUNREACH)
+dbos ready after 649 ms
+dbos ["deadline","signal"] {"runs":2,"notFinished":0,"steps":22,"executions":22,"stoppedWhileRunning":0,"resultLost":0,"finishedStepRanAgain":0,"atTheSameTime":0,"wrongResult":0} ready w1 v1
+
+questions for names, as the name server saw them:
+packets: {"packetsTo": {"inside the network": 3546}, "dnsQuestions": {}}
