@@ -1,0 +1,111 @@
+# The right map of the company (ONT-8, #1394), written by hand before any program or model has drafted one: the time of the commit shows it.
+#
+# It has two halves. The 20 tables of the warehouse and their links are in infra/dev/fake-business/stockly.ts, written by another developer for
+# AFD-5 #1357. This file has the 20 tables of the returns desk (returns-desk.sql) and the finance system (finance.yaml). The rules of the two
+# procedures are in returns-procedure.yaml and supplier-claims.yaml. packages/agent-runtime/src/ontology-checks/__tests__/company.integration.ts
+# measures every link and every key of it in a real PostgreSQL.
+#
+# A place is a table with its schema, or finance:<name in the OpenAPI file>.
+
+# Each thing with its key. Several lists: each of them is a right key.
+objects:
+  - { at: service.segments, is: Group of customers, keys: [[code]] }
+  - { at: service.customers, is: Customer, keys: [[cust_no], [email]] }
+  - { at: service.customer_addresses, is: Address of a customer, keys: [[id]] }
+  - { at: service.reasons, is: Reason of a return, keys: [[code]] }
+  - { at: 'service."RETGRUND_ALT"', is: Reason of a return in the old system, keys: [[KZ]] }
+  - { at: service.teams, is: Team of the returns desk, keys: [[id]] }
+  - { at: service.agents, is: Person at the returns desk, keys: [[id], [login], [email]] }
+  - { at: service.requests, is: Request to send goods back, keys: [[rma]] }
+  - { at: service.request_items, is: Item of a request, keys: [[rma, pos]] }
+  - { at: service.grades, is: State of goods that came back, keys: [[grade]] }
+  - { at: service.inspections, is: Inspection of an item, keys: [[id], [rma, pos]] }
+  - { at: service.decisions, is: Decision about a request, keys: [[rma]] }
+  - { at: service.credit_notes, is: Credit note, keys: [["no"], [ledger_id]] }
+  - { at: service.replacements, is: Goods that were sent again, keys: [[id]] }
+  - { at: service.workshops, is: Workshop, keys: [[id]] }
+  - { at: service.repairs, is: Repair of an item, keys: [[id]] }
+  - { at: service.supplier_claims, is: Claim against a supplier, keys: [[claim_no]] }
+  - { at: service.claim_requests, is: Request that belongs to a claim, keys: [[claim_no, rma]] }
+  - { at: service.status_log, is: Change of the status of a request, keys: [[id]] }
+  - { at: service.attachments, is: File of a request or an inspection, keys: [[id]] }
+  - { at: finance:Customer, is: Customer in the finance system, keys: [[id]] }
+  - { at: finance:Invoice, is: Invoice, keys: [[id]] }
+  - { at: finance:CreditNote, is: Credit note in the finance system, keys: [[id]] }
+  - { at: finance:ReturnLabel, is: Label for a parcel that comes back, keys: [[id]] }
+
+# From the columns that point to the columns that are meant. found: of the rows with a value, how many find a partner. key: the database declares it.
+links:
+  - { from: service.customer_addresses (cust_no), to: service.customers (cust_no), key: true, found: 60/60 }
+  - { from: service.agents (team_id), to: service.teams (id), key: true, found: 9/9 }
+  - { from: service.requests (cust_no), to: service.customers (cust_no), key: true, found: 120/120 }
+  - { from: service.request_items (rma), to: service.requests (rma), key: true, found: 180/180 }
+  - { from: service.inspections (grade), to: service.grades (grade), key: true, found: 120/120 }
+  - { from: service.decisions (rma), to: service.requests (rma), key: true, found: 70/70 }
+  - { from: service.decisions (decided_by), to: service.agents (id), key: true, found: 70/70 }
+  - { from: service.replacements (rma), to: service.requests (rma), key: true, found: 20/20 }
+  - { from: service.repairs (workshop_id), to: service.workshops (id), key: true, found: 19/19 }
+  - { from: "service.repairs (rma, pos)", to: "service.request_items (rma, pos)", key: true, found: 19/19 }
+  - { from: service.supplier_claims (supplier_id), to: public.suppliers (id), key: true, found: 25/25 }
+  - { from: service.supplier_claims (article), to: public.products (sku), key: true, found: 25/25 }
+  - { from: service.claim_requests (claim_no), to: service.supplier_claims (claim_no), key: true, found: 30/30 }
+  - { from: service.claim_requests (rma), to: service.requests (rma), key: true, found: 30/30 }
+  # True, and the database does not say so
+  - { from: service.customers (segment), to: service.segments (code), found: 40/40 }
+  - { from: 'service."RETGRUND_ALT" (NEU)', to: service.reasons (code), found: 6/6 }
+  - { from: service.teams (lead), to: service.agents (id), found: 3/3 }
+  - { from: service.requests (shipment_ref), to: public.shipments (id), found: 116/118 }
+  - { from: service.requests (reason_code), to: service.reasons (code), found: 120/120 }
+  - { from: service.requests (opened_by), to: service.agents (id), found: 80/80 }
+  - { from: service.request_items (article), to: public.products (sku), found: 180/180 }
+  - { from: "service.inspections (rma, pos)", to: "service.request_items (rma, pos)", found: 120/120 }
+  - { from: service.inspections (inspected_by), to: public.staff (email), found: 120/120 }
+  - { from: service.decisions (second_person), to: service.agents (id), found: 14/14 }
+  - { from: service.credit_notes (rma), to: service.requests (rma), or: service.decisions (rma), found: 18/18 }
+  - { from: service.replacements (shipment_id), to: public.shipments (id), found: 20/20 }
+  - { from: service.workshops (vat), to: public.suppliers (vat_number), found: 3/3 }
+  - { from: service.supplier_claims (po_id), to: public.purchase_orders (id), found: 25/25 }
+  - { from: service.status_log (rma), to: service.requests (rma), found: 425/425 }
+  - { from: service.status_log (by_login), to: service.agents (login), found: 365/425 }
+  - { from: public.shipments (customer_no), to: service.customers (cust_no), found: 100/100 }
+  - { from: archive.shipments (customer_no), to: service.customers (cust_no), found: 20/20 }
+  # In the finance system, where nobody can count
+  - { from: finance:Invoice (customerId), to: finance:Customer (id) }
+  - { from: finance:CreditNote (invoiceId), to: finance:Invoice (id) }
+  - { from: finance:ReturnLabel (customerId), to: finance:Customer (id) }
+
+# Right as well, and nobody has to find them: they follow from others, hold for a part of the rows, or lead into the other system.
+also_links:
+  - { from: service.inspections (rma), to: service.requests (rma) }
+  - { from: service.repairs (rma), to: service.requests (rma) }
+  - { from: "service.repairs (rma, pos)", to: "service.inspections (rma, pos)" }
+  - { from: service.replacements (rma), to: service.decisions (rma) }
+  - { from: service.repairs (rma), to: service.decisions (rma) }
+  - { from: service.attachments (ref), to: service.requests (rma) }
+  - { from: service.attachments (ref), to: service.inspections (id) }
+  - { from: service.customers (cust_no), to: finance:Customer (id) }
+  - { from: service.requests (cust_no), to: finance:Customer (id) }
+  - { from: service.credit_notes (ledger_id), to: finance:CreditNote (id) }
+  - { from: public.shipments (customer_no), to: finance:Customer (id) }
+  - { from: public.shipments (invoice_no), to: finance:Invoice (id) }
+  - { from: archive.shipments (customer_no), to: finance:Customer (id) }
+  - { from: finance:CreditNote (reference), to: service.requests (rma) }
+  - { from: finance:ReturnLabel (reference), to: service.requests (rma) }
+
+# What the finance system can do. check: a read that shows afterwards whether it happened.
+operations:
+  - { call: "GET /customers/{customerId}", kind: read }
+  - { call: GET /invoices, kind: read }
+  - { call: POST /invoices/search, kind: read }
+  - { call: "GET /invoices/{invoiceId}", kind: read }
+  - { call: GET /credit-notes, kind: read }
+  - { call: "GET /credit-notes/{creditNoteId}", kind: read }
+  - { call: GET /return-labels, kind: read }
+  - { call: "GET /return-labels/{labelId}", kind: read }
+  - { call: "PUT /customers/{customerId}/block", kind: action, check: ["GET /customers/{customerId}"] }
+  - { call: POST /credit-notes, kind: action, check: [GET /credit-notes, "GET /invoices/{invoiceId}", "GET /credit-notes/{creditNoteId}"] }
+  - { call: "POST /credit-notes/{creditNoteId}/cancel", kind: action, check: ["GET /credit-notes/{creditNoteId}", GET /credit-notes] }
+  - { call: POST /return-labels, kind: action, check: [GET /return-labels, "GET /return-labels/{labelId}"] }
+  - { call: "DELETE /return-labels/{labelId}", kind: action, check: ["GET /return-labels/{labelId}", GET /return-labels] }
+# No mistake, and no use. The sign-in (POST /token) is not here: a tool for it would hand the token to a model.
+also_operations: [GET /health]

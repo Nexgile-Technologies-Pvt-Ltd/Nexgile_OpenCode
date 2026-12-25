@@ -1,0 +1,39 @@
+# The right rules of returns-procedure.md, written before any program or model has read it. The form is the one of bench/procedures (ONT-4).
+title: Returns, from the request to the decision
+language: en
+files: [returns-procedure.md]
+rules:
+  - { rule: Goods can come back for 30 days, quote: Goods can come back within 30 days after delivery., bounds: [at_most 30 days] }
+  - { rule: Key accounts have 60 days, quote: For key accounts (segment A) it is 60 days., bounds: [at_most 60 days] }
+  - { rule: No request without the number of the shipment, quote: "Without the number of the shipment, no request is opened." }
+  - { rule: Two photos of damaged goods, quote: "For goods that were damaged in transit, the customer sends at least two photos before the goods travel.", bounds: [at_least 2] }
+  - { rule: A blocked customer goes to the fraud desk, quote: A customer who is blocked in the finance system gets no request., who: fraud desk }
+  - { rule: Inspected within three working days, quote: Somebody in the warehouse inspects each item within three working days after it has arrived., bounds: [at_most 3 working_days] }
+  - { rule: As new goes back to the stock, quote: "| A | As new | Back to the stock |" }
+  - { rule: Opened and complete goes back to the stock, quote: "| B | Opened, complete | Back to the stock |" }
+  - { rule: What can be repaired goes to a workshop, quote: "| C | Can be repaired | To a workshop |" }
+  - { rule: Scrap is thrown away, quote: "| D | Scrap | Thrown away |" }
+  - { rule: A repair costs at most 60 percent of the price, quote: A repair is only ordered when it costs at most 60 percent of the price of the item., bounds: [at_most 60 percent] }
+  - { rule: The desk agent decides up to 150 euros, quote: The desk agent decides about credits of up to 150 euros., bounds: [at_most 150 EUR], who: desk agent }
+  - { rule: The team lead above 150 euros, quote: Credits of more than 150 euros need the yes of the team lead., bounds: [more 150 EUR], who: team lead }
+  - { rule: The head of service above 1000 euros, quote: "Credits of more than 1,000 euros need the yes of the head of service.", bounds: [more 1000 EUR], who: head of service }
+  - { rule: Nobody decides about their own request, quote: Nobody decides about a request that they have opened themselves. }
+  - { rule: More than three requests in six months, quote: "When a customer has more than three requests within six months, the fraud desk looks at the case before anybody decides.", bounds: [more 3], who: fraud desk }
+  - { rule: A credit when the item is not in stock, quote: "If it is not, the customer gets a credit." }
+  - { rule: Booked within five working days, quote: The credit note is booked in the finance system within five working days after the decision., bounds: [at_most 5 working_days] }
+  - { rule: Never more than the invoice, quote: A credit is never higher than the amount of the invoice. }
+contradictions:
+  - { about: up to which amount the desk decides, quotes: ["The desk agent decides about credits of up to 150 euros.", "Up to 100 euros decide on your own, above that ask your team lead."] }
+unclear:
+  - Scratches are usually no reason to refuse a return.
+not_a_rule:
+  - Please be friendly, also when a customer is not.
+also:
+  - A replacement is sent when the item is in stock.
+  - The desk sends the case to the fraud desk.
+  - Otherwise the item counts as scrap.
+  - The desk sends the customer a label for the parcel.
+  - "It names the number of the request as its reference, so that nobody books it twice."
+  - The desk opens a request and gives the customer its number.
+  - Take the number of the shipment.
+  - Look at the photos.

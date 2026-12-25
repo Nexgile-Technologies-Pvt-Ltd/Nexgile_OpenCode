@@ -1,0 +1,157 @@
+openapi: 3.1.0
+info:
+  title: Ledgerly for the returns desk
+  version: 2.4.0
+  description: The part of the finance system that the returns desk of Stockly uses. Made up for ONT-8 (#1394). No such service exists.
+servers:
+  - url: https://finance.stockly.test/v2
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Does the service answer?
+      responses: { "200": { description: It does, content: { application/json: { schema: { type: object, properties: { status: { type: string } } } } } } }
+  /token:
+    post:
+      operationId: createToken
+      summary: Sign in with a key and get a token
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { key: { type: string } }, required: [key] } } } }
+      responses: { "200": { description: The token, content: { application/json: { schema: { type: object, properties: { token: { type: string }, expiresAt: { type: string, format: date-time } } } } } } }
+  /customers/{customerId}:
+    parameters: [{ $ref: "#/components/parameters/customerId" }]
+    get:
+      operationId: getCustomer
+      summary: Get a customer
+      responses: { "200": { description: The customer, content: { application/json: { schema: { $ref: "#/components/schemas/Customer" } } } }, "404": { description: Not there } }
+  /customers/{customerId}/block:
+    parameters: [{ $ref: "#/components/parameters/customerId" }]
+    put:
+      operationId: blockCustomer
+      summary: Block a customer
+      description: A blocked customer cannot order any more. Somebody in finance has to lift it.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { reason: { type: string, maxLength: 200 } }, required: [reason] } } } }
+      responses: { "200": { description: The customer, content: { application/json: { schema: { $ref: "#/components/schemas/Customer" } } } } }
+  /invoices:
+    get:
+      operationId: listInvoices
+      summary: List the invoices of a customer
+      parameters:
+        - { name: customerId, in: query, required: true, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/InvoiceStatus" } }
+      responses: { "200": { description: A page of invoices, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/Invoice" } }, next: { type: [string, "null"] } }, required: [items] } } } } }
+  /invoices/search:
+    post:
+      operationId: searchInvoices
+      summary: Search invoices by several fields
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { text: { type: string }, from: { type: string, format: date }, until: { type: string, format: date } } } } } }
+      responses: { "200": { description: What was found, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/Invoice" } } }, required: [items] } } } } }
+  /invoices/{invoiceId}:
+    get:
+      operationId: getInvoice
+      summary: Get an invoice
+      parameters: [{ name: invoiceId, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: The invoice, content: { application/json: { schema: { $ref: "#/components/schemas/Invoice" } } } }, "404": { description: Not there } }
+  /credit-notes:
+    get:
+      operationId: listCreditNotes
+      summary: List credit notes
+      parameters:
+        - { name: invoiceId, in: query, schema: { type: string } }
+        - { name: reference, in: query, description: The reference that was sent when the credit note was booked, schema: { type: string } }
+      responses: { "200": { description: The credit notes, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/CreditNote" } } }, required: [items] } } } } }
+    post:
+      operationId: createCreditNote
+      summary: Book a credit note
+      description: The money goes back to the customer on the same day.
+      parameters: [{ name: Idempotency-Key, in: header, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                invoiceId: { type: string }
+                amount: { type: string, pattern: '^\d+\.\d{2}$', description: Amount in the currency of the invoice }
+                reason: { type: string, enum: [damaged, defect, wrong_item, not_needed, other] }
+                reference: { type: string, maxLength: 40, description: Your own number, such as the number of the request }
+              required: [invoiceId, amount, reason]
+      responses: { "201": { description: The credit note, content: { application/json: { schema: { $ref: "#/components/schemas/CreditNote" } } } }, "409": { description: The amount is higher than the invoice } }
+  /credit-notes/{creditNoteId}:
+    get:
+      operationId: getCreditNote
+      summary: Get a credit note
+      parameters: [{ name: creditNoteId, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: The credit note, content: { application/json: { schema: { $ref: "#/components/schemas/CreditNote" } } } }, "404": { description: Not there } }
+  /credit-notes/{creditNoteId}/cancel:
+    post:
+      operationId: cancelCreditNote
+      summary: Cancel a credit note
+      description: Only as long as the money has not left.
+      parameters: [{ name: creditNoteId, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: The credit note, content: { application/json: { schema: { $ref: "#/components/schemas/CreditNote" } } } }, "409": { description: The money has left } }
+  /return-labels:
+    get:
+      operationId: listReturnLabels
+      summary: List the labels for a request
+      parameters: [{ name: reference, in: query, required: true, schema: { type: string } }]
+      responses: { "200": { description: The labels, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/ReturnLabel" } } }, required: [items] } } } } }
+    post:
+      operationId: createReturnLabel
+      summary: Make a label for a parcel that comes back
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { customerId: { type: string }, reference: { type: string }, weightGrams: { type: integer, minimum: 1 } }, required: [customerId, reference] } } } }
+      responses: { "201": { description: The label, content: { application/json: { schema: { $ref: "#/components/schemas/ReturnLabel" } } } } }
+  /return-labels/{labelId}:
+    parameters: [{ name: labelId, in: path, required: true, schema: { type: string } }]
+    get:
+      operationId: getReturnLabel
+      summary: Get a label
+      responses: { "200": { description: The label, content: { application/json: { schema: { $ref: "#/components/schemas/ReturnLabel" } } } }, "404": { description: Not there } }
+    delete:
+      operationId: deleteReturnLabel
+      summary: Make a label invalid
+      responses: { "204": { description: It is invalid } }
+components:
+  parameters:
+    customerId: { name: customerId, in: path, required: true, schema: { type: string } }
+  schemas:
+    InvoiceStatus: { type: string, enum: [open, paid, cancelled] }
+    Customer:
+      type: object
+      properties:
+        id: { type: string, examples: [cus-1001] }
+        name: { type: string }
+        email: { type: string, format: email }
+        blocked: { type: boolean }
+      required: [id, name, blocked]
+    Invoice:
+      type: object
+      properties:
+        id: { type: string, examples: [inv-1001] }
+        customerId: { type: string, description: The customer who pays it }
+        total: { type: string, pattern: '^\d+\.\d{2}$' }
+        credited: { type: string, pattern: '^\d+\.\d{2}$', description: The sum of its credit notes }
+        currency: { type: string, enum: [EUR, GBP, USD] }
+        status: { $ref: "#/components/schemas/InvoiceStatus" }
+        issuedAt: { type: string, format: date-time }
+      required: [id, customerId, total, credited, currency, status]
+    CreditNote:
+      type: object
+      properties:
+        id: { type: string, examples: [crn-2001] }
+        invoiceId: { type: string }
+        amount: { type: string, pattern: '^\d+\.\d{2}$' }
+        currency: { type: string, enum: [EUR, GBP, USD] }
+        status: { type: string, enum: [booked, paid, cancelled] }
+        reference: { type: [string, "null"] }
+        bookedAt: { type: string, format: date-time }
+      required: [id, invoiceId, amount, currency, status]
+    ReturnLabel:
+      type: object
+      properties:
+        id: { type: string }
+        customerId: { type: string }
+        reference: { type: string }
+        valid: { type: boolean }
+        createdAt: { type: string, format: date-time }
+      required: [id, customerId, reference, valid]

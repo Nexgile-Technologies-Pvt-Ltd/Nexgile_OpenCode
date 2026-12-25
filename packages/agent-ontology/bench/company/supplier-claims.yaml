@@ -1,0 +1,21 @@
+# The right rules of supplier-claims.txt, written before any program or model has read it.
+title: Claims against suppliers
+language: en
+files: [supplier-claims.txt]
+rules:
+  - { rule: Three requests about one article open a claim, quote: 'A claim is opened when at least three requests within 30 days name the same article and the reason "Defect".', bounds: [at_least 3] }
+  - { rule: No claim below 50 euros, quote: For less than 50 euros no claim is sent., bounds: [less 50 EUR] }
+  - { rule: The claim goes out within 20 days, quote: The claim goes out within 20 days after the first inspection., bounds: [at_most 20 days] }
+  - { rule: The buyer sends claims up to 2500 euros, quote: "The buyer sends claims of up to 2,500 euros.", bounds: [at_most 2500 EUR], who: buyer }
+  - { rule: The purchasing manager above 2500 euros, quote: "Above 2,500 euros the purchasing manager signs.", bounds: [more 2500 EUR], who: purchasing manager }
+  - { rule: A supplier answers within 14 days, quote: A supplier has 14 days to answer., bounds: [at_most 14 days] }
+  - { rule: Taken off the next invoice after 28 days, quote: "After 28 days without an answer the amount is taken off the next invoice of the supplier, and the purchasing manager decides about that.", bounds: [more 28 days], who: purchasing manager }
+  - { rule: No claim against a person, quote: Suppliers who are people and not companies get no claim. }
+  - { rule: A refused claim is closed, quote: A claim that was refused is closed. }
+unclear:
+  - In general we do not go to court.
+also:
+  - Without an answer the buyer reminds the supplier once.
+  - It holds the photos of the inspection and the number of the order.
+  - Purchasing calls them.
+  - "Then the supplier has to pay, and not we."
