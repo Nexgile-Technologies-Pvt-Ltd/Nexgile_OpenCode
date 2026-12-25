@@ -103,7 +103,7 @@ import { defineRoute } from '../define.ts'
 import { ExternalUrl, Id, Page, Timestamp } from './common.ts'
 import { AiConnectionSlug, AiModelId } from './ai-settings.ts'
 import { Sha256Hex } from './file-transfers.ts'
-import { AgentJobSelection, isStorableText } from './specs-agent-jobs.ts'
+import { AgentJobSelection, isStorableText, repairedText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, NewAttachmentName } from './specs-attachments.ts'
 import { AcceptRestricted } from './specs-restricted.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
@@ -777,8 +777,9 @@ const Passage = z
   .string()
   .min(1)
   .max(AGENT_CHAT_LIMITS.passageBytes)
+  .overwrite(repairedText)
   .refine((t) => t.trim().length > 0, { message: 'must not be empty' })
-  .refine(isStorableText, 'must not contain NUL or half of a surrogate pair')
+  .refine(isStorableText, 'must not contain NUL')
   .refine((t) => utf8Bytes(t) <= AGENT_CHAT_LIMITS.passageBytes, { message: `must be at most ${AGENT_CHAT_LIMITS.passageBytes} bytes` })
 
 /**

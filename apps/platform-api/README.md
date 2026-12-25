@@ -1945,7 +1945,7 @@ by the person who asked. Nothing is applied until a person accepts it.
   with `registerAgentJobKind`): the kill switch, the kind's target and permission (document-kinds.ts: 422
   `invalid_target`, 409 `phase_gate` with `gateBlockReason`'s text, 409 `phase_approved`, 422 `document_too_large`
   over 200,000 characters without a selection), one job not final per document (409 `job_running`, naming who started
-  it), text PostgreSQL cannot store (400: NUL, or half of a surrogate pair in a selection cut inside an emoji), the
+  it), text PostgreSQL cannot store (400: NUL; half of an emoji, in a selection cut inside one, becomes U+FFFD), the
   per-person hour, the day's cost and PLT-11's `specs.agent_jobs.daily`; a person's job also needs an AI connection
   the agent can use (ACC-2, below: 409 `agent_not_ready` with `details.reason`, nothing queued or counted); on
   Nexgile's own model (ACC-5, `modules/ai-settings/hosted-model.ts`) the day's cost limit is

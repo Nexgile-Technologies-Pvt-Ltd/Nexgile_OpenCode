@@ -150,7 +150,11 @@ describe('AGT-4: the references of a question', () => {
   })
 
   test('a passage with text PostgreSQL can store; nothing else on a reference', () => {
-    for (const passage of ['', '  \n ', 'a\u0000b', 'half \uD83D', '\uDE00 half']) expect(ok([{ kind: 'document', id: ID, passage }])).toBe(false)
+    for (const passage of ['', '  \n ', 'a\u0000b']) expect(ok([{ kind: 'document', id: ID, passage }])).toBe(false)
+    // half of an emoji, where a selection or a client's cut ended inside one, is repaired and never refused
+    for (const [passage, stored] of [['half \uD83D', 'half \uFFFD'], ['\uDE00 half', '\uFFFD half'], ['whole \u{1F600}', 'whole \u{1F600}']]) {
+      expect(SendAgentChatMessageBody.parse({ text: 'Draft', references: [{ kind: 'document', id: ID, passage }] }).references).toEqual([{ kind: 'document', id: ID, passage: stored! }])
+    }
     expect(ok([{ kind: 'workItem', id: ID, passage: 'x' }])).toBe(false)
     expect(ok([{ kind: 'workItem', id: ID, headingId: 'x' }])).toBe(false)
     expect(ok([{ kind: 'document', id: ID, headingId: '../x' }])).toBe(false)

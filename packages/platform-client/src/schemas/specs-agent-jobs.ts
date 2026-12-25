@@ -135,7 +135,13 @@ export function isStorableText(s: string): boolean {
   return true
 }
 
-const StorableText = (max: number, min = 0) => z.string().min(min).max(max).refine(isStorableText, 'must not contain NUL or half of a surrogate pair')
+/**
+ * Half of an emoji becomes U+FFFD, as in every other text of a body (a selection or a client's cut can end inside one):
+ * the schema does it itself, because the server shows it the body as it came (bind-routes.ts), and refuses only NUL.
+ */
+export const repairedText = (text: string): string => text.toWellFormed()
+
+const StorableText = (max: number, min = 0) => z.string().min(min).max(max).overwrite(repairedText).refine(isStorableText, 'must not contain NUL')
 
 /** The passage a person selected for Ask agent: a quote as SPC-04 anchors it. */
 export const AgentJobSelection = z.strictObject({
@@ -159,8 +165,9 @@ const SourcePassage = z
   .string()
   .min(1)
   .max(AGENT_JOB_LIMITS.sourcePassageBytes)
+  .overwrite(repairedText)
   .refine((t) => t.trim().length > 0, { message: 'must not be empty' })
-  .refine(isStorableText, 'must not contain NUL or half of a surrogate pair')
+  .refine(isStorableText, 'must not contain NUL')
   .refine((t) => utf8Bytes(t) <= AGENT_JOB_LIMITS.sourcePassageBytes, { message: `must be at most ${AGENT_JOB_LIMITS.sourcePassageBytes} bytes` })
 
 /**
