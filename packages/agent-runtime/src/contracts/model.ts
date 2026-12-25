@@ -41,6 +41,8 @@ export interface ModelRequest {
   tools: ModelTool[]
   /** The most tokens that the answer may have. */
   maxOutputTokens: number
+  /** Of whoever asks the same again after a while: since when nothing has answered. It is for the operators, and no vendor sees it. */
+  awaySince?: Date
 }
 
 /** The model that answered, by its exact name and version, for the record. */
