@@ -45,7 +45,7 @@ interface OpenRow extends Record<string, unknown> {
 }
 
 /** The open runs, the oldest first. With `onlyTrouble`, those that need a look. `slowAfterMs`: from when on a step counts as slow. */
-export async function readOpenRuns(tables: EngineTables, options: { limit: number; onlyTrouble: boolean; slowAfterMs: number }): Promise<OpenRun[]> {
+export async function readOpenRuns(tables: EngineTables, options: { limit: number; onlyTrouble: boolean; slowAfterMs: number; after?: Pick<OpenRun, 'runId' | 'startedAt'> }): Promise<OpenRun[]> {
   const { rows } = await tables.pool.query<OpenRow>(
     `select r.* from (
        select s.workflow_uuid as run_id, s.attributes->>'program' as program, s.created_at::text as started_ms,
@@ -60,10 +60,11 @@ export async function readOpenRuns(tables: EngineTables, options: { limit: numbe
          from ${LIBRARY_SCHEMA}.workflow_status s
         where s.status in ('PENDING', 'ENQUEUED', 'DELAYED')
      ) r
-     where not $2 or not r.program_known or not r.held
-        or exists (select 1 from json_array_elements(r.steps) e where (e->>'slow')::boolean or (e->>'failures')::int > 0)
+     where ($4::bigint is null or (r.started_ms::bigint, r.run_id) > ($4::bigint, $5))
+       and (not $2 or not r.program_known or not r.held
+        or exists (select 1 from json_array_elements(r.steps) e where (e->>'slow')::boolean or (e->>'failures')::int > 0))
      order by r.started_ms::bigint, r.run_id limit $3`,
-    [options.slowAfterMs / 1000, options.onlyTrouble, options.limit],
+    [options.slowAfterMs / 1000, options.onlyTrouble, options.limit, options.after?.startedAt.getTime() ?? null, options.after?.runId ?? null],
   )
   return rows.map((row) => ({
     runId: row.run_id,

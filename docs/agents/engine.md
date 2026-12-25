@@ -43,7 +43,9 @@ A run keeps the name of its program, such as `workflow@1`. The part after `@` is
 | --- | --- | --- |
 | Which runs are open, and which of them hang? | `openRuns({ onlyTrouble })` | Each run with its steps at work, its waits and its `trouble` |
 | Which runs failed, and where? | `failedRuns()` | The step and the message |
-| Can this step be tried again? | `retryStep({ runId, step, by, reason })` | The step gets its attempts once more, and the run goes on after it. The person and the reason are kept, and stand in the run record as `step.retried` |
+| Can this step be tried again? | `retryStep({ runId, step, by, reason })` | The step gets its attempts once more, and the run goes on after it. Before that the run writes the person and the reason into its record as `step.retried` (`onRetry`), and the engine keeps the reason no longer. When the record does not take it, nothing runs again and the run has failed at this step once more |
+
+Over HTTP, for one area each: `GET /api/v1/areas/{area}/runs/in-trouble`, and `POST /api/v1/areas/{area}/runs/{run}/retry-step` with `{ step, reason }` for a person with the role operator.
 
 | `trouble` | Means | What to do |
 | --- | --- | --- |
@@ -68,7 +70,7 @@ Two schemas in the [Runtime's database](database.md), beside the tables of the a
 
 | Schema | Holds | How long rows stay |
 | --- | --- | --- |
-| `agent_engine` (`migrations/0005_engine.sql`) | `workers`; for each run its `steps` with their attempts, `waits`, `signals`, `cancels` and `retries` | `workers`: until the worker is gone. The others: until `forget(runId)` |
+| `agent_engine` (`migrations/0005_engine.sql`, `0010_retries_recorded.sql`) | `workers`; for each run its `steps` with their attempts, `waits`, `signals`, `cancels` and `retries` | `workers`: until the worker is gone. The others: until `forget(runId)` |
 | `agent_engine_dbos` (made by `migrateEngine`) | The library's own tables: each run with its input, the result of each step, its output | Until `forget(runId)` |
 
 - Results and signals up to 64 KB stand in these tables, larger ones in the object store under `_engine/<run>/<sha256>`. So the tables hold what the run read and wrote, also personal data. Whoever deletes a run calls `forget(runId)`.

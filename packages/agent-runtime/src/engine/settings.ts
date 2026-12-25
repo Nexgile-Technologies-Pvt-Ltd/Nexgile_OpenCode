@@ -37,6 +37,11 @@ export interface EngineSettings {
   /** A step whose process was stopped this often in the middle of it fails: it may be the step that stops the process. */
   maxInterruptions?: number
   onNotice?: (notice: EngineNotice) => void
+  /**
+   * Writes into the record of the run that a person let a step run again. The run goes on only after that. It can be called twice for the
+   * same retry. When it rejects, the run has failed at this step again.
+   */
+  onRetry?: (retry: { runId: string; step: string; by: string; reason: string; number: number }) => Promise<void>
 }
 
 export type CompleteSettings = Required<EngineSettings>
@@ -61,6 +66,7 @@ export function completeSettings(settings: EngineSettings): CompleteSettings {
     deadAfterMs: settings.deadAfterMs ?? 10_000,
     maxInterruptions: settings.maxInterruptions ?? 50,
     onNotice: settings.onNotice ?? (() => {}),
+    onRetry: settings.onRetry ?? (async () => {}),
   }
   const problems: string[] = []
   if (!ROLE.test(complete.role)) problems.push('role: only a-z, 0-9 and _, at most 63 characters')

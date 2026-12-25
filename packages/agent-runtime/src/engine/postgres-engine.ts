@@ -17,7 +17,7 @@ import { readOpenRuns, type FailedRun, type OpenRun } from './operator.ts'
 import { awayCode, patience, type Patiently } from './outage.ts'
 import { completeSettings, type CompleteSettings, type EngineNotice, type EngineSettings } from './settings.ts'
 import { PROGRAM_ROLE, StoreError } from '../store/index.ts'
-import { EngineTables, LIBRARY_SCHEMA } from './tables.ts'
+import { EngineTables, LIBRARY_SCHEMA, type Retry } from './tables.ts'
 import { Values, type KeptValue } from './values.ts'
 import { Waits } from './waits.ts'
 import { Workers } from './workers.ts'
@@ -310,10 +310,10 @@ export class PostgresEngine implements DurableEngine {
 
   // ---- for the operator
 
-  /** Open runs, the oldest first. With `onlyTrouble`, those that hang or that have a step that fails. */
-  openRuns(options: { limit?: number; onlyTrouble?: boolean; slowAfterMs?: number } = {}): Promise<OpenRun[]> {
+  /** Open runs, the oldest first. With `onlyTrouble`, those that hang or that have a step that fails. `after`: the last run of the page before. */
+  openRuns(options: { limit?: number; onlyTrouble?: boolean; slowAfterMs?: number; after?: Pick<OpenRun, 'runId' | 'startedAt'> } = {}): Promise<OpenRun[]> {
     this.mustBeOpen()
-    return readOpenRuns(this.tables, { limit: options.limit ?? 100, onlyTrouble: options.onlyTrouble ?? false, slowAfterMs: options.slowAfterMs ?? 600_000 })
+    return readOpenRuns(this.tables, { limit: options.limit ?? 100, onlyTrouble: options.onlyTrouble ?? false, slowAfterMs: options.slowAfterMs ?? 600_000, after: options.after })
   }
 
   /** Runs that failed, the latest first. */
@@ -332,7 +332,7 @@ export class PostgresEngine implements DurableEngine {
 
   /**
    * Lets the step at which a run failed run again, and the program go on after it. What the program did because the step had failed does
-   * not count any more; steps in other branches stay as they are. Whoever calls it writes the person and the reason into the run record.
+   * not count any more; steps in other branches stay as they are. The person and the reason go to `onRetry`.
    *
    * `'not_failed'`: the run is open, done or canceled, or it did not fail at this step.
    */
@@ -422,9 +422,32 @@ export class PostgresEngine implements DurableEngine {
     this.atHome.add(runId)
     try {
       return await this.goOn(runId, input)
+    } catch (err) {
+      // The engine closes while the database is away: the run did not fail, and whoever goes on with it does this once more
+      if (this.closes(err)) return await new Promise<never>(() => {})
+      throw err
     } finally {
       this.atHome.delete(runId)
     }
+  }
+
+  /** What was away is not waited for any more, because the engine closes. */
+  private closes(err: unknown): boolean {
+    return this.closing.signal.aborted && awayCode(err) !== null
+  }
+
+  /** Only the last one can be missing in the record: the run did not go on without it. */
+  private async recordRetry(runId: string, retries: Retry[]): Promise<void> {
+    const last = retries.at(-1)
+    if (!last || last.reason === null) return
+    const { stepKey: step, by, reason } = last
+    try {
+      await this.patiently(() => this.settings.onRetry({ runId, step, by, reason, number: retries.length }))
+    } catch (err) {
+      if (this.closes(err)) throw err
+      throw new RunFailed(new StepFailed(step, 'error', `The record of the run did not take that somebody lets it run again: ${errorText(err)}`, 0))
+    }
+    await this.tables.retryRecorded(runId, last)
   }
 
   private async goOn(runId: string, input: RunInput): Promise<KeptValue> {
@@ -432,6 +455,7 @@ export class PostgresEngine implements DurableEngine {
     if (await this.patiently(() => this.tables.isCanceled(runId))) await this.outside(() => DBOS.cancelWorkflow(runId))
     const program = await this.program(runId, input.program)
     const [records, retries] = await Promise.all([this.patiently(() => this.records(runId)), this.tables.retries(runId)])
+    await this.recordRetry(runId, retries)
     const history = new History(records, retries)
     // New steps get the numbers after the last one that is written down
     for (let id = 0; id < history.nextId; id++) DBOS.reserveStep()
@@ -445,6 +469,7 @@ export class PostgresEngine implements DurableEngine {
       return await this.values.keep(runId, output)
     } catch (err) {
       if (execution.isOver) return await execution.ended
+      if (this.closes(err)) throw err
       throw new RunFailed(err)
     } finally {
       if (this.executions.get(runId) === execution) this.executions.delete(runId)

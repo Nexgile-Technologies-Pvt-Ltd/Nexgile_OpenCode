@@ -28,6 +28,11 @@ export async function listAreas(tx: AdminTx): Promise<AreaRow[]> {
     select id, name, time_zone as "timeZone", settings::text as settings, created_at as "createdAt", closed_at as "closedAt" from areas order by id`).map(toArea)
 }
 
+/** Where a run belongs. An id of a run is there once in all areas. */
+export async function areaOfRun(tx: AdminTx, runId: string): Promise<string | null> {
+  return one(await sqlOf(tx)<{ area: string }>`select area_id as area from runs where id = ${runId}`)?.area ?? null
+}
+
 export interface PersonRow {
   id: string
   /** The sign-in service, and the person's id there. */

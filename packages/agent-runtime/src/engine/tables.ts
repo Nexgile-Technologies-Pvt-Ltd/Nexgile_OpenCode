@@ -19,6 +19,9 @@ export interface Retry {
   stepKey: string
   firstRecord: number
   lastRecord: number
+  by: string
+  /** Null once it stands in the record of the run. */
+  reason: string | null
 }
 
 export class EngineTables {
@@ -191,14 +194,22 @@ export class EngineTables {
 
   // ---- steps that a person lets run again
 
+  /** The first one first. */
   async retries(runId: string): Promise<Retry[]> {
     const rows = await this.patiently(() =>
-      this.rows<{ step_key: string; first_record: number; last_record: number }>(
-        `select step_key, first_record, last_record from ${ENGINE_SCHEMA}.retries where run_id = $1`,
+      this.rows<{ step_key: string; first_record: number; last_record: number; asked_by: string; reason: string | null }>(
+        `select step_key, first_record, last_record, asked_by, reason from ${ENGINE_SCHEMA}.retries where run_id = $1 order by last_record`,
         [runId],
       ),
     )
-    return rows.map((r) => ({ stepKey: r.step_key, firstRecord: r.first_record, lastRecord: r.last_record }))
+    return rows.map((r) => ({ stepKey: r.step_key, firstRecord: r.first_record, lastRecord: r.last_record, by: r.asked_by, reason: r.reason }))
+  }
+
+  /** The record of the run has it. */
+  async retryRecorded(runId: string, retry: Retry): Promise<void> {
+    await this.patiently(() =>
+      this.pool.query(`update ${ENGINE_SCHEMA}.retries set recorded_at = now(), reason = null where run_id = $1 and step_key = $2 and first_record = $3`, [runId, retry.stepKey, retry.firstRecord]),
+    )
   }
 
   /**

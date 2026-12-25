@@ -5,7 +5,7 @@
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
-import { StoredRunRecord } from '@nexgile/agent-runtime/record'
+import { recordRetry, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { closeArea, FolderObjects, listAreas, migrateStore, openStore, putArea, S3Objects, StoreError, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { createEngine, enginePart } from './engine-part.ts'
 import { keyCaller } from './http/caller.ts'
@@ -101,8 +101,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
   const store = await openDatabase(settings, objects, waitForDatabaseMs, log, clock, options.signal)
   try {
     await putAreas(settings, store, log, clock.now())
-    const engine = createEngine({ settings, objects, log, clock })
     const record = new StoredRunRecord({ store, clock, keys: settings.encryptionKeys })
+    const engine = createEngine({ settings, objects, log, clock, onRetry: (retry) => recordRetry({ store, record, clock }, retry) })
     const { part: inbox, approvals, questions } = createInbox({ settings, store, record, engine, log, clock })
     const parts = (options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, inbox, log, clock })
     const runtime: Runtime = { settings, store, record, engine, approvals, questions, clock, log, version: VERSION, parts, stopping: false }

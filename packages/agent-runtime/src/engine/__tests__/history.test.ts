@@ -32,14 +32,14 @@ describe('the history of a run', () => {
 
   test('a step that a person lets run again takes back what came after it, and leaves the other branches', () => {
     const records = [record(0, 'before'), failed(3, 'step book', '/0.1'), record(1, 'other', '/0.0'), record(4, 'other later', '/0.0'), record(5, 'same branch', '/0.1'), record(6, 'apologize')]
-    const history = new History(records, [{ stepKey: 'book', firstRecord: 3, lastRecord: 6 }])
+    const history = new History(records, [{ stepKey: 'book', firstRecord: 3, lastRecord: 6, by: 'Ada', reason: null }])
     expect(names(history, records)).toEqual(['before', 'other', 'other later'])
     expect(history.nextId).toBe(7)
   })
 
   test('what came after that is kept: the step ran again, and the run was stopped once more', () => {
     const records = [failed(0, 'step book'), record(1, 'apologize'), record(2, 'step book', '', 42), record(3, 'after')]
-    const history = new History(records, [{ stepKey: 'book', firstRecord: 0, lastRecord: 1 }])
+    const history = new History(records, [{ stepKey: 'book', firstRecord: 0, lastRecord: 1, by: 'Ada', reason: null }])
     expect(history.find('step book')).toMatchObject({ v: 42 })
     expect(names(history, records)).toEqual(['step book', 'step book', 'after'])
   })

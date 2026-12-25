@@ -1,0 +1,67 @@
+/** Runs for tests that go through the durable engine, before there is an interpreter in them: a step that fails or that is tried for long. */
+import type { DurableContext, StepOptions } from '@nexgile/agent-runtime/contracts'
+import { addRun, moveRun, takeCase } from '@nexgile/agent-runtime/store'
+import { addTestRelease } from '@nexgile/agent-runtime/store/testing'
+import type { Program } from '../program.ts'
+
+const ONCE: StepOptions = { timeoutMs: 60_000, attempts: 1, backoffMs: 1, retryOn: 'never' }
+const releases = new WeakMap<Program, Map<string, Promise<string>>>()
+
+/** What the step `book` finds: a system that answers, or not. */
+export const bank = { answers: true }
+
+function firstTime(program: Program): Map<string, Promise<string>> {
+  const { engine, store, clock } = program.runtime
+  const book = async () => {
+    if (!bank.answers) throw new Error('the bank does not answer')
+    return 'booked'
+  }
+  engine.register('books@test', async (ctx: DurableContext, area) => {
+    try {
+      return await ctx.step('book', book, ONCE)
+    } catch (err) {
+      await ctx.step(`end ${ctx.retries}`, async () => {
+        await store.inArea(String(area), (tx) => moveRun(tx, ctx.runId, { from: ['running'], to: 'failed', at: clock.now(), error: { code: 'step_failed', message: 'The bank does not answer.', step: 'book' } }))
+        return null
+      }, ONCE)
+      throw err
+    }
+  })
+  engine.register('tries@test', (ctx: DurableContext) => ctx.step('book', book, { ...ONCE, attempts: 50, backoffMs: 3_600_000, retryOn: 'any_error' }))
+  const made = new Map<string, Promise<string>>()
+  releases.set(program, made)
+  return made
+}
+
+/** `books@test` ends at the first error, `tries@test` tries again after an hour. */
+export async function startTestRun(program: Program, area: string, name: 'books@test' | 'tries@test'): Promise<string> {
+  const made = releases.get(program) ?? firstTime(program)
+  if (!made.has(area)) made.set(area, addTestRelease(program.runtime.store, area))
+  const releaseId = await made.get(area)!
+  const { store, engine, clock } = program.runtime
+  const runId = Bun.randomUUIDv7()
+  const at = clock.now()
+  await store.inArea(area, async (tx) => {
+    const { caseId } = await takeCase(tx, { package: 'refunds', workflow: 'refund', key: runId, caseId: Bun.randomUUIDv7(), runId, until: at, at })
+    await addRun(tx, { id: runId, caseId, releaseId, package: 'refunds', workflow: 'refund', state: 'running', startedBy: { kind: 'person', id: 'p' }, input: { inline: null }, at })
+  })
+  await engine.start({ runId, program: name, input: area })
+  return runId
+}
+
+/** A run that failed at its step `book`. */
+export async function failedTestRun(program: Program, area = 'finance'): Promise<string> {
+  bank.answers = false
+  const runId = await startTestRun(program, area, 'books@test')
+  await until('the run fails', async () => (await program.runtime.engine.status(runId)) === 'failed')
+  bank.answers = true
+  return runId
+}
+
+export async function until(what: string, holds: () => Promise<boolean> | boolean, withinMs = 20_000): Promise<void> {
+  const end = performance.now() + withinMs
+  while (!(await holds())) {
+    if (performance.now() > end) throw new Error(`It did not happen: ${what}`)
+    await Bun.sleep(10)
+  }
+}

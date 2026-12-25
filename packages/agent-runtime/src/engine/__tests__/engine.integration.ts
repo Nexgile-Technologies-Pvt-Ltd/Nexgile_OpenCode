@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Json, StepOptions } from '../../contracts/index.ts'
 import { PROGRAM_ROLE } from '../../store/index.ts'
 import { createTestStore } from '../../store/testing/index.ts'
-import { migrateEngine, type EngineNotice, type PostgresEngine } from '../index.ts'
+import { migrateEngine, type EngineNotice, type OpenRun, type PostgresEngine } from '../index.ts'
 import { createWorld, until, type World } from './world.ts'
 
 const ONCE: StepOptions = { timeoutMs: 5000, attempts: 1, backoffMs: 10, retryOn: 'never' }
@@ -174,7 +174,7 @@ describe('what an operator sees and does', () => {
     expect(await engine.failedRuns()).toEqual([])
     expect(await engine.retryStep({ runId: 'b1', step: 'book', by: 'Ada', reason: 'once more' })).toBe('not_failed')
     const rows = await world.sql`select asked_by, reason from agent_engine.retries where run_id = 'b1'`
-    expect(rows.map((r: Record<string, string>) => ({ ...r }))).toEqual([{ asked_by: 'Ada', reason: 'The system is up again' }])
+    expect(rows.map((r: Record<string, string>) => ({ ...r }))).toEqual([{ asked_by: 'Ada', reason: null }])
   })
 
   test('a program that throws by itself has no step to try again', async () => {
@@ -195,6 +195,16 @@ describe('what an operator sees and does', () => {
     const trouble = await engine.openRuns({ onlyTrouble: true, slowAfterMs: 1 })
     expect(trouble.map((r) => [r.runId, r.program, r.trouble])).toEqual([['h-slow', 'works@1', 'step_is_slow'], ['h-lost', 'gone@7', 'program_missing']])
     expect(trouble[0]!.steps).toMatchObject([{ step: 'long', attempt: 1, failures: 0, error: null }])
+    // Page after page, no run is missing and none comes twice
+    const pages: string[] = []
+    for (let after: OpenRun | undefined; ; ) {
+      const page = await engine.openRuns({ limit: 1, after })
+      if (page.length === 0) break
+      pages.push(...page.map((r) => r.runId))
+      after = page.at(-1)
+    }
+    expect(pages).toEqual((await engine.openRuns()).map((r) => r.runId))
+    expect(pages).toEqual(expect.arrayContaining(['h-slow', 'h-fine', 'h-lost']))
     expect((await engine.openRuns()).find((r) => r.runId === 'h-fine')).toMatchObject({ trouble: null, workerId: 'first', waits: [{ signal: 'go', until: null }] })
     for (const runId of ['h-slow', 'h-fine', 'h-lost']) await engine.cancel(runId, 'end of the test')
     expect(await engine.openRuns()).toEqual([])

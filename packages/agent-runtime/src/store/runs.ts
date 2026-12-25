@@ -194,7 +194,7 @@ export async function listRuns(tx: AreaTx, filter: RunFilter = {}): Promise<RunS
   return rows.map(toSummary)
 }
 
-/** Moves a run from one of the states `from` to `to`. A final state sets the end and keeps the output or the error. */
+/** Moves a run from one of the states `from` to `to`. A final state sets the end and keeps the output or the error; a run that goes on has neither. */
 export async function moveRun(tx: AreaTx, runId: string, change: { from: readonly RunState[]; to: RunState; at: Date; output?: Kept; error?: RunError }): Promise<boolean> {
   const output = toColumns(change.output, `runs/${runId}`)
   const rows = await sqlOf(tx)`
@@ -202,7 +202,7 @@ export async function moveRun(tx: AreaTx, runId: string, change: { from: readonl
       started_at = case when ${change.to} = 'running' then coalesce(started_at, ${change.at}) else started_at end,
       ended_at = ${isFinalRun(change.to) ? change.at : null},
       output = coalesce(${output.json}::text::jsonb, output), output_digest = coalesce(${output.digest}, output_digest), output_size = coalesce(${output.size}, output_size),
-      error = coalesce(${change.error ? JSON.stringify(change.error) : null}::text::jsonb, error)
+      error = case when ${change.to} = 'running' then null else coalesce(${change.error ? JSON.stringify(change.error) : null}::text::jsonb, error) end
     where area_id = ${tx.area} and id = ${runId} and state = any(string_to_array(${change.from.join(',')}, ','))
     returning id`
   return rows.length > 0

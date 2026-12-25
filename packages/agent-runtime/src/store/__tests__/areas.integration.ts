@@ -22,6 +22,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   putArea: 'the settings of the installation make the areas',
   closeArea: 'as putArea',
   listAreas: 'the program works through all areas: schedules, health, cleaning up',
+  areaOfRun: 'the durable engine knows a run by its id alone',
   putPerson: 'a person signs in once for all areas',
   getPerson: 'as putPerson',
   deactivatePerson: 'who left has no role anywhere',
