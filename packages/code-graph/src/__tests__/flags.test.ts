@@ -330,7 +330,7 @@ describe.skipIf(!hasNode)('where the code reads feature flags', () => {
 
   beforeAll(() => {
     dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'code-graph-flags-')))
-    for (const [name, system] of [['shop', FLAGS_SHOP], ['other', OTHER], ['things', THINGS], ['setup', SETUP], ['arguments', ARGUMENTS], ['tooled', TOOLED]] as const) {
+    for (const [name, system] of [['shop', FLAGS_SHOP], ['other', OTHER], ['things', THINGS], ['setup', SETUP], ['arguments', ARGUMENTS], ['tooled', TOOLED], ['expected', EXPECTED]] as const) {
       for (const [path, text] of Object.entries(system)) {
         mkdirSync(dirname(join(dir, name, path)), { recursive: true })
         writeFileSync(join(dir, name, path), text)
@@ -434,6 +434,17 @@ describe.skipIf(!hasNode)('where the code reads feature flags', () => {
     ])
   }, 60_000)
 
+  it('what only a test holds under a name is nothing that the code beside the test reads by that name', async () => {
+    const answer = await reads('expected', ['archive-view', 'night-mode'])
+    expect(placed(answer)).toEqual({
+      // by the constant of the code itself; `permission.resource_key` is the column of a record, which a test's expected row fills
+      'archive-view': ['pagesOf src/pages.ts:4 by archive'],
+      // a constant that a test holds is still followed within the tests
+      'night-mode': [],
+    })
+    expect(answer.flags.map(f => [f.name, f.reads, f.tests])).toEqual([['archive-view', 1, 0], ['night-mode', 0, 1]])
+  }, 60_000)
+
   it('hidden files are not there, and what was not looked through is said', async () => {
     const hidden = [(await files('shop')).indexOf('src/loyalty.ts')]
     expect(placed(await reads('shop', ['loyalty-points'], { hidden }))).toEqual({ 'loyalty-points': [] })
@@ -443,6 +454,36 @@ describe.skipIf(!hasNode)('where the code reads feature flags', () => {
     expect(await reads('shop', [])).toMatchObject({ flags: [], cut: false })
   }, 60_000)
 })
+
+/** A test that expects a row whose column holds the name of a flag, and code that compares that column of its records. */
+const EXPECTED: Record<string, string> = {
+  'src/names.ts': `export const NAMES = { archive: 'archive-view' }
+`,
+  'src/pages.ts': `import { NAMES } from './names'
+
+export function pagesOf(flags) {
+  return flags.isEnabled(NAMES.archive) ? ['archive'] : []
+}
+`,
+  'src/permissions.ts': `export const OWN_RESOURCE = 'pages/own'
+
+export function isOwn(permission) {
+  if (!permission) return false
+  return permission.resource_key === OWN_RESOURCE
+}
+`,
+  'src/__tests__/permissions.test.ts': `import { isOwn } from '../permissions'
+import { flags } from '../flags'
+
+const NIGHT = 'night-mode'
+
+it('lists the rows of the feature', () => {
+  expect(rows()).toEqual([{ uri: 'archive-view/open', resource_key: 'archive-view' }])
+  expect(isOwn(rows()[0])).toBe(false)
+  expect(flags.isEnabled(NIGHT)).toBe(false)
+})
+`,
+}
 
 /** Flags that the program's environment holds, one lookup for everything it is set up with, and records with marks that are called flags. */
 const SETUP: Record<string, string> = {

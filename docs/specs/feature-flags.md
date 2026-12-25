@@ -105,7 +105,8 @@ Below the flags stands **Where the code reads them**, for one repository at a ti
 Found are a flag's name between quotes, a Ruby symbol, a member such as `flags.newPricing`, a constant that holds the name, and the
 calls of a short function that only answers one flag. A member of the environment or the configuration counts when it is called
 exactly as the flag is, by two words or more: `process.env.NEW_PRICING`. Not found is a name that another system makes, or one in a file that the
-agent may not see.
+agent may not see. What only a test holds, such as a constant of the test or a row that it expects (`{ resource_key: 'new-pricing' }`),
+holds the name for the tests alone: the code beside the tests does not read the flag by it.
 
 A flag that the list does not have is only named when the code asks for it as it asks for flags. A function that is asked for hosts,
 users and passwords too (`findValue('MAIL_HOST')`) says of no name that it is a flag, and neither does a record whose marks are

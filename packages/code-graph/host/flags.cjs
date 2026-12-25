@@ -378,7 +378,8 @@ function flagsOf(entry, view, args) {
       continue
     }
     codeFiles.push(file)
-    if (tails.size + heads.size > 0 && !isTest(file)) findJoined(file, text, extension)
+    const inTest = isTest(file)
+    if (tails.size + heads.size > 0 && !inTest) findJoined(file, text, extension)
     const ruby = RUBY.has(extension)
     let named = false
     for (const found of text.matchAll(QUOTED)) if (known.has(found[2])) { named = true; break }
@@ -401,13 +402,13 @@ function flagsOf(entry, view, args) {
         declared.set(value, name)
         if (constantsHeld >= MAX_CONSTANTS) continue
         constantsHeld++
-        constants.set(name, [...(constants.get(name) ?? []), { value, file, line: at, member: sign === ':' }])
+        constants.set(name, [...(constants.get(name) ?? []), { value, file, line: at, member: sign === ':', test: inTest }])
       }
       // `NEW_PRICING("new-pricing")` of an enumeration
       const listed = /^\s*([A-Z][A-Z0-9_]{1,99})\s*\(\s*(["'])([\w.\-:/]{2,200})\2/.exec(line)
       if (listed) {
         declared.set(listed[3], listed[1])
-        constants.set(listed[1], [...(constants.get(listed[1]) ?? []), { value: listed[3], file, line: at, member: false }])
+        constants.set(listed[1], [...(constants.get(listed[1]) ?? []), { value: listed[3], file, line: at, member: false, test: inTest }])
       }
       if (!spoken) return
       const before = () => `${lines[index - 2] ?? ''}\n${lines[index - 1] ?? ''}\n`
@@ -435,7 +436,7 @@ function flagsOf(entry, view, args) {
       for (const found of line.matchAll(MEMBER)) {
         const flag = isAbout(found[1]) ? memberFlag(found[2]) : isSetup(found[1]) ? setupFlag(found[2]) : null
         // a constant of that name is followed by what it holds
-        if (flag && !(constants.get(found[2]) ?? []).some(one => known.has(one.value))) addPlace(flag, file, at, null)
+        if (flag && !(constants.get(found[2]) ?? []).some(one => known.has(one.value) && (!one.test || inTest))) addPlace(flag, file, at, null)
       }
       for (const found of line.matchAll(TAKEN)) {
         const flagOf = isAbout(found[2]) ? memberFlag : isSetup(found[2]) ? setupFlag : null
@@ -470,9 +471,13 @@ function flagsOf(entry, view, args) {
   const isReader = (callee, extension, file) => readers.has(readerKey(callee)) || asks(callee, extension, file)
   const askers = new Set(readers.keys())
 
-  /** What a constant holds at this place: one of its own file first, else the only one of that name. */
+  /**
+   * What a constant holds at this place: one of its own file first, else the only one of that name. What a test holds, also
+   * the row that it expects (`{ resource_key: 'new-pricing' }`), is nothing that the code beside the tests reads.
+   */
   const heldBy = (name, file, isMember) => {
-    const all = (constants.get(name) ?? []).filter(one => !one.member || isMember)
+    const inTest = isTest(file)
+    const all = (constants.get(name) ?? []).filter(one => (!one.member || isMember) && (!one.test || inTest))
     const near = all.filter(one => one.file === file)
     const values = new Set((near.length > 0 ? near : all).map(one => one.value))
     return values.size === 1 ? [...values][0] : null
