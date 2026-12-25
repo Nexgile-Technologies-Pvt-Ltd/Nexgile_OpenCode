@@ -2,7 +2,7 @@
 name: quality-targets
 description: "Use when the person wants quality targets, non-functional requirements or numbers for speed, load, availability, recovery, security, accessibility or cost, or when a check found a vague word such as fast or secure: asks the catalogue's questions as cards, with the usual values and their sources, or the margin on what was measured of today's system, and suggests the answers as acceptance criteria. Never makes up a number."
 category: requirements
-version: 4
+version: 5
 ---
 
 # Quality targets

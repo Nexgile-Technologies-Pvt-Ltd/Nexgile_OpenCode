@@ -528,6 +528,8 @@ describe('a turn on the runner', () => {
     const req = await until(() => requests.find((r) => r.messageId === s.messageId), Boolean, 5000, 'the runner call')
     expect(req!.chatId).toBe(chatId)
     expect(req!.prompt).toContain('Streaming chats')
+    // what the team wrote about the project when it made it, with the tools and without
+    for (const p of [req!.prompt, req!.promptWithoutTools]) expect(p).toContain('<untrusted_project_description>\nSAG-09 M2\n</untrusted_project_description>')
     expect(req!.prompt).toContain(docId)
     expect(req!.prompt).toContain('one-time code after the password')
     expect(req!.prompt).toContain('SECRET-QUESTION-M2')

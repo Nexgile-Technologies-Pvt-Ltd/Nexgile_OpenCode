@@ -157,6 +157,10 @@ the question box's **Model**, beside **Ask**:
   answer read). It reads them through the project's [MCP tools](mcp.md) with a token of yours that lasts at most 15
   minutes and is revoked when the answer ends. The token reads (`specs:read`) and, while the agent may suggest and
   comment (below), writes suggestions and comments for this answer only (`specs:write`).
+- **It knows the project's description**: what somebody typed under **New project**, or later under **Settings**,
+  **General**. In a new project without documents that is all the agent knows of the product, so two or three sentences
+  there spare you questions. Somebody who works on a part of the project only does not see it, and neither does their
+  agent.
 - **What you are looking at comes first.** A chat is started on something of the project (AGT-1): a document (with the
   heading you are at), a work item, a feedback item, a theme, a knowledge file, a bug, or one of the project's lists (specs,
   work items, feedback, and so on). Each question can carry its own, since you move between pages during a chat, and a

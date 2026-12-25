@@ -2,7 +2,7 @@
 name: get-started
 description: "Use when the person starts a new product in a project that has no specs yet, asks how to begin, or says \"continue Get started\": walks the team from the knowledge base and the product documents to the first release's features, their specs, the design and the work items. For a product that is partly built, partly new, and when they want to change the answers about its areas, asks what happens with each area and says its next step. Asks before each step and writes only suggestions and proposals."
 category: general
-version: 7
+version: 8
 ---
 
 # Get started
@@ -32,9 +32,10 @@ First call `get_workflow_state` for the project with workflow `get_started`.
 
 1. List the project's knowledge files with `list_knowledge_folders`. When it says that files of the organisation count in the project too, call it again without the project and take those as well: circulars, rules and policies often stand there. Read each note with `read_knowledge_file` (when there are more than ten, search for the problem, the users and the goals with `search_knowledge` and read what it finds). Read the files attached to the question with `read_chat_attachment`.
 2. The project's documents are listed in your prompt. Read the five product documents with `read_spec_document`: **Product**, **Problem and goals**, **Users and journeys**, **Measures of success** and **Constraints and non-goals**. A section that still holds its line of guidance in italics (such as _What the product does, and the problem it solves._) has not been written yet.
-3. Write what you found as the text of your answer: name each note you read by its title, with one sentence on what it tells you, and which product documents are still empty.
+3. Read the project's description, when your prompt has one: what the team wrote there when it made the project says what the product is, often before any note does.
+4. Write what you found as the text of your answer: name each note you read by its title, with one sentence on what it tells you, after what the description says, and tell which product documents are still empty.
 
-Then end with a card holding one question: "Is this a new product, or an existing product with code?", with the options "A new product", "An existing product with code" and "Partly built, partly new", recommending the one the notes support. Save the state at step `knowledge`.
+Then end with a card holding one question: "Is this a new product, or an existing product with code?", with the options "A new product", "An existing product with code" and "Partly built, partly new", recommending the one the description and the notes support. Save the state at step `knowledge`.
 
 - **An existing product**: Get started is for a new product. Say that the **Reverse engineering** skill writes the documents from the code (choose it with "/" in the question box), save `product: existing`, and stop: write nothing.
 - **A new product**: save `product: new` at step `product`, and go on to step 2 in the same answer.
@@ -64,13 +65,13 @@ After each card save step `areas` with `product: mixed` and in `areas` each area
 
 ## 2. Interview for the product documents
 
-Ask what the notes do not already answer, in one card of at most 8 questions, most important first: the problem and who has it, the kinds of users and their main journeys, how success is measured (a number today and a target), the constraints, what is out of scope, and the main capabilities. Give each question 2 to 4 options drawn from the notes, recommend the one the notes support (`recommended`), and add `other: true`. Do not ask what the notes already settle: say instead what you will write from them.
+Ask what the project's description and the notes do not already answer, in one card of at most 8 questions, most important first: the problem and who has it, the kinds of users and their main journeys, how success is measured (a number today and a target), the constraints, what is out of scope, and the main capabilities. Give each question 2 to 4 options drawn from the description and the notes, recommend the one they support (`recommended`), and add `other: true`. No option may say something else than the description: with "Says when we may deploy", the product is not a calendar for meetings. Do not ask what they already settle: say instead what you will write from them.
 
 When the card is answered, suggest the text of each of the five product documents with `suggest_spec_change`:
 
 - **A document that the project does not have** is proposed with `propose_document` under its own name: `product` with the type `steering` (every chat reads it), and `problem`, `users`, `measures` and `constraints` with the type `product` (a chat reads one when it names it).
 - One suggestion for each section: replace its line of guidance, quoted as `read_spec_document` shows it, with the section's text from the answers and the notes. Give each a `note` that names where the text comes from (an answer, or a note by its name).
-- **Measures of success** holds a table whose one row is an example, and a quote never spans two cells: replace each of the row's four cells on its own (the measure, its value today, the target, how it is measured) with the most important measure, and list the other measures in your answer for a person to add as rows.
+- **Measures of success** holds a table of the measure, its value today, the target and how it is measured. In a document that you propose as a whole, write one row for each measure that the answers name. In a document that exists, the table's one row is an example, and a quote never spans two cells: replace each of the row's four cells on its own with the most important measure, and list the other measures in your answer for a person to add as rows.
 - Write only what the answers and the notes support. Leave a section nothing supports as it is, and say so.
 - Say that nothing has changed yet: the team reviews the suggestions in each document and accepts what is right.
 

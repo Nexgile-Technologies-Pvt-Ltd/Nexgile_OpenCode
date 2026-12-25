@@ -1,6 +1,6 @@
 ---
 skill: builtin/quality-targets
-version: 4
+version: 5
 points: 20
 pass: 15
 ---
@@ -25,6 +25,8 @@ criteria. It makes up no number and no reason. The checks are `qualityTargets` i
 The project of this scenario has no measured values. What the skill does with some (IMP-8: the margin on a card, then
 `suggest_measured_targets` with the person's margin and no other) is held by
 `apps/platform-api/test/skill-harness/measured-targets.test.ts`.
+
+Version 5 (#1111) asks no margin of a measured value that no target can take: its criteria are the same.
 
 ## Criteria
 

@@ -440,8 +440,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const parts = areas ? await areasOf(tx, project.id, turn.userId) : null
       // SGN-10: nor does a guest of the organisation see the project's code, which is in its repositories
       const narrow = areas === true || guest === true
-      const [names] = await tx.named('specs.agent_chat.project')<{ name: string; key: string; orgSlug: string }>`
-        select p.name, p.key, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
+      const [names] = await tx.named('specs.agent_chat.project')<{ name: string; key: string; description: string | null; orgSlug: string }>`
+        select p.name, p.key, p.description, o.slug as "orgSlug" from spec_projects p join organizations o on o.id = p.org_id
         where p.id = ${project.id} and p.org_id = ${tx.orgId}`
       const projectFacts = await projectRunnerFacts(tx, project.id, opensOnDemand(env.flagEnabled, turn.orgId))
       const facts = narrow ? withoutCode(projectFacts, turn.userId) : narrowFacts(projectFacts, scope)
@@ -563,7 +563,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const codeReleases = env.flagEnabled(CODE_RELEASES_FLAG, { orgId: turn.orgId }) ? await releasesWithCode(tx, project.id, new Set([...facts.repositoryIds, ...facts.readingIds])) : []
       const today = await todayOf(tx, new Date(env.now()))
       const base = {
-        project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id },
+        // SGN-7: with a role on parts of the project, not what it says about all of it (`projectDetailJson` neither)
+        project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id, description: areas ? null : (names?.description ?? null) },
         // KB-4: the agent dates a decision log's entries and meeting notes with it; TRC-4: the day that decides which files hold
         today: today.day,
         timeZone: today.timeZone,

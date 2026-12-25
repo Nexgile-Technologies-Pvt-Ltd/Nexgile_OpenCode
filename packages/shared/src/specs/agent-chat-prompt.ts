@@ -759,8 +759,11 @@ export const AGENT_CHAT_PROMPT_CONTEXT_CHARS = 30_000;
 export const AGENT_CHAT_PROMPT_THEME_ITEMS = 20;
 
 export interface AgentChatPromptInput {
-  /** `orgSlug`: the tools name an organisation by its slug, never its id. */
-  project: { name: string; key: string; orgId: string; orgSlug: string; projectId: string };
+  /**
+   * `orgSlug`: the tools name an organisation by its slug, never its id. `description`: what the team wrote about the
+   * project when they made it or in its settings; null for somebody who may not read it.
+   */
+  project: { name: string; key: string; orgId: string; orgSlug: string; projectId: string; description?: string | null };
   /**
    * KB-4: today's date (`YYYY-MM-DD`; TRC-4: in the organisation's time zone, else UTC), so that the agent dates what it writes (a decision log's entries, meeting
    * notes) and reads "since the last release" against a known day. Absent: not stated.
@@ -1457,6 +1460,9 @@ export function agentChatRepositoryNames(names: readonly string[]): string {
   return names.slice(0, AGENT_CHAT_PROMPT_REPOSITORIES).map((r) => oneLine(r)).join(', ') + (rest > 0 ? ` and ${rest} more (get_code_index_status names them)` : '');
 }
 
+/** The heading over the project's description: in a new project it is all that says what the team is making. */
+export const AGENT_CHAT_DESCRIPTION_HEADING = '## What the team wrote about the project (its description)';
+
 /** The instructions of a chat's turns: who the agent is, what it may read, how it cites and proposes, and the data. */
 export function buildAgentChatInstructions(input: AgentChatPromptInput): string {
   const { project } = input;
@@ -1660,6 +1666,8 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     budget -= text.length;
     return text.length < d.markdown.length ? `${text}\n[… the rest of this document is not included]` : text;
   };
+  const about = project.description?.trim();
+  if (about) lines.push(AGENT_CHAT_DESCRIPTION_HEADING, '', '<untrusted_project_description>', escapeUntrustedData(about), '</untrusted_project_description>', '');
   if (context) lines.push(...agentChatContextLines(context, { documentText: (d) => take(d) ?? '' }));
   const contextDocumentId = context?.kind === 'document' ? context.document.id : null;
   for (const d of input.documents) {

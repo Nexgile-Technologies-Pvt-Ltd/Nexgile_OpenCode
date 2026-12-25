@@ -1,6 +1,6 @@
 ---
 skill: builtin/get-started
-version: 7
+version: 8
 points: 20
 pass: 15
 ---
@@ -30,6 +30,11 @@ same. The third answer has its own scripted runs in `apps/platform-api/test/skil
 Version 7 lists the organisation's files too when the folders tool says that some count in the project: a new project
 without files of its own was told that it has no knowledge. It assigns a work item with `me` to the person it talks to.
 This scenario's notes are the project's own, and it ends before the work items, so its criteria are the same.
+
+Version 8 (#1111) reads the project's description, which the prompt carries now: in a project with a description and
+nothing else, the agent offered answers that said something else than it ("a personal calendar of upcoming events" for a
+service that says when somebody may deploy). A product document that it proposes as a whole has a row for each measure.
+This scenario's project has notes, and its document **Measures of success** exists, so its criteria are the same.
 
 ## Scenario
 

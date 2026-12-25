@@ -36,7 +36,7 @@ const WITHOUT: Record<string, string> = {
   relay_orders: 'encrypted orders to a relay and their answers (SRC-10): read by the relay and by the job that waits; its Admins see how many wait',
   shared_requirement_versions: 'published for every project of the organisation (SGN-6); the lists of the publishing project are no route in AREA_ROUTES',
   shared_requirements: 'the same: whether a place of use is one to decide does not depend on who reads it',
-  spec_projects: 'its name and key, which the person sees; `specs/reads.ts` leaves out its description for them',
+  spec_projects: 'its name and key, which the person sees; `specs/reads.ts` and the agent\'s prompt leave out its description for them',
   spec_project_members: 'who works on the project, which every person with a role there sees',
   studio_files: 'a project of Studio, which is no project of Specs and has no parts: every member with the right sees all of it',
   studio_runtime_orders: 'a try or the tests of a project of Studio (STU-12): the same',

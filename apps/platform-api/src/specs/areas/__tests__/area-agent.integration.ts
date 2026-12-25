@@ -288,6 +288,8 @@ describe("the agent of somebody's part", () => {
     expect(workspaces.at(-1)!.accessKey).toBeUndefined()
     expect(whole.req.repositories).toEqual([expect.stringContaining(`${SECRET}-shop`)])
     expect(whole.req.prompt).not.toContain('## The part of the project this person works on')
+    // what the team wrote about the whole project is for who has a role on it (the check for traces above: not for Sue)
+    expect(whole.req.prompt).toContain(`<untrusted_project_description>\nThe whole ${SECRET} shop\n</untrusted_project_description>`)
     expect(traces(s, JSON.stringify(whole.req)).length).toBeGreaterThan(0)
   })
 

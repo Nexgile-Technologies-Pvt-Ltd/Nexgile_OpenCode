@@ -146,7 +146,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 3 (GRN-9, #692, then SSK-2.2's rules line), design and work items at 2 |
 | Agent operating guide | CAG-3 (#790) | Yes, version 1 |
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
-| Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 4 (RPL-4, #1040: a product partly built, partly new; before it GRN-1.3, #673: work items in phases, with assignees, and GRN-1, #670: the answer's text before each card) |
+| Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 8 (#1111: starts from the project's description, and a proposed document has a row for each measure; version 4, RPL-4, #1040: a product partly built, partly new; before it GRN-1.3, #673: work items in phases, with assignees, and GRN-1, #670: the answer's text before each card) |
 | Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 2 |
 | Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Yes, version 2 |
 | Review requirements | GRN-4.1 (#681), in GRN-4 (#680) | Yes, version 3 (TRC-7, #934: names the requirements without a source; DSI-5, #1099: compares with the frames in Figma) |
@@ -154,7 +154,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Organise features | GRN-5.1 (#685), in GRN-5 (#684) | Yes, version 1 |
 | Are the requirements done? | GRN-8 (#691) | Yes, version 1 |
 | Data migration mapping | RPL-2 (#1038) | Yes, version 1 |
-| Quality targets | SCP-5 (#1054) | Yes, version 4 (IMP-8, #1031: starts from what was measured of the system that runs today; #1444: in the constraints it asks for no margin) |
+| Quality targets | SCP-5 (#1054) | Yes, version 5 (IMP-8, #1031: starts from what was measured of the system that runs today; #1444: in the constraints it asks for no margin, nor does it for a value that no target can take, #1111) |
 | Demand list | SCP-1 (#1046) | Yes, version 4 (SCP-2, #1049: what a clause of a contract delivers; #1123: it reads the list the person names, not the newest) |
 | Missing topics | SCP-12 (#1063) | Yes, version 1 |
 | Questions for each role | SCP-6 (#1055) | Yes, version 1 |
