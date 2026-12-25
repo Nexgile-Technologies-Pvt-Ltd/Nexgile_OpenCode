@@ -1,11 +1,14 @@
 /**
- * For `whose-values.integration.ts`: a package of made-up workflows that hand texts from step to step, and the one system that they work with.
- * What the system gives says whose it is: `own-mia-12z` was read with the account of Mia, `app--13z` with that of the application.
+ * For `whose-values.integration.ts`: a package of made-up workflows that hand texts from step to step, the one system that they work with, and
+ * the model of its agents, which hands on what it has read too. What the system gives says whose it is: `own-mia-12z` was read with the account
+ * of Mia, `app--13z` with that of the application.
  */
 import { randomFrom, type Random } from '@nexgile/agent-runtime/testing'
 
 export const WORKFLOWS = 24
 const INNER = 6
+/** Every third workflow decides about a person, and has a decision record. */
+export const DECIDES = /^flow-\d*[0369]$/
 
 /**
  * `own`: read with the own access of this person. `app`: read with the account of the application. `did`: the answer of an action. `said`: a
@@ -23,6 +26,7 @@ const TEXT = '{ type: string, maxLength: 200000 }'
 const GIVES = `{ type: object, properties: { text: ${TEXT}, yes: { type: boolean }, list: { type: array, maxItems: 10, items: { type: object, properties: { text: ${TEXT} }, required: [text] } } }, required: [text, yes, list] }`
 
 interface Step { [field: string]: unknown; id: string }
+interface ModelRequest { messages: Array<{ role: string }>; tools?: Array<{ function: { name: string } }> }
 
 /** Steps that can hand on a text, and where it stands. */
 class Maker {
@@ -50,7 +54,7 @@ class Maker {
     const id = `s${++this.count}`
     const gives = (field = 'text') => seen.push(`\${steps.${id}.output.${field}}`)
     const text = this.text(seen)
-    const kinds = ['read', 'read', 'read', 'act', 'act', 'rule', 'rule', 'ask', 'fails', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
+    const kinds = ['read', 'read', 'read', 'act', 'act', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
     const step: Step = { id, title: id }
     switch (random.pick(kinds)) {
       case 'read':
@@ -59,7 +63,7 @@ class Maker {
         break
       case 'fails': {
         const { steps } = this.list(3, seen, 1)
-        Object.assign(step, { kind: 'read', read: random.pick(['fail-mine', 'fail-ours']), with: { text }, on_failure: random.pick(['continue', { steps, then: 'continue' }]) })
+        Object.assign(step, { kind: 'read', read: random.pick(['fail-mine', 'fail-ours']), with: { text }, on_failure: random.pick(['continue', { steps, then: 'continue' }, { steps, then: 'stop' }, 'stop']) })
         break
       }
       case 'act':
@@ -67,6 +71,14 @@ class Maker {
         break
       case 'rule':
         Object.assign(step, { kind: 'rule', rule: 'hands-on', with: { text } })
+        gives()
+        break
+      case 'agent':
+        Object.assign(step, { kind: 'agent', agent: depth === 0 && this.inner === INNER ? random.pick(['clerk', 'clerk', 'looker']) : 'looker', with: { text } })
+        gives()
+        break
+      case 'wait':
+        Object.assign(step, { kind: 'wait', event: 'something-came', key: "'all'", deadline: '5d', output: { type: 'object', properties: { text: { type: 'string', maxLength: 200_000 } }, required: ['text'] } })
         gives()
         break
       case 'ask':
@@ -93,7 +105,7 @@ class Maker {
         break
       }
       case 'workflow':
-        Object.assign(step, { kind: 'workflow', workflow: `inner-${random.below(this.inner)}`, with: { case: id, text } })
+        Object.assign(step, { kind: 'workflow', workflow: `inner-${random.below(this.inner)}`, with: { case: id, text }, on_failure: random.pick(['continue', 'stop']) })
         gives()
         break
     }
@@ -104,8 +116,10 @@ class Maker {
     const { random } = this
     const { steps, seen } = this.list(0, ['${input.text}'], 6)
     const message = random.below(3) === 0 ? 'It is done.' : random.below(3) === 0 ? 'Done: ${input.text}' : `Done: ${this.text(seen)}`
+    const isInner = id.startsWith('inner')
     const file = {
-      id, title: id, time_zone: 'Europe/Berlin', case: { key: '${input.case}' }, triggers: id.startsWith('flow') ? [{ id: 'by-hand', kind: 'manual' }] : [],
+      id, title: id, time_zone: 'Europe/Berlin', case: { key: isInner && random.below(2) === 0 ? '${input.text}' : '${input.case}' }, triggers: isInner ? [] : [{ id: 'by-hand', kind: 'manual' }],
+      ...(DECIDES.test(id) && { decides_about: { person: 'whoever has asked', review: { by: 'role:reviewer', how: 'Ask us.' } } }),
       input: { type: 'object', properties: { case: { type: 'string', maxLength: 100 }, text: { type: 'string', maxLength: 200_000 } }, required: ['case', 'text'] },
       steps: [...steps, { id: 'end', title: 'End', kind: 'end', result: 'over', message }],
       output: { text: this.text(seen) },
@@ -120,6 +134,7 @@ export class MadeUpValues {
   readonly random: Random
   readonly workflows = new Map<string, string>()
   count = 0
+  private calls = 0
   private readonly server: Bun.Server<undefined>
 
   constructor(seed: number) {
@@ -146,6 +161,7 @@ export class MadeUpValues {
 
   private async answer(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url)
+    if (pathname === '/v1/chat/completions') return this.modelSays((await request.json()) as ModelRequest)
     if (pathname === '/token') {
       const body = new URLSearchParams(await request.text())
       const person = body.get('code') ?? body.get('refresh_token')!
@@ -158,14 +174,45 @@ export class MadeUpValues {
     return Response.json({ text: this.mark(whose), yes: this.random.below(2) === 0, list: Array.from({ length: this.random.below(3) }, () => ({ text: this.mark(whose) })) })
   }
 
+  /** A model that hands on: it takes a text that it was given, and gives it to a tool or says it. */
+  private modelSays({ messages, tools = [] }: ModelRequest): Response {
+    const { random } = this
+    const known = [...new Set(this.marksIn(JSON.stringify(messages)))]
+    const text = known.length === 0 ? 'nothing' : Array.from({ length: 1 + random.below(2) }, () => random.pick(random.below(3) === 0 ? known : known.slice(-3))).join(' and ')
+    const asked = messages.filter(({ role }) => role === 'tool').length
+    const isDone = tools.length === 0 || asked >= 5 || random.below(4) === 0
+    const names = tools.map(({ function: { name } }) => name)
+    const delta = isDone ? { content: JSON.stringify({ text }) } : { tool_calls: [{ index: 0, id: `call_${++this.calls}`, type: 'function', function: { name: random.pick(names), arguments: '' } }] }
+    for (const call of delta.tool_calls ?? []) call.function.arguments = JSON.stringify({ text, ...(call.function.name.startsWith('act-') && { n: `a${this.calls}` }) })
+    const lines = [
+      { choices: [{ index: 0, delta: { role: 'assistant', ...delta }, finish_reason: null }] },
+      { choices: [{ index: 0, delta: {}, finish_reason: isDone ? 'stop' : 'tool_calls' }] },
+      { choices: [], usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 } },
+    ].map((value) => `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: 'made-up', ...value })}\n\n`)
+    return new Response(`${lines.join('')}data: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
+  }
+
   files(): Record<string, string> {
     const files: Record<string, string> = {
       'tests/comes-back.yaml': 'id: comes-back\ntitle: Somebody looks\nworkflow: flow-0\ninput: { case: A-1, text: a }\nmust: true\nexpect: { result: over }\n',
+      'models.yaml': 'models:\n  main: { description: Hands on. }\n',
       'connections.yaml': 'connections:\n  mine: { kind: http, title: Mine, access: person }\n  ours: { kind: http, title: Ours, access: itself }\n',
-      'policies/all.cedar': 'permit (principal is Person, action, resource);\npermit (principal is Workflow, action, resource);\n',
+      'policies/all.cedar': 'permit (principal is Person, action, resource);\npermit (principal is Workflow, action, resource);\npermit (principal is Agent, action, resource);\n',
       'ontology/objects/thing.yaml': `id: thing\ntitle: Thing\ndescription: Something.\nkey: [text]\nfields: { text: { type: string } }\n${HEAD}`,
       'ontology/rules/hands-on.yaml': `id: hands-on\ntitle: Hands it on\ninput: { type: object, properties: { text: ${TEXT} }, required: [text] }\noutput: { type: object, properties: { text: ${TEXT} }, required: [text] }\nexpressions: { text: "\${input.text}" }\n${HEAD}`,
     }
+    const reads = 'read:read-mine, read:read-ours, read:fail-mine, read:fail-ours, rule:hands-on'
+    for (const [id, more] of [['clerk', `mode: act\ntools: [${reads}, action:act-mine, action:act-ours, action:act-asked]\nteam: { helpers: [{ agent: looker }] }`], ['looker', `mode: read\ntools: [${reads}]`]] as const) files[`agents/${id}.yaml`] = `id: ${id}
+title: ${id}
+role: You hand things on.
+instructions: Hand it on.
+model: main
+${more}
+input: { type: object, properties: { text: ${TEXT} }, required: [text] }
+output: { type: object, properties: { text: ${TEXT} }, required: [text] }
+budget: { money: { amount: "5.00", currency: EUR } }
+max_model_calls: 20
+`
     for (const connection of ['mine', 'ours']) for (const [id, path] of [['read', '/things'], ['fail', '/fails']]) files[`ontology/reads/${id}-${connection}.yaml`] = `id: ${id}-${connection}
 title: ${id} ${connection}
 connection: ${connection}
