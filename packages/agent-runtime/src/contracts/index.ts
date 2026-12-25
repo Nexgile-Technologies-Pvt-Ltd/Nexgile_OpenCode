@@ -1,0 +1,22 @@
+/**
+ * The shared interfaces of the Runtime (AFD-4). Each part of it is behind one of them, so that the parts are built at the same time and can
+ * be replaced one by one. The doubles that behave like the real parts, and the tests that both have to pass, are in `../testing`.
+ *
+ * Nothing here imports the library of an engine, of a model vendor or of a database. Every method says what happens on a repeat, on a
+ * restart and on a cancel. Change this folder only in a commit of its own that repairs every use, and say it in a comment on #1356.
+ */
+export { notJson, type Decimal, type Json, type JsonObject, type Time } from './json.ts'
+export type { Actor, Problem, RunScope, ToolRef } from './scope.ts'
+export type { Clock } from './clock.ts'
+export { NothingHappened, RUN_STATES, RunCanceled, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type RunState, type StepFailure, type StepOptions } from './engine.ts'
+export { approvalSignal, questionSignal, REFUSALS, type ActionGateway, type ActionRequest, type ActionResult, type Refusal } from './gateway.ts'
+export type { ToolCall, ToolConnector, ToolOutcome } from './tools.ts'
+export { ATTEMPT_STATES, LedgerRefused, type Attempt, type AttemptState, type Claim, type ClaimResult, type Ledger, type LimitUse, type Settlement } from './ledger.ts'
+export type { PolicyAnswer, PolicyDecider, PolicyQuestion, Principal } from './policy.ts'
+export type { Approval, ApprovalRequest, Approvals, ApprovalState, AskedPeople, Question, QuestionRequest, Questions } from './approvals.ts'
+export type { Stop, StopQuestion, Stops } from './stops.ts'
+export type { Comparison, Observation, Observations } from './observations.ts'
+export type { ContentAnswer, ContentChecks, ContentFinding, ContentPlace } from './content.ts'
+export type { ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelUsage } from './model.ts'
+export { neverEvent, RUN_EVENTS, type RunEvent, type RunEventType } from './events.ts'
+export type { KeptEvent, RunRecord } from './record.ts'

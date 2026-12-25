@@ -1,0 +1,221 @@
+import type { Decimal, Json, JsonObject, Time } from './json.ts'
+import type { ModelName, ModelUsage } from './model.ts'
+import type { Problem, ToolRef } from './scope.ts'
+
+/**
+ * What can happen in a run. The run record (RTM-8) keeps these events, the Console shows them, and the tests of a package read them.
+ *
+ * `v` is the version of the form of one type. An event is never changed after it was written, so old versions stay readable: a new field
+ * that an old event lacks, or another meaning, is a new `v` beside the old one.
+ */
+export type RunEvent =
+  | RunStarted
+  | StepStarted
+  | StepFinished
+  | ModelCalled
+  | ActionAsked
+  | ActionDone
+  | ActionRefused
+  | ActionFailed
+  | ActionUnknown
+  | ApprovalAsked
+  | ApprovalDecided
+  | QuestionAsked
+  | QuestionAnswered
+  | RunStopped
+  | RunContinued
+  | RunFinished
+
+export type RunEventType = RunEvent['type']
+
+interface RunStarted {
+  type: 'run.started'
+  v: 1
+  workflow: string
+  startedBy: { kind: 'person' | 'schedule' | 'event' | 'api' | 'workflow'; id: string }
+  input: Json
+}
+
+interface StepStarted {
+  type: 'step.started'
+  v: 1
+  /** The key of the step in this run: its id, with the item of an `each` and the round of a `repeat`. */
+  step: string
+  kind: string
+}
+
+interface StepFinished {
+  type: 'step.finished'
+  v: 1
+  step: string
+  result: 'done' | 'failed' | 'skipped' | 'canceled'
+  output: Json
+  problem: Problem | null
+  /** What the output rests on. */
+  observationIds: string[]
+}
+
+interface ModelCalled {
+  type: 'model.called'
+  v: 1
+  step: string
+  role: string
+  model: ModelName | null
+  usage: ModelUsage | null
+  costUsd: Decimal
+  /** The code of the failure, or null for an answer. */
+  failure: string | null
+}
+
+/** An agent or a step asked the gateway. Each one is followed by exactly one of done, refused, failed or unknown. */
+interface ActionAsked {
+  type: 'action.asked'
+  v: 1
+  requestKey: string
+  step: string
+  tool: ToolRef
+  agentId: string | null
+  forPerson: string | null
+  input: JsonObject
+  /** The receipt of the action that this one takes back, or null. */
+  undoes: string | null
+}
+
+interface ActionDone {
+  type: 'action.done'
+  v: 1
+  requestKey: string
+  receipt: string
+  output: Json
+  /** The policies that allowed it. */
+  allowedBy: string[]
+  /** Filled in when a person said how an unknown attempt ended: what they saw, and where. */
+  saw: string | null
+}
+
+interface ActionRefused {
+  type: 'action.refused'
+  v: 1
+  requestKey: string
+  /** The full reason. The agent got a shorter one. */
+  problem: Problem
+}
+
+/** Proven: nothing happened. */
+interface ActionFailed {
+  type: 'action.failed'
+  v: 1
+  requestKey: string
+  attemptId: string | null
+  problem: Problem
+  /** Filled in when a person said how an unknown attempt ended: what they saw, and where. */
+  saw: string | null
+}
+
+/** Nobody can say whether it happened. A later `action.done` or `action.failed` with the same `requestKey` says how it ended. */
+interface ActionUnknown {
+  type: 'action.unknown'
+  v: 1
+  requestKey: string
+  attemptId: string
+  problem: Problem
+}
+
+interface ApprovalAsked {
+  type: 'approval.asked'
+  v: 1
+  approvalId: string
+  requestKey: string
+  /** What the approver read. */
+  title: string
+  digest: string
+  role: string
+  deadline: Time
+  askedBy: string
+}
+
+interface ApprovalDecided {
+  type: 'approval.decided'
+  v: 1
+  approvalId: string
+  requestKey: string
+  /** `over` and `withdrawn` come without a person. */
+  result: 'given' | 'refused' | 'over' | 'withdrawn'
+  people: string[]
+  reason: string | null
+}
+
+interface QuestionAsked {
+  type: 'question.asked'
+  v: 1
+  questionId: string
+  step: string
+  title: string
+  role: string
+  deadline: Time
+}
+
+interface QuestionAnswered {
+  type: 'question.answered'
+  v: 1
+  questionId: string
+  result: 'answered' | 'over' | 'withdrawn'
+  answer: Json
+  person: string | null
+}
+
+/** A person stopped it. `pause` keeps the run, `end` cancels it. */
+interface RunStopped {
+  type: 'run.stopped'
+  v: 1
+  stopId: string
+  form: 'pause' | 'end'
+  person: string
+  reason: string
+}
+
+interface RunContinued {
+  type: 'run.continued'
+  v: 1
+  stopId: string
+  person: string
+  reason: string
+}
+
+interface RunFinished {
+  type: 'run.finished'
+  v: 1
+  /** `overdue`: the deadline of the workflow came first. */
+  result: 'done' | 'failed' | 'canceled' | 'overdue'
+  output: Json
+  problem: Problem | null
+  costUsd: Decimal
+}
+
+/**
+ * Every type with the versions that can be read, the newest last. The compiler fails when a type of the union is missing here, so a new type
+ * cannot be forgotten by those who go through this list.
+ */
+export const RUN_EVENTS = {
+  'run.started': [1],
+  'step.started': [1],
+  'step.finished': [1],
+  'model.called': [1],
+  'action.asked': [1],
+  'action.done': [1],
+  'action.refused': [1],
+  'action.failed': [1],
+  'action.unknown': [1],
+  'approval.asked': [1],
+  'approval.decided': [1],
+  'question.asked': [1],
+  'question.answered': [1],
+  'run.stopped': [1],
+  'run.continued': [1],
+  'run.finished': [1],
+} as const satisfies { [T in RunEventType]: ReadonlyArray<Extract<RunEvent, { type: T }>['v']> }
+
+/** The end of a `switch` over a union: it does not compile when a case is missing. */
+export function neverEvent(event: never): never {
+  throw new Error(`Unknown event ${JSON.stringify(event)}`)
+}

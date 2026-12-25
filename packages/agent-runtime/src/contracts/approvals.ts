@@ -1,0 +1,148 @@
+import type { Decimal, Json, JsonObject, Time } from './json.ts'
+import type { Problem, RunScope } from './scope.ts'
+
+/** Who is asked, and until when. */
+export interface AskedPeople {
+  /** The role whose people may decide. */
+  role: string
+  /** Asked at the deadline, when nobody of `role` has answered. */
+  standInRole: string | null
+  /** When the stand-in is asked. */
+  deadline: Time
+  /** When it is over without an answer. That is a no. */
+  end: Time
+}
+
+export interface ApprovalRequest {
+  scope: RunScope
+  requestKey: string
+  /**
+   * SHA-256 of everything that is approved: action, input, release, case, amount and the data that was seen. It binds the approval: when one
+   * of them changes, the digest is another one, and the approval does not fit any more.
+   */
+  digest: string
+  actionId: string
+  input: JsonObject
+  /** What will happen, in one sentence for the approver. */
+  title: string
+  amount: { value: Decimal; currency: string } | null
+  effect: 'reversible' | 'compensated' | 'final'
+  observationIds: string[]
+  /** The rule or the policy that asks for the approval. */
+  askedBy: string
+  /** Who started it or in whose name it happens. They cannot approve it. */
+  excluded: string[]
+  /** Two different persons have to say yes. */
+  twoPeople: boolean
+  people: AskedPeople
+}
+
+/** `refused`: a person said no. `over`: nobody answered in time. `withdrawn`: the run ended before. `used`: the one action is under way. */
+export type ApprovalState = 'open' | 'given' | 'refused' | 'over' | 'withdrawn' | 'used'
+
+export interface Approval {
+  approvalId: string
+  request: ApprovalRequest
+  state: ApprovalState
+  decisions: Array<{ person: string; answer: 'yes' | 'no'; reason: string | null; at: Time }>
+}
+
+/**
+ * Asks people whether an action may be done (GTW-4). No answer is never a yes. When it is decided or over, the run gets the signal
+ * `approvalSignal(approvalId)` with the state as its value.
+ */
+export interface Approvals {
+  /**
+   * Asks. The people see it at once.
+   *
+   * - Repeat: the same run, `requestKey` and `digest` give the same approval, however it stands. Another digest withdraws the open one and
+   *   asks anew.
+   * - Restart: an approval that was answered is there, and its reminders and its deadline go on.
+   * - Cancel: `withdraw` takes it back.
+   */
+  ask(request: ApprovalRequest): Promise<Approval>
+
+  /**
+   * One approval, or null.
+   *
+   * - Repeat: only reads.
+   * - Restart: the same answer.
+   * - Cancel: does not concern it.
+   */
+  get(areaId: string, approvalId: string): Promise<Approval | null>
+
+  /**
+   * A person decides. Whether they may is looked up now, not when they were asked.
+   *
+   * - Repeat: the same person with the same answer changes nothing. When it is decided, over or withdrawn already, `late`.
+   * - Restart: a decision that was answered is there, and the signal reaches the run also when the process stopped in between.
+   * - Cancel: an approval of a canceled run is `late`.
+   */
+  decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null }): Promise<
+    { kind: 'taken'; approval: Approval } | { kind: 'late'; approval: Approval } | { kind: 'refused'; problem: Problem }
+  >
+
+  /**
+   * Uses a given approval for its one action. Of two calls at the same moment, one gets `ok`.
+   *
+   * - Repeat: the same `requestKey` of the same run that used it gets `ok` again, because it is the same action after a restart. Any other
+   *   call is refused.
+   * - Restart: a use that was answered is there.
+   * - Cancel: does not concern it.
+   */
+  use(input: { areaId: string; approvalId: string; runId: string; requestKey: string; digest: string }): Promise<
+    { kind: 'ok'; people: string[] } | { kind: 'open' } | { kind: 'refused'; problem: Problem }
+  >
+
+  /**
+   * Takes back everything that waits for this run: approvals and questions disappear from the inbox.
+   *
+   * - Repeat: changes nothing.
+   * - Restart: holds.
+   * - Cancel: it is what a cancel of a run calls.
+   */
+  withdraw(areaId: string, runId: string, reason: string): Promise<void>
+}
+
+export interface QuestionRequest {
+  scope: RunScope
+  requestKey: string
+  title: string
+  /** What the person needs to know to answer. */
+  text: string
+  /** The form as a JSON Schema: choice, number, date, text or a file. The answer has to fit it. */
+  form: JsonObject
+  people: AskedPeople
+}
+
+export interface Question {
+  questionId: string
+  request: QuestionRequest
+  state: 'open' | 'answered' | 'over' | 'withdrawn'
+  /** The answer, when there is one. */
+  answer: Json
+  answeredBy: string | null
+}
+
+/** Asks a person for something that nobody else knows (GTW-4). The run gets the signal `questionSignal(questionId)` with the question. */
+export interface Questions {
+  /**
+   * Asks.
+   *
+   * - Repeat: the same run and `requestKey` give the same question, however it stands.
+   * - Restart: a question that was answered is there.
+   * - Cancel: `Approvals.withdraw` takes it back too.
+   */
+  ask(request: QuestionRequest): Promise<Question>
+
+  /**
+   * A person answers. An answer that does not fit the form is refused, and the question stays open.
+   *
+   * - Repeat: the first answer counts. The next one is `late`.
+   * - Restart: an answer that was taken is there, and the signal reaches the run.
+   * - Cancel: a question of a canceled run is `late`.
+   */
+  answer(input: { areaId: string; questionId: string; person: string; answer: Json }): Promise<
+    { kind: 'taken'; question: Question } | { kind: 'late'; question: Question } | { kind: 'refused'; problem: Problem }
+  >
+}

@@ -1,0 +1,74 @@
+import type { Json, JsonObject, Time } from './json.ts'
+
+/** One call to a business system. Everything in it is checked by the gateway before. */
+export interface ToolCall {
+  areaId: string
+  /** The name of a connection of the area. The connector knows its address and its secret; neither is ever in a call or in an outcome. */
+  connection: string
+  /** What the package says about the call: method and path, the name of a tool, a table with its columns. Its form belongs to the connector. */
+  operation: JsonObject
+  /** Only this comes from a model or from a step. A connector puts it into the places that `operation` names, and nowhere else. */
+  input: JsonObject
+  /** The schema that the answer has to fit (JSON Schema). Fields that it does not name are left out. */
+  outputSchema: JsonObject | null
+  /** The person with whose own access the system is called; null: with the account of the connection. */
+  forPerson: string | null
+  /** For a write: the number of the attempt, for a system without keys to keep beside the record. Null for a read. */
+  attemptId: string | null
+  /** For a write: the key against repeats, when the package says how the system takes one. */
+  key: string | null
+  /** For a write: the version that the record must still have, when the system can check one (`If-Match`). */
+  expectVersion: string | null
+  timeoutMs: number
+}
+
+/** What is known after a call. There is no fifth way: a connector that cannot tell answers `not_known`. */
+export type ToolOutcome =
+  | {
+      kind: 'done'
+      output: Json
+      /** When the system was asked. */
+      at: Time
+      /** The version of the record that was read or written, when the system tells one. */
+      version: string | null
+      /** There is more than what `output` holds: a limit cut it. */
+      more: boolean
+      /** What the reader has to know about the answer, in plain words: "The data is a copy and 10 minutes old." */
+      notes: string[]
+    }
+  /** The system answered no, so nothing was changed. */
+  | { kind: 'refused'; code: string; message: string }
+  /** Proven: the call never reached the system (no address, no connection). Nothing was changed. */
+  | { kind: 'not_sent'; code: string; message: string }
+  /** The call left and no clear answer came: a timeout, a closed connection, a 502 or 504. It may have happened. */
+  | { kind: 'not_known'; code: string; message: string }
+
+/**
+ * The way to one kind of business system: HTTP (GTW-5), MCP (GTW-6), SQL (KDL-1), SharePoint (KDL-2), ServiceNow (KDL-3). Only the gateway
+ * calls it. It gets its secrets handed in when it is made, and hides them from every outcome.
+ *
+ * A failure is an outcome. Both methods reject only for a mistake of our code, such as an `operation` that this connector cannot read.
+ * `connectorTests` of `../testing` holds a connector to it.
+ */
+export interface ToolConnector {
+  /** `http`, `mcp`, `sql`, `sharepoint`, `servicenow`: what `connections.yaml` names. */
+  readonly kind: string
+
+  /**
+   * Reads. It must not change anything in the system.
+   *
+   * - Repeat: safe. The connector itself repeats a read up to three times when the failure may pass.
+   * - Restart: call again.
+   * - Cancel: ends with `not_known` and the code `canceled`.
+   */
+  read(call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome>
+
+  /**
+   * Changes something. The connector sends it once and never repeats it by itself, whatever the answer: that is the ledger's decision.
+   *
+   * - Repeat: a second call is a second change, unless `key` is set and the system knows keys: then it answers as the first time.
+   * - Restart: do not call again without asking the ledger.
+   * - Cancel: before it left, `not_sent` with the code `canceled`. After it, `not_known` with the code `canceled`.
+   */
+  write(call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome>
+}

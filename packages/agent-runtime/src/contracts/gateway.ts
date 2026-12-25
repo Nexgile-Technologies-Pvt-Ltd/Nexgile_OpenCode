@@ -1,0 +1,76 @@
+import type { Json, JsonObject } from './json.ts'
+import type { RunScope, ToolRef } from './scope.ts'
+
+/** What an agent or a step of a workflow asks for. */
+export interface ActionRequest {
+  scope: RunScope
+  /**
+   * Names the request within the run, for example `book/2` for the second item of an `each`. A request that is sent again after a restart
+   * or after an approval has the same `requestKey` and is known by it.
+   */
+  requestKey: string
+  /** The read or the action of the package. */
+  tool: ToolRef
+  input: JsonObject
+  /** The agent that asks; null: a step of the workflow asks itself. */
+  agentId: string | null
+  /** The person in whose name and with whose rights it happens; null: the agent acts as itself, with its own account. */
+  forPerson: string | null
+  /** The observations that the request rests on (`Observations`). Empty for a request that rests on nothing that was read. */
+  observationIds: string[]
+  /** The approval that an earlier `waiting` named, once it is given. */
+  approvalId?: string
+}
+
+export type ActionResult =
+  /** It happened, and the system says so. For an action, `receipt` is the number of the attempt in the ledger; for a read, of the observation. */
+  | { kind: 'done'; output: Json; receipt: string }
+  /** The gateway or the business system said no. Nothing happened. `message` helps an agent to go on and does not quote the policy. */
+  | { kind: 'refused'; code: string; message: string }
+  /** A person has to approve it first. The answer comes as the signal `approvalSignal(approvalId)`; then ask again with `approvalId`. */
+  | { kind: 'waiting'; approvalId: string }
+  /** Proven: nothing happened. */
+  | { kind: 'failed'; code: string; message: string }
+  /** Nobody can say whether it happened. A person has to look. Never ask again by yourself. */
+  | { kind: 'unknown'; attemptId: string }
+
+/**
+ * The only way to a business system (GTW-1). A refusal is a result, never an exception: `act` rejects only when it is canceled, or when the
+ * request itself is not one (a mistake of our code). When the policy, the ledger or the database cannot be asked, the answer is a refusal.
+ */
+export interface ActionGateway {
+  /**
+   * Checks the request in the order of GTW-1 and does it.
+   *
+   * - Repeat: an action with the same key (the fields that its package names) and the same input is not done again: the first result comes
+   *   back, or `waiting` or `unknown` as long as that is how it stands. The same key with another input is refused as `key_reused`. A read
+   *   is read again.
+   * - Restart: send the same request again. If it was at the business system when the process stopped, the ledger decides what is known.
+   * - Cancel: before the call to the system it stops, and nothing happens. After the call it is not cut off: it ends as `done`, `failed`
+   *   or `unknown`, and only then the promise rejects with the reason of `signal`.
+   */
+  act(request: ActionRequest, signal?: AbortSignal): Promise<ActionResult>
+}
+
+/** The codes with which the gateway refuses, by the step that refuses. A connector or a check may bring others. */
+export const REFUSALS = {
+  stopped: 'A stop covers it',
+  not_valid: 'The agent, its release or the person behind it is not valid any more',
+  not_named: 'The file of the agent does not name this tool',
+  not_approved: 'The entry of the business map is not approved',
+  outdated: 'The entry of the business map is outdated, or outside of its valid dates',
+  bad_input: 'The input does not fit',
+  content: 'A check of the content refuses it',
+  not_allowed: 'No policy allows it',
+  key_reused: 'The same key was used with another input',
+  approval_refused: 'The approval was refused, is over, or belongs to something else',
+  data_changed: 'What the decision rests on has changed since it was read',
+  over_limit: 'The limit does not leave this amount',
+  unavailable: 'A check could not be made, so nothing is allowed',
+} as const
+export type Refusal = keyof typeof REFUSALS
+
+/** The name of the signal that brings the decision about an approval to its run. */
+export const approvalSignal = (approvalId: string): string => `approval:${approvalId}`
+/** The name of the signal that brings the answer to a question to its run. */
+export const questionSignal = (questionId: string): string => `question:${questionId}`
