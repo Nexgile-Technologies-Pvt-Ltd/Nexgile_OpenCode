@@ -10,6 +10,8 @@ const BLOCKS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'pre',
 const LINES = new Set(['div', 'tr', 'hr'])
 /** Their words are none of the text. */
 const SILENT = new Set(['script', 'style', 'head', 'title', 'template'])
+/** What the page draws in a text, and would show as signs in a title. */
+const UNMARKED = new Set(['b', 'strong', 'i', 'em', 'a'])
 const ADDRESS = /^https?:\/\/[^\s()]+$/i
 
 /** `**bold**` with the spaces outside of it; the page draws a mark only within a line. */
@@ -18,10 +20,10 @@ function marked(inner: string, mark: string): string {
   return words === '' || /[\n*]/.test(words) ? inner : `${before}${mark}${words}${mark}${after}`
 }
 
-const insideOf = (el: HtmlElement): string => childrenOf(el).map(wordsOf).join('')
+const insideOf = (el: HtmlElement, isPlain = false): string => childrenOf(el).map((node) => wordsOf(node, isPlain)).join('')
 const itemsOf = (list: HtmlElement): HtmlElement[] => childrenOf(list).filter((el): el is HtmlElement => isElement(el) && el.localName === 'li')
 
-function wordsOf(node: HtmlNode): string {
+function wordsOf(node: HtmlNode, isPlain: boolean): string {
   if (isText(node)) return (node as { data?: string }).data!.replace(/\s+/g, ' ')
   if (!isElement(node)) return ''
   const name = node.localName
@@ -29,10 +31,11 @@ function wordsOf(node: HtmlNode): string {
   if (name === 'br') return '\n'
   if (name === 'img') return node.getAttribute('alt') ?? ''
   if (name === 'ul' || name === 'ol') {
-    const items = itemsOf(node).map((item, i) => `${name === 'ol' ? `${i + 1}.` : '-'} ${insideOf(item).replace(/\s+/g, ' ').trim()}`)
+    const items = itemsOf(node).map((item, i) => `${name === 'ol' ? `${i + 1}.` : '-'} ${insideOf(item, isPlain).replace(/\s+/g, ' ').trim()}`)
     return `\n${items.join('\n')}\n`
   }
-  const inner = insideOf(node)
+  const inner = insideOf(node, isPlain)
+  if (isPlain && UNMARKED.has(name)) return inner
   if (name === 'b' || name === 'strong') return marked(inner, '**')
   if (name === 'i' || name === 'em') return marked(inner, '*')
   if (name === 'td' || name === 'th') return `${inner.trim()} `
@@ -44,12 +47,12 @@ function wordsOf(node: HtmlNode): string {
   return LINES.has(name) ? `\n${inner}\n` : inner
 }
 
-/** What a cell says, without its markup. */
-export function cellText(cell: string): string {
+/** What a cell says, without its markup. `isPlain`: also without Markdown, for a title or another line that is drawn as it is. */
+export function cellText(cell: string, isPlain = false): string {
   if (!MARKUP.test(cell)) return cell
   // a tool that breaks its lines with line breaks and still writes tags means both
   const html = /<(?:p|br|div|li|tr)\b/i.test(cell) ? cell : cell.replaceAll('\n', '<br>')
-  return insideOf(parseHtml(`<div>${html}</div>`))
+  return insideOf(parseHtml(`<div>${html}</div>`), isPlain)
     .replace(/[^\S\n]*\n[^\S\n]*/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .replace(/[^\S\n]{2,}/g, ' ')

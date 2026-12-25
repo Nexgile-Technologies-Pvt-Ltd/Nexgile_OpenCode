@@ -48,6 +48,18 @@ const PRESETS: Readonly<Record<TestImportTool, Names>> = {
     link: ['url', 'link'],
   },
 }
+/**
+ * What people and other programs call them: a table made by hand has `Title` and `Expected`, and an export of TestRail
+ * `Section` and `References`. They are looked for after the names of the tool.
+ */
+const EVERYDAY: Names = {
+  title: ['title', 'testcasetitle', 'testtitle'],
+  folder: ['section', 'suite', 'testsuite'],
+  preconditions: ['prerequisites'],
+  action: ['stepsstep', 'steps', 'step', 'action'],
+  expected: ['stepsexpectedresult', 'expectedresult', 'expectedresults', 'expected'],
+  refs: ['references', 'requirements', 'requirement'],
+}
 /** What another program could call them. */
 const OTHER: Names = Object.fromEntries(TEST_IMPORT_COLUMNS.map((column) => [column, [...new Set(TEST_IMPORT_TOOLS.flatMap((tool) => PRESETS[tool][column] ?? []))]]))
 /** Headings of a cell that holds the whole script. */
@@ -60,7 +72,9 @@ export const toolKey = (tool: string): string => signless(tool)
 export const toolName = (tool: string): string => TEST_IMPORT_TOOLS.find((known) => toolKey(known) === toolKey(tool)) ?? tool
 
 /** What the columns are, as far as their headings say it. */
-export function proposeMapping(columns: readonly string[], tool: string | null): TestImportMapping {
+export const proposeMapping = (columns: readonly string[], tool: string | null): TestImportMapping => mappingOf(columns, tool, EVERYDAY)
+
+function mappingOf(columns: readonly string[], tool: string | null, everyday: Names): TestImportMapping {
   const names = columns.map(signless)
   const preset = tool === null ? OTHER : (PRESETS[toolName(tool) as TestImportTool] ?? OTHER)
   const taken = new Set<number>()
@@ -77,7 +91,7 @@ export function proposeMapping(columns: readonly string[], tool: string | null):
   }
   for (const column of TEST_IMPORT_COLUMNS) {
     if (out[column] !== undefined) continue
-    const at = (preset[column] ?? []).map((name) => names.findIndex((own, i) => own === name && !taken.has(i))).find((i) => i >= 0)
+    const at = [...(preset[column] ?? []), ...(everyday[column] ?? [])].map((name) => names.findIndex((own, i) => own === name && !taken.has(i))).find((i) => i >= 0)
     take(column, at ?? -1)
   }
   // a test of ALM has its name once in a folder; an export need not have its id
@@ -96,7 +110,8 @@ export function guessTool(columns: readonly string[]): TestImportTool | null {
   const names = new Set(columns.map(signless))
   let best: { tool: TestImportTool; score: number } | null = null
   for (const tool of TEST_IMPORT_TOOLS) {
-    const { columns: found } = proposeMapping(columns, tool)
+    // by its own headings: `Title` says nothing of a tool
+    const { columns: found } = mappingOf(columns, tool, {})
     if (found.key === undefined || found.title === undefined) continue
     // a heading that only this tool has says more than `Name`
     const score = Object.values(PRESETS[tool]).flat().filter((name) => names.has(name)).reduce((n, name) => n + (TEST_IMPORT_TOOLS.some((other) => other !== tool && Object.values(PRESETS[other]).some((list) => list.includes(name))) ? 1 : 3), 0)

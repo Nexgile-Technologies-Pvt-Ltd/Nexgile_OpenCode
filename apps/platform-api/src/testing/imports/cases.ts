@@ -104,7 +104,7 @@ export async function casesOf(table: ImportTable, mapping: TestImportMapping, cl
     seen.add(key)
 
     /** The first of its rows that says something. */
-    const said = (column: TestImportColumn): string => (at.has(column) ? cellText(block.rows.map((row) => cell(row, column)).find((c) => c.trim() !== '') ?? '') : '')
+    const said = (column: TestImportColumn): string => (at.has(column) ? cellText(block.rows.map((row) => cell(row, column)).find((c) => c.trim() !== '') ?? '', column === 'title' || column === 'refs') : '')
     const title = oneLine(said('title'))
     if (title === '') {
       leaveOut('title_missing')

@@ -174,6 +174,18 @@ describe('rows to cases', () => {
   })
 })
 
+describe('the headings of a table that is of none of the three tools', () => {
+  test('everyday names are proposed, and none of the tools is guessed from them', async () => {
+    const byHand = await importOf(bytesOf(csv([['Key', 'Title', 'Step', 'Expected'], ['A-1', 'Pay', 'Press Pay', 'Paid']], ',')))
+    expect([byHand.tool, byHand.mapping?.columns, byHand.mapping?.steps]).toEqual(['', { key: 'Key', title: 'Title', action: 'Step', expected: 'Expected' }, 'row'])
+    // docs of TestRail, "Exporting test cases": one cell with all steps, or a row for each
+    expect(proposeMapping(['ID', 'Title', 'Preconditions', 'References', 'Section', 'Steps', 'Expected Result'], null)).toMatchObject({
+      columns: { key: 'ID', title: 'Title', preconditions: 'Preconditions', refs: 'References', folder: 'Section', action: 'Steps', expected: 'Expected Result' }, steps: 'cell',
+    })
+    expect(proposeMapping(['Key', 'Summary', 'Steps', 'Expected'], 'Zephyr').columns).toEqual({ key: 'Key', title: 'Summary', action: 'Steps', expected: 'Expected' })
+  })
+})
+
 describe('the text of a cell', () => {
   test('markup becomes what the page draws, a cell without markup stays as it is', () => {
     expect(cellText('<p>Open <b> the shop </b>and <i>wait</i>&nbsp;&amp; see</p><p>Next &uuml;</p>')).toBe('Open **the shop** and *wait* & see\n\nNext ü')
@@ -181,6 +193,13 @@ describe('the text of a cell', () => {
     expect(cellText('<a href="https://shop.example.test/a">the shop</a> <a href="javascript:alert(1)">no</a><script>alert(1)</script><style>p{}</style>')).toBe('[the shop](https://shop.example.test/a) no')
     expect(cellText('one <b>two</b>\nthree')).toBe('one **two**\nthree')
     for (const same of ['Enter <user name> and 2 < 3 & 4 > 1', 'a\n  b', '&amp; stays', '🙂 مرحبا', '']) expect(cellText(same)).toBe(same)
+  })
+  test('a title and what the case was linked to are one line of text: no signs of Markdown are put into them', async () => {
+    const link = '<a href="https://qtest.example.test/7">RQ-7</a>'
+    const read = await importOf(bytesOf(csv([['Key', 'Title', 'Requirements', 'Description'], ['T-1', `<p>Pay <b>by card</b> <i>twice</i></p>`, link, `See ${link} <b>first</b>`]], ',')), {
+      tool: 'Ours', key: 'Key', title: 'Title', refs: 'Requirements', description: 'Description',
+    })
+    expect(read.cases.cases[0]).toMatchObject({ title: 'Pay by card twice', refs: 'RQ-7', description: 'See [RQ-7](https://qtest.example.test/7) **first**' })
   })
   test('nothing that a database refuses comes out of it', () => {
     expect(cellText('<p>a&#0;b&#1;c&#55357;</p>').isWellFormed()).toBe(true)
