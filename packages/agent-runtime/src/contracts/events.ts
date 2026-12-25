@@ -15,6 +15,7 @@ export type RunEvent =
   | StepStarted
   | StepFinished
   | StepRetried
+  | RuleDecided
   | ModelCalled
   | ActionAsked
   | ActionDone
@@ -69,6 +70,21 @@ interface StepRetried {
   step: string
   person: string
   reason: string
+}
+
+/** A rule of the package decided something. Which version of the rule it was says the release of the run. */
+interface RuleDecided {
+  type: 'rule.decided'
+  v: 1
+  step: string
+  rule: string
+  by: 'expressions' | 'table' | 'person'
+  /** The row of the table that decided, or `otherwise`. Null when no table decided. */
+  row: string | null
+  /** Who decided, for a rule that a person decides. */
+  person: string | null
+  input: JsonObject
+  output: JsonObject
 }
 
 interface ModelCalled {
@@ -242,6 +258,7 @@ export const RUN_EVENTS = {
   'step.started': [1],
   'step.finished': [1],
   'step.retried': [1],
+  'rule.decided': [1],
   'model.called': [1],
   'action.asked': [1],
   'action.done': [1],

@@ -75,6 +75,19 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'step.retried': {
     1: z.strictObject({ type: z.literal('step.retried'), v: v1, step: name, person: name, reason: personal(words) }),
   },
+  'rule.decided': {
+    1: z.strictObject({
+      type: z.literal('rule.decided'),
+      v: v1,
+      step: name,
+      rule: name,
+      by: z.enum(['expressions', 'table', 'person']),
+      row: name.nullable(),
+      person: name.nullable(),
+      input: personal(jsonObject),
+      output: personal(jsonObject),
+    }),
+  },
   'model.called': {
     1: z.strictObject({
       type: z.literal('model.called'),

@@ -464,6 +464,29 @@
       },
       "private": "AAEq9idn+8m+7cB+ToHD3ip6dY1uocmOxicQtSAbwhYwqCdMrvo6uYWoHbwSJclX1FolrwFnSv8xd31xEoYg0fBSeEsPvc4gYIFUuPQ=",
       "digest": "70788456809d2e7ee179c9070739ad3d96fab65881a61f03d923401787099c9b"
+    },
+    {
+      "number": 19,
+      "key": "example-19",
+      "at": "2026-12-04T10:00:19.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "rule.decided",
+      "v": 1,
+      "previousDigest": "70788456809d2e7ee179c9070739ad3d96fab65881a61f03d923401787099c9b",
+      "details": {
+        "type": "rule.decided",
+        "v": 1,
+        "step": "decide",
+        "rule": "refund-allowed",
+        "by": "table",
+        "row": "over-250",
+        "person": null
+      },
+      "private": "AAFWhyIiZkpc/JwCXCvC3EF5bTAnI0pJj8/7crDsbdmlVDXSgCj9TZ9oPH54wWXm9t3TQL8w/pC05WsILrO0T3vp0BlzuxfVofWEFXLMgHWPgDToOTNX48xXGfP+Gt8GYjOUkpp1j90DLLlQ3tLinvJ/igd1HRB9nihrHt7xejsUAyUHfT2uQy6E",
+      "digest": "999dd38af463df03957aa4027e80588a81074f1b1b288f347190964889f20dce"
     }
   ]
 }
