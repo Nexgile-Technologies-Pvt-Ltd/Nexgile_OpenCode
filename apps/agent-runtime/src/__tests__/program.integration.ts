@@ -122,7 +122,7 @@ describe('a setting that shows its mistake only when it is used', () => {
       ['SettingsError: database.url: The login "postgres" is a superuser', { ...base, database: { ...base.database, ownerUrl: null, url: t.env.DB_OWNER_URL! } }],
       ['SettingsError: database.url: The database does not answer', { ...base, database: { ...base.database, ownerUrl: null, url: nowhere } }],
       ['SettingsError: objects.folder: ', { ...base, objects: { kind: 'folder', folder: join(t.folder, 'a-file', 'objects') } }],
-      ['SettingsError: objects.s3: ', { ...base, objects: { kind: 's3', bucket: 'b', endpoint: 'http://127.0.0.1:1', accessKeyId: 'a', secretAccessKey: 'hidden-word' } }],
+      ['SettingsError: objects.s3: ', { ...base, objects: { kind: 's3', bucket: 'b', endpoint: 'http://127.0.0.1:1', access: { accessKeyId: 'a', secretAccessKey: 'hidden-word' } } }],
       [`SettingsError: listen: the port ${busy.port} is taken`, { ...base, listen: { host: '127.0.0.1', port: busy.port! } }],
     ]
     try {

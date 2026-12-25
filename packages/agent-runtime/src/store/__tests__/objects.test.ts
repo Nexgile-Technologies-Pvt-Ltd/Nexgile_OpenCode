@@ -1,9 +1,18 @@
-/** The two forms of the object store (RTM-1), against a folder and against a made-up S3 service of this process. No database, no network. */
+/**
+ * The forms of the object store (RTM-1, SHP-1): a folder, and a bucket of S3 and a container of Azure as made-up services of this process. No
+ * database, no network. The same tests with real services:
+ *
+ *   docker compose -f infra/compose.yaml up -d s3
+ *   AGENTS_TEST_S3=http://127.0.0.1:9500/<bucket> AGENTS_TEST_S3_KEY=<id>:<secret> bun test src/store/__tests__/objects.test.ts
+ *   AGENTS_TEST_AZURE=https://127.0.0.1:10000/devstoreaccount1/<container> AGENTS_TEST_AZURE_TOKEN=<token> bun test …
+ */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { FolderObjects, S3Objects, sha256, StoreError, type ObjectStore } from '../index.ts'
+import { createHash } from 'node:crypto'
+import { signedForS3 } from '../buckets.ts'
+import { AccessProblem, AzureObjects, FolderObjects, S3Objects, sha256, StoreError, type ObjectStore } from '../index.ts'
 import { fitsJsonb, keepValue, loadValue } from '../values.ts'
 
 const folder = await mkdtemp(join(tmpdir(), 'nexgile-agents-objects-'))
@@ -29,7 +38,10 @@ const service = Bun.serve({
       return new Response(`<?xml version="1.0"?><ListBucketResult><Name>agents</Name><KeyCount>${page.length}</KeyCount><IsTruncated>${keys.length > 3}</IsTruncated>${contents}</ListBucketResult>`, { headers: { 'content-type': 'application/xml' } })
     }
     if (request.method === 'PUT') {
-      bucket.set(key, new Uint8Array(await request.arrayBuffer()))
+      const given = new Uint8Array(await request.arrayBuffer())
+      // a bucket that lets nobody change what was written asks for it
+      if (request.headers.get('content-md5') !== createHash('md5').update(given).digest('base64')) return fault(400, 'InvalidRequest')
+      bucket.set(key, given)
       return new Response(null, { headers: { etag: '"x"' } })
     }
     if (request.method === 'DELETE') {
@@ -45,11 +57,61 @@ afterAll(async () => {
   await rm(folder, { recursive: true, force: true })
 })
 
-const s3 = (options: Partial<ConstructorParameters<typeof S3Objects>[0]> = {}) => new S3Objects({ bucket: 'agents', endpoint: `http://127.0.0.1:${service.port}`, region: 'eu-central-1', accessKeyId: 'test-key', secretAccessKey: 'hidden-word', prefix: 'runtime', ...options })
+/** What a container of Azure needs: Put Blob, Get Blob, Delete Blob and List Blobs. The token `first` was taken back. */
+const container = new Map<string, Uint8Array>()
+const azureAsked: string[] = []
+const azureService = Bun.serve({
+  port: 0,
+  hostname: '127.0.0.1',
+  async fetch(request) {
+    const url = new URL(request.url)
+    const fault = (status: number, code: string) => new Response(`<?xml version="1.0"?><Error><Code>${code}</Code></Error>`, { status, headers: { 'x-ms-error-code': code } })
+    azureAsked.push(`${request.method} ${request.headers.get('authorization')}`)
+    if (isDown) return fault(503, 'ServerBusy')
+    if (request.headers.get('authorization') !== 'Bearer second') return fault(401, 'InvalidAuthenticationInfo')
+    if (!request.headers.get('x-ms-version')) return fault(400, 'InvalidHeaderValue')
+    const [, name, ...rest] = decodeURIComponent(url.pathname).split('/')
+    if (name === 'closed') return fault(403, 'AuthorizationPermissionMismatch')
+    if (name !== 'agents') return fault(404, 'ContainerNotFound')
+    const key = rest.join('/')
+    if (request.method === 'GET' && url.searchParams.get('comp') === 'list') {
+      const names = [...container.keys()].filter((k) => k.startsWith(url.searchParams.get('prefix') ?? '')).sort().slice(0, 3)
+      return new Response(`<?xml version="1.0"?><EnumerationResults ContainerName="agents"><Blobs>${names.map((k) => `<Blob><Name>${k}</Name><Properties><Content-Length>1</Content-Length></Properties></Blob>`).join('')}</Blobs><NextMarker /></EnumerationResults>`)
+    }
+    if (request.method === 'PUT') {
+      const given = new Uint8Array(await request.arrayBuffer())
+      if (request.headers.get('x-ms-blob-type') !== 'BlockBlob' || request.headers.get('content-md5') !== createHash('md5').update(given).digest('base64')) return fault(400, 'Md5Mismatch')
+      container.set(key, given)
+      return new Response(null, { status: 201 })
+    }
+    if (request.method === 'DELETE') return container.delete(key) ? new Response(null, { status: 202 }) : fault(404, 'BlobNotFound')
+    const bytes = container.get(key)
+    return bytes ? new Response(new Uint8Array(bytes)) : fault(404, 'BlobNotFound')
+  },
+})
+afterAll(() => azureService.stop(true))
+
+const asKey = (accessKeyId = 'test-key') => async () => ({ accessKeyId, secretAccessKey: 'hidden-word' })
+const s3 = (options: Partial<ConstructorParameters<typeof S3Objects>[0]> = {}) => new S3Objects({ bucket: 'agents', endpoint: `http://127.0.0.1:${service.port}`, region: 'eu-central-1', credentials: asKey(), prefix: 'runtime', ...options })
+const azure = (options: Partial<ConstructorParameters<typeof AzureObjects>[0]> = {}) =>
+  new AzureObjects({ address: `http://127.0.0.1:${azureService.port}`, container: 'agents', token: async (refused) => (refused === 'first' ? 'second' : 'first'), prefix: 'runtime', ...options })
 const stores: Array<[string, ObjectStore]> = [
   ['a folder', new FolderObjects(join(folder, 'store'))],
   ['S3', s3()],
+  ['Azure Blob Storage', azure({ token: async () => 'second' })],
 ]
+const { AGENTS_TEST_S3, AGENTS_TEST_S3_KEY, AGENTS_TEST_AZURE, AGENTS_TEST_AZURE_TOKEN } = process.env
+const splitLast = (address: string): [string, string] => [address.slice(0, address.lastIndexOf('/')), address.slice(address.lastIndexOf('/') + 1)]
+const ownPrefix = `test-${Date.now()}`
+if (AGENTS_TEST_S3) {
+  const [endpoint, name] = splitLast(AGENTS_TEST_S3)
+  const [accessKeyId, secretAccessKey] = AGENTS_TEST_S3_KEY!.split(':') as [string, string]
+  stores.push(['a real service that speaks S3', new S3Objects({ bucket: name, endpoint, credentials: async () => ({ accessKeyId, secretAccessKey }), prefix: ownPrefix })])
+}
+if (AGENTS_TEST_AZURE) {
+  const [address, name] = splitLast(AGENTS_TEST_AZURE)
+  stores.push(['a real service that speaks as Azure Blob Storage', new AzureObjects({ address, container: name, token: async () => AGENTS_TEST_AZURE_TOKEN!, prefix: ownPrefix })])
+}
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
 const codeOf = async (work: Promise<unknown>): Promise<unknown> => work.then(() => 'done', (err: unknown) => (err instanceof StoreError ? err.code : err))
 
@@ -112,18 +174,67 @@ test('a folder that cannot be written says so', async () => {
   expect(await codeOf(objects.check())).toBe('unreachable')
 })
 
-test('S3 that refuses or is down is an error with its code and without the key', async () => {
-  const wrong = s3({ accessKeyId: 'another-key' })
-  const problem = (await wrong.get('finance/runs/r1/a').catch((err: unknown) => err)) as StoreError
-  expect([problem.code, problem.message]).toEqual(['unreachable', 'The object store (S3) refused to read: AccessDenied.'])
-  expect(await codeOf(wrong.put('finance/runs/r1/a', bytes('x')))).toBe('unreachable')
-  expect(await codeOf(s3({ bucket: 'none' }).check())).toBe('unreachable')
+test('a service that refuses or is down is an error with its code and without the key', async () => {
+  const problemOf = async (work: Promise<unknown>) => work.then(() => 'done', (err: unknown) => (err instanceof StoreError ? `${err.code}: ${err.message}` : err))
+  expect(await problemOf(s3({ credentials: asKey('another-key') }).get('finance/runs/r1/a'))).toBe('unreachable: The object store (S3) refused to read: AccessDenied.')
+  expect(await problemOf(s3({ credentials: asKey('another-key') }).put('finance/runs/r1/a', bytes('x')))).toBe('unreachable: The object store (S3) refused to write: AccessDenied.')
+  // not the same as "nothing is there"
+  expect(await problemOf(s3({ bucket: 'none' }).get('finance/runs/r1/a'))).toBe('unreachable: The object store (S3) refused to read: NoSuchBucket.')
+  const second = { token: async () => 'second' }
+  expect(await problemOf(azure({ ...second, container: 'none' }).get('finance/runs/r1/a'))).toBe('unreachable: The object store (Azure Blob Storage) refused to read: ContainerNotFound.')
+  expect(await problemOf(azure({ ...second, container: 'closed' }).check())).toBe('unreachable: The object store (Azure Blob Storage) refused to write: AuthorizationPermissionMismatch.')
+  expect(await problemOf(azure({ token: async () => 'never right' }).check())).toBe('unreachable: The object store (Azure Blob Storage) refused to write: InvalidAuthenticationInfo.')
   isDown = true
   try {
-    for (const work of [s3().get('finance/runs/r1/a'), s3().deleteUnder('finance/runs/r1/')]) expect(await codeOf(work)).toBe('unreachable')
+    for (const objects of [s3(), azure(second)]) for (const work of [objects.get('finance/runs/r1/a'), objects.deleteUnder('finance/runs/r1/')]) expect(await problemOf(work)).toMatch(/^unreachable: .*(SlowDown|ServerBusy)\.$/)
   } finally {
     isDown = false
   }
+  expect(await problemOf(s3({ endpoint: 'http://127.0.0.1:1' }).check())).toMatch(/^unreachable: The object store \(S3\) cannot be reached \(\w+\)\.$/)
+})
+
+test('a program without an identity says which setting to look at, and does not ask', async () => {
+  const nobody = async () => {
+    throw new AccessProblem('this machine has no identity. Look at "objects.s3.access" in the settings.')
+  }
+  const before = azureAsked.length
+  for (const objects of [s3({ credentials: nobody }), azure({ token: nobody })]) {
+    const problem = (await objects.check().catch((err: unknown) => err)) as StoreError
+    expect([problem.code, problem.message]).toEqual(['unreachable', expect.stringContaining('cannot be asked: this machine has no identity. Look at "objects.s3.access" in the settings.')])
+  }
+  expect(azureAsked.length).toBe(before)
+})
+
+test('a service that comes back in time is no error, and a token of Azure that was taken back is asked for again', async () => {
+  let calls = 0
+  const limping: typeof fetch = Object.assign(async (...args: Parameters<typeof fetch>) => (++calls === 1 ? new Response('', { status: 503 }) : calls === 2 ? Promise.reject(Object.assign(new Error('gone'), { code: 'ECONNRESET' })) : fetch(...args)), fetch)
+  await s3({ fetch: limping }).put('finance/runs/r9/a', bytes('late'))
+  expect([calls, new TextDecoder().decode((await s3().get('finance/runs/r9/a'))!)]).toEqual([3, 'late'])
+  azureAsked.length = 0
+  await azure().put('finance/runs/r9/a', bytes('x'))
+  expect(azureAsked).toEqual(['PUT Bearer first', 'PUT Bearer second'])
+})
+
+test('what a service keeps although it was deleted is an error and no endless round', async () => {
+  const keeps: typeof fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit) => (init?.method === 'DELETE' ? new Response(null, { status: 204 }) : fetch(input, init)), fetch)
+  await s3().put('finance/runs/r8/a', bytes('x'))
+  expect(await codeOf(s3({ fetch: keeps }).deleteUnder('finance/runs/r8/'))).toBe('unreachable')
+})
+
+test('where a bucket is: Amazon by its region, a name with a dot in the path, another service at its address', async () => {
+  const asked: string[] = []
+  const nowhere: typeof fetch = Object.assign(async (input: string | URL | Request) => (asked.push(String(input)), new Response(null, { status: 200 })), fetch)
+  for (const options of [{ bucket: 'acme', region: 'eu-central-1', endpoint: undefined }, { bucket: 'acme.agents', region: 'eu-central-1', endpoint: undefined }, { bucket: 'acme', region: 'cn-north-1', endpoint: undefined }, { bucket: 'acme', endpoint: 'https://store.example.com/s3/' }]) await s3({ ...options, fetch: nowhere }).put('finance/runs/a', bytes('x'))
+  expect(asked).toEqual(['https://acme.s3.eu-central-1.amazonaws.com/runtime/finance/runs/a', 'https://s3.eu-central-1.amazonaws.com/acme.agents/runtime/finance/runs/a', 'https://acme.s3.cn-north-1.amazonaws.com.cn/runtime/finance/runs/a', 'https://store.example.com/s3/acme/runtime/finance/runs/a'])
+})
+
+test("the signature is the one of Amazon's own examples", () => {
+  // https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-header-based-auth.html, with the key that the page itself shows
+  const sign = (path: string, more: { query?: Record<string, string>; headers?: Record<string, string> }) =>
+    signedForS3({ method: 'GET', host: 'examplebucket.s3.amazonaws.com', path, ...more }, { accessKeyId: 'AKIAIOSFODNN7EXAMPLE', secretAccessKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY' }, 'us-east-1', new Date('2013-05-24T00:00:00Z')).authorization!.split('Signature=')[1]
+  expect(sign('/test.txt', { headers: { range: 'bytes=0-9' } })).toBe('f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41')
+  expect(sign('/', { query: { lifecycle: '' } })).toBe('fea454ca298b7da1c68078a5d1bdbfbbe0d65c699e0f91ac7a200a0136783543')
+  expect(sign('/', { query: { prefix: 'J', 'max-keys': '2' } })).toBe('34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7')
 })
 
 test('a text of JSON that PostgreSQL would refuse is found', () => {

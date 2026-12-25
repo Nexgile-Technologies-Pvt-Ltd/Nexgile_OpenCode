@@ -21,6 +21,7 @@ function problems(text: string, env?: Record<string, string | undefined>): Setti
   }
   return []
 }
+const ONE_PLACE = 'needs one of "folder", "s3" and "azure"'
 /** The settings with one line in place of another. */
 const but = (from: string, to: string): string => {
   expect(SOUND).toContain(from)
@@ -92,9 +93,18 @@ describe('settings without a mistake', () => {
     expect(read(but('{ env: CLIENT_SECRET }', `{ file: ${JSON.stringify(join(folder, 'client-secret'))} }`)).signIn!.clientSecret).toBe('from a file')
   })
 
+  test('a bucket with the role of the machine, and a container of Azure with each identity', () => {
+    const objects = (text: string) => read(but('  folder: ./objects', `  ${text}`)).objects
+    expect(objects('s3: { bucket: acme.agents, region: eu-central-1, access: machine }')).toEqual({ kind: 's3', bucket: 'acme.agents', region: 'eu-central-1', access: 'machine' })
+    const azure = { kind: 'azure', address: 'https://acme.blob.core.windows.net', container: 'agents', signInAddress: 'https://login.microsoftonline.com', audience: 'https://storage.azure.com' }
+    expect(objects('azure: { address: https://acme.blob.core.windows.net, container: agents, access: machine }')).toEqual({ ...azure, access: 'machine' } as never)
+    const pod = { tenant: 't', clientId: 'c', tokenFile: '/var/run/secrets/azure/tokens/azure-identity-token' }
+    expect(objects(`azure: { address: https://acme.blob.core.windows.net, container: agents, prefix: runtime, access: ${JSON.stringify(pod)} }`)).toEqual({ ...azure, prefix: 'runtime', access: pod } as never)
+  })
+
   test('a bucket in place of a folder', () => {
     const s3 = '  s3: { bucket: agents, endpoint: https://s3.example.com, region: eu-1, prefix: nexgile/, accessKeyId: { env: DB_URL }, secretAccessKey: { env: CLIENT_SECRET } }'
-    expect(read(but('  folder: ./objects', s3)).objects).toEqual({ kind: 's3', bucket: 'agents', endpoint: 'https://s3.example.com', region: 'eu-1', prefix: 'nexgile/', accessKeyId: ENV.DB_URL!, secretAccessKey: 'hidden-word' })
+    expect(read(but('  folder: ./objects', s3)).objects).toEqual({ kind: 's3', bucket: 'agents', endpoint: 'https://s3.example.com', region: 'eu-1', prefix: 'nexgile/', access: { accessKeyId: ENV.DB_URL!, secretAccessKey: 'hidden-word' } })
   })
 })
 
@@ -169,7 +179,7 @@ describe('the record', () => {
   test('has its copies in another place than the values', () => {
     const says = 'is the same place as "objects"'
     expect(problems(but('areas:\n', 'record:\n  copies: { folder: ./x/../objects/ }\nareas:\n'))).toMatchObject([{ field: 'record.copies', message: expect.stringContaining(says) }])
-    const bucket = (prefix: string) => `{ bucket: b, prefix: ${prefix}, accessKeyId: { env: DB_URL }, secretAccessKey: { env: DB_URL } }`
+    const bucket = (prefix: string) => `{ bucket: b, region: eu-central-1, prefix: ${prefix}, accessKeyId: { env: DB_URL }, secretAccessKey: { env: DB_URL } }`
     const both = (one: string, other: string) => but('  folder: ./objects', `  s3: ${bucket(one)}\nrecord:\n  copies:\n    s3: ${bucket(other)}`)
     expect(problems(both('a', 'a/'))).toMatchObject([{ field: 'record.copies' }])
     expect(problems(both('a', 'b'))).toEqual([])
@@ -282,9 +292,14 @@ describe('one wrong setting', () => {
     ['no scope openid', '  clientId: agents', '  clientId: agents\n  scopes: [email]', 'signIn.scopes', 'needs "openid"'],
     ['a parameter that the program sets itself', '  clientId: agents', '  clientId: agents\n  parameters: { redirect_uri: "https://evil.example" }', 'signIn.parameters.redirect_uri', 'is not a name that can stand here'],
     ['a session longer than a week', '  clientId: agents', '  clientId: agents\n  sessionHours: 169', 'signIn.sessionHours', 'has to be 168 or less'],
-    ['two object stores', '  folder: ./objects', '  folder: ./objects\n  s3: { bucket: b, accessKeyId: { env: DB_URL }, secretAccessKey: { env: DB_URL } }', 'objects', 'needs "folder" or "s3", and not both'],
-    ['no object store', '  folder: ./objects', '  {}', 'objects', 'needs "folder" or "s3", and not both'],
-    ['two places for the copies', 'areas:', 'record: { copies: {} }\nareas:', 'record.copies', 'needs "folder" or "s3", and not both'],
+    ['a bucket without a key', '  folder: ./objects', '  s3: { bucket: b, region: eu-central-1 }', 'objects.s3.accessKeyId', 'is missing. Or write "access: machine" for the role that the machine, the container or the pod has'],
+    ['a bucket with a key and a role', '  folder: ./objects', '  s3: { bucket: b, region: eu-central-1, access: machine, accessKeyId: { env: DB_URL } }', 'objects.s3.access', 'is there beside a key: one of the two is enough'],
+    ['a bucket of Amazon without its region', '  folder: ./objects', '  s3: { bucket: b, access: machine }', 'objects.s3.region', 'is missing: Amazon has one address for each region'],
+    ['a container with a name that Azure does not take', '  folder: ./objects', '  azure: { address: https://acme.blob.core.windows.net, container: My_Agents, access: machine }', 'objects.azure.container', 'is not the name of a container: 3 to 63 small letters, digits and "-"'],
+    ['a container with a key in its address', '  folder: ./objects', "  azure: { address: 'https://acme.blob.core.windows.net?sig=hidden-word', container: agents, access: machine }", 'objects.azure.address', 'has to begin with https://, and has no name, password, "?" or "#" in it (http:// only for 127.0.0.1 and localhost)'],
+    ['two object stores', '  folder: ./objects', '  folder: ./objects\n  s3: { bucket: b, region: eu-central-1, accessKeyId: { env: DB_URL }, secretAccessKey: { env: DB_URL } }', 'objects', ONE_PLACE],
+    ['no object store', '  folder: ./objects', '  {}', 'objects', ONE_PLACE],
+    ['two places for the copies', 'areas:', 'record: { copies: {} }\nareas:', 'record.copies', ONE_PLACE],
     ['no day for the records', '    name: Sales', '    name: Sales\n    recordDays: 0', 'areas.sales.recordDays', 'has to be 1 or more'],
     ['a part of a day', '    name: Sales', '    name: Sales\n    recordDays: 1.5', 'areas.sales.recordDays', 'has to be'],
     ['a time zone that does not exist', 'Europe/Berlin', 'Europe/Berlinn', 'areas.finance.timeZone', 'is not a time zone'],

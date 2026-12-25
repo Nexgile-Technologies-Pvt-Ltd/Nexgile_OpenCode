@@ -12,7 +12,7 @@ import { CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES } from '@ne
 import { networkSettings, type NetworkSettings } from '@nexgile/agent-runtime/http'
 import { modelSettings, type ModelSettings } from '@nexgile/agent-runtime/models'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
-import { secretServicesSettings, type SecretServicesSettings } from '@nexgile/agent-runtime/secrets'
+import { azureAccess, azureSignIn, secretServicesSettings, type AzureAccess, type SecretServicesSettings } from '@nexgile/agent-runtime/secrets'
 import { assertAreaId } from '@nexgile/agent-runtime/store'
 import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
 import { STUDIO_LINK_TAKES, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
@@ -72,7 +72,8 @@ export interface DevelopmentSettings {
 
 export type ObjectSettings =
   | { kind: 'folder'; folder: string }
-  | { kind: 's3'; bucket: string; region?: string; endpoint?: string; prefix?: string; accessKeyId: string; secretAccessKey: string }
+  | { kind: 's3'; bucket: string; region?: string; endpoint?: string; prefix?: string; access: 'machine' | { accessKeyId: string; secretAccessKey: string } }
+  | { kind: 'azure'; address: string; container: string; prefix?: string; access: AzureAccess; signInAddress: string; audience: string }
 
 /** Where the emails of the inbox go: to a mail server, or as files into a folder, for trying the Runtime out. */
 export type MailSettings = { kind: 'smtp'; url: string; from: string; requireTls: boolean } | { kind: 'folder'; folder: string }
@@ -238,13 +239,43 @@ function schemas({ folder, env }: SettingsSource) {
   const list = (item: z.ZodType<string>) => z.array(item).max(200).default([])
   const holders = z.strictObject({ groups: list(text()), people: list(z.string().max(320).regex(EMAIL, 'is not an email address')) }).refine((v) => v.groups.length + v.people.length > 0, 'names nobody: write "groups", "people" or both')
 
-  /** A folder or a bucket. */
+  const prefix = z.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\/?$/, 'is not a folder in it, such as nexgile/agents').optional()
+  /** A folder, a bucket of S3 or a container of Azure. */
   const place = z
     .strictObject({
       folder: text(1000).transform(at).optional(),
-      s3: z.strictObject({ bucket: text(), region: text(100).optional(), endpoint: Web.optional(), prefix: z.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\/?$/, 'is not a folder in the bucket, such as nexgile/agents').optional(), accessKeyId: secret(), secretAccessKey: secret() }).optional(),
+      s3: z
+        .strictObject({
+          bucket: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/, 'is not the name of a bucket'),
+          region: z.string().regex(/^[A-Za-z0-9-]{1,100}$/, 'is not the name of a region, such as eu-central-1').optional(),
+          endpoint: Web.optional(),
+          prefix,
+          access: z.literal('machine', { error: 'has to be machine, for the role that the machine, the container or the pod has. For a key, write accessKeyId and secretAccessKey in its place' }).optional(),
+          accessKeyId: secret().optional(),
+          secretAccessKey: secret().optional(),
+        })
+        .transform(({ access, accessKeyId, secretAccessKey, ...v }, ctx) => {
+          const refuse = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message, input: undefined })
+          if (access && (accessKeyId || secretAccessKey)) refuse('access', 'is there beside a key: one of the two is enough')
+          if (!access && !accessKeyId) refuse('accessKeyId', 'is missing. Or write "access: machine" for the role that the machine, the container or the pod has')
+          if (!access && accessKeyId && !secretAccessKey) refuse('secretAccessKey', 'is missing')
+          if (!v.region && (access || !v.endpoint)) refuse('region', 'is missing: Amazon has one address for each region')
+          return { ...v, access: access ?? { accessKeyId: accessKeyId!, secretAccessKey: secretAccessKey! } }
+        })
+        .optional(),
+      azure: z
+        .strictObject({
+          address: Web,
+          container: z.string().regex(/^(?=.{3,63}$)[a-z0-9]+(?:-[a-z0-9]+)*$/, 'is not the name of a container: 3 to 63 small letters, digits and "-"'),
+          prefix,
+          access: azureAccess,
+          // other clouds of Azure have others
+          signInAddress: azureSignIn,
+          audience: Web.default('https://storage.azure.com'),
+        })
+        .optional(),
     })
-    .transform((v): ObjectSettings => (v.s3 ? { kind: 's3', ...v.s3 } : { kind: 'folder', folder: v.folder! }))
+    .transform((v): ObjectSettings => (v.s3 ? { kind: 's3', ...v.s3 } : v.azure ? { kind: 'azure', ...v.azure } : { kind: 'folder', folder: v.folder! }))
 
   const pem = (label: RegExp, words: string) => secret((value) => (label.test(value) ? null : `is not ${words} in the form PEM, which begins with "-----BEGIN"`)).optional()
   const target = {
@@ -433,13 +464,17 @@ function lineOf(doc: Document, lines: LineCounter, path: ReadonlyArray<PropertyK
 
 const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const placeOf = (place: ObjectSettings): string => (place.kind === 'folder' ? place.folder : `${place.endpoint ?? ''} ${place.bucket}/${place.prefix ?? ''}`).replace(/\/+$/, '')
+const placeOf = (place: ObjectSettings): string =>
+  (place.kind === 'folder' ? place.folder : place.kind === 's3' ? `${place.endpoint ?? ''} ${place.bucket}/${place.prefix ?? ''}` : `${place.address} ${place.container}/${place.prefix ?? ''}`).replace(/\/+$/, '')
+/** Of a group of settings for objects. */
+const isOnePlace = (group: Record<string, unknown>): boolean => ['folder', 's3', 'azure'].filter((kind) => kind in group).length === 1
 
 /** What the schemas cannot say beside other mistakes: the names that somebody chose, and fields that belong together. */
 function checkNames(given: Record<string, unknown>, problem: (path: string[], message: string) => void): void {
   const { objects, record, mail, models, secrets, areas } = given
-  if (isGroup(objects) && 'folder' in objects === 's3' in objects) problem(['objects'], 'needs "folder" or "s3", and not both')
-  if (isGroup(record) && isGroup(record.copies) && 'folder' in record.copies === 's3' in record.copies) problem(['record', 'copies'], 'needs "folder" or "s3", and not both')
+  const ONE_PLACE = 'needs one of "folder", "s3" and "azure"'
+  if (isGroup(objects) && !isOnePlace(objects)) problem(['objects'], ONE_PLACE)
+  if (isGroup(record) && isGroup(record.copies) && !isOnePlace(record.copies)) problem(['record', 'copies'], ONE_PLACE)
   if (isGroup(mail) && 'folder' in mail === 'smtp' in mail) problem(['mail'], 'needs "smtp" or "folder", and not both')
   if (!isGroup(areas)) return
   if (Object.keys(areas).length === 0) problem(['areas'], 'needs at least one area')

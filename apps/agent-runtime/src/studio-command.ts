@@ -7,7 +7,7 @@ import { getStudioLink, listUntoldDays, openStore, type Store, type StudioLinkRo
 import { clockWords, leaveStudio, pairRuntime, StudioAway, StudioRefused } from '@nexgile/agent-runtime/studio-link'
 import type { Output } from './main.ts'
 import { type Environment, openOutside } from './models-part.ts'
-import { objectsOf } from './program.ts'
+import { objectsForCommand } from './objects-part.ts'
 import { SettingsError, type Settings } from './settings.ts'
 import { VERSION } from './version.ts'
 
@@ -49,7 +49,7 @@ const AWAY: Record<string, string> = {
 
 /** Runs the command; the answer is the exit code. 1: it was refused, or Studio cannot be reached. */
 export async function studioCommand(command: StudioCommand, settings: Settings, output: Output, env: Environment): Promise<number> {
-  const store = await openStore({ url: settings.database.url, objects: objectsOf(settings.objects), connections: Math.min(settings.database.connections, 2) })
+  const store = await openStore({ url: settings.database.url, objects: (await objectsForCommand(settings, env)).values, connections: Math.min(settings.database.connections, 2) })
   try {
     switch (command.what) {
       case 'pair':

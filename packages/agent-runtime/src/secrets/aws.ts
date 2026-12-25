@@ -55,6 +55,27 @@ export function awsService(settings: AwsSettings, { fetch, own }: { fetch: Fetch
   }
 }
 
+export interface AwsIdentity {
+  accessKeyId: string
+  secretAccessKey: string
+  sessionToken?: string
+}
+/**
+ * Who this machine, container or pod is in AWS, for the other services that are asked without the library. It asks again before the end of
+ * what it knows. The client of the key service has the way to all the places where an identity can be; nothing is asked of that service.
+ */
+export function awsMachine(region: string, fetch: Fetch, setting: string): () => Promise<AwsIdentity> {
+  const { config } = new SecretsManagerClient({ region, requestHandler: throughNetwork(fetch) })
+  return async () => {
+    try {
+      const { accessKeyId, secretAccessKey, sessionToken } = await config.credentials()
+      return { accessKeyId, secretAccessKey, ...(sessionToken === undefined ? {} : { sessionToken }) }
+    } catch (error) {
+      throw new SecretUnreadable('not_allowed', `this machine has no identity in AWS (${/^\w{1,60}$/.test((error as Error)?.name) ? (error as Error).name : 'unknown error'}). Look at "${setting}" in the settings.`)
+    }
+  }
+}
+
 interface AwsRequest {
   method: string
   protocol: string

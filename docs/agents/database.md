@@ -104,12 +104,13 @@ The schemas `agent_engine` and `agent_engine_dbos` belong to the [durable engine
 
 A value is an input, an output or an answer. Up to 64 KB it is `jsonb` in its row. A larger one lies in the object store, and the row keeps its SHA-256 and its size. So does a small one that `jsonb` cannot hold: a text with a null byte or with half a character, and lists that are nested more than 500 deep. When it is read, its digest is checked, and bytes that are gone or were changed are an error (`value_lost`), never a wrong value.
 
-There are two forms of object store:
+There are three forms of object store:
 
 | Form | For |
 | --- | --- |
 | A folder | One machine, or several with a shared disk |
 | A bucket of a service that speaks S3 | Several machines |
+| A container of Azure Blob Storage | Several machines |
 
 The names of the objects say with what they are deleted:
 

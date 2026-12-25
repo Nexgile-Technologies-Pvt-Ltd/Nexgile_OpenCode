@@ -11,7 +11,7 @@ import { StoredStops } from '@nexgile/agent-runtime/stops'
 import { createRecordVerifier, recordRetry, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { LogSender } from '@nexgile/agent-runtime/telemetry'
 import { ToolWatch } from '@nexgile/agent-runtime/watch'
-import { closeArea, FolderObjects, listAreas, migrateStore, openingError, openStore, putArea, S3Objects, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
+import { closeArea, listAreas, migrateStore, openingError, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { createConnectors, createPersonAccess, createSecrets, putConnections } from './connectors-part.ts'
 import { createEngine, enginePart } from './engine-part.ts'
@@ -24,6 +24,7 @@ import { connectInterpreter } from './interpreter-part.ts'
 import { cleaning } from './cleaning.ts'
 import { alsoTo, errorWords, jsonLog, type Log } from './log.ts'
 import { createModels, openOutside, type Environment } from './models-part.ts'
+import { objectsOf } from './objects-part.ts'
 import { startParts, STOP_MS, stopParts, type Part } from './parts.ts'
 import { recordPart } from './record-part.ts'
 import { createReleases, releasesPart } from './releases-part.ts'
@@ -89,12 +90,6 @@ export interface Program {
   readonly url: string
   /** Stops it. Returns the names of the parts that did not come to their end in time. Can be called again. */
   stop(): Promise<string[]>
-}
-
-export function objectsOf(settings: ObjectSettings): ObjectStore {
-  if (settings.kind === 'folder') return new FolderObjects(settings.folder)
-  const { kind: _, ...options } = settings
-  return new S3Objects(options)
 }
 
 /** Which field of the settings a problem of the store belongs to. */
@@ -165,9 +160,9 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
   const log = logSender ? alsoTo(ownLog, (line) => logSender.add({ at: clock.now(), ...line })) : ownLog
   const table = new RouteTable(options.routes ?? (settings.development ? [...ROUTES, ...DEVELOPMENT_ROUTES] : ROUTES))
   const network = await openOutside(settings, env)
-  const objects = objectsOf(settings.objects)
+  const { values: objects, copies } = objectsOf(settings, { network, env, now: () => clock.now() })
   await objects.check().catch((err: unknown) => {
-    throw asSettingsProblem(err, settings.objects.kind === 'folder' ? 'objects.folder' : 'objects.s3')
+    throw asSettingsProblem(err, `objects.${settings.objects.kind}`)
   })
   const store = await openDatabase(settings, objects, waitForDatabaseMs, log, clock, options.signal)
   logSender?.start(network.fetch)
@@ -204,7 +199,6 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { origin, path } = settings.address
     const service = settings.signIn && new SignInService(settings.signIn, { clock, fetch: options.fetch ?? network.fetch, redirectUri: `${origin}${path}/sign-in/callback` })
     const signIn = service && { service, checks: new SessionChecks({ settings, store, clock, log, service }) }
-    const copies = settings.record.copies && objectsOf(settings.record.copies)
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
     const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, actions, stopKeeper, startKeeper, watch: watchPart({ settings, identities, personAccess, tools, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]

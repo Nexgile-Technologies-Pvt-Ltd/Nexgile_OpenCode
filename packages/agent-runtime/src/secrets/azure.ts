@@ -1,7 +1,7 @@
 /** Secrets in Azure Key Vault. https://learn.microsoft.com/rest/api/keyvault/secrets/get-secret/get-secret */
 import type { Fetch } from '../http/index.ts'
 import type { SecretSource } from './local.ts'
-import type { AzureSettings } from './places.ts'
+import type { AzureAccess, AzureSettings } from './places.ts'
 import { Access, ask, inside, type KeyService } from './service.ts'
 import { SecretUnreadable } from './unreadable.ts'
 import { readOwn } from './vault.ts'
@@ -11,9 +11,23 @@ const API_VERSION = '2025-07-01'
 /** Where a machine in Azure asks for its own identity. It never leaves the machine's host. */
 const MACHINE = 'http://169.254.169.254/metadata/identity/oauth2/token'
 
-export function azureService(settings: AzureSettings, { fetch, own, now, machineAddress = MACHINE }: { fetch: Fetch; own: SecretSource; now: () => Date; machineAddress?: string }): KeyService {
-  const { address, access, signInAddress, audience } = settings
+export interface AzureIdentity {
+  access: AzureAccess
+  signInAddress: string
+  /** For which service of Azure the token is. */
+  audience: string
+  /** The field of the settings that says who the program is. */
+  setting: string
+}
+interface AzureParts {
+  fetch: Fetch
+  own: SecretSource
+  now: () => Date
+  machineAddress?: string
+}
 
+/** Tokens of the program for one service of Azure. */
+export function azureLogin({ access, signInAddress, audience, setting }: AzureIdentity, { fetch, own, now, machineAddress = MACHINE }: AzureParts): Access {
   async function signIn(): Promise<{ token: string; seconds: number }> {
     const { status, body } = access === 'machine'
       ? await ask(fetch, 'The identity service of the machine', `${machineAddress}?${new URLSearchParams({ 'api-version': '2018-02-01', resource: audience })}`, { headers: { metadata: 'true' } })
@@ -30,12 +44,18 @@ export function azureService(settings: AzureSettings, { fetch, own, now, machine
           }).toString(),
         })
     const token = inside(body, 'access_token')
-    if (status !== 200 || typeof token !== 'string') throw new SecretUnreadable('not_allowed', `Azure does not let the Runtime in (HTTP ${status}). Look at "secrets.azure.access" in the settings.`)
+    if (status !== 200 || typeof token !== 'string') throw new SecretUnreadable('not_allowed', `Azure does not let the Runtime in (HTTP ${status}). Look at "${setting}" in the settings.`)
     // the identity of the machine writes the number as a text
     const seconds = Number(inside(body, 'expires_in'))
     return { token, seconds: Number.isFinite(seconds) ? seconds : 3_600 }
   }
-  const login = new Access(signIn, now)
+  return new Access(signIn, now)
+}
+
+export function azureService(settings: AzureSettings, parts: AzureParts): KeyService {
+  const { address } = settings
+  const { fetch } = parts
+  const login = azureLogin({ ...settings, setting: 'secrets.azure.access' }, parts)
 
   return {
     async read(name, signal) {

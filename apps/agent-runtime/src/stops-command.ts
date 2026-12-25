@@ -9,7 +9,8 @@ import { type NewStop, type OpenStop, StopSwitches } from '@nexgile/agent-runtim
 import { listAreas, openStore } from '@nexgile/agent-runtime/store'
 import { reason as reasonField } from './http/fields.ts'
 import type { Output } from './main.ts'
-import { objectsOf } from './program.ts'
+import type { Environment } from './models-part.ts'
+import { objectsForCommand } from './objects-part.ts'
 import type { Settings } from './settings.ts'
 
 export const STOPS_USAGE = `Usage: stops list [--area <area>]
@@ -69,8 +70,8 @@ const runs = (count: number): string => `${count.toLocaleString('en')} ${count =
 const describe = ({ covers, id, form }: Pick<OpenStop, 'covers' | 'id' | 'form'>): string => `${form === 'pause' ? 'pauses' : 'ends'} ${covers === 'runtime' ? 'everything' : covers === 'area' ? 'the whole area' : `the ${covers} ${id}`}`
 
 /** Runs the command; the answer is the exit code. 1: it was refused, or there is nothing of that name. */
-export async function stopsCommand(command: StopsCommand, settings: Settings, output: Output): Promise<number> {
-  const store = await openStore({ url: settings.database.url, objects: objectsOf(settings.objects), connections: Math.min(settings.database.connections, 2) })
+export async function stopsCommand(command: StopsCommand, settings: Settings, output: Output, env: Environment): Promise<number> {
+  const store = await openStore({ url: settings.database.url, objects: (await objectsForCommand(settings, env)).values, connections: Math.min(settings.database.connections, 2) })
   try {
     const switches = new StopSwitches({ store, clock: systemClock })
     const areas = (await store.asAdministrator(listAreas, 'stops.areas')).map(({ id }) => id)

@@ -78,8 +78,8 @@ export async function main(args: string[], output: Output, env: Record<string, s
   }
   try {
     const settings = readSettings(path, env)
-    if (record) return await recordCommand(record, settings, output)
-    if (stops) return await stopsCommand(stops, settings, output)
+    if (record) return await recordCommand(record, settings, output, env)
+    if (stops) return await stopsCommand(stops, settings, output, env)
     if (studio) return await studioCommand(studio, settings, output, env)
     if (command === 'check') {
       output.out(`${path}: every setting can be read. ${settings.areas.length} ${settings.areas.length === 1 ? 'area' : 'areas'}: ${settings.areas.map((area) => area.id).join(', ')}.`)

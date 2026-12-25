@@ -15,7 +15,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isOfPeople', 'migrateStore', 'openStore', 'openingError', 'sha256', 'usedBy']
+const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isOfPeople', 'migrateStore', 'openStore', 'openingError', 'sha256', 'usedBy']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -586,7 +586,7 @@ describe('no query is made from a text', () => {
   })
 
   test('every function takes the transaction of its area first', () => {
-    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'values.ts'].includes(name))) {
+    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'values.ts'].includes(name))) {
       const text = readFileSync(join(FOLDER, file), 'utf8')
       const heads = [...text.matchAll(/^export (?:async )?function (\w+)(?:<[^(]*>)?\(\s*([^),]*)/gm)]
       expect([file, heads.length > 0]).toEqual([file, true])

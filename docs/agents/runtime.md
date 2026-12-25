@@ -110,10 +110,11 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `database.url` | yes, secret | The program's login. It is refused when it is a superuser or owns the tables, because then nothing protects the record |
 | `database.ownerUrl` | no, secret | The owner's login. It also gives the program's login the role `nexgile_agents`. Without it, the variable `NEXGILE_AGENTS_DATABASE_OWNER_URL`: a task that runs `migrate` can then have the same file as the program, which never gets this login |
 | `database.connections` | no | At most this many at once (10) for the program, the same number for its [durable engine](engine.md), and one to hear signals |
-| `objects.folder` | one of the two | A folder. With several programs it has to be one that all of them see |
-| `objects.s3` | one of the two | `bucket`, `region`, `endpoint`, `prefix`, and the secrets `accessKeyId` and `secretAccessKey` |
+| `objects.folder` | one of the three | A folder. With several programs it has to be one that all of them see |
+| `objects.s3` | one of the three | A bucket: `bucket`, `region`, `prefix` for a folder in it, and `endpoint` for a service other than Amazon's. `access: machine` takes the role of the machine, the container or the pod; or give a key with the secrets `accessKeyId` and `secretAccessKey` ([what it may do](#the-object-store)) |
+| `objects.azure` | one of the three | A container of Azure Blob Storage: `address` of the storage account, `container`, `prefix`, and `access` in the same forms as for a [key service](secrets.md#how-the-runtime-gets-into-a-key-service). `signInAddress` and `audience` only for another cloud of Azure |
 | `encryptionKeys` | yes, each `key` is a secret | What the database keeps encrypted can only be read with them. The first one encrypts, the others open what is older. For a new key put it first and leave the old ones. Keep a copy apart from the copies of the database |
-| `record.copies` | no | Another place for the signed lists of the [record](record.md): `folder` or `s3`, as in `objects`. Take one that the administrators of the database cannot change. Without it, somebody who takes the newest lists away is not found |
+| `record.copies` | no | Another place for the signed lists of the [record](record.md): `folder`, `s3` or `azure`, as in `objects`. Take one that the administrators of the database cannot change. Without it, somebody who takes the newest lists away is not found |
 | `signIn.issuer`, `signIn.clientId` | yes | From your sign-in service |
 | `signIn.clientSecret` | no, secret | Left out for a client that proves itself by PKCE alone |
 | `signIn.scopes` | no | `[openid, profile, email, offline_access]` |
@@ -152,6 +153,29 @@ An area that is taken out of the file is closed at the next start: nothing new s
 Your own certificate authority: set `NODE_EXTRA_CA_CERTS` to its PEM file.
 
 **A database that wants encryption** gets `?sslmode=verify-full` at the end of its address. The program then checks the certificate and the name in it. It knows the public authorities. Name another one in `NODE_EXTRA_CA_CERTS`, or for the database alone in its address: `?sslmode=verify-full&sslrootcert=/etc/nexgile-agents/database-ca.pem`. The weaker words `require`, `prefer` and `verify-ca` mean `verify-full` here too, because a certificate that nobody checks keeps nobody out.
+
+### The object store
+
+Values that are too big for a row and the files of releases lie in it. The program checks at its start and for `/health/ready` that it can write and read there. Every call goes through the company's proxy, as set in `network`, and carries the MD5 of what it writes, which a bucket with a lock on its objects asks for.
+
+```yaml
+objects:
+  s3: { bucket: acme-agents, region: eu-central-1, access: machine }
+```
+```yaml
+objects:
+  azure:
+    address: https://acmeagents.blob.core.windows.net
+    container: agents
+    access: { tenant: …, clientId: …, tokenFile: /var/run/secrets/azure/tokens/azure-identity-token }
+```
+
+| Service | What the identity needs |
+| --- | --- |
+| S3 | `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on the objects, and `s3:ListBucket` on the bucket. Without the last one S3 says `AccessDenied` for an object that is not there. With a key of KMS on the bucket also `kms:Decrypt` and `kms:GenerateDataKey` |
+| Azure | The role "Storage Blob Data Contributor" on the container. The account has no hierarchical namespace |
+
+A refusal is named with the word of the service, such as `AccessDenied`, `NoSuchBucket`, `AuthorizationPermissionMismatch` or `ContainerNotFound`. The place for `record.copies` needs no right to delete.
 
 ## Who may do what
 

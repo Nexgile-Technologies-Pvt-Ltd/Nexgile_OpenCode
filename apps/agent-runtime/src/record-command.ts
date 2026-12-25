@@ -3,9 +3,10 @@ import { open, rm } from 'node:fs/promises'
 import { parseArgs } from 'node:util'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { CaseIsOpen, createRecordVerifier, deletePersonalData, exportRecords, type RecordProblem, SIGNING_KEY_BYTES, signersOf, verifyArea, verifyRecord } from '@nexgile/agent-runtime/record'
-import { listAreas, openStore, type Store } from '@nexgile/agent-runtime/store'
+import { listAreas, openStore, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import type { Output } from './main.ts'
-import { objectsOf } from './program.ts'
+import type { Environment } from './models-part.ts'
+import { objectsForCommand } from './objects-part.ts'
 import type { Settings } from './settings.ts'
 
 export const RECORD_USAGE = `Usage: record check --area <area> [--run <run>] [--public-key <key>]…
@@ -55,7 +56,7 @@ const number = (value: number): string => value.toLocaleString('en')
 const count = (value: number, one: string): string => `${number(value)} ${one}${value === 1 ? '' : 's'}`
 
 /** Runs the command; the answer is the exit code. 1: the record is wrong, or there is nothing of that name. */
-export async function recordCommand(command: RecordCommand, settings: Settings, output: Output): Promise<number> {
+export async function recordCommand(command: RecordCommand, settings: Settings, output: Output, env: Environment): Promise<number> {
   const signers = signersOf(settings.encryptionKeys)
   if (command.what === 'key') {
     output.out(Buffer.from(signers[0].publicKey).toString('base64'))
@@ -66,7 +67,8 @@ export async function recordCommand(command: RecordCommand, settings: Settings, 
     output.err(`--public-key: is not a key as "record key" prints it`)
     return 2
   }
-  const store = await openStore({ url: settings.database.url, objects: objectsOf(settings.objects), connections: Math.min(settings.database.connections, 6) })
+  const { values, copies } = await objectsForCommand(settings, env)
+  const store = await openStore({ url: settings.database.url, objects: values, connections: Math.min(settings.database.connections, 6) })
   try {
     if (!(await store.asAdministrator(listAreas, 'record.areas')).some(({ id }) => id === command.area)) {
       output.err(`There is no area ${JSON.stringify(command.area)}`)
@@ -74,7 +76,7 @@ export async function recordCommand(command: RecordCommand, settings: Settings, 
     }
     switch (command.what) {
       case 'check':
-        return await check(store, command, settings, publicKeys.length > 0 ? publicKeys : signers.map((signer) => signer.publicKey), output)
+        return await check(store, copies, command, publicKeys.length > 0 ? publicKeys : signers.map((signer) => signer.publicKey), output)
       case 'export':
         return await exportTo(store, command, settings, output)
       case 'forget':
@@ -85,8 +87,8 @@ export async function recordCommand(command: RecordCommand, settings: Settings, 
   }
 }
 
-async function check(store: Store, { area: areaId, run: runId }: RecordCommand, { record }: Settings, publicKeys: Uint8Array[], output: Output): Promise<number> {
-  const options = { store, verifier: createRecordVerifier(publicKeys), ...(record.copies ? { copies: objectsOf(record.copies) } : {}) }
+async function check(store: Store, copies: ObjectStore | null, { area: areaId, run: runId }: RecordCommand, publicKeys: Uint8Array[], output: Output): Promise<number> {
+  const options = { store, verifier: createRecordVerifier(publicKeys), ...(copies ? { copies } : {}) }
   const say = (problems: RecordProblem[]): number => {
     for (const { message } of problems) output.err(message)
     if (problems.length === 0) output.out('Nothing was changed, added or taken away.')
@@ -101,7 +103,7 @@ async function check(store: Store, { area: areaId, run: runId }: RecordCommand, 
   const found = await verifyArea(options, areaId)
   output.out(`Runs: ${number(found.runs)}. Records deleted after their time: ${number(found.deletedRuns)}.`)
   output.out(`Events: ${number(found.events)} of runs, ${number(found.areaEvents)} of the area. Signed lists: ${number(found.lists)}. On no list yet: ${number(found.notListed)}.`)
-  if (!record.copies) output.out('There are no copies of the lists in another place, so a list that was taken away with everything after it is not found.')
+  if (!copies) output.out('There are no copies of the lists in another place, so a list that was taken away with everything after it is not found.')
   return say(found.problems)
 }
 

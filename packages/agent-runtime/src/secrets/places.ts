@@ -27,6 +27,19 @@ const line = z.string().min(1).max(500).regex(/^\S+$/, 'use one word without spa
 /** Where a sign-in method of Vault is mounted, such as `approle` or `clusters/west`. */
 const mount = z.string().max(200).regex(/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/, 'use a path without "auth/" and without a slash at its ends')
 
+/** Who the program is in Azure. `machine`: the managed identity of the machine. */
+export const azureAccess = z.union(
+  [
+    z.literal('machine'),
+    z.strictObject({ tenant: line, clientId: line, secret: keyPlace }),
+    /** The identity that Kubernetes gives to the pod. */
+    z.strictObject({ tenant: line, clientId: line, tokenFile: z.string().min(1).max(4096) }),
+  ],
+  { error: 'use machine, { tenant: …, clientId: …, secret: … } or { tenant: …, clientId: …, tokenFile: … }' },
+)
+export type AzureAccess = z.output<typeof azureAccess>
+export const azureSignIn = address('https://login.microsoftonline.com').default('https://login.microsoftonline.com')
+
 export const secretServicesSettings = z.strictObject({
   vault: z
     .strictObject({
@@ -56,17 +69,9 @@ export const secretServicesSettings = z.strictObject({
     .strictObject({
       address: address('https://acme-agents.vault.azure.net'),
       /** `machine`: the managed identity of the machine. */
-      access: z.union(
-        [
-          z.literal('machine'),
-          z.strictObject({ tenant: line, clientId: line, secret: keyPlace }),
-          /** The identity that Kubernetes gives to the pod. */
-          z.strictObject({ tenant: line, clientId: line, tokenFile: z.string().min(1).max(4096) }),
-        ],
-        { error: 'use machine, { tenant: …, clientId: …, secret: … } or { tenant: …, clientId: …, tokenFile: … }' },
-      ),
+      access: azureAccess,
       /** Other clouds of Azure have others. */
-      signInAddress: address('https://login.microsoftonline.com').default('https://login.microsoftonline.com'),
+      signInAddress: azureSignIn,
       audience: address('https://vault.azure.net').default('https://vault.azure.net'),
     })
     .optional(),
