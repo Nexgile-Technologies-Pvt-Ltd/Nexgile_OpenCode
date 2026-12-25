@@ -127,6 +127,12 @@ describe('the words on the steps', () => {
     const added = { ...refund(), 'workflows/another.yaml': other }
     expect(look(refund(), added, 'after', 'another')).toMatchObject({ marks: { only: 'new' }, deleted: 0, pairs: [{ id: 'another', before: null, after: 'another' }, { id: 'refund', before: 'refund', after: 'refund', changes: 0 }] })
     expect(look(added, refund(), 'before', 'another')).toMatchObject({ marks: { only: 'deleted' }, deleted: 1 })
+    // "Another" has no change and stands after the changed one, whatever its title
+    const { was, is, changes } = compare(added, otherSteps(added))
+    expect(workflowPairs(was.bytes, is.bytes, changes)).toEqual([
+      { id: 'refund', title: 'Refund a customer', before: 'refund', after: 'refund', changes: changes.length },
+      { id: 'another', title: 'Another', before: 'another', after: 'another', changes: 0 },
+    ])
     const { [WORKFLOW]: text, ...rest } = refund()
     const renamed = { ...rest, 'workflows/pay-back.yaml': text!.replace('id: refund\n', 'id: pay-back\n') }
     const { pairs, marks } = look(refund(), renamed, 'before', 'pay-back')

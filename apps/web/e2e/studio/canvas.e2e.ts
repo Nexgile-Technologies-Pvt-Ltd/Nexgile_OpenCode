@@ -131,7 +131,7 @@ test('from the start page to a new project, and from the list to the refund exam
 
 test('everything with the keyboard, in the picture and in the list', async ({ page, org }) => {
   const project = await makeProject(page.request, org, 'Everything', example('everything'))
-  await page.goto(projectPath(org, project))
+  await page.goto(projectPath(org, project, { workflow: 'everything' }))
   await expect(canvas(page)).toBeVisible()
   const order = await steps(page)
 
